@@ -4,6 +4,7 @@ They contain no real vehicle data, so they are safe to share and commit.
 """
 
 import argparse
+import struct
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -12,6 +13,7 @@ import cantools
 import numpy as np
 from asammdf import MDF
 from asammdf import Signal as MdfSignal
+from can.io.blf import CAN_ERROR_EXT, CAN_ERROR_EXT_STRUCT
 
 START = datetime(2026, 12, 22, 8, 0, 0, tzinfo=UTC)
 
@@ -42,6 +44,20 @@ BO_ 768 Diagnostics: 8 ECM
  SG_ OilPressure m0 : 16|16@1+ (0.1,0) [0|6553.5] "kPa" TCM
  SG_ BatteryVoltage m1 : 8|16@1+ (0.001,0) [0|65.535] "V" TCM
 
+BO_ 1024 SteeringAngle: 8 BCM
+ SG_ SteeringCRC : 0|8@1+ (1,0) [0|255] "" ECM
+ SG_ AliveCounter : 8|4@1+ (1,0) [0|14] "" ECM
+ SG_ Angle : 16|16@1- (0.1,0) [-780|780] "deg" ECM
+ SG_ AngleState : 32|2@1+ (1,0) [0|3] "" ECM
+
+BO_ 1280 BatteryStatus: 32 BCM
+ SG_ BatteryCRC : 0|16@1+ (1,0) [0|65535] "" ECM
+ SG_ BatteryCounter : 16|8@1+ (1,0) [0|255] "" ECM
+ SG_ PackCurrent : 24|16@1- (0.1,0) [-1000|1000] "A" ECM
+ SG_ PackVoltage : 40|16@1+ (0.01,0) [0|600] "V" ECM
+ SG_ ChargeLevel : 56|8@1+ (0.5,0) [0|100] "%" ECM
+
+VAL_ 1024 AngleState 0 "OK" 1 "Calibrating" 3 "Invalid" ;
 VAL_ 256 EngineState 0 "Off" 1 "Cranking" 2 "Running" 3 "Stopping" ;
 VAL_ 512 BrakeActive 0 "Released" 1 "Pressed" ;
 VAL_ 512 Gear 0 "N" 1 "D1" 2 "D2" 3 "D3" 4 "D4" 5 "D5" 6 "D6" 14 "R" 15 "P" ;
@@ -145,6 +161,57 @@ def write_mf4(path: Path, seconds: float) -> None:
     mdf.close()
 
 
+def crc8(data: bytes) -> int:
+    """SAE J1850, as in AUTOSAR E2E profile 1."""
+    crc = 0xFF
+    for byte in data:
+        crc ^= byte
+        for _ in range(8):
+            crc = (crc << 1) ^ 0x1D if crc & 0x80 else crc << 1
+            crc &= 0xFF
+    return crc ^ 0xFF
+
+
+def steering_frames(seconds: float):
+    """A message with a live counter and a checksum, and some faults after 60 s."""
+    for i, x in enumerate(np.arange(0, seconds, 0.02)):
+        stuck = 70 < x < 70.2
+        counter = (3500 if stuck else i) % 15
+        angle = int(1200 * np.sin(x / 3))
+        state = 3 if 90 < x < 92 else 0
+        content = bytes([counter]) + angle.to_bytes(2, "little", signed=True) + bytes([state, 0, 0])
+        data = bytes([crc8(b"\x34\x12" + content + b"\0")]) + content + b"\0"
+        if 75 < x < 75.1:
+            data = data[:2] + bytes([data[2] ^ 0x10]) + data[3:]
+        yield x + 0.002, 0, 0x400, False, data
+
+
+def crc16(data: bytes) -> int:
+    """CCITT, as in AUTOSAR E2E profile 5."""
+    crc = 0xFFFF
+    for byte in data:
+        crc ^= byte << 8
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x1021 if crc & 0x8000 else crc << 1) & 0xFFFF
+    return crc
+
+
+def battery_frames(seconds: float):
+    """CAN FD: 27 bytes with E2E profile 5, filled up to 32. With wrong checksums at 100 s."""
+    for i, x in enumerate(np.arange(0, seconds, 0.05)):
+        current = int(1500 * np.sin(x / 7))
+        content = (
+            bytes([i % 256])
+            + current.to_bytes(2, "little", signed=True)
+            + (40000 - current).to_bytes(2, "little")
+            + bytes([int(160 - x / 10)])
+        ).ljust(25, b"\0")
+        crc = crc16(content + b"\x34\x12").to_bytes(2, "little")
+        if 100 < x < 100.2:
+            content = content[:3] + bytes([content[3] ^ 1]) + content[4:]
+        yield x + 0.003, 0, 0x500, False, (crc + content).ljust(32, b"\xaa")
+
+
 def can_messages(seconds: float, base: float):
     db = cantools.database.load_string(DBC, "dbc")
     events = []
@@ -192,14 +259,23 @@ def can_messages(seconds: float, base: float):
             events.append((x + 0.0007 + source * 1e-4, 1, can_id, True, data))
         if i % 25 == 0:
             events.append((x + 0.0015, 1, 0x3A1, False, bytes([1, 0, 0xFF, i % 256])))
+    events.extend(steering_frames(seconds))
+    events.extend(battery_frames(seconds))
     events.sort(key=lambda e: e[0])
     for x, channel, can_id, extended, data in events:
+        if can_id == 0x200 and 63.2 < x < 63.34:
+            continue  # lost frames, for the bus health
+        if channel == 1 and 80 < x < 80.2:
+            yield can.Message(timestamp=base + x, channel=channel, is_error_frame=True)
+            continue
         yield can.Message(
             timestamp=base + x,
             arbitration_id=can_id,
             is_extended_id=extended,
             data=data,
             channel=channel,
+            is_fd=len(data) > 8,
+            bitrate_switch=len(data) > 8,
             is_rx=channel == 0 or can_id != 0x3A1,
         )
 
@@ -208,8 +284,49 @@ def write_can_log(path: Path, seconds: float) -> None:
     # python-can's writer stores float epoch seconds, so sample files are only as
     # precise as that. Real loggers write exact ticks, which the reader keeps.
     with can.Logger(path) as writer:
+        errors, states = 0, list(STATES)
         for message in can_messages(seconds, START.timestamp()):
-            writer(message)
+            while states and message.timestamp >= START.timestamp() + states[0][0]:
+                write_state(writer, *states.pop(0))
+            if message.is_error_frame:
+                write_error(writer, message, errors)
+                errors += 1
+            else:
+                writer(message)
+
+
+# Time and error counter of the logger on CAN 2, and the state as ASC files have it
+STATES = (
+    (0.001, 0, "error active"),
+    (80.06, 132, "error passive - TxErr: 132 RxErr: 0"),
+    (80.15, 0, "busoff"),
+    (80.21, 0, "error active"),
+)
+
+
+def write_state(writer, seconds: float, tx_errors: int, text: str) -> None:
+    t = START.timestamp() + seconds
+    if isinstance(writer, can.ASCWriter):
+        writer.log_event(f"CAN 2 Status:chip status {text}", t)
+    elif text != "busoff":  # the code that stands for it is not known
+        code = 0 if tx_errors else 104
+        writer._add_object(31, struct.pack("<HBBL", 2, tx_errors, 0, code), t)
+
+
+def write_error(writer, message: can.Message, i: int) -> None:
+    """The way CANoe does it: python-can writes neither the type nor the identifier."""
+    code, extended = (0x82, 0x20A2) if i < 15 else (0xC7, 0x31CA)  # stuff error, ACK error
+    channel, can_id = message.channel + 1, 0x0CF00400
+    if isinstance(writer, can.ASCWriter):
+        text = f"Flags = 0xe CodeExt = {extended:#x} Code = {code:#x} ID = {can_id}x"
+        writer.log_event(
+            f"{channel}  ErrorFrame {text} DLC = 8 Position = 40 Length = 100000", message.timestamp
+        )
+    else:
+        data = CAN_ERROR_EXT_STRUCT.pack(
+            channel, 0, 0xE, code, 40, 8, 100_000, can_id | 1 << 31, extended, b""
+        )
+        writer._add_object(CAN_ERROR_EXT, data, message.timestamp)
 
 
 def write_all(folder: Path, seconds: float = 120) -> None:

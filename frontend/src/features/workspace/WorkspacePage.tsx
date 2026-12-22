@@ -5,6 +5,10 @@ import { api } from '../../api/client'
 import type { Measurement } from '../../api/types'
 import { formatCount, formatSeconds, formatStart } from '../../shared/format'
 import { FormatBadge, IconButton, Notice, Spinner, ThemeButton } from '../../shared/ui'
+import { BusPanel } from '../analysis/BusPanel'
+import { resetBus } from '../analysis/bus'
+import { resetEvents } from '../analysis/events'
+import { EventsPanel } from '../analysis/EventsPanel'
 import { GraphWindow } from '../graph/GraphWindow'
 import { MethodSelect, StatisticsTable } from '../graph/StatisticsTable'
 import { UserMenu } from '../login/Login'
@@ -23,7 +27,11 @@ export function WorkspacePage({ id }: { id: string }) {
   const { list, bottom } = useLayout()
   const setBottom = (bottom: BottomPanel | null) => useLayout.setState({ bottom })
 
-  useEffect(() => { reset(); return reset }, [reset])
+  useEffect(() => {
+    const clear = () => { reset(); resetEvents(); resetBus() }
+    clear()
+    return clear
+  }, [reset])
   const duration = measurement.data?.duration_ns
   useEffect(() => { if (duration) setDuration(duration) }, [duration, setDuration])
   const canLog = measurement.data ? measurement.data.frame_count !== null : null
@@ -80,12 +88,16 @@ export function WorkspacePage({ id }: { id: string }) {
                     <div className="tabs" role="tablist">
                       {canLog && <button type="button" role="tab" aria-selected={bottom === 'trace'} onClick={() => setBottom('trace')}>CAN trace</button>}
                       <button type="button" role="tab" aria-selected={bottom === 'statistics'} onClick={() => setBottom('statistics')}>Statistics P1 to P2</button>
+                      <button type="button" role="tab" aria-selected={bottom === 'events'} onClick={() => setBottom('events')}>Events</button>
+                      {canLog && <button type="button" role="tab" aria-selected={bottom === 'bus'} onClick={() => setBottom('bus')}>Bus health</button>}
                       <span className="spacer" />
                       {bottom === 'statistics' && <MethodSelect />}
                       <IconButton icon="close" label="Close panel" onClick={() => setBottom(null)} />
                     </div>
                     {canLog && <div className="tab-body" hidden={bottom !== 'trace'}><TracePanel m={m} groups={groups} shown={bottom === 'trace'} /></div>}
                     {bottom === 'statistics' && <div className="tab-body"><StatisticsTable measurementId={id} /></div>}
+                    {bottom === 'events' && <div className="tab-body"><EventsPanel measurementId={id} groups={channels.data} /></div>}
+                    {canLog && bottom === 'bus' && <div className="tab-body"><BusPanel measurementId={id} /></div>}
                   </section>
                 </Panel>
               </>

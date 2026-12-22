@@ -1,0 +1,124 @@
+import { expect, it } from 'vitest'
+import type { BusChannel, BusHealth, BusMessage, ControllerState, Faults } from '../../api/types'
+import { findingsOf, gapCount, guessRate, highest, isShortened, loadOf, matches, resetBus, setLimit, useBus } from './bus'
+
+const MS = 1e6
+const none: Faults = { frames: 0, count: 0, list: [] }
+const once = (start_ns: number, count = 1): Faults => ({ frames: count, count: 1, list: [{ start_ns, end_ns: start_ns + 1, count }] })
+const errors = (start_ns: number, count: number, types: [string, number][] = [], ids: [number, number, string?][] = []): BusChannel['errors'] => ({
+  frames: count, count: 1,
+  list: [{ start_ns, end_ns: start_ns, count, types: types.map(([type, n]) => ({ type, count: n })), ids: ids.map(([can_id, n, name]) => ({ can_id, extended: false, count: n, name: name ?? null })) }],
+})
+const channel = (c: Partial<BusChannel>): BusChannel =>
+  ({ channel: 1, frames: 1, slow_bits: [0], fast_bits: null, silence_count: 0, silences: [], errors: { ...none, list: [] }, states: { count: 0, list: [] }, ...c })
+const message = (m: Partial<BusMessage>): BusMessage =>
+  ({ channel: 1, can_id: 0x100, extended: false, name: null, count: 100, first_ns: 0, last_ns: 9e9, cycle_ns: 10 * MS, jitter_ns: 0, shortest_ns: 1, longest: null, gap_counts: [0, 0, 0], gaps: [], starts_late: false, stops_early: false, counters: [], checksums: [], dead_counters: [], unknown_counters: [], unknown_checksums: [], invalid: [], ...m })
+const bus = (channels: BusChannel[], messages: BusMessage[] = []): BusHealth => ({ status: 'ready', duration_ns: 10e9, window_ns: 1e9, complete: true, limits: [1, 2, 10], channels, messages })
+
+it('lists what is unusual in the order of time', () => {
+  const list = findingsOf(bus(
+    [channel({ silences: [{ start_ns: 5e9, end_ns: 6e9 }], errors: errors(2e9, 1) })],
+    [
+      message({ name: 'Engine', gaps: [{ start_ns: 1e9, end_ns: 1e9 + 20 * MS, missing: 1 }, { start_ns: 3e9, end_ns: 3e9 + 140 * MS, missing: 13 }] }),
+      message({ can_id: 0x200, stops_early: true, last_ns: 4e9 }),
+      message({ can_id: 0x300, starts_late: true, first_ns: 2e9 }),
+      message({ can_id: 0x400, cycle_ns: null }),
+    ],
+  ), 2)
+  expect(list.map((f) => [f.id, f.text])).toEqual([
+    ['0x300', 'First frame only at 2.000 s, sent every 10 ms'],
+    ['', '1 error frame'],
+    ['0x100', '13 frames missing, sent every 10 ms'],
+    ['0x200', 'No more frames until the end, sent every 10 ms'],
+    ['', 'No frames from any message'],
+  ])
+  expect(list.filter((f) => matches(f, { search: 'eng', channel: null }))).toHaveLength(1)
+  expect(list.filter((f) => matches(f, { search: '0x2', channel: 2 }))).toHaveLength(0)
+})
+
+it('names the type and the message of error frames', () => {
+  const text = (...x: Parameters<typeof errors>) => findingsOf(bus([channel({ errors: errors(...x) })]), 2)[0]!.text
+  expect(text(0, 21, [['Stuff error', 15], ['ACK error', 6]], [[0x200, 21, 'EEC1']])).toBe('21 error frames: 15 × Stuff error, 6 × ACK error, ID 0x200 EEC1')
+  expect(text(0, 5, [['ACK error', 5]], [[0x200, 3], [0x100, 2]])).toBe('5 error frames: ACK error, 3 × ID 0x200')
+  expect(text(0, 1)).toBe('1 error frame')
+})
+
+it('names the state of the controller, and only the code when it is not known', () => {
+  const text = (s: Partial<ControllerState>) => {
+    const state: ControllerState = { start_ns: 0, end_ns: 1, state: 'unknown', count: 1, tx_errors: null, rx_errors: null, code: null, chip_state: null, ...s }
+    return findingsOf(bus([channel({ states: { count: 1, list: [state] } })]), 2)[0]!.text
+  }
+  expect(text({ state: 'bus_off' })).toBe('Bus off')
+  expect(text({ state: 'passive', tx_errors: 132, rx_errors: 0 })).toBe('Error passive, TxErr 132, RxErr 0')
+  expect(text({ state: 'passive', tx_errors: 132, rx_errors: 0, code: 103, chip_state: 2 })).toBe('Error passive, TxErr 132, RxErr 0, driver code 103, state 2')
+  expect(text({ tx_errors: 0, rx_errors: 0, code: 104, count: 2 })).toBe('Unknown state: driver code 104, TxErr 0, RxErr 0, 2 times')
+  expect(text({ tx_errors: 0, rx_errors: 0, code: 0 })).toBe('Unknown state: driver code 0, TxErr 0, RxErr 0')
+})
+
+it('lists wrong counters, checksums and values', () => {
+  const at = (start_ns: number) => ({ start_ns, end_ns: start_ns + 1 })
+  const signal = { unit: 'deg', min: -780, max: 780, frames: 1, always: false, count: 1 }
+  const list = findingsOf(bus([], [message({
+    cycle_ns: null, dead_counters: ['Alive2'],
+    counters: [{ signal: null, byte: 1, bit: 0, length: 4, low: 0, high: 14, stuck: once(1, 5), jumps: once(2) }],
+    checksums: [
+      { signal: null, byte: 0, size: 2, name: 'CRC-16 0x1021', wrong: once(3) },
+      { signal: 'BatteryCRC', byte: 16, size: 2, name: 'CRC-16 0x1021', wrong: once(3, 2) },
+    ],
+    invalid: [
+      { ...signal, signal: 'Angle', list: [{ ...at(4), value: 900.0000000001, reason: 'range', text: null }] },
+      { ...signal, signal: 'State', list: [{ ...at(5), value: 3, reason: 'named', text: 'Invalid' }] },
+      { ...signal, signal: 'Speed', list: [{ ...at(6), value: 1, reason: 'not available', text: null }, { ...at(7), value: 1, reason: 'error', text: null }] },
+      { ...signal, signal: 'Unused', always: true, count: 1, list: [] },
+    ],
+  })]), 2)
+  expect(list.map((f) => [f.kind, f.text])).toEqual([
+    ['counter', 'Alive2 never changes'],
+    ['invalid', 'Never valid: Unused'],
+    ['counter', 'Counter stands still in 5 frames'],
+    ['counter', 'Counter jumps'],
+    ['checksum', 'Checksum in byte 0 is wrong in 1 frame'],
+    ['checksum', 'BatteryCRC is wrong in 2 frames'],
+    ['invalid', 'Angle is 900 deg, allowed -780 to 780 deg'],
+    ['invalid', 'State is "Invalid"'],
+    ['invalid', 'Speed is not available'],
+    ['invalid', 'Speed reports an error'],
+  ])
+  expect(isShortened(bus([], [message({ invalid: [{ ...signal, signal: 'Unused', always: true, list: [] }] })]), 2)).toBe(false)
+  expect(isShortened(bus([], [message({ checksums: [{ signal: null, byte: 0, size: 1, name: '', wrong: { ...none, count: 1 } }] })]), 2)).toBe(true)
+})
+
+it('says when the list is shortened', () => {
+  const one = bus([channel({})], [message({ gap_counts: [5, 1, 0], gaps: [{ start_ns: 0, end_ns: 1, missing: 2 }] })])
+  expect(isShortened(one, 2)).toBe(false)
+  expect(isShortened(one, 1)).toBe(true)
+  expect(isShortened(bus([channel({ errors: { frames: 3, count: 3, list: [] } })]), 2)).toBe(true)
+})
+
+it('reports gaps from the chosen number of missing frames', () => {
+  const m = message({ gap_counts: [2, 1, 0], gaps: [{ start_ns: 0, end_ns: 1, missing: 1 }, { start_ns: 5, end_ns: 9, missing: 3 }] })
+  const texts = (limit: number) => findingsOf(bus([], [m]), limit).map((f) => f.text)
+  expect(texts(1)).toEqual(['1 frame missing, sent every 10 ms', '3 frames missing, sent every 10 ms'])
+  expect(texts(2)).toEqual(['3 frames missing, sent every 10 ms'])
+  expect(texts(10)).toEqual([])
+  expect([1, 2, 10].map((n) => gapCount(m, bus([]), n))).toEqual([2, 1, 0])
+  setLimit(10)
+  resetBus() // another file
+  expect(useBus.getState().limit).toBe(10)
+})
+
+it('computes the bus load', () => {
+  const times = { window_ns: 1e9, duration_ns: 2.1e9 }
+  // 100,000 bits at 500 kbit/s are 200 ms. The last 0.1 s is too short for a peak.
+  expect(loadOf(channel({ slow_bits: [100_000, 250_000, 50_000] }), times, 500, 2000)).toEqual({ percent: [20, 50], peak: 50, peakAt: 1, average: expect.closeTo(38.1, 1) })
+  // A longer one is drawn, but a few frames more or less must not make it the peak.
+  expect(loadOf(channel({ slow_bits: [100_000, 99_000] }), { window_ns: 1e9, duration_ns: 1.9e9 }, 500, 2000)).toMatchObject({ percent: [20, 22], peak: 20, peakAt: 0 })
+  expect(loadOf(channel({ slow_bits: [100_000], fast_bits: [400_000] }), { window_ns: 1e9, duration_ns: 1e9 }, 500, 2000).percent).toEqual([40])
+  expect(guessRate(channel({ slow_bits: Array(10).fill(600_000) }), bus([]), 2000)).toBe(1000)
+  expect(guessRate(channel({ slow_bits: Array(10).fill(100_000) }), bus([]), 2000)).toBe(500)
+})
+
+it('keeps every peak when it draws fewer points', () => {
+  expect(highest([1, 9, 2, 3, 4], 3)).toEqual([9, 3, 4])
+  expect(highest([1, 2], 3)).toEqual([1, 2])
+})

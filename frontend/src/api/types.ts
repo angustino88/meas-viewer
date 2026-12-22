@@ -112,6 +112,90 @@ export type StatisticsResult =
     }
   | NotReady
 
+export type Operator = '<' | '<=' | '=' | '!=' | '>=' | '>' | 'invalid'
+export interface EventQuery {
+  conditions: { signal_id: string; operator: Operator; value: number }[]
+  match: 'all' | 'any'
+  min_duration_ns: number
+}
+export interface TimeRange { start_ns: number; end_ns: number }
+export interface EventList {
+  status: 'ready'
+  duration_ns: number | null
+  total: number // `events` holds only the first 5,000
+  total_ns: number
+  events: TimeRange[]
+}
+
+/** Frames with the same fault. Those close together are one entry, and the largest 100 are listed. */
+export interface Faults { frames: number; count: number; list: (TimeRange & { count: number })[] }
+/** The CAN controller of the logger was not in its normal state. */
+export interface ControllerState extends TimeRange {
+  state: 'unknown' | 'warning' | 'passive' | 'bus_off'
+  count: number // reports in a row
+  tx_errors: number | null // the highest
+  rx_errors: number | null
+  code: number | null // of the driver, only in BLF files
+  chip_state: number | null
+}
+export interface BusChannel {
+  channel: number
+  frames: number
+  slow_bits: number[] // per window, sent at the nominal bit rate
+  fast_bits: number[] | null // sent at the data bit rate, null without CAN FD
+  silence_count: number
+  silences: TimeRange[]
+  errors: Omit<Faults, 'list'> & {
+    list: (Faults['list'][number] & {
+      types: { type: string; count: number }[] // most frequent first, only those the logger recorded
+      ids: { can_id: number; extended: boolean; count: number; name: string | null }[]
+    })[]
+  }
+  states: { count: number; list: ControllerState[] }
+}
+export interface BusMessage {
+  channel: number
+  can_id: number
+  extended: boolean
+  name: string | null
+  count: number
+  first_ns: number
+  last_ns: number
+  cycle_ns: number | null // null: not sent in a fixed cycle
+  jitter_ns: number | null
+  shortest_ns: number | null
+  longest: TimeRange | null
+  gap_counts: number[] // one for each of the limits
+  gaps: (TimeRange & { missing: number })[] // the longest 100
+  starts_late: boolean
+  stops_early: boolean
+  counters: { signal: string | null; byte: number; bit: number; length: number; low: number; high: number; stuck: Faults; jumps: Faults }[] // signal: its name in the DBC
+  checksums: { signal: string | null; byte: number; size: number; name: string; wrong: Faults }[]
+  dead_counters: string[] // counters of the DBC that never change
+  unknown_counters: string[] // in the DBC, but not recognized in the data
+  unknown_checksums: string[]
+  invalid: InvalidSignal[]
+}
+export interface InvalidSignal {
+  signal: string
+  unit: string
+  min: number | null
+  max: number | null
+  frames: number
+  always: boolean // never valid, then nothing is listed
+  count: number
+  list: (TimeRange & { value: number | null; reason: 'named' | 'not available' | 'error' | 'range' | 'not a number'; text: string | null })[]
+}
+export interface BusHealth {
+  status: 'ready'
+  duration_ns: number
+  window_ns: number
+  complete: boolean // false: read before error types and controller states were kept
+  limits: number[] // missing frames in a row that can be chosen as the limit
+  channels: BusChannel[]
+  messages: BusMessage[]
+}
+
 export interface Frame {
   frame: number
   t_ns: number
@@ -123,6 +207,8 @@ export interface Frame {
   esi: boolean
   remote: boolean
   error: boolean
+  error_type: string | null
+  error_place: string | null
   rx: boolean
   dlc: number
   data: string

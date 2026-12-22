@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI
 
 from app.api.deps import current_user, same_origin
-from app.api.v1 import auth, databases, frames, measurements, signals, uploads
+from app.api.v1 import auth, bus, databases, frames, measurements, signals, uploads
 from app.core.config import get_settings
 from app.storage.local import get_storage
 
@@ -47,7 +47,7 @@ app = FastAPI(
     docs_url="/api/docs",
     openapi_url="/api/openapi.json",
 )
-for module in (uploads, measurements, signals, frames, databases):
+for module in (uploads, measurements, signals, frames, bus, databases):
     # Required for every endpoint here, so a new one cannot be public by accident.
     app.include_router(
         module.router,

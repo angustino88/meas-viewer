@@ -161,7 +161,7 @@ def test_detach_and_conflict(client, samples):
         for c in (dbc, dbc + b"\n\n")
     ]
     first = client.post(url, json={"database_id": ids[0], "can_channel": 1}).json()
-    assert first["matched_messages"] == 3 and not first["warnings"]
+    assert first["matched_messages"] == 5 and not first["warnings"]
     assert client.post(url, json={"database_id": ids[0], "can_channel": 1}).status_code == 409
     second = client.post(url, json={"database_id": ids[1], "can_channel": 1}).json()
     assert second["matched_messages"] == 0 and "attached earlier" in second["warnings"][0]

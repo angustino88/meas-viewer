@@ -1,10 +1,11 @@
 import { useEffect } from 'react'
 import { create } from 'zustand'
 import { api } from '../../api/client'
+import { stepEvent } from '../analysis/events'
 import { fit, goHome, moveCurves, roundAxes, saveHome, stackSignals, zoom } from '../graph/scaling'
 import { type ProbeName, useWorkspace } from './store'
 
-export type BottomPanel = 'trace' | 'statistics'
+export type BottomPanel = 'trace' | 'statistics' | 'events' | 'bus'
 
 /** Signals whose properties are open, and the legend row next to which they are shown. */
 interface Styling { ids: string[]; x: number; top: number; bottom: number }
@@ -148,6 +149,8 @@ export const SHORTCUTS = {
   'Only in this viewer': {
     sampleBack: { label: 'Probe to the previous sample', show: '<', keys: ['<'], run: (s) => stepSample(s, false) },
     sampleOn: { label: 'Probe to the next sample', show: '>', keys: ['>'], run: (s) => stepSample(s, true) },
+    nextEvent: { label: 'Go to the next event', show: 'N', keys: ['n'], run: () => stepEvent(1) },
+    lastEvent: { label: 'Go to the previous event', show: 'Shift N', keys: ['shift+n'], run: () => stepEvent(-1) },
     p1: { label: 'Use P1 for these keys', show: '1', keys: ['1'], run: (s) => s.setActiveProbe('p1') },
     p2: { label: 'Use P2 for these keys', show: '2', keys: ['2'], run: (s) => s.setActiveProbe('p2') },
     center: {

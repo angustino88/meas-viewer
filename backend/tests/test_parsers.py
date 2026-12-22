@@ -6,6 +6,7 @@ import numpy as np
 import pyarrow as pa
 import pytest
 
+from app.domain.can_errors import ACTIVE, BUS_OFF, PASSIVE, PLACES, TYPES, UNKNOWN, WARNING
 from app.parsers.can_log import CanLogReader
 
 
@@ -106,3 +107,177 @@ def test_asc_start_time_comes_from_the_trigger_block(tmp_path):
     table, info = read(path, "asc")
     assert table["t_ns"].to_pylist() == [1_234_000]
     assert info.start_time_ns == 1_797_926_400_000_000_000
+
+
+def blf_object(kind, t, content, version=1):
+    head = 32 if version == 1 else 40
+    extra = b"\0" * (head - 32)
+    data = struct.pack("<4sHHLL", b"LOBJ", head, version, head + len(content), kind)
+    data += struct.pack("<LHHQ", 2, 0, 0, t) + extra + content
+    return data + b"\0" * (len(content) % 4)
+
+
+def write_blf(path, objects, container=1 << 20):
+    """Objects in compressed containers, like CANoe: they can go on in the next container."""
+    with can.BLFWriter(path):
+        pass
+    header = path.read_bytes()[:144]
+    stream = b"".join(objects)
+    with open(path, "wb") as f:
+        f.write(header)
+        for i in range(0, len(stream), container):
+            body = zlib.compress(stream[i : i + container])
+            f.write(struct.pack("<4sHHLL", b"LOBJ", 16, 1, 32 + len(body), 10))
+            f.write(struct.pack("<H6xL4x", 2, len(stream[i : i + container])) + body)
+            f.write(b"\0" * (len(body) % 4))
+        size = f.tell()
+        f.seek(16)
+        f.write(struct.pack("<Q", size))
+
+
+def errors_of(table):
+    return [
+        (r["channel"], TYPES[r["error_type"]], PLACES.get(r["error_place"]), r["can_id"])
+        for r in table.to_pylist()
+        if r["error"]
+    ]
+
+
+def error_ext(channel, flags, ecc, extended, can_id=0):
+    return struct.pack("<HHLBBBxLLH2x8s", channel, 0, flags, ecc, 0, 0, 0, can_id, extended, b"")
+
+
+FRAME = struct.pack("<HBBL8s", 1, 0, 8, 0x100, b"LOBJ1234")
+
+
+@pytest.mark.parametrize("container", [1 << 20, 200, 77])
+@pytest.mark.parametrize("version", [1, 2])
+def test_error_records_of_blf(tmp_path, container, version):
+    fd = struct.pack("<BBBBHHHBxLLLLLLLH2x", 3, 15, 0, 0xC7, 2, 0x31CA, 1, 0, 0x44, *[0] * 6, 556)
+    contents = [
+        (1, FRAME),
+        (2, struct.pack("<HHL", 2, 0, 0)),  # the oldest kind, which python-can skips
+        (2, struct.pack("<HH", 1, 0)),  # the same without its last field
+        (1, FRAME),
+        (73, error_ext(1, 0xE, 0x82, 0x20A2, 0x200)),
+        (73, error_ext(1, 1, 0b10100010, 0)),
+        (73, error_ext(1, 1, 0b11011001, 0, 0x80000000 | 0x0CF00400)),
+        (73, error_ext(1, 0, 0xFF, 0xFFFF)),
+        (73, error_ext(1, 2, 0, 0xFFFF)),
+        (104, fd),
+        (1, FRAME),
+    ]
+    path = tmp_path / "x.blf"
+    objects = [blf_object(k, i * 1001, c, version) for i, (k, c) in enumerate(contents)]
+    write_blf(path, objects, container)
+    table, info = read(path, "blf")
+    assert not info.warnings
+    assert table["t_ns"].to_pylist() == [i * 1001 for i in range(len(contents))]
+    assert errors_of(table) == [
+        (2, None, None, 0),
+        (1, None, None, 0),
+        (1, "Stuff error", None, 0x200),
+        (1, "Stuff error", "identifier", 0),
+        (1, "Other error", "ACK slot", 0x0CF00400),
+        (1, None, None, 0),
+        (1, None, None, 0),
+        (3, "ACK error", None, 0x44),
+    ]
+    frames = [r for r in table.to_pylist() if not r["error"]]
+    assert [r["data"] for r in frames] == [b"LOBJ1234"] * 3
+    assert {r["error_type"] for r in frames} == {0}
+
+
+def test_error_records_of_asc(tmp_path):
+    # These error lines are from the CANoe examples that python-can is tested with.
+    fd = "Not Acknowledge error, dominant error flag fffe c7 31ca Arb. 556 44 0 0 f 64"
+    path = tmp_path / "x.asc"
+    path.write_text(
+        "date Sam Sep 30 15:06:13.191 2017\nbase hex  timestamps absolute\n"
+        "internal events logged\nBegin Triggerblock Sam Sep 30 15:06:13.191 2017\n"
+        "   0.000000 Start of measurement\n"
+        "   2.501000 1 ErrorFrame\n"
+        "   2.501010 1 ErrorFrame ECC: 10100010\n"
+        "   2.501020 2 ErrorFrame Flags = 0xe CodeExt = 0x20a2 Code = 0x82 ID = 0 DLC = 0 "
+        "Position = 5 Length = 11300\n"
+        "   2.501030 2 ErrorFrame Flags = 0xe CodeExt = 0x20a2 Code = 0x82 ID = 418119424x DLC = 8 "
+        "Position = 50 Length = 11300\n"
+        "   3.000000 1  100  Rx d 1 FF\n"
+        f"  30.806898 CANFD   5 Tx ErrorFrame {fd} {'00 ' * 64} 1331984 11 0 46500250 460a0250\n"
+        "  31.000000 CANFD   5 Tx ErrorFrame\n"
+        "End TriggerBlock\n"
+    )
+    table, _ = read(path, "asc")
+    assert errors_of(table) == [
+        (1, None, None, 0),
+        (1, "Stuff error", "identifier", 0),
+        (2, "Stuff error", None, 0),
+        (2, "Stuff error", None, 0x18EBFF00),
+        (5, "ACK error", None, 0x44),
+        (5, None, None, 0),
+    ]
+    assert table["extended"].to_pylist()[3] and table.num_rows == 7
+
+
+def states_of(path, fmt):
+    reader = CanLogReader(path, fmt)
+    frames = pa.concat_tables(reader.batches(2))
+    reader.close()
+    return frames, [tuple(row.values()) for row in reader.states().to_pylist()]
+
+
+@pytest.mark.parametrize("container", [1 << 20, 50])
+def test_controller_states_of_blf(tmp_path, container):
+    ext = struct.pack("<HBBLLBBH16x", 2, 0, 130, 77, 0, 2, 0, 0)
+    objects = [
+        blf_object(1, 1000, FRAME),
+        # This record is from a real file: 16.97145 ms after the start, error code 104.
+        bytes.fromhex(
+            "4c4f424a20000100280000001f0000000200000000000000baf60201000000000100000068000000"
+        ),
+        blf_object(74, 17_000_000, ext),
+        blf_object(31, 18_000_000, struct.pack("<HBBL", 1, 128, 0, 5)),
+        blf_object(1, 19_000_000, FRAME),
+    ]
+    write_blf(tmp_path / "x.blf", objects, container)
+    frames, states = states_of(tmp_path / "x.blf", "blf")
+    assert frames["t_ns"].to_pylist() == [1000, 19_000_000]
+    assert states == [
+        (16_971_450, 1, UNKNOWN, 0, 0, 104, None),
+        (17_000_000, 2, PASSIVE, 0, 130, 77, 2),
+        (18_000_000, 1, PASSIVE, 128, 0, 5, None),
+    ]
+
+
+@pytest.mark.parametrize("times", ["absolute", "relative"])
+def test_controller_states_of_asc(tmp_path, times):
+    events = [
+        (0.016, "CAN 1 Status:chip status error passive - TxErr: 132 RxErr: 0"),
+        (0.017, "CAN 2 Status:chip status error active"),
+        (0.020, "1  100  Rx d 1 FF"),
+        (0.030, "CAN 1 Status:chip status warning limit - TxErr: 96 RxErr: 1"),
+        (0.040, "CAN 2 Status:chip status busoff"),
+        (0.045, "CAN 1 Status:message lost"),
+        (0.050, "1  100  Rx d 1 FF"),
+        (0.060, "CAN 1 Status:chip status bus off"),
+    ]
+    if times == "relative":
+        events.pop(5)  # events that are not read are not counted, as the warning says
+        before = [0, *(t for t, _ in events)]
+        events = [(t - b, text) for (t, text), b in zip(events, before, strict=False)]
+    path = tmp_path / "x.asc"
+    lines = "".join(f"   {t:.6f} {text}\n" for t, text in events)
+    path.write_text(
+        f"date Sam Sep 30 15:06:13.191 2017\nbase hex  timestamps {times}\n"
+        f"internal events logged\n   0.000000 Start of measurement\n{lines}"
+    )
+    frames, states = states_of(path, "asc")
+    ms = 1_000_000
+    assert frames["t_ns"].to_pylist() == [20 * ms, 50 * ms]
+    assert states == [
+        (16 * ms, 1, PASSIVE, 132, 0, None, None),
+        (17 * ms, 2, ACTIVE, None, None, None, None),
+        (30 * ms, 1, WARNING, 96, 1, None, None),
+        (40 * ms, 2, BUS_OFF, None, None, None, None),
+        (60 * ms, 1, BUS_OFF, None, None, None, None),
+    ]

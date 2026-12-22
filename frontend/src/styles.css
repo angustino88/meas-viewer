@@ -384,6 +384,63 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .data-table tbody tr.active { background: var(--select); }
 .data-table.stale td.right { color: var(--text-2); }
 
+/* Lists of the analysis: events and bus health */
+.row-list { flex: 1; min-height: 0; overflow: auto; }
+.row-head, .row-list .row { display: grid; align-items: center; column-gap: 14px; width: 100%; height: 26px; padding: 0 12px; border: 0; border-bottom: 1px solid var(--grid); border-radius: 0; text-align: left; }
+.row-head { position: sticky; top: 0; z-index: 1; background: var(--plot); color: var(--text-2); font-size: 13px; }
+.row-list .row { position: absolute; inset: 0 0 auto; justify-content: normal; background: none; font-weight: 400; }
+.row-list .row:hover { background: var(--chrome); border-color: var(--grid); }
+.row-list .row.active { background: var(--select); }
+.row-list .row:focus-visible { outline-offset: -2px; }
+.row-list span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-list b { font-weight: 600; }
+.row-list.stale .row { color: var(--text-2); }
+
+.events { display: flex; height: 100%; }
+.event-form { display: grid; align-content: start; gap: 6px; flex: none; width: 560px; max-width: 60%; padding: 8px 10px; overflow: auto; border-right: 1px solid var(--line); }
+.condition { display: flex; align-items: center; gap: 6px; }
+.condition > :first-child { flex: none; width: 76px; color: var(--text-2); }
+.condition > select:first-child { width: 64px; margin-right: 12px; color: var(--text); }
+.condition .least { width: 64px; }
+.condition .primary { margin-left: auto; }
+.condition .value { flex: none; width: 138px; }
+.condition .value input { flex: 1; min-width: 0; }
+.picker { flex: 1; min-width: 90px; }
+.picker input { width: 100%; }
+.picker input.chosen::placeholder { color: var(--text-2); }
+.picker-list { position: fixed; z-index: 30; max-width: 460px; overflow: auto; padding: 4px 0; background: var(--chrome); border: 1px solid var(--text-2); border-radius: 5px; box-shadow: 0 6px 20px rgb(0 0 0 / 25%); }
+.picker-list [role='option'] { display: flex; align-items: baseline; justify-content: space-between; gap: 18px; padding: 3px 10px; cursor: pointer; white-space: nowrap; }
+.picker-list [role='option']:hover { background: var(--raised); }
+.picker-list [aria-selected='true'] { background: var(--select); }
+.picker-list p { padding: 3px 10px; }
+.event-results { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.results-head { display: flex; align-items: center; gap: 14px; flex: none; height: 34px; padding: 0 6px 0 12px; }
+.results-head b { font-weight: 600; }
+
+/* Neutral, because color belongs to the signals */
+.event-layer { position: absolute; top: 26px; bottom: 24px; z-index: 4; height: calc(100% - 50px); pointer-events: none; }
+.event-layer path { fill: color-mix(in srgb, var(--text) 9%, transparent); }
+.event-strip { position: absolute; bottom: 0; left: 0; height: 4px !important; }
+.overview-strip .event-strip path { fill: var(--text); }
+
+.bus { display: flex; flex-direction: column; height: 100%; }
+.bus .trace-tools { flex: none; }
+.loads { flex: 1; overflow: auto; padding: 8px 12px; }
+.load { padding: 10px 0 4px; }
+.load-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.load-facts select { height: 24px; }
+.load-facts b { font-weight: 600; }
+.load-chart { display: grid; grid-template-columns: 38px 1fr; column-gap: 6px; margin-top: 6px; color: var(--text-2); font-size: 13px; }
+.load-scale { display: flex; flex-direction: column; justify-content: space-between; line-height: 1; text-align: right; }
+.load-plot { position: relative; height: 64px; border: solid var(--grid); border-width: 1px 0; cursor: pointer; }
+.load-plot svg { display: block; width: 100%; height: 100%; }
+.load-plot .area { fill: var(--select); }
+.load-plot .line { fill: none; stroke: var(--text-2); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.load-plot i { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--text); pointer-events: none; }
+.load-tip { position: absolute; top: 4px; margin-left: 7px; padding: 1px 7px; background: var(--chrome); border: 1px solid var(--text-2); border-radius: 4px; color: var(--text); white-space: nowrap; pointer-events: none; }
+.load-tip.before { margin-left: -7px; transform: translateX(-100%); }
+.load-times { grid-column: 2; display: flex; justify-content: space-between; }
+
 /* CAN trace */
 .trace { display: flex; flex-direction: column; height: 100%; background: var(--plot); }
 .trace-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--grid); }
@@ -393,7 +450,7 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .trace > .notice { border-radius: 0; }
 .trace-row {
   display: grid; align-items: center; height: 23px; padding-right: 10px; column-gap: 12px; white-space: nowrap; border-bottom: 1px solid var(--grid);
-  grid-template-columns: 22px 104px 24px 84px minmax(130px, 300px) 26px 56px 30px minmax(190px, 1fr);
+  grid-template-columns: 22px 104px 24px 84px minmax(130px, 300px) 26px 76px 30px minmax(190px, 1fr);
 }
 .trace-row > * { overflow: hidden; text-overflow: ellipsis; }
 .trace-row > :nth-child(2), .trace-row > :nth-child(3), .trace-row > :nth-child(8) { text-align: right; }

@@ -5,13 +5,14 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import joinedload
 
 from app.api.deps import CurrentUser, Db, Storage, ready_measurement
-from app.api.schemas import ProbeQuery, SignalQuery, StatisticsQuery, StepQuery
+from app.api.schemas import EventQuery, ProbeQuery, SignalQuery, StatisticsQuery, StepQuery
 from app.core.config import get_settings
 from app.domain.models import ChannelGroup, GroupState, Signal
-from app.query import series
+from app.query import events, series
 from app.services import jobs
 
 router = APIRouter(prefix="/measurements/{measurement_id}", tags=["signals"])
+MAX_EVENTS = 5000  # in one answer
 
 
 def _signals(s, measurement_id: str, ids: list[str]) -> list[Signal]:
@@ -207,6 +208,51 @@ def statistics(
         for x, row in zip(members, rows, strict=True):
             result[x.id] = {"id": x.id, "status": "ready", **row}
     return _json({"weighting": "sample", "signals": list(result.values())})
+
+
+@router.post("/events")
+def find_events(
+    measurement_id: str, body: EventQuery, s: Db, user: CurrentUser, storage: Storage
+) -> Response:
+    """Time ranges of the whole recording in which the conditions are true."""
+    m = ready_measurement(s, measurement_id, user)
+    signals = {x.id: x for x in _signals(s, measurement_id, [c.signal_id for c in body.conditions])}
+    _request_conversion(s, [x for x in signals.values() if x.group.sample_count])
+    states = {i: _not_ready(x) for i, x in signals.items()}
+    for i, x in signals.items():
+        status = states[i]["status"] if states[i] else "ready"
+        if status == "failed":
+            raise HTTPException(409, f"{x.name} could not be read: {states[i]['error']}")
+        if status == "empty":
+            raise HTTPException(409, f"{x.name} has no samples in this recording.")
+        if status == "unsupported" or x.kind == "text":
+            raise HTTPException(409, f"{x.name} has no numbers, so it cannot be searched.")
+    if any(states.values()):
+        return _json({"status": "pending"}, 202)
+
+    folder = storage.processed_dir(measurement_id)
+    conditions = []
+    for c in body.conditions:
+        x = signals[c.signal_id]
+        conditions.append(events.Condition(folder / x.file, x.column, c.operator, c.value))
+    try:
+        starts, ends = events.search(conditions, body.match == "all", body.min_duration_ns)
+    except events.TooManyChanges:
+        raise HTTPException(
+            400, "A condition changes too often in this recording. Choose another limit."
+        ) from None
+    return _json(
+        {
+            "status": "ready",
+            "duration_ns": m.duration_ns,
+            "total": len(starts),
+            "total_ns": int((ends - starts).sum()),
+            "events": [
+                {"start_ns": int(a), "end_ns": int(b)}
+                for a, b in zip(starts[:MAX_EVENTS], ends[:MAX_EVENTS], strict=True)
+            ],
+        }
+    )
 
 
 @router.post("/groups/{group_id}/retry", status_code=202)
