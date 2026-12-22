@@ -47,6 +47,7 @@ export function WorkspacePage({ id }: { id: string }) {
         <span className="muted small">
           {m.start_time_ns && formatStart(m.start_time_ns, !canLog)}
           {canLog && ` · ${formatCount(m.frame_count!)} frames`}
+          {!m.mine && ` · shared by ${m.owner}`}
         </span>
         <div className="spacer" />
         <Probes />
@@ -55,7 +56,7 @@ export function WorkspacePage({ id }: { id: string }) {
       {m.warnings.length > 0 && <Notice tone="warning">{m.warnings.join(' ')}</Notice>}
       <PanelGroup orientation="horizontal" className="body">
         <Panel defaultSize={290} minSize={200} maxSize="50%">
-          <Explorer measurementId={id} groups={channels.data} error={channels.error?.message} canLog={canLog} />
+          <Explorer measurementId={id} groups={channels.data} error={channels.error?.message} canLog={canLog} mine={m.mine} />
         </Panel>
         <Separator className="separator vertical" />
         <Panel minSize={360}>

@@ -1,6 +1,6 @@
 import type {
-  Attachment, CanChannel, Database, DecodedValue, Frame, Group, Measurement, Method,
-  ProbeResult, SignalResult, StatisticsResult, StorageUsage, TraceFilter, UploadState,
+  Attachment, AuthConfig, CanChannel, Database, DecodedValue, Frame, Group, Measurement, Method,
+  ProbeResult, SignalResult, StatisticsResult, StorageUsage, TraceFilter, UploadState, User,
 } from './types'
 
 const BASE = '/api/v1'
@@ -20,6 +20,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
     throw new ApiError(0, 'The server cannot be reached. Check your connection.')
   }
   if (!response.ok) {
+    if (response.status === 401 && !path.startsWith('/auth/')) dispatchEvent(new Event('session-ended'))
     const body = await response.json().catch(() => null)
     const detail = typeof body?.detail === 'string' ? body.detail : null
     throw new ApiError(response.status, detail ?? `The server reported an error (${response.status}).`)
@@ -49,9 +50,14 @@ function traceParams(filter: TraceFilter, extra: Record<string, number> = {}): s
 const m = (id: string) => `/measurements/${id}`
 
 export const api = {
+  authConfig: () => request<AuthConfig>('/auth/config'),
+  me: () => request<{ user: User | null }>('/auth/me'),
+  login: (id_token: string, nonce_secret: string) => send<{ user: User }>('POST', '/auth/login', { id_token, nonce_secret }),
+  logout: () => send<void>('POST', '/auth/logout'),
+
   measurements: () => request<Measurement[]>('/measurements'),
   open: (id: string) => send<Measurement>('POST', `${m(id)}/open`),
-  setKeep: (id: string, keep: boolean) => send<Measurement>('PATCH', m(id), { keep }),
+  change: (id: string, patch: { keep?: boolean; shared?: boolean }) => send<Measurement>('PATCH', m(id), patch),
   remove: (id: string) => send<void>('DELETE', m(id)),
   cancel: (id: string) => send<Measurement>('POST', `${m(id)}/cancel`),
   retry: (id: string) => send<Measurement>('POST', `${m(id)}/retry`),

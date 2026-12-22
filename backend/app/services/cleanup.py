@@ -5,7 +5,8 @@ import shutil
 import time
 from datetime import datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
+from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.db import session_scope
@@ -14,8 +15,11 @@ from app.domain.models import (
     GroupState,
     Job,
     JobState,
+    LoginNonce,
     Measurement,
     Status,
+    User,
+    UserSession,
     utcnow,
 )
 from app.processing.series import remove_group_files
@@ -31,6 +35,12 @@ def expires_at(m: Measurement) -> datetime | None:
     if m.status == Status.UPLOADING:
         return m.last_opened_at + timedelta(hours=get_settings().abandoned_upload_hours)
     return m.last_opened_at + timedelta(days=get_settings().expire_days)
+
+
+def used_by(s: Session, user: User) -> int:
+    """Bytes that count toward the quota of a user."""
+    total = func.sum(Measurement.size_bytes + Measurement.processed_bytes)
+    return int(s.scalar(select(func.coalesce(total, 0)).where(Measurement.owner_id == user.id)))
 
 
 def request_delete(measurement_id: str) -> None:
@@ -61,6 +71,8 @@ def cleanup() -> dict[str, int]:
             for m in s.scalars(select(Measurement).where(Measurement.status != Status.DELETING))
             if (limit := expires_at(m)) and limit < now
         ]
+        s.execute(delete(UserSession).where(UserSession.expires_at < now))
+        s.execute(delete(LoginNonce).where(LoginNonce.expires_at < now))
     for measurement_id in expired:
         request_delete(measurement_id)
     result = {"expired": len(expired), "orphans": _remove_orphans(), "released": 0}

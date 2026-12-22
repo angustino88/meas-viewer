@@ -18,13 +18,20 @@ from app.domain.models import (
 from app.storage.local import LocalStorage
 
 
-def save_database(s: Session, filename: str, content: bytes, storage: LocalStorage) -> BusDatabase:
+def save_database(
+    s: Session, owner_id: str | None, filename: str, content: bytes, storage: LocalStorage
+) -> BusDatabase:
     checksum = hashlib.sha256(content).hexdigest()
-    existing = s.scalar(select(BusDatabase).where(BusDatabase.checksum == checksum))
+    existing = s.scalar(
+        select(BusDatabase).where(
+            BusDatabase.checksum == checksum, BusDatabase.owner_id == owner_id
+        )
+    )
     if existing:
         return existing
     db = parse_dbc(content)
     row = BusDatabase(
+        owner_id=owner_id,
         filename=filename,
         checksum=checksum,
         message_count=len(db.messages),

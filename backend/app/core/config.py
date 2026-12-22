@@ -15,6 +15,19 @@ class Settings(BaseSettings):
     data_dir: Path = Path("./data")
     database_url: str = "sqlite:///./data/meas-viewer.db"
     redis_url: str = "redis://localhost:6379/0"
+    # "aad" requires a Microsoft Entra ID (Azure AD) login. "none" gives everyone who
+    # can reach the server access to every file.
+    auth: Literal["none", "aad"] = "none"
+    aad_tenant_id: str = ""
+    aad_client_id: str = ""
+    aad_authority: str = "https://login.microsoftonline.com"
+    # Optional: only these user name domains may sign in, e.g. '["example.com"]'.
+    aad_allowed_domains: list[str] = []
+    session_hours: int = 12
+    cookie_secure: bool = True
+    # Originals and converted data of one user. Only enforced with a login.
+    quota_bytes: int = 100 * GB
+
     # "thread" runs jobs inside the API process: no Redis needed for development.
     job_backend: Literal["celery", "thread"] = "thread"
 
@@ -39,6 +52,13 @@ class Settings(BaseSettings):
     max_signals_per_query: int = 64
     max_frames_per_page: int = 1000
     max_database_bytes: int = 50_000_000
+
+    def check_auth(self) -> None:
+        if self.auth == "aad" and not (self.aad_tenant_id and self.aad_client_id):
+            raise RuntimeError(
+                "MV_AUTH=aad needs MV_AAD_TENANT_ID and MV_AAD_CLIENT_ID. "
+                "Use MV_AUTH=none only on a computer that nobody else can reach."
+            )
 
 
 @lru_cache

@@ -6,7 +6,7 @@ import { formatCount } from '../../shared/format'
 import { IconButton, Notice, Spinner } from '../../shared/ui'
 import { useWorkspace } from '../workspace/store'
 
-export function DatabaseBar({ measurementId }: { measurementId: string }) {
+export function DatabaseBar({ measurementId, mine }: { measurementId: string; mine: boolean }) {
   const client = useQueryClient()
   const [open, setOpen] = useState(false)
   const attachments = useQuery({ queryKey: ['attachments', measurementId], queryFn: () => api.attachments(measurementId) })
@@ -26,7 +26,7 @@ export function DatabaseBar({ measurementId }: { measurementId: string }) {
     <div className="databases">
       <div className="databases-head">
         <h2>DBC files</h2>
-        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Close' : 'Attach DBC'}</button>
+        {mine && <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Close' : 'Attach DBC'}</button>}
       </div>
       {attachments.data?.map((a) => (
         <div key={a.id} className="attachment">
@@ -34,7 +34,7 @@ export function DatabaseBar({ measurementId }: { measurementId: string }) {
           <span className="name" title={a.filename}>{a.filename}</span>
           {a.j1939 && <span className="tag">J1939</span>}
           <span className="muted small" title="Messages of this DBC that are in the recording">{a.matched_messages}/{a.message_count}</span>
-          <IconButton icon="close" label={`Detach ${a.filename}`} onClick={() => detach.mutate(a.id)} />
+          {mine && <IconButton icon="close" label={`Detach ${a.filename}`} onClick={() => detach.mutate(a.id)} />}
           {a.warnings.map((w) => <Notice key={w} tone="warning">{w}</Notice>)}
           {a.matched_messages === 0 && !a.warnings.length && (
             <Notice tone="warning">No message of this DBC is on CAN {a.can_channel}. Is it the right channel?</Notice>

@@ -2,9 +2,10 @@ import logging
 import threading
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 
-from app.api.v1 import databases, frames, measurements, signals, uploads
+from app.api.deps import current_user, same_origin
+from app.api.v1 import auth, databases, frames, measurements, signals, uploads
 from app.core.config import get_settings
 from app.storage.local import get_storage
 
@@ -30,6 +31,7 @@ def _development_loop(stop: threading.Event) -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    get_settings().check_auth()
     app.state.storage = get_storage()
     stop = threading.Event()
     if get_settings().job_backend == "thread":
@@ -46,7 +48,13 @@ app = FastAPI(
     openapi_url="/api/openapi.json",
 )
 for module in (uploads, measurements, signals, frames, databases):
-    app.include_router(module.router, prefix="/api/v1")
+    # Required for every endpoint here, so a new one cannot be public by accident.
+    app.include_router(
+        module.router,
+        prefix="/api/v1",
+        dependencies=[Depends(same_origin), Depends(current_user)],
+    )
+app.include_router(auth.router, prefix="/api/v1", dependencies=[Depends(same_origin)])
 
 
 @app.get("/api/health")

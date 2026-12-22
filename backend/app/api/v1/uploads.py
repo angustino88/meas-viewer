@@ -4,12 +4,13 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import func, select
 
-from app.api.deps import Db, Storage, find_measurement
+from app.api.deps import CurrentUser, Db, Storage, own_measurement
 from app.api.schemas import MeasurementOut, UploadRequest, UploadState
 from app.core.config import get_settings
 from app.core.db import session_scope
-from app.domain.models import Measurement, Status, UploadChunk, utcnow
+from app.domain.models import Measurement, Status, UploadChunk, User, utcnow
 from app.services import jobs
+from app.services.cleanup import used_by
 
 router = APIRouter(prefix="/measurements/uploads", tags=["uploads"])
 
@@ -31,15 +32,15 @@ def _state(s, m: Measurement) -> UploadState:
     )
 
 
-def _uploading(s, measurement_id: str) -> Measurement:
-    m = find_measurement(s, measurement_id)
+def _uploading(s, measurement_id: str, user: User | None) -> Measurement:
+    m = own_measurement(s, measurement_id, user)
     if m.status != Status.UPLOADING:
         raise HTTPException(409, "This upload is already finished.")
     return m
 
 
 @router.post("", status_code=201)
-def start_upload(body: UploadRequest, s: Db, storage: Storage) -> UploadState:
+def start_upload(body: UploadRequest, s: Db, user: CurrentUser, storage: Storage) -> UploadState:
     settings = get_settings()
     filename = body.filename.replace("\\", "/").rsplit("/", 1)[-1]
     fmt = filename.rsplit(".", 1)[-1].lower()
@@ -48,6 +49,13 @@ def start_upload(body: UploadRequest, s: Db, storage: Storage) -> UploadState:
     if body.size_bytes > settings.max_upload_bytes:
         limit = settings.max_upload_bytes / 1e9
         raise HTTPException(413, f"The file is larger than the limit of {limit:g} GB.")
+
+    if user and used_by(s, user) + body.size_bytes > settings.quota_bytes:
+        raise HTTPException(
+            413,
+            f"This file would exceed your limit of {settings.quota_bytes / 1e9:g} GB. "
+            "Delete files you no longer need first.",
+        )
 
     # Uploads and conversions in progress have not used all of their space yet.
     pending = s.scalar(
@@ -63,6 +71,7 @@ def start_upload(body: UploadRequest, s: Db, storage: Storage) -> UploadState:
         )
 
     m = Measurement(
+        owner_id=user.id if user else None,
         filename=filename,
         format=fmt,
         size_bytes=body.size_bytes,
@@ -77,16 +86,16 @@ def start_upload(body: UploadRequest, s: Db, storage: Storage) -> UploadState:
 
 
 @router.get("/{measurement_id}")
-def upload_state(measurement_id: str, s: Db) -> UploadState:
+def upload_state(measurement_id: str, s: Db, user: CurrentUser) -> UploadState:
     """Used to continue after a dropped connection."""
-    return _state(s, _uploading(s, measurement_id))
+    return _state(s, _uploading(s, measurement_id, user))
 
 
 @router.put("/{measurement_id}/chunks/{index}", status_code=204)
-async def put_chunk(measurement_id: str, index: int, request: Request) -> None:
+async def put_chunk(measurement_id: str, index: int, request: Request, user: CurrentUser) -> None:
     def expected() -> tuple[int, int]:
         with session_scope() as s:
-            m = _uploading(s, measurement_id)
+            m = _uploading(s, measurement_id, user)
             if not 0 <= index < _total_chunks(m):
                 raise HTTPException(400, "This chunk is outside the file.")
             offset = index * m.chunk_bytes
@@ -123,8 +132,10 @@ def _signature_ok(head: bytes, fmt: str) -> bool:
 
 
 @router.post("/{measurement_id}/complete", status_code=202)
-def complete_upload(measurement_id: str, s: Db, storage: Storage) -> MeasurementOut:
-    m = _uploading(s, measurement_id)
+def complete_upload(
+    measurement_id: str, s: Db, user: CurrentUser, storage: Storage
+) -> MeasurementOut:
+    m = _uploading(s, measurement_id, user)
     if len(_state(s, m).received) != _total_chunks(m):
         raise HTTPException(409, "Some parts of the file are missing.")
     with open(storage.upload_path(m.id), "rb") as f:
@@ -140,4 +151,4 @@ def complete_upload(measurement_id: str, s: Db, storage: Storage) -> Measurement
     job = jobs.add_job(s, m.id, "ingest")
     s.commit()
     jobs.dispatch(job)
-    return MeasurementOut.of(m)
+    return MeasurementOut.of(m, user)

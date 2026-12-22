@@ -9,9 +9,9 @@ import { useWorkspace } from './store'
 
 type Row = { type: 'group'; group: Group; open: boolean; count: number } | { type: 'signal'; group: Group; signal: SignalInfo }
 
-interface Props { measurementId: string; groups?: Group[]; error?: string; canLog: boolean }
+interface Props { measurementId: string; groups?: Group[]; error?: string; canLog: boolean; mine: boolean }
 
-export function Explorer({ measurementId, groups, error, canLog }: Props) {
+export function Explorer({ measurementId, groups, error, canLog, mine }: Props) {
   const [search, setSearch] = useState('')
   const [toggled, setToggled] = useState<Set<string>>(new Set())
   const plotted = useWorkspace((s) => s.signals)
@@ -47,7 +47,7 @@ export function Explorer({ measurementId, groups, error, canLog }: Props) {
 
   return (
     <section className="explorer" aria-label="Signals">
-      {canLog && <DatabaseBar measurementId={measurementId} />}
+      {canLog && <DatabaseBar measurementId={measurementId} mine={mine} />}
       <label className="search">
         <Icon name="search" />
         <input type="search" placeholder="Search signals" aria-label="Search signals" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -55,7 +55,7 @@ export function Explorer({ measurementId, groups, error, canLog }: Props) {
       {error && <Notice tone="error">{error}</Notice>}
       {!groups && !error && <Spinner label="Loading signals" />}
       {groups?.length === 0 && (
-        <p className="empty">{canLog ? 'Attach a DBC file to see decoded signals. The CAN trace works without one.' : 'This file has no signals to show.'}</p>
+        <p className="empty">{canLog ? (mine ? 'Attach a DBC file to see decoded signals. The CAN trace works without one.' : 'The owner has not attached a DBC file yet. The CAN trace works without one.') : 'This file has no signals to show.'}</p>
       )}
       {groups && groups.length > 0 && rows.length === 0 && <p className="empty">No signal matches “{search}”.</p>}
       <div className="signal-list" ref={list}>

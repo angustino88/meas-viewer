@@ -4,6 +4,7 @@ import { api } from '../../api/client'
 import type { Measurement } from '../../api/types'
 import { formatBytes, formatCount, formatSeconds, formatStart } from '../../shared/format'
 import { Icon, IconButton, Notice, ThemeButton } from '../../shared/ui'
+import { UserMenu, useMe } from '../login/Login'
 import { uploadFile } from './upload'
 
 interface Upload {
@@ -31,6 +32,7 @@ export function FilesPage() {
     refetchInterval: (q) => (q.state.data?.some((m) => BUSY.has(m.status)) ? 1000 : 15_000),
   })
   const usage = useQuery({ queryKey: ['usage'], queryFn: api.usage, refetchInterval: 15_000 })
+  const user = useMe().data?.user
   const refresh = () => {
     client.invalidateQueries({ queryKey: ['measurements'] })
     client.invalidateQueries({ queryKey: ['usage'] })
@@ -85,6 +87,12 @@ export function FilesPage() {
             </span>
           </div>
         )}
+        {usage.data?.quota_bytes && (
+          <div className="disk" title="Your files on this server">
+            <span>You {formatBytes(usage.data.own_bytes!)} of {formatBytes(usage.data.quota_bytes)}</span>
+          </div>
+        )}
+        <UserMenu />
         <ThemeButton />
       </header>
 
@@ -140,9 +148,9 @@ export function FilesPage() {
         {rows && rows.length > 0 && (
           <table className="file-table">
             <thead>
-              <tr><th>File</th><th>Recorded</th><th className="right">Length</th><th className="right">Size</th><th>Status</th><th>Deleted on</th><th><span className="sr-only">Actions</span></th></tr>
+              <tr><th>File</th>{user && <th>Owner</th>}<th>Recorded</th><th className="right">Length</th><th className="right">Size</th><th>Status</th><th>Deleted on</th><th><span className="sr-only">Actions</span></th></tr>
             </thead>
-            <tbody>{rows.map((m) => <FileRow key={m.id} m={m} refresh={refresh} />)}</tbody>
+            <tbody>{rows.map((m) => <FileRow key={m.id} m={m} refresh={refresh} login={!!user} />)}</tbody>
           </table>
         )}
         {rows?.length === 0 && uploads.length === 0 && (
@@ -153,7 +161,7 @@ export function FilesPage() {
   )
 }
 
-function FileRow({ m, refresh }: { m: Measurement; refresh: () => void }) {
+function FileRow({ m, refresh, login }: { m: Measurement; refresh: () => void; login: boolean }) {
   const [confirming, setConfirming] = useState(false)
   const act = useMutation({ mutationFn: (f: () => Promise<unknown>) => f(), onSettled: refresh })
   const open = () => { location.hash = `#/m/${m.id}` }
@@ -166,13 +174,14 @@ function FileRow({ m, refresh }: { m: Measurement; refresh: () => void }) {
           : <span>{m.filename}</span>}
         {m.frame_count !== null && <div className="muted small">{formatCount(m.frame_count)} CAN frames</div>}
       </td>
+      {login && <td>{m.mine ? <>You{m.shared && <span className="tag shared">Shared</span>}</> : m.owner}</td>}
       <td className="muted">{m.start_time_ns ? formatStart(m.start_time_ns, !canLog) : '–'}</td>
       <td className="right number" title={m.status === 'READY' && m.duration_ns === null ? 'Known after the first signal is read' : undefined}>{m.duration_ns !== null ? `${formatSeconds(m.duration_ns, 1)} s` : '–'}</td>
       <td className="right number">{formatBytes(m.size_bytes)}</td>
       <td><StatusCell m={m} /></td>
       <td>{m.keep ? 'Kept' : m.expires_at ? new Date(m.expires_at).toLocaleDateString('en-GB', { dateStyle: 'medium' }) : '–'}</td>
       <td className="actions">
-        {confirming ? (
+        {!m.mine ? null : confirming ? (
           <>
             <button type="button" className="danger" onClick={() => act.mutate(() => api.remove(m.id))}>Delete file</button>
             <button type="button" onClick={() => setConfirming(false)}>Cancel</button>
@@ -183,10 +192,14 @@ function FileRow({ m, refresh }: { m: Measurement; refresh: () => void }) {
               <button type="button" onClick={() => act.mutate(() => api.cancel(m.id))}>Stop</button>}
             {(m.status === 'FAILED' || m.status === 'CANCELED') &&
               <IconButton icon="retry" label="Process again" onClick={() => act.mutate(() => api.retry(m.id))} />}
+            {login && m.status === 'READY' &&
+              <IconButton icon="share" className={m.shared ? 'on' : ''} aria-pressed={m.shared}
+                label={m.shared ? 'Stop sharing' : 'Share with everyone who can sign in (view only)'}
+                onClick={() => act.mutate(() => api.change(m.id, { shared: !m.shared }))} />}
             {m.status === 'READY' &&
               <IconButton icon="pin" className={m.keep ? 'on' : ''} aria-pressed={m.keep}
                 label={m.keep ? 'Allow automatic deletion' : 'Keep this file'}
-                onClick={() => act.mutate(() => api.setKeep(m.id, !m.keep))} />}
+                onClick={() => act.mutate(() => api.change(m.id, { keep: !m.keep }))} />}
             <IconButton icon="trash" label={`Delete ${m.filename}`} onClick={() => setConfirming(true)} />
           </>
         )}

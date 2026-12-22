@@ -66,7 +66,7 @@ export function PlotArea({ measurementId, canLog }: { measurementId: string; can
           <div className="empty">
             <p><strong>Choose a signal on the left to draw it here</strong></p>
             <p className="muted">
-              {canLog ? 'CAN signals appear after you attach a DBC file.' : 'Drag a second signal onto a chart to compare them in one chart.'}
+              {canLog ? 'CAN signals appear after a DBC file is attached.' : 'Drag a second signal onto a chart to compare them in one chart.'}
             </p>
           </div>
         )}

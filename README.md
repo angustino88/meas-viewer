@@ -11,7 +11,8 @@ Browser-based viewer for automotive measurement files and CAN logs. Read-only: r
 - **DBC decoding:** attach DBC files per CAN channel, expand a frame to see its signals, draw any signal
 - **J1939:** messages are matched by PGN, and each source address has its own signals
 - **Time:** whole nanoseconds everywhere
-- **Cleanup:** files are deleted 14 days after they were last opened, unless you pin them
+- **Login:** Microsoft Entra ID (Azure AD); files are private until their owner shares them
+- **Cleanup:** files are deleted 14 days after they were last opened, unless you pin them; 100 GB per user
 
 ## Start with Docker
 
@@ -22,8 +23,37 @@ docker compose up --build -d
 
 Open http://localhost:8080.
 
-> **There is no login yet.** Anyone who can open the page can see, upload and delete every file. The server
-> therefore only listens on `127.0.0.1` until you change `BIND_ADDRESS` in `.env`. It also has no HTTPS of its own.
+`.env.example` starts without login (`MV_AUTH=none`): everyone who can open the page can see and delete every
+file. It therefore only listens on `127.0.0.1`. For a team, set up login and HTTPS first.
+
+## Login and HTTPS for a team
+
+1. **App registration** in the Microsoft Entra admin center:
+   - Account type: this organization only
+   - Platform: **Single-page application**, redirect URI `https://<your-server>/` (with the slash at the end)
+   - No client secret and no API permissions beyond `openid` and `profile`
+2. **Certificate:** put `server.crt` (with its chain) and `server.key` into one folder.
+3. **`.env`:**
+
+   ```bash
+   MV_AUTH=aad
+   MV_AAD_TENANT_ID=<directory (tenant) ID>
+   MV_AAD_CLIENT_ID=<application (client) ID>
+   BIND_ADDRESS=0.0.0.0
+   CERTS_PATH=/srv/meas-viewer-certs
+   ```
+
+4. `docker compose -f compose.yaml -f compose.https.yaml up --build -d`
+
+The browser and the backend both need to reach `login.microsoftonline.com`. Behind a company proxy, set
+`HTTPS_PROXY` for the backend.
+
+Who can do what:
+
+- Every member of the organization can sign in; guests cannot. `MV_AAD_ALLOWED_DOMAINS` limits it further.
+- Files and DBC files are private. The owner can share a recording with everyone who can sign in, view only.
+- A session lasts 12 hours. An account that is disabled in Entra ID loses access when its session ends.
+- Files uploaded before login was turned on belong to nobody. They are hidden and expire normally.
 
 ## Try it without real data
 
@@ -55,6 +85,9 @@ npm run dev                                        # http://localhost:5173
 npm test
 ```
 
+To develop with login but without an app registration, run `python -m tests.fake_entra` in `backend`. The file
+lists the settings for the API.
+
 ## How it works
 
 ```text
@@ -79,6 +112,7 @@ Rules worth knowing before changing code:
 - Charts may show reduced data. **Probes and statistics always read the original samples.**
 - An API request never opens an original file. If a signal is not converted yet, a job is queued and the API answers 202.
 - BLF times are read relative to the start. Absolute epoch seconds in a float are only accurate to about 238 ns.
+- Every API endpoint requires a login, set once in `app/main.py`. New queries must go through `find_measurement` or `own_measurement`.
 - The `jobs` table is the source of truth. Redis only carries job IDs, so a lost or repeated message does no harm.
 - `cantools` is the reference for the NumPy decoder; the tests compare both on random DBC layouts.
 
@@ -86,7 +120,7 @@ Settings are environment variables that start with `MV_`, listed in `backend/app
 
 ## Not included yet
 
-- Login, projects and per-user quotas
+- Projects, sharing with selected people, and an administrator role
 - Saved workspaces and comparing several recordings
 - Raw CAN frames stored inside MF4 files (these groups are skipped with a note)
 - J1939 messages longer than 8 bytes

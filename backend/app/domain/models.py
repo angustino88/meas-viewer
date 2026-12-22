@@ -14,6 +14,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy.types import TypeDecorator
@@ -68,10 +69,50 @@ class Base(DeclarativeBase):
     pass
 
 
+class User(Base):
+    """A person from the company directory, created at the first login."""
+
+    __tablename__ = "users"
+    __table_args__ = (UniqueConstraint("tenant_id", "object_id", name="uq_user_identity"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    # Tenant and object ID never change. User names can, so they only serve for display.
+    tenant_id: Mapped[str] = mapped_column(String(36))
+    object_id: Mapped[str] = mapped_column(String(36))
+    username: Mapped[str] = mapped_column(String(255))
+    display_name: Mapped[str] = mapped_column(String(255))
+    active: Mapped[bool] = mapped_column(default=True)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    last_login_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
+class UserSession(Base):
+    __tablename__ = "user_sessions"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    expires_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+    user: Mapped[User] = relationship()
+
+
+class LoginNonce(Base):
+    """Used login tokens. The primary key makes a second use impossible."""
+
+    __tablename__ = "login_nonces"
+
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    expires_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
 class Measurement(Base):
     __tablename__ = "measurements"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    owner_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", name="fk_measurement_owner"), index=True
+    )
+    shared: Mapped[bool] = mapped_column(default=False)
     filename: Mapped[str] = mapped_column(String(255))
     format: Mapped[str] = mapped_column(String(8))
     size_bytes: Mapped[int] = mapped_column(BigInteger)
@@ -88,6 +129,7 @@ class Measurement(Base):
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     last_opened_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
+    owner: Mapped[User | None] = relationship()
     groups: Mapped[list["ChannelGroup"]] = relationship(
         back_populates="measurement", cascade="all, delete-orphan", passive_deletes=True
     )
@@ -105,10 +147,12 @@ class UploadChunk(Base):
 
 class BusDatabase(Base):
     __tablename__ = "bus_databases"
+    __table_args__ = (UniqueConstraint("owner_id", "checksum", name="uq_database_owner_checksum"),)
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    owner_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", name="fk_database_owner"))
     filename: Mapped[str] = mapped_column(String(255))
-    checksum: Mapped[str] = mapped_column(String(64), unique=True)
+    checksum: Mapped[str] = mapped_column(String(64))
     message_count: Mapped[int] = mapped_column(Integer)
     has_j1939: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)

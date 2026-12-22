@@ -6,5 +6,6 @@ COPY frontend/ .
 RUN npm run build
 
 FROM nginx:1.28-alpine
-COPY infra/nginx.conf /etc/nginx/conf.d/default.conf
+COPY infra/nginx/app.inc /etc/nginx/app.inc
+COPY infra/nginx/http.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /src/dist /usr/share/nginx/html

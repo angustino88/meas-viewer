@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import 'uplot/dist/uPlot.min.css'
 import { ApiError } from './api/client'
 import { FilesPage } from './features/files/FilesPage'
+import { LoginGate } from './features/login/Login'
 import { WorkspacePage } from './features/workspace/WorkspacePage'
 import './styles.css'
 
@@ -35,7 +36,7 @@ function App() {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={client}>
-      <App />
+      <LoginGate><App /></LoginGate>
     </QueryClientProvider>
   </StrictMode>,
 )

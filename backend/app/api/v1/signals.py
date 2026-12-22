@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException, Response
 from sqlalchemy import select, update
 from sqlalchemy.orm import joinedload
 
-from app.api.deps import Db, Storage, ready_measurement
+from app.api.deps import CurrentUser, Db, Storage, ready_measurement
 from app.api.schemas import ProbeQuery, SignalQuery, StatisticsQuery
 from app.core.config import get_settings
 from app.domain.models import ChannelGroup, GroupState, Signal
@@ -80,8 +80,10 @@ def _not_ready(x: Signal) -> dict | None:
 
 
 @router.post("/signals/query")
-def query_signals(measurement_id: str, body: SignalQuery, s: Db, storage: Storage) -> Response:
-    m = ready_measurement(s, measurement_id)
+def query_signals(
+    measurement_id: str, body: SignalQuery, s: Db, user: CurrentUser, storage: Storage
+) -> Response:
+    m = ready_measurement(s, measurement_id, user)
     signals = _signals(s, measurement_id, body.signal_ids)
     _request_conversion(s, [x for x in signals if x.group.sample_count])
     start = body.start_ns if body.start_ns is not None else 0
@@ -137,8 +139,10 @@ def _probe_out(p: series.Probe, x: Signal) -> dict:
 
 
 @router.post("/probes")
-def probes(measurement_id: str, body: ProbeQuery, s: Db, storage: Storage) -> Response:
-    ready_measurement(s, measurement_id)
+def probes(
+    measurement_id: str, body: ProbeQuery, s: Db, user: CurrentUser, storage: Storage
+) -> Response:
+    ready_measurement(s, measurement_id, user)
     folder = storage.processed_dir(measurement_id)
     result = []
     for x in _signals(s, measurement_id, body.signal_ids):
@@ -170,8 +174,10 @@ def probes(measurement_id: str, body: ProbeQuery, s: Db, storage: Storage) -> Re
 
 
 @router.post("/statistics")
-def statistics(measurement_id: str, body: StatisticsQuery, s: Db, storage: Storage) -> Response:
-    ready_measurement(s, measurement_id)
+def statistics(
+    measurement_id: str, body: StatisticsQuery, s: Db, user: CurrentUser, storage: Storage
+) -> Response:
+    ready_measurement(s, measurement_id, user)
     folder = storage.processed_dir(measurement_id)
     start, end = sorted((body.start_ns, body.end_ns))
     result = []
@@ -187,9 +193,9 @@ def statistics(measurement_id: str, body: StatisticsQuery, s: Db, storage: Stora
 
 
 @router.post("/groups/{group_id}/retry", status_code=202)
-def retry_group(measurement_id: str, group_id: str, s: Db) -> None:
+def retry_group(measurement_id: str, group_id: str, s: Db, user: CurrentUser) -> None:
     """Allow a failed conversion to run again on the next query."""
-    ready_measurement(s, measurement_id)
+    ready_measurement(s, measurement_id, user)
     changed = s.execute(
         update(ChannelGroup)
         .where(

@@ -17,10 +17,20 @@ export interface Measurement {
   duration_ns: number | null
   frame_count: number | null
   keep: boolean
+  shared: boolean
+  mine: boolean
+  owner: string | null
   created_at: string
   last_opened_at: string
   expires_at: string | null
 }
+
+export interface AuthConfig {
+  mode: 'none' | 'aad'
+  authority?: string
+  client_id?: string
+}
+export interface User { id: string; name: string; username: string }
 
 export interface UploadState {
   id: string
@@ -37,6 +47,8 @@ export interface StorageUsage {
   blocked: boolean
   expire_days: number
   max_upload_bytes: number
+  own_bytes: number | null
+  quota_bytes: number | null
 }
 
 export interface SignalInfo {

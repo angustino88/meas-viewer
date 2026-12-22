@@ -23,6 +23,7 @@ dependencies = [
   # BLFReader internals, so this one is pinned. test_parsers.py guards it.
   "python-can==4.7.0",
   "cantools>=46",
+  "pyjwt[crypto]>=2.10",
 ]
 
 [project.optional-dependencies]

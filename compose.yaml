@@ -12,6 +12,13 @@ x-backend: &backend
     MV_JOB_BACKEND: celery
     MV_DATA_DIR: /data
     MV_EXPIRE_DAYS: ${MV_EXPIRE_DAYS:-14}
+    # Login is on unless .env turns it off.
+    MV_AUTH: ${MV_AUTH:-aad}
+    MV_AAD_TENANT_ID: ${MV_AAD_TENANT_ID:-}
+    MV_AAD_CLIENT_ID: ${MV_AAD_CLIENT_ID:-}
+    MV_AAD_ALLOWED_DOMAINS: ${MV_AAD_ALLOWED_DOMAINS:-[]}
+    # The backend loads Microsoft's public keys. Set this behind a company proxy.
+    HTTPS_PROXY: ${HTTPS_PROXY:-}
   volumes:
     - ${DATA_PATH:-data}:/data
   cap_drop: [ALL]

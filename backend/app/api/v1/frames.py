@@ -2,7 +2,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.api.deps import Db, Storage, ready_measurement
+from app.api.deps import CurrentUser, Db, Storage, ready_measurement
 from app.core.config import get_settings
 from app.query import frames
 
@@ -16,13 +16,14 @@ class Trace:
         self,
         measurement_id: str,
         s: Db,
+        user: CurrentUser,
         storage: Storage,
         channel: int | None = None,
         direction: Literal["rx", "tx"] | None = None,
         errors_only: bool = False,
         search: Annotated[str, Query(max_length=100)] = "",
     ):
-        m = ready_measurement(s, measurement_id)
+        m = ready_measurement(s, measurement_id, user)
         if not m.frame_count:
             raise HTTPException(409, "This file has no CAN frames.")
         self.path = storage.frames_path(measurement_id)

@@ -96,6 +96,13 @@ button.link:hover { background: none; text-decoration: underline; }
 .topbar h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .topbar > .muted { white-space: nowrap; }
 
+.user { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.login { display: grid; gap: 14px; width: min(360px, calc(100% - 32px)); margin: 0 auto; padding-top: 24vh; text-align: center; }
+.login h1 { font-size: 20px; }
+.login .primary { height: 36px; }
+.login .notice { text-align: left; }
+.tag.shared { margin-left: 6px; }
+
 /* Files */
 .files { height: 100%; overflow: auto; }
 .files main { display: grid; gap: 14px; max-width: 1180px; margin: 0 auto; padding: 22px 16px; }

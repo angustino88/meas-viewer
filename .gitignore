@@ -16,3 +16,8 @@ __pycache__/
 node_modules/
 dist/
 celerybeat-schedule*
+
+# TLS keys
+/certs/
+*.key
+*.pem

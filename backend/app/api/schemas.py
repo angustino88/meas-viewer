@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.domain.models import Measurement
+from app.domain.models import Measurement, User
 from app.services.cleanup import expires_at
 
 
@@ -33,19 +33,31 @@ class MeasurementOut(BaseModel):
     duration_ns: int | None
     frame_count: int | None
     keep: bool
+    shared: bool
+    mine: bool  # the user may change and delete it
+    owner: str | None
     created_at: datetime
     last_opened_at: datetime
     expires_at: datetime | None
 
     @classmethod
-    def of(cls, m: Measurement) -> "MeasurementOut":
+    def of(cls, m: Measurement, user: User | None) -> "MeasurementOut":
         fields = {name: getattr(m, name) for name in cls.model_fields if hasattr(m, name)}
         start = None if m.start_time_ns is None else str(m.start_time_ns)
-        return cls(**{**fields, "start_time_ns": start, "expires_at": expires_at(m)})
+        return cls(
+            **{
+                **fields,
+                "start_time_ns": start,
+                "expires_at": expires_at(m),
+                "mine": user is None or m.owner_id == user.id,
+                "owner": m.owner.display_name if m.owner else None,
+            }
+        )
 
 
 class MeasurementPatch(BaseModel):
-    keep: bool
+    keep: bool | None = None
+    shared: bool | None = None
 
 
 class SignalOut(BaseModel):
