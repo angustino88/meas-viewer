@@ -24,7 +24,7 @@ export function GraphWindow({ measurementId, canLog }: { measurementId: string; 
   const drawnIds = (ids: string[]) => drawnIn({ signals, show, selected }, ids)
   // With only the selected signals shown, lanes without one would be empty.
   const panes = show === 'only' && selected.length ? allPanes.filter((p) => drawnIds(p.signals).length) : allPanes
-  const { add, move } = useWorkspace.getState()
+  const { add, addMany, move, setVisible } = useWorkspace.getState()
   const client = useQueryClient()
   const lanes = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
@@ -58,17 +58,17 @@ export function GraphWindow({ measurementId, canLog }: { measurementId: string; 
   useNavigation(lanes, left, plot)
 
   function onDrop(e: DragEvent, paneId: string | null) {
-    const id = e.dataTransfer.getData(DRAG_TYPE)
+    const data = e.dataTransfer.getData(DRAG_TYPE)
     setTarget(null)
-    if (!id) return
+    if (!data) return
     e.preventDefault()
     e.stopPropagation()
-    if (signals[id]) return move(id, paneId)
+    const ids = new Set<string>(JSON.parse(data))
     const groups = client.getQueryData<Group[]>(['channels', measurementId]) ?? []
-    for (const group of groups) {
-      const signal = group.signals.find((s) => s.id === id)
-      if (signal) return add(signal, group, paneId ?? undefined)
-    }
+    const added = groups.flatMap((group) => group.signals.filter((s) => ids.has(s.id) && !signals[s.id]).map((signal) => ({ signal, group })))
+    if (added.length === 1) add(added[0]!.signal, added[0]!.group, paneId ?? undefined)
+    else if (added.length) addMany(added, paneId ?? undefined)
+    else move([...ids], paneId)
   }
   const dropTarget = (paneId: string | null) => ({
     onDragOver: (e: DragEvent) => {
@@ -96,6 +96,7 @@ export function GraphWindow({ measurementId, canLog }: { measurementId: string; 
       <div className="graph-stage">
         <div className="graph-head">
           <div className="legend-head" style={{ width: legend }}>
+            <AllVisible ids={allPanes.flatMap((p) => p.signals)} shown={(id) => signals[id]!.visible} set={setVisible} />
             <span>Signal</span><span>P1</span><span>P2</span><span>P2 − P1</span>
           </div>
         </div>
@@ -108,7 +109,7 @@ export function GraphWindow({ measurementId, canLog }: { measurementId: string; 
             <div className={`graph-empty ${target === 'new' ? 'dropping' : ''}`} {...dropTarget(null)}>
               <strong>Pick a signal to draw it</strong>
               <span>
-                {canLog ? 'Attach a DBC file first, then click a signal on the left or in the CAN trace.' : 'Click it in the list on the left. Drag a second one onto its lane to compare them on one lane.'}
+                {canLog ? 'Attach a DBC file first. Then double-click a signal in the list on the left, or draw it from the CAN trace.' : 'Double-click it in the list on the left. Select several with Ctrl or Shift, and drag them here.'}
               </span>
             </div>
           )}
@@ -127,6 +128,17 @@ export function GraphWindow({ measurementId, canLog }: { measurementId: string; 
       <SampleTip />
       {!empty && <Overview measurementId={measurementId} left={left} width={plot} />}
     </section>
+  )
+}
+
+/** Shows or hides all signals. Half ticked when only some are shown. */
+function AllVisible({ ids, shown, set }: { ids: string[]; shown: (id: string) => boolean; set: (ids: string[], visible: boolean) => void }) {
+  const box = useRef<HTMLInputElement>(null)
+  const count = ids.filter(shown).length
+  useEffect(() => { box.current!.indeterminate = count > 0 && count < ids.length })
+  return (
+    <input ref={box} type="checkbox" disabled={!ids.length} checked={ids.length > 0 && count === ids.length} aria-label="Show all signals"
+      title={count === ids.length ? 'Hide all signals' : 'Show all signals'} onChange={() => { set(ids, count < ids.length); box.current!.blur() }} />
   )
 }
 

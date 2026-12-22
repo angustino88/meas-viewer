@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { nearestSample, showsSamples } from './samples'
+import { hasPoints, nearestSample, pointRadius } from './samples'
 
 const data = { t_ns: [100, 200, 300, 900], values: [1, null, 3, 4], index: [50, 51, 52, 80], reduced: true }
 
@@ -15,8 +15,17 @@ it('reports invalid samples and only real sample distances', () => {
   expect(nearestSample(data, 100)!.gap).toBeNull()
 })
 
-it('shows sample points only when all of them are there and fit', () => {
-  expect(showsSamples({ reduced: false, samples: 100 }, 1000)).toBe(true)
-  expect(showsSamples({ reduced: false, samples: 500 }, 1000)).toBe(false)
-  expect(showsSamples({ reduced: true, samples: 100 }, 1000)).toBe(false)
+it('draws sample points only when all of them are there and fit', () => {
+  const radius = (samples: number, reduced = false) => pointRadius({ reduced, samples }, 1000)
+  expect(radius(100)).toBe(3.5)
+  expect(radius(300)).toBe(2) // smaller, so that they stay apart
+  expect(radius(500)).toBe(0)
+  expect(radius(100, true)).toBe(0)
+  expect(radius(0)).toBe(0)
+})
+
+it('gives the points to the selected signals', () => {
+  expect(hasPoints('a', ['a', 'b'])).toBe(true)
+  expect(hasPoints('c', ['a', 'b'])).toBe(false)
+  expect(hasPoints('c', [])).toBe(true)
 })

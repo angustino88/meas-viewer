@@ -93,6 +93,8 @@ lists the settings for the API.
 
 | Action | How |
 |---|---|
+| Add signals | Double-click one in the list, or select several with Ctrl or Shift and drag them into the graph |
+| Show or hide a signal | Tick box in the legend; the one in the heading is for all signals |
 | Zoom | Draw a rectangle over the curves, or turn the wheel for the time only |
 | Fit, stack | `F` fits the signals, `B` stacks them so that none covers another one |
 | Choose what zoom and fit change | `X` time, `Y` Y axes, `Z` both; `O` only the selected signals, `A` all |
@@ -101,15 +103,15 @@ lists the settings for the API.
 | Scale one Y axis | Wheel over the axis; drag the axis to move it; double-click to fit |
 | Combine signals | Drag a signal from the list or legend onto a lane; drop it on the time axis for a new lane |
 | Move a probe | Drag it, use the arrow keys, or type the time in the toolbar |
-| See the exact samples | Zoom in until the points appear, then point at one: value, time, index and distance to the previous sample |
+| See the exact samples | Select the signal and zoom in until its points appear (`M` switches them off), then point at one: value, time, index and distance to the previous sample |
 | Go from sample to sample | Select a signal, then `<` and `>` or the buttons in the toolbar |
 | Read one of many curves | Point at it: only this signal is highlighted, and only its value is shown |
 | Find a curve | Point at its row in the legend, or click the curve to jump to its row |
-| Draw many signals | Search, then **Draw all matches**, or **Draw all** on a group (up to 500 signals) |
+| Draw many signals | Search, then **Add all matches**, or **Add all** on a group (up to 500 signals) |
 | See only some of them | Select them and press `-`; press `-` again to see all. `Shift` `-` shows the others in gray |
 
 ![100 signals in one lane, only the one at the pointer is highlighted](docs/many-signals.png)
-![Recorded samples with the details at the pointer](docs/samples.png)
+![Sample points on the two selected signals](docs/samples.png)
 
 ![Signals stacked with B](docs/stacked.png)
 

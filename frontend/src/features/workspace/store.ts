@@ -60,7 +60,7 @@ interface WorkspaceState extends Scaling {
   showProbe: () => void
   setMethod: (method: Method) => void
   add: (signal: SignalInfo, group: Group, paneId?: string) => void
-  addMany: (items: { signal: SignalInfo; group: Group }[]) => void
+  addMany: (items: { signal: SignalInfo; group: Group }[], paneId?: string) => void
   remove: (id: string) => void
   clear: () => void
   removeSelected: () => void
@@ -68,9 +68,9 @@ interface WorkspaceState extends Scaling {
   selectNext: (by: -1 | 1) => void
   pan: (part: number) => void
   removeGroups: (existing: Set<string>) => void
-  toggle: (id: string) => void
+  setVisible: (ids: string[], visible: boolean) => void
   setColor: (id: string, color: number) => void
-  move: (id: string, paneId: string | null) => void
+  move: (ids: string[], paneId: string | null) => void
   movePane: (id: string, by: -1 | 1) => void
   stack: () => void
   overlay: () => void
@@ -217,7 +217,7 @@ export const useWorkspace = create<WorkspaceState>()((set) => ({
       return { signals: { ...s.signals, [signal.id]: plotted }, panes, active: signal.id, selected: [signal.id] }
     }),
   // Together in one lane, because 100 lanes would not fit on the screen.
-  addMany: (items) =>
+  addMany: (items, paneId) =>
     set((s) => {
       const signals = { ...s.signals }
       const ids: string[] = []
@@ -226,7 +226,11 @@ export const useWorkspace = create<WorkspaceState>()((set) => ({
         signals[signal.id] = { ...signal, group: group.name, groupId: group.id, visible: true, ...pickColor(Object.values(signals)) }
         ids.push(signal.id)
       }
-      return ids.length ? { signals, panes: [...s.panes, newPane(ids, 2)] } : s
+      if (!ids.length) return s
+      const panes = s.panes.some((p) => p.id === paneId)
+        ? s.panes.map((p) => (p.id === paneId ? { ...p, signals: [...p.signals, ...ids] } : p))
+        : [...s.panes, newPane(ids, 2)]
+      return { signals, panes }
     }),
   clear: () => set({ signals: {}, panes: [], active: null, selected: [], yRanges: {}, bands: {}, history: [], home: null }),
   removeSelected: () => set((s) => without(s, (id) => s.selected.includes(id))),
@@ -260,18 +264,20 @@ export const useWorkspace = create<WorkspaceState>()((set) => ({
       const gone = (id: string) => !existing.has(s.signals[id]!.groupId)
       return Object.keys(s.signals).some(gone) ? without(s, gone) : s
     }),
-  toggle: (id) =>
-    set((s) => ({ signals: { ...s.signals, [id]: { ...s.signals[id]!, visible: !s.signals[id]!.visible } } })),
+  setVisible: (ids, visible) =>
+    set((s) => ({ signals: { ...s.signals, ...Object.fromEntries(ids.map((id) => [id, { ...s.signals[id]!, visible }])) } })),
   setColor: (id, color) =>
     set((s) => ({ signals: { ...s.signals, [id]: { ...s.signals[id]!, color, dashed: false } } })),
-  move: (id, paneId) =>
+  move: (ids, paneId) =>
     set((s) => {
-      if (s.panes.find((p) => p.id === paneId)?.signals.includes(id)) return s
+      const target = s.panes.find((p) => p.id === paneId)
+      const moving = ids.filter((id) => s.signals[id] && !target?.signals.includes(id))
+      if (!moving.length) return s
       const panes = s.panes.map((p) => {
-        const rest = p.signals.filter((x) => x !== id)
-        return { ...p, signals: p.id === paneId ? [...rest, id] : rest }
+        const rest = p.signals.filter((x) => !moving.includes(x))
+        return { ...p, signals: p === target ? [...rest, ...moving] : rest }
       })
-      return { panes: withoutEmpty(paneId ? panes : [...panes, newPane([id])]) }
+      return { panes: withoutEmpty(target ? panes : [...panes, newPane(moving)]) }
     }),
   movePane: (id, by) =>
     set((s) => {

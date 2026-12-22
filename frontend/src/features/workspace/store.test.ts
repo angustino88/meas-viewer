@@ -43,7 +43,7 @@ it('never repaints a signal when another one is removed', () => {
 
 it('moves signals between charts and drops empty charts', () => {
   for (const id of ['a', 'b', 'c']) s().add(signal(id), group)
-  s().move('b', s().panes[0]!.id)
+  s().move(['b'], s().panes[0]!.id)
   expect(s().panes.map((p) => p.signals)).toEqual([['a', 'b'], ['c']])
   s().overlay()
   expect(s().panes.map((p) => p.signals)).toEqual([['a', 'b', 'c']])
@@ -103,4 +103,28 @@ it('draws many signals in one lane, each color equally often, up to the limit', 
   expect(colors.filter((c) => c === colors[0])).toHaveLength(2)
   s.addMany(many)
   expect(Object.keys(useWorkspace.getState().signals)).toHaveLength(500)
+})
+
+it('moves several signals together and keeps their order', () => {
+  const s = useWorkspace.getState
+  s().reset()
+  const item = (id: string) => ({ signal: { id, name: id, unit: '', kind: 'numeric' } as never, group: { id: 'g', name: 'G' } as never })
+  s().addMany(['a', 'b', 'c', 'd'].map(item))
+  s().move(['b', 'd'], null)
+  expect(s().panes.map((p) => p.signals)).toEqual([['a', 'c'], ['b', 'd']])
+  s().addMany(['e', 'f'].map(item), s().panes[0]!.id)
+  expect(s().panes.map((p) => p.signals)).toEqual([['a', 'c', 'e', 'f'], ['b', 'd']])
+  s().move(['c', 'b', 'gone'], s().panes[1]!.id) // b is there already
+  expect(s().panes.map((p) => p.signals)).toEqual([['a', 'e', 'f'], ['b', 'd', 'c']])
+})
+
+it('shows and hides signals without removing them', () => {
+  const s = useWorkspace.getState
+  s().reset()
+  s().addMany(['a', 'b', 'c'].map((id) => ({ signal: { id, name: id, unit: '', kind: 'numeric' } as never, group: { id: 'g', name: 'G' } as never })))
+  s().setVisible(['a', 'b'], false)
+  expect(Object.values(s().signals).filter((x) => !x.visible).map((x) => x.id)).toEqual(['a', 'b'])
+  expect(s().panes.flatMap((p) => p.signals)).toHaveLength(3)
+  s().setVisible(['a', 'b'], true)
+  expect(Object.values(s().signals).every((x) => x.visible)).toBe(true)
 })

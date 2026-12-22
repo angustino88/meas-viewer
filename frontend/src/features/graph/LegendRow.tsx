@@ -5,16 +5,24 @@ import { IconButton } from '../../shared/ui'
 import { previewValue } from '../workspace/data'
 import { COLORS, type PlottedSignal, type ProbeName, useWorkspace } from '../workspace/store'
 import { useHover } from './hover'
+import { hasPoints } from './samples'
 
-export const DRAG_TYPE = 'application/x-meas-signal'
+export const DRAG_TYPE = 'application/x-meas-signals'
+
+/** Puts signals on a drag. A row that is part of the selection takes the whole selection with it. */
+export function dragSignals(e: React.DragEvent, id: string, selected: string[]) {
+  e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(selected.includes(id) ? selected : [id]))
+  e.dataTransfer.effectAllowed = 'move'
+}
 
 interface Props { signal: PlottedSignal; active: boolean; selected: boolean; result?: ProbeResult; current: boolean }
 
 export const LegendRow = memo(function LegendRow({ signal: s, active, selected, result, current }: Props) {
-  const { select, selectTo, toggle, remove, setColor } = useWorkspace.getState()
+  const { select, selectTo, setVisible, remove, setColor } = useWorkspace.getState()
   const [picking, setPicking] = useState(false)
   const hot = useHover((h) => h.id === s.id)
   const row = useRef<HTMLDivElement>(null)
+  const points = useWorkspace((w) => w.samples && hasPoints(s.id, w.selected))
   const color = `var(--series-${s.color + 1})`
   const ready = result?.status === 'ready' ? result : null
 
@@ -26,9 +34,11 @@ export const LegendRow = memo(function LegendRow({ signal: s, active, selected, 
       onClick={(e) => (e.shiftKey ? selectTo(s.id) : e.ctrlKey || e.metaKey ? select(s.id, true) : select(active ? null : s.id))}
       onMouseEnter={() => useHover.setState({ at: null, id: s.id })} onMouseLeave={() => useHover.setState({ id: null })}
       title={`${s.name}\n${s.group}\nClick to select, Ctrl or Shift for several, drag to another lane`}
-      onDragStart={(e) => { e.dataTransfer.setData(DRAG_TYPE, s.id); e.dataTransfer.effectAllowed = 'move' }}>
+      onDragStart={(e) => dragSignals(e, s.id, useWorkspace.getState().selected)}>
+      <input type="checkbox" checked={s.visible} aria-label={`Show ${s.name}`} title={s.visible ? 'Untick to hide the signal' : 'Tick to show the signal'}
+        onClick={(e) => e.stopPropagation()} onChange={(e) => { setVisible([s.id], e.target.checked); e.target.blur() }} />
       <button type="button" className="legend-color" aria-label={`Color of ${s.name}`} aria-expanded={picking} onClick={(e) => { e.stopPropagation(); setPicking(!picking) }}>
-        <i className={s.dashed ? 'dashed' : ''} style={{ color }} />
+        <i className={`${s.dashed ? 'dashed' : ''} ${points ? 'points' : ''}`} style={{ color, borderColor: color }} />
       </button>
       {picking && (
         <span className="palette" onClick={(e) => e.stopPropagation()}>
@@ -44,7 +54,6 @@ export const LegendRow = memo(function LegendRow({ signal: s, active, selected, 
       <Value name="p2" s={s} exact={current && ready ? ready.p2 : null} />
       <span className="legend-value">{current && ready ? short(ready.delta) : '–'}</span>
       <span className="legend-actions">
-        <IconButton icon={s.visible ? 'eye' : 'eyeOff'} label={s.visible ? `Hide ${s.name}` : `Show ${s.name}`} onClick={(e) => { e.stopPropagation(); toggle(s.id) }} />
         <IconButton icon="close" label={`Remove ${s.name}`} onClick={(e) => { e.stopPropagation(); remove(s.id) }} />
       </span>
     </div>

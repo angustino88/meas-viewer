@@ -1,10 +1,10 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { useMemo, useRef, useState } from 'react'
+import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
 import type { Group, SignalInfo } from '../../api/types'
 import { formatCount } from '../../shared/format'
-import { Icon, Notice, Spinner } from '../../shared/ui'
+import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { DatabaseBar } from '../trace/DatabaseBar'
-import { DRAG_TYPE } from '../graph/LegendRow'
+import { dragSignals } from '../graph/LegendRow'
 import { hint } from './shortcuts'
 import { MOST_SIGNALS, useWorkspace } from './store'
 
@@ -18,7 +18,10 @@ export function Explorer({ measurementId, groups, error, canLog, mine }: Props) 
   const [search, setSearch] = useState('')
   const [toggled, setToggled] = useState<Set<string>>(new Set())
   const plotted = useWorkspace((s) => s.signals)
-  const { add, remove } = useWorkspace.getState()
+  const { add, addMany, remove } = useWorkspace.getState()
+  const [chosen, setChosen] = useState<string[]>([])
+  const anchor = useRef<string | null>(null)
+  useEffect(() => setChosen([]), [search, measurementId])
   const total = groups?.reduce((n, g) => n + g.signals.length, 0) ?? 0
   const list = useRef<HTMLDivElement>(null)
 
@@ -41,6 +44,27 @@ export function Explorer({ measurementId, groups, error, canLog, mine }: Props) 
 
   const found = search.trim() ? rows.flatMap((r) => (r.type === 'signal' ? [r] : [])) : []
 
+  const drawable = rows.flatMap((r) => (r.type === 'signal' && usable(r.signal, r.group) ? [r] : []))
+  const toAdd = drawable.filter((r) => chosen.includes(r.signal.id) && !plotted[r.signal.id])
+
+  /** As in a file list: Ctrl adds one, Shift selects up to here. */
+  function choose(e: MouseEvent, id: string) {
+    if (e.shiftKey && anchor.current) {
+      const ids = drawable.map((r) => r.signal.id)
+      const [from, to] = [ids.indexOf(anchor.current), ids.indexOf(id)].sort((a, b) => a - b)
+      return setChosen(ids.slice(Math.max(from!, 0), to! + 1))
+    }
+    anchor.current = id
+    if (e.ctrlKey || e.metaKey) setChosen(chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id])
+    else setChosen([id])
+  }
+
+  function addChosen() {
+    if (toAdd.length === 1) add(toAdd[0]!.signal, toAdd[0]!.group)
+    else addMany(toAdd)
+    setChosen([])
+  }
+
   const virtual = useVirtualizer({ count: rows.length, getScrollElement: () => list.current, estimateSize: () => 25, overscan: 12 })
 
   function toggleGroup(id: string) {
@@ -61,7 +85,7 @@ export function Explorer({ measurementId, groups, error, canLog, mine }: Props) 
       {found.length > 1 && (
         <div className="found">
           <span>{formatCount(found.length)} matches</span>
-          <DrawAll items={found} label="Draw all matches" />
+          <DrawAll items={found} label="Add all matches" />
         </div>
       )}
       {error && <Notice tone="error">{error}</Notice>}
@@ -85,7 +109,7 @@ export function Explorer({ measurementId, groups, error, canLog, mine }: Props) 
                     {row.group.source && <span className="muted small">{row.group.source}</span>}
                     <span className="muted small count">{row.signals.length}</span>
                   </button>
-                  <DrawAll items={row.signals.map((signal) => ({ signal, group: row.group }))} label="Draw all" />
+                  <DrawAll items={row.signals.map((signal) => ({ signal, group: row.group }))} label="Add all" />
                 </div>
               )
             }
@@ -93,18 +117,30 @@ export function Explorer({ measurementId, groups, error, canLog, mine }: Props) 
             const active = plotted[signal.id]
             const possible = usable(signal, group)
             return (
-              <button key={signal.id} type="button" className={`signal-row ${active ? 'plotted' : ''}`} style={style} disabled={!possible} draggable={possible && !active}
-                aria-pressed={!!active} onClick={() => (active ? remove(signal.id) : add(signal, group))}
-                onDragStart={(e) => { e.dataTransfer.setData(DRAG_TYPE, signal.id); e.dataTransfer.effectAllowed = 'move' }}
-                title={[signal.name, signal.comment, possible ? (active ? 'Click to remove from the graph' : 'Click to draw, or drag onto a lane') : group.sample_count ? 'This kind of data cannot be drawn' : 'No samples'].filter(Boolean).join('\n')}>
-                <i className="mark" style={active ? { background: `var(--series-${active.color + 1})` } : undefined} />
-                <span className="name">{signal.name}</span>
-                <span className="muted small">{signal.unit}</span>
-              </button>
+              <div key={signal.id} className={`signal-row ${active ? 'plotted' : ''} ${chosen.includes(signal.id) ? 'chosen' : ''}`} style={style} draggable={possible}
+                onDragStart={(e) => dragSignals(e, signal.id, chosen)} onDragEnd={(e) => { if (e.dataTransfer.dropEffect !== 'none') setChosen([]) }}>
+                <button type="button" className="signal-name" disabled={!possible} aria-pressed={chosen.includes(signal.id)}
+                  onClick={(e) => choose(e, signal.id)} onDoubleClick={() => { if (!active) add(signal, group); setChosen([]) }}
+                  onKeyDown={(e) => { if (e.key === 'Enter' && toAdd.length) { e.preventDefault(); addChosen() } }}
+                  title={[signal.name, signal.comment, possible ? (active ? 'Already in the graph' : 'Double-click to add it to the graph, or drag it onto a lane') : group.sample_count ? 'This kind of data cannot be drawn' : 'No samples'].filter(Boolean).join('\n')}>
+                  <i className="mark" style={active ? { background: `var(--series-${active.color + 1})` } : undefined} />
+                  <span className="name">{signal.name}</span>
+                  <span className="muted small">{signal.unit}</span>
+                </button>
+                {possible && (
+                  <IconButton icon={active ? 'close' : 'plus'} label={active ? `Remove ${signal.name} from the graph` : `Add ${signal.name} to the graph`} onClick={() => (active ? remove(signal.id) : add(signal, group))} />
+                )}
+              </div>
             )
           })}
         </div>
       </div>
+      {chosen.length > 1 && toAdd.length > 0 && (
+        <div className="chosen-bar">
+          <span>{chosen.length} selected</span>
+          <button type="button" className="primary" onClick={addChosen}>Add {toAdd.length} to the graph</button>
+        </div>
+      )}
     </section>
   )
 }
@@ -119,7 +155,7 @@ function DrawAll({ items, label }: { items: { signal: SignalInfo; group: Group }
   const room = MOST_SIGNALS - Object.keys(signals).length
   return (
     <button type="button" className="draw-all" disabled={missing.length > room} onClick={() => useWorkspace.getState().addMany(missing)}
-      title={missing.length > room ? `The graph can show ${MOST_SIGNALS} signals. Search for fewer.` : `Draw ${missing.length} signals in one lane`}>
+      title={missing.length > room ? `The graph can show ${MOST_SIGNALS} signals. Search for fewer.` : `Add ${missing.length} signals in one lane`}>
       {label}
     </button>
   )

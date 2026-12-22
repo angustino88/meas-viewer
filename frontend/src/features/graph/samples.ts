@@ -26,6 +26,15 @@ export function nearestSample(data: Series, t: number): Sample | null {
   return { t: t_ns[k]!, value: data.values[k]!, index: data.index[k]!, gap: direct ? t_ns[k]! - t_ns[k - 1]! : null }
 }
 
-/** Sample points are only honest when every sample is there, and only useful with room. */
-export const showsSamples = (data: Pick<SeriesData, 'reduced' | 'samples'>, width: number) =>
-  !data.reduced && data.samples > 0 && width / data.samples >= 5
+/**
+ * Size of the sample points, or 0 for none. They are only honest when every sample is
+ * there, and only useful when they do not melt into a thick line.
+ */
+export function pointRadius(data: Pick<SeriesData, 'reduced' | 'samples'>, width: number): number {
+  if (data.reduced || !data.samples) return 0
+  const space = width / data.samples
+  return space >= 6 ? 3.5 : space >= 3 ? 2 : 0
+}
+
+/** Sample points belong to the selected signals. Without a selection, to all of them. */
+export const hasPoints = (id: string, selected: string[]) => !selected.length || selected.includes(id)

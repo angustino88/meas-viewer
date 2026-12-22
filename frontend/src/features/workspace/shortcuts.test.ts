@@ -40,7 +40,7 @@ it('has the keys of the Graphic Window in CANape', () => {
     a: 'Multi-signal mode: all signals', e: 'Zoom in', d: 'Zoom out', Backspace: 'Undo zoom', 'shift+Backspace': 'Back to the original scaling',
     'shift+ArrowUp': 'Move the signals up', '.': 'Bring P1 into the view', ',': 'Bring P1 and P2 into the view', 'ctrl+ArrowLeft': 'Move P1 left',
     'shift+ArrowRight': 'Move P2 right', 'ctrl+shift+ArrowLeft': 'Move P1 and P2 left', 'ctrl+alt+ArrowLeft': 'Move P1 ten steps left',
-    r: 'Round the Y axis limits', t: 'Enter the time axis limits', m: 'Show or hide sample points', g: 'Show or hide the grid', v: 'Show or hide the Y axes',
+    r: 'Round the Y axis limits', t: 'Enter the time axis limits', m: 'Sample points of the selected signals on or off', g: 'Show or hide the grid', v: 'Show or hide the Y axes',
     ' ': 'Hide or show the selected signals', '-': 'Show only the selected signals', 'shift+_': 'Only the selected signals in color', F1: 'Help',
   }
   for (const [keys, label] of Object.entries(expected)) expect(press(keys), keys).toBe(label)

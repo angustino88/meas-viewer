@@ -6,6 +6,7 @@ import { useSeries } from '../workspace/data'
 import { type Pane, useWorkspace } from '../workspace/store'
 import { Chart } from './Chart'
 import { LegendRow } from './LegendRow'
+import { hasPoints, pointRadius } from './samples'
 import { drawnIn } from './scaling'
 
 interface Props {
@@ -40,6 +41,9 @@ export function Lane({ measurementId, pane, height, legend, plot, axes, first, l
     const r = results.get(s.id)
     return r?.status === 'ready' ? [{ signal: { ...s, discrete: r.discrete, value_table: r.value_table }, data: r }] : []
   })
+  const samples = useWorkspace((s) => s.samples)
+  const chosen = ready.filter((r) => selected.includes(r.signal.id) && r.data.samples > 0)
+  const dense = samples && chosen.length > 0 && chosen.every((r) => hasPoints(r.signal.id, selected) && !pointRadius(r.data, plot))
   const waiting = near && visible.some((s) => !results.has(s.id) || results.get(s.id)?.status === 'pending')
   const failed = visible.flatMap((s) => {
     const r = results.get(s.id)
@@ -67,8 +71,9 @@ export function Lane({ measurementId, pane, height, legend, plot, axes, first, l
       </div>
       <div className="lane-plot">
         {near && ready.length > 0 && plot > 0 && (
-          <Chart paneId={pane.id} signals={ready.map((r) => r.signal)} bands={ready.map((r) => r.signal.id).filter((id) => stacked?.includes(id))} data={ready.map((r) => r.data)} source={query.data} plot={plot} height={height - 1} axes={axes} active={active} />
+          <Chart paneId={pane.id} signals={ready.map((r) => r.signal)} bands={ready.map((r) => r.signal.id).filter((id) => stacked?.includes(id))} data={ready.map((r) => r.data)} source={query.data} plot={plot} height={height - 1} axes={axes} active={active} selected={selected} />
         )}
+        {dense && <span className="dense">Zoom in to see the sample points of {chosen.length > 1 ? 'the selected signals' : chosen[0]!.signal.name}</span>}
         <div className="lane-state">
           {waiting && <Spinner label={ready.length ? 'Loading more signals' : 'Reading signal from the file'} />}
           {query.error && <span className="error-text">{query.error.message}</span>}
@@ -79,7 +84,7 @@ export function Lane({ measurementId, pane, height, legend, plot, axes, first, l
             </span>
           ))}
           {ready.filter((r) => !r.data.t_ns.length).map((r) => <span key={r.signal.id} className="muted">{r.signal.name} has no samples in this recording</span>)}
-          {!visible.length && <span className="muted">Hidden. Use the eye in the legend to show it.</span>}
+          {!visible.length && <span className="muted">Not shown. Tick a signal in the legend to show it.</span>}
         </div>
       </div>
       <div className="lane-resize" onPointerDown={startResize} title="Drag to change the height" />

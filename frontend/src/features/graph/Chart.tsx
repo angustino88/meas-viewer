@@ -6,7 +6,7 @@ import { drawn } from '../workspace/data'
 import { type PlottedSignal, useWorkspace, yKey } from '../workspace/store'
 import { distance, eachPoint, type Frame, place, trace } from './curve'
 import { useHover } from './hover'
-import { nearestSample, showsSamples } from './samples'
+import { hasPoints, nearestSample, pointRadius } from './samples'
 import { compact, rangeFor, scaleKey, shownAxes, ticksBetween } from './scales'
 import { zoomTo } from './scaling'
 import { timeTicks } from './time'
@@ -25,13 +25,14 @@ interface Props {
   height: number
   axes: number
   active: string | null
+  selected: string[]
 }
 
 /**
  * One lane. uPlot draws the grid and the axes and handles the cursor. The curves are drawn
  * here, each from its own samples, because joining 100 signals to one time axis is slow.
  */
-export function Chart({ paneId, signals, bands, data, source, plot, height, axes, active }: Props) {
+export function Chart({ paneId, signals, bands, data, source, plot, height, axes, active, selected }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const chart = useRef<uPlot | null>(null)
   const theme = useTheme((s) => s.theme)
@@ -45,14 +46,14 @@ export function Chart({ paneId, signals, bands, data, source, plot, height, axes
   const width = axes * size + plot + RIGHT
   const keyOf = (s: PlottedSignal) => scaleKey(s, bands)
   const keys = [...new Set(signals.map(keyOf))]
-  const selected = signals.find((s) => s.id === active)
-  const shown = shownAxes(keys.filter((key) => !key.startsWith('band:')), selected && keyOf(selected))
+  const focus = signals.find((s) => s.id === active)
+  const shown = shownAxes(keys.filter((key) => !key.startsWith('band:')), focus && keyOf(focus))
   // uPlot puts the first axis next to the curves and the others further out.
   const axisLeft = (i: number) => (axes - 1 - i) * size
   const place = (id: string) => ({ index: bands.indexOf(id), count: bands.length, state: scaleKey(signals.find((s) => s.id === id)!).startsWith('state:') })
   // uPlot asks for ticks before the browser has laid out the element, so it cannot be measured.
-  const latest = useRef({ data, plot, height, active })
-  latest.current = { data, plot, height, active }
+  const latest = useRef({ data, plot, height, selected })
+  latest.current = { data, plot, height, selected }
   // Rebuild the chart only when its structure changes, never for new data or a new range.
   const structure = JSON.stringify([theme, axes, paneId, samples, shown, bands, axisMode, gridOn, size, gray, signals.map((s) => [s.id, s.color, s.dashed, s.discrete, s.unit, s.value_table])])
 
@@ -154,7 +155,7 @@ export function Chart({ paneId, signals, bands, data, source, plot, height, axes
     // cancel a resize that is still waiting.
     u.redraw(true, true)
     showView(u) // `redraw` puts back the range from before, which a new chart does not have
-  }, [width, height, active, structure])
+  }, [width, height, selected, structure])
 
   // Follow the shared time range directly, without rendering React for every step.
   useEffect(() => {
@@ -188,7 +189,7 @@ function showView(u: uPlot) {
   if (view) u.setScale('x', { min: view.start / 1e9, max: view.end / 1e9 })
 }
 
-interface Latest { data: SeriesData[]; plot: number; active: string | null }
+interface Latest { data: SeriesData[]; plot: number; selected: string[] }
 
 /**
  * Draws all curves on one canvas, and the curve under the pointer and the selected one on a
@@ -243,39 +244,40 @@ function createCurves(signals: PlottedSignal[], keyOf: (s: PlottedSignal) => str
     ctx.lineWidth = width
     ctx.setLineDash(signals[i]!.dashed ? [6, 4] : [])
     ctx.stroke(path)
-    if (!samples || !showsSamples(data, read().plot)) return
+    const radius = samples && hasPoints(signals[i]!.id, read().selected) ? pointRadius(data, read().plot) : 0
+    if (!radius) return
     ctx.setLineDash([])
     ctx.lineWidth = 1
     ctx.fillStyle = colors[i]!
     ctx.strokeStyle = background
     eachPoint(data, frame, (x, y) => {
       ctx.beginPath()
-      ctx.arc(x, y, 3.5, 0, 2 * Math.PI)
+      ctx.arc(x, y, radius, 0, 2 * Math.PI)
       ctx.fill()
-      ctx.stroke()
+      if (radius > 3) ctx.stroke()
     })
   }
 
   function highlight(u: uPlot) {
     const ctx = prepare(u, top)
     const hovered = signals.findIndex((s) => s.id === useHover.getState().id)
-    const selected = signals.findIndex((s) => s.id === read().active)
+    const { selected } = read()
     // Stacked curves do not cover each other, so nothing has to step back.
     all.classList.toggle('dimmed', hovered >= 0 && signals.length > 1 && bands.length < signals.length)
-    if (selected >= 0 && selected !== hovered) draw(u, ctx, selected, 2.5)
+    signals.forEach((s, i) => { if (i !== hovered && selected.includes(s.id)) draw(u, ctx, i, 2.5) })
     if (hovered >= 0) draw(u, ctx, hovered, 2.5)
   }
 
   /** The curve closest to the pointer. The only signal of a lane always counts. */
   function find(u: uPlot, x: number, y: number): number {
-    const { data, active } = read()
+    const { data, selected } = read()
     if (signals.length === 1) return data[0]?.t_ns.length ? 0 : -1
     let best = REACH
     let found = -1
     signals.forEach((s, i) => {
       if (!data[i]) return
       // Where curves lie on each other, the selected one wins.
-      const d = distance(data[i], s.discrete, frameOf(u, i), x, y, REACH) - (s.id === active ? 3 : 0)
+      const d = distance(data[i], s.discrete, frameOf(u, i), x, y, REACH) - (selected.includes(s.id) ? 3 : 0)
       if (d < best) { best = d; found = i }
     })
     return found
