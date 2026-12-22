@@ -11,6 +11,7 @@ import { UserMenu } from '../login/Login'
 import { TracePanel } from '../trace/TracePanel'
 import { Explorer } from './Explorer'
 import { ShortcutHelp } from './ShortcutHelp'
+import { TimeDialog } from './TimeDialog'
 import { type BottomPanel, hint, run, useLayout, useShortcuts } from './shortcuts'
 import { useWorkspace } from './store'
 
@@ -27,7 +28,7 @@ export function WorkspacePage({ id }: { id: string }) {
   useEffect(() => { if (duration) setDuration(duration) }, [duration, setDuration])
   const canLog = measurement.data ? measurement.data.frame_count !== null : null
   useEffect(() => {
-    if (canLog !== null) useLayout.setState({ measurementId: id, canLog, bottom: canLog ? 'trace' : 'statistics', help: false })
+    if (canLog !== null) useLayout.setState({ measurementId: id, canLog, bottom: canLog ? 'trace' : 'statistics', help: false, time: false })
   }, [id, canLog])
   useShortcuts()
 
@@ -93,6 +94,7 @@ export function WorkspacePage({ id }: { id: string }) {
         </Panel>
       </PanelGroup>
       <ShortcutHelp />
+      <TimeDialog />
     </div>
   )
 }

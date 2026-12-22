@@ -8,10 +8,10 @@ import { useHover } from './hover'
 
 export const DRAG_TYPE = 'application/x-meas-signal'
 
-interface Props { signal: PlottedSignal; active: boolean; result?: ProbeResult; current: boolean }
+interface Props { signal: PlottedSignal; active: boolean; selected: boolean; result?: ProbeResult; current: boolean }
 
-export const LegendRow = memo(function LegendRow({ signal: s, active, result, current }: Props) {
-  const { select, toggle, remove, setColor } = useWorkspace.getState()
+export const LegendRow = memo(function LegendRow({ signal: s, active, selected, result, current }: Props) {
+  const { select, selectTo, toggle, remove, setColor } = useWorkspace.getState()
   const [picking, setPicking] = useState(false)
   const hot = useHover((h) => h.id === s.id)
   const row = useRef<HTMLDivElement>(null)
@@ -22,9 +22,10 @@ export const LegendRow = memo(function LegendRow({ signal: s, active, result, cu
   useEffect(() => { if (active) row.current!.scrollIntoView({ block: 'nearest' }) }, [active])
 
   return (
-    <div ref={row} className={`legend-row ${active ? 'active' : ''} ${hot ? 'hot' : ''} ${s.visible ? '' : 'off'}`} draggable onClick={() => select(active ? null : s.id)}
+    <div ref={row} className={`legend-row ${selected ? 'active' : ''} ${hot ? 'hot' : ''} ${s.visible ? '' : 'off'}`} draggable
+      onClick={(e) => (e.shiftKey ? selectTo(s.id) : e.ctrlKey || e.metaKey ? select(s.id, true) : select(active ? null : s.id))}
       onMouseEnter={() => useHover.setState({ at: null, id: s.id })} onMouseLeave={() => useHover.setState({ id: null })}
-      title={`${s.name}\n${s.group}\nClick to highlight, drag to another lane`}
+      title={`${s.name}\n${s.group}\nClick to select, Ctrl or Shift for several, drag to another lane`}
       onDragStart={(e) => { e.dataTransfer.setData(DRAG_TYPE, s.id); e.dataTransfer.effectAllowed = 'move' }}>
       <button type="button" className="legend-color" aria-label={`Color of ${s.name}`} aria-expanded={picking} onClick={(e) => { e.stopPropagation(); setPicking(!picking) }}>
         <i className={s.dashed ? 'dashed' : ''} style={{ color }} />

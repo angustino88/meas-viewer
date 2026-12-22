@@ -296,15 +296,20 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .sample-tip dd { text-align: right; }
 
 /* Keyboard shortcuts */
-.shortcuts { width: min(980px, calc(100vw - 40px)); max-height: calc(100vh - 40px); padding: 0; background: var(--chrome); color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
-.shortcuts::backdrop { background: rgb(0 0 0 / 45%); }
-.shortcuts > div { padding: 14px 20px 20px; }
-.shortcuts header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-.shortcuts h2 { font-size: 18px; }
+.dialog { max-width: calc(100vw - 40px); max-height: calc(100vh - 40px); padding: 0; background: var(--chrome); color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
+.dialog::backdrop { background: rgb(0 0 0 / 45%); }
+.dialog > div { padding: 14px 20px 20px; }
+.dialog header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.dialog h2 { font-size: 18px; }
+.shortcuts { width: 1120px; }
+.shortcuts p { color: var(--text-2); }
+.time-limits { display: grid; gap: 10px; width: 280px; }
+.time-limits label { display: grid; gap: 3px; }
+.time-limits .error-text { min-height: 1.4em; }
 .shortcuts h3 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
 .shortcut-groups { columns: 290px; column-gap: 32px; }
 .shortcuts section { break-inside: avoid; padding-top: 10px; }
-.shortcuts dl > div { display: grid; grid-template-columns: 108px 1fr; align-items: baseline; padding: 2.5px 0; border-top: 1px solid var(--line); }
+.shortcuts dl > div { display: grid; grid-template-columns: 116px 1fr; align-items: baseline; padding: 2.5px 0; border-top: 1px solid var(--line); }
 .shortcuts dt { display: flex; gap: 3px; }
 .shortcuts kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px solid var(--line); border-radius: 3px; font: 500 12px/18px var(--font); text-align: center; }
 

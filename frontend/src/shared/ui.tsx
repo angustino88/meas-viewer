@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import { type ButtonHTMLAttributes, type ReactNode, useEffect, useId, useRef } from 'react'
 import { useTheme } from './theme'
 
 const ICONS = {
@@ -23,11 +23,12 @@ const ICONS = {
   undo: 'M8 5L4 9l4 4M4 9h10a6 6 0 010 12h-3',
   zoomIn: 'M10.500 4a6.500 6.500 0 100 13 6.500 6.500 0 000-13zM15.500 15.500L21 21M10.500 7.500v6M7.500 10.500h6',
   zoomOut: 'M10.500 4a6.500 6.500 0 100 13 6.500 6.500 0 000-13zM15.500 15.500L21 21M7.500 10.500h6',
-  fitTime: 'M3 5v14M21 5v14M6.500 12h11M9 9l-3 3 3 3M15 9l3 3-3 3',
   fitY: 'M5 3h14M5 21h14M12 6.500v11M9 9l3-3 3 3M9 15l3 3 3-3',
+  stack: 'M4 4v16M7 7c3-3 5 3 8 0s3-1 5 0M7 12.500c3-3 5 3 8 0s3-1 5 0M7 18c3-3 5 3 8 0s3-1 5 0',
+  home: 'M4 11l8-7 8 7M6 9.500V20h12V9.500',
+  dots: 'M4 17L9 9l6 5 5-8M4 17h.010M9 9h.010M15 14h.010M20 6h.010',
   only: 'M3 6h6M3 18h6M3 12h18M15 6h.5M19 6h.5M15 18h.5M19 18h.5',
   probesIn: 'M8 5v14M16 5v14M2 12h3M22 12h-3M3.500 10L6 12l-2.500 2M20.500 10L18 12l2.500 2',
-  between: 'M4 4v16M20 4v16M12 8a4 4 0 100 8 4 4 0 000-8zM12 10.500v3M10.500 12h3',
   keyboard: 'M2 6h20v12H2zM6 10h.5M10 10h.5M14 10h.5M18 10h.5M7 14h10',
   sidebar: 'M4 5h16v14H4zM9.500 5v14',
   panel: 'M4 5h16v14H4zM4 14h16',
@@ -41,7 +42,7 @@ export type IconName = keyof typeof ICONS
 export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth={name === 'grip' ? 3 : 1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      strokeWidth={name === 'grip' ? 3 : name === 'dots' ? 2 : 1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={ICONS[name]} />
     </svg>
   )
@@ -80,3 +81,24 @@ export const Notice = ({ tone, children }: { tone: 'warning' | 'error'; children
 export const Spinner = ({ label }: { label: string }) => (
   <span className="spinner" role="status"><i aria-hidden="true" />{label}</span>
 )
+
+export function Dialog({ title, open, onClose, className = '', children }: { title: string; open: boolean; onClose: () => void; className?: string; children: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const id = useId()
+  useEffect(() => {
+    if (!open) return dialog.current!.close()
+    dialog.current!.showModal()
+    dialog.current!.querySelector('input')?.focus() // otherwise the close button gets it
+  }, [open])
+  return (
+    <dialog ref={dialog} className={`dialog ${className}`} aria-labelledby={id} onClose={onClose} onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      <div>
+        <header>
+          <h2 id={id}>{title}</h2>
+          <IconButton icon="close" label="Close" onClick={onClose} />
+        </header>
+        {open && children}
+      </div>
+    </dialog>
+  )
+}

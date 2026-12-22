@@ -21,7 +21,7 @@ export function MethodSelect() {
 
 /** Statistics between P1 and P2. */
 export function StatisticsTable({ measurementId }: { measurementId: string }) {
-  const { signals, panes, active } = useWorkspace(useShallow(({ signals, panes, active }) => ({ signals, panes, active })))
+  const { signals, panes, selected } = useWorkspace(useShallow(({ signals, panes, selected }) => ({ signals, panes, selected })))
   const { select } = useWorkspace.getState()
   const ids = panes.flatMap((p) => p.signals)
   const { values, current } = useStatistics(measurementId, ids)
@@ -36,7 +36,7 @@ export function StatisticsTable({ measurementId }: { measurementId: string }) {
             const r = values.get(id)
             const v = r?.status === 'ready' ? r : null
             return (
-              <tr key={id} className={id === active ? 'active' : ''} onClick={() => select(id)}>
+              <tr key={id} className={selected.includes(id) ? 'active' : ''} onClick={(e) => select(id, e.ctrlKey || e.metaKey)}>
                 <td><i className="swatch" style={{ background: `var(--series-${s.color + 1})` }} />{s.name}</td>
                 <td className="muted">{s.unit}</td>
                 {(['min', 'max', 'mean', 'rms'] as const).map((k) => <td key={k} className="right">{v ? formatValue(v[k], 6) : '–'}</td>)}

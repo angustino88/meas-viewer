@@ -11,6 +11,7 @@ import { Overview } from './Overview'
 import { ProbeLayer } from './ProbeLayer'
 import { SampleTip } from './SampleTip'
 import { MOST_AXES, scaleKey } from './scales'
+import { drawnIn, zoomLane } from './scaling'
 import { TimeAxis } from './TimeAxis'
 import { Toolbar } from './Toolbar'
 
@@ -19,14 +20,17 @@ const SMALLEST = 56
 const MOST_ROWS = 8 // a lane with more signals scrolls its legend
 
 export function GraphWindow({ measurementId, canLog }: { measurementId: string; canLog: boolean }) {
-  const { panes, signals } = useWorkspace(useShallow(({ panes, signals }) => ({ panes, signals })))
+  const { panes: allPanes, signals, bands, yAxis, show, selected } = useWorkspace(useShallow(({ panes, signals, bands, yAxis, show, selected }) => ({ panes, signals, bands, yAxis, show, selected })))
+  const drawnIds = (ids: string[]) => drawnIn({ signals, show, selected }, ids)
+  // With only the selected signals shown, lanes without one would be empty.
+  const panes = show === 'only' && selected.length ? allPanes.filter((p) => drawnIds(p.signals).length) : allPanes
   const { add, move } = useWorkspace.getState()
   const client = useQueryClient()
   const lanes = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [legend, setLegend] = useState(400)
   const [target, setTarget] = useState<string | null>(null)
-  const { values, current } = useProbeValues(measurementId, panes.flatMap((p) => p.signals))
+  const { values, current } = useProbeValues(measurementId, allPanes.flatMap((p) => p.signals))
 
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => {
@@ -38,9 +42,13 @@ export function GraphWindow({ measurementId, canLog }: { measurementId: string; 
   }, [])
 
   // Every lane reserves the same width for Y axes, so one time axis fits all.
-  const counts = panes.map((p) => new Set(p.signals.filter((id) => signals[id]!.visible).map((id) => scaleKey(signals[id]!))).size)
-  const axes = Math.min(MOST_AXES, Math.max(1, ...counts))
-  const left = legend + axes * AXIS
+  const counts = panes.map((p) => {
+    const keys = new Set(drawnIds(p.signals).map((id) => scaleKey(signals[id]!, bands[p.id])))
+    const shared = [...keys].filter((key) => !key.startsWith('band:')).length
+    return Math.min(shared, MOST_AXES) + (shared < keys.size ? 1 : 0) // stacked signals use one column
+  })
+  const axes = Math.max(1, ...counts)
+  const left = legend + (yAxis ? axes * AXIS : 0)
   const plot = Math.max(0, size.width - left - RIGHT)
 
   const least = panes.map((p) => Math.max(SMALLEST, Math.min(p.signals.length, MOST_ROWS) * ROW + 4))
@@ -81,7 +89,7 @@ export function GraphWindow({ measurementId, canLog }: { measurementId: string; 
     element.addEventListener('pointerup', () => element.removeEventListener('pointermove', move), { once: true })
   }
 
-  const empty = panes.length === 0
+  const empty = allPanes.length === 0
   return (
     <section className="graph" aria-label="Graph">
       <Toolbar />
@@ -139,6 +147,11 @@ function useNavigation(area: React.RefObject<HTMLDivElement | null>, left: numbe
       if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
         const shift = (span * (e.deltaX || e.deltaY)) / 1000
         s.setView({ start: s.view.start + shift, end: s.view.end + shift })
+      } else if (s.axisMode === 'y') {
+        const lane = (e.target as HTMLElement).closest<HTMLElement>('.lane')
+        if (!lane) return
+        const box = lane.getBoundingClientRect()
+        zoomLane(lane.dataset.pane!, Math.exp(Math.max(-100, Math.min(100, e.deltaY)) / 400), (e.clientY - box.top) / box.height)
       } else {
         const at = s.view.start + (x / geometry.current.width) * span
         s.zoom(Math.exp(Math.max(-100, Math.min(100, e.deltaY)) / 400), at)

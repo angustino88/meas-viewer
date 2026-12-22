@@ -93,25 +93,30 @@ lists the settings for the API.
 
 | Action | How |
 |---|---|
-| Zoom in time | Drag over the curves, or turn the wheel |
+| Zoom | Draw a rectangle over the curves, or turn the wheel for the time only |
+| Fit, stack | `F` fits the signals, `B` stacks them so that none covers another one |
+| Choose what zoom and fit change | `X` time, `Y` Y axes, `Z` both; `O` only the selected signals, `A` all |
+| Select signals | Click a curve or a legend row; Ctrl adds one, Shift selects a range |
 | Move in time | Shift+drag, Shift+wheel, or drag the window in the overview |
 | Scale one Y axis | Wheel over the axis; drag the axis to move it; double-click to fit |
 | Combine signals | Drag a signal from the list or legend onto a lane; drop it on the time axis for a new lane |
-| Highlight a curve | Click it in the legend |
 | Move a probe | Drag it, use the arrow keys, or type the time in the toolbar |
 | See the exact samples | Zoom in until the points appear, then point at one: value, time, index and distance to the previous sample |
-| Go from sample to sample | Select a signal, then `,` and `.` or the buttons in the toolbar |
+| Go from sample to sample | Select a signal, then `<` and `>` or the buttons in the toolbar |
 | Read one of many curves | Point at it: only this signal is highlighted, and only its value is shown |
 | Find a curve | Point at its row in the legend, or click the curve to jump to its row |
 | Draw many signals | Search, then **Draw all matches**, or **Draw all** on a group (up to 500 signals) |
-| See only one of them | Select it and press `O`; press `O` again to see all |
+| See only some of them | Select them and press `-`; press `-` again to see all. `Shift` `-` shows the others in gray |
 
 ![100 signals in one lane, only the one at the pointer is highlighted](docs/many-signals.png)
 ![Recorded samples with the details at the pointer](docs/samples.png)
 
-Every tool has a key. Press `?` or the keyboard button at the top right for the complete list, for example
-`+` `-` zoom, `F` whole recording, `PageUp` `PageDown` move in time, `↑` `↓` select a signal, `H` hide it,
-`L` lanes, `1` `2` and `←` `→` probes, `Z` zoom to the probes, `Y` fit the Y axes, `/` search.
+![Signals stacked with B](docs/stacked.png)
+
+The keys are those of the Graphic Window in
+[CANape 24](https://help.vector.com/CANape/24/en/Help/html/index.html#1733576843), as far as this viewer has the
+function. P1 is the measurement cursor (`Ctrl` with arrows), P2 the difference cursor (`Shift` with arrows).
+Press `F1` or the keyboard button at the top right for the complete list.
 
 ## How it works
 

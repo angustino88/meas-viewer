@@ -6,6 +6,7 @@ import { useSeries } from '../workspace/data'
 import { type Pane, useWorkspace } from '../workspace/store'
 import { Chart } from './Chart'
 import { LegendRow } from './LegendRow'
+import { drawnIn } from './scaling'
 
 interface Props {
   measurementId: string
@@ -25,9 +26,12 @@ interface Props {
 export function Lane({ measurementId, pane, height, legend, plot, axes, first, last, values, current, dropping, drop }: Props) {
   const all = useWorkspace((s) => s.signals)
   const active = useWorkspace((s) => s.active)
+  const selected = useWorkspace((s) => s.selected)
+  const show = useWorkspace((s) => s.show)
+  const stacked = useWorkspace((s) => s.bands[pane.id])
   const { movePane, resizePane } = useWorkspace.getState()
   const signals = pane.signals.map((id) => all[id]!)
-  const visible = signals.filter((s) => s.visible)
+  const visible = drawnIn({ signals: all, selected, show }, pane.signals).map((id) => all[id]!)
   const element = useRef<HTMLDivElement>(null)
   const near = useNear(element)
   const query = useSeries(measurementId, visible.map((s) => s.id), plot, near)
@@ -53,9 +57,9 @@ export function Lane({ measurementId, pane, height, legend, plot, axes, first, l
   }
 
   return (
-    <div ref={element} className={`lane ${dropping ? 'dropping' : ''}`} style={{ height }} {...drop}>
+    <div ref={element} data-pane={pane.id} className={`lane ${dropping ? 'dropping' : ''}`} style={{ height }} {...drop}>
       <div className="lane-legend" style={{ width: legend }}>
-        {signals.map((s) => <LegendRow key={s.id} signal={s} active={s.id === active} result={values.get(s.id)} current={current} />)}
+        {signals.map((s) => <LegendRow key={s.id} signal={s} active={s.id === active} selected={selected.includes(s.id)} result={values.get(s.id)} current={current} />)}
       </div>
       <div className="lane-tools">
         {!first && <IconButton icon="up" label="Move lane up" onClick={() => movePane(pane.id, -1)} />}
@@ -63,7 +67,7 @@ export function Lane({ measurementId, pane, height, legend, plot, axes, first, l
       </div>
       <div className="lane-plot">
         {near && ready.length > 0 && plot > 0 && (
-          <Chart paneId={pane.id} signals={ready.map((r) => r.signal)} data={ready.map((r) => r.data)} source={query.data} plot={plot} height={height - 1} axes={axes} active={active} />
+          <Chart paneId={pane.id} signals={ready.map((r) => r.signal)} bands={ready.map((r) => r.signal.id).filter((id) => stacked?.includes(id))} data={ready.map((r) => r.data)} source={query.data} plot={plot} height={height - 1} axes={axes} active={active} />
         )}
         <div className="lane-state">
           {waiting && <Spinner label={ready.length ? 'Loading more signals' : 'Reading signal from the file'} />}

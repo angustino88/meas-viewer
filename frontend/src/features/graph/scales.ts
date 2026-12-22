@@ -2,8 +2,9 @@ import type uPlot from 'uplot'
 import { type Range, useWorkspace, yKey } from '../workspace/store'
 import { type Series, span } from './curve'
 
-/** Signals with the same unit share a Y axis. States always get their own. */
-export function scaleKey(s: { id: string; unit: string; discrete: boolean; value_table: unknown }): string {
+/** Signals with the same unit share a Y axis. States and stacked signals get their own. */
+export function scaleKey(s: { id: string; unit: string; discrete: boolean; value_table: unknown }, bands: string[] = []): string {
+  if (bands.includes(s.id)) return `band:${s.id}`
   return s.value_table || (s.discrete && !s.unit) ? `state:${s.id}` : `unit:${s.unit}`
 }
 
@@ -28,7 +29,7 @@ export function extremes(series: Series, view: Range): number[] {
 export const currentY = new Map<string, [number, number]>()
 
 /** Automatic range, unless the user has scaled this axis by hand. */
-export function rangeFor(paneId: string, key: string, series: () => Series[]): uPlot.Range.Function {
+export function rangeFor(paneId: string, key: string, series: () => Series[], place = { index: 0, count: 1, state: key.startsWith('state:') }): uPlot.Range.Function {
   return () => {
     const range = decide()
     currentY.set(yKey(paneId, key), range)
@@ -43,10 +44,10 @@ export function rangeFor(paneId: string, key: string, series: () => Series[]): u
     if (!ends.length) return [0, 1]
     const min = Math.min(...ends)
     const max = Math.max(...ends)
-    if (key.startsWith('state:')) return [min - 0.4, max + 0.4]
-    if (min === max) return [min - 1, max + 1]
-    const space = (max - min) * 0.08
-    return [min - space, max + space]
+    const space = place.state ? 0.4 : min === max ? 1 : (max - min) * 0.08
+    const height = max - min + 2 * space
+    // A stacked signal fills only its part of the lane, so its axis reaches far beyond it.
+    return [min - space - (place.count - 1 - place.index) * height, max + space + place.index * height]
   }
 }
 
@@ -63,4 +64,15 @@ export function shownAxes(keys: string[], active: string | undefined): string[] 
   if (keys.length <= MOST_AXES) return keys
   const first = keys.slice(0, MOST_AXES)
   return !active || first.includes(active) || !keys.includes(active) ? first : [...first.slice(0, -1), active]
+}
+
+/** Round values between two limits, at least `space` pixels apart on `height` pixels. */
+export function ticksBetween(min: number, max: number, height: number, space: number, whole = false): number[] {
+  const least = Math.max(((max - min) / height) * space, whole ? 1 : 0)
+  if (!(least > 0) || !Number.isFinite(least)) return []
+  const power = 10 ** Math.floor(Math.log10(least))
+  const step = [1, 2, 5, 10].map((m) => m * power).find((x) => x >= least * 0.9999)!
+  const ticks = []
+  for (let i = Math.ceil(min / step); i * step <= max; i++) ticks.push(i * step)
+  return ticks
 }
