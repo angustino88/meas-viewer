@@ -20,7 +20,7 @@ from app.query.frames import TraceDecoder
 from app.storage.local import LocalStorage
 
 BUS = "bus-3.json"
-CHECKS = "checks-1"
+CHECKS = "checks-2"
 
 
 def _checks_name(s: Session, measurement_id: str) -> str:

@@ -122,13 +122,18 @@ const MESSAGES: Column[] = [
 const Errors = ({ count, title }: { count: number; title: string }) => <span title={title} className={count ? 'error-text' : ''}>{count ? <b>{formatCount(count)}</b> : 'OK'}</span>
 const NotFound = ({ names }: { names: string[] }) => (names.length ? <span className="muted" title={`Not recognized: ${names.join(', ')}`}>unknown</span> : '–')
 
-function counterCell({ counter: c, dead_counters: dead, unknown_counters }: BusMessage) {
+const sum = (values: number[]) => values.reduce((a, b) => a + b, 0)
+
+function counterCell({ counters, dead_counters: dead, unknown_counters }: BusMessage) {
   if (dead.length) return <b className="error-text" title={`${dead.join(', ')} never changes`}>dead</b>
-  if (!c) return <NotFound names={unknown_counters} />
-  return <Errors count={c.stuck.frames + c.jumps.frames} title={`Byte ${c.byte}, bit ${c.bit}, ${c.length} bits, counts from ${c.low} to ${c.high}`} />
+  if (!counters.length) return <NotFound names={unknown_counters} />
+  const title = counters.map((c) => `${c.signal ?? 'Counter'}: byte ${c.byte}, bit ${c.bit}, ${c.length} bits, counts from ${c.low} to ${c.high}`).join('\n')
+  return <Errors count={sum(counters.map((c) => c.stuck.frames + c.jumps.frames))} title={title} />
 }
-function checksumCell({ checksum: c, unknown_checksums }: BusMessage) {
-  return c ? <Errors count={c.wrong.frames} title={`${c.name} in byte ${c.byte}`} /> : <NotFound names={unknown_checksums} />
+function checksumCell({ checksums, unknown_checksums }: BusMessage) {
+  if (!checksums.length) return <NotFound names={unknown_checksums} />
+  const title = checksums.map((c) => `${c.signal ?? 'Checksum'}: ${c.name}, byte ${c.byte}${c.size > 1 ? ` to ${c.byte + c.size - 1}` : ''}`).join('\n')
+  return <Errors count={sum(checksums.map((c) => c.wrong.frames))} title={title} />
 }
 
 function Messages({ bus }: { bus: BusHealth }) {

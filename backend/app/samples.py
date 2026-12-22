@@ -48,6 +48,13 @@ BO_ 1024 SteeringAngle: 8 BCM
  SG_ Angle : 16|16@1- (0.1,0) [-780|780] "deg" ECM
  SG_ AngleState : 32|2@1+ (1,0) [0|3] "" ECM
 
+BO_ 1280 BatteryStatus: 32 BCM
+ SG_ BatteryCRC : 0|16@1+ (1,0) [0|65535] "" ECM
+ SG_ BatteryCounter : 16|8@1+ (1,0) [0|255] "" ECM
+ SG_ PackCurrent : 24|16@1- (0.1,0) [-1000|1000] "A" ECM
+ SG_ PackVoltage : 40|16@1+ (0.01,0) [0|600] "V" ECM
+ SG_ ChargeLevel : 56|8@1+ (0.5,0) [0|100] "%" ECM
+
 VAL_ 1024 AngleState 0 "OK" 1 "Calibrating" 3 "Invalid" ;
 VAL_ 256 EngineState 0 "Off" 1 "Cranking" 2 "Running" 3 "Stopping" ;
 VAL_ 512 BrakeActive 0 "Released" 1 "Pressed" ;
@@ -177,6 +184,32 @@ def steering_frames(seconds: float):
         yield x + 0.002, 0, 0x400, False, data
 
 
+def crc16(data: bytes) -> int:
+    """CCITT, as in AUTOSAR E2E profile 5."""
+    crc = 0xFFFF
+    for byte in data:
+        crc ^= byte << 8
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x1021 if crc & 0x8000 else crc << 1) & 0xFFFF
+    return crc
+
+
+def battery_frames(seconds: float):
+    """CAN FD: 27 bytes with E2E profile 5, filled up to 32. With wrong checksums at 100 s."""
+    for i, x in enumerate(np.arange(0, seconds, 0.05)):
+        current = int(1500 * np.sin(x / 7))
+        content = (
+            bytes([i % 256])
+            + current.to_bytes(2, "little", signed=True)
+            + (40000 - current).to_bytes(2, "little")
+            + bytes([int(160 - x / 10)])
+        ).ljust(25, b"\0")
+        crc = crc16(content + b"\x34\x12").to_bytes(2, "little")
+        if 100 < x < 100.2:
+            content = content[:3] + bytes([content[3] ^ 1]) + content[4:]
+        yield x + 0.003, 0, 0x500, False, (crc + content).ljust(32, b"\xaa")
+
+
 def can_messages(seconds: float, base: float):
     db = cantools.database.load_string(DBC, "dbc")
     events = []
@@ -225,6 +258,7 @@ def can_messages(seconds: float, base: float):
         if i % 25 == 0:
             events.append((x + 0.0015, 1, 0x3A1, False, bytes([1, 0, 0xFF, i % 256])))
     events.extend(steering_frames(seconds))
+    events.extend(battery_frames(seconds))
     events.sort(key=lambda e: e[0])
     for x, channel, can_id, extended, data in events:
         if can_id == 0x200 and 63.2 < x < 63.34:
@@ -238,6 +272,8 @@ def can_messages(seconds: float, base: float):
             is_extended_id=extended,
             data=data,
             channel=channel,
+            is_fd=len(data) > 8,
+            bitrate_switch=len(data) > 8,
             is_rx=channel == 0 or can_id != 0x3A1,
         )
 

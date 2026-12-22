@@ -68,10 +68,16 @@ export function findingsOf({ channels, messages, duration_ns }: BusHealth, limit
   for (const m of messages) {
     const about = { kind: 'timing' as const, channel: m.channel, id: formatCanId(m.can_id, m.extended), name: m.name ?? '' }
     const whole = { start_ns: m.first_ns, end_ns: m.last_ns }
-    for (const { count, ...range } of m.counter?.stuck.list ?? []) result.push({ ...about, ...range, kind: 'counter', text: `Counter stands still in ${frames(count)}` })
-    for (const { count, ...range } of m.counter?.jumps.list ?? []) result.push({ ...about, ...range, kind: 'counter', text: count > 1 ? `Counter jumps ${formatCount(count)} times` : 'Counter jumps' })
+    for (const c of m.counters) {
+      const name = c.signal ?? (m.counters.length > 1 ? `Counter in byte ${c.byte}` : 'Counter')
+      for (const { count, ...range } of c.stuck.list) result.push({ ...about, ...range, kind: 'counter', text: `${name} stands still in ${frames(count)}` })
+      for (const { count, ...range } of c.jumps.list) result.push({ ...about, ...range, kind: 'counter', text: `${name} jumps${count > 1 ? ` ${formatCount(count)} times` : ''}` })
+    }
     for (const name of m.dead_counters) result.push({ ...about, ...whole, kind: 'counter', text: `${name} never changes` })
-    for (const { count, ...range } of m.checksum?.wrong.list ?? []) result.push({ ...about, ...range, kind: 'checksum', text: `Wrong checksum in ${frames(count)}` })
+    for (const c of m.checksums) {
+      const name = c.signal ?? (m.checksums.length > 1 ? `Checksum in byte ${c.byte}` : 'Checksum')
+      for (const { count, ...range } of c.wrong.list) result.push({ ...about, ...range, kind: 'checksum', text: `${name} is wrong in ${frames(count)}` })
+    }
     for (const s of m.invalid) for (const { value, reason, text, ...range } of s.list) result.push({ ...about, ...range, kind: 'invalid', text: `${s.signal} ${describe(s, value, reason, text)}` })
     const never = m.invalid.filter((s) => s.always).map((s) => s.signal)
     if (never.length) result.push({ ...about, ...whole, kind: 'invalid', text: `Never valid: ${never.join(', ')}` })
@@ -89,7 +95,7 @@ export function findingsOf({ channels, messages, duration_ns }: BusHealth, limit
 /** Whether only the longest gaps, silences or bursts are listed. */
 export const isShortened = (bus: BusHealth, limit: number) =>
   bus.messages.some((m) => gapCount(m, bus, limit) > m.gaps.filter((g) => g.missing >= limit).length) ||
-  bus.messages.some((m) => [m.counter?.stuck, m.counter?.jumps, m.checksum?.wrong, ...m.invalid].some((f) => f && !('always' in f && f.always) && f.count > f.list.length)) ||
+  bus.messages.some((m) => [...m.counters.flatMap((c) => [c.stuck, c.jumps]), ...m.checksums.map((c) => c.wrong), ...m.invalid].some((f) => !('always' in f && f.always) && f.count > f.list.length)) ||
   bus.channels.some((c) => c.silence_count > c.silences.length || c.errors.count > c.errors.list.length)
 
 export function matches(row: Pick<BusMessage, 'channel'> & { id: string; name: string | null }, { search, channel }: Pick<BusState, 'search' | 'channel'>): boolean {

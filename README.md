@@ -63,7 +63,7 @@ Who can do what:
 The sample generator writes an MF4, a BLF, an ASC and two DBC files. Attach `sample.dbc` to CAN 1 and
 `sample_j1939.dbc` to CAN 2. The CAN logs contain faults for the bus health: lost frames of `VehicleMotion` at
 63.2 s, a burst of error frames on CAN 2 at 80 s, and in `SteeringAngle` a counter that stands still at 70 s, wrong
-checksums at 75 s and an invalid state at 90 s.
+checksums at 75 s and an invalid state at 90 s. The CAN FD message `BatteryStatus` has wrong checksums at 100 s.
 
 ```bash
 cd backend && python -m app.samples ../samples
@@ -151,10 +151,21 @@ the last sample of a signal.
 | Error frames | Grouped, like wrong counters and checksums, when they are less than 1 s apart |
 
 Counters and checksums are recognized in the data, so they need no DBC and no secret IDs. Counters have 3, 4 or 8 bits
-and go up by one. Checksums are one byte: CRC-8 with the polynomials 0x1D (AUTOSAR E2E profile 1), 0x2F (profile 2),
-0x07 and 0x31, or a sum of all bytes. In frames longer than 8 bytes they must be the first or last byte. At least 80% of
-the frames must be right, otherwise there is nothing to learn from. The **Messages** view shows "unknown" when the DBC
-names a counter or checksum that was not recognized. CRC-16, CRC-32 and SecOC are not checked.
+and go up by one; of a longer counter, the lowest 8 bits are checked. At least 80% of the frames must be right, otherwise
+there is nothing to learn from. The **Messages** view shows "unknown" when the DBC names a counter or checksum that was
+not recognized. These checksums are known:
+
+| Checksum | Polynomials | AUTOSAR E2E profiles |
+|---|---|---|
+| CRC-8 | 0x1D, 0x2F, 0x07, 0x31 | 1 and 11 (0x1D), 2 and 22 (0x2F) |
+| CRC-16 | 0x1021, 0x8005 | 5 and 6 (0x1021) |
+| CRC-32 | 0xF4ACFB13, 0x04C11DB7 | 4 (0xF4ACFB13) |
+| CRC-64 | 0x42F0E1EBA9EA3693 | 7 |
+| Sum of all bytes | | |
+
+A CAN FD frame can hold several protected parts, each with its own counter and checksum. A checksum protects either
+everything from the first byte on or what follows it; bytes that only fill the frame are left out. SecOC cannot be
+checked, because that needs the secret key. Only frames with the usual length of their message are checked.
 
 Messages without a fixed cycle have no missing frames. A message is cyclic when at least 80% of its distances are
 within 50% of the median. The bus load needs the bit rate, which log files do not contain: choose it in the **Bus load**

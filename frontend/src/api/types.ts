@@ -154,8 +154,8 @@ export interface BusMessage {
   gaps: (TimeRange & { missing: number })[] // the longest 100
   starts_late: boolean
   stops_early: boolean
-  counter: { byte: number; bit: number; length: number; low: number; high: number; stuck: Faults; jumps: Faults } | null
-  checksum: { byte: number; name: string; wrong: Faults } | null
+  counters: { signal: string | null; byte: number; bit: number; length: number; low: number; high: number; stuck: Faults; jumps: Faults }[] // signal: its name in the DBC
+  checksums: { signal: string | null; byte: number; size: number; name: string; wrong: Faults }[]
   dead_counters: string[] // counters of the DBC that never change
   unknown_counters: string[] // in the DBC, but not recognized in the data
   unknown_checksums: string[]

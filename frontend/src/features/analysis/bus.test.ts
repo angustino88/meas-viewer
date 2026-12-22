@@ -8,7 +8,7 @@ const once = (start_ns: number, count = 1): Faults => ({ frames: count, count: 1
 const channel = (c: Partial<BusChannel>): BusChannel =>
   ({ channel: 1, frames: 1, slow_bits: [0], fast_bits: null, silence_count: 0, silences: [], errors: none, ...c })
 const message = (m: Partial<BusMessage>): BusMessage =>
-  ({ channel: 1, can_id: 0x100, extended: false, name: null, count: 100, first_ns: 0, last_ns: 9e9, cycle_ns: 10 * MS, jitter_ns: 0, shortest_ns: 1, longest: null, gap_counts: [0, 0, 0], gaps: [], starts_late: false, stops_early: false, counter: null, checksum: null, dead_counters: [], unknown_counters: [], unknown_checksums: [], invalid: [], ...m })
+  ({ channel: 1, can_id: 0x100, extended: false, name: null, count: 100, first_ns: 0, last_ns: 9e9, cycle_ns: 10 * MS, jitter_ns: 0, shortest_ns: 1, longest: null, gap_counts: [0, 0, 0], gaps: [], starts_late: false, stops_early: false, counters: [], checksums: [], dead_counters: [], unknown_counters: [], unknown_checksums: [], invalid: [], ...m })
 const bus = (channels: BusChannel[], messages: BusMessage[] = []): BusHealth => ({ status: 'ready', duration_ns: 10e9, window_ns: 1e9, limits: [1, 2, 10], channels, messages })
 
 it('lists what is unusual in the order of time', () => {
@@ -37,8 +37,11 @@ it('lists wrong counters, checksums and values', () => {
   const signal = { unit: 'deg', min: -780, max: 780, frames: 1, always: false, count: 1 }
   const list = findingsOf(bus([], [message({
     cycle_ns: null, dead_counters: ['Alive2'],
-    counter: { byte: 1, bit: 0, length: 4, low: 0, high: 14, stuck: once(1, 5), jumps: once(2) },
-    checksum: { byte: 0, name: 'CRC-8 0x1D', wrong: once(3) },
+    counters: [{ signal: null, byte: 1, bit: 0, length: 4, low: 0, high: 14, stuck: once(1, 5), jumps: once(2) }],
+    checksums: [
+      { signal: null, byte: 0, size: 2, name: 'CRC-16 0x1021', wrong: once(3) },
+      { signal: 'BatteryCRC', byte: 16, size: 2, name: 'CRC-16 0x1021', wrong: once(3, 2) },
+    ],
     invalid: [
       { ...signal, signal: 'Angle', list: [{ ...at(4), value: 900.0000000001, reason: 'range', text: null }] },
       { ...signal, signal: 'State', list: [{ ...at(5), value: 3, reason: 'named', text: 'Invalid' }] },
@@ -51,14 +54,15 @@ it('lists wrong counters, checksums and values', () => {
     ['invalid', 'Never valid: Unused'],
     ['counter', 'Counter stands still in 5 frames'],
     ['counter', 'Counter jumps'],
-    ['checksum', 'Wrong checksum in 1 frame'],
+    ['checksum', 'Checksum in byte 0 is wrong in 1 frame'],
+    ['checksum', 'BatteryCRC is wrong in 2 frames'],
     ['invalid', 'Angle is 900 deg, allowed -780 to 780 deg'],
     ['invalid', 'State is "Invalid"'],
     ['invalid', 'Speed is not available'],
     ['invalid', 'Speed reports an error'],
   ])
   expect(isShortened(bus([], [message({ invalid: [{ ...signal, signal: 'Unused', always: true, list: [] }] })]), 2)).toBe(false)
-  expect(isShortened(bus([], [message({ checksum: { byte: 0, name: '', wrong: { ...none, count: 1 } } })]), 2)).toBe(true)
+  expect(isShortened(bus([], [message({ checksums: [{ signal: null, byte: 0, size: 1, name: '', wrong: { ...none, count: 1 } }] })]), 2)).toBe(true)
 })
 
 it('says when the list is shortened', () => {

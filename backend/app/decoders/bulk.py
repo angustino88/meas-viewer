@@ -52,6 +52,12 @@ def _segments(signal: DbcSignal) -> list[tuple[int, int, int]]:
     return parts[::-1]
 
 
+def signal_bits(signal: DbcSignal) -> set[int]:
+    """Numbers of its bits, eight for each byte."""
+    parts = _segments(signal)
+    return {8 * byte + right + i for byte, right, count in parts for i in range(count)}
+
+
 def _raw(signal: DbcSignal, data: np.ndarray, sizes: np.ndarray) -> Decoded:
     parts = _segments(signal)
     value = np.zeros(len(data), "uint64")
