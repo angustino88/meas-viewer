@@ -79,6 +79,26 @@ def _not_ready(x: Signal) -> dict | None:
     return {"id": x.id, "status": "pending"}
 
 
+def _empty(x: Signal) -> dict:
+    return {
+        "id": x.id,
+        "status": "ready",
+        "kind": x.kind,
+        "discrete": x.discrete,
+        "value_table": x.value_table,
+        **{"t_ns": [], "values": [], "index": [], "samples": 0, "reduced": False},
+    }
+
+
+def _by_file(signals: list[Signal]) -> list[tuple[str, list[Signal]]]:
+    """Numeric signals that have data, grouped by the file they share."""
+    files: dict[str, list[Signal]] = {}
+    for x in signals:
+        if x.file is not None and x.kind == "numeric":
+            files.setdefault(x.file, []).append(x)
+    return list(files.items())
+
+
 @router.post("/signals/query")
 def query_signals(
     measurement_id: str, body: SignalQuery, s: Db, user: CurrentUser, storage: Storage
@@ -93,35 +113,21 @@ def query_signals(
     limit = min(body.max_points, get_settings().max_points)
     folder = storage.processed_dir(measurement_id)
 
-    result = []
-    for x in signals:
-        if state := _not_ready(x):
-            result.append(state)
-            continue
-        entry = {
-            "id": x.id,
-            "status": "ready",
-            "kind": x.kind,
-            "discrete": x.discrete,
-            "value_table": x.value_table,
-        }
-        if x.kind == "text":
-            result.append(
-                {**entry, "t_ns": [], "values": [], "index": [], "samples": 0, "reduced": False}
-            )
-            continue
-        v = series.view(folder / x.file, x.column, start, end, limit)
-        values = np.where(np.isfinite(v.values), v.values, np.nan)
-        result.append(
-            {
-                **entry,
+    # The total is limited too: 100 signals with 4,000 points each would be slow to draw.
+    limit = max(min(limit, get_settings().max_points_total // len(signals)), 200)
+    result = {x.id: _not_ready(x) or _empty(x) for x in signals}
+    for file, members in _by_file(signals):
+        views = series.view(folder / file, [x.column for x in members], start, end, limit)
+        for x, v in zip(members, views, strict=True):
+            values = np.where(np.isfinite(v.values), v.values, np.nan)
+            result[x.id] |= {
                 "t_ns": np.ascontiguousarray(v.t_ns),
                 "values": np.ascontiguousarray(values),
                 "index": np.ascontiguousarray(v.index),
                 "samples": v.samples_in_range,
                 "reduced": v.reduced,
             }
-        )
+    result = list(result.values())
     pending = any(r["status"] == "pending" for r in result)
     return _json({"duration_ns": m.duration_ns, "signals": result}, 202 if pending else 200)
 
@@ -194,16 +200,13 @@ def statistics(
     ready_measurement(s, measurement_id, user)
     folder = storage.processed_dir(measurement_id)
     start, end = sorted((body.start_ns, body.end_ns))
-    result = []
-    for x in _signals(s, measurement_id, body.signal_ids):
-        if state := _not_ready(x):
-            result.append(state)
-        elif x.kind != "numeric":
-            result.append({"id": x.id, "status": "unsupported"})
-        else:
-            values = series.statistics(folder / x.file, x.column, start, end)
-            result.append({"id": x.id, "status": "ready", **values})
-    return _json({"weighting": "sample", "signals": result})
+    signals = _signals(s, measurement_id, body.signal_ids)
+    result = {x.id: _not_ready(x) or {"id": x.id, "status": "unsupported"} for x in signals}
+    for file, members in _by_file(signals):
+        rows = series.statistics(folder / file, [x.column for x in members], start, end)
+        for x, row in zip(members, rows, strict=True):
+            result[x.id] = {"id": x.id, "status": "ready", **row}
+    return _json({"weighting": "sample", "signals": list(result.values())})
 
 
 @router.post("/groups/{group_id}/retry", status_code=202)

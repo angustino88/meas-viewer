@@ -100,12 +100,18 @@ lists the settings for the API.
 | Highlight a curve | Click it in the legend |
 | Move a probe | Drag it, use the arrow keys, or type the time in the toolbar |
 | See the exact samples | Zoom in until the points appear, then point at one: value, time, index and distance to the previous sample |
-| Go from sample to sample | Select a signal in the legend, then `,` and `.` or the buttons in the toolbar |
+| Go from sample to sample | Select a signal, then `,` and `.` or the buttons in the toolbar |
+| Read one of many curves | Point at it: only this signal is highlighted, and only its value is shown |
+| Find a curve | Point at its row in the legend, or click the curve to jump to its row |
+| Draw many signals | Search, then **Draw all matches**, or **Draw all** on a group (up to 500 signals) |
+| See only one of them | Select it and press `O`; press `O` again to see all |
 
+![100 signals in one lane, only the one at the pointer is highlighted](docs/many-signals.png)
 ![Recorded samples with the details at the pointer](docs/samples.png)
 
-Keys: `1` `2` choose a probe, `←` `→` move it (Shift for larger steps), `+` `-` zoom, `F` show everything,
-`Y` fit the Y axes, `Backspace` previous view, `Delete` remove the selected signal.
+Every tool has a key. Press `?` or the keyboard button at the top right for the complete list, for example
+`+` `-` zoom, `F` whole recording, `PageUp` `PageDown` move in time, `↑` `↓` select a signal, `H` hide it,
+`L` lanes, `1` `2` and `←` `→` probes, `Z` zoom to the probes, `Y` fit the Y axes, `/` search.
 
 ## How it works
 

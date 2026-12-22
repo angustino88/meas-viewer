@@ -2,7 +2,8 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { api } from '../../api/client'
 import type { SeriesData } from '../../api/types'
-import { useWorkspace } from './store'
+import { useShallow } from 'zustand/react/shallow'
+import { type Range, useWorkspace } from './store'
 
 export function useDebounced<T>(value: T, delay: number): T {
   const [settled, setSettled] = useState(value)
@@ -30,17 +31,33 @@ export function previewValue(id: string, t: number): number | null | undefined {
   return data.values[low]
 }
 
+/** The time range once it stands still. Does not render anything while it moves. */
+function useSettledView(): Range | null {
+  const [view, setView] = useState(useWorkspace.getState().view)
+  useEffect(() => {
+    let timer = 0
+    const follow = () => {
+      clearTimeout(timer)
+      timer = window.setTimeout(() => setView(useWorkspace.getState().view), 100)
+    }
+    follow()
+    const stop = useWorkspace.subscribe((s, old) => { if (s.view !== old.view) follow() })
+    return () => { stop(); clearTimeout(timer) }
+  }, [])
+  return view
+}
+
 /** Points per signal: two per pixel are enough for minimum and maximum. */
 const pointsFor = (width: number) => Math.min(4000, Math.max(500, Math.ceil(width / 250) * 500))
 
-export function useSeries(measurementId: string, ids: string[], width: number) {
-  const view = useDebounced(useWorkspace((s) => s.view), 100)
+export function useSeries(measurementId: string, ids: string[], width: number, wanted = true) {
+  const view = useSettledView()
   const setDuration = useWorkspace((s) => s.setDuration)
   const query = useQuery({
     queryKey: ['series', measurementId, ids, view?.start, view?.end, pointsFor(width)],
     queryFn: ({ signal }) =>
       api.signals(measurementId, { signal_ids: ids, start_ns: view?.start ?? null, end_ns: view?.end ?? null, max_points: pointsFor(width) }, signal),
-    enabled: ids.length > 0 && width > 0,
+    enabled: wanted && ids.length > 0 && width > 0,
     placeholderData: keepPreviousData,
     staleTime: Infinity,
     refetchInterval: (q) => (q.state.data?.signals.some((s) => s.status === 'pending') ? 600 : false),
@@ -52,7 +69,7 @@ export function useSeries(measurementId: string, ids: string[], width: number) {
 
 /** Exact values at both probes, and whether they already belong to the current positions. */
 export function useProbeValues(measurementId: string, ids: string[]) {
-  const { probes, dragging, method } = useWorkspace()
+  const { probes, dragging, method } = useWorkspace(useShallow(({ probes, dragging, method }) => ({ probes, dragging, method })))
   const settled = useDebounced(probes, 120)
   const query = useQuery({
     queryKey: ['probes', measurementId, ids, settled, method],
@@ -68,7 +85,7 @@ export function useProbeValues(measurementId: string, ids: string[]) {
 
 /** Statistics between the probes, from the original samples. */
 export function useStatistics(measurementId: string, ids: string[]) {
-  const { probes, dragging } = useWorkspace()
+  const { probes, dragging } = useWorkspace(useShallow(({ probes, dragging }) => ({ probes, dragging })))
   const settled = useDebounced(probes, 150)
   const query = useQuery({
     queryKey: ['statistics', measurementId, ids, settled],

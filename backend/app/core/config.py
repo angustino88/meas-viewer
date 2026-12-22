@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     frame_batch: int = 100_000
 
     max_points: int = 4000
-    max_signals_per_query: int = 64
+    max_points_total: int = 120_000  # for all signals of one chart request
     max_frames_per_page: int = 1000
     max_database_bytes: int = 50_000_000
 

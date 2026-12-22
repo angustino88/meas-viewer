@@ -90,3 +90,17 @@ it('forgets the selection when its signal is removed', () => {
   s().remove('a')
   expect(s().active).toBeNull()
 })
+
+it('draws many signals in one lane, each color equally often, up to the limit', () => {
+  const many = Array.from({ length: 600 }, (_, i) => ({ signal: { id: `m${i}`, name: '', unit: '', kind: 'numeric' } as never, group: { id: 'g', name: 'G' } as never }))
+  const s = useWorkspace.getState()
+  s.reset()
+  s.addMany(many.slice(0, 32))
+  s.addMany(many.slice(0, 32)) // already there
+  expect(useWorkspace.getState().panes).toHaveLength(1)
+  const colors = Object.values(useWorkspace.getState().signals).map((x) => `${x.color}${x.dashed}`)
+  expect(new Set(colors).size).toBe(16)
+  expect(colors.filter((c) => c === colors[0])).toHaveLength(2)
+  s.addMany(many)
+  expect(Object.keys(useWorkspace.getState().signals)).toHaveLength(500)
+})

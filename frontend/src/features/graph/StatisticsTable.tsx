@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow'
 import type { Method } from '../../api/types'
 import { formatCount, formatValue } from '../../shared/format'
 import { useStatistics } from '../workspace/data'
@@ -20,7 +21,7 @@ export function MethodSelect() {
 
 /** Statistics between P1 and P2. */
 export function StatisticsTable({ measurementId }: { measurementId: string }) {
-  const { signals, panes, active } = useWorkspace()
+  const { signals, panes, active } = useWorkspace(useShallow(({ signals, panes, active }) => ({ signals, panes, active })))
   const { select } = useWorkspace.getState()
   const ids = panes.flatMap((p) => p.signals)
   const { values, current } = useStatistics(measurementId, ids)

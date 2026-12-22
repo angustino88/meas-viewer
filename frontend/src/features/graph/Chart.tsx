@@ -1,0 +1,380 @@
+import { useEffect, useRef } from 'react'
+import uPlot from 'uplot'
+import type { SeriesData } from '../../api/types'
+import { cssVar, useTheme } from '../../shared/theme'
+import { drawn } from '../workspace/data'
+import { type PlottedSignal, useWorkspace, yKey } from '../workspace/store'
+import { distance, eachPoint, type Frame, place, trace } from './curve'
+import { useHover } from './hover'
+import { nearestSample, showsSamples } from './samples'
+import { compact, rangeFor, scaleKey, shownAxes } from './scales'
+import { timeTicks } from './time'
+
+export const AXIS = 58
+export const RIGHT = 14
+const REACH = 30 // pixels between the pointer and a curve that still belongs to it
+
+interface Props {
+  paneId: string
+  signals: PlottedSignal[]
+  data: SeriesData[] // in the order of `signals`
+  source: unknown // changes with every answer of the server
+  plot: number
+  height: number
+  axes: number
+  active: string | null
+}
+
+/**
+ * One lane. uPlot draws the grid and the axes and handles the cursor. The curves are drawn
+ * here, each from its own samples, because joining 100 signals to one time axis is slow.
+ */
+export function Chart({ paneId, signals, data, source, plot, height, axes, active }: Props) {
+  const host = useRef<HTMLDivElement>(null)
+  const chart = useRef<uPlot | null>(null)
+  const theme = useTheme((s) => s.theme)
+  const samples = useWorkspace((s) => s.samples)
+  const yRanges = useWorkspace((s) => s.yRanges)
+  const width = axes * AXIS + plot + RIGHT
+  const keys = [...new Set(signals.map(scaleKey))]
+  const selected = signals.find((s) => s.id === active)
+  const shown = shownAxes(keys, selected && scaleKey(selected))
+  // uPlot puts the first axis next to the curves and the others further out.
+  const axisLeft = (i: number) => (axes - 1 - i) * AXIS
+  // uPlot asks for ticks before the browser has laid out the element, so it cannot be measured.
+  const latest = useRef({ data, plot, height, active })
+  latest.current = { data, plot, height, active }
+  // Rebuild the chart only when its structure changes, never for new data or a new range.
+  const structure = JSON.stringify([theme, axes, paneId, samples, shown, signals.map((s) => [s.id, s.color, s.dashed, s.discrete, s.unit, s.value_table])])
+
+  useEffect(() => {
+    const grid = { stroke: cssVar('--grid'), width: 1 }
+    const font = `500 12px ${cssVar('--font')}`
+    const ofKey = new Map(keys.map((key) => [key, signals.flatMap((s, i) => (scaleKey(s) === key ? [i] : []))]))
+    const curves = createCurves(signals, samples, () => latest.current)
+    const options: uPlot.Options = {
+      width, height,
+      padding: [0, RIGHT, 0, (axes - shown.length) * AXIS],
+      legend: { show: false },
+      cursor: {
+        sync: { key: 'measurement', setSeries: false, scales: ['x', null] },
+        drag: { x: true, y: false, setScale: false, dist: 4 },
+        points: { show: false },
+        bind: {
+          mousedown: (_u, _t, handler) => (e) => {
+            if (e.button === 0 && !e.shiftKey) handler(e)
+            return null
+          },
+          dblclick: () => () => { useWorkspace.getState().fit(); return null },
+        },
+      },
+      scales: {
+        x: { time: false, auto: false },
+        ...Object.fromEntries(keys.map((key) => [key, {
+          range: rangeFor(paneId, key, () => ofKey.get(key)!.flatMap((i) => latest.current.data[i] ?? [])),
+        }])),
+      },
+      axes: [
+        {
+          // Labels are drawn once for all lanes, by TimeAxis. Here only the grid lines.
+          grid, size: 0, gap: 0, ticks: { show: false }, font,
+          splits: (_u, _i, min, max) => timeTicks({ start: min * 1e9, end: max * 1e9 }, latest.current.plot).ticks.map((t) => t / 1e9),
+          values: (_u, splits) => splits.map(() => ''),
+        },
+        ...shown.map((key, i): uPlot.Axis => {
+          const members = ofKey.get(key)!.map((k) => signals[k]!)
+          const table = members[0]!.value_table
+          const slot = members[0]!.color + 1
+          const own = members.length === 1
+          return {
+            scale: key, side: 3, size: AXIS, gap: 4, font,
+            stroke: cssVar(own ? `--series-${slot}-text` : '--text-2'),
+            border: { show: true, stroke: cssVar(own ? `--series-${slot}` : '--text-2'), width: own ? 2 : 1 },
+            ticks: { stroke: cssVar(own ? `--series-${slot}` : '--text-2'), width: 1, size: 4 },
+            grid: { ...grid, show: i === 0 },
+            space: table ? 15 : 26,
+            // A label at the edge of a lane would be cut in half.
+            filter: (u, splits) => splits.map((v) => {
+              const y = u.valToPos(v, key)
+              return y > 7 && y < latest.current.height - 7 ? v : null
+            }),
+            incrs: key.startsWith('state:') ? [1, 2, 5, 10, 20, 50, 100, 1000, 10000, 1e5, 1e6, 1e7, 1e8, 1e9] : undefined,
+            values: (_u, ticks) => ticks.map((t) => (t === null ? '' : table ? (table[t] ?? '').slice(0, 9) : compact(t))),
+          }
+        }),
+      ],
+      // Only there so that uPlot keeps a scale for every unit.
+      series: [{}, ...keys.map((key): uPlot.Series => ({ scale: key, paths: () => null, points: { show: false } }))],
+      hooks: {
+        setSelect: [(u) => {
+          if (u.select.width < 4) return
+          const start = u.posToVal(u.select.left, 'x') * 1e9
+          const end = u.posToVal(u.select.left + u.select.width, 'x') * 1e9
+          u.setSelect({ left: 0, width: 0, top: 0, height: 0 }, false)
+          useWorkspace.getState().setView({ start, end })
+        }],
+      },
+      plugins: [
+        curves.plugin,
+        axisLabels(() => signals.find((s) => s.id === useHover.getState().id), shown.map((key, i) => ({ key, left: axisLeft(i), table: signals[ofKey.get(key)![0]!]!.value_table }))),
+      ],
+    }
+    const u = new uPlot(options, [[0, 1], ...keys.map(() => [null, null])], host.current!)
+    chart.current = u
+    showView(u)
+    const stop = useHover.subscribe((now, old) => { if (now.id !== old.id) curves.highlight(u) })
+    return () => { stop(); u.destroy(); chart.current = null }
+  }, [structure])
+
+  useEffect(() => {
+    data.forEach((d) => drawn.set(d.id, d))
+    if (chart.current) showView(chart.current)
+  }, [source, structure, yRanges])
+
+  useEffect(() => {
+    const u = chart.current!
+    u.setSize({ width, height })
+    // The Y axes need other steps for another height. Without the second `true`, this would
+    // cancel a resize that is still waiting.
+    u.redraw(true, true)
+    showView(u) // `redraw` puts back the range from before, which a new chart does not have
+  }, [width, height, active, structure])
+
+  // Follow the shared time range directly, without rendering React for every step.
+  useEffect(() => {
+    let frame = 0
+    const stop = useWorkspace.subscribe((s, old) => {
+      if (s.view === old.view) return
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => chart.current && showView(chart.current))
+    })
+    return () => { stop(); cancelAnimationFrame(frame) }
+  }, [])
+
+  return (
+    <>
+      <div ref={host} />
+      {shown.map((key, i) => (
+        <AxisGrip key={key} left={axisLeft(i)} name={yKey(paneId, key)}
+          range={() => { const { min, max } = chart.current!.scales[key]!; return [min!, max!] }} />
+      ))}
+    </>
+  )
+}
+
+/** Shows the current time range, and fits the Y axes to it. */
+function showView(u: uPlot) {
+  const view = useWorkspace.getState().view
+  if (view) u.setScale('x', { min: view.start / 1e9, max: view.end / 1e9 })
+}
+
+interface Latest { data: SeriesData[]; plot: number; active: string | null }
+
+/**
+ * Draws all curves on one canvas, and the curve under the pointer and the selected one on a
+ * second canvas above it. Moving the pointer to another curve then only draws that curve.
+ */
+function createCurves(signals: PlottedSignal[], samples: boolean, read: () => Latest) {
+  const all = document.createElement('canvas')
+  const top = document.createElement('canvas')
+  const ring = document.createElement('i')
+  all.className = top.className = 'curves'
+  ring.className = 'sample-ring'
+  ring.hidden = true
+  const colors = signals.map((s) => cssVar(`--series-${s.color + 1}`))
+  const background = cssVar('--plot')
+  let inside = false
+
+  const frameOf = (u: uPlot, i: number): Frame => {
+    const { min, max } = u.scales[scaleKey(signals[i]!)]!
+    const x = u.scales.x!
+    return {
+      view: { start: x.min! * 1e9, end: x.max! * 1e9 }, min: min!, max: max!,
+      width: u.bbox.width / uPlot.pxRatio, height: u.bbox.height / uPlot.pxRatio,
+    }
+  }
+
+  function prepare(u: uPlot, canvas: HTMLCanvasElement) {
+    const { left, top: y, width, height } = u.bbox
+    const ratio = uPlot.pxRatio
+    if (canvas.width !== width || canvas.height !== height) {
+      Object.assign(canvas, { width, height })
+      canvas.style.cssText += `;width:${width / ratio}px;height:${height / ratio}px`
+    }
+    canvas.style.left = `${left / ratio}px`
+    canvas.style.top = `${y / ratio}px`
+    const ctx = canvas.getContext('2d')!
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.clearRect(0, 0, width, height)
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
+    ctx.lineJoin = 'round'
+    return ctx
+  }
+
+  function draw(u: uPlot, ctx: CanvasRenderingContext2D, i: number, width: number) {
+    const data = read().data[i]
+    if (!data) return
+    const frame = frameOf(u, i)
+    const path = new Path2D()
+    trace(path, data, signals[i]!.discrete, frame)
+    ctx.strokeStyle = colors[i]!
+    ctx.lineWidth = width
+    ctx.setLineDash(signals[i]!.dashed ? [6, 4] : [])
+    ctx.stroke(path)
+    if (!samples || !showsSamples(data, read().plot)) return
+    ctx.setLineDash([])
+    ctx.lineWidth = 1
+    ctx.fillStyle = colors[i]!
+    ctx.strokeStyle = background
+    eachPoint(data, frame, (x, y) => {
+      ctx.beginPath()
+      ctx.arc(x, y, 3.5, 0, 2 * Math.PI)
+      ctx.fill()
+      ctx.stroke()
+    })
+  }
+
+  function highlight(u: uPlot) {
+    const ctx = prepare(u, top)
+    const hovered = signals.findIndex((s) => s.id === useHover.getState().id)
+    const selected = signals.findIndex((s) => s.id === read().active)
+    all.classList.toggle('dimmed', hovered >= 0 && signals.length > 1)
+    if (selected >= 0 && selected !== hovered) draw(u, ctx, selected, 2.5)
+    if (hovered >= 0) draw(u, ctx, hovered, 2.5)
+  }
+
+  /** The curve closest to the pointer. The only signal of a lane always counts. */
+  function find(u: uPlot, x: number, y: number): number {
+    const { data, active } = read()
+    if (signals.length === 1) return data[0]?.t_ns.length ? 0 : -1
+    let best = REACH
+    let found = -1
+    signals.forEach((s, i) => {
+      if (!data[i]) return
+      // Where curves lie on each other, the selected one wins.
+      const d = distance(data[i], s.discrete, frameOf(u, i), x, y, REACH) - (s.id === active ? 3 : 0)
+      if (d < best) { best = d; found = i }
+    })
+    return found
+  }
+
+  function leave() {
+    if (!inside) return
+    inside = false
+    ring.hidden = true
+    useHover.setState({ at: null, id: null })
+  }
+
+  const plugin: uPlot.Plugin = {
+    hooks: {
+      init: (u) => {
+        u.over.before(all, top)
+        u.over.append(ring)
+        u.over.addEventListener('mouseenter', () => { inside = true })
+        u.over.addEventListener('mouseleave', leave)
+        let from = { x: 0, y: 0 }
+        u.over.addEventListener('mousedown', (e) => { from = { x: e.clientX, y: e.clientY } })
+        u.over.addEventListener('click', (e) => {
+          const { id } = useHover.getState()
+          if (id && !e.shiftKey && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 4) useWorkspace.getState().select(id)
+        })
+      },
+      draw: (u) => {
+        const ctx = prepare(u, all)
+        signals.forEach((_s, i) => draw(u, ctx, i, 1.5))
+        highlight(u)
+      },
+      setCursor: (u) => {
+        const { left, top: y } = u.cursor
+        if (!inside || left == null || y == null || left < 0) return
+        const box = u.over.getBoundingClientRect()
+        const at = { t: u.posToVal(left, 'x') * 1e9, x: box.left + left, y: box.top + y }
+        const i = find(u, left, y)
+        useHover.setState({ at, id: i < 0 ? null : signals[i]!.id })
+        // The ring marks the recorded sample that the box describes.
+        const sample = i < 0 ? null : nearestSample(read().data[i]!, at.t)
+        const spot = sample && sample.value !== null ? place(sample.t, sample.value, frameOf(u, i)) : null
+        ring.hidden = !spot || spot.x < 0 || spot.x > box.width
+        if (!spot) return
+        ring.style.transform = `translate(${spot.x}px, ${spot.y}px)`
+        ring.style.borderColor = colors[i]!
+      },
+      destroy: leave,
+    },
+  }
+  return { plugin, highlight }
+}
+
+/** Writes the height of the pointer on the Y axis of the curve it is on, or else on all of them. */
+function axisLabels(hovered: () => PlottedSignal | undefined, axes: { key: string; left: number; table: Record<string, string> | null }[]): uPlot.Plugin {
+  const labels = axes.map(({ left }) => {
+    const label = document.createElement('div')
+    label.className = 'y-hover'
+    label.style.left = `${left}px`
+    label.style.width = `${AXIS - 3}px`
+    label.hidden = true
+    return label
+  })
+  let inside = false
+  return {
+    hooks: {
+      init: (u) => {
+        u.root.append(...labels)
+        u.over.addEventListener('mouseenter', () => { inside = true })
+        u.over.addEventListener('mouseleave', () => { inside = false; labels.forEach((l) => { l.hidden = true }) })
+      },
+      setCursor: (u) => {
+        const { left, top } = u.cursor
+        if (!inside || left == null || top == null || left < 0) return
+        const signal = hovered()
+        axes.forEach(({ key, table }, i) => {
+          labels[i]!.hidden = !!table || (!!signal && scaleKey(signal) !== key) // a height between two states means nothing
+          labels[i]!.textContent = compact(Number(u.posToVal(top, key).toPrecision(5)))
+          labels[i]!.style.top = `${top - 9}px`
+        })
+      },
+    },
+  }
+}
+
+/** Y axis: drag moves the curve, the wheel scales it, a double click fits it again. */
+function AxisGrip({ left, name, range }: { left: number; name: string; range: () => [number, number] }) {
+  const element = useRef<HTMLDivElement>(null)
+  const read = useRef(range)
+  read.current = range
+  const { setY } = useWorkspace.getState()
+
+  useEffect(() => {
+    const e = element.current!
+    const wheel = (w: WheelEvent) => {
+      w.preventDefault()
+      w.stopPropagation()
+      const [min, max] = read.current()
+      const box = e.getBoundingClientRect()
+      const at = max - ((w.clientY - box.top) / box.height) * (max - min)
+      const factor = Math.exp(Math.max(-100, Math.min(100, w.deltaY)) / 400)
+      setY(name, [at - (at - min) * factor, at + (max - at) * factor])
+    }
+    e.addEventListener('wheel', wheel, { passive: false })
+    return () => e.removeEventListener('wheel', wheel)
+  }, [name, setY])
+
+  function start(e: React.PointerEvent<HTMLDivElement>) {
+    const target = e.currentTarget
+    const [min, max] = read.current()
+    const from = e.clientY
+    target.setPointerCapture(e.pointerId)
+    const move = (m: PointerEvent) => {
+      const shift = ((m.clientY - from) / target.clientHeight) * (max - min)
+      setY(name, [min + shift, max + shift])
+    }
+    const end = () => target.removeEventListener('pointermove', move)
+    target.addEventListener('pointermove', move)
+    target.addEventListener('pointerup', end, { once: true })
+    target.addEventListener('pointercancel', end, { once: true })
+  }
+  return (
+    <div ref={element} className="axis-grip" style={{ left, width: AXIS }} onPointerDown={start} onDoubleClick={() => setY(name, null)}
+      title="Drag to move, wheel to scale, double-click to fit" />
+  )
+}

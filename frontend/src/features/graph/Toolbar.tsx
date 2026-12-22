@@ -1,49 +1,50 @@
 import { useEffect, useState } from 'react'
-import { api } from '../../api/client'
 import { formatDelta, formatSeconds, parseSeconds } from '../../shared/format'
-import { IconButton } from '../../shared/ui'
+import { IconButton, type IconName } from '../../shared/ui'
+import { type Command, hint, run } from '../workspace/shortcuts'
 import { type ProbeName, useWorkspace } from '../workspace/store'
 
-/** Moves the active probe to the neighbouring sample of the selected (or first) signal. */
-export async function stepSample(measurementId: string, forward: boolean) {
-  const s = useWorkspace.getState()
-  const id = s.active ?? s.panes[0]?.signals[0]
-  if (!id || !s.probes) return
-  const { t_ns } = await api.step(measurementId, id, s.probes[s.activeProbe], forward)
-  if (t_ns === null) return
-  s.setProbe(s.activeProbe, t_ns)
-  s.showProbe()
-}
+const Tool = ({ icon, command, disabled }: { icon: IconName; command: Command; disabled?: boolean }) => (
+  <IconButton icon={icon} label={hint(command)} disabled={disabled} onClick={() => run(command)} />
+)
 
-export function Toolbar({ measurementId }: { measurementId: string }) {
-  const { panes, probes, activeProbe, history, samples, yRanges } = useWorkspace()
-  const { back, zoom, fit, fitY, toggleSamples, stack, overlay } = useWorkspace.getState()
+export function Toolbar() {
+  const { panes, probes, history, samples, yRanges, active } = useWorkspace()
+  const { stack, overlay } = useWorkspace.getState()
+  const empty = !panes.length
   const shared = panes.length === 1 && panes[0]!.signals.length > 1
-  const separate = panes.length > 0 && panes.every((p) => p.signals.length === 1)
+  const separate = !empty && panes.every((p) => p.signals.length === 1)
   return (
     <div className="toolbar" role="toolbar" aria-label="Graph tools">
       <div className="tool-group">
-        <IconButton icon="undo" label="Back to the previous view (Backspace)" disabled={!history.length} onClick={back} />
-        <IconButton icon="zoomIn" label="Zoom in (+)" onClick={() => zoom(0.5)} />
-        <IconButton icon="zoomOut" label="Zoom out (−)" onClick={() => zoom(2)} />
-        <IconButton icon="fitTime" label="Show the whole recording (F)" onClick={fit} />
-        <IconButton icon="fitY" label="Fit all Y axes (Y)" disabled={!Object.keys(yRanges).length} onClick={fitY} />
+        <Tool icon="undo" command="back" disabled={!history.length} />
+        <Tool icon="zoomIn" command="zoomIn" />
+        <Tool icon="zoomOut" command="zoomOut" />
+        <Tool icon="fitTime" command="fit" />
+        <Tool icon="fitY" command="fitY" disabled={!Object.keys(yRanges).length} />
       </div>
       <div className="segmented" role="group" aria-label="Lanes">
-        <button type="button" aria-pressed={separate} onClick={stack}>Separate lanes</button>
-        <button type="button" aria-pressed={shared} onClick={overlay}>One lane</button>
+        <button type="button" aria-pressed={separate} title={hint('lanes')} onClick={stack}>Separate lanes</button>
+        <button type="button" aria-pressed={shared} title={hint('lanes')} onClick={overlay}>One lane</button>
       </div>
-      <button type="button" className="toggle" aria-pressed={samples} onClick={toggleSamples} title="Show sample points, and the details of the sample at the pointer">Samples</button>
+      <button type="button" className="toggle" aria-pressed={samples} onClick={() => run('samples')} title={hint('samples')}>Samples</button>
       <div className="tool-group">
-        <IconButton icon="stepBack" label={`Move ${activeProbe.toUpperCase()} to the previous sample (,)`} disabled={!panes.length} onClick={() => stepSample(measurementId, false)} />
-        <IconButton icon="stepOn" label={`Move ${activeProbe.toUpperCase()} to the next sample (.)`} disabled={!panes.length} onClick={() => stepSample(measurementId, true)} />
+        <Tool icon="only" command="isolate" disabled={!active} />
+        <Tool icon="eye" command="hide" disabled={!active} />
+        <Tool icon="trash" command="clear" disabled={empty} />
+      </div>
+      <div className="tool-group">
+        <Tool icon="stepBack" command="sampleBack" disabled={empty} />
+        <Tool icon="stepOn" command="sampleOn" disabled={empty} />
+        <Tool icon="probesIn" command="bring" />
+        <Tool icon="between" command="between" />
       </div>
       <span className="spacer" />
       {probes && (
         <div className="probe-times">
           <ProbeTime name="p1" />
           <ProbeTime name="p2" />
-          <span title="Time from P1 to P2"><b>Δt</b> {formatDelta(probes.p2 - probes.p1)}</span>
+          <span title={`Time from P1 to P2${probes.p1 === probes.p2 ? '' : `, 1/Δt = ${frequency(probes.p2 - probes.p1)}`}`}><b>Δt</b> {formatDelta(probes.p2 - probes.p1)}</span>
           {probes.p1 !== probes.p2 && <span className="frequency" title="1 / Δt"><b>1/Δt</b> {frequency(probes.p2 - probes.p1)}</span>}
         </div>
       )}

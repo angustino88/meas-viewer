@@ -1,22 +1,25 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { type DragEvent, useEffect, useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import type { Group } from '../../api/types'
 import { useProbeValues } from '../workspace/data'
 import { useWorkspace } from '../workspace/store'
-import { AXIS, Lane, RIGHT } from './Lane'
+import { AXIS, RIGHT } from './Chart'
+import { Lane } from './Lane'
 import { DRAG_TYPE } from './LegendRow'
 import { Overview } from './Overview'
 import { ProbeLayer } from './ProbeLayer'
 import { SampleTip } from './SampleTip'
-import { scaleKey } from './scales'
+import { MOST_AXES, scaleKey } from './scales'
 import { TimeAxis } from './TimeAxis'
 import { Toolbar } from './Toolbar'
 
 const ROW = 24
 const SMALLEST = 56
+const MOST_ROWS = 8 // a lane with more signals scrolls its legend
 
 export function GraphWindow({ measurementId, canLog }: { measurementId: string; canLog: boolean }) {
-  const { panes, signals } = useWorkspace()
+  const { panes, signals } = useWorkspace(useShallow(({ panes, signals }) => ({ panes, signals })))
   const { add, move } = useWorkspace.getState()
   const client = useQueryClient()
   const lanes = useRef<HTMLDivElement>(null)
@@ -36,11 +39,11 @@ export function GraphWindow({ measurementId, canLog }: { measurementId: string; 
 
   // Every lane reserves the same width for Y axes, so one time axis fits all.
   const counts = panes.map((p) => new Set(p.signals.filter((id) => signals[id]!.visible).map((id) => scaleKey(signals[id]!))).size)
-  const axes = Math.max(1, ...counts)
+  const axes = Math.min(MOST_AXES, Math.max(1, ...counts))
   const left = legend + axes * AXIS
   const plot = Math.max(0, size.width - left - RIGHT)
 
-  const least = panes.map((p) => Math.max(SMALLEST, p.signals.length * ROW + 4))
+  const least = panes.map((p) => Math.max(SMALLEST, Math.min(p.signals.length, MOST_ROWS) * ROW + 4))
   const total = panes.reduce((sum, p) => sum + p.weight, 0)
   const heights = panes.map((p, i) => Math.max(least[i]!, Math.floor((size.height * p.weight) / total)))
 
@@ -81,7 +84,7 @@ export function GraphWindow({ measurementId, canLog }: { measurementId: string; 
   const empty = panes.length === 0
   return (
     <section className="graph" aria-label="Graph">
-      <Toolbar measurementId={measurementId} />
+      <Toolbar />
       <div className="graph-stage">
         <div className="graph-head">
           <div className="legend-head" style={{ width: legend }}>

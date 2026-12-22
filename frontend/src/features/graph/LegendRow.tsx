@@ -1,23 +1,30 @@
-import { useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import type { ProbeResult, ProbeValue } from '../../api/types'
 import { formatSeconds, formatValue } from '../../shared/format'
 import { IconButton } from '../../shared/ui'
 import { previewValue } from '../workspace/data'
 import { COLORS, type PlottedSignal, type ProbeName, useWorkspace } from '../workspace/store'
+import { useHover } from './hover'
 
 export const DRAG_TYPE = 'application/x-meas-signal'
 
 interface Props { signal: PlottedSignal; active: boolean; result?: ProbeResult; current: boolean }
 
-export function LegendRow({ signal: s, active, result, current }: Props) {
+export const LegendRow = memo(function LegendRow({ signal: s, active, result, current }: Props) {
   const { select, toggle, remove, setColor } = useWorkspace.getState()
   const [picking, setPicking] = useState(false)
+  const hot = useHover((h) => h.id === s.id)
+  const row = useRef<HTMLDivElement>(null)
   const color = `var(--series-${s.color + 1})`
   const ready = result?.status === 'ready' ? result : null
 
+  // The signal may have been selected in the plot or with a key.
+  useEffect(() => { if (active) row.current!.scrollIntoView({ block: 'nearest' }) }, [active])
+
   return (
-    <div className={`legend-row ${active ? 'active' : ''} ${s.visible ? '' : 'off'}`} draggable onClick={() => select(active ? null : s.id)}
-      title={`${s.group}\nClick to highlight, drag to another lane`}
+    <div ref={row} className={`legend-row ${active ? 'active' : ''} ${hot ? 'hot' : ''} ${s.visible ? '' : 'off'}`} draggable onClick={() => select(active ? null : s.id)}
+      onMouseEnter={() => useHover.setState({ at: null, id: s.id })} onMouseLeave={() => useHover.setState({ id: null })}
+      title={`${s.name}\n${s.group}\nClick to highlight, drag to another lane`}
       onDragStart={(e) => { e.dataTransfer.setData(DRAG_TYPE, s.id); e.dataTransfer.effectAllowed = 'move' }}>
       <button type="button" className="legend-color" aria-label={`Color of ${s.name}`} aria-expanded={picking} onClick={(e) => { e.stopPropagation(); setPicking(!picking) }}>
         <i className={s.dashed ? 'dashed' : ''} style={{ color }} />
@@ -41,7 +48,7 @@ export function LegendRow({ signal: s, active, result, current }: Props) {
       </span>
     </div>
   )
-}
+})
 
 /** Fits the column. The full value is in the tooltip. */
 const short = (v: number | string | null) => formatValue(v, typeof v === 'number' && Math.abs(v) < 1 ? 4 : 6)

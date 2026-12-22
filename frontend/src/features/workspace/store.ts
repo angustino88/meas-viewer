@@ -14,6 +14,7 @@ export interface Range { start: number; end: number }
 export type ProbeName = 'p1' | 'p2'
 
 export const COLORS = 8
+export const MOST_SIGNALS = 500 // the server answers for this many at once
 
 interface WorkspaceState {
   signals: Record<string, PlottedSignal>
@@ -45,7 +46,12 @@ interface WorkspaceState {
   showProbe: () => void
   setMethod: (method: Method) => void
   add: (signal: SignalInfo, group: Group, paneId?: string) => void
+  addMany: (items: { signal: SignalInfo; group: Group }[]) => void
   remove: (id: string) => void
+  clear: () => void
+  isolate: (id: string) => void
+  selectNext: (by: -1 | 1) => void
+  pan: (part: number) => void
   removeGroups: (existing: Set<string>) => void
   toggle: (id: string) => void
   setColor: (id: string, color: number) => void
@@ -73,14 +79,12 @@ export function clampRange(range: Range, full: Range): Range {
   return { start, end: start + length }
 }
 
-/** First palette slot that is not in use, so existing signals never change color. */
+/** The palette slot with the fewest signals, so existing signals never change color. */
 export function pickColor(signals: PlottedSignal[]): Pick<PlottedSignal, 'color' | 'dashed'> {
-  for (const dashed of [false, true]) {
-    for (let color = 0; color < COLORS; color++) {
-      if (!signals.some((s) => s.color === color && s.dashed === dashed)) return { color, dashed }
-    }
-  }
-  return { color: signals.length % COLORS, dashed: true }
+  const used = Array<number>(COLORS * 2).fill(0)
+  for (const s of signals) used[s.color + (s.dashed ? COLORS : 0)]!++
+  const slot = used.indexOf(Math.min(...used))
+  return { color: slot % COLORS, dashed: slot >= COLORS }
 }
 
 export const yKey = (paneId: string, scale: string) => `${paneId}|${scale}`
@@ -156,7 +160,7 @@ export const useWorkspace = create<WorkspaceState>()((set) => ({
   setMethod: (method) => set({ method }),
   add: (signal, group, paneId) =>
     set((s) => {
-      if (s.signals[signal.id]) return s
+      if (s.signals[signal.id] || Object.keys(s.signals).length >= MOST_SIGNALS) return s
       const plotted: PlottedSignal = {
         ...signal, group: group.name, groupId: group.id, visible: true, ...pickColor(Object.values(s.signals)),
       }
@@ -164,6 +168,37 @@ export const useWorkspace = create<WorkspaceState>()((set) => ({
         ? s.panes.map((p) => (p.id === paneId ? { ...p, signals: [...p.signals, signal.id] } : p))
         : [...s.panes, newPane([signal.id], signal.value_table ? 0.6 : 1)]
       return { signals: { ...s.signals, [signal.id]: plotted }, panes, active: signal.id }
+    }),
+  // Together in one lane, because 100 lanes would not fit on the screen.
+  addMany: (items) =>
+    set((s) => {
+      const signals = { ...s.signals }
+      const ids: string[] = []
+      for (const { signal, group } of items) {
+        if (signals[signal.id] || Object.keys(signals).length >= MOST_SIGNALS) continue
+        signals[signal.id] = { ...signal, group: group.name, groupId: group.id, visible: true, ...pickColor(Object.values(signals)) }
+        ids.push(signal.id)
+      }
+      return ids.length ? { signals, panes: [...s.panes, newPane(ids, 2)] } : s
+    }),
+  clear: () => set({ signals: {}, panes: [], active: null, yRanges: {} }),
+  // Hides all other signals, and shows them again the second time.
+  isolate: (id) =>
+    set((s) => {
+      const alone = Object.values(s.signals).every((x) => x.visible === (x.id === id))
+      return { signals: Object.fromEntries(Object.entries(s.signals).map(([k, x]) => [k, { ...x, visible: alone || k === id }])) }
+    }),
+  selectNext: (by) =>
+    set((s) => {
+      const ids = s.panes.flatMap((p) => p.signals)
+      const at = s.active ? ids.indexOf(s.active) : by > 0 ? -1 : ids.length
+      return { active: ids[Math.min(Math.max(at + by, 0), ids.length - 1)] ?? null }
+    }),
+  pan: (part) =>
+    set((s) => {
+      if (!s.full || !s.view) return s
+      const shift = (s.view.end - s.view.start) * part
+      return changeView(s, clampRange({ start: s.view.start + shift, end: s.view.end + shift }, s.full))
     }),
   remove: (id) =>
     set((s) => {
