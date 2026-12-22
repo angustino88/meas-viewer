@@ -49,3 +49,35 @@ export function useSeries(measurementId: string, ids: string[], width: number) {
   useEffect(() => { if (duration) setDuration(duration) }, [duration, setDuration])
   return query
 }
+
+/** Exact values at both probes, and whether they already belong to the current positions. */
+export function useProbeValues(measurementId: string, ids: string[]) {
+  const { probes, dragging, method } = useWorkspace()
+  const settled = useDebounced(probes, 120)
+  const query = useQuery({
+    queryKey: ['probes', measurementId, ids, settled, method],
+    queryFn: ({ signal }) => api.probes(measurementId, { signal_ids: ids, p1_ns: settled!.p1, p2_ns: settled!.p2, method }, signal),
+    enabled: ids.length > 0 && !!settled && !dragging,
+    placeholderData: keepPreviousData,
+    staleTime: Infinity,
+    refetchInterval: (q) => (q.state.data?.signals.some((s) => s.status === 'pending') ? 700 : false),
+  })
+  const current = !dragging && settled === probes && !query.isPlaceholderData && !!query.data
+  return { values: new Map(query.data?.signals.map((r) => [r.id, r])), current }
+}
+
+/** Statistics between the probes, from the original samples. */
+export function useStatistics(measurementId: string, ids: string[]) {
+  const { probes, dragging } = useWorkspace()
+  const settled = useDebounced(probes, 150)
+  const query = useQuery({
+    queryKey: ['statistics', measurementId, ids, settled],
+    queryFn: ({ signal }) => api.statistics(measurementId, { signal_ids: ids, start_ns: settled!.p1, end_ns: settled!.p2 }, signal),
+    enabled: ids.length > 0 && !!settled && !dragging,
+    placeholderData: keepPreviousData,
+    staleTime: Infinity,
+    refetchInterval: (q) => (q.state.data?.signals.some((s) => s.status === 'pending') ? 700 : false),
+  })
+  const current = !dragging && settled === probes && !query.isPlaceholderData
+  return { values: new Map(query.data?.signals.map((r) => [r.id, r])), current }
+}

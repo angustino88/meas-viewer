@@ -1,23 +1,30 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Group as PanelGroup, Panel, Separator } from 'react-resizable-panels'
 import { api } from '../../api/client'
-import { formatCount, formatDelta, formatSeconds, formatStart } from '../../shared/format'
-import { IconButton, Notice, Spinner, ThemeButton } from '../../shared/ui'
+import type { Measurement } from '../../api/types'
+import { formatCount, formatSeconds, formatStart } from '../../shared/format'
+import { FormatBadge, IconButton, Notice, Spinner, ThemeButton } from '../../shared/ui'
+import { GraphWindow } from '../graph/GraphWindow'
+import { MethodSelect, StatisticsTable } from '../graph/StatisticsTable'
+import { UserMenu } from '../login/Login'
 import { TracePanel } from '../trace/TracePanel'
 import { Explorer } from './Explorer'
-import { PlotArea } from './PlotArea'
-import { ProbeTable } from './ProbeTable'
-import { type ProbeName, useWorkspace } from './store'
+import { useWorkspace } from './store'
 
 export function WorkspacePage({ id }: { id: string }) {
   const { reset, setDuration } = useWorkspace.getState()
   const measurement = useQuery({ queryKey: ['measurement', id], queryFn: () => api.open(id), staleTime: Infinity })
   const channels = useQuery({ queryKey: ['channels', id], queryFn: () => api.channels(id), staleTime: Infinity, enabled: measurement.isSuccess })
+  const full = useWorkspace((s) => s.full)
+  const [browser, setBrowser] = useState(true)
+  const [bottom, setBottom] = useState<'trace' | 'statistics' | null>(null)
 
   useEffect(() => { reset(); return reset }, [reset])
   const duration = measurement.data?.duration_ns
   useEffect(() => { if (duration) setDuration(duration) }, [duration, setDuration])
+  const canLog = measurement.data ? measurement.data.frame_count !== null : null
+  useEffect(() => { if (canLog !== null) setBottom(canLog ? 'trace' : 'statistics') }, [canLog])
   useKeyboard()
 
   if (measurement.error) {
@@ -31,76 +38,71 @@ export function WorkspacePage({ id }: { id: string }) {
   if (!measurement.data) return <div className="center"><Spinner label="Opening file" /></div>
 
   const m = measurement.data
-  const canLog = m.frame_count !== null
-  const charts = (
-    <PanelGroup orientation="vertical">
-      <Panel minSize={140}><PlotArea measurementId={id} canLog={canLog} /></Panel>
-      <Separator className="separator horizontal" />
-      <Panel defaultSize="30%" minSize={70}><ProbeTable measurementId={id} /></Panel>
-    </PanelGroup>
-  )
+  const graph = <GraphWindow measurementId={id} canLog={!!canLog} />
+  const groups = channels.data ?? []
   return (
     <div className="workspace">
-      <header className="topbar">
+      <header className="appbar">
         <IconButton icon="back" label="All files" onClick={() => { location.hash = '#/' }} />
+        <FormatBadge format={m.format} />
         <h1 title={m.filename}>{m.filename}</h1>
-        <span className="muted small">
-          {m.start_time_ns && formatStart(m.start_time_ns, !canLog)}
-          {canLog && ` · ${formatCount(m.frame_count!)} frames`}
-          {!m.mine && ` · shared by ${m.owner}`}
-        </span>
-        <div className="spacer" />
-        <Probes />
+        <Facts m={m} canLog={!!canLog} duration={full?.end ?? m.duration_ns} />
+        <span className="spacer" />
+        <IconButton icon="sidebar" className={browser ? 'on' : ''} label={browser ? 'Hide the signal list' : 'Show the signal list'} aria-pressed={browser} onClick={() => setBrowser(!browser)} />
+        <IconButton icon="panel" className={bottom ? 'on' : ''} label={bottom ? 'Hide the lower panel' : 'Show the lower panel'} aria-pressed={!!bottom} onClick={() => setBottom(bottom ? null : canLog ? 'trace' : 'statistics')} />
         <ThemeButton />
+        <UserMenu />
       </header>
       {m.warnings.length > 0 && <Notice tone="warning">{m.warnings.join(' ')}</Notice>}
       <PanelGroup orientation="horizontal" className="body">
-        <Panel defaultSize={290} minSize={200} maxSize="50%">
-          <Explorer measurementId={id} groups={channels.data} error={channels.error?.message} canLog={canLog} mine={m.mine} />
-        </Panel>
-        <Separator className="separator vertical" />
-        <Panel minSize={360}>
-          {canLog ? (
-            <PanelGroup orientation="vertical">
-              <Panel defaultSize="55%" minSize={160}>{charts}</Panel>
-              <Separator className="separator horizontal" />
-              <Panel minSize={120}><TracePanel m={m} groups={channels.data ?? []} /></Panel>
-            </PanelGroup>
-          ) : charts}
+        {browser && (
+          <>
+            <Panel id="browser" defaultSize={264} minSize={190} maxSize="45%">
+              <Explorer measurementId={id} groups={channels.data} error={channels.error?.message} canLog={!!canLog} mine={m.mine} />
+            </Panel>
+            <Separator className="separator vertical" />
+          </>
+        )}
+        <Panel id="main" minSize={480}>
+          <PanelGroup orientation="vertical">
+            <Panel id="graph" minSize={220}>{graph}</Panel>
+            {bottom && (
+              <>
+                <Separator className="separator horizontal" />
+                <Panel id="bottom" defaultSize={canLog ? '40%' : '24%'} minSize={90}>
+                  <section className="bottom">
+                    <div className="tabs" role="tablist">
+                      {canLog && <button type="button" role="tab" aria-selected={bottom === 'trace'} onClick={() => setBottom('trace')}>CAN trace</button>}
+                      <button type="button" role="tab" aria-selected={bottom === 'statistics'} onClick={() => setBottom('statistics')}>Statistics P1 to P2</button>
+                      <span className="spacer" />
+                      {bottom === 'statistics' && <MethodSelect />}
+                      <IconButton icon="close" label="Close panel" onClick={() => setBottom(null)} />
+                    </div>
+                    {canLog && <div className="tab-body" hidden={bottom !== 'trace'}><TracePanel m={m} groups={groups} shown={bottom === 'trace'} /></div>}
+                    {bottom === 'statistics' && <div className="tab-body"><StatisticsTable measurementId={id} /></div>}
+                  </section>
+                </Panel>
+              </>
+            )}
+          </PanelGroup>
         </Panel>
       </PanelGroup>
     </div>
   )
 }
 
-function Probes() {
-  const { probes, activeProbe, view } = useWorkspace()
-  const { setActiveProbe, setProbe, fit, zoom } = useWorkspace.getState()
-  if (!probes || !view) return null
-
-  function show(name: ProbeName) {
-    setActiveProbe(name)
-    const outside = probes![name] < view!.start || probes![name] > view!.end
-    if (outside) setProbe(name, (view!.start + view!.end) / 2)
-  }
+function Facts({ m, canLog, duration }: { m: Measurement; canLog: boolean; duration: number | null }) {
   return (
-    <div className="probe-readout">
-      {(['p1', 'p2'] as const).map((name) => (
-        <button key={name} type="button" className={`probe-button ${name} ${activeProbe === name ? 'active' : ''}`}
-          aria-pressed={activeProbe === name} onClick={() => show(name)}
-          title={`Select ${name.toUpperCase()}. If it is outside the view, it moves to the center. Arrow keys move it.`}>
-          <b>{name.toUpperCase()}</b> <span className="number">{formatSeconds(probes[name])}</span> s
-        </button>
-      ))}
-      <span className="delta"><b>Δt</b> <span className="number">{formatDelta(probes.p2 - probes.p1)}</span></span>
-      <button type="button" onClick={() => zoom(0.5)}>Zoom in</button>
-      <button type="button" onClick={() => zoom(2)}>Zoom out</button>
-      <button type="button" onClick={fit}>Fit</button>
-    </div>
+    <dl className="facts">
+      {m.start_time_ns && <div><dt>Recorded</dt><dd>{formatStart(m.start_time_ns, !canLog)}</dd></div>}
+      {duration !== null && <div><dt>Length</dt><dd>{formatSeconds(duration, 1)} s</dd></div>}
+      {canLog && <div><dt>Frames</dt><dd>{formatCount(m.frame_count!)}</dd></div>}
+      {!m.mine && <div><dt>Shared by</dt><dd>{m.owner}</dd></div>}
+    </dl>
   )
 }
 
-/** 1/2 select a probe, arrows move it, + and - zoom, F shows everything. */
+/** 1/2 select a probe, arrows move it, + - F Y and Backspace change the view, Delete removes a signal. */
 function useKeyboard() {
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -108,16 +110,22 @@ function useKeyboard() {
       if (e.ctrlKey || e.metaKey || e.altKey || target.closest('input, select, textarea, [role=grid]')) return
       const s = useWorkspace.getState()
       if (!s.view || !s.probes) return
-      const step = ((s.view.end - s.view.start) / 1000) * (e.shiftKey ? 20 : 1)
+      const step = Math.max(((s.view.end - s.view.start) / 1000) * (e.shiftKey ? 20 : 1), 1)
       const at = s.probes[s.activeProbe]
-      if (e.key === 'ArrowLeft') s.setProbe(s.activeProbe, at - Math.max(step, 1))
-      else if (e.key === 'ArrowRight') s.setProbe(s.activeProbe, at + Math.max(step, 1))
-      else if (e.key === '1') s.setActiveProbe('p1')
-      else if (e.key === '2') s.setActiveProbe('p2')
-      else if (e.key === '+' || e.key === '=') s.zoom(0.5)
-      else if (e.key === '-') s.zoom(2)
-      else if (e.key === 'f') s.fit()
-      else return
+      switch (e.key) {
+        case 'ArrowLeft': s.setProbe(s.activeProbe, at - step); break
+        case 'ArrowRight': s.setProbe(s.activeProbe, at + step); break
+        case '1': s.setActiveProbe('p1'); break
+        case '2': s.setActiveProbe('p2'); break
+        case '+': case '=': s.zoom(0.5); break
+        case '-': s.zoom(2); break
+        case 'f': s.fit(); break
+        case 'y': s.fitY(); break
+        case 'Backspace': s.back(); break
+        case 'Escape': s.select(null); break
+        case 'Delete': if (!s.active) return; s.remove(s.active); break
+        default: return
+      }
       e.preventDefault()
     }
     addEventListener('keydown', onKey)

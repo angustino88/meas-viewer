@@ -1,4 +1,4 @@
-import { beforeEach, expect, it } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import type { Group, SignalInfo } from '../../api/types'
 import { clampRange, useWorkspace } from './store'
 
@@ -55,4 +55,27 @@ it('limits probes to the recording', () => {
   s().setDuration(1000)
   s().setProbe('p2', 5000)
   expect(s().probes).toEqual({ p1: 250, p2: 1000 })
+})
+
+it('goes back through earlier views, one step per gesture', () => {
+  vi.useFakeTimers()
+  s().setDuration(1000)
+  vi.advanceTimersByTime(1000)
+  for (let i = 0; i < 5; i++) { s().zoom(0.9, 0); vi.advanceTimersByTime(20) } // one wheel turn
+  vi.advanceTimersByTime(1000)
+  s().setView({ start: 100, end: 300 })
+  s().back()
+  expect(s().view!.end).toBeLessThan(700)
+  s().back()
+  expect(s().view).toEqual({ start: 0, end: 1000 })
+  s().back()
+  expect(s().view).toEqual({ start: 0, end: 1000 })
+  vi.useRealTimers()
+})
+
+it('forgets the selection when its signal is removed', () => {
+  s().add(signal('a'), group)
+  expect(s().active).toBe('a')
+  s().remove('a')
+  expect(s().active).toBeNull()
 })

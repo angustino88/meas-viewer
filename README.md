@@ -5,7 +5,7 @@ Browser-based viewer for automotive measurement files and CAN logs. Read-only: r
 ![CAN log with DBC decoding, charts and trace](docs/can-trace.png)
 
 - **Files:** MF4, MDF, BLF and ASC, up to 10 GB, with uploads that continue after a dropped connection
-- **Charts:** many signals, separate or shared charts, zoom and pan on one common time axis
+- **Graph window:** lanes on one time axis, a legend with live values, a colored Y axis per signal, and an overview of the whole recording
 - **Two probes (P1, P2):** values from the original samples, difference, and min/max/mean/RMS between them
 - **CAN trace:** every frame with ID, data and flags, with or without a DBC
 - **DBC decoding:** attach DBC files per CAN channel, expand a frame to see its signals, draw any signal
@@ -88,6 +88,20 @@ npm test
 To develop with login but without an app registration, run `python -m tests.fake_entra` in `backend`. The file
 lists the settings for the API.
 
+## Working with the graph
+
+| Action | How |
+|---|---|
+| Zoom in time | Drag over the curves, or turn the wheel |
+| Move in time | Shift+drag, Shift+wheel, or drag the window in the overview |
+| Scale one Y axis | Wheel over the axis; drag the axis to move it; double-click to fit |
+| Combine signals | Drag a signal from the list or legend onto a lane; drop it on the time axis for a new lane |
+| Highlight a curve | Click it in the legend |
+| Move a probe | Drag it, use the arrow keys, or type the time in the toolbar |
+
+Keys: `1` `2` choose a probe, `←` `→` move it (Shift for larger steps), `+` `-` zoom, `F` show everything,
+`Y` fit the Y axes, `Backspace` previous view, `Delete` remove the selected signal.
+
 ## How it works
 
 ```text
@@ -105,7 +119,7 @@ Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
 | `backend/app/processing` | indexing, conversion, decoding, display downsampling |
 | `backend/app/query` | charts, probes, statistics and trace from Parquet |
 | `backend/app/services` | jobs, cleanup, DBC management |
-| `frontend/src/features` | file list, charts and probes, CAN trace |
+| `frontend/src/features` | file list, graph window, CAN trace, login |
 
 Rules worth knowing before changing code:
 

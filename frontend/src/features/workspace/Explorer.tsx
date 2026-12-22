@@ -4,7 +4,7 @@ import type { Group, SignalInfo } from '../../api/types'
 import { formatCount } from '../../shared/format'
 import { Icon, Notice, Spinner } from '../../shared/ui'
 import { DatabaseBar } from '../trace/DatabaseBar'
-import { DRAG_TYPE } from './PlotArea'
+import { DRAG_TYPE } from '../graph/LegendRow'
 import { useWorkspace } from './store'
 
 type Row = { type: 'group'; group: Group; open: boolean; count: number } | { type: 'signal'; group: Group; signal: SignalInfo }
@@ -16,6 +16,7 @@ export function Explorer({ measurementId, groups, error, canLog, mine }: Props) 
   const [toggled, setToggled] = useState<Set<string>>(new Set())
   const plotted = useWorkspace((s) => s.signals)
   const { add, remove } = useWorkspace.getState()
+  const total = groups?.reduce((n, g) => n + g.signals.length, 0) ?? 0
   const list = useRef<HTMLDivElement>(null)
 
   const rows = useMemo(() => {
@@ -35,7 +36,7 @@ export function Explorer({ measurementId, groups, error, canLog, mine }: Props) 
     return result
   }, [groups, search, toggled])
 
-  const virtual = useVirtualizer({ count: rows.length, getScrollElement: () => list.current, estimateSize: () => 26, overscan: 12 })
+  const virtual = useVirtualizer({ count: rows.length, getScrollElement: () => list.current, estimateSize: () => 25, overscan: 12 })
 
   function toggleGroup(id: string) {
     setToggled((old) => {
@@ -50,7 +51,7 @@ export function Explorer({ measurementId, groups, error, canLog, mine }: Props) 
       {canLog && <DatabaseBar measurementId={measurementId} mine={mine} />}
       <label className="search">
         <Icon name="search" />
-        <input type="search" placeholder="Search signals" aria-label="Search signals" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <input type="search" placeholder={total ? `Search ${formatCount(total)} signals` : 'Search signals'} aria-label="Search signals" value={search} onChange={(e) => setSearch(e.target.value)} />
       </label>
       {error && <Notice tone="error">{error}</Notice>}
       {!groups && !error && <Spinner label="Loading signals" />}
@@ -81,8 +82,8 @@ export function Explorer({ measurementId, groups, error, canLog, mine }: Props) 
               <button key={signal.id} type="button" className={`signal-row ${active ? 'plotted' : ''}`} style={style} disabled={!usable} draggable={usable && !active}
                 aria-pressed={!!active} onClick={() => (active ? remove(signal.id) : add(signal, group))}
                 onDragStart={(e) => { e.dataTransfer.setData(DRAG_TYPE, signal.id); e.dataTransfer.effectAllowed = 'move' }}
-                title={[signal.name, signal.comment, usable ? (active ? 'Click to remove from the charts' : 'Click to add a chart, or drag onto one') : group.sample_count ? 'This kind of data cannot be drawn' : 'No samples'].filter(Boolean).join('\n')}>
-                <i className="swatch" style={active ? { background: `var(--series-${active.color + 1})` } : undefined} />
+                title={[signal.name, signal.comment, usable ? (active ? 'Click to remove from the graph' : 'Click to draw, or drag onto a lane') : group.sample_count ? 'This kind of data cannot be drawn' : 'No samples'].filter(Boolean).join('\n')}>
+                <i className="mark" style={active ? { background: `var(--series-${active.color + 1})` } : undefined} />
                 <span className="name">{signal.name}</span>
                 <span className="muted small">{signal.unit}</span>
               </button>

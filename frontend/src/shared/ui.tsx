@@ -18,6 +18,16 @@ const ICONS = {
   pin: 'M9 4h6l-1 7 4 3H6l4-3zM12 14v7',
   retry: 'M4 12a8 8 0 108-8 8 8 0 00-6 2.700M6 3v4h4',
   warning: 'M12 4l9 16H3zM12 10v4M12 17v.5',
+  undo: 'M8 5L4 9l4 4M4 9h10a6 6 0 010 12h-3',
+  zoomIn: 'M10.500 4a6.500 6.500 0 100 13 6.500 6.500 0 000-13zM15.500 15.500L21 21M10.500 7.500v6M7.500 10.500h6',
+  zoomOut: 'M10.500 4a6.500 6.500 0 100 13 6.500 6.500 0 000-13zM15.500 15.500L21 21M7.500 10.500h6',
+  fitTime: 'M3 5v14M21 5v14M6.500 12h11M9 9l-3 3 3 3M15 9l3 3-3 3',
+  fitY: 'M5 3h14M5 21h14M12 6.500v11M9 9l3-3 3 3M9 15l3 3 3-3',
+  sidebar: 'M4 5h16v14H4zM9.500 5v14',
+  panel: 'M4 5h16v14H4zM4 14h16',
+  upload: 'M12 16V5M7.500 9.500L12 5l4.500 4.500M5 19h14',
+  wave: 'M2 13h3l3-7 4 12 3.500-9 2 4H22',
+  frames: 'M3 7h18M3 12h18M3 17h18M8 5v4M14 10v4M10 15v4',
   grip: 'M9 6v.5M15 6v.5M9 12v.5M15 12v.5M9 18v.5M15 18v.5',
 }
 export type IconName = keyof typeof ICONS
@@ -45,6 +55,14 @@ export function ThemeButton() {
   const { theme, toggle } = useTheme()
   return <IconButton icon={theme === 'dark' ? 'sun' : 'moon'} label={`Use ${theme === 'dark' ? 'light' : 'dark'} colors`} onClick={toggle} />
 }
+
+/** What a file contains: signals over time, or CAN frames. */
+export const FormatBadge = ({ format }: { format: string }) => (
+  <span className="format" title={format === 'blf' || format === 'asc' ? 'CAN log' : 'Measurement file'}>
+    <Icon name={format === 'blf' || format === 'asc' ? 'frames' : 'wave'} size={15} />
+    {format.toUpperCase()}
+  </span>
+)
 
 export const Notice = ({ tone, children }: { tone: 'warning' | 'error'; children: ReactNode }) => (
   <div className={`notice ${tone}`} role={tone === 'error' ? 'alert' : 'status'}>

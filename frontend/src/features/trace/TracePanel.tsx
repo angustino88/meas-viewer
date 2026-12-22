@@ -8,13 +8,13 @@ import { Icon, Notice, Spinner } from '../../shared/ui'
 import { useDebounced } from '../workspace/data'
 import { useWorkspace } from '../workspace/store'
 
-const ROW = 24
+const ROW = 23
 const BLOCK = 200
 // Browsers limit the height of an element, so a long trace is shown in parts.
 const WINDOW = 500_000
 const NO_FILTER: TraceFilter = { channel: null, direction: null, errorsOnly: false, search: '' }
 
-export function TracePanel({ m, groups }: { m: Measurement; groups: Group[] }) {
+export function TracePanel({ m, groups, shown: visible }: { m: Measurement; groups: Group[]; shown: boolean }) {
   const [filter, setFilter] = useState(NO_FILTER)
   const applied = useDebounced(filter, 250)
   const [base, setBase] = useState(0)
@@ -81,8 +81,8 @@ export function TracePanel({ m, groups }: { m: Measurement; groups: Group[] }) {
   const target = useDebounced(probes?.[activeProbe] ?? null, 200)
   const own = useRef<number | null>(null)
   useEffect(() => {
-    if (follow && target !== null && !dragging && target !== own.current) seek(target)
-  }, [target, follow, dragging, applied])
+    if (visible && follow && target !== null && !dragging && target !== own.current) seek(target)
+  }, [target, follow, dragging, applied, visible])
 
   function select(row: Frame) {
     setSelected(row.frame)
@@ -117,7 +117,6 @@ export function TracePanel({ m, groups }: { m: Measurement; groups: Group[] }) {
   return (
     <section className="trace" aria-label="CAN trace">
       <div className="trace-tools">
-        <h2>CAN trace</h2>
         <label className="search">
           <Icon name="search" />
           <input type="search" placeholder="ID or message name" aria-label="Filter by ID or message name" value={filter.search} onChange={(e) => change({ search: e.target.value })} />
@@ -142,12 +141,12 @@ export function TracePanel({ m, groups }: { m: Measurement; groups: Group[] }) {
         <label className="check" title="The trace follows the active probe, and clicking a row moves the probe there">
           <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} />Link to probe
         </label>
-        <span className="muted small number">{count.isFetching ? 'Counting…' : `${formatCount(total)}${filtered ? ` of ${formatCount(m.frame_count!)}` : ''} frames`}</span>
+        <span className="muted small">{count.isFetching ? 'Counting…' : `${formatCount(total)}${filtered ? ` of ${formatCount(m.frame_count!)}` : ''} frames`}</span>
       </div>
       {total > WINDOW && (
         <div className="trace-window">
           <button type="button" disabled={base === 0} onClick={() => { setBase(Math.max(0, base - WINDOW)); body.current?.scrollTo(0, 0) }}>Earlier</button>
-          <span className="number">Rows {formatCount(base + 1)} to {formatCount(base + shown)} of {formatCount(total)}</span>
+          <span>Rows {formatCount(base + 1)} to {formatCount(base + shown)} of {formatCount(total)}</span>
           <button type="button" disabled={base + WINDOW >= total} onClick={() => { setBase(base + WINDOW); body.current?.scrollTo(0, 0) }}>Later</button>
         </div>
       )}
