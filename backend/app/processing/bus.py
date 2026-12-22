@@ -20,9 +20,12 @@ from app.storage.local import LocalStorage
 
 Report = Callable[[float | None], None]
 
-RESULT = "bus-1.json"  # count up when the content changes, so that old results are not used
+RESULT = "bus-2.json"  # count up when the content changes, so that old results are not used
 
-GAP = 2.5  # cycles without a frame: at least two frames in a row are missing
+# The user chooses how many missing frames in a row are reported. Gaps are counted for
+# each of these limits, so another choice does not need another analysis.
+LIMITS = (1, 2, 3, 5, 10)
+QUIET = 2.5  # cycles without a frame until a bus is silent, or a message late or gone
 CYCLIC_SHARE = 0.8  # of all distances must be close to the usual cycle
 NEAR = (0.5, 1.5)  # "close", as a part of the cycle
 LEAST_FRAMES = 10  # fewer say nothing about a cycle
@@ -66,13 +69,15 @@ class _Message:
     last: int
     count: int = 0
     classes: np.ndarray = field(default_factory=lambda: np.zeros(CLASSES, dtype="int64"))
+    sums: np.ndarray = field(default_factory=lambda: np.zeros(CLASSES))  # of the distances
     shortest: int | None = None
     longest: tuple[int, int] = (0, 0)
     cycle: float | None = None
     # Second pass
     previous: int | None = None
     near: np.ndarray = field(default_factory=lambda: np.zeros(3))  # count, sum, squares
-    gaps: _Largest = field(default_factory=_Largest)
+    gaps: _Largest = field(default_factory=_Largest)  # sizes without the silence of the bus
+    gap_counts: np.ndarray = field(default_factory=lambda: np.zeros(len(LIMITS), dtype="int64"))
 
 
 @dataclass
@@ -132,7 +137,7 @@ def analyze(path: Path, report: Report = lambda _: None) -> dict:
     for number, channel in channels.items():
         cycles = [m.cycle for key, m in messages.items() if key >> 32 == number and m.cycle]
         if cycles:
-            channel.silence_from = max(LEAST_SILENCE_NS, GAP * min(cycles))
+            channel.silence_from = max(LEAST_SILENCE_NS, QUIET * min(cycles))
 
     for table in _batches(file, BASE, report):
         for number, t in _split(table, table["channel"].to_numpy()):
@@ -143,6 +148,7 @@ def analyze(path: Path, report: Report = lambda _: None) -> dict:
     return {
         "duration_ns": end,
         "window_ns": window,
+        "limits": LIMITS,
         "channels": [_channel_out(n, c, end) for n, c in sorted(channels.items())],
         "messages": [_message_out(k, m, channels[k >> 32]) for k, m in sorted(messages.items())],
     }
@@ -255,6 +261,7 @@ def _measure_message(messages: dict[int, _Message], key: int, t: np.ndarray) -> 
     distance = now - before
     classes = (np.log(np.maximum(distance, 1)) / CLASS).astype("int64")
     m.classes += np.bincount(classes, minlength=CLASSES)
+    m.sums += np.bincount(classes, distance, CLASSES)
     shortest = int(distance.min())
     m.shortest = shortest if m.shortest is None else min(m.shortest, shortest)
     i = int(distance.argmax())
@@ -263,15 +270,18 @@ def _measure_message(messages: dict[int, _Message], key: int, t: np.ndarray) -> 
 
 
 def _usual_cycle(m: _Message) -> float | None:
-    """The median distance, or None for a message that is not sent in a fixed cycle."""
+    """The average of all distances close to the median. None: not sent in a fixed cycle."""
     if m.count < LEAST_FRAMES:
         return None
     total = int(m.classes.sum())
     median = int(np.searchsorted(np.cumsum(m.classes), total / 2))
     cycle = float(np.exp((median + 0.5) * CLASS))
     low, high = (int(np.log(cycle * x) / CLASS) for x in NEAR)
-    near = int(m.classes[max(low, 0) : high + 1].sum())
-    return cycle if cycle >= LEAST_CYCLE_NS and near >= CYCLIC_SHARE * total else None
+    close = slice(max(low, 0), high + 1)
+    near = int(m.classes[close].sum())
+    if cycle < LEAST_CYCLE_NS or near < CYCLIC_SHARE * total:
+        return None
+    return float(m.sums[close].sum()) / near
 
 
 # Second pass
@@ -296,14 +306,24 @@ def _find_gaps(m: _Message, c: _Channel, t: np.ndarray) -> None:
     distance = now - before
     near = distance[(distance >= NEAR[0] * m.cycle) & (distance <= NEAR[1] * m.cycle)]
     m.near += (len(near), near.sum(), np.square(near.astype("float64")).sum())
-    long = distance > GAP * m.cycle
+    long = _missing(distance, m.cycle) >= LIMITS[0]
     if not long.any():
         return
     # When the whole bus is silent, that is one finding and not one for every message.
     before, now = before[long], now[long]
     silent = _silence_until(c, now) - _silence_until(c, before)
-    own = now - before - silent > GAP * m.cycle
-    m.gaps.add((now - before)[own], before[own], now[own])
+    size = now - before - silent
+    # Around a silence, up to one cycle on each side is normal and not only one in total.
+    size = np.where(silent > 0, size - round(m.cycle), size)
+    missing = _missing(size, m.cycle)
+    m.gap_counts += [(missing >= limit).sum() for limit in LIMITS]
+    own = missing >= LIMITS[0]
+    m.gaps.add(size[own], before[own], now[own])
+
+
+def _missing(distance: np.ndarray, cycle: float) -> np.ndarray:
+    """Frames that should have been sent in between."""
+    return np.rint(distance / cycle).astype("int64") - 1
 
 
 def _silence_until(c: _Channel, t: np.ndarray) -> np.ndarray:
@@ -339,7 +359,7 @@ def _message_out(key: int, m: _Message, c: _Channel) -> dict:
         count, total, squares = m.near
         cycle = total / count
         jitter = float(np.sqrt(max(squares / count - cycle**2, 0)))
-    limit = max(GAP * m.cycle, LONG_NS) if m.cycle else None
+    limit = max(QUIET * m.cycle, LONG_NS) if m.cycle else None
     return {
         "channel": key >> 32,
         "can_id": key & 0x1FFFFFFF,
@@ -351,8 +371,11 @@ def _message_out(key: int, m: _Message, c: _Channel) -> dict:
         "jitter_ns": None if jitter is None else round(jitter),
         "shortest_ns": m.shortest,
         "longest": {"start_ns": m.longest[0], "end_ns": m.longest[1]} if m.count > 1 else None,
-        "gap_count": m.gaps.count,
-        "gaps": m.gaps.ranges(),
+        "gap_counts": m.gap_counts.tolist(),
+        "gaps": [
+            {"start_ns": start, "end_ns": end, "missing": int(_missing(np.int64(size), m.cycle))}
+            for size, start, end in m.gaps.by_time()
+        ],
         "starts_late": limit is not None and m.first - c.first > limit,
         "stops_early": limit is not None and c.last - m.last > limit,
     }

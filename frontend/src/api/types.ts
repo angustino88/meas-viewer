@@ -150,8 +150,8 @@ export interface BusMessage {
   jitter_ns: number | null
   shortest_ns: number | null
   longest: TimeRange | null
-  gap_count: number
-  gaps: TimeRange[] // the longest 100
+  gap_counts: number[] // one for each of the limits
+  gaps: (TimeRange & { missing: number })[] // the longest 100
   starts_late: boolean
   stops_early: boolean
 }
@@ -159,6 +159,7 @@ export interface BusHealth {
   status: 'ready'
   duration_ns: number
   window_ns: number
+  limits: number[] // missing frames in a row that can be chosen as the limit
   channels: BusChannel[]
   messages: BusMessage[]
 }

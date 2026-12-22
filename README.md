@@ -141,7 +141,7 @@ the last sample of a signal.
 
 | Finding | When |
 |---|---|
-| Frames missing | More than 2.5 cycles without a frame while the bus is active. One lost frame alone is not reported |
+| Frames missing | At least 2 frames in a row are missing while the bus is active. Choose 1, 2, 3, 5 or 10 with **Report from** |
 | Late start, early stop | The first or last frame of a message is more than 1 s, and 2.5 cycles, away from that of its channel |
 | Whole channel silent | No frame at all for 0.1 s, or 2.5 cycles of the fastest message if that is longer |
 | Error frames | Grouped when they are less than 1 s apart |

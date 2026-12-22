@@ -4,7 +4,7 @@ import { api } from '../../api/client'
 import type { BusChannel, BusHealth } from '../../api/types'
 import { formatCanId, formatCount, formatLength, formatSeconds } from '../../shared/format'
 import { Icon, Notice, Spinner } from '../../shared/ui'
-import { type BusView, DATA, type Finding, findingsOf, guessRate, highest, isShortened, loadOf, matches, NOMINAL, useBus } from './bus'
+import { type BusView, DATA, type Finding, findingsOf, gapCount, guessRate, highest, isShortened, loadOf, matches, NOMINAL, setLimit, useBus } from './bus'
 import { showRange } from './events'
 import { type Column, RowList } from './RowList'
 
@@ -22,7 +22,7 @@ export function BusPanel({ measurementId }: { measurementId: string }) {
     refetchInterval: (q) => (q.state.data?.status === 'pending' ? 800 : false),
   })
   const data = query.data
-  const findings = useMemo(() => (data?.status === 'ready' ? findingsOf(data) : []), [data])
+  const findings = useMemo(() => (data?.status === 'ready' ? findingsOf(data, bus.limit) : []), [data, bus.limit])
 
   if (query.error) return <Notice tone="error">{query.error.message}</Notice>
   if (data?.status === 'failed') {
@@ -56,9 +56,14 @@ export function BusPanel({ measurementId }: { measurementId: string }) {
                 {data.channels.map((c) => <option key={c.channel} value={c.channel}>CAN {c.channel}</option>)}
               </select>
             )}
+            <label className="inline" title="How many frames in a row must be missing for a finding. Your choice is remembered.">Report from
+              <select value={bus.limit} onChange={(e) => setLimit(Number(e.target.value))}>
+                {data.limits.map((n) => <option key={n} value={n}>{n} missing frame{n > 1 ? 's' : ''}</option>)}
+              </select>
+            </label>
           </>
         )}
-        {bus.view === 'findings' && isShortened(data) && <span className="muted small">Only the 100 longest gaps of each message are listed.</span>}
+        {bus.view === 'findings' && isShortened(data, bus.limit) && <span className="muted small">Only the 100 longest gaps of each message are listed.</span>}
       </div>
       {bus.view === 'findings' && <Findings all={findings} />}
       {bus.view === 'messages' && <Messages bus={data} />}
@@ -101,11 +106,11 @@ const MESSAGES: Column[] = [
   { title: 'Jitter', width: '90px', right: true, hint: 'Standard deviation of the cycle' },
   { title: 'Shortest', width: '90px', right: true, hint: 'Shortest distance of two frames' },
   { title: 'Longest', width: '90px', right: true, hint: 'Longest distance of two frames. Click a row to go there' },
-  { title: 'Gaps', width: '64px', right: true, hint: 'How often more than 2.5 cycles passed without a frame, while the bus was active' },
+  { title: 'Gaps', width: '64px', right: true, hint: 'How often at least the chosen number of frames was missing, while the bus was active' },
 ]
 
 function Messages({ bus }: { bus: BusHealth }) {
-  const { search, channel } = useBus()
+  const { search, channel, limit } = useBus()
   const [picked, setPicked] = useState<number | null>(null)
   const rows = useMemo(() => bus.messages.map((m) => ({ ...m, id: formatCanId(m.can_id, m.extended) })).filter((m) => matches(m, { search, channel })), [bus, search, channel])
   useEffect(() => setPicked(null), [rows])
@@ -115,9 +120,10 @@ function Messages({ bus }: { bus: BusHealth }) {
     <RowList label="Messages" columns={MESSAGES} count={rows.length} selected={picked} pick={(i) => { setPicked(i); if (rows[i]!.longest) showRange(rows[i]!.longest!) }}
       cells={(i) => {
         const m = rows[i]!
+        const gaps = gapCount(m, bus, limit)
         return [
           m.channel, m.id, <b>{m.name}</b>, formatCount(m.count), m.cycle_ns === null ? <span className="muted">not cyclic</span> : length(m.cycle_ns), length(m.jitter_ns),
-          length(m.shortest_ns), length(m.longest && m.longest.end_ns - m.longest.start_ns), m.gap_count ? <b className="error-text">{formatCount(m.gap_count)}</b> : '–',
+          length(m.shortest_ns), length(m.longest && m.longest.end_ns - m.longest.start_ns), gaps ? <b className="error-text">{formatCount(gaps)}</b> : '–',
         ]
       }} />
   )

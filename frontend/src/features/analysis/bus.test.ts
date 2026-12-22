@@ -1,24 +1,24 @@
 import { expect, it } from 'vitest'
 import type { BusChannel, BusHealth, BusMessage } from '../../api/types'
-import { findingsOf, guessRate, highest, isShortened, loadOf, matches } from './bus'
+import { findingsOf, gapCount, guessRate, highest, isShortened, loadOf, matches, resetBus, setLimit, useBus } from './bus'
 
 const MS = 1e6
 const channel = (c: Partial<BusChannel>): BusChannel =>
   ({ channel: 1, frames: 1, slow_bits: [0], fast_bits: null, silence_count: 0, silences: [], errors: 0, burst_count: 0, bursts: [], ...c })
 const message = (m: Partial<BusMessage>): BusMessage =>
-  ({ channel: 1, can_id: 0x100, extended: false, name: null, count: 100, first_ns: 0, last_ns: 9e9, cycle_ns: 10 * MS, jitter_ns: 0, shortest_ns: 1, longest: null, gap_count: 0, gaps: [], starts_late: false, stops_early: false, ...m })
-const bus = (channels: BusChannel[], messages: BusMessage[] = []): BusHealth => ({ status: 'ready', duration_ns: 10e9, window_ns: 1e9, channels, messages })
+  ({ channel: 1, can_id: 0x100, extended: false, name: null, count: 100, first_ns: 0, last_ns: 9e9, cycle_ns: 10 * MS, jitter_ns: 0, shortest_ns: 1, longest: null, gap_counts: [0, 0, 0], gaps: [], starts_late: false, stops_early: false, ...m })
+const bus = (channels: BusChannel[], messages: BusMessage[] = []): BusHealth => ({ status: 'ready', duration_ns: 10e9, window_ns: 1e9, limits: [1, 2, 10], channels, messages })
 
 it('lists what is unusual in the order of time', () => {
   const list = findingsOf(bus(
     [channel({ silences: [{ start_ns: 5e9, end_ns: 6e9 }], bursts: [{ start_ns: 2e9, end_ns: 2e9, count: 1 }] })],
     [
-      message({ name: 'Engine', gaps: [{ start_ns: 3e9, end_ns: 3e9 + 140 * MS }], gap_count: 1 }),
+      message({ name: 'Engine', gaps: [{ start_ns: 1e9, end_ns: 1e9 + 20 * MS, missing: 1 }, { start_ns: 3e9, end_ns: 3e9 + 140 * MS, missing: 13 }] }),
       message({ can_id: 0x200, stops_early: true, last_ns: 4e9 }),
       message({ can_id: 0x300, starts_late: true, first_ns: 2e9 }),
       message({ can_id: 0x400, cycle_ns: null }),
     ],
-  ))
+  ), 2)
   expect(list.map((f) => [f.id, f.text])).toEqual([
     ['0x300', 'First frame only at 2.000 s, sent every 10 ms'],
     ['', '1 error frame'],
@@ -31,8 +31,22 @@ it('lists what is unusual in the order of time', () => {
 })
 
 it('says when the list is shortened', () => {
-  expect(isShortened(bus([channel({})], [message({ gap_count: 1, gaps: [{ start_ns: 0, end_ns: 1 }] })]))).toBe(false)
-  expect(isShortened(bus([channel({ burst_count: 3 })]))).toBe(true)
+  const one = bus([channel({})], [message({ gap_counts: [5, 1, 0], gaps: [{ start_ns: 0, end_ns: 1, missing: 2 }] })])
+  expect(isShortened(one, 2)).toBe(false)
+  expect(isShortened(one, 1)).toBe(true)
+  expect(isShortened(bus([channel({ burst_count: 3 })]), 2)).toBe(true)
+})
+
+it('reports gaps from the chosen number of missing frames', () => {
+  const m = message({ gap_counts: [2, 1, 0], gaps: [{ start_ns: 0, end_ns: 1, missing: 1 }, { start_ns: 5, end_ns: 9, missing: 3 }] })
+  const texts = (limit: number) => findingsOf(bus([], [m]), limit).map((f) => f.text)
+  expect(texts(1)).toEqual(['1 frame missing, sent every 10 ms', '3 frames missing, sent every 10 ms'])
+  expect(texts(2)).toEqual(['3 frames missing, sent every 10 ms'])
+  expect(texts(10)).toEqual([])
+  expect([1, 2, 10].map((n) => gapCount(m, bus([]), n))).toEqual([2, 1, 0])
+  setLimit(10)
+  resetBus() // another file
+  expect(useBus.getState().limit).toBe(10)
 })
 
 it('computes the bus load', () => {

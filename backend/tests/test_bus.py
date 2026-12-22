@@ -40,10 +40,13 @@ def test_cycle_jitter_and_missing_frames(tmp_path):
     path = log(tmp_path / "f", (1, 0x100, lost), (1, 0x101, single + 7), (1, 0x102, noisy))
     m = by_id(analyze(path))
     assert m[0x100]["cycle_ns"] == 10 * MS and m[0x100]["jitter_ns"] == 0
-    assert m[0x100]["gap_count"] == 1
-    assert m[0x100]["gaps"] == [{"start_ns": 4990 * MS, "end_ns": 5140 * MS}]
-    assert m[0x100]["longest"] == m[0x100]["gaps"][0]
-    assert m[0x101]["gap_count"] == 0
+    assert m[0x100]["gaps"] == [{"start_ns": 4990 * MS, "end_ns": 5140 * MS, "missing": 14}]
+    assert m[0x100]["longest"] == {"start_ns": 4990 * MS, "end_ns": 5140 * MS}
+    # Counted for at least 1, 2, 3, 5 and 10 missing frames.
+    assert m[0x100]["gap_counts"] == [1, 1, 1, 1, 1]
+    assert m[0x101]["gap_counts"] == [1, 0, 0, 0, 0]
+    # Strong jitter can look like one missing frame, but not like two.
+    assert m[0x102]["gap_counts"][1:] == [0, 0, 0, 0]
     assert m[0x102]["cycle_ns"] == pytest.approx(10 * MS, rel=0.01)
     # Two independent errors of 1 ms, one at each end.
     assert m[0x102]["jitter_ns"] == pytest.approx(1.41 * MS, rel=0.1)
@@ -56,7 +59,8 @@ def test_messages_without_a_cycle_have_no_gaps(tmp_path):
     few = [0, 10 * MS, 20 * MS, 5 * S]
     m = by_id(analyze(log(tmp_path / "f", (1, 1, random), (1, 2, few))))
     assert [m[i]["cycle_ns"] for i in (1, 2)] == [None, None]
-    assert [m[i]["gap_count"] for i in (1, 2)] == [0, 0]
+    assert [m[i]["gaps"] for i in (1, 2)] == [[], []]
+    assert not any(m[1]["gap_counts"] + m[2]["gap_counts"])
 
 
 def test_a_silent_bus_is_one_finding(tmp_path):
@@ -75,7 +79,18 @@ def test_a_silent_bus_is_one_finding(tmp_path):
     assert two["silence_count"] == 0
     gaps = {(m["channel"], m["can_id"]): m["gaps"] for m in r["messages"]}
     assert gaps[1, 1] == gaps[2, 1] == []
-    assert gaps[1, 2] == [{"start_ns": 14980 * MS, "end_ns": 16020 * MS}]
+    assert gaps[1, 2] == [{"start_ns": 14980 * MS, "end_ns": 16020 * MS, "missing": 51}]
+
+
+def test_a_silence_does_not_look_like_one_missing_frame(tmp_path):
+    fast = every(10 * MS, 20 * S)
+    fast = fast[(fast < 8 * S) | (fast > 12 * S)]
+    slow = every(100 * MS, 20 * S, 15 * MS)
+    # Sent 75 ms before the silence and 105 ms after it: 1.8 cycles, but nothing is missing.
+    slow = slow[(slow < 8 * S) | (slow > 12050 * MS)]
+    m = by_id(analyze(log(tmp_path / "f", (1, 1, fast), (1, 2, slow))))
+    assert m[2]["longest"]["end_ns"] - m[2]["longest"]["start_ns"] > 4 * S
+    assert m[1]["gaps"] == m[2]["gaps"] == []
 
 
 def test_messages_and_channels_that_stop_or_start_late(tmp_path):
@@ -131,7 +146,7 @@ def test_batches_do_not_change_the_result(tmp_path):
     messages.append((1, 0, every(700 * MS, 5 * S), {"error": True}))
     results = [analyze(log(tmp_path / str(n), *messages, rows=n)) for n in (7, 100, 100_000)]
     assert results[0] == results[1] == results[2]
-    assert sum(m["gap_count"] for m in results[0]["messages"]) > 0
+    assert sum(m["gap_counts"][1] for m in results[0]["messages"]) > 0
 
 
 def test_bus_health_of_a_file(client, blf, mf4):

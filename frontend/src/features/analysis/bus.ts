@@ -8,11 +8,31 @@ interface BusState {
   search: string
   channel: number | null
   rates: Record<number, { nominal?: number; data?: number }> // by channel, in kbit/s
+  limit: number // missing frames in a row from which a gap is reported
 }
-const initial: BusState = { view: 'findings', search: '', channel: null, rates: {} }
+const LIMIT = 'bus-missing-frames'
+const DEFAULT_LIMIT = 2 // one lost frame alone is common on a busy bus
+function savedLimit(): number {
+  try {
+    return Number(localStorage.getItem(LIMIT)) || DEFAULT_LIMIT
+  } catch {
+    return DEFAULT_LIMIT // storage not available
+  }
+}
+const initial = { view: 'findings' as const, search: '', channel: null, rates: {} }
 /** What the user has set. A log file does not say which bit rate the bus had. */
-export const useBus = create<BusState>()(() => initial)
-export const resetBus = () => useBus.setState(initial)
+export const useBus = create<BusState>()(() => ({ ...initial, limit: savedLimit() }))
+export const resetBus = () => useBus.setState(initial) // the limit stays, for the next file too
+
+export function setLimit(limit: number) {
+  useBus.setState({ limit })
+  try {
+    localStorage.setItem(LIMIT, String(limit))
+  } catch { /* storage not available */ }
+}
+
+/** How often at least `limit` frames in a row were missing. */
+export const gapCount = (m: BusMessage, { limits }: Pick<BusHealth, 'limits'>, limit: number) => m.gap_counts[limits.indexOf(limit)] ?? 0
 
 export const NOMINAL = [125, 250, 500, 1000]
 export const DATA = [1000, 2000, 4000, 5000, 8000]
@@ -25,7 +45,7 @@ export interface Finding extends TimeRange {
 }
 
 /** Everything unusual on the bus, in the order of time. */
-export function findingsOf({ channels, messages, duration_ns }: BusHealth): Finding[] {
+export function findingsOf({ channels, messages, duration_ns }: BusHealth, limit: number): Finding[] {
   const result: Finding[] = []
   for (const c of channels) {
     const about = { channel: c.channel, id: '', name: 'Whole channel' }
@@ -36,9 +56,8 @@ export function findingsOf({ channels, messages, duration_ns }: BusHealth): Find
     const about = { channel: m.channel, id: formatCanId(m.can_id, m.extended), name: m.name ?? '' }
     if (!m.cycle_ns) continue
     const cycle = `sent every ${formatLength(m.cycle_ns)}`
-    for (const g of m.gaps) {
-      const missing = Math.max(Math.round((g.end_ns - g.start_ns) / m.cycle_ns) - 1, 1)
-      result.push({ ...about, ...g, text: `${formatCount(missing)} frames missing, ${cycle}` })
+    for (const { missing, ...range } of m.gaps) {
+      if (missing >= limit) result.push({ ...about, ...range, text: `${formatCount(missing)} frame${missing > 1 ? 's' : ''} missing, ${cycle}` })
     }
     if (m.starts_late) result.push({ ...about, start_ns: 0, end_ns: m.first_ns, text: `First frame only at ${formatSeconds(m.first_ns, 3)} s, ${cycle}` })
     if (m.stops_early) result.push({ ...about, start_ns: m.last_ns, end_ns: duration_ns, text: `No more frames until the end, ${cycle}` })
@@ -47,9 +66,9 @@ export function findingsOf({ channels, messages, duration_ns }: BusHealth): Find
 }
 
 /** Whether only the longest gaps, silences or bursts are listed. */
-export const isShortened = ({ channels, messages }: BusHealth) =>
-  messages.some((m) => m.gap_count > m.gaps.length) ||
-  channels.some((c) => c.silence_count > c.silences.length || c.burst_count > c.bursts.length)
+export const isShortened = (bus: BusHealth, limit: number) =>
+  bus.messages.some((m) => gapCount(m, bus, limit) > m.gaps.filter((g) => g.missing >= limit).length) ||
+  bus.channels.some((c) => c.silence_count > c.silences.length || c.burst_count > c.bursts.length)
 
 export function matches(row: Pick<BusMessage, 'channel'> & { id: string; name: string | null }, { search, channel }: Pick<BusState, 'search' | 'channel'>): boolean {
   if (channel !== null && row.channel !== channel) return false
