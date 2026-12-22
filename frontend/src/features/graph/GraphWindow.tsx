@@ -7,6 +7,7 @@ import { AXIS, Lane, RIGHT } from './Lane'
 import { DRAG_TYPE } from './LegendRow'
 import { Overview } from './Overview'
 import { ProbeLayer } from './ProbeLayer'
+import { SampleTip } from './SampleTip'
 import { scaleKey } from './scales'
 import { TimeAxis } from './TimeAxis'
 import { Toolbar } from './Toolbar'
@@ -80,7 +81,7 @@ export function GraphWindow({ measurementId, canLog }: { measurementId: string; 
   const empty = panes.length === 0
   return (
     <section className="graph" aria-label="Graph">
-      <Toolbar />
+      <Toolbar measurementId={measurementId} />
       <div className="graph-stage">
         <div className="graph-head">
           <div className="legend-head" style={{ width: legend }}>
@@ -112,6 +113,7 @@ export function GraphWindow({ measurementId, canLog }: { measurementId: string; 
           </>
         )}
       </div>
+      <SampleTip />
       {!empty && <Overview measurementId={measurementId} left={left} width={plot} />}
     </section>
   )

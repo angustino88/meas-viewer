@@ -82,6 +82,7 @@ export interface SeriesData {
   value_table: Record<string, string> | null
   t_ns: number[]
   values: (number | null)[]
+  index: number[] // position of each point in the recording
   samples: number
   reduced: boolean
 }

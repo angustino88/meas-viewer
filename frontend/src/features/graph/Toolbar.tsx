@@ -1,10 +1,22 @@
 import { useEffect, useState } from 'react'
+import { api } from '../../api/client'
 import { formatDelta, formatSeconds, parseSeconds } from '../../shared/format'
 import { IconButton } from '../../shared/ui'
 import { type ProbeName, useWorkspace } from '../workspace/store'
 
-export function Toolbar() {
-  const { panes, probes, history, samples, yRanges } = useWorkspace()
+/** Moves the active probe to the neighbouring sample of the selected (or first) signal. */
+export async function stepSample(measurementId: string, forward: boolean) {
+  const s = useWorkspace.getState()
+  const id = s.active ?? s.panes[0]?.signals[0]
+  if (!id || !s.probes) return
+  const { t_ns } = await api.step(measurementId, id, s.probes[s.activeProbe], forward)
+  if (t_ns === null) return
+  s.setProbe(s.activeProbe, t_ns)
+  s.showProbe()
+}
+
+export function Toolbar({ measurementId }: { measurementId: string }) {
+  const { panes, probes, activeProbe, history, samples, yRanges } = useWorkspace()
   const { back, zoom, fit, fitY, toggleSamples, stack, overlay } = useWorkspace.getState()
   const shared = panes.length === 1 && panes[0]!.signals.length > 1
   const separate = panes.length > 0 && panes.every((p) => p.signals.length === 1)
@@ -21,7 +33,11 @@ export function Toolbar() {
         <button type="button" aria-pressed={separate} onClick={stack}>Separate lanes</button>
         <button type="button" aria-pressed={shared} onClick={overlay}>One lane</button>
       </div>
-      <button type="button" className="toggle" aria-pressed={samples} onClick={toggleSamples} title="Mark every sample as soon as there is room">Samples</button>
+      <button type="button" className="toggle" aria-pressed={samples} onClick={toggleSamples} title="Show sample points, and the details of the sample at the pointer">Samples</button>
+      <div className="tool-group">
+        <IconButton icon="stepBack" label={`Move ${activeProbe.toUpperCase()} to the previous sample (,)`} disabled={!panes.length} onClick={() => stepSample(measurementId, false)} />
+        <IconButton icon="stepOn" label={`Move ${activeProbe.toUpperCase()} to the next sample (.)`} disabled={!panes.length} onClick={() => stepSample(measurementId, true)} />
+      </div>
       <span className="spacer" />
       {probes && (
         <div className="probe-times">

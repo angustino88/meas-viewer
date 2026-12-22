@@ -19,6 +19,7 @@ JS_SAFE_INT = 2**53
 class View:
     t_ns: np.ndarray
     values: np.ndarray  # float64, NaN where invalid
+    index: np.ndarray  # position of each sample in the recording
     samples_in_range: int
     reduced: bool
 
@@ -32,17 +33,20 @@ def view(path: Path, column: str, start: int, end: int, max_points: int) -> View
     ).fetchone()
     data = con.execute(
         f'SELECT t_ns, "{column}"::DOUBLE AS v FROM read_parquet($p) '
-        "WHERE t_ns BETWEEN $a AND $b ORDER BY t_ns",
-        {
-            "p": str(path),
-            "a": start if lo is None else lo,
-            "b": end if hi is None else hi,
-        },
+        # Files are written sorted by time and DuckDB keeps their order. Sorting again
+        # could swap samples that share a time stamp.
+        "WHERE t_ns BETWEEN $a AND $b",
+        {"p": str(path), "a": (lo := start if lo is None else lo), "b": end if hi is None else hi},
     ).fetchnumpy()
+    first = con.execute(
+        "SELECT min(file_row_number) FROM read_parquet($p, file_row_number = true) "
+        "WHERE t_ns >= $a",
+        {"p": str(path), "a": lo},
+    ).fetchone()[0]
     t, v = data["t_ns"], np.ma.filled(data["v"], np.nan)
     inside = int(np.count_nonzero((t >= start) & (t <= end)))
     keep = display_indices(t, v, max_points)
-    return View(t[keep], v[keep], inside, len(keep) < len(t))
+    return View(t[keep], v[keep], keep + (first or 0), inside, len(keep) < len(t))
 
 
 @dataclass
@@ -56,6 +60,8 @@ class _Index:
 def _index(path: Path) -> _Index:
     """Time range of each row group, from the Parquet footer. Files are immutable."""
     file = pq.ParquetFile(path, memory_map=True)
+    if not file.metadata.num_rows:
+        return _Index(file, np.array([]), np.array([]))
     stats = [
         file.metadata.row_group(i).column(0).statistics for i in range(file.metadata.num_row_groups)
     ]
@@ -115,6 +121,20 @@ def probe(path: Path, column: str, t: int, method: Method) -> Probe:
         return Probe("invalid" if _bad(after) else "nearest", _clean(after), after_t)
     quality = "nearest" if method == "nearest" else "held"
     return Probe("invalid" if _bad(before) else quality, _clean(before), before_t, after_t)
+
+
+def step(path: Path, column: str, t: int, forward: bool) -> int | None:
+    """Time of the next or previous valid sample."""
+    pick, sign = ("min", ">") if forward else ("max", "<")
+    return (
+        cursor()
+        .execute(
+            f'SELECT {pick}(t_ns) FROM read_parquet($p) WHERE t_ns {sign} $t AND "{column}" '
+            "IS NOT NULL",
+            {"p": str(path), "t": t},
+        )
+        .fetchone()[0]
+    )
 
 
 def _bad(value) -> bool:

@@ -95,6 +95,12 @@ class ProbeQuery(BaseModel):
     method: Literal["previous", "nearest", "linear", "exact"] = "previous"
 
 
+class StepQuery(BaseModel):
+    signal_id: str
+    t_ns: int
+    forward: bool
+
+
 class StatisticsQuery(BaseModel):
     signal_ids: list[str] = Field(min_length=1, max_length=64)
     start_ns: int

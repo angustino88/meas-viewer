@@ -73,6 +73,17 @@ it('goes back through earlier views, one step per gesture', () => {
   vi.useRealTimers()
 })
 
+it('moves the view after a probe that has left it', () => {
+  s().setDuration(10_000)
+  s().setView({ start: 0, end: 1000 })
+  s().setProbe('p1', 1050)
+  s().showProbe()
+  expect(s().view).toEqual({ start: 150, end: 1150 })
+  s().setProbe('p1', 1100)
+  s().showProbe()
+  expect(s().view).toEqual({ start: 150, end: 1150 })
+})
+
 it('forgets the selection when its signal is removed', () => {
   s().add(signal('a'), group)
   expect(s().active).toBe('a')

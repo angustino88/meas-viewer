@@ -15,6 +15,8 @@ from cantools.database.can import Signal as DbcSignal
 class Decoded:
     values: np.ndarray
     valid: np.ndarray
+    # Multiplexed signals only: frames that carry this signal at all.
+    present: np.ndarray | None = None
 
 
 def payload_matrix(payloads: list[bytes], length: int) -> tuple[np.ndarray, np.ndarray]:
@@ -87,11 +89,11 @@ def decode_message(message: Message, payloads: list[bytes]) -> dict[str, Decoded
     def is_active(name: str) -> np.ndarray:
         if name not in active:
             signal = by_name[name]
-            valid = raw[name].valid
+            valid = np.ones(len(payloads), bool)
             if signal.multiplexer_ids and signal.multiplexer_signal in by_name:
                 parent = signal.multiplexer_signal
                 valid = (
-                    valid
+                    raw[parent].valid
                     & is_active(parent)
                     & np.isin(raw[parent].values, list(signal.multiplexer_ids))
                 )
@@ -111,5 +113,7 @@ def decode_message(message: Message, payloads: list[bytes]) -> dict[str, Decoded
                 values = values * int(signal.scale) + int(signal.offset)
             else:
                 values = values * float(signal.scale) + float(signal.offset)
-        result[name] = Decoded(values, is_active(name))
+        present = is_active(name)
+        multiplexed = present if signal.multiplexer_ids else None
+        result[name] = Decoded(values, raw[name].valid & present, multiplexed)
     return result

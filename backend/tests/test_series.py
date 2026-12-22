@@ -57,6 +57,7 @@ def test_probe_matches_a_plain_search(tmp_path):
 def test_view_includes_neighbours_and_marks_gaps(path):
     v = series.view(path, "v", 120, 320, 100)
     assert v.t_ns.tolist() == [100, 200, 200, 300, 400]
+    assert v.index.tolist() == [1, 2, 3, 4, 5]
     assert np.isnan(v.values[3]) and v.samples_in_range == 3 and not v.reduced
 
 
@@ -82,3 +83,32 @@ def test_downsampling_mostly_invalid_data(invalid):
     v = np.ones(100_000)
     v[invalid] = np.nan
     assert 0 < len(display_indices(np.arange(100_000), v, 1000)) <= 1000
+
+
+def test_every_drawn_point_is_a_real_sample(tmp_path):
+    rng = np.random.default_rng(2)
+    t = np.sort(rng.integers(0, 10**9, 300_000))  # with duplicate time stamps
+    v = rng.normal(size=len(t))
+    file = tmp_path / "r.parquet"
+    pq.write_table(pa.table({"t_ns": t, "v": v}), file, row_group_size=10_000)
+    for start, end in ((0, 10**9), (400_000_000, 400_100_000), (999_000_000, 2 * 10**9)):
+        view = series.view(file, "v", start, end, 1000)
+        assert np.array_equal(t[view.index], view.t_ns)
+        assert np.array_equal(v[view.index], view.values)
+
+
+def test_step_goes_from_sample_to_sample(path):
+    # 300 is invalid, so it is skipped in both directions.
+    assert [series.step(path, "v", t, True) for t in (0, 150, 200, 500)] == [100, 200, 400, None]
+    assert [series.step(path, "v", t, False) for t in (0, 100, 400, 999)] == [None, 0, 200, 500]
+
+
+def test_a_series_without_samples(tmp_path):
+    """For example a multiplexer page that never occurs in the recording."""
+    file = tmp_path / "e.parquet"
+    empty = pa.table({"t_ns": pa.array([], pa.int64()), "v": pa.array([], pa.float64())})
+    pq.write_table(empty, file)
+    assert len(series.view(file, "v", 0, 100, 1000).t_ns) == 0
+    assert series.probe(file, "v", 5, "previous").quality == "unavailable"
+    assert series.step(file, "v", 5, True) is None
+    assert series.statistics(file, "v", 0, 100)["count"] == 0

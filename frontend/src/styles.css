@@ -269,10 +269,21 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .uplot, .uplot * { font-family: var(--font); }
 .u-select { background: var(--span); box-shadow: inset 1px 0 var(--text), inset -1px 0 var(--text); }
 .u-hz .u-cursor-x { border-right: 1px solid var(--text-2); opacity: .6; }
-.hover-values { position: absolute; top: 6px; left: 0; z-index: 6; padding: 3px 8px; background: var(--chrome); border: 1px solid var(--line); border-radius: 4px; font-size: 13px; line-height: 18px; white-space: nowrap; pointer-events: none; }
-.hover-values div { display: flex; align-items: center; gap: 6px; color: var(--text-2); }
-.hover-values i { width: 10px; height: 3px; }
-.hover-values b { font-weight: 600; color: var(--text); }
+.u-hz .u-cursor-y { border-bottom: 1px solid var(--text-2); opacity: .6; }
+.lane-plot:not(:hover) .u-cursor-y { display: none; }
+.u-cursor-pt { z-index: 4; }
+.y-hover { position: absolute; z-index: 4; padding: 0 5px; background: var(--text-2); color: var(--plot); border-radius: 3px; font-size: 13px; font-weight: 500; line-height: 18px; text-align: right; pointer-events: none; }
+
+.sample-tip { position: fixed; top: 0; left: 0; z-index: 20; padding: 5px 0; background: var(--chrome); border: 1px solid var(--text-2); border-radius: 5px; font-size: 13px; pointer-events: none; }
+.sample-tip table { border-collapse: collapse; }
+.sample-tip th { font-weight: 500; color: var(--text-2); text-align: left; }
+.sample-tip th, .sample-tip td { height: 21px; padding: 0 10px; white-space: nowrap; }
+.sample-tip .right { text-align: right; }
+.sample-tip i { display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; }
+.sample-tip .value { font-weight: 600; font-size: 14px; }
+.sample-tip small { font-size: 12px; font-weight: 400; color: var(--text-2); }
+.sample-tip .active { background: var(--select); }
+.sample-tip p { padding: 3px 10px 1px; color: var(--text-2); }
 
 /* The probes: a caliper over all lanes */
 .probe-layer { position: absolute; top: 0; bottom: 24px; z-index: 5; pointer-events: none; }

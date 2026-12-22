@@ -1,4 +1,6 @@
 import { create } from 'zustand'
 
-/** Time under the pointer. Separate from the workspace, because it changes all the time. */
-export const useHover = create<{ t: number | null }>()(() => ({ t: null }))
+export interface Hover { t: number; x: number; y: number } // time, and position on the screen
+
+/** Where the pointer is. Separate from the workspace, because it changes all the time. */
+export const useHover = create<{ at: Hover | null }>()(() => ({ at: null }))

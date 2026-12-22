@@ -6,6 +6,7 @@ Browser-based viewer for automotive measurement files and CAN logs. Read-only: r
 
 - **Files:** MF4, MDF, BLF and ASC, up to 10 GB, with uploads that continue after a dropped connection
 - **Graph window:** lanes on one time axis, a legend with live values, a colored Y axis per signal, and an overview of the whole recording
+- **Sample details:** every recorded sample as a point, with its exact value, time and index
 - **Two probes (P1, P2):** values from the original samples, difference, and min/max/mean/RMS between them
 - **CAN trace:** every frame with ID, data and flags, with or without a DBC
 - **DBC decoding:** attach DBC files per CAN channel, expand a frame to see its signals, draw any signal
@@ -98,6 +99,10 @@ lists the settings for the API.
 | Combine signals | Drag a signal from the list or legend onto a lane; drop it on the time axis for a new lane |
 | Highlight a curve | Click it in the legend |
 | Move a probe | Drag it, use the arrow keys, or type the time in the toolbar |
+| See the exact samples | Zoom in until the points appear, then point at one: value, time, index and distance to the previous sample |
+| Go from sample to sample | Select a signal in the legend, then `,` and `.` or the buttons in the toolbar |
+
+![Recorded samples with the details at the pointer](docs/samples.png)
 
 Keys: `1` `2` choose a probe, `←` `→` move it (Shift for larger steps), `+` `-` zoom, `F` show everything,
 `Y` fit the Y axes, `Backspace` previous view, `Delete` remove the selected signal.

@@ -1,3 +1,4 @@
+import itertools
 from datetime import timedelta
 
 import numpy as np
@@ -51,6 +52,18 @@ def test_probes_and_statistics(client, mf4):
     assert s["count"] == 1001 and s["min"] <= s["mean"] <= s["max"]
 
 
+def test_sample_details(client, mf4):
+    mid = mf4["id"]
+    x = signals_by_name(client, mid)["Engine 10ms", "EngineSpeed"]
+    window = {"start_ns": 5_000_000_000, "end_ns": 5_050_000_000}
+    r = query(client, mid, [x["id"]], **window)["signals"][0]
+    # One extra sample on each side of the window; index counts from the start of the file.
+    assert r["index"] == [499, 500, 501, 502, 503, 504, 505, 506]
+    body = {"signal_id": x["id"], "t_ns": 5_003_000_000, "forward": True}
+    step = client.post(f"{API}/measurements/{mid}/samples/step", json=body)
+    assert step.json() == {"t_ns": 5_010_000_000}
+
+
 def test_blf_decoded_signal_matches_cantools(client, samples, blf):
     import can
     import cantools
@@ -71,9 +84,11 @@ def test_blf_decoded_signal_matches_cantools(client, samples, blf):
 
 def test_multiplexed_signal_only_has_its_own_samples(client, blf):
     x = signals_by_name(client, blf["id"])["Diagnostics", "BatteryVoltage"]
-    values = query(client, blf["id"], [x["id"]])["signals"][0]["values"]
-    assert values[0::2] == [None] * 100
-    assert values[1::2] == pytest.approx([13.8] * 100, abs=0.11)
+    result = query(client, blf["id"], [x["id"]])["signals"][0]
+    # Only its own 100 of 200 frames: the others are not gaps in this signal.
+    assert result["values"] == pytest.approx([13.8] * 100, abs=0.11)
+    assert result["index"] == list(range(100))
+    assert {round((b - a) / 1e6) for a, b in itertools.pairwise(result["t_ns"])} == {200}
 
 
 def test_j1939_sources_are_separate(client, blf):

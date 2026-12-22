@@ -2,7 +2,6 @@ import { type DragEvent, useEffect, useMemo, useRef } from 'react'
 import uPlot from 'uplot'
 import { api } from '../../api/client'
 import type { ProbeResult, SeriesData } from '../../api/types'
-import { formatValue } from '../../shared/format'
 import { cssVar, useTheme } from '../../shared/theme'
 import { IconButton, Spinner } from '../../shared/ui'
 import { drawn, useSeries } from '../workspace/data'
@@ -10,6 +9,7 @@ import { type Pane, type PlottedSignal, useWorkspace, yKey } from '../workspace/
 import { align } from './align'
 import { useHover } from './hover'
 import { LegendRow } from './LegendRow'
+import { nearestSample, showsSamples } from './samples'
 import { compact, rangeFor, scaleKey } from './scales'
 import { timeTicks } from './time'
 
@@ -81,6 +81,7 @@ export function Lane({ measurementId, pane, height, legend, plot, axes, first, l
               <button type="button" onClick={() => api.retryGroup(measurementId, f.signal.groupId).then(() => query.refetch())}>Try again</button>
             </span>
           ))}
+          {ready.filter((r) => !r.data.t_ns.length).map((r) => <span key={r.signal.id} className="muted">{r.signal.name} has no samples in this recording</span>)}
           {!visible.length && <span className="muted">Hidden. Use the eye in the legend to show it.</span>}
         </div>
       </div>
@@ -110,9 +111,13 @@ function Chart({ paneId, signals, data, source, plot, height, axes, active }: Ch
   // `source` changes with every server answer, the IDs when a signal is hidden.
   const aligned = useMemo(() => align(data), [source, data.map((d) => d.id).join()])
   const keys = [...new Set(signals.map(scaleKey))]
+  // uPlot puts the first axis next to the curves and the others further out.
+  const axisLeft = (i: number) => (axes - 1 - i) * AXIS
   // uPlot asks for ticks before the browser has laid out the element, so it cannot be measured.
   const area = useRef({ plot, height })
   area.current = { plot, height }
+  const latest = useRef(data)
+  latest.current = data
   // Rebuild the chart only when its structure changes, never for new data or a new range.
   const structure = JSON.stringify([theme, axes, paneId, samples, signals.map((s) => [s.id, s.color, s.dashed, s.discrete, s.unit, s.value_table])])
 
@@ -125,10 +130,24 @@ function Chart({ paneId, signals, data, source, plot, height, axes, active }: Ch
       legend: { show: false },
       focus: { alpha: 1 },
       cursor: {
-        sync: { key: 'measurement', setSeries: false },
-        y: false,
+        sync: { key: 'measurement', setSeries: false, scales: ['x', null] },
+        // The ring marks the same recorded sample that the sample box describes.
+        dataIdx: (u, i, closest, x) => {
+          if (i === 0) return closest
+          const sample = latest.current[i - 1] && nearestSample(latest.current[i - 1]!, x * 1e9)
+          if (!sample) return closest
+          const times = u.data[0]
+          let k = closest
+          while (k > 0 && times[k]! * 1e9 > sample.t + 0.5) k--
+          while (k < times.length - 1 && times[k]! * 1e9 < sample.t - 0.5) k++
+          return k
+        },
         drag: { x: true, y: false, setScale: false, dist: 4 },
-        points: { size: 7, width: 2 },
+        points: {
+          size: 11, width: 2,
+          stroke: (_u, i) => cssVar(`--series-${signals[i - 1]!.color + 1}`),
+          fill: () => cssVar('--plot'),
+        },
         bind: {
           mousedown: (_u, _t, handler) => (e) => {
             if (e.button === 0 && !e.shiftKey) handler(e)
@@ -139,7 +158,7 @@ function Chart({ paneId, signals, data, source, plot, height, axes, active }: Ch
       },
       scales: {
         x: { time: false, auto: false },
-        ...Object.fromEntries(keys.map((key) => [key, { range: rangeFor(paneId, key) }])),
+        ...Object.fromEntries(keys.map((key) => [key, { range: rangeFor(paneId, key, () => latest.current.filter((_d, i) => scaleKey(signals[i]!) === key)) }])),
       },
       axes: [
         {
@@ -179,8 +198,8 @@ function Chart({ paneId, signals, data, source, plot, height, axes, active }: Ch
           dash: s.dashed ? [6, 4] : undefined,
           spanGaps: false,
           points: {
-            show: (u, _i, i0, i1) => (i1 - i0) < (u.bbox.width / devicePixelRatio) / (samples ? 4 : 14),
-            size: 5, stroke: cssVar(`--series-${s.color + 1}`), fill: cssVar('--plot'),
+            show: (_u, i) => samples && !!latest.current[i - 1] && showsSamples(latest.current[i - 1]!, area.current.plot),
+            size: 7, width: 1, fill: cssVar(`--series-${s.color + 1}`), stroke: cssVar('--plot'),
           },
           paths: s.discrete ? uPlot.paths.stepped!({ align: 1 }) : uPlot.paths.linear!(),
         })),
@@ -194,7 +213,9 @@ function Chart({ paneId, signals, data, source, plot, height, axes, active }: Ch
           useWorkspace.getState().setView({ start, end })
         }],
       },
-      plugins: [readout(signals)],
+      plugins: [pointer(keys.map((key, i) => ({
+        key, left: axisLeft(i), table: signals.find((s) => scaleKey(s) === key)!.value_table,
+      })))],
     }
     const u = new uPlot(options, aligned, host.current!)
     chart.current = u
@@ -237,7 +258,7 @@ function Chart({ paneId, signals, data, source, plot, height, axes, active }: Ch
     <>
       <div ref={host} />
       {keys.map((key, i) => (
-        <AxisGrip key={key} left={(axes - keys.length + i) * AXIS} name={yKey(paneId, key)}
+        <AxisGrip key={key} left={axisLeft(i)} name={yKey(paneId, key)}
           range={() => { const { min, max } = chart.current!.scales[key]!; return [min!, max!] }} />
       ))}
     </>
@@ -291,46 +312,42 @@ function showView(u: uPlot) {
   if (view) u.setScale('x', { min: view.start / 1e9, max: view.end / 1e9 })
 }
 
-/** Values under the pointer, for the lane it is in. */
-function readout(signals: PlottedSignal[]): uPlot.Plugin {
+/** Reports the pointer to the sample box, and writes its height on the Y axes of this lane. */
+function pointer(axes: { key: string; left: number; table: Record<string, string> | null }[]): uPlot.Plugin {
   let inside = false
-  const box = document.createElement('div')
-  box.className = 'hover-values'
-  const rows = signals.map((s) => {
-    const row = document.createElement('div')
-    const mark = document.createElement('i')
-    mark.style.background = cssVar(`--series-${s.color + 1}`)
-    const value = document.createElement('b')
-    row.append(mark, value)
-    if (signals.length > 1) row.append(s.name)
-    box.append(row)
-    return value
+  const labels = axes.map(({ left }) => {
+    const label = document.createElement('div')
+    label.className = 'y-hover'
+    label.style.left = `${left}px`
+    label.style.width = `${AXIS - 3}px`
+    label.hidden = true
+    return label
   })
-  function update(u: uPlot) {
-    const { left, idx } = u.cursor
-    const shown = inside && left != null && left >= 0 && idx != null
-    box.style.display = shown ? '' : 'none'
-    if (!shown) return
-    useHover.setState({ t: u.posToVal(left, 'x') * 1e9 })
-    signals.forEach((s, i) => {
-      const values = u.data[i + 1]!
-      let k = idx
-      while (k > 0 && values[k] === undefined) k--
-      const v = values[k]
-      rows[i]!.textContent = v == null ? 'no value' : `${s.value_table?.[v] ?? formatValue(v, 6)} ${s.unit}`
-    })
-    const flip = left > u.over.clientWidth - 190
-    box.style.transform = `translateX(${flip ? left - 12 : left + 12}px) ${flip ? 'translateX(-100%)' : ''}`
+  const leave = () => {
+    inside = false
+    labels.forEach((l) => { l.hidden = true })
+    useHover.setState({ at: null })
   }
   return {
     hooks: {
       init: (u) => {
-        box.style.display = 'none'
-        u.over.append(box)
+        u.root.append(...labels)
         u.over.addEventListener('mouseenter', () => { inside = true })
-        u.over.addEventListener('mouseleave', () => { inside = false; box.style.display = 'none'; useHover.setState({ t: null }) })
+        u.over.addEventListener('mouseleave', leave)
       },
-      setCursor: update,
+      setCursor: (u) => {
+        const { left, top } = u.cursor
+        if (!inside || left == null || top == null || left < 0) return
+        const box = u.over.getBoundingClientRect()
+        useHover.setState({ at: { t: u.posToVal(left, 'x') * 1e9, x: box.left + left, y: box.top + top } })
+        axes.forEach(({ key, table }, i) => {
+          const value = u.posToVal(top, key)
+          labels[i]!.hidden = !!table // a height between two states means nothing
+          labels[i]!.textContent = compact(Number(value.toPrecision(5)))
+          labels[i]!.style.top = `${top - 9}px`
+        })
+      },
+      destroy: () => { if (inside) leave() },
     },
   }
 }

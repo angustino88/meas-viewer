@@ -27,7 +27,7 @@ interface WorkspaceState {
   active: string | null // selected signal
   yRanges: Record<string, [number, number]> // set by hand, by yKey()
   history: Range[] // earlier views, for "back"
-  samples: boolean // draw a point for every sample
+  samples: boolean // show sample points and their details
 
   reset: () => void
   setDuration: (ns: number) => void
@@ -42,6 +42,7 @@ interface WorkspaceState {
   zoom: (factor: number, at?: number) => void
   setProbe: (name: ProbeName, ns: number, dragging?: boolean) => void
   setActiveProbe: (name: ProbeName) => void
+  showProbe: () => void
   setMethod: (method: Method) => void
   add: (signal: SignalInfo, group: Group, paneId?: string) => void
   remove: (id: string) => void
@@ -62,7 +63,7 @@ const withoutEmpty = (panes: Pane[]) => panes.filter((p) => p.signals.length)
 const initial = {
   signals: {}, panes: [], full: null, view: null, probes: null,
   activeProbe: 'p1' as const, dragging: false, method: 'previous' as const,
-  active: null, yRanges: {}, history: [], samples: false,
+  active: null, yRanges: {}, history: [], samples: true,
 }
 
 /** Keep a range inside the recording without changing its length when possible. */
@@ -142,6 +143,16 @@ export const useWorkspace = create<WorkspaceState>()((set) => ({
       return { probes, activeProbe: name, dragging }
     }),
   setActiveProbe: (activeProbe) => set({ activeProbe }),
+  // Moves the view just enough, for example while stepping through samples.
+  showProbe: () =>
+    set((s) => {
+      if (!s.view || !s.full || !s.probes) return s
+      const t = s.probes[s.activeProbe]
+      const span = s.view.end - s.view.start
+      if (t >= s.view.start && t <= s.view.end) return s
+      const start = t < s.view.start ? t - span * 0.1 : t - span * 0.9
+      return { view: clampRange({ start, end: start + span }, s.full) }
+    }),
   setMethod: (method) => set({ method }),
   add: (signal, group, paneId) =>
     set((s) => {

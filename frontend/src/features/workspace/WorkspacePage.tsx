@@ -6,6 +6,7 @@ import type { Measurement } from '../../api/types'
 import { formatCount, formatSeconds, formatStart } from '../../shared/format'
 import { FormatBadge, IconButton, Notice, Spinner, ThemeButton } from '../../shared/ui'
 import { GraphWindow } from '../graph/GraphWindow'
+import { stepSample } from '../graph/Toolbar'
 import { MethodSelect, StatisticsTable } from '../graph/StatisticsTable'
 import { UserMenu } from '../login/Login'
 import { TracePanel } from '../trace/TracePanel'
@@ -25,7 +26,7 @@ export function WorkspacePage({ id }: { id: string }) {
   useEffect(() => { if (duration) setDuration(duration) }, [duration, setDuration])
   const canLog = measurement.data ? measurement.data.frame_count !== null : null
   useEffect(() => { if (canLog !== null) setBottom(canLog ? 'trace' : 'statistics') }, [canLog])
-  useKeyboard()
+  useKeyboard(id)
 
   if (measurement.error) {
     return (
@@ -102,8 +103,8 @@ function Facts({ m, canLog, duration }: { m: Measurement; canLog: boolean; durat
   )
 }
 
-/** 1/2 select a probe, arrows move it, + - F Y and Backspace change the view, Delete removes a signal. */
-function useKeyboard() {
+/** 1/2 select a probe, arrows move it, comma and dot go from sample to sample, + - F Y and Backspace change the view, Delete removes a signal. */
+function useKeyboard(measurementId: string) {
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const target = e.target as HTMLElement
@@ -115,6 +116,8 @@ function useKeyboard() {
       switch (e.key) {
         case 'ArrowLeft': s.setProbe(s.activeProbe, at - step); break
         case 'ArrowRight': s.setProbe(s.activeProbe, at + step); break
+        case ',': stepSample(measurementId, false).catch(() => {}); break
+        case '.': stepSample(measurementId, true).catch(() => {}); break
         case '1': s.setActiveProbe('p1'); break
         case '2': s.setActiveProbe('p2'); break
         case '+': case '=': s.zoom(0.5); break
@@ -130,5 +133,5 @@ function useKeyboard() {
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [])
+  }, [measurementId])
 }

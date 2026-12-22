@@ -6,7 +6,7 @@ import { digitsFor, timeTicks, toX } from './time'
 /** The one time axis below all lanes. */
 export function TimeAxis({ left, width }: { left: number; width: number }) {
   const view = useWorkspace((s) => s.view)
-  const hover = useHover((s) => s.t)
+  const hover = useHover((s) => s.at?.t ?? null)
   if (!view || width <= 0) return <div className="time-axis" />
   const { step, ticks } = timeTicks(view, width)
   const finest = Math.min(9, digitsFor(step) + 2)

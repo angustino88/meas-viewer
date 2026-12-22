@@ -5,7 +5,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import joinedload
 
 from app.api.deps import CurrentUser, Db, Storage, ready_measurement
-from app.api.schemas import ProbeQuery, SignalQuery, StatisticsQuery
+from app.api.schemas import ProbeQuery, SignalQuery, StatisticsQuery, StepQuery
 from app.core.config import get_settings
 from app.domain.models import ChannelGroup, GroupState, Signal
 from app.query import series
@@ -106,7 +106,9 @@ def query_signals(
             "value_table": x.value_table,
         }
         if x.kind == "text":
-            result.append({**entry, "t_ns": [], "values": [], "samples": 0, "reduced": False})
+            result.append(
+                {**entry, "t_ns": [], "values": [], "index": [], "samples": 0, "reduced": False}
+            )
             continue
         v = series.view(folder / x.file, x.column, start, end, limit)
         values = np.where(np.isfinite(v.values), v.values, np.nan)
@@ -115,6 +117,7 @@ def query_signals(
                 **entry,
                 "t_ns": np.ascontiguousarray(v.t_ns),
                 "values": np.ascontiguousarray(values),
+                "index": np.ascontiguousarray(v.index),
                 "samples": v.samples_in_range,
                 "reduced": v.reduced,
             }
@@ -171,6 +174,17 @@ def probes(
             }
         )
     return _json({"delta_ns": body.p2_ns - body.p1_ns, "signals": result})
+
+
+@router.post("/samples/step")
+def step(measurement_id: str, body: StepQuery, s: Db, user: CurrentUser, storage: Storage) -> dict:
+    """The neighbouring sample of a signal, to move a probe from sample to sample."""
+    ready_measurement(s, measurement_id, user)
+    x = _signals(s, measurement_id, [body.signal_id])[0]
+    if x.file is None:
+        raise HTTPException(409, "This signal is not loaded yet.")
+    path = storage.processed_dir(measurement_id) / x.file
+    return {"t_ns": series.step(path, x.column, body.t_ns, body.forward)}
 
 
 @router.post("/statistics")
