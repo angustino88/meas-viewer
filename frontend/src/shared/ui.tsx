@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import { type ButtonHTMLAttributes, type ReactNode, useEffect, useId, useRef } from 'react'
 import { useTheme } from './theme'
 
 const ICONS = {
@@ -18,6 +18,23 @@ const ICONS = {
   pin: 'M9 4h6l-1 7 4 3H6l4-3zM12 14v7',
   retry: 'M4 12a8 8 0 108-8 8 8 0 00-6 2.700M6 3v4h4',
   warning: 'M12 4l9 16H3zM12 10v4M12 17v.5',
+  stepBack: 'M6 5v14M19 6l-8 6 8 6zM11 12H6',
+  stepOn: 'M18 5v14M5 6l8 6-8 6zM13 12h5',
+  undo: 'M8 5L4 9l4 4M4 9h10a6 6 0 010 12h-3',
+  zoomIn: 'M10.500 4a6.500 6.500 0 100 13 6.500 6.500 0 000-13zM15.500 15.500L21 21M10.500 7.500v6M7.500 10.500h6',
+  zoomOut: 'M10.500 4a6.500 6.500 0 100 13 6.500 6.500 0 000-13zM15.500 15.500L21 21M7.500 10.500h6',
+  fitY: 'M5 3h14M5 21h14M12 6.500v11M9 9l3-3 3 3M9 15l3 3 3-3',
+  stack: 'M4 4v16M7 7c3-3 5 3 8 0s3-1 5 0M7 12.500c3-3 5 3 8 0s3-1 5 0M7 18c3-3 5 3 8 0s3-1 5 0',
+  home: 'M4 11l8-7 8 7M6 9.500V20h12V9.500',
+  dots: 'M4 17L9 9l6 5 5-8M4 17h.010M9 9h.010M15 14h.010M20 6h.010',
+  only: 'M3 6h6M3 18h6M3 12h18M15 6h.5M19 6h.5M15 18h.5M19 18h.5',
+  probesIn: 'M8 5v14M16 5v14M2 12h3M22 12h-3M3.500 10L6 12l-2.500 2M20.500 10L18 12l2.500 2',
+  keyboard: 'M2 6h20v12H2zM6 10h.5M10 10h.5M14 10h.5M18 10h.5M7 14h10',
+  sidebar: 'M4 5h16v14H4zM9.500 5v14',
+  panel: 'M4 5h16v14H4zM4 14h16',
+  upload: 'M12 16V5M7.500 9.500L12 5l4.500 4.500M5 19h14',
+  wave: 'M2 13h3l3-7 4 12 3.500-9 2 4H22',
+  frames: 'M3 7h18M3 12h18M3 17h18M8 5v4M14 10v4M10 15v4',
   grip: 'M9 6v.5M15 6v.5M9 12v.5M15 12v.5M9 18v.5M15 18v.5',
 }
 export type IconName = keyof typeof ICONS
@@ -25,7 +42,7 @@ export type IconName = keyof typeof ICONS
 export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth={name === 'grip' ? 3 : 1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      strokeWidth={name === 'grip' ? 3 : name === 'dots' ? 2 : 1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={ICONS[name]} />
     </svg>
   )
@@ -46,6 +63,14 @@ export function ThemeButton() {
   return <IconButton icon={theme === 'dark' ? 'sun' : 'moon'} label={`Use ${theme === 'dark' ? 'light' : 'dark'} colors`} onClick={toggle} />
 }
 
+/** What a file contains: signals over time, or CAN frames. */
+export const FormatBadge = ({ format }: { format: string }) => (
+  <span className="format" title={format === 'blf' || format === 'asc' ? 'CAN log' : 'Measurement file'}>
+    <Icon name={format === 'blf' || format === 'asc' ? 'frames' : 'wave'} size={15} />
+    {format.toUpperCase()}
+  </span>
+)
+
 export const Notice = ({ tone, children }: { tone: 'warning' | 'error'; children: ReactNode }) => (
   <div className={`notice ${tone}`} role={tone === 'error' ? 'alert' : 'status'}>
     <Icon name="warning" />
@@ -56,3 +81,24 @@ export const Notice = ({ tone, children }: { tone: 'warning' | 'error'; children
 export const Spinner = ({ label }: { label: string }) => (
   <span className="spinner" role="status"><i aria-hidden="true" />{label}</span>
 )
+
+export function Dialog({ title, open, onClose, className = '', children }: { title: string; open: boolean; onClose: () => void; className?: string; children: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const id = useId()
+  useEffect(() => {
+    if (!open) return dialog.current!.close()
+    dialog.current!.showModal()
+    dialog.current!.querySelector('input')?.focus() // otherwise the close button gets it
+  }, [open])
+  return (
+    <dialog ref={dialog} className={`dialog ${className}`} aria-labelledby={id} onClose={onClose} onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      <div>
+        <header>
+          <h2 id={id}>{title}</h2>
+          <IconButton icon="close" label="Close" onClick={onClose} />
+        </header>
+        {open && children}
+      </div>
+    </dialog>
+  )
+}

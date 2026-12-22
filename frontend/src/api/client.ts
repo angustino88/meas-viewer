@@ -80,6 +80,8 @@ export const api = {
     body: { signal_ids: string[]; p1_ns: number; p2_ns: number; method: Method },
     signal?: AbortSignal,
   ) => send<{ delta_ns: number; signals: ProbeResult[] }>('POST', `${m(id)}/probes`, body, signal),
+  step: (id: string, signal_id: string, t_ns: number, forward: boolean) =>
+    send<{ t_ns: number | null }>('POST', `${m(id)}/samples/step`, { signal_id, t_ns, forward }),
   statistics: (
     id: string,
     body: { signal_ids: string[]; start_ns: number; end_ns: number },

@@ -1,43 +1,77 @@
 import { create } from 'zustand'
 import type { Group, Method, SignalInfo } from '../../api/types'
+import { DEFAULT_STYLE, savedStyle, type SavedStyle, saveStyles, type SignalStyle } from './style'
 
 export interface PlottedSignal extends SignalInfo {
   group: string
   groupId: string
   color: number // palette slot, stays with the signal
-  dashed: boolean // second use of a color
+  style: SignalStyle
   visible: boolean
 }
-export interface Pane { id: string; signals: string[] }
+/** One lane of the graph. `weight` is its share of the height. */
+export interface Pane { id: string; signals: string[]; weight: number }
 export interface Range { start: number; end: number }
 export type ProbeName = 'p1' | 'p2'
+export type AxisMode = 'x' | 'y' | 'xy' // the axes that zoom, fit and home work on
+/** Everything that zooming changes. Undo and home put it back. */
+export interface Scaling {
+  view: Range | null // null: everything
+  yRanges: Record<string, [number, number]> // set by hand, by yKey()
+  bands: Record<string, string[]> // by lane: signals stacked on top of each other
+}
 
 export const COLORS = 8
+export const MOST_SIGNALS = 500 // the server answers for this many at once
 
-interface WorkspaceState {
+interface WorkspaceState extends Scaling {
   signals: Record<string, PlottedSignal>
   panes: Pane[]
   full: Range | null // whole recording
-  view: Range | null // null: everything
   probes: Record<ProbeName, number> | null
   activeProbe: ProbeName
   dragging: boolean
   method: Method
+  active: string | null // the signal selected last
+  selected: string[] // all selected signals, including the active one
+  axisMode: AxisMode
+  single: boolean // zoom, fit and home change only the Y axes of the selected signals
+  show: 'all' | 'color' | 'only' // selected signals: as all others, in color, or only them
+  grid: boolean
+  yAxis: boolean
+  history: Scaling[] // for "back"
+  home: Scaling | null
+  samples: boolean // show sample points and their details
 
   reset: () => void
   setDuration: (ns: number) => void
   setView: (view: Range) => void
   fit: () => void
+  back: () => void
+  select: (id: string | null, add?: boolean) => void
+  selectTo: (id: string) => void
+  rescale: (to: Partial<Scaling>) => void // one command, one step back
+  adjust: (to: Partial<Scaling>) => void // part of a gesture
+  setY: (key: string, range: [number, number] | null) => void
+  toggleSamples: () => void
+  resizePane: (id: string, weight: number) => void
   zoom: (factor: number, at?: number) => void
   setProbe: (name: ProbeName, ns: number, dragging?: boolean) => void
   setActiveProbe: (name: ProbeName) => void
+  showProbe: () => void
   setMethod: (method: Method) => void
   add: (signal: SignalInfo, group: Group, paneId?: string) => void
+  addMany: (items: { signal: SignalInfo; group: Group }[], paneId?: string) => void
   remove: (id: string) => void
+  clear: () => void
+  removeSelected: () => void
+  reorder: (by: -1 | 1) => void
+  selectNext: (by: -1 | 1) => void
+  pan: (part: number) => void
   removeGroups: (existing: Set<string>) => void
-  toggle: (id: string) => void
-  setColor: (id: string, color: number) => void
-  move: (id: string, paneId: string | null) => void
+  setVisible: (ids: string[], visible: boolean) => void
+  setStyle: (ids: string[], change: SavedStyle | null) => void // null: as at the beginning
+  move: (ids: string[], paneId: string | null) => void
   movePane: (id: string, by: -1 | 1) => void
   stack: () => void
   overlay: () => void
@@ -45,12 +79,14 @@ interface WorkspaceState {
 
 const MIN_SPAN = 100 // ns
 let nextPane = 1
-const newPane = (signals: string[]): Pane => ({ id: `pane-${nextPane++}`, signals })
+const newPane = (signals: string[], weight = 1): Pane => ({ id: `pane-${nextPane++}`, signals, weight })
 const withoutEmpty = (panes: Pane[]) => panes.filter((p) => p.signals.length)
 
 const initial = {
   signals: {}, panes: [], full: null, view: null, probes: null,
   activeProbe: 'p1' as const, dragging: false, method: 'previous' as const,
+  active: null, selected: [], yRanges: {}, bands: {}, history: [], home: null, samples: true,
+  axisMode: 'xy' as const, single: false, show: 'all' as const, grid: true, yAxis: true,
 }
 
 /** Keep a range inside the recording without changing its length when possible. */
@@ -60,14 +96,46 @@ export function clampRange(range: Range, full: Range): Range {
   return { start, end: start + length }
 }
 
-/** First palette slot that is not in use, so existing signals never change color. */
-export function pickColor(signals: PlottedSignal[]): Pick<PlottedSignal, 'color' | 'dashed'> {
-  for (const dashed of [false, true]) {
-    for (let color = 0; color < COLORS; color++) {
-      if (!signals.some((s) => s.color === color && s.dashed === dashed)) return { color, dashed }
-    }
+/** The palette slot with the fewest signals, so existing signals never change color. */
+export function pickColor(signals: PlottedSignal[]): Pick<PlottedSignal, 'color' | 'style'> {
+  const used = Array<number>(COLORS * 2).fill(0)
+  for (const s of signals) if (!s.style.custom) used[s.color + (s.style.line === 'solid' ? 0 : COLORS)]!++
+  const slot = used.indexOf(Math.min(...used))
+  return { color: slot % COLORS, style: { ...DEFAULT_STYLE, line: slot < COLORS ? 'solid' : 'dash' } }
+}
+
+/** A signal new in the graph: with a free color, or with what the user has set for this name. */
+function plot(signal: SignalInfo, group: Group, others: PlottedSignal[]): PlottedSignal {
+  const free = pickColor(others)
+  const { color = free.color, ...style } = savedStyle(signal.name)
+  return { ...signal, group: group.name, groupId: group.id, visible: true, color, style: { ...free.style, ...style } }
+}
+
+export const yKey = (paneId: string, scale: string) => `${paneId}|${scale}`
+
+const GESTURE = 500 // ms
+let lastChange = 0
+
+const same = (a: Range | null, b: Range | null) => a === b || (!!a && !!b && a.start === b.start && a.end === b.end)
+
+/** Changes the scaling and remembers the old one. One wheel or drag gesture is one step back. */
+function change(s: WorkspaceState, to: Partial<Scaling>): Partial<WorkspaceState> {
+  if ('view' in to && same(to.view!, s.view) && !to.yRanges && !to.bands) return {}
+  const now = Date.now()
+  const remember = s.view && now - lastChange > GESTURE
+  lastChange = now
+  return remember ? { ...to, history: [...s.history.slice(-49), { view: s.view, yRanges: s.yRanges, bands: s.bands }] } : to
+}
+
+/** The part of the state that knows signals, after some of them are gone. */
+function without(s: WorkspaceState, gone: (id: string) => boolean): Partial<WorkspaceState> {
+  const selected = s.selected.filter((id) => !gone(id))
+  return {
+    signals: Object.fromEntries(Object.entries(s.signals).filter(([id]) => !gone(id))),
+    panes: withoutEmpty(s.panes.map((p) => ({ ...p, signals: p.signals.filter((id) => !gone(id)) }))),
+    selected,
+    active: s.active && gone(s.active) ? selected.at(-1) ?? null : s.active,
   }
-  return { color: signals.length % COLORS, dashed: true }
 }
 
 export const useWorkspace = create<WorkspaceState>()((set) => ({
@@ -84,14 +152,47 @@ export const useWorkspace = create<WorkspaceState>()((set) => ({
         probes: s.probes ?? { p1: Math.round(full.end * 0.25), p2: Math.round(full.end * 0.75) },
       }
     }),
-  setView: (view) => set((s) => (s.full ? { view: clampRange(view, s.full) } : s)),
-  fit: () => set((s) => ({ view: s.full })),
+  setView: (view) => set((s) => (s.full ? change(s, { view: clampRange(view, s.full) }) : s)),
+  fit: () => set((s) => (s.full ? change(s, { view: s.full }) : s)),
+  back: () =>
+    set((s) => {
+      lastChange = 0
+      return s.history.length ? { ...s.history.at(-1)!, history: s.history.slice(0, -1) } : s
+    }),
+  rescale: (to) =>
+    set((s) => {
+      lastChange = 0 // a command is always its own step
+      return s.full ? change(s, to.view ? { ...to, view: clampRange(to.view, s.full) } : to) : s
+    }),
+  adjust: (to) => set((s) => change(s, to)),
+  select: (id, add) =>
+    set((s) => {
+      if (id === null) return { active: null, selected: [] }
+      if (!add) return { active: id, selected: [id] }
+      const rest = s.selected.filter((x) => x !== id)
+      return rest.length < s.selected.length ? { selected: rest, active: rest.at(-1) ?? null } : { selected: [...rest, id], active: id }
+    }),
+  // Everything in the legend between the active signal and this one.
+  selectTo: (id) =>
+    set((s) => {
+      const ids = s.panes.flatMap((p) => p.signals)
+      const [from, to] = [ids.indexOf(s.active ?? id), ids.indexOf(id)].sort((a, b) => a - b)
+      return { selected: ids.slice(from, to! + 1), active: id }
+    }),
+  setY: (key, range) =>
+    set((s) => {
+      const { [key]: _old, ...yRanges } = s.yRanges
+      return change(s, { yRanges: range ? { ...yRanges, [key]: range } : yRanges })
+    }),
+  toggleSamples: () => set((s) => ({ samples: !s.samples })),
+  resizePane: (id, weight) =>
+    set((s) => ({ panes: s.panes.map((p) => (p.id === id ? { ...p, weight: Math.min(Math.max(weight, 0.15), 20) } : p)) })),
   zoom: (factor, at) =>
     set((s) => {
       if (!s.full || !s.view) return s
       const { start, end } = s.view
       const center = at ?? (start + end) / 2
-      return { view: clampRange({ start: center - (center - start) * factor, end: center + (end - center) * factor }, s.full) }
+      return change(s, { view: clampRange({ start: center - (center - start) * factor, end: center + (end - center) * factor }, s.full) })
     }),
   setProbe: (name, ns, dragging = false) =>
     set((s) => {
@@ -101,41 +202,100 @@ export const useWorkspace = create<WorkspaceState>()((set) => ({
       return { probes, activeProbe: name, dragging }
     }),
   setActiveProbe: (activeProbe) => set({ activeProbe }),
+  // Moves the view just enough, for example while stepping through samples.
+  showProbe: () =>
+    set((s) => {
+      if (!s.view || !s.full || !s.probes) return s
+      const t = s.probes[s.activeProbe]
+      const span = s.view.end - s.view.start
+      if (t >= s.view.start && t <= s.view.end) return s
+      const start = t < s.view.start ? t - span * 0.1 : t - span * 0.9
+      return { view: clampRange({ start, end: start + span }, s.full) }
+    }),
   setMethod: (method) => set({ method }),
   add: (signal, group, paneId) =>
     set((s) => {
-      if (s.signals[signal.id]) return s
-      const plotted: PlottedSignal = {
-        ...signal, group: group.name, groupId: group.id, visible: true, ...pickColor(Object.values(s.signals)),
-      }
+      if (s.signals[signal.id] || Object.keys(s.signals).length >= MOST_SIGNALS) return s
+      const plotted = plot(signal, group, Object.values(s.signals))
       const panes = paneId
         ? s.panes.map((p) => (p.id === paneId ? { ...p, signals: [...p.signals, signal.id] } : p))
-        : [...s.panes, newPane([signal.id])]
-      return { signals: { ...s.signals, [signal.id]: plotted }, panes }
+        : [...s.panes, newPane([signal.id], signal.value_table ? 0.6 : 1)]
+      return { signals: { ...s.signals, [signal.id]: plotted }, panes, active: signal.id, selected: [signal.id] }
     }),
-  remove: (id) =>
+  // Together in one lane, because 100 lanes would not fit on the screen.
+  addMany: (items, paneId) =>
     set((s) => {
-      const { [id]: _removed, ...signals } = s.signals
-      return { signals, panes: withoutEmpty(s.panes.map((p) => ({ ...p, signals: p.signals.filter((x) => x !== id) }))) }
+      const signals = { ...s.signals }
+      const ids: string[] = []
+      for (const { signal, group } of items) {
+        if (signals[signal.id] || Object.keys(signals).length >= MOST_SIGNALS) continue
+        signals[signal.id] = plot(signal, group, Object.values(signals))
+        ids.push(signal.id)
+      }
+      if (!ids.length) return s
+      const panes = s.panes.some((p) => p.id === paneId)
+        ? s.panes.map((p) => (p.id === paneId ? { ...p, signals: [...p.signals, ...ids] } : p))
+        : [...s.panes, newPane(ids, 2)]
+      return { signals, panes }
     }),
+  clear: () => set({ signals: {}, panes: [], active: null, selected: [], yRanges: {}, bands: {}, history: [], home: null }),
+  removeSelected: () => set((s) => without(s, (id) => s.selected.includes(id))),
+  reorder: (by) =>
+    set((s) => ({
+      panes: s.panes.map((p) => {
+        const from = p.signals.indexOf(s.active ?? '')
+        const to = from + by
+        if (from < 0 || to < 0 || to >= p.signals.length) return p
+        const signals = [...p.signals]
+        ;[signals[from], signals[to]] = [signals[to]!, signals[from]!]
+        return { ...p, signals }
+      }),
+    })),
+  selectNext: (by) =>
+    set((s) => {
+      const ids = s.panes.flatMap((p) => p.signals)
+      const at = s.active ? ids.indexOf(s.active) : by > 0 ? -1 : ids.length
+      const active = ids[Math.min(Math.max(at + by, 0), ids.length - 1)] ?? null
+      return { active, selected: active ? [active] : [] }
+    }),
+  pan: (part) =>
+    set((s) => {
+      if (!s.full || !s.view) return s
+      const shift = (s.view.end - s.view.start) * part
+      return change(s, { view: clampRange({ start: s.view.start + shift, end: s.view.end + shift }, s.full) })
+    }),
+  remove: (id) => set((s) => without(s, (x) => x === id)),
   removeGroups: (existing) =>
     set((s) => {
-      const signals = Object.fromEntries(Object.entries(s.signals).filter(([, x]) => existing.has(x.groupId)))
-      if (Object.keys(signals).length === Object.keys(s.signals).length) return s
-      return { signals, panes: withoutEmpty(s.panes.map((p) => ({ ...p, signals: p.signals.filter((x) => signals[x]) }))) }
+      const gone = (id: string) => !existing.has(s.signals[id]!.groupId)
+      return Object.keys(s.signals).some(gone) ? without(s, gone) : s
     }),
-  toggle: (id) =>
-    set((s) => ({ signals: { ...s.signals, [id]: { ...s.signals[id]!, visible: !s.signals[id]!.visible } } })),
-  setColor: (id, color) =>
-    set((s) => ({ signals: { ...s.signals, [id]: { ...s.signals[id]!, color, dashed: false } } })),
-  move: (id, paneId) =>
+  setVisible: (ids, visible) =>
+    set((s) => ({ signals: { ...s.signals, ...Object.fromEntries(ids.map((id) => [id, { ...s.signals[id]!, visible }])) } })),
+  setStyle: (ids, change) =>
     set((s) => {
-      if (s.panes.find((p) => p.id === paneId)?.signals.includes(id)) return s
+      const signals = { ...s.signals }
+      const known = ids.filter((id) => signals[id])
+      if (change) {
+        const { color, ...style } = change
+        for (const id of known) signals[id] = { ...signals[id]!, color: color ?? signals[id]!.color, style: { ...signals[id]!.style, ...style } }
+      } else {
+        const others = Object.values(signals).filter((x) => !known.includes(x.id))
+        for (const id of known) others.push(signals[id] = { ...signals[id]!, ...pickColor(others) })
+      }
+      saveStyles(known.map((id) => signals[id]!.name), change)
+      return { signals }
+    }),
+  move: (ids, paneId) =>
+    set((s) => {
+      const target = s.panes.find((p) => p.id === paneId)
+      const moving = ids.filter((id) => s.signals[id] && !target?.signals.includes(id))
+      if (!moving.length) return s
       const panes = s.panes.map((p) => {
-        const rest = p.signals.filter((x) => x !== id)
-        return { ...p, signals: p.id === paneId ? [...rest, id] : rest }
+        const rest = p.signals.filter((x) => !moving.includes(x))
+        return { ...p, signals: p === target ? [...rest, ...moving] : rest }
       })
-      return { panes: withoutEmpty(paneId ? panes : [...panes, newPane([id])]) }
+      return { panes: withoutEmpty(target ? panes : [...panes, newPane(moving)]) }
     }),
   movePane: (id, by) =>
     set((s) => {
@@ -146,7 +306,8 @@ export const useWorkspace = create<WorkspaceState>()((set) => ({
       ;[panes[from], panes[to]] = [panes[to]!, panes[from]!]
       return { panes }
     }),
-  stack: () => set((s) => ({ panes: s.panes.flatMap((p) => p.signals.map((id) => newPane([id]))) })),
+  // Y ranges and bands belong to a lane, so they end with it.
+  stack: () => set((s) => ({ panes: s.panes.flatMap((p) => p.signals.map((id) => newPane([id]))), yRanges: {}, bands: {} })),
   overlay: () =>
-    set((s) => (s.panes.length < 2 ? s : { panes: [newPane(s.panes.flatMap((p) => p.signals))] })),
+    set((s) => (s.panes.length < 2 ? s : { panes: [newPane(s.panes.flatMap((p) => p.signals))], yRanges: {}, bands: {} })),
 }))

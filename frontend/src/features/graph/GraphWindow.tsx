@@ -1,0 +1,197 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { type DragEvent, useEffect, useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
+import type { Group } from '../../api/types'
+import { useProbeValues } from '../workspace/data'
+import { useWorkspace } from '../workspace/store'
+import { AXIS, RIGHT } from './Chart'
+import { Lane } from './Lane'
+import { DRAG_TYPE } from './LegendRow'
+import { Overview } from './Overview'
+import { ProbeLayer } from './ProbeLayer'
+import { SampleTip } from './SampleTip'
+import { MOST_AXES, scaleKey } from './scales'
+import { drawnIn, zoomLane } from './scaling'
+import { StylePanel } from './StylePanel'
+import { TimeAxis } from './TimeAxis'
+import { Toolbar } from './Toolbar'
+
+const ROW = 24
+const SMALLEST = 56
+const MOST_ROWS = 8 // a lane with more signals scrolls its legend
+
+export function GraphWindow({ measurementId, canLog }: { measurementId: string; canLog: boolean }) {
+  const { panes: allPanes, signals, bands, yAxis, show, selected } = useWorkspace(useShallow(({ panes, signals, bands, yAxis, show, selected }) => ({ panes, signals, bands, yAxis, show, selected })))
+  const drawnIds = (ids: string[]) => drawnIn({ signals, show, selected }, ids)
+  // With only the selected signals shown, lanes without one would be empty.
+  const panes = show === 'only' && selected.length ? allPanes.filter((p) => drawnIds(p.signals).length) : allPanes
+  const { add, addMany, move, setVisible } = useWorkspace.getState()
+  const client = useQueryClient()
+  const lanes = useRef<HTMLDivElement>(null)
+  const [size, setSize] = useState({ width: 0, height: 0 })
+  const [legend, setLegend] = useState(400)
+  const [target, setTarget] = useState<string | null>(null)
+  const { values, current } = useProbeValues(measurementId, allPanes.flatMap((p) => p.signals))
+
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry!.contentRect // without the scroll bar
+      setSize({ width: Math.floor(width), height: Math.floor(height) })
+    })
+    observer.observe(lanes.current!)
+    return () => observer.disconnect()
+  }, [])
+
+  // Every lane reserves the same width for Y axes, so one time axis fits all.
+  const counts = panes.map((p) => {
+    const keys = new Set(drawnIds(p.signals).map((id) => scaleKey(signals[id]!, bands[p.id])))
+    const shared = [...keys].filter((key) => !key.startsWith('band:')).length
+    return Math.min(shared, MOST_AXES) + (shared < keys.size ? 1 : 0) // stacked signals use one column
+  })
+  const axes = Math.max(1, ...counts)
+  const left = legend + (yAxis ? axes * AXIS : 0)
+  const plot = Math.max(0, size.width - left - RIGHT)
+
+  const least = panes.map((p) => Math.max(SMALLEST, Math.min(p.signals.length, MOST_ROWS) * ROW + 4))
+  const total = panes.reduce((sum, p) => sum + p.weight, 0)
+  const heights = panes.map((p, i) => Math.max(least[i]!, Math.floor((size.height * p.weight) / total)))
+
+  useNavigation(lanes, left, plot)
+
+  function onDrop(e: DragEvent, paneId: string | null) {
+    const data = e.dataTransfer.getData(DRAG_TYPE)
+    setTarget(null)
+    if (!data) return
+    e.preventDefault()
+    e.stopPropagation()
+    const ids = new Set<string>(JSON.parse(data))
+    const groups = client.getQueryData<Group[]>(['channels', measurementId]) ?? []
+    const added = groups.flatMap((group) => group.signals.filter((s) => ids.has(s.id) && !signals[s.id]).map((signal) => ({ signal, group })))
+    if (added.length === 1) add(added[0]!.signal, added[0]!.group, paneId ?? undefined)
+    else if (added.length) addMany(added, paneId ?? undefined)
+    else move([...ids], paneId)
+  }
+  const dropTarget = (paneId: string | null) => ({
+    onDragOver: (e: DragEvent) => {
+      if (!e.dataTransfer.types.includes(DRAG_TYPE)) return
+      e.preventDefault()
+      e.stopPropagation()
+      setTarget(paneId ?? 'new')
+    },
+    onDragLeave: () => setTarget(null),
+    onDrop: (e: DragEvent) => onDrop(e, paneId),
+  })
+
+  function resizeLegend(e: React.PointerEvent<HTMLDivElement>) {
+    const element = e.currentTarget
+    element.setPointerCapture(e.pointerId)
+    const move = (m: PointerEvent) => setLegend(Math.min(Math.max(legend + m.clientX - e.clientX, 200), 620))
+    element.addEventListener('pointermove', move)
+    element.addEventListener('pointerup', () => element.removeEventListener('pointermove', move), { once: true })
+  }
+
+  const empty = allPanes.length === 0
+  return (
+    <section className="graph" aria-label="Graph">
+      <Toolbar />
+      <div className="graph-stage">
+        <div className="graph-head">
+          <div className="legend-head" style={{ width: legend }}>
+            <AllVisible ids={allPanes.flatMap((p) => p.signals)} shown={(id) => signals[id]!.visible} set={setVisible} />
+            <span>Signal</span><span>P1</span><span>P2</span><span>P2 − P1</span>
+          </div>
+        </div>
+        <div className="lanes" ref={lanes}>
+          {size.width > 0 && panes.map((pane, i) => (
+            <Lane key={pane.id} measurementId={measurementId} pane={pane} height={heights[i]!} legend={legend} plot={plot} axes={axes}
+              first={i === 0} last={i === panes.length - 1} values={values} current={current} dropping={target === pane.id} drop={dropTarget(pane.id)} />
+          ))}
+          {empty && (
+            <div className={`graph-empty ${target === 'new' ? 'dropping' : ''}`} {...dropTarget(null)}>
+              <strong>Pick a signal to draw it</strong>
+              <span>
+                {canLog ? 'Attach a DBC file first. Then double-click a signal in the list on the left, or draw it from the CAN trace.' : 'Double-click it in the list on the left. Select several with Ctrl or Shift, and drag them here.'}
+              </span>
+            </div>
+          )}
+        </div>
+        {!empty && (
+          <>
+            <ProbeLayer left={left} width={plot} />
+            <div className="legend-resize" style={{ left: legend - 3 }} onPointerDown={resizeLegend} title="Drag to change the width" />
+            <div className={`new-lane ${target === 'new' ? 'dropping' : ''}`} {...dropTarget(null)}>
+              <TimeAxis left={left} width={plot} />
+              {target === 'new' && <span>Drop here for a new lane</span>}
+            </div>
+          </>
+        )}
+      </div>
+      <SampleTip />
+      <StylePanel />
+      {!empty && <Overview measurementId={measurementId} left={left} width={plot} />}
+    </section>
+  )
+}
+
+/** Shows or hides all signals. Half ticked when only some are shown. */
+function AllVisible({ ids, shown, set }: { ids: string[]; shown: (id: string) => boolean; set: (ids: string[], visible: boolean) => void }) {
+  const box = useRef<HTMLInputElement>(null)
+  const count = ids.filter(shown).length
+  useEffect(() => { box.current!.indeterminate = count > 0 && count < ids.length })
+  return (
+    <input ref={box} type="checkbox" disabled={!ids.length} checked={ids.length > 0 && count === ids.length} aria-label="Show all signals"
+      title={count === ids.length ? 'Hide all signals' : 'Show all signals'} onChange={() => { set(ids, count < ids.length); box.current!.blur() }} />
+  )
+}
+
+/** Over the curves: wheel zooms the time, Shift+wheel, Shift+drag and the middle button move it. */
+function useNavigation(area: React.RefObject<HTMLDivElement | null>, left: number, width: number) {
+  const geometry = useRef({ left, width })
+  geometry.current = { left, width }
+  useEffect(() => {
+    const element = area.current!
+    const position = (e: MouseEvent) => e.clientX - element.getBoundingClientRect().left - geometry.current.left
+
+    function wheel(e: WheelEvent) {
+      const x = position(e)
+      const s = useWorkspace.getState()
+      if (x < 0 || !s.view) return // over the legend the wheel scrolls the lanes
+      e.preventDefault()
+      const span = s.view.end - s.view.start
+      if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+        const shift = (span * (e.deltaX || e.deltaY)) / 1000
+        s.setView({ start: s.view.start + shift, end: s.view.end + shift })
+      } else if (s.axisMode === 'y') {
+        const lane = (e.target as HTMLElement).closest<HTMLElement>('.lane')
+        if (!lane) return
+        const box = lane.getBoundingClientRect()
+        zoomLane(lane.dataset.pane!, Math.exp(Math.max(-100, Math.min(100, e.deltaY)) / 400), (e.clientY - box.top) / box.height)
+      } else {
+        const at = s.view.start + (x / geometry.current.width) * span
+        s.zoom(Math.exp(Math.max(-100, Math.min(100, e.deltaY)) / 400), at)
+      }
+    }
+    function down(e: PointerEvent) {
+      if (!(e.button === 1 || (e.button === 0 && e.shiftKey)) || position(e) < 0) return
+      const view = useWorkspace.getState().view
+      if (!view) return
+      e.preventDefault()
+      const perPixel = (view.end - view.start) / geometry.current.width
+      element.setPointerCapture(e.pointerId)
+      const move = (m: PointerEvent) => {
+        const shift = (e.clientX - m.clientX) * perPixel
+        useWorkspace.getState().setView({ start: view.start + shift, end: view.end + shift })
+      }
+      const end = () => element.removeEventListener('pointermove', move)
+      element.addEventListener('pointermove', move)
+      element.addEventListener('pointerup', end, { once: true })
+      element.addEventListener('pointercancel', end, { once: true })
+    }
+    element.addEventListener('wheel', wheel, { passive: false })
+    element.addEventListener('pointerdown', down)
+    return () => {
+      element.removeEventListener('wheel', wheel)
+      element.removeEventListener('pointerdown', down)
+    }
+  }, [area])
+}

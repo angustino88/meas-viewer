@@ -82,21 +82,27 @@ class GroupOut(BaseModel):
 
 
 class SignalQuery(BaseModel):
-    signal_ids: list[str] = Field(min_length=1, max_length=64)
+    signal_ids: list[str] = Field(min_length=1, max_length=500)
     start_ns: int | None = None
     end_ns: int | None = None
     max_points: int = Field(default=2000, ge=10)
 
 
 class ProbeQuery(BaseModel):
-    signal_ids: list[str] = Field(min_length=1, max_length=64)
+    signal_ids: list[str] = Field(min_length=1, max_length=500)
     p1_ns: int
     p2_ns: int
     method: Literal["previous", "nearest", "linear", "exact"] = "previous"
 
 
+class StepQuery(BaseModel):
+    signal_id: str
+    t_ns: int
+    forward: bool
+
+
 class StatisticsQuery(BaseModel):
-    signal_ids: list[str] = Field(min_length=1, max_length=64)
+    signal_ids: list[str] = Field(min_length=1, max_length=500)
     start_ns: int
     end_ns: int
 

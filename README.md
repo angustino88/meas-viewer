@@ -5,7 +5,8 @@ Browser-based viewer for automotive measurement files and CAN logs. Read-only: r
 ![CAN log with DBC decoding, charts and trace](docs/can-trace.png)
 
 - **Files:** MF4, MDF, BLF and ASC, up to 10 GB, with uploads that continue after a dropped connection
-- **Charts:** many signals, separate or shared charts, zoom and pan on one common time axis
+- **Graph window:** lanes on one time axis, a legend with live values, a colored Y axis per signal, and an overview of the whole recording
+- **Sample details:** every recorded sample as a point, with its exact value, time and index
 - **Two probes (P1, P2):** values from the original samples, difference, and min/max/mean/RMS between them
 - **CAN trace:** every frame with ID, data and flags, with or without a DBC
 - **DBC decoding:** attach DBC files per CAN channel, expand a frame to see its signals, draw any signal
@@ -88,6 +89,39 @@ npm test
 To develop with login but without an app registration, run `python -m tests.fake_entra` in `backend`. The file
 lists the settings for the API.
 
+## Working with the graph
+
+| Action | How |
+|---|---|
+| Add signals | Double-click one in the list, or select several with Ctrl or Shift and drag them into the graph |
+| Show or hide a signal | Tick box in the legend; the one in the heading is for all signals |
+| Change how a signal looks | Double-click or right-click it in the legend, or `Alt` `Enter`: color, line, thickness, connection, sample points, number format. With several selected, it changes all of them |
+| Zoom | Draw a rectangle over the curves, or turn the wheel for the time only |
+| Fit, stack | `F` fits the signals, `B` stacks them so that none covers another one |
+| Choose what zoom and fit change | `X` time, `Y` Y axes, `Z` both; `O` only the selected signals, `A` all |
+| Select signals | Click a curve or a legend row; Ctrl adds one, Shift selects a range |
+| Move in time | Shift+drag, Shift+wheel, or drag the window in the overview |
+| Scale one Y axis | Wheel over the axis; drag the axis to move it; double-click to fit |
+| Combine signals | Drag a signal from the list or legend onto a lane; drop it on the time axis for a new lane |
+| Move a probe | Drag it, use the arrow keys, or type the time in the toolbar |
+| See the exact samples | Select the signal and zoom in until its points appear (`M` switches them off), then point at one: value, time, index and distance to the previous sample |
+| Go from sample to sample | Select a signal, then `<` and `>` or the buttons in the toolbar |
+| Read one of many curves | Point at it: only this signal is highlighted, and only its value is shown |
+| Find a curve | Point at its row in the legend, or click the curve to jump to its row |
+| Draw many signals | Search, then **Add all matches**, or **Add all** on a group (up to 500 signals) |
+| See only some of them | Select them and press `-`; press `-` again to see all. `Shift` `-` shows the others in gray |
+
+![Properties of a signal](docs/signal-properties.png)
+![100 signals in one lane, only the one at the pointer is highlighted](docs/many-signals.png)
+![Sample points on the two selected signals](docs/samples.png)
+
+![Signals stacked with B](docs/stacked.png)
+
+The keys are those of the Graphic Window in
+[CANape 24](https://help.vector.com/CANape/24/en/Help/html/index.html#1733576843), as far as this viewer has the
+function. P1 is the measurement cursor (`Ctrl` with arrows), P2 the difference cursor (`Shift` with arrows).
+Press `F1` or the keyboard button at the top right for the complete list.
+
 ## How it works
 
 ```text
@@ -105,7 +139,7 @@ Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
 | `backend/app/processing` | indexing, conversion, decoding, display downsampling |
 | `backend/app/query` | charts, probes, statistics and trace from Parquet |
 | `backend/app/services` | jobs, cleanup, DBC management |
-| `frontend/src/features` | file list, charts and probes, CAN trace |
+| `frontend/src/features` | file list, graph window, CAN trace, login |
 
 Rules worth knowing before changing code:
 

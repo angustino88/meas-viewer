@@ -1,4 +1,4 @@
-import { beforeEach, expect, it } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import type { Group, SignalInfo } from '../../api/types'
 import { clampRange, useWorkspace } from './store'
 
@@ -43,7 +43,7 @@ it('never repaints a signal when another one is removed', () => {
 
 it('moves signals between charts and drops empty charts', () => {
   for (const id of ['a', 'b', 'c']) s().add(signal(id), group)
-  s().move('b', s().panes[0]!.id)
+  s().move(['b'], s().panes[0]!.id)
   expect(s().panes.map((p) => p.signals)).toEqual([['a', 'b'], ['c']])
   s().overlay()
   expect(s().panes.map((p) => p.signals)).toEqual([['a', 'b', 'c']])
@@ -55,4 +55,76 @@ it('limits probes to the recording', () => {
   s().setDuration(1000)
   s().setProbe('p2', 5000)
   expect(s().probes).toEqual({ p1: 250, p2: 1000 })
+})
+
+it('goes back through earlier views, one step per gesture', () => {
+  vi.useFakeTimers()
+  s().setDuration(1000)
+  vi.advanceTimersByTime(1000)
+  for (let i = 0; i < 5; i++) { s().zoom(0.9, 0); vi.advanceTimersByTime(20) } // one wheel turn
+  vi.advanceTimersByTime(1000)
+  s().setView({ start: 100, end: 300 })
+  s().back()
+  expect(s().view!.end).toBeLessThan(700)
+  s().back()
+  expect(s().view).toEqual({ start: 0, end: 1000 })
+  s().back()
+  expect(s().view).toEqual({ start: 0, end: 1000 })
+  vi.useRealTimers()
+})
+
+it('moves the view after a probe that has left it', () => {
+  s().setDuration(10_000)
+  s().setView({ start: 0, end: 1000 })
+  s().setProbe('p1', 1050)
+  s().showProbe()
+  expect(s().view).toEqual({ start: 150, end: 1150 })
+  s().setProbe('p1', 1100)
+  s().showProbe()
+  expect(s().view).toEqual({ start: 150, end: 1150 })
+})
+
+it('forgets the selection when its signal is removed', () => {
+  s().add(signal('a'), group)
+  expect(s().active).toBe('a')
+  s().remove('a')
+  expect(s().active).toBeNull()
+})
+
+it('draws many signals in one lane, each color equally often, up to the limit', () => {
+  const many = Array.from({ length: 600 }, (_, i) => ({ signal: { id: `m${i}`, name: '', unit: '', kind: 'numeric' } as never, group: { id: 'g', name: 'G' } as never }))
+  const s = useWorkspace.getState()
+  s.reset()
+  s.addMany(many.slice(0, 32))
+  s.addMany(many.slice(0, 32)) // already there
+  expect(useWorkspace.getState().panes).toHaveLength(1)
+  const colors = Object.values(useWorkspace.getState().signals).map((x) => `${x.color}${x.style.line}`)
+  expect(new Set(colors).size).toBe(16)
+  expect(colors.filter((c) => c === colors[0])).toHaveLength(2)
+  s.addMany(many)
+  expect(Object.keys(useWorkspace.getState().signals)).toHaveLength(500)
+})
+
+it('moves several signals together and keeps their order', () => {
+  const s = useWorkspace.getState
+  s().reset()
+  const item = (id: string) => ({ signal: { id, name: id, unit: '', kind: 'numeric' } as never, group: { id: 'g', name: 'G' } as never })
+  s().addMany(['a', 'b', 'c', 'd'].map(item))
+  s().move(['b', 'd'], null)
+  expect(s().panes.map((p) => p.signals)).toEqual([['a', 'c'], ['b', 'd']])
+  s().addMany(['e', 'f'].map(item), s().panes[0]!.id)
+  expect(s().panes.map((p) => p.signals)).toEqual([['a', 'c', 'e', 'f'], ['b', 'd']])
+  s().move(['c', 'b', 'gone'], s().panes[1]!.id) // b is there already
+  expect(s().panes.map((p) => p.signals)).toEqual([['a', 'e', 'f'], ['b', 'd', 'c']])
+})
+
+it('shows and hides signals without removing them', () => {
+  const s = useWorkspace.getState
+  s().reset()
+  s().addMany(['a', 'b', 'c'].map((id) => ({ signal: { id, name: id, unit: '', kind: 'numeric' } as never, group: { id: 'g', name: 'G' } as never })))
+  s().setVisible(['a', 'b'], false)
+  expect(Object.values(s().signals).filter((x) => !x.visible).map((x) => x.id)).toEqual(['a', 'b'])
+  expect(s().panes.flatMap((p) => p.signals)).toHaveLength(3)
+  s().setVisible(['a', 'b'], true)
+  expect(Object.values(s().signals).every((x) => x.visible)).toBe(true)
 })

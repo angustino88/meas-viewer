@@ -1,0 +1,105 @@
+import { type DragEvent, useEffect, useRef, useState } from 'react'
+import { api } from '../../api/client'
+import type { ProbeResult } from '../../api/types'
+import { IconButton, Spinner } from '../../shared/ui'
+import { useSeries } from '../workspace/data'
+import { type Pane, useWorkspace } from '../workspace/store'
+import { Chart } from './Chart'
+import { LegendRow } from './LegendRow'
+import { hasPoints, pointRadius } from './samples'
+import { drawnIn } from './scaling'
+
+interface Props {
+  measurementId: string
+  pane: Pane
+  height: number
+  legend: number // width
+  plot: number // width of the drawing area without axes
+  axes: number // axes to reserve, the same for all lanes
+  first: boolean
+  last: boolean
+  values: Map<string, ProbeResult>
+  current: boolean
+  dropping: boolean
+  drop: { onDragOver: (e: DragEvent) => void; onDragLeave: () => void; onDrop: (e: DragEvent) => void }
+}
+
+export function Lane({ measurementId, pane, height, legend, plot, axes, first, last, values, current, dropping, drop }: Props) {
+  const all = useWorkspace((s) => s.signals)
+  const active = useWorkspace((s) => s.active)
+  const selected = useWorkspace((s) => s.selected)
+  const show = useWorkspace((s) => s.show)
+  const stacked = useWorkspace((s) => s.bands[pane.id])
+  const { movePane, resizePane } = useWorkspace.getState()
+  const signals = pane.signals.map((id) => all[id]!)
+  const visible = drawnIn({ signals: all, selected, show }, pane.signals).map((id) => all[id]!)
+  const element = useRef<HTMLDivElement>(null)
+  const near = useNear(element)
+  const query = useSeries(measurementId, visible.map((s) => s.id), plot, near)
+  const results = new Map(query.data?.signals.map((r) => [r.id, r]))
+  const ready = visible.flatMap((s) => {
+    const r = results.get(s.id)
+    return r?.status === 'ready' ? [{ signal: { ...s, discrete: r.discrete, value_table: r.value_table }, data: r }] : []
+  })
+  const samples = useWorkspace((s) => s.samples)
+  const chosen = ready.filter((r) => selected.includes(r.signal.id) && r.data.samples > 0)
+  const dense = samples && chosen.length > 0 && chosen.every((r) => r.signal.style.connect !== 'points' && hasPoints(r.signal, selected) && !pointRadius(r.data, plot))
+  const waiting = near && visible.some((s) => !results.has(s.id) || results.get(s.id)?.status === 'pending')
+  const failed = visible.flatMap((s) => {
+    const r = results.get(s.id)
+    return r?.status === 'failed' ? [{ signal: s, error: r.error }] : []
+  })
+
+  function startResize(e: React.PointerEvent<HTMLDivElement>) {
+    const { clientY, currentTarget, pointerId } = e
+    currentTarget.setPointerCapture(pointerId)
+    const move = (m: PointerEvent) => resizePane(pane.id, (pane.weight * Math.max(height + m.clientY - clientY, 20)) / height)
+    currentTarget.addEventListener('pointermove', move)
+    const end = () => currentTarget.removeEventListener('pointermove', move)
+    currentTarget.addEventListener('pointerup', end, { once: true })
+    currentTarget.addEventListener('pointercancel', end, { once: true })
+  }
+
+  return (
+    <div ref={element} data-pane={pane.id} className={`lane ${dropping ? 'dropping' : ''}`} style={{ height }} {...drop}>
+      <div className="lane-legend" style={{ width: legend }}>
+        {signals.map((s) => <LegendRow key={s.id} signal={s} active={s.id === active} selected={selected.includes(s.id)} result={values.get(s.id)} current={current} />)}
+      </div>
+      <div className="lane-tools">
+        {!first && <IconButton icon="up" label="Move lane up" onClick={() => movePane(pane.id, -1)} />}
+        {!last && <IconButton icon="down" label="Move lane down" onClick={() => movePane(pane.id, 1)} />}
+      </div>
+      <div className="lane-plot">
+        {near && ready.length > 0 && plot > 0 && (
+          <Chart paneId={pane.id} signals={ready.map((r) => r.signal)} bands={ready.map((r) => r.signal.id).filter((id) => stacked?.includes(id))} data={ready.map((r) => r.data)} source={query.data} plot={plot} height={height - 1} axes={axes} active={active} selected={selected} />
+        )}
+        {dense && <span className="dense">Zoom in to see the sample points of {chosen.length > 1 ? 'the selected signals' : chosen[0]!.signal.name}</span>}
+        <div className="lane-state">
+          {waiting && <Spinner label={ready.length ? 'Loading more signals' : 'Reading signal from the file'} />}
+          {query.error && <span className="error-text">{query.error.message}</span>}
+          {failed.map((f) => (
+            <span key={f.signal.id} className="error-text">
+              {f.signal.name} could not be read: {f.error}{' '}
+              <button type="button" onClick={() => api.retryGroup(measurementId, f.signal.groupId).then(() => query.refetch())}>Try again</button>
+            </span>
+          ))}
+          {ready.filter((r) => !r.data.t_ns.length).map((r) => <span key={r.signal.id} className="muted">{r.signal.name} has no samples in this recording</span>)}
+          {!visible.length && <span className="muted">Not shown. Tick a signal in the legend to show it.</span>}
+        </div>
+      </div>
+      <div className="lane-resize" onPointerDown={startResize} title="Drag to change the height" />
+    </div>
+  )
+}
+
+/** Whether a lane is in the visible part of the graph, or close to it. Others load nothing. */
+function useNear(element: React.RefObject<HTMLDivElement | null>): boolean {
+  const [near, setNear] = useState(false)
+  useEffect(() => {
+    const lane = element.current!
+    const observer = new IntersectionObserver((entries) => setNear(entries.at(-1)!.isIntersecting), { root: lane.parentElement, rootMargin: '250px' })
+    observer.observe(lane)
+    return () => observer.disconnect()
+  }, [element])
+  return near
+}

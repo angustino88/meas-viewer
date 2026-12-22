@@ -13,36 +13,51 @@ from app.query.duck import cursor
 
 Method = Literal["previous", "nearest", "linear", "exact"]
 JS_SAFE_INT = 2**53
+COLUMNS_PER_SCAN = 16  # limits the memory of one request
 
 
 @dataclass
 class View:
     t_ns: np.ndarray
     values: np.ndarray  # float64, NaN where invalid
+    index: np.ndarray  # position of each sample in the recording
     samples_in_range: int
     reduced: bool
 
 
-def view(path: Path, column: str, start: int, end: int, max_points: int) -> View:
-    """Samples in [start, end], plus one on each side so lines reach the plot edge."""
+def view(path: Path, columns: list[str], start: int, end: int, max_points: int) -> list[View]:
+    """Samples in [start, end], plus one on each side so lines reach the plot edge.
+
+    Signals of one group share a file, so many of them cost a single scan.
+    """
     con = cursor()
     lo, hi = con.execute(
         "SELECT max(t_ns) FILTER (t_ns < $a), min(t_ns) FILTER (t_ns > $b) FROM read_parquet($p)",
         {"p": str(path), "a": start, "b": end},
     ).fetchone()
-    data = con.execute(
-        f'SELECT t_ns, "{column}"::DOUBLE AS v FROM read_parquet($p) '
-        "WHERE t_ns BETWEEN $a AND $b ORDER BY t_ns",
-        {
-            "p": str(path),
-            "a": start if lo is None else lo,
-            "b": end if hi is None else hi,
-        },
-    ).fetchnumpy()
-    t, v = data["t_ns"], np.ma.filled(data["v"], np.nan)
-    inside = int(np.count_nonzero((t >= start) & (t <= end)))
-    keep = display_indices(t, v, max_points)
-    return View(t[keep], v[keep], inside, len(keep) < len(t))
+    lo, hi = (start if lo is None else lo), (end if hi is None else hi)
+    first = con.execute(
+        "SELECT min(file_row_number) FROM read_parquet($p, file_row_number = true) "
+        "WHERE t_ns >= $a",
+        {"p": str(path), "a": lo},
+    ).fetchone()[0]
+    result = []
+    for i in range(0, len(columns), COLUMNS_PER_SCAN):
+        part = columns[i : i + COLUMNS_PER_SCAN]
+        selected = ", ".join(f'"{c}"::DOUBLE AS v{k}' for k, c in enumerate(part))
+        data = con.execute(
+            # Files are written sorted by time and DuckDB keeps their order. Sorting again
+            # could swap samples that share a time stamp.
+            f"SELECT t_ns, {selected} FROM read_parquet($p) WHERE t_ns BETWEEN $a AND $b",
+            {"p": str(path), "a": lo, "b": hi},
+        ).fetchnumpy()
+        t = data["t_ns"]
+        inside = int(np.count_nonzero((t >= start) & (t <= end)))
+        for k in range(len(part)):
+            v = np.ma.filled(data[f"v{k}"], np.nan)
+            keep = display_indices(t, v, max_points)
+            result.append(View(t[keep], v[keep], keep + (first or 0), inside, len(keep) < len(t)))
+    return result
 
 
 @dataclass
@@ -56,6 +71,8 @@ class _Index:
 def _index(path: Path) -> _Index:
     """Time range of each row group, from the Parquet footer. Files are immutable."""
     file = pq.ParquetFile(path, memory_map=True)
+    if not file.metadata.num_rows:
+        return _Index(file, np.array([]), np.array([]))
     stats = [
         file.metadata.row_group(i).column(0).statistics for i in range(file.metadata.num_row_groups)
     ]
@@ -117,6 +134,20 @@ def probe(path: Path, column: str, t: int, method: Method) -> Probe:
     return Probe("invalid" if _bad(before) else quality, _clean(before), before_t, after_t)
 
 
+def step(path: Path, column: str, t: int, forward: bool) -> int | None:
+    """Time of the next or previous valid sample."""
+    pick, sign = ("min", ">") if forward else ("max", "<")
+    return (
+        cursor()
+        .execute(
+            f'SELECT {pick}(t_ns) FROM read_parquet($p) WHERE t_ns {sign} $t AND "{column}" '
+            "IS NOT NULL",
+            {"p": str(path), "t": t},
+        )
+        .fetchone()[0]
+    )
+
+
 def _bad(value) -> bool:
     return value is None or (isinstance(value, float) and not np.isfinite(value))
 
@@ -125,30 +156,36 @@ def _clean(value):
     return None if _bad(value) else value
 
 
-def statistics(path: Path, column: str, start: int, end: int) -> dict:
+def statistics(path: Path, columns: list[str], start: int, end: int) -> list[dict]:
     """Sample-weighted statistics over the original samples in [start, end]."""
+    parts = []
+    for c in columns:
+        v = f'"{c}"::DOUBLE'
+        ok = f"FILTER (isfinite({v}))"
+        parts.append(
+            f"count({v}) {ok}, min({v}) {ok}, max({v}) {ok}, avg({v}) {ok}, "
+            f"sqrt(avg({v} * {v}) {ok})"
+        )
     row = (
         cursor()
         .execute(
-            f"""
-        WITH x AS (
-            SELECT "{column}"::DOUBLE AS v FROM read_parquet($p) WHERE t_ns BETWEEN $a AND $b
-        )
-        SELECT count(*), count(v) FILTER (isfinite(v)), min(v) FILTER (isfinite(v)),
-               max(v) FILTER (isfinite(v)), avg(v) FILTER (isfinite(v)),
-               sqrt(avg(v * v) FILTER (isfinite(v)))
-        FROM x
-        """,
+            f"SELECT count(*), {', '.join(parts)} FROM read_parquet($p) "
+            "WHERE t_ns BETWEEN $a AND $b",
             {"p": str(path), "a": start, "b": end},
         )
         .fetchone()
     )
-    total, valid, low, high, mean, rms = row
-    return {
-        "count": valid,
-        "invalid": total - valid,
-        "min": low,
-        "max": high,
-        "mean": mean,
-        "rms": rms,
-    }
+    total, result = row[0], []
+    for i in range(1, len(row), 5):
+        valid, low, high, mean, rms = row[i : i + 5]
+        result.append(
+            {
+                "count": valid,
+                "invalid": total - valid,
+                "min": low,
+                "max": high,
+                "mean": mean,
+                "rms": rms,
+            }
+        )
+    return result

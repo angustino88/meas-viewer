@@ -55,13 +55,14 @@ def test_probe_matches_a_plain_search(tmp_path):
 
 
 def test_view_includes_neighbours_and_marks_gaps(path):
-    v = series.view(path, "v", 120, 320, 100)
+    v = series.view(path, ["v"], 120, 320, 100)[0]
     assert v.t_ns.tolist() == [100, 200, 200, 300, 400]
+    assert v.index.tolist() == [1, 2, 3, 4, 5]
     assert np.isnan(v.values[3]) and v.samples_in_range == 3 and not v.reduced
 
 
 def test_statistics_skip_invalid_samples(path):
-    s = series.statistics(path, "v", 100, 400)
+    s = series.statistics(path, ["v"], 100, 400)[0]
     assert (s["count"], s["invalid"], s["min"], s["max"]) == (4, 1, 10, 40)
     assert s["mean"] == pytest.approx(23.75)
     assert s["rms"] == pytest.approx(np.sqrt(np.mean(np.square([10, 20, 25, 40]))))
@@ -82,3 +83,49 @@ def test_downsampling_mostly_invalid_data(invalid):
     v = np.ones(100_000)
     v[invalid] = np.nan
     assert 0 < len(display_indices(np.arange(100_000), v, 1000)) <= 1000
+
+
+def test_every_drawn_point_is_a_real_sample(tmp_path):
+    rng = np.random.default_rng(2)
+    t = np.sort(rng.integers(0, 10**9, 300_000))  # with duplicate time stamps
+    v = rng.normal(size=len(t))
+    file = tmp_path / "r.parquet"
+    pq.write_table(pa.table({"t_ns": t, "v": v}), file, row_group_size=10_000)
+    for start, end in ((0, 10**9), (400_000_000, 400_100_000), (999_000_000, 2 * 10**9)):
+        view = series.view(file, ["v"], start, end, 1000)[0]
+        assert np.array_equal(t[view.index], view.t_ns)
+        assert np.array_equal(v[view.index], view.values)
+
+
+def test_step_goes_from_sample_to_sample(path):
+    # 300 is invalid, so it is skipped in both directions.
+    assert [series.step(path, "v", t, True) for t in (0, 150, 200, 500)] == [100, 200, 400, None]
+    assert [series.step(path, "v", t, False) for t in (0, 100, 400, 999)] == [None, 0, 200, 500]
+
+
+def test_a_series_without_samples(tmp_path):
+    """For example a multiplexer page that never occurs in the recording."""
+    file = tmp_path / "e.parquet"
+    empty = pa.table({"t_ns": pa.array([], pa.int64()), "v": pa.array([], pa.float64())})
+    pq.write_table(empty, file)
+    assert len(series.view(file, ["v"], 0, 100, 1000)[0].t_ns) == 0
+    assert series.probe(file, "v", 5, "previous").quality == "unavailable"
+    assert series.step(file, "v", 5, True) is None
+    assert series.statistics(file, ["v"], 0, 100)[0]["count"] == 0
+
+
+def test_many_columns_give_the_same_result_as_single_ones(tmp_path):
+    rng = np.random.default_rng(4)
+    columns = {f"c{i}": rng.normal(i, 1, 20_000) for i in range(40)}
+    columns["c7"][100:200] = np.nan
+    file = tmp_path / "many.parquet"
+    pq.write_table(pa.table({"t_ns": np.arange(20_000), **columns}), file)
+    names = list(columns)
+    together = series.view(file, names, 50, 15_000, 500)
+    stats = series.statistics(file, names, 50, 15_000)
+    assert len(together) == len(stats) == 40
+    for i in (0, 7, 16, 39):
+        alone = series.view(file, [names[i]], 50, 15_000, 500)[0]
+        assert np.array_equal(alone.index, together[i].index)
+        assert np.array_equal(alone.values, together[i].values, equal_nan=True)
+        assert series.statistics(file, [names[i]], 50, 15_000)[0] == stats[i]

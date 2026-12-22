@@ -120,16 +120,28 @@ def decode_group(measurement_id: str, group_id: str, storage: LocalStorage, repo
         t_ns = t_ns[order]
         payloads = [payloads[i] for i in order]
     decoded = decode_message(message, payloads)
-    columns = {
-        f"s{i}": pa.array(decoded[x.name].values, mask=~decoded[x.name].valid)
-        for i, x in enumerate(message.signals)
-    }
-    file = write_series(storage, measurement_id, f"decoded/{group_id}", t_ns, columns)
+    # Signals of one multiplexer page get their own time axis. On the axis of the whole
+    # message, every frame with another page would look like a gap.
+    pages: dict[tuple, list[int]] = {}
+    for i, x in enumerate(message.signals):
+        key = (x.multiplexer_signal, tuple(x.multiplexer_ids)) if x.multiplexer_ids else ()
+        pages.setdefault(key, []).append(i)
+    files = {}
+    for members in pages.values():
+        present = decoded[message.signals[members[0]].name].present
+        rows = slice(None) if present is None else present
+        columns = {}
+        for i in members:
+            d = decoded[message.signals[i].name]
+            columns[f"s{i}"] = pa.array(d.values[rows], mask=~d.valid[rows])
+        folder = f"decoded/{group_id}"
+        file = write_series(storage, measurement_id, folder, t_ns[rows], columns)
+        files.update(dict.fromkeys(members, file))
     log.info("Decoded %s (SA %s): %d frames", message.name, source_address, len(t_ns))
     with session_scope() as s:
         for i, x in enumerate(message.signals):
             signal = s.get_one(Signal, signal_ids[x.name])
-            signal.file, signal.column = file, f"s{i}"
+            signal.file, signal.column = files[i], f"s{i}"
 
 
 def set_group_state(group_id: str, state: GroupState, error: str | None = None) -> None:

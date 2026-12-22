@@ -3,6 +3,7 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   plugins: [react()],
+  build: { assetsInlineLimit: 0 }, // the Content-Security-Policy does not allow data: fonts
   // The API compares Origin and Host, so the proxy must keep the original Host.
   server: { proxy: { '/api': { target: 'http://localhost:8000', changeOrigin: false } } },
 })
