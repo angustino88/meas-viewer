@@ -1,0 +1,199 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { api } from '../../api/client'
+import type { BusChannel, BusHealth } from '../../api/types'
+import { formatCanId, formatCount, formatLength, formatSeconds } from '../../shared/format'
+import { Icon, Notice, Spinner } from '../../shared/ui'
+import { type BusView, DATA, type Finding, findingsOf, guessRate, highest, isShortened, loadOf, matches, NOMINAL, useBus } from './bus'
+import { showRange } from './events'
+import { type Column, RowList } from './RowList'
+
+const VIEWS: Record<BusView, string> = { findings: 'Findings', messages: 'Messages', load: 'Bus load' }
+
+/** Lost frames, cycle times, errors and load of the bus. Works without a DBC. */
+export function BusPanel({ measurementId }: { measurementId: string }) {
+  const client = useQueryClient()
+  const bus = useBus()
+  const queryKey = ['bus', measurementId]
+  const query = useQuery({
+    queryKey,
+    queryFn: () => api.busHealth(measurementId),
+    staleTime: Infinity,
+    refetchInterval: (q) => (q.state.data?.status === 'pending' ? 800 : false),
+  })
+  const data = query.data
+  const findings = useMemo(() => (data?.status === 'ready' ? findingsOf(data) : []), [data])
+
+  if (query.error) return <Notice tone="error">{query.error.message}</Notice>
+  if (data?.status === 'failed') {
+    return (
+      <Notice tone="error">The CAN frames could not be analyzed: {data.error}{' '}
+        <button type="button" className="link" onClick={async () => client.setQueryData(queryKey, await api.busHealth(measurementId, true))}>Try again</button>
+      </Notice>
+    )
+  }
+  if (data?.status !== 'ready') return <p className="empty"><Spinner label="Reading all CAN frames" /></p>
+
+  return (
+    <div className="bus">
+      <div className="trace-tools">
+        <div className="segmented" role="group" aria-label="View">
+          {Object.entries(VIEWS).map(([key, label]) => (
+            <button key={key} type="button" aria-pressed={bus.view === key} onClick={() => useBus.setState({ view: key as BusView })}>
+              {label}{key === 'findings' && ` (${formatCount(findings.length)})`}
+            </button>
+          ))}
+        </div>
+        {bus.view !== 'load' && (
+          <>
+            <label className="search">
+              <Icon name="search" />
+              <input type="search" placeholder="ID or message name" aria-label="Filter by ID or message name" value={bus.search} onChange={(e) => useBus.setState({ search: e.target.value })} />
+            </label>
+            {data.channels.length > 1 && (
+              <select aria-label="CAN channel" value={bus.channel ?? ''} onChange={(e) => useBus.setState({ channel: e.target.value ? Number(e.target.value) : null })}>
+                <option value="">All channels</option>
+                {data.channels.map((c) => <option key={c.channel} value={c.channel}>CAN {c.channel}</option>)}
+              </select>
+            )}
+          </>
+        )}
+        {bus.view === 'findings' && isShortened(data) && <span className="muted small">Only the 100 longest gaps of each message are listed.</span>}
+      </div>
+      {bus.view === 'findings' && <Findings all={findings} />}
+      {bus.view === 'messages' && <Messages bus={data} />}
+      {bus.view === 'load' && <Loads bus={data} />}
+    </div>
+  )
+}
+
+const FINDINGS: Column[] = [
+  { title: 'Start (s)', width: '110px', right: true },
+  { title: 'Duration', width: '84px', right: true },
+  { title: 'Ch', width: '28px', right: true },
+  { title: 'ID', width: '92px' },
+  { title: 'Message', width: 'minmax(120px, 260px)' },
+  { title: 'Finding', width: 'minmax(220px, 1fr)' },
+]
+
+function Findings({ all }: { all: Finding[] }) {
+  const { search, channel } = useBus()
+  const [picked, setPicked] = useState<Finding | null>(null)
+  const rows = useMemo(() => all.filter((f) => matches(f, { search, channel })), [all, search, channel])
+  if (!all.length) return <p className="empty">Nothing unusual: no lost frames in cyclic messages, no silence and no error frames.</p>
+  if (!rows.length) return <p className="empty">No finding matches this filter.</p>
+  const at = picked ? rows.indexOf(picked) : -1
+  return (
+    <RowList label="Findings" columns={FINDINGS} count={rows.length} selected={at < 0 ? null : at} pick={(i) => { setPicked(rows[i]!); showRange(rows[i]!) }}
+      cells={(i) => {
+        const f = rows[i]!
+        return [formatSeconds(f.start_ns, 6), formatLength(f.end_ns - f.start_ns), f.channel, f.id, <b>{f.name}</b>, f.text]
+      }} />
+  )
+}
+
+const MESSAGES: Column[] = [
+  { title: 'Ch', width: '28px', right: true },
+  { title: 'ID', width: '92px' },
+  { title: 'Message', width: 'minmax(120px, 1fr)' },
+  { title: 'Frames', width: '90px', right: true },
+  { title: 'Cycle', width: '90px', right: true, hint: 'Average distance of two frames, without gaps' },
+  { title: 'Jitter', width: '90px', right: true, hint: 'Standard deviation of the cycle' },
+  { title: 'Shortest', width: '90px', right: true, hint: 'Shortest distance of two frames' },
+  { title: 'Longest', width: '90px', right: true, hint: 'Longest distance of two frames. Click a row to go there' },
+  { title: 'Gaps', width: '64px', right: true, hint: 'How often more than 2.5 cycles passed without a frame, while the bus was active' },
+]
+
+function Messages({ bus }: { bus: BusHealth }) {
+  const { search, channel } = useBus()
+  const [picked, setPicked] = useState<number | null>(null)
+  const rows = useMemo(() => bus.messages.map((m) => ({ ...m, id: formatCanId(m.can_id, m.extended) })).filter((m) => matches(m, { search, channel })), [bus, search, channel])
+  useEffect(() => setPicked(null), [rows])
+  if (!rows.length) return <p className="empty">No message matches this filter.</p>
+  const length = (ns: number | null) => (ns === null ? '–' : formatLength(ns))
+  return (
+    <RowList label="Messages" columns={MESSAGES} count={rows.length} selected={picked} pick={(i) => { setPicked(i); if (rows[i]!.longest) showRange(rows[i]!.longest!) }}
+      cells={(i) => {
+        const m = rows[i]!
+        return [
+          m.channel, m.id, <b>{m.name}</b>, formatCount(m.count), m.cycle_ns === null ? <span className="muted">not cyclic</span> : length(m.cycle_ns), length(m.jitter_ns),
+          length(m.shortest_ns), length(m.longest && m.longest.end_ns - m.longest.start_ns), m.gap_count ? <b className="error-text">{formatCount(m.gap_count)}</b> : '–',
+        ]
+      }} />
+  )
+}
+
+function Loads({ bus }: { bus: BusHealth }) {
+  const { rates } = useBus()
+  const rows = bus.channels.map((c) => {
+    const data = rates[c.channel]?.data ?? 2000
+    const nominal = rates[c.channel]?.nominal ?? guessRate(c, bus, data)
+    return { c, nominal, data, load: loadOf(c, bus, nominal, data) }
+  })
+  // One scale for all channels, so that they can be compared.
+  const top = [10, 20, 50, 100].find((x) => x >= Math.max(...rows.map((r) => r.load.peak))) ?? Math.ceil(Math.max(...rows.map((r) => r.load.peak)) / 50) * 50
+  const set = (c: BusChannel, rate: { nominal?: number; data?: number }) => useBus.setState({ rates: { ...rates, [c.channel]: { ...rates[c.channel], ...rate } } })
+  return (
+    <div className="loads">
+      <p className="muted small">A log file does not contain the bit rate, so please check it here. The load is computed for every {formatLength(bus.window_ns)}. Stuff bits are estimated, which can change a value by about a tenth.</p>
+      {rows.map(({ c, nominal, data, load }) => (
+        <div key={c.channel} className="load">
+          <div className="load-facts">
+            <strong>CAN {c.channel}</strong>
+            <Rate label={`Bit rate of CAN ${c.channel}`} options={NOMINAL} value={nominal} set={(rate) => set(c, { nominal: rate })} />
+            {c.fast_bits && <Rate label={`Data bit rate of CAN ${c.channel}`} options={DATA} value={data} set={(rate) => set(c, { data: rate })} />}
+            <span>Average <b>{load.average.toFixed(1)}%</b></span>
+            <span>Peak <b>{load.peak.toFixed(1)}%</b> <button type="button" className="link" onClick={() => showRange(windowAt(load.peakAt, bus))}>at {formatSeconds(load.peakAt * bus.window_ns, 0)} s</button></span>
+            <span>Error frames <b className={c.errors ? 'error-text' : ''}>{formatCount(c.errors)}</b></span>
+          </div>
+          <LoadChart percent={load.percent} top={top} bus={bus} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+const Rate = ({ label, options, value, set }: { label: string; options: number[]; value: number; set: (rate: number) => void }) => (
+  <select aria-label={label} title={label} value={value} onChange={(e) => set(Number(e.target.value))}>
+    {options.map((o) => <option key={o} value={o}>{o >= 1000 ? `${o / 1000} Mbit/s` : `${o} kbit/s`}</option>)}
+  </select>
+)
+
+const windowAt = (i: number, { window_ns, duration_ns }: BusHealth) => ({ start_ns: i * window_ns, end_ns: Math.min((i + 1) * window_ns, duration_ns) })
+
+const POINTS = 1000
+const HEIGHT = 64
+
+/** Load over the whole recording. A click goes to that time. */
+function LoadChart({ percent, top, bus }: { percent: number[]; top: number; bus: BusHealth }) {
+  const chart = useRef<HTMLDivElement>(null)
+  const [at, setAt] = useState<number | null>(null)
+  const windows = bus.duration_ns / bus.window_ns
+  const line = useMemo(() => {
+    const drawn = highest(percent, POINTS)
+    const step = ((percent.length / drawn.length) * POINTS) / windows
+    return drawn.map((p, i) => `${i ? 'V' : `M0 `}${(HEIGHT * (1 - p / top)).toFixed(2)}H${Math.min((i + 1) * step, POINTS).toFixed(2)}`).join('')
+  }, [percent, top, windows])
+  const find = (e: React.PointerEvent) => {
+    const box = chart.current!.getBoundingClientRect()
+    return Math.min(Math.max(Math.floor(((e.clientX - box.left) / box.width) * windows), 0), percent.length - 1)
+  }
+  const x = at === null ? 0 : (Math.min(at + 0.5, windows) / windows) * 100
+  return (
+    <div className="load-chart">
+      <span className="load-scale"><span>{top}%</span><span>0%</span></span>
+      <div className="load-plot" ref={chart} onPointerMove={(e) => setAt(find(e))} onPointerLeave={() => setAt(null)} onClick={() => { if (at !== null) showRange(windowAt(at, bus)) }}>
+        <svg viewBox={`0 0 ${POINTS} ${HEIGHT}`} preserveAspectRatio="none" role="img" aria-label="Bus load over time">
+          <path className="area" d={`${line}V${HEIGHT}H0Z`} /><path className="line" d={line} />
+        </svg>
+        {at !== null && (
+          <>
+            <i style={{ left: `${x}%` }} />
+            <span className={`load-tip ${x > 60 ? 'before' : ''}`} style={{ left: `${x}%` }}><b>{percent[at]!.toFixed(1)}%</b> from {formatSeconds(at * bus.window_ns, 0)} s</span>
+          </>
+        )}
+      </div>
+      <span className="load-times"><span>0 s</span><span>{formatSeconds(bus.duration_ns, 1)} s</span></span>
+    </div>
+  )
+}

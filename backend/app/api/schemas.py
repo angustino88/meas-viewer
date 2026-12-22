@@ -1,9 +1,10 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, FiniteFloat
 
 from app.domain.models import Measurement, User
+from app.query.events import Operator
 from app.services.cleanup import expires_at
 
 
@@ -105,6 +106,18 @@ class StatisticsQuery(BaseModel):
     signal_ids: list[str] = Field(min_length=1, max_length=500)
     start_ns: int
     end_ns: int
+
+
+class EventCondition(BaseModel):
+    signal_id: str
+    operator: Operator
+    value: FiniteFloat = 0.0  # not used by "invalid"
+
+
+class EventQuery(BaseModel):
+    conditions: list[EventCondition] = Field(min_length=1, max_length=10)
+    match: Literal["all", "any"] = "all"
+    min_duration_ns: int = Field(default=0, ge=0)
 
 
 class DatabaseOut(BaseModel):

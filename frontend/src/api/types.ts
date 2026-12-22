@@ -112,6 +112,57 @@ export type StatisticsResult =
     }
   | NotReady
 
+export type Operator = '<' | '<=' | '=' | '!=' | '>=' | '>' | 'invalid'
+export interface EventQuery {
+  conditions: { signal_id: string; operator: Operator; value: number }[]
+  match: 'all' | 'any'
+  min_duration_ns: number
+}
+export interface TimeRange { start_ns: number; end_ns: number }
+export interface EventList {
+  status: 'ready'
+  duration_ns: number | null
+  total: number // `events` holds only the first 5,000
+  total_ns: number
+  events: TimeRange[]
+}
+
+export interface BusChannel {
+  channel: number
+  frames: number
+  slow_bits: number[] // per window, sent at the nominal bit rate
+  fast_bits: number[] | null // sent at the data bit rate, null without CAN FD
+  silence_count: number
+  silences: TimeRange[]
+  errors: number
+  burst_count: number
+  bursts: (TimeRange & { count: number })[]
+}
+export interface BusMessage {
+  channel: number
+  can_id: number
+  extended: boolean
+  name: string | null
+  count: number
+  first_ns: number
+  last_ns: number
+  cycle_ns: number | null // null: not sent in a fixed cycle
+  jitter_ns: number | null
+  shortest_ns: number | null
+  longest: TimeRange | null
+  gap_count: number
+  gaps: TimeRange[] // the longest 100
+  starts_late: boolean
+  stops_early: boolean
+}
+export interface BusHealth {
+  status: 'ready'
+  duration_ns: number
+  window_ns: number
+  channels: BusChannel[]
+  messages: BusMessage[]
+}
+
 export interface Frame {
   frame: number
   t_ns: number

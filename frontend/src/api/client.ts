@@ -1,5 +1,5 @@
 import type {
-  Attachment, AuthConfig, CanChannel, Database, DecodedValue, Frame, Group, Measurement, Method,
+  Attachment, AuthConfig, BusHealth, CanChannel, Database, DecodedValue, EventList, EventQuery, Frame, Group, Measurement, Method,
   ProbeResult, SignalResult, StatisticsResult, StorageUsage, TraceFilter, UploadState, User,
 } from './types'
 
@@ -87,6 +87,11 @@ export const api = {
     body: { signal_ids: string[]; start_ns: number; end_ns: number },
     signal?: AbortSignal,
   ) => send<{ signals: StatisticsResult[] }>('POST', `${m(id)}/statistics`, body, signal),
+
+  events: (id: string, query: EventQuery, signal?: AbortSignal) =>
+    send<EventList | { status: 'pending' }>('POST', `${m(id)}/events`, query, signal),
+  busHealth: (id: string, retry = false) =>
+    request<BusHealth | { status: 'pending' } | { status: 'failed'; error: string }>(`${m(id)}/bus-health${retry ? '?retry=true' : ''}`),
 
   frames: (id: string, filter: TraceFilter, offset: number, limit: number, signal?: AbortSignal) =>
     request<Frame[]>(`${m(id)}/frames?${traceParams(filter, { offset, limit })}`, { signal }),

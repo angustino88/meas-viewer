@@ -1,0 +1,166 @@
+import numpy as np
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+from conftest import API, wait_for
+
+from app.parsers.can_log import FRAME_SCHEMA
+from app.processing.bus import analyze
+
+MS = 1_000_000
+S = 1000 * MS
+
+
+def every(cycle, end, start=0):
+    return np.arange(start, end, cycle)
+
+
+def log(path, *messages, rows=97, **common):
+    """Frames from (channel, can_id, times, fields), in small row groups."""
+    frames = []
+    for channel, can_id, times, *fields in messages:
+        row = {"channel": channel, "can_id": can_id, "dlc": 8, **common, **(fields or [{}])[0]}
+        frames += [{"t_ns": int(t), **row} for t in times]
+    frames.sort(key=lambda f: f["t_ns"])
+    defaults = dict.fromkeys(["extended", "fd", "brs", "esi", "remote", "error"], False)
+    frames = [{"frame": i, "rx": True, "data": b"", **defaults, **f} for i, f in enumerate(frames)]
+    pq.write_table(pa.Table.from_pylist(frames, FRAME_SCHEMA), path, row_group_size=rows)
+    return path
+
+
+def by_id(result):
+    return {m["can_id"]: m for m in result["messages"]}
+
+
+def test_cycle_jitter_and_missing_frames(tmp_path):
+    t = every(10 * MS, 10 * S)
+    lost = t[(t < 5000 * MS) | (t > 5130 * MS)]  # 14 frames
+    single = t[t != 7000 * MS]  # one missing frame is normal on a busy bus
+    noisy = t + np.random.default_rng(1).normal(0, MS, len(t)).astype(int) + 5 * MS
+    path = log(tmp_path / "f", (1, 0x100, lost), (1, 0x101, single + 7), (1, 0x102, noisy))
+    m = by_id(analyze(path))
+    assert m[0x100]["cycle_ns"] == 10 * MS and m[0x100]["jitter_ns"] == 0
+    assert m[0x100]["gap_count"] == 1
+    assert m[0x100]["gaps"] == [{"start_ns": 4990 * MS, "end_ns": 5140 * MS}]
+    assert m[0x100]["longest"] == m[0x100]["gaps"][0]
+    assert m[0x101]["gap_count"] == 0
+    assert m[0x102]["cycle_ns"] == pytest.approx(10 * MS, rel=0.01)
+    # Two independent errors of 1 ms, one at each end.
+    assert m[0x102]["jitter_ns"] == pytest.approx(1.41 * MS, rel=0.1)
+    assert not any(x["starts_late"] or x["stops_early"] for x in m.values())
+
+
+def test_messages_without_a_cycle_have_no_gaps(tmp_path):
+    rng = np.random.default_rng(1)
+    random = np.cumsum(rng.exponential(50 * MS, 500)).astype(int)
+    few = [0, 10 * MS, 20 * MS, 5 * S]
+    m = by_id(analyze(log(tmp_path / "f", (1, 1, random), (1, 2, few))))
+    assert [m[i]["cycle_ns"] for i in (1, 2)] == [None, None]
+    assert [m[i]["gap_count"] for i in (1, 2)] == [0, 0]
+
+
+def test_a_silent_bus_is_one_finding(tmp_path):
+    def awake(cycle):
+        t = every(cycle, 20 * S)
+        return t[(t < 8 * S) | (t > 12 * S)]
+
+    own = awake(20 * MS)
+    own = own[(own < 15 * S) | (own > 16 * S)]  # and one gap while the others are sent
+    other = every(100 * MS, 20 * S)
+    path = log(tmp_path / "f", (1, 1, awake(10 * MS)), (1, 2, own), (2, 1, other))
+    r = analyze(path)
+    one, two = r["channels"]
+    assert one["silence_count"] == 1
+    assert one["silences"] == [{"start_ns": 7990 * MS, "end_ns": 12010 * MS}]
+    assert two["silence_count"] == 0
+    gaps = {(m["channel"], m["can_id"]): m["gaps"] for m in r["messages"]}
+    assert gaps[1, 1] == gaps[2, 1] == []
+    assert gaps[1, 2] == [{"start_ns": 14980 * MS, "end_ns": 16020 * MS}]
+
+
+def test_messages_and_channels_that_stop_or_start_late(tmp_path):
+    path = log(
+        tmp_path / "f",
+        (1, 1, every(10 * MS, 10 * S)),
+        (1, 2, every(10 * MS, 6 * S)),
+        (1, 3, every(10 * MS, 10 * S, 3 * S)),
+        (2, 1, every(10 * MS, 4 * S)),
+    )
+    r = analyze(path)
+    edges = {
+        (m["channel"], m["can_id"]): (m["starts_late"], m["stops_early"]) for m in r["messages"]
+    }
+    assert edges == {
+        (1, 1): (False, False),
+        (1, 2): (False, True),
+        (1, 3): (True, False),
+        (2, 1): (False, False),  # the whole channel stops, which is its own finding
+    }
+    assert r["channels"][1]["silences"] == [{"start_ns": 3990 * MS, "end_ns": 9990 * MS}]
+
+
+def test_error_frames_are_grouped(tmp_path):
+    errors = [*every(MS, 2 * S + 250 * MS, 2 * S), 5 * S, 9 * S, 9 * S + 1]
+    path = log(
+        tmp_path / "f", (1, 1, every(10 * MS, 10 * S)), (1, 0, errors, {"error": True, "dlc": 0})
+    )
+    r = analyze(path)
+    channel = r["channels"][0]
+    assert channel["errors"] == 253 and channel["frames"] == 1000
+    assert [b["count"] for b in channel["bursts"]] == [250, 1, 2]
+    assert channel["bursts"][0]["end_ns"] == 2249 * MS
+    assert [m["can_id"] for m in r["messages"]] == [1]  # an error frame has no identifier
+
+
+def test_bus_load(tmp_path):
+    # 1000 frames per second with 8 bytes: between 111 and 135 bits each.
+    r = analyze(log(tmp_path / "f", (1, 1, every(MS, 3 * S))))
+    c = r["channels"][0]
+    assert r["window_ns"] == S and len(c["slow_bits"]) == 3 and c["fast_bits"] is None
+    assert c["slow_bits"][0] == pytest.approx(123_000, rel=0.01)
+    fd = {"fd": True, "brs": True, "dlc": 64, "extended": True}
+    c = analyze(log(tmp_path / "g", (1, 1, every(MS, S), fd)))["channels"][0]
+    assert c["slow_bits"][0] == pytest.approx(53_500, rel=0.01)
+    assert c["fast_bits"][0] == pytest.approx(614_000, rel=0.01)
+
+
+def test_batches_do_not_change_the_result(tmp_path):
+    rng = np.random.default_rng(2)
+    t = every(10 * MS, 5 * S)
+    messages = [(c, i, t[rng.random(len(t)) > 0.1]) for c in (1, 2) for i in range(5)]
+    messages.append((1, 0, every(700 * MS, 5 * S), {"error": True}))
+    results = [analyze(log(tmp_path / str(n), *messages, rows=n)) for n in (7, 100, 100_000)]
+    assert results[0] == results[1] == results[2]
+    assert sum(m["gap_count"] for m in results[0]["messages"]) > 0
+
+
+def test_bus_health_of_a_file(client, blf, mf4):
+    url = f"{API}/measurements/{blf['id']}/bus-health"
+    r = wait_for(lambda: (x := client.get(url)).status_code == 200 and x.json())
+    names = {(m["channel"], m["can_id"]): (m["name"], m["cycle_ns"]) for m in r["messages"]}
+    assert names[1, 0x100][0] == "EngineStatus"
+    assert names[1, 0x100][1] == pytest.approx(10 * MS, abs=1000)
+    assert names[2, 0x0CF00403][0] == "EEC1 (SA 0x03)"
+    assert names[2, 0x3A1][0] is None
+    assert sum(c["frames"] for c in r["channels"]) == blf["frame_count"]
+    assert client.get(f"{API}/measurements/{mf4['id']}/bus-health").status_code == 409
+
+
+def test_a_failed_analysis_can_run_again(client, samples, monkeypatch):
+    from conftest import upload_ready
+
+    from app.processing import bus
+
+    m = upload_ready(client, samples / "sample.asc")
+    url = f"{API}/measurements/{m['id']}/bus-health"
+
+    def broken(*_):
+        raise RuntimeError("disk error")
+
+    monkeypatch.setattr(bus, "analyze", broken)
+    r = wait_for(lambda: (x := client.get(url).json())["status"] == "failed" and x)
+    assert r["error"] == "disk error"
+    assert client.get(f"{API}/measurements/{m['id']}").json()["status"] == "READY"
+    monkeypatch.undo()
+    assert client.get(url, params={"retry": True}).status_code == 202
+    wait_for(lambda: client.get(url).json()["status"] == "ready")

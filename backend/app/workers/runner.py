@@ -15,6 +15,7 @@ from app.domain.models import (
     Status,
     utcnow,
 )
+from app.processing import bus
 from app.processing.ingest import ingest
 from app.processing.series import convert_group, decode_group
 from app.services import jobs
@@ -82,6 +83,8 @@ def _run(job_id: str, measurement_id: str, kind: str, payload: dict) -> None:
         convert_group(measurement_id, fmt, payload["group_id"], payload["signals"], storage, report)
     elif kind == "decode":
         decode_group(measurement_id, payload["group_id"], storage, report)
+    elif kind == "bus":
+        bus.run(measurement_id, storage, report)
     else:
         raise ValueError(f"Unknown job kind: {kind}")
 
@@ -93,7 +96,7 @@ def _run(job_id: str, measurement_id: str, kind: str, payload: dict) -> None:
         m.processed_bytes = storage.processed_bytes(measurement_id)
         if kind == "ingest":
             m.status, m.progress, m.error = Status.READY, 1.0, None
-        elif group := s.get(ChannelGroup, payload["group_id"]):
+        elif group := s.get(ChannelGroup, payload.get("group_id", "")):
             group.state, group.error = GroupState.READY, None
 
 

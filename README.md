@@ -8,6 +8,8 @@ Browser-based viewer for automotive measurement files and CAN logs. Read-only: r
 - **Graph window:** lanes on one time axis, a legend with live values, a colored Y axis per signal, and an overview of the whole recording
 - **Sample details:** every recorded sample as a point, with its exact value, time and index
 - **Two probes (P1, P2):** values from the original samples, difference, and min/max/mean/RMS between them
+- **Event search:** find every time range in which conditions on signals are true, also across different sample rates
+- **Bus health:** lost frames, cycle time and jitter of every message, error frames and bus load, with or without a DBC
 - **CAN trace:** every frame with ID, data and flags, with or without a DBC
 - **DBC decoding:** attach DBC files per CAN channel, expand a frame to see its signals, draw any signal
 - **J1939:** messages are matched by PGN, and each source address has its own signals
@@ -59,7 +61,8 @@ Who can do what:
 ## Try it without real data
 
 The sample generator writes an MF4, a BLF, an ASC and two DBC files. Attach `sample.dbc` to CAN 1 and
-`sample_j1939.dbc` to CAN 2.
+`sample_j1939.dbc` to CAN 2. The CAN logs contain two faults for the bus health: lost frames of `VehicleMotion` at
+63.2 s and a burst of error frames on CAN 2 at 80 s.
 
 ```bash
 cd backend && python -m app.samples ../samples
@@ -108,6 +111,7 @@ lists the settings for the API.
 | Go from sample to sample | Select a signal, then `<` and `>` or the buttons in the toolbar |
 | Read one of many curves | Point at it: only this signal is highlighted, and only its value is shown |
 | Find a curve | Point at its row in the legend, or click the curve to jump to its row |
+| Find events | **Events** tab: choose signals and limits, then click a result to put P1 and P2 on it; `N` and `Shift` `N` go to the next and previous one |
 | Draw many signals | Search, then **Add all matches**, or **Add all** on a group (up to 500 signals) |
 | See only some of them | Select them and press `-`; press `-` again to see all. `Shift` `-` shows the others in gray |
 
@@ -122,13 +126,37 @@ The keys are those of the Graphic Window in
 function. P1 is the measurement cursor (`Ctrl` with arrows), P2 the difference cursor (`Shift` with arrows).
 Press `F1` or the keyboard button at the top right for the complete list.
 
+## Events and bus health
+
+![Events found in a CAN log](docs/events.png)
+
+**Events** lists every time range in which the conditions are true, for example `VehicleSpeed > 40` and
+`BrakeActive = Pressed` for at least 0.5 s. The events are marked in the graph. A value counts from its sample until the
+next one, like the probes with "Last sample". An event therefore ends at the first sample that no longer matches, or at
+the last sample of a signal.
+
+![Bus health of a CAN log](docs/bus-health.png)
+
+**Bus health** compares every frame with the usual cycle of its message. It reports:
+
+| Finding | When |
+|---|---|
+| Frames missing | More than 2.5 cycles without a frame while the bus is active. One lost frame alone is not reported |
+| Late start, early stop | The first or last frame of a message is more than 1 s, and 2.5 cycles, away from that of its channel |
+| Whole channel silent | No frame at all for 0.1 s, or 2.5 cycles of the fastest message if that is longer |
+| Error frames | Grouped when they are less than 1 s apart |
+
+Messages without a fixed cycle have no missing frames. A message is cyclic when at least 80% of its distances are
+within 50% of the median. The bus load needs the bit rate, which log files do not contain: choose it in the **Bus load**
+view. Stuff bits are estimated, so the load can be off by about a tenth.
+
 ## How it works
 
 ```text
 Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
                        │  └─── Redis ── Celery workers
                        │                  heavy: MF4 conversion, BLF/ASC indexing
-                       │                  light: DBC decoding, cleanup
+                       │                  light: DBC decoding, bus health, cleanup
                        └── DuckDB ── Parquet on the local disk
 ```
 
@@ -136,14 +164,14 @@ Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
 |---|---|
 | `backend/app/parsers` | MF4/MDF and BLF/ASC reading |
 | `backend/app/decoders` | DBC matching, J1939, fast NumPy decoder |
-| `backend/app/processing` | indexing, conversion, decoding, display downsampling |
-| `backend/app/query` | charts, probes, statistics and trace from Parquet |
+| `backend/app/processing` | indexing, conversion, decoding, bus health, display downsampling |
+| `backend/app/query` | charts, probes, statistics, events and trace from Parquet |
 | `backend/app/services` | jobs, cleanup, DBC management |
-| `frontend/src/features` | file list, graph window, CAN trace, login |
+| `frontend/src/features` | file list, graph window, events and bus health, CAN trace, login |
 
 Rules worth knowing before changing code:
 
-- Charts may show reduced data. **Probes and statistics always read the original samples.**
+- Charts may show reduced data. **Probes, statistics and events always read the original samples.**
 - An API request never opens an original file. If a signal is not converted yet, a job is queued and the API answers 202.
 - BLF times are read relative to the start. Absolute epoch seconds in a float are only accurate to about 238 ns.
 - Every API endpoint requires a login, set once in `app/main.py`. New queries must go through `find_measurement` or `own_measurement`.

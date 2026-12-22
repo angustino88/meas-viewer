@@ -253,7 +253,7 @@ class Job(Base):
     measurement_id: Mapped[str] = mapped_column(
         ForeignKey("measurements.id", ondelete="CASCADE"), index=True
     )
-    kind: Mapped[str] = mapped_column(String(12))  # ingest | convert | decode | delete
+    kind: Mapped[str] = mapped_column(String(12))  # ingest | convert | decode | bus | delete
     payload: Mapped[dict] = mapped_column(JSON, default=dict)
     state: Mapped[str] = mapped_column(String(8), default=JobState.QUEUED)
     attempt: Mapped[int] = mapped_column(Integer, default=0)

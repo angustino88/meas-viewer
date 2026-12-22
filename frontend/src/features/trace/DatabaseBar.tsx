@@ -4,6 +4,7 @@ import { api } from '../../api/client'
 import type { Group } from '../../api/types'
 import { formatCount } from '../../shared/format'
 import { IconButton, Notice, Spinner } from '../../shared/ui'
+import { forgetMissing } from '../analysis/events'
 import { useWorkspace } from '../workspace/store'
 
 export function DatabaseBar({ measurementId, mine }: { measurementId: string; mine: boolean }) {
@@ -16,9 +17,11 @@ export function DatabaseBar({ measurementId, mine }: { measurementId: string; mi
       client.invalidateQueries({ queryKey: ['attachments', measurementId] }),
       client.invalidateQueries({ queryKey: ['channels', measurementId] }),
       client.invalidateQueries({ queryKey: ['frames', measurementId] }),
+      client.invalidateQueries({ queryKey: ['bus', measurementId] }), // for the message names
     ])
     const groups = client.getQueryData<Group[]>(['channels', measurementId]) ?? []
     useWorkspace.getState().removeGroups(new Set(groups.map((g) => g.id)))
+    forgetMissing(groups)
   }
   const detach = useMutation({ mutationFn: (id: string) => api.detach(measurementId, id), onSettled: refresh })
 

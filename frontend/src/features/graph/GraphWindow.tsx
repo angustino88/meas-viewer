@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { type DragEvent, useEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { Group } from '../../api/types'
+import { EventLayer } from '../analysis/EventLayer'
 import { useProbeValues } from '../workspace/data'
 import { useWorkspace } from '../workspace/store'
 import { AXIS, RIGHT } from './Chart'
@@ -117,6 +118,7 @@ export function GraphWindow({ measurementId, canLog }: { measurementId: string; 
         </div>
         {!empty && (
           <>
+            <EventLayer left={left} width={plot} />
             <ProbeLayer left={left} width={plot} />
             <div className="legend-resize" style={{ left: legend - 3 }} onPointerDown={resizeLegend} title="Drag to change the width" />
             <div className={`new-lane ${target === 'new' ? 'dropping' : ''}`} {...dropTarget(null)}>

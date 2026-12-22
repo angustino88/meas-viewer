@@ -24,6 +24,12 @@ export function formatDelta(ns: number): string {
   return `${ns} ns`
 }
 
+/** The same, short enough to compare lengths in a table: "140 ms", "1.234 s". */
+export function formatLength(ns: number): string {
+  const [size, unit] = ns >= 1e9 ? [1e9, 's'] : ns >= 1e6 ? [1e6, 'ms'] : ns >= 1e3 ? [1e3, 'µs'] : [1, 'ns']
+  return `${Number((ns / size).toPrecision(4))} ${unit}`
+}
+
 const trim = (x: number, digits: number) => String(Number(x.toFixed(digits)))
 
 export function formatValue(value: number | string | null, digits = 8): string {

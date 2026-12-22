@@ -194,6 +194,11 @@ def can_messages(seconds: float, base: float):
             events.append((x + 0.0015, 1, 0x3A1, False, bytes([1, 0, 0xFF, i % 256])))
     events.sort(key=lambda e: e[0])
     for x, channel, can_id, extended, data in events:
+        if can_id == 0x200 and 63.2 < x < 63.34:
+            continue  # lost frames, for the bus health
+        if channel == 1 and 80 < x < 80.2:
+            yield can.Message(timestamp=base + x, channel=channel, is_error_frame=True)
+            continue
         yield can.Message(
             timestamp=base + x,
             arbitration_id=can_id,

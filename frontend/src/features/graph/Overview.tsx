@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useMemo, useRef } from 'react'
 import { api } from '../../api/client'
 import { formatSeconds } from '../../shared/format'
+import { EventStrip } from '../analysis/EventLayer'
 import { useWorkspace } from '../workspace/store'
 import { colorOf } from '../workspace/style'
 import { toX } from './time'
@@ -64,6 +65,7 @@ export function Overview({ measurementId, left, width }: { measurementId: string
         <svg viewBox={`0 0 1000 ${HEIGHT}`} preserveAspectRatio="none" aria-hidden="true">
           <path d={path} style={{ stroke: signal && colorOf(signal) }} />
         </svg>
+        <EventStrip full={full} width={width} />
         <i className="shade" style={{ left: 0, width: from }} />
         <i className="shade" style={{ left: to, right: 0 }} />
         {probes && (['p1', 'p2'] as const).map((p) => <i key={p} className={`overview-probe ${p}`} style={{ left: toX(probes[p], full, width) }} />)}
