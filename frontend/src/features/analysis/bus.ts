@@ -50,6 +50,14 @@ export interface Finding extends TimeRange {
 
 const frames = (count: number) => `${formatCount(count)} frame${count > 1 ? 's' : ''}`
 
+function errorText({ count, types, ids }: Omit<BusChannel['errors']['list'][number], keyof TimeRange>): string {
+  let text = `${formatCount(count)} error frame${count > 1 ? 's' : ''}`
+  if (types.length) text += `: ${types.map((t) => (t.count === count ? t.type : `${formatCount(t.count)} × ${t.type}`)).join(', ')}`
+  const [id] = ids
+  if (id) text += `, ${id.count === count ? '' : `${formatCount(id.count)} × `}ID ${formatCanId(id.can_id, id.extended)}${id.name ? ` ${id.name}` : ''}`
+  return text
+}
+
 function describe({ unit, min, max }: InvalidSignal, value: number | null, reason: InvalidSignal['list'][number]['reason'], text: string | null): string {
   if (reason === 'named') return `is "${text}"`
   if (reason === 'range' && value !== null) return `is ${withUnit(value, unit)}, allowed ${withUnit(min!, '')} to ${withUnit(max!, unit)}`
@@ -63,7 +71,7 @@ export function findingsOf({ channels, messages, duration_ns }: BusHealth, limit
   for (const c of channels) {
     const about = { kind: 'timing' as const, channel: c.channel, id: '', name: 'Whole channel' }
     for (const s of c.silences) result.push({ ...about, ...s, text: s.end_ns === duration_ns ? 'No more frames until the end' : 'No frames from any message' })
-    for (const { count, ...range } of c.errors.list) result.push({ ...about, ...range, kind: 'error', text: `${formatCount(count)} error frame${count > 1 ? 's' : ''}` })
+    for (const { start_ns, end_ns, ...burst } of c.errors.list) result.push({ ...about, start_ns, end_ns, kind: 'error', text: errorText(burst) })
   }
   for (const m of messages) {
     const about = { kind: 'timing' as const, channel: m.channel, id: formatCanId(m.can_id, m.extended), name: m.name ?? '' }

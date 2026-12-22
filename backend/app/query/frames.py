@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.decoders import j1939
 from app.decoders.dbc import Match, MessageMatcher, load_dbc
+from app.domain import can_errors
 from app.domain.models import DatabaseAttachment, FrameIdSummary
 from app.query.duck import cursor
 from app.storage.local import LocalStorage
@@ -112,7 +113,8 @@ class TraceFilter:
             # Same packing as the frame index: one integer list is much faster than ORs.
             params["ids"] = [(c << 32) | (int(x) << 30) | i for c, i, x in self.identifiers]
             parts.append(
-                "NOT error AND list_contains($ids, (channel::BIGINT << 32) "
+                # An error frame without an identifier is stored with 0.
+                "(NOT error OR can_id > 0) AND list_contains($ids, (channel::BIGINT << 32) "
                 "| (extended::BIGINT << 30) | can_id)"
             )
         return " AND ".join(parts) or "true", params
@@ -143,9 +145,6 @@ def search_identifiers(
     return result
 
 
-COLUMNS = "frame, t_ns, channel, can_id, extended, fd, brs, esi, remote, error, rx, dlc, data"
-
-
 def page(path: Path, f: TraceFilter, offset: int, limit: int) -> list[dict]:
     where, params = f.where()
     if where == "true":
@@ -155,7 +154,7 @@ def page(path: Path, f: TraceFilter, offset: int, limit: int) -> list[dict]:
         # DuckDB keeps the file order, so this needs no sort.
         sql = f"{where} LIMIT $limit OFFSET $offset"
     rel = cursor().execute(
-        f"SELECT {COLUMNS} FROM read_parquet($p) WHERE {sql}",
+        f"SELECT * FROM read_parquet($p) WHERE {sql}",
         {"p": str(path), "offset": offset, "limit": limit, **params},
     )
     names = [d[0] for d in rel.description]
@@ -196,9 +195,16 @@ def one(path: Path, frame: int) -> dict | None:
 def describe(row: dict, decoder: TraceDecoder) -> dict:
     """Trace row for the API: raw frame plus message name and J1939 addresses."""
     match = None
-    if not row["error"]:
+    if not row["error"] or row["can_id"]:
         match = decoder.find(row["channel"], row["can_id"], row["extended"])
-    result = {**row, "data": row["data"].hex(" ").upper(), "name": None, "j1939": None}
+    result = {
+        **row,
+        "data": row["data"].hex(" ").upper(),
+        "name": None,
+        "j1939": None,
+        "error_type": can_errors.TYPES[row.get("error_type") or 0],
+        "error_place": can_errors.PLACES.get(row.get("error_place")),
+    }
     if match:
         result["name"] = match.message.name
         if match.source_address is not None:

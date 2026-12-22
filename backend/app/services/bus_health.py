@@ -19,7 +19,7 @@ from app.processing.scan import Report
 from app.query.frames import TraceDecoder
 from app.storage.local import LocalStorage
 
-BUS = "bus-3.json"
+BUS = "bus-4.json"
 CHECKS = "checks-2"
 
 
@@ -73,11 +73,19 @@ def load(s: Session, measurement_id: str, storage: LocalStorage) -> dict | None:
         return None
     by_message = {(m["channel"], m["can_id"], m["extended"]): m for m in found}
     decoder = TraceDecoder(s, measurement_id, storage)
+
+    def name(*key) -> str | None:
+        match = decoder.find(*key)
+        if not match or match.source_address is None:
+            return match and match.message.name
+        return f"{match.message.name} (SA 0x{match.source_address:02X})"
+
+    for c in result["channels"]:
+        for burst in c["errors"]["list"]:
+            for x in burst["ids"]:
+                x["name"] = name(c["channel"], x["can_id"], x["extended"])
     for m in result["messages"]:
         key = m["channel"], m["can_id"], m["extended"]
         m.update(by_message[key])
-        match = decoder.find(*key)
-        m["name"] = match.message.name if match else None
-        if match and match.source_address is not None:
-            m["name"] += f" (SA 0x{match.source_address:02X})"
+        m["name"] = name(*key)
     return result

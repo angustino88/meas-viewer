@@ -93,7 +93,7 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
   }
   function toggle(index: number) {
     const row = rowAt(index)
-    if (!row) return
+    if (!row || row.error) return
     setOpen((old) => {
       const next = new Set(old)
       if (!next.delete(row.frame)) next.add(row.frame)
@@ -166,17 +166,17 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
                     className={`trace-row ${row.frame === selected ? 'selected' : ''} ${row.error ? 'is-error' : ''}`}
                     onClick={() => select(row)} onDoubleClick={() => toggle(item.index)}>
                     <button type="button" className="expander" aria-label={expanded ? 'Hide signals' : 'Show signals'} tabIndex={-1}
-                      disabled={!row.name} onClick={(e) => { e.stopPropagation(); toggle(item.index) }}>
-                      {row.name && <Icon name={expanded ? 'down' : 'right'} size={13} />}
+                      disabled={!row.name || row.error} onClick={(e) => { e.stopPropagation(); toggle(item.index) }}>
+                      {row.name && !row.error && <Icon name={expanded ? 'down' : 'right'} size={13} />}
                     </button>
                     <span>{formatSeconds(row.t_ns)}</span>
                     <span>{row.channel}</span>
-                    <span>{row.error ? '' : formatCanId(row.can_id, row.extended)}</span>
+                    <span title={row.error && row.can_id ? 'As recorded by the logger. It can be wrong when the error was in the identifier itself.' : undefined}>{row.error && !row.can_id ? '' : formatCanId(row.can_id, row.extended)}</span>
                     <span className="message">{row.name}{row.j1939 && <em> {j1939Text(row.j1939)}</em>}</span>
                     <span>{row.rx ? 'Rx' : 'Tx'}</span>
-                    <span>{frameType(row)}</span>
+                    <span title={row.error_type ?? undefined}>{frameType(row)}</span>
                     <span>{row.dlc}</span>
-                    <span className="data">{row.data}</span>
+                    <span className="data">{row.error_place ? `in the ${row.error_place} ` : ''}{row.data}</span>
                   </div>
                 ) : <div className="trace-row loading" />}
                 {expanded && <FrameSignals m={m} row={row} groups={groups} />}
@@ -195,7 +195,7 @@ const j1939Text = (j: NonNullable<Frame['j1939']>) =>
   `PGN ${j.pgn} · from ${hex2(j.source)}${j.destination === null ? '' : ` to ${hex2(j.destination)}`}`
 
 function frameType(row: Frame): string {
-  if (row.error) return 'Error'
+  if (row.error) return row.error_type ?? 'Error'
   if (row.remote) return 'Remote'
   if (!row.fd) return 'CAN'
   return ['FD', row.brs && 'BRS', row.esi && 'ESI'].filter(Boolean).join(' ')

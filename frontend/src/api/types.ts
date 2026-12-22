@@ -136,7 +136,12 @@ export interface BusChannel {
   fast_bits: number[] | null // sent at the data bit rate, null without CAN FD
   silence_count: number
   silences: TimeRange[]
-  errors: Faults
+  errors: Omit<Faults, 'list'> & {
+    list: (Faults['list'][number] & {
+      types: { type: string; count: number }[] // most frequent first, only those the logger recorded
+      ids: { can_id: number; extended: boolean; count: number; name: string | null }[]
+    })[]
+  }
 }
 export interface BusMessage {
   channel: number
@@ -175,6 +180,7 @@ export interface BusHealth {
   status: 'ready'
   duration_ns: number
   window_ns: number
+  error_details: boolean // false: read before the type of errors was kept
   limits: number[] // missing frames in a row that can be chosen as the limit
   channels: BusChannel[]
   messages: BusMessage[]
@@ -191,6 +197,8 @@ export interface Frame {
   esi: boolean
   remote: boolean
   error: boolean
+  error_type: string | null
+  error_place: string | null
   rx: boolean
   dlc: number
   data: string

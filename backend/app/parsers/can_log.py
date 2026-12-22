@@ -3,6 +3,7 @@
 import itertools
 import logging
 import re
+import struct
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC
@@ -10,8 +11,11 @@ from pathlib import Path
 
 import numpy as np
 import pyarrow as pa
+from can import Message
+from can.io import blf
 from can.io.asc import ASC_TRIGGER_REGEX, ASCReader
-from can.io.blf import BLFReader
+
+from app.domain import can_errors
 
 log = logging.getLogger(__name__)
 
@@ -30,8 +34,100 @@ FRAME_SCHEMA = pa.schema(
         ("rx", pa.bool_()),
         ("dlc", pa.uint8()),
         ("data", pa.binary()),
+        # Files that were read before these two existed do not have them.
+        ("error_type", pa.uint8()),  # index in can_errors.TYPES
+        ("error_place", pa.uint8()),  # key in can_errors.PLACES
     ]
 )
+
+NOT_RECORDED = (0, 0)
+
+
+class _BlfReader(blf.BLFReader):
+    """python-can skips the oldest kind of error record, and drops the type of all others."""
+
+    error = NOT_RECORDED  # of the message that was returned last
+
+    CAN_ERROR = 2
+    # Object header: signature, header size, version, object size, type
+    _ERRORS = re.compile(rb"LOBJ(..)[\x01\x02]\0(....)([\x02\x49\x68])\0\0\0", re.DOTALL)
+
+    def _parse_container(self, data: bytes) -> Iterator[Message]:
+        data, errors = self._read_errors(self._tail + data)
+        self._tail = b""
+        for message in super()._parse_container(data):
+            self.error = errors.pop(0) if message.is_error_frame and errors else NOT_RECORDED
+            yield message
+
+    def _read_errors(self, data: bytes) -> tuple[bytes, list[tuple[int, int]]]:
+        """Error types in the order of the file, and the data with only newer error records."""
+        errors, parts, done = [], [], 0
+        for found in self._ERRORS.finditer(data):
+            start, header = found.start(), int.from_bytes(found[1], "little")
+            size, kind = int.from_bytes(found[2], "little"), found[3][0]
+            if start < done:
+                continue
+            if start + size > len(data):  # goes on in the next container
+                break
+            try:
+                if kind == blf.CAN_FD_ERROR_64:
+                    fields = blf.CAN_FD_ERROR_64_STRUCT.unpack_from(data, start + header)
+                    _, _, _, ecc, flags, extended, *_ = fields
+                elif kind == blf.CAN_ERROR_EXT:
+                    fields = blf.CAN_ERROR_EXT_STRUCT.unpack_from(data, start + header)
+                    _, _, flags, ecc, _, _, _, _, extended, _ = fields
+                else:
+                    channel = int.from_bytes(data[start + header :][:2], "little")
+                    flags = ecc = extended = 0
+                    content = blf.CAN_ERROR_EXT_STRUCT.pack(channel, 0, 0, 0, 0, 0, 0, 0, 0, b"")
+                    new_size = header + len(content)
+                    parts += [
+                        data[done : start + 8],
+                        new_size.to_bytes(4, "little"),
+                        blf.CAN_ERROR_EXT.to_bytes(4, "little"),
+                        data[start + 16 : start + header],
+                        content,
+                    ]
+                    done = start + size
+            except struct.error:
+                break  # a damaged record, which python-can reports
+            errors.append(can_errors.from_registers(flags, ecc, extended))
+        return b"".join([*parts, data[done:]]) if parts else data, errors
+
+
+class _AscReader(ASCReader):
+    """Keeps the type and the identifier of error frames, which python-can drops."""
+
+    error = NOT_RECORDED
+
+    _FIELD = re.compile(r"(\w+)\s*=\s*(\w+)")
+    _ECC = re.compile(r"ECC:\s*([01]{8})\b")
+    # Code, extended code, phase, position and identifier
+    _FD = re.compile(
+        r"\s[0-9a-f]+\s+([0-9a-f]+)\s+(?:arb|dat)\w*\.?\s+\d+\s+([0-9a-f]+x?)\s", re.IGNORECASE
+    )
+
+    def _process_classic_can_frame(self, line: str, msg_kwargs: dict) -> Message:
+        self.error = NOT_RECORDED
+        if line.lstrip()[:10].lower() == "errorframe":
+            fields = {name.lower(): value for name, value in self._FIELD.findall(line)}
+            if ecc := self._ECC.search(line):
+                self.error = can_errors.from_registers(can_errors.SJA1000, int(ecc[1], 2), 0)
+            elif "flags" in fields:
+                registers = (int(fields.get(n, "0"), 16) for n in ("flags", "code", "codeext"))
+                self.error = can_errors.from_registers(*registers)
+            # Always decimal, unlike the identifiers of other frames.
+            identifier = fields.get("id", "0")
+            msg_kwargs["is_extended_id"] = identifier.endswith("x")
+            msg_kwargs["arbitration_id"] = int(identifier.rstrip("x")) & 0x1FFFFFFF
+        return super()._process_classic_can_frame(line, msg_kwargs)
+
+    def _process_fd_can_frame(self, line: str, msg_kwargs: dict) -> Message:
+        self.error = NOT_RECORDED
+        if "errorframe" in line[:40].lower() and (found := self._FD.search(line)):
+            self.error = can_errors.from_can_core(int(found[1], 16)), 0
+            self._extract_can_id(found[2], msg_kwargs)
+        return super()._process_fd_can_frame(line, msg_kwargs)
 
 
 @dataclass
@@ -53,7 +149,7 @@ class CanLogReader:
         self.info = CanLogInfo()
         self.fmt = fmt
         if fmt == "blf":
-            self._reader = BLFReader(path)
+            self._reader = _BlfReader(path)
             start = self._reader.start_timestamp or 0.0
             if start > 0:
                 # The BLF header stores the start time with millisecond resolution.
@@ -66,7 +162,7 @@ class CanLogReader:
                     "Frames up to that point are shown."
                 )
         elif fmt == "asc":
-            self._reader = ASCReader(path, relative_timestamp=True)
+            self._reader = _AscReader(path, relative_timestamp=True)
             self.info.start_time_ns = _asc_start(path)
         else:
             raise ValueError(f"Not a CAN log format: {fmt}")
@@ -122,6 +218,7 @@ class CanLogReader:
                     msg.is_rx,
                     msg.dlc,
                     bytes(msg.data),
+                    *(self._reader.error if msg.is_error_frame else NOT_RECORDED),
                 )
             )
             if len(rows) >= size:

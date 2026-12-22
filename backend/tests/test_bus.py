@@ -23,7 +23,8 @@ def log(path, *messages, rows=97, **common):
         frames += [{"t_ns": int(t), **row} for t in times]
     frames.sort(key=lambda f: f["t_ns"])
     defaults = dict.fromkeys(["extended", "fd", "brs", "esi", "remote", "error"], False)
-    frames = [{"frame": i, "rx": True, "data": b"", **defaults, **f} for i, f in enumerate(frames)]
+    defaults |= {"rx": True, "data": b"", "error_type": 0, "error_place": 0}
+    frames = [{"frame": i, **defaults, **f} for i, f in enumerate(frames)]
     pq.write_table(pa.Table.from_pylist(frames, FRAME_SCHEMA), path, row_group_size=rows)
     return path
 
@@ -160,6 +161,80 @@ def test_bus_health_of_a_file(client, blf, mf4):
     assert names[2, 0x3A1][0] is None
     assert sum(c["frames"] for c in r["channels"]) == blf["frame_count"]
     assert client.get(f"{API}/measurements/{mf4['id']}/bus-health").status_code == 409
+
+
+def test_types_of_error_frames(tmp_path):
+    def error(kind, can_id=0, extended=False):
+        return {"error": True, "error_type": kind, "extended": extended}, can_id
+
+    stuff, wanted = error(3, 0x100)
+    ack, other = error(8, 0x200, True)
+    unknown, _ = error(0)
+    path = log(
+        tmp_path / "f",
+        (1, 1, every(10 * MS, 20 * S)),
+        (2, 1, every(10 * MS, 20 * S)),
+        (1, wanted, every(7 * MS, 3 * S, 2 * S), stuff),
+        (1, other, every(100 * MS, 3 * S, 2 * S), ack),
+        (1, 0, every(500 * MS, 11 * S, 10 * S), unknown),
+    )
+    r = analyze(path)
+    assert r["error_details"]
+    first, second = r["channels"][0]["errors"]["list"]
+    assert first["types"] == [
+        {"type": "Stuff error", "count": 143},
+        {"type": "ACK error", "count": 10},
+    ]
+    assert first["ids"] == [
+        {"can_id": 0x100, "extended": False, "count": 143},
+        {"can_id": 0x200, "extended": True, "count": 10},
+    ]
+    assert first["count"] == 153 and second["count"] == 2
+    assert second["types"] == second["ids"] == []
+    assert r["channels"][1]["errors"]["list"] == []
+
+    # A file that was read before the types were kept.
+    old = tmp_path / "old"
+    pq.write_table(pq.read_table(path).drop_columns(["error_type", "error_place"]), old)
+    result = analyze(old)
+    assert not result["error_details"]
+    assert result["channels"][0]["errors"]["frames"] == 155
+    assert result["channels"][0]["errors"]["list"][0]["types"] == []
+
+
+@pytest.mark.parametrize("fmt", ["blf", "asc"])
+def test_error_frames_in_the_trace(client, samples, tmp_path, fmt):
+    from conftest import upload_ready
+
+    from app.samples import write_can_log
+    from app.storage.local import get_storage
+
+    write_can_log(tmp_path / f"x.{fmt}", 81)
+    m = upload_ready(client, tmp_path / f"x.{fmt}")
+    dbc = (samples / "sample_j1939.dbc").read_bytes()
+    db = client.post(f"{API}/databases", files={"file": ("x.dbc", dbc)}).json()["id"]
+    url = f"{API}/measurements/{m['id']}"
+    client.post(f"{url}/databases", json={"database_id": db, "can_channel": 2})
+
+    rows = client.get(f"{url}/frames", params={"errors_only": True}).json()
+    assert [r["error_type"] for r in rows] == ["Stuff error"] * 15 + ["ACK error"] * 6
+    assert {(r["can_id"], r["name"], r["dlc"]) for r in rows} == {
+        (0x0CF00400, "EEC1", 8 * (fmt == "blf"))
+    }
+    found = client.get(f"{url}/frames/count", params={"search": "eec1", "errors_only": True})
+    assert found.json()["count"] == 21
+    assert client.get(f"{url}/frames/{rows[0]['frame']}/signals").json() == []
+
+    r = wait_for(lambda: (x := client.get(f"{url}/bus-health")).status_code == 200 and x.json())
+    burst = r["channels"][1]["errors"]["list"][0]
+    assert burst["types"][0] == {"type": "Stuff error", "count": 15}
+    assert burst["ids"][0]["name"] == "EEC1 (SA 0x00)"
+
+    # A file from before the types were kept still opens.
+    path = get_storage().frames_path(m["id"])
+    pq.write_table(pq.read_table(path).drop_columns(["error_type", "error_place"]), path)
+    row = client.get(f"{url}/frames", params={"errors_only": True}).json()[0]
+    assert row["error"] and row["error_type"] is None and row["error_place"] is None
 
 
 def test_a_failed_analysis_can_run_again(client, samples, monkeypatch):

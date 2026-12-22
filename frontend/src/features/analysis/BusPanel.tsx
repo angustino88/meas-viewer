@@ -71,6 +71,7 @@ export function BusPanel({ measurementId }: { measurementId: string }) {
         )}
         {bus.view === 'findings' && isShortened(data, bus.limit) && <span className="muted small">Only the 100 longest of each kind and message are listed.</span>}
       </div>
+      {!data.error_details && <Notice tone="warning">This file was read before the viewer kept the type of error frames. Some error frames can also be missing. Upload it again to see everything.</Notice>}
       {bus.view === 'findings' && <Findings all={findings} />}
       {bus.view === 'messages' && <Messages bus={data} />}
       {bus.view === 'load' && <Loads bus={data} />}

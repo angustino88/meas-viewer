@@ -10,7 +10,7 @@ Browser-based viewer for automotive measurement files and CAN logs. Read-only: r
 - **Two probes (P1, P2):** values from the original samples, difference, and min/max/mean/RMS between them
 - **Event search:** find every time range in which conditions on signals are true, also across different sample rates
 - **Bus health:** lost frames, live counters, checksums (CRC), invalid values, error frames, cycle times and bus load
-- **CAN trace:** every frame with ID, data and flags, with or without a DBC
+- **CAN trace:** every frame with ID, data and flags, and error frames with their type, with or without a DBC
 - **DBC decoding:** attach DBC files per CAN channel, expand a frame to see its signals, draw any signal
 - **J1939:** messages are matched by PGN, and each source address has its own signals
 - **Time:** whole nanoseconds everywhere
@@ -148,7 +148,12 @@ the last sample of a signal.
 | Live counter | The counter stands still, jumps, or never changes. A step over a lost frame is not a jump |
 | Checksum | The checksum does not fit the rest of the frame |
 | Invalid value | The DBC names the value as invalid, not available or error, or it is outside the limits of the signal. In J1939 also the reserved highest values |
-| Error frames | Grouped, like wrong counters and checksums, when they are less than 1 s apart |
+| Error frames | Grouped, like wrong counters and checksums, when they are less than 1 s apart. With the type and ID, if they were recorded |
+
+The type of an error (bit, form, stuff, CRC, ACK) and the ID of the disturbed frame come from the CAN hardware. Not every
+tool and interface records them; then only "Error" is shown. The ID can be wrong when the error was in the identifier
+itself. Overload frames, statistics and the state of the CAN controller (error passive, bus off) are not read. Files that
+were uploaded before this was added show no types and can lack error frames until they are uploaded again.
 
 Counters and checksums are recognized in the data, so they need no DBC and no secret IDs. Counters have 3, 4 or 8 bits
 and go up by one; of a longer counter, the lowest 8 bits are checked. At least 80% of the frames must be right, otherwise

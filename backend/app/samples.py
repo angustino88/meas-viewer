@@ -12,6 +12,7 @@ import cantools
 import numpy as np
 from asammdf import MDF
 from asammdf import Signal as MdfSignal
+from can.io.blf import CAN_ERROR_EXT, CAN_ERROR_EXT_STRUCT
 
 START = datetime(2026, 12, 22, 8, 0, 0, tzinfo=UTC)
 
@@ -282,8 +283,29 @@ def write_can_log(path: Path, seconds: float) -> None:
     # python-can's writer stores float epoch seconds, so sample files are only as
     # precise as that. Real loggers write exact ticks, which the reader keeps.
     with can.Logger(path) as writer:
+        errors = 0
         for message in can_messages(seconds, START.timestamp()):
-            writer(message)
+            if message.is_error_frame:
+                write_error(writer, message, errors)
+                errors += 1
+            else:
+                writer(message)
+
+
+def write_error(writer, message: can.Message, i: int) -> None:
+    """The way CANoe does it: python-can writes neither the type nor the identifier."""
+    code, extended = (0x82, 0x20A2) if i < 15 else (0xC7, 0x31CA)  # stuff error, ACK error
+    channel, can_id = message.channel + 1, 0x0CF00400
+    if isinstance(writer, can.ASCWriter):
+        text = f"Flags = 0xe CodeExt = {extended:#x} Code = {code:#x} ID = {can_id}x"
+        writer.log_event(
+            f"{channel}  ErrorFrame {text} DLC = 8 Position = 40 Length = 100000", message.timestamp
+        )
+    else:
+        data = CAN_ERROR_EXT_STRUCT.pack(
+            channel, 0, 0xE, code, 40, 8, 100_000, can_id | 1 << 31, extended, b""
+        )
+        writer._add_object(CAN_ERROR_EXT, data, message.timestamp)
 
 
 def write_all(folder: Path, seconds: float = 120) -> None:

@@ -5,6 +5,7 @@ recording. The first pass finds the usual cycle of every identifier, the second 
 compares every frame with it. No DBC is needed.
 """
 
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -12,6 +13,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from app.domain import can_errors
 from app.processing.scan import BASE, Bursts, Largest, Report, batches, key_parts, keys, split
 
 # The user chooses how many missing frames in a row are reported. Gaps are counted for
@@ -60,6 +62,9 @@ class _Channel:
     first: int | None = None
     last: int = 0
     errors: Bursts = field(default_factory=lambda: Bursts(BURST_NS))
+    bursts: dict = field(default_factory=dict)
+    error_types: Counter = field(default_factory=Counter)  # frames by burst and type
+    error_ids: Counter = field(default_factory=Counter)  # by burst and identifier
     # Second pass
     previous: int | None = None
     silence_from: float = LONG_NS
@@ -94,12 +99,17 @@ def analyze(path: Path, report: Report = lambda _: None) -> dict:
     for message in messages.values():
         message.cycle = _usual_cycle(message)
     for number, channel in channels.items():
+        channel.bursts = channel.errors.result()
         cycles = [m.cycle for key, m in messages.items() if key >> 32 == number and m.cycle]
         if cycles:
             channel.silence_from = max(LEAST_SILENCE_NS, QUIET * min(cycles))
 
-    for table in batches(file, BASE, report):
+    # Files that were read by an older version do not have the types of the errors.
+    details = "error_type" in file.schema_arrow.names
+    for table in batches(file, [*BASE, *(["error_type"] if details else [])], report):
         t = table["t_ns"].to_numpy()
+        if details:
+            _describe_errors(channels, table)
         for number, rows in split(table, table["channel"].to_numpy()):
             _find_silences(channels[number], t[rows])
         for key, rows in split(table, keys(table)):
@@ -109,6 +119,7 @@ def analyze(path: Path, report: Report = lambda _: None) -> dict:
         "duration_ns": end,
         "window_ns": window,
         "limits": LIMITS,
+        "error_details": details,
         "channels": [_channel_out(n, c, end) for n, c in sorted(channels.items())],
         "messages": [_message_out(k, m, channels[k >> 32]) for k, m in sorted(messages.items())],
     }
@@ -206,6 +217,30 @@ def _usual_cycle(m: _Message) -> float | None:
 # Second pass
 
 
+def _describe_errors(channels: dict[int, _Channel], table: pa.Table) -> None:
+    """Types and identifiers of the error frames in each listed burst."""
+    error = table["error"].to_numpy()
+    if not error.any():
+        return
+    t, number = table["t_ns"].to_numpy()[error], table["channel"].to_numpy()[error]
+    kind = table["error_type"].to_numpy()[error].astype("int64")
+    key = keys(table)[error] & 0x7FFFFFFF
+    for n in np.unique(number).tolist():
+        c, mine = channels[n], number == n
+        starts = np.array([b["start_ns"] for b in c.bursts["list"]])
+        ends = np.array([b["end_ns"] for b in c.bursts["list"]])
+        burst = np.searchsorted(starts, t[mine], side="right") - 1
+        listed = (burst >= 0) & (t[mine] <= ends[burst])
+        for values, counter in ((kind[mine], c.error_types), (key[mine], c.error_ids)):
+            known = listed & ((values & 0x1FFFFFFF) > 0)
+            pairs = np.stack([burst[known], values[known]], axis=1)
+            found, counts = np.unique(pairs, axis=0, return_counts=True)
+            for (at, value), count in zip(found.tolist(), counts.tolist(), strict=True):
+                if counter is c.error_types:
+                    value = can_errors.TYPES[value]
+                counter[at, value] += count
+
+
 def _find_silences(c: _Channel, t: np.ndarray) -> None:
     before, now = _pairs(c.previous, t)
     c.previous = max(c.previous or 0, int(t[-1]))
@@ -255,6 +290,14 @@ def _silence_until(c: _Channel, t: np.ndarray) -> np.ndarray:
 def _channel_out(number: int, c: _Channel, end: int) -> dict:
     if c.frames and end - c.last > max(c.silence_from, LONG_NS):
         c.silences.add(*np.array([(end - c.last, c.last, end)]).T)
+    for i, burst in enumerate(c.bursts["list"]):
+        types = Counter({kind: n for (at, kind), n in c.error_types.items() if at == i})
+        ids = Counter({key: n for (at, key), n in c.error_ids.items() if at == i})
+        burst["types"] = [{"type": kind, "count": n} for kind, n in types.most_common()]
+        burst["ids"] = [
+            {"can_id": key & 0x1FFFFFFF, "extended": bool(key >> 30), "count": n}
+            for key, n in ids.most_common(3)
+        ]
     return {
         "channel": number,
         "frames": c.frames,
@@ -262,7 +305,7 @@ def _channel_out(number: int, c: _Channel, end: int) -> dict:
         "fast_bits": np.rint(c.fast_bits).astype("int64").tolist() if c.fast_bits.any() else None,
         "silence_count": c.silences.count,
         "silences": [{"start_ns": a, "end_ns": b} for _, a, b in c.silences.by_time()],
-        "errors": c.errors.result(),
+        "errors": c.bursts,
     }
 
 

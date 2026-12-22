@@ -6,6 +6,7 @@ import numpy as np
 import pyarrow as pa
 import pytest
 
+from app.domain.can_errors import PLACES, TYPES
 from app.parsers.can_log import CanLogReader
 
 
@@ -106,3 +107,113 @@ def test_asc_start_time_comes_from_the_trigger_block(tmp_path):
     table, info = read(path, "asc")
     assert table["t_ns"].to_pylist() == [1_234_000]
     assert info.start_time_ns == 1_797_926_400_000_000_000
+
+
+def blf_object(kind, t, content, version=1):
+    head = 32 if version == 1 else 40
+    extra = b"\0" * (head - 32)
+    data = struct.pack("<4sHHLL", b"LOBJ", head, version, head + len(content), kind)
+    data += struct.pack("<LHHQ", 2, 0, 0, t) + extra + content
+    return data + b"\0" * (len(content) % 4)
+
+
+def write_blf(path, objects, container=1 << 20):
+    """Objects in compressed containers, like CANoe: they can go on in the next container."""
+    with can.BLFWriter(path):
+        pass
+    header = path.read_bytes()[:144]
+    stream = b"".join(objects)
+    with open(path, "wb") as f:
+        f.write(header)
+        for i in range(0, len(stream), container):
+            body = zlib.compress(stream[i : i + container])
+            f.write(struct.pack("<4sHHLL", b"LOBJ", 16, 1, 32 + len(body), 10))
+            f.write(struct.pack("<H6xL4x", 2, len(stream[i : i + container])) + body)
+            f.write(b"\0" * (len(body) % 4))
+        size = f.tell()
+        f.seek(16)
+        f.write(struct.pack("<Q", size))
+
+
+def errors_of(table):
+    return [
+        (r["channel"], TYPES[r["error_type"]], PLACES.get(r["error_place"]), r["can_id"])
+        for r in table.to_pylist()
+        if r["error"]
+    ]
+
+
+def error_ext(channel, flags, ecc, extended, can_id=0):
+    return struct.pack("<HHLBBBxLLH2x8s", channel, 0, flags, ecc, 0, 0, 0, can_id, extended, b"")
+
+
+FRAME = struct.pack("<HBBL8s", 1, 0, 8, 0x100, b"LOBJ1234")
+
+
+@pytest.mark.parametrize("container", [1 << 20, 200, 77])
+@pytest.mark.parametrize("version", [1, 2])
+def test_error_records_of_blf(tmp_path, container, version):
+    fd = struct.pack("<BBBBHHHBxLLLLLLLH2x", 3, 15, 0, 0xC7, 2, 0x31CA, 1, 0, 0x44, *[0] * 6, 556)
+    contents = [
+        (1, FRAME),
+        (2, struct.pack("<HHL", 2, 0, 0)),  # the oldest kind, which python-can skips
+        (2, struct.pack("<HH", 1, 0)),  # the same without its last field
+        (1, FRAME),
+        (73, error_ext(1, 0xE, 0x82, 0x20A2, 0x200)),
+        (73, error_ext(1, 1, 0b10100010, 0)),
+        (73, error_ext(1, 1, 0b11011001, 0, 0x80000000 | 0x0CF00400)),
+        (73, error_ext(1, 0, 0xFF, 0xFFFF)),
+        (73, error_ext(1, 2, 0, 0xFFFF)),
+        (104, fd),
+        (1, FRAME),
+    ]
+    path = tmp_path / "x.blf"
+    objects = [blf_object(k, i * 1001, c, version) for i, (k, c) in enumerate(contents)]
+    write_blf(path, objects, container)
+    table, info = read(path, "blf")
+    assert not info.warnings
+    assert table["t_ns"].to_pylist() == [i * 1001 for i in range(len(contents))]
+    assert errors_of(table) == [
+        (2, None, None, 0),
+        (1, None, None, 0),
+        (1, "Stuff error", None, 0x200),
+        (1, "Stuff error", "identifier", 0),
+        (1, "Other error", "ACK slot", 0x0CF00400),
+        (1, None, None, 0),
+        (1, None, None, 0),
+        (3, "ACK error", None, 0x44),
+    ]
+    frames = [r for r in table.to_pylist() if not r["error"]]
+    assert [r["data"] for r in frames] == [b"LOBJ1234"] * 3
+    assert {r["error_type"] for r in frames} == {0}
+
+
+def test_error_records_of_asc(tmp_path):
+    # These error lines are from the CANoe examples that python-can is tested with.
+    fd = "Not Acknowledge error, dominant error flag fffe c7 31ca Arb. 556 44 0 0 f 64"
+    path = tmp_path / "x.asc"
+    path.write_text(
+        "date Sam Sep 30 15:06:13.191 2017\nbase hex  timestamps absolute\n"
+        "internal events logged\nBegin Triggerblock Sam Sep 30 15:06:13.191 2017\n"
+        "   0.000000 Start of measurement\n"
+        "   2.501000 1 ErrorFrame\n"
+        "   2.501010 1 ErrorFrame ECC: 10100010\n"
+        "   2.501020 2 ErrorFrame Flags = 0xe CodeExt = 0x20a2 Code = 0x82 ID = 0 DLC = 0 "
+        "Position = 5 Length = 11300\n"
+        "   2.501030 2 ErrorFrame Flags = 0xe CodeExt = 0x20a2 Code = 0x82 ID = 418119424x DLC = 8 "
+        "Position = 50 Length = 11300\n"
+        "   3.000000 1  100  Rx d 1 FF\n"
+        f"  30.806898 CANFD   5 Tx ErrorFrame {fd} {'00 ' * 64} 1331984 11 0 46500250 460a0250\n"
+        "  31.000000 CANFD   5 Tx ErrorFrame\n"
+        "End TriggerBlock\n"
+    )
+    table, _ = read(path, "asc")
+    assert errors_of(table) == [
+        (1, None, None, 0),
+        (1, "Stuff error", "identifier", 0),
+        (2, "Stuff error", None, 0),
+        (2, "Stuff error", None, 0x18EBFF00),
+        (5, "ACK error", None, 0x44),
+        (5, None, None, 0),
+    ]
+    assert table["extended"].to_pylist()[3] and table.num_rows == 7

@@ -450,7 +450,7 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .trace > .notice { border-radius: 0; }
 .trace-row {
   display: grid; align-items: center; height: 23px; padding-right: 10px; column-gap: 12px; white-space: nowrap; border-bottom: 1px solid var(--grid);
-  grid-template-columns: 22px 104px 24px 84px minmax(130px, 300px) 26px 56px 30px minmax(190px, 1fr);
+  grid-template-columns: 22px 104px 24px 84px minmax(130px, 300px) 26px 76px 30px minmax(190px, 1fr);
 }
 .trace-row > * { overflow: hidden; text-overflow: ellipsis; }
 .trace-row > :nth-child(2), .trace-row > :nth-child(3), .trace-row > :nth-child(8) { text-align: right; }
