@@ -1,0 +1,18 @@
+# Never commit measurement data: it is large and may be confidential.
+*.mf4
+*.mdf
+*.blf
+*.asc
+/data/
+backend/data/
+samples/
+
+.env
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+node_modules/
+dist/
+celerybeat-schedule*

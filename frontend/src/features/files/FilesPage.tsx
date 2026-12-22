@@ -1,0 +1,217 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useRef, useState } from 'react'
+import { api } from '../../api/client'
+import type { Measurement } from '../../api/types'
+import { formatBytes, formatCount, formatSeconds, formatStart } from '../../shared/format'
+import { Icon, IconButton, Notice, ThemeButton } from '../../shared/ui'
+import { uploadFile } from './upload'
+
+interface Upload {
+  key: number
+  file: File
+  progress: number
+  error: string | null
+  controller: AbortController
+}
+
+const ACCEPT = ['mf4', 'mdf', 'blf', 'asc']
+const BUSY = new Set(['UPLOADING', 'QUEUED', 'INDEXING'])
+let nextKey = 1
+
+export function FilesPage() {
+  const client = useQueryClient()
+  const [uploads, setUploads] = useState<Upload[]>([])
+  const [over, setOver] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+  const input = useRef<HTMLInputElement>(null)
+
+  const files = useQuery({
+    queryKey: ['measurements'],
+    queryFn: api.measurements,
+    refetchInterval: (q) => (q.state.data?.some((m) => BUSY.has(m.status)) ? 1000 : 15_000),
+  })
+  const usage = useQuery({ queryKey: ['usage'], queryFn: api.usage, refetchInterval: 15_000 })
+  const refresh = () => {
+    client.invalidateQueries({ queryKey: ['measurements'] })
+    client.invalidateQueries({ queryKey: ['usage'] })
+  }
+
+  function change(key: number, patch: Partial<Upload>) {
+    setUploads((list) => list.map((u) => (u.key === key ? { ...u, ...patch } : u)))
+  }
+  const drop = (key: number) => setUploads((list) => list.filter((u) => u.key !== key))
+
+  async function run(upload: Upload) {
+    try {
+      await uploadFile(upload.file, (progress) => change(upload.key, { progress }), upload.controller.signal)
+      drop(upload.key)
+    } catch (error) {
+      if (upload.controller.signal.aborted) drop(upload.key)
+      else change(upload.key, { error: (error as Error).message })
+    }
+    refresh()
+  }
+
+  function start(list: FileList | File[]) {
+    const chosen = [...list]
+    const good = chosen.filter((f) => ACCEPT.includes(f.name.split('.').pop()!.toLowerCase()) && f.size > 0)
+    const bad = chosen.filter((f) => !good.includes(f))
+    setMessage(bad.length ? `Not uploaded: ${bad.map((f) => f.name).join(', ')}. Choose MF4, MDF, BLF or ASC files that are not empty.` : null)
+    const added = good.map((file) => ({ key: nextKey++, file, progress: 0, error: null, controller: new AbortController() }))
+    setUploads((current) => [...current, ...added])
+    added.forEach(run)
+  }
+
+  function retry(upload: Upload) {
+    const again = { ...upload, error: null, controller: new AbortController() }
+    change(upload.key, again)
+    run(again)
+  }
+
+  // Uploads started in this tab have their own row; hide their server-side twin.
+  const uploading = new Set(uploads.map((u) => u.file.name))
+  const rows = files.data?.filter((m) => !(m.status === 'UPLOADING' && uploading.has(m.filename)))
+
+  return (
+    <div className="files">
+      <header className="topbar">
+        <h1>Measurement Viewer</h1>
+        <div className="spacer" />
+        {usage.data && (
+          <div className="disk" title={`${formatBytes(usage.data.free_bytes)} free of ${formatBytes(usage.data.total_bytes)}`}>
+            <span>Disk {Math.round(usage.data.used_percent)}% used</span>
+            <span className={`meter ${usage.data.blocked ? 'critical' : usage.data.warning ? 'warning' : ''}`}>
+              <i style={{ width: `${usage.data.used_percent}%` }} />
+            </span>
+          </div>
+        )}
+        <ThemeButton />
+      </header>
+
+      <main>
+        <div
+          className={`dropzone ${over ? 'over' : ''}`}
+          onDragOver={(e) => { e.preventDefault(); setOver(true) }}
+          onDragLeave={() => setOver(false)}
+          onDrop={(e) => { e.preventDefault(); setOver(false); start(e.dataTransfer.files) }}
+        >
+          <p><strong>Drop measurement files here</strong></p>
+          <p className="muted">
+            MF4, MDF, BLF or ASC, up to {formatBytes(usage.data?.max_upload_bytes ?? 10e9)}.
+            Files are deleted {usage.data?.expire_days ?? 14} days after they were last opened, so keep your originals.
+          </p>
+          <button type="button" className="primary" onClick={() => input.current?.click()}>Choose files</button>
+          <input ref={input} type="file" multiple hidden accept={ACCEPT.map((x) => '.' + x).join(',')}
+            onChange={(e) => { start(e.target.files ?? []); e.target.value = '' }} />
+        </div>
+
+        {message && <Notice tone="warning">{message}</Notice>}
+        {usage.data?.warning && (
+          <Notice tone={usage.data.blocked ? 'error' : 'warning'}>
+            {usage.data.blocked
+              ? 'The disk is almost full, so new uploads are blocked. Delete files you no longer need.'
+              : 'The disk is filling up. Please delete files you no longer need.'}
+          </Notice>
+        )}
+        {files.error && <Notice tone="error">{files.error.message}</Notice>}
+
+        {uploads.length > 0 && (
+          <ul className="uploads">
+            {uploads.map((u) => (
+              <li key={u.key}>
+                <span className="name">{u.file.name}</span>
+                {u.error ? (
+                  <>
+                    <span className="error-text">{u.error}</span>
+                    <IconButton icon="retry" label="Continue upload" onClick={() => retry(u)} />
+                  </>
+                ) : (
+                  <>
+                    <span className="meter"><i style={{ width: `${u.progress * 100}%` }} /></span>
+                    <span className="number">{Math.floor(u.progress * 100)}%</span>
+                  </>
+                )}
+                <IconButton icon="close" label="Stop upload" onClick={() => { u.controller.abort(); if (u.error) drop(u.key) }} />
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {rows && rows.length > 0 && (
+          <table className="file-table">
+            <thead>
+              <tr><th>File</th><th>Recorded</th><th className="right">Length</th><th className="right">Size</th><th>Status</th><th>Deleted on</th><th><span className="sr-only">Actions</span></th></tr>
+            </thead>
+            <tbody>{rows.map((m) => <FileRow key={m.id} m={m} refresh={refresh} />)}</tbody>
+          </table>
+        )}
+        {rows?.length === 0 && uploads.length === 0 && (
+          <p className="empty">No files yet. Upload a recording to look at its signals or CAN trace.</p>
+        )}
+      </main>
+    </div>
+  )
+}
+
+function FileRow({ m, refresh }: { m: Measurement; refresh: () => void }) {
+  const [confirming, setConfirming] = useState(false)
+  const act = useMutation({ mutationFn: (f: () => Promise<unknown>) => f(), onSettled: refresh })
+  const open = () => { location.hash = `#/m/${m.id}` }
+  const canLog = m.format === 'blf' || m.format === 'asc'
+  return (
+    <tr className={m.status === 'READY' ? 'ready' : ''}>
+      <td>
+        {m.status === 'READY'
+          ? <button type="button" className="link" onClick={open}>{m.filename}</button>
+          : <span>{m.filename}</span>}
+        {m.frame_count !== null && <div className="muted small">{formatCount(m.frame_count)} CAN frames</div>}
+      </td>
+      <td className="muted">{m.start_time_ns ? formatStart(m.start_time_ns, !canLog) : '–'}</td>
+      <td className="right number" title={m.status === 'READY' && m.duration_ns === null ? 'Known after the first signal is read' : undefined}>{m.duration_ns !== null ? `${formatSeconds(m.duration_ns, 1)} s` : '–'}</td>
+      <td className="right number">{formatBytes(m.size_bytes)}</td>
+      <td><StatusCell m={m} /></td>
+      <td>{m.keep ? 'Kept' : m.expires_at ? new Date(m.expires_at).toLocaleDateString('en-GB', { dateStyle: 'medium' }) : '–'}</td>
+      <td className="actions">
+        {confirming ? (
+          <>
+            <button type="button" className="danger" onClick={() => act.mutate(() => api.remove(m.id))}>Delete file</button>
+            <button type="button" onClick={() => setConfirming(false)}>Cancel</button>
+          </>
+        ) : (
+          <>
+            {(m.status === 'QUEUED' || m.status === 'INDEXING') &&
+              <button type="button" onClick={() => act.mutate(() => api.cancel(m.id))}>Stop</button>}
+            {(m.status === 'FAILED' || m.status === 'CANCELED') &&
+              <IconButton icon="retry" label="Process again" onClick={() => act.mutate(() => api.retry(m.id))} />}
+            {m.status === 'READY' &&
+              <IconButton icon="pin" className={m.keep ? 'on' : ''} aria-pressed={m.keep}
+                label={m.keep ? 'Allow automatic deletion' : 'Keep this file'}
+                onClick={() => act.mutate(() => api.setKeep(m.id, !m.keep))} />}
+            <IconButton icon="trash" label={`Delete ${m.filename}`} onClick={() => setConfirming(true)} />
+          </>
+        )}
+        {act.error && <div className="error-text small">{act.error.message}</div>}
+      </td>
+    </tr>
+  )
+}
+
+function StatusCell({ m }: { m: Measurement }) {
+  switch (m.status) {
+    case 'READY':
+      return m.warnings.length
+        ? <span className="status" title={m.warnings.join('\n')}><Icon name="warning" size={14} /> Ready, {m.warnings.length} note{m.warnings.length > 1 ? 's' : ''}</span>
+        : <span>Ready</span>
+    case 'INDEXING':
+      return (
+        <span className="status">Reading
+          <span className="meter"><i style={{ width: `${m.progress * 100}%` }} /></span>
+          <span className="number">{Math.floor(m.progress * 100)}%</span>
+        </span>
+      )
+    case 'QUEUED': return <span>Waiting</span>
+    case 'UPLOADING': return <span className="muted">Upload not finished</span>
+    case 'CANCELED': return <span className="muted">Stopped</span>
+    case 'FAILED': return <span className="error-text">{m.error ?? 'Failed'}</span>
+  }
+}

@@ -1,0 +1,104 @@
+name: meas-viewer
+
+x-backend: &backend
+  image: meas-viewer-backend
+  build:
+    context: .
+    dockerfile: infra/backend.Dockerfile
+  restart: unless-stopped
+  environment: &environment
+    MV_DATABASE_URL: postgresql+psycopg://meas:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres/meas
+    MV_REDIS_URL: redis://redis:6379/0
+    MV_JOB_BACKEND: celery
+    MV_DATA_DIR: /data
+    MV_EXPIRE_DAYS: ${MV_EXPIRE_DAYS:-14}
+  volumes:
+    - ${DATA_PATH:-data}:/data
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-after-migration: &after-migration
+  migrate:
+    condition: service_completed_successfully
+  redis:
+    condition: service_healthy
+
+services:
+  web:
+    image: meas-viewer-web
+    build:
+      context: .
+      dockerfile: infra/web.Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  migrate:
+    <<: *backend
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Memory limits follow section 10.2 of the architecture (64 GB PC).
+  backend:
+    <<: *backend
+    depends_on: *after-migration
+    mem_limit: 12g
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/api/health')"]
+      interval: 10s
+      start_period: 20s
+
+  worker-heavy: # MF4 conversion, BLF/ASC indexing
+    <<: *backend
+    command: ["python", "-m", "celery", "-A", "app.workers.celery_app", "worker", "-Q", "heavy", "-c", "2", "-n", "heavy@%h", "-l", "info"]
+    depends_on: *after-migration
+    mem_limit: 16g
+    stop_grace_period: 30s
+
+  worker-light: # DBC decoding, deletion, maintenance
+    <<: *backend
+    command: ["python", "-m", "celery", "-A", "app.workers.celery_app", "worker", "-Q", "light", "-c", "2", "-n", "light@%h", "-l", "info"]
+    depends_on: *after-migration
+    mem_limit: 8g
+
+  beat:
+    <<: *backend
+    command: ["python", "-m", "celery", "-A", "app.workers.celery_app", "beat", "-s", "/tmp/celerybeat-schedule", "-l", "info"]
+    depends_on: *after-migration
+    mem_limit: 512m
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--maxmemory-policy", "noeviction"]
+    restart: unless-stopped
+    mem_limit: 1g
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: meas
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: meas
+    mem_limit: 2g
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U meas"]
+      interval: 5s
+
+volumes:
+  data:
+  redis:
+  postgres:

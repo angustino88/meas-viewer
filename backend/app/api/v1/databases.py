@@ -1,0 +1,130 @@
+from fastapi import APIRouter, HTTPException, UploadFile
+from sqlalchemy import func, select
+
+from app.api.deps import Db, Storage, ready_measurement
+from app.api.schemas import AttachmentOut, AttachRequest, DatabaseOut
+from app.core.config import get_settings
+from app.decoders.dbc import InvalidDatabase
+from app.domain.models import (
+    BusDatabase,
+    ChannelGroup,
+    DatabaseAttachment,
+    FrameIdSummary,
+)
+from app.processing.series import remove_group_files
+from app.services import databases
+
+router = APIRouter(tags=["databases"])
+
+
+def _attachment(a: DatabaseAttachment) -> AttachmentOut:
+    return AttachmentOut(
+        id=a.id,
+        database_id=a.database_id,
+        filename=a.database.filename,
+        can_channel=a.can_channel,
+        j1939=a.j1939,
+        matched_messages=a.matched_messages,
+        message_count=a.database.message_count,
+        warnings=a.warnings,
+    )
+
+
+@router.get("/databases")
+def list_databases(s: Db) -> list[DatabaseOut]:
+    rows = s.scalars(select(BusDatabase).order_by(BusDatabase.filename))
+    return [DatabaseOut.model_validate(d, from_attributes=True) for d in rows]
+
+
+@router.post("/databases", status_code=201)
+def upload_database(file: UploadFile, s: Db, storage: Storage) -> DatabaseOut:
+    name = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+    if not name.lower().endswith(".dbc"):
+        raise HTTPException(400, "Only DBC files are supported.")
+    limit = get_settings().max_database_bytes
+    content = file.file.read(limit + 1)
+    if len(content) > limit:
+        raise HTTPException(413, "This DBC file is too large.")
+    try:
+        row = databases.save_database(s, name[:255], content, storage)
+    except InvalidDatabase as exc:
+        raise HTTPException(400, str(exc)) from exc
+    s.commit()
+    return DatabaseOut.model_validate(row, from_attributes=True)
+
+
+@router.delete("/databases/{database_id}", status_code=204)
+def delete_database(database_id: str, s: Db, storage: Storage) -> None:
+    row = s.get(BusDatabase, database_id)
+    if row is None:
+        raise HTTPException(404, "This DBC file does not exist.")
+    used = s.scalar(select(func.count()).where(DatabaseAttachment.database_id == database_id))
+    if used:
+        raise HTTPException(409, f"This DBC file is attached to {used} recording(s).")
+    s.delete(row)
+    s.commit()
+    storage.database_path(database_id).unlink(missing_ok=True)
+
+
+@router.get("/measurements/{measurement_id}/can-channels")
+def can_channels(measurement_id: str, s: Db) -> list[dict]:
+    ready_measurement(s, measurement_id)
+    rows = s.execute(
+        select(
+            FrameIdSummary.can_channel,
+            func.count(),
+            func.sum(FrameIdSummary.frame_count),
+        )
+        .where(FrameIdSummary.measurement_id == measurement_id)
+        .group_by(FrameIdSummary.can_channel)
+        .order_by(FrameIdSummary.can_channel)
+    )
+    return [{"channel": c, "identifiers": n, "frames": int(f)} for c, n, f in rows]
+
+
+@router.get("/measurements/{measurement_id}/databases")
+def list_attachments(measurement_id: str, s: Db) -> list[AttachmentOut]:
+    ready_measurement(s, measurement_id)
+    rows = s.scalars(
+        select(DatabaseAttachment)
+        .where(DatabaseAttachment.measurement_id == measurement_id)
+        .order_by(DatabaseAttachment.can_channel, DatabaseAttachment.created_at)
+    )
+    return [_attachment(a) for a in rows]
+
+
+@router.post("/measurements/{measurement_id}/databases", status_code=201)
+def attach_database(
+    measurement_id: str, body: AttachRequest, s: Db, storage: Storage
+) -> AttachmentOut:
+    m = ready_measurement(s, measurement_id)
+    if not m.frame_count:
+        raise HTTPException(409, "This file has no CAN frames, so it does not need a DBC.")
+    database = s.get(BusDatabase, body.database_id)
+    if database is None:
+        raise HTTPException(404, "This DBC file does not exist.")
+    exists = s.scalar(
+        select(DatabaseAttachment.id).where(
+            DatabaseAttachment.measurement_id == m.id,
+            DatabaseAttachment.database_id == database.id,
+            DatabaseAttachment.can_channel == body.can_channel,
+        )
+    )
+    if exists:
+        raise HTTPException(409, "This DBC is already attached to this channel.")
+    use_j1939 = database.has_j1939 if body.j1939 is None else body.j1939
+    a = databases.attach(s, m, database, body.can_channel, use_j1939, storage)
+    s.commit()
+    return _attachment(a)
+
+
+@router.delete("/measurements/{measurement_id}/databases/{attachment_id}", status_code=204)
+def detach_database(measurement_id: str, attachment_id: str, s: Db, storage: Storage) -> None:
+    a = s.get(DatabaseAttachment, attachment_id)
+    if a is None or a.measurement_id != measurement_id:
+        raise HTTPException(404, "This DBC is not attached.")
+    groups = s.scalars(select(ChannelGroup).where(ChannelGroup.attachment_id == a.id)).all()
+    s.delete(a)  # groups and signals follow by foreign key
+    s.commit()
+    for group in groups:
+        remove_group_files(storage, measurement_id, group)

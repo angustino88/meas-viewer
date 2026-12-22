@@ -1,0 +1,43 @@
+from celery import Celery
+from celery.schedules import crontab
+
+from app.core.config import get_settings
+
+celery_app = Celery("meas-viewer", broker=get_settings().redis_url)
+celery_app.conf.update(
+    task_ignore_result=True,
+    task_default_queue="light",
+    # Messages are acknowledged at the start. Recovery is done from the jobs table,
+    # so the Redis visibility timeout cannot start a long job twice.
+    task_acks_late=False,
+    worker_prefetch_multiplier=1,
+    worker_max_tasks_per_child=20,  # returns memory after large files
+    task_time_limit=2 * 3600,
+    broker_connection_retry_on_startup=True,
+    timezone="UTC",
+    beat_schedule={
+        "reconcile-jobs": {"task": "reconcile", "schedule": 60.0},
+        "cleanup": {"task": "cleanup", "schedule": crontab(minute=20)},
+    },
+)
+
+
+@celery_app.task(name="run_job")
+def run_job_task(job_id: str) -> None:
+    from app.workers.runner import run_job
+
+    run_job(job_id)
+
+
+@celery_app.task(name="reconcile")
+def reconcile_task() -> None:
+    from app.services.jobs import reconcile
+
+    reconcile()
+
+
+@celery_app.task(name="cleanup")
+def cleanup_task() -> None:
+    from app.services.cleanup import cleanup
+
+    cleanup()

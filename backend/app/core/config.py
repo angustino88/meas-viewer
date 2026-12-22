@@ -1,0 +1,46 @@
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+GB = 1_000_000_000
+
+
+class Settings(BaseSettings):
+    """All settings can be overridden with MV_* environment variables."""
+
+    model_config = SettingsConfigDict(env_prefix="MV_", env_file=".env", extra="ignore")
+
+    data_dir: Path = Path("./data")
+    database_url: str = "sqlite:///./data/meas-viewer.db"
+    redis_url: str = "redis://localhost:6379/0"
+    # "thread" runs jobs inside the API process: no Redis needed for development.
+    job_backend: Literal["celery", "thread"] = "thread"
+
+    max_upload_bytes: int = 10 * GB
+    chunk_bytes: int = 32 * 1024 * 1024
+    # Free space needed before an upload is accepted, as a multiple of its size
+    # (original + Parquet + working space).
+    space_factor: float = 2.5
+
+    expire_days: int = 14
+    abandoned_upload_hours: int = 24
+    disk_warn_percent: float = 80
+    disk_block_percent: float = 90
+
+    duckdb_memory: str = "4GB"
+    duckdb_threads: int = 2
+    # Sample memory allowed for one MF4 conversion batch.
+    convert_batch_bytes: int = 3 * GB
+    frame_batch: int = 100_000
+
+    max_points: int = 4000
+    max_signals_per_query: int = 64
+    max_frames_per_page: int = 1000
+    max_database_bytes: int = 50_000_000
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

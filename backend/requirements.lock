@@ -1,0 +1,176 @@
+alembic==1.20.1
+    # via meas-viewer-backend (pyproject.toml)
+amqp==5.4.2
+    # via kombu
+annotated-doc==0.0.7
+    # via fastapi
+annotated-types==0.8.0
+    # via pydantic
+anyio==4.16.0
+    # via
+    #   fastapi
+    #   starlette
+    #   watchfiles
+argparse-addons==0.12.0
+    # via cantools
+asammdf==8.8.35
+    # via meas-viewer-backend (pyproject.toml)
+attrs==26.1.0
+    # via canmatrix
+billiard==4.3.2
+    # via celery
+bitstruct==8.24.0
+    # via cantools
+canmatrix==1.2
+    # via asammdf
+cantools==46.0.0
+    # via meas-viewer-backend (pyproject.toml)
+celery==5.7.0
+    # via meas-viewer-backend (pyproject.toml)
+chardet==7.7.0
+    # via asammdf
+click==8.5.1
+    # via
+    #   canmatrix
+    #   celery
+    #   click-didyoumean
+    #   click-plugins
+    #   click-repl
+    #   uvicorn
+click-didyoumean==0.3.1
+    # via celery
+click-plugins==1.1.1.2
+    # via celery
+click-repl==0.4.1
+    # via celery
+crccheck==1.3.1
+    # via cantools
+deflate==0.9.0
+    # via asammdf
+duckdb==2.0.1
+    # via meas-viewer-backend (pyproject.toml)
+fastapi==0.168.4
+    # via meas-viewer-backend (pyproject.toml)
+h11==0.16.0
+    # via uvicorn
+httptools==0.9.0
+    # via uvicorn
+idna==3.22
+    # via anyio
+isal==1.9.1
+    # via asammdf
+kombu==5.7.0
+    # via celery
+lxml==6.2.1
+    # via
+    #   asammdf
+    #   canmatrix
+lz4==4.4.5
+    # via asammdf
+mako==1.4.3
+    # via alembic
+markupsafe==3.0.4
+    # via mako
+numexpr==2.14.2
+    # via asammdf
+numpy==2.5.5
+    # via
+    #   meas-viewer-backend (pyproject.toml)
+    #   asammdf
+    #   numexpr
+    #   pandas
+    #   tsdownsample
+opentelemetry-api==1.46.2
+    # via fastapi
+orjson==3.13.0
+    # via meas-viewer-backend (pyproject.toml)
+packaging==26.4
+    # via python-can
+pandas==3.1.2
+    # via asammdf
+prompt-toolkit==3.0.53
+    # via click-repl
+psycopg==3.3.10
+    # via meas-viewer-backend (pyproject.toml)
+psycopg-binary==3.3.10
+    # via psycopg
+pyarrow==27.0.0
+    # via meas-viewer-backend (pyproject.toml)
+pydantic==2.14.4
+    # via
+    #   fastapi
+    #   pydantic-settings
+pydantic-core==2.50.5
+    # via pydantic
+pydantic-settings==2.16.4
+    # via meas-viewer-backend (pyproject.toml)
+python-can==4.7.0
+    # via
+    #   meas-viewer-backend (pyproject.toml)
+    #   cantools
+python-dateutil==2.9.0.post0
+    # via
+    #   asammdf
+    #   celery
+    #   pandas
+python-dotenv==1.2.4
+    # via
+    #   pydantic-settings
+    #   uvicorn
+python-multipart==0.0.37
+    # via meas-viewer-backend (pyproject.toml)
+pyyaml==6.0.5
+    # via uvicorn
+redis==8.2.1
+    # via meas-viewer-backend (pyproject.toml)
+six==1.17.0
+    # via python-dateutil
+sqlalchemy==2.1.10
+    # via
+    #   meas-viewer-backend (pyproject.toml)
+    #   alembic
+starlette==1.11.2
+    # via fastapi
+textparser==0.26.2
+    # via cantools
+tsdownsample==0.1.5.1
+    # via meas-viewer-backend (pyproject.toml)
+typing-extensions==4.16.0
+    # via
+    #   alembic
+    #   anyio
+    #   asammdf
+    #   click-repl
+    #   fastapi
+    #   opentelemetry-api
+    #   pydantic
+    #   pydantic-core
+    #   pydantic-settings
+    #   sqlalchemy
+    #   typing-inspection
+typing-inspection==0.4.5
+    # via
+    #   fastapi
+    #   pydantic
+    #   pydantic-settings
+tzlocal==5.4.5
+    # via celery
+uvicorn==0.58.0
+    # via meas-viewer-backend (pyproject.toml)
+uvloop==0.24.0
+    # via uvicorn
+vine==5.1.0
+    # via
+    #   amqp
+    #   celery
+    #   kombu
+watchfiles==1.3.0
+    # via uvicorn
+wcwidth==0.9.6
+    # via prompt-toolkit
+websockets==17.4
+    # via uvicorn
+wrapt==2.5.2
+    # via python-can
+zstd==1.5.7.2
+    # via asammdf

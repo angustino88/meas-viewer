@@ -1,0 +1,57 @@
+import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import { useTheme } from './theme'
+
+const ICONS = {
+  back: 'M15 5l-7 7 7 7',
+  close: 'M6 6l12 12M18 6L6 18',
+  plus: 'M12 5v14M5 12h14',
+  up: 'M6 15l6-6 6 6',
+  down: 'M6 9l6 6 6-6',
+  right: 'M9 6l6 6-6 6',
+  search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5',
+  eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z',
+  eyeOff: 'M3 3l18 18M6 7c-2.600 1.700-4 5-4 5s4 7 10 7c1.800 0 3.400-.6 4.800-1.500M10 5.200A10 10 0 0112 5c6 0 10 7 10 7s-.8 1.500-2.300 3',
+  sun: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.500 1.500M17.500 17.500L19 19M5 19l1.500-1.500M17.500 6.500L19 5',
+  moon: 'M20 14A8 8 0 0110 4a8 8 0 1010 10z',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
+  pin: 'M9 4h6l-1 7 4 3H6l4-3zM12 14v7',
+  retry: 'M4 12a8 8 0 108-8 8 8 0 00-6 2.700M6 3v4h4',
+  warning: 'M12 4l9 16H3zM12 10v4M12 17v.5',
+  grip: 'M9 6v.5M15 6v.5M9 12v.5M15 12v.5M9 18v.5M15 18v.5',
+}
+export type IconName = keyof typeof ICONS
+
+export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth={name === 'grip' ? 3 : 1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={ICONS[name]} />
+    </svg>
+  )
+}
+
+interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  icon: IconName
+  label: string
+}
+export const IconButton = ({ icon, label, className = '', ...rest }: IconButtonProps) => (
+  <button type="button" className={`icon-button ${className}`} aria-label={label} title={label} {...rest}>
+    <Icon name={icon} />
+  </button>
+)
+
+export function ThemeButton() {
+  const { theme, toggle } = useTheme()
+  return <IconButton icon={theme === 'dark' ? 'sun' : 'moon'} label={`Use ${theme === 'dark' ? 'light' : 'dark'} colors`} onClick={toggle} />
+}
+
+export const Notice = ({ tone, children }: { tone: 'warning' | 'error'; children: ReactNode }) => (
+  <div className={`notice ${tone}`} role={tone === 'error' ? 'alert' : 'status'}>
+    <Icon name="warning" />
+    <div>{children}</div>
+  </div>
+)
+
+export const Spinner = ({ label }: { label: string }) => (
+  <span className="spinner" role="status"><i aria-hidden="true" />{label}</span>
+)

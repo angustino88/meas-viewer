@@ -1,0 +1,54 @@
+import logging
+import threading
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
+from app.api.v1 import databases, frames, measurements, signals, uploads
+from app.core.config import get_settings
+from app.storage.local import get_storage
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger(__name__)
+
+
+def _development_loop(stop: threading.Event) -> None:
+    """Does the work of Celery beat when jobs run inside this process."""
+    from app.services.cleanup import cleanup
+    from app.services.jobs import reconcile
+
+    ticks = 0
+    while not stop.wait(30):
+        ticks += 1
+        try:
+            reconcile()
+            if ticks % 120 == 0:
+                cleanup()
+        except Exception:
+            log.exception("Background maintenance failed")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    app.state.storage = get_storage()
+    stop = threading.Event()
+    if get_settings().job_backend == "thread":
+        threading.Thread(target=_development_loop, args=(stop,), daemon=True).start()
+    yield
+    stop.set()
+
+
+app = FastAPI(
+    title="Measurement Viewer API",
+    version="0.1.0",
+    lifespan=lifespan,
+    docs_url="/api/docs",
+    openapi_url="/api/openapi.json",
+)
+for module in (uploads, measurements, signals, frames, databases):
+    app.include_router(module.router, prefix="/api/v1")
+
+
+@app.get("/api/health")
+def health() -> dict:
+    return {"status": "ok"}

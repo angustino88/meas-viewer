@@ -1,0 +1,115 @@
+"""Runs one job. Used by Celery and by the development thread pool."""
+
+import logging
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.db import session_scope
+from app.domain.models import (
+    ChannelGroup,
+    GroupState,
+    Job,
+    JobState,
+    Measurement,
+    Status,
+    utcnow,
+)
+from app.processing.ingest import ingest
+from app.processing.series import convert_group, decode_group
+from app.services import jobs
+from app.storage.local import get_storage
+
+log = logging.getLogger(__name__)
+
+
+def run_job(job_id: str) -> None:
+    with session_scope() as s:
+        job = jobs.claim(s, job_id)
+        if job is None:
+            return  # finished, canceled, or taken by another worker
+        measurement_id, kind, payload = job.measurement_id, job.kind, job.payload
+
+    try:
+        with jobs.heartbeat(job_id):
+            _run(job_id, measurement_id, kind, payload)
+    except jobs.JobBusy:
+        with session_scope() as s:
+            if job := s.get(Job, job_id):
+                job.state, job.dispatched_at = JobState.QUEUED, None
+                job.attempt -= 1
+    except jobs.JobCanceled:
+        log.info("Job %s (%s) was canceled", job_id, kind)
+        with session_scope() as s:
+            if job := s.get(Job, job_id):
+                job.state, job.finished_at = JobState.CANCELED, utcnow()
+    except Exception as exc:
+        log.exception("Job %s (%s) failed", job_id, kind)
+        with session_scope() as s:
+            if job := s.get(Job, job_id):
+                mark_failed(s, job, str(exc) or type(exc).__name__)
+
+
+def mark_failed(s: Session, job: Job, error: str) -> None:
+    job.state, job.error, job.finished_at = JobState.FAILED, error[:2000], utcnow()
+    if job.kind == "ingest":
+        m = s.get(Measurement, job.measurement_id)
+        if m and m.status in (Status.QUEUED, Status.INDEXING):
+            m.status, m.error = Status.FAILED, error[:2000]
+    elif group := s.get(ChannelGroup, job.payload.get("group_id", "")):
+        # A failed conversion never hides the measurement or its raw frames.
+        group.state, group.error = GroupState.FAILED, error[:2000]
+
+
+def _run(job_id: str, measurement_id: str, kind: str, payload: dict) -> None:
+    storage = get_storage()
+    if kind == "delete":
+        _delete(job_id, measurement_id)
+        return
+
+    with session_scope() as s:
+        m = s.get(Measurement, measurement_id)
+        if m is None or m.status in (Status.CANCELED, Status.DELETING):
+            raise jobs.JobCanceled
+        fmt = m.format
+        if kind == "ingest":
+            m.status, m.progress = Status.INDEXING, 0.0
+    report = jobs.progress_reporter(measurement_id, job_id)
+
+    if kind == "ingest":
+        ingest(measurement_id, fmt, storage, report)
+    elif kind == "convert":
+        convert_group(measurement_id, fmt, payload["group_id"], payload["signals"], storage, report)
+    elif kind == "decode":
+        decode_group(measurement_id, payload["group_id"], storage, report)
+    else:
+        raise ValueError(f"Unknown job kind: {kind}")
+
+    report(None)  # last chance to notice a cancel before publishing the result
+    with session_scope() as s:
+        job = s.get_one(Job, job_id)
+        job.state, job.finished_at = JobState.DONE, utcnow()
+        m = s.get_one(Measurement, measurement_id)
+        m.processed_bytes = storage.processed_bytes(measurement_id)
+        if kind == "ingest":
+            m.status, m.progress, m.error = Status.READY, 1.0, None
+        elif group := s.get(ChannelGroup, payload["group_id"]):
+            group.state, group.error = GroupState.READY, None
+
+
+def _delete(job_id: str, measurement_id: str) -> None:
+    with session_scope() as s:
+        active = s.scalar(
+            select(Job.id).where(
+                Job.measurement_id == measurement_id,
+                Job.state == JobState.RUNNING,
+                Job.id != job_id,
+            )
+        )
+        if active:
+            raise jobs.JobBusy  # that job stops at its next progress report
+    # Queries that still have a file open can finish: Linux keeps it until they close.
+    get_storage().delete_measurement(measurement_id)
+    with session_scope() as s:
+        if m := s.get(Measurement, measurement_id):
+            s.delete(m)

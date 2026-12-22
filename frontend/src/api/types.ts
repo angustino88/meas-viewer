@@ -1,0 +1,157 @@
+/** All times are integer nanoseconds from the start of the measurement. */
+
+export type Status = 'UPLOADING' | 'QUEUED' | 'INDEXING' | 'READY' | 'FAILED' | 'CANCELED'
+export type Method = 'previous' | 'nearest' | 'linear' | 'exact'
+
+export interface Measurement {
+  id: string
+  filename: string
+  format: 'mf4' | 'mdf' | 'blf' | 'asc'
+  size_bytes: number
+  processed_bytes: number
+  status: Status
+  progress: number
+  error: string | null
+  warnings: string[]
+  start_time_ns: string | null
+  duration_ns: number | null
+  frame_count: number | null
+  keep: boolean
+  created_at: string
+  last_opened_at: string
+  expires_at: string | null
+}
+
+export interface UploadState {
+  id: string
+  chunk_bytes: number
+  total_chunks: number
+  received: number[]
+}
+
+export interface StorageUsage {
+  total_bytes: number
+  free_bytes: number
+  used_percent: number
+  warning: boolean
+  blocked: boolean
+  expire_days: number
+  max_upload_bytes: number
+}
+
+export interface SignalInfo {
+  id: string
+  name: string
+  unit: string
+  comment: string
+  kind: 'numeric' | 'text' | 'unsupported'
+  discrete: boolean
+  value_table: Record<string, string> | null
+}
+
+export interface Group {
+  id: string
+  name: string
+  kind: 'native' | 'decoded'
+  source: string
+  sample_count: number
+  state: 'PENDING' | 'QUEUED' | 'READY' | 'FAILED'
+  error: string | null
+  signals: SignalInfo[]
+}
+
+type NotReady = { id: string; status: 'pending' | 'failed' | 'unsupported' | 'empty'; error?: string }
+
+export interface SeriesData {
+  id: string
+  status: 'ready'
+  kind: SignalInfo['kind']
+  discrete: boolean
+  value_table: Record<string, string> | null
+  t_ns: number[]
+  values: (number | null)[]
+  samples: number
+  reduced: boolean
+}
+export type SignalResult = SeriesData | NotReady
+
+export interface ProbeValue {
+  quality: 'exact' | 'held' | 'nearest' | 'interpolated' | 'invalid' | 'unavailable'
+  value: number | string | null
+  text: string | null
+  sample_t_ns: number | null
+  next_t_ns: number | null
+}
+export type ProbeResult =
+  | { id: string; status: 'ready'; method: Method; p1: ProbeValue; p2: ProbeValue; delta: number | string | null }
+  | NotReady
+
+export type StatisticsResult =
+  | {
+      id: string
+      status: 'ready'
+      count: number
+      invalid: number
+      min: number | null
+      max: number | null
+      mean: number | null
+      rms: number | null
+    }
+  | NotReady
+
+export interface Frame {
+  frame: number
+  t_ns: number
+  channel: number
+  can_id: number
+  extended: boolean
+  fd: boolean
+  brs: boolean
+  esi: boolean
+  remote: boolean
+  error: boolean
+  rx: boolean
+  dlc: number
+  data: string
+  name: string | null
+  j1939: { pgn: number; source: number; destination: number | null } | null
+}
+
+export interface DecodedValue {
+  name: string
+  value: number
+  raw: string
+  unit: string
+  text: string | null
+}
+
+export interface TraceFilter {
+  channel: number | null
+  direction: 'rx' | 'tx' | null
+  errorsOnly: boolean
+  search: string
+}
+
+export interface Database {
+  id: string
+  filename: string
+  message_count: number
+  has_j1939: boolean
+}
+
+export interface Attachment {
+  id: string
+  database_id: string
+  filename: string
+  can_channel: number
+  j1939: boolean
+  matched_messages: number
+  message_count: number
+  warnings: string[]
+}
+
+export interface CanChannel {
+  channel: number
+  identifiers: number
+  frames: number
+}

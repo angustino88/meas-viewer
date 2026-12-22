@@ -1,0 +1,220 @@
+"""Relational metadata. Measurement samples and CAN frames are never stored here."""
+
+import uuid
+from datetime import UTC, datetime
+from enum import StrEnum
+
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.types import TypeDecorator
+
+
+class Status(StrEnum):
+    UPLOADING = "UPLOADING"
+    QUEUED = "QUEUED"
+    INDEXING = "INDEXING"
+    READY = "READY"
+    FAILED = "FAILED"
+    CANCELED = "CANCELED"
+    DELETING = "DELETING"
+
+
+class JobState(StrEnum):
+    QUEUED = "QUEUED"
+    RUNNING = "RUNNING"
+    DONE = "DONE"
+    FAILED = "FAILED"
+    CANCELED = "CANCELED"
+
+
+class GroupState(StrEnum):
+    PENDING = "PENDING"  # known, not converted yet
+    QUEUED = "QUEUED"
+    READY = "READY"
+    FAILED = "FAILED"
+
+
+class UtcDateTime(TypeDecorator):
+    """Timezone-aware UTC on every database, including SQLite."""
+
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_result_value(self, value, dialect):
+        if value is not None and value.tzinfo is None:
+            return value.replace(tzinfo=UTC)
+        return value
+
+
+def new_id() -> str:
+    return uuid.uuid4().hex
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Measurement(Base):
+    __tablename__ = "measurements"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    filename: Mapped[str] = mapped_column(String(255))
+    format: Mapped[str] = mapped_column(String(8))
+    size_bytes: Mapped[int] = mapped_column(BigInteger)
+    processed_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
+    chunk_bytes: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(12), index=True)
+    progress: Mapped[float] = mapped_column(Float, default=0.0)
+    error: Mapped[str | None] = mapped_column(Text)
+    warnings: Mapped[list] = mapped_column(JSON, default=list)
+    start_time_ns: Mapped[int | None] = mapped_column(BigInteger)
+    duration_ns: Mapped[int | None] = mapped_column(BigInteger)
+    frame_count: Mapped[int | None] = mapped_column(BigInteger)
+    keep: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    last_opened_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+    groups: Mapped[list["ChannelGroup"]] = relationship(
+        back_populates="measurement", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class UploadChunk(Base):
+    __tablename__ = "upload_chunks"
+
+    measurement_id: Mapped[str] = mapped_column(
+        ForeignKey("measurements.id", ondelete="CASCADE"), primary_key=True
+    )
+    index: Mapped[int] = mapped_column(Integer, primary_key=True)
+    received_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
+class BusDatabase(Base):
+    __tablename__ = "bus_databases"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    filename: Mapped[str] = mapped_column(String(255))
+    checksum: Mapped[str] = mapped_column(String(64), unique=True)
+    message_count: Mapped[int] = mapped_column(Integer)
+    has_j1939: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
+class DatabaseAttachment(Base):
+    """A DBC attached to one CAN channel of one measurement."""
+
+    __tablename__ = "database_attachments"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    measurement_id: Mapped[str] = mapped_column(
+        ForeignKey("measurements.id", ondelete="CASCADE"), index=True
+    )
+    database_id: Mapped[str] = mapped_column(ForeignKey("bus_databases.id"))
+    can_channel: Mapped[int] = mapped_column(Integer)
+    j1939: Mapped[bool] = mapped_column(default=False)
+    matched_messages: Mapped[int] = mapped_column(Integer, default=0)
+    warnings: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+    database: Mapped[BusDatabase] = relationship()
+
+
+class ChannelGroup(Base):
+    """Signals that share one time axis: an MDF channel group or a decoded CAN message."""
+
+    __tablename__ = "channel_groups"
+    __table_args__ = (Index("ix_group_measurement", "measurement_id", "kind"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    measurement_id: Mapped[str] = mapped_column(ForeignKey("measurements.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(8))  # native | decoded
+    name: Mapped[str] = mapped_column(String(255))
+    source: Mapped[str] = mapped_column(String(255), default="")
+    sample_count: Mapped[int] = mapped_column(BigInteger, default=0)
+    state: Mapped[str] = mapped_column(String(8), default=GroupState.PENDING)
+    error: Mapped[str | None] = mapped_column(Text)
+
+    source_index: Mapped[int | None] = mapped_column(Integer)  # native
+    attachment_id: Mapped[str | None] = mapped_column(
+        ForeignKey("database_attachments.id", ondelete="CASCADE")
+    )
+    message_id: Mapped[int | None] = mapped_column(BigInteger)  # DBC frame ID
+    source_address: Mapped[int | None] = mapped_column(Integer)  # J1939
+
+    measurement: Mapped[Measurement] = relationship(back_populates="groups")
+    signals: Mapped[list["Signal"]] = relationship(
+        back_populates="group",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="Signal.source_index",
+    )
+
+
+class Signal(Base):
+    __tablename__ = "signals"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    group_id: Mapped[str] = mapped_column(
+        ForeignKey("channel_groups.id", ondelete="CASCADE"), index=True
+    )
+    source_index: Mapped[int] = mapped_column(Integer)
+    name: Mapped[str] = mapped_column(String(512))
+    unit: Mapped[str] = mapped_column(String(64), default="")
+    comment: Mapped[str] = mapped_column(Text, default="")
+    kind: Mapped[str] = mapped_column(String(12), default="numeric")  # numeric | text | unsupported
+    # Discrete values are drawn as steps and never interpolated.
+    discrete: Mapped[bool] = mapped_column(default=False)
+    value_table: Mapped[dict | None] = mapped_column(JSON)
+    file: Mapped[str | None] = mapped_column(String(255))  # relative to the measurement folder
+    column: Mapped[str | None] = mapped_column(String(32))
+
+    group: Mapped[ChannelGroup] = relationship(back_populates="signals")
+
+
+class FrameIdSummary(Base):
+    __tablename__ = "frame_id_summary"
+
+    measurement_id: Mapped[str] = mapped_column(
+        ForeignKey("measurements.id", ondelete="CASCADE"), primary_key=True
+    )
+    can_channel: Mapped[int] = mapped_column(Integer, primary_key=True)
+    can_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    extended: Mapped[bool] = mapped_column(primary_key=True)
+    frame_count: Mapped[int] = mapped_column(BigInteger)
+    first_ns: Mapped[int] = mapped_column(BigInteger)
+    last_ns: Mapped[int] = mapped_column(BigInteger)
+
+
+class Job(Base):
+    """Durable job row. The database, not the broker, is the source of truth."""
+
+    __tablename__ = "jobs"
+    __table_args__ = (Index("ix_job_state", "state", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    measurement_id: Mapped[str] = mapped_column(
+        ForeignKey("measurements.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(12))  # ingest | convert | decode | delete
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    state: Mapped[str] = mapped_column(String(8), default=JobState.QUEUED)
+    attempt: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    dispatched_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    heartbeat_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    finished_at: Mapped[datetime | None] = mapped_column(UtcDateTime)

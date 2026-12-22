@@ -1,0 +1,58 @@
+import { beforeEach, expect, it } from 'vitest'
+import type { Group, SignalInfo } from '../../api/types'
+import { clampRange, useWorkspace } from './store'
+
+const group = { id: 'g', name: 'Group' } as Group
+const signal = (id: string) => ({ id, name: id }) as SignalInfo
+const s = () => useWorkspace.getState()
+
+beforeEach(() => s().reset())
+
+it('keeps ranges inside the recording', () => {
+  const full = { start: 0, end: 1000 }
+  expect(clampRange({ start: -200, end: 300 }, full)).toEqual({ start: 0, end: 500 })
+  expect(clampRange({ start: 900, end: 1200 }, full)).toEqual({ start: 700, end: 1000 })
+  expect(clampRange({ start: -50, end: 5000 }, full)).toEqual(full)
+  expect(clampRange({ start: 500, end: 501 }, full)).toEqual({ start: 500, end: 600 })
+})
+
+it('zooms around the pointer', () => {
+  s().setDuration(1000)
+  s().zoom(0.5, 200)
+  expect(s().view).toEqual({ start: 100, end: 600 })
+  s().fit()
+  expect(s().view).toEqual({ start: 0, end: 1000 })
+})
+
+it('grows the full view with the recording but leaves a zoomed view alone', () => {
+  s().setDuration(1000)
+  s().setDuration(2000)
+  expect(s().view).toEqual({ start: 0, end: 2000 })
+  s().setView({ start: 100, end: 300 })
+  s().setDuration(4000)
+  expect(s().view).toEqual({ start: 100, end: 300 })
+})
+
+it('never repaints a signal when another one is removed', () => {
+  for (const id of ['a', 'b', 'c']) s().add(signal(id), group)
+  s().remove('b')
+  expect([s().signals.a!.color, s().signals.c!.color]).toEqual([0, 2])
+  s().add(signal('d'), group)
+  expect(s().signals.d!.color).toBe(1)
+})
+
+it('moves signals between charts and drops empty charts', () => {
+  for (const id of ['a', 'b', 'c']) s().add(signal(id), group)
+  s().move('b', s().panes[0]!.id)
+  expect(s().panes.map((p) => p.signals)).toEqual([['a', 'b'], ['c']])
+  s().overlay()
+  expect(s().panes.map((p) => p.signals)).toEqual([['a', 'b', 'c']])
+  s().stack()
+  expect(s().panes).toHaveLength(3)
+})
+
+it('limits probes to the recording', () => {
+  s().setDuration(1000)
+  s().setProbe('p2', 5000)
+  expect(s().probes).toEqual({ p1: 250, p2: 1000 })
+})

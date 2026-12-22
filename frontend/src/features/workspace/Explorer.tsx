@@ -1,0 +1,95 @@
+import { useVirtualizer } from '@tanstack/react-virtual'
+import { useMemo, useRef, useState } from 'react'
+import type { Group, SignalInfo } from '../../api/types'
+import { formatCount } from '../../shared/format'
+import { Icon, Notice, Spinner } from '../../shared/ui'
+import { DatabaseBar } from '../trace/DatabaseBar'
+import { DRAG_TYPE } from './PlotArea'
+import { useWorkspace } from './store'
+
+type Row = { type: 'group'; group: Group; open: boolean; count: number } | { type: 'signal'; group: Group; signal: SignalInfo }
+
+interface Props { measurementId: string; groups?: Group[]; error?: string; canLog: boolean }
+
+export function Explorer({ measurementId, groups, error, canLog }: Props) {
+  const [search, setSearch] = useState('')
+  const [toggled, setToggled] = useState<Set<string>>(new Set())
+  const plotted = useWorkspace((s) => s.signals)
+  const { add, remove } = useWorkspace.getState()
+  const list = useRef<HTMLDivElement>(null)
+
+  const rows = useMemo(() => {
+    const words = search.toLowerCase().split(/\s+/).filter(Boolean)
+    const openByDefault = (groups?.length ?? 0) <= 12
+    const result: Row[] = []
+    for (const group of groups ?? []) {
+      const signals = group.signals.filter((s) => {
+        const text = `${group.source} ${group.name} ${s.name} ${s.unit}`.toLowerCase()
+        return words.every((w) => text.includes(w))
+      })
+      if (words.length && !signals.length) continue
+      const open = words.length > 0 || openByDefault !== toggled.has(group.id)
+      result.push({ type: 'group', group, open, count: signals.length })
+      if (open) result.push(...signals.map((signal) => ({ type: 'signal' as const, group, signal })))
+    }
+    return result
+  }, [groups, search, toggled])
+
+  const virtual = useVirtualizer({ count: rows.length, getScrollElement: () => list.current, estimateSize: () => 26, overscan: 12 })
+
+  function toggleGroup(id: string) {
+    setToggled((old) => {
+      const next = new Set(old)
+      if (!next.delete(id)) next.add(id)
+      return next
+    })
+  }
+
+  return (
+    <section className="explorer" aria-label="Signals">
+      {canLog && <DatabaseBar measurementId={measurementId} />}
+      <label className="search">
+        <Icon name="search" />
+        <input type="search" placeholder="Search signals" aria-label="Search signals" value={search} onChange={(e) => setSearch(e.target.value)} />
+      </label>
+      {error && <Notice tone="error">{error}</Notice>}
+      {!groups && !error && <Spinner label="Loading signals" />}
+      {groups?.length === 0 && (
+        <p className="empty">{canLog ? 'Attach a DBC file to see decoded signals. The CAN trace works without one.' : 'This file has no signals to show.'}</p>
+      )}
+      {groups && groups.length > 0 && rows.length === 0 && <p className="empty">No signal matches “{search}”.</p>}
+      <div className="signal-list" ref={list}>
+        <div style={{ height: virtual.getTotalSize(), position: 'relative' }}>
+          {virtual.getVirtualItems().map((item) => {
+            const row = rows[item.index]!
+            const style = { transform: `translateY(${item.start}px)` }
+            if (row.type === 'group') {
+              return (
+                <button key={row.group.id} type="button" className="group-row" style={style} aria-expanded={row.open} onClick={() => toggleGroup(row.group.id)}
+                  title={`${row.group.name}\n${formatCount(row.group.sample_count)} samples`}>
+                  <Icon name={row.open ? 'down' : 'right'} size={13} />
+                  <span className="name">{row.group.name}</span>
+                  {row.group.source && <span className="muted small">{row.group.source}</span>}
+                  <span className="muted small count">{row.count}</span>
+                </button>
+              )
+            }
+            const { signal, group } = row
+            const active = plotted[signal.id]
+            const usable = signal.kind === 'numeric' && group.sample_count > 0
+            return (
+              <button key={signal.id} type="button" className={`signal-row ${active ? 'plotted' : ''}`} style={style} disabled={!usable} draggable={usable && !active}
+                aria-pressed={!!active} onClick={() => (active ? remove(signal.id) : add(signal, group))}
+                onDragStart={(e) => { e.dataTransfer.setData(DRAG_TYPE, signal.id); e.dataTransfer.effectAllowed = 'move' }}
+                title={[signal.name, signal.comment, usable ? (active ? 'Click to remove from the charts' : 'Click to add a chart, or drag onto one') : group.sample_count ? 'This kind of data cannot be drawn' : 'No samples'].filter(Boolean).join('\n')}>
+                <i className="swatch" style={active ? { background: `var(--series-${active.color + 1})` } : undefined} />
+                <span className="name">{signal.name}</span>
+                <span className="muted small">{signal.unit}</span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    </section>
+  )
+}

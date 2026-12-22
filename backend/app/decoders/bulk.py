@@ -1,0 +1,115 @@
+"""Decode all frames of one CAN message at once with NumPy.
+
+cantools decodes one frame at a time and stays the reference: test_decoders.py
+compares both on random data.
+"""
+
+from dataclasses import dataclass
+
+import numpy as np
+from cantools.database.can import Message
+from cantools.database.can import Signal as DbcSignal
+
+
+@dataclass
+class Decoded:
+    values: np.ndarray
+    valid: np.ndarray
+
+
+def payload_matrix(payloads: list[bytes], length: int) -> tuple[np.ndarray, np.ndarray]:
+    """(frames x length) byte matrix, zero padded, and the real length of each frame."""
+    sizes = np.fromiter((len(p) for p in payloads), "int64", len(payloads))
+    if len(payloads) and np.all(sizes == length):
+        joined = b"".join(payloads)
+    else:
+        joined = b"".join(p[:length].ljust(length, b"\0") for p in payloads)
+    return np.frombuffer(joined, "uint8").reshape(len(payloads), length), sizes
+
+
+def _segments(signal: DbcSignal) -> list[tuple[int, int, int]]:
+    """(byte, right shift, bit count) from the least significant part upwards."""
+    parts = []
+    remaining = signal.length
+    if signal.byte_order == "little_endian":
+        bit = signal.start
+        while remaining > 0:
+            take = min(8 - bit % 8, remaining)
+            parts.append((bit // 8, bit % 8, take))
+            bit += take
+            remaining -= take
+        return parts
+    # Big endian: start is the most significant bit.
+    byte, bit = divmod(signal.start, 8)
+    while remaining > 0:
+        take = min(bit + 1, remaining)
+        parts.append((byte, bit + 1 - take, take))
+        remaining -= take
+        byte, bit = byte + 1, 7
+    return parts[::-1]
+
+
+def _raw(signal: DbcSignal, data: np.ndarray, sizes: np.ndarray) -> Decoded:
+    parts = _segments(signal)
+    value = np.zeros(len(data), "uint64")
+    shift = 0
+    for byte, right, count in parts:
+        if byte < data.shape[1]:
+            chunk = (data[:, byte] >> np.uint8(right)) & np.uint8((1 << count) - 1)
+            value |= chunk.astype("uint64") << np.uint64(shift)
+        shift += count
+    valid = sizes > max(p[0] for p in parts)
+
+    n = signal.length
+    if signal.is_float:
+        if n == 32:
+            return Decoded(value.astype("uint32").view("float32").astype("float64"), valid)
+        if n == 16:
+            return Decoded(value.astype("uint16").view("float16").astype("float64"), valid)
+        return Decoded(value.view("float64"), valid)
+    if signal.is_signed:
+        signed = value.view("int64")
+        if n < 64:
+            sign = np.int64(1 << (n - 1))
+            signed = (signed ^ sign) - sign
+        return Decoded(signed, valid)
+    return Decoded(value if n == 64 else value.view("int64"), valid)
+
+
+def decode_message(message: Message, payloads: list[bytes]) -> dict[str, Decoded]:
+    """Physical values of every signal. Frames that are too short, or that carry
+    another multiplexer value, are marked invalid instead of getting a made-up value."""
+    data, sizes = payload_matrix(payloads, message.length)
+    raw = {s.name: _raw(s, data, sizes) for s in message.signals}
+    by_name = {s.name: s for s in message.signals}
+    active: dict[str, np.ndarray] = {}
+
+    def is_active(name: str) -> np.ndarray:
+        if name not in active:
+            signal = by_name[name]
+            valid = raw[name].valid
+            if signal.multiplexer_ids and signal.multiplexer_signal in by_name:
+                parent = signal.multiplexer_signal
+                valid = (
+                    valid
+                    & is_active(parent)
+                    & np.isin(raw[parent].values, list(signal.multiplexer_ids))
+                )
+            active[name] = valid
+        return active[name]
+
+    result = {}
+    for name, signal in by_name.items():
+        values = raw[name].values
+        if signal.scale != 1 or signal.offset != 0:
+            if (
+                float(signal.scale).is_integer()
+                and float(signal.offset).is_integer()
+                and values.dtype == "int64"
+                and signal.length <= 32
+            ):
+                values = values * int(signal.scale) + int(signal.offset)
+            else:
+                values = values * float(signal.scale) + float(signal.offset)
+        result[name] = Decoded(values, is_active(name))
+    return result

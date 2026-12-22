@@ -1,0 +1,146 @@
+"""First processing step: make an uploaded file usable."""
+
+import logging
+from collections.abc import Callable
+from pathlib import Path
+
+import numpy as np
+import pyarrow.parquet as pq
+from sqlalchemy import delete
+
+from app.core.config import get_settings
+from app.core.db import session_scope
+from app.domain.models import (
+    ChannelGroup,
+    DatabaseAttachment,
+    FrameIdSummary,
+    Measurement,
+    Signal,
+    new_id,
+)
+from app.parsers.can_log import FRAME_SCHEMA, CanLogReader
+from app.parsers.mdf import MdfReader
+from app.storage.local import LocalStorage
+
+log = logging.getLogger(__name__)
+Report = Callable[[float | None], None]
+
+
+def is_can_log(fmt: str) -> bool:
+    return fmt in ("blf", "asc")
+
+
+def ingest(measurement_id: str, fmt: str, storage: LocalStorage, report: Report) -> None:
+    path = storage.original_path(measurement_id, fmt)
+    if is_can_log(fmt):
+        _index_frames(measurement_id, path, fmt, storage, report)
+    else:
+        _read_catalog(measurement_id, path, storage, report)
+
+
+def _read_catalog(measurement_id: str, path: Path, storage: LocalStorage, report: Report) -> None:
+    reader = MdfReader(path, storage.tmp)
+    try:
+        catalog = reader.catalog()
+    finally:
+        reader.close()
+    report(0.9)
+    with session_scope() as s:
+        # A retry must not leave the groups of the earlier attempt behind.
+        s.execute(delete(ChannelGroup).where(ChannelGroup.measurement_id == measurement_id))
+        for g in catalog.groups:
+            group = ChannelGroup(
+                measurement_id=measurement_id,
+                kind="native",
+                name=g.name,
+                source=g.source,
+                source_index=g.index,
+                sample_count=g.samples,
+            )
+            group.signals = [
+                Signal(source_index=c.index, name=c.name, unit=c.unit, comment=c.comment)
+                for c in g.channels
+            ]
+            s.add(group)
+        m = s.get_one(Measurement, measurement_id)
+        m.start_time_ns = catalog.start_time_ns
+        m.warnings = catalog.warnings
+
+
+class _Summary:
+    """Frame count and time range per channel and identifier."""
+
+    def __init__(self) -> None:
+        self.rows: dict[tuple[int, int, bool], list[int]] = {}
+        self.last_ns = 0
+
+    def add(self, table) -> None:
+        t = table["t_ns"].to_numpy()
+        self.last_ns = max(self.last_ns, int(t.max()))
+        data_frames = ~table["error"].to_numpy()
+        ids = table["can_id"].to_numpy()
+        ext = table["extended"].to_numpy()
+        channel = table["channel"].to_numpy()
+        # channel (16 bit) | extended (1 bit) | identifier (29 bit) in one integer
+        key = (channel.astype("int64") << 32) | (ext.astype("int64") << 30) | ids
+        key, t = key[data_frames], t[data_frames]
+        if not len(key):
+            return
+        order = np.argsort(key, kind="stable")
+        key, t = key[order], t[order]
+        starts = np.flatnonzero(np.r_[True, key[1:] != key[:-1]])
+        counts = np.diff(np.r_[starts, len(key)])
+        lows, highs = np.minimum.reduceat(t, starts), np.maximum.reduceat(t, starts)
+        rows = zip(key[starts], counts, lows, highs, strict=True)
+        for k, n, low, high in rows:
+            k = int(k)
+            entry = (k >> 32, k & 0x1FFFFFFF, bool(k >> 30 & 1))
+            row = self.rows.setdefault(entry, [0, int(low), int(high)])
+            row[0] += int(n)
+            row[1] = min(row[1], int(low))
+            row[2] = max(row[2], int(high))
+
+
+def _index_frames(
+    measurement_id: str, path: Path, fmt: str, storage: LocalStorage, report: Report
+) -> None:
+    tmp = storage.tmp / f"{new_id()}.parquet"
+    summary, count = _Summary(), 0
+    reader = CanLogReader(path, fmt)
+    try:
+        with pq.ParquetWriter(tmp, FRAME_SCHEMA, compression="zstd") as writer:
+            for table in reader.batches(get_settings().frame_batch):
+                writer.write_table(table)
+                summary.add(table)
+                count += table.num_rows
+                report(reader.progress())
+        if not count:
+            raise ValueError("No CAN frames were found in this file.")
+        report(None)
+        storage.publish(tmp, measurement_id, "frames.parquet")
+    finally:
+        tmp.unlink(missing_ok=True)
+        reader.close()
+
+    with session_scope() as s:
+        s.execute(delete(FrameIdSummary).where(FrameIdSummary.measurement_id == measurement_id))
+        s.execute(
+            delete(DatabaseAttachment).where(DatabaseAttachment.measurement_id == measurement_id)
+        )
+        s.add_all(
+            FrameIdSummary(
+                measurement_id=measurement_id,
+                can_channel=channel,
+                can_id=can_id,
+                extended=ext,
+                frame_count=n,
+                first_ns=low,
+                last_ns=high,
+            )
+            for (channel, can_id, ext), (n, low, high) in summary.rows.items()
+        )
+        m = s.get_one(Measurement, measurement_id)
+        m.frame_count = count
+        m.duration_ns = summary.last_ns
+        m.start_time_ns = reader.info.start_time_ns
+        m.warnings = reader.info.warnings

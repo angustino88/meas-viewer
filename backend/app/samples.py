@@ -1,0 +1,230 @@
+"""Synthetic sample files: python -m app.samples <folder> [--seconds 120]
+
+They contain no real vehicle data, so they are safe to share and commit.
+"""
+
+import argparse
+from datetime import UTC, datetime
+from pathlib import Path
+
+import can
+import cantools
+import numpy as np
+from asammdf import MDF
+from asammdf import Signal as MdfSignal
+
+START = datetime(2026, 12, 22, 8, 0, 0, tzinfo=UTC)
+
+DBC = """VERSION ""
+
+NS_ :
+
+BS_:
+
+BU_: ECM TCM BCM
+
+BO_ 256 EngineStatus: 8 ECM
+ SG_ EngineSpeed : 0|16@1+ (0.25,0) [0|16383.75] "rpm" TCM
+ SG_ ThrottlePos : 16|8@1+ (0.4,0) [0|102] "%" TCM
+ SG_ EngineTorque : 24|12@1- (0.5,0) [-1024|1023.5] "Nm" TCM
+ SG_ CoolantTemp : 40|8@1+ (1,-40) [-40|215] "degC" TCM
+ SG_ EngineState : 48|3@1+ (1,0) [0|7] "" TCM
+
+BO_ 512 VehicleMotion: 8 BCM
+ SG_ VehicleSpeed : 7|16@0+ (0.01,0) [0|655.35] "km/h" ECM
+ SG_ LongAccel : 23|16@0- (0.001,0) [-32|32] "m/s2" ECM
+ SG_ BrakeActive : 39|1@0+ (1,0) [0|1] "" ECM
+ SG_ Gear : 38|4@0+ (1,0) [0|15] "" ECM
+
+BO_ 768 Diagnostics: 8 ECM
+ SG_ Page M : 0|8@1+ (1,0) [0|255] "" TCM
+ SG_ OilTemp m0 : 8|8@1+ (1,-40) [-40|215] "degC" TCM
+ SG_ OilPressure m0 : 16|16@1+ (0.1,0) [0|6553.5] "kPa" TCM
+ SG_ BatteryVoltage m1 : 8|16@1+ (0.001,0) [0|65.535] "V" TCM
+
+VAL_ 256 EngineState 0 "Off" 1 "Cranking" 2 "Running" 3 "Stopping" ;
+VAL_ 512 BrakeActive 0 "Released" 1 "Pressed" ;
+VAL_ 512 Gear 0 "N" 1 "D1" 2 "D2" 3 "D3" 4 "D4" 5 "D5" 6 "D6" 14 "R" 15 "P" ;
+"""
+
+J1939_ID = 0x0CF00400 | 0x80000000
+J1939_DBC = f"""VERSION ""
+
+BU_: Engine
+
+BO_ {J1939_ID} EEC1: 8 Engine
+ SG_ EngineSpeed : 24|16@1+ (0.125,0) [0|8031.875] "rpm" Engine
+ SG_ DriverDemandTorque : 8|8@1+ (1,-125) [-125|125] "%" Engine
+
+BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","reserved","J1939PG";
+BA_DEF_DEF_ "VFrameFormat" "J1939PG";
+BA_ "VFrameFormat" BO_ {J1939_ID} 3;
+"""
+
+
+def drive(t: np.ndarray) -> dict[str, np.ndarray]:
+    """A simple drive: accelerate, cruise, brake, repeat."""
+    phase = (t % 60) / 60
+    speed = 90 * np.interp(phase, [0, 0.05, 0.4, 0.7, 0.9, 1], [0, 0, 1, 1.1, 0, 0])
+    accel = np.gradient(speed, t) / 3.6 if len(t) > 1 else np.zeros_like(t)
+    gear = np.digitize(speed, [1, 15, 30, 48, 66, 85])
+    ratio = np.array([0, 130, 78, 54, 42, 34, 28])[gear]
+    rpm = np.maximum(800, speed * ratio) + 12 * np.sin(2 * np.pi * 3 * t)
+    rpm = np.where(t < 1, 200 * t, rpm)
+    throttle = np.clip(accel * 28 + speed * 0.12 + 4, 0, 100)
+    return {
+        "speed": np.maximum(speed, 0),
+        "accel": accel,
+        "gear": gear,
+        "rpm": rpm,
+        "throttle": throttle,
+        "torque": np.clip(throttle * 3 - 40, -60, 320),
+        "coolant": 90 - 65 * np.exp(-t / 90),
+        "brake": (accel < -0.8).astype("uint8"),
+        "state": np.where(t < 0.5, 0, np.where(t < 1.5, 1, 2)).astype("uint8"),
+    }
+
+
+def write_mf4(path: Path, seconds: float) -> None:
+    mdf = MDF(version="4.10")
+    mdf.start_time = START
+    rng = np.random.default_rng(1)
+
+    t = np.arange(0, seconds, 0.01)
+    d = drive(t)
+    speed_ok = (t % 60 < 25) | (t % 60 > 27)  # a sensor dropout in every cycle
+    states = {
+        "val_0": 0,
+        "text_0": b"Off",
+        "val_1": 1,
+        "text_1": b"Cranking",
+        "val_2": 2,
+        "text_2": b"Running",
+        "default": b"Unknown",
+    }
+    mdf.append(
+        [
+            MdfSignal(d["rpm"].astype("float32"), t, name="EngineSpeed", unit="rpm"),
+            MdfSignal(d["torque"].astype("float32"), t, name="EngineTorque", unit="Nm"),
+            MdfSignal(d["throttle"].astype("float32"), t, name="ThrottlePos", unit="%"),
+            MdfSignal(d["state"], t, name="EngineState", conversion=states),
+        ],
+        acq_name="Engine 10ms",
+    )
+    mdf.append(
+        [
+            MdfSignal(
+                d["speed"].astype("float32"),
+                t,
+                name="VehicleSpeed",
+                unit="km/h",
+                invalidation_bits=~speed_ok,
+            ),
+            MdfSignal(d["accel"].astype("float32"), t, name="LongAccel", unit="m/s2"),
+            MdfSignal(d["brake"], t, name="BrakeActive"),
+        ],
+        acq_name="Chassis 10ms",
+    )
+    slow = np.arange(0, seconds, 1.0)
+    mdf.append(
+        [
+            MdfSignal(drive(slow)["coolant"], slow, name="CoolantTemp", unit="degC"),
+            MdfSignal(13.8 + rng.normal(0, 0.05, len(slow)), slow, name="BatteryVoltage", unit="V"),
+        ],
+        acq_name="Slow 1s",
+    )
+    # Fast and not aligned to the other groups, with nanosecond offsets.
+    fast = np.arange(0, seconds, 0.0005) + 0.000000123
+    knock = rng.normal(0, 0.02, len(fast))
+    knock[::20011] += 1.5
+    mdf.append(
+        [MdfSignal(knock.astype("float32"), fast, name="KnockSensor", unit="V")],
+        acq_name="Fast 0.5ms",
+    )
+    mdf.save(path, overwrite=True, compression=2)
+    mdf.close()
+
+
+def can_messages(seconds: float, base: float):
+    db = cantools.database.load_string(DBC, "dbc")
+    events = []
+    for name, period, offset in (
+        ("EngineStatus", 0.01, 0.000200033),
+        ("VehicleMotion", 0.02, 0.000400066),
+        ("Diagnostics", 0.1, 0.000600099),
+    ):
+        t = np.arange(0, seconds, period)
+        d = drive(t)
+        message = db.get_message_by_name(name)
+        for i, x in enumerate(t):
+            if name == "EngineStatus":
+                values = {
+                    "EngineSpeed": d["rpm"][i],
+                    "ThrottlePos": d["throttle"][i],
+                    "EngineTorque": d["torque"][i],
+                    "CoolantTemp": d["coolant"][i],
+                    "EngineState": int(d["state"][i]),
+                }
+            elif name == "VehicleMotion":
+                values = {
+                    "VehicleSpeed": d["speed"][i],
+                    "LongAccel": d["accel"][i],
+                    "BrakeActive": int(d["brake"][i]),
+                    "Gear": int(d["gear"][i]),
+                }
+            elif i % 2:
+                values = {"Page": 1, "BatteryVoltage": 13.8 + 0.1 * np.sin(x)}
+            else:
+                values = {
+                    "Page": 0,
+                    "OilTemp": d["coolant"][i] - 5,
+                    "OilPressure": 100 + d["rpm"][i] / 20,
+                }
+            data = message.encode(values, strict=False)
+            events.append((x + offset, 0, message.frame_id, False, data))
+    # Channel 2: J1939 from two ECUs, and a message that no DBC describes.
+    t = np.arange(0, seconds, 0.02)
+    rpm = drive(t)["rpm"]
+    for i, x in enumerate(t):
+        for source, can_id, factor in ((0x00, 0x0CF00400, 1.0), (0x03, 0x0CF00403, 0.5)):
+            raw = int(rpm[i] * factor / 0.125)
+            data = bytes([0xF0, 125, 125, raw & 0xFF, raw >> 8, 0xFF, 0xFF, 0xFF])
+            events.append((x + 0.0007 + source * 1e-4, 1, can_id, True, data))
+        if i % 25 == 0:
+            events.append((x + 0.0015, 1, 0x3A1, False, bytes([1, 0, 0xFF, i % 256])))
+    events.sort(key=lambda e: e[0])
+    for x, channel, can_id, extended, data in events:
+        yield can.Message(
+            timestamp=base + x,
+            arbitration_id=can_id,
+            is_extended_id=extended,
+            data=data,
+            channel=channel,
+            is_rx=channel == 0 or can_id != 0x3A1,
+        )
+
+
+def write_can_log(path: Path, seconds: float) -> None:
+    # python-can's writer stores float epoch seconds, so sample files are only as
+    # precise as that. Real loggers write exact ticks, which the reader keeps.
+    with can.Logger(path) as writer:
+        for message in can_messages(seconds, START.timestamp()):
+            writer(message)
+
+
+def write_all(folder: Path, seconds: float = 120) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "sample.dbc").write_text(DBC)
+    (folder / "sample_j1939.dbc").write_text(J1939_DBC)
+    write_mf4(folder / "sample.mf4", seconds)
+    write_can_log(folder / "sample.blf", seconds)
+    write_can_log(folder / "sample.asc", seconds)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("--seconds", type=float, default=120)
+    args = parser.parse_args()
+    write_all(args.folder, args.seconds)
+    print(f"Sample files written to {args.folder}")

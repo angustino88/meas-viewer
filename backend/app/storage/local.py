@@ -1,0 +1,72 @@
+"""Local filesystem storage. All paths are generated here, never taken from a client."""
+
+import os
+import shutil
+from pathlib import Path
+
+from app.core.config import get_settings
+
+
+class LocalStorage:
+    def __init__(self, root: Path):
+        self.root = root
+        for name in ("uploads-tmp", "originals", "processed", "databases", "tmp"):
+            (root / name).mkdir(parents=True, exist_ok=True)
+
+    # uploads
+    def upload_path(self, measurement_id: str) -> Path:
+        return self.root / "uploads-tmp" / measurement_id
+
+    def create_upload(self, measurement_id: str, size: int) -> None:
+        with open(self.upload_path(measurement_id), "wb") as f:
+            f.truncate(size)
+
+    def finalize_upload(self, measurement_id: str, fmt: str) -> Path:
+        """Atomic: both folders are on the same filesystem."""
+        target = self.original_path(measurement_id, fmt)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(self.upload_path(measurement_id), target)
+        return target
+
+    # measurement files
+    def original_path(self, measurement_id: str, fmt: str) -> Path:
+        return self.root / "originals" / measurement_id / f"original.{fmt}"
+
+    def processed_dir(self, measurement_id: str) -> Path:
+        return self.root / "processed" / measurement_id
+
+    def frames_path(self, measurement_id: str) -> Path:
+        return self.processed_dir(measurement_id) / "frames.parquet"
+
+    def publish(self, tmp: Path, measurement_id: str, relative: str) -> Path:
+        """Move a finished file into place. Readers never see a partial file."""
+        target = self.processed_dir(measurement_id) / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(tmp, target)
+        return target
+
+    def processed_bytes(self, measurement_id: str) -> int:
+        folder = self.processed_dir(measurement_id)
+        return sum(p.stat().st_size for p in folder.rglob("*") if p.is_file())
+
+    def delete_measurement(self, measurement_id: str) -> None:
+        self.upload_path(measurement_id).unlink(missing_ok=True)
+        for folder in ("originals", "processed"):
+            shutil.rmtree(self.root / folder / measurement_id, ignore_errors=True)
+
+    # databases
+    def database_path(self, database_id: str) -> Path:
+        return self.root / "databases" / f"{database_id}.dbc"
+
+    @property
+    def tmp(self) -> Path:
+        return self.root / "tmp"
+
+    def disk_usage(self) -> tuple[int, int]:
+        """(total, free) in bytes."""
+        usage = shutil.disk_usage(self.root)
+        return usage.total, usage.free
+
+
+def get_storage() -> LocalStorage:
+    return LocalStorage(get_settings().data_dir)

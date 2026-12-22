@@ -1,0 +1,84 @@
+import numpy as np
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+
+from app.processing.downsample import display_indices
+from app.query import series
+
+
+@pytest.fixture
+def path(tmp_path):
+    t = pa.array([0, 100, 200, 200, 300, 400, 500], pa.int64())
+    v = pa.array([0.0, 10.0, 20.0, 25.0, None, 40.0, 50.0])
+    file = tmp_path / "s.parquet"
+    # Tiny row groups, so probes and duplicates fall on their borders.
+    pq.write_table(pa.table({"t_ns": t, "v": v}), file, row_group_size=3)
+    return file
+
+
+@pytest.mark.parametrize(
+    ("t", "method", "quality", "value"),
+    [
+        (100, "previous", "exact", 10.0),
+        (150, "previous", "held", 10.0),
+        (150, "linear", "interpolated", 15.0),
+        (190, "nearest", "nearest", 20.0),
+        (110, "nearest", "nearest", 10.0),
+        (150, "exact", "unavailable", None),
+        (200, "previous", "exact", 25.0),  # duplicate time stamp: the last sample counts
+        (250, "previous", "held", 25.0),
+        (250, "linear", "invalid", None),  # never interpolate into an invalid sample
+        (300, "previous", "invalid", None),
+        (350, "linear", "invalid", None),
+        (0, "previous", "exact", 0.0),
+        (500, "linear", "exact", 50.0),
+        (-1, "previous", "unavailable", None),
+        (501, "previous", "unavailable", None),
+    ],
+)
+def test_probe(path, t, method, quality, value):
+    p = series.probe(path, "v", t, method)
+    assert (p.quality, p.value) == (quality, value)
+
+
+def test_probe_matches_a_plain_search(tmp_path):
+    rng = np.random.default_rng(5)
+    t = np.sort(rng.integers(0, 10_000, 5000))
+    v = rng.normal(size=5000)
+    file = tmp_path / "r.parquet"
+    pq.write_table(pa.table({"t_ns": t, "v": v}), file, row_group_size=77)
+    for x in rng.integers(t[0], t[-1], 500):
+        k = np.searchsorted(t, x, side="right") - 1
+        p = series.probe(file, "v", int(x), "previous")
+        assert (p.value, p.sample_t_ns) == (v[k], t[k])
+
+
+def test_view_includes_neighbours_and_marks_gaps(path):
+    v = series.view(path, "v", 120, 320, 100)
+    assert v.t_ns.tolist() == [100, 200, 200, 300, 400]
+    assert np.isnan(v.values[3]) and v.samples_in_range == 3 and not v.reduced
+
+
+def test_statistics_skip_invalid_samples(path):
+    s = series.statistics(path, "v", 100, 400)
+    assert (s["count"], s["invalid"], s["min"], s["max"]) == (4, 1, 10, 40)
+    assert s["mean"] == pytest.approx(23.75)
+    assert s["rms"] == pytest.approx(np.sqrt(np.mean(np.square([10, 20, 25, 40]))))
+
+
+def test_downsampling_keeps_peaks_and_gaps():
+    n = 1_000_000
+    t, v = np.arange(n), np.random.default_rng(1).normal(size=n)
+    v[123_456], v[777_777] = 99, -99
+    v[500_000:500_010] = np.nan
+    keep = display_indices(t, v, 2000)
+    assert len(keep) <= 2000 and np.all(np.diff(keep) > 0)
+    assert {0, 123_456, 500_000, 777_777, n - 1} <= set(keep.tolist())
+
+
+@pytest.mark.parametrize("invalid", [slice(None), slice(None, None, 2)])
+def test_downsampling_mostly_invalid_data(invalid):
+    v = np.ones(100_000)
+    v[invalid] = np.nan
+    assert 0 < len(display_indices(np.arange(100_000), v, 1000)) <= 1000

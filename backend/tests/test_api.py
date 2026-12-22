@@ -1,0 +1,230 @@
+from datetime import timedelta
+
+import numpy as np
+import pytest
+from asammdf import MDF
+from conftest import API, query, signals_by_name, upload, upload_ready, wait_for
+
+from app.core.db import session_scope
+from app.domain.models import Job, JobState, Measurement, utcnow
+from app.services import jobs
+from app.services.cleanup import cleanup
+from app.storage.local import get_storage
+
+
+def test_mf4_values_match_the_original(client, samples, mf4):
+    signals = signals_by_name(client, mf4["id"])
+    x = signals["Engine 10ms", "EngineSpeed"]
+    result = query(client, mf4["id"], [x["id"]], max_points=4000)["signals"][0]
+    with MDF(samples / "sample.mf4") as mdf:
+        original = mdf.get("EngineSpeed")
+    assert result["samples"] == len(original.samples) == 2000 and not result["reduced"]
+    np.testing.assert_array_equal(np.float32(result["values"]), original.samples)
+    np.testing.assert_array_equal(result["t_ns"], np.rint(original.timestamps * 1e9))
+
+
+def test_mf4_gaps_enums_and_nanoseconds(client, mf4):
+    signals = signals_by_name(client, mf4["id"])
+    names = [("Engine 10ms", "EngineState"), ("Fast 0.5ms", "KnockSensor")]
+    state, knock = query(client, mf4["id"], [signals[n]["id"] for n in names])["signals"]
+    assert state["value_table"]["1"] == "Cranking" and state["discrete"]
+    assert knock["reduced"] and knock["samples"] == 40_000 and len(knock["t_ns"]) <= 2000
+    assert all(t % 1000 == 123 for t in knock["t_ns"])
+    assert max(knock["values"]) > 1.3  # the short peak survives downsampling
+
+
+def test_probes_and_statistics(client, mf4):
+    mid, signals = mf4["id"], signals_by_name(client, mf4["id"])
+    ids = [signals["Engine 10ms", n]["id"] for n in ("EngineSpeed", "EngineState")]
+    query(client, mid, ids)
+    body = {"signal_ids": ids, "p1_ns": 1_005_000_001, "p2_ns": 10_000_000_000, "method": "linear"}
+    r = client.post(f"{API}/measurements/{mid}/probes", json=body).json()
+    assert r["delta_ns"] == 8_994_999_999
+    speed, state = r["signals"]
+    assert speed["p1"]["quality"] == "interpolated" and speed["p2"]["quality"] == "exact"
+    assert speed["delta"] == pytest.approx(speed["p2"]["value"] - speed["p1"]["value"])
+    # A state is held, never interpolated, and has no meaningful difference.
+    assert state["method"] == "previous" and state["p1"]["text"] == "Cranking"
+    assert state["delta"] is None
+    body = {"signal_ids": ids[:1], "start_ns": 0, "end_ns": 10_000_000_000}
+    s = client.post(f"{API}/measurements/{mid}/statistics", json=body).json()["signals"][0]
+    assert s["count"] == 1001 and s["min"] <= s["mean"] <= s["max"]
+
+
+def test_blf_decoded_signal_matches_cantools(client, samples, blf):
+    import can
+    import cantools
+
+    db = cantools.database.load_file(samples / "sample.dbc")
+    with can.LogReader(samples / "sample.blf") as log:
+        expected = [
+            db.decode_message(m.arbitration_id, m.data, decode_choices=False)
+            for m in log
+            if m.arbitration_id == 0x200 and m.channel == 0
+        ]
+    signals = signals_by_name(client, blf["id"])
+    for name in ("VehicleSpeed", "LongAccel", "Gear"):
+        x = signals["VehicleMotion", name]
+        result = query(client, blf["id"], [x["id"]])["signals"][0]
+        assert result["values"] == pytest.approx([e[name] for e in expected])
+
+
+def test_multiplexed_signal_only_has_its_own_samples(client, blf):
+    x = signals_by_name(client, blf["id"])["Diagnostics", "BatteryVoltage"]
+    values = query(client, blf["id"], [x["id"]])["signals"][0]["values"]
+    assert values[0::2] == [None] * 100
+    assert values[1::2] == pytest.approx([13.8] * 100, abs=0.11)
+
+
+def test_j1939_sources_are_separate(client, blf):
+    signals = signals_by_name(client, blf["id"])
+    ids = [signals[f"EEC1 (SA 0x0{sa})", "EngineSpeed"]["id"] for sa in (0, 3)]
+    a, b = query(client, blf["id"], ids)["signals"]
+    np.testing.assert_allclose(np.array(b["values"]) * 2, a["values"], atol=0.3)
+
+
+def get(client, mid, path="", **params):
+    r = client.get(f"{API}/measurements/{mid}/frames{path}", params=params)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_trace_paging_filter_and_seek(client, blf):
+    mid, total = blf["id"], blf["frame_count"]
+    assert get(client, mid, "/count")["count"] == total
+    rows = get(client, mid, offset=1000, limit=5)
+    assert [r["frame"] for r in rows] == [1000, 1001, 1002, 1003, 1004]
+
+    first = get(client, mid, limit=6)
+    assert first[0]["name"] == "EngineStatus" and first[0]["data"].startswith("00 00")
+    assert first[3]["j1939"] == {"pgn": 61444, "source": 0, "destination": None}
+    assert first[5]["name"] is None and first[5]["can_id"] == 0x3A1  # unknown frames stay visible
+
+    by_name = get(client, mid, "/count", search="vehiclemo")["count"]
+    by_id = get(client, mid, "/count", search="0x200")["count"]
+    assert by_name == by_id == 1000
+    assert get(client, mid, "/count", search="nothing")["count"] == 0
+    assert get(client, mid, "/count", direction="tx")["count"] == 40
+    assert get(client, mid, "/count", channel=2)["count"] == 2040
+
+    at = 5_000_000_000
+    offset = get(client, mid, "/seek", t_ns=at, search="0x200")["offset"]
+    before, after = get(client, mid, offset=offset - 1, limit=2, search="0x200")
+    assert before["t_ns"] < at <= after["t_ns"]
+
+
+def test_expanded_frame(client, blf):
+    values = {x["name"]: x for x in get(client, blf["id"], "/0/signals")}
+    assert values["EngineState"]["text"] == "Off"
+    assert values["CoolantTemp"]["unit"] == "degC" and values["CoolantTemp"]["value"] == 25
+
+
+def test_expanding_an_unusual_frame_never_fails(samples):
+    from app.decoders.dbc import MessageMatcher, parse_dbc
+    from app.query.frames import decode_row
+
+    class Decoder:
+        def find(self, _channel, can_id, extended):
+            return MessageMatcher(
+                "a", parse_dbc((samples / "sample.dbc").read_bytes()), False
+            ).find(can_id, extended)
+
+    row = {"channel": 1, "can_id": 0x300, "extended": False, "error": False, "remote": False}
+    names = [
+        [x["name"] for x in decode_row({**row, "data": d}, Decoder())]
+        for d in (b"\x09" * 8, b"\x00\x50", b"")
+    ]
+    assert names == [["Page"], ["Page", "OilTemp"], []]
+
+
+def test_detach_and_conflict(client, samples):
+    m = upload_ready(client, samples / "sample.asc")
+    dbc = (samples / "sample.dbc").read_bytes()
+    url = f"{API}/measurements/{m['id']}/databases"
+    ids = [
+        client.post(f"{API}/databases", files={"file": ("x.dbc", c)}).json()["id"]
+        for c in (dbc, dbc + b"\n\n")
+    ]
+    first = client.post(url, json={"database_id": ids[0], "can_channel": 1}).json()
+    assert first["matched_messages"] == 3 and not first["warnings"]
+    assert client.post(url, json={"database_id": ids[0], "can_channel": 1}).status_code == 409
+    second = client.post(url, json={"database_id": ids[1], "can_channel": 1}).json()
+    assert second["matched_messages"] == 0 and "attached earlier" in second["warnings"][0]
+    assert client.delete(f"{API}/databases/{ids[0]}").status_code == 409
+    assert client.delete(f"{url}/{first['id']}").status_code == 204
+    assert client.get(f"{API}/measurements/{m['id']}/channels").json() == []
+
+
+def test_upload_rejects_bad_input(client, samples):
+    start = f"{API}/measurements/uploads"
+    assert client.post(start, json={"filename": "a.exe", "size_bytes": 5}).status_code == 400
+    assert client.post(start, json={"filename": "a.blf", "size_bytes": 10**11}).status_code == 413
+    _, r = upload(client, samples / "sample.dbc", "fake.mf4")
+    assert r.status_code == 400 and "valid MF4" in r.json()["detail"]
+    r = client.post(start, json={"filename": "../../etc/x.blf", "size_bytes": 150_000})
+    mid = r.json()["id"]
+    assert client.get(f"{API}/measurements/{mid}").json()["filename"] == "x.blf"
+    chunk = f"{start}/{mid}/chunks"
+    assert client.put(f"{chunk}/0", content=b"x" * 100_001).status_code == 400
+    assert client.put(f"{chunk}/0", content=b"x" * 99).status_code == 400
+    assert client.put(f"{chunk}/2", content=b"x").status_code == 400
+    assert client.post(f"{start}/{mid}/complete").status_code == 409
+    assert client.put(f"{chunk}/1", content=b"x" * 50_000).status_code == 204
+    assert client.get(f"{start}/{mid}").json()["received"] == [1]  # resume information
+
+
+def test_damaged_file_fails_with_a_message_and_can_be_retried(client):
+    mid, r = upload(client, None, "bad.blf", b"LOGG" + b"\0" * 500)
+    assert r.status_code == 202
+    m = wait_for(
+        lambda: (x := client.get(f"{API}/measurements/{mid}").json())["status"] == "FAILED" and x
+    )
+    assert m["error"]
+    assert client.post(f"{API}/measurements/{mid}/retry").status_code == 202
+
+
+def test_delete_removes_files(client, samples):
+    m = upload_ready(client, samples / "sample.blf")
+    path = get_storage().original_path(m["id"], "blf")
+    assert path.exists()
+    assert client.delete(f"{API}/measurements/{m['id']}").status_code == 202
+    assert client.get(f"{API}/measurements/{m['id']}").status_code == 404
+    wait_for(lambda: not path.exists() and not get_storage().frames_path(m["id"]).exists())
+
+
+def test_cleanup_removes_expired_files_but_not_kept_ones(client, samples):
+    old, kept = (upload_ready(client, samples / "sample.asc")["id"] for _ in range(2))
+    client.patch(f"{API}/measurements/{kept}", json={"keep": True})
+    with session_scope() as s:
+        for mid in (old, kept):
+            s.get(Measurement, mid).last_opened_at = utcnow() - timedelta(days=15)
+    assert cleanup()["expired"] == 1
+    assert client.get(f"{API}/measurements/{old}").status_code == 404
+    assert client.get(f"{API}/measurements/{kept}").json()["expires_at"] is None
+
+
+def test_lost_jobs_run_again_but_only_once(client, samples, monkeypatch):
+    monkeypatch.setattr(jobs, "dispatch", lambda job: None)  # the broker is down
+    mid, r = upload(client, samples / "sample.asc")
+    assert r.status_code == 202
+    monkeypatch.undo()
+    with session_scope() as s:
+        job = s.query(Job).filter_by(measurement_id=mid).one()
+        job.created_at = utcnow() - timedelta(minutes=2)
+        job_id = job.id
+    assert jobs.reconcile() == 1
+    wait_for(lambda: client.get(f"{API}/measurements/{mid}").json()["status"] == "READY")
+    with session_scope() as s:
+        assert jobs.claim(s, job_id) is None
+        assert s.get(Job, job_id).state == JobState.DONE
+
+
+def test_job_of_a_vanished_worker_is_recovered(client, samples):
+    m = upload_ready(client, samples / "sample.asc")
+    with session_scope() as s:
+        job = s.query(Job).filter_by(measurement_id=m["id"], kind="ingest").one()
+        job.state, job.heartbeat_at = JobState.RUNNING, utcnow() - timedelta(minutes=10)
+        job.created_at = utcnow() - timedelta(minutes=11)
+        s.get(Measurement, m["id"]).status = "INDEXING"
+    assert jobs.reconcile() == 1
+    wait_for(lambda: client.get(f"{API}/measurements/{m['id']}").json()["status"] == "READY")

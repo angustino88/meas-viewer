@@ -1,0 +1,154 @@
+"""Reading signal series from Parquet: viewports, exact probe values, statistics."""
+
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+import numpy as np
+import pyarrow.parquet as pq
+
+from app.processing.downsample import display_indices
+from app.query.duck import cursor
+
+Method = Literal["previous", "nearest", "linear", "exact"]
+JS_SAFE_INT = 2**53
+
+
+@dataclass
+class View:
+    t_ns: np.ndarray
+    values: np.ndarray  # float64, NaN where invalid
+    samples_in_range: int
+    reduced: bool
+
+
+def view(path: Path, column: str, start: int, end: int, max_points: int) -> View:
+    """Samples in [start, end], plus one on each side so lines reach the plot edge."""
+    con = cursor()
+    lo, hi = con.execute(
+        "SELECT max(t_ns) FILTER (t_ns < $a), min(t_ns) FILTER (t_ns > $b) FROM read_parquet($p)",
+        {"p": str(path), "a": start, "b": end},
+    ).fetchone()
+    data = con.execute(
+        f'SELECT t_ns, "{column}"::DOUBLE AS v FROM read_parquet($p) '
+        "WHERE t_ns BETWEEN $a AND $b ORDER BY t_ns",
+        {
+            "p": str(path),
+            "a": start if lo is None else lo,
+            "b": end if hi is None else hi,
+        },
+    ).fetchnumpy()
+    t, v = data["t_ns"], np.ma.filled(data["v"], np.nan)
+    inside = int(np.count_nonzero((t >= start) & (t <= end)))
+    keep = display_indices(t, v, max_points)
+    return View(t[keep], v[keep], inside, len(keep) < len(t))
+
+
+@dataclass
+class _Index:
+    file: pq.ParquetFile
+    first: np.ndarray
+    last: np.ndarray
+
+
+@lru_cache(maxsize=256)
+def _index(path: Path) -> _Index:
+    """Time range of each row group, from the Parquet footer. Files are immutable."""
+    file = pq.ParquetFile(path, memory_map=True)
+    stats = [
+        file.metadata.row_group(i).column(0).statistics for i in range(file.metadata.num_row_groups)
+    ]
+    return _Index(file, np.array([s.min for s in stats]), np.array([s.max for s in stats]))
+
+
+@lru_cache(maxsize=64)
+def _row_group(path: Path, column: str, i: int):
+    # A fresh ParquetFile: one instance must not be read from several threads.
+    table = pq.ParquetFile(path, memory_map=True).read_row_group(i, columns=["t_ns", column])
+    return table["t_ns"].to_numpy(), table[column].combine_chunks()
+
+
+def _sample(path: Path, column: str, i: int, k: int):
+    t, v = _row_group(path, column, i)
+    return int(t[k]), v[k].as_py()
+
+
+@dataclass
+class Probe:
+    quality: str  # exact | held | nearest | interpolated | invalid | unavailable
+    value: object = None
+    sample_t_ns: int | None = None
+    next_t_ns: int | None = None
+
+
+def probe(path: Path, column: str, t: int, method: Method) -> Probe:
+    """Value at time t from the full-resolution series.
+
+    When several samples share a time stamp, the last one counts.
+    """
+    index = _index(path)
+    if not len(index.first) or t < index.first[0] or t > index.last[-1]:
+        return Probe("unavailable")
+    # Last row group that starts at or before t.
+    i = int(np.searchsorted(index.first, t, side="right")) - 1
+    times, _ = _row_group(path, column, i)
+    k = int(np.searchsorted(times, t, side="right")) - 1
+    before_t, before = _sample(path, column, i, k)
+
+    if before_t == t:
+        return Probe("invalid" if _bad(before) else "exact", _clean(before), before_t)
+    if method == "exact":
+        return Probe("unavailable")
+
+    if k + 1 < len(times):
+        after_t, after = _sample(path, column, i, k + 1)
+    else:
+        after_t, after = _sample(path, column, i + 1, 0)
+
+    if method == "linear" and isinstance(before, (int, float)):
+        if _bad(before) or _bad(after):
+            return Probe("invalid", None, before_t, after_t)
+        ratio = (t - before_t) / (after_t - before_t)
+        return Probe("interpolated", before + (after - before) * ratio, before_t, after_t)
+    if method == "nearest" and after_t - t < t - before_t:
+        return Probe("invalid" if _bad(after) else "nearest", _clean(after), after_t)
+    quality = "nearest" if method == "nearest" else "held"
+    return Probe("invalid" if _bad(before) else quality, _clean(before), before_t, after_t)
+
+
+def _bad(value) -> bool:
+    return value is None or (isinstance(value, float) and not np.isfinite(value))
+
+
+def _clean(value):
+    return None if _bad(value) else value
+
+
+def statistics(path: Path, column: str, start: int, end: int) -> dict:
+    """Sample-weighted statistics over the original samples in [start, end]."""
+    row = (
+        cursor()
+        .execute(
+            f"""
+        WITH x AS (
+            SELECT "{column}"::DOUBLE AS v FROM read_parquet($p) WHERE t_ns BETWEEN $a AND $b
+        )
+        SELECT count(*), count(v) FILTER (isfinite(v)), min(v) FILTER (isfinite(v)),
+               max(v) FILTER (isfinite(v)), avg(v) FILTER (isfinite(v)),
+               sqrt(avg(v * v) FILTER (isfinite(v)))
+        FROM x
+        """,
+            {"p": str(path), "a": start, "b": end},
+        )
+        .fetchone()
+    )
+    total, valid, low, high, mean, rms = row
+    return {
+        "count": valid,
+        "invalid": total - valid,
+        "min": low,
+        "max": high,
+        "mean": mean,
+        "rms": rms,
+    }

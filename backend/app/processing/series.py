@@ -1,0 +1,147 @@
+"""Signal series on disk: writing, and converting channel groups into them."""
+
+import logging
+from collections.abc import Callable
+from pathlib import Path
+
+import numpy as np
+import pyarrow as pa
+import pyarrow.parquet as pq
+from sqlalchemy import select
+
+from app.core.config import get_settings
+from app.core.db import session_scope
+from app.decoders.bulk import decode_message
+from app.domain.models import (
+    ChannelGroup,
+    GroupState,
+    Measurement,
+    Signal,
+    new_id,
+)
+from app.parsers.mdf import MdfReader
+from app.query import frames as frame_query
+from app.storage.local import LocalStorage
+
+log = logging.getLogger(__name__)
+Report = Callable[[float | None], None]
+
+ROW_GROUP = 100_000
+
+
+def write_series(
+    storage: LocalStorage, measurement_id: str, folder: str, t_ns: np.ndarray, columns: dict
+) -> str:
+    """Write one Parquet file sorted by t_ns and return its relative path."""
+    tmp = storage.tmp / f"{new_id()}.parquet"
+    try:
+        table = pa.table({"t_ns": pa.array(t_ns), **columns})
+        pq.write_table(table, tmp, compression="zstd", row_group_size=ROW_GROUP)
+        relative = f"{folder}/{new_id()}.parquet"
+        storage.publish(tmp, measurement_id, relative)
+        return relative
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def convert_group(
+    measurement_id: str,
+    fmt: str,
+    group_id: str,
+    first_signals: list[str],
+    storage: LocalStorage,
+    report: Report,
+) -> None:
+    """MF4/MDF channel group to Parquet. Signals the user selected come first."""
+    with session_scope() as s:
+        group = s.get_one(ChannelGroup, group_id)
+        todo = [x for x in group.signals if x.file is None and x.kind != "unsupported"]
+        todo.sort(key=lambda x: x.id not in first_signals)
+        source_index, samples = group.source_index, group.sample_count
+    by_channel = {x.source_index: x.id for x in todo}
+    wanted = [x.source_index for x in todo if x.id in first_signals]
+    rest = [x.source_index for x in todo if x.id not in first_signals]
+
+    reader = MdfReader(storage.original_path(measurement_id, fmt), storage.tmp)
+    try:
+        for part in (wanted, rest):
+            if not part or not samples:
+                continue
+            for t_ns, channels in reader.read(
+                source_index, part, samples, get_settings().convert_batch_bytes
+            ):
+                report(None)
+                usable = [c for c in channels if c.kind != "unsupported"]
+                file = None
+                if usable:
+                    columns = {f"c{c.index}": c.values for c in usable}
+                    folder = f"groups/{group_id}"
+                    file = write_series(storage, measurement_id, folder, t_ns, columns)
+                _publish_channels(measurement_id, by_channel, channels, file, t_ns)
+    finally:
+        reader.close()
+
+
+def _publish_channels(measurement_id, by_channel, channels, file, t_ns) -> None:
+    with session_scope() as s:
+        for c in channels:
+            signal = s.get_one(Signal, by_channel[c.index])
+            signal.kind = c.kind
+            signal.discrete = c.discrete
+            signal.value_table = c.value_table
+            if c.kind != "unsupported":
+                signal.file, signal.column = file, f"c{c.index}"
+        if len(t_ns):
+            m = s.get_one(Measurement, measurement_id)
+            m.duration_ns = max(m.duration_ns or 0, int(t_ns[-1]))
+
+
+def decode_group(measurement_id: str, group_id: str, storage: LocalStorage, report: Report) -> None:
+    """All signals of one CAN message, for one channel (and J1939 source address)."""
+    with session_scope() as s:
+        group = s.get_one(ChannelGroup, group_id)
+        matcher, channel = frame_query.matcher_for(s, group.attachment_id, storage)
+        entries = frame_query.identifiers_for(
+            s, measurement_id, channel, matcher, group.message_id, group.source_address
+        )
+        source_address = group.source_address
+        signal_ids = {x.name: x.id for x in group.signals}
+    if not entries:
+        raise ValueError("This message is not in the recording.")
+
+    can_id, extended = entries[0]
+    message = matcher.find(can_id, extended).message
+    t_ns, payloads = frame_query.payloads(
+        storage.frames_path(measurement_id), channel, [e[0] for e in entries], extended
+    )
+    report(None)
+    if len(t_ns) > 1 and np.any(t_ns[1:] < t_ns[:-1]):
+        order = np.argsort(t_ns, kind="stable")
+        t_ns = t_ns[order]
+        payloads = [payloads[i] for i in order]
+    decoded = decode_message(message, payloads)
+    columns = {
+        f"s{i}": pa.array(decoded[x.name].values, mask=~decoded[x.name].valid)
+        for i, x in enumerate(message.signals)
+    }
+    file = write_series(storage, measurement_id, f"decoded/{group_id}", t_ns, columns)
+    log.info("Decoded %s (SA %s): %d frames", message.name, source_address, len(t_ns))
+    with session_scope() as s:
+        for i, x in enumerate(message.signals):
+            signal = s.get_one(Signal, signal_ids[x.name])
+            signal.file, signal.column = file, f"s{i}"
+
+
+def set_group_state(group_id: str, state: GroupState, error: str | None = None) -> None:
+    with session_scope() as s:
+        group = s.scalar(select(ChannelGroup).where(ChannelGroup.id == group_id))
+        if group:
+            group.state, group.error = state, error
+
+
+def remove_group_files(storage: LocalStorage, measurement_id: str, group: ChannelGroup) -> None:
+    import shutil
+
+    folder = "groups" if group.kind == "native" else "decoded"
+    path: Path = storage.processed_dir(measurement_id) / folder / group.id
+    shutil.rmtree(path, ignore_errors=True)
