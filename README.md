@@ -9,7 +9,7 @@ Browser-based viewer for automotive measurement files and CAN logs. Read-only: r
 - **Sample details:** every recorded sample as a point, with its exact value, time and index
 - **Two probes (P1, P2):** values from the original samples, difference, and min/max/mean/RMS between them
 - **Event search:** find every time range in which conditions on signals are true, also across different sample rates
-- **Bus health:** lost frames, cycle time and jitter of every message, error frames and bus load, with or without a DBC
+- **Bus health:** lost frames, live counters, checksums (CRC), invalid values, error frames, cycle times and bus load
 - **CAN trace:** every frame with ID, data and flags, with or without a DBC
 - **DBC decoding:** attach DBC files per CAN channel, expand a frame to see its signals, draw any signal
 - **J1939:** messages are matched by PGN, and each source address has its own signals
@@ -61,8 +61,9 @@ Who can do what:
 ## Try it without real data
 
 The sample generator writes an MF4, a BLF, an ASC and two DBC files. Attach `sample.dbc` to CAN 1 and
-`sample_j1939.dbc` to CAN 2. The CAN logs contain two faults for the bus health: lost frames of `VehicleMotion` at
-63.2 s and a burst of error frames on CAN 2 at 80 s.
+`sample_j1939.dbc` to CAN 2. The CAN logs contain faults for the bus health: lost frames of `VehicleMotion` at
+63.2 s, a burst of error frames on CAN 2 at 80 s, and in `SteeringAngle` a counter that stands still at 70 s, wrong
+checksums at 75 s and an invalid state at 90 s.
 
 ```bash
 cd backend && python -m app.samples ../samples
@@ -137,14 +138,23 @@ the last sample of a signal.
 
 ![Bus health of a CAN log](docs/bus-health.png)
 
-**Bus health** compares every frame with the usual cycle of its message. It reports:
+**Bus health** checks every frame of the recording. It reports:
 
 | Finding | When |
 |---|---|
 | Frames missing | At least 2 frames in a row are missing while the bus is active. Choose 1, 2, 3, 5 or 10 with **Report from** |
 | Late start, early stop | The first or last frame of a message is more than 1 s, and 2.5 cycles, away from that of its channel |
 | Whole channel silent | No frame at all for 0.1 s, or 2.5 cycles of the fastest message if that is longer |
-| Error frames | Grouped when they are less than 1 s apart |
+| Live counter | The counter stands still, jumps, or never changes. A step over a lost frame is not a jump |
+| Checksum | The checksum does not fit the rest of the frame |
+| Invalid value | The DBC names the value as invalid, not available or error, or it is outside the limits of the signal. In J1939 also the reserved highest values |
+| Error frames | Grouped, like wrong counters and checksums, when they are less than 1 s apart |
+
+Counters and checksums are recognized in the data, so they need no DBC and no secret IDs. Counters have 3, 4 or 8 bits
+and go up by one. Checksums are one byte: CRC-8 with the polynomials 0x1D (AUTOSAR E2E profile 1), 0x2F (profile 2),
+0x07 and 0x31, or a sum of all bytes. In frames longer than 8 bytes they must be the first or last byte. At least 80% of
+the frames must be right, otherwise there is nothing to learn from. The **Messages** view shows "unknown" when the DBC
+names a counter or checksum that was not recognized. CRC-16, CRC-32 and SecOC are not checked.
 
 Messages without a fixed cycle have no missing frames. A message is cyclic when at least 80% of its distances are
 within 50% of the median. The bus load needs the bit rate, which log files do not contain: choose it in the **Bus load**

@@ -42,6 +42,13 @@ BO_ 768 Diagnostics: 8 ECM
  SG_ OilPressure m0 : 16|16@1+ (0.1,0) [0|6553.5] "kPa" TCM
  SG_ BatteryVoltage m1 : 8|16@1+ (0.001,0) [0|65.535] "V" TCM
 
+BO_ 1024 SteeringAngle: 8 BCM
+ SG_ SteeringCRC : 0|8@1+ (1,0) [0|255] "" ECM
+ SG_ AliveCounter : 8|4@1+ (1,0) [0|14] "" ECM
+ SG_ Angle : 16|16@1- (0.1,0) [-780|780] "deg" ECM
+ SG_ AngleState : 32|2@1+ (1,0) [0|3] "" ECM
+
+VAL_ 1024 AngleState 0 "OK" 1 "Calibrating" 3 "Invalid" ;
 VAL_ 256 EngineState 0 "Off" 1 "Cranking" 2 "Running" 3 "Stopping" ;
 VAL_ 512 BrakeActive 0 "Released" 1 "Pressed" ;
 VAL_ 512 Gear 0 "N" 1 "D1" 2 "D2" 3 "D3" 4 "D4" 5 "D5" 6 "D6" 14 "R" 15 "P" ;
@@ -145,6 +152,31 @@ def write_mf4(path: Path, seconds: float) -> None:
     mdf.close()
 
 
+def crc8(data: bytes) -> int:
+    """SAE J1850, as in AUTOSAR E2E profile 1."""
+    crc = 0xFF
+    for byte in data:
+        crc ^= byte
+        for _ in range(8):
+            crc = (crc << 1) ^ 0x1D if crc & 0x80 else crc << 1
+            crc &= 0xFF
+    return crc ^ 0xFF
+
+
+def steering_frames(seconds: float):
+    """A message with a live counter and a checksum, and some faults after 60 s."""
+    for i, x in enumerate(np.arange(0, seconds, 0.02)):
+        stuck = 70 < x < 70.2
+        counter = (3500 if stuck else i) % 15
+        angle = int(1200 * np.sin(x / 3))
+        state = 3 if 90 < x < 92 else 0
+        content = bytes([counter]) + angle.to_bytes(2, "little", signed=True) + bytes([state, 0, 0])
+        data = bytes([crc8(b"\x34\x12" + content + b"\0")]) + content + b"\0"
+        if 75 < x < 75.1:
+            data = data[:2] + bytes([data[2] ^ 0x10]) + data[3:]
+        yield x + 0.002, 0, 0x400, False, data
+
+
 def can_messages(seconds: float, base: float):
     db = cantools.database.load_string(DBC, "dbc")
     events = []
@@ -192,6 +224,7 @@ def can_messages(seconds: float, base: float):
             events.append((x + 0.0007 + source * 1e-4, 1, can_id, True, data))
         if i % 25 == 0:
             events.append((x + 0.0015, 1, 0x3A1, False, bytes([1, 0, 0xFF, i % 256])))
+    events.extend(steering_frames(seconds))
     events.sort(key=lambda e: e[0])
     for x, channel, can_id, extended, data in events:
         if can_id == 0x200 and 63.2 < x < 63.34:

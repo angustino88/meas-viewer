@@ -1,17 +1,19 @@
 import { expect, it } from 'vitest'
-import type { BusChannel, BusHealth, BusMessage } from '../../api/types'
+import type { BusChannel, BusHealth, BusMessage, Faults } from '../../api/types'
 import { findingsOf, gapCount, guessRate, highest, isShortened, loadOf, matches, resetBus, setLimit, useBus } from './bus'
 
 const MS = 1e6
+const none: Faults = { frames: 0, count: 0, list: [] }
+const once = (start_ns: number, count = 1): Faults => ({ frames: count, count: 1, list: [{ start_ns, end_ns: start_ns + 1, count }] })
 const channel = (c: Partial<BusChannel>): BusChannel =>
-  ({ channel: 1, frames: 1, slow_bits: [0], fast_bits: null, silence_count: 0, silences: [], errors: 0, burst_count: 0, bursts: [], ...c })
+  ({ channel: 1, frames: 1, slow_bits: [0], fast_bits: null, silence_count: 0, silences: [], errors: none, ...c })
 const message = (m: Partial<BusMessage>): BusMessage =>
-  ({ channel: 1, can_id: 0x100, extended: false, name: null, count: 100, first_ns: 0, last_ns: 9e9, cycle_ns: 10 * MS, jitter_ns: 0, shortest_ns: 1, longest: null, gap_counts: [0, 0, 0], gaps: [], starts_late: false, stops_early: false, ...m })
+  ({ channel: 1, can_id: 0x100, extended: false, name: null, count: 100, first_ns: 0, last_ns: 9e9, cycle_ns: 10 * MS, jitter_ns: 0, shortest_ns: 1, longest: null, gap_counts: [0, 0, 0], gaps: [], starts_late: false, stops_early: false, counter: null, checksum: null, dead_counters: [], unknown_counters: [], unknown_checksums: [], invalid: [], ...m })
 const bus = (channels: BusChannel[], messages: BusMessage[] = []): BusHealth => ({ status: 'ready', duration_ns: 10e9, window_ns: 1e9, limits: [1, 2, 10], channels, messages })
 
 it('lists what is unusual in the order of time', () => {
   const list = findingsOf(bus(
-    [channel({ silences: [{ start_ns: 5e9, end_ns: 6e9 }], bursts: [{ start_ns: 2e9, end_ns: 2e9, count: 1 }] })],
+    [channel({ silences: [{ start_ns: 5e9, end_ns: 6e9 }], errors: once(2e9) })],
     [
       message({ name: 'Engine', gaps: [{ start_ns: 1e9, end_ns: 1e9 + 20 * MS, missing: 1 }, { start_ns: 3e9, end_ns: 3e9 + 140 * MS, missing: 13 }] }),
       message({ can_id: 0x200, stops_early: true, last_ns: 4e9 }),
@@ -30,11 +32,40 @@ it('lists what is unusual in the order of time', () => {
   expect(list.filter((f) => matches(f, { search: '0x2', channel: 2 }))).toHaveLength(0)
 })
 
+it('lists wrong counters, checksums and values', () => {
+  const at = (start_ns: number) => ({ start_ns, end_ns: start_ns + 1 })
+  const signal = { unit: 'deg', min: -780, max: 780, frames: 1, always: false, count: 1 }
+  const list = findingsOf(bus([], [message({
+    cycle_ns: null, dead_counters: ['Alive2'],
+    counter: { byte: 1, bit: 0, length: 4, low: 0, high: 14, stuck: once(1, 5), jumps: once(2) },
+    checksum: { byte: 0, name: 'CRC-8 0x1D', wrong: once(3) },
+    invalid: [
+      { ...signal, signal: 'Angle', list: [{ ...at(4), value: 900.0000000001, reason: 'range', text: null }] },
+      { ...signal, signal: 'State', list: [{ ...at(5), value: 3, reason: 'named', text: 'Invalid' }] },
+      { ...signal, signal: 'Speed', list: [{ ...at(6), value: 1, reason: 'not available', text: null }, { ...at(7), value: 1, reason: 'error', text: null }] },
+      { ...signal, signal: 'Unused', always: true, count: 1, list: [] },
+    ],
+  })]), 2)
+  expect(list.map((f) => [f.kind, f.text])).toEqual([
+    ['counter', 'Alive2 never changes'],
+    ['invalid', 'Never valid: Unused'],
+    ['counter', 'Counter stands still in 5 frames'],
+    ['counter', 'Counter jumps'],
+    ['checksum', 'Wrong checksum in 1 frame'],
+    ['invalid', 'Angle is 900 deg, allowed -780 to 780 deg'],
+    ['invalid', 'State is "Invalid"'],
+    ['invalid', 'Speed is not available'],
+    ['invalid', 'Speed reports an error'],
+  ])
+  expect(isShortened(bus([], [message({ invalid: [{ ...signal, signal: 'Unused', always: true, list: [] }] })]), 2)).toBe(false)
+  expect(isShortened(bus([], [message({ checksum: { byte: 0, name: '', wrong: { ...none, count: 1 } } })]), 2)).toBe(true)
+})
+
 it('says when the list is shortened', () => {
   const one = bus([channel({})], [message({ gap_counts: [5, 1, 0], gaps: [{ start_ns: 0, end_ns: 1, missing: 2 }] })])
   expect(isShortened(one, 2)).toBe(false)
   expect(isShortened(one, 1)).toBe(true)
-  expect(isShortened(bus([channel({ burst_count: 3 })]), 2)).toBe(true)
+  expect(isShortened(bus([channel({ errors: { ...none, count: 3 } })]), 2)).toBe(true)
 })
 
 it('reports gaps from the chosen number of missing frames', () => {

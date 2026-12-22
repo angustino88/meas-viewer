@@ -127,6 +127,8 @@ export interface EventList {
   events: TimeRange[]
 }
 
+/** Frames with the same fault. Those close together are one entry, and the largest 100 are listed. */
+export interface Faults { frames: number; count: number; list: (TimeRange & { count: number })[] }
 export interface BusChannel {
   channel: number
   frames: number
@@ -134,9 +136,7 @@ export interface BusChannel {
   fast_bits: number[] | null // sent at the data bit rate, null without CAN FD
   silence_count: number
   silences: TimeRange[]
-  errors: number
-  burst_count: number
-  bursts: (TimeRange & { count: number })[]
+  errors: Faults
 }
 export interface BusMessage {
   channel: number
@@ -154,6 +154,22 @@ export interface BusMessage {
   gaps: (TimeRange & { missing: number })[] // the longest 100
   starts_late: boolean
   stops_early: boolean
+  counter: { byte: number; bit: number; length: number; low: number; high: number; stuck: Faults; jumps: Faults } | null
+  checksum: { byte: number; name: string; wrong: Faults } | null
+  dead_counters: string[] // counters of the DBC that never change
+  unknown_counters: string[] // in the DBC, but not recognized in the data
+  unknown_checksums: string[]
+  invalid: InvalidSignal[]
+}
+export interface InvalidSignal {
+  signal: string
+  unit: string
+  min: number | null
+  max: number | null
+  frames: number
+  always: boolean // never valid, then nothing is listed
+  count: number
+  list: (TimeRange & { value: number | null; reason: 'named' | 'not available' | 'error' | 'range' | 'not a number'; text: string | null })[]
 }
 export interface BusHealth {
   status: 'ready'

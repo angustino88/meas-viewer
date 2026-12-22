@@ -121,9 +121,10 @@ def test_error_frames_are_grouped(tmp_path):
     )
     r = analyze(path)
     channel = r["channels"][0]
-    assert channel["errors"] == 253 and channel["frames"] == 1000
-    assert [b["count"] for b in channel["bursts"]] == [250, 1, 2]
-    assert channel["bursts"][0]["end_ns"] == 2249 * MS
+    errors = channel["errors"]
+    assert errors["frames"] == 253 and errors["count"] == 3 and channel["frames"] == 1000
+    assert [b["count"] for b in errors["list"]] == [250, 1, 2]
+    assert errors["list"][0]["end_ns"] == 2249 * MS
     assert [m["can_id"] for m in r["messages"]] == [1]  # an error frame has no identifier
 
 

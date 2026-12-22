@@ -1,16 +1,16 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import type { BusChannel, BusHealth } from '../../api/types'
+import type { BusChannel, BusHealth, BusMessage } from '../../api/types'
 import { formatCanId, formatCount, formatLength, formatSeconds } from '../../shared/format'
 import { Icon, Notice, Spinner } from '../../shared/ui'
-import { type BusView, DATA, type Finding, findingsOf, gapCount, guessRate, highest, isShortened, loadOf, matches, NOMINAL, setLimit, useBus } from './bus'
+import { type BusView, DATA, type Finding, findingsOf, gapCount, guessRate, highest, isShortened, type Kind, KINDS, loadOf, matches, NOMINAL, setLimit, useBus } from './bus'
 import { showRange } from './events'
 import { type Column, RowList } from './RowList'
 
 const VIEWS: Record<BusView, string> = { findings: 'Findings', messages: 'Messages', load: 'Bus load' }
 
-/** Lost frames, cycle times, errors and load of the bus. Works without a DBC. */
+/** Lost frames, counters, checksums, invalid values, errors and load. Only invalid values need a DBC. */
 export function BusPanel({ measurementId }: { measurementId: string }) {
   const client = useQueryClient()
   const bus = useBus()
@@ -56,6 +56,12 @@ export function BusPanel({ measurementId }: { measurementId: string }) {
                 {data.channels.map((c) => <option key={c.channel} value={c.channel}>CAN {c.channel}</option>)}
               </select>
             )}
+            {bus.view === 'findings' && (
+              <select aria-label="Kind of finding" value={bus.kind ?? ''} onChange={(e) => useBus.setState({ kind: (e.target.value || null) as Kind | null })}>
+                <option value="">All kinds</option>
+                {Object.entries(KINDS).map(([key, label]) => <option key={key} value={key}>{label} ({formatCount(findings.filter((f) => f.kind === key).length)})</option>)}
+              </select>
+            )}
             <label className="inline" title="How many frames in a row must be missing for a finding. Your choice is remembered.">Report from
               <select value={bus.limit} onChange={(e) => setLimit(Number(e.target.value))}>
                 {data.limits.map((n) => <option key={n} value={n}>{n} missing frame{n > 1 ? 's' : ''}</option>)}
@@ -63,7 +69,7 @@ export function BusPanel({ measurementId }: { measurementId: string }) {
             </label>
           </>
         )}
-        {bus.view === 'findings' && isShortened(data, bus.limit) && <span className="muted small">Only the 100 longest gaps of each message are listed.</span>}
+        {bus.view === 'findings' && isShortened(data, bus.limit) && <span className="muted small">Only the 100 longest of each kind and message are listed.</span>}
       </div>
       {bus.view === 'findings' && <Findings all={findings} />}
       {bus.view === 'messages' && <Messages bus={data} />}
@@ -78,21 +84,22 @@ const FINDINGS: Column[] = [
   { title: 'Ch', width: '28px', right: true },
   { title: 'ID', width: '92px' },
   { title: 'Message', width: 'minmax(120px, 260px)' },
-  { title: 'Finding', width: 'minmax(220px, 1fr)' },
+  { title: 'Kind', width: '96px' },
+  { title: 'Finding', width: 'minmax(260px, 1fr)' },
 ]
 
 function Findings({ all }: { all: Finding[] }) {
-  const { search, channel } = useBus()
+  const { search, channel, kind } = useBus()
   const [picked, setPicked] = useState<Finding | null>(null)
-  const rows = useMemo(() => all.filter((f) => matches(f, { search, channel })), [all, search, channel])
-  if (!all.length) return <p className="empty">Nothing unusual: no lost frames in cyclic messages, no silence and no error frames.</p>
+  const rows = useMemo(() => all.filter((f) => (!kind || f.kind === kind) && matches(f, { search, channel })), [all, search, channel, kind])
+  if (!all.length) return <p className="empty">Nothing unusual: no lost frames, no wrong counters, checksums or values, and no error frames.</p>
   if (!rows.length) return <p className="empty">No finding matches this filter.</p>
   const at = picked ? rows.indexOf(picked) : -1
   return (
     <RowList label="Findings" columns={FINDINGS} count={rows.length} selected={at < 0 ? null : at} pick={(i) => { setPicked(rows[i]!); showRange(rows[i]!) }}
       cells={(i) => {
         const f = rows[i]!
-        return [formatSeconds(f.start_ns, 6), formatLength(f.end_ns - f.start_ns), f.channel, f.id, <b>{f.name}</b>, f.text]
+        return [formatSeconds(f.start_ns, 6), formatLength(f.end_ns - f.start_ns), f.channel, f.id, <b>{f.name}</b>, KINDS[f.kind], f.text]
       }} />
   )
 }
@@ -101,13 +108,28 @@ const MESSAGES: Column[] = [
   { title: 'Ch', width: '28px', right: true },
   { title: 'ID', width: '92px' },
   { title: 'Message', width: 'minmax(120px, 1fr)' },
-  { title: 'Frames', width: '90px', right: true },
-  { title: 'Cycle', width: '90px', right: true, hint: 'Average distance of two frames, without gaps' },
-  { title: 'Jitter', width: '90px', right: true, hint: 'Standard deviation of the cycle' },
-  { title: 'Shortest', width: '90px', right: true, hint: 'Shortest distance of two frames' },
-  { title: 'Longest', width: '90px', right: true, hint: 'Longest distance of two frames. Click a row to go there' },
-  { title: 'Gaps', width: '64px', right: true, hint: 'How often at least the chosen number of frames was missing, while the bus was active' },
+  { title: 'Frames', width: '72px', right: true },
+  { title: 'Cycle', width: '72px', right: true, hint: 'Average distance of two frames, without gaps' },
+  { title: 'Jitter', width: '72px', right: true, hint: 'Standard deviation of the cycle' },
+  { title: 'Shortest', width: '72px', right: true, hint: 'Shortest distance of two frames' },
+  { title: 'Longest', width: '72px', right: true, hint: 'Longest distance of two frames. Click a row to go there' },
+  { title: 'Gaps', width: '48px', right: true, hint: 'How often at least the chosen number of frames was missing, while the bus was active' },
+  { title: 'Counter', width: '68px', right: true, hint: 'Frames in which the live counter stands still or jumps' },
+  { title: 'Checksum', width: '68px', right: true, hint: 'Frames with a wrong checksum' },
+  { title: 'Invalid', width: '52px', right: true, hint: 'Signals with invalid values. This needs a DBC' },
 ]
+
+const Errors = ({ count, title }: { count: number; title: string }) => <span title={title} className={count ? 'error-text' : ''}>{count ? <b>{formatCount(count)}</b> : 'OK'}</span>
+const NotFound = ({ names }: { names: string[] }) => (names.length ? <span className="muted" title={`Not recognized: ${names.join(', ')}`}>unknown</span> : '–')
+
+function counterCell({ counter: c, dead_counters: dead, unknown_counters }: BusMessage) {
+  if (dead.length) return <b className="error-text" title={`${dead.join(', ')} never changes`}>dead</b>
+  if (!c) return <NotFound names={unknown_counters} />
+  return <Errors count={c.stuck.frames + c.jumps.frames} title={`Byte ${c.byte}, bit ${c.bit}, ${c.length} bits, counts from ${c.low} to ${c.high}`} />
+}
+function checksumCell({ checksum: c, unknown_checksums }: BusMessage) {
+  return c ? <Errors count={c.wrong.frames} title={`${c.name} in byte ${c.byte}`} /> : <NotFound names={unknown_checksums} />
+}
 
 function Messages({ bus }: { bus: BusHealth }) {
   const { search, channel, limit } = useBus()
@@ -124,6 +146,7 @@ function Messages({ bus }: { bus: BusHealth }) {
         return [
           m.channel, m.id, <b>{m.name}</b>, formatCount(m.count), m.cycle_ns === null ? <span className="muted">not cyclic</span> : length(m.cycle_ns), length(m.jitter_ns),
           length(m.shortest_ns), length(m.longest && m.longest.end_ns - m.longest.start_ns), gaps ? <b className="error-text">{formatCount(gaps)}</b> : '–',
+          counterCell(m), checksumCell(m), m.invalid.length ? <b className="error-text" title={m.invalid.map((s) => s.signal).join(', ')}>{m.invalid.length}</b> : '–',
         ]
       }} />
   )
@@ -150,7 +173,7 @@ function Loads({ bus }: { bus: BusHealth }) {
             {c.fast_bits && <Rate label={`Data bit rate of CAN ${c.channel}`} options={DATA} value={data} set={(rate) => set(c, { data: rate })} />}
             <span>Average <b>{load.average.toFixed(1)}%</b></span>
             <span>Peak <b>{load.peak.toFixed(1)}%</b> <button type="button" className="link" onClick={() => showRange(windowAt(load.peakAt, bus))}>at {formatSeconds(load.peakAt * bus.window_ns, 0)} s</button></span>
-            <span>Error frames <b className={c.errors ? 'error-text' : ''}>{formatCount(c.errors)}</b></span>
+            <span>Error frames <b className={c.errors.frames ? 'error-text' : ''}>{formatCount(c.errors.frames)}</b></span>
           </div>
           <LoadChart percent={load.percent} top={top} bus={bus} />
         </div>

@@ -17,6 +17,7 @@ class Decoded:
     valid: np.ndarray
     # Multiplexed signals only: frames that carry this signal at all.
     present: np.ndarray | None = None
+    raw: np.ndarray | None = None  # before scaling
 
 
 def payload_matrix(payloads: list[bytes], length: int) -> tuple[np.ndarray, np.ndarray]:
@@ -81,7 +82,11 @@ def _raw(signal: DbcSignal, data: np.ndarray, sizes: np.ndarray) -> Decoded:
 def decode_message(message: Message, payloads: list[bytes]) -> dict[str, Decoded]:
     """Physical values of every signal. Frames that are too short, or that carry
     another multiplexer value, are marked invalid instead of getting a made-up value."""
-    data, sizes = payload_matrix(payloads, message.length)
+    return decode_matrix(message, *payload_matrix(payloads, message.length))
+
+
+def decode_matrix(message: Message, data: np.ndarray, sizes: np.ndarray) -> dict[str, Decoded]:
+    """The same for the output of `payload_matrix`."""
     raw = {s.name: _raw(s, data, sizes) for s in message.signals}
     by_name = {s.name: s for s in message.signals}
     active: dict[str, np.ndarray] = {}
@@ -89,7 +94,7 @@ def decode_message(message: Message, payloads: list[bytes]) -> dict[str, Decoded
     def is_active(name: str) -> np.ndarray:
         if name not in active:
             signal = by_name[name]
-            valid = np.ones(len(payloads), bool)
+            valid = np.ones(len(data), bool)
             if signal.multiplexer_ids and signal.multiplexer_signal in by_name:
                 parent = signal.multiplexer_signal
                 valid = (
@@ -115,5 +120,5 @@ def decode_message(message: Message, payloads: list[bytes]) -> dict[str, Decoded
                 values = values * float(signal.scale) + float(signal.offset)
         present = is_active(name)
         multiplexed = present if signal.multiplexer_ids else None
-        result[name] = Decoded(values, raw[name].valid & present, multiplexed)
+        result[name] = Decoded(values, raw[name].valid & present, multiplexed, raw[name].values)
     return result

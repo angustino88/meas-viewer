@@ -1,11 +1,14 @@
 import { create } from 'zustand'
-import type { BusChannel, BusHealth, BusMessage, TimeRange } from '../../api/types'
+import type { BusChannel, BusHealth, BusMessage, InvalidSignal, TimeRange } from '../../api/types'
 import { formatCanId, formatCount, formatLength, formatSeconds } from '../../shared/format'
 
 export type BusView = 'findings' | 'messages' | 'load'
+export const KINDS = { timing: 'Timing', counter: 'Live counter', checksum: 'Checksum', invalid: 'Invalid value', error: 'Error frame' }
+export type Kind = keyof typeof KINDS
 interface BusState {
   view: BusView
   search: string
+  kind: Kind | null
   channel: number | null
   rates: Record<number, { nominal?: number; data?: number }> // by channel, in kbit/s
   limit: number // missing frames in a row from which a gap is reported
@@ -19,7 +22,7 @@ function savedLimit(): number {
     return DEFAULT_LIMIT // storage not available
   }
 }
-const initial = { view: 'findings' as const, search: '', channel: null, rates: {} }
+const initial = { view: 'findings' as const, search: '', kind: null, channel: null, rates: {} }
 /** What the user has set. A log file does not say which bit rate the bus had. */
 export const useBus = create<BusState>()(() => ({ ...initial, limit: savedLimit() }))
 export const resetBus = () => useBus.setState(initial) // the limit stays, for the next file too
@@ -38,22 +41,40 @@ export const NOMINAL = [125, 250, 500, 1000]
 export const DATA = [1000, 2000, 4000, 5000, 8000]
 
 export interface Finding extends TimeRange {
+  kind: Kind
   channel: number
   id: string // "" when it is about the whole channel
   name: string
   text: string
 }
 
+const frames = (count: number) => `${formatCount(count)} frame${count > 1 ? 's' : ''}`
+
+function describe({ unit, min, max }: InvalidSignal, value: number | null, reason: InvalidSignal['list'][number]['reason'], text: string | null): string {
+  if (reason === 'named') return `is "${text}"`
+  if (reason === 'range' && value !== null) return `is ${withUnit(value, unit)}, allowed ${withUnit(min!, '')} to ${withUnit(max!, unit)}`
+  return reason === 'error' ? 'reports an error' : `is ${reason === 'range' ? 'out of range' : reason}`
+}
+const withUnit = (value: number, unit: string) => `${Number(value.toPrecision(7))}${unit && ` ${unit}`}`
+
 /** Everything unusual on the bus, in the order of time. */
 export function findingsOf({ channels, messages, duration_ns }: BusHealth, limit: number): Finding[] {
   const result: Finding[] = []
   for (const c of channels) {
-    const about = { channel: c.channel, id: '', name: 'Whole channel' }
+    const about = { kind: 'timing' as const, channel: c.channel, id: '', name: 'Whole channel' }
     for (const s of c.silences) result.push({ ...about, ...s, text: s.end_ns === duration_ns ? 'No more frames until the end' : 'No frames from any message' })
-    for (const { count, ...range } of c.bursts) result.push({ ...about, ...range, text: `${formatCount(count)} error frame${count > 1 ? 's' : ''}` })
+    for (const { count, ...range } of c.errors.list) result.push({ ...about, ...range, kind: 'error', text: `${formatCount(count)} error frame${count > 1 ? 's' : ''}` })
   }
   for (const m of messages) {
-    const about = { channel: m.channel, id: formatCanId(m.can_id, m.extended), name: m.name ?? '' }
+    const about = { kind: 'timing' as const, channel: m.channel, id: formatCanId(m.can_id, m.extended), name: m.name ?? '' }
+    const whole = { start_ns: m.first_ns, end_ns: m.last_ns }
+    for (const { count, ...range } of m.counter?.stuck.list ?? []) result.push({ ...about, ...range, kind: 'counter', text: `Counter stands still in ${frames(count)}` })
+    for (const { count, ...range } of m.counter?.jumps.list ?? []) result.push({ ...about, ...range, kind: 'counter', text: count > 1 ? `Counter jumps ${formatCount(count)} times` : 'Counter jumps' })
+    for (const name of m.dead_counters) result.push({ ...about, ...whole, kind: 'counter', text: `${name} never changes` })
+    for (const { count, ...range } of m.checksum?.wrong.list ?? []) result.push({ ...about, ...range, kind: 'checksum', text: `Wrong checksum in ${frames(count)}` })
+    for (const s of m.invalid) for (const { value, reason, text, ...range } of s.list) result.push({ ...about, ...range, kind: 'invalid', text: `${s.signal} ${describe(s, value, reason, text)}` })
+    const never = m.invalid.filter((s) => s.always).map((s) => s.signal)
+    if (never.length) result.push({ ...about, ...whole, kind: 'invalid', text: `Never valid: ${never.join(', ')}` })
     if (!m.cycle_ns) continue
     const cycle = `sent every ${formatLength(m.cycle_ns)}`
     for (const { missing, ...range } of m.gaps) {
@@ -68,7 +89,8 @@ export function findingsOf({ channels, messages, duration_ns }: BusHealth, limit
 /** Whether only the longest gaps, silences or bursts are listed. */
 export const isShortened = (bus: BusHealth, limit: number) =>
   bus.messages.some((m) => gapCount(m, bus, limit) > m.gaps.filter((g) => g.missing >= limit).length) ||
-  bus.channels.some((c) => c.silence_count > c.silences.length || c.burst_count > c.bursts.length)
+  bus.messages.some((m) => [m.counter?.stuck, m.counter?.jumps, m.checksum?.wrong, ...m.invalid].some((f) => f && !('always' in f && f.always) && f.count > f.list.length)) ||
+  bus.channels.some((c) => c.silence_count > c.silences.length || c.errors.count > c.errors.list.length)
 
 export function matches(row: Pick<BusMessage, 'channel'> & { id: string; name: string | null }, { search, channel }: Pick<BusState, 'search' | 'channel'>): boolean {
   if (channel !== null && row.channel !== channel) return false

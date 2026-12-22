@@ -5,9 +5,6 @@ recording. The first pass finds the usual cycle of every identifier, the second 
 compares every frame with it. No DBC is needed.
 """
 
-import heapq
-import json
-from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -15,12 +12,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from app.domain.models import new_id
-from app.storage.local import LocalStorage
-
-Report = Callable[[float | None], None]
-
-RESULT = "bus-2.json"  # count up when the content changes, so that old results are not used
+from app.processing.scan import BASE, Bursts, Largest, Report, batches, key_parts, keys, split
 
 # The user chooses how many missing frames in a row are reported. Gaps are counted for
 # each of these limits, so another choice does not need another analysis.
@@ -33,33 +25,12 @@ LEAST_CYCLE_NS = 100_000
 LEAST_SILENCE_NS = 100_000_000
 LONG_NS = 1_000_000_000  # a message starts late or stops early from here on
 BURST_NS = 1_000_000_000  # error frames closer together than this are one burst
-KEEP = 100  # longest gaps and silences, and largest bursts, that are listed
 WINDOWS_S = (1, 10, 60, 600, 3600)
 MOST_WINDOWS = 20_000
 
 # Distances between frames are counted in classes 2% wide, from 1 ns to about 30 years.
 CLASS = float(np.log(1.02))
 CLASSES = int(np.log(1e18) / CLASS) + 1
-
-
-class _Largest:
-    """Counts all entries and keeps the largest ones."""
-
-    def __init__(self) -> None:
-        self.count = 0
-        self.rows: list[tuple[int, int, int]] = []  # size, start, end
-
-    def add(self, sizes: np.ndarray, starts: np.ndarray, ends: np.ndarray) -> None:
-        self.count += len(sizes)
-        best = np.argsort(-sizes, kind="stable")[:KEEP]
-        rows = zip(sizes[best].tolist(), starts[best].tolist(), ends[best].tolist(), strict=True)
-        self.rows = heapq.nlargest(KEEP, [*self.rows, *rows])
-
-    def by_time(self) -> list[tuple[int, int, int]]:
-        return sorted(self.rows, key=lambda row: row[1])
-
-    def ranges(self) -> list[dict]:
-        return [{"start_ns": start, "end_ns": end} for _, start, end in self.by_time()]
 
 
 @dataclass
@@ -76,7 +47,7 @@ class _Message:
     # Second pass
     previous: int | None = None
     near: np.ndarray = field(default_factory=lambda: np.zeros(3))  # count, sum, squares
-    gaps: _Largest = field(default_factory=_Largest)  # sizes without the silence of the bus
+    gaps: Largest = field(default_factory=Largest)  # sizes without the silence of the bus
     gap_counts: np.ndarray = field(default_factory=lambda: np.zeros(len(LIMITS), dtype="int64"))
 
 
@@ -88,27 +59,14 @@ class _Channel:
     frames: int = 0
     first: int | None = None
     last: int = 0
-    errors: int = 0
-    burst: tuple[int, int, int] | None = None  # the open one: count, start, end
-    bursts: _Largest = field(default_factory=_Largest)
+    errors: Bursts = field(default_factory=lambda: Bursts(BURST_NS))
     # Second pass
     previous: int | None = None
     silence_from: float = LONG_NS
-    silences: _Largest = field(default_factory=_Largest)
+    silences: Largest = field(default_factory=Largest)
     # End of every silence, and the length of all silences up to there.
     silence_ends: np.ndarray = field(default_factory=lambda: np.array([], dtype="int64"))
     silence_sums: np.ndarray = field(default_factory=lambda: np.array([0], dtype="int64"))
-
-
-def run(measurement_id: str, storage: LocalStorage, report: Report) -> None:
-    result = analyze(storage.frames_path(measurement_id), report)
-    tmp = storage.tmp / f"{new_id()}.json"
-    try:
-        tmp.write_text(json.dumps(result, separators=(",", ":")))
-        report(None)
-        storage.publish(tmp, measurement_id, RESULT)
-    finally:
-        tmp.unlink(missing_ok=True)
 
 
 def analyze(path: Path, report: Report = lambda _: None) -> dict:
@@ -124,13 +82,14 @@ def analyze(path: Path, report: Report = lambda _: None) -> dict:
 
     channels: dict[int, _Channel] = {}
     messages: dict[int, _Message] = {}
-    for table in _batches(file, [*BASE, *LOAD], report):
+    for table in batches(file, [*BASE, *LOAD], report):
         for number in np.unique(table["channel"].to_numpy()).tolist():
             if number not in channels:
                 channels[number] = _Channel(np.zeros(windows), np.zeros(windows))
         _measure_channels(channels, table, window)
-        for key, t in _split(table, _keys(table)):
-            _measure_message(messages, key, t)
+        t = table["t_ns"].to_numpy()
+        for key, rows in split(table, keys(table)):
+            _measure_message(messages, key, t[rows])
 
     for message in messages.values():
         message.cycle = _usual_cycle(message)
@@ -139,11 +98,12 @@ def analyze(path: Path, report: Report = lambda _: None) -> dict:
         if cycles:
             channel.silence_from = max(LEAST_SILENCE_NS, QUIET * min(cycles))
 
-    for table in _batches(file, BASE, report):
-        for number, t in _split(table, table["channel"].to_numpy()):
-            _find_silences(channels[number], t)
-        for key, t in _split(table, _keys(table)):
-            _find_gaps(messages[key], channels[key >> 32], t)
+    for table in batches(file, BASE, report):
+        t = table["t_ns"].to_numpy()
+        for number, rows in split(table, table["channel"].to_numpy()):
+            _find_silences(channels[number], t[rows])
+        for key, rows in split(table, keys(table)):
+            _find_gaps(messages[key], channels[key >> 32], t[rows])
 
     return {
         "duration_ns": end,
@@ -154,34 +114,7 @@ def analyze(path: Path, report: Report = lambda _: None) -> dict:
     }
 
 
-BASE = ["t_ns", "channel", "can_id", "extended", "error", "remote"]
 LOAD = ["fd", "brs", "dlc"]
-
-
-def _batches(file: pq.ParquetFile, columns: list[str], report: Report) -> Iterator[pa.Table]:
-    for i in range(file.metadata.num_row_groups):
-        if i % 10 == 0:
-            report(None)  # stops here when the file was deleted
-        yield file.read_row_group(i, columns=columns)
-
-
-def _keys(table: pa.Table) -> np.ndarray:
-    """Channel (16 bit), extended (1 bit) and identifier (29 bit) in one integer."""
-    channel = table["channel"].to_numpy().astype("int64")
-    extended = table["extended"].to_numpy().astype("int64")
-    return (channel << 32) | (extended << 30) | table["can_id"].to_numpy()
-
-
-def _split(table: pa.Table, key: np.ndarray) -> Iterator[tuple[int, np.ndarray]]:
-    """Sorted times of the data frames for each key."""
-    data = ~(table["error"].to_numpy() | table["remote"].to_numpy())
-    key, t = key[data], table["t_ns"].to_numpy()[data]
-    if not len(key):
-        return
-    order = np.lexsort((t, key))
-    key, t = key[order], t[order]
-    starts = np.flatnonzero(np.r_[True, key[1:] != key[:-1]])
-    yield from zip(key[starts].tolist(), np.split(t, starts[1:]), strict=True)
 
 
 def _pairs(previous: int | None, t: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -211,8 +144,7 @@ def _measure_channels(channels: dict[int, _Channel], table: pa.Table, window: in
             at = t[frames] // window
             c.slow_bits += np.bincount(at, slow[frames], len(c.slow_bits))
             c.fast_bits += np.bincount(at, fast[frames], len(c.fast_bits))
-        if (mine & error).any():
-            _add_errors(c, np.sort(t[mine & error]))
+        c.errors.add(np.sort(t[mine & error]))
 
 
 def _bits(table: pa.Table) -> tuple[np.ndarray, np.ndarray]:
@@ -234,19 +166,6 @@ def _bits(table: pa.Table) -> tuple[np.ndarray, np.ndarray]:
     fd_fast = (5 + data) * 1.125 + 4 + crc
     fast = np.where(fd & table["brs"].to_numpy(), fd_fast, 0)
     return np.where(fd, fd_slow + fd_fast - fast, classic), fast
-
-
-def _add_errors(c: _Channel, t: np.ndarray) -> None:
-    c.errors += len(t)
-    count, start, end = c.burst or (0, int(t[0]), int(t[0]))
-    breaks = np.flatnonzero(np.diff(t, prepend=end) > BURST_NS)
-    parts = np.split(t, breaks)
-    if len(parts[0]):
-        count, end = count + len(parts[0]), max(end, int(parts[0][-1]))
-    bursts = [(count, start, end)] + [(len(p), int(p[0]), int(p[-1])) for p in parts[1:]]
-    c.burst = bursts.pop()  # can go on in the next batch
-    if bursts:
-        c.bursts.add(*np.array(bursts).T)
 
 
 def _measure_message(messages: dict[int, _Message], key: int, t: np.ndarray) -> None:
@@ -334,8 +253,6 @@ def _silence_until(c: _Channel, t: np.ndarray) -> np.ndarray:
 
 
 def _channel_out(number: int, c: _Channel, end: int) -> dict:
-    if c.burst:
-        c.bursts.add(*np.array([c.burst]).T)
     if c.frames and end - c.last > max(c.silence_from, LONG_NS):
         c.silences.add(*np.array([(end - c.last, c.last, end)]).T)
     return {
@@ -344,12 +261,8 @@ def _channel_out(number: int, c: _Channel, end: int) -> dict:
         "slow_bits": np.rint(c.slow_bits).astype("int64").tolist(),
         "fast_bits": np.rint(c.fast_bits).astype("int64").tolist() if c.fast_bits.any() else None,
         "silence_count": c.silences.count,
-        "silences": c.silences.ranges(),
-        "errors": c.errors,
-        "burst_count": c.bursts.count,
-        "bursts": [
-            {"count": n, "start_ns": start, "end_ns": stop} for n, start, stop in c.bursts.by_time()
-        ],
+        "silences": [{"start_ns": a, "end_ns": b} for _, a, b in c.silences.by_time()],
+        "errors": c.errors.result(),
     }
 
 
@@ -359,11 +272,12 @@ def _message_out(key: int, m: _Message, c: _Channel) -> dict:
         count, total, squares = m.near
         cycle = total / count
         jitter = float(np.sqrt(max(squares / count - cycle**2, 0)))
+    channel, can_id, extended = key_parts(key)
     limit = max(QUIET * m.cycle, LONG_NS) if m.cycle else None
     return {
-        "channel": key >> 32,
-        "can_id": key & 0x1FFFFFFF,
-        "extended": bool(key >> 30 & 1),
+        "channel": channel,
+        "can_id": can_id,
+        "extended": extended,
         "count": m.count,
         "first_ns": m.first,
         "last_ns": m.last,
