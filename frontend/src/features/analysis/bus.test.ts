@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { BusChannel, BusHealth, BusMessage, Faults } from '../../api/types'
+import type { BusChannel, BusHealth, BusMessage, ControllerState, Faults } from '../../api/types'
 import { findingsOf, gapCount, guessRate, highest, isShortened, loadOf, matches, resetBus, setLimit, useBus } from './bus'
 
 const MS = 1e6
@@ -10,10 +10,10 @@ const errors = (start_ns: number, count: number, types: [string, number][] = [],
   list: [{ start_ns, end_ns: start_ns, count, types: types.map(([type, n]) => ({ type, count: n })), ids: ids.map(([can_id, n, name]) => ({ can_id, extended: false, count: n, name: name ?? null })) }],
 })
 const channel = (c: Partial<BusChannel>): BusChannel =>
-  ({ channel: 1, frames: 1, slow_bits: [0], fast_bits: null, silence_count: 0, silences: [], errors: { ...none, list: [] }, ...c })
+  ({ channel: 1, frames: 1, slow_bits: [0], fast_bits: null, silence_count: 0, silences: [], errors: { ...none, list: [] }, states: { count: 0, list: [] }, ...c })
 const message = (m: Partial<BusMessage>): BusMessage =>
   ({ channel: 1, can_id: 0x100, extended: false, name: null, count: 100, first_ns: 0, last_ns: 9e9, cycle_ns: 10 * MS, jitter_ns: 0, shortest_ns: 1, longest: null, gap_counts: [0, 0, 0], gaps: [], starts_late: false, stops_early: false, counters: [], checksums: [], dead_counters: [], unknown_counters: [], unknown_checksums: [], invalid: [], ...m })
-const bus = (channels: BusChannel[], messages: BusMessage[] = []): BusHealth => ({ status: 'ready', duration_ns: 10e9, window_ns: 1e9, error_details: true, limits: [1, 2, 10], channels, messages })
+const bus = (channels: BusChannel[], messages: BusMessage[] = []): BusHealth => ({ status: 'ready', duration_ns: 10e9, window_ns: 1e9, complete: true, limits: [1, 2, 10], channels, messages })
 
 it('lists what is unusual in the order of time', () => {
   const list = findingsOf(bus(
@@ -41,6 +41,18 @@ it('names the type and the message of error frames', () => {
   expect(text(0, 21, [['Stuff error', 15], ['ACK error', 6]], [[0x200, 21, 'EEC1']])).toBe('21 error frames: 15 × Stuff error, 6 × ACK error, ID 0x200 EEC1')
   expect(text(0, 5, [['ACK error', 5]], [[0x200, 3], [0x100, 2]])).toBe('5 error frames: ACK error, 3 × ID 0x200')
   expect(text(0, 1)).toBe('1 error frame')
+})
+
+it('names the state of the controller, and only the code when it is not known', () => {
+  const text = (s: Partial<ControllerState>) => {
+    const state: ControllerState = { start_ns: 0, end_ns: 1, state: 'unknown', count: 1, tx_errors: null, rx_errors: null, code: null, chip_state: null, ...s }
+    return findingsOf(bus([channel({ states: { count: 1, list: [state] } })]), 2)[0]!.text
+  }
+  expect(text({ state: 'bus_off' })).toBe('Bus off')
+  expect(text({ state: 'passive', tx_errors: 132, rx_errors: 0 })).toBe('Error passive, TxErr 132, RxErr 0')
+  expect(text({ state: 'passive', tx_errors: 132, rx_errors: 0, code: 103, chip_state: 2 })).toBe('Error passive, TxErr 132, RxErr 0, driver code 103, state 2')
+  expect(text({ tx_errors: 0, rx_errors: 0, code: 104, count: 2 })).toBe('Unknown state: driver code 104, TxErr 0, RxErr 0, 2 times')
+  expect(text({ tx_errors: 0, rx_errors: 0, code: 0 })).toBe('Unknown state: driver code 0, TxErr 0, RxErr 0')
 })
 
 it('lists wrong counters, checksums and values', () => {

@@ -104,7 +104,7 @@ class _Summary:
 def _index_frames(
     measurement_id: str, path: Path, fmt: str, storage: LocalStorage, report: Report
 ) -> None:
-    tmp = storage.tmp / f"{new_id()}.parquet"
+    tmp, tmp_states = (storage.tmp / f"{new_id()}.parquet" for _ in range(2))
     summary, count = _Summary(), 0
     reader = CanLogReader(path, fmt)
     try:
@@ -116,10 +116,16 @@ def _index_frames(
                 report(reader.progress())
         if not count:
             raise ValueError("No CAN frames were found in this file.")
+        states = reader.states()
+        if len(states):  # sorted by time
+            summary.last_ns = max(summary.last_ns, states["t_ns"][-1].as_py())
+        pq.write_table(states, tmp_states)
         report(None)
+        storage.publish(tmp_states, measurement_id, storage.states_path(measurement_id).name)
         storage.publish(tmp, measurement_id, "frames.parquet")
     finally:
         tmp.unlink(missing_ok=True)
+        tmp_states.unlink(missing_ok=True)
         reader.close()
 
     with session_scope() as s:

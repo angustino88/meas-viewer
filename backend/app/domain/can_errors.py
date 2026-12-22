@@ -1,4 +1,6 @@
-"""What a CAN controller reports about an error frame, as Vector tools log it."""
+"""What a CAN controller reports about error frames and itself, as Vector tools log it."""
+
+import re
 
 # By the error code of the Vector CAN core, plus one. 0: not recorded.
 TYPES = (
@@ -33,6 +35,17 @@ PLACES = {
     0x12: "pause after the frame",
 }
 
+# States of the controller. 0: a message of the driver whose meaning is not known.
+UNKNOWN, ACTIVE, WARNING, PASSIVE, BUS_OFF = range(5)
+STATES = ("unknown", "active", "warning", "passive", "bus_off")
+_STATE_TEXTS = (
+    (BUS_OFF, re.compile(r"\bbus[ -]?off\b", re.IGNORECASE)),
+    (PASSIVE, re.compile(r"\berror[ -]?passive\b", re.IGNORECASE)),
+    (WARNING, re.compile(r"\bwarning\b", re.IGNORECASE)),
+    (ACTIVE, re.compile(r"\berror[ -]?active\b", re.IGNORECASE)),
+)
+PASSIVE_FROM = 128  # ISO 11898-1, for either of the two error counters
+
 SJA1000, CAN_CORE = 1, 2  # flags: which of the two registers is valid
 
 
@@ -48,3 +61,12 @@ def from_registers(flags: int, ecc: int, extended: int) -> tuple[int, int]:
 def from_can_core(extended: int) -> int:
     kind = (extended >> 6 & 0x3F) + 1
     return kind if kind < len(TYPES) else 0
+
+
+def state_from_text(text: str) -> int | None:
+    return next((state for state, pattern in _STATE_TEXTS if pattern.search(text)), None)
+
+
+def state_from_counters(tx: int, rx: int) -> int:
+    """Low counters prove nothing: they are also low after the controller went bus off."""
+    return PASSIVE if max(tx, rx) >= PASSIVE_FROM else UNKNOWN

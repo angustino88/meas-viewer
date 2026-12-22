@@ -4,6 +4,7 @@ They contain no real vehicle data, so they are safe to share and commit.
 """
 
 import argparse
+import struct
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -283,13 +284,33 @@ def write_can_log(path: Path, seconds: float) -> None:
     # python-can's writer stores float epoch seconds, so sample files are only as
     # precise as that. Real loggers write exact ticks, which the reader keeps.
     with can.Logger(path) as writer:
-        errors = 0
+        errors, states = 0, list(STATES)
         for message in can_messages(seconds, START.timestamp()):
+            while states and message.timestamp >= START.timestamp() + states[0][0]:
+                write_state(writer, *states.pop(0))
             if message.is_error_frame:
                 write_error(writer, message, errors)
                 errors += 1
             else:
                 writer(message)
+
+
+# Time and error counter of the logger on CAN 2, and the state as ASC files have it
+STATES = (
+    (0.001, 0, "error active"),
+    (80.06, 132, "error passive - TxErr: 132 RxErr: 0"),
+    (80.15, 0, "busoff"),
+    (80.21, 0, "error active"),
+)
+
+
+def write_state(writer, seconds: float, tx_errors: int, text: str) -> None:
+    t = START.timestamp() + seconds
+    if isinstance(writer, can.ASCWriter):
+        writer.log_event(f"CAN 2 Status:chip status {text}", t)
+    elif text != "busoff":  # the code that stands for it is not known
+        code = 0 if tx_errors else 104
+        writer._add_object(31, struct.pack("<HBBL", 2, tx_errors, 0, code), t)
 
 
 def write_error(writer, message: can.Message, i: int) -> None:

@@ -149,11 +149,19 @@ the last sample of a signal.
 | Checksum | The checksum does not fit the rest of the frame |
 | Invalid value | The DBC names the value as invalid, not available or error, or it is outside the limits of the signal. In J1939 also the reserved highest values |
 | Error frames | Grouped, like wrong counters and checksums, when they are less than 1 s apart. With the type and ID, if they were recorded |
+| Controller | The CAN controller of the logger was in error warning, error passive or bus off, or in an unknown state |
 
 The type of an error (bit, form, stuff, CRC, ACK) and the ID of the disturbed frame come from the CAN hardware. Not every
 tool and interface records them; then only "Error" is shown. The ID can be wrong when the error was in the identifier
-itself. Overload frames, statistics and the state of the CAN controller (error passive, bus off) are not read. Files that
-were uploaded before this was added show no types and can lack error frames until they are uploaded again.
+itself. Overload frames and statistics are not read.
+
+**Controller** findings are about the CAN controller of the logger, not about each ECU: error warning, error passive or
+bus off, with the error counters (TxErr, RxErr). ASC files name these states. BLF files only hold a driver code and the
+counters. A counter of 128 or more is error passive. In all other cases the state is unknown and the code is shown,
+because we found no public description of the codes. **A bus off in a BLF file therefore appears as "Unknown state"**;
+save the log as ASC to see its name.
+
+Files that were uploaded before error types and controller states were added lack them until they are uploaded again.
 
 Counters and checksums are recognized in the data, so they need no DBC and no secret IDs. Counters have 3, 4 or 8 bits
 and go up by one; of a longer counter, the lowest 8 bits are checked. At least 80% of the frames must be right, otherwise

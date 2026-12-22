@@ -1,9 +1,9 @@
 import { create } from 'zustand'
-import type { BusChannel, BusHealth, BusMessage, InvalidSignal, TimeRange } from '../../api/types'
+import type { BusChannel, BusHealth, BusMessage, ControllerState, InvalidSignal, TimeRange } from '../../api/types'
 import { formatCanId, formatCount, formatLength, formatSeconds } from '../../shared/format'
 
 export type BusView = 'findings' | 'messages' | 'load'
-export const KINDS = { timing: 'Timing', counter: 'Live counter', checksum: 'Checksum', invalid: 'Invalid value', error: 'Error frame' }
+export const KINDS = { timing: 'Timing', counter: 'Live counter', checksum: 'Checksum', invalid: 'Invalid value', error: 'Error frame', state: 'Controller' }
 export type Kind = keyof typeof KINDS
 interface BusState {
   view: BusView
@@ -58,6 +58,13 @@ function errorText({ count, types, ids }: Omit<BusChannel['errors']['list'][numb
   return text
 }
 
+function stateText({ state, count, tx_errors, rx_errors, code, chip_state }: ControllerState): string {
+  const counters = tx_errors === null ? '' : `TxErr ${tx_errors}, RxErr ${rx_errors}`
+  const driver = code ? `driver code ${code}${chip_state === null ? '' : `, state ${chip_state}`}` : ''
+  if (state !== 'unknown') return [{ warning: 'Error warning', passive: 'Error passive', bus_off: 'Bus off' }[state], counters, driver].filter(Boolean).join(', ')
+  return `Unknown state: ${[driver || `driver code ${code}`, counters].filter(Boolean).join(', ')}${count > 1 ? `, ${formatCount(count)} times` : ''}`
+}
+
 function describe({ unit, min, max }: InvalidSignal, value: number | null, reason: InvalidSignal['list'][number]['reason'], text: string | null): string {
   if (reason === 'named') return `is "${text}"`
   if (reason === 'range' && value !== null) return `is ${withUnit(value, unit)}, allowed ${withUnit(min!, '')} to ${withUnit(max!, unit)}`
@@ -72,6 +79,7 @@ export function findingsOf({ channels, messages, duration_ns }: BusHealth, limit
     const about = { kind: 'timing' as const, channel: c.channel, id: '', name: 'Whole channel' }
     for (const s of c.silences) result.push({ ...about, ...s, text: s.end_ns === duration_ns ? 'No more frames until the end' : 'No frames from any message' })
     for (const { start_ns, end_ns, ...burst } of c.errors.list) result.push({ ...about, start_ns, end_ns, kind: 'error', text: errorText(burst) })
+    for (const s of c.states.list) result.push({ ...about, start_ns: s.start_ns, end_ns: s.end_ns, kind: 'state', text: stateText(s) })
   }
   for (const m of messages) {
     const about = { kind: 'timing' as const, channel: m.channel, id: formatCanId(m.can_id, m.extended), name: m.name ?? '' }
@@ -104,7 +112,7 @@ export function findingsOf({ channels, messages, duration_ns }: BusHealth, limit
 export const isShortened = (bus: BusHealth, limit: number) =>
   bus.messages.some((m) => gapCount(m, bus, limit) > m.gaps.filter((g) => g.missing >= limit).length) ||
   bus.messages.some((m) => [...m.counters.flatMap((c) => [c.stuck, c.jumps]), ...m.checksums.map((c) => c.wrong), ...m.invalid].some((f) => !('always' in f && f.always) && f.count > f.list.length)) ||
-  bus.channels.some((c) => c.silence_count > c.silences.length || c.errors.count > c.errors.list.length)
+  bus.channels.some((c) => c.silence_count > c.silences.length || c.errors.count > c.errors.list.length || c.states.count > c.states.list.length)
 
 export function matches(row: Pick<BusMessage, 'channel'> & { id: string; name: string | null }, { search, channel }: Pick<BusState, 'search' | 'channel'>): boolean {
   if (channel !== null && row.channel !== channel) return false

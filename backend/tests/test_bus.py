@@ -4,7 +4,8 @@ import pyarrow.parquet as pq
 import pytest
 from conftest import API, wait_for
 
-from app.parsers.can_log import FRAME_SCHEMA
+from app.domain.can_errors import ACTIVE, BUS_OFF, PASSIVE, UNKNOWN
+from app.parsers.can_log import FRAME_SCHEMA, STATE_SCHEMA
 from app.processing.bus import analyze
 
 MS = 1_000_000
@@ -163,6 +164,58 @@ def test_bus_health_of_a_file(client, blf, mf4):
     assert client.get(f"{API}/measurements/{mf4['id']}/bus-health").status_code == 409
 
 
+def controller_states(*rows):
+    """Rows of (time, channel, state, counter, code)"""
+    names = ("t_ns", "channel", "state", "tx_errors", "code")
+    rows = [{**dict(zip(names, row, strict=True)), "rx_errors": 0} for row in rows]
+    return pa.Table.from_pylist(rows, STATE_SCHEMA)
+
+
+def test_states_of_the_controllers(tmp_path):
+    path = log(tmp_path / "f", (1, 1, every(10 * MS, 5 * S)))
+    states = controller_states(
+        (0, 1, ACTIVE, 0, None),
+        (S, 1, PASSIVE, 130, None),
+        (2 * S, 1, PASSIVE, 140, None),  # the same state again
+        (3 * S, 1, BUS_OFF, 0, None),
+        (4 * S, 1, ACTIVE, 0, None),
+        (4 * S, 2, UNKNOWN, 0, 104),
+        (5 * S, 2, UNKNOWN, 0, 104),
+        (6 * S, 2, UNKNOWN, 0, 105),
+        (7 * S, 3, BUS_OFF, 0, None),  # after the last frame, on a channel without frames
+        (8 * S, 3, BUS_OFF, 0, None),
+    )
+    r = analyze(path, states=states)
+    assert r["duration_ns"] == 8 * S
+    found = [
+        (
+            c["channel"],
+            x["state"],
+            x["start_ns"],
+            x["end_ns"],
+            x["count"],
+            x["tx_errors"],
+            x["code"],
+        )
+        for c in r["channels"]
+        for x in c["states"]["list"]
+    ]
+    assert found == [
+        (1, "passive", S, 3 * S, 2, 140, None),
+        (1, "bus_off", 3 * S, 4 * S, 1, 0, None),
+        (2, "unknown", 4 * S, 5 * S, 2, 0, 104),
+        (2, "unknown", 6 * S, 6 * S, 1, 0, 105),
+        (3, "bus_off", 7 * S, 8 * S, 2, 0, None),
+    ]
+    assert [c["states"]["count"] for c in r["channels"]] == [2, 2, 1]
+
+    # Very many changes: the short bus off is not lost between the longer ones.
+    rows = [(i * MS, 1, PASSIVE if i % 2 else ACTIVE, 128, None) for i in range(1000)]
+    many = analyze(path, states=controller_states(*rows, (S, 1, BUS_OFF, 0, None)))
+    c = many["channels"][0]["states"]
+    assert c["count"] == 501 and len(c["list"]) == 101 and c["list"][-1]["state"] == "bus_off"
+
+
 def test_types_of_error_frames(tmp_path):
     def error(kind, can_id=0, extended=False):
         return {"error": True, "error_type": kind, "extended": extended}, can_id
@@ -178,8 +231,8 @@ def test_types_of_error_frames(tmp_path):
         (1, other, every(100 * MS, 3 * S, 2 * S), ack),
         (1, 0, every(500 * MS, 11 * S, 10 * S), unknown),
     )
-    r = analyze(path)
-    assert r["error_details"]
+    r = analyze(path, states=controller_states())
+    assert r["complete"]
     first, second = r["channels"][0]["errors"]["list"]
     assert first["types"] == [
         {"type": "Stuff error", "count": 143},
@@ -197,7 +250,8 @@ def test_types_of_error_frames(tmp_path):
     old = tmp_path / "old"
     pq.write_table(pq.read_table(path).drop_columns(["error_type", "error_place"]), old)
     result = analyze(old)
-    assert not result["error_details"]
+    assert not result["complete"]
+    assert not analyze(path)["complete"]
     assert result["channels"][0]["errors"]["frames"] == 155
     assert result["channels"][0]["errors"]["list"][0]["types"] == []
 
@@ -229,6 +283,13 @@ def test_error_frames_in_the_trace(client, samples, tmp_path, fmt):
     burst = r["channels"][1]["errors"]["list"][0]
     assert burst["types"][0] == {"type": "Stuff error", "count": 15}
     assert burst["ids"][0]["name"] == "EEC1 (SA 0x00)"
+
+    states = [(x["state"], x["code"]) for x in r["channels"][1]["states"]["list"]]
+    if fmt == "asc":
+        assert states == [("passive", None), ("bus_off", None)]
+    else:
+        assert states == [("unknown", 104), ("passive", 0), ("unknown", 104)]
+    assert r["complete"]
 
     # A file from before the types were kept still opens.
     path = get_storage().frames_path(m["id"])

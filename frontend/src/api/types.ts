@@ -129,6 +129,15 @@ export interface EventList {
 
 /** Frames with the same fault. Those close together are one entry, and the largest 100 are listed. */
 export interface Faults { frames: number; count: number; list: (TimeRange & { count: number })[] }
+/** The CAN controller of the logger was not in its normal state. */
+export interface ControllerState extends TimeRange {
+  state: 'unknown' | 'warning' | 'passive' | 'bus_off'
+  count: number // reports in a row
+  tx_errors: number | null // the highest
+  rx_errors: number | null
+  code: number | null // of the driver, only in BLF files
+  chip_state: number | null
+}
 export interface BusChannel {
   channel: number
   frames: number
@@ -142,6 +151,7 @@ export interface BusChannel {
       ids: { can_id: number; extended: boolean; count: number; name: string | null }[]
     })[]
   }
+  states: { count: number; list: ControllerState[] }
 }
 export interface BusMessage {
   channel: number
@@ -180,7 +190,7 @@ export interface BusHealth {
   status: 'ready'
   duration_ns: number
   window_ns: number
-  error_details: boolean // false: read before the type of errors was kept
+  complete: boolean // false: read before error types and controller states were kept
   limits: number[] // missing frames in a row that can be chosen as the limit
   channels: BusChannel[]
   messages: BusMessage[]

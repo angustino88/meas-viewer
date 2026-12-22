@@ -5,6 +5,7 @@ recording. The first pass finds the usual cycle of every identifier, the second 
 compares every frame with it. No DBC is needed.
 """
 
+import heapq
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -14,7 +15,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from app.domain import can_errors
-from app.processing.scan import BASE, Bursts, Largest, Report, batches, key_parts, keys, split
+from app.processing.scan import BASE, KEEP, Bursts, Largest, Report, batches, key_parts, keys, split
 
 # The user chooses how many missing frames in a row are reported. Gaps are counted for
 # each of these limits, so another choice does not need another analysis.
@@ -74,18 +75,21 @@ class _Channel:
     silence_sums: np.ndarray = field(default_factory=lambda: np.array([0], dtype="int64"))
 
 
-def analyze(path: Path, report: Report = lambda _: None) -> dict:
+def analyze(path: Path, report: Report = lambda _: None, states: pa.Table | None = None) -> dict:
     file = pq.ParquetFile(path, memory_map=True)
     t_column = file.schema_arrow.names.index("t_ns")
     groups = [file.metadata.row_group(i) for i in range(file.metadata.num_row_groups)]
     end = max(g.column(t_column).statistics.max for g in groups)
+    if states is not None and len(states):
+        end = max(end, states["t_ns"][-1].as_py())
     # People compare the peak of one second. Only recordings of many hours get longer
     # windows, because the result would be too large to draw.
     seconds = next((w for w in WINDOWS_S if end / (w * 1e9) < MOST_WINDOWS), WINDOWS_S[-1])
     window = seconds * 1_000_000_000
     windows = end // window + 1
 
-    channels: dict[int, _Channel] = {}
+    found = {} if states is None else _find_states(states, end)
+    channels = {number: _Channel(np.zeros(windows), np.zeros(windows)) for number in found}
     messages: dict[int, _Message] = {}
     for table in batches(file, [*BASE, *LOAD], report):
         for number in np.unique(table["channel"].to_numpy()).tolist():
@@ -119,8 +123,11 @@ def analyze(path: Path, report: Report = lambda _: None) -> dict:
         "duration_ns": end,
         "window_ns": window,
         "limits": LIMITS,
-        "error_details": details,
-        "channels": [_channel_out(n, c, end) for n, c in sorted(channels.items())],
+        "complete": details and states is not None,
+        "channels": [
+            {**_channel_out(n, c, end), "states": found.get(n, {"count": 0, "list": []})}
+            for n, c in sorted(channels.items())
+        ],
         "messages": [_message_out(k, m, channels[k >> 32]) for k, m in sorted(messages.items())],
     }
 
@@ -239,6 +246,43 @@ def _describe_errors(channels: dict[int, _Channel], table: pa.Table) -> None:
                 if counter is c.error_types:
                     value = can_errors.TYPES[value]
                 counter[at, value] += count
+
+
+def _find_states(states: pa.Table, end: int) -> dict[int, dict]:
+    """Times in which a controller was not in its normal state. It reports only changes."""
+    runs: dict[int, list[dict]] = {}
+    for row in states.to_pylist():
+        t, mine = row["t_ns"], runs.setdefault(row["channel"], [])
+        same = {"state": can_errors.STATES[row["state"]]}
+        same |= {name: row[name] for name in ("code", "chip_state")}
+        if mine and same.items() <= mine[-1].items():
+            run = mine[-1]
+            run["count"] += 1
+            run["last_ns"] = t
+            for name in ("tx_errors", "rx_errors"):
+                if row[name] is not None:
+                    run[name] = max(run[name] or 0, row[name])
+            continue
+        if mine:
+            mine[-1]["end_ns"] = t
+        counters = {name: row[name] for name in ("tx_errors", "rx_errors")}
+        mine.append({"start_ns": t, "end_ns": end, "last_ns": t, "count": 1, **same, **counters})
+    result = {}
+    for channel, mine in runs.items():
+        kept = []
+        for run in mine:
+            last = run.pop("last_ns")
+            if run["state"] == "unknown":  # nobody knows how long it is true
+                run["end_ns"] = last
+        for state in can_errors.STATES:
+            if state != "active":
+                some = [run for run in mine if run["state"] == state]
+                kept += heapq.nlargest(KEEP, some, key=lambda r: r["end_ns"] - r["start_ns"])
+        result[channel] = {
+            "count": sum(run["state"] != "active" for run in mine),
+            "list": sorted(kept, key=lambda run: run["start_ns"]),
+        }
+    return result
 
 
 def _find_silences(c: _Channel, t: np.ndarray) -> None:

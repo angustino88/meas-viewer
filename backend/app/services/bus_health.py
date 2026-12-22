@@ -9,6 +9,7 @@ import hashlib
 import json
 from pathlib import Path
 
+import pyarrow.parquet as pq
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -19,7 +20,7 @@ from app.processing.scan import Report
 from app.query.frames import TraceDecoder
 from app.storage.local import LocalStorage
 
-BUS = "bus-4.json"
+BUS = "bus-5.json"
 CHECKS = "checks-2"
 
 
@@ -42,7 +43,9 @@ def run(measurement_id: str, storage: LocalStorage, report: Report) -> None:
     folder, frames = storage.processed_dir(measurement_id), storage.frames_path(measurement_id)
 
     if not (folder / BUS).exists():
-        _save(bus.analyze(frames, report), measurement_id, BUS, storage, report)
+        path = storage.states_path(measurement_id)
+        states = pq.read_table(path) if path.exists() else None
+        _save(bus.analyze(frames, report, states), measurement_id, BUS, storage, report)
     if not (folder / checks_name).exists():
         messages = json.loads((folder / BUS).read_text())["messages"]
         cycles = {(m["channel"], m["can_id"], m["extended"]): m["cycle_ns"] for m in messages}

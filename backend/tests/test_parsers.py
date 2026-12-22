@@ -6,7 +6,7 @@ import numpy as np
 import pyarrow as pa
 import pytest
 
-from app.domain.can_errors import PLACES, TYPES
+from app.domain.can_errors import ACTIVE, BUS_OFF, PASSIVE, PLACES, TYPES, UNKNOWN, WARNING
 from app.parsers.can_log import CanLogReader
 
 
@@ -217,3 +217,67 @@ def test_error_records_of_asc(tmp_path):
         (5, None, None, 0),
     ]
     assert table["extended"].to_pylist()[3] and table.num_rows == 7
+
+
+def states_of(path, fmt):
+    reader = CanLogReader(path, fmt)
+    frames = pa.concat_tables(reader.batches(2))
+    reader.close()
+    return frames, [tuple(row.values()) for row in reader.states().to_pylist()]
+
+
+@pytest.mark.parametrize("container", [1 << 20, 50])
+def test_controller_states_of_blf(tmp_path, container):
+    ext = struct.pack("<HBBLLBBH16x", 2, 0, 130, 77, 0, 2, 0, 0)
+    objects = [
+        blf_object(1, 1000, FRAME),
+        # This record is from a real file: 16.97145 ms after the start, error code 104.
+        bytes.fromhex(
+            "4c4f424a20000100280000001f0000000200000000000000baf60201000000000100000068000000"
+        ),
+        blf_object(74, 17_000_000, ext),
+        blf_object(31, 18_000_000, struct.pack("<HBBL", 1, 128, 0, 5)),
+        blf_object(1, 19_000_000, FRAME),
+    ]
+    write_blf(tmp_path / "x.blf", objects, container)
+    frames, states = states_of(tmp_path / "x.blf", "blf")
+    assert frames["t_ns"].to_pylist() == [1000, 19_000_000]
+    assert states == [
+        (16_971_450, 1, UNKNOWN, 0, 0, 104, None),
+        (17_000_000, 2, PASSIVE, 0, 130, 77, 2),
+        (18_000_000, 1, PASSIVE, 128, 0, 5, None),
+    ]
+
+
+@pytest.mark.parametrize("times", ["absolute", "relative"])
+def test_controller_states_of_asc(tmp_path, times):
+    events = [
+        (0.016, "CAN 1 Status:chip status error passive - TxErr: 132 RxErr: 0"),
+        (0.017, "CAN 2 Status:chip status error active"),
+        (0.020, "1  100  Rx d 1 FF"),
+        (0.030, "CAN 1 Status:chip status warning limit - TxErr: 96 RxErr: 1"),
+        (0.040, "CAN 2 Status:chip status busoff"),
+        (0.045, "CAN 1 Status:message lost"),
+        (0.050, "1  100  Rx d 1 FF"),
+        (0.060, "CAN 1 Status:chip status bus off"),
+    ]
+    if times == "relative":
+        events.pop(5)  # events that are not read are not counted, as the warning says
+        before = [0, *(t for t, _ in events)]
+        events = [(t - b, text) for (t, text), b in zip(events, before, strict=False)]
+    path = tmp_path / "x.asc"
+    lines = "".join(f"   {t:.6f} {text}\n" for t, text in events)
+    path.write_text(
+        f"date Sam Sep 30 15:06:13.191 2017\nbase hex  timestamps {times}\n"
+        f"internal events logged\n   0.000000 Start of measurement\n{lines}"
+    )
+    frames, states = states_of(path, "asc")
+    ms = 1_000_000
+    assert frames["t_ns"].to_pylist() == [20 * ms, 50 * ms]
+    assert states == [
+        (16 * ms, 1, PASSIVE, 132, 0, None, None),
+        (17 * ms, 2, ACTIVE, None, None, None, None),
+        (30 * ms, 1, WARNING, 96, 1, None, None),
+        (40 * ms, 2, BUS_OFF, None, None, None, None),
+        (60 * ms, 1, BUS_OFF, None, None, None, None),
+    ]

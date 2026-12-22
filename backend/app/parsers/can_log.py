@@ -40,6 +40,20 @@ FRAME_SCHEMA = pa.schema(
     ]
 )
 
+# What the CAN controllers of the logger said about themselves
+STATE_SCHEMA = pa.schema(
+    [
+        ("t_ns", pa.int64()),
+        ("channel", pa.uint16()),
+        ("state", pa.uint8()),  # index in can_errors.STATES
+        ("tx_errors", pa.uint16()),
+        ("rx_errors", pa.uint16()),
+        # As the driver wrote them into a BLF file. We found no public description of them.
+        ("code", pa.uint32()),
+        ("chip_state", pa.uint8()),
+    ]
+)
+
 NOT_RECORDED = (0, 0)
 
 
@@ -49,8 +63,15 @@ class _BlfReader(blf.BLFReader):
     error = NOT_RECORDED  # of the message that was returned last
 
     CAN_ERROR = 2
+    DRIVER_ERROR, DRIVER_ERROR_EXT = 31, 74
+    _DRIVER_ERROR = struct.Struct("<HBBL")  # channel, counters, code
+    TEN_MICROSECONDS = 1  # unit of the time, otherwise nanoseconds
     # Object header: signature, header size, version, object size, type
-    _ERRORS = re.compile(rb"LOBJ(..)[\x01\x02]\0(....)([\x02\x49\x68])\0\0\0", re.DOTALL)
+    _ERRORS = re.compile(rb"LOBJ(..)[\x01\x02]\0(....)([\x02\x1f\x49\x4a\x68])\0\0\0", re.DOTALL)
+
+    def __init__(self, path: Path):
+        super().__init__(path)
+        self.states: list[tuple] = []  # rows of STATE_SCHEMA
 
     def _parse_container(self, data: bytes) -> Iterator[Message]:
         data, errors = self._read_errors(self._tail + data)
@@ -70,6 +91,9 @@ class _BlfReader(blf.BLFReader):
             if start + size > len(data):  # goes on in the next container
                 break
             try:
+                if kind in (self.DRIVER_ERROR, self.DRIVER_ERROR_EXT):
+                    self._read_state(data, start, header, kind)
+                    continue
                 if kind == blf.CAN_FD_ERROR_64:
                     fields = blf.CAN_FD_ERROR_64_STRUCT.unpack_from(data, start + header)
                     _, _, _, ecc, flags, extended, *_ = fields
@@ -94,11 +118,54 @@ class _BlfReader(blf.BLFReader):
             errors.append(can_errors.from_registers(flags, ecc, extended))
         return b"".join([*parts, data[done:]]) if parts else data, errors
 
+    def _read_state(self, data: bytes, start: int, header: int, kind: int) -> None:
+        unit, t = struct.unpack_from("<L4xQ", data, start + 16)
+        channel, tx, rx, code = self._DRIVER_ERROR.unpack_from(data, start + header)
+        # After the code: flags (4 bytes), state
+        chip = data[start + header + 12] if kind == self.DRIVER_ERROR_EXT else None
+        t *= 10_000 if unit == self.TEN_MICROSECONDS else 1
+        if t < 1 << 63:
+            state = can_errors.state_from_counters(tx, rx)
+            self.states.append((t, channel, state, tx, rx, code, chip))
+
+
+class _StatusLines:
+    """The lines of an ASC file. Collects the states of the controllers on the way."""
+
+    _STATUS = re.compile(r"\s*(\d+\.\d+)\s+CAN\w*\s+(\d+)\s+Status:(.*)", re.IGNORECASE)
+    _COUNTERS = re.compile(r"TxErr:\s*(\d+)\s+RxErr:\s*(\d+)", re.IGNORECASE)
+
+    def __init__(self, file):
+        self._file = file
+        self.states: list[tuple] = []  # rows of STATE_SCHEMA
+
+    def __getattr__(self, name: str):
+        return getattr(self._file, name)
+
+    def __iter__(self) -> Iterator[str]:
+        for line in self._file:
+            if "Status:" in line and (found := self._STATUS.match(line)):
+                state = can_errors.state_from_text(found[3])
+                if state is not None:  # and not, for example, the start of the measurement
+                    counters = self._COUNTERS.search(found[3])
+                    tx, rx = map(int, counters.groups()) if counters else (None, None)
+                    t = round(float(found[1]) * 1e9)
+                    self.states.append((t, int(found[2]), state, tx, rx, None, None))
+            yield line
+
 
 class _AscReader(ASCReader):
     """Keeps the type and the identifier of error frames, which python-can drops."""
 
     error = NOT_RECORDED
+
+    def __init__(self, path: Path):
+        super().__init__(path, relative_timestamp=True)
+        self.file = _StatusLines(self.file)
+
+    @property
+    def states(self) -> list[tuple]:
+        return self.file.states
 
     _FIELD = re.compile(r"(\w+)\s*=\s*(\w+)")
     _ECC = re.compile(r"ECC:\s*([01]{8})\b")
@@ -162,7 +229,7 @@ class CanLogReader:
                     "Frames up to that point are shown."
                 )
         elif fmt == "asc":
-            self._reader = _AscReader(path, relative_timestamp=True)
+            self._reader = _AscReader(path)
             self.info.start_time_ns = _asc_start(path)
         else:
             raise ValueError(f"Not a CAN log format: {fmt}")
@@ -183,6 +250,7 @@ class CanLogReader:
         times: list[float] = []
         rows: list[tuple] = []
         elapsed = 0.0  # for ASC files with "timestamps relative"
+        states = 0  # those whose time is known
         messages = iter(self._reader)
         while True:
             try:
@@ -201,7 +269,8 @@ class CanLogReader:
                 break
             t = msg.timestamp
             if self.fmt == "asc" and self._reader.timestamps_format == "relative":
-                elapsed += t
+                elapsed = self._add_up_states(states, elapsed) + t
+                states = len(self._reader.states)
                 t = elapsed
             times.append(t)
             channel = msg.channel if isinstance(msg.channel, int) else -1
@@ -228,7 +297,25 @@ class CanLogReader:
         if rows:
             yield self._table(first, times, rows)
         if self.fmt == "asc":
+            if self._reader.timestamps_format == "relative":
+                self._add_up_states(states, elapsed)
             self._check_asc_header()
+
+    def states(self) -> pa.Table:
+        """States of the CAN controllers. Complete after all batches were read."""
+        rows = sorted(self._reader.states, key=lambda row: row[0])
+        columns = list(zip(*rows, strict=True)) or [[]] * len(STATE_SCHEMA)
+        return pa.table(
+            [pa.array(c, f.type) for c, f in zip(columns, STATE_SCHEMA, strict=True)], STATE_SCHEMA
+        )
+
+    def _add_up_states(self, first: int, elapsed: float) -> float:
+        """Their times are relative to the event before, like those of the frames."""
+        rows = self._reader.states
+        for i in range(first, len(rows)):
+            elapsed += rows[i][0] / 1e9
+            rows[i] = (round(elapsed * 1e9), *rows[i][1:])
+        return elapsed
 
     def _table(self, first: int, times: list[float], rows: list[tuple]) -> pa.Table:
         columns = list(zip(*rows, strict=True))

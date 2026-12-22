@@ -38,6 +38,10 @@ class LocalStorage:
     def frames_path(self, measurement_id: str) -> Path:
         return self.processed_dir(measurement_id) / "frames.parquet"
 
+    def states_path(self, measurement_id: str) -> Path:
+        """States of the CAN controllers. Missing for files that were read by an older version."""
+        return self.processed_dir(measurement_id) / "states.parquet"
+
     def publish(self, tmp: Path, measurement_id: str, relative: str) -> Path:
         """Move a finished file into place. Readers never see a partial file."""
         target = self.processed_dir(measurement_id) / relative
