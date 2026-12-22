@@ -1,11 +1,12 @@
 import { create } from 'zustand'
 import type { Group, Method, SignalInfo } from '../../api/types'
+import { DEFAULT_STYLE, savedStyle, type SavedStyle, saveStyles, type SignalStyle } from './style'
 
 export interface PlottedSignal extends SignalInfo {
   group: string
   groupId: string
   color: number // palette slot, stays with the signal
-  dashed: boolean // second use of a color
+  style: SignalStyle
   visible: boolean
 }
 /** One lane of the graph. `weight` is its share of the height. */
@@ -69,7 +70,7 @@ interface WorkspaceState extends Scaling {
   pan: (part: number) => void
   removeGroups: (existing: Set<string>) => void
   setVisible: (ids: string[], visible: boolean) => void
-  setColor: (id: string, color: number) => void
+  setStyle: (ids: string[], change: SavedStyle | null) => void // null: as at the beginning
   move: (ids: string[], paneId: string | null) => void
   movePane: (id: string, by: -1 | 1) => void
   stack: () => void
@@ -96,11 +97,18 @@ export function clampRange(range: Range, full: Range): Range {
 }
 
 /** The palette slot with the fewest signals, so existing signals never change color. */
-export function pickColor(signals: PlottedSignal[]): Pick<PlottedSignal, 'color' | 'dashed'> {
+export function pickColor(signals: PlottedSignal[]): Pick<PlottedSignal, 'color' | 'style'> {
   const used = Array<number>(COLORS * 2).fill(0)
-  for (const s of signals) used[s.color + (s.dashed ? COLORS : 0)]!++
+  for (const s of signals) if (!s.style.custom) used[s.color + (s.style.line === 'solid' ? 0 : COLORS)]!++
   const slot = used.indexOf(Math.min(...used))
-  return { color: slot % COLORS, dashed: slot >= COLORS }
+  return { color: slot % COLORS, style: { ...DEFAULT_STYLE, line: slot < COLORS ? 'solid' : 'dash' } }
+}
+
+/** A signal new in the graph: with a free color, or with what the user has set for this name. */
+function plot(signal: SignalInfo, group: Group, others: PlottedSignal[]): PlottedSignal {
+  const free = pickColor(others)
+  const { color = free.color, ...style } = savedStyle(signal.name)
+  return { ...signal, group: group.name, groupId: group.id, visible: true, color, style: { ...free.style, ...style } }
 }
 
 export const yKey = (paneId: string, scale: string) => `${paneId}|${scale}`
@@ -208,9 +216,7 @@ export const useWorkspace = create<WorkspaceState>()((set) => ({
   add: (signal, group, paneId) =>
     set((s) => {
       if (s.signals[signal.id] || Object.keys(s.signals).length >= MOST_SIGNALS) return s
-      const plotted: PlottedSignal = {
-        ...signal, group: group.name, groupId: group.id, visible: true, ...pickColor(Object.values(s.signals)),
-      }
+      const plotted = plot(signal, group, Object.values(s.signals))
       const panes = paneId
         ? s.panes.map((p) => (p.id === paneId ? { ...p, signals: [...p.signals, signal.id] } : p))
         : [...s.panes, newPane([signal.id], signal.value_table ? 0.6 : 1)]
@@ -223,7 +229,7 @@ export const useWorkspace = create<WorkspaceState>()((set) => ({
       const ids: string[] = []
       for (const { signal, group } of items) {
         if (signals[signal.id] || Object.keys(signals).length >= MOST_SIGNALS) continue
-        signals[signal.id] = { ...signal, group: group.name, groupId: group.id, visible: true, ...pickColor(Object.values(signals)) }
+        signals[signal.id] = plot(signal, group, Object.values(signals))
         ids.push(signal.id)
       }
       if (!ids.length) return s
@@ -266,8 +272,20 @@ export const useWorkspace = create<WorkspaceState>()((set) => ({
     }),
   setVisible: (ids, visible) =>
     set((s) => ({ signals: { ...s.signals, ...Object.fromEntries(ids.map((id) => [id, { ...s.signals[id]!, visible }])) } })),
-  setColor: (id, color) =>
-    set((s) => ({ signals: { ...s.signals, [id]: { ...s.signals[id]!, color, dashed: false } } })),
+  setStyle: (ids, change) =>
+    set((s) => {
+      const signals = { ...s.signals }
+      const known = ids.filter((id) => signals[id])
+      if (change) {
+        const { color, ...style } = change
+        for (const id of known) signals[id] = { ...signals[id]!, color: color ?? signals[id]!.color, style: { ...signals[id]!.style, ...style } }
+      } else {
+        const others = Object.values(signals).filter((x) => !known.includes(x.id))
+        for (const id of known) others.push(signals[id] = { ...signals[id]!, ...pickColor(others) })
+      }
+      saveStyles(known.map((id) => signals[id]!.name), change)
+      return { signals }
+    }),
   move: (ids, paneId) =>
     set((s) => {
       const target = s.panes.find((p) => p.id === paneId)

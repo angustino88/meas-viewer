@@ -1,9 +1,11 @@
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef } from 'react'
 import type { ProbeResult, ProbeValue } from '../../api/types'
 import { formatSeconds, formatValue } from '../../shared/format'
 import { IconButton } from '../../shared/ui'
 import { previewValue } from '../workspace/data'
-import { COLORS, type PlottedSignal, type ProbeName, useWorkspace } from '../workspace/store'
+import { type PlottedSignal, type ProbeName, useWorkspace } from '../workspace/store'
+import { openStyle } from '../workspace/shortcuts'
+import { colorOf, dashOf, isOutline, markerPath, writeValue } from '../workspace/style'
 import { useHover } from './hover'
 import { hasPoints } from './samples'
 
@@ -18,37 +20,27 @@ export function dragSignals(e: React.DragEvent, id: string, selected: string[]) 
 interface Props { signal: PlottedSignal; active: boolean; selected: boolean; result?: ProbeResult; current: boolean }
 
 export const LegendRow = memo(function LegendRow({ signal: s, active, selected, result, current }: Props) {
-  const { select, selectTo, setVisible, remove, setColor } = useWorkspace.getState()
-  const [picking, setPicking] = useState(false)
+  const { select, selectTo, setVisible, remove } = useWorkspace.getState()
   const hot = useHover((h) => h.id === s.id)
   const row = useRef<HTMLDivElement>(null)
-  const points = useWorkspace((w) => w.samples && hasPoints(s.id, w.selected))
-  const color = `var(--series-${s.color + 1})`
+  const points = useWorkspace((w) => w.samples && hasPoints(s, w.selected))
   const ready = result?.status === 'ready' ? result : null
 
   // The signal may have been selected in the plot or with a key.
   useEffect(() => { if (active) row.current!.scrollIntoView({ block: 'nearest' }) }, [active])
 
   return (
-    <div ref={row} className={`legend-row ${selected ? 'active' : ''} ${hot ? 'hot' : ''} ${s.visible ? '' : 'off'}`} draggable
+    <div ref={row} data-signal={s.id} className={`legend-row ${selected ? 'active' : ''} ${hot ? 'hot' : ''} ${s.visible ? '' : 'off'}`} draggable
       onClick={(e) => (e.shiftKey ? selectTo(s.id) : e.ctrlKey || e.metaKey ? select(s.id, true) : select(active ? null : s.id))}
       onMouseEnter={() => useHover.setState({ at: null, id: s.id })} onMouseLeave={() => useHover.setState({ id: null })}
-      title={`${s.name}\n${s.group}\nClick to select, Ctrl or Shift for several, drag to another lane`}
+      title={`${s.name}\n${s.group}\nClick to select, Ctrl or Shift for several\nDouble-click for its properties, drag to another lane`}
+      onDoubleClick={() => { select(s.id); openStyle(s.id) }} onContextMenu={(e) => { e.preventDefault(); openStyle(s.id) }}
       onDragStart={(e) => dragSignals(e, s.id, useWorkspace.getState().selected)}>
       <input type="checkbox" checked={s.visible} aria-label={`Show ${s.name}`} title={s.visible ? 'Untick to hide the signal' : 'Tick to show the signal'}
         onClick={(e) => e.stopPropagation()} onChange={(e) => { setVisible([s.id], e.target.checked); e.target.blur() }} />
-      <button type="button" className="legend-color" aria-label={`Color of ${s.name}`} aria-expanded={picking} onClick={(e) => { e.stopPropagation(); setPicking(!picking) }}>
-        <i className={`${s.dashed ? 'dashed' : ''} ${points ? 'points' : ''}`} style={{ color, borderColor: color }} />
+      <button type="button" className="legend-color" aria-label={`Properties of ${s.name}`} title="Color, line, sample points and number format" onClick={(e) => { e.stopPropagation(); openStyle(s.id) }}>
+        <Preview signal={s} points={points} />
       </button>
-      {picking && (
-        <span className="palette" onClick={(e) => e.stopPropagation()}>
-          {Array.from({ length: COLORS }, (_, i) => (
-            <button key={i} type="button" aria-label={`Color ${i + 1}`} onClick={() => { setColor(s.id, i); setPicking(false) }}>
-              <i style={{ background: `var(--series-${i + 1})` }} />
-            </button>
-          ))}
-        </span>
-      )}
       <span className="legend-name">{s.name}{s.unit && <small>{s.unit}</small>}</span>
       <Value name="p1" s={s} exact={current && ready ? ready.p1 : null} />
       <Value name="p2" s={s} exact={current && ready ? ready.p2 : null} />
@@ -59,6 +51,18 @@ export const LegendRow = memo(function LegendRow({ signal: s, active, selected, 
     </div>
   )
 })
+
+/** The curve as it is drawn: color, line and sample point. */
+function Preview({ signal: { color, style }, points }: { signal: PlottedSignal; points: boolean }) {
+  const outline = isOutline(style.marker)
+  const only = style.connect === 'points'
+  return (
+    <svg width="26" height="18" viewBox="0 0 26 18" style={{ color: colorOf({ color, style }) }} aria-hidden="true">
+      {!only && <path d="M1 9H25" stroke="currentColor" strokeWidth={Math.min(Math.max(style.width + 0.7, 2), 8)} strokeDasharray={dashOf({ ...style, width: 1.4 }).join(' ')} />}
+      {(points || only) && <path d={markerPath(style.marker, 4)} transform="translate(13 9)" fill={outline ? 'var(--chrome)' : 'currentColor'} stroke={outline ? 'currentColor' : 'var(--chrome)'} strokeWidth={outline ? 1.6 : 1.2} />}
+    </svg>
+  )
+}
 
 /** Fits the column. The full value is in the tooltip. */
 const short = (v: number | string | null) => formatValue(v, typeof v === 'number' && Math.abs(v) < 1 ? 4 : 6)
@@ -75,12 +79,12 @@ function Value({ name, s, exact }: { name: ProbeName; s: PlottedSignal; exact: P
     const sample = exact.sample_t_ns === null ? '' : `, sample at ${formatSeconds(exact.sample_t_ns)} s`
     return (
       <span className="legend-value" title={`${formatValue(exact.value)}${exact.text ? ` = ${exact.text}` : ''}\n${NOTES[exact.quality]}${sample}`}>
-        {exact.text ?? short(exact.value)}
+        {exact.text ?? writeValue(exact.value, s.style.format, short(exact.value))}
       </span>
     )
   }
   // Until the server answers for this position: a preview from the drawn data.
   const v = t === undefined ? undefined : previewValue(s.id, t)
   if (v === undefined || v === null) return <span className="legend-value muted">…</span>
-  return <span className="legend-value muted">≈ {s.value_table?.[v] ?? short(v)}</span>
+  return <span className="legend-value muted">≈ {s.value_table?.[v] ?? writeValue(v, s.style.format, short(v))}</span>
 }

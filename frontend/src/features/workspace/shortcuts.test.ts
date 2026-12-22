@@ -46,6 +46,10 @@ it('has the keys of the Graphic Window in CANape', () => {
   for (const [keys, label] of Object.entries(expected)) expect(press(keys), keys).toBe(label)
 })
 
+it('opens the signal properties with the key of CANape', () => {
+  expect(commandFor({ key: 'Enter', ctrlKey: false, altKey: true, shiftKey: false })?.label).toBe('Properties of the selected signals')
+})
+
 it('needs Shift only where a command asks for it, and leaves browser keys alone', () => {
   expect(press('shift+?')).toBe('Help')
   expect(press('shift+F')).toBe('Fit signals')

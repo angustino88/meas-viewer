@@ -12,6 +12,7 @@ import { ProbeLayer } from './ProbeLayer'
 import { SampleTip } from './SampleTip'
 import { MOST_AXES, scaleKey } from './scales'
 import { drawnIn, zoomLane } from './scaling'
+import { StylePanel } from './StylePanel'
 import { TimeAxis } from './TimeAxis'
 import { Toolbar } from './Toolbar'
 
@@ -126,6 +127,7 @@ export function GraphWindow({ measurementId, canLog }: { measurementId: string; 
         )}
       </div>
       <SampleTip />
+      <StylePanel />
       {!empty && <Overview measurementId={measurementId} left={left} width={plot} />}
     </section>
   )

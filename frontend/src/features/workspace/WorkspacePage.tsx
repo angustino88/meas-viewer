@@ -28,7 +28,7 @@ export function WorkspacePage({ id }: { id: string }) {
   useEffect(() => { if (duration) setDuration(duration) }, [duration, setDuration])
   const canLog = measurement.data ? measurement.data.frame_count !== null : null
   useEffect(() => {
-    if (canLog !== null) useLayout.setState({ measurementId: id, canLog, bottom: canLog ? 'trace' : 'statistics', help: false, time: false })
+    if (canLog !== null) useLayout.setState({ measurementId: id, canLog, bottom: canLog ? 'trace' : 'statistics', help: false, time: false, styling: null })
   }, [id, canLog])
   useShortcuts()
 

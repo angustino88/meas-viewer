@@ -252,9 +252,6 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .legend-row.off > :not(input) { opacity: .45; }
 .legend-head input, .legend-row input { width: 14px; height: 14px; margin: 0; accent-color: var(--strong); cursor: pointer; }
 .legend-color { justify-self: stretch; width: 26px; height: 24px; padding: 0; background: none; border: 0; }
-.legend-color i { position: relative; width: 22px; border-top: 3px solid; }
-.legend-color i.points::after { content: ''; position: absolute; top: -6px; left: 7px; width: 9px; height: 9px; background: currentColor; border: 1.5px solid var(--chrome); border-radius: 50%; }
-.legend-color i.dashed { border-top-style: dashed; }
 .legend-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .legend-name small { margin-left: 5px; font-size: 12px; font-weight: 400; color: var(--text-2); }
 .legend-value { overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
@@ -262,9 +259,22 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .legend-actions { position: absolute; right: 4px; top: 1px; display: none; background: inherit; border-radius: 4px; background: var(--raised); }
 .legend-row:hover .legend-actions, .legend-row:focus-within .legend-actions { display: flex; }
 .legend-actions .icon-button, .lane-tools .icon-button { width: 24px; height: 22px; }
-.palette { position: absolute; left: 24px; top: 0; z-index: 8; display: flex; height: 24px; padding: 0 3px; background: var(--plot); border: 1px solid var(--line); border-radius: 4px; }
-.palette button { width: 22px; height: 22px; padding: 0; border: 0; background: none; }
-.palette i { width: 14px; height: 14px; border-radius: 3px; }
+.style-panel { position: fixed; z-index: 30; width: 366px; padding: 8px 12px 10px; background: var(--chrome); border: 1px solid var(--text-2); border-radius: 6px; box-shadow: 0 6px 20px rgb(0 0 0 / 25%); }
+.style-panel header, .style-panel footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.style-panel header strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 15px; }
+.style-panel footer { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.style-panel > label, .style-row { display: grid; grid-template-columns: 92px 1fr; align-items: center; min-height: 32px; }
+.style-colors { display: flex; gap: 4px; padding: 4px 0 6px; }
+.style-colors button, .style-colors label { width: 30px; height: 26px; padding: 3px; background: none; border: 1px solid transparent; border-radius: 4px; }
+.style-colors [aria-pressed='true'], .style-colors .on { border-color: var(--text); }
+.style-colors i { width: 100%; height: 100%; border-radius: 2px; }
+.style-colors label { display: flex; align-items: center; gap: 5px; width: auto; padding-right: 6px; cursor: pointer; }
+.style-colors input:not([type='checkbox']) { width: 22px; height: 18px; padding: 0; border: 0; background: none; cursor: pointer; }
+.style-colors input::-webkit-color-swatch-wrapper { padding: 0; }
+.style-colors input::-webkit-color-swatch { border: 0; border-radius: 2px; }
+.style-row .segmented button { flex: 1; min-width: 0; height: 26px; padding: 0; }
+.style-width { display: grid; grid-template-columns: 1fr 48px; align-items: center; gap: 8px; text-align: right; }
+.style-width input:not([type='checkbox']) { width: 100%; padding: 0; border: 0; background: none; accent-color: var(--strong); }
 .lane-tools { position: absolute; left: 1px; bottom: 3px; z-index: 2; display: none; background: var(--raised); border-radius: 4px; }
 .lane:hover .lane-tools { display: flex; }
 .lane-resize { position: absolute; left: 0; right: 0; bottom: -3px; z-index: 4; height: 6px; cursor: ns-resize; touch-action: none; }

@@ -6,9 +6,12 @@ import { type ProbeName, useWorkspace } from './store'
 
 export type BottomPanel = 'trace' | 'statistics'
 
+/** Signals whose properties are open, and the legend row next to which they are shown. */
+interface Styling { ids: string[]; x: number; top: number; bottom: number }
+
 /** What is open around the graph. */
-export const useLayout = create<{ measurementId: string; canLog: boolean; list: boolean; bottom: BottomPanel | null; help: boolean; time: boolean }>()(
-  () => ({ measurementId: '', canLog: false, list: true, bottom: null, help: false, time: false }),
+export const useLayout = create<{ measurementId: string; canLog: boolean; list: boolean; bottom: BottomPanel | null; help: boolean; time: boolean; styling: Styling | null }>()(
+  () => ({ measurementId: '', canLog: false, list: true, bottom: null, help: false, time: false, styling: null }),
 )
 
 type State = ReturnType<typeof useWorkspace.getState>
@@ -48,6 +51,14 @@ function stepSample(s: State, forward: boolean) {
 function showSelected(s: State, show: State['show']) {
   if (s.show !== show && !s.active) s.selectNext(1)
   useWorkspace.setState({ show: s.show === show ? 'all' : show })
+}
+
+/** Properties of a signal. A selected one takes the other selected signals with it. */
+export function openStyle(id: string) {
+  const { selected } = useWorkspace.getState()
+  const row = document.querySelector(`.legend-row[data-signal="${CSS.escape(id)}"]`)?.getBoundingClientRect()
+  const ids = selected.includes(id) ? [id, ...selected.filter((x) => x !== id)] : [id]
+  if (row) useLayout.setState({ styling: { ids, x: row.left + 22, top: row.top, bottom: row.bottom } })
 }
 
 const both: ProbeName[] = ['p1', 'p2']
@@ -125,6 +136,7 @@ export const SHORTCUTS = {
     rowUp: { label: 'Move the signal up in the legend', show: 'Alt ↑', keys: ['alt+arrowup'], run: (s) => s.reorder(-1) },
     rowDown: { label: 'Move the signal down in the legend', show: 'Alt ↓', keys: ['alt+arrowdown'], run: (s) => s.reorder(1) },
     toggle: { label: 'Hide or show the selected signals', show: 'Space', keys: [' '], run: (s) => s.setVisible(s.selected, !s.selected.some((id) => s.signals[id]!.visible)) },
+    properties: { label: 'Properties of the selected signals', show: 'Alt Enter', keys: ['alt+enter'], run: (s) => s.active && openStyle(s.active) },
     only: { label: 'Show only the selected signals', show: '−', keys: ['-'], run: (s) => showSelected(s, 'only') },
     color: { label: 'Only the selected signals in color', show: 'Shift −', keys: ['shift+-', '_'], run: (s) => showSelected(s, 'color') },
     marks: { label: 'Sample points of the selected signals on or off', show: 'M', keys: ['m'], run: (s) => s.toggleSamples() },

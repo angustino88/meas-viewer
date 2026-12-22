@@ -98,7 +98,7 @@ it('draws many signals in one lane, each color equally often, up to the limit', 
   s.addMany(many.slice(0, 32))
   s.addMany(many.slice(0, 32)) // already there
   expect(useWorkspace.getState().panes).toHaveLength(1)
-  const colors = Object.values(useWorkspace.getState().signals).map((x) => `${x.color}${x.dashed}`)
+  const colors = Object.values(useWorkspace.getState().signals).map((x) => `${x.color}${x.style.line}`)
   expect(new Set(colors).size).toBe(16)
   expect(colors.filter((c) => c === colors[0])).toHaveLength(2)
   s.addMany(many)

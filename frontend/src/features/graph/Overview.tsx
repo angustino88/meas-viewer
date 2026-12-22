@@ -3,6 +3,7 @@ import { useMemo, useRef } from 'react'
 import { api } from '../../api/client'
 import { formatSeconds } from '../../shared/format'
 import { useWorkspace } from '../workspace/store'
+import { colorOf } from '../workspace/style'
 import { toX } from './time'
 
 const HEIGHT = 38
@@ -61,7 +62,7 @@ export function Overview({ measurementId, left, width }: { measurementId: string
       </span>
       <div className="overview-strip" ref={strip} style={{ left, width }} onPointerDown={jump} onDoubleClick={fit} title="Click to jump, drag the window to move, double-click to show everything">
         <svg viewBox={`0 0 1000 ${HEIGHT}`} preserveAspectRatio="none" aria-hidden="true">
-          <path d={path} style={{ stroke: signal ? `var(--series-${signal.color + 1})` : undefined }} />
+          <path d={path} style={{ stroke: signal && colorOf(signal) }} />
         </svg>
         <i className="shade" style={{ left: 0, width: from }} />
         <i className="shade" style={{ left: to, right: 0 }} />

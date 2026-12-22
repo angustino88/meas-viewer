@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { formatCount, formatDelta, formatSeconds, formatValue } from '../../shared/format'
 import { drawn } from '../workspace/data'
 import { useWorkspace } from '../workspace/store'
+import { colorOf, writeValue } from '../workspace/style'
 import { useHover } from './hover'
 import { nearestSample } from './samples'
 
@@ -27,9 +28,9 @@ export function SampleTip() {
 
   return (
     <div className="sample-tip" ref={box}>
-      <div className="tip-name"><i style={{ background: `var(--series-${signal.color + 1})` }} />{signal.name}<span>{signal.group}</span></div>
+      <div className="tip-name"><i style={{ background: colorOf(signal) }} />{signal.name}<span>{signal.group}</span></div>
       <div className="tip-value">
-        {sample.value === null ? 'invalid' : text ?? formatValue(sample.value)}
+        {sample.value === null ? 'invalid' : text ?? writeValue(sample.value, signal.style.format)}
         <small>{text ? `= ${formatValue(sample.value)}` : signal.unit}</small>
       </div>
       <dl>

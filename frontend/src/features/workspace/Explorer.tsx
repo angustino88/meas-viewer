@@ -7,6 +7,7 @@ import { DatabaseBar } from '../trace/DatabaseBar'
 import { dragSignals } from '../graph/LegendRow'
 import { hint } from './shortcuts'
 import { MOST_SIGNALS, useWorkspace } from './store'
+import { colorOf } from './style'
 
 type Row = { type: 'group'; group: Group; open: boolean; signals: SignalInfo[] } | { type: 'signal'; group: Group; signal: SignalInfo }
 
@@ -123,7 +124,7 @@ export function Explorer({ measurementId, groups, error, canLog, mine }: Props) 
                   onClick={(e) => choose(e, signal.id)} onDoubleClick={() => { if (!active) add(signal, group); setChosen([]) }}
                   onKeyDown={(e) => { if (e.key === 'Enter' && toAdd.length) { e.preventDefault(); addChosen() } }}
                   title={[signal.name, signal.comment, possible ? (active ? 'Already in the graph' : 'Double-click to add it to the graph, or drag it onto a lane') : group.sample_count ? 'This kind of data cannot be drawn' : 'No samples'].filter(Boolean).join('\n')}>
-                  <i className="mark" style={active ? { background: `var(--series-${active.color + 1})` } : undefined} />
+                  <i className="mark" style={active ? { background: colorOf(active) } : undefined} />
                   <span className="name">{signal.name}</span>
                   <span className="muted small">{signal.unit}</span>
                 </button>

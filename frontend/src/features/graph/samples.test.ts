@@ -24,8 +24,11 @@ it('draws sample points only when all of them are there and fit', () => {
   expect(radius(0)).toBe(0)
 })
 
-it('gives the points to the selected signals', () => {
-  expect(hasPoints('a', ['a', 'b'])).toBe(true)
-  expect(hasPoints('c', ['a', 'b'])).toBe(false)
-  expect(hasPoints('c', [])).toBe(true)
+it('gives the points to the selected signals, unless a signal says otherwise', () => {
+  const signal = (id: string, marks: 'selected' | 'always' | 'never' = 'selected') => ({ id, style: { marks } })
+  expect(hasPoints(signal('a'), ['a', 'b'])).toBe(true)
+  expect(hasPoints(signal('c'), ['a', 'b'])).toBe(false)
+  expect(hasPoints(signal('c'), [])).toBe(true)
+  expect(hasPoints(signal('c', 'always'), ['a'])).toBe(true)
+  expect(hasPoints(signal('a', 'never'), ['a'])).toBe(false)
 })

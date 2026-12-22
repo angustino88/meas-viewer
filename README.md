@@ -95,6 +95,7 @@ lists the settings for the API.
 |---|---|
 | Add signals | Double-click one in the list, or select several with Ctrl or Shift and drag them into the graph |
 | Show or hide a signal | Tick box in the legend; the one in the heading is for all signals |
+| Change how a signal looks | Double-click or right-click it in the legend, or `Alt` `Enter`: color, line, thickness, connection, sample points, number format. With several selected, it changes all of them |
 | Zoom | Draw a rectangle over the curves, or turn the wheel for the time only |
 | Fit, stack | `F` fits the signals, `B` stacks them so that none covers another one |
 | Choose what zoom and fit change | `X` time, `Y` Y axes, `Z` both; `O` only the selected signals, `A` all |
@@ -110,6 +111,7 @@ lists the settings for the API.
 | Draw many signals | Search, then **Add all matches**, or **Add all** on a group (up to 500 signals) |
 | See only some of them | Select them and press `-`; press `-` again to see all. `Shift` `-` shows the others in gray |
 
+![Properties of a signal](docs/signal-properties.png)
 ![100 signals in one lane, only the one at the pointer is highlighted](docs/many-signals.png)
 ![Sample points on the two selected signals](docs/samples.png)
 

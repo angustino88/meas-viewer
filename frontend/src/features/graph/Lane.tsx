@@ -43,7 +43,7 @@ export function Lane({ measurementId, pane, height, legend, plot, axes, first, l
   })
   const samples = useWorkspace((s) => s.samples)
   const chosen = ready.filter((r) => selected.includes(r.signal.id) && r.data.samples > 0)
-  const dense = samples && chosen.length > 0 && chosen.every((r) => hasPoints(r.signal.id, selected) && !pointRadius(r.data, plot))
+  const dense = samples && chosen.length > 0 && chosen.every((r) => r.signal.style.connect !== 'points' && hasPoints(r.signal, selected) && !pointRadius(r.data, plot))
   const waiting = near && visible.some((s) => !results.has(s.id) || results.get(s.id)?.status === 'pending')
   const failed = visible.flatMap((s) => {
     const r = results.get(s.id)

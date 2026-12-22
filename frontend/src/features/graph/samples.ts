@@ -1,4 +1,5 @@
 import type { SeriesData } from '../../api/types'
+import type { SignalStyle } from '../workspace/style'
 
 type Series = Pick<SeriesData, 't_ns' | 'values' | 'index' | 'reduced'>
 
@@ -36,5 +37,8 @@ export function pointRadius(data: Pick<SeriesData, 'reduced' | 'samples'>, width
   return space >= 6 ? 3.5 : space >= 3 ? 2 : 0
 }
 
-/** Sample points belong to the selected signals. Without a selection, to all of them. */
-export const hasPoints = (id: string, selected: string[]) => !selected.length || selected.includes(id)
+/** By default, sample points belong to the selected signals. Without a selection, to all. */
+export function hasPoints(s: { id: string; style: Pick<SignalStyle, 'marks'> }, selected: string[]): boolean {
+  if (s.style.marks !== 'selected') return s.style.marks === 'always'
+  return !selected.length || selected.includes(s.id)
+}

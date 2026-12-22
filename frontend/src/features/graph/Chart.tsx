@@ -4,6 +4,7 @@ import type { SeriesData } from '../../api/types'
 import { cssVar, useTheme } from '../../shared/theme'
 import { drawn } from '../workspace/data'
 import { type PlottedSignal, useWorkspace, yKey } from '../workspace/store'
+import { dashOf, isOutline, markerPath, stepped } from '../workspace/style'
 import { distance, eachPoint, type Frame, place, trace } from './curve'
 import { useHover } from './hover'
 import { hasPoints, nearestSample, pointRadius } from './samples'
@@ -14,6 +15,11 @@ import { timeTicks } from './time'
 export const AXIS = 58
 export const RIGHT = 14
 const REACH = 30 // pixels between the pointer and a curve that still belongs to it
+
+/** A canvas does not know CSS variables. */
+const paintOf = (s: PlottedSignal) => s.style.custom ?? cssVar(`--series-${s.color + 1}`)
+/** The same color, dark or light enough to read numbers in it. */
+const textPaintOf = (s: PlottedSignal) => s.style.custom ?? cssVar(`--series-${s.color + 1}-text`)
 
 interface Props {
   paneId: string
@@ -55,7 +61,7 @@ export function Chart({ paneId, signals, bands, data, source, plot, height, axes
   const latest = useRef({ data, plot, height, selected })
   latest.current = { data, plot, height, selected }
   // Rebuild the chart only when its structure changes, never for new data or a new range.
-  const structure = JSON.stringify([theme, axes, paneId, samples, shown, bands, axisMode, gridOn, size, gray, signals.map((s) => [s.id, s.color, s.dashed, s.discrete, s.unit, s.value_table])])
+  const structure = JSON.stringify([theme, axes, paneId, samples, shown, bands, axisMode, gridOn, size, gray, signals.map((s) => [s.id, s.color, s.style, s.discrete, s.unit, s.value_table])])
 
   useEffect(() => {
     const grid = { stroke: cssVar('--grid'), width: 1 }
@@ -95,13 +101,13 @@ export function Chart({ paneId, signals, bands, data, source, plot, height, axes
         ...shown.map((key, i): uPlot.Axis => {
           const members = ofKey.get(key)!.map((k) => signals[k]!)
           const table = members[0]!.value_table
-          const slot = members[0]!.color + 1
+          const line = cssVar('--text-2')
           const own = members.length === 1
           return {
             scale: key, side: 3, size, gap: 4, font,
-            stroke: cssVar(own ? `--series-${slot}-text` : '--text-2'),
-            border: { show: size > 0, stroke: cssVar(own ? `--series-${slot}` : '--text-2'), width: own ? 2 : 1 },
-            ticks: { show: size > 0, stroke: cssVar(own ? `--series-${slot}` : '--text-2'), width: 1, size: 4 },
+            stroke: own ? textPaintOf(members[0]!) : line,
+            border: { show: size > 0, stroke: own ? paintOf(members[0]!) : line, width: own ? 2 : 1 },
+            ticks: { show: size > 0, stroke: own ? paintOf(members[0]!) : line, width: 1, size: 4 },
             grid: { ...grid, show: gridOn && i === 0 },
             space: table ? 15 : 26,
             // A label at the edge of a lane would be cut in half.
@@ -202,7 +208,7 @@ function createCurves(signals: PlottedSignal[], keyOf: (s: PlottedSignal) => str
   all.className = top.className = 'curves'
   ring.className = 'sample-ring'
   ring.hidden = true
-  const colors = signals.map((s) => cssVar(gray.has(s.id) ? '--line' : `--series-${s.color + 1}`))
+  const colors = signals.map((s) => (gray.has(s.id) ? cssVar('--line') : paintOf(s)))
   // The colored ones on top of the gray ones.
   const order = signals.map((_s, i) => i).sort((a, b) => Number(gray.has(signals[b]!.id)) - Number(gray.has(signals[a]!.id)))
   const background = cssVar('--plot')
@@ -234,27 +240,38 @@ function createCurves(signals: PlottedSignal[], keyOf: (s: PlottedSignal) => str
     return ctx
   }
 
-  function draw(u: uPlot, ctx: CanvasRenderingContext2D, i: number, width: number) {
+  function draw(u: uPlot, ctx: CanvasRenderingContext2D, i: number, strong = false) {
     const data = read().data[i]
     if (!data) return
+    const signal = signals[i]!
+    const { style } = signal
+    const color = colors[i]!
     const frame = frameOf(u, i)
-    const path = new Path2D()
-    trace(path, data, signals[i]!.discrete, frame)
-    ctx.strokeStyle = colors[i]!
-    ctx.lineWidth = width
-    ctx.setLineDash(signals[i]!.dashed ? [6, 4] : [])
-    ctx.stroke(path)
-    const radius = samples && hasPoints(signals[i]!.id, read().selected) ? pointRadius(data, read().plot) : 0
+    const pointsOnly = style.connect === 'points'
+    ctx.strokeStyle = ctx.fillStyle = color
+    if (!pointsOnly) {
+      const path = new Path2D()
+      trace(path, data, stepped(signal), frame)
+      ctx.lineWidth = style.width + (strong ? 1 : 0)
+      ctx.setLineDash(dashOf(style))
+      ctx.stroke(path)
+      ctx.setLineDash([])
+    }
+    const room = pointRadius(data, read().plot)
+    const radius = pointsOnly ? room || 1.2 : samples && hasPoints(signal, read().selected) ? room : 0
     if (!radius) return
-    ctx.setLineDash([])
-    ctx.lineWidth = 1
-    ctx.fillStyle = colors[i]!
-    ctx.strokeStyle = background
+    // Thick lines need larger points, or they would disappear in them.
+    const size = radius < 3 ? radius : Math.max(radius, style.width / 2 + 2)
+    const outline = isOutline(style.marker)
+    const shape = new Path2D(markerPath(style.marker, size))
+    ctx.fillStyle = style.marker === 'ring' ? background : color
+    ctx.strokeStyle = outline ? color : background
+    ctx.lineWidth = outline ? 1.6 : 1
     eachPoint(data, frame, (x, y) => {
-      ctx.beginPath()
-      ctx.arc(x, y, radius, 0, 2 * Math.PI)
-      ctx.fill()
-      if (radius > 3) ctx.stroke()
+      ctx.translate(x, y)
+      if (style.marker !== 'cross') ctx.fill(shape)
+      if (outline || size > 3) ctx.stroke(shape)
+      ctx.translate(-x, -y)
     })
   }
 
@@ -264,8 +281,8 @@ function createCurves(signals: PlottedSignal[], keyOf: (s: PlottedSignal) => str
     const { selected } = read()
     // Stacked curves do not cover each other, so nothing has to step back.
     all.classList.toggle('dimmed', hovered >= 0 && signals.length > 1 && bands.length < signals.length)
-    signals.forEach((s, i) => { if (i !== hovered && selected.includes(s.id)) draw(u, ctx, i, 2.5) })
-    if (hovered >= 0) draw(u, ctx, hovered, 2.5)
+    signals.forEach((s, i) => { if (i !== hovered && selected.includes(s.id)) draw(u, ctx, i, true) })
+    if (hovered >= 0) draw(u, ctx, hovered, true)
   }
 
   /** The curve closest to the pointer. The only signal of a lane always counts. */
@@ -277,7 +294,7 @@ function createCurves(signals: PlottedSignal[], keyOf: (s: PlottedSignal) => str
     signals.forEach((s, i) => {
       if (!data[i]) return
       // Where curves lie on each other, the selected one wins.
-      const d = distance(data[i], s.discrete, frameOf(u, i), x, y, REACH) - (selected.includes(s.id) ? 3 : 0)
+      const d = distance(data[i], stepped(s), frameOf(u, i), x, y, REACH) - (selected.includes(s.id) ? 3 : 0)
       if (d < best) { best = d; found = i }
     })
     return found
@@ -306,7 +323,7 @@ function createCurves(signals: PlottedSignal[], keyOf: (s: PlottedSignal) => str
       },
       draw: (u) => {
         const ctx = prepare(u, all)
-        order.forEach((i) => draw(u, ctx, i, 1.5))
+        order.forEach((i) => draw(u, ctx, i))
         highlight(u)
       },
       setCursor: (u) => {
@@ -332,7 +349,7 @@ function createCurves(signals: PlottedSignal[], keyOf: (s: PlottedSignal) => str
 
 /** The axis of stacked signals: one column, in which every signal has its part. */
 function bandAxis(signals: PlottedSignal[], keyOf: (s: PlottedSignal) => string, laneHeight: () => number, size: number, offset: number, gridOn: boolean): uPlot.Plugin {
-  const style = signals.map((s) => ({ line: cssVar(`--series-${s.color + 1}`), text: cssVar(`--series-${s.color + 1}-text`) }))
+  const style = signals.map((s) => ({ line: paintOf(s), text: textPaintOf(s) }))
   const divider = cssVar('--line')
   const font = `500 12px ${cssVar('--font')}`
   return {
