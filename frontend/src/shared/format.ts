@@ -30,6 +30,14 @@ export function formatLength(ns: number): string {
   return `${Number((ns / size).toPrecision(4))} ${unit}`
 }
 
+/** Time until something is done: "40 s", "12 min", "1 h 5 min". */
+export function formatWait(seconds: number): string {
+  if (seconds < 55) return `${Math.max(Math.ceil(seconds / 5) * 5, 5)} s`
+  const minutes = Math.max(Math.round(seconds / 60), 1)
+  if (minutes < 60) return `${minutes} min`
+  return `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}`
+}
+
 const trim = (x: number, digits: number) => String(Number(x.toFixed(digits)))
 
 export function formatValue(value: number | string | null, digits = 8): string {

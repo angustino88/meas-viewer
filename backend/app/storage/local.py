@@ -22,10 +22,11 @@ class LocalStorage:
             f.truncate(size)
 
     def finalize_upload(self, measurement_id: str, fmt: str) -> Path:
-        """Atomic: both folders are on the same filesystem."""
-        target = self.original_path(measurement_id, fmt)
+        """Atomic: both folders are on the same filesystem. Can be repeated after a crash."""
+        source, target = self.upload_path(measurement_id), self.original_path(measurement_id, fmt)
         target.parent.mkdir(parents=True, exist_ok=True)
-        os.replace(self.upload_path(measurement_id), target)
+        if source.exists() or not target.exists():
+            os.replace(source, target)
         return target
 
     # measurement files

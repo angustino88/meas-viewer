@@ -1,22 +1,30 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect } from 'react'
-import { Group as PanelGroup, Panel, Separator } from 'react-resizable-panels'
+import { Group as PanelGroup, Panel, Separator, usePanelRef } from 'react-resizable-panels'
 import { api } from '../../api/client'
 import type { Measurement } from '../../api/types'
 import { formatCount, formatSeconds, formatStart } from '../../shared/format'
-import { FormatBadge, IconButton, Notice, Spinner, ThemeButton } from '../../shared/ui'
+import { FormatBadge, Icon, IconButton, Notice, Spinner, ThemeButton } from '../../shared/ui'
 import { BusPanel } from '../analysis/BusPanel'
 import { resetBus } from '../analysis/bus'
+import { ComputedDialog } from '../analysis/ComputedDialog'
 import { resetEvents } from '../analysis/events'
 import { EventsPanel } from '../analysis/EventsPanel'
+import { resetXy } from '../analysis/xy'
+import { XyPanel } from '../analysis/XyPanel'
+import { UploadsButton } from '../files/UploadList'
 import { GraphWindow } from '../graph/GraphWindow'
 import { MethodSelect, StatisticsTable } from '../graph/StatisticsTable'
 import { UserMenu } from '../login/Login'
 import { TracePanel } from '../trace/TracePanel'
+import { DisplayMenu } from './DisplayMenu'
 import { Explorer } from './Explorer'
+import { ExportDialog } from './ExportDialog'
+import { Palette } from './Palette'
 import { ShortcutHelp } from './ShortcutHelp'
 import { TimeDialog } from './TimeDialog'
-import { type BottomPanel, hint, run, useLayout, useShortcuts } from './shortcuts'
+import { flushSession, useSession } from './session'
+import { type BottomPanel, hint, openRecording, run, useLayout, useShortcuts } from './shortcuts'
 import { useWorkspace } from './store'
 
 export function WorkspacePage({ id }: { id: string }) {
@@ -24,21 +32,24 @@ export function WorkspacePage({ id }: { id: string }) {
   const measurement = useQuery({ queryKey: ['measurement', id], queryFn: () => api.open(id), staleTime: Infinity })
   const channels = useQuery({ queryKey: ['channels', id], queryFn: () => api.channels(id), staleTime: Infinity, enabled: measurement.isSuccess })
   const full = useWorkspace((s) => s.full)
-  const { list, bottom } = useLayout()
+  const empty = useWorkspace((s) => !s.panes.length)
+  const { list, bottom, notice } = useLayout()
   const setBottom = (bottom: BottomPanel | null) => useLayout.setState({ bottom })
 
   useEffect(() => {
-    const clear = () => { reset(); resetEvents(); resetBus() }
+    const clear = () => { reset(); resetEvents(); resetBus(); resetXy() }
     clear()
-    return clear
-  }, [reset])
+    return () => { flushSession(); clear() }
+  }, [id, reset])
   const duration = measurement.data?.duration_ns
   useEffect(() => { if (duration) setDuration(duration) }, [duration, setDuration])
   const canLog = measurement.data ? measurement.data.frame_count !== null : null
-  useEffect(() => {
-    if (canLog !== null) useLayout.setState({ measurementId: id, canLog, bottom: canLog ? 'trace' : 'statistics', help: false, time: false, styling: null })
-  }, [id, canLog])
+  useEffect(() => { if (canLog !== null) openRecording(id, canLog) }, [id, canLog])
+  useSession(id, channels.data) // after the effects above, which empty the graph
   useShortcuts()
+  // A plot needs more height than a table.
+  const bottomPanel = usePanelRef()
+  useEffect(() => { if (bottom === 'xy' && bottomPanel.current && bottomPanel.current.getSize().asPercentage < 45) bottomPanel.current.resize('45%') }, [bottom, bottomPanel, canLog])
 
   if (measurement.error) {
     return (
@@ -61,6 +72,10 @@ export function WorkspacePage({ id }: { id: string }) {
         <h1 title={m.filename}>{m.filename}</h1>
         <Facts m={m} canLog={!!canLog} duration={full?.end ?? m.duration_ns} />
         <span className="spacer" />
+        <button type="button" className="find" title={hint('palette')} onClick={() => run('palette')}><Icon name="search" /> Find <kbd>Ctrl K</kbd></button>
+        <DisplayMenu measurementId={id} groups={groups} mine={m.mine} />
+        <button type="button" title={hint('export')} disabled={empty} onClick={() => run('export')}><Icon name="download" /> Export</button>
+        <UploadsButton />
         <IconButton icon="sidebar" className={list ? 'on' : ''} label={hint('list')} aria-pressed={list} onClick={() => run('list')} />
         <IconButton icon="panel" className={bottom ? 'on' : ''} label={hint('panel')} aria-pressed={!!bottom} onClick={() => run('panel')} />
         <IconButton icon="keyboard" label={hint('help')} onClick={() => run('help')} />
@@ -68,6 +83,12 @@ export function WorkspacePage({ id }: { id: string }) {
         <UserMenu />
       </header>
       {m.warnings.length > 0 && <Notice tone="warning">{m.warnings.join(' ')}</Notice>}
+      {notice && (
+        <div className="notice warning" role="status">
+          <Icon name="warning" /><div>{notice}</div>
+          <IconButton icon="close" label="Close this message" onClick={() => useLayout.setState({ notice: null })} />
+        </div>
+      )}
       <PanelGroup orientation="horizontal" className="body">
         {list && (
           <>
@@ -83,12 +104,13 @@ export function WorkspacePage({ id }: { id: string }) {
             {bottom && (
               <>
                 <Separator className="separator horizontal" />
-                <Panel id="bottom" defaultSize={canLog ? '40%' : '24%'} minSize={90}>
+                <Panel id="bottom" panelRef={bottomPanel} defaultSize={canLog ? '40%' : '24%'} minSize={90}>
                   <section className="bottom">
                     <div className="tabs" role="tablist">
                       {canLog && <button type="button" role="tab" aria-selected={bottom === 'trace'} onClick={() => setBottom('trace')}>CAN trace</button>}
                       <button type="button" role="tab" aria-selected={bottom === 'statistics'} onClick={() => setBottom('statistics')}>Statistics P1 to P2</button>
                       <button type="button" role="tab" aria-selected={bottom === 'events'} onClick={() => setBottom('events')}>Events</button>
+                      <button type="button" role="tab" aria-selected={bottom === 'xy'} onClick={() => setBottom('xy')}>XY plot</button>
                       {canLog && <button type="button" role="tab" aria-selected={bottom === 'bus'} onClick={() => setBottom('bus')}>Bus health</button>}
                       <span className="spacer" />
                       {bottom === 'statistics' && <MethodSelect />}
@@ -97,6 +119,7 @@ export function WorkspacePage({ id }: { id: string }) {
                     {canLog && <div className="tab-body" hidden={bottom !== 'trace'}><TracePanel m={m} groups={groups} shown={bottom === 'trace'} /></div>}
                     {bottom === 'statistics' && <div className="tab-body"><StatisticsTable measurementId={id} /></div>}
                     {bottom === 'events' && <div className="tab-body"><EventsPanel measurementId={id} groups={channels.data} /></div>}
+                    {bottom === 'xy' && <div className="tab-body"><XyPanel measurementId={id} groups={groups} /></div>}
                     {canLog && bottom === 'bus' && <div className="tab-body"><BusPanel measurementId={id} /></div>}
                   </section>
                 </Panel>
@@ -107,6 +130,9 @@ export function WorkspacePage({ id }: { id: string }) {
       </PanelGroup>
       <ShortcutHelp />
       <TimeDialog />
+      <ExportDialog measurementId={id} />
+      <ComputedDialog measurementId={id} groups={groups} mine={m.mine} />
+      <Palette groups={groups} />
     </div>
   )
 }

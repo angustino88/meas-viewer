@@ -4,12 +4,18 @@ Browser-based viewer for automotive measurement files and CAN logs. Read-only: r
 
 ![CAN log with DBC decoding, charts and trace](docs/can-trace.png)
 
-- **Files:** MF4, MDF, BLF and ASC, up to 10 GB, with uploads that continue after a dropped connection
+- **Files:** MF4, MDF, BLF and ASC, up to 10 GB
+- **Uploads:** in the background while you work, with pause, speed and time left. They continue after a lost connection, a reload or a restart, and every part is verified
 - **Graph window:** lanes on one time axis, a legend with live values, a colored Y axis per signal, and an overview of the whole recording
 - **Sample details:** every recorded sample as a point, with its exact value, time and index
 - **Two probes (P1, P2):** values from the original samples, difference, and min/max/mean/RMS between them
 - **Event search:** find every time range in which conditions on signals are true, also across different sample rates
 - **Bus health:** lost frames, live counters, checksums (CRC), invalid values, error frames, cycle times and bus load
+- **Computed signals:** formulas over any signals, with derivative, integral, moving mean and conditions
+- **XY plot:** one signal over another, linked to the probes
+- **Displays:** save lanes, colors and scaling under a name and open them with any other recording. Every recording opens as you left it
+- **Export:** the original samples of signals as CSV or MF4, for the visible time, P1 to P2 or everything
+- **Command search:** `Ctrl` `K` finds every command and every signal
 - **CAN trace:** every frame with ID, data and flags, and error frames with their type, with or without a DBC
 - **DBC decoding:** attach DBC files per CAN channel, expand a frame to see its signals, draw any signal
 - **J1939:** messages are matched by PGN, and each source address has its own signals
@@ -93,6 +99,23 @@ npm test
 To develop with login but without an app registration, run `python -m tests.fake_entra` in `backend`. The file
 lists the settings for the API.
 
+## Uploading files
+
+Choose files, or drop files and whole folders on the page. Two files are sent at the same time, the others wait. You can
+open other recordings meanwhile; the button at the top shows the progress on every page.
+
+| What happens | What the viewer does |
+|---|---|
+| The connection is lost | It waits and continues by itself |
+| The page was closed, or the PC restarted | Press **Continue** in the list and choose the same file again: only the missing parts are sent. Unfinished uploads are kept for 24 hours |
+| You have the same file already | It says so before anything is sent. **Open it**, or **Upload anyway** |
+| The file has a wrong format | It is refused after the first 32 MB, not at the end |
+| A part arrives damaged | The checksum does not fit, and the part is sent again |
+
+Checksums need HTTPS or `localhost`, because browsers only offer them there. Without them,
+uploads work and survive a lost connection, but parts are not verified, duplicates are not noticed, and an upload cannot
+be continued after the page was closed.
+
 ## Working with the graph
 
 | Action | How |
@@ -112,6 +135,11 @@ lists the settings for the API.
 | Go from sample to sample | Select a signal, then `<` and `>` or the buttons in the toolbar |
 | Read one of many curves | Point at it: only this signal is highlighted, and only its value is shown |
 | Find a curve | Point at its row in the legend, or click the curve to jump to its row |
+| Find anything | `Ctrl` `K`, then type a command or the name of a signal |
+| Calculate a signal | `U` or the **fx** button next to the search. Type signal names or insert them from the list |
+| Plot one signal over another | Select both and press `J`. Click a point to put P1 on it |
+| Save the arrangement | `S` or **Displays**, then enter a name |
+| Write signals to a file | `W` or **Export** |
 | Find events | **Events** tab: choose signals and limits, then click a result to put P1 and P2 on it; `N` and `Shift` `N` go to the next and previous one |
 | Draw many signals | Search, then **Add all matches**, or **Add all** on a group (up to 500 signals) |
 | See only some of them | Select them and press `-`; press `-` again to see all. `Shift` `-` shows the others in gray |
@@ -126,6 +154,34 @@ The keys are those of the Graphic Window in
 [CANape 24](https://help.vector.com/CANape/24/en/Help/html/index.html#1733576843), as far as this viewer has the
 function. P1 is the measurement cursor (`Ctrl` with arrows), P2 the difference cursor (`Shift` with arrows).
 Press `F1` or the keyboard button at the top right for the complete list.
+
+## Computed signals, displays and export
+
+![A new computed signal](docs/computed-signal.png)
+
+**Computed signals** belong to a recording and behave like all others: probes, statistics, events, XY plots and export work
+with them, and they can be used in other formulas. Only the owner of the recording can create or change them.
+
+| Part of a formula | Meaning |
+|---|---|
+| `+ - * / % **`, `< <= == != >= >`, `and or not` | Comparisons give 1 or 0 |
+| `derivative(x)`, `integral(x)`, `delta(x)` | Change per second, area in seconds, difference to the previous sample |
+| `mean(x, 0.5)` | Moving mean over 0.5 s, without delay |
+| `where(condition, a, b)` | `a` where the condition is true, otherwise `b` |
+| `min max abs sqrt exp log log10 floor ceil round sign`, `sin cos tan asin acos atan atan2`, `pi e` | As usual, angles in radians |
+
+Signals with different sample times are combined at every time at which one of them has a sample. The others hold their last
+value until then. Characters that a formula cannot contain become `_`, so `n[rpm]` is `n_rpm`.
+
+![XY plot](docs/xy-plot.png)
+
+**Displays** belong to a user. They find signals by name, so they fit every recording with the same signals, also an MF4 file
+and a CAN log. Computed signals are saved with them and created where they are missing. The viewer names the signals that a
+recording does not have.
+
+**Export** always writes the original samples. A CSV file has one row for every recorded time, or with a raster one row for
+every step with the last value. An MF4 file keeps the sample times, units and state names. One export can hold up to 10
+million values.
 
 ## Events and bus health
 
@@ -190,7 +246,7 @@ view. Stuff bits are estimated, so the load can be off by about a tenth.
 Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
                        │  └─── Redis ── Celery workers
                        │                  heavy: MF4 conversion, BLF/ASC indexing
-                       │                  light: DBC decoding, bus health, cleanup
+                       │                  light: DBC decoding, computed signals, bus health, cleanup
                        └── DuckDB ── Parquet on the local disk
 ```
 
@@ -198,14 +254,32 @@ Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
 |---|---|
 | `backend/app/parsers` | MF4/MDF and BLF/ASC reading |
 | `backend/app/decoders` | DBC matching, J1939, fast NumPy decoder |
-| `backend/app/processing` | indexing, conversion, decoding, bus health, display downsampling |
-| `backend/app/query` | charts, probes, statistics, events and trace from Parquet |
-| `backend/app/services` | jobs, cleanup, DBC management |
-| `frontend/src/features` | file list, graph window, events and bus health, CAN trace, login |
+| `backend/app/processing` | indexing, conversion, decoding, formulas, bus health, display downsampling |
+| `backend/app/query` | charts, probes, statistics, events, trace and export from Parquet |
+| `backend/app/services` | uploads, jobs, computed signals, cleanup, DBC management |
+| `frontend/src/features` | file list and uploads, graph window, workspace, analysis (events, bus health, formulas, XY plot), CAN trace, login |
+
+### Uploads
+
+```text
+Browser                                        API
+fingerprint of the file ──── start ──────────▶ same file ready? → "duplicate"
+                                               started before?  → its parts and their checksums
+part 1, alone ────────────── PUT + SHA-256 ──▶ checks format and checksum, writes to disk (fsync), then answers
+the other parts, in parallel ────────────────▶ the same
+                       ───── complete ───────▶ moves the file into place once, queues the job
+```
+
+- A part counts only after its checksum was right and it is safely on the disk. Every request can be repeated without harm.
+- The fingerprint is the SHA-256 of the size and 1 MiB from the start, middle and end, so it takes no time for 10 GB. It
+  only finds candidates: before an upload continues, the browser compares the checksum of every part.
+- A duplicate is only reported among the files of the same user, so nobody can find out what others have.
+- In the browser, the uploads live outside of the pages (`features/files/uploads.ts`). `transfer.ts` moves one file and
+  knows nothing about the interface.
 
 Rules worth knowing before changing code:
 
-- Charts may show reduced data. **Probes, statistics and events always read the original samples.**
+- Charts may show reduced data. **Probes, statistics, events, computed signals and exports always read the original samples.**
 - An API request never opens an original file. If a signal is not converted yet, a job is queued and the API answers 202.
 - BLF times are read relative to the start. Absolute epoch seconds in a float are only accurate to about 238 ns.
 - Every API endpoint requires a login, set once in `app/main.py`. New queries must go through `find_measurement` or `own_measurement`.
@@ -217,7 +291,8 @@ Settings are environment variables that start with `MV_`, listed in `backend/app
 ## Not included yet
 
 - Projects, sharing with selected people, and an administrator role
-- Saved workspaces and comparing several recordings
+- Comparing several recordings in one graph
+- Bookmarks and comments on a recording, and saving the graph as an image
 - Raw CAN frames stored inside MF4 files (these groups are skipped with a note)
 - J1939 messages longer than 8 bytes
 - ARXML, LIN, FlexRay and Ethernet

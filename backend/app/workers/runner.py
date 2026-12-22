@@ -15,6 +15,7 @@ from app.domain.models import (
     Status,
     utcnow,
 )
+from app.processing.compute import compute_group
 from app.processing.ingest import ingest
 from app.processing.series import convert_group, decode_group
 from app.services import bus_health, jobs
@@ -82,6 +83,8 @@ def _run(job_id: str, measurement_id: str, kind: str, payload: dict) -> None:
         convert_group(measurement_id, fmt, payload["group_id"], payload["signals"], storage, report)
     elif kind == "decode":
         decode_group(measurement_id, payload["group_id"], storage, report)
+    elif kind == "compute":
+        compute_group(measurement_id, payload["group_id"], storage, report)
     elif kind == "bus":
         bus_health.run(measurement_id, storage, report)
     else:

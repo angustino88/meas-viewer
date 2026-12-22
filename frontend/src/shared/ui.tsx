@@ -35,6 +35,17 @@ const ICONS = {
   upload: 'M12 16V5M7.500 9.500L12 5l4.500 4.500M5 19h14',
   wave: 'M2 13h3l3-7 4 12 3.500-9 2 4H22',
   frames: 'M3 7h18M3 12h18M3 17h18M8 5v4M14 10v4M10 15v4',
+  pause: 'M9 5v14M15 5v14',
+  play: 'M7 5l12 7-12 7z',
+  offline: 'M3 3l18 18M8.500 16a5 5 0 016 0M5 12.500a10 10 0 014-2.300M14 10.200a10 10 0 015 2.300M12 20h.010',
+  check: 'M5 12.500l4.500 4.500L19 7.500',
+  formula: 'M4 20c3 0 3-3 3.500-7S9 4 12 4M4.500 11h6M13 11l6 8M19 11l-6 8',
+  edit: 'M4 20l1-4L16 5l3 3L8 19zM13.500 7.500l3 3',
+  download: 'M12 5v11M7.500 11.500L12 16l4.500-4.500M5 20h14',
+  layout: 'M4 5h16v14H4zM4 10h16M10 10v9',
+  scatter: 'M4 4v16h16M9 15h.010M12 11h.010M15 13h.010M13 7h.010M18 8h.010',
+  swap: 'M7 4v15M3.500 15.500L7 19l3.500-3.500M17 20V5M13.500 8.500L17 5l3.500 3.500',
+  command: 'M5 7l5 5-5 5M12 18h7',
   grip: 'M9 6v.5M15 6v.5M9 12v.5M15 12v.5M9 18v.5M15 18v.5',
 }
 export type IconName = keyof typeof ICONS
@@ -42,7 +53,7 @@ export type IconName = keyof typeof ICONS
 export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth={name === 'grip' ? 3 : name === 'dots' ? 2 : 1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      strokeWidth={name === 'grip' ? 3 : name === 'dots' || name === 'scatter' ? 2.2 : 1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={ICONS[name]} />
     </svg>
   )

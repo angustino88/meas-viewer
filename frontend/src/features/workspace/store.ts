@@ -69,6 +69,7 @@ interface WorkspaceState extends Scaling {
   selectNext: (by: -1 | 1) => void
   pan: (part: number) => void
   removeGroups: (existing: Set<string>) => void
+  refresh: (groups: Group[]) => void
   setVisible: (ids: string[], visible: boolean) => void
   setStyle: (ids: string[], change: SavedStyle | null) => void // null: as at the beginning
   move: (ids: string[], paneId: string | null) => void
@@ -79,7 +80,7 @@ interface WorkspaceState extends Scaling {
 
 const MIN_SPAN = 100 // ns
 let nextPane = 1
-const newPane = (signals: string[], weight = 1): Pane => ({ id: `pane-${nextPane++}`, signals, weight })
+export const newPane = (signals: string[], weight = 1): Pane => ({ id: `pane-${nextPane++}`, signals, weight })
 const withoutEmpty = (panes: Pane[]) => panes.filter((p) => p.signals.length)
 
 const initial = {
@@ -269,6 +270,16 @@ export const useWorkspace = create<WorkspaceState>()((set) => ({
     set((s) => {
       const gone = (id: string) => !existing.has(s.signals[id]!.groupId)
       return Object.keys(s.signals).some(gone) ? without(s, gone) : s
+    }),
+  // A computed signal can get another name, unit or kind while it is in the graph.
+  refresh: (groups) =>
+    set((s) => {
+      const signals = { ...s.signals }
+      for (const group of groups) for (const signal of group.signals) {
+        const old = signals[signal.id]
+        if (old) signals[signal.id] = { ...old, ...signal, group: group.name }
+      }
+      return { signals }
     }),
   setVisible: (ids, visible) =>
     set((s) => ({ signals: { ...s.signals, ...Object.fromEntries(ids.map((id) => [id, { ...s.signals[id]!, visible }])) } })),

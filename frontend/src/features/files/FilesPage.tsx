@@ -1,90 +1,51 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import type { Measurement, StorageUsage } from '../../api/types'
 import { formatBytes, formatCount, formatSeconds, formatStart } from '../../shared/format'
 import { FormatBadge, Icon, IconButton, Notice, ThemeButton } from '../../shared/ui'
 import { UserMenu, useMe } from '../login/Login'
-import { uploadFile } from './upload'
-
-interface Upload {
-  key: number
-  file: File
-  progress: number
-  error: string | null
-  controller: AbortController
-}
-
-const ACCEPT = ['mf4', 'mdf', 'blf', 'asc']
-const BUSY = new Set(['UPLOADING', 'QUEUED', 'INDEXING'])
-let nextKey = 1
+import { droppedFiles } from './dropped'
+import { type Sorting, sortFiles } from './sort'
+import { UploadList, useMeasurements } from './UploadList'
+import { ACCEPT, addFiles, useUploads } from './uploads'
 
 export function FilesPage() {
   const client = useQueryClient()
-  const [uploads, setUploads] = useState<Upload[]>([])
+  const uploads = useUploads((s) => s.uploads)
   const [over, setOver] = useState(false)
-  const [message, setMessage] = useState<string | null>(null)
+  const [problems, setProblems] = useState<string[]>([])
   const input = useRef<HTMLInputElement>(null)
+  const choose = () => input.current?.click()
 
-  const files = useQuery({
-    queryKey: ['measurements'],
-    queryFn: api.measurements,
-    refetchInterval: (q) => (q.state.data?.some((m) => BUSY.has(m.status)) ? 1000 : 15_000),
-  })
+  const files = useMeasurements()
   const usage = useQuery({ queryKey: ['usage'], queryFn: api.usage, refetchInterval: 15_000 })
   const user = useMe().data?.user
   const refresh = () => {
     client.invalidateQueries({ queryKey: ['measurements'] })
     client.invalidateQueries({ queryKey: ['usage'] })
   }
+  useEffect(() => useUploads.setState({ open: false }), []) // this page always shows the list
 
-  function change(key: number, patch: Partial<Upload>) {
-    setUploads((list) => list.map((u) => (u.key === key ? { ...u, ...patch } : u)))
-  }
-  const drop = (key: number) => setUploads((list) => list.filter((u) => u.key !== key))
+  const start = async (list: File[] | Promise<File[]>) => setProblems(await addFiles(await list))
 
-  async function run(upload: Upload) {
-    try {
-      await uploadFile(upload.file, (progress) => change(upload.key, { progress }), upload.controller.signal)
-      drop(upload.key)
-    } catch (error) {
-      if (upload.controller.signal.aborted) drop(upload.key)
-      else change(upload.key, { error: (error as Error).message })
-    }
-    refresh()
-  }
-
-  function start(list: FileList | File[]) {
-    const chosen = [...list]
-    const good = chosen.filter((f) => ACCEPT.includes(f.name.split('.').pop()!.toLowerCase()) && f.size > 0)
-    const bad = chosen.filter((f) => !good.includes(f))
-    setMessage(bad.length ? `Not uploaded: ${bad.map((f) => f.name).join(', ')}. Choose MF4, MDF, BLF or ASC files that are not empty.` : null)
-    const added = good.map((file) => ({ key: nextKey++, file, progress: 0, error: null, controller: new AbortController() }))
-    setUploads((current) => [...current, ...added])
-    added.forEach(run)
-  }
-
-  function retry(upload: Upload) {
-    const again = { ...upload, error: null, controller: new AbortController() }
-    change(upload.key, again)
-    run(again)
-  }
-
-  // Uploads started in this tab have their own row; hide their server-side twin.
-  const uploading = new Set(uploads.map((u) => u.file.name))
-  const rows = files.data?.filter((m) => !(m.status === 'UPLOADING' && uploading.has(m.filename)))
+  // Uploads of this tab have their own row until the server is done with them.
+  const own = new Set(uploads.map((u) => u.id))
+  const rows = files.data?.filter((m) => !(own.has(m.id) && m.status !== 'READY' && m.status !== 'FAILED'))
 
   const [search, setSearch] = useState('')
-  const found = rows?.filter((m) => `${m.filename} ${m.owner ?? ''}`.toLowerCase().includes(search.trim().toLowerCase()))
+  const [sorting, setSorting] = useState<Sorting>({ by: 'created', down: true })
+  const found = rows && sortFiles(rows.filter((m) => `${m.filename} ${m.owner ?? ''}`.toLowerCase().includes(search.trim().toLowerCase())), sorting)
   const limit = formatBytes(usage.data?.max_upload_bytes ?? 10e9)
   const days = usage.data?.expire_days ?? 14
   const nothing = rows?.length === 0 && uploads.length === 0
+  const head = (by: Sorting['by'], label: string, right = false) => <SortHead by={by} right={right} sorting={sorting} set={setSorting}>{label}</SortHead>
 
   return (
     <div className={`files ${over ? 'over' : ''}`}
       onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false) }}
-      onDrop={(e) => { e.preventDefault(); setOver(false); start(e.dataTransfer.files) }}>
+      onDrop={(e) => { e.preventDefault(); setOver(false); start(droppedFiles(e.dataTransfer)) }}>
       <header className="appbar">
         <Icon name="wave" size={20} />
         <h1>Measurement Viewer</h1>
@@ -102,12 +63,12 @@ export function FilesPage() {
           </label>
           <span className="spacer" />
           {usage.data && <Capacity usage={usage.data} />}
-          <button type="button" className="primary" onClick={() => input.current?.click()}><Icon name="upload" /> Upload</button>
-          <input ref={input} type="file" multiple hidden accept={ACCEPT.map((x) => '.' + x).join(',')}
-            onChange={(e) => { start(e.target.files ?? []); e.target.value = '' }} />
+          <button type="button" className="primary" onClick={choose}><Icon name="upload" /> Upload</button>
+          <input ref={input} type="file" multiple hidden accept={ACCEPT}
+            onChange={(e) => { start([...(e.target.files ?? [])]); e.target.value = '' }} />
         </div>
 
-        {message && <Notice tone="warning">{message}</Notice>}
+        {problems.length > 0 && <Notice tone="warning">Not uploaded: {problems.join('; ')}.</Notice>}
         {usage.data?.warning && (
           <Notice tone={usage.data.blocked ? 'error' : 'warning'}>
             {usage.data.blocked
@@ -117,53 +78,42 @@ export function FilesPage() {
         )}
         {files.error && <Notice tone="error">{files.error.message}</Notice>}
 
-        {uploads.length > 0 && (
-          <ul className="uploads">
-            {uploads.map((u) => (
-              <li key={u.key}>
-                <FormatBadge format={u.file.name.split('.').pop()!.toLowerCase()} />
-                <span className="name">{u.file.name}</span>
-                {u.error ? (
-                  <>
-                    <span className="error-text">{u.error}</span>
-                    <IconButton icon="retry" label="Continue upload" onClick={() => retry(u)} />
-                  </>
-                ) : (
-                  <>
-                    <span className="muted">{formatBytes(u.file.size * u.progress)} of {formatBytes(u.file.size)}</span>
-                    <span className="meter"><i style={{ width: `${u.progress * 100}%` }} /></span>
-                    <span className="percent">{Math.floor(u.progress * 100)}%</span>
-                  </>
-                )}
-                <IconButton icon="close" label="Stop upload" onClick={() => { u.controller.abort(); if (u.error) drop(u.key) }} />
-              </li>
-            ))}
-          </ul>
-        )}
+        <UploadList />
 
         {nothing ? (
-          <button type="button" className="first-file" onClick={() => input.current?.click()}>
+          <button type="button" className="first-file" onClick={choose}>
             <Icon name="upload" size={28} />
             <strong>Drop a recording here, or click to choose one</strong>
-            <span>MF4, MDF, BLF or ASC, up to {limit}</span>
+            <span>MF4, MDF, BLF or ASC, up to {limit}, also whole folders. DBC files go to your library.</span>
           </button>
         ) : found && (
           <table className="file-table">
             <thead>
-              <tr><th>File</th>{user && <th>Owner</th>}<th>Recorded</th><th className="right">Length</th><th className="right">Size</th><th>Status</th><th>Deleted on</th><th><span className="sr-only">Actions</span></th></tr>
+              <tr>{head('name', 'File')}{user && <th>Owner</th>}{head('recorded', 'Recorded')}{head('created', 'Uploaded')}{head('length', 'Length', true)}{head('size', 'Size', true)}<th>Status</th><th>Deleted on</th><th><span className="sr-only">Actions</span></th></tr>
             </thead>
             <tbody>
-              {found.map((m) => <FileRow key={m.id} m={m} refresh={refresh} login={!!user} />)}
-              {found.length === 0 && <tr><td colSpan={8} className="empty">No file matches “{search}”.</td></tr>}
+              {found.map((m) => <FileRow key={m.id} m={m} refresh={refresh} login={!!user} choose={choose} />)}
+              {found.length === 0 && search && <tr><td colSpan={9} className="empty">No file matches “{search}”.</td></tr>}
             </tbody>
           </table>
         )}
         <p className="muted hint">
-          Drop files anywhere on this page to upload them. They are deleted {days} days after they were last opened, so keep your originals.
+          Drop files or folders anywhere on this page to upload them. You can work with other recordings meanwhile. They are deleted {days} days after they were last opened, so keep your originals.
         </p>
       </main>
       {over && <div className="drop-hint"><Icon name="upload" size={28} /> Drop to upload</div>}
     </div>
+  )
+}
+
+function SortHead({ by, right, sorting, set, children }: { by: Sorting['by']; right: boolean; sorting: Sorting; set: (s: Sorting) => void; children: ReactNode }) {
+  const on = sorting.by === by
+  return (
+    <th className={right ? 'right' : ''} aria-sort={on ? (sorting.down ? 'descending' : 'ascending') : undefined}>
+      <button type="button" className="sort" onClick={() => set({ by, down: on ? !sorting.down : by !== 'name' })}>
+        {children}{on && <Icon name={sorting.down ? 'down' : 'up'} size={12} />}
+      </button>
+    </th>
   )
 }
 
@@ -181,7 +131,7 @@ function Capacity({ usage }: { usage: StorageUsage }) {
   )
 }
 
-function FileRow({ m, refresh, login }: { m: Measurement; refresh: () => void; login: boolean }) {
+function FileRow({ m, refresh, login, choose }: { m: Measurement; refresh: () => void; login: boolean; choose: () => void }) {
   const [confirming, setConfirming] = useState(false)
   const act = useMutation({ mutationFn: (f: () => Promise<unknown>) => f(), onSettled: refresh })
   const open = () => { location.hash = `#/m/${m.id}` }
@@ -199,6 +149,7 @@ function FileRow({ m, refresh, login }: { m: Measurement; refresh: () => void; l
       </td>
       {login && <td>{m.mine ? <>You{m.shared && <span className="tag shared">Shared</span>}</> : m.owner}</td>}
       <td className="muted">{m.start_time_ns ? formatStart(m.start_time_ns, !canLog) : '–'}</td>
+      <td className="muted">{new Date(m.created_at).toLocaleDateString('en-GB', { dateStyle: 'medium' })}</td>
       <td className="right" title={m.status === 'READY' && m.duration_ns === null ? 'Known after the first signal is read' : undefined}>{m.duration_ns !== null ? `${formatSeconds(m.duration_ns, 1)} s` : '–'}</td>
       <td className="right">{formatBytes(m.size_bytes)}</td>
       <td><StatusCell m={m} /></td>
@@ -211,6 +162,8 @@ function FileRow({ m, refresh, login }: { m: Measurement; refresh: () => void; l
           </>
         ) : (
           <>
+            {m.status === 'UPLOADING' &&
+              <button type="button" onClick={choose} title="Choose the same file again. What has already arrived is not sent twice.">Continue</button>}
             {(m.status === 'QUEUED' || m.status === 'INDEXING') &&
               <button type="button" onClick={() => act.mutate(() => api.cancel(m.id))}>Stop</button>}
             {(m.status === 'FAILED' || m.status === 'CANCELED') &&
@@ -246,7 +199,7 @@ function StatusCell({ m }: { m: Measurement }) {
         </span>
       )
     case 'QUEUED': return <span>Waiting</span>
-    case 'UPLOADING': return <span className="muted">Upload not finished</span>
+    case 'UPLOADING': return <span className="muted">{Math.floor(m.progress * 100)}% uploaded</span>
     case 'CANCELED': return <span className="muted">Stopped</span>
     case 'FAILED': return <span className="error-text">{m.error ?? 'Failed'}</span>
   }

@@ -11,13 +11,22 @@ from app.services.cleanup import expires_at
 class UploadRequest(BaseModel):
     filename: str = Field(min_length=1, max_length=255)
     size_bytes: int = Field(gt=0)
+    # Missing when the page was not opened with HTTPS: browsers then offer no SHA-256.
+    fingerprint: str | None = Field(default=None, pattern="^[0-9a-f]{64}$")
+    allow_duplicate: bool = False
+
+
+class ChunkOut(BaseModel):
+    index: int
+    sha256: str | None
 
 
 class UploadState(BaseModel):
+    status: Literal["uploading"] = "uploading"
     id: str
     chunk_bytes: int
     total_chunks: int
-    received: list[int]
+    received: list[ChunkOut]
 
 
 class MeasurementOut(BaseModel):
@@ -56,6 +65,13 @@ class MeasurementOut(BaseModel):
         )
 
 
+class Duplicate(BaseModel):
+    """The user has this file already, so nothing was started."""
+
+    status: Literal["duplicate"] = "duplicate"
+    measurement: MeasurementOut
+
+
 class MeasurementPatch(BaseModel):
     keep: bool | None = None
     shared: bool | None = None
@@ -69,6 +85,8 @@ class SignalOut(BaseModel):
     kind: str
     discrete: bool
     value_table: dict[str, str] | None
+    formula: str | None  # computed signals only
+    inputs: dict[str, str] | None
 
 
 class GroupOut(BaseModel):
@@ -118,6 +136,39 @@ class EventQuery(BaseModel):
     conditions: list[EventCondition] = Field(min_length=1, max_length=10)
     match: Literal["all", "any"] = "all"
     min_duration_ns: int = Field(default=0, ge=0)
+
+
+class ComputedSignal(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    unit: str = Field(default="", max_length=64)
+    formula: str = Field(max_length=2000)
+    inputs: dict[str, str] = Field(max_length=100)  # name in the formula -> signal ID
+
+
+class ExportRequest(BaseModel):
+    signal_ids: list[str] = Field(min_length=1, max_length=500)
+    start_ns: int
+    end_ns: int
+    format: Literal["csv", "mf4"]
+    # CSV only. None: one row for every recorded time.
+    raster_ns: int | None = Field(default=None, ge=1000)
+
+
+class XyQuery(BaseModel):
+    x_id: str
+    y_id: str
+    start_ns: int
+    end_ns: int
+
+
+class DisplayIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    content: dict
+
+
+class DisplayOut(DisplayIn):
+    id: str
+    updated_at: datetime
 
 
 class DatabaseOut(BaseModel):

@@ -32,7 +32,7 @@ export function previewValue(id: string, t: number): number | null | undefined {
 }
 
 /** The time range once it stands still. Does not render anything while it moves. */
-function useSettledView(): Range | null {
+export function useSettledView(): Range | null {
   const [view, setView] = useState(useWorkspace.getState().view)
   useEffect(() => {
     let timer = 0

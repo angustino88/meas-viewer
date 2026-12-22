@@ -154,6 +154,6 @@ def set_group_state(group_id: str, state: GroupState, error: str | None = None) 
 def remove_group_files(storage: LocalStorage, measurement_id: str, group: ChannelGroup) -> None:
     import shutil
 
-    folder = "groups" if group.kind == "native" else "decoded"
+    folder = {"native": "groups"}.get(group.kind, group.kind)
     path: Path = storage.processed_dir(measurement_id) / folder / group.id
     shutil.rmtree(path, ignore_errors=True)

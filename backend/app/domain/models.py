@@ -118,6 +118,9 @@ class Measurement(Base):
     size_bytes: Mapped[int] = mapped_column(BigInteger)
     processed_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
     chunk_bytes: Mapped[int] = mapped_column(Integer)
+    # Recognizes the same file again, see services/uploads.py. Until the upload is complete
+    # it is what the browser claims, afterwards what the server has calculated.
+    fingerprint: Mapped[str | None] = mapped_column(String(64), index=True)
     status: Mapped[str] = mapped_column(String(12), index=True)
     progress: Mapped[float] = mapped_column(Float, default=0.0)
     error: Mapped[str | None] = mapped_column(Text)
@@ -142,6 +145,7 @@ class UploadChunk(Base):
         ForeignKey("measurements.id", ondelete="CASCADE"), primary_key=True
     )
     index: Mapped[int] = mapped_column(Integer, primary_key=True)
+    digest: Mapped[str | None] = mapped_column(String(64))  # SHA-256 of what is on the disk
     received_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
 
@@ -178,14 +182,15 @@ class DatabaseAttachment(Base):
 
 
 class ChannelGroup(Base):
-    """Signals that share one time axis: an MDF channel group or a decoded CAN message."""
+    """Signals that share one time axis: an MDF channel group, a decoded CAN message, or one
+    computed signal."""
 
     __tablename__ = "channel_groups"
     __table_args__ = (Index("ix_group_measurement", "measurement_id", "kind"),)
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     measurement_id: Mapped[str] = mapped_column(ForeignKey("measurements.id", ondelete="CASCADE"))
-    kind: Mapped[str] = mapped_column(String(8))  # native | decoded
+    kind: Mapped[str] = mapped_column(String(8))  # native | decoded | computed
     name: Mapped[str] = mapped_column(String(255))
     source: Mapped[str] = mapped_column(String(255), default="")
     sample_count: Mapped[int] = mapped_column(BigInteger, default=0)
@@ -225,6 +230,8 @@ class Signal(Base):
     value_table: Mapped[dict | None] = mapped_column(JSON)
     file: Mapped[str | None] = mapped_column(String(255))  # relative to the measurement folder
     column: Mapped[str | None] = mapped_column(String(32))
+    formula: Mapped[str | None] = mapped_column(Text)  # computed signals only
+    inputs: Mapped[dict | None] = mapped_column(JSON)  # name in the formula -> signal ID
 
     group: Mapped[ChannelGroup] = relationship(back_populates="signals")
 
@@ -243,6 +250,20 @@ class FrameIdSummary(Base):
     last_ns: Mapped[int] = mapped_column(BigInteger)
 
 
+class Display(Base):
+    """What a user has arranged in the graph, saved under a name to use it for any recording."""
+
+    __tablename__ = "displays"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    owner_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", name="fk_display_owner"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(120))
+    content: Mapped[dict] = mapped_column(JSON)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, onupdate=utcnow)
+
+
 class Job(Base):
     """Durable job row. The database, not the broker, is the source of truth."""
 
@@ -253,7 +274,9 @@ class Job(Base):
     measurement_id: Mapped[str] = mapped_column(
         ForeignKey("measurements.id", ondelete="CASCADE"), index=True
     )
-    kind: Mapped[str] = mapped_column(String(12))  # ingest | convert | decode | bus | delete
+    kind: Mapped[str] = mapped_column(
+        String(12)
+    )  # ingest | convert | decode | compute | bus | delete
     payload: Mapped[dict] = mapped_column(JSON, default=dict)
     state: Mapped[str] = mapped_column(String(8), default=JobState.QUEUED)
     attempt: Mapped[int] = mapped_column(Integer, default=0)

@@ -81,9 +81,10 @@ const CHECKS: { [K in keyof Required<SavedStyle>]: (v: unknown) => boolean } = {
   format: (v) => Object.hasOwn(FORMATS, String(v)),
 }
 
-/** Only what this version understands: the storage may be from another one. */
-export function savedStyle(name: string): SavedStyle {
-  const entry: unknown = Object.hasOwn(all(), name) ? all()[name] : null
+export const savedStyle = (name: string): SavedStyle => cleanStyle(Object.hasOwn(all(), name) ? all()[name] : null)
+
+/** Only what this version understands: what was saved may be from another one. */
+export function cleanStyle(entry: unknown): SavedStyle {
   if (!entry || typeof entry !== 'object') return {}
   return Object.fromEntries(Object.entries(entry).filter(([key, value]) => Object.hasOwn(CHECKS, key) && CHECKS[key as keyof SavedStyle](value)))
 }

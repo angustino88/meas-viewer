@@ -1,19 +1,36 @@
 import { useEffect } from 'react'
 import { create } from 'zustand'
 import { api } from '../../api/client'
+import type { SignalInfo } from '../../api/types'
 import { stepEvent } from '../analysis/events'
 import { fit, goHome, moveCurves, roundAxes, saveHome, stackSignals, zoom } from '../graph/scaling'
 import { type ProbeName, useWorkspace } from './store'
 
-export type BottomPanel = 'trace' | 'statistics' | 'events' | 'bus'
+export type BottomPanel = 'trace' | 'statistics' | 'events' | 'xy' | 'bus'
 
 /** Signals whose properties are open, and the legend row next to which they are shown. */
 interface Styling { ids: string[]; x: number; top: number; bottom: number }
 
+interface Layout {
+  measurementId: string
+  canLog: boolean
+  list: boolean
+  bottom: BottomPanel | null
+  help: boolean
+  time: boolean
+  palette: boolean
+  displays: boolean
+  exporting: boolean
+  computing: { signal: SignalInfo | null } | null // null inside: a new one
+  notice: string | null
+  styling: Styling | null
+}
+const closed = { help: false, time: false, palette: false, displays: false, exporting: false, computing: null, notice: null, styling: null }
+
 /** What is open around the graph. */
-export const useLayout = create<{ measurementId: string; canLog: boolean; list: boolean; bottom: BottomPanel | null; help: boolean; time: boolean; styling: Styling | null }>()(
-  () => ({ measurementId: '', canLog: false, list: true, bottom: null, help: false, time: false, styling: null }),
-)
+export const useLayout = create<Layout>()(() => ({ measurementId: '', canLog: false, list: true, bottom: null, ...closed }))
+export const openRecording = (measurementId: string, canLog: boolean) =>
+  useLayout.setState({ measurementId, canLog, bottom: canLog ? 'trace' : 'statistics', ...closed })
 
 type State = ReturnType<typeof useWorkspace.getState>
 interface Shortcut {
@@ -147,6 +164,11 @@ export const SHORTCUTS = {
     help: { label: 'Help', show: 'F1', keys: ['f1', '?'], run: () => useLayout.setState((x) => ({ help: !x.help })) },
   },
   'Only in this viewer': {
+    palette: { label: 'Find a command or a signal', show: 'Ctrl K', keys: ['ctrl+k'], run: () => useLayout.setState({ palette: true }) },
+    displays: { label: 'Save or open a display', show: 'S', keys: ['s'], run: () => useLayout.setState((x) => ({ displays: !x.displays })) },
+    compute: { label: 'New computed signal', show: 'U', keys: ['u'], run: () => useLayout.setState({ computing: { signal: null } }) },
+    export: { label: 'Write signals to a file', show: 'W', keys: ['w'], run: (s) => s.panes.length && useLayout.setState({ exporting: true }) },
+    xyPlot: { label: 'XY plot', show: 'J', keys: ['j'], run: () => useLayout.setState((x) => ({ bottom: x.bottom === 'xy' ? null : 'xy' })) },
     sampleBack: { label: 'Probe to the previous sample', show: '<', keys: ['<'], run: (s) => stepSample(s, false) },
     sampleOn: { label: 'Probe to the next sample', show: '>', keys: ['>'], run: (s) => stepSample(s, true) },
     nextEvent: { label: 'Go to the next event', show: 'N', keys: ['n'], run: () => stepEvent(1) },
@@ -186,9 +208,10 @@ type Groups = typeof SHORTCUTS
 export type Command = { [G in keyof Groups]: keyof Groups[G] }[keyof Groups]
 
 const COMMANDS = Object.assign({}, ...Object.values(SHORTCUTS)) as Record<Command, Shortcut>
+export const allCommands = () => Object.entries(COMMANDS) as [Command, Shortcut][]
 const BY_KEY = new Map(Object.values(COMMANDS).flatMap((c) => c.keys.map((k) => [k, c] as const)))
 // Before the first signal is read, the length of a recording can be unknown.
-const ALWAYS = new Set([COMMANDS.help, COMMANDS.list, COMMANDS.search, COMMANDS.panel])
+const ALWAYS = new Set([COMMANDS.help, COMMANDS.list, COMMANDS.search, COMMANDS.panel, COMMANDS.palette, COMMANDS.displays, COMMANDS.compute, COMMANDS.xyPlot])
 
 function execute(command: Shortcut) {
   const s = useWorkspace.getState()
@@ -214,11 +237,10 @@ export function useShortcuts() {
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const target = e.target as HTMLElement
-      if (e.metaKey || target.closest('input, select, textarea, [role=grid]')) return
-      const command = commandFor(e)
-      if (!command) return
-      const { help, time } = useLayout.getState()
-      if (time || (help && command !== COMMANDS.help)) return
+      const command = e.metaKey && e.key === 'k' ? COMMANDS.palette : commandFor(e) // Cmd K on a Mac
+      if (!command || (e.metaKey && command !== COMMANDS.palette)) return
+      if (target.closest('input, select, textarea, [role=grid]') && command !== COMMANDS.palette) return
+      if (document.querySelector('dialog[open]') && !(useLayout.getState().help && command === COMMANDS.help)) return
       // On a focused button, Tab and Space keep their meaning for people who work without a mouse.
       const own = command === COMMANDS.next || command === COMMANDS.previous || command === COMMANDS.toggle
       if (own && target !== document.body) return

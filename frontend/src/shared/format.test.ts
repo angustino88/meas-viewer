@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  formatBytes, formatCanId, formatDelta, formatSeconds, formatValue, parseSeconds,
-} from './format'
+  formatBytes, formatCanId, formatDelta, formatSeconds, formatValue, parseSeconds, formatWait } from './format'
 
 describe('time', () => {
   it('keeps every nanosecond', () => {
@@ -38,4 +37,8 @@ it('formats values, sizes and identifiers', () => {
   expect(formatBytes(999_900)).toBe('1.0 MB')
   expect(formatCanId(0x100, false)).toBe('0x100')
   expect(formatCanId(0xcf00400, true)).toBe('0x0CF00400')
+})
+
+it('writes waiting times without false precision', () => {
+  expect([0, 12, 54, 58, 89, 3599, 3600, 3900].map(formatWait)).toEqual(['5 s', '15 s', '55 s', '1 min', '1 min', '1 h', '1 h', '1 h 5 min'])
 })
