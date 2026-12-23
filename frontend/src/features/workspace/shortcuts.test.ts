@@ -40,7 +40,7 @@ it('has the keys of the Graphic Window in CANape', () => {
     f: 'Fit signals', b: 'Stack signals on top of each other', k: 'Save this scaling as home', h: 'Go to the home scaling',
     x: 'X mode: the time only', y: 'Y mode: the Y axes only', z: 'XY mode: both', o: 'Single-signal mode: selected signals',
     a: 'Multi-signal mode: all signals', e: 'Zoom in', d: 'Zoom out', Backspace: 'Undo zoom', 'shift+Backspace': 'Back to the original scaling',
-    'shift+ArrowUp': 'Move the signals up', '.': 'One probe: P1, or none', ',': 'Two probes: P1 and P2, or only P1', 'ctrl+ArrowLeft': 'Move P1 left',
+    'shift+ArrowUp': 'Move the signals up', '.': 'P1 on or off', ',': 'P1 and P2 on or off', 'ctrl+ArrowLeft': 'Move P1 left',
     'shift+ArrowRight': 'Move P2 right', 'ctrl+shift+ArrowLeft': 'Move P1 and P2 left', 'ctrl+alt+ArrowLeft': 'Move P1 ten steps left',
     r: 'Round the Y axis limits', t: 'Enter the time axis limits', m: 'Sample points of the selected signals on or off', g: 'Show or hide the grid', v: 'Show or hide the Y axes',
     ' ': 'Hide or show the selected signals', '-': 'Show only the selected signals', 'shift+_': 'Only the selected signals in color', F1: 'Help',
@@ -117,26 +117,34 @@ it('moves the cursors separately and together', () => {
   expect(state().probes).toEqual({ p1: 0, p2: 1_000_000 })
 })
 
-it('switches one probe, two probes or none on', () => {
+it('switches P1, or P1 and P2, on and off with the keys of CANape', () => {
+  const count = (keys: string) => { press(keys); return state().probeCount }
   expect(state().probeCount).toBe(2)
-  press('2'); press('.')
-  expect(state()).toMatchObject({ probeCount: 1, activeProbe: 'p1' })
-  press('.')
-  expect(state()).toMatchObject({ probeCount: 0, probes: { p1: 250_000, p2: 750_000 } })
-  press(',')
-  expect(state().probeCount).toBe(2)
-  press(',')
-  expect(state().probeCount).toBe(1)
-  press('.'); press('ctrl+ArrowRight') // who moves a probe wants to see it
-  expect(state().probeCount).toBe(1)
-  press('shift+ArrowRight')
-  expect(state().probeCount).toBe(2)
+  expect([count(','), count(','), count(',')]).toEqual([0, 2, 0])
+  expect([count('.'), count('.'), count('.')]).toEqual([1, 0, 1])
+  expect([count(','), count('.')]).toEqual([2, 1]) // from one directly to the other
+  expect(state()).toMatchObject({ activeProbe: 'p1', probes: { p1: 250_000, p2: 750_000 } })
 })
 
-it('brings probes that are outside into the view instead of switching them off', () => {
+it('moves only probes that are on', () => {
+  const all = ['ctrl+ArrowRight', 'ctrl+alt+ArrowRight', 'shift+ArrowRight', 'alt+shift+ArrowRight', 'ctrl+shift+ArrowRight', 'ctrl+Home', 'ctrl+End', 'shift+Home', 'shift+End', 'c', 'i']
+  const before = { probes: state().probes, view: state().view }
+  press(',')
+  all.forEach(press)
+  expect(state()).toMatchObject({ probeCount: 0, ...before })
+  press('.')
+  all.filter((keys) => !keys.startsWith('ctrl+') || keys.includes('shift')).filter((keys) => keys !== 'c').forEach(press)
+  expect(state()).toMatchObject({ probeCount: 1, ...before })
+  press('ctrl+ArrowRight')
+  expect(state()).toMatchObject({ probeCount: 1, probes: { p1: 251_000, p2: 750_000 } })
+})
+
+it('shows probes in the view when they are switched on', () => {
+  press(',')
   state().setView({ start: 200_000, end: 400_000 })
   press(',') // P1 is in the left half, so P2 comes to the right one
   expect(state()).toMatchObject({ probeCount: 2, probes: { p1: 250_000, p2: 350_000 } })
+  press(',')
   state().setView({ start: 600_000, end: 1_000_000 })
   press(',')
   expect(state()).toMatchObject({ probeCount: 2, probes: { p1: 700_000, p2: 900_000 } })

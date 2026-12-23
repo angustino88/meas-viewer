@@ -48,8 +48,8 @@ export function Toolbar() {
       <div className="tool-group">
         <IconButton icon="only" className={show === 'only' ? 'on' : ''} aria-pressed={show === 'only'} label={hint('only')} disabled={!active} onClick={() => run('only')} />
         <IconButton icon="dots" className={samples ? 'on' : ''} aria-pressed={samples} label={hint('marks')} onClick={() => run('marks')} />
-        <Tool icon="stepBack" command="sampleBack" disabled={empty} />
-        <Tool icon="stepOn" command="sampleOn" disabled={empty} />
+        <Tool icon="stepBack" command="sampleBack" disabled={empty || !probeCount} />
+        <Tool icon="stepOn" command="sampleOn" disabled={empty || !probeCount} />
         <Tool icon="bookmark" command="bookmark" />
         <Tool icon="camera" command="image" disabled={empty} />
       </div>

@@ -133,7 +133,7 @@ be continued after the page was closed.
 | Move in time | Shift+drag, Shift+wheel, or drag the window in the overview |
 | Scale one Y axis | Wheel over the axis; drag the axis to move it; double-click to fit |
 | Combine signals | Drag a signal from the list or legend onto a lane; drop it on the time axis for a new lane |
-| Use one or two probes | **1 probe** and **2 probes** in the toolbar, or `.` and `,`. Press the same one again to switch it off |
+| Use one or two probes | **1 probe** and **2 probes** in the toolbar, or `.` and `,`. The same one again switches the probes off |
 | Move a probe | Drag it, use the arrow keys, or type the time in the toolbar |
 | Read a signal at a probe | Hold the probe and move up or down: the signal closest to the pointer shows its value, and the difference with two probes. With **Selected** (`O`), it is always the selected signal |
 | Move both probes | Hold one with the left button, and press the middle button too; or `Ctrl` `Shift` with the arrow keys |
