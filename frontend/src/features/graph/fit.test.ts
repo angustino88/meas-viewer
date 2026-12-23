@@ -1,0 +1,29 @@
+import { expect, it } from 'vitest'
+import { AXIS, axisWidth, legendLayout } from './fit'
+
+it('leaves the legend as it is when all values are short', () => {
+  for (const probes of [0, 1, 2] as const) expect(legendLayout(30, probes, null, 900)).toEqual({ legend: 400, value: 64 })
+})
+
+it('gives long texts the room that is there', () => {
+  expect(legendLayout(150, 1, null, 900)).toEqual({ legend: 400, value: 166 }) // fits without a wider legend
+  const two = legendLayout(120, 2, null, 900)
+  expect(two.value).toBe(136)
+  expect(two.legend).toBeGreaterThan(400)
+  expect(legendLayout(900, 2, null, 900).legend).toBe(580) // but not all of it
+  expect(legendLayout(900, 2, null, 450).legend).toBe(450) // in a narrow window
+})
+
+it('keeps the width that the user has chosen, and uses all of it', () => {
+  expect(legendLayout(300, 1, 700, 900)).toEqual({ legend: 700, value: 316 })
+  expect(legendLayout(300, 2, 700, 900).value).toBeGreaterThan(legendLayout(300, 2, 500, 900).value)
+  expect(legendLayout(300, 2, 200, 900)).toEqual({ legend: 200, value: 64 })
+})
+
+it('makes Y axes wider for texts, unless there are many', () => {
+  expect(axisWidth(0, 1)).toBe(AXIS)
+  expect(axisWidth(140, 1)).toBe(133)
+  expect(axisWidth(900, 1)).toBe(170)
+  expect(axisWidth(900, 2)).toBe(110)
+  expect(axisWidth(900, 4)).toBe(AXIS)
+})

@@ -1,17 +1,18 @@
 import { useEffect, useRef } from 'react'
 import uPlot from 'uplot'
 import type { SeriesData } from '../../api/types'
+import { shorten } from '../../shared/format'
 import { cssVar, useTheme } from '../../shared/theme'
 import { drawn, previewSample } from '../workspace/data'
 import { type PlottedSignal, PROBES, useWorkspace, yKey } from '../workspace/store'
 import { dashOf, isOutline, markerPath, stepped } from '../workspace/style'
 import { distance, eachPoint, type Frame, place, trace } from './curve'
+import { axisTextRoom, axisTextWidth } from './fit'
 import { type Touch, touchCurves, useHover } from './hover'
 import { hasPoints, nearestSample, pointRadius } from './samples'
 import { compact, rangeFor, scaleKey, shownAxes, ticksBetween } from './scales'
 import { timeTicks, toX } from './time'
 
-export const AXIS = 58
 export const RIGHT = 14
 const REACH = 30 // pixels between the pointer and a curve that still belongs to it
 
@@ -29,6 +30,7 @@ interface Props {
   plot: number
   height: number
   axes: number
+  axis: number // width of each
   active: string | null
   selected: string[]
 }
@@ -37,14 +39,13 @@ interface Props {
  * One lane. uPlot draws the grid and the axes and handles the cursor. The curves are drawn
  * here, each from its own samples, because joining 100 signals to one time axis is slow.
  */
-export function Chart({ paneId, signals, bands, data, source, plot, height, axes, active, selected }: Props) {
+export function Chart({ paneId, signals, bands, data, source, plot, height, axes, axis: size, active, selected }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const chart = useRef<uPlot | null>(null)
   const theme = useTheme((s) => s.theme)
   const samples = useWorkspace((s) => s.samples)
   const yRanges = useWorkspace((s) => s.yRanges)
   const gridOn = useWorkspace((s) => s.grid)
-  const size = useWorkspace((s) => (s.yAxis ? AXIS : 0))
   // Kept as text, so that a new selection changes nothing while all signals are in color.
   const gray = useWorkspace((s) => (s.show === 'color' && s.selected.length ? signals.filter((x) => !s.selected.includes(x.id)).map((x) => x.id).join() : ''))
   const width = axes * size + plot + RIGHT
@@ -111,7 +112,7 @@ export function Chart({ paneId, signals, bands, data, source, plot, height, axes
               return y > 7 && y < latest.current.height - 7 ? v : null
             }),
             incrs: key.startsWith('state:') ? [1, 2, 5, 10, 20, 50, 100, 1000, 10000, 1e5, 1e6, 1e7, 1e8, 1e9] : undefined,
-            values: (_u, ticks) => ticks.map((t) => (t === null || !size ? '' : table ? (table[t] ?? '').slice(0, 9) : compact(t))),
+            values: (_u, ticks) => ticks.map((t) => (t === null || !size ? '' : table ? stateName(table, t, size) : compact(t))),
           }
         }),
       ],
@@ -123,7 +124,7 @@ export function Chart({ paneId, signals, bands, data, source, plot, height, axes
         axisLabels(() => { const s = signals.find((x) => x.id === useHover.getState().id); return s && keyOf(s) }, size ? [
           ...shown.map((key, i) => ({ key, left: axisLeft(i), table: signals[ofKey.get(key)![0]!]!.value_table })),
           ...bands.map((id) => ({ key: `band:${id}`, left: axisLeft(shown.length), table: signals.find((s) => s.id === id)!.value_table })),
-        ] : []),
+        ] : [], size),
       ],
     }
     const u = new uPlot(options, [[0, 1], ...keys.map(() => [null, null])], host.current!)
@@ -163,11 +164,11 @@ export function Chart({ paneId, signals, bands, data, source, plot, height, axes
     <>
       <div ref={host} />
       {size > 0 && shown.map((key, i) => (
-        <AxisGrip key={key} left={axisLeft(i)} top={0} height={height} lane={height} name={yKey(paneId, key)}
+        <AxisGrip width={size} key={key} left={axisLeft(i)} top={0} height={height} lane={height} name={yKey(paneId, key)}
           range={() => { const { min, max } = chart.current!.scales[key]!; return [min!, max!] }} />
       ))}
       {size > 0 && height / bands.length >= 12 && bands.map((id, i) => (
-        <AxisGrip key={id} left={axisLeft(shown.length)} top={(i * height) / bands.length} height={height / bands.length} lane={height} name={yKey(paneId, `band:${id}`)}
+        <AxisGrip width={size} key={id} left={axisLeft(shown.length)} top={(i * height) / bands.length} height={height / bands.length} lane={height} name={yKey(paneId, `band:${id}`)}
           range={() => { const { min, max } = chart.current!.scales[`band:${id}`]!; return [min!, max!] }} />
       ))}
     </>
@@ -389,6 +390,9 @@ function createCurves(signals: PlottedSignal[], keyOf: (s: PlottedSignal) => str
   return { plugin, highlight, touch }
 }
 
+/** As much of the name of a state as fits on an axis. */
+const stateName = (table: Record<string, string>, value: number, axis: number) => shorten(table[value] ?? '', axisTextRoom(axis), axisTextWidth)
+
 /** The axis of stacked signals: one column, in which every signal has its part. */
 function bandAxis(signals: PlottedSignal[], keyOf: (s: PlottedSignal) => string, laneHeight: () => number, size: number, offset: number, gridOn: boolean): uPlot.Plugin {
   const style = signals.map((s) => ({ line: paintOf(s), text: textPaintOf(s) }))
@@ -426,7 +430,7 @@ function bandAxis(signals: PlottedSignal[], keyOf: (s: PlottedSignal) => string,
             ctx.fillStyle = style[i]!.line
             ctx.fillRect(right - 6, at - 0.5, 4, 1)
             ctx.fillStyle = style[i]!.text
-            ctx.fillText(table ? (table[v] ?? '').slice(0, 9) : compact(v), right - 9, at)
+            ctx.fillText(table ? stateName(table, v, size) : compact(v), right - 9, at)
           }
         })
         ctx.restore()
@@ -436,12 +440,12 @@ function bandAxis(signals: PlottedSignal[], keyOf: (s: PlottedSignal) => string,
 }
 
 /** Writes the height of the pointer on the Y axis of the curve it is on, or else on all of them. */
-function axisLabels(hovered: () => string | undefined, axes: { key: string; left: number; table: Record<string, string> | null }[]): uPlot.Plugin {
+function axisLabels(hovered: () => string | undefined, axes: { key: string; left: number; table: Record<string, string> | null }[], size: number): uPlot.Plugin {
   const labels = axes.map(({ left }) => {
     const label = document.createElement('div')
     label.className = 'y-hover'
     label.style.left = `${left}px`
-    label.style.width = `${AXIS - 3}px`
+    label.style.width = `${size - 3}px`
     label.hidden = true
     return label
   })
@@ -468,7 +472,7 @@ function axisLabels(hovered: () => string | undefined, axes: { key: string; left
 }
 
 /** Y axis: drag moves the curve, the wheel scales it, a double click fits it again. */
-function AxisGrip({ left, top, height, lane, name, range }: { left: number; top: number; height: number; lane: number; name: string; range: () => [number, number] }) {
+function AxisGrip({ left, width, top, height, lane, name, range }: { left: number; width: number; top: number; height: number; lane: number; name: string; range: () => [number, number] }) {
   const element = useRef<HTMLDivElement>(null)
   const read = useRef(range)
   read.current = range
@@ -504,7 +508,7 @@ function AxisGrip({ left, top, height, lane, name, range }: { left: number; top:
     target.addEventListener('pointercancel', end, { once: true })
   }
   return (
-    <div ref={element} className="axis-grip" style={{ left, top, height, width: AXIS }} onPointerDown={start} onDoubleClick={() => setY(name, null)}
+    <div ref={element} className="axis-grip" style={{ left, top, height, width }} onPointerDown={start} onDoubleClick={() => setY(name, null)}
       title="Drag to move, wheel to scale, double-click to fit" />
   )
 }

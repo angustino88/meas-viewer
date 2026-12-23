@@ -298,8 +298,8 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .graph-stage { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .graph-head { flex: none; height: 26px; border-bottom: 1px solid var(--line); background: var(--plot); }
 .legend-head { display: grid; height: 25px; align-items: center; background: var(--chrome); border-right: 1px solid var(--line); color: var(--text-2); font-size: 13px; }
-.legend-head, .legend-row { grid-template-columns: 14px 26px minmax(60px, 1fr) repeat(3, minmax(0, 64px)); padding: 0 8px; column-gap: 6px; }
-[data-probes='1'] :is(.legend-head, .legend-row) { grid-template-columns: 14px 26px minmax(60px, 1fr) minmax(0, 64px); }
+.legend-head, .legend-row { grid-template-columns: 14px 26px minmax(60px, 1fr) repeat(2, minmax(0, var(--value))) minmax(0, 64px); padding: 0 8px; column-gap: 6px; }
+[data-probes='1'] :is(.legend-head, .legend-row) { grid-template-columns: 14px 26px minmax(60px, 1fr) minmax(0, var(--value)); }
 [data-probes='0'] :is(.legend-head, .legend-row) { grid-template-columns: 14px 26px minmax(60px, 1fr); }
 .legend-head span:first-of-type { grid-column: 2 / 4; padding-left: 2px; }
 .legend-head span:not(:first-of-type) { text-align: right; }

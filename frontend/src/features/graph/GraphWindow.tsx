@@ -1,4 +1,4 @@
-import { type DragEvent, useEffect, useRef, useState } from 'react'
+import { type CSSProperties, type DragEvent, useEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { Icon } from '../../shared/ui'
 import { BookmarkLayer } from '../analysis/BookmarkLayer'
@@ -7,7 +7,8 @@ import { findDragged } from '../workspace/compare'
 import { useProbeValues } from '../workspace/data'
 import { isResting, lanesInOrder, type Pane, useWorkspace } from '../workspace/store'
 import { useAreaZoom } from './area'
-import { AXIS, RIGHT } from './Chart'
+import { RIGHT } from './Chart'
+import { axisWidth, legendLayout, tableWidth, textWidth } from './fit'
 import { Lane } from './Lane'
 import { DRAG_TYPE } from './LegendRow'
 import { Overview } from './Overview'
@@ -44,10 +45,15 @@ export function GraphWindow({ measurementId, canLog }: { measurementId: string; 
   const probeCount = useWorkspace((s) => s.probeCount)
   const lanes = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
-  const [column, setColumn] = useState(400)
-  const legend = useWorkspace((s) => (s.compared.length ? 22 : 0)) + column // room for the letters
+  const [column, setColumn] = useState<number | null>(null) // as the user has dragged it
+  const letters = useWorkspace((s) => (s.compared.length ? 22 : 0)) // room for them
   const [target, setTarget] = useState<string | null>(null)
   const { values, current } = useProbeValues(measurementId, allPanes.flatMap((p) => p.signals))
+  // The names of states can come with the values only, when the file was not read for them before.
+  const texts = [...values.values()].flatMap((r) => (r.status === 'ready' ? [r.p1.text, r.p2.text] : [])).map((text) => (text ? textWidth(text) : 0))
+  const longest = Math.max(0, ...texts, ...allPanes.flatMap((p) => p.signals).map((id) => tableWidth(signals[id]!.value_table)))
+  const { legend: narrow, value } = legendLayout(longest, probeCount, column, size.width * 0.45)
+  const legend = narrow + letters
 
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => {
@@ -65,7 +71,8 @@ export function GraphWindow({ measurementId, canLog }: { measurementId: string; 
     return Math.min(shared, MOST_AXES) + (shared < keys.size ? 1 : 0) // stacked signals use one column
   })
   const axes = Math.max(1, ...counts)
-  const left = legend + (yAxis ? axes * AXIS : 0)
+  const axis = yAxis ? axisWidth(Math.max(0, ...panes.flatMap((p) => drawnIds(p.signals)).map((id) => tableWidth(signals[id]!.value_table))), axes) : 0
+  const left = legend + axes * axis
   const plot = Math.max(0, size.width - left - RIGHT)
 
   const rows = panes.map((p) => Math.min(p.signals.length, MOST_ROWS) * ROW)
@@ -104,13 +111,13 @@ export function GraphWindow({ measurementId, canLog }: { measurementId: string; 
   function resizeLegend(e: React.PointerEvent<HTMLDivElement>) {
     const element = e.currentTarget
     element.setPointerCapture(e.pointerId)
-    const move = (m: PointerEvent) => setColumn(Math.min(Math.max(column + m.clientX - e.clientX, 200), 620))
+    const move = (m: PointerEvent) => setColumn(Math.min(Math.max(narrow + m.clientX - e.clientX, 200), Math.max(620, size.width * 0.6)))
     element.addEventListener('pointermove', move)
     element.addEventListener('pointerup', () => element.removeEventListener('pointermove', move), { once: true })
   }
 
   const lane = (pane: Pane, i: number) => (
-    <Lane key={pane.id} measurementId={measurementId} pane={pane} height={heights[i]!} legend={legend} plot={plot} axes={axes}
+    <Lane key={pane.id} measurementId={measurementId} pane={pane} height={heights[i]!} legend={legend} plot={plot} axes={axes} axis={axis}
       above={drawn[i - 1]?.id} below={drawn[i + 1]?.id} resting={i >= drawn.length} note={!drawn.length && i === 0} values={values} current={current} dropping={target === pane.id} drop={dropTarget(pane.id)} />
   )
 
@@ -118,7 +125,7 @@ export function GraphWindow({ measurementId, canLog }: { measurementId: string; 
   return (
     <section className="graph" aria-label="Graph">
       <Toolbar />
-      <div className="graph-stage" data-probes={probeCount}>
+      <div className="graph-stage" data-probes={probeCount} style={{ '--value': `${value}px` } as CSSProperties}>
         <div className="graph-head">
           <div className="legend-head" style={{ width: legend }}>
             <AllVisible ids={allPanes.flatMap((p) => p.signals)} shown={(id) => signals[id]!.visible} set={setVisible} />

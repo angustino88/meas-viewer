@@ -94,5 +94,6 @@ function Value({ name, s, exact }: { name: ProbeName; s: PlottedSignal; exact: P
   // Until the server answers for this position: a preview from the drawn data.
   const v = t === undefined ? undefined : previewValue(s.id, t)
   if (v === undefined || v === null) return <span className="legend-value muted">…</span>
-  return <span className="legend-value muted">≈ {s.value_table?.[v] ?? writeValue(v, s.style.format, short(v))}</span>
+  const text = s.value_table?.[v] ?? writeValue(v, s.style.format, short(v))
+  return <span className="legend-value muted" title={text}>≈ {text}</span>
 }
