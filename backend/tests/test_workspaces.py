@@ -377,6 +377,8 @@ def test_an_older_database_is_taken_over(tmp_path):
     ]
     rows = db.execute("SELECT id, workspace_id, uploaded_by_id FROM measurements ORDER BY id")
     assert rows.fetchall() == [("m1", "ann", "ann"), ("old", None, None)]
+    assert db.execute("SELECT role FROM users").fetchone() == ("user",)
+    assert db.execute("SELECT last_used_at FROM workspaces").fetchone() == (now,)
     assert db.execute("PRAGMA foreign_key_check").fetchall() == []
 
     # Back again, with the same DBC in a second workspace

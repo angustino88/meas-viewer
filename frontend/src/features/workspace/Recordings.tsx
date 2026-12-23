@@ -5,7 +5,7 @@ import type { Measurement } from '../../api/types'
 import { formatSeconds, formatStart, parseSeconds } from '../../shared/format'
 import { Dialog, FormatBadge, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { origin } from '../files/archive'
-import { spaceOf, useSpaces } from '../spaces/spaces'
+import { also, spaceOf, useSpaces } from '../spaces/spaces'
 import { addRecording, drawSame, isCanLog, realOffset } from './compare'
 import { useLayout } from './shortcuts'
 import { type Compared, LETTERS, useWorkspace } from './store'
@@ -22,7 +22,7 @@ function Choose({ measurementId, done }: { measurementId: string; done: () => vo
   const empty = useWorkspace((s) => !s.panes.length)
   const [search, setSearch] = useState('')
   const [same, setSame] = useState(true)
-  const list = useQuery({ queryKey: ['measurements'], queryFn: api.measurements })
+  const list = useQuery({ queryKey: ['measurements'], queryFn: () => api.measurements(also()) })
   const spaces = useSpaces()
   const here = spaceOf(measurementId)
   const add = useMutation({

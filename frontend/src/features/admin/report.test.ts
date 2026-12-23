@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest'
+import type { PersonRow, Report, WorkspaceRow } from '../../api/types'
+import { calendar, hints, largest, mostFailed, peopleTable, sortSpaces, spacesTable, ticks } from './report'
+
+const NOW = Date.parse('2026-12-23T12:00:00Z')
+const ago = (days: number) => new Date(NOW - days * 86_400_000).toISOString()
+const space = (x: Partial<WorkspaceRow>): WorkspaceRow => ({
+  id: x.name ?? 'w', name: 'W', role: 'owner', mine: false, owner: 'Ann', owner_id: 'ann', owner_username: 'ann@example.com', first: false,
+  recordings: 1, size_bytes: 10, members: 0, uploads: 0, passed: 0, failed: 0, created_at: ago(200), last_used_at: ago(1), trashed_at: null, gone_at: null, ...x,
+})
+const person = (x: Partial<PersonRow>): PersonRow => ({ id: 'ann', name: 'Ann', username: 'ann@example.com', role: 'user', fixed: false, active: true, workspaces: 1, used_bytes: 0, last_login_at: ago(1), ...x })
+const report = (x: Partial<Report>): Report => ({
+  days: 30, since: '2026-12-01', history: [], disk_total: 100, disk_free: 50, disk_warn_percent: 80, disk_block_percent: 90,
+  trash_bytes: 0, quota_bytes: 1000, nobody_recordings: 0, nobody_bytes: 0, workspaces: [], people: [person({})], ...x,
+})
+const texts = (x: Partial<Report>) => hints(report(x), NOW).map((h) => h.text)
+
+describe('what to look at', () => {
+  it('says nothing when all is well', () => {
+    expect(texts({ workspaces: [space({}), space({ first: true, recordings: 0, last_used_at: ago(300) })] })).toEqual([])
+  })
+  it('warns about the disk and the limits of people', () => {
+    expect(texts({ disk_free: 15 })).toEqual(['The disk is 85% full.'])
+    expect(hints(report({ disk_free: 5 }), NOW)[0]).toMatchObject({ tone: 'error', text: 'The disk is 95% full, so new uploads are blocked.' })
+    expect(texts({ people: [person({ used_bytes: 799 }), person({ name: 'Bob', used_bytes: 800 }), person({ name: 'Cat', used_bytes: 1000 })] }))
+      .toEqual(['Bob uses 800 B of 1.0 kB.', 'Cat uses 1.0 kB of 1.0 kB and cannot upload any more.'])
+  })
+  it('finds owners who are away, and workspaces that nobody uses', () => {
+    const people = [person({ last_login_at: ago(120) }), person({ id: 'bob', name: 'Bob' })]
+    const bob = { owner: 'Bob', owner_id: 'bob' }
+    const found = texts({ people, workspaces: [space({ name: 'A' }), space({ name: 'B', first: true, recordings: 0 }), space({ name: 'C', ...bob, last_used_at: ago(70) }), space({ name: 'D', ...bob, last_used_at: ago(70), trashed_at: ago(1) })] })
+    expect(found).toHaveLength(2)
+    expect(found[0]).toContain('Ann, who owns “A”, has not signed in for 120 days')
+    expect(found[1]).toBe('“C” of Bob was not used for 70 days.')
+  })
+  it('tells about recordings of nobody', () => {
+    expect(texts({ nobody_recordings: 1, nobody_bytes: 5 })[0]).toContain('1 recording (5 B) from the time without login belongs to nobody')
+  })
+})
+
+it('puts the smaller workspaces together', () => {
+  const rows = Array.from({ length: 12 }, (_, i) => space({ name: `w${i}`, size_bytes: i }))
+  const { rows: top, others, othersBytes } = largest(rows, 8)
+  expect(top.map((w) => w.size_bytes)).toEqual([11, 10, 9, 8, 7, 6, 5, 4])
+  expect([others, othersBytes]).toEqual([3, 6]) // not the empty one
+  expect(largest(rows.slice(0, 10), 8)).toMatchObject({ others: 0, othersBytes: 0 }) // no "1 other"
+})
+
+it('lists where most checks fail', () => {
+  const rows = [space({ name: 'none' }), space({ name: 'good', passed: 9 }), space({ name: 'bad', failed: 2, passed: 1 }), space({ name: 'worse', failed: 3 })]
+  expect(mostFailed(rows).map((w) => w.name)).toEqual(['worse', 'bad', 'good'])
+})
+
+describe('the days', () => {
+  const day = (day: string) => ({ day, uploads: 1, recordings: 1, size_bytes: 1 })
+  const range = (x: ReturnType<typeof calendar>) => [x.length, x[0]!.day, x.at(-1)!.day]
+  it('begin when the counting began, but are a week at least', () => {
+    expect(range(calendar({ days: 30, since: '2026-12-23', history: [day('2026-12-23')] }))).toEqual([7, '2026-12-17', '2026-12-23'])
+    expect(range(calendar({ days: 30, since: '2026-12-10', history: [day('2026-12-10'), day('2026-12-23')] }))).toEqual([14, '2026-12-10', '2026-12-23'])
+    expect(range(calendar({ days: 30, since: '2026-01-01', history: [day('2026-12-23')] }))).toEqual([30, '2026-11-24', '2026-12-23'])
+    expect(range(calendar({ days: 7, since: null, history: [day('2026-12-23')] }))).toEqual([7, '2026-12-17', '2026-12-23'])
+  })
+  it('keep those without a number', () => {
+    const points = calendar({ days: 7, since: '2026-12-01', history: [day('2026-12-20'), day('2026-12-23')] })
+    expect(points.filter((p) => p.row).map((p) => p.day)).toEqual(['2026-12-20', '2026-12-23'])
+  })
+})
+
+it('has round numbers on the axis', () => {
+  expect(ticks(0)).toEqual([0, 1])
+  expect(ticks(7.3e9)).toEqual([0, 2e9, 4e9, 6e9, 8e9])
+  expect(ticks(3, true)).toEqual([0, 1, 2, 3])
+  expect(ticks(1, true)).toEqual([0, 1])
+  expect(ticks(100)).toEqual([0, 50, 100])
+})
+
+it('sorts, with deleted ones at the end', () => {
+  const rows = [space({ name: 'b10' }), space({ name: 'b9' }), space({ name: 'a', trashed_at: ago(1), size_bytes: 99 }), space({ name: 'c', size_bytes: 50 })]
+  expect(sortSpaces(rows, 'name', false).map((w) => w.name)).toEqual(['b9', 'b10', 'c', 'a'])
+  expect(sortSpaces(rows, 'size_bytes', true).map((w) => w.name)).toEqual(['c', 'b9', 'b10', 'a'])
+})
+
+it('writes no formulas into a CSV file', () => {
+  const r = report({ workspaces: [space({ name: '=HYPERLINK("x")', size_bytes: 5 })], people: [person({ name: '@Ann', role: 'admin' })] })
+  expect(spacesTable(r)[1]!.slice(0, 6)).toEqual(['\'=HYPERLINK("x")', 'Ann', 'ann@example.com', 1, 1, 5])
+  expect(peopleTable(r)[1]!.slice(0, 3)).toEqual(["'@Ann", 'ann@example.com', 'Administrator'])
+})

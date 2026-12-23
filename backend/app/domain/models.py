@@ -1,13 +1,14 @@
 """Relational metadata. Measurement samples and CAN frames are never stored here."""
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from enum import StrEnum
 from typing import Any
 
 from sqlalchemy import (
     JSON,
     BigInteger,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -31,6 +32,13 @@ class Status(StrEnum):
     CANCELED = "CANCELED"
     TRASHED = "TRASHED"  # was ready, and can be restored for some days
     DELETING = "DELETING"
+
+
+class SystemRole(StrEnum):
+    """What somebody can do in the whole system, see services/roles.py"""
+
+    ADMIN = "admin"
+    USER = "user"
 
 
 class JobState(StrEnum):
@@ -92,6 +100,8 @@ class User(Base):
     username: Mapped[str] = mapped_column(String(255))
     display_name: Mapped[str] = mapped_column(String(255))
     active: Mapped[bool] = mapped_column(default=True)
+    # As chosen in the tool. Ask services/roles.py, which also knows MV_ADMINS.
+    role: Mapped[str] = mapped_column(String(8), default=SystemRole.USER, server_default="user")
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     last_login_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
@@ -115,6 +125,8 @@ class Workspace(Base):
     name: Mapped[str] = mapped_column(String(80))
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     trashed_at: Mapped[datetime | None] = mapped_column(UtcDateTime)  # deleted, can be restored
+    # When somebody has uploaded or opened a recording. None: not known
+    last_used_at: Mapped[datetime | None] = mapped_column(UtcDateTime, default=utcnow)
     # How the bus health of every recording is judged, see services/auto_checks.py
     bus_check: Mapped[dict | None] = mapped_column(JSON)
 
@@ -135,6 +147,20 @@ class WorkspaceMember(Base):
     can_edit: Mapped[bool] = mapped_column(default=False)
 
     user: Mapped[User] = relationship()
+
+
+class UsageDay(Base):
+    """One day of a workspace, for the report, see services/usage.py. This is not a foreign key,
+    because the past of the server includes workspaces that are gone."""
+
+    __tablename__ = "usage_days"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    uploads: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # At the end of the day. None: not noted yet
+    recordings: Mapped[int | None] = mapped_column(Integer)
+    size_bytes: Mapped[int | None] = mapped_column(BigInteger)
 
 
 class UserSession(Base):

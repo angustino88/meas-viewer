@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.db import get_session
 from app.domain.models import Measurement, Status, User, Workspace
-from app.services import auth, workspaces
+from app.services import auth, roles, workspaces
 from app.services.workspaces import Access, Role
 from app.storage.local import LocalStorage, get_storage
 
@@ -22,6 +22,24 @@ def current_user(request: Request, s: Db) -> User:
 
 
 CurrentUser = Annotated[User, Depends(current_user)]
+
+
+def administrator(user: CurrentUser) -> User:
+    if not roles.is_admin(user):
+        raise HTTPException(403, "Only administrators can do this.")
+    return user
+
+
+Admin = Annotated[User, Depends(administrator)]
+
+
+def _listed(s: Db, user: CurrentUser, also: str | None = None) -> Access:
+    return Access(s, user, also)
+
+
+# For lists. Administrators can open every workspace, but only see the one in `also` besides
+# their own ones and those that are shared with them.
+Listed = Annotated[Access, Depends(_listed)]
 
 
 def _open_workspace(s: Db, user: CurrentUser, workspace: str | None = None) -> Workspace:

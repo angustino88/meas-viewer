@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     aad_authority: str = "https://login.microsoftonline.com"
     # Optional: only these user name domains may sign in, e.g. '["example.com"]'.
     aad_allowed_domains: list[str] = []
+    # User names or object IDs of people who are always administrators, e.g. '["ann@example.com"]'.
+    # They can make others administrators in the tool, see services/roles.py.
+    admins: list[str] = []
     session_hours: int = 12
     cookie_secure: bool = True
     # Originals and converted data in all workspaces of one user.

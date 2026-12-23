@@ -26,7 +26,8 @@ Browser-based viewer for automotive measurement files and CAN logs. Read-only: r
 - **DBC decoding:** attach DBC files per CAN channel, later recordings with the same messages get them automatically, expand a frame to see its signals, draw any signal
 - **J1939:** messages are matched by PGN, and each source address has its own signals
 - **Time:** whole nanoseconds everywhere
-- **Login:** everyone signs in with Microsoft Entra ID (Azure AD); files are private until their owner shares them
+- **Login and roles:** everyone signs in with Microsoft Entra ID (Azure AD), as a user or an administrator. Files are private until their owner shares them; administrators can open everything
+- **Administration:** a report with charts about the disk, uploads, workspaces, people and failed checks. Administrators manage workspaces, their owners and the roles there
 - **Workspaces:** several for each user, for example one per project, with their own recordings, DBC files and displays. Share one with chosen people, to view or to edit
 - **Cleanup:** files are deleted 14 days after they were last opened, unless you pin them; 100 GB per user. What you delete yourself can be restored for 7 days
 
@@ -65,11 +66,30 @@ The browser and the backend both need to reach `login.microsoftonline.com`. Behi
 Who can do what:
 
 - Every member of the organization can sign in; guests cannot. `MV_AAD_ALLOWED_DOMAINS` limits it further.
-- Files and DBC files are private. The owner can share a workspace with chosen people, see [Workspaces](#workspaces), or a single
+- What somebody can do then depends on the [role](#roles).
+- Files and DBC files are private, except for administrators. The owner can share a workspace with chosen people, see [Workspaces](#workspaces), or a single
   recording with everyone who can sign in, view only.
 - A session lasts 12 hours. An account that is disabled in Entra ID loses access when its session ends.
 - Files uploaded to an older version without login (`MV_AUTH=none`) belong to nobody. They are hidden and expire normally, except
   those with a pin.
+
+## Roles
+
+There are two roles in the whole system:
+
+| Role | Can do |
+|---|---|
+| **User** | Everyone who signs in. Has own workspaces, shares them, and opens those that others share |
+| **Administrator** | Also sees the [report](#administration), gives roles, changes the owner of a workspace, and can do everything in every workspace: open, change, delete and restore |
+
+In each workspace, a user is **Owner**, **Can edit** or **Can view**, see [Workspaces](#workspaces).
+
+- **The first administrator** is set on the server: `MV_ADMINS=["ann@example.com"]` in `.env`, then `docker compose up -d`. Several are
+  possible. The name is the one that is shown when you point at your name at the top right. The object ID of the account in Entra ID
+  works too, and stays the same when a user name changes.
+- **All others** get the role from an administrator, under **Administration**, **People and roles**. It works at once, without signing in again.
+- Who is in `MV_ADMINS` stays an administrator until the name is removed there. The last administrator cannot give up the role.
+- Administrators can open the recordings of everyone, so give this role to few people. New roles and owners are written to the log of the server.
 
 ## Try it without real data
 
@@ -94,6 +114,7 @@ pip install -r requirements.lock -e '.[dev]'
 mkdir -p data && alembic upgrade head
 python -m tests.fake_entra &    # stands in for Microsoft, so no app registration is needed
 export MV_AAD_AUTHORITY=http://localhost:8765 MV_AAD_CLIENT_ID=dev-client MV_COOKIE_SECURE=false
+export MV_ADMINS='["ann@example.com"]'
 export MV_AAD_TENANT_ID=00000000-0000-0000-0000-000000000001
 uvicorn app.main:app --reload --reload-dir app    # http://localhost:8000/api/docs
 pytest
@@ -138,6 +159,25 @@ one. Click its name above the list of files to go to another one or to create on
   almost full, it is removed earlier. Recordings that nobody has opened for 14 days are deleted at once.
 - How you left the graph of a recording, the colors of signals, the columns of the trace and the way you search are kept on the server
   for you alone, so they are the same on every PC. Save a display to share them.
+
+### Administration
+
+![The report for administrators](docs/report.png)
+
+Administrators have **Administration** at the top of the list of files. It shows for the last 7, 30, 90 or 365 days:
+
+- **Numbers:** disk, recordings, workspaces, people and failed checks
+- **To look at:** a disk or a person near the limit, owners who have not signed in for 90 days, and workspaces that nobody has used for 60 days
+- **Charts:** what is stored, uploads per day, the largest workspaces, and where most checks fail. Point at a day to read its value
+- **Workspaces:** **Open** shows the recordings. **Manage** renames, shares or deletes a workspace, or changes its owner. Deleted ones can be restored
+- **People and roles:** the role, what each person stores, and the last sign-in
+
+Both lists can be saved as CSV, and the whole report can be printed or saved as PDF.
+
+- Recordings expire, so the past cannot be counted later. The charts over time begin on the day of the update to this version.
+- After **Make owner**, the owner until then can still edit the workspace. It counts for the storage limit of the new owner.
+- The first workspace of a person always stays. When it gets a new owner, its content goes to a new workspace of that person.
+- **Last used** is when somebody of the workspace uploaded or opened a recording. Administrators who only look do not count.
 
 ### Automatic checks
 
@@ -612,8 +652,8 @@ Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
 | `backend/app/decoders` | DBC matching, J1939, fast NumPy decoder |
 | `backend/app/processing` | indexing, conversion, decoding, formulas, bus health, display downsampling |
 | `backend/app/query` | charts, probes, statistics, events, trace and export from Parquet |
-| `backend/app/services` | uploads, unpacking of ZIP files, jobs, computed signals, automatic checks, trash and cleanup, DBC management |
-| `frontend/src/features` | file list and uploads, workspaces, checks, graph window, workspace, analysis (events, bus health, formulas, XY plot), CAN trace, guide, login |
+| `backend/app/services` | uploads, unpacking of ZIP files, jobs, computed signals, automatic checks, trash and cleanup, DBC management, roles and the numbers for the report |
+| `frontend/src/features` | file list and uploads, workspaces, checks, administration, graph window, workspace, analysis (events, bus health, formulas, XY plot), CAN trace, guide, login |
 
 ### Uploads
 
@@ -650,7 +690,6 @@ Settings are environment variables that start with `MV_`, listed in `backend/app
 
 ## Not included yet
 
-- An administrator role
 - Event search, XY plots and formulas over signals of different recordings
 - Raw CAN frames stored inside MF4 files (these groups are skipped with a note)
 - J1939 messages longer than 8 bytes

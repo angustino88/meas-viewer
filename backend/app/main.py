@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.deps import current_user, same_origin
 from app.api.v1 import (
+    admin,
     analysis,
     auth,
     bookmarks,
@@ -73,6 +74,7 @@ def service_error(_request: Request, error: ServiceError) -> JSONResponse:
 
 
 for module in (
+    admin,
     uploads,
     measurements,
     signals,

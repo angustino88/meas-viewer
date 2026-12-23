@@ -18,14 +18,19 @@ export function choose(id: string) {
   try { localStorage.setItem(KEY, id) } catch { /* storage not available */ }
 }
 
-export const useSpaces = () => useQuery({ queryKey: ['workspaces'], queryFn: api.workspaces, refetchInterval: 15_000 })
+/** What the lists shall have in addition: the chosen workspace, which an administrator can open without taking part in it. */
+export const also = () => { const { id } = useChosen.getState(); return id === EVERYONE ? null : id }
+
+export const useSpaces = () => useQuery({ queryKey: ['workspaces'], queryFn: () => api.workspaces(also()), refetchInterval: 15_000 })
 
 /** The chosen one. It can be gone, or belong to someone who used this browser before: then the first one. */
 export function currentOf(spaces: Workspace[], id: string | null): Workspace | typeof EVERYONE {
   return id === EVERYONE ? EVERYONE : spaces.find((w) => w.id === id) ?? spaces[0]!
 }
 
-export const inSpace = (m: Measurement, current: Workspace | typeof EVERYONE) => m.workspace_id === (current === EVERYONE ? null : current.id)
+/** An administrator also knows the workspace of a recording that is only listed because everyone can open it. */
+export const inSpace = (m: Measurement, current: Workspace | typeof EVERYONE, spaces: Workspace[]) =>
+  current === EVERYONE ? !spaces.some((w) => w.id === m.workspace_id) : m.workspace_id === current.id
 
 export const canEdit = (w: Workspace) => w.role !== 'view'
 

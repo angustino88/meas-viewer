@@ -13,7 +13,7 @@ export function SelectionBar({ files, targets, busy, act, clear }: { files: Meas
       {targets.length > 0 && (
         <select aria-label="Move the selected files to" value="" disabled={busy || !ready} onChange={(e) => act('move', targets.find((w) => w.id === e.target.value))}>
           <option value="" disabled>Move to</option>
-          {targets.map((w) => <option key={w.id} value={w.id}>{w.name}{w.role !== 'owner' && ` (${w.owner})`}</option>)}
+          {targets.map((w) => <option key={w.id} value={w.id}>{w.name}{!w.mine && ` (${w.owner})`}</option>)}
         </select>
       )}
       {files.every((m) => m.keep)

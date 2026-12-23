@@ -1,7 +1,7 @@
 import type {
   Attachment, AuthConfig, Bookmark, BulkAction, BulkResult, BusHealth, BusRule, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
   Frame, Group, Identifier, KnownAlgorithm, Measurement, Member, Method, ProbeResult, Protected, SavedDisplay, SearchCheck, SignalInfo, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
-  Trash, UploadState, User, Workspace, XyData,
+  Report, Trash, UploadState, User, Workspace, XyData,
 } from './types'
 
 const BASE = '/api/v1'
@@ -92,6 +92,7 @@ function traceParams(filter: TraceFilter, extra: Record<string, number | string>
 const m = (id: string) => `/measurements/${id}`
 /** Without a workspace, the server takes the first one of the user. */
 const at = (path: string, workspace: string | null) => (workspace ? `${path}?workspace=${workspace}` : path)
+const plus = (path: string, also: string | null) => (also ? `${path}?also=${also}` : path)
 
 export const api = {
   authConfig: () => request<AuthConfig>('/auth/config'),
@@ -107,7 +108,12 @@ export const api = {
   saveView: (id: string, content: unknown, keepalive = false) =>
     request<void>(`${m(id)}/view`, { method: 'PUT', keepalive, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content }) }),
 
-  workspaces: () => request<Workspace[]>('/workspaces'),
+  report: (days: number) => request<Report>(`/admin/report?days=${days}`),
+  giveRole: (user: string, role: User['role']) => send<void>('PUT', `/admin/people/${user}/role`, { role }),
+  changeOwner: (id: string, username: string) => send<{ id: string; name: string; owner: string }>('PUT', `/admin/workspaces/${id}/owner`, { username }),
+
+  /** `also` is a workspace of somebody else, which only administrators get. */
+  workspaces: (also: string | null) => request<Workspace[]>(plus('/workspaces', also)),
   createWorkspace: (name: string) => send<Workspace>('POST', '/workspaces', { name }),
   renameWorkspace: (id: string, name: string) => send<Workspace>('PATCH', `/workspaces/${id}`, { name }),
   removeWorkspace: (id: string) => send<void>('DELETE', `/workspaces/${id}`),
@@ -115,12 +121,12 @@ export const api = {
   shareWorkspace: (id: string, username: string, can_edit: boolean) => send<Member[]>('PUT', `/workspaces/${id}/members`, { username, can_edit }),
   removeMember: (id: string, user: string) => send<void>('DELETE', `/workspaces/${id}/members/${user}`),
 
-  measurements: () => request<Measurement[]>('/measurements'),
+  measurements: (also: string | null) => request<Measurement[]>(plus('/measurements', also)),
   open: (id: string) => send<Measurement>('POST', `${m(id)}/open`),
   change: (id: string, patch: { keep?: boolean; shared?: boolean; workspace_id?: string }) => send<Measurement>('PATCH', m(id), patch),
   remove: (id: string) => send<void>('DELETE', m(id)),
   bulk: (ids: string[], action: BulkAction, workspace_id?: string) => send<BulkResult>('POST', '/measurements/bulk', { ids, action, workspace_id }),
-  trash: () => request<Trash>('/trash'),
+  trash: (also: string | null) => request<Trash>(plus('/trash', also)),
   restoreWorkspace: (id: string) => send<void>('POST', `/trash/workspaces/${id}/restore`),
   purgeWorkspace: (id: string) => send<void>('DELETE', `/trash/workspaces/${id}`),
   cancel: (id: string) => send<Measurement>('POST', `${m(id)}/cancel`),

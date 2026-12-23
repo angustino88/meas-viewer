@@ -5,6 +5,7 @@ from sqlalchemy.orm import joinedload, selectinload
 from app.api.deps import (
     CurrentUser,
     Db,
+    Listed,
     Storage,
     deleted_measurement,
     editable_measurement,
@@ -30,8 +31,7 @@ router = APIRouter(tags=["measurements"])
 
 
 @router.get("/measurements")
-def list_measurements(s: Db, user: CurrentUser) -> list[MeasurementOut]:
-    access = Access(s, user)
+def list_measurements(s: Db, access: Listed) -> list[MeasurementOut]:
     rows = s.scalars(
         select(Measurement)
         .where(
@@ -59,7 +59,8 @@ def open_measurement(
 ) -> MeasurementOut:
     """Opening a file starts its expiry time again."""
     m, check = ready_measurement(s, measurement_id, user), None
-    if Access(s, user).can_edit(m.workspace_id):
+    access = Access(s, user)
+    if access.can_edit(m.workspace_id):
         # After the upload there was maybe no DBC that fits, but now there is one.
         before = m.auto_dbc
         databases.attach_known(s, m, storage)
@@ -67,10 +68,12 @@ def open_measurement(
         if before and not m.auto_dbc:
             check = auto_checks.request(s, m)
     m.last_opened_at = utcnow()
+    if access.takes_part(m.workspace_id):  # somebody who only looks after it does not use it
+        m.workspace.last_used_at = utcnow()
     s.commit()
     if check:
         jobs.dispatch(check)
-    return MeasurementOut.of(m, Access(s, user))
+    return MeasurementOut.of(m, access)
 
 
 @router.patch("/measurements/{measurement_id}")

@@ -15,8 +15,11 @@ it('shows the chosen workspace, or the first one when it is gone', () => {
 
 it('keeps the recordings of the workspaces apart', () => {
   const all = [recording('first'), recording('project'), recording(null)]
-  expect(all.filter((m) => inSpace(m, spaces[1]!))).toEqual([all[1]])
-  expect(all.filter((m) => inSpace(m, EVERYONE))).toEqual([all[2]])
+  expect(all.filter((m) => inSpace(m, spaces[1]!, spaces))).toEqual([all[1]])
+  expect(all.filter((m) => inSpace(m, EVERYONE, spaces))).toEqual([all[2]])
+  const known = recording('of others') // to an administrator
+  expect(inSpace(known, EVERYONE, spaces)).toBe(true)
+  expect(inSpace(known, EVERYONE, [...spaces, space('of others')])).toBe(false)
 })
 
 it('knows who can change something', () => {

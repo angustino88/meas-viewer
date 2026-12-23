@@ -5,12 +5,13 @@ import { api } from '../../api/client'
 import { queryClient } from '../../api/queryClient'
 import { formatBytes } from '../../shared/format'
 import { Dialog, FormatBadge, Icon, Notice, Spinner } from '../../shared/ui'
+import { also } from '../spaces/spaces'
 
 /** What was deleted last, for some seconds. */
 export const useUndo = create<{ text: string; undo: (() => Promise<unknown>) | null }>()(() => ({ text: '', undo: null }))
 export const offerUndo = (text: string, undo: () => Promise<unknown>) => useUndo.setState({ text, undo })
 
-export const refreshFiles = () => Promise.all(['measurements', 'usage', 'workspaces', 'trash'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })))
+export const refreshFiles = () => Promise.all(['measurements', 'usage', 'workspaces', 'trash', 'report'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })))
 export const recordings = (n: number) => `${n} recording${n === 1 ? '' : 's'}`
 
 /** Restores recordings. Those that cannot be restored are named in the error. */
@@ -46,7 +47,7 @@ const date = (text: string) => new Date(text).toLocaleDateString('en-GB', { date
 
 function Content() {
   const client = useQueryClient()
-  const trash = useQuery({ queryKey: ['trash'], queryFn: api.trash, staleTime: 0 })
+  const trash = useQuery({ queryKey: ['trash'], queryFn: () => api.trash(also()), staleTime: 0 })
   const act = useMutation({ mutationFn: (f: () => Promise<unknown>) => f(), onSettled: () => { void client.invalidateQueries({ queryKey: ['trash'] }); return refreshFiles() } })
   if (trash.error) return <Notice tone="error">{trash.error.message}</Notice>
   if (!trash.data) return <Spinner label="Loading" />

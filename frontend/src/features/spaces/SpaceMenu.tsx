@@ -11,11 +11,12 @@ import { choose, EVERYONE } from './spaces'
 export function SpaceMenu({ spaces, current, shared, openTrash }: { spaces: Workspace[]; current: Workspace | typeof EVERYONE; shared: number; openTrash: () => void }) {
   const [open, setOpen] = useState(false)
   const pick = (id: string) => { choose(id); setOpen(false) }
-  const own = spaces.filter((w) => w.role === 'owner')
-  const others = spaces.filter((w) => w.role !== 'owner')
+  const own = spaces.filter((w) => w.mine)
+  const others = spaces.filter((w) => !w.mine && w.role !== 'owner')
+  const looked = spaces.filter((w) => !w.mine && w.role === 'owner')
   const row = (w: Workspace) => (
     <Row key={w.id} name={w.name} on={w === current} pick={() => pick(w.id)}
-      about={w.role !== 'owner' ? `${w.owner}, ${w.role === 'edit' ? 'can edit' : 'view only'}` : w.members ? `Shared with ${w.members}` : ''}
+      about={!w.mine ? `${w.owner}${w.role === 'owner' ? '' : w.role === 'edit' ? ', can edit' : ', view only'}` : w.members ? `Shared with ${w.members}` : ''}
       size={`${w.recordings} recording${w.recordings === 1 ? '' : 's'}, ${formatBytes(w.size_bytes)}`} />
   )
   return (
@@ -28,6 +29,7 @@ export function SpaceMenu({ spaces, current, shared, openTrash }: { spaces: Work
         <h3>My workspaces</h3>
         <ul>{own.map(row)}</ul>
         {others.length > 0 && <><h3>Shared with me</h3><ul>{others.map(row)}</ul></>}
+        {looked.length > 0 && <><h3>Open as an administrator</h3><ul>{looked.map(row)}</ul></>}
         {(shared > 0 || current === EVERYONE) && (
           <ul className="apart"><Row name="Shared with everyone" on={current === EVERYONE} pick={() => pick(EVERYONE)} about="" size={`${shared} recording${shared === 1 ? '' : 's'}`} /></ul>
         )}

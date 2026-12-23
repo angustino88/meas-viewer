@@ -1,9 +1,9 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, FiniteFloat
 
-from app.domain.models import CheckState, Measurement
+from app.domain.models import CheckState, Measurement, SystemRole
 from app.processing.findings import KINDS
 from app.query.events import Operator
 from app.services.cleanup import expires_at
@@ -164,12 +164,71 @@ class WorkspaceIn(BaseModel):
 class WorkspaceOut(BaseModel):
     id: str
     name: str
-    role: Role
+    role: Role  # what the user can do. An administrator can do everything, as an owner
+    mine: bool  # the user is the owner
     owner: str
     first: bool  # cannot be deleted
     recordings: int
     size_bytes: int  # with the converted data
     members: int  # besides the owner
+
+
+class WorkspaceRow(WorkspaceOut):
+    """In the report for administrators"""
+
+    owner_id: str
+    owner_username: str
+    uploads: int  # in the chosen time
+    passed: int  # recordings, by the result of the automatic checks
+    failed: int
+    created_at: datetime
+    last_used_at: datetime
+    trashed_at: datetime | None
+    gone_at: datetime | None
+
+
+class PersonRow(BaseModel):
+    id: str
+    name: str
+    username: str
+    role: SystemRole
+    fixed: bool  # an administrator by MV_ADMINS, which cannot be changed in the tool
+    active: bool
+    workspaces: int  # own ones
+    used_bytes: int
+    last_login_at: datetime
+
+
+class ReportDay(BaseModel):
+    day: date
+    uploads: int
+    recordings: int | None  # at the end of the day. None: not known
+    size_bytes: int | None
+
+
+class Report(BaseModel):
+    days: int
+    since: date | None  # the first day that is known
+    history: list[ReportDay]
+    disk_total: int
+    disk_free: int
+    disk_warn_percent: float
+    disk_block_percent: float
+    trash_bytes: int
+    quota_bytes: int
+    # From a version without login: they belong to nobody and are hidden
+    nobody_recordings: int
+    nobody_bytes: int
+    workspaces: list[WorkspaceRow]
+    people: list[PersonRow]
+
+
+class PersonRowRole(BaseModel):
+    role: SystemRole
+
+
+class NewOwner(BaseModel):
+    username: str = Field(min_length=1, max_length=255)
 
 
 class MemberIn(BaseModel):

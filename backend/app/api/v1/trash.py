@@ -7,18 +7,17 @@ from fastapi import APIRouter
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
-from app.api.deps import CurrentUser, Db
+from app.api.deps import CurrentUser, Db, Listed
 from app.api.schemas import TrashedRecording, TrashedWorkspace, TrashOut
 from app.core.config import get_settings
 from app.domain.models import Measurement, Status, Workspace
 from app.services import cleanup, workspaces
-from app.services.workspaces import Access
 
 router = APIRouter(prefix="/trash", tags=["trash"])
 
 
 @router.get("")
-def list_trash(s: Db, user: CurrentUser) -> TrashOut:
+def list_trash(s: Db, user: CurrentUser, listed: Listed) -> TrashOut:
     days = get_settings().trash_days
     spaces = s.scalars(
         select(Workspace)
@@ -30,7 +29,7 @@ def list_trash(s: Db, user: CurrentUser) -> TrashOut:
         select(Measurement)
         .where(
             Measurement.status == Status.TRASHED,
-            Measurement.workspace_id.in_(Access(s, user).editable()),
+            Measurement.workspace_id.in_(listed.editable()),
         )
         .options(joinedload(Measurement.workspace), joinedload(Measurement.trashed_by))
         .order_by(Measurement.trashed_at.desc())

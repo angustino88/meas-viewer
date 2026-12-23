@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 from app.api.deps import CurrentUser, Db
 from app.core.config import get_settings
 from app.domain.models import User
-from app.services import auth
+from app.services import auth, roles
 
 router = APIRouter(prefix="/auth", tags=["login"])
 
@@ -15,7 +15,12 @@ class LoginRequest(BaseModel):
 
 
 def _user(user: User) -> dict:
-    return {"id": user.id, "name": user.display_name, "username": user.username}
+    return {
+        "id": user.id,
+        "name": user.display_name,
+        "username": user.username,
+        "role": roles.role_of(user),
+    }
 
 
 @router.get("/config")

@@ -18,7 +18,7 @@ from app.domain.models import (
 from app.processing.compute import compute_group
 from app.processing.ingest import ingest
 from app.processing.series import convert_group, decode_group
-from app.services import archives, auto_checks, bus_health, databases, jobs
+from app.services import archives, auto_checks, bus_health, databases, jobs, usage
 from app.services.cleanup import mark_deleting
 from app.storage.local import get_storage
 
@@ -115,6 +115,9 @@ def _run(job_id: str, measurement_id: str, kind: str, payload: dict) -> None:
         m.processed_bytes = storage.processed_bytes(measurement_id)
         if kind == "ingest":
             m.status, m.progress, m.error = Status.READY, 1.0, None
+            if m.workspace:
+                m.workspace.last_used_at = utcnow()
+                usage.count_upload(s, m.workspace_id)
             following = auto_checks.request(s, m)
         elif kind == "unpack":
             following = mark_deleting(s, m)  # its recordings are complete, so it is not needed

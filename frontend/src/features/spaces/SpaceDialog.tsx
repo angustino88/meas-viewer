@@ -1,31 +1,34 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
 import { api } from '../../api/client'
-import type { Workspace } from '../../api/types'
+import type { PersonRow, Workspace } from '../../api/types'
 import { formatBytes } from '../../shared/format'
 import { Dialog, IconButton, Notice, Spinner } from '../../shared/ui'
 import { offerUndo } from '../files/Trash'
 import { useMe } from '../login/Login'
+import { choose, useChosen } from './spaces'
 
-/** Name, people and end of a workspace. Only its owner can change them, others can leave. */
-export function SpaceDialog({ space, open, onClose }: { space: Workspace; open: boolean; onClose: () => void }) {
+/** Name, people and end of a workspace. Its owner and administrators can change them, others can leave. `people` are suggested as a new owner. */
+export function SpaceDialog({ space, open, onClose, people }: { space: Workspace; open: boolean; onClose: () => void; people?: PersonRow[] }) {
   return (
     <Dialog title={`Workspace “${space.name}”`} open={open} onClose={onClose} className="space-dialog">
-      <Content key={space.id} space={space} done={onClose} />
+      <Content key={space.id} space={space} done={onClose} people={people} />
     </Dialog>
   )
 }
 
-function Content({ space, done }: { space: Workspace; done: () => void }) {
+function Content({ space, done, people }: { space: Workspace; done: () => void; people?: PersonRow[] }) {
   const client = useQueryClient()
   const me = useMe().data?.user
-  const mine = space.role === 'owner'
+  const admin = me?.role === 'admin'
+  const mine = space.role === 'owner' // as the owner or as an administrator
   const [name, setName] = useState(space.name)
   const [username, setUsername] = useState('')
   const [edit, setEdit] = useState(false)
+  const [heir, setHeir] = useState('')
   const members = useQuery({ queryKey: ['members', space.id], queryFn: () => api.members(space.id), staleTime: 0 })
   const refreshAll = (...kinds: string[]) => Promise.all(kinds.map((kind) => client.invalidateQueries({ queryKey: [kind] })))
-  const refresh = () => refreshAll('members', 'workspaces')
+  const refresh = () => refreshAll('members', 'workspaces', 'report')
 
   const rename = useMutation({ mutationFn: () => api.renameWorkspace(space.id, name), onSuccess: (w) => { setName(w.name); return refresh() } })
   const share = useMutation({ mutationFn: (x: { username: string; can_edit: boolean }) => api.shareWorkspace(space.id, x.username, x.can_edit), onSettled: refresh })
@@ -35,12 +38,25 @@ function Content({ space, done }: { space: Workspace; done: () => void }) {
     onSuccess: () => {
       if (mine) offerUndo(`“${space.name}” was deleted.`, () => api.restoreWorkspace(space.id))
       done()
-      return refreshAll('workspaces', 'measurements', 'usage', 'trash') // it has no members to ask for any more
+      return refreshAll('workspaces', 'measurements', 'usage', 'trash', 'report') // it has no members to ask for any more
     },
   })
-  const error = rename.error ?? share.error ?? remove.error ?? end.error ?? members.error
+  const pass = useMutation({
+    mutationFn: () => api.changeOwner(space.id, heir),
+    onSuccess: (w) => {
+      if (useChosen.getState().id === space.id) choose(w.id) // the content of a first workspace goes to a new one
+      done()
+      return refreshAll('members', 'workspaces', 'measurements', 'usage', 'report')
+    },
+  })
+  const error = pass.error ?? rename.error ?? share.error ?? remove.error ?? end.error ?? members.error
 
   const add = (e: FormEvent) => { e.preventDefault(); if (username.trim()) share.mutate({ username, can_edit: edit }, { onSuccess: () => setUsername('') }) }
+  const passOn = (e: FormEvent) => {
+    e.preventDefault()
+    const first = space.first ? ` This is the first workspace of ${space.owner}, which everybody needs, so its content goes to a new workspace.` : ''
+    if (heir.trim() && confirm(`Make ${heir.trim()} the owner of “${space.name}”? It will count for the storage limit of this person. ${space.owner} can still edit it.${first}`)) pass.mutate()
+  }
   const save = (e: FormEvent) => { e.preventDefault(); if (name.trim() && name !== space.name) rename.mutate() }
   function finish() {
     const n = space.recordings
@@ -61,7 +77,7 @@ function Content({ space, done }: { space: Workspace; done: () => void }) {
       <h3>Who can open it</h3>
       {!members.data && !members.error && <Spinner label="Loading" />}
       <ul>
-        <li><span className="name">{space.owner}{mine && ' (you)'}</span><span className="muted">Owner</span></li>
+        <li><span className="name">{space.owner}{space.mine && ' (you)'}</span><span className="muted">Owner</span></li>
         {members.data?.map((x) => (
           <li key={x.user_id}>
             <span className="name" title={x.username}>{x.name}{x.user_id === me?.id && ' (you)'} <span className="muted small">{x.username}</span></span>
@@ -81,13 +97,23 @@ function Content({ space, done }: { space: Workspace; done: () => void }) {
             <RoleSelect label="What this person can do" edit={edit} set={setEdit} />
             <button type="submit" className="primary" disabled={!username.trim() || share.isPending}>Share</button>
           </form>
-          <p className="muted small">They must have signed in here once. Who can edit may also upload, move and delete recordings. Everything in this workspace counts for your storage limit.</p>
+          <p className="muted small">They must have signed in here once. Who can edit may also upload, move and delete recordings. Everything in this workspace counts for {space.mine ? 'your storage limit' : `the storage limit of ${space.owner}`}.</p>
+        </>
+      )}
+      {admin && (
+        <>
+          <h3>Change the owner</h3>
+          <form onSubmit={passOn}>
+            <input aria-label="User name of the new owner" list="people" placeholder="User name of the new owner" value={heir} onChange={(e) => { setHeir(e.target.value); pass.reset() }} />
+            <datalist id="people">{people?.map((p) => <option key={p.id} value={p.username}>{p.name}</option>)}</datalist>
+            <button type="submit" disabled={!heir.trim() || pass.isPending}>Make owner</button>
+          </form>
         </>
       )}
       {error && <Notice tone="error">{error.message}</Notice>}
       <footer>
         {mine && space.first
-          ? <span className="muted small">This is your first workspace, so it cannot be deleted.</span>
+          ? <span className="muted small">This is {space.mine ? 'your first workspace' : `the first workspace of ${space.owner}`}, so it cannot be deleted.</span>
           : <button type="button" className="danger" disabled={end.isPending} onClick={finish}>{mine ? 'Delete workspace' : 'Leave workspace'}</button>}
       </footer>
     </div>

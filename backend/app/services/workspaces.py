@@ -6,9 +6,11 @@
 | edit  | Also upload, change, move and delete recordings, DBC files and displays       |
 | owner | Also rename, share and delete the workspace, and share a recording with everyone |
 
+Administrators can do in every workspace what its owner can do, see services/roles.py.
 Everything in a workspace counts toward the storage limit of its owner.
 """
 
+import logging
 from collections.abc import Iterable
 from enum import StrEnum
 
@@ -30,9 +32,11 @@ from app.domain.models import (
     WorkspaceMember,
     utcnow,
 )
-from app.services import cleanup, databases, uploads
+from app.services import cleanup, databases, roles, uploads
 from app.services.errors import ServiceError
 from app.storage.local import LocalStorage
+
+log = logging.getLogger(__name__)
 
 FIRST_NAME = "My workspace"
 MOST = 100  # per user
@@ -48,7 +52,8 @@ class Role(StrEnum):
 class Access:
     """What a user may do. Made anew for every request, so a change counts at once."""
 
-    def __init__(self, s: Session, user: User):
+    def __init__(self, s: Session, user: User, also: str | None = None):
+        """`also`: a workspace that lists show to an administrator, see api/deps.py"""
         self._roles: dict[str, Role] = {}
         not_deleted = Workspace.trashed_at.is_(None)
         for x in s.scalars(
@@ -59,14 +64,27 @@ class Access:
             self._roles[x.workspace_id] = Role.EDIT if x.can_edit else Role.VIEW
         for x in s.scalars(select(Workspace.id).where(Workspace.owner_id == user.id, not_deleted)):
             self._roles[x] = Role.OWNER
+        self._takes_part = set(self._roles)
+        self._as_admin: set[str] = set()
+        if roles.is_admin(user):
+            self._as_admin = set(s.scalars(select(Workspace.id).where(not_deleted)))
+            if also in self._as_admin:
+                self._roles[also] = Role.OWNER
+
+    def takes_part(self, workspace_id: str | None) -> bool:
+        """Not only as an administrator"""
+        return workspace_id in self._takes_part
 
     def role(self, workspace_id: str | None) -> Role | None:
+        if workspace_id in self._as_admin:
+            return Role.OWNER
         return self._roles.get(workspace_id or "")
 
     def can_edit(self, workspace_id: str | None) -> bool:
         return self.role(workspace_id) in (Role.EDIT, Role.OWNER)
 
     def workspaces(self) -> set[str]:
+        """For lists"""
         return set(self._roles)
 
     def editable(self) -> set[str]:
@@ -77,7 +95,7 @@ class Access:
         return for_everyone or self.role(m.workspace_id) is not None
 
     def visible(self):
-        """The same as a filter for lists of recordings."""
+        """Filter for lists of recordings"""
         in_use = select(Workspace.id).where(Workspace.trashed_at.is_(None))
         for_everyone = and_(Measurement.shared, Measurement.workspace_id.in_(in_use))
         return or_(Measurement.workspace_id.in_(self._roles), for_everyone)
@@ -106,18 +124,28 @@ def _own(user: User, *what):
     return select(*what).where(Workspace.owner_id == user.id, Workspace.trashed_at.is_(None))
 
 
-def _check_count(s: Session, user: User) -> None:
-    if s.scalar(_own(user, func.count())) >= MOST:
-        raise ServiceError(409, f"You can have {MOST} workspaces. Delete one first.")
+def _check_count(s: Session, owner: User) -> None:
+    if s.scalar(_own(owner, func.count())) >= MOST:
+        raise ServiceError(409, f"A person can have {MOST} workspaces. Delete one first.")
 
 
-def clean_name(s: Session, user: User, name: str, other_than: str = "") -> str:
+def _free_name(s: Session, owner: User, name: str) -> str:
+    """The name, with a number when the owner has another workspace with it"""
+    taken = {x.casefold() for x in s.scalars(_own(owner, Workspace.name))}
+    free, number = name[:80], 2
+    while free.casefold() in taken:
+        end = f" ({number})"
+        free, number = name[: 80 - len(end)] + end, number + 1
+    return free
+
+
+def clean_name(s: Session, owner: User, name: str, other_than: str = "") -> str:
     name = " ".join(name.split())
     if not name:
         raise ServiceError(400, "Enter a name.")
-    others = s.scalars(_own(user, Workspace.name).where(Workspace.id != other_than))
+    others = s.scalars(_own(owner, Workspace.name).where(Workspace.id != other_than))
     if name.casefold() in {x.casefold() for x in others}:
-        raise ServiceError(409, f"You already have a workspace “{name}”.")
+        raise ServiceError(409, f"There is already a workspace “{name}”.")
     return name
 
 
@@ -153,7 +181,7 @@ def put_in_trash(s: Session, w: Workspace) -> list[Job]:
     The caller dispatches the jobs, which delete unfinished uploads, after the commit.
     """
     if w.id == w.owner_id:
-        raise ServiceError(409, "This is your first workspace. It cannot be deleted.")
+        raise ServiceError(409, "The first workspace of a person cannot be deleted.")
     w.trashed_at = utcnow()
     unfinished = select(Measurement).where(
         Measurement.workspace_id == w.id, Measurement.status == Status.UPLOADING
@@ -163,22 +191,18 @@ def put_in_trash(s: Session, w: Workspace) -> list[Job]:
 
 def find_in_trash(s: Session, user: User, workspace_id: str) -> Workspace:
     w = s.get(Workspace, workspace_id)
-    if w is None or w.owner_id != user.id or w.trashed_at is None:
+    allowed = w is not None and (w.owner_id == user.id or roles.is_admin(user))
+    if not allowed or w.trashed_at is None:
         raise ServiceError(404, "This workspace is not among the deleted ones.")
     return w
 
 
 def restore(s: Session, user: User, w: Workspace) -> None:
     """With the same people, and with a free name when there is a new one with the old name."""
-    _check_count(s, user)
+    _check_count(s, w.owner)
     _, size = usage(s, [w.id]).get(w.id, (0, 0))
     uploads.check_quota(s, w, size, user, "This workspace")
-    taken = {x.casefold() for x in s.scalars(_own(user, Workspace.name))}
-    name, number = w.name, 2
-    while name.casefold() in taken:
-        end = f" ({number})"
-        name, number = w.name[: 80 - len(end)] + end, number + 1
-    w.name, w.trashed_at = name, None
+    w.name, w.trashed_at = _free_name(s, w.owner, w.name), None
     # Otherwise recordings whose time has passed meanwhile would be gone within the hour.
     s.execute(
         update(Measurement)
@@ -241,8 +265,7 @@ def members(s: Session, w: Workspace) -> list[WorkspaceMember]:
     )
 
 
-def share(s: Session, w: Workspace, username: str, can_edit: bool) -> None:
-    """Add a person, or change what this person can do."""
+def _person(s: Session, username: str) -> User:
     username = username.strip()
     # A name can be given to another person later. The last one who signed in with it has it.
     person = s.scalar(
@@ -255,6 +278,12 @@ def share(s: Session, w: Workspace, username: str, can_edit: bool) -> None:
         raise ServiceError(
             404, f"“{username}” has not signed in here yet. Ask this person to do that once."
         )
+    return person
+
+
+def share(s: Session, w: Workspace, username: str, can_edit: bool) -> None:
+    """Add a person, or change what this person can do."""
+    person = _person(s, username)
     if person.id == w.owner_id:
         raise ServiceError(409, "The owner can already do everything in this workspace.")
     member = s.get(WorkspaceMember, (w.id, person.id))
@@ -264,3 +293,42 @@ def share(s: Session, w: Workspace, username: str, can_edit: bool) -> None:
         member = WorkspaceMember(workspace_id=w.id, user_id=person.id)
         s.add(member)
     member.can_edit = can_edit
+
+
+def hand_over(s: Session, w: Workspace, username: str, by: User) -> Workspace:
+    """Make somebody else the owner, for example when a person leaves the team. The owner until
+    now can still edit it.
+
+    The first workspace of a person cannot change its owner. Everything in it goes to a new one
+    of the other person instead, and the first one stays, empty.
+    """
+    person, before = _person(s, username), w.owner
+    if person.id == before.id:
+        raise ServiceError(409, f"{person.display_name} is already the owner.")
+    _check_count(s, person)
+    name = f"{w.name} of {before.display_name}" if w.id == before.id else w.name
+    name = _free_name(s, person, name)
+    if w.id == before.id:
+        old, w = w, Workspace(name=name, bus_check=w.bus_check, last_used_at=w.last_used_at)
+        w.owner = person
+        s.add(w)
+        s.flush()
+        for table in (Measurement, BusDatabase, DatabaseChoice, Display, Check, WorkspaceMember):
+            s.execute(update(table).where(table.workspace_id == old.id).values(workspace_id=w.id))
+        s.execute(update(CheckNames).where(CheckNames.workspace == old.id).values(workspace=w.id))
+        old.bus_check = None
+    else:
+        w.name, w.owner = name, person
+    s.flush()
+    s.execute(
+        delete(WorkspaceMember).where(
+            WorkspaceMember.workspace_id == w.id,
+            WorkspaceMember.user_id.in_([person.id, before.id]),
+        )
+    )
+    s.expire_all()
+    s.add(WorkspaceMember(workspace_id=w.id, user_id=before.id, can_edit=True))
+    s.flush()
+    uploads.check_quota(s, w, 0, by, "This workspace")
+    log.warning("User %s made user %s the owner of workspace %s", by.id, person.id, w.id)
+    return w

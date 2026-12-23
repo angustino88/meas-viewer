@@ -6,6 +6,7 @@ import '@fontsource/barlow-semi-condensed/500.css'
 import '@fontsource/barlow-semi-condensed/600.css'
 import 'uplot/dist/uPlot.min.css'
 import { queryClient } from './api/queryClient'
+import { AdminPage } from './features/admin/AdminPage'
 import { FilesPage } from './features/files/FilesPage'
 import { LoginGate } from './features/login/Login'
 import { WorkspacePage } from './features/workspace/WorkspacePage'
@@ -23,8 +24,10 @@ function useHash() {
 }
 
 function App() {
-  const id = /^#\/m\/([0-9a-f]{32})$/.exec(useHash())?.[1]
-  return <ErrorBoundary key={id ?? ''}>{id ? <WorkspacePage id={id} /> : <FilesPage />}</ErrorBoundary>
+  const hash = useHash()
+  const id = /^#\/m\/([0-9a-f]{32})$/.exec(hash)?.[1]
+  const admin = hash === '#/admin'
+  return <ErrorBoundary key={id ?? String(admin)}>{id ? <WorkspacePage id={id} /> : admin ? <AdminPage /> : <FilesPage />}</ErrorBoundary>
 }
 
 // The charts draw text on a canvas, which does not wait for web fonts by itself.

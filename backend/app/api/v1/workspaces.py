@@ -4,7 +4,7 @@ from fastapi import APIRouter
 from sqlalchemy import func, select
 from sqlalchemy.orm import joinedload
 
-from app.api.deps import CurrentUser, Db
+from app.api.deps import CurrentUser, Db, Listed
 from app.api.schemas import MemberIn, MemberOut, WorkspaceIn, WorkspaceOut
 from app.domain.models import User, Workspace, WorkspaceMember
 from app.services import jobs, workspaces
@@ -38,6 +38,7 @@ def _out(s: Db, user: User, ids: set[str]) -> list[WorkspaceOut]:
                 id=w.id,
                 name=w.name,
                 role=access.role(w.id),
+                mine=w.owner_id == user.id,
                 owner=w.owner.display_name,
                 first=w.id == w.owner_id,
                 recordings=recordings,
@@ -61,8 +62,8 @@ def _members(s: Db, w: Workspace) -> list[MemberOut]:
 
 
 @router.get("")
-def list_workspaces(s: Db, user: CurrentUser) -> list[WorkspaceOut]:
-    return _out(s, user, Access(s, user).workspaces())
+def list_workspaces(s: Db, user: CurrentUser, listed: Listed) -> list[WorkspaceOut]:
+    return _out(s, user, listed.workspaces())
 
 
 @router.post("", status_code=201)
@@ -77,7 +78,7 @@ def rename_workspace(
     workspace_id: str, body: WorkspaceIn, s: Db, user: CurrentUser
 ) -> WorkspaceOut:
     w = workspaces.find(s, user, workspace_id, Role.OWNER)
-    w.name = workspaces.clean_name(s, user, body.name, other_than=w.id)
+    w.name = workspaces.clean_name(s, w.owner, body.name, other_than=w.id)
     s.commit()
     return _out(s, user, {w.id})[0]
 

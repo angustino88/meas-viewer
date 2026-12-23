@@ -7,7 +7,7 @@ import { FormatBadge, Icon, IconButton, Notice, ThemeButton } from '../../shared
 import { CheckCell } from '../checks/CheckCell'
 import { ChecksDialog } from '../checks/ChecksDialog'
 import { Guide } from '../guide/Guide'
-import { UserMenu } from '../login/Login'
+import { useMe, UserMenu } from '../login/Login'
 import { SpaceDialog } from '../spaces/SpaceDialog'
 import { SpaceMenu } from '../spaces/SpaceMenu'
 import { canEdit, currentOf, EVERYONE, inSpace, useChosen, useSpaces } from '../spaces/spaces'
@@ -31,6 +31,7 @@ export function FilesPage() {
   const files = useMeasurements()
   const usage = useQuery({ queryKey: ['usage'], queryFn: api.usage, refetchInterval: 15_000 })
   const spaces = useSpaces()
+  const admin = useMe().data?.user.role === 'admin'
   const chosen = useChosen((s) => s.id)
   const current = spaces.data && currentOf(spaces.data, chosen)
   const space = current && current !== EVERYONE ? current : null
@@ -47,7 +48,7 @@ export function FilesPage() {
 
   // Uploads of this tab have their own row until the server is done with them.
   const own = new Set(uploads.map((u) => u.id))
-  const rows = current && files.data?.filter((m) => inSpace(m, current) && !(own.has(m.id) && m.status !== 'READY' && m.status !== 'FAILED'))
+  const rows = current && files.data?.filter((m) => inSpace(m, current, spaces.data!) && !(own.has(m.id) && m.status !== 'READY' && m.status !== 'FAILED'))
 
   const [search, setSearch] = useState('')
   const [sorting, setSorting] = useState<Sorting>({ by: 'created', down: true })
@@ -92,6 +93,7 @@ export function FilesPage() {
         <Icon name="wave" size={20} />
         <h1>Measurement Viewer</h1>
         <span className="spacer" />
+        {admin && <button type="button" title="The report about all workspaces and people, and their roles" onClick={() => { location.hash = '#/admin' }}><Icon name="chart" /> Administration</button>}
         <button type="button" onClick={() => useLayout.setState({ guide: 'start' })}><Icon name="guide" /> Guide</button>
         <ThemeButton />
         <UserMenu />
@@ -99,8 +101,8 @@ export function FilesPage() {
 
       <main>
         <div className="files-head">
-          {spaces.data && current ? <SpaceMenu spaces={spaces.data} current={current} openTrash={() => setDialog('trash')} shared={files.data?.filter((m) => inSpace(m, EVERYONE)).length ?? 0} /> : <h2>Recordings</h2>}
-          {space && <button type="button" onClick={() => setSettings(true)}><Icon name="share" /> {space.role !== 'owner' ? `Shared by ${space.owner}` : space.members ? `Shared with ${space.members}` : 'Share'}</button>}
+          {spaces.data && current ? <SpaceMenu spaces={spaces.data} current={current} openTrash={() => setDialog('trash')} shared={files.data?.filter((m) => inSpace(m, EVERYONE, spaces.data!)).length ?? 0} /> : <h2>Recordings</h2>}
+          {space && <button type="button" onClick={() => setSettings(true)}><Icon name="share" /> {!space.mine ? (space.role === 'owner' ? `Workspace of ${space.owner}` : `Shared by ${space.owner}`) : space.members ? `Shared with ${space.members}` : 'Share'}</button>}
           {space && <button type="button" title="What is checked in every new recording" onClick={() => setDialog('checks')}><Icon name="checks" /> Checks</button>}
           <label className="search">
             <Icon name="search" />
@@ -190,7 +192,7 @@ function Capacity({ usage, space }: { usage: StorageUsage; space: Workspace | nu
   const { own_bytes: used, quota_bytes: total } = usage
   const tone = usage.blocked ? 'critical' : usage.warning ? 'warning' : ''
   return (
-    <div className="capacity" title={`${space && space.role !== 'owner' ? `Files in this workspace count for ${space.owner}, not for you.\n` : 'All your workspaces together\n'}Server disk: ${formatBytes(usage.free_bytes)} free of ${formatBytes(usage.total_bytes)}`}>
+    <div className="capacity" title={`${space && !space.mine ? `Files in this workspace count for ${space.owner}, not for you.\n` : 'All your workspaces together\n'}Server disk: ${formatBytes(usage.free_bytes)} free of ${formatBytes(usage.total_bytes)}`}>
       <span>Your files <b>{formatBytes(used)}</b> of {formatBytes(total)}</span>
       <span className={`meter ${tone}`}><i style={{ width: `${Math.min(100, (used / total) * 100)}%` }} /></span>
     </div>
@@ -224,7 +226,7 @@ function FileRow({ m, space, targets, choose, chosen, select }: { m: Measurement
       </td>
       {!space && <td>{m.owner}</td>}
       <td className="muted">{m.start_time_ns ? formatStart(m.start_time_ns, !canLog) : '–'}</td>
-      <td className="muted">{new Date(m.created_at).toLocaleDateString('en-GB', { dateStyle: 'medium' })}{space && (space.members > 0 || space.role !== 'owner') && m.uploaded_by && <div className="small" title="Who has uploaded it">{m.uploaded_by}</div>}</td>
+      <td className="muted">{new Date(m.created_at).toLocaleDateString('en-GB', { dateStyle: 'medium' })}{space && (space.members > 0 || !space.mine) && m.uploaded_by && <div className="small" title="Who has uploaded it">{m.uploaded_by}</div>}</td>
       <td className="right" title={m.status === 'READY' && m.duration_ns === null ? 'Known after the first signal is read' : undefined}>{m.duration_ns !== null ? `${formatSeconds(m.duration_ns, 1)} s` : '–'}</td>
       <td className="right">{formatBytes(m.size_bytes)}</td>
       <td><StatusCell m={m} refresh={refreshFiles} /></td>
@@ -239,7 +241,7 @@ function FileRow({ m, space, targets, choose, chosen, select }: { m: Measurement
           <>
             <select aria-label={`Move ${m.filename} to`} value="" disabled={act.isPending} autoFocus onChange={(e) => moveTo(e.target.value)}>
               <option value="" disabled>Move to</option>
-              {targets.map((w) => <option key={w.id} value={w.id}>{w.name}{w.role !== 'owner' && ` (${w.owner})`}</option>)}
+              {targets.map((w) => <option key={w.id} value={w.id}>{w.name}{!w.mine && ` (${w.owner})`}</option>)}
             </select>
             <button type="button" onClick={() => setMoving(false)}>Cancel</button>
           </>

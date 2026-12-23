@@ -4,6 +4,7 @@ import type { Measurement } from '../../api/types'
 import { formatBytes, formatWait } from '../../shared/format'
 import { Popup } from '../../shared/Popup'
 import { FormatBadge, Icon, IconButton } from '../../shared/ui'
+import { also } from '../spaces/spaces'
 import { describe, type Unpacked, unpacked } from './archive'
 import { clearFinished, continueUpload, isUnfinished, pauseUpload, stopUpload, totals, type Upload, uploadAnyway, useUploads } from './uploads'
 
@@ -11,7 +12,7 @@ const BUSY = new Set(['UPLOADING', 'QUEUED', 'INDEXING'])
 
 export const useMeasurements = (enabled = true) => useQuery({
   queryKey: ['measurements'],
-  queryFn: api.measurements,
+  queryFn: () => api.measurements(also()),
   enabled,
   refetchInterval: (q) => (q.state.data?.some((m) => BUSY.has(m.status)) ? 1000 : q.state.data?.some((m) => m.checks?.state === 'PENDING') ? 2000 : 15_000),
 })

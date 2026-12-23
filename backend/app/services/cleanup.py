@@ -130,6 +130,8 @@ def used_percent() -> float:
 
 
 def cleanup() -> dict[str, int]:
+    from app.services import usage
+
     now = utcnow()
     with session_scope() as s:
         expired = [
@@ -154,6 +156,7 @@ def cleanup() -> dict[str, int]:
     result["trashed"] = empty_trash(days)
     if full:
         result["released"] = _release_converted()
+    usage.note_sizes()
     log.info("Cleanup: %s", result)
     return result
 

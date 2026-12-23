@@ -66,18 +66,48 @@ export interface Trash {
 }
 
 export interface AuthConfig { authority: string; client_id: string }
-export interface User { id: string; name: string; username: string }
+export interface User { id: string; name: string; username: string; role: 'admin' | 'user' }
 
 /** A place for recordings with their DBC files, displays and names of counters. */
 export interface Workspace {
   id: string
   name: string
-  role: 'view' | 'edit' | 'owner'
+  role: 'view' | 'edit' | 'owner' // what I can do. An administrator is like an owner everywhere
+  mine: boolean // I am the owner
   owner: string
   first: boolean // cannot be deleted
   recordings: number
   size_bytes: number
   members: number // besides the owner
+}
+/** Of the report for administrators. Days are those of UTC. */
+export interface WorkspaceRow extends Workspace {
+  owner_id: string
+  owner_username: string
+  uploads: number // in the chosen time
+  passed: number
+  failed: number
+  created_at: string
+  last_used_at: string
+  trashed_at: string | null
+  gone_at: string | null
+}
+export interface PersonRow { id: string; name: string; username: string; role: User['role']; fixed: boolean; active: boolean; workspaces: number; used_bytes: number; last_login_at: string }
+export interface ReportDay { day: string; uploads: number; recordings: number | null; size_bytes: number | null }
+export interface Report {
+  days: number
+  since: string | null
+  history: ReportDay[]
+  disk_total: number
+  disk_free: number
+  disk_warn_percent: number
+  disk_block_percent: number
+  trash_bytes: number
+  quota_bytes: number
+  nobody_recordings: number
+  nobody_bytes: number
+  workspaces: WorkspaceRow[]
+  people: PersonRow[]
 }
 export interface Member { user_id: string; name: string; username: string; can_edit: boolean }
 

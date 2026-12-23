@@ -17,6 +17,7 @@ x-backend: &backend
     MV_AAD_TENANT_ID: ${MV_AAD_TENANT_ID:?Set MV_AAD_TENANT_ID in .env, see Login in README.md}
     MV_AAD_CLIENT_ID: ${MV_AAD_CLIENT_ID:?Set MV_AAD_CLIENT_ID in .env, see Login in README.md}
     MV_AAD_ALLOWED_DOMAINS: ${MV_AAD_ALLOWED_DOMAINS:-[]}
+    MV_ADMINS: ${MV_ADMINS:-[]}
     # The backend loads Microsoft's public keys. Set this behind a company proxy.
     HTTPS_PROXY: ${HTTPS_PROXY:-}
   volumes:
