@@ -318,6 +318,8 @@ class CheckNames(Base):
     owner: Mapped[str] = mapped_column(String(32), primary_key=True)  # user, "" without login
     counters: Mapped[list] = mapped_column(JSON)
     checksums: Mapped[list] = mapped_column(JSON)
+    # Message, signal and formula of checksums with an algorithm of their own
+    formulas: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
 
 
 class Job(Base):

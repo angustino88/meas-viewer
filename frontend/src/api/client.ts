@@ -1,5 +1,5 @@
 import type {
-  Attachment, AuthConfig, Bookmark, BusHealth, CanChannel, CheckNames, ComputedSignal, CounterRange, Database, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
+  Attachment, AuthConfig, Bookmark, BusHealth, CanChannel, CheckNames, ChecksumTry, ComputedSignal, CounterRange, Database, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
   Frame, Group, Identifier, Measurement, Method, ProbeResult, SavedDisplay, SignalInfo, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   UploadState, User, XyData,
 } from './types'
@@ -157,6 +157,7 @@ export const api = {
     request<BusHealth | { status: 'pending' } | { status: 'failed'; error: string }>(`${m(id)}/bus-health${retry ? '?retry=true' : ''}`),
 
   checkNames: () => request<CheckNames>('/check-names'),
+  tryChecksum: (id: string, body: { channel: number; can_id: number; extended: boolean; signal: string; formula: string }) => send<ChecksumTry>('POST', `/measurements/${id}/checksum-formula`, body),
   saveCheckNames: (names: CheckNames) => send<CheckNames>('PUT', '/check-names', names),
 
   frames: (id: string, filter: TraceFilter, sort: TraceSort, offset: number, limit: number, signal?: AbortSignal) =>

@@ -85,6 +85,9 @@ def mf4(client, samples):
 def blf(client, samples):
     """BLF with a DBC on channel 1 and a J1939 DBC on channel 2."""
     m = upload_ready(client, samples / "sample.blf")
+    url = f"{API}/measurements/{m['id']}/databases"
+    for x in client.get(url).json():  # attached by itself, after another test had the same file
+        client.delete(f"{url}/{x['id']}")
     for name, channel in (("sample.dbc", 1), ("sample_j1939.dbc", 2)):
         r = client.post(f"{API}/databases", files={"file": (name, (samples / name).read_bytes())})
         assert r.status_code == 201, r.text

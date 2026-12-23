@@ -76,7 +76,8 @@ export const TOPICS: Topic[] = [
     tips: [
       '**Wrong**: the counter stands still or jumps although no frame is missing, or the CRC does not fit the data.',
       '**Frames lost**: the counter skips as many values as there are frames missing.',
-      '**Cannot be checked**: the result says why. An E2E checksum needs its Data ID, which is not in the DBC.',
+      '**Cannot be checked**: the result says why.',
+      '**Formula**, in the row of a checksum, shows how it is calculated, with frames of the recording. Does your customer have another algorithm? Enter it there, for example `crc8(0x1D, 0xFF, 0xFF, 0x34, 0x12, data)`.',
       '**Findings** of the kind **Unlike DBC** are messages with another cycle time or length than the DBC says, those that were never sent, and IDs that no DBC has.',
       'The arrow above the list saves it as a CSV file, for Excel or a report.',
       '**Bus load** shows the bit rate and the sample point when the log has them. If not, choose the bit rate there.',

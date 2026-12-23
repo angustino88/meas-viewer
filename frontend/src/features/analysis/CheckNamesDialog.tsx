@@ -3,7 +3,7 @@ import { type FormEvent, useState } from 'react'
 import { api } from '../../api/client'
 import type { CheckNames, Group } from '../../api/types'
 import { formatCount } from '../../shared/format'
-import { Dialog, Notice, Spinner } from '../../shared/ui'
+import { Dialog, IconButton, Notice, Spinner } from '../../shared/ui'
 import { useBus } from './bus'
 import { namedSignals, readNames } from './checkNames'
 
@@ -26,7 +26,8 @@ function Form({ old, groups, done }: { old: CheckNames; groups: Group[]; done: (
   const client = useQueryClient()
   const [counters, setCounters] = useState(old.counters.join('\n'))
   const [checksums, setChecksums] = useState(old.checksums.join('\n'))
-  const typed = { counters: readNames(counters), checksums: readNames(checksums) }
+  const [formulas, setFormulas] = useState(old.formulas)
+  const typed = { counters: readNames(counters), checksums: readNames(checksums), formulas }
   const found = namedSignals(typed, groups)
   const save = useMutation({
     mutationFn: () => api.saveCheckNames(typed),
@@ -43,6 +44,14 @@ function Form({ old, groups, done }: { old: CheckNames; groups: Group[]; done: (
       <p>Usual names, such as AliveCounter, BZ, CRC or Checksum, are found without this. Enter other names of your DBC files here, one per line.</p>
       <Field label="Live counters" example={'HeartBeat\n*_SeqNo'} text={counters} set={(x) => { setCounters(x); save.reset() }} typed={typed.counters} found={found.counters} />
       <Field label="Checksums (CRC)" example="E2E_Check" text={checksums} set={(x) => { setChecksums(x); save.reset() }} typed={typed.checksums} found={found.checksums} />
+      {formulas.length > 0 && (
+        <div>
+          <p>Own formulas for checksums</p>
+          <ul className="names-formulas">{formulas.map((f) => (
+            <li key={`${f.message}.${f.signal}`}><span title={f.formula}><b>{f.message || 'All messages'}.{f.signal}</b> <code>{f.formula}</code></span><IconButton icon="close" label={`Remove the formula of ${f.message || 'all messages'}.${f.signal}`} onClick={() => setFormulas(formulas.filter((x) => x !== f))} /></li>
+          ))}</ul>
+        </div>
+      )}
       <p className="muted small">A part of the name is enough. With *, HB* starts and *HB ends the name. The names hold for all your recordings. After saving you see the result of every signal.</p>
       <footer>
         <span className="error-text" role="alert">{save.error?.message}</span>

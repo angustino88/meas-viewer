@@ -7,6 +7,7 @@ names count up when the content changes, so that old results are not used.
 
 import hashlib
 import json
+import re
 from pathlib import Path
 
 import pyarrow.parquet as pq
@@ -16,6 +17,8 @@ from sqlalchemy.orm import Session
 from app.core.db import session_scope
 from app.domain.models import CheckNames, DatabaseAttachment, Measurement, new_id
 from app.processing import bus, checks
+from app.processing.formula import FormulaError
+from app.processing.frame_formula import FrameFormula
 from app.processing.scan import Report
 from app.query import expected
 from app.query.frames import TraceDecoder
@@ -23,25 +26,71 @@ from app.services.errors import ServiceError
 from app.storage.local import LocalStorage
 
 BUS = "bus-7.json"
-CHECKS = "checks-6"
+CHECKS = "checks-7"
 
 
 def names_of(s: Session, user_id: str | None) -> checks.Names:
     row = s.get(CheckNames, user_id or "")
-    return checks.Names(tuple(row.counters), tuple(row.checksums)) if row else checks.Names()
+    if not row:
+        return checks.Names()
+    formulas = tuple((m, x, text) for m, x, text in row.formulas)
+    return checks.Names(tuple(row.counters), tuple(row.checksums), formulas)
 
 
 def save_names(
-    s: Session, user_id: str | None, counters: list[str], checksums: list[str]
+    s: Session,
+    user_id: str | None,
+    counters: list[str],
+    checksums: list[str],
+    formulas: list[tuple[str, str, str]] | None = None,  # None: they stay as they are
 ) -> checks.Names:
+    if formulas is None:
+        formulas = list(names_of(s, user_id).formulas)
+    formulas = [(m.strip(), x.strip(), " ".join(text.split())) for m, x, text in formulas]
     lists = [list(dict.fromkeys(x.strip() for x in y if x.strip())) for y in (counters, checksums)]
-    for name in lists[0] + lists[1]:
+    in_formulas = [x for m, x, _ in formulas] + [m for m, *_ in formulas if m]
+    if not all(x for _, x, _ in formulas):
+        raise ServiceError(400, "Enter the signal of the formula.")
+    for name in [*lists[0], *lists[1], *(x for x in in_formulas if re.search(r"[*?]", x))]:
         # Less fits nearly every signal, and all of them would be reported as wrong.
         if len(name.replace("*", "").replace("?", "").strip()) < 2:
             raise ServiceError(400, f"“{name}” is too short. Enter at least 2 letters.")
-    s.merge(CheckNames(owner=user_id or "", counters=lists[0], checksums=lists[1]))
+    for *_, text in formulas:
+        try:
+            FrameFormula(text)
+        except FormulaError as e:
+            raise ServiceError(400, str(e)) from e
+    s.merge(
+        CheckNames(
+            owner=user_id or "",
+            counters=lists[0],
+            checksums=lists[1],
+            formulas=[list(x) for x in dict.fromkeys(formulas)],
+        )
+    )
     s.commit()
     return names_of(s, user_id)
+
+
+def try_formula(
+    s: Session,
+    measurement_id: str,
+    storage: LocalStorage,
+    key: tuple[int, int, bool],
+    signal: str,
+    text: str,
+) -> dict:
+    """What a formula gives for the frames of one message, before it is saved."""
+    match = TraceDecoder(s, measurement_id, storage).find(*key)
+    message = match and match.message
+    found = message and next((x for x in message.signals if x.name == signal), None)
+    if not found:
+        raise ServiceError(404, "The DBC files have no such signal.")
+    try:
+        own = checks.OwnChecksum(message, found, key[1], text)
+        return checks.try_formula(storage.frames_path(measurement_id), key, own, message)
+    except FormulaError as e:
+        raise ServiceError(400, str(e)) from e
 
 
 def names_for(s: Session, measurement_id: str) -> checks.Names:

@@ -127,7 +127,7 @@ def test_content_is_everything_but_counters_and_checksums(messages, number):
     before = [d for d in data for _ in range(8 * len(d))]
 
     def sql(known):
-        return layout.content_sql(known, ignored.__contains__)
+        return layout.content_sql(known, lambda _, name: name in ignored)
 
     a, b = (run(messages, message, x, sql) for x in (before, flipped))
     seen = set()
@@ -148,4 +148,4 @@ def test_content_is_everything_but_counters_and_checksums(messages, number):
 def test_nothing_to_do_without_multiplexer_or_counter(messages):
     plain = [((1 << 32) | 5, messages[5])]
     assert layout.page_sql(plain) == layout.NO_PAGE
-    assert layout.content_sql(plain, lambda _: False) == "data"
+    assert layout.content_sql(plain, lambda *_: False) == "data"

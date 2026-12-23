@@ -1,12 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import type { BitTiming, BusChannel, BusHealth, BusMessage, Group, TimeRange } from '../../api/types'
 import { download } from '../../shared/download'
 import { formatCount, formatLength, formatSeconds } from '../../shared/format'
 import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
-import { type BusState, type BusView, type Check, checksOf, DATA, type Finding, findingsOf, gapCount, guessRate, hasOtherCycle, highest, isShortened, type Kind, KINDS, lengthText, loadOf, matches, type MessageRow, messagesOf, NOMINAL, rateText, setLimit, signalOf, timingText, UNKNOWN_CHECKSUM, UNKNOWN_COUNTER, useBus } from './bus'
+import { type BusState, type BusView, type Check, checksOf, type ChecksumOf, DATA, type Finding, findingsOf, gapCount, guessRate, hasOtherCycle, highest, isShortened, type Kind, KINDS, lengthText, loadOf, matches, type MessageRow, messagesOf, NOMINAL, rateText, setLimit, signalOf, timingText, UNKNOWN_CHECKSUM, UNKNOWN_COUNTER, useBus } from './bus'
 import { checksTable, csvText, findingsTable, messagesTable } from './busTable'
+import { ChecksumDialog } from './ChecksumDialog'
 import { CheckNamesDialog } from './CheckNamesDialog'
 import { showRange } from './events'
 import { type Column, RowList } from './RowList'
@@ -100,7 +101,7 @@ export function BusPanel({ measurementId, filename, groups, mine }: { measuremen
       <CheckNamesDialog open={naming} onClose={() => setNaming(false)} groups={groups} />
       {!data.complete && <Notice tone="warning">This file was read by an older version of the viewer. The types of error frames, some error frames and the state of the CAN controller can be missing. Upload it again to see them.</Notice>}
       {bus.view === 'findings' && <Findings all={findings} groups={groups} />}
-      {bus.view === 'checks' && <Checks bus={data} groups={groups} />}
+      {bus.view === 'checks' && <Checks bus={data} groups={groups} measurementId={measurementId} mine={mine} />}
       {bus.view === 'messages' && <Messages bus={data} findings={findings} />}
       {bus.view === 'load' && <Loads bus={data} />}
     </div>
@@ -140,7 +141,7 @@ function Findings({ all, groups }: { all: Finding[]; groups: Group[] }) {
 }
 
 /** Buttons that show what the row is about in the trace, and draw its signal if it is about one. Both go to the fault. */
-function showing(about: (row: number) => { channel: number; message: string; signal?: string; messages: string[] | null; at: TimeRange | null }, groups: Group[], drawn: Record<string, unknown>, pick: (row: number) => void) {
+function showing(about: (row: number) => { channel: number; message: string; signal?: string; messages: string[] | null; at: TimeRange | null }, groups: Group[], drawn: Record<string, unknown>, pick: (row: number) => void, more?: (row: number) => ReactNode) {
   const find = (row: number) => {
     const { channel, message, signal } = about(row)
     return signal ? signalOf(channel, message, signal, groups) : null
@@ -160,6 +161,7 @@ function showing(about: (row: number) => { channel: number; message: string; sig
       <>
         <TraceButton name={message} messages={messages} at={at} pick={() => pick(row)} />
         {signal && (drawn[signal.id] ? remove(signal.id, signal.name) : <button type="button" className="link" aria-label={`Draw ${signal.name}`} onClick={() => open(row)}>Draw</button>)}
+        {more?.(row)}
       </>
     )
   }
@@ -178,7 +180,7 @@ const TraceButton = ({ name, messages, at, pick }: { name: string; messages: str
 )
 
 const CHECKS: Column[] = [
-  SHOW,
+  { ...SHOW, width: '148px', hint: `${SHOW.hint}. Formula: how a checksum is calculated` },
   { title: 'Ch', width: '28px', right: true },
   { title: 'ID', width: '92px' },
   { title: 'Message', width: 'minmax(110px, 1fr)' },
@@ -188,7 +190,8 @@ const CHECKS: Column[] = [
   { title: 'Result', width: 'minmax(220px, 2fr)', hint: 'Click a row to go to the first fault' },
 ]
 
-function Checks({ bus, groups }: { bus: BusHealth; groups: Group[] }) {
+function Checks({ bus, groups, measurementId, mine }: { bus: BusHealth; groups: Group[]; measurementId: string; mine: boolean }) {
+  const [shown, setShown] = useState<ChecksumOf | null>(null)
   const drawn = useWorkspace((s) => s.signals)
   const filter = useBus()
   const [picked, setPicked] = useState<number | null>(null)
@@ -202,11 +205,12 @@ function Checks({ bus, groups }: { bus: BusHealth; groups: Group[] }) {
     <>
       <p className="checks-sum small" role="status">{formatCount(rows.length)} signal{rows.length > 1 && 's'}: <b>{count('ok')} OK</b>, <b className={count('wrong') === '0' ? '' : 'error-text'}>{count('wrong')} wrong</b>, <b className={count('lost') === '0' ? '' : 'error-text'}>{count('lost')} with lost frames</b>, <b>{count('unknown')} cannot be checked</b></p>
       <RowList label="Counters and checksums" columns={CHECKS} sorting={sorting} count={rows.length} selected={picked} pick={(i) => { setPicked(i); if (rows[i]!.first) showRange(rows[i]!.first!) }}
-        {...showing((i) => { const c = rows[i]!; return { ...c, at: c.first } }, groups, drawn, setPicked)}
+        {...showing((i) => { const c = rows[i]!; return { ...c, at: c.first } }, groups, drawn, setPicked, (i) => { const c = rows[i]!; return c.checksum && <button type="button" className="link" title="How this checksum is calculated, and another algorithm for it" aria-label={`Formula of ${c.signal}`} onClick={() => { setPicked(i); setShown(c.checksum) }}>Formula</button> })}
         cells={(i) => {
           const c = rows[i]!
           return ['', c.channel, c.id, <b>{c.message}</b>, c.signal, KINDS[c.kind], <span title={c.how}>{c.how}</span>, c.state === 'wrong' || c.state === 'lost' ? <b className="error-text" title={c.result}>{c.result}</b> : <span className={c.state === 'unknown' ? 'muted' : ''} title={c.result}>{c.result}</span>]
         }} />
+      <ChecksumDialog of={shown} onClose={() => setShown(null)} measurementId={measurementId} groups={groups} mine={mine} />
     </>
   )
 }
@@ -247,8 +251,9 @@ function counterCell({ name, counters, dead_counters: dead, unknown_counters }: 
   if (!wrong && lost) return <b className="error-text" title={`${title}\nFrames are missing at ${lost} place${lost > 1 ? 's' : ''}`}>{formatCount(lost)} lost</b>
   return <Errors count={wrong} title={title} />
 }
-function checksumCell({ name, checksums, unknown_checksums }: BusMessage) {
+function checksumCell({ name, checksums, unknown_checksums, bad_formulas }: BusMessage) {
   if (name === null) return <NoDbc />
+  if (!checksums.length && bad_formulas.length) return <b className="error-text" title={bad_formulas.map((f) => `${f.signal}: ${f.reason}`).join('\n')}>formula</b>
   if (!checksums.length) return <NotChecked names={unknown_checksums} why={UNKNOWN_CHECKSUM} none={noName('checksum')} />
   const title = checksums.map((c) => `${c.signal}: ${c.name}, byte ${c.byte}${c.size > 1 ? ` to ${c.byte + c.size - 1}` : ''}`).join('\n')
   return <Errors count={sum(checksums.map((c) => c.wrong.frames))} title={title} />

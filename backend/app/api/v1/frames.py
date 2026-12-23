@@ -53,7 +53,11 @@ class Trace:
         if changed == "values":
             names = bus_health.names_for(s, measurement_id)
             compared = layout.content_sql(
-                messages, lambda name: "sure" in (names.counter(name), names.checksum(name))
+                messages,
+                lambda message, name: (
+                    bool(names.formula(message, name))
+                    or "sure" in (names.counter(name), names.checksum(name))
+                ),
             )
         self.filter = frames.TraceFilter(
             channel=channel,

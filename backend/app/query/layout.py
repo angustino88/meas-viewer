@@ -114,15 +114,15 @@ def page_sql(messages: Messages) -> str:
     return f"CASE WHEN error OR remote THEN NULL {cases} END" if cases else NO_PAGE
 
 
-def content_sql(messages: Messages, ignored: Callable[[str], bool]) -> str:
-    """The data without the signals whose names are ignored."""
+def content_sql(messages: Messages, ignored: Callable[[str, str], bool]) -> str:
+    """The data without the signals that are ignored, by the names of the message and the signal."""
 
     def rest(message: Message) -> str | None:
         always: set[int] = set()
         sometimes = defaultdict(set)  # by multiplexer and value
         multiplexer = None
         for signal in message.signals:
-            if not ignored(signal.name):
+            if not ignored(message.name, signal.name):
                 continue
             parent = _parent(message, signal)
             if not parent:

@@ -69,7 +69,15 @@ export interface SignalInfo {
 }
 
 /** Names that the bus health takes for live counters and checksums, besides the usual ones. */
-export interface CheckNames { counters: string[]; checksums: string[] }
+export interface CheckNames { counters: string[]; checksums: string[]; formulas: ChecksumFormula[] }
+/** How a checksum is calculated. An empty message means all of them. */
+export interface ChecksumFormula { message: string; signal: string; formula: string }
+export interface ChecksumTry {
+  frames: number // that were tried
+  right: number
+  better: string | null // the same formula with a constant that makes it right
+  rows: { t_ns: number; data: string; received: string; computed: string }[] // wrong ones, or some if all are right
+}
 
 /** Where a counter starts and ends, from its DBC. null: the DBC does not say it, or there is none. */
 export interface CounterRange { status: 'ready'; low: number | null; high: number | null }
@@ -216,10 +224,11 @@ export interface BusMessage {
   starts_late: boolean
   stops_early: boolean
   counters: { signal: string; byte: number; bit: number; length: number; low: number; high: number; per: string | null; unchecked: number; stuck: Faults; jumps: Faults; lost: Faults; gaps: Faults }[] // all of them are signals of the DBC. lost: it skips the frames that are missing. gaps: after a gap in time it goes on at another value
-  checksums: { signal: string; byte: number; size: number; name: string; per: string | null; unchecked: number; wrong: Faults }[] // per: the multiplexer, when each of its values is checked on its own. unchecked: how many of them cannot be
+  checksums: { signal: string; byte: number; size: number; name: string; formula: string | null; given: boolean; per: string | null; unchecked: number; checked: number; wrong: Faults }[] // formula: how it is calculated, null when each value of the multiplexer has another one. given: by the user. checked: frames. per: the multiplexer, when each of its values is checked on its own. unchecked: how many of them cannot be
   dead_counters: string[] // counters of the DBC that never change
   unknown_counters: { signal: string; reason: 'type' | 'short' | 'few' }[] // in the DBC, but they cannot be checked
   unknown_checksums: string[]
+  bad_formulas: { signal: string; reason: string }[] // given by the user, but they do not fit the message
   invalid: InvalidSignal[]
 }
 export interface InvalidSignal {

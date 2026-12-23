@@ -449,6 +449,24 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .names-dialog label { display: grid; gap: 3px; }
 .names-dialog textarea { width: 100%; font-family: var(--mono); font-size: 13px; }
 .names-found { margin-top: 3px; overflow-wrap: anywhere; }
+.names-formulas { display: grid; gap: 2px; max-height: 130px; margin: 3px 0 0; padding: 0; overflow-y: auto; list-style: none; }
+.names-formulas li { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.names-formulas span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.names-formulas code { font-family: var(--mono); font-size: 12px; color: var(--text-2); }
+.checksum-dialog { width: 720px; }
+.checksum-dialog form { display: grid; gap: 10px; }
+.checksum-dialog label { display: grid; gap: 3px; min-width: 0; }
+.checksum-dialog textarea { width: 100%; font-family: var(--mono); font-size: 13px; }
+.checksum-dialog .quick-row.plain { grid-template-columns: 1fr; }
+.checksum-dialog footer .error-text { flex: 1; }
+.checksum-result { min-height: 190px; }
+.checksum-result.stale { opacity: 0.6; }
+.checksum-result table { margin-top: 4px; table-layout: fixed; }
+.checksum-result td { font-family: var(--mono); font-size: 13px; }
+.checksum-result th:nth-child(1), .checksum-result th:nth-child(3), .checksum-result th:nth-child(4) { width: 118px; }
+.checksum-result .bytes { overflow: hidden; text-overflow: ellipsis; }
+.checksum-for { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.checksum-for input { width: 100%; min-width: 0; }
 .computed-dialog { width: 640px; }
 .computed-dialog label { display: grid; gap: 3px; }
 .computed-dialog textarea { width: 100%; font-family: var(--mono); font-size: 13px; }

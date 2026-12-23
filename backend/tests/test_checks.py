@@ -208,8 +208,8 @@ def protected(profile, counter, rng, size, number=0x1234):
         (5, 24, 32, 2, 0, 2, "CRC-16 0x1021"),  # five bytes that only fill the frame
         (5, 61, 64, 2, 0, 2, "CRC-16 0x1021"),
         (6, 40, 48, 4, 0, 2, "CRC-16 0x1021"),
-        (4, 40, 64, 3, 8, 4, "CRC-32 0xF4ACFB13"),
-        (7, 28, 48, 15, 0, 8, "CRC-64 0x42F0E1EBA9EA3693"),
+        (4, 40, 64, 3, 8, 4, "CRC-32 0xF4ACFB13 reflected"),
+        (7, 28, 48, 15, 0, 8, "CRC-64 0x42F0E1EBA9EA3693 reflected"),
     ],
 )
 def test_profiles_of_can_fd(tmp_path, profile, size, length, counter, byte, bytes_, name):
@@ -492,11 +492,11 @@ def test_given_names_start_a_new_check(client, samples):
         r = wait_for(lambda: (x := client.get(f"{url}/bus-health")).status_code == 200 and x.json())
         return next(x for x in r["messages"] if x["can_id"] == 0x400 and x["channel"] == 1)
 
-    assert client.get(own).json() == {"counters": [], "checksums": []}
+    assert client.get(own).json() == {"counters": [], "checksums": [], "formulas": []}
     assert steering()["counters"] == steering()["checksums"] == []
     body = {"counters": [" HeartBeat ", "", "HeartBeat"], "checksums": ["E2E_Check"]}
     try:
-        saved = {"counters": ["HeartBeat"], "checksums": ["E2E_Check"]}
+        saved = {"counters": ["HeartBeat"], "checksums": ["E2E_Check"], "formulas": []}
         assert client.put(own, json=body).json() == client.get(own).json() == saved
         assert client.get(f"{url}/bus-health").status_code == 202
         row = steering()

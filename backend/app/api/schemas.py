@@ -177,9 +177,24 @@ class BookmarkOut(BookmarkIn):
 Names = Annotated[list[Annotated[str, Field(max_length=200)]], Field(max_length=100)]
 
 
+class ChecksumFormula(BaseModel):
+    message: str = Field(max_length=200)  # empty: every message
+    signal: str = Field(max_length=200)
+    formula: str = Field(max_length=2000)
+
+
 class CheckNamesBody(BaseModel):
     counters: Names
     checksums: Names
+    formulas: Annotated[list[ChecksumFormula], Field(max_length=200)] | None = None  # None: keep
+
+
+class ChecksumTry(BaseModel):
+    channel: int
+    can_id: int
+    extended: bool
+    signal: str = Field(max_length=200)
+    formula: str = Field(max_length=2000)
 
 
 class DisplayIn(BaseModel):
