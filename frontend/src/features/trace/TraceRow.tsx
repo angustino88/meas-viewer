@@ -7,6 +7,7 @@ import { Icon, Notice, Spinner } from '../../shared/ui'
 import { useWorkspace } from '../workspace/store'
 import { byteCount, dataRuns, dataWidth, dlcCode } from './bytes'
 import { foundBytes } from './pattern'
+import { frameType, groupOf, j1939Text } from './row'
 
 /** Header and rows, as wide as the longest data, so that all of it can be scrolled to. */
 export function TraceSheet({ groups, bytes, fixed = false, sort, onSort, children }: { groups: Group[]; bytes: number; fixed?: boolean; sort: TraceSort; onSort: (by: TraceColumn) => void; children: ReactNode }) {
@@ -56,15 +57,16 @@ interface RowProps {
   marked?: boolean // the second one, to measure the time between them
   expanded: boolean
   onSelect: (e: MouseEvent) => void
+  onMenu: (e: MouseEvent) => void
   onToggle: () => void
 }
 
-export function TraceRow({ row, fixed = false, previous = null, find = '', selected, marked = false, expanded, onSelect, onToggle }: RowProps) {
+export function TraceRow({ row, fixed = false, previous = null, find = '', selected, marked = false, expanded, onSelect, onMenu, onToggle }: RowProps) {
   return (
     <div role="row" aria-selected={selected} aria-expanded={expanded}
       className={`trace-row ${selected || marked ? 'selected' : ''} ${row.error ? 'is-error' : ''}`}
       onMouseDown={(e) => { if (e.shiftKey || e.detail > 1) e.preventDefault() }} // otherwise it selects text
-      onClick={onSelect} onDoubleClick={onToggle}>
+      onClick={onSelect} onDoubleClick={onToggle} onContextMenu={onMenu}>
       <div className="trace-id">
         <button type="button" className="expander" aria-label={expanded ? 'Hide details' : 'Show details'} tabIndex={-1}
           disabled={!canExpand(row)} onClick={(e) => { e.stopPropagation(); onToggle() }}>
@@ -95,16 +97,6 @@ export function TraceRow({ row, fixed = false, previous = null, find = '', selec
 
 const look = (compared: boolean, changed: boolean, found = false) => [compared && (changed ? 'changed' : 'same'), found && 'byte-found'].filter(Boolean).join(' ') || undefined
 const inMs = (ns: number | null | undefined) => (ns == null ? '' : (ns / 1e6).toFixed(3))
-const hex2 = (n: number) => n.toString(16).toUpperCase().padStart(2, '0')
-const j1939Text = (j: NonNullable<Frame['j1939']>) =>
-  `PGN ${j.pgn} · from ${hex2(j.source)}${j.destination === null ? '' : ` to ${hex2(j.destination)}`}`
-
-function frameType(row: Frame): string {
-  if (row.error) return row.error_type ?? 'Error'
-  if (row.remote) return 'Remote'
-  if (!row.fd) return 'CAN'
-  return ['FD', row.brs && 'BRS', row.esi && 'ESI'].filter(Boolean).join(' ')
-}
 
 export function FrameDetails({ m, row, previous = null, find = '', groups }: { m: Measurement; row: Frame; previous?: string | null; find?: string; groups: Group[] }) {
   return (
@@ -116,16 +108,16 @@ export function FrameDetails({ m, row, previous = null, find = '', groups }: { m
 }
 
 /** All bytes in lines of 16, with their numbers. */
-function FrameBytes({ data, previous, find }: { data: string; previous: string | null; find: string }) {
+export function FrameBytes({ data, previous, find = '', width = 16 }: { data: string; previous: string | null; find?: string; width?: number }) {
   const found = foundBytes(data, find)
   const bytes = data.split(' ')
   const old = previous?.split(' ')
-  const columns = Array.from({ length: 16 }, (_, i) => i)
+  const columns = Array.from({ length: width }, (_, i) => i)
   return (
     <table className="frame-bytes">
       <thead><tr><th>Byte</th>{columns.map((i) => <th key={i}>{i}</th>)}</tr></thead>
       <tbody>
-        {Array.from({ length: Math.ceil(bytes.length / 16) }, (_, line) => line * 16).map((start) => (
+        {Array.from({ length: Math.ceil(bytes.length / width) }, (_, line) => line * width).map((start) => (
           <tr key={start}>
             <th>{start}</th>
             {columns.map((i) => <td key={i} className={look(!!old, bytes[start + i] !== old?.[start + i], found[start + i])}>{bytes[start + i]}</td>)}
@@ -144,8 +136,7 @@ function FrameSignals({ m, row, groups }: { m: Measurement; row: Frame; groups: 
   if (!values.data) return <Spinner label="Decoding" />
   if (!values.data.length) return <p className="muted small">This frame is too short to contain a signal.</p>
 
-  const name = row.j1939 ? `${row.name} (SA 0x${hex2(row.j1939.source)})` : row.name
-  const group = groups.find((g) => g.name === name && g.source === `CAN ${row.channel}`)
+  const group = groupOf(row, groups)
   function plot(v: DecodedValue) {
     const signal = group?.signals.find((s) => s.name === v.name)
     if (signal && group) useWorkspace.getState().add(signal, group)

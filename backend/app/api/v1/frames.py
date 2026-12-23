@@ -94,18 +94,26 @@ def seek(trace: TraceDep, t_ns: int) -> dict:
 
 
 @router.get("/find")
-def find_data(
+def find(
     trace: TraceDep,
-    bytes: Annotated[str, Query(pattern=data_pattern.SYNTAX)],
+    bytes: Annotated[str, Query(pattern=f"^$|{data_pattern.SYNTAX}")] = "",
+    like: str = "",
     after: Annotated[int | None, Query(ge=0)] = None,
     back: bool = False,
 ) -> dict | None:
-    """The next row whose data has these bytes, or the one before."""
+    """The next row whose data has these bytes, or with the identifier `like`, or the one before."""
+    if not bytes and not like:
+        raise HTTPException(422, "Nothing to look for.")
     try:
-        return trace_order.find_data(trace.path, trace.filter, trace.order, bytes, after, back)
+        same = frames.read_identifiers(like)[0] if like else None
+        return trace_order.find(
+            trace.path, trace.filter, trace.order, after, back, data=bytes, like=same
+        )
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
     except trace_order.TooManyFrames:
         most = trace_order.MOST_FRAMES // 1_000_000
-        raise HTTPException(409, f"More than {most} million frames have these bytes.") from None
+        raise HTTPException(409, f"More than {most} million frames were found.") from None
 
 
 @router.get("/identifiers")
@@ -118,9 +126,8 @@ def latest_frames(trace: TraceDep, t_ns: int | None = None) -> list[dict]:
     """The bus at one time: the last frame of every identifier, compared with the one before."""
     return [
         {
-            **frames.describe(row, trace.decoder),
+            **frames.describe({**row, "previous": before and before["data"]}, trace.decoder),
             "cycle_ns": before and row["t_ns"] - before["t_ns"],
-            "previous": before and before["data"].hex(" ").upper(),
         }
         for row, before in frames.latest(trace.path, trace.filter, t_ns)
     ]

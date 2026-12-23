@@ -247,7 +247,8 @@ NEAR = 200_000  # frames: nearly every identifier was sent again within that
 
 def page_with_gaps(path: Path, f: TraceFilter, offset: int, limit: int) -> list[dict]:
     """A page in the order of the recording, with two times for every row: `gap_ns` since the row
-    above, and `cycle_ns` since the frame before with the same identifier."""
+    above, and `cycle_ns` since the frame before with the same identifier. `previous` is the data of
+    that one."""
     before = min(offset, 1)
     rows = page(path, f, offset - before, limit + before)
     if len(rows) <= before:
@@ -260,38 +261,43 @@ def page_with_gaps(path: Path, f: TraceFilter, offset: int, limit: int) -> list[
         for row in rows:
             found = earlier.get(row["frame"])
             row["cycle_ns"] = found and row["t_ns"] - found[1]
+            row["previous"] = found and found[2]
         return rows[before:]
-    last: dict[tuple, int] = {}
+    last: dict[tuple, dict] = {}
     first = {}  # row of every identifier for which the frame before is not on this page
     for i, row in enumerate(rows):
         key = _same(row)
         row["gap_ns"] = row["t_ns"] - rows[i - 1]["t_ns"] if i else None
-        row["cycle_ns"] = row["t_ns"] - last[key] if key in last else None
-        if key not in last:
+        same = last.get(key)
+        row["cycle_ns"] = row["t_ns"] - same["t_ns"] if same else None
+        row["previous"] = same["data"] if same else None
+        if not same:
             first[key] = row
-        last[key] = row["t_ns"]
+        last[key] = row
     end = rows[0]["frame"]
     for low, high in ((max(end - NEAR, 0), end), (0, max(end - NEAR, 0))):
         if not first or low >= high:
             break
         found = cursor().execute(
-            f"SELECT {SAME}, arg_max(t_ns, frame) FROM read_parquet($p) "
+            f"SELECT {SAME}, arg_max(t_ns, frame), arg_max(data, frame) FROM read_parquet($p) "
             "WHERE frame >= $low AND frame < $high AND list_contains($ids, can_id) "
             f"GROUP BY {SAME}",
             {"p": str(path), "low": low, "high": high, "ids": list({k[1] for k in first})},
         )
-        for *key, t in found.fetchall():
+        for *key, t, data in found.fetchall():
             if row := first.pop(tuple(key), None):
                 row["cycle_ns"] = row["t_ns"] - t
+                row["previous"] = data
     return rows[before:]
 
 
-def frames_before(path: Path, rows: list[dict]) -> dict[int, tuple[int, int]]:
-    """Number and time of the frame before with the same identifier, also if the filter hides it."""
+def frames_before(path: Path, rows: list[dict]) -> dict[int, tuple[int, int, bytes]]:
+    """Number, time and data of the frame before with the same identifier, also of a hidden one."""
     numbers = [int(r["frame"]) for r in rows]
     found = cursor().execute(
-        "SELECT * FROM (SELECT frame, lag(frame) OVER same AS before, lag(t_ns) OVER same "
-        "FROM read_parquet($p) WHERE list_contains($ids, can_id) AND frame <= $last "
+        "SELECT * FROM (SELECT frame, lag(frame) OVER same AS before, lag(t_ns) OVER same, "
+        "lag(data) OVER same FROM read_parquet($p) "
+        "WHERE list_contains($ids, can_id) AND frame <= $last "
         f"WINDOW same AS (PARTITION BY {SAME} ORDER BY frame)) "
         "WHERE before IS NOT NULL AND list_contains($numbers, frame)",
         {
@@ -301,7 +307,7 @@ def frames_before(path: Path, rows: list[dict]) -> dict[int, tuple[int, int]]:
             "numbers": numbers,
         },
     )
-    return {frame: (before, t) for frame, before, t in found.fetchall()}
+    return {frame: before for frame, *before in found.fetchall()}
 
 
 def _same(row: dict) -> tuple:
@@ -405,6 +411,7 @@ def describe(row: dict, decoder: TraceDecoder) -> dict:
     result = {
         **row,
         "data": row["data"].hex(" ").upper(),
+        "previous": None if (p := row.get("previous")) is None else p.hex(" ").upper(),
         "name": None,
         "j1939": None,
         "error_type": can_errors.TYPES[row.get("error_type") or 0],

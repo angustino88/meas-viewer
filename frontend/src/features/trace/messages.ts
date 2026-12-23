@@ -1,4 +1,7 @@
-import type { MessageChoice } from '../../api/types'
+import type { Frame, MessageChoice } from '../../api/types'
+
+/** The key of its message, as in `Identifier`. An error frame can be without one. */
+export const keyOf = (row: Frame) => (row.error && !row.can_id ? null : `${row.channel}-${row.can_id.toString(16).toUpperCase()}${row.extended ? 'x' : ''}`)
 
 export const isShown = (choice: MessageChoice, key: string) => !choice || choice.keys.includes(key) !== choice.hide
 

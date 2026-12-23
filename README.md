@@ -228,6 +228,17 @@ Click the name of a column to **sort** by it, again for the other way, and a thi
 sorted, not only the visible ones, for recordings of up to 20 million frames. Both times stay those in the recording. A
 click on **Δt ID** lists the longest gaps first: with one message chosen, these are its timeouts.
 
+**Right-click a row** for what can be done with it:
+
+| Entry | What it does |
+|---|---|
+| **Show only this message**, **Hide this message** | Changes the filter, as **Messages** does |
+| **Next frame**, **Previous frame** | Goes to the same message again, without a filter. Also `Alt` `↓` and `Alt` `↑`. In fixed position, the probe goes there |
+| **Draw its signals** | Adds all signals of the message to the graph, in one lane |
+| **Compare with the selected frame** | Shows both frames next to each other: bytes, signals and their difference. Also **Compare** after Shift+click |
+| **Write a comment here** | A bookmark at the time of the frame |
+| **Copy row** | For a table in another program |
+
 **Several messages:** **Messages** lists every message of the recording to tick. Untick some to hide them, or use **Untick all** and tick
 those that you want to see. The search field takes several IDs or names too: `0x100, Vehicle*`. A `*` stands for any text, a `?` for one
 character. Error frames without an ID stay when messages are hidden, and are not shown when only some are chosen.
@@ -244,7 +255,7 @@ since the frame before with the same ID, also when that one is hidden.
 
 To find a value of a signal instead, use **Events**.
 
-In fixed position, bytes that differ from the frame before are bold, and the others are gray. Expanded rows stay open while the
+Bytes that differ from the frame before with the same ID are bold, and the others are gray. In fixed position, expanded rows stay open while the
 probe moves, so you can watch the signals of a message. Without **Link to probe**, the view stays at its time until you enter another one.
 
 Data is never cut off: scroll sideways to see all 64 bytes of a CAN FD frame, while time, ID and message stay in place. There is a

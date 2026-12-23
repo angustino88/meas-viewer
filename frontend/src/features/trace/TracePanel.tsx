@@ -1,6 +1,6 @@
 import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { type KeyboardEvent, type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import type { Frame, Group, Measurement, TraceColumn, TraceFilter, TraceSort } from '../../api/types'
 import { formatCount, formatSeconds, parseSeconds } from '../../shared/format'
@@ -9,10 +9,12 @@ import { useDebounced } from '../workspace/data'
 import { useWorkspace } from '../workspace/store'
 import { byteCount } from './bytes'
 import { FixedTrace } from './FixedTrace'
-import { choiceText } from './messages'
+import { CompareFrames } from './CompareFrames'
+import { choiceText, keyOf } from './messages'
 import { MessagesDialog } from './MessagesDialog'
 import { readPattern } from './pattern'
 import { revealBytes } from './reveal'
+import { type MenuAt, RowMenu } from './RowMenu'
 import { nextSort } from './sort'
 import { canExpand, FrameDetails, TraceRow, TraceSheet } from './TraceRow'
 
@@ -29,7 +31,10 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
   const [choosing, setChoosing] = useState(false)
   const [typed, setTyped] = useState('') // bytes to find
   const [onlyFound, setOnlyFound] = useState(false)
-  const [found, setFound] = useState<{ row: Frame; number: number } | null>(null)
+  const [found, setFound] = useState<{ row: Frame; number: number | null } | null>(null) // number: of the bytes that were found
+  const [menu, setMenu] = useState<MenuAt & { other: Frame | null } | null>(null)
+  const closeMenu = useCallback(() => setMenu(null), [])
+  const [compared, setCompared] = useState<[Frame, Frame] | null>(null)
   const pattern = useMemo(() => readPattern(typed), [typed])
   const data = onlyFound ? pattern.text : ''
   const applied = useDebounced(useMemo(() => ({ ...filter, data }), [filter, data]), 250)
@@ -134,26 +139,43 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
   }
 
   /** In fixed position it goes on in time, otherwise to the next row. */
-  async function find(back: boolean) {
+  function find(back: boolean) {
     if (!pattern.text) return setMessage(pattern.error)
-    const order = fixed ? null : sort
     let from = selected?.frame
     if (fixed) {
       const now = follow ? probes?.[activeProbe] : ownTime
       from = found && found.row.t_ns === now ? found.row.frame : latest.data?.reduce((n, r) => Math.max(n, r.frame), 0)
     }
+    goToNext({ bytes: pattern.text }, from, back)
+  }
+  function step(row: Frame, back: boolean) {
+    const like = keyOf(row)
+    if (like) goToNext({ like }, row.frame, back)
+  }
+  // Quick presses wait for each other, and go on from where the one before arrived.
+  const steps = useRef({ waiting: 0, last: Promise.resolve<Frame | null>(null) })
+  function goToNext(what: { bytes: string } | { like: string }, from: number | undefined, back: boolean) {
+    const s = steps.current
+    if (s.waiting > 3) return // a key that is held down
+    const before = s.waiting++ ? s.last : Promise.resolve(null)
+    s.last = before.then((row) => moveToNext(what, row?.frame ?? from, back)).finally(() => { s.waiting-- })
+  }
+  async function moveToNext(what: { bytes: string } | { like: string }, from: number | undefined, back: boolean): Promise<Frame | null> {
+    const order = fixed ? null : sort
     try {
-      const next = await api.findData(m.id, applied, order, pattern.text, from, back)
-      setMessage(null)
-      if (!next) return setFound(null)
+      const next = await api.find(m.id, applied, order, what, from, back)
+      if (!next) { setFound(null); return null }
+      setMessage('like' in what && next.count === 1 ? 'There is no other frame of this message in the trace.' : null)
       const [row] = await api.frames(m.id, applied, order, next.offset, 1)
-      if (!row) return
-      setFound({ row, number: next.number })
-      reveal.current = !fixed
+      if (!row) return null
+      setFound({ row, number: 'bytes' in what ? next.number : null })
+      reveal.current = !fixed && 'bytes' in what
       if (fixed) goTo(row.t_ns)
       else { showRow(next.offset); select(row) }
+      return row
     } catch (e) {
       setMessage((e as Error).message)
+      return null
     }
   }
   const reveal = useRef(false)
@@ -198,6 +220,10 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
       useWorkspace.getState().setProbe(activeProbe, row.t_ns)
     }
   }
+  function openMenu(row: Frame, other: Frame | null, e: MouseEvent) {
+    e.preventDefault()
+    setMenu({ row, other: other?.frame === row.frame ? null : other, x: e.clientX, y: e.clientY })
+  }
   function toggle(index: number) {
     const row = rowAt(index)
     if (!row || !canExpand(row)) return
@@ -209,6 +235,10 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
   }
   function onKey(e: KeyboardEvent) {
     const index = items.find((i) => rowAt(i.index)?.frame === selected?.frame)?.index
+    if (e.altKey && selected && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault()
+      return step(selected, e.key === 'ArrowUp')
+    }
     if (index === undefined) return
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       const row = rowAt(index + (e.key === 'ArrowDown' ? 1 : -1))
@@ -244,20 +274,20 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
           <option value="">Rx and Tx</option><option value="rx">Rx</option><option value="tx">Tx</option>
         </select>
         <label className="check"><input type="checkbox" checked={filter.errorsOnly} onChange={(e) => change({ errorsOnly: e.target.checked })} />Errors only</label>
-        <form className="find-data" role="search" onSubmit={(e) => { e.preventDefault(); void find(false) }}>
+        <form className="find-data" role="search" onSubmit={(e) => { e.preventDefault(); find(false) }}>
           <label className="search">
             <Icon name="search" />
             <input type="search" placeholder="Bytes: 8B ?? 30" aria-label="Find bytes in the data" aria-invalid={!!pattern.error} spellCheck={false}
               title={'Bytes in the data, in hex. ?? is any byte\n2: 8B finds 8B at byte 2, counted from 0\nEnter goes to the next frame, Shift+Enter to the one before'}
               value={typed} onChange={(e) => { setTyped(e.target.value); if (!e.target.value.trim()) setOnlyFound(false) }}
-              onKeyDown={(e) => { if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); void find(true) } }} />
+              onKeyDown={(e) => { if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); find(true) } }} />
           </label>
           {pattern.error && <span className="small muted" role="status">Hex bytes, such as 8B 30</span>}
           {pattern.text && (
             <>
-              <IconButton icon="up" label="Frame before with these bytes" disabled={!hits.data?.count} onClick={() => void find(true)} />
-              <IconButton icon="down" label="Next frame with these bytes" disabled={!hits.data?.count} onClick={() => void find(false)} />
-              <span className="small" role="status">{!hits.data ? 'Searching…' : `${atFound ? `${formatCount(found.number)} of ` : ''}${formatCount(hits.data.count)} found`}</span>
+              <IconButton icon="up" label="Frame before with these bytes" disabled={!hits.data?.count} onClick={() => find(true)} />
+              <IconButton icon="down" label="Next frame with these bytes" disabled={!hits.data?.count} onClick={() => find(false)} />
+              <span className="small" role="status">{!hits.data ? 'Searching…' : `${atFound && found.number !== null ? `${formatCount(found.number)} of ` : ''}${formatCount(hits.data.count)} found`}</span>
               <label className="check"><input type="checkbox" checked={onlyFound} onChange={(e) => setOnlyFound(e.target.checked)} />Only these</label>
             </>
           )}
@@ -274,7 +304,7 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
         <label className="check" title={fixed ? 'The rows show the bus at the active probe' : 'The trace follows the active probe, and clicking a row moves the probe there'}>
           <input type="checkbox" checked={follow} onChange={(e) => { setOwnTime(target); setFollow(e.target.checked) }} />Link to probe
         </label>
-        {!fixed && marked && selected && <span className="small" title="Between the two chosen rows">Δt <b>{(Math.abs(marked.t_ns - selected.t_ns) / 1e6).toFixed(3)} ms</b></span>}
+        {!fixed && marked && selected && <span className="small" title="Between the two chosen rows">Δt <b>{(Math.abs(marked.t_ns - selected.t_ns) / 1e6).toFixed(3)} ms</b> <button type="button" className="link" onClick={() => setCompared([selected, marked])}>Compare</button></span>}
         <span className="muted small">{fixed ? `${formatCount(latest.data?.length ?? 0)} IDs at ${moment === null ? 'the end' : `${formatSeconds(moment)} s`}` : count.isFetching ? 'Counting…' : sort && blocks.some((b) => b.isLoading) ? 'Sorting…' : `${formatCount(total)}${filtered ? ` of ${formatCount(m.frame_count!)}` : ''} frames`}</span>
       </div>
       {!fixed && total > WINDOW && (
@@ -285,7 +315,7 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
         </div>
       )}
       {(message || error) && <Notice tone={error ? 'error' : 'warning'}>{error?.message ?? message}</Notice>}
-      {fixed && <FixedTrace m={m} groups={groups} rows={latest} find={pattern.text} found={found?.row ?? null} sort={sorting.fixed} onSort={(by) => setSorting((s) => ({ ...s, fixed: nextSort(s.fixed, by) }))} />}
+      {fixed && <FixedTrace m={m} groups={groups} rows={latest} find={pattern.text} found={found?.row ?? null} onStep={step} onMenu={openMenu} sort={sorting.fixed} onSort={(by) => setSorting((s) => ({ ...s, fixed: nextSort(s.fixed, by) }))} />}
       {/* Only hidden, so that it is still at the same place afterwards. */}
       <div className="trace-body" hidden={fixed} ref={body} role="grid" aria-rowcount={total} tabIndex={0} onKeyDown={onKey}>
         <TraceSheet groups={groups} bytes={longest} sort={sort} onSort={changeSort}>
@@ -296,10 +326,10 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
               return (
                 <div key={item.key} data-index={item.index} ref={virtual.measureElement} className="trace-item" style={{ transform: `translateY(${item.start - HEAD}px)` }}>
                   {row ? (
-                    <TraceRow row={row} find={pattern.text} selected={row.frame === selected?.frame} marked={row.frame === marked?.frame} expanded={expanded}
-                      onSelect={(e) => select(row, e.shiftKey)} onToggle={() => toggle(item.index)} />
+                    <TraceRow row={row} previous={row.previous} find={pattern.text} selected={row.frame === selected?.frame} marked={row.frame === marked?.frame} expanded={expanded}
+                      onSelect={(e) => select(row, e.shiftKey)} onMenu={(e) => openMenu(row, selected, e)} onToggle={() => toggle(item.index)} />
                   ) : <div className="trace-row loading" />}
-                  {expanded && <FrameDetails m={m} row={row} find={pattern.text} groups={groups} />}
+                  {expanded && <FrameDetails m={m} row={row} previous={row.previous} find={pattern.text} groups={groups} />}
                 </div>
               )
             })}
@@ -308,6 +338,11 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
         {count.data && total === 0 && <p className="empty">No frame matches this filter.</p>}
       </div>
       <MessagesDialog m={m} open={choosing} choice={filter.messages} onChange={(messages) => change({ messages })} onClose={() => setChoosing(false)} />
+      <CompareFrames m={m} frames={compared} onClose={() => setCompared(null)} />
+      {menu && (
+        <RowMenu key={`${menu.row.frame}/${menu.x}/${menu.y}`} at={menu} other={menu.other} groups={groups} choice={filter.messages} onChoice={(messages) => change({ messages })}
+          onStep={step} onCompare={(a, b) => setCompared([a, b])} onClose={closeMenu} />
+      )}
     </section>
   )
 }

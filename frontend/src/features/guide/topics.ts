@@ -52,6 +52,8 @@ export const TOPICS: Topic[] = [
       '**Draw** adds a signal of this frame to the graph.',
     ],
     tips: [
+      'Right-click a row to show only this message, hide it, draw all its signals, or compare it with the selected frame. `Alt` `↓` goes to the next frame of the same message.',
+      'Bold bytes changed since the frame before with the same ID. Gray ones are the same.',
       '**Δt** is the time since the frame before, **Δt ID** since the frame before with the same ID. Shift+click a second row to measure the time between two frames.',
       'Click the name of a column to sort. **Δt ID** shows the longest gaps first. The third click goes back to the usual order.',
       'To find bytes in the data, enter them in **Bytes**: `8B 30`, `8B ?? 30` for any byte between, `2: 8B` for byte 2. Enter goes to the next frame.',

@@ -323,6 +323,35 @@ def test_rows_with_bytes_are_the_same_in_very_long_recordings(client, blf, monke
     assert r.status_code == 409
 
 
+def test_every_row_knows_the_data_of_the_frame_before(client, blf):
+    mid = blf["id"]
+    rows, last = every(client, mid), {}
+    for r in rows:
+        key = tuple(r[k] for k in ("channel", "can_id", "extended", "rx", "error"))
+        assert r["previous"] == last.get(key)
+        last[key] = r["data"]
+    by_frame = {r["frame"]: r["previous"] for r in rows}
+    # From the middle, and in every other way to ask for rows
+    for r in get(client, mid, offset=3000, limit=50) + every(client, mid, data="7D7D"):
+        assert r["previous"] == by_frame[r["frame"]]
+
+
+@pytest.mark.parametrize("order", [{}, {"sort": "data"}])
+def test_going_to_the_next_frame_of_a_message(client, blf, order):
+    mid = blf["id"]
+    for filtered in ({}, {"channel": 1}, {"data": "0?"}):
+        rows = every(client, mid, **filtered, **order)
+        same = [i for i, r in enumerate(rows) if r["can_id"] == 0x200 and not r["error"]]
+        at = len(same) // 2
+        params = {"like": "1-200", "after": rows[same[at]]["frame"], **filtered, **order}
+        found = get(client, mid, "/find", **params)
+        assert found == {"number": at + 2, "count": len(same), "offset": same[at + 1]}
+        assert get(client, mid, "/find", back=True, **params)["offset"] == same[at - 1]
+    for bad in ({}, {"like": "200"}):
+        r = client.get(f"{API}/measurements/{mid}/frames/find", params=bad)
+        assert r.status_code == 422
+
+
 def test_finding_bytes_between_rows_with_other_bytes(client, blf):
     mid = blf["id"]
     both = [r for r in every(client, mid, data="7D7D") if "FF FF" in r["data"]]

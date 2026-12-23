@@ -163,7 +163,9 @@ class Order:
             at = np.searchsorted(kept, numbers)
             above = np.where(at > 0, kept[at - 1], -1)
         before = _previous(self.path)[numbers]
-        times = dict(self._read("frame, t_ns", np.concatenate([above, before])).fetchall())
+        others = self._read("frame, t_ns, data", np.concatenate([above, before])).fetchall()
+        times = {frame: t for frame, t, _ in others}
+        contents = {frame: data for frame, _, data in others}
         rel = self._read("*", numbers)
         names = [d[0] for d in rel.description]
         rows = {row[0]: dict(zip(names, row, strict=True)) for row in rel.fetchall()}
@@ -172,6 +174,7 @@ class Order:
             row = rows[number]
             row["gap_ns"] = row["t_ns"] - times[a] if a >= 0 else None
             row["cycle_ns"] = row["t_ns"] - times[b] if b >= 0 else None
+            row["previous"] = contents[b] if b >= 0 else None
             result.append(row)
         return result
 
@@ -188,13 +191,21 @@ class TooManyFrames(Exception):
     pass
 
 
-def find_data(
-    path: Path, f: TraceFilter, order: Order | None, data: str, after: int | None, back: bool
+def find(
+    path: Path,
+    f: TraceFilter,
+    order: Order | None,
+    after: int | None,
+    back: bool,
+    data: str = "",
+    like: tuple[int, int, bool] | None = None,
 ) -> dict | None:
-    """The next frame with these bytes, from the frame `after` on, in the order of the trace. From
-    the last one it goes on with the first."""
-    where, params = replace(f, data=data).where()
-    if f.data:  # one name for two patterns is not possible
+    """The next frame with these bytes, or with the identifier `like`, from the frame `after` on, in
+    the order of the trace. From the last one it goes on with the first."""
+    # A row with this identifier passes the filter, so nothing is lost when it replaces the others.
+    wanted = replace(f, data=data or f.data)
+    where, params = (replace(wanted, identifiers=[like]) if like else wanted).where()
+    if data and f.data:  # one name for two patterns is not possible
         kept, extra = f.where()
         extra["shown"] = extra.pop("data")
         where, params = f"{where} AND {kept.replace('$data', '$shown')}", {**params, **extra}
