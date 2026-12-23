@@ -4,26 +4,12 @@ import { api } from '../../api/client'
 import type { Group, SavedDisplay } from '../../api/types'
 import { Popup } from '../../shared/Popup'
 import { Icon, IconButton } from '../../shared/ui'
-import { spaceOf } from '../spaces/spaces'
-import { apply, capture, createComputed, parseDisplay } from './display'
-import { applyPanels, capturePanels, panelSignals, parsePanels, refsOf } from './panels'
-import { forgetResults, reloadGroups } from './groups'
+import { spaceOf, useSpaces } from '../spaces/spaces'
+import { capture } from './display'
+import { openDisplay } from './openDisplay'
+import { capturePanels, panelSignals } from './panels'
 import { hint, run, useLayout } from './shortcuts'
 import { useWorkspace } from './store'
-
-/** Opens a saved display, with its computed signals if the user may create them. Without signals, the graph stays. */
-export async function openDisplay(saved: SavedDisplay, measurementId: string, groups: Group[], mine: boolean) {
-  const display = parseDisplay(saved.content)
-  if (!display) throw new Error('This display was saved by a newer version and cannot be opened.')
-  const panels = parsePanels((saved.content as { panels?: unknown }).panels)
-  const now = mine ? await createComputed(display, measurementId, groups, () => reloadGroups(measurementId), refsOf(panels)) : groups
-  if (now !== groups) forgetResults(measurementId)
-  const missing = [...new Set([...(display.panes.length ? apply(display, now) : []), ...applyPanels(panels, now)])]
-  useLayout.setState({
-    displays: false,
-    notice: missing.length ? `Not found: ${missing.slice(0, 8).join(', ')}${missing.length > 8 ? ` and ${missing.length - 8} more` : ''}.` : null,
-  })
-}
 
 /** Displays belong to the workspace, not to a recording: the same arrangement for every test drive. */
 export function DisplayMenu({ measurementId, groups, mine }: { measurementId: string; groups: Group[]; mine: boolean }) {
@@ -43,7 +29,9 @@ function Content({ measurementId, groups, mine }: { measurementId: string; group
   const workspace = spaceOf(measurementId)
   const editable = mine || !workspace // without the workspace of the recording, they are those of the user
   const displays = useQuery({ queryKey: ['displays', workspace], queryFn: () => api.displays(workspace) })
+  const owner = useSpaces().data?.find((w) => w.id === workspace)?.role === 'owner'
   const refresh = () => client.invalidateQueries({ queryKey: ['displays'] })
+  const star = useMutation({ mutationFn: (d: SavedDisplay) => api.setStandard(d.id, !d.standard), onSettled: refresh })
   const open = useMutation({ mutationFn: (d: SavedDisplay) => openDisplay(d, measurementId, groups, mine) })
   const save = useMutation({
     mutationFn: () => api.saveDisplay(workspace, name.trim(), { ...capture(useWorkspace.getState(), groups, undefined, panelSignals()), panels: capturePanels(groups) }),
@@ -51,7 +39,7 @@ function Content({ measurementId, groups, mine }: { measurementId: string; group
   })
   const remove = useMutation({ mutationFn: (d: SavedDisplay) => api.removeDisplay(d.id), onSettled: refresh })
   const exists = displays.data?.some((d) => d.name === name.trim())
-  const error = displays.error ?? open.error ?? save.error ?? remove.error
+  const error = displays.error ?? open.error ?? save.error ?? remove.error ?? star.error
 
   function submit(e: FormEvent) {
     e.preventDefault()
@@ -64,7 +52,9 @@ function Content({ measurementId, groups, mine }: { measurementId: string; group
         <ul>
           {displays.data.map((d) => (
             <li key={d.id}>
-              <button type="button" className="display-name" disabled={open.isPending} onClick={() => open.mutate(d)}><span className="name">{d.name}</span><span className="muted small">{new Date(d.updated_at).toLocaleDateString('en-GB', { dateStyle: 'medium' })}</span></button>
+              <button type="button" className="display-name" disabled={open.isPending} onClick={() => open.mutate(d)}><span className="name">{d.name}</span>{d.standard && !owner && <span className="tag" title="Opens by itself with every recording that is new for you">Standard</span>}<span className="muted small">{new Date(d.updated_at).toLocaleDateString('en-GB', { dateStyle: 'medium' })}</span></button>
+              {owner && <IconButton icon="star" className={d.standard ? 'on starred' : ''} aria-pressed={d.standard} disabled={star.isPending} onClick={() => star.mutate(d)}
+                label={d.standard ? 'Standard display. Click so that new recordings open empty again' : 'Make this the standard display: it opens by itself with new recordings, for everyone in this workspace'} />}
               {editable && <IconButton icon="trash" label={`Delete the display ${d.name}`} disabled={remove.isPending} onClick={() => { if (confirm(`Delete the display “${d.name}”?`)) remove.mutate(d) }} />}
             </li>
           ))}

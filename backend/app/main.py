@@ -12,11 +12,14 @@ from app.api.v1 import (
     bookmarks,
     bus,
     check_names,
+    checks,
     databases,
     displays,
     frames,
     measurements,
+    personal,
     signals,
+    trash,
     uploads,
     workspaces,
 )
@@ -78,8 +81,11 @@ for module in (
     frames,
     bus,
     check_names,
+    checks,
     databases,
     displays,
+    personal,
+    trash,
     workspaces,
 ):
     # Required for every endpoint here, so a new one cannot be public by accident.

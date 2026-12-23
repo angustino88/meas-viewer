@@ -1,0 +1,304 @@
+"""Automatic checks: the bus health and saved event searches, on every new recording.
+
+A workspace says what is checked. After a recording was read, or when its DBC files change, a job
+checks it and saves the result, which the list of files shows. The job never waits for signals
+that must be converted first: it goes back to the queue, and is sent again when one is there.
+"""
+
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.orm import Session, joinedload
+
+from app.core.db import session_scope
+from app.domain.models import (
+    ChannelGroup,
+    Check,
+    CheckResult,
+    CheckState,
+    GroupState,
+    Job,
+    JobState,
+    Measurement,
+    Signal,
+    Status,
+    Workspace,
+    utcnow,
+)
+from app.processing import findings
+from app.processing.scan import Report
+from app.services import bus_health, computed, event_search, jobs
+from app.services.errors import ServiceError
+from app.storage.local import LocalStorage
+
+MOST = 50  # searches in a workspace
+LIMITS = (1, 2, 3, 5, 10)  # missing frames, as in the bus health
+# Values that are not available, and a DBC that is not up to date, are common in good recordings.
+USUAL = {
+    "on": True,
+    "kinds": ["timing", "counter", "checksum", "error", "state"],
+    "limit": 2,
+}
+
+
+# ---------------------------------------------------------------- what is checked
+
+
+def bus_rule(w: Workspace) -> dict:
+    return {**USUAL, **(w.bus_check or {})}
+
+
+def set_bus_rule(s: Session, w: Workspace, on: bool, kinds: list[str], limit: int) -> None:
+    if limit not in LIMITS:
+        raise ServiceError(400, "This number of missing frames cannot be chosen.")
+    if on and not kinds:
+        raise ServiceError(400, "Choose at least one kind of finding.")
+    w.bus_check = {"on": on, "kinds": [k for k in findings.KINDS if k in kinds], "limit": limit}
+    mark_stale(s, w.id)
+
+
+def searches(s: Session, workspace_id: str) -> list[Check]:
+    rows = select(Check).where(Check.workspace_id == workspace_id)
+    return list(s.scalars(rows.order_by(func.lower(Check.name), Check.id)))
+
+
+def save_search(s: Session, w: Workspace, name: str, must_happen: bool, content: dict) -> Check:
+    """Create one, or replace the one with this name."""
+    name = " ".join(name.split())
+    if not name:
+        raise ServiceError(400, "Enter a name.")
+    existing = searches(s, w.id)
+    row = next((x for x in existing if x.name == name), None)
+    if row is None:
+        if len(existing) >= MOST:
+            raise ServiceError(409, f"A workspace can have {MOST} searches. Delete one first.")
+        row = Check(workspace_id=w.id, name=name)
+        s.add(row)
+    row.must_happen, row.content = must_happen, content
+    mark_stale(s, w.id)
+    s.flush()
+    return row
+
+
+def mark_stale(s: Session, workspace_id: str) -> None:
+    """Results stay visible after a change, but the list says that they are out of date."""
+    here = select(Measurement.id).where(Measurement.workspace_id == workspace_id)
+    s.execute(
+        update(CheckResult).where(CheckResult.measurement_id.in_(here)).values(stale=True),
+        execution_options={"synchronize_session": False},
+    )
+
+
+# ---------------------------------------------------------------- starting
+
+
+def _applies(s: Session, m: Measurement) -> bool:
+    if m.status != Status.READY or m.workspace is None:
+        return False
+    return bool((m.frame_count and bus_rule(m.workspace)["on"]) or searches(s, m.workspace_id))
+
+
+def request(s: Session, m: Measurement) -> Job | None:
+    """The caller dispatches the job after the commit. None: nothing to do, or it waits already."""
+    if not _applies(s, m):
+        s.execute(delete(CheckResult).where(CheckResult.measurement_id == m.id))
+        return None
+    row = s.merge(CheckResult(measurement_id=m.id, state=CheckState.PENDING, stale=False))
+    if row.items is None:
+        row.items = []
+    if _waiting(s, m.id):
+        return None  # it reads what is to be checked when it starts
+    return jobs.add_job(s, m.id, "check")
+
+
+def _waiting(s: Session, measurement_id: str) -> Job | None:
+    return s.scalar(
+        select(Job)
+        .where(
+            Job.measurement_id == measurement_id, Job.kind == "check", Job.state == JobState.QUEUED
+        )
+        .limit(1)
+    )
+
+
+def returned(measurement_id: str) -> None:
+    """A check went back to the queue. The last signal can have been converted just before that,
+    when nothing was waiting for it yet."""
+    with session_scope() as s:
+        busy = s.scalar(
+            select(ChannelGroup.id)
+            .where(
+                ChannelGroup.measurement_id == measurement_id,
+                ChannelGroup.state == GroupState.QUEUED,
+            )
+            .limit(1)
+        )
+    if not busy:
+        wake(measurement_id)
+
+
+def wake(measurement_id: str) -> None:
+    """A signal was converted, for which a check may be waiting."""
+    with session_scope() as s:
+        job = _waiting(s, measurement_id)
+    if job:
+        jobs.dispatch(job)
+
+
+# ---------------------------------------------------------------- the job
+
+
+def run(measurement_id: str, storage: LocalStorage, report: Report) -> None:
+    items, pending = [], False
+    with session_scope() as s:
+        m = s.get_one(Measurement, measurement_id)
+        if not _applies(s, m):
+            s.execute(delete(CheckResult).where(CheckResult.measurement_id == m.id))
+            return
+        rule, rows = bus_rule(m.workspace), searches(s, m.workspace_id)
+        # From here on, a change of the checks makes this result out of date.
+        s.execute(update(CheckResult).where(CheckResult.measurement_id == m.id).values(stale=False))
+        s.commit()
+        with_bus = bool(m.frame_count) and rule["on"]
+        # First, so that their signals are converted while the bus health is calculated.
+        for check in rows:
+            item = _search(s, m, check, storage)
+            pending |= item is None
+            items.append(item)
+    report(None)
+    if with_bus:
+        items.insert(0, _bus(measurement_id, rule, storage, report))
+    if pending:
+        raise jobs.JobBusy
+    states = {x["state"] for x in items}
+    worst_first = (CheckState.FAILED, CheckState.UNKNOWN, CheckState.PASSED)
+    state = next(x for x in worst_first if x in states)
+    _save(measurement_id, state, items)
+
+
+def failed(s: Session, measurement_id: str, error: str) -> None:
+    """The job itself has failed, which says nothing about the recording."""
+    item = {"kind": "job", "name": "", "state": CheckState.UNKNOWN, "problem": error}
+    row = s.get(CheckResult, measurement_id)
+    if row:
+        row.state, row.items, row.checked_at = CheckState.UNKNOWN, [item], utcnow()
+
+
+def _save(measurement_id: str, state: CheckState, items: list[dict]) -> None:
+    with session_scope() as s:
+        # Not `stale`: the checks can have been changed while they were running.
+        s.execute(
+            update(CheckResult)
+            .where(CheckResult.measurement_id == measurement_id)
+            .values(state=state, items=items, checked_at=utcnow())
+        )
+
+
+def _bus(measurement_id: str, rule: dict, storage: LocalStorage, report: Report) -> dict:
+    bus_health.run(measurement_id, storage, report)
+    with session_scope() as s:
+        result = bus_health.load(s, measurement_id, storage)
+    if result is None:
+        raise jobs.JobBusy  # a DBC was attached meanwhile
+    counts = findings.count(result, rule["limit"])
+    counts = {k: n for k, n in counts.items() if k in rule["kinds"]}
+    state = CheckState.FAILED if counts else CheckState.PASSED
+    limit = rule["limit"]
+    return {"kind": "bus", "name": "Bus health", "state": state, "counts": counts, "limit": limit}
+
+
+def _search(s: Session, m: Measurement, check: Check, storage: LocalStorage) -> dict | None:
+    """None while signals are still read from the file."""
+    content = check.content
+    item = {
+        "kind": "search",
+        "id": check.id,
+        "name": check.name,
+        "must_happen": check.must_happen,
+    }
+    try:
+        signals = _signals(s, m, content, storage)
+        found = event_search.search(
+            s,
+            m.id,
+            storage,
+            [
+                (x, c["operator"], c["value"])
+                for x, c in zip(signals, content["conditions"], strict=True)
+            ],
+            content["match"] == "all",
+            content["min_duration_ns"],
+        )
+    except ServiceError as e:
+        s.rollback()
+        return {**item, "state": CheckState.UNKNOWN, "problem": e.message}
+    if found is None:
+        return None
+    starts, ends = found
+    passed = bool(len(starts)) == check.must_happen
+    return {
+        **item,
+        "state": CheckState.PASSED if passed else CheckState.FAILED,
+        "total": len(starts),
+        "total_ns": int((ends - starts).sum()),
+        "first_ns": int(starts[0]) if len(starts) else None,
+    }
+
+
+# ---------------------------------------------------------------- signals by their names
+
+
+def _signals(s: Session, m: Measurement, content: dict, storage: LocalStorage) -> list[Signal]:
+    wanted = [c["signal"] for c in content["conditions"]]
+    found = [_find(s, m.id, ref) for ref in wanted]
+    if not all(found) and content.get("computed"):
+        _create_computed(s, m, content["computed"], storage)
+        found = [_find(s, m.id, ref) for ref in wanted]
+    for ref, x in zip(wanted, found, strict=True):
+        if x is None:
+            raise ServiceError(404, f"This recording has no signal {ref['name']}.")
+    return found
+
+
+def _find(s: Session, measurement_id: str, ref: dict) -> Signal | None:
+    """The same rule as `findSignal` in the browser: another group is fine as long as the name is
+    unique."""
+    same = s.scalars(
+        select(Signal)
+        .join(ChannelGroup)
+        .where(
+            ChannelGroup.measurement_id == measurement_id,
+            ChannelGroup.sample_count > 0,
+            Signal.name == ref["name"],
+            Signal.kind == "numeric",
+        )
+        .options(joinedload(Signal.group))
+        .order_by(
+            ChannelGroup.kind, ChannelGroup.source_index, ChannelGroup.source, ChannelGroup.name
+        )
+    ).all()
+    in_group = [x for x in same if x.group.name == ref["group"]]
+    exact = [x for x in in_group if x.group.source == ref["source"]]
+    return next(iter([*exact, *in_group, *(same if len(same) == 1 else [])]), None)
+
+
+def _create_computed(
+    s: Session, m: Measurement, definitions: list[dict], storage: LocalStorage
+) -> None:
+    """Computed signals belong to one recording, so a new one does not have them yet. What
+    needs one that cannot be created is left out, and is then reported as missing."""
+    known = {
+        x
+        for x in s.scalars(
+            select(ChannelGroup.name).where(
+                ChannelGroup.measurement_id == m.id, ChannelGroup.kind == "computed"
+            )
+        )
+    }
+    for c in definitions:
+        inputs = {alias: _find(s, m.id, ref) for alias, ref in c["inputs"].items()}
+        if c["name"] in known or not all(inputs.values()):
+            continue
+        ids = {alias: x.id for alias, x in inputs.items()}
+        computed.save(
+            s, m, storage, name=c["name"], unit=c["unit"], formula=c["formula"], inputs=ids
+        )
+    s.commit()

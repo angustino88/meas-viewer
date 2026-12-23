@@ -8,7 +8,7 @@ import { Icon } from '../../shared/ui'
 import { choose, EVERYONE } from './spaces'
 
 /** Chooses the workspace whose recordings are listed, and makes new ones. `shared` counts the recordings outside of them. */
-export function SpaceMenu({ spaces, current, shared }: { spaces: Workspace[]; current: Workspace | typeof EVERYONE; shared: number }) {
+export function SpaceMenu({ spaces, current, shared, openTrash }: { spaces: Workspace[]; current: Workspace | typeof EVERYONE; shared: number; openTrash: () => void }) {
   const [open, setOpen] = useState(false)
   const pick = (id: string) => { choose(id); setOpen(false) }
   const own = spaces.filter((w) => w.role === 'owner')
@@ -32,6 +32,7 @@ export function SpaceMenu({ spaces, current, shared }: { spaces: Workspace[]; cu
           <ul className="apart"><Row name="Shared with everyone" on={current === EVERYONE} pick={() => pick(EVERYONE)} about="" size={`${shared} recording${shared === 1 ? '' : 's'}`} /></ul>
         )}
         <New done={pick} />
+        <button type="button" className="trash-button" onClick={() => { setOpen(false); openTrash() }}><Icon name="trash" /> Recently deleted</button>
       </div>
     </Popup>
   )

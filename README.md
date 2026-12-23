@@ -16,7 +16,8 @@ Browser-based viewer for automotive measurement files and CAN logs. Read-only: r
 - **Comparison:** up to four recordings in one graph, moved in time until they match
 - **Bookmarks:** comments on a point in time or a time range, visible to everyone who can open the recording
 - **Pictures:** the graph as a PNG file or in the clipboard, with legend, values and probes
-- **Displays:** save lanes, colors, scaling, filters and searches under a name and open them with any other recording. Every recording opens as you left it
+- **Displays:** save lanes, colors, scaling, filters and searches under a name and open them with any other recording. Every recording opens as you left it, on every PC
+- **Automatic checks:** every new recording is checked for bus faults and for your own searches, and the list of files shows pass or fail
 - **Export:** the original samples of signals as CSV or MF4, for the visible time, P1 to P2 or everything
 - **Signal lists:** export which signals are selected as a small file, and import it with any other recording
 - **Guide:** the most common tasks step by step, with pictures, in the viewer itself
@@ -27,7 +28,7 @@ Browser-based viewer for automotive measurement files and CAN logs. Read-only: r
 - **Time:** whole nanoseconds everywhere
 - **Login:** everyone signs in with Microsoft Entra ID (Azure AD); files are private until their owner shares them
 - **Workspaces:** several for each user, for example one per project, with their own recordings, DBC files and displays. Share one with chosen people, to view or to edit
-- **Cleanup:** files are deleted 14 days after they were last opened, unless you pin them; 100 GB per user
+- **Cleanup:** files are deleted 14 days after they were last opened, unless you pin them; 100 GB per user. What you delete yourself can be restored for 7 days
 
 ## Start with Docker
 
@@ -118,19 +119,44 @@ one. Click its name above the list of files to go to another one or to create on
 |---|---|
 | Share it | **Share**, then the user name of the person. They must have signed in here once |
 | Move a recording | The folder in its row. Bookmarks, computed signals and DBC files go with it |
+| Change several recordings | Tick them, with `Shift` all up to the last one. Then move, keep, check or delete them together |
 | Rename or delete it | **Share**. Deleting takes all of its recordings with it. The first workspace stays |
+| Restore what was deleted | **Undo**, or later **Recently deleted** in the menu with the workspaces |
 
 | Who | Can |
 |---|---|
-| **Can view** | Open recordings and displays |
-| **Can edit** | Also upload, change, move and delete recordings, DBC files and displays |
-| **Owner** | Also share, rename and delete the workspace, and share a single recording with everyone |
+| **Can view** | Open recordings and displays, and see the results of the checks |
+| **Can edit** | Also upload, change, move, delete and restore recordings, DBC files, displays and checks |
+| **Owner** | Also share, rename, delete and restore the workspace, choose its standard display, and share a single recording with everyone |
 
 - Files count for the limit of 100 GB of the workspace's owner, whoever has uploaded them. The limit is for all own workspaces together,
   and the menu shows the size of each one.
 - A new workspace starts with a copy of the counter names and checksum algorithms of your first one.
 - Recordings that others share with everyone are in the menu under **Shared with everyone**.
-- How you left the graph of a recording, and the colors of signals, are kept in your browser. Save a display to share them.
+- In a shared workspace, the name below the upload date says who has uploaded a recording.
+- What is deleted stays under **Recently deleted** for 7 days (`MV_TRASH_DAYS`) and does not count for the limit. When the disk is
+  almost full, it is removed earlier. Recordings that nobody has opened for 14 days are deleted at once.
+- How you left the graph of a recording, the colors of signals, the columns of the trace and the way you search are kept on the server
+  for you alone, so they are the same on every PC. Save a display to share them.
+
+### Automatic checks
+
+![The result of the checks in the list of files](docs/checks.png)
+
+Every new recording is checked after the upload, and again when its DBC files change or when it is moved to another workspace.
+The list of files shows **Passed** or **Failed**. Click it to see why; **Show** opens the recording with the findings or the events.
+
+**Checks** above the list says what is checked in this workspace:
+
+| Check | Fails when |
+|---|---|
+| Bus health of CAN logs | It has a finding of a kind that you ticked. Values that are not available, and differences from the DBC, are common in good recordings, so they do not count at first |
+| Search for events | The conditions are true somewhere, or never, as you choose. Make one in the panel **Events** with **Save as check** |
+
+- Searches find signals by name, like displays. Computed signals that they need are created in the recording.
+- **Not all checked** means that a signal is missing, for example because no DBC is attached yet.
+- After a change of the checks, older results are marked as outdated until you click **Check all recordings again**.
+- A search looks at each signal that it needs, so an MF4 file takes a little longer until its result is there. Uploads go first.
 
 ## Uploading files
 
@@ -287,7 +313,7 @@ bits, so a signal of one bit marks a whole digit. A second click takes the box a
 
 **Pinned rows:** in fixed position, the pin in front of a row keeps it at the top. It stays there with every filter and sort order, and while the
 others are scrolled, as long as the pinned rows need less than half of the panel. They are in the order in which you pinned them,
-and are kept for each recording in this browser.
+and are kept for each recording.
 
 **Columns:** the symbol at the left end of the header, or a right-click on the header, chooses them. The choice holds for all recordings.
 Besides the usual ones there are:
@@ -377,6 +403,10 @@ value until then. Characters that a formula cannot contain become `_`, so `n[rpm
 **Displays** belong to a workspace. They find signals by name, so they fit every recording with the same signals, also an MF4 file
 and a CAN log. Computed signals are saved with them and created where they are missing. The viewer names the signals that a
 recording does not have. Signals of a compared recording come back when a recording with the same letter is there.
+
+The star next to a display makes it the **standard display** of the workspace. It opens by itself with every recording that a person
+has not used yet, so everyone starts with the same view. In a CAN log this happens when its DBC is attached. What you have changed in
+a recording stays. Only the owner of the workspace chooses it.
 
 A display also has the choices in the panels below the graph, so a check is made once and opened with one click:
 
@@ -571,6 +601,7 @@ uploaded again.
 Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
                        │  └─── Redis ── Celery workers
                        │                  heavy: unpacking, MF4 conversion, BLF/ASC indexing
+                       │                  checks: automatic checks, by the same workers when nothing heavy waits
                        │                  light: DBC decoding, computed signals, bus health, cleanup
                        └── DuckDB ── Parquet on the local disk
 ```
@@ -581,8 +612,8 @@ Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
 | `backend/app/decoders` | DBC matching, J1939, fast NumPy decoder |
 | `backend/app/processing` | indexing, conversion, decoding, formulas, bus health, display downsampling |
 | `backend/app/query` | charts, probes, statistics, events, trace and export from Parquet |
-| `backend/app/services` | uploads, unpacking of ZIP files, jobs, computed signals, cleanup, DBC management |
-| `frontend/src/features` | file list and uploads, graph window, workspace, analysis (events, bus health, formulas, XY plot), CAN trace, guide, login |
+| `backend/app/services` | uploads, unpacking of ZIP files, jobs, computed signals, automatic checks, trash and cleanup, DBC management |
+| `frontend/src/features` | file list and uploads, workspaces, checks, graph window, workspace, analysis (events, bus health, formulas, XY plot), CAN trace, guide, login |
 
 ### Uploads
 
@@ -609,7 +640,9 @@ Rules worth knowing before changing code:
 - Charts may show reduced data. **Probes, statistics, events, computed signals and exports always read the original samples.**
 - An API request never opens an original file. If a signal is not converted yet, a job is queued and the API answers 202.
 - BLF times are read relative to the start. Absolute epoch seconds in a float are only accurate to about 238 ns.
-- Every API endpoint requires a login, set once in `app/main.py`. New queries must go through `find_measurement` or `own_measurement`.
+- Every API endpoint requires a login, set once in `app/main.py`. New queries must go through `find_measurement` or `editable_measurement`.
+- Bus findings are counted in the backend (`processing/findings.py`) and listed in the browser (`features/analysis/bus.ts`). The tests of
+  both use `findings.fixture.json`, so change them together.
 - The `jobs` table is the source of truth. Redis only carries job IDs, so a lost or repeated message does no harm.
 - `cantools` is the reference for the NumPy decoder; the tests compare both on random DBC layouts.
 
@@ -617,7 +650,7 @@ Settings are environment variables that start with `MV_`, listed in `backend/app
 
 ## Not included yet
 
-- Projects, sharing with selected people, and an administrator role
+- An administrator role
 - Event search, XY plots and formulas over signals of different recordings
 - Raw CAN frames stored inside MF4 files (these groups are skipped with a note)
 - J1939 messages longer than 8 bytes

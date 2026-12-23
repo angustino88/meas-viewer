@@ -101,6 +101,8 @@ def test_each_has_its_own_things_and_size(samples):
     assert ann.get(f"{API}/check-names").json()["counters"] == []
     assert ann.get(m).json()["workspace_id"] == project
 
+    # The automatic check adds its result to the size.
+    wait_for(lambda: ann.get(m).json()["checks"]["state"] != "PENDING")
     spaces = listed(ann)
     assert spaces["My workspace"]["recordings"] == spaces["My workspace"]["size_bytes"] == 0
     assert spaces["Project"]["recordings"] == 1
@@ -309,6 +311,9 @@ def test_deleting_removes_everything_in_it(samples):
     assert ann.delete(f"{WS}/{project}").status_code == 202
     assert ann.get(m).status_code == bob.get(m).status_code == 404
     assert set(listed(ann)) == {"My workspace"} == set(listed(bob))
+    assert storage.database_path(database).exists(), "it can still be restored"
+    assert bob.delete(f"{API}/trash/workspaces/{project}").status_code == 404
+    assert ann.delete(f"{API}/trash/workspaces/{project}").status_code == 202
     assert not storage.database_path(database).exists()
     wait_for(lambda: not storage.processed_dir(mid).exists())
     wait_for(lambda: not (storage.root / "originals" / mid).exists())
@@ -370,19 +375,24 @@ def test_an_older_database_is_taken_over(tmp_path):
     assert db.execute("SELECT id, owner_id, name FROM workspaces").fetchall() == [
         ("ann", "ann", "My workspace")
     ]
-    rows = db.execute("SELECT id, workspace_id FROM measurements ORDER BY id").fetchall()
-    assert rows == [("m1", "ann"), ("old", None)]
+    rows = db.execute("SELECT id, workspace_id, uploaded_by_id FROM measurements ORDER BY id")
+    assert rows.fetchall() == [("m1", "ann", "ann"), ("old", None, None)]
     assert db.execute("PRAGMA foreign_key_check").fetchall() == []
 
     # Back again, with the same DBC in a second workspace
-    db.execute("INSERT INTO workspaces VALUES ('w2', 'ann', 'Two', ?)", (now,))
+    db.execute(
+        "INSERT INTO workspaces (id, owner_id, name, created_at) VALUES ('w2', 'ann', 'Two', ?)",
+        (now,),
+    )
+    db.execute("UPDATE measurements SET status = 'TRASHED', trashed_at = ? WHERE id = 'm1'", (now,))
     db.execute("INSERT INTO bus_databases VALUES ('e', 'w2', 'a.dbc', 'x', 5, 0, ?)", (now,))
     db.execute("UPDATE database_attachments SET database_id = 'e'")
     db.execute("UPDATE measurements SET workspace_id = 'w2' WHERE id = 'm1'")
     db.commit()
     alembic("downgrade", "0005")
     assert counts() == before
-    assert db.execute("SELECT owner_id FROM measurements WHERE id = 'm1'").fetchone() == ("ann",)
+    row = db.execute("SELECT owner_id, status FROM measurements WHERE id = 'm1'").fetchone()
+    assert row == ("ann", "READY"), "what was deleted is back, because it cannot be hidden"
     assert db.execute("SELECT database_id FROM database_attachments").fetchone() == ("d",)
     assert db.execute("PRAGMA foreign_key_check").fetchall() == []
     db.close()

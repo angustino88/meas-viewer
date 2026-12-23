@@ -47,6 +47,10 @@ export interface Session extends Display {
   // Only in older sessions, now a part of the panels
   bottom?: BottomPanel | null
   pins?: Pin[]
+  begun?: boolean // something was in the graph, so the standard display does not open any more
+  // Only in the copy of the browser
+  user?: string // whose it is. Not in older sessions
+  sent?: boolean // the server has it too
 }
 
 type State = ReturnType<typeof useWorkspace.getState>
@@ -175,6 +179,7 @@ export async function createComputed(display: Display, measurementId: string, gr
     const inputs = Object.entries(c.inputs).map(([alias, ref]) => [alias, findSignal(ref, now)?.signal.id] as const)
     if (!used || inputs.some(([, id]) => !id)) continue
     await api.saveComputed(measurementId, { name: c.name, unit: c.unit, formula: c.formula, inputs: Object.fromEntries(inputs) as Record<string, string> })
+      .catch((error) => { if ((error as { status?: number }).status !== 409) throw error }) // an automatic check, or somebody else, was faster
     now = await reload()
   }
   return now

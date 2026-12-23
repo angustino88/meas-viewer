@@ -13,6 +13,8 @@ export interface Condition {
 /** The search as it stands in the form. */
 export interface Draft { conditions: Condition[]; match: EventQuery['match']; least: string }
 
+export const OPERATORS: Record<Operator, string> = { '>': '>', '>=': '≥', '<': '<', '<=': '≤', '=': '=', '!=': '≠', invalid: 'is invalid' }
+
 let nextKey = 1
 export const newCondition = (signal: SignalInfo | null = null): Condition => ({ key: nextKey++, signal, operator: '>', value: '' })
 

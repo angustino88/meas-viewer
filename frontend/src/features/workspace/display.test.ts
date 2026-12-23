@@ -2,12 +2,13 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import type { Group, SignalInfo } from '../../api/types'
 import { apply, capture, createComputed, parseDisplay } from './display'
 import { findSignal } from './compare'
-import { restoreSession, saveSession } from './session'
+import { choose, readSession, restoreSession, saveSession, sendSession } from './session'
 import { openRecording } from './shortcuts'
 import { useWorkspace } from './store'
 
 const saveComputed = vi.hoisted(() => vi.fn())
-vi.mock('../../api/client', () => ({ api: { saveComputed } }))
+const saveView = vi.hoisted(() => vi.fn())
+vi.mock('../../api/client', () => ({ api: { saveComputed, saveView }, ApiError: Error }))
 
 const signal = (id: string, name: string, more: Partial<SignalInfo> = {}) => ({ id, name, unit: 'V', kind: 'numeric', discrete: false, value_table: null, formula: null, inputs: null, ...more }) as unknown as SignalInfo
 const group = (id: string, name: string, signals: SignalInfo[], more: Partial<Group> = {}): Group => ({ id, name, kind: 'native', source: '', sample_count: 10, state: 'READY', signals, ...more }) as Group
@@ -95,11 +96,41 @@ it('opens a recording as it was left', () => {
   useWorkspace.setState({ view: { start: 100, end: 200 }, probes: { p1: 120, p2: 180 }, probeCount: 1 })
   saveSession('m', groups)
   state().reset()
-  restoreSession('other', groups)
+  restoreSession(readSession('other'), groups)
   expect(state().panes).toEqual([])
-  restoreSession('m', groups)
+  restoreSession(readSession('m'), groups)
   expect(names()).toEqual([['Speed', 'Torque', 'Gear'], ['Pressure']])
   expect(state()).toMatchObject({ view: { start: 100, end: 200 }, probes: { p1: 120, p2: 180 }, probeCount: 1, full: { start: 0, end: 1000 } })
+})
+
+it('takes the state of the server, unless it did not get the last changes', () => {
+  const [old, late] = [{ at: 1 }, { at: 5 }]
+  expect(choose(null, null, 'ann')).toBeNull()
+  expect(choose({ ...late, user: 'ann', sent: true }, old, 'ann')).toBe(old) // the clock of the other PC is behind
+  const unsent = { ...late, user: 'ann' }
+  expect(choose(unsent, old, 'ann')).toBe(unsent)
+  expect(choose(unsent, { at: 9 }, 'ann')).toEqual({ at: 9 })
+  expect(choose(unsent, null, 'bob')).toBeNull() // of somebody else
+  expect(choose(late, null, 'bob')).toBe(late) // from before the server had them
+  expect(choose(late, old, 'bob')).toBe(old)
+})
+
+it('sends the last state to the server and remembers that it has arrived', async () => {
+  const groups = recording('1')
+  openRecording('m', false)
+  draw(groups)
+  saveView.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined)
+  saveSession('m', groups)
+  await sendSession()
+  expect(readSession('m')).toMatchObject({ begun: true })
+  expect(readSession('m')!.sent).toBeUndefined()
+  saveSession('m', groups)
+  await sendSession(true)
+  expect(saveView).toHaveBeenLastCalledWith('m', expect.objectContaining({ version: 1, begun: true }), true)
+  expect(saveView.mock.lastCall![1]).not.toHaveProperty('user')
+  expect(readSession('m')!.sent).toBe(true)
+  await sendSession() // nothing new
+  expect(saveView).toHaveBeenCalledTimes(2)
 })
 
 it('keeps the sessions of the last 30 recordings', () => {

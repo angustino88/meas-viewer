@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { Frame, TraceColumn } from '../../api/types'
 import { formatCanId, formatClock, formatSeconds } from '../../shared/format'
+import { onSetting, readSetting, saveSetting } from '../../shared/settings'
 import { byteCount, dlcCode, plainText } from './bytes'
 import { besideName, frameType } from './row'
 
@@ -42,24 +43,17 @@ const ALL = Object.keys(COLUMNS) as ColumnKey[]
 export const USUAL = ALL.filter((key) => COLUMNS[key].usual)
 
 const SAVED = 'trace-columns'
-export function readColumns(saved: string | null): ColumnKey[] {
-  try {
-    const keys: unknown = JSON.parse(saved ?? 'null')
-    if (Array.isArray(keys)) return ALL.filter((key) => COLUMNS[key].always || keys.includes(key))
-  } catch { /* damaged */ }
-  return USUAL
-}
-const saved = () => { try { return localStorage.getItem(SAVED) } catch { return null /* storage not available */ } }
+export const readColumns = (keys: unknown): ColumnKey[] =>
+  (Array.isArray(keys) ? ALL.filter((key) => COLUMNS[key].always || keys.includes(key)) : USUAL)
 
 /** The columns that the user wants to see, in every recording. */
-export const useColumns = create<{ shown: ColumnKey[] }>()(() => ({ shown: readColumns(saved()) }))
+export const useColumns = create<{ shown: ColumnKey[] }>()(() => ({ shown: readColumns(readSetting(SAVED)) }))
+onSetting(SAVED, () => useColumns.setState({ shown: readColumns(readSetting(SAVED)) }))
 
 export function setColumns(keys: ColumnKey[]) {
   const shown = ALL.filter((key) => COLUMNS[key].always || keys.includes(key))
   useColumns.setState({ shown })
-  try {
-    localStorage.setItem(SAVED, JSON.stringify(shown))
-  } catch { /* storage not available */ }
+  saveSetting(SAVED, shown)
 }
 
 /** Those on the left, which stay in place, and the others. In fixed position no row is the frame before. */

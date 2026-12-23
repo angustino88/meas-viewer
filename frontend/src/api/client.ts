@@ -1,7 +1,7 @@
 import type {
-  Attachment, AuthConfig, Bookmark, BusHealth, CanChannel, CheckNames, ChecksumTry, ComputedSignal, CounterRange, Database, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
-  Frame, Group, Identifier, KnownAlgorithm, Measurement, Member, Method, ProbeResult, Protected, SavedDisplay, SignalInfo, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
-  UploadState, User, Workspace, XyData,
+  Attachment, AuthConfig, Bookmark, BulkAction, BulkResult, BusHealth, BusRule, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
+  Frame, Group, Identifier, KnownAlgorithm, Measurement, Member, Method, ProbeResult, Protected, SavedDisplay, SearchCheck, SignalInfo, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
+  Trash, UploadState, User, Workspace, XyData,
 } from './types'
 
 const BASE = '/api/v1'
@@ -99,6 +99,14 @@ export const api = {
   login: (id_token: string, nonce_secret: string) => send<{ user: User }>('POST', '/auth/login', { id_token, nonce_secret }),
   logout: () => send<void>('POST', '/auth/logout'),
 
+  settings: () => request<Record<string, unknown>>('/settings'),
+  /** `keepalive` lets it arrive when the page is closed, up to 64 KB. */
+  saveSetting: (key: string, value: unknown, keepalive = false) =>
+    request<void>(`/settings/${key}`, { method: 'PUT', keepalive, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value }) }),
+  view: (id: string) => request<{ content: unknown }>(`${m(id)}/view`),
+  saveView: (id: string, content: unknown, keepalive = false) =>
+    request<void>(`${m(id)}/view`, { method: 'PUT', keepalive, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content }) }),
+
   workspaces: () => request<Workspace[]>('/workspaces'),
   createWorkspace: (name: string) => send<Workspace>('POST', '/workspaces', { name }),
   renameWorkspace: (id: string, name: string) => send<Workspace>('PATCH', `/workspaces/${id}`, { name }),
@@ -111,6 +119,10 @@ export const api = {
   open: (id: string) => send<Measurement>('POST', `${m(id)}/open`),
   change: (id: string, patch: { keep?: boolean; shared?: boolean; workspace_id?: string }) => send<Measurement>('PATCH', m(id), patch),
   remove: (id: string) => send<void>('DELETE', m(id)),
+  bulk: (ids: string[], action: BulkAction, workspace_id?: string) => send<BulkResult>('POST', '/measurements/bulk', { ids, action, workspace_id }),
+  trash: () => request<Trash>('/trash'),
+  restoreWorkspace: (id: string) => send<void>('POST', `/trash/workspaces/${id}/restore`),
+  purgeWorkspace: (id: string) => send<void>('DELETE', `/trash/workspaces/${id}`),
   cancel: (id: string) => send<Measurement>('POST', `${m(id)}/cancel`),
   retry: (id: string) => send<Measurement>('POST', `${m(id)}/retry`),
   usage: () => request<StorageUsage>('/storage/usage'),
@@ -160,6 +172,13 @@ export const api = {
   displays: (workspace: string | null) => request<SavedDisplay[]>(at('/displays', workspace)),
   saveDisplay: (workspace: string | null, name: string, content: unknown) => send<SavedDisplay>('PUT', at('/displays', workspace), { name, content }),
   removeDisplay: (id: string) => send<void>('DELETE', `/displays/${id}`),
+  setStandard: (id: string, standard: boolean) => send<SavedDisplay>('PUT', `/displays/${id}/standard`, { standard }),
+
+  checks: (workspace: string) => request<Checks>(at('/checks', workspace)),
+  setBusRule: (workspace: string, rule: BusRule) => send<Checks>('PUT', at('/checks/bus', workspace), rule),
+  saveCheck: (workspace: string, check: SearchCheck) => send<Checks>('PUT', at('/checks', workspace), check),
+  removeCheck: (id: string) => send<void>('DELETE', `/checks/${id}`),
+  runChecks: (workspace: string) => send<Checks>('POST', at('/checks/run', workspace)),
 
   events: (id: string, query: EventQuery, signal?: AbortSignal) =>
     send<EventList | { status: 'pending' }>('POST', `${m(id)}/events`, query, signal),

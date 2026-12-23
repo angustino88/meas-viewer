@@ -4,7 +4,7 @@ from fastapi import APIRouter
 from sqlalchemy import func, select
 from sqlalchemy.orm import joinedload
 
-from app.api.deps import CurrentUser, Db, Storage
+from app.api.deps import CurrentUser, Db
 from app.api.schemas import MemberIn, MemberOut, WorkspaceIn, WorkspaceOut
 from app.domain.models import User, Workspace, WorkspaceMember
 from app.services import jobs, workspaces
@@ -83,14 +83,12 @@ def rename_workspace(
 
 
 @router.delete("/{workspace_id}", status_code=202)
-def delete_workspace(workspace_id: str, s: Db, user: CurrentUser, storage: Storage) -> None:
-    """With everything in it."""
-    removals, files = workspaces.remove(s, workspaces.find(s, user, workspace_id, Role.OWNER))
+def delete_workspace(workspace_id: str, s: Db, user: CurrentUser) -> None:
+    """With everything in it. It can be restored for some days, see trash.py."""
+    unfinished = workspaces.put_in_trash(s, workspaces.find(s, user, workspace_id, Role.OWNER))
     s.commit()
-    for job in removals:
+    for job in unfinished:
         jobs.dispatch(job)
-    for database_id in files:
-        storage.database_path(database_id).unlink(missing_ok=True)
 
 
 @router.get("/{workspace_id}/members")

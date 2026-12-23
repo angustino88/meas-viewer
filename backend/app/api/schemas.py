@@ -1,9 +1,10 @@
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, FiniteFloat
 
-from app.domain.models import Measurement
+from app.domain.models import CheckState, Measurement
+from app.processing.findings import KINDS
 from app.query.events import Operator
 from app.services.cleanup import expires_at
 from app.services.workspaces import Access, Role
@@ -31,6 +32,13 @@ class UploadState(BaseModel):
     received: list[ChunkOut]
 
 
+class CheckResultOut(BaseModel):
+    state: CheckState
+    stale: bool  # the checks were changed since then
+    items: list[dict]  # one for each check, see services/auto_checks.py
+    checked_at: datetime | None
+
+
 class MeasurementOut(BaseModel):
     id: str
     filename: str
@@ -50,6 +58,8 @@ class MeasurementOut(BaseModel):
     # None: the user cannot open the workspace, only this recording, which is shared with everyone
     workspace_id: str | None
     owner: str | None  # of the workspace
+    uploaded_by: str | None  # None: not known, or the user cannot open the workspace
+    checks: CheckResultOut | None  # None: nothing is checked
     archive_id: str | None  # of the ZIP it came in
     archive_path: str | None
     created_at: datetime
@@ -60,14 +70,19 @@ class MeasurementOut(BaseModel):
     def of(cls, m: Measurement, access: Access) -> MeasurementOut:
         fields = {name: getattr(m, name) for name in cls.model_fields if hasattr(m, name)}
         start = None if m.start_time_ns is None else str(m.start_time_ns)
+        inside = access.role(m.workspace_id) is not None
         return cls(
             **{
                 **fields,
                 "start_time_ns": start,
                 "expires_at": expires_at(m),
                 "mine": access.can_edit(m.workspace_id),
-                "workspace_id": m.workspace_id if access.role(m.workspace_id) else None,
+                "workspace_id": m.workspace_id if inside else None,
                 "owner": m.workspace.owner.display_name if m.workspace else None,
+                "uploaded_by": m.uploaded_by.display_name if inside and m.uploaded_by else None,
+                "checks": CheckResultOut.model_validate(m.check, from_attributes=True)
+                if inside and m.check
+                else None,
             }
         )
 
@@ -83,6 +98,63 @@ class MeasurementPatch(BaseModel):
     keep: bool | None = None
     shared: bool | None = None
     workspace_id: str | None = None  # move it there
+
+
+class Bulk(BaseModel):
+    """One change for several recordings."""
+
+    ids: list[str] = Field(min_length=1, max_length=2000)
+    action: Literal["move", "keep", "release", "check", "delete", "restore", "remove"]
+    workspace_id: str | None = None  # for "move"
+
+
+class BulkProblem(BaseModel):
+    id: str
+    filename: str | None
+    detail: str
+
+
+class BulkOut(BaseModel):
+    done: list[str]
+    problems: list[BulkProblem]
+
+
+class TrashedWorkspace(BaseModel):
+    id: str
+    name: str
+    recordings: int
+    size_bytes: int
+    trashed_at: datetime
+    gone_at: datetime
+
+
+class TrashedRecording(BaseModel):
+    id: str
+    filename: str
+    format: str
+    size_bytes: int
+    workspace: str
+    trashed_by: str | None
+    trashed_at: datetime
+    gone_at: datetime
+
+
+class TrashOut(BaseModel):
+    days: int
+    workspaces: list[TrashedWorkspace]
+    recordings: list[TrashedRecording]
+
+
+class SettingIn(BaseModel):
+    value: Any
+
+
+class ViewIn(BaseModel):
+    content: dict
+
+
+class ViewOut(BaseModel):
+    content: dict | None
 
 
 class WorkspaceIn(BaseModel):
@@ -171,6 +243,55 @@ class EventQuery(BaseModel):
     conditions: list[EventCondition] = Field(min_length=1, max_length=10)
     match: Literal["all", "any"] = "all"
     min_duration_ns: int = Field(default=0, ge=0)
+
+
+class SignalRef(BaseModel):
+    """A signal by its names, because its ID is different in every recording."""
+
+    name: str = Field(min_length=1, max_length=512)
+    group: str = Field(max_length=255)
+    source: str = Field(max_length=255)
+
+
+class NamedCondition(BaseModel):
+    signal: SignalRef
+    operator: Operator
+    value: FiniteFloat = 0.0
+
+
+class NamedComputed(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    unit: str = Field(default="", max_length=64)
+    formula: str = Field(max_length=2000)
+    inputs: dict[str, SignalRef] = Field(max_length=100)
+
+
+class SearchCheck(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    must_happen: bool = False
+    conditions: list[NamedCondition] = Field(min_length=1, max_length=10)
+    match: Literal["all", "any"] = "all"
+    min_duration_ns: int = Field(default=0, ge=0)
+    # Created in recordings that do not have them, inputs first
+    computed: list[NamedComputed] = Field(default=[], max_length=50)
+
+
+class CheckOut(SearchCheck):
+    id: str
+
+
+class BusRule(BaseModel):
+    on: bool
+    # Kinds of findings with which a recording fails
+    kinds: list[Literal[KINDS]]
+    limit: int  # missing frames in a row
+
+
+class ChecksOut(BaseModel):
+    bus: BusRule
+    searches: list[CheckOut]
+    recordings: int
+    outdated: int  # of them, never checked or not since the last change
 
 
 class ComputedSignal(BaseModel):
@@ -267,7 +388,12 @@ class DisplayIn(BaseModel):
 
 class DisplayOut(DisplayIn):
     id: str
+    standard: bool  # opens by itself with every new recording
     updated_at: datetime
+
+
+class StandardIn(BaseModel):
+    standard: bool
 
 
 class DatabaseOut(BaseModel):

@@ -21,11 +21,48 @@ export interface Measurement {
   mine: boolean // the user may change and delete it
   workspace_id: string | null // null: only this recording is shared, not its workspace
   owner: string | null // of the workspace
+  uploaded_by: string | null
+  checks: CheckResult | null // null: nothing is checked
   archive_id: string | null // of the ZIP it came in
   archive_path: string | null // 'drives.zip/monday/a.mf4'
   created_at: string
   last_opened_at: string
   expires_at: string | null
+}
+
+/** What the automatic checks have found in a recording. */
+export interface CheckResult {
+  state: 'PENDING' | CheckItem['state']
+  stale: boolean // the checks were changed since then
+  items: CheckItem[]
+  checked_at: string | null
+}
+export type CheckItem = { name: string; state: 'PASSED' | 'FAILED' | 'UNKNOWN'; problem?: string } & (
+  | { kind: 'bus'; counts: Partial<Record<FindingKind, number>>; limit: number }
+  | { kind: 'search'; id: string; must_happen: boolean; total?: number; total_ns?: number; first_ns?: number | null }
+  | { kind: 'job' }
+)
+export type FindingKind = 'timing' | 'counter' | 'checksum' | 'invalid' | 'error' | 'state' | 'dbc'
+export interface BusRule { on: boolean; kinds: FindingKind[]; limit: number }
+export interface NamedSignal { name: string; group: string; source: string }
+/** A search for events that belongs to the workspace. Signals have names, because every recording has other IDs. */
+export interface SearchCheck {
+  name: string
+  must_happen: boolean // false: a recording fails when it happens
+  conditions: { signal: NamedSignal; operator: Operator; value: number }[]
+  match: 'all' | 'any'
+  min_duration_ns: number
+  computed: { name: string; unit: string; formula: string; inputs: Record<string, NamedSignal> }[]
+}
+export interface Checks { bus: BusRule; searches: (SearchCheck & { id: string })[]; recordings: number; outdated: number }
+
+export type BulkAction = 'move' | 'keep' | 'release' | 'check' | 'delete' | 'restore' | 'remove'
+export interface BulkResult { done: string[]; problems: { id: string; filename: string | null; detail: string }[] }
+interface Trashed { id: string; size_bytes: number; trashed_at: string; gone_at: string }
+export interface Trash {
+  days: number
+  workspaces: (Trashed & { name: string; recordings: number })[]
+  recordings: (Trashed & { filename: string; format: string; workspace: string; trashed_by: string | null })[]
 }
 
 export interface AuthConfig { authority: string; client_id: string }
@@ -61,6 +98,7 @@ export interface StorageUsage {
   warning: boolean
   blocked: boolean
   expire_days: number
+  trash_days: number
   max_upload_bytes: number
   own_bytes: number
   quota_bytes: number
@@ -119,7 +157,7 @@ export interface XyData { status: 'ready'; samples: number; t_ns: number[]; x: n
 /** A comment on one recording. A point in time ends where it starts. */
 export interface Bookmark extends TimeRange { id: string; text: string; updated_at: string }
 
-export interface SavedDisplay { id: string; name: string; content: unknown; updated_at: string }
+export interface SavedDisplay { id: string; name: string; content: unknown; updated_at: string; standard: boolean }
 
 export interface Group {
   id: string

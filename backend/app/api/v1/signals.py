@@ -7,9 +7,9 @@ from sqlalchemy.orm import joinedload
 from app.api.deps import CurrentUser, Db, Storage, ready_measurement
 from app.api.schemas import EventQuery, ProbeQuery, SignalQuery, StatisticsQuery, StepQuery
 from app.core.config import get_settings
-from app.domain.models import ChannelGroup, GroupState, Signal
-from app.query import events, series
-from app.services import conversion
+from app.domain.models import ChannelGroup, Signal
+from app.query import series
+from app.services import conversion, event_search
 
 router = APIRouter(prefix="/measurements/{measurement_id}", tags=["signals"])
 MAX_EVENTS = 5000  # in one answer
@@ -38,15 +38,10 @@ def _json(content, status: int = 200) -> Response:
 
 
 def _not_ready(x: Signal) -> dict | None:
-    if x.file is not None:
+    state = conversion.state_of(x)
+    if state == "ready":
         return None
-    if x.kind == "unsupported":
-        return {"id": x.id, "status": "unsupported"}
-    if x.group.sample_count == 0:
-        return {"id": x.id, "status": "empty"}
-    if x.group.state == GroupState.FAILED:
-        return {"id": x.id, "status": "failed", "error": x.group.error}
-    return {"id": x.id, "status": "pending"}
+    return {"id": x.id, "status": state, **({"error": x.group.error} if state == "failed" else {})}
 
 
 def _empty(x: Signal) -> dict:
@@ -186,30 +181,13 @@ def find_events(
     """Time ranges of the whole recording in which the conditions are true."""
     m = ready_measurement(s, measurement_id, user)
     signals = {x.id: x for x in _signals(s, measurement_id, [c.signal_id for c in body.conditions])}
-    conversion.request(s, list(signals.values()))
-    states = {i: _not_ready(x) for i, x in signals.items()}
-    for i, x in signals.items():
-        status = states[i]["status"] if states[i] else "ready"
-        if status == "failed":
-            raise HTTPException(409, f"{x.name} could not be read: {states[i]['error']}")
-        if status == "empty":
-            raise HTTPException(409, f"{x.name} has no samples in this recording.")
-        if status == "unsupported" or x.kind == "text":
-            raise HTTPException(409, f"{x.name} has no numbers, so it cannot be searched.")
-    if any(states.values()):
+    conditions = [(signals[c.signal_id], c.operator, c.value) for c in body.conditions]
+    found = event_search.search(
+        s, measurement_id, storage, conditions, body.match == "all", body.min_duration_ns
+    )
+    if found is None:
         return _json({"status": "pending"}, 202)
-
-    folder = storage.processed_dir(measurement_id)
-    conditions = []
-    for c in body.conditions:
-        x = signals[c.signal_id]
-        conditions.append(events.Condition(folder / x.file, x.column, c.operator, c.value))
-    try:
-        starts, ends = events.search(conditions, body.match == "all", body.min_duration_ns)
-    except events.TooManyChanges:
-        raise HTTPException(
-            400, "A condition changes too often in this recording. Choose another limit."
-        ) from None
+    starts, ends = found
     return _json(
         {
             "status": "ready",

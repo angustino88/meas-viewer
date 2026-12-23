@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { BusChannel, BusHealth, BusMessage, ControllerState, Faults, Group } from '../../api/types'
 import { checksOf, findingsOf, gapCount, guessRate, highest, isShortened, lengthText, loadOf, matches, messagesOf, rateText, resetBus, setLimit, signalOf, timingText, useBus } from './bus'
 import { csvText, findingsTable, messagesTable } from './busTable'
+import fixture from './findings.fixture.json'
 import { sortBy } from './sorting'
 
 const MS = 1e6
@@ -220,6 +221,16 @@ describe('compared with the DBC', () => {
     // The list of messages has all of them.
     expect(messagesOf(data, list).map((r) => [r.name, r.m?.count ?? 'never'])).toEqual([[null, 100], [null, 100], ['A', 100], ['Climate', 'never'], ['Rare', 'never']])
   })
+})
+
+it('finds as much as the automatic checks of the server', () => {
+  const count = (limit: number) => {
+    const found: Record<string, number> = {}
+    for (const { kind } of findingsOf(fixture.bus as unknown as BusHealth, limit)) found[kind] = (found[kind] ?? 0) + 1
+    return found
+  }
+  expect(Object.keys(fixture.counts)).toEqual(fixture.bus.limits.map(String))
+  for (const [limit, counts] of Object.entries(fixture.counts)) expect(count(Number(limit))).toEqual(counts)
 })
 
 it('counts the findings of each message', () => {

@@ -4,6 +4,7 @@ import { api } from '../../api/client'
 import type { Workspace } from '../../api/types'
 import { formatBytes } from '../../shared/format'
 import { Dialog, IconButton, Notice, Spinner } from '../../shared/ui'
+import { offerUndo } from '../files/Trash'
 import { useMe } from '../login/Login'
 
 /** Name, people and end of a workspace. Only its owner can change them, others can leave. */
@@ -31,7 +32,11 @@ function Content({ space, done }: { space: Workspace; done: () => void }) {
   const remove = useMutation({ mutationFn: (user: string) => api.removeMember(space.id, user), onSettled: refresh })
   const end = useMutation({
     mutationFn: () => (mine ? api.removeWorkspace(space.id) : api.removeMember(space.id, me!.id)),
-    onSuccess: () => { done(); return refreshAll('workspaces', 'measurements', 'usage') }, // it has no members to ask for any more
+    onSuccess: () => {
+      if (mine) offerUndo(`“${space.name}” was deleted.`, () => api.restoreWorkspace(space.id))
+      done()
+      return refreshAll('workspaces', 'measurements', 'usage', 'trash') // it has no members to ask for any more
+    },
   })
   const error = rename.error ?? share.error ?? remove.error ?? end.error ?? members.error
 
@@ -40,7 +45,7 @@ function Content({ space, done }: { space: Workspace; done: () => void }) {
   function finish() {
     const n = space.recordings
     const question = mine
-      ? `Delete “${space.name}”${n ? ` with ${n} recording${n === 1 ? '' : 's'} (${formatBytes(space.size_bytes)})` : ''}, its DBC files and displays?${space.members ? ' The people you share it with lose them too.' : ''} This cannot be undone.`
+      ? `Delete “${space.name}”${n ? ` with ${n} recording${n === 1 ? '' : 's'} (${formatBytes(space.size_bytes)})` : ''}, its DBC files and displays?${space.members ? ' The people you share it with lose them too.' : ''} You can restore it for some days.`
       : `Leave “${space.name}”? Only ${space.owner} can add you again.`
     if (confirm(question)) end.mutate()
   }

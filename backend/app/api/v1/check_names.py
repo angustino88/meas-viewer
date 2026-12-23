@@ -6,7 +6,7 @@ from app.api.deps import Db, EditWorkspace, OpenWorkspace
 from app.api.schemas import Algorithm, AlgorithmUse, CheckNamesBody, CheckNamesOut, KnownAlgorithm
 from app.processing.algorithms import KNOWN, Use
 from app.processing.checks import Names
-from app.services import bus_health
+from app.services import auto_checks, bus_health
 
 router = APIRouter(prefix="/check-names", tags=["bus"])
 
@@ -25,7 +25,10 @@ def save_names(body: CheckNamesBody, s: Db, w: EditWorkspace) -> CheckNamesOut:
         tuple((x.name, x.formula) for x in body.algorithms),
         tuple(Use(**{**x.model_dump(), "values": tuple(x.values.items())}) for x in body.uses),
     )
-    return _out(bus_health.save_names(s, w.id, names))
+    saved = bus_health.save_names(s, w.id, names)
+    auto_checks.mark_stale(s, w.id)
+    s.commit()
+    return _out(saved)
 
 
 def _out(names: Names) -> CheckNamesOut:

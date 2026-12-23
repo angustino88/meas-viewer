@@ -39,6 +39,7 @@ class Settings(BaseSettings):
 
     expire_days: int = 14
     abandoned_upload_hours: int = 24
+    trash_days: int = 7  # in which something deleted can be restored
     disk_warn_percent: float = 80
     disk_block_percent: float = 90
 

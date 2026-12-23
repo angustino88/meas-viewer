@@ -48,7 +48,7 @@ export function WorkspacePage({ id }: { id: string }) {
   useEffect(() => {
     const clear = () => { reset(); resetEvents(); resetBus(); resetXy(); resetTrace() }
     clear()
-    return () => { flushSession(); clear() }
+    return () => { void flushSession(); clear() }
   }, [id, reset])
   const duration = measurement.data?.duration_ns
   useEffect(() => { if (duration) setDuration(duration) }, [duration, setDuration])
@@ -152,7 +152,7 @@ export function WorkspacePage({ id }: { id: string }) {
                     </div>
                     {canLog && <div className="tab-body" hidden={bottom !== 'trace'}><TracePanel m={m} groups={groups} shown={bottom === 'trace'} /></div>}
                     {bottom === 'statistics' && <div className="tab-body"><StatisticsTable measurementId={id} /></div>}
-                    {bottom === 'events' && <div className="tab-body"><EventsPanel measurementId={id} groups={channels.data} /></div>}
+                    {bottom === 'events' && <div className="tab-body"><EventsPanel measurementId={id} groups={channels.data} workspace={m.mine ? m.workspace_id : null} /></div>}
                     {bottom === 'bookmarks' && <div className="tab-body"><BookmarksPanel measurementId={id} mine={m.mine} /></div>}
                     {bottom === 'xy' && <div className="tab-body"><XyPanel measurementId={id} groups={groups} /></div>}
                     {canLog && bottom === 'bus' && <div className="tab-body"><BusPanel measurementId={id} filename={m.filename} groups={groups} mine={m.mine} /></div>}

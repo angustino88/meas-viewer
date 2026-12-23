@@ -48,6 +48,8 @@ def test_bookmarks_belong_to_one_recording_and_go_with_it(client, drive, mf4):
     assert client.put(other, json=mark(6)).status_code == 404
     assert client.delete(other).status_code == 404
     assert client.delete(drive).status_code == 202
+    body = {"ids": [drive.rsplit("/", 1)[-1]], "action": "remove"}
+    assert client.post(f"{API}/measurements/bulk", json=body).json()["done"]
 
     def gone():
         with session_scope() as s:

@@ -3,6 +3,7 @@
 import uuid
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 from sqlalchemy import (
     JSON,
@@ -15,6 +16,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy.types import TypeDecorator
@@ -27,6 +29,7 @@ class Status(StrEnum):
     READY = "READY"
     FAILED = "FAILED"
     CANCELED = "CANCELED"
+    TRASHED = "TRASHED"  # was ready, and can be restored for some days
     DELETING = "DELETING"
 
 
@@ -43,6 +46,13 @@ class GroupState(StrEnum):
     QUEUED = "QUEUED"
     READY = "READY"
     FAILED = "FAILED"
+
+
+class CheckState(StrEnum):
+    PENDING = "PENDING"
+    PASSED = "PASSED"
+    FAILED = "FAILED"
+    UNKNOWN = "UNKNOWN"  # something could not be checked, and nothing else has failed
 
 
 class UtcDateTime(TypeDecorator):
@@ -104,6 +114,9 @@ class Workspace(Base):
     )
     name: Mapped[str] = mapped_column(String(80))
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    trashed_at: Mapped[datetime | None] = mapped_column(UtcDateTime)  # deleted, can be restored
+    # How the bus health of every recording is judged, see services/auto_checks.py
+    bus_check: Mapped[dict | None] = mapped_column(JSON)
 
     owner: Mapped[User] = relationship()
 
@@ -177,8 +190,19 @@ class Measurement(Base):
     auto_dbc: Mapped[bool] = mapped_column(default=True)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     last_opened_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    # None: not known, because an older version has not kept it
+    uploaded_by_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", name="fk_measurement_uploaded_by")
+    )
+    trashed_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    trashed_by_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", name="fk_measurement_trashed_by")
+    )
 
     workspace: Mapped[Workspace | None] = relationship()
+    uploaded_by: Mapped[User | None] = relationship(foreign_keys=[uploaded_by_id])
+    trashed_by: Mapped[User | None] = relationship(foreign_keys=[trashed_by_id])
+    check: Mapped[CheckResult | None] = relationship(passive_deletes=True)
     groups: Mapped[list[ChannelGroup]] = relationship(
         back_populates="measurement", cascade="all, delete-orphan", passive_deletes=True
     )
@@ -349,7 +373,68 @@ class Display(Base):
     )
     name: Mapped[str] = mapped_column(String(120))
     content: Mapped[dict] = mapped_column(JSON)
+    # Opens by itself with every new recording. At most one in a workspace
+    standard: Mapped[bool] = mapped_column(default=False, server_default=false())
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, onupdate=utcnow)
+
+
+class UserSetting(Base):
+    """What a user has set for all recordings, such as the colors of signals. The content
+    belongs to the frontend."""
+
+    __tablename__ = "user_settings"
+
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    key: Mapped[str] = mapped_column(String(32), primary_key=True)
+    value: Mapped[Any] = mapped_column(JSON)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, onupdate=utcnow)
+
+
+class RecordingView(Base):
+    """How a user has left a recording: the graph and the panels below it."""
+
+    __tablename__ = "recording_views"
+
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    measurement_id: Mapped[str] = mapped_column(
+        ForeignKey("measurements.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    content: Mapped[dict] = mapped_column(JSON)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, onupdate=utcnow)
+
+
+class Check(Base):
+    """An event search that runs on every new recording of a workspace."""
+
+    __tablename__ = "checks"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", name="fk_check_workspace"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(120))
+    # False: a recording fails when it is found. True: when it is not found
+    must_happen: Mapped[bool] = mapped_column(default=False)
+    content: Mapped[dict] = mapped_column(JSON)  # conditions, with signals by their names
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
+class CheckResult(Base):
+    """What the automatic checks have found in a recording."""
+
+    __tablename__ = "check_results"
+
+    measurement_id: Mapped[str] = mapped_column(
+        ForeignKey("measurements.id", ondelete="CASCADE"), primary_key=True
+    )
+    state: Mapped[str] = mapped_column(String(8), default=CheckState.PENDING)
+    stale: Mapped[bool] = mapped_column(default=False)  # the checks were changed since then
+    items: Mapped[list] = mapped_column(JSON, default=list)
+    checked_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
 
 
 class CheckNames(Base):
@@ -377,7 +462,7 @@ class Job(Base):
     )
     kind: Mapped[str] = mapped_column(
         String(12)
-    )  # ingest | unpack | convert | decode | compute | bus | delete
+    )  # ingest | unpack | convert | decode | compute | bus | check | delete
     payload: Mapped[dict] = mapped_column(JSON, default=dict)
     state: Mapped[str] = mapped_column(String(8), default=JobState.QUEUED)
     attempt: Mapped[int] = mapped_column(Integer, default=0)

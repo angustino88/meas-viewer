@@ -14,6 +14,9 @@ celery_app.conf.update(
     worker_max_tasks_per_child=20,  # returns memory after large files
     task_time_limit=2 * 3600,
     broker_connection_retry_on_startup=True,
+    # The heavy worker also has the queue "checks", from which it only takes something when
+    # nothing heavy is waiting.
+    broker_transport_options={"queue_order_strategy": "priority"},
     timezone="UTC",
     beat_schedule={
         "reconcile-jobs": {"task": "reconcile", "schedule": 60.0},

@@ -128,6 +128,7 @@ def _add_recording(
             chunk_bytes=archive.chunk_bytes,
             fingerprint=uploads.fingerprint(tmp),
             status=Status.QUEUED,
+            uploaded_by_id=archive.uploaded_by_id,
             archive_id=archive.id,
             archive_path=_path(archive, entry),
             archive_fingerprint=archive.fingerprint,

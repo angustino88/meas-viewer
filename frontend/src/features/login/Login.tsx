@@ -2,8 +2,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useState } from 'react'
 import { ApiError, api } from '../../api/client'
 import type { AuthConfig } from '../../api/types'
+import { leaveSettings, loadSettings, sendSettings } from '../../shared/settings'
 import { Notice, Spinner } from '../../shared/ui'
 import { forgetUploads } from '../files/uploads'
+import { flushSession } from '../workspace/session'
 import { finishLogin, startLogin } from './entra'
 
 export const useMe = () => useQuery({ queryKey: ['me'], queryFn: api.me, staleTime: Infinity, retry: false })
@@ -23,6 +25,18 @@ export function LoginGate({ children }: { children: ReactNode }) {
     enabled: login.isFetched,
   })
 
+  // Another PC can change them, so they are read again when the user comes back to this page.
+  const user = me.data?.user.id
+  const settings = useQuery({
+    queryKey: ['settings', user], queryFn: () => loadSettings(user!).then(() => true), enabled: !!user,
+    staleTime: 30_000, refetchOnWindowFocus: true, retry: false, gcTime: Infinity,
+  })
+  useEffect(() => {
+    const closed = () => void sendSettings(true)
+    addEventListener('pagehide', closed)
+    return () => removeEventListener('pagehide', closed)
+  }, [])
+
   // Any request can find out that the session has ended.
   useEffect(() => {
     const ended = () => client.invalidateQueries({ queryKey: ['me'] })
@@ -34,7 +48,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
   const signedOut = me.error instanceof ApiError && me.error.status === 401
   if (config.data && signedOut) return <LoginPage config={config.data} error={login.error?.message} />
   if (me.error) return <div className="center"><Notice tone="error">{me.error.message}</Notice></div>
-  if (!me.data) return <div className="center"><Spinner label="Loading" /></div>
+  if (!me.data || settings.isPending) return <div className="center"><Spinner label="Loading" /></div>
   return children
 }
 
@@ -74,6 +88,7 @@ export function UserMenu() {
   if (!user) return null
   async function signOut() {
     forgetUploads()
+    await Promise.all([flushSession(), leaveSettings()])
     await api.logout()
     location.hash = '#/'
     // Nothing of this user may stay visible for the next one.

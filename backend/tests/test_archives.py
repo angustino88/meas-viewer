@@ -252,4 +252,5 @@ def test_nothing_is_left_in_the_temporary_folder(client, logs):
     mid, _ = upload(client, None, "tmp.zip", data)
     failed(client, mid)
     wait_for(lambda: all(m["status"] == "READY" for m in children(client, mid).values()))
-    assert set(get_storage().tmp.iterdir()) <= before
+    # The automatic checks of the recordings may still be writing theirs.
+    wait_for(lambda: set(get_storage().tmp.iterdir()) <= before)

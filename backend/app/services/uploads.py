@@ -28,7 +28,7 @@ from app.core.config import get_settings
 from app.core.db import session_scope
 from app.domain.models import Job, Measurement, Status, UploadChunk, User, Workspace, utcnow
 from app.services import jobs
-from app.services.cleanup import used_by
+from app.services.cleanup import empty_trash, trash_bytes, used_by
 from app.services.errors import ServiceError
 from app.storage.local import LocalStorage
 
@@ -152,6 +152,7 @@ def start(
         chunk_bytes=get_settings().chunk_bytes,
         fingerprint=mark,
         status=Status.UPLOADING,
+        uploaded_by_id=user.id,
     )
     s.add(m)
     s.flush()
@@ -207,10 +208,22 @@ def check_room(
     )
     total, free = storage.disk_usage()
     needed = (size + int(pending)) * settings.space_factor
-    if needed > free or 100 * (1 - free / total) > settings.disk_block_percent:
+
+    def enough(free: int) -> bool:
+        return needed <= free and 100 * (1 - free / total) <= settings.disk_block_percent
+
+    if enough(free):
+        return
+    if (trash := trash_bytes(s)) and enough(free + trash):
+        empty_trash()
         raise ServiceError(
-            507, "There is not enough free disk space. Delete files you no longer need first."
+            507,
+            "There is not enough free disk space. Deleted recordings are now removed for good "
+            "to make room. Try again in a minute.",
         )
+    raise ServiceError(
+        507, "There is not enough free disk space. Delete files you no longer need first."
+    )
 
 
 def _lock(s: Session, m: Measurement) -> Measurement:

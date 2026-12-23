@@ -6,15 +6,24 @@ from app.api.deps import (
     CurrentUser,
     Db,
     Storage,
+    deleted_measurement,
     editable_measurement,
     find_measurement,
     ready_measurement,
+    require_ready,
 )
-from app.api.schemas import GroupOut, MeasurementOut, MeasurementPatch
+from app.api.schemas import (
+    Bulk,
+    BulkOut,
+    BulkProblem,
+    GroupOut,
+    MeasurementOut,
+    MeasurementPatch,
+)
 from app.core.config import get_settings
 from app.domain.models import ChannelGroup, Job, JobState, Measurement, Status, Workspace, utcnow
-from app.services import databases, jobs, workspaces
-from app.services.cleanup import request_delete, used_by
+from app.services import auto_checks, cleanup, databases, jobs, trash, workspaces
+from app.services.errors import ServiceError
 from app.services.workspaces import Access, Role
 
 router = APIRouter(tags=["measurements"])
@@ -25,8 +34,15 @@ def list_measurements(s: Db, user: CurrentUser) -> list[MeasurementOut]:
     access = Access(s, user)
     rows = s.scalars(
         select(Measurement)
-        .where(Measurement.status != Status.DELETING, access.visible())
-        .options(joinedload(Measurement.workspace).joinedload(Workspace.owner))
+        .where(
+            Measurement.status.not_in([Status.DELETING, Status.TRASHED]),
+            access.visible(),
+        )
+        .options(
+            joinedload(Measurement.workspace).joinedload(Workspace.owner),
+            joinedload(Measurement.uploaded_by),
+            joinedload(Measurement.check),
+        )
         .order_by(Measurement.created_at.desc())
     )
     return [MeasurementOut.of(m, access) for m in rows]
@@ -42,12 +58,18 @@ def open_measurement(
     measurement_id: str, s: Db, user: CurrentUser, storage: Storage
 ) -> MeasurementOut:
     """Opening a file starts its expiry time again."""
-    m = ready_measurement(s, measurement_id, user)
+    m, check = ready_measurement(s, measurement_id, user), None
     if Access(s, user).can_edit(m.workspace_id):
         # After the upload there was maybe no DBC that fits, but now there is one.
+        before = m.auto_dbc
         databases.attach_known(s, m, storage)
+        s.refresh(m, ["auto_dbc"])
+        if before and not m.auto_dbc:
+            check = auto_checks.request(s, m)
     m.last_opened_at = utcnow()
     s.commit()
+    if check:
+        jobs.dispatch(check)
     return MeasurementOut.of(m, Access(s, user))
 
 
@@ -60,19 +82,78 @@ def patch_measurement(
         workspaces.find(s, user, m.workspace_id, Role.OWNER)
         m.shared = body.shared
     if body.keep is not None:
-        m.keep = body.keep
-        if not body.keep:
-            m.last_opened_at = utcnow()
+        _keep(m, body.keep)
+    check = None
     if body.workspace_id is not None:
         workspaces.move(s, m, user, body.workspace_id, storage)
+        check = auto_checks.request(s, m)
     s.commit()
+    if check:
+        jobs.dispatch(check)
     return MeasurementOut.of(m, Access(s, user))
 
 
 @router.delete("/measurements/{measurement_id}", status_code=202)
 def delete_measurement(measurement_id: str, s: Db, user: CurrentUser) -> None:
-    editable_measurement(s, measurement_id, user)
-    request_delete(measurement_id)
+    """A recording that is ready can be restored for some days."""
+    job = trash.put(s, editable_measurement(s, measurement_id, user), user)
+    s.commit()
+    if job:
+        jobs.dispatch(job)
+
+
+@router.post("/measurements/bulk")
+def change_several(body: Bulk, s: Db, user: CurrentUser, storage: Storage) -> BulkOut:
+    """The same change for several recordings. Where it is not possible, the others go on."""
+    result = BulkOut(done=[], problems=[])
+    for measurement_id in dict.fromkeys(body.ids):
+        try:
+            job = _change(body, measurement_id, s, user, storage)
+            s.commit()
+        except (ServiceError, HTTPException) as e:
+            s.rollback()
+            m = s.get(Measurement, measurement_id)
+            # The name only when the user can know it
+            name = m.filename if m and _status(e) != 404 else None
+            detail = e.message if isinstance(e, ServiceError) else e.detail
+            result.problems.append(BulkProblem(id=measurement_id, filename=name, detail=detail))
+            continue
+        result.done.append(measurement_id)
+        if job:
+            jobs.dispatch(job)
+    return result
+
+
+def _status(e: ServiceError | HTTPException) -> int:
+    return e.status if isinstance(e, ServiceError) else e.status_code
+
+
+def _change(body: Bulk, measurement_id: str, s: Db, user: CurrentUser, storage: Storage):
+    """Returns the job that has to be dispatched, if there is one."""
+    if body.action in ("restore", "remove"):
+        m = deleted_measurement(s, measurement_id, user)
+        if body.action == "remove":
+            return cleanup.mark_deleting(s, m)
+        trash.restore(s, m, user)
+        # It was deleted before its check was done
+        return None if m.check else auto_checks.request(s, m)
+    m = editable_measurement(s, measurement_id, user)
+    match body.action:
+        case "delete":
+            return trash.put(s, m, user)
+        case "move":
+            workspaces.move(s, m, user, body.workspace_id or user.id, storage)
+            return auto_checks.request(s, m)
+        case "check":
+            return auto_checks.request(s, require_ready(m))
+        case "keep" | "release":
+            _keep(m, body.action == "keep")
+
+
+def _keep(m: Measurement, keep: bool) -> None:
+    if m.keep and not keep:
+        m.last_opened_at = utcnow()  # its time starts again
+    m.keep = keep
 
 
 @router.post("/measurements/{measurement_id}/cancel")
@@ -135,7 +216,8 @@ def usage(s: Db, user: CurrentUser, storage: Storage) -> dict:
         "warning": percent > settings.disk_warn_percent,
         "blocked": percent > settings.disk_block_percent,
         "expire_days": settings.expire_days,
+        "trash_days": settings.trash_days,
         "max_upload_bytes": settings.max_upload_bytes,
-        "own_bytes": used_by(s, user),
+        "own_bytes": cleanup.used_by(s, user),
         "quota_bytes": settings.quota_bytes,
     }

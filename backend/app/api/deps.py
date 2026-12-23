@@ -50,9 +50,9 @@ def same_origin(request: Request) -> None:
 
 def find_measurement(s: Session, measurement_id: str, user: User) -> Measurement:
     m = s.get(Measurement, measurement_id)
-    hidden = m is not None and not m.shared and Access(s, user).role(m.workspace_id) is None
+    gone = m is None or m.status in (Status.DELETING, Status.TRASHED)
     # The same answer for "does not exist" and "not yours" gives nothing away.
-    if m is None or hidden or m.status == Status.DELETING:
+    if gone or not Access(s, user).can_open(m):
         raise HTTPException(404, "This measurement does not exist or was deleted.")
     return m
 
@@ -61,6 +61,14 @@ def editable_measurement(s: Session, measurement_id: str, user: User) -> Measure
     m = find_measurement(s, measurement_id, user)
     if not Access(s, user).can_edit(m.workspace_id):
         raise HTTPException(403, "You can only view this file.")
+    return m
+
+
+def deleted_measurement(s: Session, measurement_id: str, user: User) -> Measurement:
+    """One that can be restored."""
+    m = s.get(Measurement, measurement_id)
+    if m is None or m.status != Status.TRASHED or not Access(s, user).can_edit(m.workspace_id):
+        raise HTTPException(404, "This recording is not among the deleted ones.")
     return m
 
 

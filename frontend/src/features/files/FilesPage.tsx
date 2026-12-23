@@ -1,9 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import type { Measurement, StorageUsage, Workspace } from '../../api/types'
+import type { BulkAction, Measurement, StorageUsage, Workspace } from '../../api/types'
 import { formatBytes, formatCount, formatSeconds, formatStart } from '../../shared/format'
 import { FormatBadge, Icon, IconButton, Notice, ThemeButton } from '../../shared/ui'
+import { CheckCell } from '../checks/CheckCell'
+import { ChecksDialog } from '../checks/ChecksDialog'
 import { Guide } from '../guide/Guide'
 import { UserMenu } from '../login/Login'
 import { SpaceDialog } from '../spaces/SpaceDialog'
@@ -12,12 +14,14 @@ import { canEdit, currentOf, EVERYONE, inSpace, useChosen, useSpaces } from '../
 import { useLayout } from '../workspace/shortcuts'
 import { origin } from './archive'
 import { droppedFiles } from './dropped'
+import { toggle } from './select'
+import { SelectionBar } from './SelectionBar'
 import { type Sorting, sortFiles } from './sort'
+import { offerUndo, recordings, refreshFiles, restore, TrashDialog, UndoBar } from './Trash'
 import { UploadList, useMeasurements } from './UploadList'
 import { ACCEPT, addFiles, useUploads } from './uploads'
 
 export function FilesPage() {
-  const client = useQueryClient()
   const uploads = useUploads((s) => s.uploads)
   const [over, setOver] = useState(false)
   const [problems, setProblems] = useState<string[]>([])
@@ -33,11 +37,7 @@ export function FilesPage() {
   const editable = !!space && canEdit(space)
   const targets = spaces.data?.filter((w) => canEdit(w) && w !== space) ?? []
   const [settings, setSettings] = useState(false)
-  const refresh = () => {
-    client.invalidateQueries({ queryKey: ['measurements'] })
-    client.invalidateQueries({ queryKey: ['usage'] })
-    client.invalidateQueries({ queryKey: ['workspaces'] })
-  }
+  const [dialog, setDialog] = useState<'checks' | 'trash' | null>(null)
   useEffect(() => useUploads.setState({ open: false }), []) // this page always shows the list
 
   async function start(list: File[] | Promise<File[]>) {
@@ -51,11 +51,37 @@ export function FilesPage() {
 
   const [search, setSearch] = useState('')
   const [sorting, setSorting] = useState<Sorting>({ by: 'created', down: true })
-  const found = rows && sortFiles(rows.filter((m) => `${m.filename} ${m.archive_path ?? ''} ${m.owner ?? ''}`.toLowerCase().includes(search.trim().toLowerCase())), sorting)
+  const found = rows && sortFiles(rows.filter((m) => `${m.filename} ${m.archive_path ?? ''} ${m.owner ?? ''} ${m.uploaded_by ?? ''}`.toLowerCase().includes(search.trim().toLowerCase())), sorting)
+
+  const [chosenIds, setChosenIds] = useState<ReadonlySet<string>>(new Set())
+  const last = useRef<string | null>(null)
+  useEffect(() => { setChosenIds(new Set()); last.current = null }, [space?.id])
+  const choosable = found?.filter((m) => m.mine) ?? []
+  const selected = choosable.filter((m) => chosenIds.has(m.id)) // not those that the search hides
+  const select = (id: string, on: boolean, shift: boolean) => { setChosenIds((now) => toggle(now, choosable.map((m) => m.id), id, on, last.current, shift)); last.current = id }
+  const [refused, setRefused] = useState<string | null>(null)
+  const bulk = useMutation({
+    mutationFn: async ({ action, to }: { action: BulkAction; to?: Workspace }) => {
+      setRefused(null)
+      // Only a recording that is ready can be moved, kept or restored.
+      const files = action === 'delete' ? selected : selected.filter((m) => m.status === 'READY')
+      const { done, problems } = await api.bulk(files.map((m) => m.id), action, to?.id)
+      if (problems.length) setRefused(problems.map((x) => `${x.filename ?? 'a file that is gone'}: ${x.detail}`).join(' '))
+      if (action === 'delete') offerRestore(files.filter((m) => done.includes(m.id)))
+      if (action === 'delete' || action === 'move') setChosenIds(new Set())
+    },
+    onSettled: refreshFiles,
+  })
+  function act(action: BulkAction, to?: Workspace) {
+    const lost = selected.filter((m) => m.status !== 'READY').length
+    if (action === 'delete' && lost && !confirm(`${lost} of these files ${lost === 1 ? 'is' : 'are'} not ready, and cannot be restored after deleting. Delete all ${selected.length}?`)) return
+    bulk.mutate({ action, to })
+  }
+
   const limit = formatBytes(usage.data?.max_upload_bytes ?? 10e9)
   const days = usage.data?.expire_days ?? 14
   const nothing = rows?.length === 0 && !uploads.some((u) => u.workspace === space?.id)
-  const head = (by: Sorting['by'], label: string, right = false) => <SortHead by={by} right={right} sorting={sorting} set={setSorting}>{label}</SortHead>
+  const head = (by: Sorting['by'], label: string, right = false, before: ReactNode = null) => <SortHead by={by} right={right} sorting={sorting} set={setSorting} before={before}>{label}</SortHead>
 
   return (
     <div className={`files ${over ? 'over' : ''}`}
@@ -73,8 +99,9 @@ export function FilesPage() {
 
       <main>
         <div className="files-head">
-          {spaces.data && current ? <SpaceMenu spaces={spaces.data} current={current} shared={files.data?.filter((m) => inSpace(m, EVERYONE)).length ?? 0} /> : <h2>Recordings</h2>}
+          {spaces.data && current ? <SpaceMenu spaces={spaces.data} current={current} openTrash={() => setDialog('trash')} shared={files.data?.filter((m) => inSpace(m, EVERYONE)).length ?? 0} /> : <h2>Recordings</h2>}
           {space && <button type="button" onClick={() => setSettings(true)}><Icon name="share" /> {space.role !== 'owner' ? `Shared by ${space.owner}` : space.members ? `Shared with ${space.members}` : 'Share'}</button>}
+          {space && <button type="button" title="What is checked in every new recording" onClick={() => setDialog('checks')}><Icon name="checks" /> Checks</button>}
           <label className="search">
             <Icon name="search" />
             <input type="search" placeholder="Search files" aria-label="Search files" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -97,7 +124,11 @@ export function FilesPage() {
         {files.error && <Notice tone="error">{files.error.message}</Notice>}
         {spaces.error && <Notice tone="error">{spaces.error.message}</Notice>}
 
+        {refused && <Notice tone="warning">Not possible for {refused} <button type="button" className="link" onClick={() => setRefused(null)}>Close</button></Notice>}
+        {bulk.error && <Notice tone="error">{bulk.error.message}</Notice>}
+
         <UploadList />
+        {selected.length > 0 && <SelectionBar files={selected} targets={targets} busy={bulk.isPending} act={act} clear={() => setChosenIds(new Set())} />}
 
         {nothing && !editable ? <p className="empty">There are no recordings here.</p> : nothing ? (
           <button type="button" className="first-file" onClick={choose}>
@@ -108,29 +139,45 @@ export function FilesPage() {
         ) : found && (
           <table className="file-table">
             <thead>
-              <tr>{head('name', 'File')}{current === EVERYONE && <th>Owner</th>}{head('recorded', 'Recorded')}{head('created', 'Uploaded')}{head('length', 'Length', true)}{head('size', 'Size', true)}<th>Status</th><th>Deleted on</th><th><span className="sr-only">Actions</span></th></tr>
+              <tr>{head('name', 'File', false, choosable.length > 0 && <SelectAll some={selected.length > 0} all={selected.length === choosable.length} set={(on) => setChosenIds(new Set(on ? choosable.map((m) => m.id) : []))} />)}{current === EVERYONE && <th>Owner</th>}{head('recorded', 'Recorded')}{head('created', 'Uploaded')}{head('length', 'Length', true)}{head('size', 'Size', true)}<th>Status</th><th>Deleted on</th><th><span className="sr-only">Actions</span></th></tr>
             </thead>
             <tbody>
-              {found.map((m) => <FileRow key={m.id} m={m} refresh={refresh} space={space} targets={targets} choose={choose} />)}
+              {found.map((m) => <FileRow key={m.id} m={m} space={space} targets={targets} choose={choose} chosen={chosenIds.has(m.id)} select={select} />)}
               {found.length === 0 && search && <tr><td colSpan={9} className="empty">No file matches “{search}”.</td></tr>}
             </tbody>
           </table>
         )}
         <p className="muted hint">
-          Drop files or folders anywhere on this page to upload them. A ZIP uploads faster and can hold several recordings. You can work with other recordings meanwhile. They are deleted {days} days after they were last opened, so keep your originals.
+          Drop files or folders anywhere on this page to upload them. A ZIP uploads faster and can hold several recordings. You can work with other recordings meanwhile. They are deleted {days} days after they were last opened, so keep your originals. What you delete yourself can be restored for {usage.data?.trash_days ?? 7} days.
         </p>
       </main>
       <Guide />
       {space && <SpaceDialog space={space} open={settings} onClose={() => setSettings(false)} />}
+      {space && <ChecksDialog space={space} open={dialog === 'checks'} onClose={() => setDialog(null)} />}
+      <TrashDialog open={dialog === 'trash'} onClose={() => setDialog(null)} />
+      <UndoBar />
       {over && <div className="drop-hint"><Icon name="upload" size={28} /> Drop to upload</div>}
     </div>
   )
 }
 
-function SortHead({ by, right, sorting, set, children }: { by: Sorting['by']; right: boolean; sorting: Sorting; set: (s: Sorting) => void; children: ReactNode }) {
+function offerRestore(files: Measurement[]) {
+  const ready = files.filter((m) => m.status === 'READY')
+  // Not before the list is without them
+  if (ready.length) void refreshFiles().then(() => offerUndo(ready.length === 1 ? `“${ready[0]!.filename}” was deleted.` : `${recordings(ready.length)} were deleted.`, () => restore(ready.map((m) => m.id))))
+}
+
+function SelectAll({ some, all, set }: { some: boolean; all: boolean; set: (on: boolean) => void }) {
+  const box = useRef<HTMLInputElement>(null)
+  useEffect(() => { box.current!.indeterminate = some && !all }, [some, all])
+  return <input ref={box} type="checkbox" aria-label="Select all files" checked={all} onChange={(e) => set(e.target.checked)} />
+}
+
+function SortHead({ by, right, sorting, set, before, children }: { by: Sorting['by']; right: boolean; sorting: Sorting; set: (s: Sorting) => void; before: ReactNode; children: ReactNode }) {
   const on = sorting.by === by
   return (
     <th className={right ? 'right' : ''} aria-sort={on ? (sorting.down ? 'descending' : 'ascending') : undefined}>
+      {before}
       <button type="button" className="sort" onClick={() => set({ by, down: on ? !sorting.down : by !== 'name' })}>
         {children}{on && <Icon name={sorting.down ? 'down' : 'up'} size={12} />}
       </button>
@@ -151,16 +198,17 @@ function Capacity({ usage, space }: { usage: StorageUsage; space: Workspace | nu
 }
 
 /** `space` is null for a recording that is shared with everyone, without its workspace. */
-function FileRow({ m, refresh, space, targets, choose }: { m: Measurement; refresh: () => void; space: Workspace | null; targets: Workspace[]; choose: () => void }) {
+function FileRow({ m, space, targets, choose, chosen, select }: { m: Measurement; space: Workspace | null; targets: Workspace[]; choose: () => void; chosen: boolean; select: (id: string, on: boolean, shift: boolean) => void }) {
   const [confirming, setConfirming] = useState(false)
   const [moving, setMoving] = useState(false)
-  const act = useMutation({ mutationFn: (f: () => Promise<unknown>) => f(), onSettled: refresh })
+  const act = useMutation({ mutationFn: (f: () => Promise<unknown>) => f(), onSettled: refreshFiles })
   const open = () => { location.hash = `#/m/${m.id}` }
   const moveTo = (workspace_id: string) => act.mutate(() => api.change(m.id, { workspace_id }), { onSettled: () => setMoving(false) })
   const canLog = m.format === 'blf' || m.format === 'asc'
   return (
-    <tr className={m.status === 'READY' ? 'ready' : ''}>
+    <tr className={`${m.status === 'READY' ? 'ready' : ''} ${chosen ? 'chosen' : ''}`}>
       <td>
+        {m.mine && <input type="checkbox" aria-label={`Select ${m.filename}`} checked={chosen} onChange={(e) => select(m.id, e.target.checked, (e.nativeEvent as MouseEvent).shiftKey)} />}
         <FormatBadge format={m.format} />
         <div>
         {m.status === 'READY'
@@ -176,10 +224,10 @@ function FileRow({ m, refresh, space, targets, choose }: { m: Measurement; refre
       </td>
       {!space && <td>{m.owner}</td>}
       <td className="muted">{m.start_time_ns ? formatStart(m.start_time_ns, !canLog) : '–'}</td>
-      <td className="muted">{new Date(m.created_at).toLocaleDateString('en-GB', { dateStyle: 'medium' })}</td>
+      <td className="muted">{new Date(m.created_at).toLocaleDateString('en-GB', { dateStyle: 'medium' })}{space && (space.members > 0 || space.role !== 'owner') && m.uploaded_by && <div className="small" title="Who has uploaded it">{m.uploaded_by}</div>}</td>
       <td className="right" title={m.status === 'READY' && m.duration_ns === null ? 'Known after the first signal is read' : undefined}>{m.duration_ns !== null ? `${formatSeconds(m.duration_ns, 1)} s` : '–'}</td>
       <td className="right">{formatBytes(m.size_bytes)}</td>
-      <td><StatusCell m={m} /></td>
+      <td><StatusCell m={m} refresh={refreshFiles} /></td>
       <td>{m.keep ? 'Kept' : m.expires_at ? new Date(m.expires_at).toLocaleDateString('en-GB', { dateStyle: 'medium' }) : '–'}</td>
       <td className="actions">
         {!m.mine ? null : confirming ? (
@@ -213,7 +261,8 @@ function FileRow({ m, refresh, space, targets, choose }: { m: Measurement; refre
               <IconButton icon="pin" className={m.keep ? 'on' : ''} aria-pressed={m.keep}
                 label={m.keep ? 'Allow automatic deletion' : 'Keep this file'}
                 onClick={() => act.mutate(() => api.change(m.id, { keep: !m.keep }))} />}
-            <IconButton icon="trash" label={`Delete ${m.filename}`} onClick={() => setConfirming(true)} />
+            <IconButton icon="trash" label={`Delete ${m.filename}`} disabled={act.isPending}
+              onClick={() => (m.status === 'READY' ? act.mutate(() => api.remove(m.id).then(() => offerRestore([m]))) : setConfirming(true))} />
           </>
         )}
         {act.error && <div className="error-text small">{act.error.message}</div>}
@@ -222,12 +271,16 @@ function FileRow({ m, refresh, space, targets, choose }: { m: Measurement; refre
   )
 }
 
-function StatusCell({ m }: { m: Measurement }) {
+function StatusCell({ m, refresh }: { m: Measurement; refresh: () => void }) {
+  const notes = m.warnings.length
   switch (m.status) {
     case 'READY':
-      return m.warnings.length
-        ? <span className="status" title={m.warnings.join('\n')}><Icon name="warning" size={14} /> Ready, {m.warnings.length} note{m.warnings.length > 1 ? 's' : ''}</span>
-        : <span>Ready</span>
+      return (
+        <>
+          {m.checks ? <CheckCell m={m} result={m.checks} refresh={refresh} /> : !notes && 'Ready'}
+          {notes > 0 && <span className={`status ${m.checks ? 'small' : ''}`} title={m.warnings.join('\n')}><Icon name="warning" size={14} /> {m.checks ? '' : 'Ready, '}{notes} note{notes > 1 ? 's' : ''}</span>}
+        </>
+      )
     case 'INDEXING':
       return (
         <span className="status">{m.format === 'zip' ? 'Unpacking' : 'Reading'}

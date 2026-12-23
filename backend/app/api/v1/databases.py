@@ -21,7 +21,7 @@ from app.domain.models import (
     FrameIdSummary,
 )
 from app.processing.series import remove_group_files
-from app.services import databases, workspaces
+from app.services import auto_checks, databases, jobs, workspaces
 from app.services.workspaces import Role
 
 router = APIRouter(tags=["databases"])
@@ -129,7 +129,10 @@ def attach_database(
     use_j1939 = database.has_j1939 if body.j1939 is None else body.j1939
     a = databases.attach(s, m, database, body.can_channel, use_j1939, storage)
     databases.remember(s, m)
+    check = auto_checks.request(s, m)
     s.commit()
+    if check:
+        jobs.dispatch(check)
     return _attachment(a)
 
 
@@ -146,6 +149,9 @@ def detach_database(
     s.delete(a)  # groups and signals follow by foreign key
     s.flush()
     databases.remember(s, m)
+    check = auto_checks.request(s, m)
     s.commit()
     for group in groups:
         remove_group_files(storage, measurement_id, group)
+    if check:
+        jobs.dispatch(check)
