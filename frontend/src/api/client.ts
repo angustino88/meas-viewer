@@ -1,6 +1,6 @@
 import type {
   Attachment, AuthConfig, Bookmark, BusHealth, CanChannel, ComputedSignal, Database, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
-  Frame, Group, Measurement, Method, ProbeResult, SavedDisplay, SignalInfo, SignalResult, StatisticsResult, StorageUsage, TraceFilter,
+  Frame, Group, LatestFrame, Measurement, Method, ProbeResult, SavedDisplay, SignalInfo, SignalResult, StatisticsResult, StorageUsage, TraceFilter,
   UploadState, User, XyData,
 } from './types'
 
@@ -157,6 +157,8 @@ export const api = {
     request<{ count: number }>(`${m(id)}/frames/count?${traceParams(filter)}`, { signal }),
   seek: (id: string, filter: TraceFilter, t_ns: number) =>
     request<{ offset: number }>(`${m(id)}/frames/seek?${traceParams(filter, { t_ns })}`),
+  latestFrames: (id: string, filter: TraceFilter, t_ns: number | null, signal?: AbortSignal) =>
+    request<LatestFrame[]>(`${m(id)}/frames/latest?${traceParams(filter, t_ns === null ? {} : { t_ns })}`, { signal }),
   frameSignals: (id: string, frame: number) =>
     request<DecodedValue[]>(`${m(id)}/frames/${frame}/signals`),
 

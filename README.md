@@ -19,7 +19,7 @@ Browser-based viewer for automotive measurement files and CAN logs. Read-only: r
 - **Displays:** save lanes, colors and scaling under a name and open them with any other recording. Every recording opens as you left it
 - **Export:** the original samples of signals as CSV or MF4, for the visible time, P1 to P2 or everything
 - **Command search:** `Ctrl` `K` finds every command and every signal
-- **CAN trace:** every frame with ID, data and flags, and error frames with their type, with or without a DBC
+- **CAN trace:** every frame with ID, flags and all of its data, up to the 64 bytes of CAN FD, and error frames with their type, with or without a DBC. **Fixed position** shows one row per ID as at the probe, with its changed bytes
 - **DBC decoding:** attach DBC files per CAN channel, expand a frame to see its signals, draw any signal
 - **J1939:** messages are matched by PGN, and each source address has its own signals
 - **Time:** whole nanoseconds everywhere
@@ -201,6 +201,22 @@ can be added from the list. Click a recording above the list to see its signals 
 Probes, statistics, steps from sample to sample and sample details work with all signals. All times are those of A, so they are
 negative before its start. An export writes one of the recordings, with its own times. Event search, XY plots, computed signals,
 bookmarks and the CAN trace use only the open recording. A CAN log needs its DBC file before: open it once to attach one.
+
+## CAN trace
+
+![The trace in fixed position, with CAN FD data](docs/can-trace-fixed.png)
+
+| View | Rows | Δt |
+|---|---|---|
+| **Chronological** | Every frame in the order of the recording | Since the row above. Search for one ID to see its cycle time |
+| **Fixed position** | One row per channel, ID and direction, with its last frame at the time of the active probe | Since the frame before with the same ID |
+
+In fixed position, bytes that differ from the frame before are bold, and the others are gray. Expanded rows stay open while the
+probe moves, so you can watch the signals of a message. Without **Link to probe**, the view stays at its time until you enter another one.
+
+Data is never cut off: scroll sideways to see all 64 bytes of a CAN FD frame, while time, ID and message stay in place. There is a
+gap after every 8 bytes. Expand a frame with more than 8 bytes to see them numbered, also without a DBC. **DLC** is the code in the frame, **Len** the
+number of bytes: DLC 15 stands for 64 bytes.
 
 ## Computed signals, displays and export
 

@@ -129,6 +129,34 @@ def test_trace_paging_filter_and_seek(client, blf):
     assert before["t_ns"] < at <= after["t_ns"]
 
 
+def test_latest_frame_of_every_identifier(client, blf):
+    mid, at = blf["id"], 5_000_000_000
+    rows = get(client, mid, "/latest", t_ns=at)
+    keys = [(r["channel"], r["can_id"]) for r in rows]
+    assert keys == sorted(keys) and len(set(keys)) == len(keys)
+
+    # The same as the last two rows of the filtered trace before this time.
+    for row in rows:
+        only = {"search": hex(row["can_id"]), "channel": row["channel"]}
+        offset = get(client, mid, "/seek", t_ns=at + 1, **only)["offset"]
+        before, last = get(client, mid, offset=offset - 2, limit=2, **only)
+        assert row["frame"] == last["frame"] and row["t_ns"] <= at
+        assert row["previous"] == before["data"]
+        assert row["cycle_ns"] == last["t_ns"] - before["t_ns"]
+    motion = next(r for r in rows if r["can_id"] == 0x200)
+    assert motion["name"] == "VehicleMotion"
+
+    first = get(client, mid, limit=1)[0]
+    (alone,) = get(client, mid, "/latest", t_ns=first["t_ns"])
+    assert alone["frame"] == first["frame"]
+    assert alone["previous"] is None and alone["cycle_ns"] is None
+    assert get(client, mid, "/latest", t_ns=first["t_ns"] - 1) == []
+    assert get(client, mid, "/latest", search="nothing") == []
+    assert [r["can_id"] for r in get(client, mid, "/latest", search="0x200")] == [0x200]
+    # Without a time: as at the end of the recording.
+    assert max(r["frame"] for r in get(client, mid, "/latest")) == blf["frame_count"] - 1
+
+
 def test_expanded_frame(client, blf):
     values = {x["name"]: x for x in get(client, blf["id"], "/0/signals")}
     assert values["EngineState"]["text"] == "Off"

@@ -597,26 +597,40 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .trace-tools .goto { width: 125px; }
 .trace-window { display: flex; justify-content: center; align-items: center; gap: 12px; padding: 4px; background: var(--chrome); }
 .trace > .notice { border-radius: 0; }
-.trace-row {
-  display: grid; align-items: center; height: 23px; padding-right: 10px; column-gap: 12px; white-space: nowrap; border-bottom: 1px solid var(--grid);
-  grid-template-columns: 22px 104px 24px 84px minmax(130px, 300px) 26px 76px 30px minmax(190px, 1fr);
-}
-.trace-row > * { overflow: hidden; text-overflow: ellipsis; }
-.trace-row > :nth-child(2), .trace-row > :nth-child(3), .trace-row > :nth-child(8) { text-align: right; }
-.trace-head { flex: none; height: 26px; color: var(--text-2); font-size: 13px; border-bottom-color: var(--line); }
+/* The columns that name a frame stay in place when long CAN FD data is scrolled sideways. */
+.trace-row, .trace-id, .trace-rest { display: grid; align-items: center; column-gap: 12px; white-space: nowrap; }
+.trace-row { grid-template-columns: auto 1fr; height: 23px; background: var(--plot); border-bottom: 1px solid var(--grid); }
+.trace-id { position: sticky; left: 0; z-index: 1; height: 22px; padding-right: 10px; grid-template-columns: 22px 104px 74px 24px 84px var(--message, 9ch); background: inherit; border-right: 1px solid var(--grid); }
+.trace-rest { padding-right: 10px; grid-template-columns: 26px 76px 28px 28px minmax(190px, 1fr); }
+.trace-id > *, .trace-rest > * { overflow: hidden; text-overflow: ellipsis; }
+.trace-id > :nth-child(2), .trace-id > :nth-child(3), .trace-id > :nth-child(4), .trace-rest > :nth-child(3), .trace-rest > :nth-child(4) { text-align: right; }
+.trace-rest > .data { overflow: visible; }
+.trace-head { position: sticky; top: 0; z-index: 2; height: 26px; color: var(--text-2); border-bottom-color: var(--line); }
 .trace-body { flex: 1; overflow: auto; }
 .trace-body:focus-visible { outline-offset: -2px; }
-.trace-item { position: absolute; inset: 0 0 auto; }
+.trace-sheet { width: max-content; min-width: 100%; }
+.trace-head span { font-size: 13px; }
+.trace-head .data i { display: block; width: calc(var(--chars) * 1ch); height: 0; font: 12.500px/1 var(--mono); }
+.trace-virtual { position: relative; }
+.trace-virtual .trace-item { position: absolute; inset: 0 0 auto; }
 .trace-item .trace-row { cursor: default; }
 .trace-item .trace-row:hover { background: var(--chrome); }
 .trace-item .trace-row.selected { background: var(--select); }
 .trace-row.is-error { color: var(--critical); }
 .trace-row .message { font-weight: 600; }
 .trace-row .message em { font-style: normal; font-weight: 400; color: var(--text-2); }
-.trace-item .data { font: 12.500px/23px var(--mono); }
+.trace-item .data { font: 12.500px/22px var(--mono); white-space: pre; }
+/* Compared with the frame before: what is the same steps back. */
+.trace-item .same { color: var(--text-2); }
+.trace-item .changed { font-weight: 700; }
 .expander { height: 22px; padding: 0; background: none; border: 0; color: var(--text-2); }
 .expander:disabled { opacity: 0; }
-.frame-signals { margin: 2px 0 6px 168px; border-collapse: collapse; }
+.frame-details { position: sticky; left: 0; width: max-content; padding: 2px 0 6px 168px; }
+.frame-bytes { margin-bottom: 6px; border-collapse: collapse; font: 12.500px/19px var(--mono); }
+.frame-bytes th { font-weight: 400; color: var(--text-2); }
+.frame-bytes :is(th, td) { padding: 0 4px; text-align: right; }
+.frame-bytes tr > :nth-child(9) { padding-right: 14px; }
+.frame-signals { border-collapse: collapse; }
 .frame-signals td { height: 21px; padding: 0 14px 0 0; }
 
 @media (max-width: 1250px) { .facts, .frequency { display: none; } }

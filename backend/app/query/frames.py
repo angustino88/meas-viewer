@@ -187,6 +187,36 @@ def seek(path: Path, f: TraceFilter, t_ns: int) -> int:
     ).fetchone()[0]
 
 
+def latest(path: Path, f: TraceFilter, t_ns: int | None) -> list[tuple[dict, dict | None]]:
+    """The last frame of every identifier up to t_ns, and the one before it, by channel and ID."""
+    where, params = f.where()
+    if t_ns is not None:
+        where += " AND t_ns <= $t"
+        params["t"] = t_ns
+    # First only the numbers of the frames, so that the data of all others is never read.
+    pairs = [
+        numbers
+        for (numbers,) in cursor()
+        .execute(
+            f"SELECT max(frame, 2) FROM read_parquet($p) WHERE {where} "
+            "GROUP BY channel, can_id, extended, rx, error "
+            "ORDER BY channel, error, extended, can_id, rx",
+            {"p": str(path), **params},
+        )
+        .fetchall()
+    ]
+    if not pairs:
+        return []
+    # Written into the query, because DuckDB skips parts of the file only for constants.
+    wanted = ", ".join(str(int(n)) for numbers in pairs for n in numbers)
+    rel = cursor().execute(
+        f"SELECT * FROM read_parquet($p) WHERE frame IN ({wanted})", {"p": str(path)}
+    )
+    names = [d[0] for d in rel.description]
+    rows = {r["frame"]: r for r in (dict(zip(names, x, strict=True)) for x in rel.fetchall())}
+    return [(rows[n[0]], rows[n[1]] if len(n) > 1 else None) for n in pairs]
+
+
 def one(path: Path, frame: int) -> dict | None:
     rows = page(path, TraceFilter(), frame, 1)
     return rows[0] if rows else None

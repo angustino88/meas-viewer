@@ -246,6 +246,12 @@ export interface Frame {
   j1939: { pgn: number; source: number; destination: number | null } | null
 }
 
+/** The last frame of an identifier at some time, and what the one before it looked like. */
+export interface LatestFrame extends Frame {
+  cycle_ns: number | null
+  previous: string | null
+}
+
 export interface DecodedValue {
   name: string
   value: number

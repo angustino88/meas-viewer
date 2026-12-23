@@ -67,6 +67,19 @@ def seek(trace: TraceDep, t_ns: int) -> dict:
     return {"offset": frames.seek(trace.path, trace.filter, t_ns)}
 
 
+@router.get("/latest")
+def latest_frames(trace: TraceDep, t_ns: int | None = None) -> list[dict]:
+    """The bus at one time: the last frame of every identifier, compared with the one before."""
+    return [
+        {
+            **frames.describe(row, trace.decoder),
+            "cycle_ns": before and row["t_ns"] - before["t_ns"],
+            "previous": before and before["data"].hex(" ").upper(),
+        }
+        for row, before in frames.latest(trace.path, trace.filter, t_ns)
+    ]
+
+
 @router.get("/{frame}/signals")
 def frame_signals(frame: int, trace: TraceDep) -> list[dict]:
     row = frames.one(trace.path, frame)
