@@ -562,6 +562,9 @@ class _CounterCheck:
         self.previous: dict[int, tuple[int, int]] = {}  # time and value
         self.judged: set[int] = set()  # pages with frames that could be compared
         self.stuck, self.jumps = Bursts(distance), Bursts(distance)
+        # Every other step that is not one is at a gap in time. Either as many frames are
+        # missing as the counter says, or it goes on somewhere else.
+        self.lost, self.gaps = Bursts(distance), Bursts(distance)
 
     def _cycle(self, page: int) -> float | None:
         return self.cycle if self.cycles is None else self.cycles.get(page)
@@ -588,16 +591,22 @@ class _CounterCheck:
         before, now, distance = values[:-1], values[1:], t[1:] - t[:-1]
         step = self.counter.steps(before, now)
         judged = (page[1:] == page[:-1]) & own[1:]
-        judged &= distance <= np.where(np.isnan(cycle), QUIET_NS, QUIET * cycle)
         self.judged.update(np.unique(page[1:][judged]).tolist())
-        # The frame in between was lost. That is a missing frame and not a wrong counter.
-        jumped = (step > 1) & ~((step == 2) & (distance > 1.5 * cycle))
+        far = distance > np.where(np.isnan(cycle), QUIET_NS, QUIET * cycle)
         out_of_range = (now < self.counter.low) | (now > self.counter.high)
-        self.stuck.add(np.sort(t[1:][judged & (step == 0) & (before == now)]))
-        self.jumps.add(np.sort(t[1:][judged & (jumped | (out_of_range & (before != now)))]))
+        still = (step == 0) & (before == now)
+        wrong = judged & ((step != 1) | (out_of_range & (before != now)))
+        cycles = distance / cycle  # after more than a whole round, the counter proves nothing
+        fits = np.abs(step - cycles) <= 0.5 + 0.1 * cycles
+        fits &= (step > 1) & ~out_of_range & (cycles < self.counter.high - self.counter.low)
+        lost = wrong & fits & (cycles > 1.5)
+        self.lost.add(np.sort(t[1:][lost]))
+        self.gaps.add(np.sort(t[1:][wrong & far & ~lost]))
+        self.stuck.add(np.sort(t[1:][wrong & ~far & still]))
+        self.jumps.add(np.sort(t[1:][wrong & ~far & ~still & ~lost]))
 
     def result(self) -> dict:
-        found = {"stuck": self.stuck.result(), "jumps": self.jumps.result()}
+        found = {x: getattr(self, x).result() for x in ("stuck", "jumps", "lost", "gaps")}
         c = self.counter
         byte, bit = divmod(min(signal_bits(c.signal)), 8)
         place = {"signal": c.signal.name, "byte": byte, "bit": bit, "length": c.signal.length}
@@ -925,9 +934,9 @@ def _check(m: _Message, table: pa.Table, rows: np.ndarray, t: np.ndarray) -> Non
 
 def _out(key: int, m: _Message) -> dict:
     channel, can_id, extended = key_parts(key)
-    # Without two frames close enough together, nothing was compared.
+    # Without two frames to compare, nothing can be said.
     judged = [c for c in m.counters if c.judged]
-    rare = [{"signal": c.counter.signal.name, "reason": "rare"} for c in m.counters if not c.judged]
+    rare = [{"signal": c.counter.signal.name, "reason": "few"} for c in m.counters if not c.judged]
     return {
         "channel": channel,
         "can_id": can_id,

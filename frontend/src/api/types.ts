@@ -205,10 +205,10 @@ export interface BusMessage {
   gaps: (TimeRange & { missing: number })[] // the longest 100
   starts_late: boolean
   stops_early: boolean
-  counters: { signal: string; byte: number; bit: number; length: number; low: number; high: number; per: string | null; unchecked: number; stuck: Faults; jumps: Faults }[] // all of them are signals of the DBC
+  counters: { signal: string; byte: number; bit: number; length: number; low: number; high: number; per: string | null; unchecked: number; stuck: Faults; jumps: Faults; lost: Faults; gaps: Faults }[] // all of them are signals of the DBC. lost: it skips the frames that are missing. gaps: after a gap in time it goes on at another value
   checksums: { signal: string; byte: number; size: number; name: string; per: string | null; unchecked: number; wrong: Faults }[] // per: the multiplexer, when each of its values is checked on its own. unchecked: how many of them cannot be
   dead_counters: string[] // counters of the DBC that never change
-  unknown_counters: { signal: string; reason: 'type' | 'short' | 'few' | 'rare' }[] // in the DBC, but they cannot be checked
+  unknown_counters: { signal: string; reason: 'type' | 'short' | 'few' }[] // in the DBC, but they cannot be checked
   unknown_checksums: string[]
   invalid: InvalidSignal[]
 }

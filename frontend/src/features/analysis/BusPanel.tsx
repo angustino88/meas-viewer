@@ -132,11 +132,11 @@ function Checks({ bus }: { bus: BusHealth }) {
   const count = (state: string) => formatCount(rows.filter((c) => c.state === state).length)
   return (
     <>
-      <p className="checks-sum small" role="status">{formatCount(rows.length)} signal{rows.length > 1 && 's'}: <b>{count('ok')} OK</b>, <b className={count('wrong') === '0' ? '' : 'error-text'}>{count('wrong')} wrong</b>, <b>{count('unknown')} cannot be checked</b></p>
+      <p className="checks-sum small" role="status">{formatCount(rows.length)} signal{rows.length > 1 && 's'}: <b>{count('ok')} OK</b>, <b className={count('wrong') === '0' ? '' : 'error-text'}>{count('wrong')} wrong</b>, <b className={count('lost') === '0' ? '' : 'error-text'}>{count('lost')} with lost frames</b>, <b>{count('unknown')} cannot be checked</b></p>
       <RowList label="Counters and checksums" columns={CHECKS} count={rows.length} selected={picked} pick={(i) => { setPicked(i); if (rows[i]!.first) showRange(rows[i]!.first!) }}
         cells={(i) => {
           const c = rows[i]!
-          return [c.channel, c.id, <b>{c.message}</b>, c.signal, KINDS[c.kind], <span title={c.how}>{c.how}</span>, c.state === 'wrong' ? <b className="error-text">{c.result}</b> : <span className={c.state === 'unknown' ? 'muted' : ''} title={c.result}>{c.result}</span>]
+          return [c.channel, c.id, <b>{c.message}</b>, c.signal, KINDS[c.kind], <span title={c.how}>{c.how}</span>, c.state === 'wrong' || c.state === 'lost' ? <b className="error-text" title={c.result}>{c.result}</b> : <span className={c.state === 'unknown' ? 'muted' : ''} title={c.result}>{c.result}</span>]
         }} />
     </>
   )
@@ -152,7 +152,7 @@ const MESSAGES: Column[] = [
   { title: 'Shortest', width: '72px', right: true, hint: 'Shortest distance of two frames' },
   { title: 'Longest', width: '72px', right: true, hint: 'Longest distance of two frames. Click a row to go there' },
   { title: 'Gaps', width: '48px', right: true, hint: 'How often at least the chosen number of frames was missing, while the bus was active' },
-  { title: 'Counter', width: '68px', right: true, hint: 'Frames in which the live counter of the DBC stands still or jumps' },
+  { title: 'Counter', width: '68px', right: true, hint: 'Frames in which the live counter of the DBC stands still or jumps. “lost”: it is only wrong where frames are missing' },
   { title: 'Checksum', width: '68px', right: true, hint: 'Frames in which the checksum of the DBC is wrong' },
   { title: 'Invalid', width: '52px', right: true, hint: 'Signals with invalid values. This needs a DBC' },
 ]
@@ -170,7 +170,10 @@ function counterCell({ name, counters, dead_counters: dead, unknown_counters }: 
   if (dead.length) return <b className="error-text" title={`${dead.join(', ')} never changes`}>dead</b>
   if (!counters.length) return <NotChecked names={unknown_counters.map((c) => c.signal)} why={`cannot be checked, because ${[...new Set(unknown_counters.map((c) => UNKNOWN_COUNTER[c.reason]))].join('; ')}`} none={noName('live counter')} />
   const title = counters.map((c) => `${c.signal}: byte ${c.byte}, bit ${c.bit}, ${c.length} bits, counts from ${c.low} to ${c.high}`).join('\n')
-  return <Errors count={sum(counters.map((c) => c.stuck.frames + c.jumps.frames))} title={title} />
+  const wrong = sum(counters.map((c) => c.stuck.frames + c.jumps.frames))
+  const lost = sum(counters.map((c) => c.lost.frames + c.gaps.frames))
+  if (!wrong && lost) return <b className="error-text" title={`${title}\nFrames are missing at ${lost} place${lost > 1 ? 's' : ''}`}>{formatCount(lost)} lost</b>
+  return <Errors count={wrong} title={title} />
 }
 function checksumCell({ name, checksums, unknown_checksums }: BusMessage) {
   if (name === null) return <NoDbc />

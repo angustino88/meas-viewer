@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { BusChannel, BusHealth, BusMessage, ControllerState, InvalidSignal, TimeRange } from '../../api/types'
+import type { BusChannel, BusHealth, BusMessage, ControllerState, Faults, InvalidSignal, TimeRange } from '../../api/types'
 import { formatCanId, formatCount, formatLength, formatSeconds } from '../../shared/format'
 
 export type BusView = 'findings' | 'checks' | 'messages' | 'load'
@@ -86,6 +86,8 @@ export function findingsOf({ channels, messages, duration_ns }: BusHealth, limit
     const whole = { start_ns: m.first_ns, end_ns: m.last_ns }
     for (const c of m.counters) {
       for (const { count, ...range } of c.stuck.list) result.push({ ...about, ...range, kind: 'counter', text: `${c.signal} stands still in ${frames(count)}` })
+      for (const { count, ...range } of c.lost.list) result.push({ ...about, ...range, kind: 'counter', text: `${c.signal} skips ${count > 1 ? `values ${formatCount(count)} times` : 'a value'}: frames were lost` })
+      for (const { count, ...range } of c.gaps.list) result.push({ ...about, ...range, kind: 'counter', text: `${c.signal} goes on at another value after a gap in time${count > 1 ? `, ${formatCount(count)} times` : ''}` })
       for (const { count, ...range } of c.jumps.list) result.push({ ...about, ...range, kind: 'counter', text: `${c.signal} jumps${count > 1 ? ` ${formatCount(count)} times` : ''}` })
     }
     for (const name of m.dead_counters) result.push({ ...about, ...whole, kind: 'counter', text: `${name} never changes` })
@@ -110,7 +112,6 @@ export const UNKNOWN_COUNTER: Record<BusMessage['unknown_counters'][number]['rea
   type: 'a counter is a whole number without a sign, with 2 to 32 bits',
   short: 'the frames are too short for it',
   few: 'there are too few frames with it',
-  rare: 'its frames are too far apart, and not in a fixed cycle',
 }
 export const UNKNOWN_CHECKSUM = 'no known kind of checksum fits at the place that the DBC gives, or the data changes too little to tell'
 
@@ -121,26 +122,29 @@ export interface Check {
   signal: string
   kind: 'counter' | 'checksum'
   how: string // what it is compared with
-  state: 'wrong' | 'unknown' | 'ok'
+  state: 'wrong' | 'lost' | 'unknown' | 'ok' // lost: only wrong where frames are missing
   result: string
   first: TimeRange | null // where it is wrong for the first time
 }
 
+const places = (count: number) => `${formatCount(count)} place${count > 1 ? 's' : ''}`
 const each = (multiplexer: string | null) => (multiplexer ? `, per ${multiplexer}` : '')
-const STATES: Check['state'][] = ['wrong', 'unknown', 'ok']
+const STATES: Check['state'][] = ['wrong', 'lost', 'unknown', 'ok']
 
 /** Every counter and checksum with its result, also when nothing is wrong: the findings only list faults. */
 export function checksOf({ messages }: BusHealth): Check[] {
   const result: Check[] = []
   for (const m of messages) {
     const about = { channel: m.channel, id: formatCanId(m.can_id, m.extended), message: m.name ?? '' }
-    const judged = (count: number, lists: TimeRange[], { per, unchecked }: { per: string | null; unchecked: number }) => ({
-      state: count ? 'wrong' as const : 'ok' as const,
-      result: `${count ? `Wrong in ${frames(count)}` : 'OK'}${unchecked ? `, not checked for ${formatCount(unchecked)} value${unchecked > 1 ? 's' : ''} of ${per}` : ''}`,
+    const judged = (count: number, lists: TimeRange[], { per, unchecked, lost, gaps }: { per: string | null; unchecked: number; lost?: Faults; gaps?: Faults }) => ({
+      state: count ? 'wrong' as const : lost?.frames || gaps?.frames ? 'lost' as const : 'ok' as const,
+      result: `${[
+        count && `Wrong in ${frames(count)}`, lost?.frames && `Frames lost at ${places(lost.frames)}`, gaps?.frames && `Another value after a gap at ${places(gaps.frames)}`,
+      ].filter(Boolean).join(', ') || 'OK'}${unchecked ? `, not checked for ${formatCount(unchecked)} value${unchecked > 1 ? 's' : ''} of ${per}` : ''}`,
       first: lists.reduce<TimeRange | null>((a, b) => (a && a.start_ns <= b.start_ns ? a : b), null),
     })
     const unknown = (reason: string) => ({ how: '', state: 'unknown' as const, result: `Cannot be checked: ${reason}`, first: null })
-    for (const c of m.counters) result.push({ ...about, signal: c.signal, kind: 'counter', how: `${c.low} to ${c.high}${each(c.per)}`, ...judged(c.stuck.frames + c.jumps.frames, [...c.stuck.list, ...c.jumps.list], c) })
+    for (const c of m.counters) result.push({ ...about, signal: c.signal, kind: 'counter', how: `${c.low} to ${c.high}${each(c.per)}`, ...judged(c.stuck.frames + c.jumps.frames, [...c.stuck.list, ...c.jumps.list, ...c.lost.list, ...c.gaps.list], c) })
     for (const signal of m.dead_counters) result.push({ ...about, signal, kind: 'counter', how: '', state: 'wrong', result: 'Never changes', first: { start_ns: m.first_ns, end_ns: m.last_ns } })
     for (const { signal, reason } of m.unknown_counters) result.push({ ...about, signal, kind: 'counter', ...unknown(UNKNOWN_COUNTER[reason]) })
     for (const c of m.checksums) result.push({ ...about, signal: c.signal, kind: 'checksum', how: `${c.name}${each(c.per)}`, ...judged(c.wrong.frames, c.wrong.list, c) })
@@ -152,7 +156,7 @@ export function checksOf({ messages }: BusHealth): Check[] {
 /** Whether only the longest gaps, silences or bursts are listed. */
 export const isShortened = (bus: BusHealth, limit: number) =>
   bus.messages.some((m) => gapCount(m, bus, limit) > m.gaps.filter((g) => g.missing >= limit).length) ||
-  bus.messages.some((m) => [...m.counters.flatMap((c) => [c.stuck, c.jumps]), ...m.checksums.map((c) => c.wrong), ...m.invalid].some((f) => !('always' in f && f.always) && f.count > f.list.length)) ||
+  bus.messages.some((m) => [...m.counters.flatMap((c) => [c.stuck, c.jumps, c.lost, c.gaps]), ...m.checksums.map((c) => c.wrong), ...m.invalid].some((f) => !('always' in f && f.always) && f.count > f.list.length)) ||
   bus.channels.some((c) => c.silence_count > c.silences.length || c.errors.count > c.errors.list.length || c.states.count > c.states.list.length)
 
 export function matches(row: Pick<BusMessage, 'channel'> & { id: string; name: string | null }, { search, channel }: Pick<BusState, 'search' | 'channel'>): boolean {

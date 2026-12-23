@@ -523,10 +523,10 @@ def test_a_counter_that_cannot_be_checked_says_why(tmp_path):
         r = check(tmp_path, payloads, dbc=dbc)
         assert one(r["unknown_counters"])["reason"] == reason
         assert r["counters"] == r["dead_counters"] == []
-    # Nothing can be said about frames that are minutes apart in no fixed cycle.
+    # Frames that are minutes apart in no fixed cycle can still be compared.
     times = np.cumsum(np.random.default_rng(1).integers(2, 200, 500)) * 1_000_000_000
     r = check(tmp_path, [[0, i % 256, 0] for i in range(500)], times, cycle=None, dbc=named)
-    assert one(r["unknown_counters"])["reason"] == "rare" and r["counters"] == []
+    assert all_steps(one(r["counters"])) == (0, 0, 0, 0)
 
 
 def test_a_message_that_is_too_rare_for_the_sample_is_not_left_out(tmp_path):
@@ -535,6 +535,10 @@ def test_a_message_that_is_too_rare_for_the_sample_is_not_left_out(tmp_path):
     find = _finder(signal("AliveCounter", 1), False)
     row = next(r for r in analyze(path, {}, find) if r["can_id"] == 0x100)
     assert row["unknown_counters"] == [{"signal": "AliveCounter", "reason": "few"}]
+
+
+def all_steps(c):
+    return tuple(c[x]["frames"] for x in ("stuck", "jumps", "lost", "gaps"))
 
 
 def wrong(c):
@@ -647,3 +651,39 @@ def test_batches_do_not_change_the_result_of_a_multiplexed_message(tmp_path):
     assert results[0] == results[1] == results[2]
     assert one(results[0]["counters"])["per"] == "Page"
     assert one(results[0]["checksums"])["wrong"]["frames"] > 20
+
+
+def test_a_counter_that_skips_a_lost_frame_is_reported_as_that(tmp_path):
+    i = np.arange(3000)
+    dbc, cycle = signal("AliveCounter", 1), 70 * MS
+
+    def steps(lost=(), values=i):
+        kept = ~np.isin(i, lost)
+        rows = [[0, int(v) % 256, 0] for v in values[kept]]
+        c = one(check(tmp_path, rows, i[kept] * cycle, cycle=cycle, dbc=dbc)["counters"])
+        assert sum(all_steps(c)) == (np.diff(values[kept]) % 256 != 1).sum()
+        return c
+
+    c = steps([1000, 2500])
+    assert all_steps(c) == (0, 0, 2, 0)
+    assert [x["start_ns"] for x in c["lost"]["list"]] == [1001 * cycle, 2501 * cycle]
+    assert all_steps(steps([1000, 1001, 1002])) == (0, 0, 1, 0)
+    # As many frames are missing, but the counter goes on somewhere else.
+    assert all_steps(steps(range(1000, 1015), np.where(i < 1015, i, i + 77))) == (0, 0, 0, 1)
+    # The sender made a pause, and nothing is missing.
+    assert all_steps(steps(range(1000, 1015), np.where(i < 1015, i, i - 15))) == (0, 0, 0, 0)
+    assert all_steps(steps((), np.where(i < 1000, i, i + 1))) == (0, 1, 0, 0)
+
+
+@pytest.mark.parametrize("cycle", [10 * MS, None])
+def test_no_wrong_step_of_a_counter_is_left_out(tmp_path, cycle):
+    """The same places as with the formula "Counter wrong"."""
+    rng = np.random.default_rng(5)
+    values = np.arange(4000) % 16
+    chosen = rng.integers(0, 4000, 150)
+    values[chosen] = rng.integers(0, 16, 150)
+    kept = rng.random(4000) > 0.03
+    times = np.cumsum(np.where(rng.random(4000) > 0.01, 10 * MS, 900 * MS))[kept]
+    rows = [[0, int(v), 0] for v in values[kept]]
+    r = check(tmp_path, rows, times, cycle=cycle, dbc=signal("AliveCounter", 1, 4))
+    assert sum(all_steps(one(r["counters"]))) == (np.diff(values[kept]) % 16 != 1).sum() > 100

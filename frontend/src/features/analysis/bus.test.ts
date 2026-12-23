@@ -60,7 +60,7 @@ it('lists wrong counters, checksums and values', () => {
   const signal = { unit: 'deg', min: -780, max: 780, frames: 1, always: false, count: 1 }
   const list = findingsOf(bus([], [message({
     cycle_ns: null, dead_counters: ['Alive2'],
-    counters: [{ signal: 'Alive1', byte: 1, bit: 0, length: 4, low: 0, high: 14, per: null, unchecked: 0, stuck: once(1, 5), jumps: once(2) }],
+    counters: [{ signal: 'Alive1', byte: 1, bit: 0, length: 4, low: 0, high: 14, per: null, unchecked: 0, stuck: once(1, 5), jumps: once(2), lost: none, gaps: none }],
     checksums: [
       { signal: 'HeadCRC', byte: 0, size: 2, name: 'CRC-16 0x1021', per: null, unchecked: 0, wrong: once(3) },
       { signal: 'BatteryCRC', byte: 16, size: 2, name: 'CRC-16 0x1021', per: null, unchecked: 0, wrong: once(3, 2) },
@@ -127,7 +127,7 @@ it('lists every counter and checksum, also the right ones', () => {
   const place = { byte: 0, bit: 0, length: 4, low: 0, high: 14, per: null, unchecked: 0 }
   const list = checksOf(bus([], [message({
     name: 'Lane',
-    counters: [{ signal: 'A_AliveCtr', ...place, stuck: none, jumps: none }, { signal: 'B_AliveCtr', ...place, stuck: once(5e9, 3), jumps: once(2e9) }],
+    counters: [{ signal: 'A_AliveCtr', ...place, stuck: none, jumps: none, lost: none, gaps: none }, { signal: 'B_AliveCtr', ...place, stuck: once(5e9, 3), jumps: once(2e9), lost: none, gaps: none }],
     dead_counters: ['C_AliveCtr'],
     unknown_counters: [{ signal: 'D_AliveCtr', reason: 'few' }],
     checksums: [{ signal: 'A_CRC', byte: 0, size: 1, name: 'CRC-8 0x1D', per: 'Page', unchecked: 2, wrong: none }],
@@ -139,4 +139,17 @@ it('lists every counter and checksum, also the right ones', () => {
     ['A_AliveCtr', '0 to 14', 'OK', undefined],
     ['A_CRC', 'CRC-8 0x1D, per Page', 'OK, not checked for 2 values of Page', undefined],
   ])
+})
+
+it('reports a counter that is only wrong where frames are missing', () => {
+  const place = { byte: 0, bit: 0, length: 8, low: 0, high: 255, per: null, unchecked: 0, stuck: none, jumps: none }
+  const lossy = { frames: 2, count: 2, list: [...once(7e9).list, ...once(8e9).list] }
+  const data = bus([], [message({ name: 'VFC_ObjectHdr', counters: [{ signal: 'A_AliveCtr', ...place, lost: lossy, gaps: none }, { signal: 'B_AliveCtr', ...place, lost: none, gaps: once(3e9) }] })])
+  // Also when only longer gaps in time are listed.
+  expect(findingsOf(data, 10).map((f) => [f.start_ns, f.text])).toEqual([
+    [3e9, 'B_AliveCtr goes on at another value after a gap in time'],
+    [7e9, 'A_AliveCtr skips a value: frames were lost'],
+    [8e9, 'A_AliveCtr skips a value: frames were lost'],
+  ])
+  expect(checksOf(data).map((c) => [c.state, c.result])).toEqual([['lost', 'Frames lost at 2 places'], ['lost', 'Another value after a gap at 1 place']])
 })

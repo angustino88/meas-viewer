@@ -288,7 +288,7 @@ the last sample of a signal.
 | Frames missing | At least 2 frames in a row are missing while the bus is active. Choose 1, 2, 3, 5 or 10 with **Report from** |
 | Late start, early stop | The first or last frame of a message is more than 1 s, and 2.5 cycles, away from that of its channel |
 | Whole channel silent | No frame at all for 0.1 s, or 2.5 cycles of the fastest message if that is longer |
-| Live counter | The counter stands still, jumps, or never changes. A step over a lost frame is not a jump |
+| Live counter | The counter stands still, jumps, or never changes. Where frames are missing: it skips as many values ("frames were lost"), or goes on at another value |
 | Checksum | The checksum does not fit the rest of the frame |
 | Invalid value | The DBC names the value as invalid, not available or error, or it is outside the limits of the signal. In J1939 also the reserved highest values |
 | Error frames | Grouped, like wrong counters and checksums, when they are less than 1 s apart. With the type and ID, if they were recorded |
@@ -322,7 +322,8 @@ login there is one list for everyone.
 
 **Counters and CRCs** lists every one of these signals with its result: OK, wrong, or why it cannot be checked. **Findings**
 only lists faults, so a counter that is right does not appear there. A counter cannot be checked when it has a sign, does not
-have 2 to 32 bits, or when its frames are too few or too far apart.
+have 2 to 32 bits, or when there are too few frames. A counter that is only wrong where frames are missing is shown as "Frames
+lost". These places are always reported, also when **Report from** hides the missing frames themselves.
 
 **Multiplexed messages:** the DBC says which frames carry a signal. A counter can count all of these frames, those of each
 multiplexer value on their own, or together with the counters that the DBC has at the same place. The viewer takes the way
