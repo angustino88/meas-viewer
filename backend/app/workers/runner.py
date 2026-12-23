@@ -18,7 +18,8 @@ from app.domain.models import (
 from app.processing.compute import compute_group
 from app.processing.ingest import ingest
 from app.processing.series import convert_group, decode_group
-from app.services import bus_health, jobs
+from app.services import archives, bus_health, jobs
+from app.services.cleanup import mark_deleting
 from app.storage.local import get_storage
 
 log = logging.getLogger(__name__)
@@ -53,7 +54,7 @@ def run_job(job_id: str) -> None:
 
 def mark_failed(s: Session, job: Job, error: str) -> None:
     job.state, job.error, job.finished_at = JobState.FAILED, error[:2000], utcnow()
-    if job.kind == "ingest":
+    if job.kind in ("ingest", "unpack"):
         m = s.get(Measurement, job.measurement_id)
         if m and m.status in (Status.QUEUED, Status.INDEXING):
             m.status, m.error = Status.FAILED, error[:2000]
@@ -73,12 +74,14 @@ def _run(job_id: str, measurement_id: str, kind: str, payload: dict) -> None:
         if m is None or m.status in (Status.CANCELED, Status.DELETING):
             raise jobs.JobCanceled
         fmt = m.format
-        if kind == "ingest":
+        if kind in ("ingest", "unpack"):
             m.status, m.progress = Status.INDEXING, 0.0
     report = jobs.progress_reporter(measurement_id, job_id)
 
     if kind == "ingest":
         ingest(measurement_id, fmt, storage, report)
+    elif kind == "unpack":
+        archives.unpack(measurement_id, storage, report)
     elif kind == "convert":
         convert_group(measurement_id, fmt, payload["group_id"], payload["signals"], storage, report)
     elif kind == "decode":
@@ -91,6 +94,7 @@ def _run(job_id: str, measurement_id: str, kind: str, payload: dict) -> None:
         raise ValueError(f"Unknown job kind: {kind}")
 
     report(None)  # last chance to notice a cancel before publishing the result
+    removal = None
     with session_scope() as s:
         job = s.get_one(Job, job_id)
         job.state, job.finished_at = JobState.DONE, utcnow()
@@ -98,8 +102,12 @@ def _run(job_id: str, measurement_id: str, kind: str, payload: dict) -> None:
         m.processed_bytes = storage.processed_bytes(measurement_id)
         if kind == "ingest":
             m.status, m.progress, m.error = Status.READY, 1.0, None
+        elif kind == "unpack":
+            removal = mark_deleting(s, m)  # its recordings are complete, so it is not needed
         elif group := s.get(ChannelGroup, payload.get("group_id", "")):
             group.state, group.error = GroupState.READY, None
+    if removal:
+        jobs.dispatch(removal)
 
 
 def _delete(job_id: str, measurement_id: str) -> None:

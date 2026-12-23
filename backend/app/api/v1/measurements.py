@@ -94,7 +94,7 @@ def retry(measurement_id: str, s: Db, user: CurrentUser, storage: Storage) -> Me
     if running:
         raise HTTPException(409, "The canceled job is still stopping. Try again in a moment.")
     m.status, m.error, m.progress = Status.QUEUED, None, 0.0
-    job = jobs.add_job(s, m.id, "ingest")
+    job = jobs.add_job(s, m.id, jobs.first_job(m.format))
     s.commit()
     jobs.dispatch(job)
     return MeasurementOut.of(m, user)

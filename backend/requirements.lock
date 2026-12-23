@@ -61,6 +61,8 @@ httptools==0.9.0
     # via uvicorn
 idna==3.22
     # via anyio
+inflate64==1.0.4
+    # via meas-viewer-backend (pyproject.toml)
 isal==1.9.1
     # via asammdf
 kombu==5.7.0

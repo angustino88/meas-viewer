@@ -4,7 +4,7 @@ Browser-based viewer for automotive measurement files and CAN logs. Read-only: r
 
 ![CAN log with DBC decoding, charts and trace](docs/can-trace.png)
 
-- **Files:** MF4, MDF, BLF and ASC, up to 10 GB
+- **Files:** MF4, MDF, BLF and ASC, up to 10 GB, also several of them in a ZIP
 - **Uploads:** in the background while you work, with pause, speed and time left. They continue after a lost connection, a reload or a restart, and every part is verified
 - **Graph window:** lanes on one time axis, a legend with live values, a colored Y axis per signal, and an overview of the whole recording
 - **Sample details:** every recorded sample as a point, with its exact value, time and index
@@ -118,6 +118,19 @@ open other recordings meanwhile; the button at the top shows the progress on eve
 Checksums need HTTPS or `localhost`, because browsers only offer them there. Without them,
 uploads work and survive a lost connection, but parts are not verified, duplicates are not noticed, and an upload cannot
 be continued after the page was closed.
+
+### ZIP files
+
+Recordings often become much smaller in a ZIP, and then upload faster. Choose one or more ZIP files, together with other files if
+you like. The server unpacks them, and every MF4, MDF, BLF and ASC file in them becomes a recording of its own.
+
+- Folders in the ZIP are fine. The list shows where a recording came from, for example `drives.zip/monday`, and the search finds it.
+- DBC files in the ZIP go to your library. Other files are ignored.
+- The ZIP is deleted when everything is unpacked. If a file in it is damaged, protected with a password or not a real recording,
+  the others are used anyway, and the ZIP stays in the list with the reason.
+- The ZIP and every file in it can have up to 10 GB, and a ZIP can hold up to 500 files. The unpacked size counts for your
+  limit and the free disk space, so this is checked before unpacking.
+- A ZIP inside of a ZIP, 7z, RAR and GZ files are not unpacked.
 
 ## Working with the graph
 
@@ -284,7 +297,7 @@ view. Stuff bits are estimated, so the load can be off by about a tenth.
 ```text
 Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
                        │  └─── Redis ── Celery workers
-                       │                  heavy: MF4 conversion, BLF/ASC indexing
+                       │                  heavy: unpacking, MF4 conversion, BLF/ASC indexing
                        │                  light: DBC decoding, computed signals, bus health, cleanup
                        └── DuckDB ── Parquet on the local disk
 ```
@@ -295,7 +308,7 @@ Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
 | `backend/app/decoders` | DBC matching, J1939, fast NumPy decoder |
 | `backend/app/processing` | indexing, conversion, decoding, formulas, bus health, display downsampling |
 | `backend/app/query` | charts, probes, statistics, events, trace and export from Parquet |
-| `backend/app/services` | uploads, jobs, computed signals, cleanup, DBC management |
+| `backend/app/services` | uploads, unpacking of ZIP files, jobs, computed signals, cleanup, DBC management |
 | `frontend/src/features` | file list and uploads, graph window, workspace, analysis (events, bus health, formulas, XY plot), CAN trace, login |
 
 ### Uploads
@@ -312,6 +325,8 @@ the other parts, in parallel ────────────────▶
 - A part counts only after its checksum was right and it is safely on the disk. Every request can be repeated without harm.
 - The fingerprint is the SHA-256 of the size and 1 MiB from the start, middle and end, so it takes no time for 10 GB. It
   only finds candidates: before an upload continues, the browser compares the checksum of every part.
+- A ZIP is a row in `measurements` until its `unpack` job is done. Each file in it appears as a new row together with its
+  `ingest` job, and remembers the ZIP in `archive_id`, `archive_path` and `archive_fingerprint`. A repeated job skips what is there.
 - A duplicate is only reported among the files of the same user, so nobody can find out what others have.
 - In the browser, the uploads live outside of the pages (`features/files/uploads.ts`). `transfer.ts` moves one file and
   knows nothing about the interface.

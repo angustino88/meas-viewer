@@ -44,18 +44,25 @@ def used_by(s: Session, user: User) -> int:
 
 
 def request_delete(measurement_id: str) -> None:
-    """Hide the measurement now; files are removed when no job uses them."""
     with session_scope() as s:
         m = s.get(Measurement, measurement_id)
         if m is None or m.status == Status.DELETING:
             return
-        m.status = Status.DELETING
-        for job in s.scalars(
-            select(Job).where(Job.measurement_id == m.id, Job.state == JobState.QUEUED)
-        ):
-            job.state = JobState.CANCELED
-        job = jobs.add_job(s, m.id, "delete")
+        job = mark_deleting(s, m)
     jobs.dispatch(job)
+
+
+def mark_deleting(s: Session, m: Measurement) -> Job:
+    """Hide the measurement now; files are removed when no job uses them.
+
+    Call dispatch() with the result after the transaction is committed.
+    """
+    m.status = Status.DELETING
+    for job in s.scalars(
+        select(Job).where(Job.measurement_id == m.id, Job.state == JobState.QUEUED)
+    ):
+        job.state = JobState.CANCELED
+    return jobs.add_job(s, m.id, "delete")
 
 
 def used_percent() -> float:

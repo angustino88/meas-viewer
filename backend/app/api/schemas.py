@@ -46,6 +46,8 @@ class MeasurementOut(BaseModel):
     shared: bool
     mine: bool  # the user may change and delete it
     owner: str | None
+    archive_id: str | None  # of the ZIP it came in
+    archive_path: str | None
     created_at: datetime
     last_opened_at: datetime
     expires_at: datetime | None

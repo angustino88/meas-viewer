@@ -4,6 +4,7 @@ import type { Measurement } from '../../api/types'
 import { formatBytes, formatWait } from '../../shared/format'
 import { Popup } from '../../shared/Popup'
 import { FormatBadge, Icon, IconButton } from '../../shared/ui'
+import { describe, type Unpacked, unpacked } from './archive'
 import { clearFinished, continueUpload, isUnfinished, pauseUpload, stopUpload, totals, type Upload, uploadAnyway, useUploads } from './uploads'
 
 const BUSY = new Set(['UPLOADING', 'QUEUED', 'INDEXING'])
@@ -31,22 +32,31 @@ export function UploadList() {
         {finished > 0 && <button type="button" onClick={clearFinished}>Clear finished</button>}
       </header>
       <ul>
-        {uploads.map((u) => <UploadRow key={u.key} upload={u} m={files.data?.find((m) => m.id === u.id)} />)}
+        {uploads.map((u) => {
+          const m = files.data?.find((m) => m.id === u.id)
+          const zip = !m && files.data && u.phase === 'sent' && typeOf(u) === 'zip' ? unpacked(u.id!, files.data) : null
+          return <UploadRow key={u.key} upload={u} m={m} zip={zip} />
+        })}
       </ul>
     </section>
   )
 }
 
-function UploadRow({ upload: u, m }: { upload: Upload; m?: Measurement }) {
-  const part = u.phase === 'sent' ? (m?.status === 'READY' ? 1 : m?.progress ?? 0) : u.file.size ? u.sent / u.file.size : 0
-  const moving = isUnfinished(u) || u.phase === 'paused' || (u.phase === 'sent' && m?.status !== 'READY' && m?.status !== 'FAILED')
-  const failed = u.phase === 'failed' || m?.status === 'FAILED'
+const typeOf = (u: Upload) => u.file.name.split('.').pop()!.toLowerCase()
+
+/** `m` is what the server has made of the upload. A ZIP disappears there for its recordings, `zip`. */
+interface Row { u: Upload; m?: Measurement; zip: Unpacked | null }
+
+function UploadRow({ upload: u, m, zip }: { upload: Upload; m?: Measurement; zip: Unpacked | null }) {
+  const part = u.phase === 'sent' ? (m?.status === 'READY' ? 1 : zip?.progress ?? m?.progress ?? 0) : u.file.size ? u.sent / u.file.size : 0
+  const moving = isUnfinished(u) || u.phase === 'paused' || (u.phase === 'sent' && m?.status !== 'READY' && m?.status !== 'FAILED' && !zip?.done)
+  const failed = u.phase === 'failed' || m?.status === 'FAILED' || (zip?.done && zip.failed > 0)
   return (
     <li className={`upload ${u.phase}`}>
-      <FormatBadge format={u.file.name.split('.').pop()!.toLowerCase()} />
+      <FormatBadge format={typeOf(u)} />
       <div className="upload-main">
         <span className="name" title={u.file.name}>{u.file.name}</span>
-        <span className={failed ? 'error-text small' : 'muted small'} role="status"><Status u={u} m={m} /></span>
+        <span className={failed ? 'error-text small' : 'muted small'} role="status"><Status u={u} m={m} zip={zip} /></span>
       </div>
       {moving && u.phase !== 'queued' && (
         <>
@@ -54,36 +64,39 @@ function UploadRow({ upload: u, m }: { upload: Upload; m?: Measurement }) {
           <span className="percent">{Math.floor(part * 100)}%</span>
         </>
       )}
-      <Actions u={u} m={m} />
+      <Actions u={u} m={m} zip={zip} />
     </li>
   )
 }
 
-function Status({ u, m }: { u: Upload; m?: Measurement }) {
+function Status({ u, m, zip }: Row) {
   switch (u.phase) {
     case 'queued': return <>Waiting for its turn, {formatBytes(u.file.size)}</>
     case 'checking': return <>Checking the file</>
     case 'uploading': return <>{formatBytes(u.sent)} of {formatBytes(u.file.size)}{u.speed ? `, ${formatBytes(u.speed)}/s, ${formatWait((u.file.size - u.sent) / u.speed)} left` : ''}</>
     case 'waiting': return <><Icon name="offline" size={13} /> No connection. The upload continues by itself</>
     case 'paused': return <>Paused at {formatBytes(u.sent)} of {formatBytes(u.file.size)}</>
-    case 'duplicate': return <>You have this file already{u.duplicate!.filename !== u.file.name && `, as ${u.duplicate!.filename}`}</>
+    case 'duplicate': return <>You have this file already{u.duplicate!.archive_path ? ', unpacked' : u.duplicate!.filename !== u.file.name && `, as ${u.duplicate!.filename}`}</>
     case 'failed': return <>{u.error}</>
     case 'sent':
+      if (zip) return <>{describe(zip)}</>
+      if (typeOf(u) === 'zip' && m?.status !== 'FAILED') return <>{m?.status === 'INDEXING' ? 'Unpacking the files' : 'Waiting to be unpacked'}</>
       if (m?.status === 'FAILED') return <>{m.error}</>
       return <>{m?.status === 'READY' ? 'Ready' : m?.status === 'INDEXING' ? 'Reading the file' : 'Waiting to be read'}</>
   }
 }
 
-function Actions({ u, m }: { u: Upload; m?: Measurement }) {
+function Actions({ u, m, zip }: Row) {
   const open = (id: string) => { location.hash = `#/m/${id}`; useUploads.setState({ open: false }) }
   const stop = <IconButton icon="close" label={u.phase === 'sent' || u.phase === 'duplicate' ? 'Remove from this list' : 'Stop and delete this upload'} onClick={() => stopUpload(u.key)} />
+  const ready = [m, zip?.only].find((x) => x?.status === 'READY')
   switch (u.phase) {
     case 'checking': case 'uploading': case 'waiting':
       return <><IconButton icon="pause" label="Pause" onClick={() => pauseUpload(u.key)} />{stop}</>
     case 'paused': return <><IconButton icon="play" label="Continue" onClick={() => continueUpload(u.key)} />{stop}</>
     case 'failed': return <><IconButton icon="retry" label="Try again" onClick={() => continueUpload(u.key)} />{stop}</>
     case 'duplicate': return <><button type="button" onClick={() => open(u.duplicate!.id)} disabled={u.duplicate!.status !== 'READY'}>Open it</button><button type="button" onClick={() => uploadAnyway(u.key)}>Upload anyway</button>{stop}</>
-    case 'sent': return <>{m?.status === 'READY' && <button type="button" onClick={() => open(u.id!)}>Open</button>}{stop}</>
+    case 'sent': return <>{ready && <button type="button" onClick={() => open(ready.id)}>Open</button>}{stop}</>
     default: return stop
   }
 }

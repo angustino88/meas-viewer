@@ -121,6 +121,11 @@ class Measurement(Base):
     # Recognizes the same file again, see services/uploads.py. Until the upload is complete
     # it is what the browser claims, afterwards what the server has calculated.
     fingerprint: Mapped[str | None] = mapped_column(String(64), index=True)
+    # Only for recordings that came in a ZIP, see services/archives.py. The ZIP itself is
+    # deleted after it was unpacked, so these are not foreign keys.
+    archive_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    archive_path: Mapped[str | None] = mapped_column(Text)  # "drives.zip/monday/a.mf4"
+    archive_fingerprint: Mapped[str | None] = mapped_column(String(64), index=True)
     status: Mapped[str] = mapped_column(String(12), index=True)
     progress: Mapped[float] = mapped_column(Float, default=0.0)
     error: Mapped[str | None] = mapped_column(Text)
@@ -290,7 +295,7 @@ class Job(Base):
     )
     kind: Mapped[str] = mapped_column(
         String(12)
-    )  # ingest | convert | decode | compute | bus | delete
+    )  # ingest | unpack | convert | decode | compute | bus | delete
     payload: Mapped[dict] = mapped_column(JSON, default=dict)
     state: Mapped[str] = mapped_column(String(8), default=JobState.QUEUED)
     attempt: Mapped[int] = mapped_column(Integer, default=0)

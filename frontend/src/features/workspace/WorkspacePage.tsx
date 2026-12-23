@@ -83,7 +83,7 @@ export function WorkspacePage({ id }: { id: string }) {
       <header className="appbar">
         <IconButton icon="back" label="All files" onClick={() => { location.hash = '#/' }} />
         <FormatBadge format={m.format} />
-        <h1 title={m.filename}>{m.filename}</h1>
+        <h1 title={m.archive_path ?? m.filename}>{m.filename}</h1>
         <Facts m={m} canLog={!!canLog} duration={length ?? m.duration_ns} />
         <span className="spacer" />
         <button type="button" className="find" title={hint('palette')} onClick={() => run('palette')}><Icon name="search" /> Find <kbd>Ctrl K</kbd></button>

@@ -33,6 +33,7 @@ class Settings(BaseSettings):
 
     max_upload_bytes: int = 10 * GB
     chunk_bytes: int = 32 * 1024 * 1024
+    max_archive_files: int = 500  # in one ZIP
     # Free space needed before an upload is accepted, as a multiple of its size
     # (original + Parquet + working space).
     space_factor: float = 2.5

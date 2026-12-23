@@ -61,7 +61,7 @@ services:
       interval: 10s
       start_period: 20s
 
-  worker-heavy: # MF4 conversion, BLF/ASC indexing
+  worker-heavy: # unpacking, MF4 conversion, BLF/ASC indexing
     <<: *backend
     command: ["python", "-m", "celery", "-A", "app.workers.celery_app", "worker", "-Q", "heavy", "-c", "2", "-n", "heavy@%h", "-l", "info"]
     depends_on: *after-migration

@@ -5,6 +5,7 @@ import type { Measurement, StorageUsage } from '../../api/types'
 import { formatBytes, formatCount, formatSeconds, formatStart } from '../../shared/format'
 import { FormatBadge, Icon, IconButton, Notice, ThemeButton } from '../../shared/ui'
 import { UserMenu, useMe } from '../login/Login'
+import { origin } from './archive'
 import { droppedFiles } from './dropped'
 import { type Sorting, sortFiles } from './sort'
 import { UploadList, useMeasurements } from './UploadList'
@@ -35,7 +36,7 @@ export function FilesPage() {
 
   const [search, setSearch] = useState('')
   const [sorting, setSorting] = useState<Sorting>({ by: 'created', down: true })
-  const found = rows && sortFiles(rows.filter((m) => `${m.filename} ${m.owner ?? ''}`.toLowerCase().includes(search.trim().toLowerCase())), sorting)
+  const found = rows && sortFiles(rows.filter((m) => `${m.filename} ${m.archive_path ?? ''} ${m.owner ?? ''}`.toLowerCase().includes(search.trim().toLowerCase())), sorting)
   const limit = formatBytes(usage.data?.max_upload_bytes ?? 10e9)
   const days = usage.data?.expire_days ?? 14
   const nothing = rows?.length === 0 && uploads.length === 0
@@ -84,7 +85,7 @@ export function FilesPage() {
           <button type="button" className="first-file" onClick={choose}>
             <Icon name="upload" size={28} />
             <strong>Drop a recording here, or click to choose one</strong>
-            <span>MF4, MDF, BLF or ASC, up to {limit}, also whole folders. DBC files go to your library.</span>
+            <span>MF4, MDF, BLF or ASC, up to {limit}, also in ZIP files and whole folders. DBC files go to your library.</span>
           </button>
         ) : found && (
           <table className="file-table">
@@ -98,7 +99,7 @@ export function FilesPage() {
           </table>
         )}
         <p className="muted hint">
-          Drop files or folders anywhere on this page to upload them. You can work with other recordings meanwhile. They are deleted {days} days after they were last opened, so keep your originals.
+          Drop files or folders anywhere on this page to upload them. A ZIP uploads faster and can hold several recordings. You can work with other recordings meanwhile. They are deleted {days} days after they were last opened, so keep your originals.
         </p>
       </main>
       {over && <div className="drop-hint"><Icon name="upload" size={28} /> Drop to upload</div>}
@@ -144,7 +145,11 @@ function FileRow({ m, refresh, login, choose }: { m: Measurement; refresh: () =>
         {m.status === 'READY'
           ? <button type="button" className="link" onClick={open}>{m.filename}</button>
           : <span>{m.filename}</span>}
-        {m.frame_count !== null && <div className="muted small">{formatCount(m.frame_count)} CAN frames</div>}
+        {(m.frame_count !== null || m.archive_path) && (
+          <div className="muted small">
+            {[m.frame_count !== null && `${formatCount(m.frame_count)} CAN frames`, m.archive_path && `from ${origin(m)}`].filter(Boolean).join(', ')}
+          </div>
+        )}
         </div>
       </td>
       {login && <td>{m.mine ? <>You{m.shared && <span className="tag shared">Shared</span>}</> : m.owner}</td>}
@@ -193,7 +198,7 @@ function StatusCell({ m }: { m: Measurement }) {
         : <span>Ready</span>
     case 'INDEXING':
       return (
-        <span className="status">Reading
+        <span className="status">{m.format === 'zip' ? 'Unpacking' : 'Reading'}
           <span className="meter"><i style={{ width: `${m.progress * 100}%` }} /></span>
           <span className="percent">{Math.floor(m.progress * 100)}%</span>
         </span>
