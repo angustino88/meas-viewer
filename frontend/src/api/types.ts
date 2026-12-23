@@ -208,7 +208,7 @@ export interface BusMessage {
   counters: { signal: string; byte: number; bit: number; length: number; low: number; high: number; stuck: Faults; jumps: Faults }[] // all of them are signals of the DBC
   checksums: { signal: string; byte: number; size: number; name: string; wrong: Faults }[]
   dead_counters: string[] // counters of the DBC that never change
-  unknown_counters: string[] // in the DBC, but they cannot be checked
+  unknown_counters: { signal: string; reason: 'multiplexed' | 'type' | 'short' | 'few' }[] // in the DBC, but they cannot be checked
   unknown_checksums: string[]
   invalid: InvalidSignal[]
 }

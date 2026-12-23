@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { BusChannel, BusHealth, BusMessage, ControllerState, InvalidSignal, TimeRange } from '../../api/types'
 import { formatCanId, formatCount, formatLength, formatSeconds } from '../../shared/format'
 
-export type BusView = 'findings' | 'messages' | 'load'
+export type BusView = 'findings' | 'checks' | 'messages' | 'load'
 export const KINDS = { timing: 'Timing', counter: 'Live counter', checksum: 'Checksum', invalid: 'Invalid value', error: 'Error frame', state: 'Controller' }
 export type Kind = keyof typeof KINDS
 interface BusState {
@@ -104,6 +104,48 @@ export function findingsOf({ channels, messages, duration_ns }: BusHealth, limit
     if (m.stops_early) result.push({ ...about, start_ns: m.last_ns, end_ns: duration_ns, text: `No more frames until the end, ${cycle}` })
   }
   return result.sort((a, b) => a.start_ns - b.start_ns || a.channel - b.channel)
+}
+
+export const UNKNOWN_COUNTER: Record<BusMessage['unknown_counters'][number]['reason'], string> = {
+  multiplexed: 'it is multiplexed',
+  type: 'a counter is a whole number without a sign, with 2 to 32 bits',
+  short: 'the frames are too short for it',
+  few: 'there are too few frames',
+}
+export const UNKNOWN_CHECKSUM = 'no known kind of checksum fits at the place that the DBC gives, or the data changes too little to tell'
+
+export interface Check {
+  channel: number
+  id: string
+  message: string
+  signal: string
+  kind: 'counter' | 'checksum'
+  how: string // what it is compared with
+  state: 'wrong' | 'unknown' | 'ok'
+  result: string
+  first: TimeRange | null // where it is wrong for the first time
+}
+
+const STATES: Check['state'][] = ['wrong', 'unknown', 'ok']
+
+/** Every counter and checksum with its result, also when nothing is wrong: the findings only list faults. */
+export function checksOf({ messages }: BusHealth): Check[] {
+  const result: Check[] = []
+  for (const m of messages) {
+    const about = { channel: m.channel, id: formatCanId(m.can_id, m.extended), message: m.name ?? '' }
+    const judged = (count: number, lists: TimeRange[]) => ({
+      state: count ? 'wrong' as const : 'ok' as const,
+      result: count ? `Wrong in ${frames(count)}` : 'OK',
+      first: lists.reduce<TimeRange | null>((a, b) => (a && a.start_ns <= b.start_ns ? a : b), null),
+    })
+    const unknown = (reason: string) => ({ how: '', state: 'unknown' as const, result: `Cannot be checked: ${reason}`, first: null })
+    for (const c of m.counters) result.push({ ...about, signal: c.signal, kind: 'counter', how: `${c.low} to ${c.high}`, ...judged(c.stuck.frames + c.jumps.frames, [...c.stuck.list, ...c.jumps.list]) })
+    for (const signal of m.dead_counters) result.push({ ...about, signal, kind: 'counter', how: '', state: 'wrong', result: 'Never changes', first: { start_ns: m.first_ns, end_ns: m.last_ns } })
+    for (const { signal, reason } of m.unknown_counters) result.push({ ...about, signal, kind: 'counter', ...unknown(UNKNOWN_COUNTER[reason]) })
+    for (const c of m.checksums) result.push({ ...about, signal: c.signal, kind: 'checksum', how: c.name, ...judged(c.wrong.frames, c.wrong.list) })
+    for (const signal of m.unknown_checksums) result.push({ ...about, signal, kind: 'checksum', ...unknown(UNKNOWN_CHECKSUM) })
+  }
+  return result.sort((a, b) => STATES.indexOf(a.state) - STATES.indexOf(b.state)) // otherwise in the order of the messages
 }
 
 /** Whether only the longest gaps, silences or bursts are listed. */

@@ -140,10 +140,12 @@ def counter_of(signal: DbcSignal, before: np.ndarray, now: np.ndarray) -> Counte
     return best if best.share(before, now) >= SHARE else counter
 
 
-def _can_count(signal: DbcSignal) -> bool:
-    return not (signal.is_float or signal.is_signed or signal.multiplexer_ids) and (
-        2 <= signal.length <= 32
-    )
+def _cannot_count(signal: DbcSignal) -> str | None:
+    """Why this signal cannot be checked as a counter."""
+    if signal.multiplexer_ids:
+        return "multiplexed"
+    whole = not signal.is_float and not signal.is_signed and 2 <= signal.length <= 32
+    return None if whole else "type"
 
 
 def counter_range(signal: DbcSignal, values: np.ndarray) -> tuple[float, float] | None:
@@ -552,7 +554,7 @@ class _Message:
     checksums: list[_ChecksumCheck] = field(default_factory=list)
     dead: list[str] = field(default_factory=list)  # counters that never change
     # Signals of the DBC that cannot be checked.
-    unknown_counters: list[str] = field(default_factory=list)
+    unknown_counters: list[dict] = field(default_factory=list)  # with the reason
     unknown_checksums: list[str] = field(default_factory=list)
 
     quiet: float = QUIET_NS
@@ -631,6 +633,11 @@ def _learn(m: _Message, cycle: float | None, names: Names) -> None:
     signals = [_Signal(x, j1939) for x in m.find.message.signals]
     m.signals = [x for x in signals if x.useful]
     if not m.samples:
+        for x in m.find.message.signals:
+            if names.counter(x.name) == "sure":
+                m.unknown_counters.append({"signal": x.name, "reason": "few"})
+            if names.checksum(x.name) == "sure":
+                m.unknown_checksums.append(x.name)
         return
     data, sizes = np.concatenate(m.samples), np.concatenate(m.sizes)
     follows = np.concatenate(m.follows)
@@ -661,15 +668,15 @@ def _learn_counter(
 ) -> None:
     raw = raw_values(signal, data, sizes)
     values = raw.values[raw.valid]
-    if not _can_count(signal) or not len(values):
-        if sure:
-            m.unknown_counters.append(signal.name)
-        return
-    if (values == values[0]).all():
-        if sure and len(values) >= LEAST_FRAMES:
-            m.dead.append(signal.name)
+    reason = _cannot_count(signal) or (None if len(values) else "short")
+    still = not reason and (values == values[0]).all()
+    if still and len(values) < LEAST_FRAMES:
+        reason = "few"
+    if reason or still:
+        if sure and reason:
+            m.unknown_counters.append({"signal": signal.name, "reason": reason})
         elif sure:
-            m.unknown_counters.append(signal.name)
+            m.dead.append(signal.name)
         return
     pairs = np.flatnonzero(follows & raw.valid & np.r_[False, raw.valid[:-1]])
     before, now = raw.values[pairs - 1], raw.values[pairs]

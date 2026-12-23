@@ -4,12 +4,12 @@ import { api } from '../../api/client'
 import type { BusChannel, BusHealth, BusMessage, Group } from '../../api/types'
 import { formatCanId, formatCount, formatLength, formatSeconds } from '../../shared/format'
 import { Icon, Notice, Spinner } from '../../shared/ui'
-import { type BusView, DATA, type Finding, findingsOf, gapCount, guessRate, highest, isShortened, type Kind, KINDS, loadOf, matches, NOMINAL, setLimit, useBus } from './bus'
+import { type BusView, checksOf, DATA, type Finding, findingsOf, gapCount, guessRate, highest, isShortened, type Kind, KINDS, loadOf, matches, NOMINAL, setLimit, UNKNOWN_CHECKSUM, UNKNOWN_COUNTER, useBus } from './bus'
 import { CheckNamesDialog } from './CheckNamesDialog'
 import { showRange } from './events'
 import { type Column, RowList } from './RowList'
 
-const VIEWS: Record<BusView, string> = { findings: 'Findings', messages: 'Messages', load: 'Bus load' }
+const VIEWS: Record<BusView, string> = { findings: 'Findings', checks: 'Counters and CRCs', messages: 'Messages', load: 'Bus load' }
 
 /** Lost frames, counters, checksums, invalid values, errors and load. The DBC says what is a counter, a checksum or an invalid value. */
 export function BusPanel({ measurementId, groups, mine }: { measurementId: string; groups: Group[]; mine: boolean }) {
@@ -50,7 +50,7 @@ export function BusPanel({ measurementId, groups, mine }: { measurementId: strin
           <>
             <label className="search">
               <Icon name="search" />
-              <input type="search" placeholder="ID or message name" aria-label="Filter by ID or message name" value={bus.search} onChange={(e) => useBus.setState({ search: e.target.value })} />
+              <input type="search" placeholder={bus.view === 'checks' ? 'ID, message or signal' : 'ID or message name'} aria-label={bus.view === 'checks' ? 'Filter by ID, message or signal name' : 'Filter by ID or message name'} value={bus.search} onChange={(e) => useBus.setState({ search: e.target.value })} />
             </label>
             {data.channels.length > 1 && (
               <select aria-label="CAN channel" value={bus.channel ?? ''} onChange={(e) => useBus.setState({ channel: e.target.value ? Number(e.target.value) : null })}>
@@ -64,11 +64,11 @@ export function BusPanel({ measurementId, groups, mine }: { measurementId: strin
                 {Object.entries(KINDS).map(([key, label]) => <option key={key} value={key}>{label} ({formatCount(findings.filter((f) => f.kind === key).length)})</option>)}
               </select>
             )}
-            <label className="inline" title="How many frames in a row must be missing for a finding. Your choice is remembered.">Report from
+            {bus.view !== 'checks' && <label className="inline" title="How many frames in a row must be missing for a finding. Your choice is remembered.">Report from
               <select value={bus.limit} onChange={(e) => setLimit(Number(e.target.value))}>
                 {data.limits.map((n) => <option key={n} value={n}>{n} missing frame{n > 1 ? 's' : ''}</option>)}
               </select>
-            </label>
+            </label>}
           </>
         )}
         {bus.view !== 'load' && mine && <button type="button" title="Which signals of the DBC are live counters and checksums" onClick={() => setNaming(true)}>Counter and CRC names</button>}
@@ -78,6 +78,7 @@ export function BusPanel({ measurementId, groups, mine }: { measurementId: strin
       <CheckNamesDialog open={naming} onClose={() => setNaming(false)} groups={groups} />
       {!data.complete && <Notice tone="warning">This file was read by an older version of the viewer. The types of error frames, some error frames and the state of the CAN controller can be missing. Upload it again to see them.</Notice>}
       {bus.view === 'findings' && <Findings all={findings} />}
+      {bus.view === 'checks' && <Checks bus={data} />}
       {bus.view === 'messages' && <Messages bus={data} />}
       {bus.view === 'load' && <Loads bus={data} />}
     </div>
@@ -110,6 +111,37 @@ function Findings({ all }: { all: Finding[] }) {
   )
 }
 
+const CHECKS: Column[] = [
+  { title: 'Ch', width: '28px', right: true },
+  { title: 'ID', width: '92px' },
+  { title: 'Message', width: 'minmax(110px, 1fr)' },
+  { title: 'Signal', width: 'minmax(130px, 1fr)' },
+  { title: 'Kind', width: '92px' },
+  { title: 'Checked as', width: '110px', hint: 'The range of the counter, or the kind of checksum' },
+  { title: 'Result', width: 'minmax(220px, 2fr)', hint: 'Click a row to go to the first fault' },
+]
+
+function Checks({ bus }: { bus: BusHealth }) {
+  const { search, channel } = useBus()
+  const [picked, setPicked] = useState<number | null>(null)
+  const all = useMemo(() => checksOf(bus), [bus])
+  const rows = useMemo(() => all.filter((c) => matches({ ...c, name: `${c.message} ${c.signal}` }, { search, channel })), [all, search, channel])
+  useEffect(() => setPicked(null), [rows])
+  if (!all.length) return <p className="empty">No signal of the DBC files is known as a counter or checksum by its name. “Counter and CRC names” can change that.</p>
+  if (!rows.length) return <p className="empty">No counter or checksum matches this filter.</p>
+  const count = (state: string) => formatCount(rows.filter((c) => c.state === state).length)
+  return (
+    <>
+      <p className="checks-sum small" role="status">{formatCount(rows.length)} signal{rows.length > 1 && 's'}: <b>{count('ok')} OK</b>, <b className={count('wrong') === '0' ? '' : 'error-text'}>{count('wrong')} wrong</b>, <b>{count('unknown')} cannot be checked</b></p>
+      <RowList label="Counters and checksums" columns={CHECKS} count={rows.length} selected={picked} pick={(i) => { setPicked(i); if (rows[i]!.first) showRange(rows[i]!.first!) }}
+        cells={(i) => {
+          const c = rows[i]!
+          return [c.channel, c.id, <b>{c.message}</b>, c.signal, KINDS[c.kind], c.how, c.state === 'wrong' ? <b className="error-text">{c.result}</b> : <span className={c.state === 'unknown' ? 'muted' : ''} title={c.result}>{c.result}</span>]
+        }} />
+    </>
+  )
+}
+
 const MESSAGES: Column[] = [
   { title: 'Ch', width: '28px', right: true },
   { title: 'ID', width: '92px' },
@@ -136,13 +168,13 @@ const sum = (values: number[]) => values.reduce((a, b) => a + b, 0)
 function counterCell({ name, counters, dead_counters: dead, unknown_counters }: BusMessage) {
   if (name === null) return <NoDbc />
   if (dead.length) return <b className="error-text" title={`${dead.join(', ')} never changes`}>dead</b>
-  if (!counters.length) return <NotChecked names={unknown_counters} why="cannot be checked, for example because it is multiplexed or there are too few frames" none={noName('live counter')} />
+  if (!counters.length) return <NotChecked names={unknown_counters.map((c) => c.signal)} why={`cannot be checked, because ${[...new Set(unknown_counters.map((c) => UNKNOWN_COUNTER[c.reason]))].join('; ')}`} none={noName('live counter')} />
   const title = counters.map((c) => `${c.signal}: byte ${c.byte}, bit ${c.bit}, ${c.length} bits, counts from ${c.low} to ${c.high}`).join('\n')
   return <Errors count={sum(counters.map((c) => c.stuck.frames + c.jumps.frames))} title={title} />
 }
 function checksumCell({ name, checksums, unknown_checksums }: BusMessage) {
   if (name === null) return <NoDbc />
-  if (!checksums.length) return <NotChecked names={unknown_checksums} why="no known kind of checksum fits at the place that the DBC gives, or the data changes too little to tell" none={noName('checksum')} />
+  if (!checksums.length) return <NotChecked names={unknown_checksums} why={UNKNOWN_CHECKSUM} none={noName('checksum')} />
   const title = checksums.map((c) => `${c.signal}: ${c.name}, byte ${c.byte}${c.size > 1 ? ` to ${c.byte + c.size - 1}` : ''}`).join('\n')
   return <Errors count={sum(checksums.map((c) => c.wrong.frames))} title={title} />
 }

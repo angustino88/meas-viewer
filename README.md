@@ -317,9 +317,12 @@ Signals with a less clear name, such as `EventCounter` or `CS`, are only checked
 
 A DBC file does not mark its counters and checksums, so other names, such as `HeartBeat` or `E2E_Check`, are not known.
 Enter them with **Counter and CRC names**, one per line. A part of the name is enough; `HB*` starts and `*HB` ends the name.
-The window lists the signals that this finds in the open recording. They are always checked, and never taken for something
-else. The names belong to a user and hold for all of their recordings; a shared recording uses those of its owner. Without
+The window lists the signals that this finds in the open recording. They are never taken for something else. The names belong to a user and hold for all of their recordings; a shared recording uses those of its owner. Without
 login there is one list for everyone.
+
+**Counters and CRCs** lists every one of these signals with its result: OK, wrong, or why it cannot be checked. **Findings**
+only lists faults, so a counter that is right does not appear there. A counter cannot be checked when it is multiplexed, has a
+sign, or does not have 2 to 32 bits.
 
 A DBC file does not say how a checksum is computed. The viewer therefore tries the known kinds at its place, and takes the one
 that fits at least 80% of the frames. The data ID is learned in the same way, so an ID that is wrong in every frame is not noticed.

@@ -596,6 +596,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 
 .bus { display: flex; flex-direction: column; height: 100%; }
 .bus .trace-tools { flex: none; }
+.checks-sum { flex: none; padding: 5px 10px; }
 .loads { flex: 1; overflow: auto; padding: 8px 12px; }
 .load { padding: 10px 0 4px; }
 .load-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }

@@ -4,6 +4,7 @@ import { api } from '../../api/client'
 import type { CheckNames, Group } from '../../api/types'
 import { formatCount } from '../../shared/format'
 import { Dialog, Notice, Spinner } from '../../shared/ui'
+import { useBus } from './bus'
 import { namedSignals, readNames } from './checkNames'
 
 /** A DBC does not mark counters and checksums, so the user can say how they are called. */
@@ -31,6 +32,7 @@ function Form({ old, groups, done }: { old: CheckNames; groups: Group[]; done: (
     mutationFn: () => api.saveCheckNames(typed),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ['bus'] }) // of every recording
+      useBus.setState({ view: 'checks', search: '', channel: null }) // the findings would not show a counter that is right
       done()
     },
   })
@@ -40,7 +42,7 @@ function Form({ old, groups, done }: { old: CheckNames; groups: Group[]; done: (
       <p>Usual names, such as AliveCounter, BZ, CRC or Checksum, are found without this. Enter other names of your DBC files here, one per line.</p>
       <Field label="Live counters" example={'HeartBeat\n*_SeqNo'} text={counters} set={(x) => { setCounters(x); save.reset() }} typed={typed.counters} found={found.counters} />
       <Field label="Checksums (CRC)" example="E2E_Check" text={checksums} set={(x) => { setChecksums(x); save.reset() }} typed={typed.checksums} found={found.checksums} />
-      <p className="muted small">A part of the name is enough. With *, HB* starts and *HB ends the name. These signals are always checked, in all your recordings.</p>
+      <p className="muted small">A part of the name is enough. With *, HB* starts and *HB ends the name. The names hold for all your recordings. After saving you see the result of every signal.</p>
       <footer>
         <span className="error-text" role="alert">{save.error?.message}</span>
         <button type="submit" className="primary" disabled={save.isPending}>Save and check</button>

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { BusChannel, BusHealth, BusMessage, ControllerState, Faults } from '../../api/types'
-import { findingsOf, gapCount, guessRate, highest, isShortened, loadOf, matches, resetBus, setLimit, useBus } from './bus'
+import { checksOf, findingsOf, gapCount, guessRate, highest, isShortened, loadOf, matches, resetBus, setLimit, useBus } from './bus'
 
 const MS = 1e6
 const none: Faults = { frames: 0, count: 0, list: [] }
@@ -121,4 +121,22 @@ it('computes the bus load', () => {
 it('keeps every peak when it draws fewer points', () => {
   expect(highest([1, 9, 2, 3, 4], 3)).toEqual([9, 3, 4])
   expect(highest([1, 2], 3)).toEqual([1, 2])
+})
+
+it('lists every counter and checksum, also the right ones', () => {
+  const place = { byte: 0, bit: 0, length: 4, low: 0, high: 14 }
+  const list = checksOf(bus([], [message({
+    name: 'Lane',
+    counters: [{ signal: 'A_AliveCtr', ...place, stuck: none, jumps: none }, { signal: 'B_AliveCtr', ...place, stuck: once(5e9, 3), jumps: once(2e9) }],
+    dead_counters: ['C_AliveCtr'],
+    unknown_counters: [{ signal: 'D_AliveCtr', reason: 'multiplexed' }],
+    checksums: [{ signal: 'A_CRC', byte: 0, size: 1, name: 'CRC-8 0x1D', wrong: none }],
+  })]))
+  expect(list.map((c) => [c.signal, c.how, c.result, c.first?.start_ns])).toEqual([
+    ['B_AliveCtr', '0 to 14', 'Wrong in 4 frames', 2e9],
+    ['C_AliveCtr', '', 'Never changes', 0],
+    ['D_AliveCtr', '', 'Cannot be checked: it is multiplexed', undefined],
+    ['A_AliveCtr', '0 to 14', 'OK', undefined],
+    ['A_CRC', 'CRC-8 0x1D', 'OK', undefined],
+  ])
 })

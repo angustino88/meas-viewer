@@ -500,3 +500,31 @@ def test_given_names_start_a_new_check(client, samples):
     finally:
         client.put(own, json={"counters": [], "checksums": []})
     assert steering()["counters"] == []
+
+
+def test_a_counter_that_cannot_be_checked_says_why(tmp_path):
+    mux = "\n".join(
+        [
+            ' SG_ Mux M : 0|8@1+ (1,0) [0|255] "" X',
+            ' SG_ A_AliveCtr m1 : 8|8@1+ (1,0) [0|255] "" X',
+        ]
+    )
+    rows = [[1 + i % 2, i // 2 % 256, 0] for i in range(500)]
+    named = signal("AliveCounter", 1)
+    for dbc, payloads, reason in (
+        (mux, rows, "multiplexed"),
+        (named.replace("+ (", "- ("), rows, "type"),
+        (named, [r[:1] for r in rows], "short"),
+        (named, [[0, 7, 0]] * 5, "few"),
+    ):
+        r = check(tmp_path, payloads, dbc=dbc)
+        assert one(r["unknown_counters"])["reason"] == reason
+        assert r["counters"] == r["dead_counters"] == []
+
+
+def test_a_message_that_is_too_rare_for_the_sample_is_not_left_out(tmp_path):
+    times, usual = np.arange(5000) * 10 * MS, [[0, i % 16] for i in range(5000)]
+    path = log(tmp_path / "f", (0x200, times, usual), (0x100, [1001 * MS], [[1, 2]]), rows=10)
+    find = _finder(signal("AliveCounter", 1), False)
+    row = next(r for r in analyze(path, {}, find) if r["can_id"] == 0x100)
+    assert row["unknown_counters"] == [{"signal": "AliveCounter", "reason": "few"}]
