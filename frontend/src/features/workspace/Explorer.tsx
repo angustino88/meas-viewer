@@ -1,47 +1,72 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { useMutation } from '@tanstack/react-query'
+import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { api } from '../../api/client'
 import type { Group, SignalInfo } from '../../api/types'
 import { formatCount } from '../../shared/format'
 import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { DatabaseBar } from '../trace/DatabaseBar'
 import { dragSignals } from '../graph/LegendRow'
-import { hint } from './shortcuts'
-import { MOST_SIGNALS, useWorkspace } from './store'
+import { type Found, usable } from './compare'
+import { reloadGroups } from './groups'
+import { hint, run, useLayout } from './shortcuts'
+import { type Compared, MOST_SIGNALS, useWorkspace } from './store'
 import { colorOf } from './style'
 
-type Row = { type: 'group'; group: Group; open: boolean; signals: SignalInfo[] } | { type: 'signal'; group: Group; signal: SignalInfo }
+type Item = Found & { recording: string | null }
+/** What stands below one heading. All computed signals share one, although each has its own time axis. */
+interface Section { id: string; name: string; source: string; title: string; items: Item[] }
+type Row = { type: 'section'; section: Section; open: boolean } | ({ type: 'signal' } & Item)
 
-interface Props { measurementId: string; groups?: Group[]; error?: string; canLog: boolean; mine: boolean }
+function toSections(groups: Group[], recording: string | null): Section[] {
+  const itemsOf = (group: Group) => group.signals.map((signal) => ({ signal, group, recording }))
+  const computed = groups.filter((g) => g.kind === 'computed').flatMap(itemsOf)
+  const sections = groups.filter((g) => g.kind !== 'computed').map((group): Section => ({
+    id: group.id, name: group.name, source: group.source, title: `${group.name}\n${formatCount(group.sample_count)} samples`, items: itemsOf(group),
+  }))
+  return computed.length ? [{ id: 'computed', name: 'Computed signals', source: '', title: 'Calculated from other signals', items: computed }, ...sections] : sections
+}
 
-const usable = (signal: SignalInfo, group: Group) => signal.kind === 'numeric' && group.sample_count > 0
+interface Props {
+  measurementId: string // of the open recording
+  recording?: Compared // the one to list instead of it
+  groups?: Group[]
+  error?: string
+  canLog: boolean
+  mine: boolean
+  children?: ReactNode // above the list
+}
 
-export function Explorer({ measurementId, groups, error, canLog, mine }: Props) {
+export function Explorer({ measurementId, recording: compared, groups, error, canLog, mine, children }: Props) {
+  const recording = compared?.id ?? null
   const [search, setSearch] = useState('')
   const [toggled, setToggled] = useState<Set<string>>(new Set())
   const plotted = useWorkspace((s) => s.signals)
   const { add, addMany, remove } = useWorkspace.getState()
   const [chosen, setChosen] = useState<string[]>([])
   const anchor = useRef<string | null>(null)
-  useEffect(() => setChosen([]), [search, measurementId])
+  useEffect(() => setChosen([]), [search, measurementId, recording])
   const total = groups?.reduce((n, g) => n + g.signals.length, 0) ?? 0
   const list = useRef<HTMLDivElement>(null)
+  const removeComputed = useMutation({ mutationFn: (s: SignalInfo) => api.removeComputed(measurementId, s.id), onSuccess: () => reloadGroups(measurementId) })
 
   const rows = useMemo(() => {
     const words = search.toLowerCase().split(/\s+/).filter(Boolean)
-    const openByDefault = (groups?.length ?? 0) <= 12
+    const sections = toSections(groups ?? [], recording)
+    const openByDefault = sections.length <= 12
     const result: Row[] = []
-    for (const group of groups ?? []) {
-      const signals = group.signals.filter((s) => {
-        const text = `${group.source} ${group.name} ${s.name} ${s.unit}`.toLowerCase()
+    for (const section of sections) {
+      const items = section.items.filter(({ signal: s }) => {
+        const text = `${section.source} ${section.name} ${s.name} ${s.unit}`.toLowerCase()
         return words.every((w) => text.includes(w))
       })
-      if (words.length && !signals.length) continue
-      const open = words.length > 0 || openByDefault !== toggled.has(group.id)
-      result.push({ type: 'group', group, open, signals })
-      if (open) result.push(...signals.map((signal) => ({ type: 'signal' as const, group, signal })))
+      if (words.length && !items.length) continue
+      const open = words.length > 0 || (section.id === 'computed' || openByDefault) !== toggled.has(section.id)
+      result.push({ type: 'section', section: { ...section, items }, open })
+      if (open) result.push(...items.map((item) => ({ type: 'signal' as const, ...item })))
     }
     return result
-  }, [groups, search, toggled])
+  }, [groups, recording, search, toggled])
 
   const found = search.trim() ? rows.flatMap((r) => (r.type === 'signal' ? [r] : [])) : []
 
@@ -61,7 +86,7 @@ export function Explorer({ measurementId, groups, error, canLog, mine }: Props) 
   }
 
   function addChosen() {
-    if (toAdd.length === 1) add(toAdd[0]!.signal, toAdd[0]!.group)
+    if (toAdd.length === 1) add(toAdd[0]!.signal, toAdd[0]!.group, undefined, recording)
     else addMany(toAdd)
     setChosen([])
   }
@@ -78,11 +103,15 @@ export function Explorer({ measurementId, groups, error, canLog, mine }: Props) 
 
   return (
     <section className="explorer" aria-label="Signals">
-      {canLog && <DatabaseBar measurementId={measurementId} mine={mine} />}
-      <label className="search">
-        <Icon name="search" />
-        <input type="search" placeholder={total ? `Search ${formatCount(total)} signals` : 'Search signals'} aria-label="Search signals" title={hint('search')} value={search} onChange={(e) => setSearch(e.target.value)} />
-      </label>
+      {children}
+      {canLog && !compared && <DatabaseBar measurementId={measurementId} mine={mine} />}
+      <div className="explorer-tools">
+        <label className="search">
+          <Icon name="search" />
+          <input type="search" placeholder={total ? `Search ${formatCount(total)} signals` : 'Search signals'} aria-label="Search signals" title={hint('search')} value={search} onChange={(e) => setSearch(e.target.value)} />
+        </label>
+        {mine && !compared && <IconButton icon="formula" label={hint('compute')} disabled={!groups?.length} onClick={() => run('compute')} />}
+      </div>
       {found.length > 1 && (
         <div className="found">
           <span>{formatCount(found.length)} matches</span>
@@ -90,9 +119,10 @@ export function Explorer({ measurementId, groups, error, canLog, mine }: Props) 
         </div>
       )}
       {error && <Notice tone="error">{error}</Notice>}
+      {removeComputed.error && <Notice tone="error">{removeComputed.error.message}</Notice>}
       {!groups && !error && <Spinner label="Loading signals" />}
       {groups?.length === 0 && (
-        <p className="empty">{canLog ? (mine ? 'Attach a DBC file to see decoded signals. The CAN trace works without one.' : 'The owner has not attached a DBC file yet. The CAN trace works without one.') : 'This file has no signals to show.'}</p>
+        <p className="empty">{compared ? (canLog ? 'Open this recording to attach a DBC file. Then its signals appear here too.' : 'This file has no signals to show.') : canLog ? (mine ? 'Attach a DBC file to see decoded signals. The CAN trace works without one.' : 'The owner has not attached a DBC file yet. The CAN trace works without one.') : 'This file has no signals to show.'}</p>
       )}
       {groups && groups.length > 0 && rows.length === 0 && <p className="empty">No signal matches “{search}”.</p>}
       <div className="signal-list" ref={list}>
@@ -100,17 +130,17 @@ export function Explorer({ measurementId, groups, error, canLog, mine }: Props) 
           {virtual.getVirtualItems().map((item) => {
             const row = rows[item.index]!
             const style = { transform: `translateY(${item.start}px)` }
-            if (row.type === 'group') {
+            if (row.type === 'section') {
+              const { id, name, source, title, items } = row.section
               return (
-                <div key={row.group.id} className="group-row" style={style}>
-                  <button type="button" className="group-name" aria-expanded={row.open} onClick={() => toggleGroup(row.group.id)}
-                    title={`${row.group.name}\n${formatCount(row.group.sample_count)} samples`}>
+                <div key={id} className="group-row" style={style}>
+                  <button type="button" className="group-name" aria-expanded={row.open} onClick={() => toggleGroup(id)} title={title}>
                     <Icon name={row.open ? 'down' : 'right'} size={13} />
-                    <span className="name">{row.group.name}</span>
-                    {row.group.source && <span className="muted small">{row.group.source}</span>}
-                    <span className="muted small count">{row.signals.length}</span>
+                    <span className="name">{name}</span>
+                    {source && <span className="muted small">{source}</span>}
+                    <span className="muted small count">{items.length}</span>
                   </button>
-                  <DrawAll items={row.signals.map((signal) => ({ signal, group: row.group }))} label="Add all" />
+                  <DrawAll items={items} label="Add all" />
                 </div>
               )
             }
@@ -121,15 +151,21 @@ export function Explorer({ measurementId, groups, error, canLog, mine }: Props) 
               <div key={signal.id} className={`signal-row ${active ? 'plotted' : ''} ${chosen.includes(signal.id) ? 'chosen' : ''}`} style={style} draggable={possible}
                 onDragStart={(e) => dragSignals(e, signal.id, chosen)} onDragEnd={(e) => { if (e.dataTransfer.dropEffect !== 'none') setChosen([]) }}>
                 <button type="button" className="signal-name" disabled={!possible} aria-pressed={chosen.includes(signal.id)}
-                  onClick={(e) => choose(e, signal.id)} onDoubleClick={() => { if (!active) add(signal, group); setChosen([]) }}
+                  onClick={(e) => choose(e, signal.id)} onDoubleClick={() => { if (!active) add(signal, group, undefined, recording); setChosen([]) }}
                   onKeyDown={(e) => { if (e.key === 'Enter' && toAdd.length) { e.preventDefault(); addChosen() } }}
-                  title={[signal.name, signal.comment, possible ? (active ? 'Already in the graph' : 'Double-click to add it to the graph, or drag it onto a lane') : group.sample_count ? 'This kind of data cannot be drawn' : 'No samples'].filter(Boolean).join('\n')}>
+                  title={[signal.name, signal.formula ? `= ${signal.formula}` : signal.comment, possible ? (active ? 'Already in the graph' : 'Double-click to add it to the graph, or drag it onto a lane') : group.sample_count ? 'This kind of data cannot be drawn' : 'No samples'].filter(Boolean).join('\n')}>
                   <i className="mark" style={active ? { background: colorOf(active) } : undefined} />
                   <span className="name">{signal.name}</span>
                   <span className="muted small">{signal.unit}</span>
                 </button>
+                {signal.formula && mine && !compared && (
+                  <>
+                    <IconButton icon="edit" label={`Change the formula of ${signal.name}`} onClick={() => useLayout.setState({ computing: { signal } })} />
+                    <IconButton icon="trash" label={`Delete ${signal.name}`} disabled={removeComputed.isPending} onClick={() => { if (confirm(`Delete the computed signal “${signal.name}”?`)) removeComputed.mutate(signal) }} />
+                  </>
+                )}
                 {possible && (
-                  <IconButton icon={active ? 'close' : 'plus'} label={active ? `Remove ${signal.name} from the graph` : `Add ${signal.name} to the graph`} onClick={() => (active ? remove(signal.id) : add(signal, group))} />
+                  <IconButton icon={active ? 'close' : 'plus'} label={active ? `Remove ${signal.name} from the graph` : `Add ${signal.name} to the graph`} onClick={() => (active ? remove(signal.id) : add(signal, group, undefined, recording))} />
                 )}
               </div>
             )
@@ -147,7 +183,7 @@ export function Explorer({ measurementId, groups, error, canLog, mine }: Props) 
 }
 
 /** Draws signals in one new lane, or removes them when all of them are drawn. */
-function DrawAll({ items, label }: { items: { signal: SignalInfo; group: Group }[]; label: string }) {
+function DrawAll({ items, label }: { items: Item[]; label: string }) {
   const signals = useWorkspace((s) => s.signals)
   const possible = items.filter(({ signal, group }) => usable(signal, group))
   const missing = possible.filter(({ signal }) => !signals[signal.id])

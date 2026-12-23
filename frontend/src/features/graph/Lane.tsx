@@ -80,7 +80,7 @@ export function Lane({ measurementId, pane, height, legend, plot, axes, first, l
           {failed.map((f) => (
             <span key={f.signal.id} className="error-text">
               {f.signal.name} could not be read: {f.error}{' '}
-              <button type="button" onClick={() => api.retryGroup(measurementId, f.signal.groupId).then(() => query.refetch())}>Try again</button>
+              <button type="button" onClick={() => api.retryGroup(f.signal.recording ?? measurementId, f.signal.groupId).catch(() => {}).then(() => query.refetch())}>Try again</button>
             </span>
           ))}
           {ready.filter((r) => !r.data.t_ns.length).map((r) => <span key={r.signal.id} className="muted">{r.signal.name} has no samples in this recording</span>)}

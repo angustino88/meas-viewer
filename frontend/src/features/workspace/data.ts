@@ -1,9 +1,9 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { api } from '../../api/client'
-import type { SeriesData } from '../../api/types'
+import type { ProbeResult, SeriesData } from '../../api/types'
 import { useShallow } from 'zustand/react/shallow'
-import { type Range, useWorkspace } from './store'
+import { type Compared, type PlottedSignal, type Range, useWorkspace } from './store'
 
 export function useDebounced<T>(value: T, delay: number): T {
   const [settled, setSettled] = useState(value)
@@ -32,7 +32,7 @@ export function previewValue(id: string, t: number): number | null | undefined {
 }
 
 /** The time range once it stands still. Does not render anything while it moves. */
-function useSettledView(): Range | null {
+export function useSettledView(): Range | null {
   const [view, setView] = useState(useWorkspace.getState().view)
   useEffect(() => {
     let timer = 0
@@ -47,23 +47,70 @@ function useSettledView(): Range | null {
   return view
 }
 
+/** The signals of one recording, and how far its times are moved in the graph. */
+export interface Part { id: string; offset: number; ids: string[] }
+
+/** Every recording is asked for its own signals. Signals outside the graph are of the open one. */
+export function partsOf(measurementId: string, ids: string[], signals: Record<string, PlottedSignal>, compared: Compared[]): Part[] {
+  return [{ id: measurementId, offset: 0 }, ...compared]
+    .map(({ id, offset }) => ({ id, offset, ids: ids.filter((x) => (signals[x]?.recording ?? measurementId) === id) }))
+    .filter((part) => part.ids.length > 0)
+}
+
+function useParts(measurementId: string, ids: string[]): Part[] {
+  const compared = useWorkspace((s) => s.compared)
+  return partsOf(measurementId, ids, useWorkspace.getState().signals, compared)
+}
+
+interface Failed { id: string; status: 'failed'; error: string }
+
+/** One answer from all recordings. A recording that fails does not take the others with it. */
+export async function askAll<T>(parts: Part[], ask: (part: Part) => Promise<T[]>): Promise<(T | Failed)[]> {
+  if (parts.length === 1) return ask(parts[0]!)
+  const answers = await Promise.allSettled(parts.map(ask))
+  const reasons = answers.flatMap((a) => (a.status === 'rejected' ? [a.reason as Error] : []))
+  if (reasons.length === parts.length) throw reasons[0]
+  return answers.flatMap((a, i): (T | Failed)[] =>
+    a.status === 'fulfilled' ? a.value : parts[i]!.ids.map((id) => ({ id, status: 'failed', error: (a.reason as Error).message })))
+}
+
+const later = (t: number | null, offset: number) => (t === null ? null : t + offset)
+const moveProbe = (r: ProbeResult, offset: number): ProbeResult => {
+  if (r.status !== 'ready' || !offset) return r
+  const [p1, p2] = [r.p1, r.p2].map((p) => ({ ...p, sample_t_ns: later(p.sample_t_ns, offset), next_t_ns: later(p.next_t_ns, offset) }))
+  return { ...r, p1: p1!, p2: p2! }
+}
+
+/** Curves of any recording, in the time of the graph. */
+export async function readSeries(parts: Part[], range: Range | null, max_points: number, abort?: AbortSignal) {
+  const durations: Record<string, number | null> = {}
+  const signals = await askAll(parts, async ({ id, offset, ids }) => {
+    const answer = await api.signals(id, { signal_ids: ids, start_ns: range && range.start - offset, end_ns: range && range.end - offset, max_points }, abort)
+    durations[id] = answer.duration_ns
+    return offset ? answer.signals.map((s) => (s.status === 'ready' ? { ...s, t_ns: s.t_ns.map((t) => t + offset) } : s)) : answer.signals
+  })
+  return { durations, signals }
+}
+
 /** Points per signal: two per pixel are enough for minimum and maximum. */
 const pointsFor = (width: number) => Math.min(4000, Math.max(500, Math.ceil(width / 250) * 500))
 
 export function useSeries(measurementId: string, ids: string[], width: number, wanted = true) {
   const view = useSettledView()
-  const setDuration = useWorkspace((s) => s.setDuration)
+  const parts = useParts(measurementId, ids)
   const query = useQuery({
-    queryKey: ['series', measurementId, ids, view?.start, view?.end, pointsFor(width)],
-    queryFn: ({ signal }) =>
-      api.signals(measurementId, { signal_ids: ids, start_ns: view?.start ?? null, end_ns: view?.end ?? null, max_points: pointsFor(width) }, signal),
+    queryKey: ['series', measurementId, parts, view?.start, view?.end, pointsFor(width)],
+    queryFn: ({ signal }) => readSeries(parts, view, pointsFor(width), signal),
     enabled: wanted && ids.length > 0 && width > 0,
     placeholderData: keepPreviousData,
     staleTime: Infinity,
     refetchInterval: (q) => (q.state.data?.signals.some((s) => s.status === 'pending') ? 600 : false),
   })
-  const duration = query.data?.duration_ns
-  useEffect(() => { if (duration) setDuration(duration) }, [duration, setDuration])
+  const durations = query.data?.durations
+  useEffect(() => {
+    const { setDuration } = useWorkspace.getState()
+    for (const [id, ns] of Object.entries(durations ?? {})) if (ns) setDuration(ns, id === measurementId ? undefined : id)
+  }, [durations, measurementId])
   return query
 }
 
@@ -71,9 +118,15 @@ export function useSeries(measurementId: string, ids: string[], width: number, w
 export function useProbeValues(measurementId: string, ids: string[]) {
   const { probes, dragging, method } = useWorkspace(useShallow(({ probes, dragging, method }) => ({ probes, dragging, method })))
   const settled = useDebounced(probes, 120)
+  const parts = useParts(measurementId, ids)
   const query = useQuery({
-    queryKey: ['probes', measurementId, ids, settled, method],
-    queryFn: ({ signal }) => api.probes(measurementId, { signal_ids: ids, p1_ns: settled!.p1, p2_ns: settled!.p2, method }, signal),
+    queryKey: ['probes', measurementId, parts, settled, method],
+    queryFn: async ({ signal }) => ({
+      signals: await askAll(parts, async ({ id, offset, ids }) => {
+        const answer = await api.probes(id, { signal_ids: ids, p1_ns: settled!.p1 - offset, p2_ns: settled!.p2 - offset, method }, signal)
+        return answer.signals.map((r) => moveProbe(r, offset))
+      }),
+    }),
     enabled: ids.length > 0 && !!settled && !dragging,
     placeholderData: keepPreviousData,
     staleTime: Infinity,
@@ -87,9 +140,13 @@ export function useProbeValues(measurementId: string, ids: string[]) {
 export function useStatistics(measurementId: string, ids: string[]) {
   const { probes, dragging } = useWorkspace(useShallow(({ probes, dragging }) => ({ probes, dragging })))
   const settled = useDebounced(probes, 150)
+  const parts = useParts(measurementId, ids)
   const query = useQuery({
-    queryKey: ['statistics', measurementId, ids, settled],
-    queryFn: ({ signal }) => api.statistics(measurementId, { signal_ids: ids, start_ns: settled!.p1, end_ns: settled!.p2 }, signal),
+    queryKey: ['statistics', measurementId, parts, settled],
+    queryFn: async ({ signal }) => ({
+      signals: await askAll(parts, async ({ id, offset, ids }) =>
+        (await api.statistics(id, { signal_ids: ids, start_ns: settled!.p1 - offset, end_ns: settled!.p2 - offset }, signal)).signals),
+    }),
     enabled: ids.length > 0 && !!settled && !dragging,
     placeholderData: keepPreviousData,
     staleTime: Infinity,

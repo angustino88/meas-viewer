@@ -1,19 +1,41 @@
 import { useEffect } from 'react'
 import { create } from 'zustand'
 import { api } from '../../api/client'
+import type { Bookmark, SignalInfo } from '../../api/types'
 import { stepEvent } from '../analysis/events'
 import { fit, goHome, moveCurves, roundAxes, saveHome, stackSignals, zoom } from '../graph/scaling'
+import { partsOf } from './data'
 import { type ProbeName, useWorkspace } from './store'
 
-export type BottomPanel = 'trace' | 'statistics' | 'events' | 'bus'
+export type BottomPanel = 'trace' | 'statistics' | 'events' | 'bookmarks' | 'xy' | 'bus'
 
 /** Signals whose properties are open, and the legend row next to which they are shown. */
 interface Styling { ids: string[]; x: number; top: number; bottom: number }
 
+interface Layout {
+  measurementId: string
+  canLog: boolean
+  list: boolean
+  bottom: BottomPanel | null
+  help: boolean
+  time: boolean
+  palette: boolean
+  displays: boolean
+  exporting: boolean
+  computing: { signal: SignalInfo | null } | null // null inside: a new one
+  comparing: boolean
+  marking: { bookmark: Bookmark | null } | null // as above
+  listed: string | null // recording whose signals are in the list, null: the open one
+  notice: string | null
+  toast: string | null // goes away by itself
+  styling: Styling | null
+}
+const closed = { help: false, time: false, palette: false, displays: false, exporting: false, computing: null, comparing: false, marking: null, listed: null, notice: null, toast: null, styling: null }
+
 /** What is open around the graph. */
-export const useLayout = create<{ measurementId: string; canLog: boolean; list: boolean; bottom: BottomPanel | null; help: boolean; time: boolean; styling: Styling | null }>()(
-  () => ({ measurementId: '', canLog: false, list: true, bottom: null, help: false, time: false, styling: null }),
-)
+export const useLayout = create<Layout>()(() => ({ measurementId: '', canLog: false, list: true, bottom: null, ...closed }))
+export const openRecording = (measurementId: string, canLog: boolean) =>
+  useLayout.setState({ measurementId, canLog, bottom: canLog ? 'trace' : 'statistics', ...closed })
 
 type State = ReturnType<typeof useWorkspace.getState>
 interface Shortcut {
@@ -29,7 +51,7 @@ const span = (s: State) => s.view!.end - s.view!.start
 function moveProbes(s: State, part: number, names: ProbeName[]) {
   const times = names.map((n) => s.probes![n])
   const wanted = Math.sign(part) * Math.max(span(s) * Math.abs(part), 1)
-  const step = Math.min(Math.max(wanted, -Math.min(...times)), s.full!.end - Math.max(...times))
+  const step = Math.min(Math.max(wanted, s.full!.start - Math.min(...times)), s.full!.end - Math.max(...times))
   names.forEach((n) => s.setProbe(n, s.probes![n] + step))
   useWorkspace.getState().showProbe()
 }
@@ -43,8 +65,9 @@ function jump(s: State, name: ProbeName, t: number) {
 function stepSample(s: State, forward: boolean) {
   const id = s.active ?? s.panes[0]?.signals[0]
   if (!id) return
-  api.step(useLayout.getState().measurementId, id, s.probes![s.activeProbe], forward).then(({ t_ns }) => {
-    if (t_ns !== null) jump(useWorkspace.getState(), s.activeProbe, t_ns)
+  const [part] = partsOf(useLayout.getState().measurementId, [id], s.signals, s.compared)
+  api.step(part!.id, id, s.probes![s.activeProbe] - part!.offset, forward).then(({ t_ns }) => {
+    if (t_ns !== null) jump(useWorkspace.getState(), s.activeProbe, t_ns + part!.offset)
   }).catch(() => {}) // not read yet, or the connection is gone: the graph already says so
 }
 
@@ -126,9 +149,9 @@ export const SHORTCUTS = {
     p1Left: p1.back, p1Right: p1.on, p1FarLeft: p1Far.back, p1FarRight: p1Far.on,
     p2Left: p2.back, p2Right: p2.on, p2FarLeft: p2Far.back, p2FarRight: p2Far.on,
     pairLeft: pair.back, pairRight: pair.on,
-    p1Start: { label: 'P1 to the start', show: 'Ctrl Home', keys: ['ctrl+home'], run: (s) => jump(s, 'p1', 0) },
+    p1Start: { label: 'P1 to the start', show: 'Ctrl Home', keys: ['ctrl+home'], run: (s) => jump(s, 'p1', s.full!.start) },
     p1End: { label: 'P1 to the end', show: 'Ctrl End', keys: ['ctrl+end'], run: (s) => jump(s, 'p1', s.full!.end) },
-    p2Start: { label: 'P2 to the start', show: 'Shift Home', keys: ['shift+home'], run: (s) => jump(s, 'p2', 0) },
+    p2Start: { label: 'P2 to the start', show: 'Shift Home', keys: ['shift+home'], run: (s) => jump(s, 'p2', s.full!.start) },
     p2End: { label: 'P2 to the end', show: 'Shift End', keys: ['shift+end'], run: (s) => jump(s, 'p2', s.full!.end) },
   },
   'Signals and display': {
@@ -147,6 +170,15 @@ export const SHORTCUTS = {
     help: { label: 'Help', show: 'F1', keys: ['f1', '?'], run: () => useLayout.setState((x) => ({ help: !x.help })) },
   },
   'Only in this viewer': {
+    palette: { label: 'Find a command or a signal', show: 'Ctrl K', keys: ['ctrl+k'], run: () => useLayout.setState({ palette: true }) },
+    displays: { label: 'Save or open a display', show: 'S', keys: ['s'], run: () => useLayout.setState((x) => ({ displays: !x.displays })) },
+    compute: { label: 'New computed signal', show: 'U', keys: ['u'], run: () => useLayout.setState({ computing: { signal: null } }) },
+    export: { label: 'Write signals to a file', show: 'W', keys: ['w'], run: (s) => s.panes.length && useLayout.setState({ exporting: true }) },
+    compare: { label: 'Compare with another recording', show: 'Shift A', keys: ['shift+a'], run: () => useLayout.setState({ comparing: true }) },
+    bookmark: { label: 'New bookmark at P1, or from P1 to P2', show: 'Shift B', keys: ['shift+b'], run: () => useLayout.setState({ marking: { bookmark: null } }) },
+    image: { label: 'Save the graph as an image', show: 'Shift S', keys: ['shift+s'], run: (s) => s.panes.length && void import('../graph/image').then((x) => x.saveImage()) },
+    copyImage: { label: 'Copy the graph as an image', show: 'Shift C', keys: ['shift+c'], run: (s) => s.panes.length && void import('../graph/image').then((x) => x.copyImage()) },
+    xyPlot: { label: 'XY plot', show: 'J', keys: ['j'], run: () => useLayout.setState((x) => ({ bottom: x.bottom === 'xy' ? null : 'xy' })) },
     sampleBack: { label: 'Probe to the previous sample', show: '<', keys: ['<'], run: (s) => stepSample(s, false) },
     sampleOn: { label: 'Probe to the next sample', show: '>', keys: ['>'], run: (s) => stepSample(s, true) },
     nextEvent: { label: 'Go to the next event', show: 'N', keys: ['n'], run: () => stepEvent(1) },
@@ -186,9 +218,10 @@ type Groups = typeof SHORTCUTS
 export type Command = { [G in keyof Groups]: keyof Groups[G] }[keyof Groups]
 
 const COMMANDS = Object.assign({}, ...Object.values(SHORTCUTS)) as Record<Command, Shortcut>
+export const allCommands = () => Object.entries(COMMANDS) as [Command, Shortcut][]
 const BY_KEY = new Map(Object.values(COMMANDS).flatMap((c) => c.keys.map((k) => [k, c] as const)))
 // Before the first signal is read, the length of a recording can be unknown.
-const ALWAYS = new Set([COMMANDS.help, COMMANDS.list, COMMANDS.search, COMMANDS.panel])
+const ALWAYS = new Set([COMMANDS.help, COMMANDS.list, COMMANDS.search, COMMANDS.panel, COMMANDS.palette, COMMANDS.displays, COMMANDS.compute, COMMANDS.compare, COMMANDS.xyPlot])
 
 function execute(command: Shortcut) {
   const s = useWorkspace.getState()
@@ -214,11 +247,10 @@ export function useShortcuts() {
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const target = e.target as HTMLElement
-      if (e.metaKey || target.closest('input, select, textarea, [role=grid]')) return
-      const command = commandFor(e)
-      if (!command) return
-      const { help, time } = useLayout.getState()
-      if (time || (help && command !== COMMANDS.help)) return
+      const command = e.metaKey && e.key === 'k' ? COMMANDS.palette : commandFor(e) // Cmd K on a Mac
+      if (!command || (e.metaKey && command !== COMMANDS.palette)) return
+      if (target.closest('input, select, textarea, [role=grid]') && command !== COMMANDS.palette) return
+      if (document.querySelector('dialog[open]') && !(useLayout.getState().help && command === COMMANDS.help)) return
       // On a focused button, Tab and Space keep their meaning for people who work without a mouse.
       const own = command === COMMANDS.next || command === COMMANDS.previous || command === COMMANDS.toggle
       if (own && target !== document.body) return

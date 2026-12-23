@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { formatCount, formatDelta, formatSeconds, formatValue } from '../../shared/format'
 import { drawn } from '../workspace/data'
+import { Letter } from '../workspace/Letter'
 import { useWorkspace } from '../workspace/store'
 import { colorOf, writeValue } from '../workspace/style'
 import { useHover } from './hover'
@@ -10,6 +11,7 @@ import { nearestSample } from './samples'
 export function SampleTip() {
   const { at, id } = useHover()
   const signal = useWorkspace((s) => (id ? s.signals[id] : undefined))
+  const other = useWorkspace((s) => s.compared.find((c) => c.id === signal?.recording))
   const box = useRef<HTMLDivElement>(null)
 
   // Beside the pointer, on the side where there is room.
@@ -28,13 +30,14 @@ export function SampleTip() {
 
   return (
     <div className="sample-tip" ref={box}>
-      <div className="tip-name"><i style={{ background: colorOf(signal) }} />{signal.name}<span>{signal.group}</span></div>
+      <div className="tip-name"><i style={{ background: colorOf(signal) }} /><Letter recording={signal.recording} />{signal.name}<span>{signal.group}</span></div>
       <div className="tip-value">
         {sample.value === null ? 'invalid' : text ?? writeValue(sample.value, signal.style.format)}
         <small>{text ? `= ${formatValue(sample.value)}` : signal.unit}</small>
       </div>
       <dl>
         <dt>Time</dt><dd>{formatSeconds(sample.t)} s</dd>
+        {!!other?.offset && <><dt>In {other.letter}</dt><dd>{formatSeconds(sample.t - other.offset)} s</dd></>}
         <dt>Index</dt><dd>{formatCount(sample.index)}</dd>
         {sample.gap !== null && <><dt>Since last</dt><dd>{formatDelta(sample.gap).replace(/\.0+ s$/, ' s')}</dd></>}
       </dl>

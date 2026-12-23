@@ -8,6 +8,7 @@ import pytest
 
 from app.domain.can_errors import ACTIVE, BUS_OFF, PASSIVE, PLACES, TYPES, UNKNOWN, WARNING
 from app.parsers.can_log import CanLogReader
+from app.parsers.mdf import MdfReader
 
 
 def blf_ticks(path) -> list[int]:
@@ -281,3 +282,11 @@ def test_controller_states_of_asc(tmp_path, times):
         (40 * ms, 2, BUS_OFF, None, None, None, None),
         (60 * ms, 1, BUS_OFF, None, None, None, None),
     ]
+
+
+@pytest.mark.parametrize("end", [b"", b"##HD" * 20])
+def test_a_damaged_mf4_gives_a_text_for_people(tmp_path, end):
+    path = tmp_path / "x.mf4"
+    path.write_bytes(b"MDF     4.10    ".ljust(64, b"\0") + end)
+    with pytest.raises(ValueError, match="damaged or incomplete"):
+        MdfReader(path, tmp_path)

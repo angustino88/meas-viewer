@@ -33,11 +33,14 @@ export interface AuthConfig {
 export interface User { id: string; name: string; username: string }
 
 export interface UploadState {
+  status: 'uploading'
   id: string
   chunk_bytes: number
   total_chunks: number
-  received: number[]
+  received: { index: number; sha256: string | null }[]
 }
+/** The user already has this file. */
+export interface Duplicate { status: 'duplicate'; measurement: Measurement }
 
 export interface StorageUsage {
   total_bytes: number
@@ -59,12 +62,37 @@ export interface SignalInfo {
   kind: 'numeric' | 'text' | 'unsupported'
   discrete: boolean
   value_table: Record<string, string> | null
+  formula: string | null // computed signals only
+  inputs: Record<string, string> | null // name in the formula -> signal ID
 }
+
+export interface ComputedSignal {
+  name: string
+  unit: string
+  formula: string
+  inputs: Record<string, string>
+}
+
+export interface ExportRequest {
+  signal_ids: string[]
+  start_ns: number
+  end_ns: number
+  format: 'csv' | 'mf4'
+  raster_ns: number | null
+}
+
+/** Pairs of two signals, in the order of time. Points that cover each other are left out. */
+export interface XyData { status: 'ready'; samples: number; t_ns: number[]; x: number[]; y: number[] }
+
+/** A comment on one recording. A point in time ends where it starts. */
+export interface Bookmark extends TimeRange { id: string; text: string; updated_at: string }
+
+export interface SavedDisplay { id: string; name: string; content: unknown; updated_at: string }
 
 export interface Group {
   id: string
   name: string
-  kind: 'native' | 'decoded'
+  kind: 'native' | 'decoded' | 'computed'
   source: string
   sample_count: number
   state: 'PENDING' | 'QUEUED' | 'READY' | 'FAILED'

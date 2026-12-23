@@ -31,6 +31,8 @@ beforeEach(() => {
 it('uses every key only once', () => {
   const keys = Object.values(SHORTCUTS).flatMap((g) => Object.values(g).flatMap((c) => [...c.keys]))
   expect(new Set(keys).size).toBe(keys.length)
+  const names = Object.values(SHORTCUTS).flatMap((g) => Object.keys(g))
+  expect(new Set(names).size).toBe(names.length)
 })
 
 it('has the keys of the Graphic Window in CANape', () => {

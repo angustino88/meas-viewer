@@ -15,15 +15,15 @@ function Limits({ done }: { done: () => void }) {
   const { view, full, rescale } = useWorkspace.getState()
   const [start, setStart] = useState(formatSeconds(view!.start))
   const [end, setEnd] = useState(formatSeconds(view!.end))
-  const range = { start: parseSeconds(start), end: parseSeconds(end) }
+  const range = { start: parseSeconds(start, true), end: parseSeconds(end, true) }
   const problem = range.start === null || range.end === null ? 'Enter both times in seconds.'
     : range.end <= range.start ? 'The end must be later than the start.'
-    : range.start >= full!.end || range.end <= 0 ? `The recording is from 0 to ${formatSeconds(full!.end, 3)} s.` : null
+    : range.start >= full!.end || range.end <= full!.start ? `There are signals from ${formatSeconds(full!.start, 3)} to ${formatSeconds(full!.end, 3)} s.` : null
 
   function submit(e: FormEvent) {
     e.preventDefault()
     if (problem) return
-    rescale({ view: { start: Math.max(range.start!, 0), end: Math.min(range.end!, full!.end) } })
+    rescale({ view: { start: Math.max(range.start!, full!.start), end: Math.min(range.end!, full!.end) } })
     done()
   }
   return (

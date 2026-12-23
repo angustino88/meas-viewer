@@ -47,6 +47,8 @@ export function Toolbar() {
         <Tool icon="stepBack" command="sampleBack" disabled={empty} />
         <Tool icon="stepOn" command="sampleOn" disabled={empty} />
         <Tool icon="probesIn" command="cursors" />
+        <Tool icon="bookmark" command="bookmark" />
+        <Tool icon="camera" command="image" disabled={empty} />
       </div>
       <span className="spacer" />
       {probes && (
@@ -75,7 +77,7 @@ function ProbeTime({ name }: { name: ProbeName }) {
   const [text, setText] = useState(formatSeconds(t))
   useEffect(() => setText(formatSeconds(t)), [t])
   function commit() {
-    const value = parseSeconds(text)
+    const value = parseSeconds(text, true)
     if (value === null) setText(formatSeconds(t))
     else if (value !== t) setProbe(name, value)
   }

@@ -47,7 +47,12 @@ class ConvertedChannel:
 
 class MdfReader:
     def __init__(self, path: Path, temporary_folder: Path):
-        self._mdf = MDF(path, temporary_folder=str(temporary_folder))
+        try:
+            self._mdf = MDF(path, temporary_folder=str(temporary_folder))
+        except (OSError, MemoryError):
+            raise  # a problem of the server, not of the file
+        except Exception as exc:  # asammdf fails in many ways, with texts only for programmers
+            raise ValueError("This file is damaged or incomplete and cannot be read.") from exc
 
     def close(self) -> None:
         self._mdf.close()

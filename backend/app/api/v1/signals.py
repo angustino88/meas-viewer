@@ -1,7 +1,7 @@
 import numpy as np
 import orjson
 from fastapi import APIRouter, HTTPException, Response
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
 from app.api.deps import CurrentUser, Db, Storage, ready_measurement
@@ -9,7 +9,7 @@ from app.api.schemas import EventQuery, ProbeQuery, SignalQuery, StatisticsQuery
 from app.core.config import get_settings
 from app.domain.models import ChannelGroup, GroupState, Signal
 from app.query import events, series
-from app.services import jobs
+from app.services import conversion
 
 router = APIRouter(prefix="/measurements/{measurement_id}", tags=["signals"])
 MAX_EVENTS = 5000  # in one answer
@@ -35,37 +35,6 @@ def _json(content, status: int = 200) -> Response:
     # orjson writes NumPy arrays directly, and NaN as null.
     body = orjson.dumps(content, option=orjson.OPT_SERIALIZE_NUMPY)
     return Response(body, status, media_type="application/json")
-
-
-def _request_conversion(s, signals: list[Signal]) -> None:
-    """Queue one job per group that has signals without data."""
-    groups: dict[str, list[Signal]] = {}
-    for x in signals:
-        if x.file is None and x.kind != "unsupported":
-            groups.setdefault(x.group_id, []).append(x)
-    queued = []
-    for group_id, members in groups.items():
-        # The conditional update lets only one of several parallel requests queue it.
-        changed = s.execute(
-            update(ChannelGroup)
-            .where(ChannelGroup.id == group_id, ChannelGroup.state == GroupState.PENDING)
-            .values(state=GroupState.QUEUED)
-        )
-        if changed.rowcount:
-            group = members[0].group
-            kind = "convert" if group.kind == "native" else "decode"
-            queued.append(
-                jobs.add_job(
-                    s,
-                    group.measurement_id,
-                    kind,
-                    group_id=group_id,
-                    signals=[x.id for x in members],
-                )
-            )
-    s.commit()
-    for job in queued:
-        jobs.dispatch(job)
 
 
 def _not_ready(x: Signal) -> dict | None:
@@ -106,7 +75,7 @@ def query_signals(
 ) -> Response:
     m = ready_measurement(s, measurement_id, user)
     signals = _signals(s, measurement_id, body.signal_ids)
-    _request_conversion(s, [x for x in signals if x.group.sample_count])
+    conversion.request(s, signals)
     start = body.start_ns if body.start_ns is not None else 0
     end = body.end_ns if body.end_ns is not None else 2**62
     if end < start:
@@ -217,7 +186,7 @@ def find_events(
     """Time ranges of the whole recording in which the conditions are true."""
     m = ready_measurement(s, measurement_id, user)
     signals = {x.id: x for x in _signals(s, measurement_id, [c.signal_id for c in body.conditions])}
-    _request_conversion(s, [x for x in signals.values() if x.group.sample_count])
+    conversion.request(s, list(signals.values()))
     states = {i: _not_ready(x) for i, x in signals.items()}
     for i, x in signals.items():
         status = states[i]["status"] if states[i] else "ready"
@@ -259,15 +228,6 @@ def find_events(
 def retry_group(measurement_id: str, group_id: str, s: Db, user: CurrentUser) -> None:
     """Allow a failed conversion to run again on the next query."""
     ready_measurement(s, measurement_id, user)
-    changed = s.execute(
-        update(ChannelGroup)
-        .where(
-            ChannelGroup.id == group_id,
-            ChannelGroup.measurement_id == measurement_id,
-            ChannelGroup.state == GroupState.FAILED,
-        )
-        .values(state=GroupState.PENDING, error=None)
-    )
-    s.commit()
-    if not changed.rowcount:
+    group = s.get(ChannelGroup, group_id)
+    if group is None or group.measurement_id != measurement_id or not conversion.retry(s, group):
         raise HTTPException(409, "This group did not fail.")

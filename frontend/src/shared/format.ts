@@ -8,7 +8,12 @@ export function formatSeconds(ns: number, digits = 9): string {
 }
 
 /** Reads seconds typed by a user. Returns null when the text is not a number. */
-export function parseSeconds(text: string): number | null {
+export function parseSeconds(text: string, signed = false): number | null {
+  const minus = signed && /^\s*[-−]/.exec(text)
+  if (minus) {
+    const ns = parseSeconds(text.slice(minus[0].length))
+    return ns && -ns
+  }
   const match = /^\s*(\d*)(?:[.,](\d*))?\s*s?\s*$/.exec(text)
   if (!match || !(match[1] || match[2])) return null
   const fraction = (match[2] ?? '').slice(0, 9).padEnd(9, '0')
@@ -28,6 +33,14 @@ export function formatDelta(ns: number): string {
 export function formatLength(ns: number): string {
   const [size, unit] = ns >= 1e9 ? [1e9, 's'] : ns >= 1e6 ? [1e6, 'ms'] : ns >= 1e3 ? [1e3, 'µs'] : [1, 'ns']
   return `${Number((ns / size).toPrecision(4))} ${unit}`
+}
+
+/** Time until something is done: "40 s", "12 min", "1 h 5 min". */
+export function formatWait(seconds: number): string {
+  if (seconds < 55) return `${Math.max(Math.ceil(seconds / 5) * 5, 5)} s`
+  const minutes = Math.max(Math.round(seconds / 60), 1)
+  if (minutes < 60) return `${minutes} min`
+  return `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}`
 }
 
 const trim = (x: number, digits: number) => String(Number(x.toFixed(digits)))
@@ -67,4 +80,12 @@ export function formatStart(ns: string, local: boolean): string {
     timeStyle: 'medium',
     timeZone: local ? undefined : 'UTC',
   })
+}
+
+/** The longest beginning of a text that fits, with dots. */
+export function shorten(text: string, width: number, measure: (text: string) => number): string {
+  if (measure(text) <= width) return text
+  let end = text.length - 1
+  while (end > 0 && measure(`${text.slice(0, end)}…`) > width) end--
+  return end > 0 ? `${text.slice(0, end)}…` : ''
 }

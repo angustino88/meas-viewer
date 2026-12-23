@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { ApiError, api } from '../../api/client'
 import type { AuthConfig } from '../../api/types'
 import { Notice, Spinner } from '../../shared/ui'
+import { forgetUploads } from '../files/uploads'
 import { finishLogin, startLogin } from './entra'
 
 export const useMe = () => useQuery({ queryKey: ['me'], queryFn: api.me, staleTime: Infinity, retry: false })
@@ -72,6 +73,7 @@ export function UserMenu() {
   const user = useMe().data?.user
   if (!user) return null
   async function signOut() {
+    forgetUploads()
     await api.logout()
     location.hash = '#/'
     // Nothing of this user may stay visible for the next one.

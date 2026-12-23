@@ -1,3 +1,4 @@
+import hashlib
 import itertools
 from datetime import timedelta
 
@@ -174,8 +175,6 @@ def test_upload_rejects_bad_input(client, samples):
     start = f"{API}/measurements/uploads"
     assert client.post(start, json={"filename": "a.exe", "size_bytes": 5}).status_code == 400
     assert client.post(start, json={"filename": "a.blf", "size_bytes": 10**11}).status_code == 413
-    _, r = upload(client, samples / "sample.dbc", "fake.mf4")
-    assert r.status_code == 400 and "valid MF4" in r.json()["detail"]
     r = client.post(start, json={"filename": "../../etc/x.blf", "size_bytes": 150_000})
     mid = r.json()["id"]
     assert client.get(f"{API}/measurements/{mid}").json()["filename"] == "x.blf"
@@ -185,7 +184,8 @@ def test_upload_rejects_bad_input(client, samples):
     assert client.put(f"{chunk}/2", content=b"x").status_code == 400
     assert client.post(f"{start}/{mid}/complete").status_code == 409
     assert client.put(f"{chunk}/1", content=b"x" * 50_000).status_code == 204
-    assert client.get(f"{start}/{mid}").json()["received"] == [1]  # resume information
+    received = client.get(f"{start}/{mid}").json()["received"]  # resume information
+    assert received == [{"index": 1, "sha256": hashlib.sha256(b"x" * 50_000).hexdigest()}]
 
 
 def test_damaged_file_fails_with_a_message_and_can_be_retried(client):

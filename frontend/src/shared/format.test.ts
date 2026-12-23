@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  formatBytes, formatCanId, formatDelta, formatSeconds, formatValue, parseSeconds,
-} from './format'
+  formatBytes, formatCanId, formatDelta, formatSeconds, formatValue, formatWait, parseSeconds, shorten } from './format'
 
 describe('time', () => {
   it('keeps every nanosecond', () => {
@@ -38,4 +37,22 @@ it('formats values, sizes and identifiers', () => {
   expect(formatBytes(999_900)).toBe('1.0 MB')
   expect(formatCanId(0x100, false)).toBe('0x100')
   expect(formatCanId(0xcf00400, true)).toBe('0x0CF00400')
+})
+
+it('writes waiting times without false precision', () => {
+  expect([0, 12, 54, 58, 89, 3599, 3600, 3900].map(formatWait)).toEqual(['5 s', '15 s', '55 s', '1 min', '1 min', '1 h', '1 h', '1 h 5 min'])
+})
+
+it('reads negative seconds only where they make sense', () => {
+  expect(parseSeconds('-1.5', true)).toBe(-1_500_000_000)
+  expect(parseSeconds(' − 0,25 s', true)).toBe(-250_000_000)
+  expect(parseSeconds('-', true)).toBeNull()
+  expect(parseSeconds('-1.5')).toBeNull()
+})
+
+it('shortens a text only as much as needed', () => {
+  const measure = (s: string) => s.length * 10
+  expect(shorten('EngineSpeed', 110, measure)).toBe('EngineSpeed')
+  expect(shorten('EngineSpeed', 65, measure)).toBe('Engin…')
+  expect(shorten('EngineSpeed', 12, measure)).toBe('')
 })

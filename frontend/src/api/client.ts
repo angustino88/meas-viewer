@@ -1,6 +1,7 @@
 import type {
-  Attachment, AuthConfig, BusHealth, CanChannel, Database, DecodedValue, EventList, EventQuery, Frame, Group, Measurement, Method,
-  ProbeResult, SignalResult, StatisticsResult, StorageUsage, TraceFilter, UploadState, User,
+  Attachment, AuthConfig, Bookmark, BusHealth, CanChannel, ComputedSignal, Database, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
+  Frame, Group, Measurement, Method, ProbeResult, SavedDisplay, SignalInfo, SignalResult, StatisticsResult, StorageUsage, TraceFilter,
+  UploadState, User, XyData,
 } from './types'
 
 const BASE = '/api/v1'
@@ -11,21 +12,58 @@ export class ApiError extends Error {
   }
 }
 
-export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+const OFFLINE = 'The server cannot be reached. Check your connection.'
+
+function errorFrom(status: number, path: string, body: unknown): ApiError {
+  if (status === 401 && !path.startsWith('/auth/')) dispatchEvent(new Event('session-ended'))
+  const detail = (body as { detail?: unknown } | null)?.detail
+  return new ApiError(status, typeof detail === 'string' ? detail : `The server reported an error (${status}).`)
+}
+
+async function answer(path: string, init: RequestInit = {}): Promise<Response> {
   let response: Response
   try {
     response = await fetch(BASE + path, init)
   } catch (error) {
     if ((error as Error).name === 'AbortError') throw error
-    throw new ApiError(0, 'The server cannot be reached. Check your connection.')
+    throw new ApiError(0, OFFLINE)
   }
-  if (!response.ok) {
-    if (response.status === 401 && !path.startsWith('/auth/')) dispatchEvent(new Event('session-ended'))
-    const body = await response.json().catch(() => null)
-    const detail = typeof body?.detail === 'string' ? body.detail : null
-    throw new ApiError(response.status, detail ?? `The server reported an error (${response.status}).`)
-  }
+  if (!response.ok) throw errorFrom(response.status, path, await response.json().catch(() => null))
+  return response
+}
+
+export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await answer(path, init)
   return response.status === 204 ? (undefined as T) : response.json()
+}
+
+const STALLED = 90_000 // ms without any progress
+
+/** PUT of raw bytes. Not with fetch, because that does not tell how much has been sent. */
+export function putBytes(path: string, body: Blob, headers: Record<string, string>, onProgress: (bytes: number) => void, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason)
+    const xhr = new XMLHttpRequest()
+    let timer = 0
+    // A connection can die without any error, for example after the PC was asleep.
+    const alive = () => { clearTimeout(timer); timer = window.setTimeout(() => xhr.abort(), STALLED) }
+    const stop = () => xhr.abort()
+    xhr.open('PUT', BASE + path)
+    for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value)
+    xhr.upload.onprogress = (e) => { alive(); onProgress(e.loaded) }
+    xhr.onload = () => {
+      if (xhr.status < 300) return resolve()
+      let parsed: unknown = null
+      try { parsed = JSON.parse(xhr.responseText) } catch { /* not from the API */ }
+      reject(errorFrom(xhr.status, path, parsed))
+    }
+    xhr.onerror = () => reject(new ApiError(0, OFFLINE))
+    xhr.onabort = () => reject(signal.aborted ? signal.reason : new ApiError(0, OFFLINE))
+    xhr.onloadend = () => { clearTimeout(timer); signal.removeEventListener('abort', stop) }
+    signal.addEventListener('abort', stop)
+    alive()
+    xhr.send(body)
+  })
 }
 
 const send = <T>(method: string, path: string, body?: unknown, signal?: AbortSignal) =>
@@ -63,8 +101,8 @@ export const api = {
   retry: (id: string) => send<Measurement>('POST', `${m(id)}/retry`),
   usage: () => request<StorageUsage>('/storage/usage'),
 
-  startUpload: (filename: string, size_bytes: number) =>
-    send<UploadState>('POST', '/measurements/uploads', { filename, size_bytes }),
+  startUpload: (body: { filename: string; size_bytes: number; fingerprint: string | null; allow_duplicate: boolean }) =>
+    send<UploadState | Duplicate>('POST', '/measurements/uploads', body),
   uploadState: (id: string) => request<UploadState>(`/measurements/uploads/${id}`),
   completeUpload: (id: string) => send<Measurement>('POST', `/measurements/uploads/${id}/complete`),
 
@@ -87,6 +125,26 @@ export const api = {
     body: { signal_ids: string[]; start_ns: number; end_ns: number },
     signal?: AbortSignal,
   ) => send<{ signals: StatisticsResult[] }>('POST', `${m(id)}/statistics`, body, signal),
+
+  xy: (id: string, body: { x_id: string; y_id: string; start_ns: number; end_ns: number }, signal?: AbortSignal) =>
+    send<XyData | { status: 'pending' }>('POST', `${m(id)}/signals/xy`, body, signal),
+  saveComputed: (id: string, signal: ComputedSignal, signalId?: string) =>
+    send<SignalInfo>(signalId ? 'PUT' : 'POST', `${m(id)}/computed${signalId ? `/${signalId}` : ''}`, signal),
+  removeComputed: (id: string, signalId: string) => send<void>('DELETE', `${m(id)}/computed/${signalId}`),
+  exportSignals: async (id: string, body: ExportRequest) => {
+    const response = await answer(`${m(id)}/export`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    const name = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? `export.${body.format}`
+    return { name, blob: await response.blob() }
+  },
+
+  bookmarks: (id: string) => request<Bookmark[]>(`${m(id)}/bookmarks`),
+  saveBookmark: (id: string, body: { start_ns: number; end_ns: number; text: string }, bookmark?: string) =>
+    send<Bookmark>(bookmark ? 'PUT' : 'POST', `${m(id)}/bookmarks${bookmark ? `/${bookmark}` : ''}`, body),
+  removeBookmark: (id: string, bookmark: string) => send<void>('DELETE', `${m(id)}/bookmarks/${bookmark}`),
+
+  displays: () => request<SavedDisplay[]>('/displays'),
+  saveDisplay: (name: string, content: unknown) => send<SavedDisplay>('PUT', '/displays', { name, content }),
+  removeDisplay: (id: string) => send<void>('DELETE', `/displays/${id}`),
 
   events: (id: string, query: EventQuery, signal?: AbortSignal) =>
     send<EventList | { status: 'pending' }>('POST', `${m(id)}/events`, query, signal),
