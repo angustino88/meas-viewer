@@ -169,7 +169,7 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .file-table tbody tr:last-child td { border-bottom: 0; }
 .file-table tbody tr.ready:hover { background: var(--chrome); }
 .file-table .right { text-align: right; }
-.file-table td:first-child:not(.empty) { display: flex; align-items: center; gap: 10px; min-width: 220px; overflow-wrap: anywhere; }
+.file-table td:first-child:not(.empty) { display: flex; align-items: center; gap: 10px; height: auto; min-height: 48px; min-width: 220px; overflow-wrap: anywhere; }
 .file-table .link { font-size: 15px; font-weight: 600; white-space: normal; text-align: left; }
 .file-table .actions { text-align: right; white-space: nowrap; }
 .file-table .actions > * { margin-left: 2px; vertical-align: middle; }

@@ -16,7 +16,7 @@ export type Phase =
   | 'waiting' // for a connection
   | 'paused'
   | 'duplicate' // the user has to decide
-  | 'sent' // the server works on it
+  | 'sent' // the server reads or unpacks it
   | 'failed'
 
 export interface Upload {
@@ -31,7 +31,7 @@ export interface Upload {
 }
 
 const FILES = 2 // at the same time, so that a small file does not wait for a large one
-const FORMATS = ['mf4', 'mdf', 'blf', 'asc']
+const FORMATS = ['mf4', 'mdf', 'blf', 'asc', 'zip']
 export const ACCEPT = [...FORMATS, 'dbc'].map((x) => `.${x}`).join(',')
 
 export const useUploads = create<{ uploads: Upload[]; open: boolean }>()(() => ({ uploads: [], open: false }))
@@ -83,7 +83,7 @@ export async function addFiles(files: File[]): Promise<string[]> {
   if (added.length) useUploads.setState((s) => ({ uploads: [...s.uploads, ...added] }))
   pump()
 
-  const problems = files.filter((f) => !FORMATS.includes(typeOf(f)) && typeOf(f) !== 'dbc').map((f) => `${f.name}: only MF4, MDF, BLF, ASC and DBC files can be used`)
+  const problems = files.filter((f) => !FORMATS.includes(typeOf(f)) && typeOf(f) !== 'dbc').map((f) => `${f.name}: only MF4, MDF, BLF, ASC, ZIP and DBC files can be used`)
   problems.push(...files.filter((f) => FORMATS.includes(typeOf(f)) && !f.size).map((f) => `${f.name} is empty`))
   for (const file of files.filter((f) => typeOf(f) === 'dbc')) {
     try {

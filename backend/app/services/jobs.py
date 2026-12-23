@@ -22,7 +22,7 @@ from app.domain.models import Job, JobState, Measurement, Status, utcnow
 
 log = logging.getLogger(__name__)
 
-HEAVY = {"ingest", "convert"}
+HEAVY = {"ingest", "unpack", "convert"}
 HEARTBEAT_SECONDS = 20
 LOST_AFTER = timedelta(minutes=5)
 MAX_ATTEMPTS = 3
@@ -38,6 +38,11 @@ class JobBusy(Exception):
 
 def queue_for(kind: str) -> str:
     return "heavy" if kind in HEAVY else "light"
+
+
+def first_job(fmt: str) -> str:
+    """What has to be done with an uploaded file."""
+    return "unpack" if fmt == "zip" else "ingest"
 
 
 def add_job(session: Session, measurement_id: str, kind: str, **payload) -> Job:

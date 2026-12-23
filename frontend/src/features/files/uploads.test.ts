@@ -82,7 +82,7 @@ it('asks before it uploads the same file again', async () => {
 it('ignores a file that is already in the queue and explains what it cannot use', async () => {
   vi.mocked(api.uploadDatabase).mockRejectedValueOnce(new Error('not a DBC'))
   const problems = await addFiles([file('a.mf4'), file('x.exe'), file('empty.blf', ''), file('bad.dbc')])
-  expect(problems).toEqual(['x.exe: only MF4, MDF, BLF, ASC and DBC files can be used', 'empty.blf is empty', 'bad.dbc: not a DBC'])
+  expect(problems).toEqual(['x.exe: only MF4, MDF, BLF, ASC, ZIP and DBC files can be used', 'empty.blf is empty', 'bad.dbc: not a DBC'])
   await addFiles([file('a.mf4')])
   await settle()
   expect(phases()).toEqual(['uploading'])

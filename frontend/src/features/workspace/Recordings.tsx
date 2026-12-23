@@ -4,6 +4,7 @@ import { api } from '../../api/client'
 import type { Measurement } from '../../api/types'
 import { formatSeconds, formatStart, parseSeconds } from '../../shared/format'
 import { Dialog, FormatBadge, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
+import { origin } from '../files/archive'
 import { addRecording, drawSame, isCanLog, realOffset } from './compare'
 import { useLayout } from './shortcuts'
 import { type Compared, LETTERS, useWorkspace } from './store'
@@ -32,7 +33,7 @@ function Choose({ measurementId, done }: { measurementId: string; done: () => vo
   })
   const others = list.data?.filter((m) => m.status === 'READY' && m.id !== measurementId && !compared.some((c) => c.id === m.id))
   const words = search.toLowerCase().split(/\s+/).filter(Boolean)
-  const found = others?.filter((m) => words.every((w) => m.filename.toLowerCase().includes(w)))
+  const found = others?.filter((m) => words.every((w) => `${m.filename} ${m.archive_path ?? ''}`.toLowerCase().includes(w)))
 
   if (compared.length >= LETTERS.length) return <p>You can compare {LETTERS.length + 1} recordings at once. Remove one in the signal list first.</p>
   return (
@@ -46,7 +47,7 @@ function Choose({ measurementId, done }: { measurementId: string; done: () => vo
           <li key={m.id}>
             <button type="button" disabled={add.isPending} onClick={() => add.mutate(m)}>
               <FormatBadge format={m.format} />
-              <span className="name" title={m.filename}>{m.filename}</span>
+              <span className="name" title={m.archive_path ?? m.filename}>{m.filename}{m.archive_path && <span className="muted small"> {origin(m)}</span>}</span>
               <span className="muted small">{m.start_time_ns && formatStart(m.start_time_ns, !isCanLog(m))}</span>
               <span className="muted small length">{m.duration_ns !== null && `${formatSeconds(m.duration_ns, 1)} s`}</span>
             </button>

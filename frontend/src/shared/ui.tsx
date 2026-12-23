@@ -34,6 +34,7 @@ const ICONS = {
   upload: 'M12 16V5M7.500 9.500L12 5l4.500 4.500M5 19h14',
   wave: 'M2 13h3l3-7 4 12 3.500-9 2 4H22',
   frames: 'M3 7h18M3 12h18M3 17h18M8 5v4M14 10v4M10 15v4',
+  box: 'M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10',
   pause: 'M9 5v14M15 5v14',
   play: 'M7 5l12 7-12 7z',
   offline: 'M3 3l18 18M8.500 16a5 5 0 016 0M5 12.500a10 10 0 014-2.300M14 10.200a10 10 0 015 2.300M12 20h.010',
@@ -76,10 +77,10 @@ export function ThemeButton() {
   return <IconButton icon={theme === 'dark' ? 'sun' : 'moon'} label={`Use ${theme === 'dark' ? 'light' : 'dark'} colors`} onClick={toggle} />
 }
 
-/** What a file contains: signals over time, or CAN frames. */
+/** What a file contains: signals over time, CAN frames, or other files. */
 export const FormatBadge = ({ format }: { format: string }) => (
-  <span className="format" title={format === 'blf' || format === 'asc' ? 'CAN log' : 'Measurement file'}>
-    <Icon name={format === 'blf' || format === 'asc' ? 'frames' : 'wave'} size={15} />
+  <span className="format" title={format === 'zip' ? 'ZIP with recordings' : format === 'blf' || format === 'asc' ? 'CAN log' : 'Measurement file'}>
+    <Icon name={format === 'zip' ? 'box' : format === 'blf' || format === 'asc' ? 'frames' : 'wave'} size={15} />
     {format.toUpperCase()}
   </span>
 )

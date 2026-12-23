@@ -64,6 +64,9 @@ def upgrade() -> None:
         sa.Column("processed_bytes", sa.BigInteger(), nullable=False),
         sa.Column("chunk_bytes", sa.Integer(), nullable=False),
         sa.Column("fingerprint", sa.String(length=64), nullable=True),
+        sa.Column("archive_id", sa.String(length=32), nullable=True),
+        sa.Column("archive_path", sa.Text(), nullable=True),
+        sa.Column("archive_fingerprint", sa.String(length=64), nullable=True),
         sa.Column("status", sa.String(length=12), nullable=False),
         sa.Column("progress", sa.Float(), nullable=False),
         sa.Column("error", sa.Text(), nullable=True),
@@ -76,6 +79,15 @@ def upgrade() -> None:
         sa.Column("last_opened_at", sa.DateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(["owner_id"], ["users.id"], name="fk_measurement_owner"),
         sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(
+        op.f("ix_measurements_archive_fingerprint"),
+        "measurements",
+        ["archive_fingerprint"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_measurements_archive_id"), "measurements", ["archive_id"], unique=False
     )
     op.create_index(
         op.f("ix_measurements_fingerprint"), "measurements", ["fingerprint"], unique=False
@@ -228,6 +240,8 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_measurements_status"), table_name="measurements")
     op.drop_index(op.f("ix_measurements_owner_id"), table_name="measurements")
     op.drop_index(op.f("ix_measurements_fingerprint"), table_name="measurements")
+    op.drop_index(op.f("ix_measurements_archive_id"), table_name="measurements")
+    op.drop_index(op.f("ix_measurements_archive_fingerprint"), table_name="measurements")
     op.drop_table("measurements")
     op.drop_index(op.f("ix_displays_owner_id"), table_name="displays")
     op.drop_table("displays")

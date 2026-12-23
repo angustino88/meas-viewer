@@ -29,6 +29,12 @@ class LocalStorage:
             os.replace(source, target)
         return target
 
+    def save_original(self, tmp: Path, measurement_id: str, fmt: str) -> None:
+        """For files that did not come from the browser directly, but in a ZIP."""
+        target = self.original_path(measurement_id, fmt)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(tmp, target)
+
     # measurement files
     def original_path(self, measurement_id: str, fmt: str) -> Path:
         return self.root / "originals" / measurement_id / f"original.{fmt}"

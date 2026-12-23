@@ -1,6 +1,6 @@
 """Upload sessions: from the first request to a file that is ready to be processed.
 
-    start ──> chunks, in any order and in parallel ──> complete ──> ingest job
+    start ──> chunks, in any order and in parallel ──> complete ──> ingest job (ZIP: unpack job)
 
 Rules that make an interrupted or repeated upload harmless:
 
@@ -32,7 +32,8 @@ from app.services.cleanup import used_by
 from app.services.errors import ServiceError
 from app.storage.local import LocalStorage
 
-FORMATS = {"mf4", "mdf", "blf", "asc"}
+RECORDINGS = {"mf4", "mdf", "blf", "asc"}
+FORMATS = RECORDINGS | {"zip"}  # a ZIP becomes recordings, see services/archives.py
 HEAD = 4096  # bytes needed to recognize a format
 SAMPLE = 1024 * 1024  # of each part that the fingerprint reads
 
@@ -67,6 +68,8 @@ def signature_ok(head: bytes, fmt: str) -> bool:
         return head.startswith((b"MDF ", b"UnFinMF"))
     if fmt == "blf":
         return head.startswith(b"LOGG")
+    if fmt == "zip":
+        return head.startswith(b"PK\3\4")
     # ASC is plain text that starts with a date line, sometimes after comments.
     return b"\0" not in head and b"date" in head.lower()
 
@@ -109,8 +112,18 @@ def _same_file(s: Session, user: User | None, mark: str, size: int, states: list
 
 
 def find_duplicate(s: Session, user: User | None, mark: str, size: int) -> Measurement | None:
-    """The same file, already uploaded by the same user."""
-    return _same_file(s, user, mark, size, [Status.READY, Status.QUEUED, Status.INDEXING])
+    """The same file, already uploaded by the same user. For a ZIP, a recording from it."""
+    states = [Status.READY, Status.QUEUED, Status.INDEXING]
+    return _same_file(s, user, mark, size, states) or s.scalar(
+        select(Measurement)
+        .where(
+            Measurement.archive_fingerprint == mark,
+            Measurement.owner_id == (user.id if user else None),
+            Measurement.status.in_(states),
+        )
+        .order_by(Measurement.created_at)
+        .limit(1)
+    )
 
 
 def find_interrupted(s: Session, user: User | None, mark: str, size: int) -> Measurement | None:
@@ -126,7 +139,10 @@ def start(
     storage: LocalStorage,
 ) -> Measurement:
     filename, fmt = check_name(name)
-    _check_space(s, user, size, storage)
+    limit = get_settings().max_upload_bytes
+    if size > limit:
+        raise ServiceError(413, f"The file is larger than the limit of {limit / 1e9:g} GB.")
+    check_room(s, user, size, storage)
     m = Measurement(
         owner_id=user.id if user else None,
         filename=filename,
@@ -147,25 +163,32 @@ def check_name(name: str) -> tuple[str, str]:
     filename = name.replace("\\", "/").rsplit("/", 1)[-1]
     fmt = filename.rsplit(".", 1)[-1].lower()
     if fmt not in FORMATS:
-        raise ServiceError(400, "Only MF4, MDF, BLF and ASC files are supported.")
+        raise ServiceError(400, "Only MF4, MDF, BLF, ASC and ZIP files are supported.")
     return filename, fmt
 
 
-def _check_space(s: Session, user: User | None, size: int, storage: LocalStorage) -> None:
+def check_room(
+    s: Session,
+    user: User | None,
+    size: int,
+    storage: LocalStorage,
+    archive: Measurement | None = None,
+) -> None:
+    """With `archive`, `size` is that of its unpacked files. They replace the ZIP."""
     settings = get_settings()
-    if size > settings.max_upload_bytes:
-        limit = settings.max_upload_bytes / 1e9
-        raise ServiceError(413, f"The file is larger than the limit of {limit:g} GB.")
-    if user and used_by(s, user) + size > settings.quota_bytes:
+    used = used_by(s, user) - (archive.size_bytes if archive else 0) if user else 0
+    if user and used + size > settings.quota_bytes:
+        what = f"Unpacked, this ZIP has {size / 1e9:.3g} GB and" if archive else "This file"
         raise ServiceError(
             413,
-            f"This file would exceed your limit of {settings.quota_bytes / 1e9:g} GB. "
+            f"{what} would exceed your limit of {settings.quota_bytes / 1e9:g} GB. "
             "Delete files you no longer need first.",
         )
     # Uploads and conversions in progress have not used all of their space yet.
     pending = s.scalar(
         select(func.coalesce(func.sum(Measurement.size_bytes), 0)).where(
-            Measurement.status.in_([Status.UPLOADING, Status.QUEUED, Status.INDEXING])
+            Measurement.status.in_([Status.UPLOADING, Status.QUEUED, Status.INDEXING]),
+            Measurement.id != (archive.id if archive else ""),
         )
     )
     total, free = storage.disk_usage()
@@ -288,6 +311,6 @@ def complete(s: Session, m: Measurement, storage: LocalStorage) -> tuple[Measure
     s.execute(delete(UploadChunk).where(UploadChunk.measurement_id == m.id))
     # Status and job are saved together, so a crash cannot lose the job.
     m.status, m.progress = Status.QUEUED, 0.0
-    job = jobs.add_job(s, m.id, "ingest")
+    job = jobs.add_job(s, m.id, jobs.first_job(m.format))
     s.commit()
     return m, job

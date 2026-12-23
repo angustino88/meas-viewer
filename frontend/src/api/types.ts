@@ -6,7 +6,7 @@ export type Method = 'previous' | 'nearest' | 'linear' | 'exact'
 export interface Measurement {
   id: string
   filename: string
-  format: 'mf4' | 'mdf' | 'blf' | 'asc'
+  format: 'mf4' | 'mdf' | 'blf' | 'asc' | 'zip'
   size_bytes: number
   processed_bytes: number
   status: Status
@@ -20,6 +20,8 @@ export interface Measurement {
   shared: boolean
   mine: boolean
   owner: string | null
+  archive_id: string | null // of the ZIP it came in
+  archive_path: string | null // 'drives.zip/monday/a.mf4'
   created_at: string
   last_opened_at: string
   expires_at: string | null
