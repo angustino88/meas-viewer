@@ -9,6 +9,7 @@ import { drawn } from '../workspace/data'
 import { hint, run } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
 import { changeCondition, changeDraft, type Condition, newCondition, OPERATORS, showEvent, toQuery, useEvents } from './events'
+import { useSearch } from './manySearch'
 import { type Column, RowList } from './RowList'
 import { SignalPicker } from './SignalPicker'
 
@@ -25,6 +26,7 @@ export function EventsPanel({ measurementId, groups, workspace }: { measurementI
   const [saving, setSaving] = useState(false)
   const { draft, query, result, current } = useEvents()
   const [problem, setProblem] = useState<string | null>(null)
+  const many = useSearch()
   const search = useQuery({
     queryKey: ['events', measurementId, query],
     queryFn: ({ signal }) => api.events(measurementId, query!, signal),
@@ -37,7 +39,10 @@ export function EventsPanel({ measurementId, groups, workspace }: { measurementI
     const now = useEvents.getState()
     if (data?.status !== 'ready' || data === now.result || query !== now.query) return
     if (data.duration_ns) useWorkspace.getState().setDuration(data.duration_ns)
-    useEvents.setState({ result: data, current: null })
+    // After a hit was opened from a search in many recordings, P1 is already on one of them.
+    const p1 = useWorkspace.getState().probes?.p1
+    const at = data.events.findIndex((e) => e.start_ns === p1)
+    useEvents.setState({ result: data, current: at < 0 ? null : at })
   }, [data, query]) // the same search can be started again, by a display or a check
 
   // Most searches are about the signal that is already selected in the graph.
@@ -83,6 +88,15 @@ export function EventsPanel({ measurementId, groups, workspace }: { measurementI
           <button type="button" disabled={conditions.length >= MOST_CONDITIONS} onClick={() => changeDraft({ conditions: [...conditions, newCondition()] })}>Add condition</button>
           <button type="submit" className="primary">Search</button>
           {workspace && !saving && <button type="button" title="Search for this in every new recording of the workspace, and show pass or fail in the list of files" onClick={() => { const missing = toQuery(draft); setProblem(typeof missing === 'string' ? missing : null); setSaving(typeof missing !== 'string') }}><Icon name="checks" /> Save as check</button>}
+        </div>
+        <div className="condition">
+          <span />
+          <button type="button" title="Search for the same in any number of recordings" onClick={() => useSearch.setState({ open: true, view: 'setup' })}><Icon name="search" /> Search in other recordings</button>
+          {!!many.rows.length && (
+            <button type="button" onClick={() => useSearch.setState({ open: true, view: many.view === 'questions' ? 'questions' : 'results' })}>
+              {many.busy ? <Spinner label={`${many.rows.filter((r) => r.state !== 'waiting' && r.state !== 'reading').length} of ${many.rows.length}`} /> : `Results of ${many.rows.length} recording${many.rows.length === 1 ? '' : 's'}`}
+            </button>
+          )}
         </div>
         {problem && <p className="error-text" role="alert">{problem}</p>}
       </form>

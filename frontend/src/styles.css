@@ -728,6 +728,37 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .load-tip.before { margin-left: -7px; transform: translateX(-100%); }
 .load-times { grid-column: 2; display: flex; justify-content: space-between; }
 
+/* The same search in many recordings */
+.search-dialog { width: 1100px; }
+.search-dialog footer { margin-top: 12px; }
+.search-setup .messages-list { height: min(360px, 40vh); margin: 0; }
+.search-setup { display: grid; gap: 10px; }
+.search-setup .messages-tools { margin: 0; }
+.search-setup .file { display: flex; align-items: center; gap: 6px; }
+.search-options { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px 14px; }
+.search-options .least { width: 56px; text-align: right; }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.chips .picker { flex: none; width: 220px; }
+.chip { display: inline-flex; align-items: center; gap: 2px; height: 26px; padding-left: 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--plot); }
+.chip .icon-button { width: 22px; height: 22px; }
+.search-setup details ul { max-height: 20vh; margin: 4px 0 0; padding: 0; overflow: auto; list-style: none; }
+.search-setup details li { display: flex; align-items: center; gap: 10px; min-height: 28px; }
+.search-setup summary { cursor: pointer; }
+.question-list { max-height: 55vh; overflow: auto; }
+.question { display: grid; gap: 6px; margin: 12px 0 0; padding: 8px 12px 10px; border: 1px solid var(--line); border-radius: 5px; }
+.question legend { padding: 0 4px; }
+.answer { display: flex; align-items: center; gap: 8px; }
+.answer > span:first-child { flex: none; min-width: 16px; }
+.answer select { min-width: 280px; }
+.search-results { display: flex; flex-direction: column; height: calc(100vh - 150px); }
+.search-results .results-head { padding: 0; }
+.search-results .row-list { flex: 1 1 0; background: var(--plot); border: 1px solid var(--line); }
+:is(.search-results, .hits) > .row-list :is(.row, .row-head) { min-width: var(--sheet); }
+.hits { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
+.hits > p { padding: 10px 0 6px; }
+.warning-text { display: inline-flex; align-items: center; gap: 5px; }
+.save-search { display: flex; align-items: center; gap: 8px; }
+
 /* Trace */
 .trace { display: flex; flex-direction: column; height: 100%; background: var(--plot); }
 .trace-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--grid); }

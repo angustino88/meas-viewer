@@ -253,6 +253,41 @@ export interface EventList {
   events: TimeRange[]
 }
 
+/** A signal as it is called where the search was written. */
+export interface WantedSignal { name: string; group: string; source: string; unit: string; states: Record<string, number> }
+/** A signal of another recording: value * factor + offset has the unit of the wanted one. */
+export interface MatchedSignal {
+  id: string
+  name: string
+  group: string
+  source: string
+  unit: string
+  value_table: Record<string, string> | null
+  factor: number
+  offset: number
+  states: Record<string, { value: number | null; text: string | null }> // by the text of the wanted one
+  note: string | null
+}
+export type Match =
+  | { status: 'found'; how: 'same' | 'link'; signal: MatchedSignal }
+  | { status: 'question'; suggestions: MatchedSignal[]; likely?: boolean }
+  | { status: 'none'; reason: string }
+export interface SignalLink { id: string; name: string; group: string; source: string; other_name: string; other_group: string; other_source: string; states: Record<string, string> }
+export interface HitQuery extends EventQuery { values: string[]; most: number }
+export type HitValues = { id: string; problem: string } | {
+  id: string
+  problem?: undefined
+  value_table: Record<string, string> | null
+  min: number | null // of the whole recording
+  max: number | null
+  mean: number | null
+  at: (number | null)[] // at the start of each event
+  lows: (number | null)[] // and during it
+  highs: (number | null)[]
+}
+export interface HitList extends EventList { longest_ns: number; values: HitValues[] }
+export interface SavedSearch { id: string; name: string; updated_at: string }
+
 /** Frames with the same fault. Those close together are one entry, and the largest 100 are listed. */
 export interface Faults { frames: number; count: number; list: (TimeRange & { count: number })[] }
 /** The CAN controller of the logger was not in its normal state. */

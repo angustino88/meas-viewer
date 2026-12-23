@@ -125,6 +125,7 @@ export const TOPICS: Topic[] = [
     ],
     tips: [
       '**Save as check** runs the search in every new recording of the workspace, and the list of files shows how often it happens.',
+      '**Search in other recordings** finds the same in as many files as you tick, also when their signals have other names or units.',
       '**Statistics P1 to P2** gives minimum, maximum and mean of this time.',
     ],
     open: { label: 'Open the events', run: panel('events') },

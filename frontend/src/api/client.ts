@@ -1,7 +1,7 @@
 import type {
   Attachment, AuthConfig, Bookmark, BulkAction, BulkResult, BusHealth, BusRule, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
-  Frame, Group, Identifier, KnownAlgorithm, Measurement, Member, Method, ProbeResult, Protected, SavedDisplay, SearchCheck, SignalInfo, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
-  Report, Trash, UploadState, User, Workspace, XyData,
+  Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Match, Measurement, Member, Method, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
+  Report, Trash, UploadState, User, WantedSignal, Workspace, XyData,
 } from './types'
 
 const BASE = '/api/v1'
@@ -188,6 +188,17 @@ export const api = {
 
   events: (id: string, query: EventQuery, signal?: AbortSignal) =>
     send<EventList | { status: 'pending' }>('POST', `${m(id)}/events`, query, signal),
+  match: (id: string, signals: WantedSignal[], signal?: AbortSignal) =>
+    send<{ status: 'ready'; signals: Match[] } | { status: 'pending' }>('POST', `${m(id)}/match`, { signals }, signal),
+  hits: (id: string, query: HitQuery, signal?: AbortSignal) =>
+    send<HitList | { status: 'pending' }>('POST', `${m(id)}/hits`, query, signal),
+  signalLinks: () => request<SignalLink[]>('/signal-links'),
+  saveSignalLink: (link: Omit<SignalLink, 'id'>) => send<SignalLink>('PUT', '/signal-links', link),
+  removeSignalLink: (id: string) => send<void>('DELETE', `/signal-links/${id}`),
+  searches: () => request<SavedSearch[]>('/searches'),
+  search: (id: string) => request<SavedSearch & { content: unknown }>(`/searches/${id}`),
+  saveSearch: (name: string, content: unknown) => send<SavedSearch>('PUT', '/searches', { name, content }),
+  removeSearch: (id: string) => send<void>('DELETE', `/searches/${id}`),
   busHealth: (id: string, retry = false) =>
     request<BusHealth | { status: 'pending' } | { status: 'failed'; error: string }>(`${m(id)}/bus-health${retry ? '?retry=true' : ''}`),
 

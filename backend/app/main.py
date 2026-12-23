@@ -19,6 +19,7 @@ from app.api.v1 import (
     frames,
     measurements,
     personal,
+    search,
     signals,
     trash,
     uploads,
@@ -87,6 +88,7 @@ for module in (
     databases,
     displays,
     personal,
+    search,
     trash,
     workspaces,
 ):

@@ -12,6 +12,7 @@ import { BookmarksPanel } from '../analysis/BookmarksPanel'
 import { ComputedDialog } from '../analysis/ComputedDialog'
 import { resetEvents } from '../analysis/events'
 import { EventsPanel } from '../analysis/EventsPanel'
+import { SearchDialog } from '../analysis/SearchDialog'
 import { resetXy } from '../analysis/xy'
 import { XyPanel } from '../analysis/XyPanel'
 import { UploadsButton } from '../files/UploadList'
@@ -169,6 +170,7 @@ export function WorkspacePage({ id }: { id: string }) {
       <Guide recording={{ canLog: !!canLog }} />
       <ExportDialog measurementId={id} filename={m.filename} groups={groups} />
       <CompareDialog measurementId={id} />
+      <SearchDialog measurementId={id} groups={groups} />
       <ComputedDialog measurementId={id} groups={groups} mine={m.mine} />
       <BookmarkDialog measurementId={id} mine={m.mine} />
       <Palette sources={sources} />

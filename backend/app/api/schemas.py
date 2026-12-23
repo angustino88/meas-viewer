@@ -350,6 +350,50 @@ class ChecksOut(BaseModel):
     outdated: int  # of them, never checked or not since the last change
 
 
+class HitQuery(EventQuery):
+    values: list[str] = Field(default=[], max_length=30)  # signals to measure in each event
+    most: int = Field(default=20, ge=1, le=1000)  # events that are listed
+
+
+class WantedSignal(BaseModel):
+    """A signal as it is called in the recording where the search was written."""
+
+    name: str = Field(min_length=1, max_length=512)
+    group: str = Field(max_length=255)
+    source: str = Field(default="", max_length=255)
+    unit: str = Field(default="", max_length=64)
+    # Texts it is compared with, and their numbers
+    states: dict[str, FiniteFloat] = Field(default={}, max_length=20)
+
+
+class MatchQuery(BaseModel):
+    signals: list[WantedSignal] = Field(min_length=1, max_length=40)
+
+
+class SignalLinkIn(BaseModel):
+    name: str = Field(min_length=1, max_length=512)
+    group: str = Field(max_length=255)
+    source: str = Field(default="", max_length=255)
+    other_name: str = Field(min_length=1, max_length=512)
+    other_group: str = Field(max_length=255)
+    other_source: str = Field(default="", max_length=255)
+    states: dict[str, str] = Field(default={}, max_length=200)
+
+
+class SignalLinkOut(SignalLinkIn):
+    id: str
+
+
+class SavedSearchOut(BaseModel):
+    id: str
+    name: str
+    updated_at: datetime
+
+
+class SavedSearchFull(SavedSearchOut):
+    content: dict
+
+
 class ComputedSignal(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     unit: str = Field(default="", max_length=64)

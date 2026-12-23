@@ -5,6 +5,7 @@ import { queryClient } from '../../api/queryClient'
 import type { Group, Measurement, User } from '../../api/types'
 import { addRecording } from './compare'
 import { useBus } from '../analysis/bus'
+import { setOpened } from '../analysis/manySearch'
 import { useEvents } from '../analysis/events'
 import { useXy } from '../analysis/xy'
 import { useTrace } from '../trace/state'
@@ -152,7 +153,7 @@ export function useSession(id: string, groups: Group[] | undefined) {
     if (saved?.compared?.length) restoreCompared(saved.compared, () => stopped).then(() => { if (!stopped) start() })
     else start()
     addEventListener('pagehide', closed)
-    return () => { stopped = true; stops.forEach((stop) => stop()); clearTimeout(timer); pending = null; removeEventListener('pagehide', closed); setStarted('') }
+    return () => { stopped = true; setOpened(null); stops.forEach((stop) => stop()); clearTimeout(timer); pending = null; removeEventListener('pagehide', closed); setStarted('') }
   }, [id, ready])
 
   // The graph is as it was left. A CAN log has no signals before its DBC is attached.
@@ -167,7 +168,9 @@ export function useSession(id: string, groups: Group[] | undefined) {
         const gone = () => stopped || useWorkspace.getState().panes.length > 0 // the user was faster
         if (!gone() && await openStandard(displays, id, latest.current!, m.mine, gone).catch(() => false)) begun = true
       }
-      if (stopped || wanted?.id !== id) return
+      if (stopped) return
+      setOpened(id, () => latest.current!) // shows a hit of a search in many recordings
+      if (wanted?.id !== id) return
       wanted.show(latest.current!)
       wanted = null
     }

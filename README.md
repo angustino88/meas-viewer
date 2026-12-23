@@ -10,6 +10,7 @@ Browser-based viewer for automotive measurement files and logs of CAN, LIN, Flex
 - **Sample details:** every recorded sample as a point, with its exact value, time and index
 - **One or two probes (P1, P2):** values from the original samples, difference, and min/max/mean/RMS between them. Hold a probe and point at a curve to see its value there
 - **Event search:** find every time range in which conditions on signals are true, also across different sample rates
+- **Search in many recordings:** the same search in any number of recordings, also of cars whose signals have other names, units or texts. One table shows all hits, and a click opens the recording there
 - **Bus health:** lost frames, live counters, checksums (CRC), invalid values, error frames, cycle times and bus load
 - **Computed signals:** ready formulas for faults and common values, or your own ones over any signals, with derivative, integral, moving mean and conditions
 - **XY plot:** one signal over another, linked to the probes
@@ -276,6 +277,7 @@ you like. The server unpacks them, and every MF4, MDF, BLF and ASC file in them 
 | Send your selection of signals to somebody | Select them, **Export**, then **Signal list**. The other person opens the file with `Shift` `W` or **Import** |
 | Learn the viewer | **Guide** at the top right, or `Shift` `F1` |
 | Say which signals are counters or checksums | **Bus health**, then **Counter and CRC names** |
+| Find the same in other recordings | **Events**, **Search in other recordings**, tick the files, **Search**. Click a hit to open its recording there |
 | Find events | **Events** tab: choose signals and limits, then click a result to put P1 and P2 on it; `N` and `Shift` `N` go to the next and previous one |
 | Draw many signals | Search, then **Add all matches**, or **Add all** on a group (up to 500 signals) |
 | See only some of them | Select them and press `-`; press `-` again to see all. `Shift` `-` shows the others in gray |
@@ -553,6 +555,39 @@ your own recordings.
 next one, like the probes with "Last sample". An event therefore ends at the first sample that no longer matches, or at
 the last sample of a signal.
 
+### The same search in many recordings
+
+![Hits in the recordings of two cars](docs/search.png)
+
+Write the conditions in **Events**, click **Search in other recordings** and tick the files. The results have a row for each
+recording, with the number of hits, their total and longest duration and the range of the signals. Below it are the hits of
+the chosen recording. A click on one opens the recording with its signals in the graph, P1 and P2 on the hit, and the same
+search in its **Events**.
+
+- **Also show** adds signals that are not in the conditions, for example the gear or a temperature at that moment.
+- **List up to** limits the hits of each recording, so that one bad file does not fill the table. All hits are counted.
+- The table and the hits can be saved as CSV.
+
+**Other names.** A signal is taken by itself when it has the same name. Otherwise the viewer suggests one, from its name
+(abbreviations and German words are known: `VehicleSpeed` is like `VehSpd` or `v_Fzg`), its unit, its comment in the DBC and
+its texts. It never decides that alone: you confirm it once, and it is remembered for every later recording with this name.
+**Remembered names** lists what was confirmed, and forgets it again.
+
+| | In your recording | In the other one | Searched there |
+|---|---|---|---|
+| Unit | `VehicleSpeed > 80 km/h` | `VehSpd` in mph | `VehSpd > 49.7` |
+| Text | `BrakeActive = Pressed` (1) | `Bremse_St` with `Betaetigt` (2) | `Bremse_St = 2` |
+
+All values in the results have the units of your search. If two units cannot be converted, you are asked too. Use `>` and `<`
+for converted numbers, because `=` hardly ever finds exactly the same one.
+
+**Recordings that cannot be searched** stay in the table and say why, for example because no DBC file is attached or the
+signal has no samples. DBC files that you used before are attached first, as when a recording is opened.
+
+**Saved searches** keep the conditions and also the results, so they are still there when the recordings have expired. Only
+opening a hit then no longer works. A search does not count as opening: a recording still expires 14 days after it was last
+opened, unless it is pinned.
+
 ![Bus health of a CAN log](docs/bus-health.png)
 
 **Bus health** checks every frame of the recording. It reports:
@@ -778,7 +813,8 @@ Settings are environment variables that start with `MV_`, listed in `backend/app
 
 ## Not included yet
 
-- Event search, XY plots and formulas over signals of different recordings
+- XY plots and formulas over signals of different recordings, and conditions that combine signals of several recordings
+- Searching new recordings for a curve that looks similar
 - Raw CAN frames stored inside MF4 files (these groups are skipped with a note)
 - J1939 messages longer than 8 bytes
 - LDF and FIBEX files. LIN and FlexRay need an ARXML file for their signals

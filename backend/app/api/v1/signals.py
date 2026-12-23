@@ -187,7 +187,7 @@ def find_events(
     )
     if found is None:
         return _json({"status": "pending"}, 202)
-    starts, ends = found
+    starts, ends, _ = found
     return _json(
         {
             "status": "ready",
