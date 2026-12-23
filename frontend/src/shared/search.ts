@@ -31,9 +31,10 @@ export interface Search {
 
 /**
  * As in CANape: "cyc" is contained, "cyc*" starts and "*cyc" ends the name. With a "?", which is
- * one character, the end stays open: "c?c" only starts the name.
+ * one character, the end stays open: "c?c" only starts the name. Spaces next to a "*" mean nothing.
  */
-function fromWildcards(text: string): string {
+function fromWildcards(typed: string): string {
+  const text = typed.replace(/\s*\*\s*/g, '*')
   if (!/[*?]/.test(text)) return escape(text)
   const inner = text.replace(/^\*+|\*+$/g, '').split('').map((c) => (c === '*' ? '.*' : c === '?' ? '.' : escape(c))).join('')
   return `${text.startsWith('*') ? '' : '^'}${inner}${text.endsWith('*') || text.includes('?') ? '' : '$'}`
@@ -44,17 +45,22 @@ const escape = (text: string) => text.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&')
 const meansWildcards = (text: string) => /^[*?]/.test(text) && !/[\\^$+()[\]{}|]/.test(text)
 
 /**
- * Words match anywhere in the name or its context, in any order. The other modes only look at the name, so that it
+ * Words match anywhere in the name or its context, in any order. A word with "*" or "?" is a wildcard for the name. The other modes only look at the name, so that it
  * has a clear start and end. The comment is searched too when the user wants it.
  */
 export function createSearch(text: string, { mode, matchCase, comments }: SearchOptions): Search {
   if (!text.trim()) return { empty: true, error: null, test: () => true }
   if (mode === 'words') {
     const fold = (s: string) => (matchCase ? s : s.toLowerCase())
-    const words = fold(text).split(/\s+/).filter(Boolean)
+    const typed = text.split(/\s+/).filter(Boolean)
+    const words = typed.filter((w) => !/[*?]/.test(w)).map(fold)
+    const patterns = typed.filter((w) => /[*?]/.test(w)).map((w) => new RegExp(fromWildcards(w), matchCase ? 's' : 'is'))
     return {
       empty: false, error: null,
-      test: ({ name, context = '', comment = '' }) => { const all = fold(`${context} ${name} ${comments ? comment : ''}`); return words.every((w) => all.includes(w)) },
+      test: ({ name, context = '', comment = '' }) => {
+        const all = fold(`${context} ${name} ${comments ? comment : ''}`)
+        return words.every((w) => all.includes(w)) && patterns.every((p) => p.test(name) || (comments && p.test(comment)))
+      },
     }
   }
   const typed = text.trim()

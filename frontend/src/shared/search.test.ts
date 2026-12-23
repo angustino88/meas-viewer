@@ -14,6 +14,21 @@ it('finds words in any order, also in the group', () => {
   expect(find('  ')).toEqual(names)
 })
 
+it('finds "*Dem*" in every mode, also with spaces', () => {
+  const list = ['_Dem_ABCD_', '_Dem_AllEventsState._106_', 'Debug_Level', '_Nvm_Data']
+  for (const mode of ['words', 'wildcards', 'regex'] as const) {
+    const found = (text: string) => find(text, { mode }, list)
+    expect(found('*Dem*'), mode).toEqual(['_Dem_ABCD_', '_Dem_AllEventsState._106_'])
+    expect(found('* Dem  *'), mode).toEqual(found('*Dem*'))
+    expect(found('*dem*abcd*'), mode).toEqual(['_Dem_ABCD_'])
+    expect(find('*dem*', { mode, matchCase: true }, list), mode).toEqual([])
+  }
+  const words = (text: string) => find(text, {}, list)
+  expect(words('_Dem*')).toEqual(['_Dem_ABCD_', '_Dem_AllEventsState._106_'])
+  expect(words('Dem*')).toEqual([]) // starts with
+  expect(words('106 *Dem*')).toEqual(['_Dem_AllEventsState._106_']) // together with a word
+})
+
 it('finds names by a regular expression', () => {
   const regex = (text: string) => find(text, { mode: 'regex' })
   expect(regex('^engine')).toEqual(['EngineSpeed', 'Engine_Torque'])
