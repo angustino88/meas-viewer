@@ -2,7 +2,7 @@ import { Dialog } from '../../shared/ui'
 import { SHORTCUTS, useLayout } from './shortcuts'
 
 const MOUSE = [
-  ['Drag', 'Zoom to a rectangle. In X or Y mode, to a range'],
+  ['Drag', 'Zoom to a rectangle. Over several lanes, or in X or Y mode, to a range. Esc gives it up'],
   ['Wheel', 'Zoom the time at the pointer. In Y mode, the lane'],
   ['Shift Wheel', 'Move in time, also with Shift+drag'],
   ['Double-click', 'Show the whole recording'],

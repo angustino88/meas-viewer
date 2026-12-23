@@ -4,7 +4,8 @@ import { BookmarkLayer } from '../analysis/BookmarkLayer'
 import { EventLayer } from '../analysis/EventLayer'
 import { findDragged } from '../workspace/compare'
 import { useProbeValues } from '../workspace/data'
-import { useWorkspace } from '../workspace/store'
+import { isResting, lanesInOrder, useWorkspace } from '../workspace/store'
+import { useAreaZoom } from './area'
 import { AXIS, RIGHT } from './Chart'
 import { Lane } from './Lane'
 import { DRAG_TYPE } from './LegendRow'
@@ -20,12 +21,15 @@ import { Toolbar } from './Toolbar'
 const ROW = 24
 const SMALLEST = 56
 const MOST_ROWS = 8 // a lane with more signals scrolls its legend
+const REST = 0.25 // of the height, at most, for lanes with nothing ticked. The others are below.
 
 export function GraphWindow({ measurementId, canLog }: { measurementId: string; canLog: boolean }) {
   const { panes: allPanes, signals, bands, yAxis, show, selected } = useWorkspace(useShallow(({ panes, signals, bands, yAxis, show, selected }) => ({ panes, signals, bands, yAxis, show, selected })))
   const drawnIds = (ids: string[]) => drawnIn({ signals, show, selected }, ids)
   // With only the selected signals shown, lanes without one would be empty.
-  const panes = show === 'only' && selected.length ? allPanes.filter((p) => drawnIds(p.signals).length) : allPanes
+  const ordered = lanesInOrder({ panes: allPanes, signals })
+  const panes = show === 'only' && selected.length ? ordered.filter((p) => drawnIds(p.signals).length) : ordered
+  const drawn = panes.filter((p) => !isResting(p, signals)) // they stand first
   const { add, addMany, move, setVisible } = useWorkspace.getState()
   const probeCount = useWorkspace((s) => s.probeCount)
   const lanes = useRef<HTMLDivElement>(null)
@@ -54,11 +58,14 @@ export function GraphWindow({ measurementId, canLog }: { measurementId: string; 
   const left = legend + (yAxis ? axes * AXIS : 0)
   const plot = Math.max(0, size.width - left - RIGHT)
 
-  const least = panes.map((p) => Math.max(SMALLEST, Math.min(p.signals.length, MOST_ROWS) * ROW + 4))
-  const total = panes.reduce((sum, p) => sum + p.weight, 0)
-  const heights = panes.map((p, i) => Math.max(least[i]!, Math.floor((size.height * p.weight) / total)))
+  const rows = panes.map((p) => Math.min(p.signals.length, MOST_ROWS) * ROW)
+  const rest = rows.slice(drawn.length).reduce((sum, height) => sum + height + 1, 0)
+  const room = size.height - Math.min(rest, Math.floor(size.height * REST))
+  const total = drawn.reduce((sum, p) => sum + p.weight, 0)
+  const heights = panes.map((p, i) => (i < drawn.length ? Math.max(SMALLEST, rows[i]! + 4, Math.floor((room * p.weight) / total)) : rows[i]! + 1))
 
   useNavigation(lanes, left, plot)
+  useAreaZoom(lanes, left, plot)
 
   function onDrop(e: DragEvent, paneId: string | null) {
     const data = e.dataTransfer.getData(DRAG_TYPE)
@@ -105,7 +112,7 @@ export function GraphWindow({ measurementId, canLog }: { measurementId: string; 
         <div className="lanes" ref={lanes}>
           {size.width > 0 && panes.map((pane, i) => (
             <Lane key={pane.id} measurementId={measurementId} pane={pane} height={heights[i]!} legend={legend} plot={plot} axes={axes}
-              first={i === 0} last={i === panes.length - 1} values={values} current={current} dropping={target === pane.id} drop={dropTarget(pane.id)} />
+              above={drawn[i - 1]?.id} below={drawn[i + 1]?.id} resting={i >= drawn.length} note={i === drawn.length} values={values} current={current} dropping={target === pane.id} drop={dropTarget(pane.id)} />
           ))}
           {empty && (
             <div className={`graph-empty ${target === 'new' ? 'dropping' : ''}`} {...dropTarget(null)}>

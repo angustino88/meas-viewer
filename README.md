@@ -124,9 +124,11 @@ be continued after the page was closed.
 | Action | How |
 |---|---|
 | Add signals | Double-click one in the list, or select several with Ctrl or Shift and drag them into the graph |
+| Find signals | Type words in any order; they can also be in the name of the group. The **.\*** button next to the search and in `Ctrl` `K` switches to regular expressions on the signal name, such as `^Engine.*(Speed\|Torque)$` |
 | Show or hide a signal | Tick box in the legend; the one in the heading is for all signals |
+| Focus on a few of many signals | Untick the others: their lanes shrink to one row below, and the ticked ones share the window. Or select some and press `−` to show only these |
 | Change how a signal looks | Double-click or right-click it in the legend, or `Alt` `Enter`: color, line, thickness, connection, sample points, number format. With several selected, it changes all of them |
-| Zoom | Draw a rectangle over the curves, or turn the wheel for the time only |
+| Zoom | Draw a rectangle over the curves; over several lanes it is a time range for all of them. `Esc` while drawing gives it up. Or turn the wheel for the time only |
 | Fit, stack | `F` fits the signals, `B` stacks them so that none covers another one |
 | Choose what zoom and fit change | `X` time, `Y` Y axes, `Z` both; `O` only the selected signals, `A` all |
 | Select signals | Click a curve or a legend row; Ctrl adds one, Shift selects a range |

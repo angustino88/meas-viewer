@@ -1,5 +1,6 @@
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
-import { Icon } from '../../shared/ui'
+import { createSearch, useRegex } from '../../shared/search'
+import { Icon, RegexButton } from '../../shared/ui'
 import { type Source, usable } from './compare'
 import { allCommands, run, useLayout } from './shortcuts'
 import { useWorkspace } from './store'
@@ -23,6 +24,8 @@ export function Palette({ sources }: { sources: Source[] }) {
 function Search({ sources, close }: { sources: Source[]; close: () => void }) {
   const [text, setText] = useState('')
   const [at, setAt] = useState(0)
+  const regex = useRegex((s) => s.regex)
+  useEffect(() => setAt(0), [regex])
   const entries = useMemo(() => {
     const commands = allCommands().filter(([name]) => name !== 'palette').map(([name, c]): Entry => ({ key: name, label: c.label, note: '', keys: c.show.split(' '), run: () => run(name) }))
     const signals = sources.flatMap(({ recording, letter, groups }) => groups.flatMap((group) => group.signals.filter((s) => usable(s, group)).map((signal): Entry => ({
@@ -35,12 +38,12 @@ function Search({ sources, close }: { sources: Source[]; close: () => void }) {
     }))))
     return [...commands, ...signals]
   }, [sources])
+  const search = useMemo(() => createSearch(text, regex), [text, regex])
   const found = useMemo(() => {
-    const words = text.toLowerCase().split(/\s+/).filter(Boolean)
-    const hits = entries.filter((e) => { const all = `${e.label} ${e.note}`.toLowerCase(); return words.every((w) => all.includes(w)) })
-    const first = words[0]
+    const hits = entries.filter((e) => search.test(e.label, e.note))
+    const first = regex ? '' : text.toLowerCase().trim().split(/\s+/)[0]
     return (first ? [...hits.filter((e) => e.label.toLowerCase().startsWith(first)), ...hits.filter((e) => !e.label.toLowerCase().startsWith(first))] : hits).slice(0, MOST)
-  }, [text, entries])
+  }, [text, regex, search, entries])
 
   function pick(entry: Entry) {
     close() // first, because the command may open another window
@@ -57,10 +60,13 @@ function Search({ sources, close }: { sources: Source[]; close: () => void }) {
   }
   return (
     <div>
-      <label className="search"><Icon name="search" />
-        <input role="combobox" autoFocus aria-label="Command or signal" aria-expanded aria-controls="palette-list" aria-activedescendant={found.length ? `palette-${at}` : undefined} autoComplete="off" spellCheck={false}
-          placeholder="Type a command or the name of a signal" value={text} onChange={(e) => { setText(e.target.value); setAt(0) }} onKeyDown={onKey} />
-      </label>
+      <div className="palette-search">
+        <label className="search"><Icon name="search" />
+          <input role="combobox" autoFocus aria-label="Command or signal" aria-expanded aria-controls="palette-list" aria-activedescendant={found.length ? `palette-${at}` : undefined} autoComplete="off" spellCheck={false}
+            placeholder="Type a command or the name of a signal" value={text} onChange={(e) => { setText(e.target.value); setAt(0) }} onKeyDown={onKey} />
+        </label>
+        <RegexButton />
+      </div>
       <div id="palette-list" role="listbox" aria-label="Results">
         {found.map((e, i) => (
           <div key={e.key} id={`palette-${i}`} role="option" aria-selected={i === at} onPointerMove={() => setAt(i)} onClick={() => pick(e)}>
@@ -70,7 +76,7 @@ function Search({ sources, close }: { sources: Source[]; close: () => void }) {
             <span className="keys">{e.keys.map((k) => <kbd key={k}>{k}</kbd>)}</span>
           </div>
         ))}
-        {!found.length && <p className="empty">Nothing matches “{text}”.</p>}
+        {!found.length && <p className={`empty ${search.error ? 'error-text' : ''}`}>{search.error ?? `Nothing matches “${text}”.`}</p>}
       </div>
     </div>
   )

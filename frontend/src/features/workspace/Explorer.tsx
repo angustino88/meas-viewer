@@ -4,28 +4,16 @@ import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState }
 import { api } from '../../api/client'
 import type { Group, SignalInfo } from '../../api/types'
 import { formatCount } from '../../shared/format'
-import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
+import { createSearch, useRegex } from '../../shared/search'
+import { Icon, IconButton, Notice, RegexButton, Spinner } from '../../shared/ui'
 import { DatabaseBar } from '../trace/DatabaseBar'
 import { dragSignals } from '../graph/LegendRow'
-import { type Found, usable } from './compare'
+import { usable } from './compare'
 import { reloadGroups } from './groups'
+import { type Item, toRows } from './rows'
 import { hint, run, useLayout } from './shortcuts'
 import { type Compared, MOST_SIGNALS, useWorkspace } from './store'
 import { colorOf } from './style'
-
-type Item = Found & { recording: string | null }
-/** What stands below one heading. All computed signals share one, although each has its own time axis. */
-interface Section { id: string; name: string; source: string; title: string; items: Item[] }
-type Row = { type: 'section'; section: Section; open: boolean } | ({ type: 'signal' } & Item)
-
-function toSections(groups: Group[], recording: string | null): Section[] {
-  const itemsOf = (group: Group) => group.signals.map((signal) => ({ signal, group, recording }))
-  const computed = groups.filter((g) => g.kind === 'computed').flatMap(itemsOf)
-  const sections = groups.filter((g) => g.kind !== 'computed').map((group): Section => ({
-    id: group.id, name: group.name, source: group.source, title: `${group.name}\n${formatCount(group.sample_count)} samples`, items: itemsOf(group),
-  }))
-  return computed.length ? [{ id: 'computed', name: 'Computed signals', source: '', title: 'Calculated from other signals', items: computed }, ...sections] : sections
-}
 
 interface Props {
   measurementId: string // of the open recording
@@ -40,35 +28,21 @@ interface Props {
 export function Explorer({ measurementId, recording: compared, groups, error, canLog, mine, children }: Props) {
   const recording = compared?.id ?? null
   const [search, setSearch] = useState('')
+  const regex = useRegex((s) => s.regex)
   const [toggled, setToggled] = useState<Set<string>>(new Set())
   const plotted = useWorkspace((s) => s.signals)
   const { add, addMany, remove } = useWorkspace.getState()
   const [chosen, setChosen] = useState<string[]>([])
   const anchor = useRef<string | null>(null)
-  useEffect(() => setChosen([]), [search, measurementId, recording])
+  useEffect(() => setChosen([]), [search, regex, measurementId, recording])
   const total = groups?.reduce((n, g) => n + g.signals.length, 0) ?? 0
   const list = useRef<HTMLDivElement>(null)
   const removeComputed = useMutation({ mutationFn: (s: SignalInfo) => api.removeComputed(measurementId, s.id), onSuccess: () => reloadGroups(measurementId) })
 
-  const rows = useMemo(() => {
-    const words = search.toLowerCase().split(/\s+/).filter(Boolean)
-    const sections = toSections(groups ?? [], recording)
-    const openByDefault = sections.length <= 12
-    const result: Row[] = []
-    for (const section of sections) {
-      const items = section.items.filter(({ signal: s }) => {
-        const text = `${section.source} ${section.name} ${s.name} ${s.unit}`.toLowerCase()
-        return words.every((w) => text.includes(w))
-      })
-      if (words.length && !items.length) continue
-      const open = words.length > 0 || (section.id === 'computed' || openByDefault) !== toggled.has(section.id)
-      result.push({ type: 'section', section: { ...section, items }, open })
-      if (open) result.push(...items.map((item) => ({ type: 'signal' as const, ...item })))
-    }
-    return result
-  }, [groups, recording, search, toggled])
+  const pattern = useMemo(() => createSearch(search, regex), [search, regex])
+  const rows = useMemo(() => toRows(groups ?? [], recording, pattern, toggled), [groups, recording, pattern, toggled])
 
-  const found = search.trim() ? rows.flatMap((r) => (r.type === 'signal' ? [r] : [])) : []
+  const found = !pattern.empty ? rows.flatMap((r) => (r.type === 'signal' ? [r] : [])) : []
 
   const drawable = rows.flatMap((r) => (r.type === 'signal' && usable(r.signal, r.group) ? [r] : []))
   const toAdd = drawable.filter((r) => chosen.includes(r.signal.id) && !plotted[r.signal.id])
@@ -108,8 +82,9 @@ export function Explorer({ measurementId, recording: compared, groups, error, ca
       <div className="explorer-tools">
         <label className="search">
           <Icon name="search" />
-          <input type="search" placeholder={total ? `Search ${formatCount(total)} signals` : 'Search signals'} aria-label="Search signals" title={hint('search')} value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input type="search" placeholder={total ? `Search ${formatCount(total)} signals` : 'Search signals'} aria-label="Search signals" aria-invalid={!!pattern.error} spellCheck={false} title={hint('search')} value={search} onChange={(e) => setSearch(e.target.value)} />
         </label>
+        <RegexButton />
         {mine && !compared && <IconButton icon="formula" label={hint('compute')} disabled={!groups?.length} onClick={() => run('compute')} />}
       </div>
       {found.length > 1 && (
@@ -124,7 +99,7 @@ export function Explorer({ measurementId, recording: compared, groups, error, ca
       {groups?.length === 0 && (
         <p className="empty">{compared ? (canLog ? 'Open this recording to attach a DBC file. Then its signals appear here too.' : 'This file has no signals to show.') : canLog ? (mine ? 'Attach a DBC file to see decoded signals. The CAN trace works without one.' : 'The owner has not attached a DBC file yet. The CAN trace works without one.') : 'This file has no signals to show.'}</p>
       )}
-      {groups && groups.length > 0 && rows.length === 0 && <p className="empty">No signal matches “{search}”.</p>}
+      {groups && groups.length > 0 && rows.length === 0 && <p className={`empty ${pattern.error ? 'error-text' : ''}`} role="status">{pattern.error ?? `No signal matches “${search}”.`}</p>}
       <div className="signal-list" ref={list}>
         <div style={{ height: virtual.getTotalSize(), position: 'relative' }}>
           {virtual.getVirtualItems().map((item) => {

@@ -9,7 +9,6 @@ import { distance, eachPoint, type Frame, place, trace } from './curve'
 import { type Touch, touchCurves, useHover } from './hover'
 import { hasPoints, nearestSample, pointRadius } from './samples'
 import { compact, rangeFor, scaleKey, shownAxes, ticksBetween } from './scales'
-import { zoomTo } from './scaling'
 import { timeTicks, toX } from './time'
 
 export const AXIS = 58
@@ -44,7 +43,6 @@ export function Chart({ paneId, signals, bands, data, source, plot, height, axes
   const theme = useTheme((s) => s.theme)
   const samples = useWorkspace((s) => s.samples)
   const yRanges = useWorkspace((s) => s.yRanges)
-  const axisMode = useWorkspace((s) => s.axisMode)
   const gridOn = useWorkspace((s) => s.grid)
   const size = useWorkspace((s) => (s.yAxis ? AXIS : 0))
   // Kept as text, so that a new selection changes nothing while all signals are in color.
@@ -61,7 +59,7 @@ export function Chart({ paneId, signals, bands, data, source, plot, height, axes
   const latest = useRef({ data, plot, height, selected })
   latest.current = { data, plot, height, selected }
   // Rebuild the chart only when its structure changes, never for new data or a new range.
-  const structure = JSON.stringify([theme, axes, paneId, samples, shown, bands, axisMode, gridOn, size, gray, signals.map((s) => [s.id, s.color, s.style, s.discrete, s.unit, s.value_table])])
+  const structure = JSON.stringify([theme, axes, paneId, samples, shown, bands, gridOn, size, gray, signals.map((s) => [s.id, s.color, s.style, s.discrete, s.unit, s.value_table])])
 
   useEffect(() => {
     const grid = { stroke: cssVar('--grid'), width: 1 }
@@ -74,14 +72,11 @@ export function Chart({ paneId, signals, bands, data, source, plot, height, axes
       legend: { show: false },
       cursor: {
         sync: { key: 'measurement', setSeries: false, scales: ['x', null] },
-        // A flat rectangle is meant for the time only, a narrow one for the height only.
-        drag: { x: axisMode !== 'y', y: axisMode !== 'x', uni: 24, setScale: false, dist: 4 },
+        // Dragging belongs to useAreaZoom. uPlot does not see it, so it must not decide what a click is either.
+        drag: { x: false, y: false, setScale: false, click: () => {} },
         points: { show: false },
         bind: {
-          mousedown: (_u, _t, handler) => (e) => {
-            if (e.button === 0 && !e.shiftKey) handler(e)
-            return null
-          },
+          mousedown: () => () => null,
           dblclick: () => () => { useWorkspace.getState().fit(); return null },
         },
       },
@@ -122,17 +117,6 @@ export function Chart({ paneId, signals, bands, data, source, plot, height, axes
       ],
       // Only there so that uPlot keeps a scale for every unit.
       series: [{}, ...keys.map((key): uPlot.Series => ({ scale: key, paths: () => null, points: { show: false } }))],
-      hooks: {
-        setSelect: [(u) => {
-          const { left, top, width: w, height: h } = u.select
-          if (w < 4 || h < 4) return
-          const [plotW, plotH] = [u.over.clientWidth, u.over.clientHeight]
-          const time = { start: u.posToVal(left, 'x') * 1e9, end: u.posToVal(left + w, 'x') * 1e9 }
-          u.setSelect({ left: 0, width: 0, top: 0, height: 0 }, false)
-          // The full width or height means that the drag did not go in this direction.
-          zoomTo(paneId, w < plotW ? time : null, h < plotH ? [top / plotH, (top + h) / plotH] : null)
-        }],
-      },
       plugins: [
         curves.plugin,
         bandAxis(bands.map((id) => signals.find((s) => s.id === id)!), keyOf, () => latest.current.height, size, shown.length * size, gridOn),

@@ -16,21 +16,23 @@ interface Props {
   legend: number // width
   plot: number // width of the drawing area without axes
   axes: number // axes to reserve, the same for all lanes
-  first: boolean
-  last: boolean
+  above?: string // the lanes next to it, to change places with
+  below?: string
+  resting: boolean // nothing is ticked: only its rows in the legend
+  note: boolean // says how to show a signal again
   values: Map<string, ProbeResult>
   current: boolean
   dropping: boolean
   drop: { onDragOver: (e: DragEvent) => void; onDragLeave: () => void; onDrop: (e: DragEvent) => void }
 }
 
-export function Lane({ measurementId, pane, height, legend, plot, axes, first, last, values, current, dropping, drop }: Props) {
+export function Lane({ measurementId, pane, height, legend, plot, axes, above, below, resting, note, values, current, dropping, drop }: Props) {
   const all = useWorkspace((s) => s.signals)
   const active = useWorkspace((s) => s.active)
   const selected = useWorkspace((s) => s.selected)
   const show = useWorkspace((s) => s.show)
   const stacked = useWorkspace((s) => s.bands[pane.id])
-  const { movePane, resizePane } = useWorkspace.getState()
+  const { swapPanes, resizePane } = useWorkspace.getState()
   const signals = pane.signals.map((id) => all[id]!)
   const visible = drawnIn({ signals: all, selected, show }, pane.signals).map((id) => all[id]!)
   const element = useRef<HTMLDivElement>(null)
@@ -61,13 +63,13 @@ export function Lane({ measurementId, pane, height, legend, plot, axes, first, l
   }
 
   return (
-    <div ref={element} data-pane={pane.id} className={`lane ${dropping ? 'dropping' : ''}`} style={{ height }} {...drop}>
+    <div ref={element} data-pane={pane.id} className={`lane ${resting ? 'rest' : ''} ${dropping ? 'dropping' : ''}`} style={{ height }} {...drop}>
       <div className="lane-legend" style={{ width: legend }}>
         {signals.map((s) => <LegendRow key={s.id} signal={s} active={s.id === active} selected={selected.includes(s.id)} result={values.get(s.id)} current={current} />)}
       </div>
       <div className="lane-tools">
-        {!first && <IconButton icon="up" label="Move lane up" onClick={() => movePane(pane.id, -1)} />}
-        {!last && <IconButton icon="down" label="Move lane down" onClick={() => movePane(pane.id, 1)} />}
+        {above && <IconButton icon="up" label="Move lane up" onClick={() => swapPanes(pane.id, above)} />}
+        {below && <IconButton icon="down" label="Move lane down" onClick={() => swapPanes(pane.id, below)} />}
       </div>
       <div className="lane-plot">
         {near && ready.length > 0 && plot > 0 && (
@@ -84,7 +86,7 @@ export function Lane({ measurementId, pane, height, legend, plot, axes, first, l
             </span>
           ))}
           {ready.filter((r) => !r.data.t_ns.length).map((r) => <span key={r.signal.id} className="muted">{r.signal.name} has no samples in this recording</span>)}
-          {!visible.length && <span className="muted">Not shown. Tick a signal in the legend to show it.</span>}
+          {note && <span className="muted">Not shown. Tick a signal in the legend to show it.</span>}
         </div>
       </div>
       <div className="lane-resize" onPointerDown={startResize} title="Drag to change the height" />
