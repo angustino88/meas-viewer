@@ -31,6 +31,12 @@ export const changeDraft = (change: Partial<Draft>) => useEvents.setState((s) =>
 export const changeCondition = (key: number, change: Partial<Condition>) =>
   useEvents.setState((s) => ({ draft: { ...s.draft, conditions: s.draft.conditions.map((c) => (c.key === key ? { ...c, ...change } : c)) } }))
 
+/** Searches at once for every time at which a signal that says 1 or 0 is 1. */
+export function searchFor(signal: SignalInfo) {
+  const draft: Draft = { conditions: [{ ...newCondition(signal), operator: '=', value: '1' }], match: 'all', least: '' }
+  useEvents.setState({ draft, query: toQuery(draft) as EventQuery, result: null, current: null })
+}
+
 /** Signals disappear when their DBC file is detached. */
 export function forgetMissing(groups: Group[]) {
   const ids = signalsOf(groups)

@@ -220,6 +220,64 @@ def test_error_records_of_asc(tmp_path):
     assert table["extended"].to_pylist()[3] and table.num_rows == 7
 
 
+MEASURED = ["length_ns", "length_bits", "timing", "data_timing"]
+
+
+def measured(table):
+    return [tuple(row.values()) for row in table.select(MEASURED).to_pylist()]
+
+
+def test_length_and_bit_timing_of_blf(tmp_path):
+    classic = struct.pack("<HBBL8s", 1, 0, 8, 0x100, b"LOBJ1234")
+    fd = struct.pack("<HBBLLBBB5x64s", 1, 0, 9, 0x101, 130_000, 30, 3, 12, bytes(12))
+    # Like CANoe: 12 bytes, 500 kbit/s and 4 Mbit/s
+    fields = (1, 9, 12, 0, 0x102, 102_203, 0x3000, 0x46500250, 0x460A0250, 0, 0, 133, 0, 0, 0)
+    fd_64 = struct.pack("<BBBBLLLLLLLHBBL", *fields) + bytes(12)
+    objects = [
+        blf_object(1, 1000, classic),
+        blf_object(86, 2000, classic + struct.pack("<LBBH", 240_000, 124, 0, 0)),
+        blf_object(86, 3000, classic),  # an old one, without the length
+        blf_object(100, 4000, fd),
+        blf_object(101, 5000, fd_64, version=2),
+        blf_object(2, 6000, struct.pack("<HH", 1, 0)),
+        blf_object(86, 7000, classic + struct.pack("<LBBH", 238_000, 123, 0, 0)),
+    ]
+    for container in (1 << 20, 50):  # also cut anywhere
+        write_blf(tmp_path / "x.blf", objects, container)
+        table, info = read(tmp_path / "x.blf", "blf")
+        assert not info.warnings
+        assert measured(table) == [
+            (0, 0, 0, 0),
+            (240_000, 124, 0, 0),
+            (0, 0, 0, 0),
+            (130_000, 0, 0, 0),
+            (102_203, 0, 0x46500250, 0x460A0250),
+            (0, 0, 0, 0),
+            (238_000, 123, 0, 0),
+        ]
+
+
+def test_length_and_bit_timing_of_asc(tmp_path):
+    data = "00 11 22 33 44 55 66 77"
+    timing = "46500250 460a0250 20011736 20010205"
+    path = tmp_path / "x.asc"
+    path.write_text(
+        "date Sam Sep 30 15:06:13.191 2017\nbase hex  timestamps absolute\n"
+        "internal events logged\nBegin Triggerblock Sam Sep 30 15:06:13.191 2017\n"
+        "   0.000000 Start of measurement\n"
+        f"   1.000000 1  100  Rx d 8 {data}  Length = 240000 BitCount = 124 ID = 256\n"
+        f"   1.100000 1  100  Rx d 8 {data}\n"
+        f"   2.000000 CANFD  1 Rx  101  1 0 8  8 {data}  102203  133  303000 e0006659 {timing}\n"
+        f"   2.100000 CANFD  1 Tx  101  Name  1 0 8  8 {data}  102203  133  303000 0 {timing}\n"
+        f"   2.200000 CANFD  1 Rx  101  1 0 8  8 {data}\n"
+        f"   2.300000 CANFD  1 Rx  101  1 0 8  8 {data}  99999999999  133  303000 0 {timing}\n"
+        "End TriggerBlock\n"
+    )
+    fd = (102_203, 0, 0x46500250, 0x460A0250)
+    none = (0, 0, 0, 0)
+    assert measured(read(path, "asc")[0]) == [(240_000, 124, 0, 0), none, fd, fd, none, none]
+
+
 def states_of(path, fmt):
     reader = CanLogReader(path, fmt)
     frames = pa.concat_tables(reader.batches(2))

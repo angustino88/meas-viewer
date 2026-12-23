@@ -25,6 +25,7 @@ def log(path, *messages, rows=97, **common):
     frames.sort(key=lambda f: f["t_ns"])
     defaults = dict.fromkeys(["extended", "fd", "brs", "esi", "remote", "error"], False)
     defaults |= {"rx": True, "data": b"", "error_type": 0, "error_place": 0}
+    defaults |= dict.fromkeys(["length_ns", "length_bits", "timing", "data_timing"], 0)
     frames = [{"frame": i, **defaults, **f} for i, f in enumerate(frames)]
     pq.write_table(pa.Table.from_pylist(frames, FRAME_SCHEMA), path, row_group_size=rows)
     return path
@@ -142,6 +143,77 @@ def test_bus_load(tmp_path):
     assert c["fast_bits"][0] == pytest.approx(614_000, rel=0.01)
 
 
+ARB, DATA = 0x46500250, 0x460A0250  # 500 kbit/s and 4 Mbit/s
+
+
+def test_bus_load_from_the_measured_length(tmp_path):
+    fd = {"fd": True, "brs": True, "dlc": 64, "timing": ARB, "data_timing": DATA}
+    # 13 bytes of it are at 500 kbit/s: about 64 + 158 us and the pause of 4 bits, 8 us
+    measured = {**fd, "length_ns": 212_000}
+    r = analyze(log(tmp_path / "f", (1, 1, every(MS, S), measured)))
+    [c] = r["channels"]
+    assert r["timing_read"] and c["measured"] == c["frames"] == 1000
+    assert c["timing"]["nominal"] == {
+        "rate": 500,
+        "sample_point": 70,
+        "clock_mhz": 80,
+        "prescaler": 2,
+        "quanta": 80,
+    }
+    assert c["timing"]["data"]["rate"] == 4000 and c["timing"]["other_frames"] == 0
+    assert c["busy_ns"][0] == pytest.approx(220_000_000) and c["slow_bits"][0] == 0
+    sent = analyze(log(tmp_path / "tx", (1, 1, every(MS, S), {**measured, "rx": False})))
+    assert sent["channels"][0]["busy_ns"][0] == pytest.approx(218_000_000)
+
+    # A length that cannot be true, or none: estimated as before
+    for wrong in (0, 1000, 4_000_000):
+        r = analyze(log(tmp_path / "w", (1, 1, every(MS, S), {**fd, "length_ns": wrong})))
+        [c] = r["channels"]
+        assert c["measured"] == 0 and c["busy_ns"] is None and c["fast_bits"][0] > 600_000
+        assert c["timing"]["nominal"]["rate"] == 500
+
+
+def test_bit_rate_of_classic_can(tmp_path):
+    """From the length of the frames in time and in bits, which count the pause differently."""
+    received = {"length_ns": 240_000, "length_bits": 124}
+    sent = {"length_ns": 242_000, "length_bits": 124, "rx": False}
+    path = log(
+        tmp_path / "f",
+        (1, 1, every(10 * MS, S), received),
+        (1, 2, every(10 * MS, S), sent),
+        (2, 1, every(10 * MS, S), {"length_ns": 170_000, "length_bits": 124}),  # 706 kbit/s
+        (3, 1, every(10 * MS, S)),
+    )
+    one, odd, none = analyze(path)["channels"]
+    assert one["timing"]["nominal"]["rate"] == 500 and one["measured"] == 200
+    assert one["timing"]["nominal"]["sample_point"] is None
+    assert one["busy_ns"][0] == pytest.approx(200 * 248_000)
+    for c in (odd, none):
+        assert c["timing"]["nominal"] is None and c["measured"] == 0
+
+
+def test_the_most_frequent_bit_timing_counts(tmp_path):
+    slow = 0x46500450  # 250 kbit/s
+    path = log(
+        tmp_path / "f",
+        (1, 1, every(10 * MS, S), {"timing": ARB}),
+        (1, 2, every(100 * MS, S), {"timing": slow}),
+        (1, 3, every(100 * MS, S), {"timing": 0xFFFFFFFF}),  # not a timing
+        (1, 4, every(5 * MS, S)),
+    )
+    timing = analyze(path)["channels"][0]["timing"]
+    assert timing["nominal"]["rate"] == 500 and timing["other_frames"] == 10
+
+
+def test_files_of_an_older_version_have_no_bit_timing(tmp_path):
+    path = log(tmp_path / "f", (1, 1, every(MS, S)))
+    table = pq.read_table(path)
+    pq.write_table(table.select(table.column_names[:-4]), path)
+    r = analyze(path)
+    assert not r["timing_read"] and r["channels"][0]["timing"]["nominal"] is None
+    assert r["channels"][0]["slow_bits"][0] == pytest.approx(123_000, rel=0.01)
+
+
 def test_batches_do_not_change_the_result(tmp_path):
     rng = np.random.default_rng(2)
     t = every(10 * MS, 5 * S)
@@ -161,6 +233,11 @@ def test_bus_health_of_a_file(client, blf, mf4):
     assert names[2, 0x0CF00403][0] == "EEC1 (SA 0x03)"
     assert names[2, 0x3A1][0] is None
     assert sum(c["frames"] for c in r["channels"]) == blf["frame_count"]
+    # What the DBC files say about it, see test_expected.py.
+    expected = {(m["channel"], m["can_id"]): m["expected"] for m in r["messages"]}
+    assert expected[1, 0x100]["cycle_ns"] == 10 * MS and expected[1, 0x100]["length"] == 8
+    assert expected[2, 0x3A1] is None
+    assert [[x["name"] for x in c["never_sent"]] for c in r["channels"]] == [["ClimateStatus"], []]
     assert client.get(f"{API}/measurements/{mf4['id']}/bus-health").status_code == 409
 
 

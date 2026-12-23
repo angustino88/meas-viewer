@@ -82,6 +82,13 @@ export function formatStart(ns: string, local: boolean): string {
   })
 }
 
+/** "2026-12-22 08:01:10.022000", as written in the file. */
+export function formatClock(start: string, t_ns: number): string {
+  const us = (BigInt(start) + BigInt(t_ns)) / 1000n
+  const [day, time] = new Date(Number(us / 1000n)).toISOString().split('T')
+  return `${day} ${time!.slice(0, -1)}${String(us % 1000n).padStart(3, '0')}`
+}
+
 /** The longest beginning of a text that fits, with dots. */
 export function shorten(text: string, width: number, measure: (text: string) => number): string {
   if (measure(text) <= width) return text

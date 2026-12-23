@@ -18,7 +18,7 @@ from app.domain.models import (
 from app.processing.compute import compute_group
 from app.processing.ingest import ingest
 from app.processing.series import convert_group, decode_group
-from app.services import archives, bus_health, jobs
+from app.services import archives, bus_health, databases, jobs
 from app.services.cleanup import mark_deleting
 from app.storage.local import get_storage
 
@@ -80,6 +80,8 @@ def _run(job_id: str, measurement_id: str, kind: str, payload: dict) -> None:
 
     if kind == "ingest":
         ingest(measurement_id, fmt, storage, report)
+        with session_scope() as s:
+            databases.attach_known(s, s.get_one(Measurement, measurement_id), storage)
     elif kind == "unpack":
         archives.unpack(measurement_id, storage, report)
     elif kind == "convert":

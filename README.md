@@ -11,16 +11,18 @@ Browser-based viewer for automotive measurement files and CAN logs. Read-only: r
 - **One or two probes (P1, P2):** values from the original samples, difference, and min/max/mean/RMS between them. Hold a probe and point at a curve to see its value there
 - **Event search:** find every time range in which conditions on signals are true, also across different sample rates
 - **Bus health:** lost frames, live counters, checksums (CRC), invalid values, error frames, cycle times and bus load
-- **Computed signals:** formulas over any signals, with derivative, integral, moving mean and conditions
+- **Computed signals:** ready formulas for faults and common values, or your own ones over any signals, with derivative, integral, moving mean and conditions
 - **XY plot:** one signal over another, linked to the probes
 - **Comparison:** up to four recordings in one graph, moved in time until they match
 - **Bookmarks:** comments on a point in time or a time range, visible to everyone who can open the recording
 - **Pictures:** the graph as a PNG file or in the clipboard, with legend, values and probes
-- **Displays:** save lanes, colors and scaling under a name and open them with any other recording. Every recording opens as you left it
+- **Displays:** save lanes, colors, scaling, filters and searches under a name and open them with any other recording. Every recording opens as you left it
 - **Export:** the original samples of signals as CSV or MF4, for the visible time, P1 to P2 or everything
+- **Signal lists:** export which signals are selected as a small file, and import it with any other recording
+- **Guide:** the most common tasks step by step, with pictures, in the viewer itself
 - **Command search:** `Ctrl` `K` finds every command and every signal
-- **CAN trace:** every frame with ID, data and flags, and error frames with their type, with or without a DBC
-- **DBC decoding:** attach DBC files per CAN channel, expand a frame to see its signals, draw any signal
+- **CAN trace:** every frame with ID, flags and all of its data, up to the 64 bytes of CAN FD, and error frames with their type, with or without a DBC. **Fixed position** shows one row per ID as at the probe, with its changed bytes
+- **DBC decoding:** attach DBC files per CAN channel, later recordings with the same messages get them automatically, expand a frame to see its signals, draw any signal
 - **J1939:** messages are matched by PGN, and each source address has its own signals
 - **Time:** whole nanoseconds everywhere
 - **Login:** Microsoft Entra ID (Azure AD); files are private until their owner shares them
@@ -137,10 +139,11 @@ you like. The server unpacks them, and every MF4, MDF, BLF and ASC file in them 
 | Action | How |
 |---|---|
 | Add signals | Double-click one in the list, or select several with Ctrl or Shift and drag them into the graph |
-| Find signals | Type words in any order; they can also be in the name of the group. `*Dem*` works in every mode. The button next to the search, also in `Ctrl` `K`, switches to wildcards (`Eng*`, `*Speed`, `c?c`) or regular expressions (`^Engine.*(Speed\|Torque)$`) on the signal name, and can match case and search the comments |
+| Find signals | Type words in any order; they can also be in the name of the group. `*Dem*` works in every mode. The button next to the search, also in `Ctrl` `K`, switches to wildcards (`Eng*`, `*Speed`, `c?c`; when no name fits exactly, they are found anywhere in the name) or regular expressions (`^Engine.*(Speed\|Torque)$`) on the signal name, and can match case and search the comments |
 | Make room for the graph | Collapse the signal list with the arrow in its heading, `Ctrl` `Enter`, or by dragging its edge to the left. Click the strip that remains to open it; the search is kept |
 | Show or hide a signal | Tick box in the legend; the one in the heading is for all signals |
 | Focus on a few of many signals | Untick the others: their lanes fold into one line below, and the ticked ones share the window. Click this line to list them and tick them again. Or select some and press `−` to show only these |
+| Read long names of states | The legend and the Y axis make room for them. Drag the right edge of the legend for more, or point at the value to see all of it |
 | Change how a signal looks | Double-click or right-click it in the legend, or `Alt` `Enter`: color, line, thickness, connection, sample points, number format. With several selected, it changes all of them |
 | Zoom | Draw a rectangle over the curves; over several lanes it is a time range for all of them. `Esc` while drawing gives it up. Or turn the wheel for the time only |
 | Fit, stack | `F` fits the signals, `B` stacks them so that none covers another one |
@@ -160,13 +163,17 @@ you like. The server unpacks them, and every MF4, MDF, BLF and ASC file in them 
 | Read one of many curves | Point at it: only this signal is highlighted, and only its value is shown |
 | Find a curve | Point at its row in the legend, or click the curve to jump to its row |
 | Find anything | `Ctrl` `K`, then type a command or the name of a signal |
-| Calculate a signal | `U` or the **fx** button next to the search. Type signal names or insert them from the list |
+| Calculate a signal | `U` or the **fx** button next to the search. Pick a quick formula, or type one with signal names |
+| Change a formula | The pencil next to the signal in the list. Or double-click the signal in the legend, then **Change formula** |
 | Plot one signal over another | Select both and press `J`. Click a point to put P1 on it |
 | Compare recordings | `Shift` `A` or **Compare** |
 | Write a comment | `Shift` `B` for P1 or P1 to P2. The **Bookmarks** tab lists all of them; click one to go there |
 | Take a picture of the graph | `Shift` `S` saves it, `Shift` `C` copies it |
 | Save the arrangement | `S` or **Displays**, then enter a name |
 | Write signals to a file | `W` or **Export** |
+| Send your selection of signals to somebody | Select them, **Export**, then **Signal list**. The other person opens the file with `Shift` `W` or **Import** |
+| Learn the viewer | **Guide** at the top right, or `Shift` `F1` |
+| Say which signals are counters or checksums | **Bus health**, then **Counter and CRC names** |
 | Find events | **Events** tab: choose signals and limits, then click a result to put P1 and P2 on it; `N` and `Shift` `N` go to the next and previous one |
 | Draw many signals | Search, then **Add all matches**, or **Add all** on a group (up to 500 signals) |
 | See only some of them | Select them and press `-`; press `-` again to see all. `Shift` `-` shows the others in gray |
@@ -202,6 +209,107 @@ Probes, statistics, steps from sample to sample and sample details work with all
 negative before its start. An export writes one of the recordings, with its own times. Event search, XY plots, computed signals,
 bookmarks and the CAN trace use only the open recording. A CAN log needs its DBC file before: open it once to attach one.
 
+## DBC files
+
+Attach a DBC once. Later recordings get the same DBC files on the same CAN channels automatically, right after the upload. Recordings
+that you uploaded before get them when you open them. The list of DBC files says from which recording the choice is.
+
+- **It must fit:** the DBC has to know at least half as many messages as in the earlier recording, or half of all IDs on the channel.
+  With several cars, each one gets its own DBC: for each channel, the last recording counts whose DBC fits.
+- **Not the right one?** Detach it. It does not come back in this recording, and new recordings do not get it on this channel
+  either, until you attach it by hand again. Recordings that have it already keep it.
+- **A new version of a DBC:** detach the old one and attach the new one. New recordings get the new one.
+- Only your own recordings and DBC files are used. The DBC files of your last 30 recordings are remembered, also after a recording has
+  expired.
+
+## CAN trace
+
+![The trace in fixed position, with CAN FD data](docs/can-trace-fixed.png)
+
+| View | Rows |
+|---|---|
+| **Chronological** | Every frame in the order of the recording |
+| **Fixed position** | One row per channel, ID and direction, with its last frame at the time of the active probe. A multiplexed message has a row for each value of its multiplexer |
+
+| Time | Meaning |
+|---|---|
+| **Δt** | Since the frame before, of any ID that passes the filter. Only in chronological order |
+| **Δt ID** | Since the frame before with the same ID, whatever is between them: its cycle time. In fixed position, since the one with the same multiplexer value |
+| Between any two frames | Click one row and Shift+click another: the time is shown above the trace, and P1 and P2 go there |
+
+Click the name of a column to **sort** by it, again for the other way, and a third time to go back to the usual order. All frames are
+sorted, not only the visible ones, for recordings of up to 20 million frames. Both times stay those in the recording. A
+click on **Δt ID** lists the longest gaps first: with one message chosen, these are its timeouts.
+
+**Right-click a row** for what can be done with it:
+
+| Entry | What it does |
+|---|---|
+| **Show only this message**, **Hide this message** | Changes the filter, as **Messages** does |
+| **Next frame**, **Previous frame** | Goes to the same message again, without a filter. Also `Alt` `↓` and `Alt` `↑`. In fixed position, the probe goes there |
+| **Draw its signals** | Adds all signals of the message to the graph, in one lane |
+| **Compare with the selected frame** | Shows both frames next to each other: bytes, signals and their difference. Also **Compare** after Shift+click |
+| **Write a comment here** | A bookmark at the time of the frame, see below |
+| **Pin this row at the top** | Only in fixed position, see below |
+| **Copy row** | The columns that are shown, for a table in another program |
+
+**Place of a signal:** open a frame with the small arrow and click a signal. A box marks its hex digits in the data, in every frame of
+this message, and the list says which bytes and bits they are. Bytes count from 0, and bit 0 is the lowest of a byte. One digit is four
+bits, so a signal of one bit marks a whole digit. A second click takes the box away.
+
+**Pinned rows:** in fixed position, the pin in front of a row keeps it at the top. It stays there with every filter and sort order, and while the
+others are scrolled, as long as the pinned rows need less than half of the panel. They are in the order in which you pinned them,
+and are kept for each recording in this browser.
+
+**Columns:** the symbol at the left end of the header, or a right-click on the header, chooses them. The choice holds for all recordings.
+Besides the usual ones there are:
+
+| Column | Shows |
+|---|---|
+| **Date and time** | Start of the recording plus the time of the frame |
+| **Send node** | The ECU that sends the message, from the DBC |
+| **Data as text** | The bytes as ASCII, for example a VIN. A dot is a byte that is no character |
+| **Comment of the DBC** | What the DBC says about the message |
+
+**Comments** are the bookmarks of the recording. The column on the left has a symbol at each row with one: point at it to read the text,
+double-click to change it. A double click in the empty column writes a new one. A bookmark between two frames is at the next frame
+that the trace shows, and a line marks the rows of a time range. In fixed position, only a frame with exactly the same time has the symbol.
+
+**Only what changes:** the list with **All frames** makes a long trace shorter. Only in chronological order, for recordings of up to
+20 million frames.
+
+| Choice | Shows |
+|---|---|
+| **Changed only** | Frames whose data is not the same as in the frame before of this message |
+| **Changed, except counters and CRCs** | The same, but a new counter or CRC alone is no change |
+
+Which signals are counters and CRCs is known from their names in the DBC. In **Bus health**, **Names** adds others, for example a
+counter that is only called `Count`. The first frame of a message, error frames and remote frames are always shown.
+
+**Several messages:** **Messages** lists every message of the recording to tick. Untick some to hide them, or use **Untick all** and tick
+those that you want to see. The search field takes several IDs or names too: `0x100, Vehicle*`. A `*` stands for any text, a `?` for one
+character. Error frames without an ID stay when messages are hidden, and are not shown when only some are chosen.
+
+**Find bytes** in the data of all frames that pass the filter. Enter goes to the next frame, Shift+Enter to the one before, and the bytes are
+marked. In fixed position, the probe goes to the time of the next one. **Only these** hides all other frames: **Δt ID** stays the time
+since the frame before with the same ID, also when that one is hidden.
+
+| Enter | Finds |
+|---|---|
+| `8B 30`, `8b30` or `0x8B, 0x30` | These bytes after each other, at any place |
+| `8B ?? 3?` | `??` is any byte, `?` any digit |
+| `2: 8B` | Only at byte 2. The first byte is 0 |
+
+To find a value of a signal instead, use **Events**.
+
+Bytes that differ from the frame before with the same ID are bold, and the others are gray. In a multiplexed message, that is the
+frame before with the same multiplexer value, because another one has other signals in the same bytes. In fixed position, expanded rows stay open while the
+probe moves, so you can watch the signals of a message. Without **Link to probe**, the view stays at its time until you enter another one.
+
+Data is never cut off: scroll sideways to see all 64 bytes of a CAN FD frame, while time, ID and message stay in place. There is a
+gap after every 8 bytes. Expand a frame with more than 8 bytes to see them numbered, also without a DBC. **DLC** is the code in the frame, **Len** the
+number of bytes: DLC 15 stands for 64 bytes.
+
 ## Computed signals, displays and export
 
 ![A new computed signal](docs/computed-signal.png)
@@ -209,11 +317,27 @@ bookmarks and the CAN trace use only the open recording. A CAN log needs its DBC
 **Computed signals** belong to a recording and behave like all others: probes, statistics, events, XY plots and export work
 with them, and they can be used in other formulas. Only the owner of the recording can create or change them.
 
+**Quick formulas** write the formula for you. Select a signal in the graph, press `U`, pick one and fill in the limits:
+
+| Find: 1 where something is wrong | Calculate |
+|---|---|
+| **Counter wrong:** does not go up by one. The range comes from the DBC | **Change per second**, **Smooth**, **Difference** |
+| **Timeout:** too long since the previous sample | **How often:** how many times a signal changed to a value |
+| **Value stands still**, **Too long at a value** | **Acceleration** and **Distance** from a speed in km/h, m/s or mph |
+| **Outside limits**, **Jump**, **Two signals differ** | **Engine power** from rpm and Nm, **Electrical power** from V and A |
+
+**Add and find** adds the signal and lists every time at which it is 1 in the **Events** tab. The formula can be changed before
+and after adding it. A timeout is found at the first sample after the gap, so one that lasts until the end of the recording is
+not: **Bus health** lists those too. **Value stands still** counts from the first repeated sample.
+
 | Part of a formula | Meaning |
 |---|---|
 | `+ - * / % **`, `< <= == != >= >`, `and or not` | Comparisons give 1 or 0 |
 | `derivative(x)`, `integral(x)`, `delta(x)` | Change per second, area in seconds, difference to the previous sample |
 | `mean(x, 0.5)` | Moving mean over 0.5 s, without delay |
+| `cycle_time(x)` | Time since the previous sample, in seconds |
+| `true_for(condition)` | How long the condition has been true, in seconds. 0 while it is not |
+| `count_true(condition)` | How many times the condition has become true |
 | `where(condition, a, b)` | `a` where the condition is true, otherwise `b` |
 | `min max abs sqrt exp log log10 floor ceil round sign`, `sin cos tan asin acos atan atan2`, `pi e` | As usual, angles in radians |
 
@@ -226,6 +350,20 @@ value until then. Characters that a formula cannot contain become `_`, so `n[rpm
 and a CAN log. Computed signals are saved with them and created where they are missing. The viewer names the signals that a
 recording does not have. Signals of a compared recording come back when a recording with the same letter is there.
 
+A display also has the choices in the panels below the graph, so a check is made once and opened with one click:
+
+| Panel | Saved |
+|---|---|
+| CAN trace | Chronological or fixed position, all filters, the bytes to find, sorting, **Link to probe** and pinned rows |
+| Events | The conditions. If they were searched, the search starts by itself |
+| Bus health | The open view, search, kind, channel, **Report from** and the bit rates that you chose |
+| XY plot | Both signals and the time range |
+
+The panel that was open is opened too. Some things stay as they are: the graph when the display has no signals, **Events** and **XY plot**
+when they were not used, and all panels with displays that were saved before this was added. Save such a display again under the
+same name to add them. The columns of the trace are the same everywhere, so they are not in a display. Every recording also opens
+with these choices as you left it.
+
 **Bookmarks** belong to a recording. Only its owner can write them, and everyone it is shared with sees them.
 
 **Pictures** show the graph as it stands on the screen, in light or dark colors and with the resolution of the screen. Copying
@@ -234,6 +372,13 @@ needs a page with HTTPS, or `localhost`.
 **Export** always writes the original samples. A CSV file has one row for every recorded time, or with a raster one row for
 every step with the last value. An MF4 file keeps the sample times, units and state names. One export can hold up to 10
 million values.
+
+**Signal list**, also in **Export**, writes only which signals they are, with their lanes, colors, scaling and formulas, and no
+samples. **Import** finds them by name in the open recording and adds them to the graph; what is there already stays. It says
+which signals the recording does not have. Import also reads a text or CSV file with one signal name in every line, where the
+first column counts. Write `Message.Signal` when several messages have a signal of this name. A display is for yourself and
+replaces the graph, a signal list is a file for others and adds to it. Computed signals that are missing are only created in
+your own recordings.
 
 ## Events and bus health
 
@@ -253,11 +398,21 @@ the last sample of a signal.
 | Frames missing | At least 2 frames in a row are missing while the bus is active. Choose 1, 2, 3, 5 or 10 with **Report from** |
 | Late start, early stop | The first or last frame of a message is more than 1 s, and 2.5 cycles, away from that of its channel |
 | Whole channel silent | No frame at all for 0.1 s, or 2.5 cycles of the fastest message if that is longer |
-| Live counter | The counter stands still, jumps, or never changes. A step over a lost frame is not a jump |
+| Live counter | The counter stands still, jumps, or never changes. Where frames are missing: it skips as many values ("frames were lost"), or goes on at another value |
 | Checksum | The checksum does not fit the rest of the frame |
 | Invalid value | The DBC names the value as invalid, not available or error, or it is outside the limits of the signal. In J1939 also the reserved highest values |
+| Unlike DBC | The message is sent in another cycle than the DBC says (more than 10% away), in no fixed cycle, or with another length. A message of the DBC with a cycle was never sent. An ID is in no DBC |
 | Error frames | Grouped, like wrong counters and checksums, when they are less than 1 s apart. With the type and ID, if they were recorded |
 | Controller | The CAN controller of the logger was in error warning, error passive or bus off, or in an unknown state |
+
+**Trace**, in the first column, shows only the frames of this message in the CAN trace, at this time. Click the name of a
+column to sort, for example **Duration** or, in **Messages**, **Findings** for the worst message. The arrow above the list saves
+what it shows as a CSV file, for Excel or a report.
+
+**Unlike DBC** uses the cycle time in the attribute `GenMsgCycleTime`. `GenMsgCycleTimeFast` is allowed too. A message whose
+`GenMsgSendType` is not cyclic can pause, so it is only reported when it has another cycle. Missing frames are always counted with
+the cycle that the message really has. CAN FD frames can be filled up to the next possible length. The **Messages** view lists every
+message of the DBC that was never sent, also those without a cycle.
 
 The type of an error (bit, form, stuff, CRC, ACK) and the ID of the disturbed frame come from the CAN hardware. Not every
 tool and interface records them; then only "Error" is shown. The ID can be wrong when the error was in the identifier
@@ -271,26 +426,116 @@ save the log as ASC to see its name.
 
 Files that were uploaded before error types and controller states were added lack them until they are uploaded again.
 
-Counters and checksums are recognized in the data, so they need no DBC and no secret IDs. Counters have 3, 4 or 8 bits
-and go up by one; of a longer counter, the lowest 8 bits are checked. At least 80% of the frames must be right, otherwise
-there is nothing to learn from. The **Messages** view shows "unknown" when the DBC names a counter or checksum that was
-not recognized. These checksums are known:
+Counters, checksums and invalid values need a DBC file. **Only its signals are checked**, at the place that it gives:
+
+| Signal | How it is found | What it is compared with |
+|---|---|---|
+| Live counter | Its name has `alive`, `rolling`, `MsgCnt`, `FrameCounter`, `SeqCtr`, `BZ` or similar | It goes up by one with every frame, in the range of the DBC. When the DBC only gives the size of the field, the highest value or 0 can be left out |
+| Checksum | Its name has `CRC`, `Checksum`, `ChkSum`, `Pruefsumme` or similar | The rest of the frame, with one of the kinds below |
+
+Signals with a less clear name, such as `EventCounter` or `CS`, are only checked when at least 80% of the frames fit.
+
+A DBC file does not mark its counters and checksums, so other names, such as `HeartBeat` or `E2E_Check`, are not known.
+Enter them with **Counter and CRC names**, one per line. A part of the name is enough; `HB*` starts and `*HB` ends the name.
+The window lists the signals that this finds in the open recording. They are never taken for something else. The names belong to a user and hold for all of their recordings; a shared recording uses those of its owner. Without
+login there is one list for everyone.
+
+**Counters and CRCs** lists every one of these signals with its result: OK, wrong, or why it cannot be checked. **Findings**
+only lists faults, so a counter that is right does not appear there. A counter cannot be checked when it has a sign, does not
+have 2 to 32 bits, or when there are too few frames. A counter that is only wrong where frames are missing is shown as "Frames
+lost". These places are always reported, also when **Report from** hides the missing frames themselves.
+
+**Draw**, next to **Trace** in **Findings** and **Counters and CRCs**, adds the signal of the row to the graph and goes to
+the fault. A double-click on the row does the same. **Remove** takes it out again. Rows that are not about one signal, such as
+missing frames, have no **Draw**.
+
+**Multiplexed messages:** the DBC says which frames carry a signal. A counter can count all of these frames, those of each
+multiplexer value on their own, or together with the counters that the DBC has at the same place. The viewer takes the way
+that fits most frames. A checksum can have another data ID or length for each multiplexer value. "per" and the name of the
+multiplexer shows that its values are checked on their own. Values with too few frames are counted as not checked.
+
+A DBC file does not say how a checksum is computed. The viewer therefore tries the known kinds at its place, and takes the one
+that fits at least 80% of the frames. The data ID is learned in the same way, so an ID that is wrong in every frame is not noticed,
+unless you choose the algorithm and enter the Data ID (see below).
+The **Messages** view shows "unknown" when no kind fits or a signal cannot be checked, and "no DBC" for messages that no DBC file
+has. Point at a cell to see the signal, its place and the kind of checksum. These are known:
 
 | Checksum | Polynomials | AUTOSAR E2E profiles |
 |---|---|---|
-| CRC-8 | 0x1D, 0x2F, 0x07, 0x31 | 1 and 11 (0x1D), 2 and 22 (0x2F) |
-| CRC-16 | 0x1021, 0x8005 | 5 and 6 (0x1021) |
-| CRC-32 | 0xF4ACFB13, 0x04C11DB7 | 4 (0xF4ACFB13) |
+| CRC-8 | All. 0x1D, 0x2F, 0x07 and 0x31 are tried first | 1 and 11 (0x1D), 2 and 22 (0x2F) |
+| CRC-16 | 0x1021, 0x8005, 0x3D65, 0x8BB7, 0xC867 | 5 and 6 (0x1021) |
+| CRC-32 | 0xF4ACFB13, 0x04C11DB7, 0x1EDC6F41 | 4 (0xF4ACFB13) |
 | CRC-64 | 0x42F0E1EBA9EA3693 | 7 |
-| Sum of all bytes | | |
+| Sum, inverted sum or XOR of all bytes | | |
+
+**Algorithms:** **Algorithm**, in the row of a checksum in **Counters and CRCs**, shows how it is calculated, and takes another
+algorithm. While you type, it is tried with up to 2,000 frames of the open recording: you see what stands in the frame and what the
+algorithm gives. There are three kinds:
+
+- **Automatic**: the viewer looks for a usual kind by itself, as described above.
+- **Standards**, which cannot be changed, but copied: AUTOSAR E2E profiles 1 (all four Data ID modes), 2, 4, 5, 6, 7, 8, 11, 22 and 44, SAE J1850,
+  CRC-16 CCITT, CRC-32, sums, XOR and TSC1 of J1939. The profiles are from the AUTOSAR E2E Protocol Specification (R20-11), and are
+  tested with its examples.
+- **My algorithms**, which you add, for example one for each customer. Choose **New algorithm …** or **Change a copy**, and give it a name. A
+  change holds for all signals that use it.
+
+An algorithm can have names of your own, such as `DataID`. Each one gets a field, so that one algorithm can be used for many messages:
+
+| Value | Example |
+|---|---|
+| A number, or several of them | `0x1234`, `1234h`, `0x01, 0x02, 0x03` |
+| The name of a signal of the message | `AliveCounter`. The name `Counter` is the live counter of the message, if you enter nothing |
+| A number for each message, for example two columns from Excel | `EngineStatus 0x1234`, one message per line |
+
+**Protected bytes** says which bytes `data` stands for, when it is not the whole frame. Everything belongs to a user, as the names above, and
+is listed in **Counter and CRC names**. The server never runs code from users. An algorithm can only have these parts:
+
+| Part | Meaning |
+|---|---|
+| `data` | All protected bytes without the checksum. In a byte that also has other signals, the bits of the checksum are 0 |
+| `frame[0]`, `frame[1:8]`, `bytes(1, 7)` | One byte, or byte 1 to 7. The first one is byte 0, and the checksum counts as 0 |
+| `id`, `length` | CAN ID, and how many bytes the frame has |
+| `AliveCounter` | Any other signal of the message, as it is sent (without factor and offset) |
+| `crc8(0x1D, 0xFF, 0xFF, data)` | Polynomial, start value, final XOR, then the bytes in their order. Also `crc16`, `crc32`, `crc64`, and `crc8r` … with reflected bits |
+| `sum(…)`, `xor(…)`, `nibbles(…)`, `reversed(…)`, `len(…)` | Of bytes and numbers. `nibbles` splits every byte into its two halves |
+| `T = [1, 2, 3]`, `T[x]` | A table, and one of its numbers. `T[0]` is the first |
+| `where(a == b, x, y)` | `x` if the condition is true, otherwise `y` |
+| `+ - * // % & \| ^ << >> ~`, `== < and or not` | Whole numbers with 64 bits. `^` is XOR |
+| `name = …`, `for`, `if`, `else`, `#` | Several steps, one after the other. The last line is the result |
+
+For example, a CRC-8 as it is often given in a customer specification:
+
+```python
+c = 0xFF
+for b in data:
+    c ^= b
+    for i in range(8):
+        if c & 0x80:
+            c = (c << 1 ^ 0x1D) & 0xFF
+        else:
+            c = c << 1
+c ^ 0xFF
+```
+
+The result is cut to the size of the signal, whose byte order comes from the DBC. All frames are checked with a chosen algorithm, also
+those of an unusual length. One frame can take 20,000 steps, which is enough for the example above with 64 bytes.
 
 A CAN FD frame can hold several protected parts, each with its own counter and checksum. A checksum protects either
 everything from the first byte on or what follows it; bytes that only fill the frame are left out. SecOC cannot be
-checked, because that needs the secret key. Only frames with the usual length of their message are checked.
+checked, because that needs the secret key. With **Automatic**, only frames with the usual length of their message are checked.
 
 Messages without a fixed cycle have no missing frames. A message is cyclic when at least 80% of its distances are
-within 50% of the median. The bus load needs the bit rate, which log files do not contain: choose it in the **Bus load**
-view. Stuff bits are estimated, so the load can be off by about a tenth.
+within 50% of the median. The bus load needs the bit rate:
+
+| In the log | Bit rate | Length of a frame |
+|---|---|---|
+| CAN FD objects of CANoe and CANalyzer with a bit timing | Read, with the sample point | As measured by the logger |
+| Classic CAN frames with their length in time and in bits | Calculated from both, when it is a usual rate | As measured by the logger |
+| Neither | Choose it in the **Bus load** view | Estimated. The stuff bits are a guess, so the load can be off by about a tenth |
+
+A measured length that does not fit its frame is not used. A log has the sample point only as whole percent, and does not
+say the synchronization jump width (SJW). Files that were uploaded before this was added lack the bit timing until they are
+uploaded again.
 
 ## How it works
 
@@ -309,7 +554,7 @@ Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
 | `backend/app/processing` | indexing, conversion, decoding, formulas, bus health, display downsampling |
 | `backend/app/query` | charts, probes, statistics, events, trace and export from Parquet |
 | `backend/app/services` | uploads, unpacking of ZIP files, jobs, computed signals, cleanup, DBC management |
-| `frontend/src/features` | file list and uploads, graph window, workspace, analysis (events, bus health, formulas, XY plot), CAN trace, login |
+| `frontend/src/features` | file list and uploads, graph window, workspace, analysis (events, bus health, formulas, XY plot), CAN trace, guide, login |
 
 ### Uploads
 

@@ -131,6 +131,34 @@ def _delta(x: Value) -> Series:
     return Series(x.t, np.r_[np.nan, np.diff(x.v)][: len(x.t)])
 
 
+def _cycle_time(x: Value) -> Series:
+    x = _signal("cycle_time", x)
+    return Series(x.t, np.r_[np.nan, np.diff(x.t) / 1e9][: len(x.t)])
+
+
+def _starts(x: Series) -> tuple[np.ndarray, np.ndarray]:
+    """Where a condition is true, and the samples at which it becomes true."""
+    true = np.isfinite(x.v) & (x.v != 0)
+    return true, true & ~np.r_[False, true[:-1]][: len(true)]
+
+
+def _true_for(x: Value) -> Series:
+    """Seconds since the condition became true, 0 while it is not."""
+    x = _signal("true_for", x)
+    if not len(x.t):
+        return x
+    true, starts = _starts(x)
+    since = np.maximum.accumulate(np.where(starts, np.arange(len(x.t)), 0))
+    lasted = np.where(true, (x.t - x.t[since]) / 1e9, 0.0)
+    return Series(x.t, np.where(np.isnan(x.v), np.nan, lasted))
+
+
+def _count_true(x: Value) -> Series:
+    """How many times the condition has become true so far."""
+    x = _signal("count_true", x)
+    return Series(x.t, np.cumsum(_starts(x)[1]).astype("float64"))
+
+
 def _where(condition, a, b):
     return np.where(np.isnan(condition), np.nan, np.where(np.asarray(condition) != 0, a, b))
 
@@ -158,6 +186,9 @@ FUNCTIONS: dict[str, tuple[int, int, Callable]] = {
     "integral": (1, 1, _integral),
     "delta": (1, 1, _delta),
     "mean": (2, 2, _mean),
+    "cycle_time": (1, 1, _cycle_time),
+    "true_for": (1, 1, _true_for),
+    "count_true": (1, 1, _count_true),
 }  # fmt: skip
 
 BINARY = {

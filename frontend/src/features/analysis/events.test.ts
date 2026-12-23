@@ -2,7 +2,7 @@ import { beforeEach, expect, it } from 'vitest'
 import type { EventList, Group, SignalInfo } from '../../api/types'
 import { run } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
-import { changeCondition, changeDraft, forgetMissing, newCondition, resetEvents, showEvent, showRange, stepEvent, toBars, toQuery, useEvents, viewFor } from './events'
+import { changeCondition, changeDraft, forgetMissing, newCondition, resetEvents, searchFor, showEvent, showRange, stepEvent, toBars, toQuery, useEvents, viewFor } from './events'
 
 const signal = (id: string) => ({ id, name: id.toUpperCase(), unit: '', value_table: null }) as unknown as SignalInfo
 const S = 1e9
@@ -13,6 +13,13 @@ beforeEach(() => {
   resetEvents()
   useWorkspace.getState().reset()
   useWorkspace.getState().setDuration(100 * S)
+})
+
+it('searches at once for the times at which a signal is 1', () => {
+  searchFor(signal('fault'))
+  const { draft, query } = useEvents.getState()
+  expect(query).toEqual({ conditions: [{ signal_id: 'fault', operator: '=', value: 1 }], match: 'all', min_duration_ns: 0 })
+  expect(toQuery(draft)).toEqual(query) // the form shows the same
 })
 
 it('builds a search from the form, or says what is missing', () => {

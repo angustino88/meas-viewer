@@ -1,11 +1,14 @@
 import { create } from 'zustand'
-import type { BusChannel, BusHealth, BusMessage, ControllerState, InvalidSignal, TimeRange } from '../../api/types'
+import type { BitTiming, BusChannel, BusHealth, BusMessage, ControllerState, Faults, Group, InvalidSignal, Protected, SignalInfo, TimeRange } from '../../api/types'
+import { usable } from '../workspace/compare'
+import { sentLength } from '../trace/bytes'
+import { keyOf } from '../trace/messages'
 import { formatCanId, formatCount, formatLength, formatSeconds } from '../../shared/format'
 
-export type BusView = 'findings' | 'messages' | 'load'
-export const KINDS = { timing: 'Timing', counter: 'Live counter', checksum: 'Checksum', invalid: 'Invalid value', error: 'Error frame', state: 'Controller' }
+export type BusView = 'findings' | 'checks' | 'messages' | 'load'
+export const KINDS = { timing: 'Timing', counter: 'Live counter', checksum: 'Checksum', invalid: 'Invalid value', error: 'Error frame', state: 'Controller', dbc: 'Unlike DBC' }
 export type Kind = keyof typeof KINDS
-interface BusState {
+export interface BusState {
   view: BusView
   search: string
   kind: Kind | null
@@ -14,6 +17,7 @@ interface BusState {
   limit: number // missing frames in a row from which a gap is reported
 }
 const LIMIT = 'bus-missing-frames'
+export const LIMITS = [1, 2, 3, 5, 10] // as in the backend
 const DEFAULT_LIMIT = 2 // one lost frame alone is common on a busy bus
 function savedLimit(): number {
   try {
@@ -23,7 +27,7 @@ function savedLimit(): number {
   }
 }
 const initial = { view: 'findings' as const, search: '', kind: null, channel: null, rates: {} }
-/** What the user has set. A log file does not say which bit rate the bus had. */
+/** What the user has set. Many log files do not say which bit rate the bus had. */
 export const useBus = create<BusState>()(() => ({ ...initial, limit: savedLimit() }))
 export const resetBus = () => useBus.setState(initial) // the limit stays, for the next file too
 
@@ -46,6 +50,8 @@ export interface Finding extends TimeRange {
   id: string // "" when it is about the whole channel
   name: string
   text: string
+  signal?: string // when it is about one signal
+  messages: string[] | null // that the trace shall show with it: null for all, [] when there is nothing to see
 }
 
 const frames = (count: number) => `${formatCount(count)} frame${count > 1 ? 's' : ''}`
@@ -72,31 +78,73 @@ function describe({ unit, min, max }: InvalidSignal, value: number | null, reaso
 }
 const withUnit = (value: number, unit: string) => `${Number(value.toPrecision(7))}${unit && ` ${unit}`}`
 
+const NAMED = 5
+/** "A, B and 3 more" */
+const some = (names: string[]) => (names.length > NAMED + 1 ? `${names.slice(0, NAMED).join(', ')} and ${formatCount(names.length - NAMED)} more` : names.join(', '))
+
+const TOLERANCE = 0.1 // of the cycle time. The clocks of two ECUs differ much less
+const LEAST_CYCLES = 10 // that a message had time for, before too few frames say something
+
+/** Whether it is sent in another cycle than the DBC says. */
+export function hasOtherCycle({ cycle_ns: now, expected }: BusMessage): boolean {
+  const wanted = [expected?.cycle_ns, expected?.fast_ns].filter((ns) => !!ns) as number[]
+  return !!now && !!expected?.cycle_ns && wanted.every((ns) => Math.abs(now - ns) > TOLERANCE * ns)
+}
+
+/** Where a message is not as the DBC says. */
+function unlikeDbc(m: BusMessage, awake_ns: number): (TimeRange & { text: string })[] {
+  if (!m.expected) return []
+  const { cycle_ns: cycle, fixed, length } = m.expected
+  const whole = { start_ns: m.first_ns, end_ns: m.last_ns }
+  const result: (TimeRange & { text: string })[] = []
+  if (hasOtherCycle(m)) result.push({ ...whole, text: `Sent every ${formatLength(m.cycle_ns!)}, the DBC says ${formatLength(cycle!)}` })
+  if (cycle && fixed && !m.cycle_ns && awake_ns >= LEAST_CYCLES * cycle) result.push({ ...whole, text: `Not sent in a fixed cycle, the DBC says every ${formatLength(cycle)}` })
+  if (length !== null) {
+    for (const { bytes, count, first_ns } of m.lengths) {
+      if (bytes !== sentLength(length)) result.push({ start_ns: first_ns, end_ns: first_ns, text: `${formatCount(bytes)} byte${bytes === 1 ? '' : 's'} in ${frames(count)}, the DBC says ${length}` })
+    }
+  }
+  return result
+}
+
 /** Everything unusual on the bus, in the order of time. */
 export function findingsOf({ channels, messages, duration_ns }: BusHealth, limit: number): Finding[] {
   const result: Finding[] = []
+  const awake = new Map(channels.map((c) => [c.channel, c.silences.reduce((rest, s) => rest - (s.end_ns - s.start_ns), duration_ns)]))
   for (const c of channels) {
-    const about = { kind: 'timing' as const, channel: c.channel, id: '', name: 'Whole channel' }
+    const about = { kind: 'timing' as const, channel: c.channel, id: '', name: 'Whole channel', messages: null }
     for (const s of c.silences) result.push({ ...about, ...s, text: s.end_ns === duration_ns ? 'No more frames until the end' : 'No frames from any message' })
     for (const { start_ns, end_ns, ...burst } of c.errors.list) result.push({ ...about, start_ns, end_ns, kind: 'error', text: errorText(burst) })
     for (const s of c.states.list) result.push({ ...about, start_ns: s.start_ns, end_ns: s.end_ns, kind: 'state', text: stateText(s) })
+    if (!c.never_sent) continue
+    // Without a cycle, nobody knows whether a message should have been sent. Those are only in the list of messages.
+    const never = c.never_sent.filter((x) => x.fixed)
+    if (never.length) result.push({ ...about, start_ns: 0, end_ns: duration_ns, kind: 'dbc', messages: [], text: `Never sent: ${some(never.map((x) => `${x.name} (every ${formatLength(x.cycle_ns!)})`))}` })
+    const unknown = messages.filter((m) => m.channel === c.channel && m.name === null)
+    if (unknown.length) {
+      result.push({
+        ...about, start_ns: Math.min(...unknown.map((m) => m.first_ns)), end_ns: Math.max(...unknown.map((m) => m.last_ns)), kind: 'dbc',
+        messages: unknown.map((m) => keyOf({ ...m, error: false })!), text: `Not in the DBC: ${some(unknown.map((m) => formatCanId(m.can_id, m.extended)))}`,
+      })
+    }
   }
   for (const m of messages) {
-    const about = { kind: 'timing' as const, channel: m.channel, id: formatCanId(m.can_id, m.extended), name: m.name ?? '' }
+    const about = { kind: 'timing' as const, channel: m.channel, id: formatCanId(m.can_id, m.extended), name: m.name ?? '', messages: [keyOf({ ...m, error: false })!] }
     const whole = { start_ns: m.first_ns, end_ns: m.last_ns }
     for (const c of m.counters) {
-      const name = c.signal ?? (m.counters.length > 1 ? `Counter in byte ${c.byte}` : 'Counter')
-      for (const { count, ...range } of c.stuck.list) result.push({ ...about, ...range, kind: 'counter', text: `${name} stands still in ${frames(count)}` })
-      for (const { count, ...range } of c.jumps.list) result.push({ ...about, ...range, kind: 'counter', text: `${name} jumps${count > 1 ? ` ${formatCount(count)} times` : ''}` })
+      for (const { count, ...range } of c.stuck.list) result.push({ ...about, ...range, kind: 'counter', signal: c.signal, text: `${c.signal} stands still in ${frames(count)}` })
+      for (const { count, ...range } of c.lost.list) result.push({ ...about, ...range, kind: 'counter', signal: c.signal, text: `${c.signal} skips ${count > 1 ? `values ${formatCount(count)} times` : 'a value'}: frames were lost` })
+      for (const { count, ...range } of c.gaps.list) result.push({ ...about, ...range, kind: 'counter', signal: c.signal, text: `${c.signal} goes on at another value after a gap in time${count > 1 ? `, ${formatCount(count)} times` : ''}` })
+      for (const { count, ...range } of c.jumps.list) result.push({ ...about, ...range, kind: 'counter', signal: c.signal, text: `${c.signal} jumps${count > 1 ? ` ${formatCount(count)} times` : ''}` })
     }
-    for (const name of m.dead_counters) result.push({ ...about, ...whole, kind: 'counter', text: `${name} never changes` })
+    for (const name of m.dead_counters) result.push({ ...about, ...whole, kind: 'counter', signal: name, text: `${name} never changes` })
     for (const c of m.checksums) {
-      const name = c.signal ?? (m.checksums.length > 1 ? `Checksum in byte ${c.byte}` : 'Checksum')
-      for (const { count, ...range } of c.wrong.list) result.push({ ...about, ...range, kind: 'checksum', text: `${name} is wrong in ${frames(count)}` })
+      for (const { count, ...range } of c.wrong.list) result.push({ ...about, ...range, kind: 'checksum', signal: c.signal, text: `${c.signal} is wrong in ${frames(count)}` })
     }
-    for (const s of m.invalid) for (const { value, reason, text, ...range } of s.list) result.push({ ...about, ...range, kind: 'invalid', text: `${s.signal} ${describe(s, value, reason, text)}` })
+    for (const s of m.invalid) for (const { value, reason, text, ...range } of s.list) result.push({ ...about, ...range, kind: 'invalid', signal: s.signal, text: `${s.signal} ${describe(s, value, reason, text)}` })
     const never = m.invalid.filter((s) => s.always).map((s) => s.signal)
     if (never.length) result.push({ ...about, ...whole, kind: 'invalid', text: `Never valid: ${never.join(', ')}` })
+    for (const x of unlikeDbc(m, awake.get(m.channel) ?? duration_ns)) result.push({ ...about, ...x, kind: 'dbc' })
     if (!m.cycle_ns) continue
     const cycle = `sent every ${formatLength(m.cycle_ns)}`
     for (const { missing, ...range } of m.gaps) {
@@ -108,10 +156,75 @@ export function findingsOf({ channels, messages, duration_ns }: BusHealth, limit
   return result.sort((a, b) => a.start_ns - b.start_ns || a.channel - b.channel)
 }
 
+export const UNKNOWN_COUNTER: Record<BusMessage['unknown_counters'][number]['reason'], string> = {
+  type: 'a counter is a whole number without a sign, with 2 to 32 bits',
+  short: 'the frames are too short for it',
+  few: 'there are too few frames with it',
+}
+export const UNKNOWN_CHECKSUM = 'no known kind of checksum fits at the place that the DBC gives, or the data changes too little to tell. You can choose or write its algorithm'
+
+export interface Check {
+  channel: number
+  id: string
+  message: string
+  signal: string
+  kind: 'counter' | 'checksum'
+  how: string // what it is compared with
+  state: 'wrong' | 'lost' | 'unknown' | 'ok' // lost: only wrong where frames are missing
+  result: string
+  first: TimeRange | null // where it is wrong for the first time
+  messages: string[] // for the trace
+  checksum: ChecksumOf | null // null: a counter
+}
+/** Which checksum it is, and how it is calculated as far as this is known. */
+export interface ChecksumOf extends Protected { channel: number; can_id: number; extended: boolean; message: string; signal: string; algorithm: string; formula: string | null; given: boolean }
+
+const places = (count: number) => `${formatCount(count)} place${count > 1 ? 's' : ''}`
+const each = (multiplexer: string | null) => (multiplexer ? `, per ${multiplexer}` : '')
+const STATES: Check['state'][] = ['wrong', 'lost', 'unknown', 'ok']
+
+/** Every counter and checksum with its result, also when nothing is wrong: the findings only list faults. */
+export function checksOf({ messages }: BusHealth): Check[] {
+  const result: Check[] = []
+  for (const m of messages) {
+    const about = { channel: m.channel, id: formatCanId(m.can_id, m.extended), message: m.name ?? '', messages: [keyOf({ ...m, error: false })!], checksum: null }
+    const judged = (count: number, lists: TimeRange[], { per, unchecked, lost, gaps }: { per: string | null; unchecked: number; lost?: Faults; gaps?: Faults }) => ({
+      state: count ? 'wrong' as const : lost?.frames || gaps?.frames ? 'lost' as const : 'ok' as const,
+      result: `${[
+        count && `Wrong in ${frames(count)}`, lost?.frames && `Frames lost at ${places(lost.frames)}`, gaps?.frames && `Another value after a gap at ${places(gaps.frames)}`,
+      ].filter(Boolean).join(', ') || 'OK'}${unchecked ? `, not checked for ${formatCount(unchecked)} value${unchecked > 1 ? 's' : ''} of ${per}` : ''}`,
+      first: lists.reduce<TimeRange | null>((a, b) => (a && a.start_ns <= b.start_ns ? a : b), null),
+    })
+    const checksum = (signal: string, given = false, c?: BusMessage['checksums'][number]) => ({ checksum: { channel: m.channel, can_id: m.can_id, extended: m.extended, message: m.name ?? '', signal, given, algorithm: c?.name ?? '', formula: c?.formula ?? null, values: c?.values ?? {}, first: c?.first ?? null, last: c?.last ?? null } })
+    const unknown = (reason: string) => ({ how: '', state: 'unknown' as const, result: `Cannot be checked: ${reason}`, first: null })
+    for (const c of m.counters) result.push({ ...about, signal: c.signal, kind: 'counter', how: `${c.low} to ${c.high}${each(c.per)}`, ...judged(c.stuck.frames + c.jumps.frames, [...c.stuck.list, ...c.jumps.list, ...c.lost.list, ...c.gaps.list], c) })
+    for (const signal of m.dead_counters) result.push({ ...about, signal, kind: 'counter', how: '', state: 'wrong', result: 'Never changes', first: { start_ns: m.first_ns, end_ns: m.last_ns } })
+    for (const { signal, reason } of m.unknown_counters) result.push({ ...about, signal, kind: 'counter', ...unknown(UNKNOWN_COUNTER[reason]) })
+    for (const c of m.checksums) {
+      const row = { ...about, ...checksum(c.signal, c.given, c), signal: c.signal, kind: 'checksum' as const, how: `${c.name}${each(c.per)}`, ...judged(c.wrong.frames, c.wrong.list, c) }
+      result.push(c.wrong.frames > 1 && c.wrong.frames === c.checked ? { ...row, result: `Wrong in all ${frames(c.checked)}: check the algorithm and its Data ID` } : row)
+    }
+    for (const signal of m.unknown_checksums) result.push({ ...about, ...checksum(signal), signal, kind: 'checksum', ...unknown(UNKNOWN_CHECKSUM) })
+    for (const { signal, reason } of m.bad_formulas) result.push({ ...about, ...checksum(signal, true), signal, kind: 'checksum', ...unknown(reason), how: 'Own choice' })
+  }
+  return result.sort((a, b) => STATES.indexOf(a.state) - STATES.indexOf(b.state)) // otherwise in the order of the messages
+}
+
+/** The signal in the list on the left, if it can be drawn. */
+export function signalOf(channel: number, message: string, signal: string, groups: Group[]): { signal: SignalInfo; group: Group } | null {
+  // Two DBC files on one channel can both have a message of this name, but maybe not this signal.
+  for (const group of groups) {
+    if (group.kind !== 'decoded' || group.name !== message || group.source !== `CAN ${channel}`) continue
+    const found = group.signals.find((s) => s.name === signal)
+    if (found && usable(found, group)) return { signal: found, group }
+  }
+  return null
+}
+
 /** Whether only the longest gaps, silences or bursts are listed. */
 export const isShortened = (bus: BusHealth, limit: number) =>
   bus.messages.some((m) => gapCount(m, bus, limit) > m.gaps.filter((g) => g.missing >= limit).length) ||
-  bus.messages.some((m) => [...m.counters.flatMap((c) => [c.stuck, c.jumps]), ...m.checksums.map((c) => c.wrong), ...m.invalid].some((f) => !('always' in f && f.always) && f.count > f.list.length)) ||
+  bus.messages.some((m) => [...m.counters.flatMap((c) => [c.stuck, c.jumps, c.lost, c.gaps]), ...m.checksums.map((c) => c.wrong), ...m.invalid].some((f) => !('always' in f && f.always) && f.count > f.list.length)) ||
   bus.channels.some((c) => c.silence_count > c.silences.length || c.errors.count > c.errors.list.length || c.states.count > c.states.list.length)
 
 export function matches(row: Pick<BusMessage, 'channel'> & { id: string; name: string | null }, { search, channel }: Pick<BusState, 'search' | 'channel'>): boolean {
@@ -120,12 +233,35 @@ export function matches(row: Pick<BusMessage, 'channel'> & { id: string; name: s
   return search.toLowerCase().split(/\s+/).every((word) => text.includes(word))
 }
 
+/** A message in the list, or one that is only in the DBC. */
+export interface MessageRow {
+  channel: number
+  id: string
+  name: string | null
+  m: BusMessage | null // null: never sent
+  cycle_ns: number | null // what the DBC says
+  findings: number // that are listed
+  messages: string[] // for the trace
+}
+
+export function messagesOf({ channels, messages }: BusHealth, findings: Finding[]): MessageRow[] {
+  const counts = new Map<string, number>()
+  for (const f of findings) if (f.id) counts.set(`${f.channel} ${f.id}`, (counts.get(`${f.channel} ${f.id}`) ?? 0) + 1)
+  return [
+    ...messages.map((m) => {
+      const id = formatCanId(m.can_id, m.extended)
+      return { channel: m.channel, id, name: m.name, m, cycle_ns: m.expected?.cycle_ns ?? null, findings: counts.get(`${m.channel} ${id}`) ?? 0, messages: [keyOf({ ...m, error: false })!] }
+    }),
+    ...channels.flatMap((c) => (c.never_sent ?? []).map((x) => ({ channel: c.channel, id: formatCanId(x.can_id, x.extended), name: x.name, m: null, cycle_ns: x.cycle_ns, findings: 0, messages: [] }))),
+  ]
+}
+
 export interface Load { percent: number[]; average: number; peak: number; peakAt: number }
 
 /** Bus load of every window in percent. */
 export function loadOf(c: BusChannel, { window_ns, duration_ns }: Pick<BusHealth, 'window_ns' | 'duration_ns'>, nominal: number, data: number): Load {
   // Bits divided by kbit/s are milliseconds on the bus.
-  const busy = c.slow_bits.map((bits, i) => bits / nominal + (c.fast_bits?.[i] ?? 0) / data)
+  const busy = c.slow_bits.map((bits, i) => (c.busy_ns?.[i] ?? 0) / 1e6 + bits / nominal + (c.fast_bits?.[i] ?? 0) / data)
   const window = window_ns / 1e6
   const rest = duration_ns / 1e6 - (busy.length - 1) * window
   // A short piece at the end says nothing about the load of a whole window.
@@ -139,6 +275,23 @@ export function loadOf(c: BusChannel, { window_ns, duration_ns }: Pick<BusHealth
 
 /** The usual 500 kbit/s, or 1 Mbit/s when the frames would not fit. */
 export const guessRate = (c: BusChannel, bus: BusHealth, data: number) => (loadOf(c, bus, 500, data).peak > 100 ? 1000 : 500)
+
+export const rateText = (rate: number) => (rate >= 1000 ? `${Number((rate / 1000).toFixed(2))} Mbit/s` : `${Number(rate.toFixed(1))} kbit/s`)
+
+/** Where the rate is from, with everything that the log says about it. */
+export function timingText({ sample_point, clock_mhz, prescaler, quanta }: BitTiming): string {
+  if (clock_mhz === null) return 'Calculated from the length of the frames, which the logger measured in time and in bits'
+  return [`From the log. Clock ${clock_mhz} MHz, prescaler ${prescaler}, ${quanta} time quanta per bit`, sample_point !== null && `sample point ${sample_point}%`].filter(Boolean).join(', ')
+}
+
+/** How the lengths of the frames of all channels are known. */
+export function lengthText(channels: BusChannel[]): string {
+  const all = channels.reduce((n, c) => n + c.frames, 0)
+  const measured = channels.reduce((n, c) => n + c.measured, 0)
+  if (measured && measured === all) return 'The logger has measured the length of every frame.'
+  const estimated = 'estimated, which can change a value by about a tenth.'
+  return measured ? `The logger has measured the length of ${formatCount(measured)} of ${formatCount(all)} frames. The others are ${estimated}` : `The length of the frames is ${estimated}`
+}
 
 /** At most `most` values, each the highest of its part, so that no peak is lost. */
 export function highest(values: number[], most: number): number[] {

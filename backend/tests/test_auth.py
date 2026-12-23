@@ -187,6 +187,29 @@ def test_dbc_files_are_private(entra, samples):
     assert bob.post(f"{API}/databases", files=file).json()["id"] != a["id"]
 
 
+def test_nobody_gets_the_dbc_files_of_others_by_itself(entra, samples):
+    ann, bob = sign_in("Ann"), sign_in("Bob")
+
+    def add(browser):
+        mid, _ = upload(browser, samples / "sample.asc")
+        url = f"{API}/measurements/{mid}"
+        wait_for(lambda: browser.get(url).json()["status"] == "READY")
+        return url
+
+    first, waiting = add(ann), add(ann)
+    file = {"file": ("a.dbc", (samples / "sample.dbc").read_bytes())}
+    a = ann.post(f"{API}/databases", files=file).json()
+    ann.post(f"{first}/databases", json={"database_id": a["id"], "can_channel": 1})
+    assert bob.get(f"{add(bob)}/databases").json() == []
+
+    # Shared means read-only, also for this.
+    ann.patch(waiting, json={"shared": True})
+    assert bob.post(f"{waiting}/open").status_code == 200
+    assert ann.get(f"{waiting}/databases").json() == []
+    assert ann.post(f"{waiting}/open").status_code == 200
+    assert len(ann.get(f"{waiting}/databases").json()) == 1
+
+
 def test_quota(entra, monkeypatch, samples):
     ann = sign_in()
     size = (samples / "sample.asc").stat().st_size

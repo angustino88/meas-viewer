@@ -62,12 +62,39 @@ def test_integral_mean_and_delta():
     np.testing.assert_allclose(values("delta(a)", a=a), [NAN, 0, 2, NAN, NAN])
 
 
+def test_time_between_samples():
+    a = Series(np.array([0, 10, 20, 150, 160]) * 1_000_000, np.zeros(5))
+    np.testing.assert_allclose(values("cycle_time(a)", a=a), [NAN, 0.01, 0.01, 0.13, 0.01])
+    np.testing.assert_array_equal(values("cycle_time(a) > 0.1", a=a), [NAN, 0, 0, 1, 0])
+
+
+def test_how_long_and_how_often_a_condition_is_true():
+    a = series([1, 1, 1, 0, 1, NAN, 1, 1])
+    np.testing.assert_allclose(values("true_for(a)", a=a), [0, 0.1, 0.2, 0, 0, NAN, 0, 0.1])
+    assert values("count_true(a)", a=a) == [1, 1, 1, 1, 2, 2, 3, 3]
+    # A value that stands still
+    b = series([5, 5, 5, 5, 6])
+    np.testing.assert_array_equal(values("true_for(delta(b) == 0) > 0.15", b=b), [NAN, 0, 0, 1, 0])
+
+
 def test_two_samples_at_one_time_have_no_slope():
     a = Series(np.array([0, 5, 5]), np.array([0.0, 1, 2]))
     assert np.isnan(values("derivative(a)", a=a)[2])
 
 
-@pytest.mark.parametrize("text", ["derivative(a)", "integral(a)", "delta(a)", "mean(a, 1)", "a+b"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "derivative(a)",
+        "integral(a)",
+        "delta(a)",
+        "mean(a, 1)",
+        "a+b",
+        "cycle_time(a)",
+        "true_for(a)",
+        "count_true(a)",
+    ],
+)
 def test_empty_signals(text):
     empty = Series(np.array([], "int64"), np.array([]))
     assert len(result(text, a=empty, b=series([1, 2])).v) in (0, 2)

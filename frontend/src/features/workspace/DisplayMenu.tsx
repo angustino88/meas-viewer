@@ -5,17 +5,19 @@ import type { Group, SavedDisplay } from '../../api/types'
 import { Popup } from '../../shared/Popup'
 import { Icon, IconButton } from '../../shared/ui'
 import { apply, capture, createComputed, parseDisplay } from './display'
+import { applyPanels, capturePanels, panelSignals, parsePanels, refsOf } from './panels'
 import { forgetResults, reloadGroups } from './groups'
 import { hint, run, useLayout } from './shortcuts'
 import { useWorkspace } from './store'
 
-/** Opens a saved display, with its computed signals if the user may create them. */
+/** Opens a saved display, with its computed signals if the user may create them. Without signals, the graph stays. */
 export async function openDisplay(saved: SavedDisplay, measurementId: string, groups: Group[], mine: boolean) {
   const display = parseDisplay(saved.content)
   if (!display) throw new Error('This display was saved by a newer version and cannot be opened.')
-  const now = mine ? await createComputed(display, measurementId, groups, () => reloadGroups(measurementId)) : groups
+  const panels = parsePanels((saved.content as { panels?: unknown }).panels)
+  const now = mine ? await createComputed(display, measurementId, groups, () => reloadGroups(measurementId), refsOf(panels)) : groups
   if (now !== groups) forgetResults(measurementId)
-  const missing = apply(display, now)
+  const missing = [...new Set([...(display.panes.length ? apply(display, now) : []), ...applyPanels(panels, now)])]
   useLayout.setState({
     displays: false,
     notice: missing.length ? `Not found: ${missing.slice(0, 8).join(', ')}${missing.length > 8 ? ` and ${missing.length - 8} more` : ''}.` : null,
@@ -36,13 +38,12 @@ export function DisplayMenu({ measurementId, groups, mine }: { measurementId: st
 
 function Content({ measurementId, groups, mine }: { measurementId: string; groups: Group[]; mine: boolean }) {
   const client = useQueryClient()
-  const empty = useWorkspace((s) => !s.panes.length)
   const [name, setName] = useState('')
   const displays = useQuery({ queryKey: ['displays'], queryFn: api.displays })
   const refresh = () => client.invalidateQueries({ queryKey: ['displays'] })
   const open = useMutation({ mutationFn: (d: SavedDisplay) => openDisplay(d, measurementId, groups, mine) })
   const save = useMutation({
-    mutationFn: () => api.saveDisplay(name.trim(), capture(useWorkspace.getState(), groups)),
+    mutationFn: () => api.saveDisplay(name.trim(), { ...capture(useWorkspace.getState(), groups, undefined, panelSignals()), panels: capturePanels(groups) }),
     onSuccess: () => { setName(''); return refresh() },
   })
   const remove = useMutation({ mutationFn: (d: SavedDisplay) => api.removeDisplay(d.id), onSettled: refresh })
@@ -51,11 +52,11 @@ function Content({ measurementId, groups, mine }: { measurementId: string; group
 
   function submit(e: FormEvent) {
     e.preventDefault()
-    if (name.trim() && !empty) save.mutate()
+    if (name.trim()) save.mutate()
   }
   return (
     <div className="display-menu">
-      {displays.data?.length === 0 && <p className="muted">Save the signals, lanes, colors and scaling of the graph, and open them with any other recording.</p>}
+      {displays.data?.length === 0 && <p className="muted">Save the graph and the choices in the panels below it: the filter of the CAN trace, the search in Events, Bus health and the XY plot. Open them with any other recording.</p>}
       {!!displays.data?.length && (
         <ul>
           {displays.data.map((d) => (
@@ -67,8 +68,8 @@ function Content({ measurementId, groups, mine }: { measurementId: string; group
         </ul>
       )}
       <form onSubmit={submit}>
-        <input aria-label="Name of the display" placeholder={empty ? 'Draw a signal to save a display' : 'Name for the current display'} maxLength={120} value={name} disabled={empty} onChange={(e) => setName(e.target.value)} />
-        <button type="submit" className="primary" disabled={!name.trim() || empty || save.isPending}>{exists ? 'Replace' : 'Save'}</button>
+        <input aria-label="Name of the display" placeholder="Name for the current display" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
+        <button type="submit" className="primary" disabled={!name.trim() || save.isPending}>{exists ? 'Replace' : 'Save'}</button>
       </form>
       {error && <p className="error-text" role="alert">{error.message}</p>}
     </div>

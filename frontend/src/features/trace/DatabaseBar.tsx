@@ -22,6 +22,8 @@ export function DatabaseBar({ measurementId, mine }: { measurementId: string; mi
     const groups = client.getQueryData<Group[]>(['channels', measurementId]) ?? []
     useWorkspace.getState().removeGroups(new Set(groups.map((g) => g.id)))
     forgetMissing(groups)
+    // Another recording can get this DBC by itself when it is opened, so it must be asked again.
+    client.removeQueries({ type: 'inactive', predicate: ({ queryKey: [kind, id] }) => ['measurement', 'channels', 'attachments', 'frames', 'bus'].includes(String(kind)) && id !== measurementId })
   }
   const detach = useMutation({ mutationFn: (id: string) => api.detach(measurementId, id), onSettled: refresh })
 
@@ -38,6 +40,7 @@ export function DatabaseBar({ measurementId, mine }: { measurementId: string; mi
           {a.j1939 && <span className="tag">J1939</span>}
           <span className="muted small" title="Messages of this DBC that are in the recording">{a.matched_messages}/{a.message_count}</span>
           {mine && <IconButton icon="close" label={`Detach ${a.filename}`} onClick={() => detach.mutate(a.id)} />}
+          {a.same_as && <span className="same-as muted small" title={`${a.filename} was on CAN ${a.can_channel} in ${a.same_as} too, and its messages fit. Detach it if it is not the right one: then new recordings do not get it by themselves any more.`}>Attached automatically, as in {a.same_as}</span>}
           {a.warnings.map((w) => <Notice key={w} tone="warning">{w}</Notice>)}
           {a.matched_messages === 0 && !a.warnings.length && (
             <Notice tone="warning">No message of this DBC is on CAN {a.can_channel}. Is it the right channel?</Notice>

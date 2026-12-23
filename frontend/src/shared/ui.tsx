@@ -28,6 +28,7 @@ const ICONS = {
   home: 'M4 11l8-7 8 7M6 9.500V20h12V9.500',
   dots: 'M4 17L9 9l6 5 5-8M4 17h.010M9 9h.010M15 14h.010M20 6h.010',
   only: 'M3 6h6M3 18h6M3 12h18M15 6h.5M19 6h.5M15 18h.5M19 18h.5',
+  guide: 'M12 6.500C10 5 7 4.500 3 5v13c4-.5 7 0 9 1.500 2-1.500 5-2 9-1.500V5c-4-.5-7 0-9 1.500zM12 6.500v13',
   keyboard: 'M2 6h20v12H2zM6 10h.5M10 10h.5M14 10h.5M18 10h.5M7 14h10',
   sidebar: 'M4 5h16v14H4zM9.500 5v14',
   panel: 'M4 5h16v14H4zM4 14h16',
@@ -49,6 +50,7 @@ const ICONS = {
   camera: 'M4 8h4l1.500-3h5L16 8h4v11H4zM12 10a3.300 3.300 0 100 6.600 3.300 3.300 0 000-6.600z',
   swap: 'M7 4v15M3.500 15.500L7 19l3.500-3.500M17 20V5M13.500 8.500L17 5l3.500 3.500',
   command: 'M5 7l5 5-5 5M12 18h7',
+  columns: 'M4 5h16v14H4zM9.500 5v14M14.500 5v14',
   grip: 'M9 6v.5M15 6v.5M9 12v.5M15 12v.5M9 18v.5M15 18v.5',
 }
 export type IconName = keyof typeof ICONS

@@ -1,12 +1,13 @@
 """Bus health of a CAN log: the job that computes it, and its saved result.
 
-There are two files, because the invalid values depend on the attached DBC files and the
-rest does not. The numbers in their names count up when the content changes, so that old
-results are not used.
+There are two files, because counters, checksums and invalid values depend on the attached
+DBC files and the names that the user has given, and the rest does not. The numbers in their
+names count up when the content changes, so that old results are not used.
 """
 
 import hashlib
 import json
+import re
 from pathlib import Path
 
 import pyarrow.parquet as pq
@@ -14,14 +15,118 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.db import session_scope
-from app.domain.models import DatabaseAttachment, new_id
+from app.domain.models import CheckNames, DatabaseAttachment, Measurement, new_id
 from app.processing import bus, checks
+from app.processing.algorithms import KNOWN, Use, read_value
+from app.processing.formula import FormulaError
+from app.processing.frame_formula import FrameFormula
 from app.processing.scan import Report
+from app.query import expected
 from app.query.frames import TraceDecoder
+from app.services.errors import ServiceError
 from app.storage.local import LocalStorage
 
-BUS = "bus-5.json"
-CHECKS = "checks-2"
+BUS = "bus-7.json"
+CHECKS = "checks-8"
+
+
+def names_of(s: Session, user_id: str | None) -> checks.Names:
+    row = s.get(CheckNames, user_id or "")
+    if not row:
+        return checks.Names()
+    return checks.Names(
+        tuple(row.counters),
+        tuple(row.checksums),
+        tuple((x["name"], x["formula"]) for x in row.algorithms),
+        tuple(Use(**{**x, "values": tuple(x["values"].items())}) for x in row.uses),
+    )
+
+
+def save_names(s: Session, user_id: str | None, names: checks.Names) -> checks.Names:
+    counters, checksums = (
+        list(dict.fromkeys(x.strip() for x in y if x.strip()))
+        for y in (names.counters, names.checksums)
+    )
+    algorithms = _algorithms(names.algorithms)
+    known = {x["name"] for x in algorithms} | {k.name for k in KNOWN}
+    uses = [_use(x, known) for x in names.uses]
+    in_uses = [y for x in uses for y in (x["message"], x["signal"]) if re.search(r"[*?]", y)]
+    for name in [*counters, *checksums, *in_uses]:
+        # Less fits nearly every signal, and all of them would be reported as wrong.
+        if len(name.replace("*", "").replace("?", "").strip()) < 2:
+            raise ServiceError(400, f"“{name}” is too short. Enter at least 2 letters.")
+    row = CheckNames(
+        owner=user_id or "",
+        counters=counters,
+        checksums=checksums,
+        algorithms=algorithms,
+        uses=uses,
+    )
+    s.merge(row)
+    s.commit()
+    return names_of(s, user_id)
+
+
+def _algorithms(given: tuple[tuple[str, str], ...]) -> list[dict]:
+    result = []
+    taken = {k.name.casefold(): "belongs to a standard" for k in KNOWN}
+    for name, text in given:
+        name = " ".join(name.split())
+        if not name:
+            raise ServiceError(400, "Enter a name for the algorithm.")
+        if name.casefold() in taken:
+            raise ServiceError(400, f"The name “{name}” {taken[name.casefold()]}.")
+        taken[name.casefold()] = "is used twice"
+        try:
+            result.append({"name": name, "formula": FrameFormula(text).text})
+        except FormulaError as e:
+            raise ServiceError(400, f"{name}: {e}") from e
+    return result
+
+
+def _use(x: Use, known: set[str]) -> dict:
+    if not x.signal.strip():
+        raise ServiceError(400, "Enter the signal of the checksum.")
+    algorithm = " ".join(x.algorithm.split())
+    if algorithm not in known:
+        raise ServiceError(400, f"There is no algorithm “{algorithm}”.")
+    if x.first is not None and x.last is not None and x.first > x.last:
+        raise ServiceError(400, "The first protected byte must be before the last one.")
+    values = {name: text.strip() for name, text in x.values if text.strip()}
+    for name, text in values.items():
+        try:
+            read_value(text)
+        except FormulaError as e:
+            raise ServiceError(400, f"{name}: {e}") from e
+    place = {"message": x.message.strip(), "signal": x.signal.strip()}
+    return {**place, "algorithm": algorithm, "values": values, "first": x.first, "last": x.last}
+
+
+def try_formula(
+    s: Session,
+    measurement_id: str,
+    storage: LocalStorage,
+    key: tuple[int, int, bool],
+    text: str,
+    use: Use,
+) -> dict:
+    """What a formula gives for the frames of one message, before it is saved."""
+    match = TraceDecoder(s, measurement_id, storage).find(*key)
+    message = match and match.message
+    found = message and next((x for x in message.signals if x.name == use.signal), None)
+    if not found:
+        raise ServiceError(404, "The DBC files have no such signal.")
+    try:
+        names = names_for(s, measurement_id)
+        own = checks.OwnChecksum(message, found, key[1], text, use, names)
+        return checks.try_formula(storage.frames_path(measurement_id), key, own, message)
+    except FormulaError as e:
+        raise ServiceError(400, str(e)) from e
+
+
+def names_for(s: Session, measurement_id: str) -> checks.Names:
+    """Those of the owner, so that everyone sees the same findings in a shared recording."""
+    return names_of(s, s.get_one(Measurement, measurement_id).owner_id)
 
 
 def _checks_name(s: Session, measurement_id: str) -> str:
@@ -32,7 +137,9 @@ def _checks_name(s: Session, measurement_id: str) -> str:
         .where(DatabaseAttachment.measurement_id == measurement_id)
         .order_by(DatabaseAttachment.created_at, DatabaseAttachment.id)
     )
-    text = repr([tuple(r) for r in rows])
+    text, names = repr([tuple(r) for r in rows]), names_for(s, measurement_id)
+    if names != checks.Names():
+        text += repr(names)
     return f"{CHECKS}-{hashlib.sha256(text.encode()).hexdigest()[:16]}.json"
 
 
@@ -40,6 +147,7 @@ def run(measurement_id: str, storage: LocalStorage, report: Report) -> None:
     with session_scope() as s:
         decoder = TraceDecoder(s, measurement_id, storage)
         checks_name = _checks_name(s, measurement_id)
+        names = names_for(s, measurement_id)
     folder, frames = storage.processed_dir(measurement_id), storage.frames_path(measurement_id)
 
     if not (folder / BUS).exists():
@@ -49,9 +157,9 @@ def run(measurement_id: str, storage: LocalStorage, report: Report) -> None:
     if not (folder / checks_name).exists():
         messages = json.loads((folder / BUS).read_text())["messages"]
         cycles = {(m["channel"], m["can_id"], m["extended"]): m["cycle_ns"] for m in messages}
-        result = checks.analyze(frames, cycles, decoder.find, report)
+        result = checks.analyze(frames, cycles, decoder.find, report, names)
         _save(result, measurement_id, checks_name, storage, report)
-        for old in folder.glob(f"{CHECKS}-*.json"):
+        for old in folder.glob("checks-*.json"):
             if old.name != checks_name:
                 old.unlink(missing_ok=True)
 
@@ -87,8 +195,14 @@ def load(s: Session, measurement_id: str, storage: LocalStorage) -> dict | None:
         for burst in c["errors"]["list"]:
             for x in burst["ids"]:
                 x["name"] = name(c["channel"], x["can_id"], x["extended"])
+        ids = [
+            (m["can_id"], m["extended"]) for m in result["messages"] if m["channel"] == c["channel"]
+        ]
+        c["never_sent"] = expected.never_sent(decoder.matchers(c["channel"]), ids)
     for m in result["messages"]:
         key = m["channel"], m["can_id"], m["extended"]
         m.update(by_message[key])
         m["name"] = name(*key)
+        match = decoder.find(*key)
+        m["expected"] = match and expected.of(match)
     return result

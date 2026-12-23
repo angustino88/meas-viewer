@@ -7,14 +7,14 @@ compares every frame with it. No DBC is needed.
 
 import heapq
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from app.domain import can_errors
+from app.domain import bit_timing, can_errors
 from app.processing.scan import BASE, KEEP, Bursts, Largest, Report, batches, key_parts, keys, split
 
 # The user chooses how many missing frames in a row are reported. Gaps are counted for
@@ -27,6 +27,8 @@ LEAST_FRAMES = 10  # fewer say nothing about a cycle
 LEAST_CYCLE_NS = 100_000
 LEAST_SILENCE_NS = 100_000_000
 LONG_NS = 1_000_000_000  # a message starts late or stops early from here on
+# A measured length is used when it is this part of the one that the frame should have.
+PLAUSIBLE = (0.75, 1.33)
 BURST_NS = 1_000_000_000  # error frames closer together than this are one burst
 WINDOWS_S = (1, 10, 60, 600, 3600)
 MOST_WINDOWS = 20_000
@@ -44,6 +46,7 @@ class _Message:
     count: int = 0
     classes: np.ndarray = field(default_factory=lambda: np.zeros(CLASSES, dtype="int64"))
     sums: np.ndarray = field(default_factory=lambda: np.zeros(CLASSES))  # of the distances
+    lengths: dict[int, list[int]] = field(default_factory=dict)  # count and first time
     shortest: int | None = None
     longest: tuple[int, int] = (0, 0)
     cycle: float | None = None
@@ -55,18 +58,35 @@ class _Message:
 
 
 @dataclass
+class _Timing:
+    """The bit timing that most frames of a channel have."""
+
+    nominal: bit_timing.BitTiming | None
+    data: bit_timing.BitTiming | None
+    other_frames: int  # with another one
+
+
+@dataclass
 class _Channel:
     # First pass
-    slow_bits: np.ndarray  # per window, at the nominal bit rate
-    fast_bits: np.ndarray  # per window, at the data bit rate of CAN FD
     frames: int = 0
+    timings: Counter = field(default_factory=Counter)  # frames by the value in the file
+    data_timings: Counter = field(default_factory=Counter)
+    usual_rates: Counter = field(default_factory=Counter)  # calculated from the lengths
     first: int | None = None
     last: int = 0
     errors: Bursts = field(default_factory=lambda: Bursts(BURST_NS))
     bursts: dict = field(default_factory=dict)
     error_types: Counter = field(default_factory=Counter)  # frames by burst and type
     error_ids: Counter = field(default_factory=Counter)  # by burst and identifier
-    # Second pass
+    # Second pass. Per window: time of the frames whose length is known, and bits at the
+    # nominal and at the data bit rate of the others.
+    timing: _Timing | None = None
+    busy_ms: np.ndarray | float = 0.0
+    slow_bits: np.ndarray | float = 0.0
+    fast_bits: np.ndarray | float = 0.0
+    measured: int = 0  # frames
+    fast: bool = False  # some frames have a part at the data bit rate
     previous: int | None = None
     silence_from: float = LONG_NS
     silences: Largest = field(default_factory=Largest)
@@ -89,29 +109,34 @@ def analyze(path: Path, report: Report = lambda _: None, states: pa.Table | None
     windows = end // window + 1
 
     found = {} if states is None else _find_states(states, end)
-    channels = {number: _Channel(np.zeros(windows), np.zeros(windows)) for number in found}
+    channels = {number: _Channel() for number in found}
     messages: dict[int, _Message] = {}
-    for table in batches(file, [*BASE, *LOAD], report):
+    # Files that were read by an older version have neither these nor the types of errors.
+    measured = MEASURED if "timing" in file.schema_arrow.names else []
+    for table in batches(file, [*BASE, "dlc", "rx", *measured], report):
         for number in np.unique(table["channel"].to_numpy()).tolist():
             if number not in channels:
-                channels[number] = _Channel(np.zeros(windows), np.zeros(windows))
-        _measure_channels(channels, table, window)
-        t = table["t_ns"].to_numpy()
+                channels[number] = _Channel()
+        _measure_channels(channels, table)
+        t, length = table["t_ns"].to_numpy(), table["dlc"].to_numpy()
         for key, rows in split(table, keys(table)):
             _measure_message(messages, key, t[rows])
+            _measure_length(messages[key], t[rows], length[rows])
 
     for message in messages.values():
         message.cycle = _usual_cycle(message)
     for number, channel in channels.items():
+        channel.timing = _find_timing(channel)
         channel.bursts = channel.errors.result()
         cycles = [m.cycle for key, m in messages.items() if key >> 32 == number and m.cycle]
         if cycles:
             channel.silence_from = max(LEAST_SILENCE_NS, QUIET * min(cycles))
 
-    # Files that were read by an older version do not have the types of the errors.
     details = "error_type" in file.schema_arrow.names
-    for table in batches(file, [*BASE, *(["error_type"] if details else [])], report):
+    columns = [*BASE, "fd", "brs", "dlc", "rx", *measured, *(["error_type"] if details else [])]
+    for table in batches(file, columns, report):
         t = table["t_ns"].to_numpy()
+        _measure_load(channels, table, window, windows)
         if details:
             _describe_errors(channels, table)
         for number, rows in split(table, table["channel"].to_numpy()):
@@ -124,15 +149,16 @@ def analyze(path: Path, report: Report = lambda _: None, states: pa.Table | None
         "window_ns": window,
         "limits": LIMITS,
         "complete": details and states is not None,
+        "timing_read": bool(measured),
         "channels": [
-            {**_channel_out(n, c, end), "states": found.get(n, {"count": 0, "list": []})}
+            {**_channel_out(n, c, end, windows), "states": found.get(n, {"count": 0, "list": []})}
             for n, c in sorted(channels.items())
         ],
         "messages": [_message_out(k, m, channels[k >> 32]) for k, m in sorted(messages.items())],
     }
 
 
-LOAD = ["fd", "brs", "dlc"]
+MEASURED = ["length_ns", "length_bits", "timing", "data_timing"]
 
 
 def _pairs(previous: int | None, t: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -147,10 +173,9 @@ def _pairs(previous: int | None, t: np.ndarray) -> tuple[np.ndarray, np.ndarray]
 # First pass
 
 
-def _measure_channels(channels: dict[int, _Channel], table: pa.Table, window: int) -> None:
+def _measure_channels(channels: dict[int, _Channel], table: pa.Table) -> None:
     t, number = table["t_ns"].to_numpy(), table["channel"].to_numpy()
     error = table["error"].to_numpy()
-    slow, fast = _bits(table)
     for n in np.unique(number).tolist():
         c, mine = channels[n], number == n
         frames = mine & ~error
@@ -159,10 +184,72 @@ def _measure_channels(channels: dict[int, _Channel], table: pa.Table, window: in
             c.first = low if c.first is None else min(c.first, low)
             c.last = max(c.last, high)
             c.frames += int(frames.sum())
-            at = t[frames] // window
-            c.slow_bits += np.bincount(at, slow[frames], len(c.slow_bits))
-            c.fast_bits += np.bincount(at, fast[frames], len(c.fast_bits))
+            if "timing" in table.column_names:
+                _count_timings(c, table.filter(pa.array(frames)))
         c.errors.add(np.sort(t[mine & error]))
+
+
+def _count_timings(c: _Channel, frames: pa.Table) -> None:
+    for name, counter in (("timing", c.timings), ("data_timing", c.data_timings)):
+        values, counts = np.unique(frames[name].to_numpy(), return_counts=True)
+        counter.update(dict(zip(values.tolist(), counts.tolist(), strict=True)))
+    # Classic CAN has no bit timing in the file, but the length in bits and in time.
+    bits, length = (frames[x].to_numpy().astype("float64") for x in ("length_bits", "length_ns"))
+    bits = bits - _pause(frames)
+    known = (bits > 0) & (length > 0)
+    if known.any():
+        rates = np.rint(bits[known] / length[known] * 1e9)  # bit/s
+        values, counts = np.unique(rates, return_counts=True)
+        for rate, count in zip(values.tolist(), counts.tolist(), strict=True):
+            c.usual_rates[bit_timing.usual(rate / 1000)] += count
+
+
+def _pause(table: pa.Table) -> np.ndarray:
+    """Bits after the end of the measured length until the next frame can start."""
+    return bit_timing.PAUSE_BITS + np.where(table["rx"].to_numpy(), bit_timing.LAST_BIT, 0)
+
+
+def _find_timing(c: _Channel) -> _Timing:
+    found, other = [], 0
+    for counter in (c.timings, c.data_timings):
+        known = [(timing, n) for x, n in counter.most_common() if (timing := bit_timing.read(x))]
+        found.append(known[0][0] if known else None)
+        other = max(other, sum(n for _, n in known[1:]))
+    nominal, data = found
+    if nominal is None and c.usual_rates:
+        [(nominal, count)] = c.usual_rates.most_common(1)
+        if nominal:
+            other = c.usual_rates.total() - count
+    return _Timing(nominal, data, other)
+
+
+def _measure_load(
+    channels: dict[int, _Channel], table: pa.Table, window: int, windows: int
+) -> None:
+    number, error = table["channel"].to_numpy(), table["error"].to_numpy()
+    at = table["t_ns"].to_numpy() // window
+    slow, fast = _bits(table)
+    has_length = "length_ns" in table.column_names
+    for n in np.unique(number[~error]).tolist():
+        c, mine = channels[n], (number == n) & ~error
+        known = np.zeros(len(mine), dtype=bool)
+        if has_length and c.timing.nominal:
+            # Bits divided by kbit/s are milliseconds.
+            pause = _pause(table) / c.timing.nominal.rate
+            measured = table["length_ns"].to_numpy() / 1e6 + pause
+            expected = slow / c.timing.nominal.rate
+            if c.timing.data:
+                expected = expected + fast / c.timing.data.rate
+            known = mine & (measured >= PLAUSIBLE[0] * expected)
+            known &= measured <= PLAUSIBLE[1] * expected
+            if not c.timing.data:
+                known &= fast == 0
+            c.busy_ms += np.bincount(at[known], measured[known], windows)
+            c.measured += int(known.sum())
+        rest = mine & ~known
+        c.slow_bits += np.bincount(at[rest], slow[rest], windows)
+        c.fast_bits += np.bincount(at[rest], fast[rest], windows)
+        c.fast |= bool(fast[mine].any())
 
 
 def _bits(table: pa.Table) -> tuple[np.ndarray, np.ndarray]:
@@ -204,6 +291,12 @@ def _measure_message(messages: dict[int, _Message], key: int, t: np.ndarray) -> 
     i = int(distance.argmax())
     if distance[i] > m.longest[1] - m.longest[0]:
         m.longest = (int(before[i]), int(now[i]))
+
+
+def _measure_length(m: _Message, t: np.ndarray, length: np.ndarray) -> None:
+    values, first, counts = np.unique(length, return_index=True, return_counts=True)
+    for value, i, count in zip(values.tolist(), first, counts.tolist(), strict=True):
+        m.lengths.setdefault(value, [0, int(t[i])])[0] += count
 
 
 def _usual_cycle(m: _Message) -> float | None:
@@ -331,7 +424,11 @@ def _silence_until(c: _Channel, t: np.ndarray) -> np.ndarray:
 # Result
 
 
-def _channel_out(number: int, c: _Channel, end: int) -> dict:
+def _whole(values: np.ndarray | float, windows: int) -> list[int]:
+    return np.rint(np.broadcast_to(values, windows)).astype("int64").tolist()
+
+
+def _channel_out(number: int, c: _Channel, end: int, windows: int) -> dict:
     if c.frames and end - c.last > max(c.silence_from, LONG_NS):
         c.silences.add(*np.array([(end - c.last, c.last, end)]).T)
     for i, burst in enumerate(c.bursts["list"]):
@@ -345,8 +442,11 @@ def _channel_out(number: int, c: _Channel, end: int) -> dict:
     return {
         "channel": number,
         "frames": c.frames,
-        "slow_bits": np.rint(c.slow_bits).astype("int64").tolist(),
-        "fast_bits": np.rint(c.fast_bits).astype("int64").tolist() if c.fast_bits.any() else None,
+        "timing": asdict(c.timing),
+        "measured": c.measured,
+        "busy_ns": _whole(c.busy_ms * 1e6, windows) if c.measured else None,
+        "slow_bits": _whole(c.slow_bits, windows),
+        "fast_bits": _whole(c.fast_bits, windows) if c.fast else None,
         "silence_count": c.silences.count,
         "silences": [{"start_ns": a, "end_ns": b} for _, a, b in c.silences.by_time()],
         "errors": c.bursts,
@@ -370,6 +470,10 @@ def _message_out(key: int, m: _Message, c: _Channel) -> dict:
         "last_ns": m.last,
         "cycle_ns": None if cycle is None else round(cycle),
         "jitter_ns": None if jitter is None else round(jitter),
+        "lengths": [
+            {"bytes": length, "count": count, "first_ns": first}
+            for length, (count, first) in sorted(m.lengths.items())
+        ],
         "shortest_ns": m.shortest,
         "longest": {"start_ns": m.longest[0], "end_ns": m.longest[1]} if m.count > 1 else None,
         "gap_counts": m.gap_counts.tolist(),

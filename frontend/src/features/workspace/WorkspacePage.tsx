@@ -17,7 +17,9 @@ import { XyPanel } from '../analysis/XyPanel'
 import { UploadsButton } from '../files/UploadList'
 import { GraphWindow } from '../graph/GraphWindow'
 import { MethodSelect, StatisticsTable } from '../graph/StatisticsTable'
+import { Guide } from '../guide/Guide'
 import { UserMenu } from '../login/Login'
+import { resetTrace } from '../trace/state'
 import { TracePanel } from '../trace/TracePanel'
 import { type Source } from './compare'
 import { DisplayMenu } from './DisplayMenu'
@@ -43,7 +45,7 @@ export function WorkspacePage({ id }: { id: string }) {
   const setBottom = (bottom: BottomPanel | null) => useLayout.setState({ bottom })
 
   useEffect(() => {
-    const clear = () => { reset(); resetEvents(); resetBus(); resetXy() }
+    const clear = () => { reset(); resetEvents(); resetBus(); resetXy(); resetTrace() }
     clear()
     return () => { flushSession(); clear() }
   }, [id, reset])
@@ -74,7 +76,7 @@ export function WorkspacePage({ id }: { id: string }) {
   if (!measurement.data) return <div className="center"><Spinner label="Opening file" /></div>
 
   const m = measurement.data
-  const graph = <GraphWindow measurementId={id} canLog={!!canLog} />
+  const graph = <GraphWindow measurementId={id} canLog={!!canLog} needsDbc={!!canLog && channels.data?.length === 0} mine={m.mine} />
   const groups = channels.data ?? []
   const shown = compared.findIndex((c) => c.id === listed) // -1: the open recording
   const from = shown < 0 ? channels : others[shown]!
@@ -83,13 +85,15 @@ export function WorkspacePage({ id }: { id: string }) {
       <header className="appbar">
         <IconButton icon="back" label="All files" onClick={() => { location.hash = '#/' }} />
         <FormatBadge format={m.format} />
-        <h1 title={m.archive_path ?? m.filename}>{m.filename}</h1>
+        <h1 title={[m.archive_path ?? m.filename, ...factsOf(m, !!canLog, length ?? m.duration_ns).map(([name, value]) => `${name}: ${value}`)].join('\n')}>{m.filename}</h1>
         <Facts m={m} canLog={!!canLog} duration={length ?? m.duration_ns} />
         <span className="spacer" />
         <button type="button" className="find" title={hint('palette')} onClick={() => run('palette')}><Icon name="search" /> Find <kbd>Ctrl K</kbd></button>
         <button type="button" title={hint('compare')} onClick={() => run('compare')}><Icon name="compare" /> Compare</button>
         <DisplayMenu measurementId={id} groups={groups} mine={m.mine} />
         <button type="button" title={hint('export')} disabled={empty} onClick={() => run('export')}><Icon name="download" /> Export</button>
+        <button type="button" title={hint('import')} onClick={() => run('import')}><Icon name="upload" /> Import</button>
+        <button type="button" title={hint('guide')} onClick={() => run('guide')}><Icon name="guide" /> Guide</button>
         <UploadsButton />
         <IconButton icon="sidebar" className={list ? 'on' : ''} label={hint('list')} aria-pressed={list} onClick={() => run('list')} />
         <IconButton icon="panel" className={bottom ? 'on' : ''} label={hint('panel')} aria-pressed={!!bottom} onClick={() => run('panel')} />
@@ -148,7 +152,7 @@ export function WorkspacePage({ id }: { id: string }) {
                     {bottom === 'events' && <div className="tab-body"><EventsPanel measurementId={id} groups={channels.data} /></div>}
                     {bottom === 'bookmarks' && <div className="tab-body"><BookmarksPanel measurementId={id} mine={m.mine} /></div>}
                     {bottom === 'xy' && <div className="tab-body"><XyPanel measurementId={id} groups={groups} /></div>}
-                    {canLog && bottom === 'bus' && <div className="tab-body"><BusPanel measurementId={id} /></div>}
+                    {canLog && bottom === 'bus' && <div className="tab-body"><BusPanel measurementId={id} filename={m.filename} groups={groups} mine={m.mine} /></div>}
                   </section>
                 </Panel>
               </>
@@ -159,7 +163,8 @@ export function WorkspacePage({ id }: { id: string }) {
       <Toast />
       <ShortcutHelp />
       <TimeDialog />
-      <ExportDialog measurementId={id} filename={m.filename} />
+      <Guide recording={{ canLog: !!canLog }} />
+      <ExportDialog measurementId={id} filename={m.filename} groups={groups} />
       <CompareDialog measurementId={id} />
       <ComputedDialog measurementId={id} groups={groups} mine={m.mine} />
       <BookmarkDialog measurementId={id} mine={m.mine} />
@@ -179,13 +184,14 @@ function Toast() {
   return <div className="toast" role="status">{toast && <span>{toast}</span>}</div>
 }
 
-function Facts({ m, canLog, duration }: { m: Measurement; canLog: boolean; duration: number | null }) {
-  return (
-    <dl className="facts">
-      {m.start_time_ns && <div><dt>Recorded</dt><dd>{formatStart(m.start_time_ns, !canLog)}</dd></div>}
-      {duration !== null && <div><dt>Length</dt><dd>{formatSeconds(duration, 1)} s</dd></div>}
-      {canLog && <div><dt>Frames</dt><dd>{formatCount(m.frame_count!)}</dd></div>}
-      {!m.mine && <div><dt>Shared by</dt><dd>{m.owner}</dd></div>}
-    </dl>
-  )
-}
+const factsOf = (m: Measurement, canLog: boolean, duration: number | null) => ([
+  ['Recorded', m.start_time_ns && formatStart(m.start_time_ns, !canLog)],
+  ['Length', duration !== null && `${formatSeconds(duration, 1)} s`],
+  ['Frames', canLog && formatCount(m.frame_count!)],
+  ['Shared by', !m.mine && m.owner],
+] as const).filter(([, value]) => value)
+
+/** In a narrow window they are only in the tooltip of the file name. */
+const Facts = ({ m, canLog, duration }: { m: Measurement; canLog: boolean; duration: number | null }) => (
+  <dl className="facts">{factsOf(m, canLog, duration).map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
+)

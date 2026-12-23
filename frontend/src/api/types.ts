@@ -68,6 +68,26 @@ export interface SignalInfo {
   inputs: Record<string, string> | null // name in the formula -> signal ID
 }
 
+/** Names that the bus health takes for live counters and checksums, besides the usual ones, and how checksums are calculated. */
+export interface CheckNames { counters: string[]; checksums: string[]; algorithms: Algorithm[]; uses: AlgorithmUse[] }
+export interface Algorithm { name: string; formula: string }
+/** The standard ones, which cannot be changed. */
+export interface KnownAlgorithm extends Algorithm { group: string; about: string }
+/** An empty message means all of them. The values are as the user has typed them, first and last are the protected bytes. */
+export interface AlgorithmUse extends Protected { message: string; signal: string; algorithm: string }
+export interface Protected { values: Record<string, string>; first: number | null; last: number | null }
+export interface ChecksumTry {
+  needs: { name: string; signal: string | null }[] // names in the formula, and the signal that is used without a value
+  problem: string | null // why some or all frames could not be calculated
+  frames: number // that were tried
+  right: number
+  better: string | null // the same formula with a constant that makes it right
+  rows: { t_ns: number; data: string; received: string; computed: string }[] // wrong ones, or some if all are right
+}
+
+/** Where a counter starts and ends, from its DBC. null: the DBC does not say it, or there is none. */
+export interface CounterRange { status: 'ready'; low: number | null; high: number | null }
+
 export interface ComputedSignal {
   name: string
   unit: string
@@ -168,10 +188,15 @@ export interface ControllerState extends TimeRange {
   code: number | null // of the driver, only in BLF files
   chip_state: number | null
 }
+/** null: a rate that was calculated from the length of the frames */
+export interface BitTiming { rate: number; sample_point: number | null; clock_mhz: number | null; prescaler: number | null; quanta: number | null }
 export interface BusChannel {
   channel: number
   frames: number
-  slow_bits: number[] // per window, sent at the nominal bit rate
+  timing: { nominal: BitTiming | null; data: BitTiming | null; other_frames: number } // from the log. other_frames: those with another one
+  measured: number // frames whose length the logger measured
+  busy_ns: number[] | null // per window, time of those frames
+  slow_bits: number[] // of all others, sent at the nominal bit rate
   fast_bits: number[] | null // sent at the data bit rate, null without CAN FD
   silence_count: number
   silences: TimeRange[]
@@ -182,7 +207,10 @@ export interface BusChannel {
     })[]
   }
   states: { count: number; list: ControllerState[] }
+  never_sent: (Cycle & { can_id: number; extended: boolean; name: string })[] | null // in the DBC, but not in the recording. null: no DBC
 }
+/** From the DBC. fixed: the message is always sent in this cycle. fast_ns: some are sent faster while something is active. */
+interface Cycle { cycle_ns: number | null; fast_ns: number | null; fixed: boolean }
 export interface BusMessage {
   channel: number
   can_id: number
@@ -193,17 +221,20 @@ export interface BusMessage {
   last_ns: number
   cycle_ns: number | null // null: not sent in a fixed cycle
   jitter_ns: number | null
+  lengths: { bytes: number; count: number; first_ns: number }[]
+  expected: Cycle & { length: number | null } | null // null: no DBC has this message
   shortest_ns: number | null
   longest: TimeRange | null
   gap_counts: number[] // one for each of the limits
   gaps: (TimeRange & { missing: number })[] // the longest 100
   starts_late: boolean
   stops_early: boolean
-  counters: { signal: string | null; byte: number; bit: number; length: number; low: number; high: number; stuck: Faults; jumps: Faults }[] // signal: its name in the DBC
-  checksums: { signal: string | null; byte: number; size: number; name: string; wrong: Faults }[]
+  counters: { signal: string; byte: number; bit: number; length: number; low: number; high: number; per: string | null; unchecked: number; stuck: Faults; jumps: Faults; lost: Faults; gaps: Faults }[] // all of them are signals of the DBC. lost: it skips the frames that are missing. gaps: after a gap in time it goes on at another value
+  checksums: ({ signal: string; byte: number; size: number; name: string; formula: string | null; given: boolean; per: string | null; unchecked: number; checked: number; wrong: Faults } & Protected)[] // formula: how it is calculated, null when each value of the multiplexer has another one. given: by the user. checked: frames. per: the multiplexer, when each of its values is checked on its own. unchecked: how many of them cannot be
   dead_counters: string[] // counters of the DBC that never change
-  unknown_counters: string[] // in the DBC, but not recognized in the data
+  unknown_counters: { signal: string; reason: 'type' | 'short' | 'few' }[] // in the DBC, but they cannot be checked
   unknown_checksums: string[]
+  bad_formulas: { signal: string; reason: string }[] // given by the user, but they do not fit the message
   invalid: InvalidSignal[]
 }
 export interface InvalidSignal {
@@ -221,6 +252,7 @@ export interface BusHealth {
   duration_ns: number
   window_ns: number
   complete: boolean // false: read before error types and controller states were kept
+  timing_read: boolean // false: read before the bit timing was kept
   limits: number[] // missing frames in a row that can be chosen as the limit
   channels: BusChannel[]
   messages: BusMessage[]
@@ -242,9 +274,20 @@ export interface Frame {
   rx: boolean
   dlc: number
   data: string
+  previous: string | null // data of the frame before with the same ID, and the same multiplexer value
+  page: string | null // only to tell the values of a multiplexer apart
+  multiplexer: string | null // its name and value
   name: string | null
+  sender: string | null // the ECU, from the DBC
+  comment: string | null // from the DBC
+  cycle_ns: number | null // since the frame before with the same ID
+  gap_ns?: number | null // since the frame before in the trace
   j1939: { pgn: number; source: number; destination: number | null } | null
 }
+
+export type TraceColumn = 'time' | 'gap' | 'cycle' | 'channel' | 'id' | 'name' | 'direction' | 'type' | 'dlc' | 'length' | 'data'
+/** null: in the order of the recording. */
+export type TraceSort = { by: TraceColumn; down: boolean } | null
 
 export interface DecodedValue {
   name: string
@@ -252,6 +295,7 @@ export interface DecodedValue {
   raw: string
   unit: string
   text: string | null
+  place: [byte: number, lowestBit: number, bits: number][] // least significant part first
 }
 
 export interface TraceFilter {
@@ -259,6 +303,22 @@ export interface TraceFilter {
   direction: 'rx' | 'tx' | null
   errorsOnly: boolean
   search: string
+  messages: MessageChoice
+  data: string // only frames with these bytes, see pattern.ts
+  changed: '' | 'data' | 'values' // only frames unlike the one before. values: not only a counter or a CRC
+}
+
+/** Only these messages, or all but these. The keys are those of `Identifier`. */
+export type MessageChoice = { hide: boolean; keys: string[] } | null
+
+export interface Identifier {
+  key: string
+  channel: number
+  can_id: number
+  extended: boolean
+  name: string | null
+  source_address: number | null
+  frame_count: number
 }
 
 export interface Database {
@@ -277,6 +337,7 @@ export interface Attachment {
   matched_messages: number
   message_count: number
   warnings: string[]
+  same_as: string | null // attached by itself, as in this recording
 }
 
 export interface CanChannel {

@@ -4,7 +4,9 @@ import { api } from '../../api/client'
 import type { Measurement, StorageUsage } from '../../api/types'
 import { formatBytes, formatCount, formatSeconds, formatStart } from '../../shared/format'
 import { FormatBadge, Icon, IconButton, Notice, ThemeButton } from '../../shared/ui'
+import { Guide } from '../guide/Guide'
 import { UserMenu, useMe } from '../login/Login'
+import { useLayout } from '../workspace/shortcuts'
 import { origin } from './archive'
 import { droppedFiles } from './dropped'
 import { type Sorting, sortFiles } from './sort'
@@ -51,6 +53,7 @@ export function FilesPage() {
         <Icon name="wave" size={20} />
         <h1>Measurement Viewer</h1>
         <span className="spacer" />
+        <button type="button" onClick={() => useLayout.setState({ guide: 'start' })}><Icon name="guide" /> Guide</button>
         <ThemeButton />
         <UserMenu />
       </header>
@@ -102,6 +105,7 @@ export function FilesPage() {
           Drop files or folders anywhere on this page to upload them. A ZIP uploads faster and can hold several recordings. You can work with other recordings meanwhile. They are deleted {days} days after they were last opened, so keep your originals.
         </p>
       </main>
+      <Guide />
       {over && <div className="drop-hint"><Icon name="upload" size={28} /> Drop to upload</div>}
     </div>
   )

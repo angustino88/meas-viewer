@@ -1,6 +1,6 @@
 import type {
-  Attachment, AuthConfig, Bookmark, BusHealth, CanChannel, ComputedSignal, Database, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
-  Frame, Group, Measurement, Method, ProbeResult, SavedDisplay, SignalInfo, SignalResult, StatisticsResult, StorageUsage, TraceFilter,
+  Attachment, AuthConfig, Bookmark, BusHealth, CanChannel, CheckNames, ChecksumTry, ComputedSignal, CounterRange, Database, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
+  Frame, Group, Identifier, KnownAlgorithm, Measurement, Method, ProbeResult, Protected, SavedDisplay, SignalInfo, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   UploadState, User, XyData,
 } from './types'
 
@@ -75,12 +75,16 @@ const send = <T>(method: string, path: string, body?: unknown, signal?: AbortSig
       : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
   })
 
-function traceParams(filter: TraceFilter, extra: Record<string, number> = {}): string {
+function traceParams(filter: TraceFilter, extra: Record<string, number | string> = {}, sort: TraceSort = null): string {
   const p = new URLSearchParams()
   if (filter.channel !== null) p.set('channel', String(filter.channel))
   if (filter.direction) p.set('direction', filter.direction)
   if (filter.errorsOnly) p.set('errors_only', 'true')
   if (filter.search.trim()) p.set('search', filter.search.trim())
+  if (filter.messages?.keys.length) p.set(filter.messages.hide ? 'hide' : 'only', filter.messages.keys.join('.'))
+  if (filter.data) p.set('data', filter.data)
+  if (filter.changed) p.set('changed', filter.changed)
+  if (sort) { p.set('sort', sort.by); p.set('descending', String(sort.down)) }
   for (const [k, v] of Object.entries(extra)) p.set(k, String(v))
   return p.toString()
 }
@@ -130,6 +134,7 @@ export const api = {
     send<XyData | { status: 'pending' }>('POST', `${m(id)}/signals/xy`, body, signal),
   saveComputed: (id: string, signal: ComputedSignal, signalId?: string) =>
     send<SignalInfo>(signalId ? 'PUT' : 'POST', `${m(id)}/computed${signalId ? `/${signalId}` : ''}`, signal),
+  counterRange: (id: string, signalId: string) => request<CounterRange | { status: 'pending' }>(`${m(id)}/signals/${signalId}/counter`),
   removeComputed: (id: string, signalId: string) => send<void>('DELETE', `${m(id)}/computed/${signalId}`),
   exportSignals: async (id: string, body: ExportRequest) => {
     const response = await answer(`${m(id)}/export`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -151,12 +156,22 @@ export const api = {
   busHealth: (id: string, retry = false) =>
     request<BusHealth | { status: 'pending' } | { status: 'failed'; error: string }>(`${m(id)}/bus-health${retry ? '?retry=true' : ''}`),
 
-  frames: (id: string, filter: TraceFilter, offset: number, limit: number, signal?: AbortSignal) =>
-    request<Frame[]>(`${m(id)}/frames?${traceParams(filter, { offset, limit })}`, { signal }),
+  checkNames: () => request<CheckNames & { known: KnownAlgorithm[] }>('/check-names'),
+  tryChecksum: (id: string, body: { channel: number; can_id: number; extended: boolean; signal: string; formula: string } & Protected) => send<ChecksumTry>('POST', `/measurements/${id}/checksum-formula`, body),
+  saveCheckNames: (names: CheckNames) => send<CheckNames>('PUT', '/check-names', names),
+
+  frames: (id: string, filter: TraceFilter, sort: TraceSort, offset: number, limit: number, signal?: AbortSignal) =>
+    request<Frame[]>(`${m(id)}/frames?${traceParams(filter, { offset, limit }, sort)}`, { signal }),
   frameCount: (id: string, filter: TraceFilter, signal?: AbortSignal) =>
     request<{ count: number }>(`${m(id)}/frames/count?${traceParams(filter)}`, { signal }),
-  seek: (id: string, filter: TraceFilter, t_ns: number) =>
-    request<{ offset: number }>(`${m(id)}/frames/seek?${traceParams(filter, { t_ns })}`),
+  seek: (id: string, filter: TraceFilter, sort: TraceSort, t_ns: number) =>
+    request<{ offset: number }>(`${m(id)}/frames/seek?${traceParams(filter, { t_ns }, sort)}`),
+  /** The next row with these bytes or this message after a frame, or the one before it. */
+  find: (id: string, filter: TraceFilter, sort: TraceSort, what: { bytes: string } | { like: string; page?: string }, after: number | undefined, back: boolean) =>
+    request<{ number: number; count: number; offset: number } | null>(`${m(id)}/frames/find?${traceParams(filter, { ...what, back: String(back), ...(after === undefined ? {} : { after }) }, sort)}`),
+  identifiers: (id: string) => request<Identifier[]>(`${m(id)}/frames/identifiers`),
+  latestFrames: (id: string, filter: TraceFilter, t_ns: number | null, signal?: AbortSignal) =>
+    request<Frame[]>(`${m(id)}/frames/latest?${traceParams(filter, t_ns === null ? {} : { t_ns })}`, { signal }),
   frameSignals: (id: string, frame: number) =>
     request<DecodedValue[]>(`${m(id)}/frames/${frame}/signals`),
 

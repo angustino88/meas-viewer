@@ -37,6 +37,12 @@ FRAME_SCHEMA = pa.schema(
         # Files that were read before these two existed do not have them.
         ("error_type", pa.uint8()),  # index in can_errors.TYPES
         ("error_place", pa.uint8()),  # key in can_errors.PLACES
+        # What the logger measured. Files that were read before these existed do not have
+        # them, and 0 means that the logger did not write it.
+        ("length_ns", pa.uint32()),  # time on the bus, see bit_timing.PAUSE_BITS
+        ("length_bits", pa.uint16()),  # only of frames that have no bit timing
+        ("timing", pa.uint32()),  # of the bus, packed as in bit_timing.read
+        ("data_timing", pa.uint32()),  # of the fast part of CAN FD
     ]
 )
 
@@ -55,12 +61,15 @@ STATE_SCHEMA = pa.schema(
 )
 
 NOT_RECORDED = (0, 0)
+NOT_MEASURED = (0, 0, 0, 0)  # length in ns and in bits, timing, data timing
 
 
 class _BlfReader(blf.BLFReader):
     """python-can skips the oldest kind of error record, and drops the type of all others."""
 
-    error = NOT_RECORDED  # of the message that was returned last
+    # Of the message that was returned last
+    error = NOT_RECORDED
+    measured = NOT_MEASURED
 
     CAN_ERROR = 2
     DRIVER_ERROR, DRIVER_ERROR_EXT = 31, 74
@@ -79,6 +88,31 @@ class _BlfReader(blf.BLFReader):
         for message in super()._parse_container(data):
             self.error = errors.pop(0) if message.is_error_frame and errors else NOT_RECORDED
             yield message
+
+    def _parse_data(self, data: bytes) -> Iterator[Message]:
+        for message in super()._parse_data(data):
+            self.measured = NOT_MEASURED
+            if not message.is_error_frame:
+                self._read_measured(data, data.index(b"LOBJ", self._pos))
+            yield message
+
+    # After the header, size and type of the object. Then behind the start of its content:
+    # length in ns and bits, or the lengths and the two bit timings.
+    _OBJECT = struct.Struct("<4xH2xLL")
+    _MESSAGE2 = struct.Struct("<16xLB")
+    _FD_MESSAGE = struct.Struct("<8xL")
+    _FD_MESSAGE_64 = struct.Struct("<8xL4xLL")
+
+    def _read_measured(self, data: bytes, start: int) -> None:
+        header, size, kind = self._OBJECT.unpack_from(data, start)
+        at = start + header
+        if kind == blf.CAN_FD_MESSAGE_64:
+            length, timing, data_timing = self._FD_MESSAGE_64.unpack_from(data, at)
+            self.measured = length, 0, timing, data_timing
+        elif kind == blf.CAN_FD_MESSAGE:
+            self.measured = *self._FD_MESSAGE.unpack_from(data, at), 0, 0, 0
+        elif kind == blf.CAN_MESSAGE2 and size >= header + self._MESSAGE2.size:
+            self.measured = *self._MESSAGE2.unpack_from(data, at), 0, 0
 
     def _read_errors(self, data: bytes) -> tuple[bytes, list[tuple[int, int]]]:
         """Error types in the order of the file, and the data with only newer error records."""
@@ -155,9 +189,10 @@ class _StatusLines:
 
 
 class _AscReader(ASCReader):
-    """Keeps the type and the identifier of error frames, which python-can drops."""
+    """Keeps the details of error frames and the bit timing, which python-can drops."""
 
     error = NOT_RECORDED
+    measured = NOT_MEASURED
 
     def __init__(self, path: Path):
         super().__init__(path, relative_timestamp=True)
@@ -174,8 +209,10 @@ class _AscReader(ASCReader):
         r"\s[0-9a-f]+\s+([0-9a-f]+)\s+(?:arb|dat)\w*\.?\s+\d+\s+([0-9a-f]+x?)\s", re.IGNORECASE
     )
 
+    _LENGTH = re.compile(r"\sLength\s*=\s*(\d+)\s+BitCount\s*=\s*(\d+)", re.IGNORECASE)
+
     def _process_classic_can_frame(self, line: str, msg_kwargs: dict) -> Message:
-        self.error = NOT_RECORDED
+        self.error, self.measured = NOT_RECORDED, NOT_MEASURED
         if line.lstrip()[:10].lower() == "errorframe":
             fields = {name.lower(): value for name, value in self._FIELD.findall(line)}
             if ecc := self._ECC.search(line):
@@ -187,14 +224,36 @@ class _AscReader(ASCReader):
             identifier = fields.get("id", "0")
             msg_kwargs["is_extended_id"] = identifier.endswith("x")
             msg_kwargs["arbitration_id"] = int(identifier.rstrip("x")) & 0x1FFFFFFF
+        elif found := self._LENGTH.search(line):
+            self.measured = _stored(int(found[1]), int(found[2]), 0, 0)
         return super()._process_classic_can_frame(line, msg_kwargs)
 
     def _process_fd_can_frame(self, line: str, msg_kwargs: dict) -> Message:
-        self.error = NOT_RECORDED
+        self.error, self.measured = NOT_RECORDED, NOT_MEASURED
         if "errorframe" in line[:40].lower() and (found := self._FD.search(line)):
             self.error = can_errors.from_can_core(int(found[1], 16)), 0
             self._extract_can_id(found[2], msg_kwargs)
-        return super()._process_fd_can_frame(line, msg_kwargs)
+        message = super()._process_fd_can_frame(line, msg_kwargs)
+        if not message.is_error_frame:
+            self.measured = self._fd_measured(line.split())
+        return message
+
+    @staticmethod
+    def _fd_measured(fields: list[str]) -> tuple[int, int, int, int]:
+        """Channel, direction, identifier, maybe a name, BRS, ESI, DLC, number of bytes, the
+        bytes, length in ns, length in bits, flags, CRC, bit timing, data bit timing"""
+        try:
+            data = 7 if fields[3].isdigit() else 8
+            rest = fields[data + int(fields[data - 1]) :]
+            return _stored(int(rest[0]), 0, int(rest[4], 16), int(rest[5], 16))
+        except IndexError, ValueError:
+            return NOT_MEASURED  # an older layout
+
+
+def _stored(length: int, bits: int, timing: int, data_timing: int) -> tuple[int, int, int, int]:
+    """Text can hold any number. Nothing is better than a wrong one or an error."""
+    fits = length < 1 << 32 and bits < 1 << 16 and timing < 1 << 32 and data_timing < 1 << 32
+    return (length, bits, timing, data_timing) if fits else NOT_MEASURED
 
 
 @dataclass
@@ -288,6 +347,7 @@ class CanLogReader:
                     msg.dlc,
                     bytes(msg.data),
                     *(self._reader.error if msg.is_error_frame else NOT_RECORDED),
+                    *self._reader.measured,
                 )
             )
             if len(rows) >= size:

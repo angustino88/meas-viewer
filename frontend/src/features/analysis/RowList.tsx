@@ -1,5 +1,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { type ReactNode, useEffect, useRef } from 'react'
+import { Icon } from '../../shared/ui'
+import type { Sorting } from './sorting'
 
 export interface Column { title: string; width: string; right?: boolean; hint?: string }
 
@@ -9,12 +11,15 @@ interface Props {
   count: number
   cells: (row: number) => ReactNode[]
   pick: (row: number) => void
+  open?: (row: number) => void // double-click
+  action?: (row: number) => ReactNode // a button in the first column, whose cell stays empty
   selected?: number | null
   stale?: boolean
+  sorting?: Sorting
 }
 
 /** A long table that only renders the visible rows. Every row is a button. */
-export function RowList({ label, columns, count, cells, pick, selected = null, stale }: Props) {
+export function RowList({ label, columns, count, cells, pick, open, action, selected = null, stale, sorting }: Props) {
   const body = useRef<HTMLDivElement>(null)
   const virtual = useVirtualizer({ count, getScrollElement: () => body.current, estimateSize: () => 26, scrollPaddingStart: 26, overscan: 10 })
   const style = { gridTemplateColumns: columns.map((c) => c.width).join(' ') }
@@ -23,13 +28,23 @@ export function RowList({ label, columns, count, cells, pick, selected = null, s
   return (
     <div className={`row-list ${stale ? 'stale' : ''}`} ref={body} role="table" aria-label={label} aria-rowcount={count}>
       <div className="row-head" role="row" style={style}>
-        {columns.map((c) => <span key={c.title} role="columnheader" className={c.right ? 'right' : ''} title={c.hint}>{c.title}</span>)}
+        {columns.map((c, i) => {
+          const on = sorting?.by?.by === i ? sorting.by : null
+          return (
+            <span key={c.title} role="columnheader" className={c.right ? 'right' : ''} title={c.hint} aria-sort={on ? (on.down ? 'descending' : 'ascending') : undefined}>
+              {sorting?.can(i) ? <button type="button" className="sort" title={[c.hint, 'Click to sort'].filter(Boolean).join('.\n')} onClick={() => sorting.click(i)}>{c.title}{on && <Icon name={on.down ? 'down' : 'up'} size={11} />}</button> : c.title}
+            </span>
+          )
+        })}
       </div>
       <div style={{ height: virtual.getTotalSize(), position: 'relative' }}>
         {virtual.getVirtualItems().map(({ index, start }) => (
-          <button key={index} type="button" role="row" className={`row ${index === selected ? 'active' : ''}`} style={{ ...style, transform: `translateY(${start}px)` }} onClick={() => pick(index)}>
-            {cells(index).map((cell, i) => <span key={i} role="cell" className={columns[i]!.right ? 'right' : ''}>{cell}</span>)}
-          </button>
+          <div key={index} className="row-place" style={{ transform: `translateY(${start}px)` }}>
+            <button type="button" role="row" className={`row ${index === selected ? 'active' : ''}`} style={style} onClick={() => pick(index)} onDoubleClick={open && (() => open(index))}>
+              {cells(index).map((cell, i) => <span key={i} role="cell" className={columns[i]!.right ? 'right' : ''}>{cell}</span>)}
+            </button>
+            {action && <div className="row-action">{action(index)}</div>}
+          </div>
         ))}
       </div>
     </div>

@@ -16,6 +16,7 @@ interface Props {
   legend: number // width
   plot: number // width of the drawing area without axes
   axes: number // axes to reserve, the same for all lanes
+  axis: number // width of each of them, 0 when they are switched off
   above?: string // the lanes next to it, to change places with
   below?: string
   resting: boolean // nothing is ticked: only its rows in the legend
@@ -26,7 +27,7 @@ interface Props {
   drop: { onDragOver: (e: DragEvent) => void; onDragLeave: () => void; onDrop: (e: DragEvent) => void }
 }
 
-export function Lane({ measurementId, pane, height, legend, plot, axes, above, below, resting, note, values, current, dropping, drop }: Props) {
+export function Lane({ measurementId, pane, height, legend, plot, axes, axis, above, below, resting, note, values, current, dropping, drop }: Props) {
   const all = useWorkspace((s) => s.signals)
   const active = useWorkspace((s) => s.active)
   const selected = useWorkspace((s) => s.selected)
@@ -73,7 +74,7 @@ export function Lane({ measurementId, pane, height, legend, plot, axes, above, b
       </div>
       <div className="lane-plot">
         {near && ready.length > 0 && plot > 0 && (
-          <Chart paneId={pane.id} signals={ready.map((r) => r.signal)} bands={ready.map((r) => r.signal.id).filter((id) => stacked?.includes(id))} data={ready.map((r) => r.data)} source={query.data} plot={plot} height={height - 1} axes={axes} active={active} selected={selected} />
+          <Chart paneId={pane.id} signals={ready.map((r) => r.signal)} bands={ready.map((r) => r.signal.id).filter((id) => stacked?.includes(id))} data={ready.map((r) => r.data)} source={query.data} plot={plot} height={height - 1} axes={axes} axis={axis} active={active} selected={selected} />
         )}
         {dense && <span className="dense">Zoom in to see the sample points</span>}
         <div className="lane-state">

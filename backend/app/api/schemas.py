@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, FiniteFloat
 
@@ -174,6 +174,59 @@ class BookmarkOut(BookmarkIn):
     updated_at: datetime
 
 
+Names = Annotated[list[Annotated[str, Field(max_length=200)]], Field(max_length=100)]
+
+
+ByteNumber = Annotated[int, Field(ge=0, le=63)]
+Formula = Annotated[str, Field(max_length=10_000)]
+# A table with one line for each message can be long.
+AlgorithmValues = Annotated[
+    dict[Annotated[str, Field(max_length=100)], Annotated[str, Field(max_length=100_000)]],
+    Field(max_length=50),
+]
+
+
+class Algorithm(BaseModel):
+    name: str = Field(max_length=100)
+    formula: Formula
+
+
+class KnownAlgorithm(Algorithm):
+    group: str
+    about: str
+
+
+class AlgorithmUse(BaseModel):
+    message: str = Field(max_length=200)  # empty: every message
+    signal: str = Field(max_length=200)
+    algorithm: str = Field(max_length=100)
+    values: AlgorithmValues = {}
+    first: ByteNumber | None = None  # protected bytes. None: the whole frame
+    last: ByteNumber | None = None
+
+
+class CheckNamesBody(BaseModel):
+    counters: Names
+    checksums: Names
+    algorithms: Annotated[list[Algorithm], Field(max_length=200)]
+    uses: Annotated[list[AlgorithmUse], Field(max_length=1000)]
+
+
+class CheckNamesOut(CheckNamesBody):
+    known: list[KnownAlgorithm]  # which cannot be changed
+
+
+class ChecksumTry(BaseModel):
+    channel: int
+    can_id: int
+    extended: bool
+    signal: str = Field(max_length=200)
+    formula: Formula
+    values: AlgorithmValues = {}
+    first: ByteNumber | None = None
+    last: ByteNumber | None = None
+
+
 class DisplayIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     content: dict
@@ -208,3 +261,4 @@ class AttachmentOut(BaseModel):
     matched_messages: int
     message_count: int
     warnings: list[str]
+    same_as: str | None  # attached by itself, as in this recording
