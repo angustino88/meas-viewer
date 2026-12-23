@@ -8,7 +8,7 @@ Browser-based viewer for automotive measurement files and CAN logs. Read-only: r
 - **Uploads:** in the background while you work, with pause, speed and time left. They continue after a lost connection, a reload or a restart, and every part is verified
 - **Graph window:** lanes on one time axis, a legend with live values, a colored Y axis per signal, and an overview of the whole recording
 - **Sample details:** every recorded sample as a point, with its exact value, time and index
-- **Two probes (P1, P2):** values from the original samples, difference, and min/max/mean/RMS between them
+- **One or two probes (P1, P2):** values from the original samples, difference, and min/max/mean/RMS between them. Hold a probe and point at a curve to see its value there
 - **Event search:** find every time range in which conditions on signals are true, also across different sample rates
 - **Bus health:** lost frames, live counters, checksums (CRC), invalid values, error frames, cycle times and bus load
 - **Computed signals:** formulas over any signals, with derivative, integral, moving mean and conditions
@@ -133,7 +133,10 @@ be continued after the page was closed.
 | Move in time | Shift+drag, Shift+wheel, or drag the window in the overview |
 | Scale one Y axis | Wheel over the axis; drag the axis to move it; double-click to fit |
 | Combine signals | Drag a signal from the list or legend onto a lane; drop it on the time axis for a new lane |
+| Use one or two probes | **1 probe** and **2 probes** in the toolbar, or `.` and `,`. The same one again switches the probes off |
 | Move a probe | Drag it, use the arrow keys, or type the time in the toolbar |
+| Read a signal at a probe | Hold the probe and move up or down: the signal closest to the pointer shows its value, and the difference with two probes. With **Selected** (`O`), it is always the selected signal |
+| Move both probes | Hold one with the left button, and press the middle button too; or `Ctrl` `Shift` with the arrow keys |
 | See the exact samples | Select the signal and zoom in until its points appear (`M` switches them off), then point at one: value, time, index and distance to the previous sample |
 | Go from sample to sample | Select a signal, then `<` and `>` or the buttons in the toolbar |
 | Read one of many curves | Point at it: only this signal is highlighted, and only its value is shown |
@@ -158,7 +161,8 @@ be continued after the page was closed.
 
 The keys are those of the Graphic Window in
 [CANape 24](https://help.vector.com/CANape/24/en/Help/html/index.html#1733576843), as far as this viewer has the
-function. P1 is the measurement cursor (`Ctrl` with arrows), P2 the difference cursor (`Shift` with arrows).
+function. P1 is the [measurement cursor](https://help.vector.com/CANape/24/en/Help/html/index.html#1277086731) (`.`, and
+`Ctrl` with arrows), P2 the [difference cursor](https://help.vector.com/CANape/24/en/Help/html/index.html#1277092235) (`,`, and `Shift` with arrows).
 Press `F1` or the keyboard button at the top right for the complete list.
 
 ## Comparing recordings

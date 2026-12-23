@@ -5,7 +5,7 @@ import { BookmarkStrip } from '../analysis/BookmarkLayer'
 import { EventStrip } from '../analysis/EventLayer'
 import { partsOf, readSeries } from '../workspace/data'
 import { Letter } from '../workspace/Letter'
-import { type Range, useWorkspace } from '../workspace/store'
+import { PROBES, type Range, useWorkspace } from '../workspace/store'
 import { colorOf } from '../workspace/style'
 import { toTime, toX } from './time'
 
@@ -13,7 +13,7 @@ const HEIGHT = 38
 
 /** The whole recording with the visible part marked. Shows the selected signal. */
 export function Overview({ measurementId, left, width }: { measurementId: string; left: number; width: number }) {
-  const { full, view, signals, panes, active, probes, compared } = useWorkspace()
+  const { full, view, signals, panes, active, probes, probeCount, compared } = useWorkspace()
   const { setView, fit } = useWorkspace.getState()
   const strip = useRef<HTMLDivElement>(null)
   const id = active ?? panes[0]?.signals[0]
@@ -72,7 +72,7 @@ export function Overview({ measurementId, left, width }: { measurementId: string
         <BookmarkStrip measurementId={measurementId} full={full} width={width} />
         <i className="shade" style={{ left: 0, width: from }} />
         <i className="shade" style={{ left: to, right: 0 }} />
-        {probes && (['p1', 'p2'] as const).map((p) => <i key={p} className={`overview-probe ${p}`} style={{ left: toX(probes[p], full, width) }} />)}
+        {probes && PROBES.slice(0, probeCount).map((p) => <i key={p} className={`overview-probe ${p}`} style={{ left: toX(probes[p], full, width) }} />)}
         <div className="overview-window" style={{ left: from, width: to - from }} onPointerDown={(e) => start(e, 'move')}>
           <i className="edge start" onPointerDown={(e) => start(e, 'start')} />
           <i className="edge end" onPointerDown={(e) => start(e, 'end')} />

@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { api } from '../../api/client'
-import type { ProbeResult, SeriesData } from '../../api/types'
+import type { Method, ProbeResult, SeriesData } from '../../api/types'
 import { useShallow } from 'zustand/react/shallow'
 import { type Compared, type PlottedSignal, type Range, useWorkspace } from './store'
 
@@ -14,13 +14,12 @@ export function useDebounced<T>(value: T, delay: number): T {
   return settled
 }
 
-/** Latest drawn data of each signal, for the preview while a probe is dragged. */
+/** Latest drawn data of each signal, for the preview while a probe moves. */
 export const drawn = new Map<string, SeriesData>()
 
-/** Sample at or before t in the drawn (possibly reduced) data. Only for previews. */
-export function previewValue(id: string, t: number): number | null | undefined {
-  const data = drawn.get(id)
-  if (!data?.t_ns.length || t < data.t_ns[0]! || t > data.t_ns.at(-1)!) return undefined
+/** What a probe at t shows, from the drawn (possibly reduced) data, and the time it belongs to. Only for previews. */
+export function previewSample(data: Pick<SeriesData, 't_ns' | 'values'>, t: number, method: Method): { t: number; value: number | null } | undefined {
+  if (!data.t_ns.length || t < data.t_ns[0]! || t > data.t_ns.at(-1)!) return undefined
   let low = 0
   let high = data.t_ns.length - 1
   while (low < high) {
@@ -28,7 +27,18 @@ export function previewValue(id: string, t: number): number | null | undefined {
     if (data.t_ns[middle]! <= t) low = middle
     else high = middle - 1
   }
-  return data.values[low]
+  const before = { t: data.t_ns[low]!, value: data.values[low]! }
+  if (before.t === t || method === 'previous') return before
+  if (method === 'exact') return undefined
+  const after = { t: data.t_ns[low + 1]!, value: data.values[low + 1]! }
+  if (method === 'nearest') return after.t - t < t - before.t ? after : before
+  if (before.value === null || after.value === null) return { t, value: null }
+  return { t, value: before.value + ((after.value - before.value) * (t - before.t)) / (after.t - before.t) }
+}
+
+export function previewValue(id: string, t: number): number | null | undefined {
+  const data = drawn.get(id)
+  return data && previewSample(data, t, useWorkspace.getState().method)?.value
 }
 
 /** The time range once it stands still. Does not render anything while it moves. */
@@ -114,9 +124,9 @@ export function useSeries(measurementId: string, ids: string[], width: number, w
   return query
 }
 
-/** Exact values at both probes, and whether they already belong to the current positions. */
+/** Exact values at both probes, and whether they already belong to the current positions. A probe that is held still gets them too. */
 export function useProbeValues(measurementId: string, ids: string[]) {
-  const { probes, dragging, method } = useWorkspace(useShallow(({ probes, dragging, method }) => ({ probes, dragging, method })))
+  const { probes, method } = useWorkspace(useShallow(({ probes, method }) => ({ probes, method })))
   const settled = useDebounced(probes, 120)
   const parts = useParts(measurementId, ids)
   const query = useQuery({
@@ -127,12 +137,12 @@ export function useProbeValues(measurementId: string, ids: string[]) {
         return answer.signals.map((r) => moveProbe(r, offset))
       }),
     }),
-    enabled: ids.length > 0 && !!settled && !dragging,
+    enabled: ids.length > 0 && !!settled,
     placeholderData: keepPreviousData,
     staleTime: Infinity,
     refetchInterval: (q) => (q.state.data?.signals.some((s) => s.status === 'pending') ? 700 : false),
   })
-  const current = !dragging && settled === probes && !query.isPlaceholderData && !!query.data
+  const current = settled === probes && !query.isPlaceholderData && !!query.data
   return { values: new Map(query.data?.signals.map((r) => [r.id, r])), current }
 }
 

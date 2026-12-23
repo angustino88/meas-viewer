@@ -13,7 +13,7 @@ const Choice = ({ command, on, children }: { command: Command; on: boolean; chil
 )
 
 export function Toolbar() {
-  const { panes, probes, history, samples, active, axisMode, single, show } = useWorkspace()
+  const { panes, probes, probeCount, history, samples, active, axisMode, single, show } = useWorkspace()
   const { stack, overlay } = useWorkspace.getState()
   const empty = !panes.length
   const shared = panes.length === 1 && panes[0]!.signals.length > 1
@@ -41,22 +41,25 @@ export function Toolbar() {
         <button type="button" aria-pressed={separate} title={hint('lanes')} onClick={stack}>Lanes</button>
         <button type="button" aria-pressed={shared} title={hint('lanes')} onClick={overlay}>One lane</button>
       </div>
+      <div className="segmented" role="group" aria-label="Probes">
+        <Choice command="cursor" on={probeCount === 1}>1 probe</Choice>
+        <Choice command="cursors" on={probeCount === 2}>2 probes</Choice>
+      </div>
       <div className="tool-group">
         <IconButton icon="only" className={show === 'only' ? 'on' : ''} aria-pressed={show === 'only'} label={hint('only')} disabled={!active} onClick={() => run('only')} />
         <IconButton icon="dots" className={samples ? 'on' : ''} aria-pressed={samples} label={hint('marks')} onClick={() => run('marks')} />
-        <Tool icon="stepBack" command="sampleBack" disabled={empty} />
-        <Tool icon="stepOn" command="sampleOn" disabled={empty} />
-        <Tool icon="probesIn" command="cursors" />
+        <Tool icon="stepBack" command="sampleBack" disabled={empty || !probeCount} />
+        <Tool icon="stepOn" command="sampleOn" disabled={empty || !probeCount} />
         <Tool icon="bookmark" command="bookmark" />
         <Tool icon="camera" command="image" disabled={empty} />
       </div>
       <span className="spacer" />
-      {probes && (
+      {probes && probeCount > 0 && (
         <div className="probe-times">
           <ProbeTime name="p1" />
-          <ProbeTime name="p2" />
-          <span title={`Time from P1 to P2${probes.p1 === probes.p2 ? '' : `, 1/Δt = ${frequency(probes.p2 - probes.p1)}`}`}><b>Δt</b> {formatDelta(probes.p2 - probes.p1)}</span>
-          {probes.p1 !== probes.p2 && <span className="frequency" title="1 / Δt"><b>1/Δt</b> {frequency(probes.p2 - probes.p1)}</span>}
+          {probeCount === 2 && <ProbeTime name="p2" />}
+          {probeCount === 2 && <span title={`Time from P1 to P2${probes.p1 === probes.p2 ? '' : `, 1/Δt = ${frequency(probes.p2 - probes.p1)}`}`}><b>Δt</b> {formatDelta(probes.p2 - probes.p1)}</span>}
+          {probeCount === 2 && probes.p1 !== probes.p2 && <span className="frequency" title="1 / Δt"><b>1/Δt</b> {frequency(probes.p2 - probes.p1)}</span>}
         </div>
       )}
     </div>

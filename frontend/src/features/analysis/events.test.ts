@@ -2,7 +2,7 @@ import { beforeEach, expect, it } from 'vitest'
 import type { EventList, Group, SignalInfo } from '../../api/types'
 import { run } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
-import { changeCondition, changeDraft, forgetMissing, newCondition, resetEvents, showEvent, stepEvent, toBars, toQuery, useEvents, viewFor } from './events'
+import { changeCondition, changeDraft, forgetMissing, newCondition, resetEvents, showEvent, showRange, stepEvent, toBars, toQuery, useEvents, viewFor } from './events'
 
 const signal = (id: string) => ({ id, name: id.toUpperCase(), unit: '', value_table: null }) as unknown as SignalInfo
 const S = 1e9
@@ -39,6 +39,13 @@ it('forgets signals whose DBC file was detached', () => {
   forgetMissing([{ signals: [signal('b')] } as unknown as Group])
   expect(useEvents.getState().draft.conditions.map((c) => c.signal?.id)).toEqual([undefined, 'b'])
   expect(useEvents.getState().result).toBeNull()
+})
+
+it('leaves P2 off for those who work with one probe', () => {
+  useWorkspace.getState().setDuration(100 * S)
+  useWorkspace.getState().setProbeCount(1)
+  showRange({ start_ns: 50 * S, end_ns: 51 * S })
+  expect(useWorkspace.getState()).toMatchObject({ probeCount: 1, probes: { p1: 50 * S, p2: 75 * S } })
 })
 
 it('puts the probes on an event, and undoes it in one step', () => {

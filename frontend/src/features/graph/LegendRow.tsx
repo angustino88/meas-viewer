@@ -25,6 +25,7 @@ export const LegendRow = memo(function LegendRow({ signal: s, active, selected, 
   const hot = useHover((h) => h.id === s.id)
   const row = useRef<HTMLDivElement>(null)
   const points = useWorkspace((w) => w.samples && hasPoints(s, w.selected))
+  const probeCount = useWorkspace((w) => w.probeCount)
   const ready = result?.status === 'ready' ? result : null
 
   // The signal may have been selected in the plot or with a key.
@@ -43,9 +44,9 @@ export const LegendRow = memo(function LegendRow({ signal: s, active, selected, 
         <Preview signal={s} points={points} />
       </button>
       <span className="legend-name"><Letter recording={s.recording} />{s.name}{s.unit && <small>{s.unit}</small>}</span>
-      <Value name="p1" s={s} exact={current && ready ? ready.p1 : null} />
-      <Value name="p2" s={s} exact={current && ready ? ready.p2 : null} />
-      <span className="legend-value">{current && ready ? short(ready.delta) : '–'}</span>
+      {probeCount > 0 && <Value name="p1" s={s} exact={current && ready ? ready.p1 : null} />}
+      {probeCount === 2 && <Value name="p2" s={s} exact={current && ready ? ready.p2 : null} />}
+      {probeCount === 2 && <span className="legend-value">{current && ready ? short(ready.delta) : '–'}</span>}
       <span className="legend-actions">
         <IconButton icon="close" label={`Remove ${s.name}`} onClick={(e) => { e.stopPropagation(); remove(s.id) }} />
       </span>
@@ -66,9 +67,9 @@ function Preview({ signal: { color, style }, points }: { signal: PlottedSignal; 
 }
 
 /** Fits the column. The full value is in the tooltip. */
-const short = (v: number | string | null) => formatValue(v, typeof v === 'number' && Math.abs(v) < 1 ? 4 : 6)
+export const short = (v: number | string | null) => formatValue(v, typeof v === 'number' && Math.abs(v) < 1 ? 4 : 6)
 
-const NOTES: Record<ProbeValue['quality'], string> = {
+export const NOTES: Record<ProbeValue['quality'], string> = {
   exact: 'Exact sample', held: 'Last sample before the probe', nearest: 'Nearest sample', interpolated: 'Interpolated between two samples',
   invalid: 'invalid', unavailable: 'no data',
 }

@@ -5,7 +5,7 @@ import type { Bookmark, SignalInfo } from '../../api/types'
 import { stepEvent } from '../analysis/events'
 import { fit, goHome, moveCurves, roundAxes, saveHome, stackSignals, zoom } from '../graph/scaling'
 import { partsOf } from './data'
-import { type ProbeName, useWorkspace } from './store'
+import { type ProbeName, PROBES, useWorkspace } from './store'
 
 export type BottomPanel = 'trace' | 'statistics' | 'events' | 'bookmarks' | 'xy' | 'bus'
 
@@ -47,8 +47,12 @@ interface Shortcut {
 
 const span = (s: State) => s.view!.end - s.view!.start
 
+/** As in CANape, the keys only move probes that are switched on. */
+const isOn = (s: State, name: ProbeName) => PROBES.indexOf(name) < s.probeCount
+
 /** Moves probes by a part of the view, at least by 1 ns, and keeps their distance. */
 function moveProbes(s: State, part: number, names: ProbeName[]) {
+  if (!names.every((n) => isOn(s, n))) return
   const times = names.map((n) => s.probes![n])
   const wanted = Math.sign(part) * Math.max(span(s) * Math.abs(part), 1)
   const step = Math.min(Math.max(wanted, s.full!.start - Math.min(...times)), s.full!.end - Math.max(...times))
@@ -56,7 +60,27 @@ function moveProbes(s: State, part: number, names: ProbeName[]) {
   useWorkspace.getState().showProbe()
 }
 
+const inView = (s: State, t: number) => t >= s.view!.start && t <= s.view!.end
+
+/** P1 alone, or off. When it comes, it is always in the view. */
+function oneProbe(s: State) {
+  if (s.probeCount === 1) return s.setProbeCount(0)
+  s.setProbeCount(1)
+  if (!inView(s, s.probes!.p1)) s.setProbe('p1', s.view!.start + span(s) / 2)
+}
+
+/** P1 and P2, or both off. When they come, one outside the view goes to the free half of it. */
+function twoProbes(s: State) {
+  if (s.probeCount === 2) return s.setProbeCount(0)
+  const { p1, p2 } = s.probes!
+  const beside = (t: number) => s.view!.start + span(s) * (t < s.view!.start + span(s) / 2 ? 0.75 : 0.25)
+  const first = inView(s, p1) ? p1 : inView(s, p2) ? beside(p2) : s.view!.start + span(s) * 0.25
+  s.setProbe('p2', inView(s, p2) ? p2 : beside(first))
+  s.setProbe('p1', first)
+}
+
 function jump(s: State, name: ProbeName, t: number) {
+  if (!isOn(s, name)) return
   s.setProbe(name, t)
   useWorkspace.getState().showProbe()
 }
@@ -64,7 +88,7 @@ function jump(s: State, name: ProbeName, t: number) {
 /** Moves the active probe to the neighbouring sample of the selected (or first) signal. */
 function stepSample(s: State, forward: boolean) {
   const id = s.active ?? s.panes[0]?.signals[0]
-  if (!id) return
+  if (!id || !isOn(s, s.activeProbe)) return
   const [part] = partsOf(useLayout.getState().measurementId, [id], s.signals, s.compared)
   api.step(part!.id, id, s.probes![s.activeProbe] - part!.offset, forward).then(({ t_ns }) => {
     if (t_ns !== null) jump(useWorkspace.getState(), s.activeProbe, t_ns + part!.offset)
@@ -139,12 +163,10 @@ export const SHORTCUTS = {
   },
   Cursors: {
     cursor: {
-      label: 'Bring P1 into the view', show: '.', keys: ['.'],
-      run: (s) => { if (s.probes!.p1 < s.view!.start || s.probes!.p1 > s.view!.end) s.setProbe('p1', s.view!.start + span(s) / 2); s.setActiveProbe('p1') },
+      label: 'P1 on or off', show: '.', keys: ['.'], run: oneProbe,
     },
     cursors: {
-      label: 'Bring P1 and P2 into the view', show: ',', keys: [','],
-      run: (s) => { s.setProbe('p2', s.view!.start + span(s) * 0.75); s.setProbe('p1', s.view!.start + span(s) * 0.25) },
+      label: 'P1 and P2 on or off', show: ',', keys: [','], run: twoProbes,
     },
     p1Left: p1.back, p1Right: p1.on, p1FarLeft: p1Far.back, p1FarRight: p1Far.on,
     p2Left: p2.back, p2Right: p2.on, p2FarLeft: p2Far.back, p2FarRight: p2Far.on,
@@ -187,11 +209,12 @@ export const SHORTCUTS = {
     p2: { label: 'Use P2 for these keys', show: '2', keys: ['2'], run: (s) => s.setActiveProbe('p2') },
     center: {
       label: 'Center the view on the probe', show: 'C', keys: ['c'],
-      run: (s) => { const t = s.probes![s.activeProbe]; s.rescale({ view: { start: t - span(s) / 2, end: t + span(s) / 2 } }) },
+      run: (s) => { const t = s.probes![s.activeProbe]; if (isOn(s, s.activeProbe)) s.rescale({ view: { start: t - span(s) / 2, end: t + span(s) / 2 } }) },
     },
     between: {
       label: 'Zoom to the time between P1 and P2', show: 'I', keys: ['i'],
       run: (s) => {
+        if (!isOn(s, 'p2')) return
         const [a, b] = [Math.min(s.probes!.p1, s.probes!.p2), Math.max(s.probes!.p1, s.probes!.p2)]
         if (b > a) s.rescale({ view: { start: a - (b - a) * 0.05, end: b + (b - a) * 0.05 } })
       },
@@ -260,8 +283,14 @@ export function useShortcuts() {
     }
     // After a click with the mouse the keys belong to the graph again, not to the button.
     const release = (e: MouseEvent) => { if (e.detail > 0) (e.target as Element).closest<HTMLElement>('button')?.blur() }
+    // A click on a probe or the overview keeps the focus where it was, for example in the search. Then keys would be typed there.
+    const leaveField = (e: PointerEvent) => {
+      const target = e.target as Element
+      if (target.closest('.graph') && !target.closest('input, select, textarea, label')) (document.activeElement as HTMLElement | null)?.blur()
+    }
     addEventListener('keydown', onKey)
+    addEventListener('pointerdown', leaveField, true)
     addEventListener('click', release)
-    return () => { removeEventListener('keydown', onKey); removeEventListener('click', release) }
+    return () => { removeEventListener('keydown', onKey); removeEventListener('pointerdown', leaveField, true); removeEventListener('click', release) }
   }, [])
 }

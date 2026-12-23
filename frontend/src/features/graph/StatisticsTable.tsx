@@ -23,10 +23,12 @@ export function MethodSelect() {
 
 /** Statistics between P1 and P2. */
 export function StatisticsTable({ measurementId }: { measurementId: string }) {
-  const { signals, panes, selected } = useWorkspace(useShallow(({ signals, panes, selected }) => ({ signals, panes, selected })))
-  const { select } = useWorkspace.getState()
-  const ids = panes.flatMap((p) => p.signals)
+  const { signals, panes, selected, probeCount } = useWorkspace(useShallow(({ signals, panes, selected, probeCount }) => ({ signals, panes, selected, probeCount })))
+  const { select, setProbeCount } = useWorkspace.getState()
+  const two = probeCount === 2
+  const ids = two ? panes.flatMap((p) => p.signals) : []
   const { values, current } = useStatistics(measurementId, ids)
+  if (!two) return <div className="empty"><p>Minimum, maximum, mean and RMS are calculated between two probes.</p><button type="button" onClick={() => setProbeCount(2)}>Use two probes</button></div>
   if (!ids.length) return <p className="empty">Minimum, maximum, mean and RMS between P1 and P2 appear here when a signal is drawn.</p>
   return (
     <div className="table-scroll">
