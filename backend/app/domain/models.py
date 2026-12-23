@@ -311,15 +311,16 @@ class Display(Base):
 
 
 class CheckNames(Base):
-    """Names that a user has given for live counters and checksums, see processing/checks.py."""
+    """What a user has said about live counters and checksums, see processing/checks.py."""
 
     __tablename__ = "check_names"
 
     owner: Mapped[str] = mapped_column(String(32), primary_key=True)  # user, "" without login
     counters: Mapped[list] = mapped_column(JSON)
     checksums: Mapped[list] = mapped_column(JSON)
-    # Message, signal and formula of checksums with an algorithm of their own
-    formulas: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
+    # Checksum algorithms of the user, and which signals use them or a standard one
+    algorithms: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
+    uses: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
 
 
 class Job(Base):

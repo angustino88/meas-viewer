@@ -249,8 +249,12 @@ def test_displays(entra):  # noqa: F811
 def test_names_for_checks_belong_to_a_user(entra):  # noqa: F811
     ann, bob = sign_in("Ann"), sign_in("Bob")
     url = f"{API}/check-names"
-    formula = {"message": "", "signal": "Check", "formula": "sum(data)"}
-    names = {"counters": ["HeartBeat"], "checksums": [], "formulas": [formula]}
-    assert ann.put(url, json=names).json() == names
-    assert ann.get(url).json() == names
-    assert bob.get(url).json() == {"counters": [], "checksums": [], "formulas": []}
+    names = {
+        "counters": ["HeartBeat"],
+        "checksums": [],
+        "algorithms": [{"name": "Mine", "formula": "sum(data)"}],
+        "uses": [],
+    }
+    r = ann.put(url, json=names).json()
+    assert r == {**names, "known": r["known"]} == ann.get(url).json()
+    assert bob.get(url).json() == {**{x: [] for x in names}, "known": r["known"]}

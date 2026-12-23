@@ -374,12 +374,12 @@ def test_only_changed_frames(client, blf, request):
         return data
 
     # "BatteryCounter" could also count something else, so it needs the setting of Bus health.
-    assert client.put(
-        f"{API}/check-names", json={"counters": ["BatteryC*er"], "checksums": []}
-    ).is_success
-    request.addfinalizer(
-        lambda: client.put(f"{API}/check-names", json={"counters": [], "checksums": []})
+    url, empty = (
+        f"{API}/check-names",
+        {x: [] for x in ("counters", "checksums", "algorithms", "uses")},
     )
+    assert client.put(url, json={**empty, "counters": ["BatteryC*er"]}).is_success
+    request.addfinalizer(lambda: client.put(url, json=empty))
 
     for r in rows:
         if r["error"] or r["remote"]:

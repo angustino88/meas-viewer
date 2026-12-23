@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.core.db import session_scope
 from app.domain.models import CheckNames, DatabaseAttachment, Measurement, new_id
 from app.processing import bus, checks
+from app.processing.algorithms import KNOWN, Use, read_value
 from app.processing.formula import FormulaError
 from app.processing.frame_formula import FrameFormula
 from app.processing.scan import Report
@@ -26,50 +27,79 @@ from app.services.errors import ServiceError
 from app.storage.local import LocalStorage
 
 BUS = "bus-7.json"
-CHECKS = "checks-7"
+CHECKS = "checks-8"
 
 
 def names_of(s: Session, user_id: str | None) -> checks.Names:
     row = s.get(CheckNames, user_id or "")
     if not row:
         return checks.Names()
-    formulas = tuple((m, x, text) for m, x, text in row.formulas)
-    return checks.Names(tuple(row.counters), tuple(row.checksums), formulas)
+    return checks.Names(
+        tuple(row.counters),
+        tuple(row.checksums),
+        tuple((x["name"], x["formula"]) for x in row.algorithms),
+        tuple(Use(**{**x, "values": tuple(x["values"].items())}) for x in row.uses),
+    )
 
 
-def save_names(
-    s: Session,
-    user_id: str | None,
-    counters: list[str],
-    checksums: list[str],
-    formulas: list[tuple[str, str, str]] | None = None,  # None: they stay as they are
-) -> checks.Names:
-    if formulas is None:
-        formulas = list(names_of(s, user_id).formulas)
-    formulas = [(m.strip(), x.strip(), " ".join(text.split())) for m, x, text in formulas]
-    lists = [list(dict.fromkeys(x.strip() for x in y if x.strip())) for y in (counters, checksums)]
-    in_formulas = [x for m, x, _ in formulas] + [m for m, *_ in formulas if m]
-    if not all(x for _, x, _ in formulas):
-        raise ServiceError(400, "Enter the signal of the formula.")
-    for name in [*lists[0], *lists[1], *(x for x in in_formulas if re.search(r"[*?]", x))]:
+def save_names(s: Session, user_id: str | None, names: checks.Names) -> checks.Names:
+    counters, checksums = (
+        list(dict.fromkeys(x.strip() for x in y if x.strip()))
+        for y in (names.counters, names.checksums)
+    )
+    algorithms = _algorithms(names.algorithms)
+    known = {x["name"] for x in algorithms} | {k.name for k in KNOWN}
+    uses = [_use(x, known) for x in names.uses]
+    in_uses = [y for x in uses for y in (x["message"], x["signal"]) if re.search(r"[*?]", y)]
+    for name in [*counters, *checksums, *in_uses]:
         # Less fits nearly every signal, and all of them would be reported as wrong.
         if len(name.replace("*", "").replace("?", "").strip()) < 2:
             raise ServiceError(400, f"“{name}” is too short. Enter at least 2 letters.")
-    for *_, text in formulas:
-        try:
-            FrameFormula(text)
-        except FormulaError as e:
-            raise ServiceError(400, str(e)) from e
-    s.merge(
-        CheckNames(
-            owner=user_id or "",
-            counters=lists[0],
-            checksums=lists[1],
-            formulas=[list(x) for x in dict.fromkeys(formulas)],
-        )
+    row = CheckNames(
+        owner=user_id or "",
+        counters=counters,
+        checksums=checksums,
+        algorithms=algorithms,
+        uses=uses,
     )
+    s.merge(row)
     s.commit()
     return names_of(s, user_id)
+
+
+def _algorithms(given: tuple[tuple[str, str], ...]) -> list[dict]:
+    result = []
+    taken = {k.name.casefold(): "belongs to a standard" for k in KNOWN}
+    for name, text in given:
+        name = " ".join(name.split())
+        if not name:
+            raise ServiceError(400, "Enter a name for the algorithm.")
+        if name.casefold() in taken:
+            raise ServiceError(400, f"The name “{name}” {taken[name.casefold()]}.")
+        taken[name.casefold()] = "is used twice"
+        try:
+            result.append({"name": name, "formula": FrameFormula(text).text})
+        except FormulaError as e:
+            raise ServiceError(400, f"{name}: {e}") from e
+    return result
+
+
+def _use(x: Use, known: set[str]) -> dict:
+    if not x.signal.strip():
+        raise ServiceError(400, "Enter the signal of the checksum.")
+    algorithm = " ".join(x.algorithm.split())
+    if algorithm not in known:
+        raise ServiceError(400, f"There is no algorithm “{algorithm}”.")
+    if x.first is not None and x.last is not None and x.first > x.last:
+        raise ServiceError(400, "The first protected byte must be before the last one.")
+    values = {name: text.strip() for name, text in x.values if text.strip()}
+    for name, text in values.items():
+        try:
+            read_value(text)
+        except FormulaError as e:
+            raise ServiceError(400, f"{name}: {e}") from e
+    place = {"message": x.message.strip(), "signal": x.signal.strip()}
+    return {**place, "algorithm": algorithm, "values": values, "first": x.first, "last": x.last}
 
 
 def try_formula(
@@ -77,17 +107,18 @@ def try_formula(
     measurement_id: str,
     storage: LocalStorage,
     key: tuple[int, int, bool],
-    signal: str,
     text: str,
+    use: Use,
 ) -> dict:
     """What a formula gives for the frames of one message, before it is saved."""
     match = TraceDecoder(s, measurement_id, storage).find(*key)
     message = match and match.message
-    found = message and next((x for x in message.signals if x.name == signal), None)
+    found = message and next((x for x in message.signals if x.name == use.signal), None)
     if not found:
         raise ServiceError(404, "The DBC files have no such signal.")
     try:
-        own = checks.OwnChecksum(message, found, key[1], text)
+        names = names_for(s, measurement_id)
+        own = checks.OwnChecksum(message, found, key[1], text, use, names)
         return checks.try_formula(storage.frames_path(measurement_id), key, own, message)
     except FormulaError as e:
         raise ServiceError(400, str(e)) from e

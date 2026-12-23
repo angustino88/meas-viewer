@@ -177,16 +177,43 @@ class BookmarkOut(BookmarkIn):
 Names = Annotated[list[Annotated[str, Field(max_length=200)]], Field(max_length=100)]
 
 
-class ChecksumFormula(BaseModel):
+ByteNumber = Annotated[int, Field(ge=0, le=63)]
+Formula = Annotated[str, Field(max_length=10_000)]
+# A table with one line for each message can be long.
+AlgorithmValues = Annotated[
+    dict[Annotated[str, Field(max_length=100)], Annotated[str, Field(max_length=100_000)]],
+    Field(max_length=50),
+]
+
+
+class Algorithm(BaseModel):
+    name: str = Field(max_length=100)
+    formula: Formula
+
+
+class KnownAlgorithm(Algorithm):
+    group: str
+    about: str
+
+
+class AlgorithmUse(BaseModel):
     message: str = Field(max_length=200)  # empty: every message
     signal: str = Field(max_length=200)
-    formula: str = Field(max_length=2000)
+    algorithm: str = Field(max_length=100)
+    values: AlgorithmValues = {}
+    first: ByteNumber | None = None  # protected bytes. None: the whole frame
+    last: ByteNumber | None = None
 
 
 class CheckNamesBody(BaseModel):
     counters: Names
     checksums: Names
-    formulas: Annotated[list[ChecksumFormula], Field(max_length=200)] | None = None  # None: keep
+    algorithms: Annotated[list[Algorithm], Field(max_length=200)]
+    uses: Annotated[list[AlgorithmUse], Field(max_length=1000)]
+
+
+class CheckNamesOut(CheckNamesBody):
+    known: list[KnownAlgorithm]  # which cannot be changed
 
 
 class ChecksumTry(BaseModel):
@@ -194,7 +221,10 @@ class ChecksumTry(BaseModel):
     can_id: int
     extended: bool
     signal: str = Field(max_length=200)
-    formula: str = Field(max_length=2000)
+    formula: Formula
+    values: AlgorithmValues = {}
+    first: ByteNumber | None = None
+    last: ByteNumber | None = None
 
 
 class DisplayIn(BaseModel):

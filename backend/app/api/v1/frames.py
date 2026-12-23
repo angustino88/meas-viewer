@@ -55,7 +55,7 @@ class Trace:
             compared = layout.content_sql(
                 messages,
                 lambda message, name: (
-                    bool(names.formula(message, name))
+                    bool(names.use(message, name))
                     or "sure" in (names.counter(name), names.checksum(name))
                 ),
             )

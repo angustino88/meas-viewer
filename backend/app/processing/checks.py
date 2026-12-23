@@ -22,8 +22,9 @@ from cantools.database.can import Signal as DbcSignal
 from app.decoders.bulk import Decoded, decode_matrix, presence, raw_values, segments, signal_bits
 from app.decoders.dbc import Match
 from app.processing import crc
+from app.processing.algorithms import KNOWN, Use, read_value
 from app.processing.formula import FormulaError
-from app.processing.frame_formula import FrameFormula
+from app.processing.frame_formula import Bytes, FrameFormula, whole
 from app.processing.frame_formula import Frames as FormulaFrames
 from app.processing.scan import BASE, Bursts, Largest, Report, batches, key_parts, keys, split
 
@@ -81,14 +82,32 @@ class Names:
 
     counters: tuple[str, ...] = ()
     checksums: tuple[str, ...] = ()
-    # Message, signal and how its checksum is calculated. The first one that fits counts. No
-    # message means all of them.
-    formulas: tuple[tuple[str, str, str], ...] = ()
+    algorithms: tuple[tuple[str, str], ...] = ()  # name and formula, besides the KNOWN ones
+    uses: tuple[Use, ...] = ()  # The first one that fits a signal counts.
 
-    def formula(self, message: str, signal: str) -> str | None:
-        for in_message, name, text in self.formulas:
-            if _is(name, signal) and (not in_message or _is(in_message, message)):
-                return text
+    def use(self, message: str, signal: str) -> Use | None:
+        for x in self.uses:
+            if _is(x.signal, signal) and (not x.message or _is(x.message, message)):
+                return x
+        return None
+
+    def formula(self, algorithm: str) -> str:
+        return next(
+            text
+            for name, text in (*self.algorithms, *((k.name, k.formula) for k in KNOWN))
+            if name == algorithm
+        )
+
+    def counter_of(self, message: Message, checksum: str) -> str | None:
+        """The live counter of a message, if there is no doubt which signal it is."""
+        for kind in ("sure", "maybe"):
+            found = [
+                x.name
+                for x in message.signals
+                if x.name != checksum and self.counter(x.name) == kind
+            ]
+            if found:
+                return found[0] if len(found) == 1 else None
         return None
 
     def _own(self, name: str) -> str | None:
@@ -742,6 +761,7 @@ class _ChecksumCheck:
     def result(self) -> dict:
         kinds = [x.checksum for x in self.parts.values()]
         formulas = {x.checksum.formula(x.constants, x.length) for x in self.parts.values()}
+        ends = [x.checksum.end - 1 for x in self.parts.values() if x.checksum.end < x.length]
         return {
             "signal": self.signal.name,
             "byte": kinds[0].byte,
@@ -750,6 +770,9 @@ class _ChecksumCheck:
             "by_counter": any(c.counter is not None for c in kinds),
             "formula": formulas.pop() if len(formulas) == 1 else None,
             "given": False,
+            "values": {},
+            "first": kinds[0].start or None,
+            "last": min(ends) if ends else None,
             "per": None if None in self.parts else self.multiplexer,
             "unchecked": len(self.missed),
             "checked": self.checked,
@@ -758,22 +781,40 @@ class _ChecksumCheck:
 
 
 class OwnChecksum:
-    """A checksum with the formula that the user has given."""
+    """A checksum with an algorithm that the user has chosen or written."""
 
-    def __init__(self, message: Message, signal: DbcSignal, can_id: int, text: str) -> None:
+    def __init__(
+        self, message: Message, signal: DbcSignal, can_id: int, text: str, use: Use, names: Names
+    ) -> None:
         if signal.is_float or signal.length > 64:
             raise FormulaError("The signal is not a whole number.")
-        self.signal, self.can_id = signal, can_id
+        self.message, self.signal, self.can_id, self.use = message, signal, can_id, use
         self.formula = FrameFormula(text)
         self.others = {s.name: s for s in message.signals if s.name != signal.name}
+        self.given = {name: text for name, text in use.values if text.strip()}
+        self.counter = names.counter_of(message, signal.name)
         self.places = segments(signal)
         self.last = max(byte for byte, *_ in self.places)
 
+    def needs(self) -> list[dict]:
+        """The names in the algorithm, and the signal that is used when the user says nothing."""
+        return [{"name": x, "signal": self._usual(x)} for x in self.formula.names]
+
+    def _usual(self, name: str) -> str | None:
+        if name in self.others:
+            return name
+        return self.counter if name == "Counter" else None
+
     def values(self, data: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """What the frames have, and what the formula gives. They have the same length."""
-        if self.last >= data.shape[1]:
+        length = data.shape[1]
+        if self.last >= length:
             raise FormulaError("The frames are too short for this signal.")
-        sizes = np.full(len(data), data.shape[1])
+        first = self.use.first or 0
+        last = length - 1 if self.use.last is None else self.use.last
+        if max(first, last) >= length:
+            raise FormulaError(f"The frames only have {length} bytes, up to byte {length - 1}.")
+        sizes = np.full(len(data), length)
         mask = np.uint64((1 << self.signal.length) - 1)
         received = raw_values(self.signal, data, sizes).values.astype("uint64") & mask
         content, own = data.copy(), set()
@@ -783,15 +824,31 @@ class OwnChecksum:
             if bits == 0xFF:
                 own.add(byte)
 
-        def other(name: str) -> np.ndarray:
-            if name not in self.others:
-                raise FormulaError(f"The message has no other signal {name}.")
+        def signal(name: str) -> np.ndarray:
             read = raw_values(self.others[name], content, sizes)
             if self.others[name].is_float or not read.valid.all():
                 raise FormulaError(f"{name} is not a whole number in these frames.")
             return read.values.astype("int64")
 
-        frames = FormulaFrames(content, frozenset(own), self.can_id, other)
+        def find(name: str) -> np.ndarray | Bytes:
+            if name not in self.given:
+                if not (usual := self._usual(name)):
+                    raise FormulaError(f"Enter a value for {name}.")
+                return signal(usual)
+            given = read_value(self.given[name])
+            if isinstance(given, str):
+                if given not in self.others:
+                    raise FormulaError(f"The message has no other signal {given}.")
+                return signal(given)
+            if isinstance(given, dict):
+                message = self.message.name
+                if message.casefold() not in given:
+                    raise FormulaError(f"The table of {name} has no line for {message}.")
+                given = given[message.casefold()]
+            return whole(given[0]) if len(given) == 1 else Bytes([whole(x) for x in given])
+
+        protected = [i for i in range(first, last + 1) if i not in own]
+        frames = FormulaFrames(content, protected, self.can_id, find)
         return received, self.formula.evaluate(frames, self.signal.length)
 
 
@@ -822,10 +879,13 @@ class _OwnCheck:
             "signal": signal.name,
             "byte": min(byte for byte, *_ in self.own.places),
             "size": len(self.own.places),
-            "name": "Own formula",
+            "name": self.own.use.algorithm,
             "by_counter": False,
             "formula": self.own.formula.text,
             "given": True,
+            "values": self.own.given,
+            "first": self.own.use.first,
+            "last": self.own.use.last,
             "per": None,
             "unchecked": 0,
             "checked": self.checked,
@@ -930,12 +990,14 @@ def _learn(m: _Message, cycle: float | None, names: Names) -> None:
     signals = [_Signal(x, j1939) for x in m.find.message.signals]
     m.signals = [x for x in signals if x.useful]
     distance = max(BURST_NS, m.quiet) if cycle else BURST_NS
-    given = {}
+    given = set()
     for x in m.find.message.signals:
-        if text := names.formula(m.find.message.name, x.name):
-            given[x.name] = text
+        if use := names.use(m.find.message.name, x.name):
+            given.add(x.name)
             try:
-                m.own.append(_OwnCheck(OwnChecksum(m.find.message, x, m.can_id, text), distance))
+                text = names.formula(use.algorithm)
+                own = OwnChecksum(m.find.message, x, m.can_id, text, use, names)
+                m.own.append(_OwnCheck(own, distance))
                 m.length = 64
             except FormulaError as e:
                 m.bad_formulas.append({"signal": x.name, "reason": str(e)})
@@ -1173,11 +1235,15 @@ def try_formula(path: Path, key: tuple[int, int, bool], own: OwnChecksum, messag
             numbers = zip(t[chosen], data[chosen][:, :size], received, computed, strict=True)
             rows += [(int(a), bytes(b), int(c), int(d)) for a, b, c, d in numbers]
     if not rows:
-        raise FormulaError(problem or "The recording has no frame with this signal.")
+        problem = problem or "The recording has no frame with this signal."
+        nothing = {"frames": 0, "right": 0, "better": None, "rows": []}
+        return {"needs": own.needs(), "problem": problem, **nothing}
     rows.sort()
     digits = (own.signal.length + 3) // 4
     examples = [r for r in rows if r[2] != r[3]][:SHOWN] or rows[:SHOWN]
     return {
+        "needs": own.needs(),
+        "problem": problem,  # of frames with another length
         "frames": left,
         "right": right,
         "better": None if right >= SHARE * left else _better(own, rows),
@@ -1202,12 +1268,11 @@ def _better(own: OwnChecksum, rows: list[tuple[int, bytes, int, int]]) -> str | 
     if len({c for _, c in pairs}) < 8 or len(pairs) <= LEAST_PROOF:
         return None
     bits = own.signal.length
-    text = own.formula.text if own.formula.is_simple else f"({own.formula.text})"
     for sign, rest in (
         ("^", [r ^ c for r, c in pairs]),
         ("+", [(r - c) % 2**bits for r, c in pairs]),
     ):
         number, count = Counted(rest).most_common(1)[0]
         if number and count >= SHARE * len(rest):
-            return f"{text} {sign} 0x{number:0{(bits + 3) // 4}X}"
+            return own.formula.plus(sign, f"0x{number:0{(bits + 3) // 4}X}")
     return None

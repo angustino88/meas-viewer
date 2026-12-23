@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { BitTiming, BusChannel, BusHealth, BusMessage, ControllerState, Faults, Group, InvalidSignal, SignalInfo, TimeRange } from '../../api/types'
+import type { BitTiming, BusChannel, BusHealth, BusMessage, ControllerState, Faults, Group, InvalidSignal, Protected, SignalInfo, TimeRange } from '../../api/types'
 import { usable } from '../workspace/compare'
 import { sentLength } from '../trace/bytes'
 import { keyOf } from '../trace/messages'
@@ -161,7 +161,7 @@ export const UNKNOWN_COUNTER: Record<BusMessage['unknown_counters'][number]['rea
   short: 'the frames are too short for it',
   few: 'there are too few frames with it',
 }
-export const UNKNOWN_CHECKSUM = 'no known kind of checksum fits at the place that the DBC gives, or the data changes too little to tell. Its formula can be entered'
+export const UNKNOWN_CHECKSUM = 'no known kind of checksum fits at the place that the DBC gives, or the data changes too little to tell. You can choose or write its algorithm'
 
 export interface Check {
   channel: number
@@ -177,7 +177,7 @@ export interface Check {
   checksum: ChecksumOf | null // null: a counter
 }
 /** Which checksum it is, and how it is calculated as far as this is known. */
-export interface ChecksumOf { channel: number; can_id: number; extended: boolean; message: string; signal: string; formula: string | null; given: boolean; counter: string | null }
+export interface ChecksumOf extends Protected { channel: number; can_id: number; extended: boolean; message: string; signal: string; algorithm: string; formula: string | null; given: boolean }
 
 const places = (count: number) => `${formatCount(count)} place${count > 1 ? 's' : ''}`
 const each = (multiplexer: string | null) => (multiplexer ? `, per ${multiplexer}` : '')
@@ -195,17 +195,17 @@ export function checksOf({ messages }: BusHealth): Check[] {
       ].filter(Boolean).join(', ') || 'OK'}${unchecked ? `, not checked for ${formatCount(unchecked)} value${unchecked > 1 ? 's' : ''} of ${per}` : ''}`,
       first: lists.reduce<TimeRange | null>((a, b) => (a && a.start_ns <= b.start_ns ? a : b), null),
     })
-    const checksum = (signal: string, formula: string | null = null, given = false) => ({ checksum: { channel: m.channel, can_id: m.can_id, extended: m.extended, message: m.name ?? '', signal, formula, given, counter: m.counters[0]?.signal ?? null } })
+    const checksum = (signal: string, given = false, c?: BusMessage['checksums'][number]) => ({ checksum: { channel: m.channel, can_id: m.can_id, extended: m.extended, message: m.name ?? '', signal, given, algorithm: c?.name ?? '', formula: c?.formula ?? null, values: c?.values ?? {}, first: c?.first ?? null, last: c?.last ?? null } })
     const unknown = (reason: string) => ({ how: '', state: 'unknown' as const, result: `Cannot be checked: ${reason}`, first: null })
     for (const c of m.counters) result.push({ ...about, signal: c.signal, kind: 'counter', how: `${c.low} to ${c.high}${each(c.per)}`, ...judged(c.stuck.frames + c.jumps.frames, [...c.stuck.list, ...c.jumps.list, ...c.lost.list, ...c.gaps.list], c) })
     for (const signal of m.dead_counters) result.push({ ...about, signal, kind: 'counter', how: '', state: 'wrong', result: 'Never changes', first: { start_ns: m.first_ns, end_ns: m.last_ns } })
     for (const { signal, reason } of m.unknown_counters) result.push({ ...about, signal, kind: 'counter', ...unknown(UNKNOWN_COUNTER[reason]) })
     for (const c of m.checksums) {
-      const row = { ...about, ...checksum(c.signal, c.formula, c.given), signal: c.signal, kind: 'checksum' as const, how: `${c.name}${each(c.per)}`, ...judged(c.wrong.frames, c.wrong.list, c) }
-      result.push(c.wrong.frames > 1 && c.wrong.frames === c.checked ? { ...row, result: `Wrong in all ${frames(c.checked)}: check the formula and its ID` } : row)
+      const row = { ...about, ...checksum(c.signal, c.given, c), signal: c.signal, kind: 'checksum' as const, how: `${c.name}${each(c.per)}`, ...judged(c.wrong.frames, c.wrong.list, c) }
+      result.push(c.wrong.frames > 1 && c.wrong.frames === c.checked ? { ...row, result: `Wrong in all ${frames(c.checked)}: check the algorithm and its Data ID` } : row)
     }
     for (const signal of m.unknown_checksums) result.push({ ...about, ...checksum(signal), signal, kind: 'checksum', ...unknown(UNKNOWN_CHECKSUM) })
-    for (const { signal, reason } of m.bad_formulas) result.push({ ...about, ...checksum(signal, null, true), signal, kind: 'checksum', ...unknown(reason), how: 'Own formula' })
+    for (const { signal, reason } of m.bad_formulas) result.push({ ...about, ...checksum(signal, true), signal, kind: 'checksum', ...unknown(reason), how: 'Own choice' })
   }
   return result.sort((a, b) => STATES.indexOf(a.state) - STATES.indexOf(b.state)) // otherwise in the order of the messages
 }

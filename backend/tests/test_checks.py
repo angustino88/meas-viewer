@@ -124,7 +124,7 @@ def profile_1(n, rng, counters=None):
     for i in range(n):
         counter = i % 15 if counters is None else counters[i]
         content = [0xA0 | counter, *rng.integers(0, 256, 3).tolist(), 0, 7, 0]
-        result.append([crc8([0x34, 0x12, *content], 0x1D), *content])
+        result.append([crc8([0x34, 0x12, *content], 0x1D, 0, 0), *content])
     return result
 
 
@@ -413,6 +413,8 @@ def test_checks_of_a_file_follow_its_dbc(client, samples):
 
     m = upload_ready(client, samples / "sample.asc")
     url = f"{API}/measurements/{m['id']}"
+    for x in client.get(f"{url}/databases").json():  # attached automatically
+        client.delete(f"{url}/databases/{x['id']}")
 
     def steering():
         r = wait_for(lambda: (x := client.get(f"{url}/bus-health")).status_code == 200 and x.json())
@@ -492,21 +494,25 @@ def test_given_names_start_a_new_check(client, samples):
         r = wait_for(lambda: (x := client.get(f"{url}/bus-health")).status_code == 200 and x.json())
         return next(x for x in r["messages"] if x["can_id"] == 0x400 and x["channel"] == 1)
 
-    assert client.get(own).json() == {"counters": [], "checksums": [], "formulas": []}
+    def given():
+        return {k: x for k, x in client.get(own).json().items() if k != "known"}
+
+    empty = {"counters": [], "checksums": [], "algorithms": [], "uses": []}
+    assert given() == empty
     assert steering()["counters"] == steering()["checksums"] == []
-    body = {"counters": [" HeartBeat ", "", "HeartBeat"], "checksums": ["E2E_Check"]}
+    body = {**empty, "counters": [" HeartBeat ", "", "HeartBeat"], "checksums": ["E2E_Check"]}
     try:
-        saved = {"counters": ["HeartBeat"], "checksums": ["E2E_Check"], "formulas": []}
-        assert client.put(own, json=body).json() == client.get(own).json() == saved
+        assert client.put(own, json=body).json() == client.get(own).json()
+        assert given() == (saved := {**body, "counters": ["HeartBeat"]})
         assert client.get(f"{url}/bus-health").status_code == 202
         row = steering()
         assert (one(row["counters"])["signal"], row["counters"][0]["high"]) == ("HeartBeat", 14)
         assert one(row["checksums"])["signal"] == "E2E_Check"
-        r = client.put(own, json={"counters": ["*"], "checksums": []})
+        r = client.put(own, json={**empty, "counters": ["*"]})
         assert r.status_code == 400 and "too short" in r.json()["detail"]
-        assert client.get(own).json() == saved
+        assert given() == saved
     finally:
-        client.put(own, json={"counters": [], "checksums": []})
+        client.put(own, json=empty)
     assert steering()["counters"] == []
 
 

@@ -77,7 +77,7 @@ export const TOPICS: Topic[] = [
       '**Wrong**: the counter stands still or jumps although no frame is missing, or the CRC does not fit the data.',
       '**Frames lost**: the counter skips as many values as there are frames missing.',
       '**Cannot be checked**: the result says why.',
-      '**Formula**, in the row of a checksum, shows how it is calculated, with frames of the recording. Does your customer have another algorithm? Enter it there, for example `crc8(0x1D, 0xFF, 0xFF, 0x34, 0x12, data)`.',
+      '**Algorithm**, in the row of a checksum, shows how it is calculated, with frames of the recording. Choose a standard such as **E2E P01** and enter the Data ID, or choose **New algorithm …** and add the one of your customer. It gets a name, and you can use it for many messages.',
       '**Findings** of the kind **Unlike DBC** are messages with another cycle time or length than the DBC says, those that were never sent, and IDs that no DBC has.',
       'The arrow above the list saves it as a CSV file, for Excel or a report.',
       '**Bus load** shows the bit rate and the sample point when the log has them. If not, choose the bit rate there.',

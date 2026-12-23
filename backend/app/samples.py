@@ -186,14 +186,14 @@ def write_mf4(path: Path, seconds: float) -> None:
 
 
 def crc8(data: bytes) -> int:
-    """SAE J1850, as in AUTOSAR E2E profile 1."""
-    crc = 0xFF
+    """As in AUTOSAR E2E profile 1: the polynomial of SAE J1850, but it starts with 0."""
+    crc = 0
     for byte in data:
         crc ^= byte
         for _ in range(8):
             crc = (crc << 1) ^ 0x1D if crc & 0x80 else crc << 1
             crc &= 0xFF
-    return crc ^ 0xFF
+    return crc
 
 
 def steering_frames(seconds: float):

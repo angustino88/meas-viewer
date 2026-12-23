@@ -3,7 +3,8 @@
 from fastapi import APIRouter
 
 from app.api.deps import CurrentUser, Db
-from app.api.schemas import CheckNamesBody, ChecksumFormula
+from app.api.schemas import Algorithm, AlgorithmUse, CheckNamesBody, CheckNamesOut, KnownAlgorithm
+from app.processing.algorithms import KNOWN, Use
 from app.processing.checks import Names
 from app.services import bus_health
 
@@ -11,26 +12,27 @@ router = APIRouter(prefix="/check-names", tags=["bus"])
 
 
 @router.get("")
-def get_names(s: Db, user: CurrentUser) -> CheckNamesBody:
-    return _body(bus_health.names_of(s, user.id if user else None))
+def get_names(s: Db, user: CurrentUser) -> CheckNamesOut:
+    return _out(bus_health.names_of(s, user.id if user else None))
 
 
 @router.put("")
-def save_names(body: CheckNamesBody, s: Db, user: CurrentUser) -> CheckNamesBody:
+def save_names(body: CheckNamesBody, s: Db, user: CurrentUser) -> CheckNamesOut:
     """They hold for every recording of this user, also for others who open a shared one."""
-    user_id = user.id if user else None
-    formulas = None
-    if body.formulas is not None:
-        formulas = [(x.message, x.signal, x.formula) for x in body.formulas]
-    return _body(bus_health.save_names(s, user_id, body.counters, body.checksums, formulas))
+    names = Names(
+        tuple(body.counters),
+        tuple(body.checksums),
+        tuple((x.name, x.formula) for x in body.algorithms),
+        tuple(Use(**{**x.model_dump(), "values": tuple(x.values.items())}) for x in body.uses),
+    )
+    return _out(bus_health.save_names(s, user.id if user else None, names))
 
 
-def _body(names: Names) -> CheckNamesBody:
-    return CheckNamesBody(
+def _out(names: Names) -> CheckNamesOut:
+    return CheckNamesOut(
         counters=list(names.counters),
         checksums=list(names.checksums),
-        formulas=[
-            ChecksumFormula(message=message, signal=signal, formula=formula)
-            for message, signal, formula in names.formulas
-        ],
+        algorithms=[Algorithm(name=name, formula=formula) for name, formula in names.algorithms],
+        uses=[AlgorithmUse(**{**vars(x), "values": dict(x.values)}) for x in names.uses],
+        known=[KnownAlgorithm(**vars(k)) for k in KNOWN],
     )

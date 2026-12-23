@@ -4,6 +4,7 @@ from sqlalchemy import select
 from app.api.deps import CurrentUser, Db, Storage, ready_measurement
 from app.api.schemas import ChecksumTry
 from app.domain.models import Job, JobState
+from app.processing.algorithms import Use
 from app.services import bus_health as bus_health_service
 from app.services import jobs
 
@@ -54,6 +55,5 @@ def try_checksum_formula(
     if not m.frame_count:
         raise HTTPException(409, "This file has no CAN frames.")
     key = body.channel, body.can_id, body.extended
-    return bus_health_service.try_formula(
-        s, measurement_id, storage, key, body.signal, body.formula
-    )
+    use = Use("", body.signal, "", tuple(body.values.items()), body.first, body.last)
+    return bus_health_service.try_formula(s, measurement_id, storage, key, body.formula, use)

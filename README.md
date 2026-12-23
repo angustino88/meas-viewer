@@ -456,7 +456,7 @@ multiplexer shows that its values are checked on their own. Values with too few 
 
 A DBC file does not say how a checksum is computed. The viewer therefore tries the known kinds at its place, and takes the one
 that fits at least 80% of the frames. The data ID is learned in the same way, so an ID that is wrong in every frame is not noticed,
-unless you enter the formula with the ID (see below).
+unless you choose the algorithm and enter the Data ID (see below).
 The **Messages** view shows "unknown" when no kind fits or a signal cannot be checked, and "no DBC" for messages that no DBC file
 has. Point at a cell to see the signal, its place and the kind of checksum. These are known:
 
@@ -468,30 +468,61 @@ has. Point at a cell to see the signal, its place and the kind of checksum. Thes
 | CRC-64 | 0x42F0E1EBA9EA3693 | 7 |
 | Sum, inverted sum or XOR of all bytes | | |
 
-**Own algorithms:** **Formula**, in the row of a checksum in **Counters and CRCs**, shows how it is calculated, and takes another
-algorithm, for example that of a customer. While you type, it is tried with up to 2,000 frames of the open recording: you see what
-stands in the frame and what the formula gives. When only a constant is missing, it is offered. A saved formula is used for one
-signal, or for all whose names fit, such as `*_CRC` with an empty message for all messages. It belongs to a user, as the names above, and
-is listed in **Counter and CRC names**. The server never runs code from users; a formula can only have these parts:
+**Algorithms:** **Algorithm**, in the row of a checksum in **Counters and CRCs**, shows how it is calculated, and takes another
+algorithm. While you type, it is tried with up to 2,000 frames of the open recording: you see what stands in the frame and what the
+algorithm gives. There are three kinds:
+
+- **Automatic**: the viewer looks for a usual kind by itself, as described above.
+- **Standards**, which cannot be changed, but copied: AUTOSAR E2E profiles 1 (all four Data ID modes), 2, 4, 5, 6, 7, 8, 11, 22 and 44, SAE J1850,
+  CRC-16 CCITT, CRC-32, sums, XOR and TSC1 of J1939. The profiles are from the AUTOSAR E2E Protocol Specification (R20-11), and are
+  tested with its examples.
+- **My algorithms**, which you add, for example one for each customer. Choose **New algorithm …** or **Change a copy**, and give it a name. A
+  change holds for all signals that use it.
+
+An algorithm can have names of your own, such as `DataID`. Each one gets a field, so that one algorithm can be used for many messages:
+
+| Value | Example |
+|---|---|
+| A number, or several of them | `0x1234`, `1234h`, `0x01, 0x02, 0x03` |
+| The name of a signal of the message | `AliveCounter`. The name `Counter` is the live counter of the message, if you enter nothing |
+| A number for each message, for example two columns from Excel | `EngineStatus 0x1234`, one message per line |
+
+**Protected bytes** says which bytes `data` stands for, when it is not the whole frame. Everything belongs to a user, as the names above, and
+is listed in **Counter and CRC names**. The server never runs code from users. An algorithm can only have these parts:
 
 | Part | Meaning |
 |---|---|
-| `data` | All bytes of the frame without the checksum. In a byte that also has other signals, the bits of the checksum are 0 |
-| `byte(3)`, `bytes(1, 7)`, `frame` | One byte, byte 1 to 7, or all bytes. The first one is byte 0, and the checksum counts as 0 |
+| `data` | All protected bytes without the checksum. In a byte that also has other signals, the bits of the checksum are 0 |
+| `frame[0]`, `frame[1:8]`, `bytes(1, 7)` | One byte, or byte 1 to 7. The first one is byte 0, and the checksum counts as 0 |
 | `id`, `length` | CAN ID, and how many bytes the frame has |
 | `AliveCounter` | Any other signal of the message, as it is sent (without factor and offset) |
 | `crc8(0x1D, 0xFF, 0xFF, data)` | Polynomial, start value, final XOR, then the bytes in their order. Also `crc16`, `crc32`, `crc64`, and `crc8r` … with reflected bits |
-| `sum(…)`, `xor(…)`, `nibbles(…)` | Of bytes and numbers. `nibbles` splits every byte into its two halves |
-| `pick(AliveCounter, 1, 2, 3)` | One of the numbers, chosen by the first value. It starts with 0 |
+| `sum(…)`, `xor(…)`, `nibbles(…)`, `reversed(…)`, `len(…)` | Of bytes and numbers. `nibbles` splits every byte into its two halves |
+| `T = [1, 2, 3]`, `T[x]` | A table, and one of its numbers. `T[0]` is the first |
 | `where(a == b, x, y)` | `x` if the condition is true, otherwise `y` |
-| `+ - * // % & \| ^ << >> ~` | Whole numbers. `^` is XOR |
+| `+ - * // % & \| ^ << >> ~`, `== < and or not` | Whole numbers with 64 bits. `^` is XOR |
+| `name = …`, `for`, `if`, `else`, `#` | Several steps, one after the other. The last line is the result |
 
-The result is cut to the size of the signal, whose byte order comes from the DBC. AUTOSAR E2E profile 1 with the data ID 0x1234 is
-`crc8(0x1D, 0, 0, 0x34, 0x12, data)`. All frames are checked with a formula, also those of an unusual length.
+For example, a CRC-8 as it is often given in a customer specification:
+
+```python
+c = 0xFF
+for b in data:
+    c ^= b
+    for i in range(8):
+        if c & 0x80:
+            c = (c << 1 ^ 0x1D) & 0xFF
+        else:
+            c = c << 1
+c ^ 0xFF
+```
+
+The result is cut to the size of the signal, whose byte order comes from the DBC. All frames are checked with a chosen algorithm, also
+those of an unusual length. One frame can take 20,000 steps, which is enough for the example above with 64 bytes.
 
 A CAN FD frame can hold several protected parts, each with its own counter and checksum. A checksum protects either
 everything from the first byte on or what follows it; bytes that only fill the frame are left out. SecOC cannot be
-checked, because that needs the secret key. Without a formula, only frames with the usual length of their message are checked.
+checked, because that needs the secret key. With **Automatic**, only frames with the usual length of their message are checked.
 
 Messages without a fixed cycle have no missing frames. A message is cyclic when at least 80% of its distances are
 within 50% of the median. The bus load needs the bit rate:

@@ -68,11 +68,17 @@ export interface SignalInfo {
   inputs: Record<string, string> | null // name in the formula -> signal ID
 }
 
-/** Names that the bus health takes for live counters and checksums, besides the usual ones. */
-export interface CheckNames { counters: string[]; checksums: string[]; formulas: ChecksumFormula[] }
-/** How a checksum is calculated. An empty message means all of them. */
-export interface ChecksumFormula { message: string; signal: string; formula: string }
+/** Names that the bus health takes for live counters and checksums, besides the usual ones, and how checksums are calculated. */
+export interface CheckNames { counters: string[]; checksums: string[]; algorithms: Algorithm[]; uses: AlgorithmUse[] }
+export interface Algorithm { name: string; formula: string }
+/** The standard ones, which cannot be changed. */
+export interface KnownAlgorithm extends Algorithm { group: string; about: string }
+/** An empty message means all of them. The values are as the user has typed them, first and last are the protected bytes. */
+export interface AlgorithmUse extends Protected { message: string; signal: string; algorithm: string }
+export interface Protected { values: Record<string, string>; first: number | null; last: number | null }
 export interface ChecksumTry {
+  needs: { name: string; signal: string | null }[] // names in the formula, and the signal that is used without a value
+  problem: string | null // why some or all frames could not be calculated
   frames: number // that were tried
   right: number
   better: string | null // the same formula with a constant that makes it right
@@ -224,7 +230,7 @@ export interface BusMessage {
   starts_late: boolean
   stops_early: boolean
   counters: { signal: string; byte: number; bit: number; length: number; low: number; high: number; per: string | null; unchecked: number; stuck: Faults; jumps: Faults; lost: Faults; gaps: Faults }[] // all of them are signals of the DBC. lost: it skips the frames that are missing. gaps: after a gap in time it goes on at another value
-  checksums: { signal: string; byte: number; size: number; name: string; formula: string | null; given: boolean; per: string | null; unchecked: number; checked: number; wrong: Faults }[] // formula: how it is calculated, null when each value of the multiplexer has another one. given: by the user. checked: frames. per: the multiplexer, when each of its values is checked on its own. unchecked: how many of them cannot be
+  checksums: ({ signal: string; byte: number; size: number; name: string; formula: string | null; given: boolean; per: string | null; unchecked: number; checked: number; wrong: Faults } & Protected)[] // formula: how it is calculated, null when each value of the multiplexer has another one. given: by the user. checked: frames. per: the multiplexer, when each of its values is checked on its own. unchecked: how many of them cannot be
   dead_counters: string[] // counters of the DBC that never change
   unknown_counters: { signal: string; reason: 'type' | 'short' | 'few' }[] // in the DBC, but they cannot be checked
   unknown_checksums: string[]
