@@ -174,10 +174,15 @@ export interface ControllerState extends TimeRange {
   code: number | null // of the driver, only in BLF files
   chip_state: number | null
 }
+/** null: a rate that was calculated from the length of the frames */
+export interface BitTiming { rate: number; sample_point: number | null; clock_mhz: number | null; prescaler: number | null; quanta: number | null }
 export interface BusChannel {
   channel: number
   frames: number
-  slow_bits: number[] // per window, sent at the nominal bit rate
+  timing: { nominal: BitTiming | null; data: BitTiming | null; other_frames: number } // from the log. other_frames: those with another one
+  measured: number // frames whose length the logger measured
+  busy_ns: number[] | null // per window, time of those frames
+  slow_bits: number[] // of all others, sent at the nominal bit rate
   fast_bits: number[] | null // sent at the data bit rate, null without CAN FD
   silence_count: number
   silences: TimeRange[]
@@ -232,6 +237,7 @@ export interface BusHealth {
   duration_ns: number
   window_ns: number
   complete: boolean // false: read before error types and controller states were kept
+  timing_read: boolean // false: read before the bit timing was kept
   limits: number[] // missing frames in a row that can be chosen as the limit
   channels: BusChannel[]
   messages: BusMessage[]

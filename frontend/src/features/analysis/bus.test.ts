@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BusChannel, BusHealth, BusMessage, ControllerState, Faults, Group } from '../../api/types'
-import { checksOf, findingsOf, gapCount, guessRate, highest, isShortened, loadOf, matches, messagesOf, resetBus, setLimit, signalOf, useBus } from './bus'
+import { checksOf, findingsOf, gapCount, guessRate, highest, isShortened, lengthText, loadOf, matches, messagesOf, rateText, resetBus, setLimit, signalOf, timingText, useBus } from './bus'
 import { csvText, findingsTable, messagesTable } from './busTable'
 import { sortBy } from './sorting'
 
@@ -12,10 +12,10 @@ const errors = (start_ns: number, count: number, types: [string, number][] = [],
   list: [{ start_ns, end_ns: start_ns, count, types: types.map(([type, n]) => ({ type, count: n })), ids: ids.map(([can_id, n, name]) => ({ can_id, extended: false, count: n, name: name ?? null })) }],
 })
 const channel = (c: Partial<BusChannel>): BusChannel =>
-  ({ channel: 1, frames: 1, slow_bits: [0], fast_bits: null, silence_count: 0, silences: [], errors: { ...none, list: [] }, states: { count: 0, list: [] }, never_sent: null, ...c })
+  ({ channel: 1, frames: 1, timing: { nominal: null, data: null, other_frames: 0 }, measured: 0, busy_ns: null, slow_bits: [0], fast_bits: null, silence_count: 0, silences: [], errors: { ...none, list: [] }, states: { count: 0, list: [] }, never_sent: null, ...c })
 const message = (m: Partial<BusMessage>): BusMessage =>
   ({ channel: 1, can_id: 0x100, extended: false, name: null, count: 100, first_ns: 0, last_ns: 9e9, cycle_ns: 10 * MS, jitter_ns: 0, lengths: [], expected: null, shortest_ns: 1, longest: null, gap_counts: [0, 0, 0], gaps: [], starts_late: false, stops_early: false, counters: [], checksums: [], dead_counters: [], unknown_counters: [], unknown_checksums: [], invalid: [], ...m })
-const bus = (channels: BusChannel[], messages: BusMessage[] = []): BusHealth => ({ status: 'ready', duration_ns: 10e9, window_ns: 1e9, complete: true, limits: [1, 2, 10], channels, messages })
+const bus = (channels: BusChannel[], messages: BusMessage[] = []): BusHealth => ({ status: 'ready', duration_ns: 10e9, window_ns: 1e9, complete: true, timing_read: true, limits: [1, 2, 10], channels, messages })
 
 it('lists what is unusual in the order of time', () => {
   const list = findingsOf(bus(
@@ -109,6 +109,15 @@ it('reports gaps from the chosen number of missing frames', () => {
   expect(useBus.getState().limit).toBe(10)
 })
 
+it('says where the bit rate and the lengths are from', () => {
+  expect([500, 83.333, 1000, 2000, 6666.67].map(rateText)).toEqual(['500 kbit/s', '83.3 kbit/s', '1 Mbit/s', '2 Mbit/s', '6.67 Mbit/s'])
+  expect(timingText({ rate: 500, sample_point: 70, clock_mhz: 80, prescaler: 2, quanta: 80 })).toBe('From the log. Clock 80 MHz, prescaler 2, 80 time quanta per bit, sample point 70%')
+  expect(timingText({ rate: 500, sample_point: null, clock_mhz: null, prescaler: null, quanta: null })).toMatch(/^Calculated/)
+  expect(lengthText([channel({ frames: 2, measured: 2 })])).toBe('The logger has measured the length of every frame.')
+  expect(lengthText([channel({ frames: 2, measured: 2 }), channel({ frames: 3 })])).toMatch(/2 of 5 frames/)
+  expect(lengthText([channel({ frames: 3 })])).toMatch(/estimated/)
+})
+
 it('computes the bus load', () => {
   const times = { window_ns: 1e9, duration_ns: 2.1e9 }
   // 100,000 bits at 500 kbit/s are 200 ms. The last 0.1 s is too short for a peak.
@@ -116,6 +125,8 @@ it('computes the bus load', () => {
   // A longer one is drawn, but a few frames more or less must not make it the peak.
   expect(loadOf(channel({ slow_bits: [100_000, 99_000] }), { window_ns: 1e9, duration_ns: 1.9e9 }, 500, 2000)).toMatchObject({ percent: [20, 22], peak: 20, peakAt: 0 })
   expect(loadOf(channel({ slow_bits: [100_000], fast_bits: [400_000] }), { window_ns: 1e9, duration_ns: 1e9 }, 500, 2000).percent).toEqual([40])
+  // 100 ms were measured, and the bits are those of the other frames.
+  expect(loadOf(channel({ busy_ns: [100e6], slow_bits: [100_000] }), { window_ns: 1e9, duration_ns: 1e9 }, 500, 2000).percent[0]).toBeCloseTo(30)
   expect(guessRate(channel({ slow_bits: Array(10).fill(600_000) }), bus([]), 2000)).toBe(1000)
   expect(guessRate(channel({ slow_bits: Array(10).fill(100_000) }), bus([]), 2000)).toBe(500)
 })

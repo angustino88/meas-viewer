@@ -13,7 +13,14 @@ import cantools
 import numpy as np
 from asammdf import MDF
 from asammdf import Signal as MdfSignal
-from can.io.blf import CAN_ERROR_EXT, CAN_ERROR_EXT_STRUCT
+from can.io.blf import (
+    CAN_ERROR_EXT,
+    CAN_ERROR_EXT_STRUCT,
+    CAN_FD_MESSAGE_64,
+    CAN_FD_MSG_64_STRUCT,
+    CAN_MESSAGE2,
+    CAN_MSG_STRUCT,
+)
 
 START = datetime(2026, 12, 22, 8, 0, 0, tzinfo=UTC)
 
@@ -309,7 +316,50 @@ def write_can_log(path: Path, seconds: float) -> None:
                 write_error(writer, message, errors)
                 errors += 1
             else:
-                writer(message)
+                write_frame(writer, message)
+
+
+# 500 kbit/s with the sample point at 80%, and 2 Mbit/s at 70%, from a clock of 80 MHz
+TIMING, DATA_TIMING = 0x50500250, 0x46140250
+
+
+def write_frame(writer, message: can.Message) -> None:
+    """The way CANoe does it: python-can writes neither the length nor the bit timing."""
+    size, extended = len(message.data), 20 * message.is_extended_id
+    late = 1 if message.is_rx else 0  # the last bit of a received frame does not count
+    can_id = message.arbitration_id | message.is_extended_id << 31
+    channel, data = message.channel + 1, bytes(message.data)
+    if message.is_fd:
+        # About 30 bits are slow. The stuff bits are a guess, they depend on the content.
+        fast = 30 + 8 * size + size
+        bits, length = 31 + fast, (28 - late) * 2000 + fast * 500
+    else:
+        bits = 47 + extended + 8 * size + size // 2
+        length = (bits - 3 - late) * 2000
+    if isinstance(writer, can.ASCWriter):
+        text = " ".join(f"{x:02X}" for x in data)
+        name = f"{message.arbitration_id:x}{'x' * message.is_extended_id}"
+        way = "Rx" if message.is_rx else "Tx"
+        if message.is_fd:
+            timing = f"{TIMING:x} {DATA_TIMING:x} 0 0"
+            line = f"CANFD {channel:>3} {way} {name:>8}  1 0 {can.util.len2dlc(size):x} {size} "
+            line += f"{text} {length:>8} {bits:>4} 303000 0 {timing}"
+        else:
+            line = f"{channel}  {name:<15} {way}   d {size:x} {text}  "
+            line += f"Length = {length} BitCount = {bits} ID = {message.arbitration_id}"
+            line += "x" * message.is_extended_id
+        writer.log_event(line, message.timestamp)
+    elif message.is_fd:
+        flags = 0x3000  # CAN FD with BRS
+        content = CAN_FD_MSG_64_STRUCT.pack(
+            channel, can.util.len2dlc(size), size, 0, can_id, length, flags,
+            TIMING, DATA_TIMING, 0, 0, bits, not message.is_rx, 0, 0,
+        )  # fmt: skip
+        writer._add_object(CAN_FD_MESSAGE_64, content + data, message.timestamp)
+    else:
+        content = CAN_MSG_STRUCT.pack(channel, not message.is_rx, size, can_id, data)
+        content += struct.pack("<LBBH", length, bits, 0, 0)
+        writer._add_object(CAN_MESSAGE2, content, message.timestamp)
 
 
 # Time and error counter of the logger on CAN 2, and the state as ASC files have it

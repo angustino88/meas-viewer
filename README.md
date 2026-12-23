@@ -445,8 +445,17 @@ everything from the first byte on or what follows it; bytes that only fill the f
 checked, because that needs the secret key. Only frames with the usual length of their message are checked.
 
 Messages without a fixed cycle have no missing frames. A message is cyclic when at least 80% of its distances are
-within 50% of the median. The bus load needs the bit rate, which log files do not contain: choose it in the **Bus load**
-view. Stuff bits are estimated, so the load can be off by about a tenth.
+within 50% of the median. The bus load needs the bit rate:
+
+| In the log | Bit rate | Length of a frame |
+|---|---|---|
+| CAN FD objects of CANoe and CANalyzer with a bit timing | Read, with the sample point | As measured by the logger |
+| Classic CAN frames with their length in time and in bits | Calculated from both, when it is a usual rate | As measured by the logger |
+| Neither | Choose it in the **Bus load** view | Estimated. The stuff bits are a guess, so the load can be off by about a tenth |
+
+A measured length that does not fit its frame is not used. A log has the sample point only as whole percent, and does not
+say the synchronization jump width (SJW). Files that were uploaded before this was added lack the bit timing until they are
+uploaded again.
 
 ## How it works
 

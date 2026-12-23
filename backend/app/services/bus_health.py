@@ -22,7 +22,7 @@ from app.query.frames import TraceDecoder
 from app.services.errors import ServiceError
 from app.storage.local import LocalStorage
 
-BUS = "bus-6.json"
+BUS = "bus-7.json"
 CHECKS = "checks-6"
 
 

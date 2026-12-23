@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { BusChannel, BusHealth, BusMessage, ControllerState, Faults, Group, InvalidSignal, SignalInfo, TimeRange } from '../../api/types'
+import type { BitTiming, BusChannel, BusHealth, BusMessage, ControllerState, Faults, Group, InvalidSignal, SignalInfo, TimeRange } from '../../api/types'
 import { usable } from '../workspace/compare'
 import { sentLength } from '../trace/bytes'
 import { keyOf } from '../trace/messages'
@@ -26,7 +26,7 @@ function savedLimit(): number {
   }
 }
 const initial = { view: 'findings' as const, search: '', kind: null, channel: null, rates: {} }
-/** What the user has set. A log file does not say which bit rate the bus had. */
+/** What the user has set. Many log files do not say which bit rate the bus had. */
 export const useBus = create<BusState>()(() => ({ ...initial, limit: savedLimit() }))
 export const resetBus = () => useBus.setState(initial) // the limit stays, for the next file too
 
@@ -252,7 +252,7 @@ export interface Load { percent: number[]; average: number; peak: number; peakAt
 /** Bus load of every window in percent. */
 export function loadOf(c: BusChannel, { window_ns, duration_ns }: Pick<BusHealth, 'window_ns' | 'duration_ns'>, nominal: number, data: number): Load {
   // Bits divided by kbit/s are milliseconds on the bus.
-  const busy = c.slow_bits.map((bits, i) => bits / nominal + (c.fast_bits?.[i] ?? 0) / data)
+  const busy = c.slow_bits.map((bits, i) => (c.busy_ns?.[i] ?? 0) / 1e6 + bits / nominal + (c.fast_bits?.[i] ?? 0) / data)
   const window = window_ns / 1e6
   const rest = duration_ns / 1e6 - (busy.length - 1) * window
   // A short piece at the end says nothing about the load of a whole window.
@@ -266,6 +266,23 @@ export function loadOf(c: BusChannel, { window_ns, duration_ns }: Pick<BusHealth
 
 /** The usual 500 kbit/s, or 1 Mbit/s when the frames would not fit. */
 export const guessRate = (c: BusChannel, bus: BusHealth, data: number) => (loadOf(c, bus, 500, data).peak > 100 ? 1000 : 500)
+
+export const rateText = (rate: number) => (rate >= 1000 ? `${Number((rate / 1000).toFixed(2))} Mbit/s` : `${Number(rate.toFixed(1))} kbit/s`)
+
+/** Where the rate is from, with everything that the log says about it. */
+export function timingText({ sample_point, clock_mhz, prescaler, quanta }: BitTiming): string {
+  if (clock_mhz === null) return 'Calculated from the length of the frames, which the logger measured in time and in bits'
+  return [`From the log. Clock ${clock_mhz} MHz, prescaler ${prescaler}, ${quanta} time quanta per bit`, sample_point !== null && `sample point ${sample_point}%`].filter(Boolean).join(', ')
+}
+
+/** How the lengths of the frames of all channels are known. */
+export function lengthText(channels: BusChannel[]): string {
+  const all = channels.reduce((n, c) => n + c.frames, 0)
+  const measured = channels.reduce((n, c) => n + c.measured, 0)
+  if (measured && measured === all) return 'The logger has measured the length of every frame.'
+  const estimated = 'estimated, which can change a value by about a tenth.'
+  return measured ? `The logger has measured the length of ${formatCount(measured)} of ${formatCount(all)} frames. The others are ${estimated}` : `The length of the frames is ${estimated}`
+}
 
 /** At most `most` values, each the highest of its part, so that no peak is lost. */
 export function highest(values: number[], most: number): number[] {

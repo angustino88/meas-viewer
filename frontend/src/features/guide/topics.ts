@@ -79,6 +79,7 @@ export const TOPICS: Topic[] = [
       '**Cannot be checked**: the result says why. An E2E checksum needs its Data ID, which is not in the DBC.',
       '**Findings** of the kind **Unlike DBC** are messages with another cycle time or length than the DBC says, those that were never sent, and IDs that no DBC has.',
       'The arrow above the list saves it as a CSV file, for Excel or a report.',
+      '**Bus load** shows the bit rate and the sample point when the log has them. If not, choose the bit rate there.',
     ],
     open: { label: 'Open the bus health', run: panel('bus') },
   },

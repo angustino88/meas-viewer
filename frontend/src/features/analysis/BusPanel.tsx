@@ -1,11 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import type { BusChannel, BusHealth, BusMessage, Group, TimeRange } from '../../api/types'
+import type { BitTiming, BusChannel, BusHealth, BusMessage, Group, TimeRange } from '../../api/types'
 import { download } from '../../shared/download'
 import { formatCount, formatLength, formatSeconds } from '../../shared/format'
 import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
-import { type BusState, type BusView, type Check, checksOf, DATA, type Finding, findingsOf, gapCount, guessRate, hasOtherCycle, highest, isShortened, type Kind, KINDS, loadOf, matches, type MessageRow, messagesOf, NOMINAL, setLimit, signalOf, UNKNOWN_CHECKSUM, UNKNOWN_COUNTER, useBus } from './bus'
+import { type BusState, type BusView, type Check, checksOf, DATA, type Finding, findingsOf, gapCount, guessRate, hasOtherCycle, highest, isShortened, type Kind, KINDS, lengthText, loadOf, matches, type MessageRow, messagesOf, NOMINAL, rateText, setLimit, signalOf, timingText, UNKNOWN_CHECKSUM, UNKNOWN_COUNTER, useBus } from './bus'
 import { checksTable, csvText, findingsTable, messagesTable } from './busTable'
 import { CheckNamesDialog } from './CheckNamesDialog'
 import { showRange } from './events'
@@ -292,22 +292,27 @@ function Messages({ bus, findings }: { bus: BusHealth; findings: Finding[] }) {
 function Loads({ bus }: { bus: BusHealth }) {
   const { rates } = useBus()
   const rows = bus.channels.map((c) => {
-    const data = rates[c.channel]?.data ?? 2000
-    const nominal = rates[c.channel]?.nominal ?? guessRate(c, bus, data)
+    const data = c.timing.data?.rate ?? rates[c.channel]?.data ?? 2000
+    const nominal = c.timing.nominal?.rate ?? rates[c.channel]?.nominal ?? guessRate(c, bus, data)
     return { c, nominal, data, load: loadOf(c, bus, nominal, data) }
   })
+  const unknown = bus.channels.some((c) => c.frames && (!c.timing.nominal || (c.fast_bits && !c.timing.data)))
   // One scale for all channels, so that they can be compared.
   const top = [10, 20, 50, 100].find((x) => x >= Math.max(...rows.map((r) => r.load.peak))) ?? Math.ceil(Math.max(...rows.map((r) => r.load.peak)) / 50) * 50
   const set = (c: BusChannel, rate: { nominal?: number; data?: number }) => useBus.setState({ rates: { ...rates, [c.channel]: { ...rates[c.channel], ...rate } } })
   return (
     <div className="loads">
-      <p className="muted small">A log file does not contain the bit rate, so please check it here. The load is computed for every {formatLength(bus.window_ns)}. Stuff bits are estimated, which can change a value by about a tenth.</p>
+      <p className="muted small">
+        {unknown && (bus.timing_read ? 'This log does not contain every bit rate, so please check those that can be chosen. ' : 'This file was read by an older version of the viewer. Upload it again to see the bit timing, if the log has it. Until then, please check the bit rate here. ')}
+        The load is computed for every {formatLength(bus.window_ns)}. {lengthText(bus.channels)}
+      </p>
       {rows.map(({ c, nominal, data, load }) => (
         <div key={c.channel} className="load">
           <div className="load-facts">
             <strong>CAN {c.channel}</strong>
-            <Rate label={`Bit rate of CAN ${c.channel}`} options={NOMINAL} value={nominal} set={(rate) => set(c, { nominal: rate })} />
-            {c.fast_bits && <Rate label={`Data bit rate of CAN ${c.channel}`} options={DATA} value={data} set={(rate) => set(c, { data: rate })} />}
+            {c.timing.nominal ? <Timing label="Bit rate" timing={c.timing.nominal} /> : <Rate label={`Bit rate of CAN ${c.channel}`} options={NOMINAL} value={nominal} set={(rate) => set(c, { nominal: rate })} />}
+            {c.fast_bits && (c.timing.data ? <Timing label="Data" timing={c.timing.data} /> : <Rate label={`Data bit rate of CAN ${c.channel}`} options={DATA} value={data} set={(rate) => set(c, { data: rate })} />)}
+            {c.timing.other_frames > 0 && <span className="muted" title="The values are those of most frames">Another bit timing in {formatCount(c.timing.other_frames)} frame{c.timing.other_frames > 1 ? 's' : ''}</span>}
             <span>Average <b>{load.average.toFixed(1)}%</b></span>
             <span>Peak <b>{load.peak.toFixed(1)}%</b> <button type="button" className="link" onClick={() => showRange(windowAt(load.peakAt, bus))}>at {formatSeconds(load.peakAt * bus.window_ns, 0)} s</button></span>
             <span>Error frames <b className={c.errors.frames ? 'error-text' : ''}>{formatCount(c.errors.frames)}</b></span>
@@ -319,9 +324,14 @@ function Loads({ bus }: { bus: BusHealth }) {
   )
 }
 
+/** From the log, so there is nothing to choose. */
+const Timing = ({ label, timing }: { label: string; timing: BitTiming }) => (
+  <span title={timingText(timing)}>{label} <b>{rateText(timing.rate)}</b>{timing.sample_point !== null && <span className="muted">, sample point {timing.sample_point}%</span>}</span>
+)
+
 const Rate = ({ label, options, value, set }: { label: string; options: number[]; value: number; set: (rate: number) => void }) => (
   <select aria-label={label} title={label} value={value} onChange={(e) => set(Number(e.target.value))}>
-    {options.map((o) => <option key={o} value={o}>{o >= 1000 ? `${o / 1000} Mbit/s` : `${o} kbit/s`}</option>)}
+    {options.map((o) => <option key={o} value={o}>{rateText(o)}</option>)}
   </select>
 )
 
