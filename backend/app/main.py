@@ -11,6 +11,7 @@ from app.api.v1 import (
     auth,
     bookmarks,
     bus,
+    check_names,
     databases,
     displays,
     frames,
@@ -75,6 +76,7 @@ for module in (
     bookmarks,
     frames,
     bus,
+    check_names,
     databases,
     displays,
 ):

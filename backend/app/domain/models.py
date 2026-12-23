@@ -283,6 +283,16 @@ class Display(Base):
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, onupdate=utcnow)
 
 
+class CheckNames(Base):
+    """Names that a user has given for live counters and checksums, see processing/checks.py."""
+
+    __tablename__ = "check_names"
+
+    owner: Mapped[str] = mapped_column(String(32), primary_key=True)  # user, "" without login
+    counters: Mapped[list] = mapped_column(JSON)
+    checksums: Mapped[list] = mapped_column(JSON)
+
+
 class Job(Base):
     """Durable job row. The database, not the broker, is the source of truth."""
 

@@ -169,6 +169,7 @@ you like. The server unpacks them, and every MF4, MDF, BLF and ASC file in them 
 | Take a picture of the graph | `Shift` `S` saves it, `Shift` `C` copies it |
 | Save the arrangement | `S` or **Displays**, then enter a name |
 | Write signals to a file | `W` or **Export** |
+| Say which signals are counters or checksums | **Bus health**, then **Counter and CRC names** |
 | Find events | **Events** tab: choose signals and limits, then click a result to put P1 and P2 on it; `N` and `Shift` `N` go to the next and previous one |
 | Draw many signals | Search, then **Add all matches**, or **Add all** on a group (up to 500 signals) |
 | See only some of them | Select them and press `-`; press `-` again to see all. `Shift` `-` shows the others in gray |
@@ -313,6 +314,12 @@ Counters, checksums and invalid values need a DBC file. **Only its signals are c
 | Checksum | Its name has `CRC`, `Checksum`, `ChkSum`, `Pruefsumme` or similar | The rest of the frame, with one of the kinds below |
 
 Signals with a less clear name, such as `EventCounter` or `CS`, are only checked when at least 80% of the frames fit.
+
+A DBC file does not mark its counters and checksums, so other names, such as `HeartBeat` or `E2E_Check`, are not known.
+Enter them with **Counter and CRC names**, one per line. A part of the name is enough; `HB*` starts and `*HB` ends the name.
+The window lists the signals that this finds in the open recording. They are always checked, and never taken for something
+else. The names belong to a user and hold for all of their recordings; a shared recording uses those of its owner. Without
+login there is one list for everyone.
 
 A DBC file does not say how a checksum is computed. The viewer therefore tries the known kinds at its place, and takes the one
 that fits at least 80% of the frames. The data ID is learned in the same way, so an ID that is wrong in every frame is not noticed.

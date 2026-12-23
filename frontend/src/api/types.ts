@@ -68,6 +68,9 @@ export interface SignalInfo {
   inputs: Record<string, string> | null // name in the formula -> signal ID
 }
 
+/** Names that the bus health takes for live counters and checksums, besides the usual ones. */
+export interface CheckNames { counters: string[]; checksums: string[] }
+
 /** Where a counter starts and ends, from its DBC. null: the DBC does not say it, or there is none. */
 export interface CounterRange { status: 'ready'; low: number | null; high: number | null }
 

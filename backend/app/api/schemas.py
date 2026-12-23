@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, FiniteFloat
 
@@ -172,6 +172,14 @@ class BookmarkIn(BaseModel):
 class BookmarkOut(BookmarkIn):
     id: str
     updated_at: datetime
+
+
+Names = Annotated[list[Annotated[str, Field(max_length=200)]], Field(max_length=100)]
+
+
+class CheckNamesBody(BaseModel):
+    counters: Names
+    checksums: Names
 
 
 class DisplayIn(BaseModel):

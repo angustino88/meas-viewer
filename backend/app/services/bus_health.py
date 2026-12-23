@@ -1,8 +1,8 @@
 """Bus health of a CAN log: the job that computes it, and its saved result.
 
 There are two files, because counters, checksums and invalid values depend on the attached
-DBC files and the rest does not. The numbers in their names count up when the content
-changes, so that old results are not used.
+DBC files and the names that the user has given, and the rest does not. The numbers in their
+names count up when the content changes, so that old results are not used.
 """
 
 import hashlib
@@ -14,14 +14,38 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.db import session_scope
-from app.domain.models import DatabaseAttachment, new_id
+from app.domain.models import CheckNames, DatabaseAttachment, Measurement, new_id
 from app.processing import bus, checks
 from app.processing.scan import Report
 from app.query.frames import TraceDecoder
+from app.services.errors import ServiceError
 from app.storage.local import LocalStorage
 
 BUS = "bus-5.json"
 CHECKS = "checks-3"
+
+
+def names_of(s: Session, user_id: str | None) -> checks.Names:
+    row = s.get(CheckNames, user_id or "")
+    return checks.Names(tuple(row.counters), tuple(row.checksums)) if row else checks.Names()
+
+
+def save_names(
+    s: Session, user_id: str | None, counters: list[str], checksums: list[str]
+) -> checks.Names:
+    lists = [list(dict.fromkeys(x.strip() for x in y if x.strip())) for y in (counters, checksums)]
+    for name in lists[0] + lists[1]:
+        # Less fits nearly every signal, and all of them would be reported as wrong.
+        if len(name.replace("*", "").replace("?", "").strip()) < 2:
+            raise ServiceError(400, f"“{name}” is too short. Enter at least 2 letters.")
+    s.merge(CheckNames(owner=user_id or "", counters=lists[0], checksums=lists[1]))
+    s.commit()
+    return names_of(s, user_id)
+
+
+def _names(s: Session, measurement_id: str) -> checks.Names:
+    """Those of the owner, so that everyone sees the same findings in a shared recording."""
+    return names_of(s, s.get_one(Measurement, measurement_id).owner_id)
 
 
 def _checks_name(s: Session, measurement_id: str) -> str:
@@ -32,7 +56,9 @@ def _checks_name(s: Session, measurement_id: str) -> str:
         .where(DatabaseAttachment.measurement_id == measurement_id)
         .order_by(DatabaseAttachment.created_at, DatabaseAttachment.id)
     )
-    text = repr([tuple(r) for r in rows])
+    text, names = repr([tuple(r) for r in rows]), _names(s, measurement_id)
+    if names != checks.Names():
+        text += repr(names)
     return f"{CHECKS}-{hashlib.sha256(text.encode()).hexdigest()[:16]}.json"
 
 
@@ -40,6 +66,7 @@ def run(measurement_id: str, storage: LocalStorage, report: Report) -> None:
     with session_scope() as s:
         decoder = TraceDecoder(s, measurement_id, storage)
         checks_name = _checks_name(s, measurement_id)
+        names = _names(s, measurement_id)
     folder, frames = storage.processed_dir(measurement_id), storage.frames_path(measurement_id)
 
     if not (folder / BUS).exists():
@@ -49,7 +76,7 @@ def run(measurement_id: str, storage: LocalStorage, report: Report) -> None:
     if not (folder / checks_name).exists():
         messages = json.loads((folder / BUS).read_text())["messages"]
         cycles = {(m["channel"], m["can_id"], m["extended"]): m["cycle_ns"] for m in messages}
-        result = checks.analyze(frames, cycles, decoder.find, report)
+        result = checks.analyze(frames, cycles, decoder.find, report, names)
         _save(result, measurement_id, checks_name, storage, report)
         for old in folder.glob("checks-*.json"):
             if old.name != checks_name:

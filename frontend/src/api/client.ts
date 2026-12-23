@@ -1,5 +1,5 @@
 import type {
-  Attachment, AuthConfig, Bookmark, BusHealth, CanChannel, ComputedSignal, CounterRange, Database, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
+  Attachment, AuthConfig, Bookmark, BusHealth, CanChannel, CheckNames, ComputedSignal, CounterRange, Database, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
   Frame, Group, LatestFrame, Measurement, Method, ProbeResult, SavedDisplay, SignalInfo, SignalResult, StatisticsResult, StorageUsage, TraceFilter,
   UploadState, User, XyData,
 } from './types'
@@ -151,6 +151,9 @@ export const api = {
     send<EventList | { status: 'pending' }>('POST', `${m(id)}/events`, query, signal),
   busHealth: (id: string, retry = false) =>
     request<BusHealth | { status: 'pending' } | { status: 'failed'; error: string }>(`${m(id)}/bus-health${retry ? '?retry=true' : ''}`),
+
+  checkNames: () => request<CheckNames>('/check-names'),
+  saveCheckNames: (names: CheckNames) => send<CheckNames>('PUT', '/check-names', names),
 
   frames: (id: string, filter: TraceFilter, offset: number, limit: number, signal?: AbortSignal) =>
     request<Frame[]>(`${m(id)}/frames?${traceParams(filter, { offset, limit })}`, { signal }),

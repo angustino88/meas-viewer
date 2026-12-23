@@ -244,3 +244,12 @@ def test_displays(entra):  # noqa: F811
     assert ann.put(url, json={"name": "Big", "content": {"x": "x" * 600_000}}).status_code == 413
     assert ann.delete(f"{url}/{first['id']}").status_code == 204
     assert ann.get(url).json() == []
+
+
+def test_names_for_checks_belong_to_a_user(entra):  # noqa: F811
+    ann, bob = sign_in("Ann"), sign_in("Bob")
+    url = f"{API}/check-names"
+    names = {"counters": ["HeartBeat"], "checksums": []}
+    assert ann.put(url, json=names).json() == names
+    assert ann.get(url).json() == names
+    assert bob.get(url).json() == {"counters": [], "checksums": []}

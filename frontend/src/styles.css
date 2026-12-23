@@ -426,6 +426,11 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .form-row { display: grid; grid-template-columns: 64px 1fr; align-items: baseline; gap: 10px; }
 .form-row > :first-child { color: var(--text-2); }
 .form-row input { width: 130px; }
+.names-dialog { width: 520px; }
+.names-dialog form { display: grid; gap: 12px; }
+.names-dialog label { display: grid; gap: 3px; }
+.names-dialog textarea { width: 100%; font-family: var(--mono); font-size: 13px; }
+.names-found { margin-top: 3px; overflow-wrap: anywhere; }
 .computed-dialog { width: 640px; }
 .computed-dialog label { display: grid; gap: 3px; }
 .computed-dialog textarea { width: 100%; font-family: var(--mono); font-size: 13px; }

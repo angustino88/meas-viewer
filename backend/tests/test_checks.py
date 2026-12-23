@@ -1,3 +1,5 @@
+import re
+
 import cantools
 import numpy as np
 import pyarrow as pa
@@ -7,7 +9,7 @@ from conftest import API, wait_for
 
 from app.decoders.dbc import MessageMatcher
 from app.parsers.can_log import FRAME_SCHEMA
-from app.processing.checks import analyze
+from app.processing.checks import Names, analyze, name_pattern
 
 MS = 1_000_000
 
@@ -63,7 +65,9 @@ def log(path, *messages, rows=97):
     return path
 
 
-def check(tmp_path, payloads, times=None, cycle=10 * MS, dbc=None, j1939=False, **options):
+def check(
+    tmp_path, payloads, times=None, cycle=10 * MS, dbc=None, j1939=False, names=Names(), **options
+):
     times = np.arange(len(payloads)) * 10 * MS if times is None else times
     path = log(tmp_path / "f", (0x100, times, payloads), **options)
     find = (
@@ -71,7 +75,7 @@ def check(tmp_path, payloads, times=None, cycle=10 * MS, dbc=None, j1939=False, 
         if dbc is None
         else _finder(dbc, j1939, max(8, *(len(p) for p in payloads)))
     )
-    return analyze(path, {(1, 0x100, False): cycle}, find)[0]
+    return analyze(path, {(1, 0x100, False): cycle}, find, names=names)[0]
 
 
 def signal(name, byte, bits=8, bit=0, top=None, order=1):
@@ -420,3 +424,79 @@ def test_checks_of_a_file_follow_its_dbc(client, samples):
     assert (counter["signal"], counter["high"]) == ("AliveCounter", 14)
     assert checksum["wrong"]["frames"] == counter["stuck"]["frames"] == 0
     assert [x["signal"] for x in row["invalid"]] == ["Angle"]
+
+
+@pytest.mark.parametrize(
+    ("typed", "found"),
+    [
+        ("heartbeat", ["ACC_HeartBeat", "HeartBeat_2"]),
+        ("HeartBeat*", ["HeartBeat_2"]),
+        ("*HeartBeat", ["ACC_HeartBeat"]),
+        ("* Heart * 2 *", ["HeartBeat_2"]),
+        ("E?E", ["E2E_Check"]),
+        ("E2E.Check", []),
+    ],
+)
+def test_names_are_found_like_in_the_signal_search(typed, found):
+    signals = ["ACC_HeartBeat", "HeartBeat_2", "E2E_Check"]
+    assert [x for x in signals if re.search(name_pattern(typed), x, re.I)] == found
+
+
+def test_the_user_names_counters_and_checksums(tmp_path):
+    dbc = dbc_of(signal("E2E_Check", 0), signal("HeartBeat", 1, 4))
+    payloads = profile_1(600, np.random.default_rng(1))
+    payloads[300][0] ^= 1
+    row = check(tmp_path, payloads, dbc=dbc)
+    assert row["counters"] == row["checksums"] == row["unknown_checksums"] == []
+    names = Names(("heartbeat",), ("E2E_*",))
+    row = check(tmp_path, payloads, dbc=dbc, names=names)
+    assert one(row["counters"])["signal"] == "HeartBeat"
+    assert one(row["checksums"])["wrong"]["frames"] == 1
+    # Named by the user, so it is checked even when every frame is wrong.
+    still = [[p[0], 0xA0 | (i // 40 % 15), *p[2:]] for i, p in enumerate(payloads)]
+    row = check(tmp_path, still, dbc=dbc, names=names)
+    assert one(row["counters"])["stuck"]["frames"] > 500
+    assert row["unknown_checksums"] == ["E2E_Check"]
+
+
+def test_the_user_decides_before_the_usual_names():
+    names = Names(("CRC_Run",), ("Alive",))
+    assert (names.counter("CRC_Run"), names.checksum("CRC_Run")) == ("sure", None)
+    assert (names.counter("AliveCounter"), names.checksum("AliveCounter")) == (None, "sure")
+    assert (Names().counter("AliveCounter"), Names().checksum("CRC_Run")) == ("sure", "sure")
+    assert (Names().counter("EventCounter"), Names().checksum("X_CS")) == ("maybe", "maybe")
+    assert (Names().counter("HeartBeat"), Names().checksum("E2E_Check")) == (None, None)
+
+
+def test_given_names_start_a_new_check(client, samples):
+    from conftest import upload_ready
+
+    text = (samples / "sample.dbc").read_text()
+    text = text.replace("AliveCounter", "HeartBeat").replace("SteeringCRC", "E2E_Check")
+    m = upload_ready(client, samples / "sample.blf")
+    url, own = f"{API}/measurements/{m['id']}", f"{API}/check-names"
+    for x in client.get(f"{url}/databases").json():
+        client.delete(f"{url}/databases/{x['id']}")
+    db = client.post(f"{API}/databases", files={"file": ("y.dbc", text.encode())}).json()["id"]
+    client.post(f"{url}/databases", json={"database_id": db, "can_channel": 1})
+
+    def steering():
+        r = wait_for(lambda: (x := client.get(f"{url}/bus-health")).status_code == 200 and x.json())
+        return next(x for x in r["messages"] if x["can_id"] == 0x400 and x["channel"] == 1)
+
+    assert client.get(own).json() == {"counters": [], "checksums": []}
+    assert steering()["counters"] == steering()["checksums"] == []
+    body = {"counters": [" HeartBeat ", "", "HeartBeat"], "checksums": ["E2E_Check"]}
+    try:
+        saved = {"counters": ["HeartBeat"], "checksums": ["E2E_Check"]}
+        assert client.put(own, json=body).json() == client.get(own).json() == saved
+        assert client.get(f"{url}/bus-health").status_code == 202
+        row = steering()
+        assert (one(row["counters"])["signal"], row["counters"][0]["high"]) == ("HeartBeat", 14)
+        assert one(row["checksums"])["signal"] == "E2E_Check"
+        r = client.put(own, json={"counters": ["*"], "checksums": []})
+        assert r.status_code == 400 and "too short" in r.json()["detail"]
+        assert client.get(own).json() == saved
+    finally:
+        client.put(own, json={"counters": [], "checksums": []})
+    assert steering()["counters"] == []

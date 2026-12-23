@@ -10,6 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 import pyarrow as pa
@@ -45,6 +46,48 @@ CHECKSUM_NAME = re.compile(r"crc|che?ck_?sum|chk_?sum|chks|pr(ue|ü)fsumme", re.
 # These can also be something else, such as a counter of events. The data has to agree.
 MAYBE_COUNTER = re.compile(r"cnt|ctr|count|z(ae|ä)hler", re.I)
 MAYBE_CHECKSUM = re.compile(r"(^|_)(cs|chk|fcs)(_|\d|$)", re.I)
+
+
+def name_pattern(typed: str) -> str:
+    """The same rules as in the signal search (search.ts): "cyc" is contained, "cyc*" starts and
+    "*cyc" ends the name. With a "?", which is one character, the end stays open."""
+    text = re.sub(r"\s*\*\s*", "*", typed)
+    if not re.search(r"[*?]", text):
+        return re.escape(text)
+    inner = "".join({"*": ".*", "?": "."}.get(c, re.escape(c)) for c in text.strip("*"))
+    start = "" if text.startswith("*") else "^"
+    return start + inner + ("" if text.endswith("*") or "?" in text else "$")
+
+
+@dataclass(frozen=True)
+class Names:
+    """What the user has named as counters and checksums, in addition to the usual names. What
+    the user says comes first, then a clear name, then one that the data has to confirm."""
+
+    counters: tuple[str, ...] = ()
+    checksums: tuple[str, ...] = ()
+
+    def _own(self, name: str) -> str | None:
+        for kind, typed in (("counter", self.counters), ("checksum", self.checksums)):
+            if any(re.search(name_pattern(x), name, re.I | re.S) for x in typed):
+                return kind
+        return None
+
+    def counter(self, name: str) -> Literal["sure", "maybe"] | None:
+        if own := self._own(name):
+            return "sure" if own == "counter" else None
+        if COUNTER_NAME.search(name) and not CHECKSUM_NAME.search(name):
+            return "sure"
+        return "maybe" if COUNTER_NAME.search(name) or MAYBE_COUNTER.search(name) else None
+
+    def checksum(self, name: str) -> Literal["sure", "maybe"] | None:
+        if own := self._own(name):
+            return "sure" if own == "checksum" else None
+        if CHECKSUM_NAME.search(name):
+            return "sure"
+        return "maybe" if MAYBE_CHECKSUM.search(name) else None
+
+
 INVALID_TEXT = re.compile(
     r"\b(invalid|sna|not[ _]?(available|valid)|unavailable|no[ _]data|ungültig|ungueltig"
     r"|nicht[ _]verfügbar)\b",
@@ -522,6 +565,7 @@ def analyze(
     cycles: dict[tuple[int, int, bool], float | None],
     find: Find = lambda *_: None,
     report: Report = lambda _: None,
+    names: Names = Names(),
 ) -> list[dict]:
     """`cycles` holds every message of the recording, with its usual cycle in ns."""
     file = pq.ParquetFile(path, memory_map=True)
@@ -536,14 +580,14 @@ def analyze(
                 _sample(messages[key], table, rows, SAMPLE_FRAMES // len(chosen))
     for key, m in messages.items():
         report(None)
-        _learn(m, cycles.get(key_parts(key)))
+        _learn(m, cycles.get(key_parts(key)), names)
 
     for table in batches(file, [*BASE, "data"], report):
         t = table["t_ns"].to_numpy()
         for key, rows in split(table, keys(table)):
             if key not in messages:  # too rare to be in the sample
                 messages[key] = _Message(find(*key_parts(key)))
-                _learn(messages[key], cycles.get(key_parts(key)))
+                _learn(messages[key], cycles.get(key_parts(key)), names)
             _check(messages[key], table, rows, t[rows])
     return [_out(key, m) for key, m in sorted(messages.items())]
 
@@ -577,7 +621,7 @@ def _sample(m: _Message, table: pa.Table, rows: np.ndarray, most: int) -> None:
     m.follows.append(np.r_[False, np.diff(chosen) == 1])
 
 
-def _learn(m: _Message, cycle: float | None) -> None:
+def _learn(m: _Message, cycle: float | None, names: Names) -> None:
     m.cycle = cycle
     if cycle:
         m.quiet = QUIET * cycle
@@ -594,28 +638,27 @@ def _learn(m: _Message, cycle: float | None) -> None:
     m.length = int(np.bincount(sizes).argmax())
     distance = max(BURST_NS, m.quiet) if cycle else BURST_NS
     for signal in m.find.message.signals:
-        if COUNTER_NAME.search(signal.name) or MAYBE_COUNTER.search(signal.name):
-            _learn_counter(m, signal, data, sizes, follows, distance)
+        if kind := names.counter(signal.name):
+            _learn_counter(m, signal, kind == "sure", data, sizes, follows, distance)
     same = data[sizes == m.length, : m.length]
     counters = [c.counter for c in m.counters if max(signal_bits(c.counter.signal)) < 8 * m.length]
     for signal in m.find.message.signals:
-        sure = CHECKSUM_NAME.search(signal.name)
-        if sure or MAYBE_CHECKSUM.search(signal.name):
+        if kind := names.checksum(signal.name):
             if found := find_checksum(same, signal, counters):
                 m.checksums.append(_ChecksumCheck(signal.name, *found, distance))
-            elif sure:
+            elif kind == "sure":
                 m.unknown_checksums.append(signal.name)
 
 
 def _learn_counter(
     m: _Message,
     signal: DbcSignal,
+    sure: bool,
     data: np.ndarray,
     sizes: np.ndarray,
     follows: np.ndarray,
     distance: float,
 ) -> None:
-    sure = bool(COUNTER_NAME.search(signal.name)) and not CHECKSUM_NAME.search(signal.name)
     raw = raw_values(signal, data, sizes)
     values = raw.values[raw.valid]
     if not _can_count(signal) or not len(values):
