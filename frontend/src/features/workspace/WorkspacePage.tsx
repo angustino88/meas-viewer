@@ -74,7 +74,7 @@ export function WorkspacePage({ id }: { id: string }) {
   if (!measurement.data) return <div className="center"><Spinner label="Opening file" /></div>
 
   const m = measurement.data
-  const graph = <GraphWindow measurementId={id} canLog={!!canLog} />
+  const graph = <GraphWindow measurementId={id} canLog={!!canLog} mine={m.mine} />
   const groups = channels.data ?? []
   const shown = compared.findIndex((c) => c.id === listed) // -1: the open recording
   const from = shown < 0 ? channels : others[shown]!

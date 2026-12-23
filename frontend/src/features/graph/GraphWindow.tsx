@@ -27,7 +27,7 @@ const FOLD = 25 // the line for all lanes with nothing ticked
 const MOST_ROWS = 8 // a lane with more signals scrolls its legend
 const REST = 0.25 // of the height, at most, for lanes with nothing ticked, when they are listed. The others are below.
 
-export function GraphWindow({ measurementId, canLog }: { measurementId: string; canLog: boolean }) {
+export function GraphWindow({ measurementId, canLog, mine }: { measurementId: string; canLog: boolean; mine: boolean }) {
   const { panes: allPanes, signals, bands, yAxis, show, selected } = useWorkspace(useShallow(({ panes, signals, bands, yAxis, show, selected }) => ({ panes, signals, bands, yAxis, show, selected })))
   const drawnIds = (ids: string[]) => drawnIn({ signals, show, selected }, ids)
   // With only the selected signals shown, lanes without one would be empty.
@@ -164,7 +164,7 @@ export function GraphWindow({ measurementId, canLog }: { measurementId: string; 
         )}
       </div>
       <SampleTip values={values} current={current} />
-      <StylePanel />
+      <StylePanel mine={mine} />
       {!empty && <Overview measurementId={measurementId} left={left} width={plot} />}
     </section>
   )

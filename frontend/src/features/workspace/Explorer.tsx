@@ -129,6 +129,7 @@ export function Explorer({ measurementId, recording: compared, groups, error, ca
             const { signal, group } = row
             const active = plotted[signal.id]
             const possible = usable(signal, group)
+            const computed = !!signal.formula && mine && !compared
             return (
               <div key={signal.id} className={`signal-row ${active ? 'plotted' : ''} ${isChosen.has(signal.id) ? 'chosen' : ''}`} style={style} draggable={possible}
                 onDragStart={(e) => dragSignals(e, signal.id, chosen)} onDragEnd={(e) => { if (e.dataTransfer.dropEffect !== 'none') setChosen([]) }}>
@@ -140,15 +141,16 @@ export function Explorer({ measurementId, recording: compared, groups, error, ca
                   <span className="name">{signal.name}</span>
                   <span className="muted small">{signal.unit}</span>
                 </button>
-                {signal.formula && mine && !compared && (
+                {computed && (
                   <>
-                    <IconButton icon="edit" label={`Change the formula of ${signal.name}`} onClick={() => useLayout.setState({ computing: { signal } })} />
                     <IconButton icon="trash" label={`Delete ${signal.name}`} disabled={removeComputed.isPending} onClick={() => { if (confirm(`Delete the computed signal “${signal.name}”?`)) removeComputed.mutate(signal) }} />
                   </>
                 )}
                 {possible && (
                   <IconButton icon={active ? 'close' : 'plus'} label={active ? `Remove ${signal.name} from the graph` : `Add ${signal.name} to the graph`} onClick={() => (active ? remove(signal.id) : add(signal, group, undefined, recording))} />
                 )}
+                {/* Always visible, and at the end, so that it stays in its place when the others appear. */}
+                {computed && <IconButton icon="edit" className="stays" label={`Change the formula of ${signal.name}`} onClick={() => useLayout.setState({ computing: { signal } })} />}
               </div>
             )
           })}

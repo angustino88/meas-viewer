@@ -5,7 +5,7 @@ import { COLORS, useWorkspace } from '../workspace/store'
 import { CONNECTIONS, FORMATS, isOutline, LINES, markerPath, MARKERS, MARKS, dashOf, type SignalStyle } from '../workspace/style'
 
 /** How one signal, or all selected ones, are drawn. Every change is visible at once. */
-export function StylePanel() {
+export function StylePanel({ mine }: { mine: boolean }) {
   const { styling } = useLayout()
   const signals = useWorkspace((s) => s.signals)
   const { setStyle } = useWorkspace.getState()
@@ -47,6 +47,12 @@ export function StylePanel() {
         <strong title={ids.map((id) => signals[id]!.name).join('\n')}>{ids.length > 1 ? `${ids.length} signals` : first.name}</strong>
         <IconButton icon="close" label="Close" onClick={close} />
       </header>
+      {ids.length === 1 && first.formula && (
+        <div className="style-formula">
+          <code>= {first.formula}</code>
+          {mine && !first.recording && <button type="button" onClick={() => useLayout.setState({ styling: null, computing: { signal: first } })}>Change formula</button>}
+        </div>
+      )}
       <div className="style-colors" role="group" aria-label="Color">
         {Array.from({ length: COLORS }, (_, i) => (
           <button key={i} type="button" aria-label={`Color ${i + 1}`} aria-pressed={!style.custom && first.color === i} onClick={() => set({ color: i, custom: null })}>
