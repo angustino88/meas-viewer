@@ -55,7 +55,7 @@ export function SignalPicker({ groups, value, onPick }: { groups: Group[]; value
         value={text ?? value?.name ?? ''} onFocus={open} onClick={() => { if (text === null) open() }} onBlur={() => setText(null)} onKeyDown={onKey}
         onChange={(e) => { setText(e.target.value); setAt(0) }} />
       {text !== null && (
-        <div className="picker-list" id={id} role="listbox" style={{ ...place, maxHeight: HEIGHT }} onPointerDown={(e) => e.preventDefault()}>
+        <div className="picker-list" id={id} role="listbox" style={{ ...place, maxHeight: HEIGHT }} onMouseDown={(e) => e.preventDefault()}>
           {shown.map(({ signal, group }, i) => (
             <div key={signal.id} id={`${id}-${i}`} role="option" aria-selected={i === at} onClick={() => pick(signal)}>
               <span>{signal.name}</span><span className="muted small">{group.name}{group.source && ` · ${group.source}`}</span>

@@ -22,7 +22,7 @@ export function BookmarkDialog({ measurementId, mine }: { measurementId: string;
 type Place = 'old' | 'point' | 'range'
 
 function Form({ old, measurementId, done }: { old: Bookmark | null; measurementId: string; done: () => void }) {
-  const { probes, duration } = useWorkspace.getState()
+  const { probes, probeCount, duration } = useWorkspace.getState()
   const [text, setText] = useState(old?.text ?? '')
   const [place, setPlace] = useState<Place>(old ? 'old' : 'point')
   const p1 = probes?.p1 ?? 0
@@ -52,7 +52,7 @@ function Form({ old, measurementId, done }: { old: Bookmark | null; measurementI
           <div className="segmented" role="group" aria-label="Time">
             {old && Choice({ value: 'old', children: 'As it is' })}
             {Choice({ value: 'point', children: 'P1' })}
-            {Choice({ value: 'range', children: 'P1 to P2' })}
+            {probeCount === 2 && Choice({ value: 'range', children: 'P1 to P2' })}
           </div>
           <p className="muted small">{formatSeconds(start, 6)} s{end > start && ` to ${formatSeconds(end, 6)} s`}</p>
         </div>

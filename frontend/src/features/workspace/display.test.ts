@@ -92,14 +92,14 @@ it('opens a recording as it was left', () => {
   const groups = recording('1')
   openRecording('m', false)
   draw(groups)
-  useWorkspace.setState({ view: { start: 100, end: 200 }, probes: { p1: 120, p2: 180 } })
+  useWorkspace.setState({ view: { start: 100, end: 200 }, probes: { p1: 120, p2: 180 }, probeCount: 1 })
   saveSession('m', groups)
   state().reset()
   restoreSession('other', groups)
   expect(state().panes).toEqual([])
   restoreSession('m', groups)
   expect(names()).toEqual([['Speed', 'Torque', 'Gear'], ['Pressure']])
-  expect(state()).toMatchObject({ view: { start: 100, end: 200 }, probes: { p1: 120, p2: 180 }, full: { start: 0, end: 1000 } })
+  expect(state()).toMatchObject({ view: { start: 100, end: 200 }, probes: { p1: 120, p2: 180 }, probeCount: 1, full: { start: 0, end: 1000 } })
 })
 
 it('keeps the sessions of the last 30 recordings', () => {

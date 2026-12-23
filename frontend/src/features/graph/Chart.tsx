@@ -2,15 +2,15 @@ import { useEffect, useRef } from 'react'
 import uPlot from 'uplot'
 import type { SeriesData } from '../../api/types'
 import { cssVar, useTheme } from '../../shared/theme'
-import { drawn } from '../workspace/data'
-import { type PlottedSignal, useWorkspace, yKey } from '../workspace/store'
+import { drawn, previewSample } from '../workspace/data'
+import { type PlottedSignal, PROBES, useWorkspace, yKey } from '../workspace/store'
 import { dashOf, isOutline, markerPath, stepped } from '../workspace/style'
 import { distance, eachPoint, type Frame, place, trace } from './curve'
-import { useHover } from './hover'
+import { type Touch, touchCurves, useHover } from './hover'
 import { hasPoints, nearestSample, pointRadius } from './samples'
 import { compact, rangeFor, scaleKey, shownAxes, ticksBetween } from './scales'
 import { zoomTo } from './scaling'
-import { timeTicks } from './time'
+import { timeTicks, toX } from './time'
 
 export const AXIS = 58
 export const RIGHT = 14
@@ -146,7 +146,8 @@ export function Chart({ paneId, signals, bands, data, source, plot, height, axes
     chart.current = u
     showView(u)
     const stop = useHover.subscribe((now, old) => { if (now.id !== old.id) curves.highlight(u) })
-    return () => { stop(); u.destroy(); chart.current = null }
+    touchCurves.set(paneId, (touch) => curves.touch(u, touch))
+    return () => { stop(); touchCurves.delete(paneId); u.destroy(); chart.current = null }
   }, [structure])
 
   useEffect(() => {
@@ -208,6 +209,9 @@ function createCurves(signals: PlottedSignal[], keyOf: (s: PlottedSignal) => str
   all.className = top.className = 'curves'
   ring.className = 'sample-ring'
   ring.hidden = true
+  // Where the probes cross the curve that is read, and an arrow from the value at P1 to the one at P2.
+  const levels = PROBES.map((name) => Object.assign(document.createElement('i'), { className: `probe-level ${name}`, hidden: true }))
+  const rise = Object.assign(document.createElement('i'), { className: 'probe-rise', hidden: true })
   const colors = signals.map((s) => (gray.has(s.id) ? cssVar('--line') : paintOf(s)))
   // The colored ones on top of the gray ones.
   const order = signals.map((_s, i) => i).sort((a, b) => Number(gray.has(signals[b]!.id)) - Number(gray.has(signals[a]!.id)))
@@ -300,6 +304,70 @@ function createCurves(signals: PlottedSignal[], keyOf: (s: PlottedSignal) => str
     return found
   }
 
+  /** Finds the curve at this place of the lane, and puts the ring on the recorded sample that the box describes. */
+  function readAt(u: uPlot, left: number, y: number, touch?: Touch) {
+    const box = u.over.getBoundingClientRect()
+    const { probes, method } = useWorkspace.getState()
+    const probe = touch?.name
+    const t = probe ? probes![probe] : u.posToVal(left, 'x') * 1e9
+    const i = touch?.held ? findHeld(u, left, y, t) : find(u, left, y)
+    useHover.setState({ at: { t, x: box.left + left, y: box.top + y, probe }, id: i < 0 ? null : signals[i]!.id })
+    const data = i < 0 ? undefined : read().data[i]
+    const sample = data && (probe ? previewSample(data, t, method) : nearestSample(data, t))
+    const spot = sample && sample.value !== null ? place(sample.t, sample.value, frameOf(u, i)) : null
+    ring.hidden = !spot || spot.x < 0 || spot.x > box.width
+    if (!spot) return
+    ring.style.transform = `translate(${spot.x}px, ${spot.y}px)`
+    ring.style.borderColor = colors[i]!
+    if (probe) mark(u, i)
+  }
+
+  /** A held probe always reads a signal: the one at the pointer, or else the one whose value is closest to it. */
+  function findHeld(u: uPlot, left: number, y: number, t: number): number {
+    const { single, active, method } = useWorkspace.getState()
+    const own = single ? signals.findIndex((s) => s.id === active) : -1
+    if (own >= 0) return own
+    const near = find(u, left, y)
+    if (near >= 0) return near
+    let best = Infinity
+    let found = -1
+    read().data.forEach((data, i) => {
+      const value = previewSample(data, t, method)?.value
+      const away = value == null ? Infinity : Math.abs(place(t, value, frameOf(u, i)).y - y)
+      if (away < best) { best = away; found = i }
+    })
+    return found
+  }
+
+  function mark(u: uPlot, i: number) {
+    const { probes, probeCount, method } = useWorkspace.getState()
+    const frame = frameOf(u, i)
+    const spots = PROBES.slice(0, probeCount).map((name) => {
+      const value = previewSample(read().data[i]!, probes![name], method)?.value
+      return value == null ? null : place(probes![name], value, frame)
+    })
+    spots.forEach((spot, k) => {
+      if (!spot || spot.y < 0 || spot.y > frame.height) return
+      levels[k]!.hidden = false
+      levels[k]!.style.top = `${spot.y}px`
+      levels[k]!.style.borderColor = colors[i]!
+    })
+    const [from, to] = spots
+    if (!from || !to || Math.abs(to.y - from.y) < 8) return // too short for an arrow
+    rise.hidden = false
+    rise.className = `probe-rise ${to.y < from.y ? 'up' : 'down'}`
+    rise.style.cssText = `left:${Math.min(Math.max((from.x + to.x) / 2, 8), frame.width - 8)}px;top:${Math.min(from.y, to.y)}px;height:${Math.abs(to.y - from.y)}px;color:${colors[i]!}`
+  }
+
+  /** The same for a probe, which lies above the lanes and keeps the mouse for itself. */
+  function touch(u: uPlot, at: Touch | null) {
+    for (const e of [ring, rise, ...levels]) e.hidden = true
+    const { view, probes } = useWorkspace.getState()
+    if (!at || !view || !probes) return
+    const { top, width } = u.over.getBoundingClientRect()
+    readAt(u, toX(probes[at.name], view, width), at.y - top, at)
+  }
+
   function leave() {
     if (!inside) return
     inside = false
@@ -311,7 +379,7 @@ function createCurves(signals: PlottedSignal[], keyOf: (s: PlottedSignal) => str
     hooks: {
       init: (u) => {
         u.over.before(all, top)
-        u.over.append(ring)
+        u.over.append(...levels, rise, ring)
         u.over.addEventListener('mouseenter', () => { inside = true })
         u.over.addEventListener('mouseleave', leave)
         let from = { x: 0, y: 0 }
@@ -329,22 +397,12 @@ function createCurves(signals: PlottedSignal[], keyOf: (s: PlottedSignal) => str
       setCursor: (u) => {
         const { left, top: y } = u.cursor
         if (!inside || left == null || y == null || left < 0) return
-        const box = u.over.getBoundingClientRect()
-        const at = { t: u.posToVal(left, 'x') * 1e9, x: box.left + left, y: box.top + y }
-        const i = find(u, left, y)
-        useHover.setState({ at, id: i < 0 ? null : signals[i]!.id })
-        // The ring marks the recorded sample that the box describes.
-        const sample = i < 0 ? null : nearestSample(read().data[i]!, at.t)
-        const spot = sample && sample.value !== null ? place(sample.t, sample.value, frameOf(u, i)) : null
-        ring.hidden = !spot || spot.x < 0 || spot.x > box.width
-        if (!spot) return
-        ring.style.transform = `translate(${spot.x}px, ${spot.y}px)`
-        ring.style.borderColor = colors[i]!
+        readAt(u, left, y)
       },
       destroy: leave,
     },
   }
-  return { plugin, highlight }
+  return { plugin, highlight, touch }
 }
 
 /** The axis of stacked signals: one column, in which every signal has its part. */

@@ -2,7 +2,7 @@ import { api } from '../../api/client'
 import type { Group, Method } from '../../api/types'
 import { comparedSources, findSignal, type Found, type SignalRef } from './compare'
 import type { BottomPanel } from './shortcuts'
-import { type AxisMode, newPane, type PlottedSignal, type ProbeName, type Range, useWorkspace, yKey } from './store'
+import { type AxisMode, newPane, type PlottedSignal, type ProbeCount, type ProbeName, type Range, useWorkspace, yKey } from './store'
 import { cleanStyle, DEFAULT_STYLE, type SignalStyle } from './style'
 
 /**
@@ -40,6 +40,7 @@ export interface Session extends Display {
   compared: { id: string; letter: string; filename: string; offset: number }[]
   view: Range | null
   probes: Record<ProbeName, number> | null
+  probeCount?: ProbeCount // not in older sessions
   bottom: BottomPanel | null
 }
 

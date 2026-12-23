@@ -19,7 +19,7 @@ export function saveSession(id: string, groups: Group[]) {
     if (localStorage.getItem(PREFIX + id) === null) {
       keys().map((k) => [ageOf(k), k] as const).sort(([a], [b]) => b - a).slice(MOST - 1).forEach(([, k]) => localStorage.removeItem(k))
     }
-    const session: Session = { ...capture(s, groups), at: Date.now(), full: s.duration === null ? null : { start: 0, end: s.duration }, compared: s.compared.map(({ id, letter, filename, offset }) => ({ id, letter, filename, offset })), view: s.view, probes: s.probes, bottom: useLayout.getState().bottom }
+    const session: Session = { ...capture(s, groups), at: Date.now(), full: s.duration === null ? null : { start: 0, end: s.duration }, compared: s.compared.map(({ id, letter, filename, offset }) => ({ id, letter, filename, offset })), view: s.view, probes: s.probes, probeCount: s.probeCount, bottom: useLayout.getState().bottom }
     localStorage.setItem(PREFIX + id, JSON.stringify(session))
   } catch { /* storage full or not available: the recording just opens empty next time */ }
 }
@@ -48,7 +48,7 @@ export function restoreSession(id: string, groups: Group[]) {
   const display = parseDisplay(saved)
   if (!saved || !display) return
   apply(display, groups)
-  const { full, view, probes, bottom } = saved
+  const { full, view, probes, probeCount, bottom } = saved
   // The length of an MF4 file can be known from the last time but not to the server yet.
   if (isRange(full) && isRange(view) && probes && Number.isFinite(probes.p1) && Number.isFinite(probes.p2)) {
     useWorkspace.getState().setDuration(full.end)
@@ -57,6 +57,7 @@ export function restoreSession(id: string, groups: Group[]) {
     setProbe('p2', probes.p2)
     useWorkspace.setState({ view: clampRange(view, now!), activeProbe })
   }
+  useWorkspace.getState().setProbeCount(probeCount === 0 || probeCount === 1 ? probeCount : 2)
   const { canLog } = useLayout.getState()
   const panels = ['statistics', 'events', 'bookmarks', 'xy', ...(canLog ? ['trace', 'bus'] : [])]
   if (bottom === null || panels.includes(bottom as string)) useLayout.setState({ bottom })

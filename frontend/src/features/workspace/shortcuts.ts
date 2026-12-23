@@ -56,6 +56,26 @@ function moveProbes(s: State, part: number, names: ProbeName[]) {
   useWorkspace.getState().showProbe()
 }
 
+const inView = (s: State, t: number) => t >= s.view!.start && t <= s.view!.end
+
+/** P1 alone. When it is already there, it goes away. */
+function oneProbe(s: State) {
+  const seen = inView(s, s.probes!.p1)
+  if (s.probeCount === 1 && seen) return s.setProbeCount(0)
+  s.setProbeCount(1)
+  if (!seen) s.setProbe('p1', s.view!.start + span(s) / 2)
+}
+
+/** P1 and P2. When both are already there, P2 goes away. One outside the view comes to the free half of it. */
+function twoProbes(s: State) {
+  const { p1, p2 } = s.probes!
+  if (s.probeCount === 2 && inView(s, p1) && inView(s, p2)) return s.setProbeCount(1)
+  const beside = (t: number) => s.view!.start + span(s) * (t < s.view!.start + span(s) / 2 ? 0.75 : 0.25)
+  const first = inView(s, p1) ? p1 : inView(s, p2) ? beside(p2) : s.view!.start + span(s) * 0.25
+  s.setProbe('p2', inView(s, p2) ? p2 : beside(first))
+  s.setProbe('p1', first)
+}
+
 function jump(s: State, name: ProbeName, t: number) {
   s.setProbe(name, t)
   useWorkspace.getState().showProbe()
@@ -139,12 +159,10 @@ export const SHORTCUTS = {
   },
   Cursors: {
     cursor: {
-      label: 'Bring P1 into the view', show: '.', keys: ['.'],
-      run: (s) => { if (s.probes!.p1 < s.view!.start || s.probes!.p1 > s.view!.end) s.setProbe('p1', s.view!.start + span(s) / 2); s.setActiveProbe('p1') },
+      label: 'One probe: P1, or none', show: '.', keys: ['.'], run: oneProbe,
     },
     cursors: {
-      label: 'Bring P1 and P2 into the view', show: ',', keys: [','],
-      run: (s) => { s.setProbe('p2', s.view!.start + span(s) * 0.75); s.setProbe('p1', s.view!.start + span(s) * 0.25) },
+      label: 'Two probes: P1 and P2, or only P1', show: ',', keys: [','], run: twoProbes,
     },
     p1Left: p1.back, p1Right: p1.on, p1FarLeft: p1Far.back, p1FarRight: p1Far.on,
     p2Left: p2.back, p2Right: p2.on, p2FarLeft: p2Far.back, p2FarRight: p2Far.on,
@@ -192,6 +210,7 @@ export const SHORTCUTS = {
     between: {
       label: 'Zoom to the time between P1 and P2', show: 'I', keys: ['i'],
       run: (s) => {
+        s.setProbeCount(2)
         const [a, b] = [Math.min(s.probes!.p1, s.probes!.p2), Math.max(s.probes!.p1, s.probes!.p2)]
         if (b > a) s.rescale({ view: { start: a - (b - a) * 0.05, end: b + (b - a) * 0.05 } })
       },

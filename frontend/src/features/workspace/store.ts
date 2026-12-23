@@ -24,6 +24,9 @@ export interface Compared {
   offset: number // time in the graph = time in this recording + offset
 }
 export type ProbeName = 'p1' | 'p2'
+/** How many probes are switched on: none, P1, or P1 and P2. */
+export type ProbeCount = 0 | 1 | 2
+export const PROBES: ProbeName[] = ['p1', 'p2'] // `slice(0, probeCount)` are those that are on
 export type AxisMode = 'x' | 'y' | 'xy' // the axes that zoom, fit and home work on
 /** Everything that zooming changes. Undo and home put it back. */
 export interface Scaling {
@@ -42,7 +45,8 @@ interface WorkspaceState extends Scaling {
   duration: number | null // of the open recording
   compared: Compared[]
   full: Range | null // from the start of the first recording to the end of the last one
-  probes: Record<ProbeName, number> | null
+  probes: Record<ProbeName, number> | null // a probe that is off keeps its place
+  probeCount: ProbeCount
   activeProbe: ProbeName
   dragging: boolean
   method: Method
@@ -75,6 +79,7 @@ interface WorkspaceState extends Scaling {
   zoom: (factor: number, at?: number) => void
   setProbe: (name: ProbeName, ns: number, dragging?: boolean) => void
   setActiveProbe: (name: ProbeName) => void
+  setProbeCount: (count: ProbeCount) => void
   showProbe: () => void
   setMethod: (method: Method) => void
   add: (signal: SignalInfo, group: Group, paneId?: string, recording?: string | null) => void
@@ -102,7 +107,7 @@ const withoutEmpty = (panes: Pane[]) => panes.filter((p) => p.signals.length)
 
 const initial = {
   signals: {}, panes: [], duration: null, compared: [], full: null, view: null, probes: null,
-  activeProbe: 'p1' as const, dragging: false, method: 'previous' as const,
+  probeCount: 2 as const, activeProbe: 'p1' as const, dragging: false, method: 'previous' as const,
   active: null, selected: [], yRanges: {}, bands: {}, history: [], home: null, samples: true,
   axisMode: 'xy' as const, single: false, show: 'all' as const, grid: true, yAxis: true,
 }
@@ -132,6 +137,9 @@ function plot(signal: SignalInfo, group: Group, others: PlottedSignal[], recordi
 }
 
 const clamp = (t: number, { start, end }: Range) => Math.round(Math.min(Math.max(t, start), end))
+
+/** Whoever moves or chooses a probe wants to see it. */
+const withProbe = (count: ProbeCount, name: ProbeName): ProbeCount => (name === 'p2' ? 2 : count || 1)
 
 /** New lengths or offsets change the whole time, and keep the view and the probes inside it. */
 function lay(s: WorkspaceState, change: Partial<Pick<WorkspaceState, 'duration' | 'compared'>>): Partial<WorkspaceState> {
@@ -249,9 +257,10 @@ export const useWorkspace = create<WorkspaceState>()((set) => ({
       if (!s.full) return s
       const t = clamp(ns, s.full)
       const probes = { ...(s.probes ?? { p1: t, p2: t }), [name]: t }
-      return { probes, activeProbe: name, dragging }
+      return { probes, probeCount: withProbe(s.probeCount, name), activeProbe: name, dragging }
     }),
-  setActiveProbe: (activeProbe) => set({ activeProbe }),
+  setActiveProbe: (activeProbe) => set((s) => ({ activeProbe, probeCount: withProbe(s.probeCount, activeProbe) })),
+  setProbeCount: (probeCount) => set((s) => ({ probeCount, activeProbe: probeCount < 2 ? 'p1' : s.activeProbe })),
   // Moves the view just enough, for example while stepping through samples.
   showProbe: () =>
     set((s) => {

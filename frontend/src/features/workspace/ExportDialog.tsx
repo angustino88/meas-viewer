@@ -17,7 +17,7 @@ export function ExportDialog({ measurementId, filename }: Props) {
 }
 
 function Form({ measurementId, filename, done }: Props & { done: () => void }) {
-  const { panes, selected: allSelected, view, full, probes, signals, compared, duration } = useWorkspace.getState()
+  const { panes, selected: allSelected, view, full, probes, probeCount, signals, compared, duration } = useWorkspace.getState()
   const drawn = panes.flatMap((p) => p.signals)
   // One file holds one recording. The times in it are those of the recording, not of the graph.
   const recordings = [{ id: null, letter: 'A', filename, offset: 0, duration }, ...compared].filter((r) => drawn.some((id) => signals[id]!.recording === r.id))
@@ -73,7 +73,7 @@ function Form({ measurementId, filename, done }: Props & { done: () => void }) {
         <div>
           <div className="segmented" role="group" aria-label="Time">
             {Choice({ value: 'view', now: range, set: setRange, children: 'Visible' })}
-            {Choice({ value: 'probes', now: range, set: setRange, children: 'P1 to P2' })}
+            {probeCount === 2 && Choice({ value: 'probes', now: range, set: setRange, children: 'P1 to P2' })}
             {Choice({ value: 'full', now: range, set: setRange, children: 'Whole recording' })}
           </div>
           <p className="muted small">{formatSeconds(start, 3)} s to {formatSeconds(end, 3)} s</p>

@@ -1,14 +1,18 @@
 import { useLayoutEffect, useRef } from 'react'
+import type { ProbeResult } from '../../api/types'
 import { formatCount, formatDelta, formatSeconds, formatValue } from '../../shared/format'
-import { drawn } from '../workspace/data'
+import { drawn, previewValue } from '../workspace/data'
 import { Letter } from '../workspace/Letter'
-import { useWorkspace } from '../workspace/store'
+import { type PlottedSignal, type ProbeName, useWorkspace } from '../workspace/store'
 import { colorOf, writeValue } from '../workspace/style'
 import { useHover } from './hover'
+import { NOTES, short } from './LegendRow'
 import { nearestSample } from './samples'
 
-/** Details of the recorded sample at the pointer, for the one curve the pointer is on. */
-export function SampleTip() {
+interface Props { values: Map<string, ProbeResult>; current: boolean }
+
+/** Details of the one curve the pointer is on: the recorded sample at the pointer, or the value at the probe it touches. */
+export function SampleTip({ values, current }: Props) {
   const { at, id } = useHover()
   const signal = useWorkspace((s) => (id ? s.signals[id] : undefined))
   const other = useWorkspace((s) => s.compared.find((c) => c.id === signal?.recording))
@@ -24,13 +28,19 @@ export function SampleTip() {
   })
 
   const data = id ? drawn.get(id) : undefined
-  const sample = at && data ? nearestSample(data, at.t) : null
-  if (!signal || !data || !sample) return null
+  if (!at || !signal || !data) return null
+  const name = <div className="tip-name"><i style={{ background: colorOf(signal) }} /><Letter recording={signal.recording} />{signal.name}<span>{signal.group}</span></div>
+  if (at.probe) {
+    const result = values.get(signal.id)
+    return <div className="sample-tip" ref={box}>{name}<AtProbe name={at.probe} signal={signal} table={data.value_table} result={current ? result : undefined} /></div>
+  }
+  const sample = nearestSample(data, at.t)
+  if (!sample) return null
   const text = sample.value === null ? undefined : data.value_table?.[sample.value]
 
   return (
     <div className="sample-tip" ref={box}>
-      <div className="tip-name"><i style={{ background: colorOf(signal) }} /><Letter recording={signal.recording} />{signal.name}<span>{signal.group}</span></div>
+      {name}
       <div className="tip-value">
         {sample.value === null ? 'invalid' : text ?? writeValue(sample.value, signal.style.format)}
         <small>{text ? `= ${formatValue(sample.value)}` : signal.unit}</small>
@@ -43,5 +53,29 @@ export function SampleTip() {
       </dl>
       {data.reduced && <p>Zoom in to see every sample</p>}
     </div>
+  )
+}
+
+/** The value at a probe. It follows the probe while it moves, and is exact as soon as the server has answered. */
+function AtProbe({ name, signal, table, result }: { name: ProbeName; signal: PlottedSignal; table: Record<string, string> | null; result?: ProbeResult }) {
+  const t = useWorkspace((s) => s.probes![name])
+  const two = useWorkspace((s) => s.probeCount === 2)
+  const ready = result?.status === 'ready' ? result : null
+  const exact = ready?.[name]
+  const value = exact ? exact.value : previewValue(signal.id, t)
+  const text = exact ? exact.text : value == null ? null : table?.[value]
+  const missing = exact ? NOTES[exact.quality] : value === null ? NOTES.invalid : NOTES.unavailable
+  return (
+    <>
+      <div className="tip-value">
+        {value == null ? missing : <>{!exact && '≈ '}{text ?? writeValue(value, signal.style.format)}</>}
+        {value != null && <small>{text ? `= ${formatValue(value)}` : signal.unit}</small>}
+      </div>
+      <dl>
+        <dt>{name.toUpperCase()}</dt><dd>{formatSeconds(t)} s</dd>
+        <dt>Sample</dt><dd>{exact?.sample_t_ns == null ? '…' : `${formatSeconds(exact.sample_t_ns)} s`}</dd>
+        {two && ready?.delta !== null && <><dt>P2 − P1</dt><dd>{ready ? short(ready.delta) : '…'} {signal.unit}</dd></>}
+      </dl>
+    </>
   )
 }

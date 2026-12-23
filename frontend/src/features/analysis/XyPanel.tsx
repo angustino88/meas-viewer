@@ -8,7 +8,7 @@ import { cssVar, useTheme } from '../../shared/theme'
 import { Icon, Notice, Spinner } from '../../shared/ui'
 import { compact, ticksBetween } from '../graph/scales'
 import { previewValue, useDebounced, useProbeValues, useSettledView } from '../workspace/data'
-import { type Range, useWorkspace } from '../workspace/store'
+import { PROBES, type Range, useWorkspace } from '../workspace/store'
 import { SignalPicker } from './SignalPicker'
 import { closestPoint, limits, pairOf, type Plot, toX, toY, useXy } from './xy'
 
@@ -21,9 +21,11 @@ export function XyPanel({ measurementId, groups }: { measurementId: string; grou
   const chosen = useXy()
   const { selected, plotted, probes, dragging } = useWorkspace(useShallow((s) => ({ selected: s.selected, plotted: s.panes, probes: s.probes, dragging: s.dragging })))
   const { x, y } = pairOf(chosen, selected, plotted.flatMap((p) => p.signals), groups)
+  const two = useWorkspace((s) => s.probeCount === 2)
+  const between = two && chosen.range === 'probes'
   const view = useSettledView()
   const settled = useDebounced(dragging ? null : probes, 150)
-  const range: Range | null = chosen.range === 'view' ? view : settled && { start: Math.min(settled.p1, settled.p2), end: Math.max(settled.p1, settled.p2) }
+  const range: Range | null = !between ? view : settled && { start: Math.min(settled.p1, settled.p2), end: Math.max(settled.p1, settled.p2) }
   const query = useQuery({
     queryKey: ['xy', measurementId, x?.id, y?.id, range?.start, range?.end],
     queryFn: ({ signal }) => api.xy(measurementId, { x_id: x!.id, y_id: y!.id, start_ns: range!.start, end_ns: range!.end }, signal),
@@ -43,8 +45,8 @@ export function XyPanel({ measurementId, groups }: { measurementId: string; grou
         <button type="button" title="Swap the axes" disabled={!x || !y} onClick={() => useXy.setState({ x: y!.id, y: x!.id })}><Icon name="swap" /> over</button>
         <span>X</span><SignalPicker groups={groups} value={x} onPick={(s) => useXy.setState({ x: s.id, y: y?.id ?? null })} />
         <div className="segmented" role="group" aria-label="Time range">
-          <button type="button" aria-pressed={chosen.range === 'view'} onClick={() => useXy.setState({ range: 'view' })}>Visible time</button>
-          <button type="button" aria-pressed={chosen.range === 'probes'} onClick={() => useXy.setState({ range: 'probes' })}>P1 to P2</button>
+          <button type="button" aria-pressed={!between} onClick={() => useXy.setState({ range: 'view' })}>Visible time</button>
+          <button type="button" aria-pressed={between} onClick={() => { useWorkspace.getState().setProbeCount(2); useXy.setState({ range: 'probes' }) }}>P1 to P2</button>
         </div>
         <span className="muted small">{data && `${formatCount(data.samples)} points`}</span>
       </div>
@@ -63,7 +65,7 @@ function Scatter({ measurementId, data, x, y, range }: { measurementId: string; 
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [hovered, setHovered] = useState<number | null>(null)
   const theme = useTheme((s) => s.theme)
-  const { probes, dragging } = useWorkspace(useShallow(({ probes, dragging }) => ({ probes, dragging })))
+  const { probes, probeCount, dragging } = useWorkspace(useShallow(({ probes, probeCount, dragging }) => ({ probes, probeCount, dragging })))
   const { values } = useProbeValues(measurementId, [x.id, y.id])
   const plotted = useWorkspace((s) => s.signals[y.id])
   useEffect(() => {
@@ -130,7 +132,7 @@ function Scatter({ measurementId, data, x, y, range }: { measurementId: string; 
     s.setProbe('p1', data.t_ns[hovered]!)
     s.showProbe()
   }
-  const marks = (['p1', 'p2'] as const).flatMap((name) => {
+  const marks = PROBES.slice(0, probeCount).flatMap((name) => {
     const t = probes?.[name]
     if (t === undefined || t < range.start || t > range.end) return []
     // Not from the points, because those that cover each other are missing there.

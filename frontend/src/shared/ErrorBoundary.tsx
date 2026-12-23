@@ -1,0 +1,22 @@
+import { Component, type ReactNode } from 'react'
+import { Notice } from './ui'
+
+/** Without this, React removes the whole page when something in it fails, and the screen is empty. */
+export class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null }
+  static getDerivedStateFromError(error: unknown) {
+    return { error: error instanceof Error ? error : new Error(String(error)) }
+  }
+  render() {
+    const { error } = this.state
+    if (!error) return this.props.children
+    return (
+      <div className="center">
+        <Notice tone="error">This page could not be shown: {error.message}</Notice>
+        <p>Your files are safe. If the browser translates this page, turn the translation off.</p>
+        <button type="button" className="primary" onClick={() => location.reload()}>Load the page again</button>
+        <a href="#/">Back to all files</a>
+      </div>
+    )
+  }
+}

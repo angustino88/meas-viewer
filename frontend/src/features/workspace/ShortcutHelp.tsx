@@ -7,6 +7,7 @@ const MOUSE = [
   ['Shift Wheel', 'Move in time, also with Shift+drag'],
   ['Double-click', 'Show the whole recording'],
   ['Click', 'Select a curve, with Ctrl several'],
+  ['Hold a probe', 'Move it, and read the signal closest to the pointer. With the middle button too, move both'],
   ['Wheel on an axis', 'Scale it. Drag moves it, a double-click fits it'],
 ]
 

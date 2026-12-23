@@ -4,11 +4,11 @@ import { download } from '../../shared/download'
 import { formatDelta, formatSeconds, shorten } from '../../shared/format'
 import { cssVar } from '../../shared/theme'
 import { useLayout } from '../workspace/shortcuts'
-import { useWorkspace } from '../workspace/store'
+import { PROBES, useWorkspace } from '../workspace/store'
 import { useHover } from './hover'
 
 /** What helps to work with the graph, but does not belong in a picture of it. */
-const TOOLS = '.dense, .lane-tools, .lane-resize, .legend-resize, .legend-actions, .axis-grip, .sample-ring, .y-hover, .time-hover, .u-cursor-x, .u-cursor-y, .u-select, input'
+const TOOLS = '.dense, .lane-tools, .lane-resize, .legend-resize, .legend-actions, .axis-grip, .sample-ring, .probe-level, .probe-rise, .y-hover, .time-hover, .u-cursor-x, .u-cursor-y, .u-select, input'
 const MARGIN = 10
 const LINE = 20
 
@@ -52,8 +52,12 @@ async function graphImage(): Promise<Blob> {
 const openFile = () => queryClient.getQueryData<Measurement>(['measurement', useLayout.getState().measurementId])?.filename ?? 'Measurement'
 
 function heading(): [string, string][] {
-  const { view, probes, compared } = useWorkspace.getState()
-  const time = `${formatSeconds(view!.start, 3)} s to ${formatSeconds(view!.end, 3)} s     P1 ${formatSeconds(probes!.p1, 6)} s     P2 ${formatSeconds(probes!.p2, 6)} s     Δt ${formatDelta(probes!.p2 - probes!.p1)}`
+  const { view, probes, probeCount, compared } = useWorkspace.getState()
+  const time = [
+    `${formatSeconds(view!.start, 3)} s to ${formatSeconds(view!.end, 3)} s`,
+    ...PROBES.slice(0, probeCount).map((name) => `${name.toUpperCase()} ${formatSeconds(probes![name], 6)} s`),
+    ...(probeCount === 2 ? [`Δt ${formatDelta(probes!.p2 - probes!.p1)}`] : []),
+  ].join('     ')
   if (!compared.length) return [[openFile(), time]]
   return [[`A  ${openFile()}`, time], ...compared.map((c): [string, string] => [`${c.letter}  ${c.filename}`, c.offset ? `moved by ${formatSeconds(c.offset)} s` : ''])]
 }

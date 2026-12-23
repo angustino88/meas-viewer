@@ -87,6 +87,7 @@ export function Recordings({ open, listed, list }: { open: Measurement; listed: 
 /** Moves a recording in time, until the same thing happens at the same time. */
 function Position({ open, recording: r }: { open: Measurement; recording: Compared }) {
   const { shift } = useWorkspace.getState()
+  const two = useWorkspace((s) => s.probeCount === 2)
   const [text, setText] = useState(formatSeconds(r.offset))
   const [note, setNote] = useState<string | null>(null)
   useEffect(() => { setText(formatSeconds(r.offset)); setNote(null) }, [r.offset])
@@ -118,7 +119,7 @@ function Position({ open, recording: r }: { open: Measurement; recording: Compar
       <div>
         <button type="button" disabled={r.offset === 0} title="Both recordings start at 0 s" onClick={() => shift(r.id, 0)}>Same start</button>
         <button type="button" disabled={typeof real === 'string' || real === r.offset} title={typeof real === 'string' ? real : 'As far apart as they were recorded'} onClick={() => shift(r.id, real as number)}>Real time</button>
-        <button type="button" title={`Put P1 on an event in A and P2 on the same event in ${r.letter}. Then this brings them together.`} onClick={bringTogether}>P2 to P1</button>
+        <button type="button" disabled={!two} title={`${two ? '' : 'Switch on two probes first. '}Put P1 on an event in A and P2 on the same event in ${r.letter}. Then this brings them together.`} onClick={bringTogether}>P2 to P1</button>
       </div>
       <button type="button" onClick={draw}>Draw the same signals as A</button>
       {note && <p className="muted small" role="status">{note}</p>}

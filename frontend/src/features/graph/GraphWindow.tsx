@@ -27,6 +27,7 @@ export function GraphWindow({ measurementId, canLog }: { measurementId: string; 
   // With only the selected signals shown, lanes without one would be empty.
   const panes = show === 'only' && selected.length ? allPanes.filter((p) => drawnIds(p.signals).length) : allPanes
   const { add, addMany, move, setVisible } = useWorkspace.getState()
+  const probeCount = useWorkspace((s) => s.probeCount)
   const lanes = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [column, setColumn] = useState(400)
@@ -94,11 +95,11 @@ export function GraphWindow({ measurementId, canLog }: { measurementId: string; 
   return (
     <section className="graph" aria-label="Graph">
       <Toolbar />
-      <div className="graph-stage">
+      <div className="graph-stage" data-probes={probeCount}>
         <div className="graph-head">
           <div className="legend-head" style={{ width: legend }}>
             <AllVisible ids={allPanes.flatMap((p) => p.signals)} shown={(id) => signals[id]!.visible} set={setVisible} />
-            <span>Signal</span><span>P1</span><span>P2</span><span>P2 − P1</span>
+            <span>Signal</span>{probeCount > 0 && <span>P1</span>}{probeCount === 2 && <><span>P2</span><span>P2 − P1</span></>}
           </div>
         </div>
         <div className="lanes" ref={lanes}>
@@ -128,7 +129,7 @@ export function GraphWindow({ measurementId, canLog }: { measurementId: string; 
           </>
         )}
       </div>
-      <SampleTip />
+      <SampleTip values={values} current={current} />
       <StylePanel />
       {!empty && <Overview measurementId={measurementId} left={left} width={plot} />}
     </section>

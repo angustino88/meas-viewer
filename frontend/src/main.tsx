@@ -9,6 +9,7 @@ import { queryClient } from './api/queryClient'
 import { FilesPage } from './features/files/FilesPage'
 import { LoginGate } from './features/login/Login'
 import { WorkspacePage } from './features/workspace/WorkspacePage'
+import { ErrorBoundary } from './shared/ErrorBoundary'
 import './styles.css'
 
 function useHash() {
@@ -23,7 +24,7 @@ function useHash() {
 
 function App() {
   const id = /^#\/m\/([0-9a-f]{32})$/.exec(useHash())?.[1]
-  return id ? <WorkspacePage key={id} id={id} /> : <FilesPage />
+  return <ErrorBoundary key={id ?? ''}>{id ? <WorkspacePage id={id} /> : <FilesPage />}</ErrorBoundary>
 }
 
 // The charts draw text on a canvas, which does not wait for web fonts by itself.
