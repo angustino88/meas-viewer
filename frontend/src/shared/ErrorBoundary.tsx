@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from 'react'
+import { formatBuilt } from './format'
 import { Notice } from './ui'
 
 /** Without this, React removes the whole page when something in it fails, and the screen is empty. */
@@ -16,6 +17,10 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
         <p>Your files are safe. If the browser translates this page, turn the translation off.</p>
         <button type="button" className="primary" onClick={() => location.reload()}>Load the page again</button>
         <a href="#/">Back to all files</a>
+        <details>
+          <summary>Technical details</summary>
+          <pre>{`Version of ${formatBuilt(__BUILT__)}\n${error.stack ?? error.message}`}</pre>
+        </details>
       </div>
     )
   }

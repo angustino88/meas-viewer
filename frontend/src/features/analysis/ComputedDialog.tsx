@@ -1,8 +1,9 @@
 import { useMutation } from '@tanstack/react-query'
-import { type FormEvent, useRef, useState } from 'react'
+import { type FormEvent, useMemo, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import type { Group, SignalInfo } from '../../api/types'
 import { Dialog } from '../../shared/ui'
+import { signalsOf } from '../workspace/compare'
 import { forgetResults, reloadGroups } from '../workspace/groups'
 import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
@@ -29,7 +30,8 @@ function Form({ old, measurementId, groups, done }: { old: SignalInfo | null; me
   const [tried, setTried] = useState(false)
   const text = useRef<HTMLTextAreaElement>(null)
   const { inputs, problem } = resolveInputs(formula, chosen, groups, old?.id)
-  const byId = new Map(groups.flatMap((g) => g.signals.map((s) => [s.id, { signal: s, group: g }])))
+  const byId = signalsOf(groups)
+  const others = useMemo(() => (old ? groups.filter((g) => !g.signals.some((s) => s.id === old.id)) : groups), [groups, old])
   const missing = !name.trim() ? 'Enter a name.' : !formula.trim() ? 'Enter a formula.' : problem
 
   const save = useMutation({
@@ -79,7 +81,7 @@ function Form({ old, measurementId, groups, done }: { old: SignalInfo | null; me
       </label>
       <div className="computed-insert">
         <span>Insert</span>
-        <SignalPicker groups={groups.filter((g) => !g.signals.some((s) => s.id === old?.id))} value={null} onPick={insertSignal} />
+        <SignalPicker groups={others} value={null} onPick={insertSignal} />
         {FUNCTIONS.map(([fn, example, meaning]) => <button key={fn} type="button" title={`${example}\n${meaning}`} onClick={() => insertFunction(fn, example)}>{fn}</button>)}
       </div>
       {Object.keys(inputs).length > 0 && (

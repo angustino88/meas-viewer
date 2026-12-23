@@ -6,15 +6,18 @@ import type { Group, SignalInfo } from '../../api/types'
 import { formatCount } from '../../shared/format'
 import { createSearch, useSearchOptions } from '../../shared/search'
 import { SearchMenu } from '../../shared/SearchMenu'
+import { useHits } from '../../shared/useHits'
 import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { DatabaseBar } from '../trace/DatabaseBar'
 import { dragSignals } from '../graph/LegendRow'
 import { usable } from './compare'
 import { reloadGroups } from './groups'
-import { type Item, toRows } from './rows'
+import { type Item, listingOf, readItem, toRows } from './rows'
 import { hint, run, useLayout } from './shortcuts'
 import { type Compared, MOST_SIGNALS, useWorkspace } from './store'
 import { colorOf } from './style'
+
+const NONE: Group[] = []
 
 interface Props {
   measurementId: string // of the open recording
@@ -35,23 +38,24 @@ export function Explorer({ measurementId, recording: compared, groups, error, ca
   const { add, addMany, remove } = useWorkspace.getState()
   const [chosen, setChosen] = useState<string[]>([])
   const anchor = useRef<string | null>(null)
-  useEffect(() => setChosen([]), [search, options, measurementId, recording])
+  useEffect(() => setChosen((old) => (old.length ? [] : old)), [search, options, measurementId, recording])
   const total = groups?.reduce((n, g) => n + g.signals.length, 0) ?? 0
   const list = useRef<HTMLDivElement>(null)
   const removeComputed = useMutation({ mutationFn: (s: SignalInfo) => api.removeComputed(measurementId, s.id), onSuccess: () => reloadGroups(measurementId) })
 
+  const { sections, all } = listingOf(groups ?? NONE)
   const pattern = useMemo(() => createSearch(search, options), [search, options])
-  const rows = useMemo(() => toRows(groups ?? [], recording, pattern, toggled), [groups, recording, pattern, toggled])
+  const found = useHits(all, useMemo(() => ({ search: pattern, read: readItem }), [pattern]))
+  const hits = found.search.empty ? null : found.hits // what is listed now, while a new search may still run
+  const rows = useMemo(() => toRows(sections, hits, toggled), [sections, hits, toggled])
 
-  const found = !pattern.empty ? rows.flatMap((r) => (r.type === 'signal' ? [r] : [])) : []
-
-  const drawable = rows.flatMap((r) => (r.type === 'signal' && usable(r.signal, r.group) ? [r] : []))
-  const toAdd = drawable.filter((r) => chosen.includes(r.signal.id) && !plotted[r.signal.id])
+  const isChosen = useMemo(() => new Set(chosen), [chosen])
+  const toAdd = useMemo(() => (isChosen.size ? rows.filter((r) => r.type === 'signal').filter((r) => isChosen.has(r.signal.id) && usable(r.signal, r.group) && !plotted[r.signal.id]) : []), [rows, isChosen, plotted])
 
   /** As in a file list: Ctrl adds one, Shift selects up to here. */
   function choose(e: MouseEvent, id: string) {
     if (e.shiftKey && anchor.current) {
-      const ids = drawable.map((r) => r.signal.id)
+      const ids = rows.flatMap((r) => (r.type === 'signal' && usable(r.signal, r.group) ? [r.signal.id] : []))
       const [from, to] = [ids.indexOf(anchor.current), ids.indexOf(id)].sort((a, b) => a - b)
       return setChosen(ids.slice(Math.max(from!, 0), to! + 1))
     }
@@ -62,7 +66,7 @@ export function Explorer({ measurementId, recording: compared, groups, error, ca
 
   function addChosen() {
     if (toAdd.length === 1) add(toAdd[0]!.signal, toAdd[0]!.group, undefined, recording)
-    else addMany(toAdd)
+    else addMany(toAdd.map((x) => ({ ...x, recording })))
     setChosen([])
   }
 
@@ -88,10 +92,10 @@ export function Explorer({ measurementId, recording: compared, groups, error, ca
         <SearchMenu />
         {mine && !compared && <IconButton icon="formula" label={hint('compute')} disabled={!groups?.length} onClick={() => run('compute')} />}
       </div>
-      {found.length > 1 && (
+      {hits && hits.length > 1 && (
         <div className="found">
-          <span>{formatCount(found.length)} matches</span>
-          <DrawAll items={found} label="Add all matches" />
+          <span>{formatCount(hits.length)} matches</span>
+          <DrawAll items={hits} recording={recording} label="Add all matches" />
         </div>
       )}
       {error && <Notice tone="error">{error}</Notice>}
@@ -100,8 +104,8 @@ export function Explorer({ measurementId, recording: compared, groups, error, ca
       {groups?.length === 0 && (
         <p className="empty">{compared ? (canLog ? 'Open this recording to attach a DBC file. Then its signals appear here too.' : 'This file has no signals to show.') : canLog ? (mine ? 'Attach a DBC file to see decoded signals. The CAN trace works without one.' : 'The owner has not attached a DBC file yet. The CAN trace works without one.') : 'This file has no signals to show.'}</p>
       )}
-      {groups && groups.length > 0 && rows.length === 0 && <p className={`empty ${pattern.error ? 'error-text' : ''}`} role="status">{pattern.error ?? `No signal matches “${search}”.`}</p>}
-      <div className="signal-list" ref={list}>
+      {groups && groups.length > 0 && rows.length === 0 && !found.busy && <p className={`empty ${pattern.error ? 'error-text' : ''}`} role="status">{pattern.error ?? `No signal matches “${search}”.`}</p>}
+      <div className="signal-list" ref={list} aria-busy={found.busy}>
         <div style={{ height: virtual.getTotalSize(), position: 'relative' }}>
           {virtual.getVirtualItems().map((item) => {
             const row = rows[item.index]!
@@ -116,7 +120,7 @@ export function Explorer({ measurementId, recording: compared, groups, error, ca
                     {source && <span className="muted small">{source}</span>}
                     <span className="muted small count">{items.length}</span>
                   </button>
-                  <DrawAll items={items} label="Add all" />
+                  <DrawAll items={items} recording={recording} label="Add all" />
                 </div>
               )
             }
@@ -124,9 +128,9 @@ export function Explorer({ measurementId, recording: compared, groups, error, ca
             const active = plotted[signal.id]
             const possible = usable(signal, group)
             return (
-              <div key={signal.id} className={`signal-row ${active ? 'plotted' : ''} ${chosen.includes(signal.id) ? 'chosen' : ''}`} style={style} draggable={possible}
+              <div key={signal.id} className={`signal-row ${active ? 'plotted' : ''} ${isChosen.has(signal.id) ? 'chosen' : ''}`} style={style} draggable={possible}
                 onDragStart={(e) => dragSignals(e, signal.id, chosen)} onDragEnd={(e) => { if (e.dataTransfer.dropEffect !== 'none') setChosen([]) }}>
-                <button type="button" className="signal-name" disabled={!possible} aria-pressed={chosen.includes(signal.id)}
+                <button type="button" className="signal-name" disabled={!possible} aria-pressed={isChosen.has(signal.id)}
                   onClick={(e) => choose(e, signal.id)} onDoubleClick={() => { if (!active) add(signal, group, undefined, recording); setChosen([]) }}
                   onKeyDown={(e) => { if (e.key === 'Enter' && toAdd.length) { e.preventDefault(); addChosen() } }}
                   title={[signal.name, signal.formula ? `= ${signal.formula}` : signal.comment, possible ? (active ? 'Already in the graph' : 'Double-click to add it to the graph, or drag it onto a lane') : group.sample_count ? 'This kind of data cannot be drawn' : 'No samples'].filter(Boolean).join('\n')}>
@@ -159,15 +163,20 @@ export function Explorer({ measurementId, recording: compared, groups, error, ca
 }
 
 /** Draws signals in one new lane, or removes them when all of them are drawn. */
-function DrawAll({ items, label }: { items: Item[]; label: string }) {
+function DrawAll({ items, recording, label }: { items: Item[]; recording: string | null; label: string }) {
   const signals = useWorkspace((s) => s.signals)
-  const possible = items.filter(({ signal, group }) => usable(signal, group))
-  const missing = possible.filter(({ signal }) => !signals[signal.id])
+  // More than the graph can show are not needed to know that they are too many.
+  const possible = useMemo(() => {
+    const some: Item[] = []
+    for (const item of items) if (usable(item.signal, item.group) && some.push(item) > 2 * MOST_SIGNALS) break
+    return some
+  }, [items])
+  const missing = useMemo(() => possible.filter(({ signal }) => !signals[signal.id]), [possible, signals])
   if (!possible.length) return null
   if (!missing.length) return <button type="button" className="draw-all" onClick={() => possible.forEach(({ signal }) => useWorkspace.getState().remove(signal.id))}>Remove</button>
   const room = MOST_SIGNALS - Object.keys(signals).length
   return (
-    <button type="button" className="draw-all" disabled={missing.length > room} onClick={() => useWorkspace.getState().addMany(missing)}
+    <button type="button" className="draw-all" disabled={missing.length > room} onClick={() => useWorkspace.getState().addMany(missing.map((x) => ({ ...x, recording })))}
       title={missing.length > room ? `The graph can show ${MOST_SIGNALS} signals. Search for fewer.` : `Add ${missing.length} signals in one lane`}>
       {label}
     </button>

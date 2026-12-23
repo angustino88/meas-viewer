@@ -35,6 +35,9 @@ location /assets/ {
     expires 1y;
 }
 
+# The page names the files of this version, so the browser has to ask for it every time.
+# Without this it can go on with an old version after an update.
 location / {
+    expires -1;
     try_files $uri /index.html;
 }

@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { Group, SignalInfo } from '../../api/types'
+import { signalsOf } from '../workspace/compare'
 
 interface XyState { x: string | null; y: string | null; range: 'view' | 'probes' }
 const initial: XyState = { x: null, y: null, range: 'view' }
@@ -10,9 +11,9 @@ export const resetXy = () => useXy.setState(initial)
 
 /** The chosen signals. Until the user chooses, the first two of the selection or of the graph. */
 export function pairOf(chosen: Pick<XyState, 'x' | 'y'>, selected: string[], plotted: string[], groups: Group[]) {
-  const byId = new Map(groups.flatMap((g) => g.signals.map((s) => [s.id, s] as const)))
+  const byId = signalsOf(groups)
   const free = (selected.length > 1 ? selected : plotted).filter((id) => byId.has(id) && id !== chosen.x && id !== chosen.y)
-  const take = (id: string | null): SignalInfo | null => byId.get(id ?? '') ?? byId.get(free.shift() ?? '') ?? null
+  const take = (id: string | null): SignalInfo | null => (byId.get(id ?? '') ?? byId.get(free.shift() ?? ''))?.signal ?? null
   return { x: take(chosen.x), y: take(chosen.y) }
 }
 
