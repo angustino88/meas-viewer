@@ -1,3 +1,4 @@
+import collections
 import hashlib
 import itertools
 from datetime import timedelta
@@ -211,6 +212,142 @@ def test_orders_in_memory_are_limited(client, blf, monkeypatch):
     for column in ("id", "gap", "id"):
         get(client, blf["id"], sort=column)
         assert len(trace_order._known) == 1
+
+
+def every(client, mid, **params):
+    total = get(client, mid, "/count", **params)["count"]
+    pages = range(0, total, 1000)
+    return [r for o in pages for r in get(client, mid, offset=o, limit=1000, **params)]
+
+
+def test_trace_with_several_messages(client, blf):
+    mid = blf["id"]
+    rows = every(client, mid)
+    listed = get(client, mid, "/identifiers")
+    counts = collections.Counter(
+        (r["channel"], r["can_id"], r["extended"]) for r in rows if not r["error"]
+    )
+    assert {(i["channel"], i["can_id"], i["extended"]): i["frame_count"] for i in listed} == counts
+    assert {i["key"]: i["name"] for i in listed}["1-200"] == "VehicleMotion"
+    assert {i["key"]: i["source_address"] for i in listed}["2-CF00403x"] == 3
+
+    chosen = {(1, 0x200, False), (2, 0x0CF00403, True)}
+
+    def numbers(rows):
+        return [r["frame"] for r in rows]
+
+    def one_of(r, wanted):
+        named = not r["error"] or r["can_id"]
+        return bool(named) and (r["channel"], r["can_id"], r["extended"]) in wanted
+
+    keys = "1-200.2-CF00403x"
+    assert numbers(every(client, mid, only=keys)) == [r["frame"] for r in rows if one_of(r, chosen)]
+    shown = every(client, mid, hide=keys)
+    assert numbers(shown) == [r["frame"] for r in rows if not one_of(r, chosen)]
+    # Together with the other filters
+    assert every(client, mid, only=keys, search="vehicle") == every(client, mid, only="1-200")
+    assert every(client, mid, only=keys, search="nothing") == []
+    assert every(client, mid, only=keys, channel=2) == every(client, mid, only="2-CF00403x")
+    for bad in ("1-200,1-300", "200", "1-xyz", "1-200."):
+        r = client.get(f"{API}/measurements/{mid}/frames", params={"only": bad})
+        assert r.status_code == 422, bad
+
+
+def test_trace_search_for_several_words(client, blf):
+    def names(search):
+        return {r["name"] or hex(r["can_id"]) for r in every(client, blf["id"], search=search)}
+
+    assert names("vehiclemo, 0x400") == {"VehicleMotion", "SteeringAngle"}
+    assert names("0x100;0x200 0x3a1") == {"EngineStatus", "VehicleMotion", "0x3a1"}
+    assert names("*status") == {"EngineStatus", "BatteryStatus"}
+    assert names("eng*") == {"EngineStatus"}
+    assert names("status*") == set()
+    assert names("0x?00") >= {"EngineStatus", "VehicleMotion", "SteeringAngle", "BatteryStatus"}
+    assert names("0xCF004*") == {"EEC1"}
+    assert names(" , ") == set() and names("[, (*") == set()
+
+
+@pytest.mark.parametrize(
+    ("pattern", "sort"),
+    [("7D7D", None), ("7D7D", "cycle"), ("2:7D", None), ("0?5?", "id"), ("??", None)],
+)
+def test_finding_bytes_in_the_trace(client, blf, pattern, sort):
+    mid = blf["id"]
+    order = {"sort": sort, "descending": True} if sort else {}
+    place, _, digits = pattern.rpartition(":")
+    wanted = [digits[i : i + 2] for i in range(0, len(digits), 2)]
+
+    def fits(r):
+        data = r["data"].split()
+        starts = [int(place)] if place else range(len(data))
+        return any(
+            len(data) >= at + len(wanted)
+            and all(
+                w in ("??", d) or (w[0] in ("?", d[0]) and w[1] in ("?", d[1]))
+                for w, d in zip(wanted, data[at:], strict=False)
+            )
+            for at in starts
+        )
+
+    for filtered in ({}, {"channel": 2}):
+        rows = every(client, mid, **filtered, **order)
+        hits = [i for i, r in enumerate(rows) if fits(r)]
+        assert hits
+
+        def find(filtered=filtered, **params):
+            return get(client, mid, "/find", bytes=pattern, **params, **filtered, **order)
+
+        assert find() == {"number": 1, "count": len(hits), "offset": hits[0]}
+        assert find(back=True)["offset"] == hits[-1]
+        for n in (0, len(hits) // 2, len(hits) - 1):
+            here = rows[hits[n]]["frame"]
+            after, before = (n + 1) % len(hits), (n - 1) % len(hits)
+            assert find(after=here) == {
+                "number": after + 1,
+                "count": len(hits),
+                "offset": hits[after],
+            }
+            assert find(after=here, back=True)["offset"] == hits[before]
+
+        # Only these rows: the time since the same ID stays the real one.
+        only = every(client, mid, data=pattern, **filtered, **order)
+        assert [r["frame"] for r in only] == [rows[i]["frame"] for i in hits]
+        assert [r["cycle_ns"] for r in only] == [rows[i]["cycle_ns"] for i in hits]
+
+
+def test_rows_with_bytes_are_the_same_in_very_long_recordings(client, blf, monkeypatch):
+    rows = every(client, blf["id"], data="7D7D")
+    monkeypatch.setattr(trace_order, "MOST_FRAMES", 100)
+    assert every(client, blf["id"], data="7D7D") == rows and len(rows) > 100
+    r = client.get(f"{API}/measurements/{blf['id']}/frames/find", params={"bytes": "7D7D"})
+    assert r.status_code == 409
+
+
+def test_finding_bytes_between_rows_with_other_bytes(client, blf):
+    mid = blf["id"]
+    both = [r for r in every(client, mid, data="7D7D") if "FF FF" in r["data"]]
+    found = get(client, mid, "/find", bytes="FFFF", data="7D7D")
+    assert found["count"] == len(both) > 0
+    assert get(client, mid, "/find", bytes="123456789ABCDE") is None
+    for bad in ("7", "7D 7D", "GG", ":7D", "1:", "(..)", "7D" * 65):
+        for name, path in (("bytes", "/find"), ("data", "")):
+            r = client.get(f"{API}/measurements/{mid}/frames{path}", params={name: bad})
+            assert r.status_code == 422, bad
+
+
+def test_latest_frames_with_bytes_are_compared_with_the_frame_before(client, blf):
+    mid = blf["id"]
+    rows = every(client, mid)
+    latest = get(client, mid, "/latest", data="7D7D")
+    assert latest
+    for r in latest:
+        same = [
+            x
+            for x in rows[: r["frame"]]
+            if all(x[k] == r[k] for k in ("channel", "can_id", "extended", "rx", "error"))
+        ]
+        assert r["previous"] == same[-1]["data"]
+        assert r["cycle_ns"] == r["t_ns"] - same[-1]["t_ns"]
 
 
 def test_latest_frame_of_every_identifier(client, blf):

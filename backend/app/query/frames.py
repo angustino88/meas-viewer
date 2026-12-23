@@ -1,5 +1,6 @@
 """CAN trace queries."""
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -11,6 +12,8 @@ from app.decoders import j1939
 from app.decoders.dbc import Match, MessageMatcher, load_dbc
 from app.domain import can_errors
 from app.domain.models import DatabaseAttachment, FrameIdSummary
+from app.processing.checks import name_pattern
+from app.query import data_pattern
 from app.query.duck import cursor
 from app.storage.local import LocalStorage
 
@@ -96,6 +99,8 @@ class TraceFilter:
     errors_only: bool = False
     # Identifiers as (channel, can_id, extended). None means no identifier filter.
     identifiers: list[tuple[int, int, bool]] | None = None
+    hidden: list[tuple[int, int, bool]] | None = None
+    data: str = ""  # only frames with these bytes, see data_pattern.py
 
     def where(self) -> tuple[str, dict]:
         parts, params = [], {}
@@ -110,38 +115,111 @@ class TraceFilter:
         if self.identifiers is not None:
             if not self.identifiers:
                 return "false", {}
-            # Same packing as the frame index: one integer list is much faster than ORs.
-            params["ids"] = [(c << 32) | (int(x) << 30) | i for c, i, x in self.identifiers]
-            parts.append(
-                # An error frame without an identifier is stored with 0.
-                "(NOT error OR can_id > 0) AND list_contains($ids, (channel::BIGINT << 32) "
-                "| (extended::BIGINT << 30) | can_id)"
-            )
+            params["ids"] = _packed(self.identifiers)
+            parts.append(_ONE_OF.format("$ids"))
+        if self.hidden:
+            params["hidden"] = _packed(self.hidden)
+            parts.append(f"NOT ({_ONE_OF.format('$hidden')})")
+        if self.data:
+            parts.append("regexp_matches(hex(data), $data)")
+            params["data"] = data_pattern.regex(self.data)
         return " AND ".join(parts) or "true", params
+
+
+# Same packing as the frame index: one integer list is much faster than ORs.
+# An error frame without an identifier is stored with 0.
+_ONE_OF = (
+    "(NOT error OR can_id > 0) AND list_contains({}, (channel::BIGINT << 32) "
+    "| (extended::BIGINT << 30) | can_id)"
+)
+
+
+def _packed(identifiers: list[tuple[int, int, bool]]) -> list[int]:
+    return [(c << 32) | (int(x) << 30) | i for c, i, x in identifiers]
 
 
 def search_identifiers(
     s: Session, measurement_id: str, text: str, decoder: TraceDecoder
 ) -> list[tuple[int, int, bool]]:
-    """Identifiers whose hex ID or DBC message name matches the search text."""
-    text = text.strip().lower()
-    hex_text = text.removeprefix("0x").removesuffix("x").lstrip("0") or "0"
+    """Identifiers whose hex ID or DBC message name matches one of the words, which can have * and ?
+    in them."""
+    tests = [_identifier_test(word) for word in re.split(r"[\s,;]+", text) if word]
+    result = []
+    for key in recorded_identifiers(s, measurement_id):
+        match = decoder.find(*key)
+        name = match.message.name if match else ""
+        if any(test(key[1], name) for test in tests):
+            result.append(key)
+    return result
+
+
+def _identifier_test(word: str):
+    word = word.lower()
+    only_id = word.startswith("0x")
+    digits = word.removeprefix("0x").removesuffix("x").lstrip("0") or "0"
+    if "*" in word or "?" in word:
+        name = re.compile(name_pattern(word), re.IGNORECASE)
+        # An ID has a clear start and end. Anything else than hex digits fits no ID.
+        number = re.compile(
+            "".join({"*": ".*", "?": "."}.get(c, re.escape(c)) for c in digits), re.IGNORECASE
+        )
+        return lambda can_id, text: (
+            bool(number.fullmatch(f"{can_id:x}")) or (not only_id and bool(name.search(text)))
+        )
     try:
-        wanted_id = int(hex_text, 16)
+        wanted = int(digits, 16)
     except ValueError:
-        wanted_id = None
-    only_id = text.startswith("0x")
+        wanted = None
+    return lambda can_id, text: can_id == wanted or (not only_id and word in text.lower())
+
+
+def recorded_identifiers(s: Session, measurement_id: str) -> list[tuple[int, int, bool]]:
     rows = s.execute(
         select(FrameIdSummary.can_channel, FrameIdSummary.can_id, FrameIdSummary.extended).where(
             FrameIdSummary.measurement_id == measurement_id
         )
     )
+    return [tuple(row) for row in rows]
+
+
+def identifier_key(channel: int, can_id: int, extended: bool) -> str:
+    """As in the filter of the trace: "1-100", or "2-CF00400x" for an extended identifier."""
+    return f"{channel}-{can_id:X}{'x' if extended else ''}"
+
+
+def read_identifiers(keys: str) -> list[tuple[int, int, bool]]:
+    """Separated by dots, which stay one character in an address."""
     result = []
-    for channel, can_id, extended in rows:
-        match = decoder.find(channel, can_id, extended)
-        by_name = not only_id and match and text in match.message.name.lower()
-        if by_name or can_id == wanted_id:
-            result.append((channel, can_id, extended))
+    for key in keys.split("."):
+        found = re.fullmatch(r"(\d{1,3})-([0-9A-F]{1,8})(x?)", key)
+        if not found:
+            raise ValueError(f"{key[:20]!r} is not an identifier.")
+        result.append((int(found[1]), int(found[2], 16), bool(found[3])))
+    return result
+
+
+def list_identifiers(s: Session, measurement_id: str, decoder: TraceDecoder) -> list[dict]:
+    """Every identifier of the recording, to choose from."""
+    rows = s.scalars(
+        select(FrameIdSummary)
+        .where(FrameIdSummary.measurement_id == measurement_id)
+        .order_by(FrameIdSummary.can_channel, FrameIdSummary.extended, FrameIdSummary.can_id)
+    )
+    result = []
+    for row in rows:
+        key = (row.can_channel, row.can_id, row.extended)
+        match = decoder.find(*key)
+        result.append(
+            {
+                "key": identifier_key(*key),
+                "channel": row.can_channel,
+                "can_id": row.can_id,
+                "extended": row.extended,
+                "name": match.message.name if match else None,
+                "source_address": match.source_address if match else None,
+                "frame_count": row.frame_count,
+            }
+        )
     return result
 
 
@@ -161,7 +239,8 @@ def page(path: Path, f: TraceFilter, offset: int, limit: int) -> list[dict]:
     return [dict(zip(names, row, strict=True)) for row in rel.fetchall()]
 
 
-# Fixed position has one row for each of these. A filter takes or leaves all frames of such a group.
+# Fixed position has one row for each of these. Every filter takes or leaves all frames of such a
+# group, apart from the one for data.
 SAME = "channel, can_id, extended, rx, error"
 NEAR = 200_000  # frames: nearly every identifier was sent again within that
 
@@ -173,6 +252,15 @@ def page_with_gaps(path: Path, f: TraceFilter, offset: int, limit: int) -> list[
     rows = page(path, f, offset - before, limit + before)
     if len(rows) <= before:
         return []
+    if f.data:
+        for row, above in zip(rows[1:], rows, strict=False):
+            row["gap_ns"] = row["t_ns"] - above["t_ns"]
+        rows[0]["gap_ns"] = None
+        earlier = frames_before(path, rows)
+        for row in rows:
+            found = earlier.get(row["frame"])
+            row["cycle_ns"] = found and row["t_ns"] - found[1]
+        return rows[before:]
     last: dict[tuple, int] = {}
     first = {}  # row of every identifier for which the frame before is not on this page
     for i, row in enumerate(rows):
@@ -198,6 +286,24 @@ def page_with_gaps(path: Path, f: TraceFilter, offset: int, limit: int) -> list[
     return rows[before:]
 
 
+def frames_before(path: Path, rows: list[dict]) -> dict[int, tuple[int, int]]:
+    """Number and time of the frame before with the same identifier, also if the filter hides it."""
+    numbers = [int(r["frame"]) for r in rows]
+    found = cursor().execute(
+        "SELECT * FROM (SELECT frame, lag(frame) OVER same AS before, lag(t_ns) OVER same "
+        "FROM read_parquet($p) WHERE list_contains($ids, can_id) AND frame <= $last "
+        f"WINDOW same AS (PARTITION BY {SAME} ORDER BY frame)) "
+        "WHERE before IS NOT NULL AND list_contains($numbers, frame)",
+        {
+            "p": str(path),
+            "ids": list({r["can_id"] for r in rows}),
+            "last": max(numbers),
+            "numbers": numbers,
+        },
+    )
+    return {frame: (before, t) for frame, before, t in found.fetchall()}
+
+
 def _same(row: dict) -> tuple:
     return tuple(row[name] for name in SAME.split(", "))
 
@@ -206,12 +312,8 @@ def message_names(
     s: Session, measurement_id: str, decoder: TraceDecoder
 ) -> list[tuple[int, int, bool, str]]:
     """The names that the trace shows, as (channel, can_id, extended, name)."""
-    rows = s.execute(
-        select(FrameIdSummary.can_channel, FrameIdSummary.can_id, FrameIdSummary.extended).where(
-            FrameIdSummary.measurement_id == measurement_id
-        )
-    )
-    return [(*key, m.message.name) for key in map(tuple, rows) if (m := decoder.find(*key))]
+    keys = recorded_identifiers(s, measurement_id)
+    return [(*key, m.message.name) for key in keys if (m := decoder.find(*key))]
 
 
 def count(path: Path, f: TraceFilter) -> int:
@@ -225,19 +327,31 @@ def count(path: Path, f: TraceFilter) -> int:
 
 def seek(path: Path, f: TraceFilter, t_ns: int) -> int:
     """Row number, inside the filtered trace, of the first frame at or after t_ns."""
-    where, params = f.where()
-    con = cursor()
-    frame = con.execute(
-        "SELECT min(frame) FROM read_parquet($p) WHERE t_ns >= $t", {"p": str(path), "t": t_ns}
-    ).fetchone()[0]
+    frame = (
+        cursor()
+        .execute(
+            "SELECT min(frame) FROM read_parquet($p) WHERE t_ns >= $t", {"p": str(path), "t": t_ns}
+        )
+        .fetchone()[0]
+    )
     if frame is None:
         return max(count(path, f) - 1, 0)
+    return row_of(path, f, frame)
+
+
+def row_of(path: Path, f: TraceFilter, frame: int) -> int:
+    """How many rows the filtered trace has before this frame."""
+    where, params = f.where()
     if where == "true":
         return frame
-    return con.execute(
-        f"SELECT count(*) FROM read_parquet($p) WHERE frame < $f AND {where}",
-        {"p": str(path), "f": frame, **params},
-    ).fetchone()[0]
+    return (
+        cursor()
+        .execute(
+            f"SELECT count(*) FROM read_parquet($p) WHERE frame < $f AND {where}",
+            {"p": str(path), "f": frame, **params},
+        )
+        .fetchone()[0]
+    )
 
 
 def latest(path: Path, f: TraceFilter, t_ns: int | None) -> list[tuple[dict, dict | None]]:
@@ -260,14 +374,22 @@ def latest(path: Path, f: TraceFilter, t_ns: int | None) -> list[tuple[dict, dic
     ]
     if not pairs:
         return []
+    if f.data:  # compared with the frame before, not with the one that has the same bytes
+        found = _read(path, [numbers[0] for numbers in pairs])
+        earlier = frames_before(path, list(found.values()))
+        pairs = [[n[0], *earlier.get(n[0], ())[:1]] for n in pairs]
+    rows = _read(path, [n for numbers in pairs for n in numbers])
+    return [(rows[n[0]], rows[n[1]] if len(n) > 1 else None) for n in pairs]
+
+
+def _read(path: Path, numbers: list[int]) -> dict[int, dict]:
     # Written into the query, because DuckDB skips parts of the file only for constants.
-    wanted = ", ".join(str(int(n)) for numbers in pairs for n in numbers)
+    wanted = ", ".join(str(int(n)) for n in numbers)
     rel = cursor().execute(
         f"SELECT * FROM read_parquet($p) WHERE frame IN ({wanted})", {"p": str(path)}
     )
     names = [d[0] for d in rel.description]
-    rows = {r["frame"]: r for r in (dict(zip(names, x, strict=True)) for x in rel.fetchall())}
-    return [(rows[n[0]], rows[n[1]] if len(n) > 1 else None) for n in pairs]
+    return {r["frame"]: r for r in (dict(zip(names, x, strict=True)) for x in rel.fetchall())}
 
 
 def one(path: Path, frame: int) -> dict | None:

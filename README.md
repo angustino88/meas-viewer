@@ -226,7 +226,23 @@ bookmarks and the CAN trace use only the open recording. A CAN log needs its DBC
 
 Click the name of a column to **sort** by it, again for the other way, and a third time to go back to the usual order. All frames are
 sorted, not only the visible ones, for recordings of up to 20 million frames. Both times stay those in the recording. A
-click on **Δt ID** lists the longest gaps first: with one message in the search field, these are its timeouts.
+click on **Δt ID** lists the longest gaps first: with one message chosen, these are its timeouts.
+
+**Several messages:** **Messages** lists every message of the recording to tick. Untick some to hide them, or use **Untick all** and tick
+those that you want to see. The search field takes several IDs or names too: `0x100, Vehicle*`. A `*` stands for any text, a `?` for one
+character. Error frames without an ID stay when messages are hidden, and are not shown when only some are chosen.
+
+**Find bytes** in the data of all frames that pass the filter. Enter goes to the next frame, Shift+Enter to the one before, and the bytes are
+marked. In fixed position, the probe goes to the time of the next one. **Only these** hides all other frames: **Δt ID** stays the time
+since the frame before with the same ID, also when that one is hidden.
+
+| Enter | Finds |
+|---|---|
+| `8B 30`, `8b30` or `0x8B, 0x30` | These bytes after each other, at any place |
+| `8B ?? 3?` | `??` is any byte, `?` any digit |
+| `2: 8B` | Only at byte 2. The first byte is 0 |
+
+To find a value of a signal instead, use **Events**.
 
 In fixed position, bytes that differ from the frame before are bold, and the others are gray. Expanded rows stay open while the
 probe moves, so you can watch the signals of a message. Without **Link to probe**, the view stays at its time until you enter another one.

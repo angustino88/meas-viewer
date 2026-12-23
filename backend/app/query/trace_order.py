@@ -6,13 +6,14 @@ kept in memory: afterwards every page only reads its own rows.
 
 import threading
 from collections import OrderedDict
+from dataclasses import replace
 from pathlib import Path
 from typing import Literal, NamedTuple
 
 import numpy as np
 
 from app.query.duck import cursor
-from app.query.frames import SAME, TraceFilter
+from app.query.frames import SAME, TraceFilter, row_of
 
 Column = Literal[
     "time", "gap", "cycle", "channel", "id", "name", "direction", "type", "dlc", "length", "data"
@@ -141,6 +142,15 @@ class Order:
         frame = row if kept is None else kept[row]
         return int(np.argmax(frames == frame))
 
+    def places(self, wanted: np.ndarray) -> np.ndarray:
+        """Where these frames are in this order, from top to bottom."""
+        frames = self._sorted.frames
+        if not len(frames):
+            return np.empty(0, np.int64)
+        chosen = np.zeros(max(frames.max(), wanted.max(initial=0)) + 1, bool)
+        chosen[wanted] = True
+        return np.flatnonzero(chosen[frames])
+
     def page(self, offset: int, limit: int) -> list[dict]:
         """As `page_with_gaps`. Both times are those in the recording, not between sorted rows."""
         frames, kept = self._sorted
@@ -172,3 +182,51 @@ class Order:
             f"SELECT {columns} FROM read_parquet($p) WHERE frame IN ({wanted})",
             {"p": str(self.path)},
         )
+
+
+class TooManyFrames(Exception):
+    pass
+
+
+def find_data(
+    path: Path, f: TraceFilter, order: Order | None, data: str, after: int | None, back: bool
+) -> dict | None:
+    """The next frame with these bytes, from the frame `after` on, in the order of the trace. From
+    the last one it goes on with the first."""
+    where, params = replace(f, data=data).where()
+    if f.data:  # one name for two patterns is not possible
+        kept, extra = f.where()
+        extra["shown"] = extra.pop("data")
+        where, params = f"{where} AND {kept.replace('$data', '$shown')}", {**params, **extra}
+
+    def build() -> np.ndarray:
+        found = cursor().execute(
+            f"SELECT frame::INTEGER AS frame FROM read_parquet($p) WHERE {where} "
+            f"ORDER BY frame LIMIT {MOST_FRAMES + 1}",
+            {"p": str(path), **params},
+        )
+        return np.asarray(found.fetchnumpy()["frame"])
+
+    hits = _remember((str(path), "hits", where, repr(params)), build)
+    if len(hits) > MOST_FRAMES:
+        raise TooManyFrames
+    places = order.places(hits) if order else hits
+    if not len(places):
+        return None
+    here = after
+    if order and after is not None:
+        at = order.places(np.array([after]))
+        here = int(at[0]) if len(at) else None
+    if here is None:
+        i = -1 if back else 0
+    elif back:
+        i = int(np.searchsorted(places, here, "left")) - 1
+    else:
+        i = int(np.searchsorted(places, here, "right"))
+    i %= len(places)
+    place = int(places[i])
+    return {
+        "number": i + 1,
+        "count": len(places),
+        "offset": place if order else row_of(path, f, place),
+    }

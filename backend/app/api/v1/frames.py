@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api.deps import CurrentUser, Db, Storage, ready_measurement
 from app.core.config import get_settings
-from app.query import frames, trace_order
+from app.query import data_pattern, frames, trace_order
 
 router = APIRouter(prefix="/measurements/{measurement_id}/frames", tags=["trace"])
 
@@ -21,7 +21,10 @@ class Trace:
         channel: int | None = None,
         direction: Literal["rx", "tx"] | None = None,
         errors_only: bool = False,
-        search: Annotated[str, Query(max_length=100)] = "",
+        search: Annotated[str, Query(max_length=1000)] = "",
+        only: Annotated[str | None, Query(max_length=30_000)] = None,
+        hide: Annotated[str | None, Query(max_length=30_000)] = None,
+        data: Annotated[str, Query(pattern=f"^$|{data_pattern.SYNTAX}")] = "",
         sort: trace_order.Column | None = None,
         descending: bool = False,
     ):
@@ -31,16 +34,26 @@ class Trace:
         self.path = storage.frames_path(measurement_id)
         self.total = m.frame_count
         self.decoder = frames.TraceDecoder(s, measurement_id, storage)
-        identifiers = None
+        try:
+            identifiers = frames.read_identifiers(only) if only else None
+            hidden = frames.read_identifiers(hide) if hide else None
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from None
         if search.strip():
-            identifiers = frames.search_identifiers(s, measurement_id, search, self.decoder)
+            found = frames.search_identifiers(s, measurement_id, search, self.decoder)
+            chosen = None if identifiers is None else set(identifiers)
+            identifiers = [i for i in found if chosen is None or i in chosen]
         self.filter = frames.TraceFilter(
             channel=channel,
             rx=None if direction is None else direction == "rx",
             errors_only=errors_only,
             identifiers=identifiers,
+            hidden=hidden,
+            data=data,
         )
         self.order = None
+        if data and not sort and self.total <= trace_order.MOST_FRAMES:
+            sort = "time"  # the same rows, but without looking for the bytes again for every page
         if sort:
             if self.total > trace_order.MOST_FRAMES:
                 most = trace_order.MOST_FRAMES // 1_000_000
@@ -78,6 +91,26 @@ def seek(trace: TraceDep, t_ns: int) -> dict:
     """Row to scroll to for a given time, for "go to time" and probe sync."""
     offset = frames.seek(trace.path, trace.filter, t_ns)
     return {"offset": trace.order.position(offset) if trace.order else offset}
+
+
+@router.get("/find")
+def find_data(
+    trace: TraceDep,
+    bytes: Annotated[str, Query(pattern=data_pattern.SYNTAX)],
+    after: Annotated[int | None, Query(ge=0)] = None,
+    back: bool = False,
+) -> dict | None:
+    """The next row whose data has these bytes, or the one before."""
+    try:
+        return trace_order.find_data(trace.path, trace.filter, trace.order, bytes, after, back)
+    except trace_order.TooManyFrames:
+        most = trace_order.MOST_FRAMES // 1_000_000
+        raise HTTPException(409, f"More than {most} million frames have these bytes.") from None
+
+
+@router.get("/identifiers")
+def list_identifiers(measurement_id: str, trace: TraceDep, s: Db) -> list[dict]:
+    return frames.list_identifiers(s, measurement_id, trace.decoder)
 
 
 @router.get("/latest")

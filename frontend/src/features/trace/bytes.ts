@@ -13,10 +13,10 @@ export const byteCount = (data: string) => (data ? (data.length + 1) / 3 : 0)
 /** Characters that this many bytes need, with a wider gap after every eighth. */
 export const dataWidth = (bytes: number) => (bytes ? bytes * 3 - 1 + Math.floor((bytes - 1) / 8) : 0)
 
-export interface Run { text: string; changed: boolean }
+export interface Run { text: string; changed: boolean; found?: boolean }
 
-/** The data as text with a gap after every 8 bytes, split where changed and unchanged bytes meet. */
-export function dataRuns(data: string, previous: string | null = null): Run[] {
+/** The data as text with a gap after every 8 bytes, split where changed and unchanged bytes meet, or found and other ones. */
+export function dataRuns(data: string, previous: string | null = null, marks: boolean[] = []): Run[] {
   if (!data) return []
   const old = previous?.split(' ')
   const runs: Run[] = []
@@ -24,8 +24,12 @@ export function dataRuns(data: string, previous: string | null = null): Run[] {
     const changed = !!old && byte !== old[i]
     const gap = i === 0 ? '' : i % 8 ? ' ' : '  '
     const last = runs.at(-1)
-    if (last?.changed === changed) last.text += gap + byte
-    else runs.push({ text: gap + byte, changed })
+    const found = !!marks[i]
+    if (last && last.changed === changed && !!last.found === found) last.text += gap + byte
+    else if (found) {
+      if (last && !last.found) last.text += gap // the mark starts at the byte
+      runs.push({ text: last?.found ? gap + byte : byte, changed, found })
+    } else runs.push({ text: gap + byte, changed })
   })
   return runs
 }

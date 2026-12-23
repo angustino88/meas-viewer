@@ -635,8 +635,17 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 /* CAN trace */
 .trace { display: flex; flex-direction: column; height: 100%; background: var(--plot); }
 .trace-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--grid); }
-.trace-tools .search input { width: 190px; }
-.trace-tools .goto { width: 125px; }
+.trace-tools .search input { width: 150px; }
+.trace-tools .goto { width: 112px; }
+.messages-button { display: flex; align-items: center; }
+.messages-button .on { font-weight: 600; background: var(--select); }
+.find-data { display: flex; align-items: center; gap: 4px; }
+.find-data .check { margin-left: 6px; }
+.messages-dialog { width: 620px; }
+.messages-tools { display: flex; gap: 8px; margin-bottom: 8px; }
+.messages-tools .search { flex: 1; }
+.messages-list { height: min(420px, 55vh); overflow: auto; margin-bottom: 12px; background: var(--plot); border: 1px solid var(--line); }
+.messages-list input { display: block; margin: 0; }
 .trace-window { display: flex; justify-content: center; align-items: center; gap: 12px; padding: 4px; background: var(--chrome); }
 .trace > .notice { border-radius: 0; }
 /* The columns that name a frame stay in place when long CAN FD data is scrolled sideways. */
@@ -672,6 +681,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 /* Compared with the frame before: what is the same steps back. */
 .trace-item .same { color: var(--text-2); }
 .trace-item .changed { font-weight: 700; }
+.trace-item .byte-found { background: var(--strong); color: var(--on-strong); }
 .expander { height: 22px; padding: 0; background: none; border: 0; color: var(--text-2); }
 .expander:disabled { opacity: 0; }
 .frame-details { position: sticky; left: 0; width: max-content; padding: 2px 0 6px 168px; }

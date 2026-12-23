@@ -4,6 +4,8 @@ root /usr/share/nginx/html;
 
 # One upload chunk is 32 MiB, a DBC file at most 50 MB.
 client_max_body_size 64m;
+# The addresses of the trace name the messages that were chosen: 12 characters each.
+large_client_header_buffers 4 32k;
 
 gzip on;
 gzip_types application/json application/javascript text/css image/svg+xml;

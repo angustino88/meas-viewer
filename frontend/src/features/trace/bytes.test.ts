@@ -31,4 +31,13 @@ describe('data of a frame', () => {
     expect(dataRuns('00 11', '00')).toEqual([{ text: '00', changed: false }, { text: ' 11', changed: true }])
     expect(dataRuns('00 11')).toEqual([{ text: '00 11', changed: false }]) // nothing to compare with
   })
+
+  it('marks bytes that were found, without the gaps around them', () => {
+    expect(dataRuns('00 11 22 33', null, [false, true, true, false])).toEqual([
+      { text: '00 ', changed: false }, { text: '11 22', changed: false, found: true }, { text: ' 33', changed: false },
+    ])
+    const both = dataRuns(hex(9), hex(9).replace('08', 'FF'), [true, ...Array<boolean>(6).fill(false), true, true])
+    expect(both.map((r) => r.text)).toEqual(['00', ' 01 02 03 04 05 06 ', '07', '  08'])
+    expect(both.map((r) => r.text).join('')).toBe(text(hex(9)))
+  })
 })

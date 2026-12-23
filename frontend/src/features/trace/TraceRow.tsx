@@ -6,6 +6,7 @@ import { formatCanId, formatSeconds, formatValue } from '../../shared/format'
 import { Icon, Notice, Spinner } from '../../shared/ui'
 import { useWorkspace } from '../workspace/store'
 import { byteCount, dataRuns, dataWidth, dlcCode } from './bytes'
+import { foundBytes } from './pattern'
 
 /** Header and rows, as wide as the longest data, so that all of it can be scrolled to. */
 export function TraceSheet({ groups, bytes, fixed = false, sort, onSort, children }: { groups: Group[]; bytes: number; fixed?: boolean; sort: TraceSort; onSort: (by: TraceColumn) => void; children: ReactNode }) {
@@ -50,6 +51,7 @@ interface RowProps {
   row: Frame
   fixed?: boolean // there is no row above
   previous?: string | null // data to compare with
+  find?: string // bytes to mark
   selected: boolean
   marked?: boolean // the second one, to measure the time between them
   expanded: boolean
@@ -57,7 +59,7 @@ interface RowProps {
   onToggle: () => void
 }
 
-export function TraceRow({ row, fixed = false, previous = null, selected, marked = false, expanded, onSelect, onToggle }: RowProps) {
+export function TraceRow({ row, fixed = false, previous = null, find = '', selected, marked = false, expanded, onSelect, onToggle }: RowProps) {
   return (
     <div role="row" aria-selected={selected} aria-expanded={expanded}
       className={`trace-row ${selected || marked ? 'selected' : ''} ${row.error ? 'is-error' : ''}`}
@@ -82,14 +84,16 @@ export function TraceRow({ row, fixed = false, previous = null, selected, marked
         <span>{byteCount(row.data)}</span>
         <span className="data">
           {row.error_place ? `in the ${row.error_place} ` : ''}
-          {previous === null ? dataRuns(row.data).map((r) => r.text)
-            : dataRuns(row.data, previous).map((r, i) => <span key={i} className={r.changed ? 'changed' : 'same'}>{r.text}</span>)}
+          {dataRuns(row.data, previous, find ? foundBytes(row.data, find) : undefined).map((r, i) => (
+            previous === null && !r.found ? r.text : <span key={i} className={look(previous !== null, r.changed, r.found)}>{r.text}</span>
+          ))}
         </span>
       </div>
     </div>
   )
 }
 
+const look = (compared: boolean, changed: boolean, found = false) => [compared && (changed ? 'changed' : 'same'), found && 'byte-found'].filter(Boolean).join(' ') || undefined
 const inMs = (ns: number | null | undefined) => (ns == null ? '' : (ns / 1e6).toFixed(3))
 const hex2 = (n: number) => n.toString(16).toUpperCase().padStart(2, '0')
 const j1939Text = (j: NonNullable<Frame['j1939']>) =>
@@ -102,17 +106,18 @@ function frameType(row: Frame): string {
   return ['FD', row.brs && 'BRS', row.esi && 'ESI'].filter(Boolean).join(' ')
 }
 
-export function FrameDetails({ m, row, previous = null, groups }: { m: Measurement; row: Frame; previous?: string | null; groups: Group[] }) {
+export function FrameDetails({ m, row, previous = null, find = '', groups }: { m: Measurement; row: Frame; previous?: string | null; find?: string; groups: Group[] }) {
   return (
     <div className="frame-details">
-      {byteCount(row.data) > 8 && <FrameBytes data={row.data} previous={previous} />}
+      {byteCount(row.data) > 8 && <FrameBytes data={row.data} previous={previous} find={find} />}
       {row.name && <FrameSignals m={m} row={row} groups={groups} />}
     </div>
   )
 }
 
 /** All bytes in lines of 16, with their numbers. */
-function FrameBytes({ data, previous }: { data: string; previous: string | null }) {
+function FrameBytes({ data, previous, find }: { data: string; previous: string | null; find: string }) {
+  const found = foundBytes(data, find)
   const bytes = data.split(' ')
   const old = previous?.split(' ')
   const columns = Array.from({ length: 16 }, (_, i) => i)
@@ -123,7 +128,7 @@ function FrameBytes({ data, previous }: { data: string; previous: string | null 
         {Array.from({ length: Math.ceil(bytes.length / 16) }, (_, line) => line * 16).map((start) => (
           <tr key={start}>
             <th>{start}</th>
-            {columns.map((i) => <td key={i} className={!old ? undefined : bytes[start + i] === old[start + i] ? 'same' : 'changed'}>{bytes[start + i]}</td>)}
+            {columns.map((i) => <td key={i} className={look(!!old, bytes[start + i] !== old?.[start + i], found[start + i])}>{bytes[start + i]}</td>)}
           </tr>
         ))}
       </tbody>

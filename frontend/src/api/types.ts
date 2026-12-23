@@ -277,6 +277,21 @@ export interface TraceFilter {
   direction: 'rx' | 'tx' | null
   errorsOnly: boolean
   search: string
+  messages: MessageChoice
+  data: string // only frames with these bytes, see pattern.ts
+}
+
+/** Only these messages, or all but these. The keys are those of `Identifier`. */
+export type MessageChoice = { hide: boolean; keys: string[] } | null
+
+export interface Identifier {
+  key: string
+  channel: number
+  can_id: number
+  extended: boolean
+  name: string | null
+  source_address: number | null
+  frame_count: number
 }
 
 export interface Database {

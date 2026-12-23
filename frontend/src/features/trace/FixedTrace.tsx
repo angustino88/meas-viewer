@@ -1,8 +1,9 @@
 import type { UseQueryResult } from '@tanstack/react-query'
-import { type KeyboardEvent, useMemo, useRef, useState } from 'react'
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import type { Frame, Group, LatestFrame, Measurement, TraceColumn, TraceSort } from '../../api/types'
 import { Spinner } from '../../shared/ui'
 import { byteCount } from './bytes'
+import { revealBytes } from './reveal'
 import { sortRows } from './sort'
 import { canExpand, FrameDetails, TraceRow, TraceSheet } from './TraceRow'
 
@@ -10,11 +11,23 @@ import { canExpand, FrameDetails, TraceRow, TraceSheet } from './TraceRow'
 const keyOf = (r: Frame) => [r.channel, r.can_id, r.extended, r.rx, r.error].join('/')
 
 /** One row per identifier, always at the same place, with its last frame at one time. */
-export function FixedTrace({ m, groups, rows, sort, onSort }: { m: Measurement; groups: Group[]; rows: UseQueryResult<LatestFrame[]>; sort: TraceSort; onSort: (by: TraceColumn) => void }) {
+export function FixedTrace({ m, groups, rows, sort, onSort, find, found }: { m: Measurement; groups: Group[]; rows: UseQueryResult<LatestFrame[]>; sort: TraceSort; onSort: (by: TraceColumn) => void; find: string; found: Frame | null }) {
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [selected, setSelected] = useState<string | null>(null)
   const body = useRef<HTMLDivElement>(null)
   const list = useMemo(() => sortRows(rows.data ?? [], sort), [rows.data, sort])
+
+  // The frame that was found is there as soon as the rows of its time are.
+  const shown = useRef<Frame | null>(null)
+  useEffect(() => {
+    const at = found ? list.findIndex((r) => r.frame === found.frame) : -1
+    if (at < 0 || shown.current === found) return
+    shown.current = found
+    setSelected(keyOf(found!))
+    const item = body.current?.querySelectorAll('.trace-item')[at]
+    item?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    if (item) revealBytes(body.current!, item)
+  }, [found, list])
 
   function toggle(row: Frame) {
     if (!canExpand(row)) return
@@ -46,9 +59,9 @@ export function FixedTrace({ m, groups, rows, sort, onSort }: { m: Measurement; 
           const expanded = open.has(key) && canExpand(row)
           return (
             <div key={key} className="trace-item">
-              <TraceRow row={row} fixed previous={row.previous} selected={key === selected} expanded={expanded}
+              <TraceRow row={row} fixed previous={row.previous} find={find} selected={key === selected} expanded={expanded}
                 onSelect={() => setSelected(key)} onToggle={() => toggle(row)} />
-              {expanded && <FrameDetails m={m} row={row} previous={row.previous} groups={groups} />}
+              {expanded && <FrameDetails m={m} row={row} previous={row.previous} find={find} groups={groups} />}
             </div>
           )
         })}
