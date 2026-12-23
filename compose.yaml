@@ -57,9 +57,11 @@ services:
     depends_on: *after-migration
     mem_limit: 12g
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/api/health')"]
+      # Not with urllib: behind a company proxy, Docker sets http_proxy in the containers, and
+      # urllib would then ask the proxy for localhost.
+      test: ["CMD", "python", "-c", "import http.client as h; c = h.HTTPConnection('127.0.0.1', 8000, timeout=5); c.request('GET', '/api/health'); assert c.getresponse().status == 200"]
       interval: 10s
-      start_period: 20s
+      start_period: 120s # a slow disk needs longer for the first start; ready earlier is healthy earlier
 
   worker-heavy: # unpacking, MF4 conversion, BLF/ASC indexing
     <<: *backend
