@@ -38,8 +38,13 @@ function Search({ sources, close }: { sources: Source[]; close: () => void }) {
     const search = createSearch(text, options)
     const start = options.mode === 'words' ? text.toLowerCase().trim().split(/\s+/)[0] : ''
     const starts = (name: string) => !!start && name.toLowerCase().startsWith(start)
-    return { search, starts, read: readItem, first: start ? (x: Item) => starts(x.signal.name) : undefined, most: MOST }
-  }, [text, options])
+    const read = (x: Item) => {
+      const { letter } = sourceOf.get(x.group)!
+      const found = readItem(x)
+      return letter ? { ...found, context: `Recording ${letter} ${found.context}` } : found
+    }
+    return { search, starts, read, first: start ? (x: Item) => starts(x.signal.name) : undefined, most: MOST }
+  }, [text, options, sourceOf])
   const { hits, busy } = useHits(signals, query)
   const { search } = query
   const found = useMemo(() => {
