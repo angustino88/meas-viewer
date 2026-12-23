@@ -107,7 +107,13 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .search svg { position: absolute; left: 8px; color: var(--text-2); pointer-events: none; }
 .search input { width: 100%; padding-left: 30px; }
 .search input[aria-invalid='true'] { border-color: var(--critical); }
-.icon-button.regex { font-family: var(--mono); font-weight: 600; }
+.icon-button.search-mode { font-family: var(--mono); font-weight: 600; }
+.search-menu { position: fixed; inset: auto; margin: 0; padding: 6px 0; background: var(--chrome); color: var(--text); border: 1px solid var(--text-2); border-radius: 6px; box-shadow: 0 6px 20px rgb(0 0 0 / 25%); }
+.search-menu label { display: flex; align-items: baseline; gap: 9px; padding: 4px 12px; cursor: pointer; }
+.search-menu label:hover { background: var(--raised); }
+.search-menu input { flex: none; height: auto; margin: 0; padding: 0; accent-color: var(--strong); }
+.search-menu small { display: block; color: var(--text-2); font-size: 13px; }
+.search-menu hr { height: 1px; margin: 6px 0; background: var(--line); border: 0; }
 .check, .inline { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .check input { margin: 0; accent-color: var(--strong); }
 [hidden] { display: none !important; }
@@ -338,6 +344,7 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 
 .uplot, .uplot * { font-family: var(--font); }
 .uplot .u-over { cursor: crosshair; }
+.lanes.moving { cursor: grabbing; }
 .zoom-area { position: absolute; z-index: 6; background: color-mix(in srgb, var(--text) 14%, transparent); outline: 1px solid var(--text); pointer-events: none; }
 .u-hz .u-cursor-x { border-right: 1px solid var(--text-2); opacity: .6; }
 .u-hz .u-cursor-y { border-bottom: 1px solid var(--text-2); opacity: .6; }

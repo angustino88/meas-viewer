@@ -1,12 +1,13 @@
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
-import { createSearch, useRegex } from '../../shared/search'
-import { Icon, RegexButton } from '../../shared/ui'
+import { createSearch, useSearchOptions } from '../../shared/search'
+import { SearchMenu } from '../../shared/SearchMenu'
+import { Icon } from '../../shared/ui'
 import { type Source, usable } from './compare'
 import { allCommands, run, useLayout } from './shortcuts'
 import { useWorkspace } from './store'
 
 const MOST = 60
-interface Entry { key: string; label: string; note: string; keys: string[]; run: () => void }
+interface Entry { key: string; label: string; note: string; comment?: string; keys: string[]; run: () => void }
 
 /** Every command and every signal, found by typing. */
 export function Palette({ sources }: { sources: Source[] }) {
@@ -24,12 +25,12 @@ export function Palette({ sources }: { sources: Source[] }) {
 function Search({ sources, close }: { sources: Source[]; close: () => void }) {
   const [text, setText] = useState('')
   const [at, setAt] = useState(0)
-  const regex = useRegex((s) => s.regex)
-  useEffect(() => setAt(0), [regex])
+  const options = useSearchOptions()
+  useEffect(() => setAt(0), [options])
   const entries = useMemo(() => {
     const commands = allCommands().filter(([name]) => name !== 'palette').map(([name, c]): Entry => ({ key: name, label: c.label, note: '', keys: c.show.split(' '), run: () => run(name) }))
     const signals = sources.flatMap(({ recording, letter, groups }) => groups.flatMap((group) => group.signals.filter((s) => usable(s, group)).map((signal): Entry => ({
-      key: signal.id, label: signal.name, note: [letter && `Recording ${letter}`, group.name, group.source].filter(Boolean).join(' · '), keys: [],
+      key: signal.id, label: signal.name, note: [letter && `Recording ${letter}`, group.name, group.source].filter(Boolean).join(' · '), comment: signal.comment, keys: [],
       run: () => {
         const s = useWorkspace.getState()
         if (s.signals[signal.id]) s.select(signal.id)
@@ -38,12 +39,12 @@ function Search({ sources, close }: { sources: Source[]; close: () => void }) {
     }))))
     return [...commands, ...signals]
   }, [sources])
-  const search = useMemo(() => createSearch(text, regex), [text, regex])
+  const search = useMemo(() => createSearch(text, options), [text, options])
   const found = useMemo(() => {
-    const hits = entries.filter((e) => search.test(e.label, e.note))
-    const first = regex ? '' : text.toLowerCase().trim().split(/\s+/)[0]
+    const hits = entries.filter((e) => search.test({ name: e.label, context: e.note, comment: e.comment }))
+    const first = options.mode === 'words' ? text.toLowerCase().trim().split(/\s+/)[0] : ''
     return (first ? [...hits.filter((e) => e.label.toLowerCase().startsWith(first)), ...hits.filter((e) => !e.label.toLowerCase().startsWith(first))] : hits).slice(0, MOST)
-  }, [text, regex, search, entries])
+  }, [text, options, search, entries])
 
   function pick(entry: Entry) {
     close() // first, because the command may open another window
@@ -65,7 +66,7 @@ function Search({ sources, close }: { sources: Source[]; close: () => void }) {
           <input role="combobox" autoFocus aria-label="Command or signal" aria-expanded aria-controls="palette-list" aria-activedescendant={found.length ? `palette-${at}` : undefined} autoComplete="off" spellCheck={false}
             placeholder="Type a command or the name of a signal" value={text} onChange={(e) => { setText(e.target.value); setAt(0) }} onKeyDown={onKey} />
         </label>
-        <RegexButton />
+        <SearchMenu />
       </div>
       <div id="palette-list" role="listbox" aria-label="Results">
         {found.map((e, i) => (

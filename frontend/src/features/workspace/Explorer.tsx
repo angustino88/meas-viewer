@@ -4,8 +4,9 @@ import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState }
 import { api } from '../../api/client'
 import type { Group, SignalInfo } from '../../api/types'
 import { formatCount } from '../../shared/format'
-import { createSearch, useRegex } from '../../shared/search'
-import { Icon, IconButton, Notice, RegexButton, Spinner } from '../../shared/ui'
+import { createSearch, useSearchOptions } from '../../shared/search'
+import { SearchMenu } from '../../shared/SearchMenu'
+import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { DatabaseBar } from '../trace/DatabaseBar'
 import { dragSignals } from '../graph/LegendRow'
 import { usable } from './compare'
@@ -28,18 +29,18 @@ interface Props {
 export function Explorer({ measurementId, recording: compared, groups, error, canLog, mine, children }: Props) {
   const recording = compared?.id ?? null
   const [search, setSearch] = useState('')
-  const regex = useRegex((s) => s.regex)
+  const options = useSearchOptions()
   const [toggled, setToggled] = useState<Set<string>>(new Set())
   const plotted = useWorkspace((s) => s.signals)
   const { add, addMany, remove } = useWorkspace.getState()
   const [chosen, setChosen] = useState<string[]>([])
   const anchor = useRef<string | null>(null)
-  useEffect(() => setChosen([]), [search, regex, measurementId, recording])
+  useEffect(() => setChosen([]), [search, options, measurementId, recording])
   const total = groups?.reduce((n, g) => n + g.signals.length, 0) ?? 0
   const list = useRef<HTMLDivElement>(null)
   const removeComputed = useMutation({ mutationFn: (s: SignalInfo) => api.removeComputed(measurementId, s.id), onSuccess: () => reloadGroups(measurementId) })
 
-  const pattern = useMemo(() => createSearch(search, regex), [search, regex])
+  const pattern = useMemo(() => createSearch(search, options), [search, options])
   const rows = useMemo(() => toRows(groups ?? [], recording, pattern, toggled), [groups, recording, pattern, toggled])
 
   const found = !pattern.empty ? rows.flatMap((r) => (r.type === 'signal' ? [r] : [])) : []
@@ -84,7 +85,7 @@ export function Explorer({ measurementId, recording: compared, groups, error, ca
           <Icon name="search" />
           <input type="search" placeholder={total ? `Search ${formatCount(total)} signals` : 'Search signals'} aria-label="Search signals" aria-invalid={!!pattern.error} spellCheck={false} title={hint('search')} value={search} onChange={(e) => setSearch(e.target.value)} />
         </label>
-        <RegexButton />
+        <SearchMenu />
         {mine && !compared && <IconButton icon="formula" label={hint('compute')} disabled={!groups?.length} onClick={() => run('compute')} />}
       </div>
       {found.length > 1 && (

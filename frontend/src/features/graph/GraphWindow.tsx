@@ -10,6 +10,7 @@ import { AXIS, RIGHT } from './Chart'
 import { Lane } from './Lane'
 import { DRAG_TYPE } from './LegendRow'
 import { Overview } from './Overview'
+import { usePan } from './pan'
 import { ProbeLayer } from './ProbeLayer'
 import { SampleTip } from './SampleTip'
 import { MOST_AXES, scaleKey } from './scales'
@@ -66,6 +67,7 @@ export function GraphWindow({ measurementId, canLog }: { measurementId: string; 
 
   useNavigation(lanes, left, plot)
   useAreaZoom(lanes, left, plot)
+  usePan(lanes, plot)
 
   function onDrop(e: DragEvent, paneId: string | null) {
     const data = e.dataTransfer.getData(DRAG_TYPE)

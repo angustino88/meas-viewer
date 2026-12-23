@@ -1,5 +1,4 @@
 import { type ButtonHTMLAttributes, type ReactNode, useEffect, useId, useRef } from 'react'
-import { useRegex } from './search'
 import { useTheme } from './theme'
 
 const ICONS = {
@@ -75,18 +74,6 @@ export const IconButton = ({ icon, label, className = '', ...rest }: IconButtonP
 export function ThemeButton() {
   const { theme, toggle } = useTheme()
   return <IconButton icon={theme === 'dark' ? 'sun' : 'moon'} label={`Use ${theme === 'dark' ? 'light' : 'dark'} colors`} onClick={toggle} />
-}
-
-/** Switches the searches for signals between words and regular expressions. */
-export function RegexButton() {
-  const { regex, toggle } = useRegex()
-  return (
-    <button type="button" className={`icon-button regex ${regex ? 'on' : ''}`} aria-label="Search with a regular expression" aria-pressed={regex} onClick={toggle}
-      onMouseDown={(e) => e.preventDefault() /* the search keeps the focus */}
-      title={`Search with a regular expression: ${regex ? 'on' : 'off'}\n^Engine  starts with Engine\nSpeed$  ends with Speed\nFL|FR  one of them\nWheel\\d+  followed by digits`}>
-      .*
-    </button>
-  )
 }
 
 /** What a file contains: signals over time, or CAN frames. */

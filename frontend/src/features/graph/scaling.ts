@@ -1,5 +1,5 @@
 import { drawn } from '../workspace/data'
-import { type Scaling, useWorkspace, yKey } from '../workspace/store'
+import { clampRange, type Range, type Scaling, useWorkspace, yKey } from '../workspace/store'
 import { currentY, scaleKey } from './scales'
 
 /**
@@ -52,6 +52,20 @@ export function zoom(factor: number) {
 export function fit() {
   const s = useWorkspace.getState()
   s.rescale({ ...(usesX(s) && { view: s.full }), ...(usesY(s) && automatic(s)) })
+}
+
+/** The time between the probes, with a little room so that both stay visible. null: they are not both on, or at one place. */
+export function betweenProbes({ probes, probeCount }: Pick<State, 'probes' | 'probeCount'>): Range | null {
+  if (!probes || probeCount < 2 || probes.p1 === probes.p2) return null
+  const [a, b] = [Math.min(probes.p1, probes.p2), Math.max(probes.p1, probes.p2)]
+  return { start: a - (b - a) * 0.05, end: b + (b - a) * 0.05 }
+}
+
+/** Shift+F: as fit, but only for the time between the probes. */
+export function fitBetweenProbes() {
+  const s = useWorkspace.getState()
+  const view = betweenProbes(s)
+  if (view) s.rescale({ ...(usesX(s) && { view }), ...(usesY(s) && automatic(s)) })
 }
 
 /** Automatic Y axes, and no stacking, for the signals of the current mode. */
@@ -110,6 +124,22 @@ export function zoomLane(paneId: string, factor: number, at: number) {
     const pivot = max - at * (max - min)
     return [pivot - (pivot - min) * factor, pivot + (max - pivot) * factor]
   }))
+}
+
+/** Takes hold of a lane. The result moves the view by parts of the width and the height from there. null: not in this direction. */
+export function grab(paneId: string) {
+  const s = useWorkspace.getState()
+  const { view, yRanges } = s
+  const axes = axesInUse(s).filter((key) => key.startsWith(yKey(paneId, ''))).flatMap((key) => (currentY.has(key) ? [[key, currentY.get(key)!] as const] : []))
+  return (right: number | null, down: number | null) => {
+    const { full, adjust } = useWorkspace.getState()
+    if (!view || !full) return
+    const shift = (view.end - view.start) * (right ?? 0)
+    adjust({
+      ...(right !== null && { view: clampRange({ start: view.start - shift, end: view.end - shift }, full) }),
+      ...(down !== null && { yRanges: { ...yRanges, ...Object.fromEntries(axes.map(([key, [min, max]]) => [key, [min + (max - min) * down, max + (max - min) * down] as [number, number]])) } }),
+    })
+  }
 }
 
 /** A rectangle drawn with the mouse. Heights are parts of the lane, 0 is the top. */

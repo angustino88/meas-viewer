@@ -5,6 +5,7 @@ const MOUSE = [
   ['Drag', 'Zoom to a rectangle. Over several lanes, or in X or Y mode, to a range. Esc gives it up'],
   ['Wheel', 'Zoom the time at the pointer. In Y mode, the lane'],
   ['Shift Wheel', 'Move in time, also with Shift+drag'],
+  ['Hold the right button', 'Move the view: sideways, up and down, or both'],
   ['Double-click', 'Show the whole recording'],
   ['Click', 'Select a curve, with Ctrl several'],
   ['Hold a probe', 'Move it, and read the signal closest to the pointer. With the middle button too, move both'],

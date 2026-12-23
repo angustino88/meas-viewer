@@ -71,6 +71,8 @@ interface WorkspaceState extends Scaling {
   back: () => void
   select: (id: string | null, add?: boolean) => void
   selectTo: (id: string) => void
+  selectAll: () => void
+  invertSelection: () => void
   rescale: (to: Partial<Scaling>) => void // one command, one step back
   adjust: (to: Partial<Scaling>) => void // part of a gesture
   setY: (key: string, range: [number, number] | null) => void
@@ -241,6 +243,17 @@ export const useWorkspace = create<WorkspaceState>()((set) => ({
       const ids = lanesInOrder(s).flatMap((p) => p.signals)
       const [from, to] = [ids.indexOf(s.active ?? id), ids.indexOf(id)].sort((a, b) => a - b)
       return { selected: ids.slice(from, to! + 1), active: id }
+    }),
+  // As in CANape, both switch to single-signal mode, because the selection only counts there.
+  selectAll: () =>
+    set((s) => {
+      const selected = lanesInOrder(s).flatMap((p) => p.signals)
+      return { selected, active: s.active ?? selected[0] ?? null, single: true }
+    }),
+  invertSelection: () =>
+    set((s) => {
+      const selected = lanesInOrder(s).flatMap((p) => p.signals).filter((id) => !s.selected.includes(id))
+      return { selected, active: selected[0] ?? null, single: true }
     }),
   setY: (key, range) =>
     set((s) => {

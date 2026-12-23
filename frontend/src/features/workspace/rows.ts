@@ -25,7 +25,7 @@ export function toRows(groups: Group[], recording: string | null, search: Search
   const openByDefault = sections.length <= OPEN
   const rows: Row[] = []
   for (const section of sections) {
-    const items = search.empty ? section.items : section.items.filter(({ signal: s }) => search.test(s.name, `${section.source} ${section.name} ${s.unit}`))
+    const items = search.empty ? section.items : section.items.filter(({ signal: s }) => search.test({ name: s.name, context: `${section.source} ${section.name} ${s.unit}`, comment: s.comment }))
     if (!search.empty && !items.length) continue
     const open = !search.empty || (section.id === 'computed' || openByDefault) !== toggled.has(section.id)
     rows.push({ type: 'section', section: { ...section, items }, open })

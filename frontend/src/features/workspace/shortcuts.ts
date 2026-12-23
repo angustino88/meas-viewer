@@ -3,7 +3,7 @@ import { create } from 'zustand'
 import { api } from '../../api/client'
 import type { Bookmark, SignalInfo } from '../../api/types'
 import { stepEvent } from '../analysis/events'
-import { fit, goHome, moveCurves, roundAxes, saveHome, stackSignals, zoom } from '../graph/scaling'
+import { betweenProbes, fit, fitBetweenProbes, goHome, moveCurves, roundAxes, saveHome, stackSignals, zoom } from '../graph/scaling'
 import { partsOf } from './data'
 import { type ProbeName, PROBES, useWorkspace } from './store'
 
@@ -129,6 +129,7 @@ const view = arrows('', 'Move the view', '', (s, sign) => s.pan(sign * 0.1))
 export const SHORTCUTS = {
   Scaling: {
     fit: { label: 'Fit signals', show: 'F', keys: ['f'], run: fit },
+    fitBetween: { label: 'Fit to the time between P1 and P2', show: 'Shift F', keys: ['shift+f'], run: fitBetweenProbes },
     stack: { label: 'Stack signals on top of each other', show: 'B', keys: ['b'], run: stackSignals },
     zoomIn: { label: 'Zoom in', show: 'E', keys: ['e'], run: () => zoom(0.5) },
     zoomOut: { label: 'Zoom out', show: 'D', keys: ['d'], run: () => zoom(2) },
@@ -177,6 +178,7 @@ export const SHORTCUTS = {
     p2End: { label: 'P2 to the end', show: 'Shift End', keys: ['shift+end'], run: (s) => jump(s, 'p2', s.full!.end) },
   },
   'Signals and display': {
+    selectAll: { label: 'Select all signals', show: 'Ctrl A', keys: ['ctrl+a'], run: (s) => s.selectAll() },
     next: { label: 'Next signal, in single-signal mode', show: 'Tab', keys: ['tab'], run: (s) => s.selectNext(1) },
     previous: { label: 'Previous signal', show: 'Shift Tab', keys: ['shift+tab'], run: (s) => s.selectNext(-1) },
     rowUp: { label: 'Move the signal up in the legend', show: 'Alt ↑', keys: ['alt+arrowup'], run: (s) => s.reorder(-1) },
@@ -214,9 +216,8 @@ export const SHORTCUTS = {
     between: {
       label: 'Zoom to the time between P1 and P2', show: 'I', keys: ['i'],
       run: (s) => {
-        if (!isOn(s, 'p2')) return
-        const [a, b] = [Math.min(s.probes!.p1, s.probes!.p2), Math.max(s.probes!.p1, s.probes!.p2)]
-        if (b > a) s.rescale({ view: { start: a - (b - a) * 0.05, end: b + (b - a) * 0.05 } })
+        const view = betweenProbes(s)
+        if (view) s.rescale({ view })
       },
     },
     lanes: {
@@ -225,6 +226,8 @@ export const SHORTCUTS = {
     },
     remove: { label: 'Remove the selected signals', show: 'Delete', keys: ['delete'], run: (s) => s.removeSelected() },
     clear: { label: 'Remove all signals', show: 'Shift Delete', keys: ['shift+delete'], run: (s) => s.clear() },
+    // Ctrl T in CANape, but every browser opens a new tab with it.
+    invert: { label: 'Invert the selection (Ctrl T in CANape)', show: 'Shift T', keys: ['shift+t'], run: (s) => s.invertSelection() },
     deselect: { label: 'Select nothing', show: 'Esc', keys: ['escape'], run: (s) => s.select(null) },
     search: {
       label: 'Search signals', show: '/', keys: ['/'],
