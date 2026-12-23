@@ -53,6 +53,9 @@ export function WorkspacePage({ id }: { id: string }) {
   useEffect(() => { if (canLog !== null) openRecording(id, canLog) }, [id, canLog])
   useSession(id, channels.data) // after the effects above, which empty the graph
   useShortcuts()
+  // The list can be collapsed with a command, and by dragging its edge.
+  const browser = usePanelRef()
+  useEffect(() => { if (list) browser.current?.expand(); else browser.current?.collapse() }, [list, browser, canLog])
   // A plot needs more height than a table.
   const bottomPanel = usePanelRef()
   useEffect(() => { if (bottom === 'xy' && bottomPanel.current && bottomPanel.current.getSize().asPercentage < 45) bottomPanel.current.resize('45%') }, [bottom, bottomPanel, canLog])
@@ -102,16 +105,25 @@ export function WorkspacePage({ id }: { id: string }) {
         </div>
       )}
       <PanelGroup orientation="horizontal" className="body">
-        {list && (
-          <>
-            <Panel id="browser" defaultSize={264} minSize={190} maxSize="45%">
-              <Explorer measurementId={id} recording={compared[shown]} groups={from.data} error={from.error?.message} canLog={compared[shown]?.canLog ?? !!canLog} mine={m.mine}>
-                <Recordings open={m} listed={listed} list={(listed) => useLayout.setState({ listed })} />
-              </Explorer>
-            </Panel>
-            <Separator className="separator vertical" />
-          </>
-        )}
+        <Panel id="browser" panelRef={browser} defaultSize={264} minSize={190} maxSize="45%" collapsible collapsedSize={30}
+          onResize={(_size, _id, before) => { if (before) useLayout.setState({ list: !browser.current!.isCollapsed() }) }}>
+          {!list && (
+            <button type="button" className="browser-strip" aria-expanded={false} title={hint('list')} onClick={() => run('list')}>
+              <Icon name="right" /><span>Signals</span>
+            </button>
+          )}
+          {/* Only hidden, so that the search and the open groups are still there afterwards. */}
+          <div className="browser" hidden={!list}>
+            <div className="browser-head">
+              <h2>Signals</h2>
+              <IconButton icon="back" label={hint('list')} aria-expanded onClick={() => run('list')} />
+            </div>
+            <Explorer measurementId={id} recording={compared[shown]} groups={from.data} error={from.error?.message} canLog={compared[shown]?.canLog ?? !!canLog} mine={m.mine}>
+              <Recordings open={m} listed={listed} list={(listed) => useLayout.setState({ listed })} />
+            </Explorer>
+          </div>
+        </Panel>
+        <Separator className="separator vertical" />
         <Panel id="main" minSize={480}>
           <PanelGroup orientation="vertical">
             <Panel id="graph" minSize={220}>{graph}</Panel>

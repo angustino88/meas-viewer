@@ -190,7 +190,7 @@ export const SHORTCUTS = {
     marks: { label: 'Sample points of the selected signals on or off', show: 'M', keys: ['m'], run: (s) => s.toggleSamples() },
     grid: { label: 'Show or hide the grid', show: 'G', keys: ['g'], run: (s) => useWorkspace.setState({ grid: !s.grid }) },
     axes: { label: 'Show or hide the Y axes', show: 'V', keys: ['v'], run: (s) => useWorkspace.setState({ yAxis: !s.yAxis }) },
-    list: { label: 'Show or hide the signal list', show: 'Ctrl Enter', keys: ['ctrl+enter'], run: () => useLayout.setState((x) => ({ list: !x.list })) },
+    list: { label: 'Collapse or show the signal list', show: 'Ctrl Enter', keys: ['ctrl+enter'], run: () => useLayout.setState((x) => ({ list: !x.list })) },
     help: { label: 'Help', show: 'F1', keys: ['f1', '?'], run: () => useLayout.setState((x) => ({ help: !x.help })) },
   },
   'Only in this viewer': {

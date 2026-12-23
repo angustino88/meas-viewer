@@ -206,7 +206,14 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .tab-body { flex: 1; min-height: 0; }
 
 /* Signal list */
-.explorer { display: flex; flex-direction: column; height: 100%; background: var(--chrome); }
+.browser { display: flex; flex-direction: column; height: 100%; background: var(--chrome); }
+.browser-head { display: flex; align-items: center; justify-content: space-between; flex: none; height: 32px; padding: 0 6px 0 10px; border-bottom: 1px solid var(--line); }
+.browser-head h2 { font-size: 14px; }
+.browser-strip { flex-direction: column; justify-content: flex-start; gap: 8px; width: 100%; height: 100%; padding: 8px 0; background: var(--chrome); border: 0; border-radius: 0; color: var(--text-2); font-weight: 600; }
+.browser-strip:hover { background: var(--raised); color: var(--text); }
+.browser-strip:focus-visible { outline-offset: -2px; }
+.browser-strip span { writing-mode: vertical-rl; }
+.explorer { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--chrome); }
 .explorer-tools { display: flex; gap: 4px; flex: none; margin: 8px; }
 .explorer-tools .search { flex: 1; min-width: 0; }
 .explorer > .spinner { padding: 0 12px; }
