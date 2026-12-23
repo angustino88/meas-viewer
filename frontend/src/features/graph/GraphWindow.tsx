@@ -1,10 +1,11 @@
 import { type DragEvent, useEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
+import { Icon } from '../../shared/ui'
 import { BookmarkLayer } from '../analysis/BookmarkLayer'
 import { EventLayer } from '../analysis/EventLayer'
 import { findDragged } from '../workspace/compare'
 import { useProbeValues } from '../workspace/data'
-import { isResting, lanesInOrder, useWorkspace } from '../workspace/store'
+import { isResting, lanesInOrder, type Pane, useWorkspace } from '../workspace/store'
 import { useAreaZoom } from './area'
 import { AXIS, RIGHT } from './Chart'
 import { Lane } from './Lane'
@@ -21,16 +22,24 @@ import { Toolbar } from './Toolbar'
 
 const ROW = 24
 const SMALLEST = 56
+const FOLD = 25 // the line for all lanes with nothing ticked
 const MOST_ROWS = 8 // a lane with more signals scrolls its legend
-const REST = 0.25 // of the height, at most, for lanes with nothing ticked. The others are below.
+const REST = 0.25 // of the height, at most, for lanes with nothing ticked, when they are listed. The others are below.
 
 export function GraphWindow({ measurementId, canLog }: { measurementId: string; canLog: boolean }) {
   const { panes: allPanes, signals, bands, yAxis, show, selected } = useWorkspace(useShallow(({ panes, signals, bands, yAxis, show, selected }) => ({ panes, signals, bands, yAxis, show, selected })))
   const drawnIds = (ids: string[]) => drawnIn({ signals, show, selected }, ids)
   // With only the selected signals shown, lanes without one would be empty.
   const ordered = lanesInOrder({ panes: allPanes, signals })
-  const panes = show === 'only' && selected.length ? ordered.filter((p) => drawnIds(p.signals).length) : ordered
-  const drawn = panes.filter((p) => !isResting(p, signals)) // they stand first
+  const possible = show === 'only' && selected.length ? ordered.filter((p) => drawnIds(p.signals).length) : ordered
+  const drawn = possible.filter((p) => !isResting(p, signals)) // they stand first
+  // Lanes with nothing ticked are one line together, so that the others have the space. It opens to tick them again.
+  const [listed, setListed] = useState(false)
+  const hidden = possible.slice(drawn.length).flatMap((p) => p.signals)
+  const folded = drawn.length > 0 && hidden.length > 0
+  const panes = folded && !listed ? drawn : possible
+  const active = useWorkspace((s) => s.active)
+  useEffect(() => { if (active && hidden.includes(active)) setListed(true) }, [active]) // selected with a key or in the search
   const { add, addMany, move, setVisible } = useWorkspace.getState()
   const probeCount = useWorkspace((s) => s.probeCount)
   const lanes = useRef<HTMLDivElement>(null)
@@ -60,7 +69,7 @@ export function GraphWindow({ measurementId, canLog }: { measurementId: string; 
   const plot = Math.max(0, size.width - left - RIGHT)
 
   const rows = panes.map((p) => Math.min(p.signals.length, MOST_ROWS) * ROW)
-  const rest = rows.slice(drawn.length).reduce((sum, height) => sum + height + 1, 0)
+  const rest = rows.slice(drawn.length).reduce((sum, height) => sum + height + 1, folded ? FOLD : 0)
   const room = size.height - Math.min(rest, Math.floor(size.height * REST))
   const total = drawn.reduce((sum, p) => sum + p.weight, 0)
   const heights = panes.map((p, i) => (i < drawn.length ? Math.max(SMALLEST, rows[i]! + 4, Math.floor((room * p.weight) / total)) : rows[i]! + 1))
@@ -100,6 +109,11 @@ export function GraphWindow({ measurementId, canLog }: { measurementId: string; 
     element.addEventListener('pointerup', () => element.removeEventListener('pointermove', move), { once: true })
   }
 
+  const lane = (pane: Pane, i: number) => (
+    <Lane key={pane.id} measurementId={measurementId} pane={pane} height={heights[i]!} legend={legend} plot={plot} axes={axes}
+      above={drawn[i - 1]?.id} below={drawn[i + 1]?.id} resting={i >= drawn.length} note={!drawn.length && i === 0} values={values} current={current} dropping={target === pane.id} drop={dropTarget(pane.id)} />
+  )
+
   const empty = allPanes.length === 0
   return (
     <section className="graph" aria-label="Graph">
@@ -112,10 +126,14 @@ export function GraphWindow({ measurementId, canLog }: { measurementId: string; 
           </div>
         </div>
         <div className="lanes" ref={lanes}>
-          {size.width > 0 && panes.map((pane, i) => (
-            <Lane key={pane.id} measurementId={measurementId} pane={pane} height={heights[i]!} legend={legend} plot={plot} axes={axes}
-              above={drawn[i - 1]?.id} below={drawn[i + 1]?.id} resting={i >= drawn.length} note={i === drawn.length} values={values} current={current} dropping={target === pane.id} drop={dropTarget(pane.id)} />
-          ))}
+          {size.width > 0 && panes.slice(0, drawn.length).map(lane)}
+          {folded && (
+            <button type="button" className="folded" style={{ height: FOLD }} aria-expanded={listed} onClick={() => setListed(!listed)}
+              title={listed ? 'Give their space to the other signals' : 'List them, to tick them again'}>
+              <Icon name={listed ? 'down' : 'right'} size={13} />{hidden.length} {hidden.length === 1 ? 'signal' : 'signals'} not shown
+            </button>
+          )}
+          {size.width > 0 && panes.slice(drawn.length).map((pane, i) => lane(pane, drawn.length + i))}
           {empty && (
             <div className={`graph-empty ${target === 'new' ? 'dropping' : ''}`} {...dropTarget(null)}>
               <strong>Pick a signal to draw it</strong>

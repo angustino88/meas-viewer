@@ -2,7 +2,7 @@ import { useId, useRef, useState } from 'react'
 import { type SearchMode, setSearchOptions, useSearchOptions } from './search'
 
 const MODES: Record<SearchMode, { sign: string; label: string; example: string }> = {
-  words: { sign: 'Ab', label: 'Words', example: 'speed eng, in any order' },
+  words: { sign: 'Ab', label: 'Words', example: 'speed eng, in any order. *Dem* works too' },
   wildcards: { sign: '*?', label: 'Wildcards', example: 'Eng* starts, *Speed ends, ? is one character' },
   regex: { sign: '.*', label: 'Regular expression', example: '^Engine.*(Speed|Torque)$' },
 }
