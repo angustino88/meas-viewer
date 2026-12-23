@@ -16,7 +16,7 @@ Browser-based viewer for automotive measurement files and CAN logs. Read-only: r
 - **Comparison:** up to four recordings in one graph, moved in time until they match
 - **Bookmarks:** comments on a point in time or a time range, visible to everyone who can open the recording
 - **Pictures:** the graph as a PNG file or in the clipboard, with legend, values and probes
-- **Displays:** save lanes, colors and scaling under a name and open them with any other recording. Every recording opens as you left it
+- **Displays:** save lanes, colors, scaling, filters and searches under a name and open them with any other recording. Every recording opens as you left it
 - **Export:** the original samples of signals as CSV or MF4, for the visible time, P1 to P2 or everything
 - **Signal lists:** export which signals are selected as a small file, and import it with any other recording
 - **Guide:** the most common tasks step by step, with pictures, in the viewer itself
@@ -349,6 +349,20 @@ value until then. Characters that a formula cannot contain become `_`, so `n[rpm
 **Displays** belong to a user. They find signals by name, so they fit every recording with the same signals, also an MF4 file
 and a CAN log. Computed signals are saved with them and created where they are missing. The viewer names the signals that a
 recording does not have. Signals of a compared recording come back when a recording with the same letter is there.
+
+A display also has the choices in the panels below the graph, so a check is made once and opened with one click:
+
+| Panel | Saved |
+|---|---|
+| CAN trace | Chronological or fixed position, all filters, the bytes to find, sorting, **Link to probe** and pinned rows |
+| Events | The conditions. If they were searched, the search starts by itself |
+| Bus health | The open view, search, kind, channel, **Report from** and the bit rates that you chose |
+| XY plot | Both signals and the time range |
+
+The panel that was open is opened too. Some things stay as they are: the graph when the display has no signals, **Events** and **XY plot**
+when they were not used, and all panels with displays that were saved before this was added. Save such a display again under the
+same name to add them. The columns of the trace are the same everywhere, so they are not in a display. Every recording also opens
+with these choices as you left it.
 
 **Bookmarks** belong to a recording. Only its owner can write them, and everyone it is shared with sees them.
 

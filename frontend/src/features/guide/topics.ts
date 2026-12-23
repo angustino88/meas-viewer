@@ -127,7 +127,7 @@ export const TOPICS: Topic[] = [
     ],
     tips: [
       'Import also reads a text file with one signal name in every line, for example from Excel. Write `Message.Signal` when several messages have the same signal name.',
-      '**Displays** saves the whole graph under a name for yourself. A signal list is a file that you can send to others.',
+      '**Displays** saves the graph under a name for yourself, with the filter of the CAN trace, the search in **Events**, and the choices in **Bus health** and **XY plot**. A signal list is a file that you can send to others.',
     ],
     open: { label: 'Import a signal list', run: command('import') },
   },

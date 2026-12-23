@@ -22,6 +22,8 @@ const VALUES: Record<TraceColumn, (r: Frame) => (number | string | null)[]> = {
   data: (r) => [r.data],
 }
 
+export const canSort = (by: unknown): by is TraceColumn => typeof by === 'string' && Object.hasOwn(VALUES, by)
+
 /** The rows in fixed position, sorted as the server sorts all frames: rows without a value are last. */
 export function sortRows<T extends Frame>(rows: T[], sort: TraceSort): T[] {
   if (!sort) return rows

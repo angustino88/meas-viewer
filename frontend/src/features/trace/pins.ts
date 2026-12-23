@@ -21,8 +21,10 @@ export function togglePin(row: Frame) {
   useLayout.setState({ pins: isPinned(pins, row) ? pins.filter((p) => p.row !== pin.row) : [...pins, pin] })
 }
 
+/** Of a message: the channel and the identifier, see `keyOf`. */
+export const KEY = /^\d+-[0-9A-F]+x?$/
 export const isPins = (saved: unknown): saved is Pin[] =>
-  Array.isArray(saved) && saved.every((p: Partial<Pin> | null) => typeof p?.message === 'string' && /^\d+-[0-9A-F]+x?$/.test(p.message) && typeof p.row === 'string')
+  Array.isArray(saved) && saved.every((p: Partial<Pin> | null) => typeof p?.message === 'string' && KEY.test(p.message) && typeof p.row === 'string')
 
 /** The filter that finds the pinned rows, whatever the trace shows. */
 export const pinFilter = (none: TraceFilter, pins: Pin[]): TraceFilter => ({ ...none, messages: { hide: false, keys: [...new Set(pins.map((p) => p.message))].sort() } })

@@ -1,8 +1,12 @@
 import { useEffect, useRef } from 'react'
 import type { Group } from '../../api/types'
 import { addRecording } from './compare'
-import { isPins } from '../trace/pins'
+import { useBus } from '../analysis/bus'
+import { useEvents } from '../analysis/events'
+import { useXy } from '../analysis/xy'
+import { useTrace } from '../trace/state'
 import { apply, capture, parseDisplay, type Session } from './display'
+import { applyPanels, capturePanels, parsePanels } from './panels'
 import { useLayout } from './shortcuts'
 import { clampRange, LETTERS, type Range, useWorkspace } from './store'
 
@@ -20,7 +24,9 @@ export function saveSession(id: string, groups: Group[]) {
     if (localStorage.getItem(PREFIX + id) === null) {
       keys().map((k) => [ageOf(k), k] as const).sort(([a], [b]) => b - a).slice(MOST - 1).forEach(([, k]) => localStorage.removeItem(k))
     }
-    const session: Session = { ...capture(s, groups), at: Date.now(), full: s.duration === null ? null : { start: 0, end: s.duration }, compared: s.compared.map(({ id, letter, filename, offset }) => ({ id, letter, filename, offset })), view: s.view, probes: s.probes, probeCount: s.probeCount, bottom: useLayout.getState().bottom, pins: useLayout.getState().pins }
+    const panels = capturePanels(groups)
+    delete panels.bus?.limit // remembered for all recordings
+    const session: Session = { ...capture(s, groups), at: Date.now(), full: s.duration === null ? null : { start: 0, end: s.duration }, compared: s.compared.map(({ id, letter, filename, offset }) => ({ id, letter, filename, offset })), view: s.view, probes: s.probes, probeCount: s.probeCount, panels }
     localStorage.setItem(PREFIX + id, JSON.stringify(session))
   } catch { /* storage full or not available: the recording just opens empty next time */ }
 }
@@ -49,7 +55,7 @@ export function restoreSession(id: string, groups: Group[]) {
   const display = parseDisplay(saved)
   if (!saved || !display) return
   apply(display, groups)
-  const { full, view, probes, probeCount, bottom, pins } = saved
+  const { full, view, probes, probeCount, bottom, pins, panels } = saved
   // The length of an MF4 file can be known from the last time but not to the server yet.
   if (isRange(full) && isRange(view) && probes && Number.isFinite(probes.p1) && Number.isFinite(probes.p2)) {
     useWorkspace.getState().setDuration(full.end)
@@ -59,10 +65,7 @@ export function restoreSession(id: string, groups: Group[]) {
     useWorkspace.setState({ view: clampRange(view, now!), activeProbe })
   }
   useWorkspace.getState().setProbeCount(probeCount === 0 || probeCount === 1 ? probeCount : 2)
-  const { canLog } = useLayout.getState()
-  const panels = ['statistics', 'events', 'bookmarks', 'xy', ...(canLog ? ['trace', 'bus'] : [])]
-  if (bottom === null || panels.includes(bottom as string)) useLayout.setState({ bottom })
-  if (isPins(pins)) useLayout.setState({ pins })
+  applyPanels(parsePanels(panels ?? { bottom, trace: { pins } }), groups)
 }
 
 let pending: (() => void) | null = null
@@ -87,7 +90,7 @@ export function useSession(id: string, groups: Group[] | undefined) {
     const later = () => { timer ||= window.setTimeout(save, 800); pending = save }
     const start = () => {
       restoreSession(id, latest.current!)
-      stops = [useWorkspace.subscribe(later), useLayout.subscribe(later)]
+      stops = [useWorkspace, useLayout, useTrace, useEvents, useBus, useXy].map((store) => store.subscribe(later))
     }
     if (readSession(id)?.compared?.length) restoreCompared(id, () => stopped).then(() => { if (!stopped) start() })
     else start()

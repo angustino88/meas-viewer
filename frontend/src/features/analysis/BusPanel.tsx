@@ -35,6 +35,9 @@ export function BusPanel({ measurementId, filename, groups, mine }: { measuremen
   })
   const data = query.data
   const findings = useMemo(() => (data?.status === 'ready' ? findingsOf(data, bus.limit) : []), [data, bus.limit])
+  // A display can be from a recording with more channels.
+  const elsewhere = bus.channel !== null && data?.status === 'ready' && !data.channels.some((c) => c.channel === bus.channel)
+  useEffect(() => { if (elsewhere) useBus.setState({ channel: null }) }, [elsewhere])
 
   if (query.error) return <Notice tone="error">{query.error.message}</Notice>
   if (data?.status === 'failed') {

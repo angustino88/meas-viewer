@@ -19,6 +19,7 @@ import { GraphWindow } from '../graph/GraphWindow'
 import { MethodSelect, StatisticsTable } from '../graph/StatisticsTable'
 import { Guide } from '../guide/Guide'
 import { UserMenu } from '../login/Login'
+import { resetTrace } from '../trace/state'
 import { TracePanel } from '../trace/TracePanel'
 import { type Source } from './compare'
 import { DisplayMenu } from './DisplayMenu'
@@ -44,7 +45,7 @@ export function WorkspacePage({ id }: { id: string }) {
   const setBottom = (bottom: BottomPanel | null) => useLayout.setState({ bottom })
 
   useEffect(() => {
-    const clear = () => { reset(); resetEvents(); resetBus(); resetXy() }
+    const clear = () => { reset(); resetEvents(); resetBus(); resetXy(); resetTrace() }
     clear()
     return () => { flushSession(); clear() }
   }, [id, reset])

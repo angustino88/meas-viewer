@@ -1,0 +1,148 @@
+import type { Group, Operator, TraceSort } from '../../api/types'
+import { type BusView, KINDS, type Kind, LIMITS, setLimit, useBus } from '../analysis/bus'
+import { type Condition, newCondition, toQuery, useEvents } from '../analysis/events'
+import { useXy } from '../analysis/xy'
+import { useColumns } from '../trace/columns'
+import { isPins, KEY, type Pin } from '../trace/pins'
+import { canSort } from '../trace/sort'
+import { changeSorting, NO_FILTER, type TraceState, useTrace } from '../trace/state'
+import { findSignal, type SignalRef, signalsOf } from './compare'
+import { isObject, isRef } from './display'
+import { type BottomPanel, useLayout } from './shortcuts'
+
+/**
+ * What the user has chosen in the panels below the graph, as a part of a display and of the last state of a
+ * recording. Signals are described by their names, as in the graph. What is missing here was not used, or
+ * was saved by an older version: it stays as it is.
+ */
+export interface Panels {
+  bottom?: BottomPanel | null
+  trace?: TraceState & { pins: Pin[] }
+  events?: { conditions: { signal: SignalRef | null; operator: Operator; value: string }[]; match: 'all' | 'any'; least: string; searched: boolean }
+  bus?: { view: BusView; search: string; kind: Kind | null; channel: number | null; rates: Record<number, { nominal?: number; data?: number }>; limit?: number }
+  xy?: { x: SignalRef | null; y: SignalRef | null; range: 'view' | 'probes' }
+}
+
+/** The signals that the panels use. */
+export function panelSignals(): string[] {
+  const { x, y } = useXy.getState()
+  return [...useEvents.getState().draft.conditions.map((c) => c.signal?.id), x, y].filter((id) => typeof id === 'string')
+}
+export const refsOf = ({ events, xy }: Panels) => [...(events?.conditions.map((c) => c.signal) ?? []), xy?.x, xy?.y].filter((ref) => !!ref)
+
+export function capturePanels(groups: Group[]): Panels {
+  const byId = signalsOf(groups)
+  const ref = (id: string | null | undefined): SignalRef | null => {
+    const found = byId.get(id ?? '')
+    return found ? { name: found.signal.name, group: found.group.name, source: found.group.source } : null
+  }
+  const { bottom, pins, canLog } = useLayout.getState()
+  const panels: Panels = { bottom }
+  if (canLog) {
+    const { view, search, kind, channel, rates, limit } = useBus.getState()
+    panels.trace = { ...useTrace.getState(), pins }
+    panels.bus = { view, search, kind, channel, rates, limit }
+  }
+  const { draft, query } = useEvents.getState()
+  const { conditions, match, least } = draft
+  if (conditions.some((c) => c.signal)) {
+    panels.events = { conditions: conditions.map(({ signal, operator, value }) => ({ signal: ref(signal?.id), operator, value })), match, least, searched: !!query && JSON.stringify(toQuery(draft)) === JSON.stringify(query) }
+  }
+  const { x, y, range } = useXy.getState()
+  if (x || y) panels.xy = { x: ref(x), y: ref(y), range }
+  return panels
+}
+
+/** Returns the names of signals that the recording does not have. */
+export function applyPanels({ bottom, trace, events, bus, xy }: Panels, groups: Group[]): string[] {
+  const missing: string[] = []
+  const find = (ref: SignalRef | null) => {
+    const found = ref && findSignal(ref, groups)
+    if (ref && !found) missing.push(ref.name)
+    return found?.signal ?? null
+  }
+  const { canLog } = useLayout.getState()
+  if (canLog && trace) {
+    const { pins, sorting, ...rest } = trace
+    const { shown } = useColumns.getState()
+    const visible = (sort: TraceSort) => (sort && shown.includes(sort.by) ? sort : null)
+    useTrace.setState(rest)
+    changeSorting({ all: visible(sorting.all), fixed: visible(sorting.fixed) })
+    useLayout.setState({ pins })
+  }
+  if (canLog && bus) {
+    const { limit, ...rest } = bus
+    useBus.setState(rest)
+    if (limit) setLimit(limit)
+  }
+  if (events) {
+    const conditions = events.conditions.map(({ signal, operator, value }): Condition => ({ ...newCondition(find(signal)), operator, value }))
+    const draft = { conditions, match: events.match, least: events.least }
+    const query = events.searched ? toQuery(draft) : null
+    useEvents.setState({ draft, query: typeof query === 'string' ? null : query, result: null, current: null })
+  }
+  if (xy) useXy.setState({ x: find(xy.x)?.id ?? null, y: find(xy.y)?.id ?? null, range: xy.range })
+  if (bottom !== undefined && (canLog || (bottom !== 'trace' && bottom !== 'bus'))) useLayout.setState({ bottom })
+  return missing
+}
+
+const PANELS: BottomPanel[] = ['trace', 'statistics', 'events', 'bookmarks', 'xy', 'bus']
+const OPERATORS: Operator[] = ['<', '<=', '=', '!=', '>=', '>', 'invalid']
+const VIEWS: BusView[] = ['findings', 'checks', 'messages', 'load']
+
+const text = (v: unknown) => (typeof v === 'string' ? v.slice(0, 2000) : '')
+const oneOf = <T, U>(v: unknown, all: readonly T[], usual: U): T | U => (all.includes(v as T) ? (v as T) : usual)
+const channelOf = (v: unknown) => (Number.isInteger(v) && (v as number) > 0 ? (v as number) : null)
+const refOf = (v: unknown) => (isRef(v) ? (v as SignalRef) : null)
+const sortOf = (v: unknown): TraceSort => (isObject(v) && canSort(v.by) ? { by: v.by, down: v.down === true } : null)
+
+/** What this version understands. It may be damaged or from another version. */
+export function parsePanels(value: unknown): Panels {
+  if (!isObject(value)) return {}
+  const panels: Panels = {}
+  const { bottom, trace, events, bus, xy } = value
+  if (bottom === null || PANELS.includes(bottom as BottomPanel)) panels.bottom = bottom as BottomPanel | null
+  if (isObject(trace)) {
+    const filter = isObject(trace.filter) ? trace.filter : {}
+    const sorting = isObject(trace.sorting) ? trace.sorting : {}
+    const messages = isObject(filter.messages) && Array.isArray(filter.messages.keys) ? filter.messages : null
+    panels.trace = {
+      fixed: trace.fixed === true,
+      filter: {
+        ...NO_FILTER,
+        channel: channelOf(filter.channel),
+        direction: oneOf(filter.direction, ['rx', 'tx'] as const, null),
+        errorsOnly: filter.errorsOnly === true,
+        search: text(filter.search),
+        messages: messages && { hide: messages.hide === true, keys: (messages.keys as unknown[]).filter((k): k is string => typeof k === 'string' && KEY.test(k)) },
+        changed: oneOf(filter.changed, ['data', 'values'] as const, ''),
+      },
+      typed: text(trace.typed),
+      onlyFound: trace.onlyFound === true,
+      sorting: { all: sortOf(sorting.all), fixed: sortOf(sorting.fixed) },
+      follow: trace.follow !== false,
+      pins: isPins(trace.pins) ? trace.pins : [],
+    }
+  }
+  if (isObject(events) && Array.isArray(events.conditions) && events.conditions.length && events.conditions.every(isObject)) {
+    panels.events = {
+      conditions: events.conditions.slice(0, 10).map((c) => ({ signal: refOf(c.signal), operator: oneOf(c.operator, OPERATORS, '>'), value: text(c.value) })),
+      match: oneOf(events.match, ['any'] as const, 'all'),
+      least: text(events.least),
+      searched: events.searched === true,
+    }
+  }
+  if (isObject(bus)) {
+    const rates = Object.entries(isObject(bus.rates) ? bus.rates : {}).flatMap(([channel, r]) => {
+      if (!channelOf(Number(channel)) || !isObject(r)) return []
+      const known = Object.entries(r).filter(([key, rate]) => (key === 'nominal' || key === 'data') && Number.isFinite(rate) && (rate as number) > 0)
+      return [[channel, Object.fromEntries(known)]]
+    })
+    panels.bus = {
+      view: oneOf(bus.view, VIEWS, 'findings'), search: text(bus.search), kind: oneOf(bus.kind, Object.keys(KINDS) as Kind[], null), channel: channelOf(bus.channel),
+      rates: Object.fromEntries(rates), limit: oneOf(bus.limit, LIMITS, undefined),
+    }
+  }
+  if (isObject(xy)) panels.xy = { x: refOf(xy.x), y: refOf(xy.y), range: oneOf(xy.range, ['probes'] as const, 'view') }
+  return panels
+}

@@ -1,13 +1,14 @@
 import { api } from '../../api/client'
 import type { Group, Method } from '../../api/types'
 import type { Pin } from '../trace/pins'
+import type { Panels } from './panels'
 import { comparedSources, findSignal, type Found, type SignalRef, signalsOf } from './compare'
 import type { BottomPanel } from './shortcuts'
 import { type AxisMode, MOST_SIGNALS, newPane, pickColor, type PlottedSignal, type ProbeCount, type ProbeName, type Range, useWorkspace, yKey } from './store'
 import { cleanStyle, DEFAULT_STYLE, type SignalStyle } from './style'
 
 /**
- * What the graph shows, in a form that can be saved. Signals are described by their names,
+ * What the graph shows, in a form that can be saved. The panels below it are in `panels.ts`. Signals are described by their names,
  * so that a display made for one recording can be opened with every other one.
  */
 interface SavedSignal extends SignalRef {
@@ -42,8 +43,10 @@ export interface Session extends Display {
   view: Range | null
   probes: Record<ProbeName, number> | null
   probeCount?: ProbeCount // not in older sessions
-  bottom: BottomPanel | null
-  pins?: Pin[] // not in older sessions
+  panels?: Panels
+  // Only in older sessions, now a part of the panels
+  bottom?: BottomPanel | null
+  pins?: Pin[]
 }
 
 type State = ReturnType<typeof useWorkspace.getState>
@@ -64,7 +67,8 @@ function resolved(key: string, ids: (string | null)[]): string | null {
   return id ? `${kind}:${id}` : null
 }
 
-export function capture(s: State, groups: Group[], others = comparedSources()): Display {
+/** `used` are signals outside of the graph. Those that are computed are saved too. */
+export function capture(s: State, groups: Group[], others = comparedSources(), used: string[] = []): Display {
   const byId = signalsOf(groups)
   const saved = (id: string) => {
     const own = byId.get(id)
@@ -102,6 +106,7 @@ export function capture(s: State, groups: Group[], others = comparedSources()): 
       y: Object.fromEntries(y),
     }
   })
+  for (const id of used) if (byId.has(id)) addComputed(byId.get(id)!)
   const { axisMode, single, grid, yAxis, samples, method } = s
   return { version: 1, panes: panes.filter((p) => p.signals.length), computed: [...computed.values()], axisMode, single, grid, yAxis, samples, method }
 }
@@ -159,9 +164,10 @@ export function apply(display: Display, groups: Group[], others = comparedSource
 }
 
 /** Creates the computed signals of a display that this recording does not have yet. */
-export async function createComputed(display: Display, measurementId: string, groups: Group[], reload: () => Promise<Group[]>): Promise<Group[]> {
+export async function createComputed(display: Display, measurementId: string, groups: Group[], reload: () => Promise<Group[]>, used: SignalRef[] = []): Promise<Group[]> {
   let now = groups
-  const wanted = new Set(display.panes.flatMap((p) => p.signals.filter((ref) => !ref.recording && !findSignal(ref, groups)).map((ref) => ref.name)))
+  const refs = [...display.panes.flatMap((p) => p.signals.filter((ref) => !ref.recording)), ...used]
+  const wanted = new Set(refs.filter((ref) => !findSignal(ref, groups)).map((ref) => ref.name))
   // Inputs come first in the list. What needs one that cannot be created is left out.
   const needed = display.computed.filter((c) => !groups.some((g) => g.kind === 'computed' && g.name === c.name))
   for (const c of needed) {
@@ -175,8 +181,8 @@ export async function createComputed(display: Display, measurementId: string, gr
 }
 
 const isRange = (v: unknown): v is [number, number] => Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) && v[0] < v[1]
-const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
-const isRef = (v: unknown) => isObject(v) && ['name', 'group', 'source'].every((k) => typeof v[k] === 'string')
+export const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+export const isRef = (v: unknown) => isObject(v) && ['name', 'group', 'source'].every((k) => typeof v[k] === 'string')
 
 /** What was saved, if this version understands it. It may be damaged or from a newer one. */
 export function parseDisplay(value: unknown): Display | null {

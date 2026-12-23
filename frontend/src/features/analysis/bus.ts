@@ -17,6 +17,7 @@ export interface BusState {
   limit: number // missing frames in a row from which a gap is reported
 }
 const LIMIT = 'bus-missing-frames'
+export const LIMITS = [1, 2, 3, 5, 10] // as in the backend
 const DEFAULT_LIMIT = 2 // one lost frame alone is common on a busy bus
 function savedLimit(): number {
   try {

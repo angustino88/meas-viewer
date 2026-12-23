@@ -22,6 +22,7 @@ import type { Place } from './place'
 import { revealBytes } from './reveal'
 import { type MenuAt, RowMenu } from './RowMenu'
 import { nextSort } from './sort'
+import { changeFilter, changeSorting, NO_FILTER, useTrace } from './state'
 import { canExpand, FrameDetails, nameLength, TraceRow, TraceSheet } from './TraceRow'
 
 const ROW = 23
@@ -30,14 +31,10 @@ const BLOCK = 200
 // Browsers limit the height of an element, so a long trace is shown in parts.
 const WINDOW = 500_000
 const NO_ROWS: Frame[] = []
-const NO_FILTER: TraceFilter = { channel: null, direction: null, errorsOnly: false, search: '', messages: null, data: '', changed: '' }
 
 export function TracePanel({ m, groups, shown: visible }: { m: Measurement; groups: Group[]; shown: boolean }) {
-  const [fixed, setFixed] = useState(false) // one row per identifier instead of every frame
-  const [filter, setFilter] = useState(NO_FILTER)
+  const { fixed, filter, typed, onlyFound, sorting, follow } = useTrace()
   const [choosing, setChoosing] = useState(false)
-  const [typed, setTyped] = useState('') // bytes to find
-  const [onlyFound, setOnlyFound] = useState(false)
   const [found, setFound] = useState<{ row: Frame; number: number | null } | null>(null) // number: of the bytes that were found
   const [menu, setMenu] = useState<MenuAt & { other: Frame | null } | null>(null)
   const closeMenu = useCallback(() => setMenu(null), [])
@@ -53,9 +50,7 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
   const [open, setOpen] = useState<Set<number>>(new Set())
   const [selected, setSelected] = useState<Frame | null>(null)
   const [marked, setMarked] = useState<Frame | null>(null) // the second row, with Shift
-  const [sorting, setSorting] = useState<Record<'all' | 'fixed', TraceSort>>({ all: null, fixed: null })
   const sort = sorting.all
-  const [follow, setFollow] = useState(true)
   const [goto, setGoto] = useState('')
   const [message, setMessage] = useState<string | null>(null)
   const body = useRef<HTMLDivElement>(null)
@@ -217,7 +212,7 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
 
   function changeSort(by: TraceColumn) {
     const next = nextSort(sort, by)
-    setSorting((s) => ({ ...s, all: next }))
+    changeSorting({ all: next })
     setMessage(null)
   }
   // With another filter, or back in the order of the recording, the trace is where it was. If the probe
@@ -226,7 +221,8 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
   const columns = useColumns((s) => s.shown)
   useEffect(() => { // no order by a column that is not there
     const kept = (s: TraceSort) => (s && columns.includes(s.by) ? s : null)
-    setSorting((s) => (kept(s.all) === s.all && kept(s.fixed) === s.fixed ? s : { all: kept(s.all), fixed: kept(s.fixed) }))
+    const { all, fixed } = useTrace.getState().sorting
+    if (kept(all) !== all || kept(fixed) !== fixed) changeSorting({ all: kept(all), fixed: kept(fixed) })
   }, [columns])
   useEffect(() => {
     if (!sort && selected && (wasSorted.current || !follow || target === own.current)) seek(selected.t_ns)
@@ -239,11 +235,8 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
     if (!tracing) return
     useLayout.setState({ tracing: null })
     const wanted = { ...NO_FILTER, messages: tracing.messages && { hide: false, keys: tracing.messages } }
-    setFixed(false)
-    setFilter(wanted)
-    setTyped('')
-    setOnlyFound(false)
-    setSorting((s) => ({ ...s, all: null }))
+    useTrace.setState({ fixed: false, filter: wanted, typed: '', onlyFound: false })
+    changeSorting({ all: null })
     setSelected(null)
     setArriving({ filter: wanted, t_ns: tracing.t_ns })
   }, [tracing])
@@ -302,15 +295,19 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
     e.preventDefault()
   }
 
-  const change = (patch: Partial<TraceFilter>) => setFilter((f) => ({ ...f, ...patch }))
+  // A display can be from a recording with more channels.
+  const elsewhere = filter.channel !== null && !!channels.data && !channels.data.some((c) => c.channel === filter.channel)
+  useEffect(() => { if (elsewhere) changeFilter({ channel: null }) }, [elsewhere])
+
+  const change = changeFilter
   const filtered = JSON.stringify(applied) !== JSON.stringify(NO_FILTER)
 
   return (
     <section className="trace" aria-label="CAN trace">
       <div className="trace-tools">
         <div className="segmented" role="group" aria-label="Rows of the trace">
-          <button type="button" aria-pressed={!fixed} title="Every frame in the order of the recording" onClick={() => setFixed(false)}>Chronological</button>
-          <button type="button" aria-pressed={fixed} title="One row per ID with its last frame at the probe, and one for each value of a multiplexer" onClick={() => setFixed(true)}>Fixed position</button>
+          <button type="button" aria-pressed={!fixed} title="Every frame in the order of the recording" onClick={() => useTrace.setState({ fixed: false })}>Chronological</button>
+          <button type="button" aria-pressed={fixed} title="One row per ID with its last frame at the probe, and one for each value of a multiplexer" onClick={() => useTrace.setState({ fixed: true })}>Fixed position</button>
         </div>
         <label className="search">
           <Icon name="search" />
@@ -341,7 +338,7 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
             <Icon name="search" />
             <input type="search" placeholder="Bytes: 8B ?? 30" aria-label="Find bytes in the data" aria-invalid={!!pattern.error} spellCheck={false}
               title={'Bytes in the data, in hex. ?? is any byte\n2: 8B finds 8B at byte 2, counted from 0\nEnter goes to the next frame, Shift+Enter to the one before'}
-              value={typed} onChange={(e) => { setTyped(e.target.value); if (!e.target.value.trim()) setOnlyFound(false) }}
+              value={typed} onChange={(e) => useTrace.setState({ typed: e.target.value, ...(e.target.value.trim() ? {} : { onlyFound: false }) })}
               onKeyDown={(e) => { if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); find(true) } }} />
           </label>
           {pattern.error && <span className="small muted" role="status">Hex bytes, such as 8B 30</span>}
@@ -350,7 +347,7 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
               <IconButton icon="up" label="Frame before with these bytes" disabled={!hits.data?.count} onClick={() => find(true)} />
               <IconButton icon="down" label="Next frame with these bytes" disabled={!hits.data?.count} onClick={() => find(false)} />
               <span className="small" role="status">{!hits.data ? 'Searching…' : `${atFound && found.number !== null ? `${formatCount(found.number)} of ` : ''}${formatCount(hits.data.count)} found`}</span>
-              <label className="check"><input type="checkbox" checked={onlyFound} onChange={(e) => setOnlyFound(e.target.checked)} />Only these</label>
+              <label className="check"><input type="checkbox" checked={onlyFound} onChange={(e) => useTrace.setState({ onlyFound: e.target.checked })} />Only these</label>
             </>
           )}
         </form>
@@ -364,7 +361,7 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
           <input className="goto" aria-label="Go to time in seconds" placeholder="Go to time (s)" value={goto} onChange={(e) => setGoto(e.target.value)} />
         </form>
         <label className="check" title={fixed ? 'The rows show the bus at the active probe' : 'The trace follows the active probe, and clicking a row moves the probe there'}>
-          <input type="checkbox" checked={follow} onChange={(e) => { setOwnTime(target); setFollow(e.target.checked) }} />Link to probe
+          <input type="checkbox" checked={follow} onChange={(e) => { setOwnTime(target); useTrace.setState({ follow: e.target.checked }) }} />Link to probe
         </label>
         {!fixed && marked && selected && <span className="small" title="Between the two chosen rows">Δt <b>{(Math.abs(marked.t_ns - selected.t_ns) / 1e6).toFixed(3)} ms</b> <button type="button" className="link" onClick={() => setCompared([selected, marked])}>Compare</button></span>}
         <span className="muted small">{fixed ? `${formatCount(top.length + rest.length)} rows${latest.data && top.length < pins.length ? `, ${pins.length - top.length} pinned without a frame yet,` : ''} at ${moment === null ? 'the end' : `${formatSeconds(moment)} s`}` : count.isFetching ? 'Counting…' : sort && blocks.some((b) => b.isLoading) ? 'Sorting…' : `${formatCount(total)}${filtered ? ` of ${formatCount(m.frame_count!)}` : ''} frames`}</span>
@@ -377,7 +374,7 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
         </div>
       )}
       {(message || error) && <Notice tone={error ? 'error' : 'warning'}>{error?.message ?? message}</Notice>}
-      {fixed && <FixedTrace m={m} groups={groups} rows={latest} pinned={pinned} pins={pins} place={place} onPlace={setPlace} bookmarks={bookmarks} find={pattern.text} found={found?.row ?? null} onStep={step} onMenu={openMenu} sort={sorting.fixed} onSort={(by) => setSorting((s) => ({ ...s, fixed: nextSort(s.fixed, by) }))} />}
+      {fixed && <FixedTrace m={m} groups={groups} rows={latest} pinned={pinned} pins={pins} place={place} onPlace={setPlace} bookmarks={bookmarks} find={pattern.text} found={found?.row ?? null} onStep={step} onMenu={openMenu} sort={sorting.fixed} onSort={(by) => changeSorting({ fixed: nextSort(sorting.fixed, by) })} />}
       {/* Only hidden, so that it is still at the same place afterwards. */}
       <div className="trace-body" hidden={fixed} ref={body} role="grid" aria-rowcount={total} tabIndex={0} onKeyDown={onKey}>
         <TraceSheet groups={groups} bytes={longest} names={names} sort={sort} onSort={changeSort}>
