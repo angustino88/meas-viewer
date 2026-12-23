@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import type { BusChannel, BusHealth, BusMessage, ControllerState, Faults } from '../../api/types'
-import { checksOf, findingsOf, gapCount, guessRate, highest, isShortened, loadOf, matches, resetBus, setLimit, useBus } from './bus'
+import type { BusChannel, BusHealth, BusMessage, ControllerState, Faults, Group } from '../../api/types'
+import { checksOf, findingsOf, gapCount, guessRate, highest, isShortened, loadOf, matches, resetBus, setLimit, signalOf, useBus } from './bus'
 
 const MS = 1e6
 const none: Faults = { frames: 0, count: 0, list: [] }
@@ -152,4 +152,15 @@ it('reports a counter that is only wrong where frames are missing', () => {
     [8e9, 'A_AliveCtr skips a value: frames were lost'],
   ])
   expect(checksOf(data).map((c) => [c.state, c.result])).toEqual([['lost', 'Frames lost at 2 places'], ['lost', 'Another value after a gap at 1 place']])
+})
+
+it('finds the signal of a finding in the list, to draw it', () => {
+  const group = (name: string, source: string, signals: string[], more: Partial<Group> = {}) =>
+    ({ name, source, kind: 'decoded', sample_count: 5, signals: signals.map((x) => ({ id: `${name}/${source}/${x}`, name: x, kind: 'numeric' })), ...more }) as Group
+  const groups = [group('Lane', 'CAN 1', ['AliveCtr']), group('Lane', 'CAN 2', ['Speed']), group('Lane', 'CAN 2', ['AliveCtr']), group('Never', 'CAN 1', ['CRC'], { sample_count: 0 })]
+  expect(signalOf(2, 'Lane', 'AliveCtr', groups)?.signal.id).toBe('Lane/CAN 2/AliveCtr')
+  expect(signalOf(3, 'Lane', 'AliveCtr', groups)).toBeNull()
+  expect(signalOf(1, 'Never', 'CRC', groups)).toBeNull()
+  const list = findingsOf(bus([], [message({ name: 'Lane', dead_counters: ['AliveCtr'], stops_early: true })]), 2)
+  expect(list.map((f) => f.signal)).toEqual(['AliveCtr', undefined])
 })

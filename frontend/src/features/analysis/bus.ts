@@ -1,5 +1,6 @@
 import { create } from 'zustand'
-import type { BusChannel, BusHealth, BusMessage, ControllerState, Faults, InvalidSignal, TimeRange } from '../../api/types'
+import type { BusChannel, BusHealth, BusMessage, ControllerState, Faults, Group, InvalidSignal, SignalInfo, TimeRange } from '../../api/types'
+import { usable } from '../workspace/compare'
 import { formatCanId, formatCount, formatLength, formatSeconds } from '../../shared/format'
 
 export type BusView = 'findings' | 'checks' | 'messages' | 'load'
@@ -46,6 +47,7 @@ export interface Finding extends TimeRange {
   id: string // "" when it is about the whole channel
   name: string
   text: string
+  signal?: string // when it is about one signal
 }
 
 const frames = (count: number) => `${formatCount(count)} frame${count > 1 ? 's' : ''}`
@@ -85,16 +87,16 @@ export function findingsOf({ channels, messages, duration_ns }: BusHealth, limit
     const about = { kind: 'timing' as const, channel: m.channel, id: formatCanId(m.can_id, m.extended), name: m.name ?? '' }
     const whole = { start_ns: m.first_ns, end_ns: m.last_ns }
     for (const c of m.counters) {
-      for (const { count, ...range } of c.stuck.list) result.push({ ...about, ...range, kind: 'counter', text: `${c.signal} stands still in ${frames(count)}` })
-      for (const { count, ...range } of c.lost.list) result.push({ ...about, ...range, kind: 'counter', text: `${c.signal} skips ${count > 1 ? `values ${formatCount(count)} times` : 'a value'}: frames were lost` })
-      for (const { count, ...range } of c.gaps.list) result.push({ ...about, ...range, kind: 'counter', text: `${c.signal} goes on at another value after a gap in time${count > 1 ? `, ${formatCount(count)} times` : ''}` })
-      for (const { count, ...range } of c.jumps.list) result.push({ ...about, ...range, kind: 'counter', text: `${c.signal} jumps${count > 1 ? ` ${formatCount(count)} times` : ''}` })
+      for (const { count, ...range } of c.stuck.list) result.push({ ...about, ...range, kind: 'counter', signal: c.signal, text: `${c.signal} stands still in ${frames(count)}` })
+      for (const { count, ...range } of c.lost.list) result.push({ ...about, ...range, kind: 'counter', signal: c.signal, text: `${c.signal} skips ${count > 1 ? `values ${formatCount(count)} times` : 'a value'}: frames were lost` })
+      for (const { count, ...range } of c.gaps.list) result.push({ ...about, ...range, kind: 'counter', signal: c.signal, text: `${c.signal} goes on at another value after a gap in time${count > 1 ? `, ${formatCount(count)} times` : ''}` })
+      for (const { count, ...range } of c.jumps.list) result.push({ ...about, ...range, kind: 'counter', signal: c.signal, text: `${c.signal} jumps${count > 1 ? ` ${formatCount(count)} times` : ''}` })
     }
-    for (const name of m.dead_counters) result.push({ ...about, ...whole, kind: 'counter', text: `${name} never changes` })
+    for (const name of m.dead_counters) result.push({ ...about, ...whole, kind: 'counter', signal: name, text: `${name} never changes` })
     for (const c of m.checksums) {
-      for (const { count, ...range } of c.wrong.list) result.push({ ...about, ...range, kind: 'checksum', text: `${c.signal} is wrong in ${frames(count)}` })
+      for (const { count, ...range } of c.wrong.list) result.push({ ...about, ...range, kind: 'checksum', signal: c.signal, text: `${c.signal} is wrong in ${frames(count)}` })
     }
-    for (const s of m.invalid) for (const { value, reason, text, ...range } of s.list) result.push({ ...about, ...range, kind: 'invalid', text: `${s.signal} ${describe(s, value, reason, text)}` })
+    for (const s of m.invalid) for (const { value, reason, text, ...range } of s.list) result.push({ ...about, ...range, kind: 'invalid', signal: s.signal, text: `${s.signal} ${describe(s, value, reason, text)}` })
     const never = m.invalid.filter((s) => s.always).map((s) => s.signal)
     if (never.length) result.push({ ...about, ...whole, kind: 'invalid', text: `Never valid: ${never.join(', ')}` })
     if (!m.cycle_ns) continue
@@ -151,6 +153,17 @@ export function checksOf({ messages }: BusHealth): Check[] {
     for (const signal of m.unknown_checksums) result.push({ ...about, signal, kind: 'checksum', ...unknown(UNKNOWN_CHECKSUM) })
   }
   return result.sort((a, b) => STATES.indexOf(a.state) - STATES.indexOf(b.state)) // otherwise in the order of the messages
+}
+
+/** The signal in the list on the left, if it can be drawn. */
+export function signalOf(channel: number, message: string, signal: string, groups: Group[]): { signal: SignalInfo; group: Group } | null {
+  // Two DBC files on one channel can both have a message of this name, but maybe not this signal.
+  for (const group of groups) {
+    if (group.kind !== 'decoded' || group.name !== message || group.source !== `CAN ${channel}`) continue
+    const found = group.signals.find((s) => s.name === signal)
+    if (found && usable(found, group)) return { signal: found, group }
+  }
+  return null
 }
 
 /** Whether only the longest gaps, silences or bursts are listed. */

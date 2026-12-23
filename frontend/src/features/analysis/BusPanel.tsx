@@ -1,13 +1,14 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import type { BusChannel, BusHealth, BusMessage, Group } from '../../api/types'
+import type { BusChannel, BusHealth, BusMessage, Group, TimeRange } from '../../api/types'
 import { formatCanId, formatCount, formatLength, formatSeconds } from '../../shared/format'
 import { Icon, Notice, Spinner } from '../../shared/ui'
-import { type BusView, checksOf, DATA, type Finding, findingsOf, gapCount, guessRate, highest, isShortened, type Kind, KINDS, loadOf, matches, NOMINAL, setLimit, UNKNOWN_CHECKSUM, UNKNOWN_COUNTER, useBus } from './bus'
+import { type BusView, checksOf, DATA, type Finding, findingsOf, gapCount, guessRate, highest, isShortened, type Kind, KINDS, loadOf, matches, NOMINAL, setLimit, signalOf, UNKNOWN_CHECKSUM, UNKNOWN_COUNTER, useBus } from './bus'
 import { CheckNamesDialog } from './CheckNamesDialog'
 import { showRange } from './events'
 import { type Column, RowList } from './RowList'
+import { useWorkspace } from '../workspace/store'
 
 const VIEWS: Record<BusView, string> = { findings: 'Findings', checks: 'Counters and CRCs', messages: 'Messages', load: 'Bus load' }
 
@@ -77,15 +78,18 @@ export function BusPanel({ measurementId, groups, mine }: { measurementId: strin
       </div>
       <CheckNamesDialog open={naming} onClose={() => setNaming(false)} groups={groups} />
       {!data.complete && <Notice tone="warning">This file was read by an older version of the viewer. The types of error frames, some error frames and the state of the CAN controller can be missing. Upload it again to see them.</Notice>}
-      {bus.view === 'findings' && <Findings all={findings} />}
-      {bus.view === 'checks' && <Checks bus={data} />}
+      {bus.view === 'findings' && <Findings all={findings} groups={groups} />}
+      {bus.view === 'checks' && <Checks bus={data} groups={groups} />}
       {bus.view === 'messages' && <Messages bus={data} />}
       {bus.view === 'load' && <Loads bus={data} />}
     </div>
   )
 }
 
+const GRAPH: Column = { title: 'Graph', width: '52px', hint: 'Draws the signal in the graph and goes to the fault. A double-click on the row does the same' }
+
 const FINDINGS: Column[] = [
+  GRAPH,
   { title: 'Start (s)', width: '110px', right: true },
   { title: 'Duration', width: '84px', right: true },
   { title: 'Ch', width: '28px', right: true },
@@ -95,7 +99,8 @@ const FINDINGS: Column[] = [
   { title: 'Finding', width: 'minmax(260px, 1fr)' },
 ]
 
-function Findings({ all }: { all: Finding[] }) {
+function Findings({ all, groups }: { all: Finding[]; groups: Group[] }) {
+  const drawn = useWorkspace((s) => s.signals)
   const { search, channel, kind } = useBus()
   const [picked, setPicked] = useState<Finding | null>(null)
   const rows = useMemo(() => all.filter((f) => (!kind || f.kind === kind) && matches(f, { search, channel })), [all, search, channel, kind])
@@ -104,14 +109,40 @@ function Findings({ all }: { all: Finding[] }) {
   const at = picked ? rows.indexOf(picked) : -1
   return (
     <RowList label="Findings" columns={FINDINGS} count={rows.length} selected={at < 0 ? null : at} pick={(i) => { setPicked(rows[i]!); showRange(rows[i]!) }}
+      {...drawing((i) => { const f = rows[i]!; return { ...f, message: f.name, at: f } }, groups, drawn, (i) => setPicked(rows[i]!))}
       cells={(i) => {
         const f = rows[i]!
-        return [formatSeconds(f.start_ns, 6), formatLength(f.end_ns - f.start_ns), f.channel, f.id, <b>{f.name}</b>, KINDS[f.kind], f.text]
+        return ['', formatSeconds(f.start_ns, 6), formatLength(f.end_ns - f.start_ns), f.channel, f.id, <b>{f.name}</b>, KINDS[f.kind], f.text]
       }} />
   )
 }
 
+/** For rows about one signal: a button that draws it in the graph, and goes to the fault. */
+function drawing(about: (row: number) => { channel: number; message: string; signal?: string; at: TimeRange | null }, groups: Group[], drawn: Record<string, unknown>, pick: (row: number) => void) {
+  const find = (row: number) => {
+    const { channel, message, signal } = about(row)
+    return signal ? signalOf(channel, message, signal, groups) : null
+  }
+  function open(row: number) {
+    const found = find(row)
+    if (!found) return
+    const { at } = about(row)
+    pick(row)
+    useWorkspace.getState().add(found.signal, found.group)
+    if (at) showRange(at)
+  }
+  function action(row: number) {
+    const signal = find(row)?.signal
+    if (!signal) return null
+    return drawn[signal.id]
+      ? <button type="button" className="link" aria-label={`Remove ${signal.name} from the graph`} onClick={() => useWorkspace.getState().remove(signal.id)}>Remove</button>
+      : <button type="button" className="link" aria-label={`Draw ${signal.name}`} onClick={() => open(row)}>Draw</button>
+  }
+  return { open, action }
+}
+
 const CHECKS: Column[] = [
+  GRAPH,
   { title: 'Ch', width: '28px', right: true },
   { title: 'ID', width: '92px' },
   { title: 'Message', width: 'minmax(110px, 1fr)' },
@@ -121,7 +152,8 @@ const CHECKS: Column[] = [
   { title: 'Result', width: 'minmax(220px, 2fr)', hint: 'Click a row to go to the first fault' },
 ]
 
-function Checks({ bus }: { bus: BusHealth }) {
+function Checks({ bus, groups }: { bus: BusHealth; groups: Group[] }) {
+  const drawn = useWorkspace((s) => s.signals)
   const { search, channel } = useBus()
   const [picked, setPicked] = useState<number | null>(null)
   const all = useMemo(() => checksOf(bus), [bus])
@@ -134,9 +166,10 @@ function Checks({ bus }: { bus: BusHealth }) {
     <>
       <p className="checks-sum small" role="status">{formatCount(rows.length)} signal{rows.length > 1 && 's'}: <b>{count('ok')} OK</b>, <b className={count('wrong') === '0' ? '' : 'error-text'}>{count('wrong')} wrong</b>, <b className={count('lost') === '0' ? '' : 'error-text'}>{count('lost')} with lost frames</b>, <b>{count('unknown')} cannot be checked</b></p>
       <RowList label="Counters and checksums" columns={CHECKS} count={rows.length} selected={picked} pick={(i) => { setPicked(i); if (rows[i]!.first) showRange(rows[i]!.first!) }}
+        {...drawing((i) => { const c = rows[i]!; return { ...c, at: c.first } }, groups, drawn, setPicked)}
         cells={(i) => {
           const c = rows[i]!
-          return [c.channel, c.id, <b>{c.message}</b>, c.signal, KINDS[c.kind], <span title={c.how}>{c.how}</span>, c.state === 'wrong' || c.state === 'lost' ? <b className="error-text" title={c.result}>{c.result}</b> : <span className={c.state === 'unknown' ? 'muted' : ''} title={c.result}>{c.result}</span>]
+          return ['', c.channel, c.id, <b>{c.message}</b>, c.signal, KINDS[c.kind], <span title={c.how}>{c.how}</span>, c.state === 'wrong' || c.state === 'lost' ? <b className="error-text" title={c.result}>{c.result}</b> : <span className={c.state === 'unknown' ? 'muted' : ''} title={c.result}>{c.result}</span>]
         }} />
     </>
   )

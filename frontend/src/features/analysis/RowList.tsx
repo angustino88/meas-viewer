@@ -9,12 +9,14 @@ interface Props {
   count: number
   cells: (row: number) => ReactNode[]
   pick: (row: number) => void
+  open?: (row: number) => void // double-click
+  action?: (row: number) => ReactNode // a button in the first column, whose cell stays empty
   selected?: number | null
   stale?: boolean
 }
 
 /** A long table that only renders the visible rows. Every row is a button. */
-export function RowList({ label, columns, count, cells, pick, selected = null, stale }: Props) {
+export function RowList({ label, columns, count, cells, pick, open, action, selected = null, stale }: Props) {
   const body = useRef<HTMLDivElement>(null)
   const virtual = useVirtualizer({ count, getScrollElement: () => body.current, estimateSize: () => 26, scrollPaddingStart: 26, overscan: 10 })
   const style = { gridTemplateColumns: columns.map((c) => c.width).join(' ') }
@@ -27,9 +29,12 @@ export function RowList({ label, columns, count, cells, pick, selected = null, s
       </div>
       <div style={{ height: virtual.getTotalSize(), position: 'relative' }}>
         {virtual.getVirtualItems().map(({ index, start }) => (
-          <button key={index} type="button" role="row" className={`row ${index === selected ? 'active' : ''}`} style={{ ...style, transform: `translateY(${start}px)` }} onClick={() => pick(index)}>
-            {cells(index).map((cell, i) => <span key={i} role="cell" className={columns[i]!.right ? 'right' : ''}>{cell}</span>)}
-          </button>
+          <div key={index} className="row-place" style={{ transform: `translateY(${start}px)` }}>
+            <button type="button" role="row" className={`row ${index === selected ? 'active' : ''}`} style={style} onClick={() => pick(index)} onDoubleClick={open && (() => open(index))}>
+              {cells(index).map((cell, i) => <span key={i} role="cell" className={columns[i]!.right ? 'right' : ''}>{cell}</span>)}
+            </button>
+            {action && <div className="row-action">{action(index)}</div>}
+          </div>
         ))}
       </div>
     </div>

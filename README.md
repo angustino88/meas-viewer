@@ -325,6 +325,10 @@ only lists faults, so a counter that is right does not appear there. A counter c
 have 2 to 32 bits, or when there are too few frames. A counter that is only wrong where frames are missing is shown as "Frames
 lost". These places are always reported, also when **Report from** hides the missing frames themselves.
 
+**Draw**, in the first column of **Findings** and **Counters and CRCs**, adds the signal of the row to the graph and goes to
+the fault. A double-click on the row does the same. **Remove** takes it out again. Rows that are not about one signal, such as
+missing frames, have no button.
+
 **Multiplexed messages:** the DBC says which frames carry a signal. A counter can count all of these frames, those of each
 multiplexer value on their own, or together with the counters that the DBC has at the same place. The viewer takes the way
 that fits most frames. A checksum can have another data ID or length for each multiplexer value. "per" and the name of the
