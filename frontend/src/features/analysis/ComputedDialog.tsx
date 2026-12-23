@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { type FormEvent, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import type { Group, SignalInfo } from '../../api/types'
 import { Dialog } from '../../shared/ui'
@@ -7,7 +7,10 @@ import { signalsOf } from '../workspace/compare'
 import { forgetResults, reloadGroups } from '../workspace/groups'
 import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
+import { searchFor } from './events'
 import { FUNCTIONS, nameFor, resolveInputs } from './formula'
+import { type Filled, freeName, type QuickFormula } from './quick'
+import { QuickFormulas } from './QuickFormulas'
 import { SignalPicker } from './SignalPicker'
 
 /** Creates or changes a signal that is calculated from others. */
@@ -28,19 +31,25 @@ function Form({ old, measurementId, groups, done }: { old: SignalInfo | null; me
   const [formula, setFormula] = useState(old?.formula ?? '')
   const [chosen, setChosen] = useState<Record<string, string>>(old?.inputs ?? {})
   const [tried, setTried] = useState(false)
+  const [quick, setQuick] = useState<{ finds: boolean; missing: string | null } | null>(null)
+  const written = useRef({ name: '', unit: '', formula: '' }) // by a quick formula, and not by the user
   const text = useRef<HTMLTextAreaElement>(null)
   const { inputs, problem } = resolveInputs(formula, chosen, groups, old?.id)
   const byId = signalsOf(groups)
   const others = useMemo(() => (old ? groups.filter((g) => !g.signals.some((s) => s.id === old.id)) : groups), [groups, old])
   const missing = !name.trim() ? 'Enter a name.' : !formula.trim() ? 'Enter a formula.' : problem
+  const problemNow = (!formula.trim() && quick?.missing) || missing
 
   const save = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (find: boolean) => {
       const signal = await api.saveComputed(measurementId, { name: name.trim(), unit: unit.trim(), formula, inputs }, old?.id)
       const now = await reloadGroups(measurementId)
       if (old) forgetResults(measurementId)
       const group = now.find((g) => g.signals.some((s) => s.id === signal.id))
       if (!old && group) useWorkspace.getState().add(signal, group)
+      if (!find) return
+      searchFor(signal)
+      useLayout.setState({ bottom: 'events' })
     },
     onSuccess: done,
   })
@@ -63,14 +72,28 @@ function Form({ old, measurementId, groups, done }: { old: SignalInfo | null; me
     setChosen({ ...chosen, [alias]: signal.id })
     insert(alias)
   }
-  function submit(e: FormEvent) {
+  function submit(e: { preventDefault: () => void }, find = !!quick?.finds) {
     e.preventDefault()
     setTried(true)
-    if (!missing) save.mutate()
+    if (!problemNow) save.mutate(find)
+  }
+  /** Name and unit stay as they are when the user has changed them. */
+  function onFill({ finds }: QuickFormula, result: Filled | string) {
+    const filled = typeof result === 'string' ? { name: '', unit: '', formula: '', inputs: {} } : result
+    const before = written.current
+    const now = { ...filled, name: filled.name && freeName(filled.name, new Set(groups.filter((g) => g.kind === 'computed').map((g) => g.name))) }
+    written.current = now
+    if (name === before.name) setName(now.name)
+    if (unit === before.unit) setUnit(now.unit)
+    setFormula(now.formula)
+    setChosen(now.inputs)
+    setQuick({ finds, missing: typeof result === 'string' ? result : null })
+    save.reset()
   }
 
   return (
     <form onSubmit={submit}>
+      {!old && <QuickFormulas measurementId={measurementId} groups={groups} onFill={onFill} />}
       <div className="computed-names">
         <label>Name<input value={name} maxLength={200} placeholder="EnginePower" onChange={(e) => setName(e.target.value)} /></label>
         <label>Unit<input value={unit} maxLength={64} placeholder="kW" onChange={(e) => setUnit(e.target.value)} /></label>
@@ -97,8 +120,9 @@ function Form({ old, measurementId, groups, done }: { old: SignalInfo | null; me
       )}
       <p className="muted small">Operators: + − * / % ** and &lt; &lt;= == != &gt;= &gt; and or not. Between signals with different sample times, the last value is held.</p>
       <footer>
-        <span className="error-text" role="alert">{save.error?.message ?? (tried ? missing : null)}</span>
-        <button type="submit" className="primary" disabled={save.isPending}>{old ? 'Change signal' : 'Add signal'}</button>
+        <span className="error-text" role="alert">{save.error?.message ?? (tried ? problemNow : null)}</span>
+        {quick?.finds && <button type="button" disabled={save.isPending} onClick={(e) => submit(e, false)}>Add signal</button>}
+        <button type="submit" className="primary" disabled={save.isPending}>{old ? 'Change signal' : quick?.finds ? 'Add and find' : 'Add signal'}</button>
       </footer>
     </form>
   )

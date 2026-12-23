@@ -1,5 +1,5 @@
 import type {
-  Attachment, AuthConfig, Bookmark, BusHealth, CanChannel, ComputedSignal, Database, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
+  Attachment, AuthConfig, Bookmark, BusHealth, CanChannel, ComputedSignal, CounterRange, Database, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
   Frame, Group, LatestFrame, Measurement, Method, ProbeResult, SavedDisplay, SignalInfo, SignalResult, StatisticsResult, StorageUsage, TraceFilter,
   UploadState, User, XyData,
 } from './types'
@@ -130,6 +130,7 @@ export const api = {
     send<XyData | { status: 'pending' }>('POST', `${m(id)}/signals/xy`, body, signal),
   saveComputed: (id: string, signal: ComputedSignal, signalId?: string) =>
     send<SignalInfo>(signalId ? 'PUT' : 'POST', `${m(id)}/computed${signalId ? `/${signalId}` : ''}`, signal),
+  counterRange: (id: string, signalId: string) => request<CounterRange | { status: 'pending' }>(`${m(id)}/signals/${signalId}/counter`),
   removeComputed: (id: string, signalId: string) => send<void>('DELETE', `${m(id)}/computed/${signalId}`),
   exportSignals: async (id: string, body: ExportRequest) => {
     const response = await answer(`${m(id)}/export`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })

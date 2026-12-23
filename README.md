@@ -11,7 +11,7 @@ Browser-based viewer for automotive measurement files and CAN logs. Read-only: r
 - **One or two probes (P1, P2):** values from the original samples, difference, and min/max/mean/RMS between them. Hold a probe and point at a curve to see its value there
 - **Event search:** find every time range in which conditions on signals are true, also across different sample rates
 - **Bus health:** lost frames, live counters, checksums (CRC), invalid values, error frames, cycle times and bus load
-- **Computed signals:** formulas over any signals, with derivative, integral, moving mean and conditions
+- **Computed signals:** ready formulas for faults and common values, or your own ones over any signals, with derivative, integral, moving mean and conditions
 - **XY plot:** one signal over another, linked to the probes
 - **Comparison:** up to four recordings in one graph, moved in time until they match
 - **Bookmarks:** comments on a point in time or a time range, visible to everyone who can open the recording
@@ -161,7 +161,7 @@ you like. The server unpacks them, and every MF4, MDF, BLF and ASC file in them 
 | Read one of many curves | Point at it: only this signal is highlighted, and only its value is shown |
 | Find a curve | Point at its row in the legend, or click the curve to jump to its row |
 | Find anything | `Ctrl` `K`, then type a command or the name of a signal |
-| Calculate a signal | `U` or the **fx** button next to the search. Type signal names or insert them from the list |
+| Calculate a signal | `U` or the **fx** button next to the search. Pick a quick formula, or type one with signal names |
 | Change a formula | The pencil next to the signal in the list. Or double-click the signal in the legend, then **Change formula** |
 | Plot one signal over another | Select both and press `J`. Click a point to put P1 on it |
 | Compare recordings | `Shift` `A` or **Compare** |
@@ -227,11 +227,27 @@ number of bytes: DLC 15 stands for 64 bytes.
 **Computed signals** belong to a recording and behave like all others: probes, statistics, events, XY plots and export work
 with them, and they can be used in other formulas. Only the owner of the recording can create or change them.
 
+**Quick formulas** write the formula for you. Select a signal in the graph, press `U`, pick one and fill in the limits:
+
+| Find: 1 where something is wrong | Calculate |
+|---|---|
+| **Counter wrong:** does not go up by one. The range comes from the DBC | **Change per second**, **Smooth**, **Difference** |
+| **Timeout:** too long since the previous sample | **How often:** how many times a signal changed to a value |
+| **Value stands still**, **Too long at a value** | **Acceleration** and **Distance** from a speed in km/h, m/s or mph |
+| **Outside limits**, **Jump**, **Two signals differ** | **Engine power** from rpm and Nm, **Electrical power** from V and A |
+
+**Add and find** adds the signal and lists every time at which it is 1 in the **Events** tab. The formula can be changed before
+and after adding it. A timeout is found at the first sample after the gap, so one that lasts until the end of the recording is
+not: **Bus health** lists those too. **Value stands still** counts from the first repeated sample.
+
 | Part of a formula | Meaning |
 |---|---|
 | `+ - * / % **`, `< <= == != >= >`, `and or not` | Comparisons give 1 or 0 |
 | `derivative(x)`, `integral(x)`, `delta(x)` | Change per second, area in seconds, difference to the previous sample |
 | `mean(x, 0.5)` | Moving mean over 0.5 s, without delay |
+| `cycle_time(x)` | Time since the previous sample, in seconds |
+| `true_for(condition)` | How long the condition has been true, in seconds. 0 while it is not |
+| `count_true(condition)` | How many times the condition has become true |
 | `where(condition, a, b)` | `a` where the condition is true, otherwise `b` |
 | `min max abs sqrt exp log log10 floor ceil round sign`, `sin cos tan asin acos atan atan2`, `pi e` | As usual, angles in radians |
 

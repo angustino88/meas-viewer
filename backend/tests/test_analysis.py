@@ -4,7 +4,7 @@ import io
 import numpy as np
 import pytest
 from asammdf import MDF
-from conftest import API, query, signals_by_name, upload_ready
+from conftest import API, query, signals_by_name, upload_ready, wait_for
 from test_auth import entra, sign_in  # noqa: F401
 
 from app.query import export
@@ -42,6 +42,45 @@ def test_computed_signal_works_like_a_recorded_one(client, drive):
     body = {"signal_ids": [power["id"]], "start_ns": 0, "end_ns": 10**11}
     stats = client.post(f"{API}/measurements/{mid}/statistics", json=body).json()["signals"][0]
     assert stats["max"] == pytest.approx(p.max())
+
+
+def test_the_range_of_a_counter_comes_from_the_dbc(client, samples):
+    m = upload_ready(client, samples / "sample.asc")
+    url = f"{API}/measurements/{m['id']}"
+
+    def attach(text):
+        db = client.post(f"{API}/databases", files={"file": ("x.dbc", text.encode())}).json()["id"]
+        r = client.post(f"{url}/databases", json={"database_id": db, "can_channel": 1})
+        assert r.status_code == 201, r.text
+        return r.json()["id"]
+
+    def limits(name):
+        i = next(x["id"] for (_, n), x in signals_by_name(client, m["id"]).items() if n == name)
+
+        def ask():
+            r = client.get(f"{url}/signals/{i}/counter")
+            return r.status_code == 200 and r.json()
+
+        r = wait_for(ask)
+        return r["low"], r["high"]
+
+    text = (samples / "sample.dbc").read_text()
+    first = attach(text)
+    assert limits("AliveCounter") == (0, 14) and limits("BatteryCounter") == (0, 255)
+    assert limits("Angle") == (None, None)  # it has a sign
+    # The DBC only gives the size of the field.
+    client.delete(f"{url}/databases/{first}")
+    line = "8|4@1+ (1,0) [0|14]"
+    assert line in text
+    attach(text.replace(line, "8|4@1+ (1,0) [0|15]"))
+    assert limits("AliveCounter") == (0, 14)
+
+
+def test_a_recording_without_a_dbc_has_no_counter_range(client, drive):
+    mid, signals = drive
+    i = signals["Engine 10ms", "EngineSpeed"]["id"]
+    r = client.get(f"{API}/measurements/{mid}/signals/{i}/counter").json()
+    assert r == {"status": "ready", "low": None, "high": None}
 
 
 def test_computed_signals_build_on_each_other(client, drive):

@@ -103,6 +103,16 @@ def _can_count(signal: DbcSignal) -> bool:
     )
 
 
+def counter_range(signal: DbcSignal, values: np.ndarray) -> tuple[float, float] | None:
+    """Lowest and highest value of a counter, for its decoded values. None when it is not one."""
+    if signal.is_float or signal.is_signed or not 2 <= signal.length <= 32:
+        return None
+    scale, offset = float(signal.scale), float(signal.offset)
+    raw = np.rint((values[np.isfinite(values)] - offset) / scale).astype("int64")
+    c = counter_of(signal, raw[:-1], raw[1:])
+    return c.low * scale + offset, c.high * scale + offset
+
+
 # Checksum
 
 

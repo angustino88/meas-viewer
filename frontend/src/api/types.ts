@@ -68,6 +68,9 @@ export interface SignalInfo {
   inputs: Record<string, string> | null // name in the formula -> signal ID
 }
 
+/** Where a counter starts and ends, from its DBC. null: the DBC does not say it, or there is none. */
+export interface CounterRange { status: 'ready'; low: number | null; high: number | null }
+
 export interface ComputedSignal {
   name: string
   unit: string

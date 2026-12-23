@@ -11,7 +11,9 @@ from starlette.background import BackgroundTask
 from app.api.deps import CurrentUser, Db, Storage, own_measurement, ready_measurement, require_ready
 from app.api.schemas import ComputedSignal, ExportRequest, SignalOut, XyQuery
 from app.api.v1.signals import _json, _not_ready, _signals
-from app.domain.models import Signal, new_id
+from app.decoders.dbc import load_dbc
+from app.domain.models import DatabaseAttachment, Signal, new_id
+from app.processing.checks import counter_range
 from app.processing.compute import read_series
 from app.processing.formula import align
 from app.query import export
@@ -53,6 +55,39 @@ def delete_computed(
     measurement_id: str, signal_id: str, s: Db, user: CurrentUser, storage: Storage
 ) -> None:
     computed.remove(s, own_measurement(s, measurement_id, user), signal_id, storage)
+
+
+@router.get("/signals/{signal_id}/counter")
+def counter(
+    measurement_id: str, signal_id: str, s: Db, user: CurrentUser, storage: Storage
+) -> Response:
+    """The range in which this signal counts, from its DBC. Without one, there is no range."""
+    ready_measurement(s, measurement_id, user)
+    x = _signals(s, measurement_id, [signal_id])[0]
+    unknown = {"status": "ready", "low": None, "high": None}
+    if x.group.attachment_id is None:
+        return _json(unknown)
+    _loaded(x)
+    # A DBC often gives only the size of the field. Then the samples show what is left out.
+    conversion.request(s, [x])
+    if x.file is None:
+        return _json({"status": "pending"}, 202)
+    attachment = s.get_one(DatabaseAttachment, x.group.attachment_id)
+    found = next(
+        (
+            y
+            for m in load_dbc(storage.database_path(attachment.database_id)).messages
+            if m.frame_id == x.group.message_id
+            for y in m.signals
+            if y.name == x.name
+        ),
+        None,
+    )
+    values = read_series(storage.processed_dir(measurement_id) / x.file, x.column).v
+    limits = found and counter_range(found, values)
+    if not limits:
+        return _json(unknown)
+    return _json({"status": "ready", "low": limits[0], "high": limits[1]})
 
 
 def _loaded(x: Signal) -> None:

@@ -429,6 +429,20 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .computed-dialog { width: 640px; }
 .computed-dialog label { display: grid; gap: 3px; }
 .computed-dialog textarea { width: 100%; font-family: var(--mono); font-size: 13px; }
+.quick { display: grid; gap: 6px; min-width: 0; margin: 0; padding: 8px 10px 10px; background: var(--raised); border: 0; border-radius: 5px; }
+.quick legend { float: left; padding: 0; font-weight: 600; }
+.quick legend + * { clear: both; }
+.quick-row { display: grid; grid-template-columns: 66px 1fr; gap: 4px; }
+.quick-row > span { color: var(--text-2); line-height: 25px; }
+.quick-row > div { display: flex; flex-wrap: wrap; gap: 5px; }
+.quick-row button { height: 25px; padding: 0 8px; }
+.quick-row [aria-pressed='true'] { background: var(--strong); border-color: var(--strong); color: var(--on-strong); }
+.quick-fields { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 10px; padding-top: 6px; border-top: 1px solid var(--line); }
+.quick-fields p { flex: 1 1 100%; }
+.quick-fields input { width: 90px; }
+.quick-fields .quick-signal { display: grid; flex: 1 1 220px; gap: 3px; }
+.quick-fields .quick-signal input { width: 100%; }
+.computed-dialog footer .error-text { flex: 1; }
 .computed-names { display: grid; grid-template-columns: 1fr 110px; gap: 10px; }
 .computed-names input { width: 100%; min-width: 0; }
 .computed-insert { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
