@@ -182,6 +182,31 @@ export interface ExportRequest {
 /** Pairs of two signals, in the order of time. Points that cover each other are left out. */
 export interface XyData { status: 'ready'; samples: number; t_ns: number[]; x: number[]; y: number[] }
 
+/** What a signal is in the vehicle view. */
+export type VehicleRole = 'speed' | 'yaw_rate' | 'steering' | 'brake' | 'gear' | 'latitude' | 'longitude'
+export type VehicleMethod = 'gps' | 'yaw_rate' | 'steering' | 'straight'
+export interface VehicleOptions { wheelbase: number; ratio: number; yaw_right: boolean; steering_right: boolean; path: 'auto' | 'gps' | 'yaw_rate' | 'steering' }
+export interface VehicleSetup { known: boolean; signals: Partial<Record<VehicleRole, string>>; options: VehicleOptions }
+
+/** The car over time. Positions are in metres and angles in radians, to the left. null: not known. */
+export interface VehicleData {
+  status: 'ready'
+  method: VehicleMethod
+  methods: VehicleMethod[]
+  notes: string[]
+  stops: number
+  offset: number | null // of the yaw rate, in degrees per second
+  gaps: number
+  t_ns: number[]
+  x: (number | null)[]
+  y: (number | null)[]
+  heading: number[]
+  values: Partial<Record<VehicleRole, (number | null)[]>>
+  wheel: (number | null)[] | null
+  braking: boolean[] | null
+  backwards: boolean[] | null
+}
+
 /** A comment on one recording. A point in time ends where it starts. */
 export interface Bookmark extends TimeRange { id: string; text: string; updated_at: string }
 

@@ -86,7 +86,7 @@ export function applyPanels({ bottom, trace, events, bus, xy }: Panels, groups: 
   return missing
 }
 
-const PANELS: BottomPanel[] = ['trace', 'statistics', 'events', 'bookmarks', 'xy', 'bus']
+const PANELS: BottomPanel[] = ['trace', 'statistics', 'events', 'bookmarks', 'xy', 'vehicle', 'bus']
 const OPERATORS: Operator[] = ['<', '<=', '=', '!=', '>=', '>', 'invalid']
 const VIEWS: BusView[] = ['findings', 'checks', 'messages', 'load']
 

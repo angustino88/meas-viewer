@@ -14,6 +14,7 @@ Browser-based viewer for automotive measurement files and logs of CAN, LIN, Flex
 - **Bus health:** lost frames, live counters, checksums (CRC), invalid values, error frames, cycle times and bus load
 - **Computed signals:** ready formulas for faults and common values, or your own ones over any signals, with derivative, integral, moving mean and conditions
 - **XY plot:** one signal over another, linked to the probes
+- **Vehicle from above:** the car on the path it drives, with steering, brake lights and gear, from the signals on the CAN bus. It can be played like a film
 - **Comparison:** up to four recordings in one graph, moved in time until they match
 - **Bookmarks:** comments on a point in time or a time range, visible to everyone who can open the recording
 - **Pictures:** the graph as a PNG file or in the clipboard, with legend, values and probes
@@ -95,10 +96,11 @@ In each workspace, a user is **Owner**, **Can edit** or **Can view**, see [Works
 
 ## Try it without real data
 
-The sample generator writes an MF4, a BLF, an ASC and two DBC files, and other ones for the buses besides CAN. Attach `sample.dbc` to CAN 1 and
+The sample generator writes an MF4, a BLF, an ASC and DBC files, and other ones for the buses besides CAN. Attach `sample.dbc` to CAN 1 and
 `sample_j1939.dbc` to CAN 2. The CAN logs contain faults for the bus health: lost frames of `VehicleMotion` at
 63.2 s, a burst of error frames on CAN 2 at 80 s, and in `SteeringAngle` a counter that stands still at 70 s, wrong
 checksums at 75 s and an invalid state at 90 s. The CAN FD message `BatteryStatus` has wrong checksums at 100 s.
+For the vehicle view, attach `vehicle.dbc` to CAN 1 of `vehicle.blf`: curves, a hard stop and parking backwards.
 
 `sample_network.blf` and `.asc` hold LIN, FlexRay and Ethernet, with a wrong checksum and a missing response on LIN every five seconds.
 Attach `sample_network.arxml` to LIN 1, FlexRay 1 and Ethernet PDU 1.
@@ -269,6 +271,7 @@ you like. The server unpacks them, and every MF4, MDF, BLF and ASC file in them 
 | Calculate a signal | `U` or the **fx** button next to the search. Pick a quick formula, or type one with signal names |
 | Change a formula | The pencil next to the signal in the list. Or double-click the signal in the legend, then **Change formula** |
 | Plot one signal over another | Select both and press `J`. Click a point to put P1 on it |
+| See the car drive | `Shift` `V` opens **Vehicle**, `Shift` `Space` plays and pauses. Click the path to put P1 there |
 | Compare recordings | `Shift` `A` or **Compare** |
 | Write a comment | `Shift` `B` for P1 or P1 to P2. The **Bookmarks** tab lists all of them; click one to go there |
 | Take a picture of the graph | `Shift` `S` saves it, `Shift` `C` copies it |
@@ -555,6 +558,41 @@ your own recordings.
 next one, like the probes with "Last sample". An event therefore ends at the first sample that no longer matches, or at
 the last sample of a signal.
 
+### The vehicle from above
+
+![The car on its path, linked to the graph](docs/vehicle.png)
+
+**Vehicle** shows the car at P1 on the path it drives. When P1 moves, the car moves, and the play button moves P1 by itself at
+0.1 to 10 times the recorded speed. The front wheels turn with the steering, the brake lights are red while the brake is pressed,
+and white lights show the reverse gear. Turn the mouse wheel to zoom, drag to move the picture, and click the path to put P1 there.
+
+**Signals.** The viewer suggests which signal is the speed, the brake and so on, from names and units. Check them once and click
+**Keep these signals**: they are used for every later recording that has all of these names. Units are converted. The texts of states
+are read, so `Pressed` and `Betaetigt` both switch the brake lights on.
+
+| Path from | Needs | What to expect |
+|---|---|---|
+| GPS | Latitude and longitude | No growing error, but only as exact as the receiver. While the car stands or parks, its direction is rough |
+| Speed and yaw rate | Both signals | Smooth and good for single manoeuvres. The start is always upwards, because the direction to the north is not known |
+| Speed and steering | Both, the steering ratio and the wheelbase | Rough. Use it when there is no yaw rate |
+
+**Do not trust a whole drive without GPS.** Small errors of the sensors add up. A sensor often shows a small yaw rate while the car
+stands. The viewer measures that at every stop of at least 1 s and removes it. In a simulation with an error of 0.2 °/s and 1 % of
+the speed, half of the paths were wrong by more than this:
+
+| Time driven | Without any stop | Error removed at a stop |
+|---|---|---|
+| 30 s | 18 m | 2 m |
+| 60 s | 39 m | 3 m |
+| 10 min | 1,050 m | 31 m |
+
+- If the path is mirrored, change **Positive yaw rate** or **Positive steering** under **Signals**.
+- Many cars send the speed without a sign. Then the viewer only knows that the car drives backwards from the text of the gear
+  (`R`, `Reverse`, `Rueckwaerts`), or from -1 when the gear has no texts.
+- Where samples are missing for more than 1 s (GPS: 5 s) the path has a gap. It is not guessed.
+- On a long way the car is drawn larger than it is.
+- It needs only the signals of the car itself. Other cars, lanes and a map are not shown.
+
 ### The same search in many recordings
 
 ![Hits in the recordings of two cars](docs/search.png)
@@ -774,7 +812,7 @@ Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
 | `backend/app/processing` | indexing, conversion, decoding, formulas, bus health, display downsampling |
 | `backend/app/query` | charts, probes, statistics, events, trace and export from Parquet |
 | `backend/app/services` | uploads, unpacking of ZIP files, jobs, computed signals, automatic checks, trash and cleanup, DBC and ARXML files, roles and the numbers for the report |
-| `frontend/src/features` | file list and uploads, workspaces, checks, administration, graph window, workspace, analysis (events, bus health, formulas, XY plot), trace, guide, login |
+| `frontend/src/features` | file list and uploads, workspaces, checks, administration, graph window, workspace, analysis (events, bus health, formulas, XY plot, vehicle), trace, guide, login |
 
 ### Uploads
 
@@ -813,6 +851,7 @@ Settings are environment variables that start with `MV_`, listed in `backend/app
 
 ## Not included yet
 
+- Other road users, lanes, a 3D scene and a map in the vehicle view
 - XY plots and formulas over signals of different recordings, and conditions that combine signals of several recordings
 - Searching new recordings for a curve that looks similar
 - Raw CAN frames stored inside MF4 files (these groups are skipped with a note)

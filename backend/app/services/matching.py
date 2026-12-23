@@ -71,7 +71,7 @@ def links_of(s: Session, owner: str, wanted: list[WantedSignal]) -> Known:
     return known
 
 
-def _read(s: Session, measurement_id: str, *where) -> list[Row]:
+def rows_of(s: Session, measurement_id: str, *where) -> list[Row]:
     rows = s.execute(
         select(
             Signal.id, Signal.name, Signal.unit, Signal.comment, Signal.kind, Signal.value_table,
@@ -83,7 +83,7 @@ def _read(s: Session, measurement_id: str, *where) -> list[Row]:
     return [Row(*x) for x in rows]
 
 
-def _one(rows: list[Row], group: str, source: str) -> Row | None:
+def the_one(rows: list[Row], group: str, source: str) -> Row | None:
     """The one that is meant when several signals have the name, if that is certain."""
     inside = [x for x in rows if x.group == group]
     same = [x for x in inside if x.source == source]
@@ -175,28 +175,28 @@ def match(s: Session, measurement_id: str, owner: str, wanted: list[WantedSignal
         name for w in wanted for name, _ in known.names[w.name, w.group]
     }
     by_name: dict[str, list[Row]] = defaultdict(list)
-    for x in _read(s, measurement_id, Signal.name.in_(names)):
+    for x in rows_of(s, measurement_id, Signal.name.in_(names)):
         by_name[x.name].append(x)
 
     found: list[tuple[Row | None, bool]] = []  # and whether the user has said so
     everything: list[Row] | None = None
     for w in wanted:
         me = (w.name, w.group)
-        usable = [x for x in by_name[w.name] if _usable(x)]
-        x, said = _one(usable, w.group, w.source), False
+        same = [x for x in by_name[w.name] if usable(x)]
+        x, said = the_one(same, w.group, w.source), False
         if x:
             said = (x.name, x.group) in known.names[me]
         else:
             for (name, group), source in known.names[me].items():
-                there = [y for y in by_name[name] if _usable(y) and y.group == group]
-                if x := _one(there, group, source) or _one(there, group, w.source):
+                there = [y for y in by_name[name] if usable(y) and y.group == group]
+                if x := the_one(there, group, source) or the_one(there, group, w.source):
                     said = True
                     break
         found.append((x, said))
     if ids := [x.id for w, (x, _) in zip(wanted, found, strict=True) if x and w.states]:
         if _unread(s, measurement_id, ids):
             return None
-        fresh = {x.id: x for x in _read(s, measurement_id, Signal.id.in_(ids))}
+        fresh = {x.id: x for x in rows_of(s, measurement_id, Signal.id.in_(ids))}
         found = [(x and fresh.get(x.id, x), said) for x, said in found]
 
     result = []
@@ -212,13 +212,13 @@ def match(s: Session, measurement_id: str, owner: str, wanted: list[WantedSignal
             else:
                 result.append({"status": status, "suggestions": [{**answer, "score": 1.0}]})
             continue
-        if by_name[w.name] and not any(_usable(y) for y in by_name[w.name]):
+        if by_name[w.name] and not any(usable(y) for y in by_name[w.name]):
             empty = any(not y.samples for y in by_name[w.name])
             why = "has no samples in this recording" if empty else "has no numbers"
             result.append({"status": "none", "reason": f"{w.name} {why}."})
             continue
         if everything is None:
-            everything = [y for y in _read(s, measurement_id) if _usable(y)]
+            everything = [y for y in rows_of(s, measurement_id) if usable(y)]
         scored = [(score(w, y), y) for y in everything]
         scored = [p for p in scored if p[0] >= WORTH_SHOWING]
         scored.sort(key=lambda p: (-p[0], p[1].source != w.source, p[1].name, p[1].group))
@@ -238,5 +238,5 @@ def match(s: Session, measurement_id: str, owner: str, wanted: list[WantedSignal
     return result
 
 
-def _usable(x: Row) -> bool:
+def usable(x: Row) -> bool:
     return x.kind == "numeric" and x.samples > 0

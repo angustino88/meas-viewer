@@ -1,7 +1,7 @@
 import type {
   Attachment, AuthConfig, Bookmark, BulkAction, BulkResult, BusHealth, BusRule, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
   Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Match, Measurement, Member, Method, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
-  Report, Trash, UploadState, User, WantedSignal, Workspace, XyData,
+  Report, Trash, UploadState, User, VehicleData, VehicleOptions, VehicleRole, VehicleSetup, WantedSignal, Workspace, XyData,
 } from './types'
 
 const BASE = '/api/v1'
@@ -160,6 +160,10 @@ export const api = {
 
   xy: (id: string, body: { x_id: string; y_id: string; start_ns: number; end_ns: number }, signal?: AbortSignal) =>
     send<XyData | { status: 'pending' }>('POST', `${m(id)}/signals/xy`, body, signal),
+  vehicle: (id: string, body: { signals: Partial<Record<VehicleRole, string>>; options: VehicleOptions; start_ns: number; end_ns: number }, signal?: AbortSignal) =>
+    send<VehicleData | { status: 'pending' }>('POST', `${m(id)}/vehicle`, body, signal),
+  vehicleSetup: (id: string) => request<VehicleSetup>(`${m(id)}/vehicle-setup`),
+  saveVehicleSetup: (body: { signals: Record<string, { name: string; group: string; source: string }>; options: VehicleOptions }) => send<void>('PUT', '/vehicle-setup', body),
   saveComputed: (id: string, signal: ComputedSignal, signalId?: string) =>
     send<SignalInfo>(signalId ? 'PUT' : 'POST', `${m(id)}/computed${signalId ? `/${signalId}` : ''}`, signal),
   counterRange: (id: string, signalId: string) => request<CounterRange | { status: 'pending' }>(`${m(id)}/signals/${signalId}/counter`),

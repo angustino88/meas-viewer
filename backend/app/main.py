@@ -23,6 +23,7 @@ from app.api.v1 import (
     signals,
     trash,
     uploads,
+    vehicle,
     workspaces,
 )
 from app.core.config import get_settings
@@ -90,6 +91,7 @@ for module in (
     personal,
     search,
     trash,
+    vehicle,
     workspaces,
 ):
     # Required for every endpoint here, so a new one cannot be public by accident.

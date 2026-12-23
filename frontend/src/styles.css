@@ -597,6 +597,37 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .xy-tip dd { text-align: right; }
 .xy-tip .small { grid-column: 1 / -1; text-align: left; }
 
+/* The car from above */
+.vehicle, .vehicle-main { display: flex; flex-direction: column; min-width: 0; }
+.vehicle { height: 100%; }
+.vehicle .xy-tools { flex-wrap: wrap; }
+.vehicle .xy-tools > * { flex: none; }
+.vehicle .xy-tools .spacer { flex: 1; }
+.vehicle-time { min-width: 84px; text-align: right; font-weight: 600; }
+.vehicle-body { display: flex; flex: 1; min-height: 0; }
+.vehicle-main { flex: 1; }
+.vehicle-scene { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; cursor: grab; user-select: none; }
+.vehicle-scene:active { cursor: grabbing; }
+.vehicle-scene.over { cursor: pointer; }
+.vehicle-scene canvas { position: absolute; inset: 0; }
+.vehicle-trust { flex: none; padding: 5px 12px; border-top: 1px solid var(--grid); }
+.vehicle-scale { position: absolute; left: 14px; bottom: 10px; border: 1.5px solid var(--text-2); border-top: 0; color: var(--text-2); font-size: 12px; line-height: 17px; text-align: center; white-space: nowrap; pointer-events: none; }
+.vehicle-north { position: absolute; top: 8px; right: 12px; display: grid; justify-items: center; color: var(--text-2); font-size: 12px; font-weight: 600; line-height: 12px; }
+.vehicle-hint { position: absolute; top: 10px; left: 50%; padding: 3px 10px; transform: translateX(-50%); background: var(--chrome); border: 1px solid var(--line); border-radius: 4px; pointer-events: none; white-space: nowrap; }
+.vehicle aside { flex: none; width: 300px; padding: 8px 12px 12px; overflow: auto; border-left: 1px solid var(--line); }
+.vehicle-values > div { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
+.vehicle-values dt { color: var(--text-2); }
+.vehicle-values dd { font-weight: 600; text-align: right; }
+.brake-lamp { display: inline-block; width: 9px; height: 9px; margin-right: 6px; background: #e5231b; border-radius: 50%; }
+.vehicle-setup { display: grid; gap: 6px; }
+.vehicle-setup + .vehicle-values { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--grid); }
+.vehicle-role { display: flex; align-items: center; gap: 6px; }
+.vehicle-role > span:first-child { flex: none; width: 104px; }
+.vehicle-role > select { flex: 1; min-width: 0; }
+.vehicle-role > input { width: 70px; }
+.vehicle-role > input[aria-invalid='true'] { border-color: var(--critical); }
+.vehicle-buttons { position: sticky; bottom: -12px; display: flex; justify-content: flex-end; gap: 8px; padding: 6px 0 10px; background: var(--plot); }
+
 /* The probes: a caliper over all lanes */
 .probe-layer { position: absolute; top: 0; bottom: 24px; z-index: 5; pointer-events: none; }
 .probe-span { position: absolute; top: 26px; bottom: 0; background: var(--span); }

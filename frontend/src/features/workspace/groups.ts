@@ -4,7 +4,7 @@ import type { Group } from '../../api/types'
 import { forgetMissing } from '../analysis/events'
 import { useWorkspace } from './store'
 
-const RESULTS = new Set(['series', 'overview', 'probes', 'statistics', 'events', 'xy'])
+const RESULTS = new Set(['series', 'overview', 'probes', 'statistics', 'events', 'xy', 'vehicle'])
 
 /** Reads the signal list again after signals were created, changed or deleted. */
 export async function reloadGroups(measurementId: string): Promise<Group[]> {
@@ -13,6 +13,7 @@ export async function reloadGroups(measurementId: string): Promise<Group[]> {
   removeGroups(new Set(groups.map((g) => g.id)))
   refresh(groups)
   forgetMissing(groups)
+  void queryClient.invalidateQueries({ queryKey: ['vehicle-setup', measurementId] }) // a DBC file brings other signals
   return groups
 }
 

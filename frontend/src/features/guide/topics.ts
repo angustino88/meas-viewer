@@ -7,6 +7,7 @@ import rule from './pictures/rule.webp'
 import signals from './pictures/signals.webp'
 import timeout from './pictures/timeout.webp'
 import trace from './pictures/trace.webp'
+import vehicle from './pictures/vehicle.webp'
 
 export interface Topic {
   id: string
@@ -129,6 +130,22 @@ export const TOPICS: Topic[] = [
       '**Statistics P1 to P2** gives minimum, maximum and mean of this time.',
     ],
     open: { label: 'Open the events', run: panel('events') },
+  },
+  {
+    id: 'vehicle', title: 'See the car drive', picture: vehicle,
+    steps: [
+      'Open **Vehicle**.',
+      'Check the suggested signals. At least a speed or GPS is needed, and a yaw rate for the curves.',
+      'Click **Keep these signals**. Later recordings with these names use them too.',
+      'Click the play button, or press `Shift` `Space`: P1 moves in the graph, and the car drives.',
+      'Click the path to put P1 there. Turn the mouse wheel to zoom, and drag to move the picture.',
+    ],
+    tips: [
+      '**Follow the car** keeps it in the middle.',
+      'Without GPS the error of the path grows with time. It is good for single manoeuvres, not for a whole drive.',
+      'If the path is mirrored, change **Positive yaw rate** under **Signals**.',
+    ],
+    open: { label: 'Open the vehicle', run: panel('vehicle') },
   },
   {
     id: 'files', title: 'Export and import', picture: exporting,

@@ -496,6 +496,18 @@ class SavedSearch(Base):
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, onupdate=utcnow)
 
 
+class VehicleSetup(Base):
+    """Which signals move the car in the vehicle view, for all recordings that have them."""
+
+    __tablename__ = "vehicle_setups"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    owner: Mapped[str] = mapped_column(String(32), index=True)  # user
+    signals: Mapped[dict] = mapped_column(JSON)  # role -> name, group and source
+    options: Mapped[dict] = mapped_column(JSON)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, onupdate=utcnow)
+
+
 class CheckNames(Base):
     """What was said about live counters and checksums, see processing/checks.py."""
 

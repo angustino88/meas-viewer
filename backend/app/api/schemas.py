@@ -417,6 +417,42 @@ class XyQuery(BaseModel):
     end_ns: int
 
 
+VehicleRole = Literal["speed", "yaw_rate", "steering", "brake", "gear", "latitude", "longitude"]
+
+
+class VehicleOptions(BaseModel):
+    wheelbase: float = Field(default=2.7, ge=0.5, le=15)  # m
+    ratio: float = Field(default=15, ge=0.5, le=50)  # of the steering wheel to the road wheels
+    yaw_right: bool = False  # positive to the right
+    steering_right: bool = False
+    path: Literal["auto", "gps", "yaw_rate", "steering"] = "auto"
+
+
+class VehicleQuery(BaseModel):
+    signals: dict[VehicleRole, str] = Field(min_length=1)  # signal IDs
+    options: VehicleOptions = VehicleOptions()
+    start_ns: int
+    end_ns: int
+    max_points: int = Field(default=4000, ge=2, le=10_000)
+
+
+class SignalName(BaseModel):
+    name: str = Field(min_length=1, max_length=512)
+    group: str = Field(max_length=255)
+    source: str = Field(default="", max_length=255)
+
+
+class VehicleSetupIn(BaseModel):
+    signals: dict[VehicleRole, SignalName] = Field(min_length=1)
+    options: VehicleOptions = VehicleOptions()
+
+
+class VehicleSetupOut(BaseModel):
+    known: bool  # chosen by the user in an earlier recording, not only suggested
+    signals: dict[VehicleRole, str]
+    options: VehicleOptions
+
+
 class BookmarkIn(BaseModel):
     start_ns: int = Field(ge=0, le=2**62)
     end_ns: int = Field(ge=0, le=2**62)

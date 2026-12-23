@@ -398,6 +398,95 @@ def write_error(writer, message: can.Message, i: int) -> None:
         writer._add_object(CAN_ERROR_EXT, data, message.timestamp)
 
 
+VEHICLE_DBC = """VERSION ""
+
+BU_: ESP GPS
+
+BO_ 416 VehicleDynamics: 8 ESP
+ SG_ YawRate : 0|16@1- (0.01,0) [-200|200] "deg/s" GPS
+ SG_ SteeringWheelAngle : 16|16@1- (0.1,0) [-780|780] "deg" GPS
+
+BO_ 432 VehicleStatus: 8 ESP
+ SG_ VehicleSpeed : 0|16@1+ (0.01,0) [0|400] "km/h" GPS
+ SG_ BrakePressed : 16|1@1+ (1,0) [0|1] "" GPS
+ SG_ GearPosition : 24|4@1+ (1,0) [0|15] "" GPS
+
+BO_ 448 GPS_Position: 8 GPS
+ SG_ Latitude : 0|32@1- (1E-007,0) [-90|90] "deg" ESP
+ SG_ Longitude : 32|32@1- (1E-007,0) [-180|180] "deg" ESP
+
+VAL_ 432 BrakePressed 0 "Released" 1 "Pressed" ;
+VAL_ 432 GearPosition 0 "N" 1 "D" 14 "R" 15 "P" ;
+"""
+WHEELBASE, RATIO = 2.7, 15
+YAW_OFFSET = 0.2  # deg/s, as cheap sensors have
+
+
+def vehicle_drive(t: np.ndarray) -> dict[str, np.ndarray]:
+    """Curves, a hard stop, and reversing into a parking space, every 100 s. In SI units."""
+    p = t % 100
+    # fmt: off
+    speed = np.interp(
+        p,
+        [0, 5, 13, 24, 28, 36, 42, 58, 61, 66, 68, 71, 77, 78, 86, 87, 100],
+        [0, 0, 14, 14, 7, 7, 15, 15, 8, 8, 0, 0, 0, -1.5, -1.5, 0, 0],
+    )
+    wheels = np.radians(np.interp(
+        p,
+        [0, 27, 29, 35, 37, 43, 45, 49, 52, 55, 57, 60, 61.5, 65, 67, 76, 77.5, 81, 82, 86, 90],
+        [0, 0, 8, 8, 0, 0, 1.6, 1.6, -1.6, -1.6, 0, 0, -9, -9, 0, 0, 24, 24, -24, -24, 0],
+    ))
+    # fmt: on
+    yaw_rate = speed * np.tan(wheels) / WHEELBASE
+    accel = np.gradient(speed, t)
+    dt = np.diff(t, prepend=t[0])
+    heading = np.radians(60) + np.cumsum(yaw_rate * dt)
+    return {
+        "speed": speed,
+        "wheels": wheels,
+        "yaw_rate": yaw_rate,
+        "brake": (accel * np.sign(speed) < -0.8) | (speed == 0),
+        "gear": np.where(speed < 0, 14, np.where((p > 88) | (p < 4), 15, 1)),
+        "x": np.cumsum(speed * np.cos(heading) * dt),
+        "y": np.cumsum(speed * np.sin(heading) * dt),
+    }
+
+
+def write_vehicle_log(path: Path, seconds: float) -> None:
+    """For the vehicle view. The position is invented and far from any road test."""
+    db = cantools.database.load_string(VEHICLE_DBC, "dbc")
+    t = np.arange(0, seconds, 0.01)
+    d = vehicle_drive(t)
+    rng = np.random.default_rng(3)
+    yaw = np.degrees(d["yaw_rate"]) + YAW_OFFSET + rng.normal(0, 0.05, len(t))
+    lat = 50 + np.degrees(d["y"] / 6_371_000)
+    lon = 10 + np.degrees(d["x"] / 6_371_000 / np.cos(np.radians(50)))
+    with can.Logger(path) as writer:
+        for i, x in enumerate(t):
+            messages = [
+                (0.0002, "VehicleDynamics",
+                 {"YawRate": yaw[i], "SteeringWheelAngle": np.degrees(d["wheels"][i]) * RATIO}),
+                (0.0005, "VehicleStatus",
+                 {"VehicleSpeed": abs(d["speed"][i]) * 3.6, "BrakePressed": int(d["brake"][i]),
+                  "GearPosition": int(d["gear"][i])}),
+            ]  # fmt: skip
+            if i % 20 == 0:
+                position = {"Latitude": lat[i], "Longitude": lon[i]}
+                messages.append((0.0008, "GPS_Position", position))
+            for late, name, values in messages:
+                message = db.get_message_by_name(name)
+                write_frame(
+                    writer,
+                    can.Message(
+                        timestamp=START.timestamp() + x + late,
+                        arbitration_id=message.frame_id,
+                        is_extended_id=False,
+                        data=message.encode(values, strict=False),
+                        channel=0,
+                    ),
+                )
+
+
 def write_all(folder: Path, seconds: float = 120) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "sample.dbc").write_text(DBC)
@@ -410,6 +499,8 @@ def write_all(folder: Path, seconds: float = 120) -> None:
         samples_network.write_log(folder / name, seconds, START.timestamp())
     for name in ("sample_container.blf", "sample_container.asc"):
         samples_network.write_container_log(folder / name, seconds, START.timestamp())
+    (folder / "vehicle.dbc").write_text(VEHICLE_DBC)
+    write_vehicle_log(folder / "vehicle.blf", seconds)
 
 
 if __name__ == "__main__":
