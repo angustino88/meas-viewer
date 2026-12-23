@@ -117,7 +117,7 @@ const CHECKS: Column[] = [
   { title: 'Message', width: 'minmax(110px, 1fr)' },
   { title: 'Signal', width: 'minmax(130px, 1fr)' },
   { title: 'Kind', width: '92px' },
-  { title: 'Checked as', width: '110px', hint: 'The range of the counter, or the kind of checksum' },
+  { title: 'Checked as', width: 'minmax(110px, 0.8fr)', hint: 'The range of the counter, or the kind of checksum. “per” a multiplexer: each of its values is checked on its own' },
   { title: 'Result', width: 'minmax(220px, 2fr)', hint: 'Click a row to go to the first fault' },
 ]
 
@@ -136,7 +136,7 @@ function Checks({ bus }: { bus: BusHealth }) {
       <RowList label="Counters and checksums" columns={CHECKS} count={rows.length} selected={picked} pick={(i) => { setPicked(i); if (rows[i]!.first) showRange(rows[i]!.first!) }}
         cells={(i) => {
           const c = rows[i]!
-          return [c.channel, c.id, <b>{c.message}</b>, c.signal, KINDS[c.kind], c.how, c.state === 'wrong' ? <b className="error-text">{c.result}</b> : <span className={c.state === 'unknown' ? 'muted' : ''} title={c.result}>{c.result}</span>]
+          return [c.channel, c.id, <b>{c.message}</b>, c.signal, KINDS[c.kind], <span title={c.how}>{c.how}</span>, c.state === 'wrong' ? <b className="error-text">{c.result}</b> : <span className={c.state === 'unknown' ? 'muted' : ''} title={c.result}>{c.result}</span>]
         }} />
     </>
   )

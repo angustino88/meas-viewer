@@ -8,16 +8,17 @@ its place.
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from pathlib import Path
 from typing import Literal
 
 import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
+from cantools.database.can import Message
 from cantools.database.can import Signal as DbcSignal
 
-from app.decoders.bulk import decode_matrix, raw_values, signal_bits
+from app.decoders.bulk import Decoded, decode_matrix, presence, raw_values, signal_bits
 from app.decoders.dbc import Match
 from app.processing.scan import BASE, Bursts, Largest, Report, batches, key_parts, keys, split
 
@@ -142,8 +143,6 @@ def counter_of(signal: DbcSignal, before: np.ndarray, now: np.ndarray) -> Counte
 
 def _cannot_count(signal: DbcSignal) -> str | None:
     """Why this signal cannot be checked as a counter."""
-    if signal.multiplexer_ids:
-        return "multiplexed"
     whole = not signal.is_float and not signal.is_signed and 2 <= signal.length <= 32
     return None if whole else "type"
 
@@ -302,7 +301,7 @@ def checksum_place(signal: DbcSignal) -> tuple[int, int] | None:
     bits = signal_bits(signal)
     first, size = min(bits) // 8, signal.length // 8
     whole = signal.length in (8, 16, 32, 64) and bits == set(range(8 * first, 8 * (first + size)))
-    if not whole or signal.is_float or signal.multiplexer_ids:
+    if not whole or signal.is_float:
         return None
     return first, size
 
@@ -504,40 +503,167 @@ REASONS = ("", "named", "not available", "error", "range", "not a number")
 # The whole recording
 
 
+class _Frames:
+    """Frames of one message, and which signals they carry. In a multiplexed message, the
+    multiplexer of the DBC decides about that. A page is all frames with the same value of it."""
+
+    def __init__(self, message: Message, data: np.ndarray, sizes: np.ndarray) -> None:
+        self.message, self.data, self.sizes = message, data, sizes
+        self._raw = {
+            s.name: raw_values(s, data, sizes) for s in message.signals if s.is_multiplexer
+        }
+        self._carry = presence(message, self._raw, len(data))
+
+    def read(self, signal: DbcSignal) -> Decoded:
+        return raw_values(signal, self.data, self.sizes)
+
+    def carry(self, signal: DbcSignal) -> np.ndarray:
+        return self._carry(signal.name)
+
+    @cached_property
+    def pages(self) -> np.ndarray:
+        page = np.zeros(len(self.data), "int64")
+        for name, x in self._raw.items():
+            value = np.where(x.valid & self._carry(name), x.values.astype("int64"), -1)
+            page = page * 1_000_003 + value + 1  # one number for all multiplexers together
+        return page
+
+
+@dataclass(frozen=True)
+class _Way:
+    """Which frames a counter counts: all that carry it, those of each page on their own, or
+    also the frames in which other counters of the DBC are at the same place."""
+
+    pages: bool = False
+    others: tuple[DbcSignal, ...] = ()
+
+    def choose(self, frames: _Frames, signal: DbcSignal) -> tuple[np.ndarray, np.ndarray]:
+        """The frames, and for each a number that those have in common that belong together."""
+        used = frames.carry(signal)
+        for other in self.others:
+            used = used | frames.carry(other)
+        used = used & frames.read(signal).valid
+        return used, frames.pages[used] if self.pages else np.zeros(used.sum(), "int64")
+
+
 class _CounterCheck:
-    def __init__(self, counter: Counter, distance: float) -> None:
-        self.counter = counter
-        self.previous: tuple[int, int] | None = None  # time and value
+    def __init__(
+        self,
+        counter: Counter,
+        way: _Way,
+        cycles: dict[int, float] | None,
+        cycle: float | None,
+        multiplexer: str | None,
+    ) -> None:
+        self.counter, self.way, self.multiplexer = counter, way, multiplexer
+        self.cycles, self.cycle = cycles, cycle  # of each page, or of the message
+        usual = [x for x in (cycles or {0: cycle}).values() if x]
+        distance = max(BURST_NS, *(QUIET * x for x in usual), 0)
+        self.previous: dict[int, tuple[int, int]] = {}  # time and value
+        self.judged: set[int] = set()  # pages with frames that could be compared
         self.stuck, self.jumps = Bursts(distance), Bursts(distance)
+
+    def _cycle(self, page: int) -> float | None:
+        return self.cycle if self.cycles is None else self.cycles.get(page)
+
+    def check(self, frames: _Frames, t: np.ndarray) -> None:
+        used, page = self.way.choose(frames, self.counter.signal)
+        if not len(page):
+            return
+        own = frames.carry(self.counter.signal)[used]
+        t, values = t[used], frames.read(self.counter.signal).values[used]
+        if self.previous:
+            old = np.array([(k, *v) for k, v in self.previous.items()], "int64")
+            page, t = np.r_[old[:, 0], page], np.r_[old[:, 1], t]
+            values, own = np.r_[old[:, 2], values], np.r_[np.zeros(len(old), bool), own]
+        if self.way.pages:
+            order = np.argsort(page, kind="stable")
+            page, t, values, own = page[order], t[order], values[order], own[order]
+        last = np.flatnonzero(np.r_[page[1:] != page[:-1], True])
+        for i in last.tolist():
+            self.previous[int(page[i])] = int(t[i]), int(values[i])
+
+        pages, at = np.unique(page, return_inverse=True)
+        cycle = np.array([self._cycle(x) or np.nan for x in pages.tolist()])[at][1:]
+        before, now, distance = values[:-1], values[1:], t[1:] - t[:-1]
+        step = self.counter.steps(before, now)
+        judged = (page[1:] == page[:-1]) & own[1:]
+        judged &= distance <= np.where(np.isnan(cycle), QUIET_NS, QUIET * cycle)
+        self.judged.update(np.unique(page[1:][judged]).tolist())
+        # The frame in between was lost. That is a missing frame and not a wrong counter.
+        jumped = (step > 1) & ~((step == 2) & (distance > 1.5 * cycle))
+        out_of_range = (now < self.counter.low) | (now > self.counter.high)
+        self.stuck.add(np.sort(t[1:][judged & (step == 0) & (before == now)]))
+        self.jumps.add(np.sort(t[1:][judged & (jumped | (out_of_range & (before != now)))]))
 
     def result(self) -> dict:
         found = {"stuck": self.stuck.result(), "jumps": self.jumps.result()}
         c = self.counter
         byte, bit = divmod(min(signal_bits(c.signal)), 8)
         place = {"signal": c.signal.name, "byte": byte, "bit": bit, "length": c.signal.length}
-        return {**place, "low": c.low, "high": c.high, **found}
+        return {
+            **place,
+            "low": c.low,
+            "high": c.high,
+            "per": self.multiplexer if self.way.pages else None,
+            "unchecked": len(self.previous.keys() - self.judged),
+            **found,
+        }
+
+
+@dataclass(frozen=True)
+class _Part:
+    """How the checksum of some frames is checked. Only frames of this length are."""
+
+    length: int
+    checksum: Checksum
+    constants: Constants
+
+    def wrong(self, data: np.ndarray) -> np.ndarray:
+        data = data[:, : self.length]
+        group = self.checksum.groups(data)
+        differs = self.checksum.rest(data) != self.constants.values[group]
+        return differs & self.constants.known[group]
 
 
 class _ChecksumCheck:
+    """`parts` has one part for each page, or only None when it is the same for all of them."""
+
     def __init__(
-        self, signal: str, checksum: Checksum, constants: Constants, distance: float
+        self,
+        signal: DbcSignal,
+        parts: dict[int | None, _Part],
+        distance: float,
+        multiplexer: str | None = None,
     ) -> None:
-        self.signal, self.checksum, self.constants = signal, checksum, constants
+        self.signal, self.parts, self.multiplexer = signal, parts, multiplexer
+        self.missed: set[int] = set()  # pages that cannot be checked
         self.wrong = Bursts(distance)
 
-    def check(self, data: np.ndarray, t: np.ndarray) -> None:
-        group = self.checksum.groups(data)
-        wrong = self.checksum.rest(data) != self.constants.values[group]
-        self.wrong.add(t[wrong & self.constants.known[group]])
+    def check(self, frames: _Frames, t: np.ndarray) -> None:
+        carry = frames.carry(self.signal)
+        if None not in self.parts:
+            self.missed.update(set(np.unique(frames.pages[carry]).tolist()) - self.parts.keys())
+        found = []
+        for page, part in self.parts.items():
+            chosen = carry & (frames.sizes == part.length)
+            if page is not None:
+                chosen &= frames.pages == page
+            if chosen.any():
+                found.append(t[chosen][part.wrong(frames.data[chosen])])
+        if found:
+            self.wrong.add(np.sort(np.concatenate(found)))
 
     def result(self) -> dict:
-        c = self.checksum
+        kinds = [x.checksum for x in self.parts.values()]
         return {
-            "signal": self.signal,
-            "byte": c.byte,
-            "size": c.algorithm.size,
-            "name": c.algorithm.name,
-            "by_counter": c.counter is not None,
+            "signal": self.signal.name,
+            "byte": kinds[0].byte,
+            "size": kinds[0].algorithm.size,
+            "name": ", ".join(dict.fromkeys(c.algorithm.name for c in kinds)),
+            "by_counter": any(c.counter is not None for c in kinds),
+            "per": None if None in self.parts else self.multiplexer,
+            "unchecked": len(self.missed),
             "wrong": self.wrong.result(),
         }
 
@@ -548,8 +674,9 @@ class _Message:
     samples: list[np.ndarray] = field(default_factory=list)
     sizes: list[np.ndarray] = field(default_factory=list)
     follows: list[np.ndarray] = field(default_factory=list)
+    times: list[np.ndarray] = field(default_factory=list)
 
-    length: int = 0
+    length: int = 0  # of the payload that has to be read
     counters: list[_CounterCheck] = field(default_factory=list)
     checksums: list[_ChecksumCheck] = field(default_factory=list)
     dead: list[str] = field(default_factory=list)  # counters that never change
@@ -621,6 +748,7 @@ def _sample(m: _Message, table: pa.Table, rows: np.ndarray, most: int) -> None:
     m.samples.append(data)
     m.sizes.append(sizes)
     m.follows.append(np.r_[False, np.diff(chosen) == 1])
+    m.times.append(table["t_ns"].to_numpy()[rows[chosen]])
 
 
 def _learn(m: _Message, cycle: float | None, names: Names) -> None:
@@ -640,35 +768,45 @@ def _learn(m: _Message, cycle: float | None, names: Names) -> None:
                 m.unknown_checksums.append(x.name)
         return
     data, sizes = np.concatenate(m.samples), np.concatenate(m.sizes)
-    follows = np.concatenate(m.follows)
-    m.samples = m.sizes = m.follows = []
-    m.length = int(np.bincount(sizes).argmax())
-    distance = max(BURST_NS, m.quiet) if cycle else BURST_NS
+    piece = np.cumsum(~np.concatenate(m.follows))
+    t = np.concatenate(m.times)
+    m.samples = m.sizes = m.follows = m.times = []
+    frames = _Frames(m.find.message, data, sizes)
     for signal in m.find.message.signals:
         if kind := names.counter(signal.name):
-            _learn_counter(m, signal, kind == "sure", data, sizes, follows, distance)
-    same = data[sizes == m.length, : m.length]
-    counters = [c.counter for c in m.counters if max(signal_bits(c.counter.signal)) < 8 * m.length]
+            _learn_counter(m, signal, kind == "sure", frames, piece, t, names)
     for signal in m.find.message.signals:
         if kind := names.checksum(signal.name):
-            if found := find_checksum(same, signal, counters):
-                m.checksums.append(_ChecksumCheck(signal.name, *found, distance))
+            distance = max(BURST_NS, m.quiet) if cycle else BURST_NS
+            if parts := _learn_checksum(frames, signal, [c.counter for c in m.counters]):
+                name = _multiplexer(m.find.message, signal)
+                m.checksums.append(_ChecksumCheck(signal, parts, distance, name))
             elif kind == "sure":
                 m.unknown_checksums.append(signal.name)
+    lengths = [p.length for c in m.checksums for p in c.parts.values()]
+    m.length = max(m.find.message.length, *lengths, 0)
+
+
+def _multiplexer(message: Message, signal: DbcSignal) -> str | None:
+    if signal.multiplexer_signal:
+        return signal.multiplexer_signal
+    return next((s.name for s in message.signals if s.is_multiplexer), None)
 
 
 def _learn_counter(
     m: _Message,
     signal: DbcSignal,
     sure: bool,
-    data: np.ndarray,
-    sizes: np.ndarray,
-    follows: np.ndarray,
-    distance: float,
+    frames: _Frames,
+    piece: np.ndarray,
+    t: np.ndarray,
+    names: Names,
 ) -> None:
-    raw = raw_values(signal, data, sizes)
-    values = raw.values[raw.valid]
-    reason = _cannot_count(signal) or (None if len(values) else "short")
+    raw, carry = frames.read(signal), frames.carry(signal)
+    values = raw.values[raw.valid & carry]
+    reason = _cannot_count(signal)
+    if not reason and not len(values):
+        reason = "short" if carry.any() else "few"
     still = not reason and (values == values[0]).all()
     if still and len(values) < LEAST_FRAMES:
         reason = "few"
@@ -678,27 +816,105 @@ def _learn_counter(
         elif sure:
             m.dead.append(signal.name)
         return
-    pairs = np.flatnonzero(follows & raw.valid & np.r_[False, raw.valid[:-1]])
-    before, now = raw.values[pairs - 1], raw.values[pairs]
-    counter = counter_of(signal, before, now)
-    agrees = len(pairs) >= LEAST_FRAMES and counter.share(before, now) >= SHARE
+
+    # Only the DBC says which frames carry the counter, but not which of them it counts.
+    ways = [_Way()]
+    if len(np.unique(frames.pages[carry])) > 1:
+        ways.append(_Way(pages=True))
+    if signal.multiplexer_ids:
+        bits = signal_bits(signal)
+        others = tuple(
+            s
+            for s in m.find.message.signals
+            if s.name != signal.name and names.counter(s.name) and signal_bits(s) == bits
+        )
+        ways += [_Way(others=others)] if others else []
+    best = None
+    for way in ways:
+        used, page = way.choose(frames, signal)
+        order = np.lexsort((page, piece[used]))  # stable, so the frames stay in their order
+        x, page, part, times = (a[order] for a in (raw.values[used], page, piece[used], t[used]))
+        pair = np.flatnonzero((page[1:] == page[:-1]) & (part[1:] == part[:-1]))
+        if not len(pair) and (len(ways) > 1 or signal.multiplexer_ids):
+            continue
+        before, now = x[pair], x[pair + 1]
+        counter = counter_of(signal, before, now)
+        share = counter.share(before, now) if len(pair) else 0.0
+        if best is None or share > best[0]:
+            agrees = len(pair) >= LEAST_FRAMES and share >= SHARE
+            best = share, agrees, way, counter, page[pair], times[pair + 1] - times[pair]
+    if best is None:
+        if sure:
+            m.unknown_counters.append({"signal": signal.name, "reason": "few"})
+        return
+    _, agrees, way, counter, page, distance = best
     if sure or agrees:
-        m.counters.append(_CounterCheck(counter, distance))
+        # The cycle of the message is not that of a part of its frames.
+        cycles = _cycles(page, distance) if way.pages or signal.multiplexer_ids else None
+        name = _multiplexer(m.find.message, signal)
+        m.counters.append(_CounterCheck(counter, way, cycles, m.cycle, name))
+
+
+def _cycles(page: np.ndarray, distance: np.ndarray) -> dict[int, float]:
+    """The usual distance of two frames of each page, if there is one (see processing/bus.py)."""
+    result = {}
+    for x in np.unique(page).tolist():
+        d = distance[page == x]
+        middle = float(np.median(d))
+        # A few frames, such as those with a damaged multiplexer, only look regular by chance.
+        if (
+            len(d) >= LEAST_PROOF
+            and middle > 0
+            and (np.abs(d - middle) <= middle / 2).mean() >= SHARE
+        ):
+            result[x] = middle
+    return result
+
+
+def _learn_checksum(
+    frames: _Frames, signal: DbcSignal, counters: list[Counter]
+) -> dict[int | None, _Part] | None:
+    """How to check it, by page. None as the page stands for all of them."""
+    carry = frames.carry(signal)
+
+    def learn(chosen: np.ndarray) -> _Part | None:
+        if not chosen.any():
+            return None
+        length = int(np.bincount(frames.sizes[chosen]).argmax())
+        chosen = chosen & (frames.sizes == length)
+        usable = [
+            c
+            for c in counters
+            if max(signal_bits(c.signal)) < 8 * length and frames.carry(c.signal)[chosen].all()
+        ]
+        found = find_checksum(frames.data[chosen][:, :length], signal, usable)
+        return _Part(length, *found) if found else None
+
+    whole = learn(carry)
+    pages, counts = np.unique(frames.pages[carry], return_counts=True)
+    if len(pages) == 1:
+        return {None: whole} if whole else None
+
+    def fits(page: int) -> bool:
+        chosen = carry & (frames.pages == page)
+        usual = chosen & (frames.sizes == whole.length)
+        if usual.sum() < chosen.sum() / 2:  # frames of another length would not be checked
+            return False
+        return whole.wrong(frames.data[usual]).mean() <= 1 - SHARE
+
+    # Each page can have another ID or another length.
+    enough = pages[counts > LEAST_PROOF].tolist()
+    if whole and all(fits(x) for x in enough):
+        return {None: whole}
+    parts = {x: part for x in enough if (part := learn(carry & (frames.pages == x)))}
+    return parts or ({None: whole} if whole else None)
 
 
 def _check(m: _Message, table: pa.Table, rows: np.ndarray, t: np.ndarray) -> None:
-    if m.counters:
-        data, sizes = _payloads(table, rows, m.find.message.length)
-        for c in m.counters:
-            raw = raw_values(c.counter.signal, data, sizes)
-            if raw.valid.any():
-                _check_counter(m, c, raw.values[raw.valid], t[raw.valid])
-    if m.checksums:
-        data, sizes = _payloads(table, rows, m.length)
-        usual = sizes == m.length
-        if usual.any():
-            for c in m.checksums:
-                c.check(data[usual], t[usual])
+    if m.counters or m.checksums:
+        frames = _Frames(m.find.message, *_payloads(table, rows, m.length))
+        for c in (*m.counters, *m.checksums):
+            c.check(frames, t)
     if m.signals:
         data, sizes = _payloads(table, rows, m.find.message.length)
         decoded = decode_matrix(m.find.message, data, sizes)
@@ -707,35 +923,19 @@ def _check(m: _Message, table: pa.Table, rows: np.ndarray, t: np.ndarray) -> Non
             signal.check(t[d.valid], d.values[d.valid], d.raw[d.valid])
 
 
-def _check_counter(m: _Message, c: _CounterCheck, values: np.ndarray, t: np.ndarray) -> None:
-    before_t, before = t[:-1], values[:-1]
-    now_t, now = t[1:], values[1:]
-    if c.previous:
-        before_t, before = np.r_[c.previous[0], before_t], np.r_[c.previous[1], before]
-        now_t, now = t, values
-    c.previous = (int(t[-1]), int(values[-1]))
-    distance = now_t - before_t
-    step = c.counter.steps(before, now)
-    judged = distance <= m.quiet
-    jumped = (step != 1) & (step != 0)
-    if m.cycle:
-        # The frame in between was lost. That is a missing frame and not a wrong counter.
-        jumped &= ~((step == 2) & (distance > 1.5 * m.cycle))
-    out_of_range = (now < c.counter.low) | (now > c.counter.high)
-    c.stuck.add(now_t[judged & (step == 0) & (before == now)])
-    c.jumps.add(now_t[judged & (jumped | (out_of_range & (before != now)))])
-
-
 def _out(key: int, m: _Message) -> dict:
     channel, can_id, extended = key_parts(key)
+    # Without two frames close enough together, nothing was compared.
+    judged = [c for c in m.counters if c.judged]
+    rare = [{"signal": c.counter.signal.name, "reason": "rare"} for c in m.counters if not c.judged]
     return {
         "channel": channel,
         "can_id": can_id,
         "extended": extended,
-        "counters": [c.result() for c in m.counters],
+        "counters": [c.result() for c in judged],
         "checksums": [c.result() for c in m.checksums],
         "dead_counters": m.dead,
-        "unknown_counters": m.unknown_counters,
+        "unknown_counters": m.unknown_counters + rare,
         "unknown_checksums": m.unknown_checksums,
         "invalid": [r for x in m.signals if (r := x.result())],
     }

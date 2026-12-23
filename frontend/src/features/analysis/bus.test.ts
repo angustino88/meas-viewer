@@ -60,10 +60,10 @@ it('lists wrong counters, checksums and values', () => {
   const signal = { unit: 'deg', min: -780, max: 780, frames: 1, always: false, count: 1 }
   const list = findingsOf(bus([], [message({
     cycle_ns: null, dead_counters: ['Alive2'],
-    counters: [{ signal: 'Alive1', byte: 1, bit: 0, length: 4, low: 0, high: 14, stuck: once(1, 5), jumps: once(2) }],
+    counters: [{ signal: 'Alive1', byte: 1, bit: 0, length: 4, low: 0, high: 14, per: null, unchecked: 0, stuck: once(1, 5), jumps: once(2) }],
     checksums: [
-      { signal: 'HeadCRC', byte: 0, size: 2, name: 'CRC-16 0x1021', wrong: once(3) },
-      { signal: 'BatteryCRC', byte: 16, size: 2, name: 'CRC-16 0x1021', wrong: once(3, 2) },
+      { signal: 'HeadCRC', byte: 0, size: 2, name: 'CRC-16 0x1021', per: null, unchecked: 0, wrong: once(3) },
+      { signal: 'BatteryCRC', byte: 16, size: 2, name: 'CRC-16 0x1021', per: null, unchecked: 0, wrong: once(3, 2) },
     ],
     invalid: [
       { ...signal, signal: 'Angle', list: [{ ...at(4), value: 900.0000000001, reason: 'range', text: null }] },
@@ -85,7 +85,7 @@ it('lists wrong counters, checksums and values', () => {
     ['invalid', 'Speed reports an error'],
   ])
   expect(isShortened(bus([], [message({ invalid: [{ ...signal, signal: 'Unused', always: true, list: [] }] })]), 2)).toBe(false)
-  expect(isShortened(bus([], [message({ checksums: [{ signal: 'CRC', byte: 0, size: 1, name: '', wrong: { ...none, count: 1 } }] })]), 2)).toBe(true)
+  expect(isShortened(bus([], [message({ checksums: [{ signal: 'CRC', byte: 0, size: 1, name: '', per: null, unchecked: 0, wrong: { ...none, count: 1 } }] })]), 2)).toBe(true)
 })
 
 it('says when the list is shortened', () => {
@@ -124,19 +124,19 @@ it('keeps every peak when it draws fewer points', () => {
 })
 
 it('lists every counter and checksum, also the right ones', () => {
-  const place = { byte: 0, bit: 0, length: 4, low: 0, high: 14 }
+  const place = { byte: 0, bit: 0, length: 4, low: 0, high: 14, per: null, unchecked: 0 }
   const list = checksOf(bus([], [message({
     name: 'Lane',
     counters: [{ signal: 'A_AliveCtr', ...place, stuck: none, jumps: none }, { signal: 'B_AliveCtr', ...place, stuck: once(5e9, 3), jumps: once(2e9) }],
     dead_counters: ['C_AliveCtr'],
-    unknown_counters: [{ signal: 'D_AliveCtr', reason: 'multiplexed' }],
-    checksums: [{ signal: 'A_CRC', byte: 0, size: 1, name: 'CRC-8 0x1D', wrong: none }],
+    unknown_counters: [{ signal: 'D_AliveCtr', reason: 'few' }],
+    checksums: [{ signal: 'A_CRC', byte: 0, size: 1, name: 'CRC-8 0x1D', per: 'Page', unchecked: 2, wrong: none }],
   })]))
   expect(list.map((c) => [c.signal, c.how, c.result, c.first?.start_ns])).toEqual([
     ['B_AliveCtr', '0 to 14', 'Wrong in 4 frames', 2e9],
     ['C_AliveCtr', '', 'Never changes', 0],
-    ['D_AliveCtr', '', 'Cannot be checked: it is multiplexed', undefined],
+    ['D_AliveCtr', '', 'Cannot be checked: there are too few frames with it', undefined],
     ['A_AliveCtr', '0 to 14', 'OK', undefined],
-    ['A_CRC', 'CRC-8 0x1D', 'OK', undefined],
+    ['A_CRC', 'CRC-8 0x1D, per Page', 'OK, not checked for 2 values of Page', undefined],
   ])
 })

@@ -4,6 +4,7 @@ cantools decodes one frame at a time and stays the reference: test_decoders.py
 compares both on random data.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -92,16 +93,15 @@ def decode_message(message: Message, payloads: list[bytes]) -> dict[str, Decoded
     return decode_matrix(message, *payload_matrix(payloads, message.length))
 
 
-def decode_matrix(message: Message, data: np.ndarray, sizes: np.ndarray) -> dict[str, Decoded]:
-    """The same for the output of `payload_matrix`."""
-    raw = {s.name: raw_values(s, data, sizes) for s in message.signals}
+def presence(message: Message, raw: dict[str, Decoded], n: int) -> Callable[[str], np.ndarray]:
+    """Tells which of the `n` frames carry a signal. `raw` has at least the multiplexers."""
     by_name = {s.name: s for s in message.signals}
     active: dict[str, np.ndarray] = {}
 
     def is_active(name: str) -> np.ndarray:
         if name not in active:
             signal = by_name[name]
-            valid = np.ones(len(data), bool)
+            valid = np.ones(n, bool)
             if signal.multiplexer_ids and signal.multiplexer_signal in by_name:
                 parent = signal.multiplexer_signal
                 valid = (
@@ -112,8 +112,16 @@ def decode_matrix(message: Message, data: np.ndarray, sizes: np.ndarray) -> dict
             active[name] = valid
         return active[name]
 
+    return is_active
+
+
+def decode_matrix(message: Message, data: np.ndarray, sizes: np.ndarray) -> dict[str, Decoded]:
+    """The same for the output of `payload_matrix`."""
+    raw = {s.name: raw_values(s, data, sizes) for s in message.signals}
+    is_active = presence(message, raw, len(data))
     result = {}
-    for name, signal in by_name.items():
+    for signal in message.signals:
+        name = signal.name
         values = raw[name].values
         if signal.scale != 1 or signal.offset != 0:
             if (

@@ -321,8 +321,13 @@ The window lists the signals that this finds in the open recording. They are nev
 login there is one list for everyone.
 
 **Counters and CRCs** lists every one of these signals with its result: OK, wrong, or why it cannot be checked. **Findings**
-only lists faults, so a counter that is right does not appear there. A counter cannot be checked when it is multiplexed, has a
-sign, or does not have 2 to 32 bits.
+only lists faults, so a counter that is right does not appear there. A counter cannot be checked when it has a sign, does not
+have 2 to 32 bits, or when its frames are too few or too far apart.
+
+**Multiplexed messages:** the DBC says which frames carry a signal. A counter can count all of these frames, those of each
+multiplexer value on their own, or together with the counters that the DBC has at the same place. The viewer takes the way
+that fits most frames. A checksum can have another data ID or length for each multiplexer value. "per" and the name of the
+multiplexer shows that its values are checked on their own. Values with too few frames are counted as not checked.
 
 A DBC file does not say how a checksum is computed. The viewer therefore tries the known kinds at its place, and takes the one
 that fits at least 80% of the frames. The data ID is learned in the same way, so an ID that is wrong in every frame is not noticed.

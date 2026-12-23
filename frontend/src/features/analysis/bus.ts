@@ -107,10 +107,10 @@ export function findingsOf({ channels, messages, duration_ns }: BusHealth, limit
 }
 
 export const UNKNOWN_COUNTER: Record<BusMessage['unknown_counters'][number]['reason'], string> = {
-  multiplexed: 'it is multiplexed',
   type: 'a counter is a whole number without a sign, with 2 to 32 bits',
   short: 'the frames are too short for it',
-  few: 'there are too few frames',
+  few: 'there are too few frames with it',
+  rare: 'its frames are too far apart, and not in a fixed cycle',
 }
 export const UNKNOWN_CHECKSUM = 'no known kind of checksum fits at the place that the DBC gives, or the data changes too little to tell'
 
@@ -126,6 +126,7 @@ export interface Check {
   first: TimeRange | null // where it is wrong for the first time
 }
 
+const each = (multiplexer: string | null) => (multiplexer ? `, per ${multiplexer}` : '')
 const STATES: Check['state'][] = ['wrong', 'unknown', 'ok']
 
 /** Every counter and checksum with its result, also when nothing is wrong: the findings only list faults. */
@@ -133,16 +134,16 @@ export function checksOf({ messages }: BusHealth): Check[] {
   const result: Check[] = []
   for (const m of messages) {
     const about = { channel: m.channel, id: formatCanId(m.can_id, m.extended), message: m.name ?? '' }
-    const judged = (count: number, lists: TimeRange[]) => ({
+    const judged = (count: number, lists: TimeRange[], { per, unchecked }: { per: string | null; unchecked: number }) => ({
       state: count ? 'wrong' as const : 'ok' as const,
-      result: count ? `Wrong in ${frames(count)}` : 'OK',
+      result: `${count ? `Wrong in ${frames(count)}` : 'OK'}${unchecked ? `, not checked for ${formatCount(unchecked)} value${unchecked > 1 ? 's' : ''} of ${per}` : ''}`,
       first: lists.reduce<TimeRange | null>((a, b) => (a && a.start_ns <= b.start_ns ? a : b), null),
     })
     const unknown = (reason: string) => ({ how: '', state: 'unknown' as const, result: `Cannot be checked: ${reason}`, first: null })
-    for (const c of m.counters) result.push({ ...about, signal: c.signal, kind: 'counter', how: `${c.low} to ${c.high}`, ...judged(c.stuck.frames + c.jumps.frames, [...c.stuck.list, ...c.jumps.list]) })
+    for (const c of m.counters) result.push({ ...about, signal: c.signal, kind: 'counter', how: `${c.low} to ${c.high}${each(c.per)}`, ...judged(c.stuck.frames + c.jumps.frames, [...c.stuck.list, ...c.jumps.list], c) })
     for (const signal of m.dead_counters) result.push({ ...about, signal, kind: 'counter', how: '', state: 'wrong', result: 'Never changes', first: { start_ns: m.first_ns, end_ns: m.last_ns } })
     for (const { signal, reason } of m.unknown_counters) result.push({ ...about, signal, kind: 'counter', ...unknown(UNKNOWN_COUNTER[reason]) })
-    for (const c of m.checksums) result.push({ ...about, signal: c.signal, kind: 'checksum', how: c.name, ...judged(c.wrong.frames, c.wrong.list) })
+    for (const c of m.checksums) result.push({ ...about, signal: c.signal, kind: 'checksum', how: `${c.name}${each(c.per)}`, ...judged(c.wrong.frames, c.wrong.list, c) })
     for (const signal of m.unknown_checksums) result.push({ ...about, signal, kind: 'checksum', ...unknown(UNKNOWN_CHECKSUM) })
   }
   return result.sort((a, b) => STATES.indexOf(a.state) - STATES.indexOf(b.state)) // otherwise in the order of the messages

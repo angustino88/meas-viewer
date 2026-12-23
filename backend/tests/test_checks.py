@@ -84,6 +84,14 @@ def signal(name, byte, bits=8, bit=0, top=None, order=1):
     return f' SG_ {name} : {8 * byte + bit}|{bits}@{order}+ (1,0) [0|{top}] "" X'
 
 
+MUX = ' SG_ Page M : 0|8@1+ (1,0) [0|255] "" X'
+
+
+def paged(name, page, byte, bits=8):
+    """A signal that is only there when the multiplexer `Page` has this value."""
+    return signal(name, byte, bits).replace(" :", f" m{page} :")
+
+
 def dbc_of(*signals):
     return "\n".join(signals)
 
@@ -503,16 +511,11 @@ def test_given_names_start_a_new_check(client, samples):
 
 
 def test_a_counter_that_cannot_be_checked_says_why(tmp_path):
-    mux = "\n".join(
-        [
-            ' SG_ Mux M : 0|8@1+ (1,0) [0|255] "" X',
-            ' SG_ A_AliveCtr m1 : 8|8@1+ (1,0) [0|255] "" X',
-        ]
-    )
     rows = [[1 + i % 2, i // 2 % 256, 0] for i in range(500)]
     named = signal("AliveCounter", 1)
+    never = dbc_of(MUX, paged("AliveCounter", 9, 1))
     for dbc, payloads, reason in (
-        (mux, rows, "multiplexed"),
+        (never, rows, "few"),
         (named.replace("+ (", "- ("), rows, "type"),
         (named, [r[:1] for r in rows], "short"),
         (named, [[0, 7, 0]] * 5, "few"),
@@ -520,6 +523,10 @@ def test_a_counter_that_cannot_be_checked_says_why(tmp_path):
         r = check(tmp_path, payloads, dbc=dbc)
         assert one(r["unknown_counters"])["reason"] == reason
         assert r["counters"] == r["dead_counters"] == []
+    # Nothing can be said about frames that are minutes apart in no fixed cycle.
+    times = np.cumsum(np.random.default_rng(1).integers(2, 200, 500)) * 1_000_000_000
+    r = check(tmp_path, [[0, i % 256, 0] for i in range(500)], times, cycle=None, dbc=named)
+    assert one(r["unknown_counters"])["reason"] == "rare" and r["counters"] == []
 
 
 def test_a_message_that_is_too_rare_for_the_sample_is_not_left_out(tmp_path):
@@ -528,3 +535,115 @@ def test_a_message_that_is_too_rare_for_the_sample_is_not_left_out(tmp_path):
     find = _finder(signal("AliveCounter", 1), False)
     row = next(r for r in analyze(path, {}, find) if r["can_id"] == 0x100)
     assert row["unknown_counters"] == [{"signal": "AliveCounter", "reason": "few"}]
+
+
+def wrong(c):
+    return c["stuck"]["frames"], c["jumps"]["frames"]
+
+
+def test_multiplexed_counters_count_the_frames_of_their_page(tmp_path):
+    dbc = dbc_of(MUX, paged("A_AliveCtr", 1, 1), paged("B_AliveCtr", 2, 1, 4))
+    # Page 1 is sent twice as often as page 2, and page 3 has no counter.
+    seen, rows = {1: 0, 2: 100, 3: 0}, []
+    for i in range(2000):
+        page = (1, 2, 1, 3)[i % 4]
+        seen[page] += 1
+        rows.append([page, seen[page] % (256 if page == 1 else 15), 7])
+    a, b = check(tmp_path, rows, dbc=dbc)["counters"]
+    assert (a["signal"], a["high"], wrong(a)) == ("A_AliveCtr", 255, (0, 0))
+    assert (b["signal"], b["high"], wrong(b)) == ("B_AliveCtr", 14, (0, 0))
+    assert a["per"] is None and a["unchecked"] == 0
+    rows[801][1] = rows[797][1]  # page 2 stands still once, and then jumps
+    a, b = check(tmp_path, rows, dbc=dbc)["counters"]
+    assert wrong(a) == (0, 0) and wrong(b) == (1, 1)
+    assert b["stuck"]["list"][0]["start_ns"] == 801 * 10 * MS
+
+
+def test_a_lost_frame_of_a_page_is_not_a_wrong_counter(tmp_path):
+    rows = [[1 + i % 4, i // 4 % 256, 0] for i in range(1200)]
+    times = np.arange(1200) * 10 * MS
+    kept = np.arange(1200) != 600
+    dbc = dbc_of(MUX, *(paged(f"P{i}_AliveCtr", i, 1) for i in range(1, 5)))
+    r = check(tmp_path, [x for x, k in zip(rows, kept, strict=True) if k], times[kept], dbc=dbc)
+    assert [wrong(c) for c in r["counters"]] == [(0, 0)] * 4
+
+
+def test_one_counter_for_all_pages_is_understood_in_every_way(tmp_path):
+    plain = dbc_of(MUX, signal("AliveCounter", 1))
+    each = dbc_of(MUX, paged("A_AliveCtr", 1, 1), paged("B_AliveCtr", 2, 1))
+    every_frame = [[1 + i % 2, i % 256, 0] for i in range(1000)]
+    of_page = [[1 + i % 2, (i // 2 + 50 * (i % 2)) % 256, 0] for i in range(1000)]
+    c = one(check(tmp_path, every_frame, dbc=plain)["counters"])
+    assert (c["per"], wrong(c)) == (None, (0, 0))
+    c = one(check(tmp_path, of_page, dbc=plain)["counters"])
+    assert (c["per"], wrong(c)) == ("Page", (0, 0))
+    # The DBC gives two signals at one place, but the sender only has one counter.
+    a, b = check(tmp_path, every_frame, dbc=each)["counters"]
+    assert wrong(a) == wrong(b) == (0, 0)
+    every_frame[501][1] = every_frame[500][1]
+    a, b = check(tmp_path, every_frame, dbc=each)["counters"]
+    assert wrong(a) == (0, 1) and wrong(b) == (1, 0)  # each fault belongs to one of them
+
+
+def test_nested_multiplexers(tmp_path):
+    dbc = dbc_of(
+        MUX,
+        ' SG_ Sub m1M : 8|8@1+ (1,0) [0|255] "" X',
+        ' SG_ AliveCounter m5 : 16|8@1+ (1,0) [0|255] "" X',
+    )
+    text = f'VERSION ""\n\nBU_: X\n\nBO_ 256 M: 8 X\n{dbc}\n\n'
+    text += "SG_MUL_VAL_ 256 Sub Page 1-1;\nSG_MUL_VAL_ 256 AliveCounter Sub 5-5;\n"
+    message = cantools.database.load_string(text, "dbc")
+    rows = [[(1, 5, i // 3 % 256), (1, 6, 9), (2, 5, 9)][i % 3] for i in range(900)]
+    path = log(tmp_path / "f", (0x100, np.arange(900) * 10 * MS, rows))
+    find = MessageMatcher("a", message, False).find
+    row = analyze(path, {}, lambda _c, i, x: find(i, x))[0]
+    c = one(row["counters"])
+    assert (c["signal"], wrong(c)) == ("AliveCounter", (0, 0))
+
+
+def pages_with_crc(n, ids, rng, lengths=(8, 8, 8)):
+    """Profile 1, with another ID and length for each page. Page in byte 1, CRC in byte 0."""
+    rows = []
+    for i in range(n):
+        page = i % len(ids)
+        content = [page, i // len(ids) % 15, *rng.integers(0, 256, lengths[page] - 3).tolist()]
+        rows.append([crc8([ids[page], 0x12, *content], 0x1D), *content])
+    return rows
+
+
+@pytest.mark.parametrize("lengths", [(8, 8, 8), (8, 6, 7)])
+@pytest.mark.parametrize("ids", [(1, 2, 3), (4, 4, 4)])
+def test_checksums_of_a_multiplexed_message(tmp_path, ids, lengths):
+    mux = MUX.replace("0|8", "8|8")
+    rows = pages_with_crc(1500, ids, np.random.default_rng(2), lengths)
+    rows[601][4] ^= 1
+    rows[602][4] ^= 1
+    c = one(check(tmp_path, rows, dbc=dbc_of(mux, signal("CRC", 0)))["checksums"])
+    assert (c["name"], c["wrong"]["frames"], c["unchecked"]) == ("CRC-8 0x1D", 2, 0)
+    assert (c["per"] is None) == (ids == (4, 4, 4) and lengths == (8, 8, 8))
+    # The same with one signal for each page.
+    r = check(tmp_path, rows, dbc=dbc_of(mux, *(paged(f"CRC_{i}", i, 0) for i in range(3))))
+    assert [c["wrong"]["frames"] for c in r["checksums"]] == [0, 1, 1]
+    assert r["unknown_checksums"] == []
+
+
+def test_pages_that_cannot_be_checked_are_counted(tmp_path):
+    rows = pages_with_crc(1500, (1, 2, 3), np.random.default_rng(3))
+    for r in rows[2::3]:
+        r[0] = int(r[4] * 7 % 251)  # not a checksum
+    dbc = dbc_of(MUX.replace("0|8", "8|8"), signal("CRC", 0))
+    c = one(check(tmp_path, rows, dbc=dbc)["checksums"])
+    assert (c["per"], c["unchecked"], c["wrong"]["frames"]) == ("Page", 1, 0)
+
+
+def test_batches_do_not_change_the_result_of_a_multiplexed_message(tmp_path):
+    rng = np.random.default_rng(4)
+    rows = pages_with_crc(1500, (1, 2, 3), rng, (8, 6, 7))
+    for i in rng.integers(0, 1500, 40):
+        rows[i][int(rng.integers(0, 6))] ^= 1
+    dbc = dbc_of(MUX.replace("0|8", "8|8"), signal("CRC", 0), signal("AliveCounter", 2, 4))
+    results = [check(tmp_path, rows, dbc=dbc, rows=n) for n in (113, 750, 100_000)]
+    assert results[0] == results[1] == results[2]
+    assert one(results[0]["counters"])["per"] == "Page"
+    assert one(results[0]["checksums"])["wrong"]["frames"] > 20
