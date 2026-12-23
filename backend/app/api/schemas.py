@@ -51,7 +51,7 @@ class MeasurementOut(BaseModel):
     expires_at: datetime | None
 
     @classmethod
-    def of(cls, m: Measurement, user: User | None) -> "MeasurementOut":
+    def of(cls, m: Measurement, user: User | None) -> MeasurementOut:
         fields = {name: getattr(m, name) for name in cls.model_fields if hasattr(m, name)}
         start = None if m.start_time_ns is None else str(m.start_time_ns)
         return cls(
