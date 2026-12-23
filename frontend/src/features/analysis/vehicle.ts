@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Group, SignalInfo, VehicleData, VehicleMethod, VehicleOptions, VehicleRole, VehicleSetup } from '../../api/types'
+import type { Adjust, Group, SignalInfo, VehicleData, VehicleMethod, VehicleOptions, VehicleRole, VehicleSetup } from '../../api/types'
 import { formatValue } from '../../shared/format'
 import { signalsOf } from '../workspace/compare'
 
@@ -9,20 +9,23 @@ export const ROLES: { role: VehicleRole; label: string }[] = [
 ]
 export const METHODS: Record<VehicleMethod, string> = { gps: 'GPS', yaw_rate: 'Speed and yaw rate', steering: 'Speed and steering', straight: 'Speed only' }
 
-export type Signals = Partial<Record<VehicleRole, string>>
-export interface Draft { signals: Signals; options: VehicleOptions }
-/** The middle of the picture in metres, and pixels per metre. */
-export interface Camera { x: number; y: number; scale: number }
+export type Signals = Record<string, string>
+export interface Draft { signals: Signals; adjust: Record<string, Adjust>; options: VehicleOptions }
+/** The middle of the picture in metres, pixels per metre, and the direction that points to the right. */
+export interface Camera { x: number; y: number; scale: number; angle?: number }
+/** The whole path, or the car in the middle, or the car from close by with the road ahead to the right. */
+export type View = 'path' | 'follow' | 'around'
 
 interface VehicleState {
   draft: Draft | null // changed, but not kept yet
+  problems: string[] // of the mapping file that was loaded
   editing: boolean
   path: VehicleMethod | null // null: as in the options
   whole: boolean // the path of the whole recording, not only of the visible time
-  follow: boolean // the car stays in the middle
+  view: View | null // null: around the car, if anything is known there
   camera: Camera | null // null: everything fits
 }
-const initial: VehicleState = { draft: null, editing: false, path: null, whole: false, follow: false, camera: null }
+const initial: VehicleState = { draft: null, problems: [], editing: false, path: null, whole: false, view: null, camera: null }
 
 /** Kept while other panels are open. */
 export const useVehicle = create<VehicleState>()(() => initial)
@@ -38,12 +41,25 @@ export function chosenSignals(signals: Signals, groups: Group[]): Map<VehicleRol
 }
 
 /** As the server remembers them for other recordings: by their names. */
-export function namesOf(signals: Signals, groups: Group[]) {
+export function namesOf({ signals, adjust }: Pick<Draft, 'signals' | 'adjust'>, groups: Group[]) {
   const byId = signalsOf(groups)
-  return Object.fromEntries(ROLES.flatMap(({ role }) => {
-    const found = byId.get(signals[role] ?? '')
-    return found ? [[role, { name: found.signal.name, group: found.group.name, source: found.group.source }]] : []
+  return Object.fromEntries(Object.entries(signals).flatMap(([key, id]) => {
+    const found = byId.get(id)
+    return found ? [[key, { name: found.signal.name, group: found.group.name, source: found.group.source, ...(adjust[key] && { adjust: adjust[key] }) }]] : []
   }))
+}
+
+/** What the server needs for the own car, or for everything around it. */
+export function partOf({ signals, adjust }: Pick<Draft, 'signals' | 'adjust'>, groups: Group[], around: boolean): Pick<Draft, 'signals' | 'adjust'> {
+  const byId = signalsOf(groups)
+  const keys = Object.keys(signals).filter((key) => key.includes('.') === around && byId.has(signals[key]!))
+  return { signals: Object.fromEntries(keys.map((key) => [key, signals[key]!])), adjust: Object.fromEntries(keys.flatMap((key) => (adjust[key] ? [[key, adjust[key]]] : []))) }
+}
+
+/** The changes of a mapping in short, such as "× 2, in m". */
+export function adjustText(a: Adjust | undefined): string {
+  if (!a) return ''
+  return [a.factor !== 1 && `× ${a.factor}`, a.offset !== 0 && `${a.offset < 0 ? '−' : '+'} ${Math.abs(a.offset)}`, a.unit && `in ${a.unit}`, ...Object.entries(a.values).map(([n, x]) => `${n} = ${x}`)].filter(Boolean).join(', ')
 }
 
 export const canMove = (signals: ReadonlyMap<VehicleRole, unknown>) => signals.has('speed') || (signals.has('latitude') && signals.has('longitude'))
@@ -91,13 +107,30 @@ export function fitCamera(data: Pick<VehicleData, 'x' | 'y'>, width: number, hei
 }
 
 export interface Size { width: number; height: number }
-export const toScreen = (c: Camera, size: Size, x: number, y: number) => ({ left: size.width / 2 + (x - c.x) * c.scale, top: size.height / 2 - (y - c.y) * c.scale })
+export function toScreen(c: Camera, size: Size, x: number, y: number) {
+  const [dx, dy, cos, sin] = [x - c.x, y - c.y, Math.cos(c.angle ?? 0), Math.sin(c.angle ?? 0)]
+  return { left: size.width / 2 + (dx * cos + dy * sin) * c.scale, top: size.height / 2 - (dy * cos - dx * sin) * c.scale }
+}
+/** From pixels to the right and down to metres. */
+export function toGround(c: Camera, right: number, down: number) {
+  const [cos, sin] = [Math.cos(c.angle ?? 0), Math.sin(c.angle ?? 0)]
+  return { x: (right * cos + down * sin) / c.scale, y: (right * sin - down * cos) / c.scale }
+}
+
+const AHEAD = 0.28 // of the width: the car is that far left of the middle, because the road ahead matters more
+const ROAD = 75 // m that fit into the picture
+/** The road ahead is to the right, and the left side is up. */
+export function cameraAround(pose: Pose, size: Size, scale = Math.min(Math.max(size.width / ROAD, 5), 16)): Camera {
+  const ahead = (size.width * AHEAD) / scale
+  return { x: pose.x + ahead * Math.cos(pose.heading), y: pose.y + ahead * Math.sin(pose.heading), scale, angle: pose.heading }
+}
 
 /** The place under the pointer stays there. */
 export function zoomAt(c: Camera, size: Size, left: number, top: number, factor: number): Camera {
   const scale = Math.min(Math.max(c.scale * factor, 0.0005), CLOSEST)
-  const [dx, dy] = [left - size.width / 2, size.height / 2 - top]
-  return { x: c.x + dx / c.scale - dx / scale, y: c.y + dy / c.scale - dy / scale, scale }
+  const [right, down] = [left - size.width / 2, top - size.height / 2]
+  const [before, after] = [toGround(c, right, down), toGround({ ...c, scale }, right, down)]
+  return { ...c, x: c.x + before.x - after.x, y: c.y + before.y - after.y, scale }
 }
 
 /** A round length in metres for the scale and the grid, at most this many pixels. */
@@ -130,7 +163,7 @@ export function readout(value: number | string | null | undefined, table: Record
 
 /** How the path came about, and how far it can be trusted. */
 export function trustOf(data: VehicleData): string {
-  if (data.method === 'gps') return 'From GPS. North is up. While the car stands or parks, its direction is only rough.'
+  if (data.method === 'gps') return 'From GPS. While the car stands or parks, its direction is only rough.'
   if (data.method === 'straight') return 'Only the distance is known. For the curves, choose a yaw rate or a steering signal.'
   const drift = 'Good for single manoeuvres, not for a whole drive: the error grows with time.'
   if (data.method === 'steering') return `From speed and steering. This is rougher than a yaw rate. ${drift}`
@@ -139,4 +172,4 @@ export function trustOf(data: VehicleData): string {
     : `From speed and yaw rate. Sensor error of ${data.offset.toFixed(2)} °/s, measured at ${data.stops === 1 ? 'one stop' : `${data.stops} stops`}, is removed. ${drift}`
 }
 
-export const sameSetup = (a: Draft, b: VehicleSetup) => JSON.stringify([a.signals, a.options]) === JSON.stringify([b.signals, b.options])
+export const sameSetup = (a: Draft, b: VehicleSetup) => JSON.stringify([a.signals, a.adjust, a.options]) === JSON.stringify([b.signals, b.adjust, b.options])

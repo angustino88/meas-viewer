@@ -2,11 +2,11 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import type { Group, VehicleData } from '../../api/types'
 import { useWorkspace } from '../workspace/store'
 import { startPlay, stopPlay, usePlay } from './play'
-import { canMove, chosenSignals, fitCamera, lengthText, namesOf, pointAt, poseAt, readout, roundLength, toScreen, trustOf, zoomAt } from './vehicle'
+import { adjustText, cameraAround, canMove, chosenSignals, fitCamera, lengthText, namesOf, pointAt, partOf, poseAt, readout, roundLength, toGround, toScreen, trustOf, zoomAt } from './vehicle'
 
 const data = (changes: Partial<VehicleData> = {}): VehicleData => ({
   status: 'ready', method: 'yaw_rate', methods: ['yaw_rate'], notes: [], stops: 2, offset: 0.2, gaps: 0, t_ns: [1e9, 2e9, 3e9, 4e9], x: [0, 10, null, 20], y: [0, 0, null, 10],
-  heading: [0, 1, 1, 2], values: {}, wheel: [0.1, 0.2, 0.3, null], braking: [false, true, true, false], backwards: null, ...changes,
+  heading: [0, 1, 1, 2], values: {}, speed: null, wheel: [0.1, 0.2, 0.3, null], braking: [false, true, true, false], backwards: null, ...changes,
 })
 
 it('moves the car evenly between two points', () => {
@@ -46,6 +46,21 @@ it('zooms around the pointer', () => {
   expect(toScreen(after, size, there.x, there.y)).toEqual({ left: 300, top: 50 })
 })
 
+it('turns the picture, so that the road ahead is to the right', () => {
+  const pose = { x: 100, y: 50, heading: Math.PI / 2, wheel: 0, braking: false, backwards: false, index: 0 } // to the north
+  const camera = cameraAround(pose, size, 10)
+  const at = (x: number, y: number) => { const p = toScreen(camera, size, x, y); return [Math.round(p.left), Math.round(p.top)] }
+  expect(at(100, 50)).toEqual([88, 100]) // left of the middle
+  expect(at(100, 60)).toEqual([188, 100]) // 10 m ahead
+  expect(at(98, 50)).toEqual([88, 80]) // 2 m to the left is up
+  // Pixels become metres again, and zooming keeps the place under the pointer.
+  const by = toGround(camera, 100, -20)
+  expect([by.x, by.y].map((v) => Math.round(v * 10) / 10)).toEqual([-2, 10])
+  const closer = zoomAt(camera, size, 188, 80, 2)
+  const p = toScreen(closer, size, 98, 60)
+  expect([Math.round(p.left), Math.round(p.top)]).toEqual([188, 80])
+})
+
 it('finds the point under the pointer', () => {
   const camera = { x: 10, y: 5, scale: 10 }
   const at = toScreen(camera, size, 20, 10)
@@ -79,7 +94,14 @@ const groups = [{ name: 'M', source: 'CAN 1', signals: [signal('v'), signal('lat
 it('uses only signals that still exist', () => {
   const chosen = chosenSignals({ speed: 'v', brake: 'gone' }, groups)
   expect([...chosen.keys()]).toEqual(['speed'])
-  expect(namesOf({ speed: 'v', brake: 'gone' }, groups)).toEqual({ speed: { name: 'V', group: 'M', source: 'CAN 1' } })
+  expect(namesOf({ signals: { speed: 'v', brake: 'gone' }, adjust: {} }, groups)).toEqual({ speed: { name: 'V', group: 'M', source: 'CAN 1' } })
+  const adjust = { speed: { factor: 0.5, offset: -1, unit: 'm/s', values: {} } }
+  expect(namesOf({ signals: { speed: 'v' }, adjust }, groups).speed).toMatchObject({ adjust: { factor: 0.5 } })
+  expect(adjustText(adjust.speed)).toBe('× 0.5, − 1, in m/s')
+  // The car and what is around it are asked for one by one.
+  const all = { signals: { speed: 'v', 'object.1.distance_x': 'lat', 'object.2.distance_x': 'gone' }, adjust }
+  expect(partOf(all, groups, false)).toEqual({ signals: { speed: 'v' }, adjust })
+  expect(partOf(all, groups, true)).toEqual({ signals: { 'object.1.distance_x': 'lat' }, adjust: {} })
   expect(canMove(chosen)).toBe(true)
   expect(canMove(chosenSignals({ latitude: 'lat' }, groups))).toBe(false)
 })

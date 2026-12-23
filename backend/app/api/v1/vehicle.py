@@ -1,18 +1,27 @@
 """The vehicle seen from above: its path, and what its signals say on the way."""
 
 import math
+from collections import defaultdict
 from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 from fastapi import APIRouter, HTTPException, Response
+from sqlalchemy import select
 
 from app.api.deps import CurrentUser, Db, Storage, ready_measurement
-from app.api.schemas import VehicleOptions, VehicleQuery, VehicleSetupIn, VehicleSetupOut
+from app.api.schemas import (
+    Adjust,
+    AroundQuery,
+    VehicleOptions,
+    VehicleQuery,
+    VehicleSetupIn,
+    VehicleSetupOut,
+)
 from app.api.v1.signals import _json, _not_ready, _signals
 from app.domain.models import Signal
-from app.processing import motion
-from app.processing.compute import read_series
+from app.processing import motion, surroundings
+from app.processing.compute import read_columns, read_series
 from app.processing.formula import Series, held
 from app.processing.names import same_state
 from app.processing.units import convert
@@ -28,18 +37,32 @@ UNITS = {  # what is calculated with, and what a signal without a unit is taken 
     "steering": ("rad", "deg", "angle"),
     "latitude": ("deg", "deg", "angle"),
     "longitude": ("deg", "deg", "angle"),
+    "distance_x": ("m", "m", "length"),
+    "distance_y": ("m", "m", "length"),
+    "speed_x": ("m/s", "m/s", "speed"),
+    "speed_y": ("m/s", "m/s", "speed"),
+    "length": ("m", "m", "length"),
+    "width": ("m", "m", "length"),
+    "heading": ("rad", "rad", "angle"),
+    "offset": ("m", "m", "length"),
+    "angle": ("rad", "rad", "angle"),
+    "curvature": ("1/m", "1/m", "curvature"),
+    "curvature_change": ("1/m2", "1/m2", "change of a curvature"),
+    "range": ("m", "m", "length"),
 }
 REVERSE = {"r", "rev", "reverse", "reversing", "rueckwaerts", "rückwärts", "rueckwaertsgang"}
 PRESSED = 2  # bar. A pressure sensor never says exactly 0
 
 
 @router.get("/measurements/{measurement_id}/vehicle-setup")
-def get_setup(measurement_id: str, s: Db, user: CurrentUser) -> VehicleSetupOut:
+def get_setup(
+    measurement_id: str, s: Db, user: CurrentUser, suggest: bool = False
+) -> VehicleSetupOut:
     m = ready_measurement(s, measurement_id, user)
-    if known := vehicle.remembered(s, m.id, user.id):
-        return VehicleSetupOut(known=True, signals=known[0], options=known[1])
-    signals = vehicle.suggest(s, m.id)
-    return VehicleSetupOut(known=False, signals=signals, options=VehicleOptions())
+    if not suggest and (known := vehicle.remembered(s, m.id, user.id)):
+        return known
+    signals, adjust = vehicle.suggest(s, m.id)
+    return VehicleSetupOut(known=False, signals=signals, adjust=adjust, options=VehicleOptions())
 
 
 @router.put("/vehicle-setup", status_code=204)
@@ -48,40 +71,52 @@ def save_setup(body: VehicleSetupIn, s: Db, user: CurrentUser) -> None:
     vehicle.remember(s, user.id, body)
 
 
-def _scale(role: str, x: Signal, notes: list[str]) -> tuple[float, float]:
-    wanted, usual, what = UNITS[role]
-    if not x.unit.strip():
-        if usual != wanted:
-            notes.append(f"{x.name} has no unit, so {usual} is used.")
-        return convert(usual, wanted)
-    if scale := convert(x.unit, wanted):
-        return scale
-    raise HTTPException(400, f"{x.name} has the unit {x.unit}, which is no {what}.")
+def _scale(role: str, x: Signal, adjust: dict, notes: list[str]) -> tuple[float, float]:
+    wanted, usual, what = UNITS[role.rpartition(".")[2]]
+    own = adjust.get(role) or Adjust()
+    unit = own.unit.strip() or x.unit.strip()
+    if not unit and usual != wanted:
+        notes.append(f"{x.name} has no unit, so {usual} is used.")
+    scale = convert(unit or usual, wanted)
+    if not scale:
+        raise HTTPException(400, f"{x.name} has the unit {unit}, which is no {what}.")
+    return own.factor * scale[0], own.offset * scale[0] + scale[1]
 
 
-def _is_on(x: Signal, values: np.ndarray) -> np.ndarray:
+def _turned(scale: tuple[float, float], turned: bool, by: float = 1) -> tuple[float, float]:
+    sign = (-1 if turned else 1) / by
+    return scale[0] * sign, scale[1] * sign
+
+
+def _texts(role: str, x: Signal, adjust: dict) -> dict[str, str]:
+    """The texts of the states. Those of the user win over those of the DBC file."""
+    own = adjust[role].values if role in adjust else {}
+    return {_number(k): v for k, v in [*(x.value_table or {}).items(), *own.items()]}
+
+
+def _number(text: str) -> str:
+    """As JavaScript writes it: "1", not "1.0"."""
+    value = float(text)
+    return str(int(value)) if value.is_integer() else repr(value)
+
+
+def _is_on(unit: str, table: dict[str, str], values: np.ndarray) -> np.ndarray:
     """Whether the brake is pressed: from the texts of the signal, or from its number."""
-    limit = PRESSED if convert(x.unit, "bar") else 0
-    if convert(x.unit, "bar"):
-        values = values * convert(x.unit, "bar")[0]
-    on = values > limit
-    table = x.value_table or {}
-    texts = {float(k): v for k, v in table.items()}
-    for number, text in texts.items():
+    bar = convert(unit, "bar")
+    on = values * bar[0] > PRESSED if bar else values > 0
+    for number, text in table.items():
         one = {"0": text}
-        if any(same_state(t, one) for t in ("Released", "Off")):
-            on = np.where(values == number, False, on)
-        elif any(same_state(t, one) for t in ("Error", "Invalid")):
-            on = np.where(values == number, False, on)
+        if any(same_state(t, one) for t in ("Released", "Off", "Error", "Invalid")):
+            on = np.where(values == float(number), False, on)
         elif any(same_state(t, one) for t in ("Pressed", "On")):
-            on = np.where(values == number, True, on)
+            on = np.where(values == float(number), True, on)
     return on
 
 
-def _backwards(x: Signal) -> list[float]:
+def _backwards(table: dict[str, str]) -> list[float]:
     """The numbers of the reverse gear."""
-    texts = [float(k) for k, v in (x.value_table or {}).items() if v.strip().casefold() in REVERSE]
-    return texts or ([-1.0] if not x.value_table else [])
+    texts = [float(k) for k, v in table.items() if v.strip().casefold() in REVERSE]
+    return texts or ([-1.0] if not table else [])
 
 
 Column = tuple[Path, str, float, float]
@@ -119,16 +154,18 @@ def get_vehicle(
         return _json({"status": "pending"}, 202)
 
     folder, o, notes = storage.processed_dir(measurement_id), body.options, []
+    texts = {role: _texts(role, x, body.adjust) for role, x in signals.items()}
     if sum(export.count_samples(folder / x.file, 0, 2**62) for x in signals.values()) > (
         MOST_SAMPLES
     ):
         raise HTTPException(413, "This recording has too many samples for the vehicle view.")
-    scales = {role: _scale(role, x, notes) for role, x in signals.items() if role in UNITS}
-    if "yaw_rate" in scales and o.yaw_right:
-        scales["yaw_rate"] = (-scales["yaw_rate"][0], 0.0)
+    scales = {
+        role: _scale(role, x, body.adjust, notes) for role, x in signals.items() if role in UNITS
+    }
+    if "yaw_rate" in scales:
+        scales["yaw_rate"] = _turned(scales["yaw_rate"], o.yaw_right)
     if "steering" in scales:
-        factor = scales["steering"][0] / o.ratio
-        scales["steering"] = (-factor if o.steering_right else factor, 0.0)
+        scales["steering"] = _turned(scales["steering"], o.steering_right, o.ratio)
 
     there = motion.Inputs(**{r: True for r in signals if r in UNITS})
     possible = motion.methods(there)
@@ -140,7 +177,7 @@ def get_vehicle(
     needed = {"gps": ("latitude", "longitude"), "straight": ("speed",)}.get(
         method, ("speed", method)
     )
-    back = _backwards(signals["gear"]) if "gear" in signals else []
+    back = _backwards(texts["gear"]) if "gear" in signals else []
     columns = [
         (role, (folder / x.file, x.column, *scales.get(role, (1.0, 0.0))))
         for role, x in signals.items()
@@ -157,17 +194,22 @@ def get_vehicle(
     step = math.ceil(max(last - first, 1) / body.max_points)
     part = slice(first, last, step)
     t = found.t_ns[part]
-    values, wheel, braking, backwards = {}, None, None, None
+    values, speed, wheel, braking, backwards = {}, None, None, None, None
     for role, x in signals.items():
         lo, hi = (int(t[0]), int(t[-1])) if len(t) else (0, 0)
         series = read_series(folder / x.file, x.column, lo, hi, neighbours=True)
         v = values[role] = held(series, t)
         if role == "steering":
-            wheel = v * scales[role][0]
+            wheel = v * scales[role][0] + scales[role][1]
+        elif role == "speed":
+            speed = v * scales[role][0] + scales[role][1]
         elif role == "brake":
-            braking = _is_on(x, v)
+            own = body.adjust.get(role) or Adjust()
+            braking = _is_on(own.unit or x.unit, texts[role], v * own.factor + own.offset)
         elif role == "gear" and back:
             backwards = np.isin(v, back)
+    if speed is not None and backwards is not None:
+        speed = np.where(backwards, -np.abs(speed), speed)
     offsets = found.offsets
     return _json(
         {
@@ -184,9 +226,128 @@ def get_vehicle(
             "y": np.round(found.y[part], 3),
             "heading": np.round(found.heading[part], 5),
             "values": {role: np.ascontiguousarray(v) for role, v in values.items()},
-            "value_tables": {role: x.value_table for role, x in signals.items() if x.value_table},
+            "value_tables": {role: table for role, table in texts.items() if table},
+            "speed": speed,
             "wheel": wheel,
             "braking": braking,
             "backwards": backwards,
         }
     )
+
+
+MOST_AROUND = 120_000_000_000  # ns in one request
+
+
+@router.post("/measurements/{measurement_id}/surroundings")
+def get_surroundings(
+    measurement_id: str, body: AroundQuery, s: Db, user: CurrentUser, storage: Storage
+) -> Response:
+    """Other road users and lane lines, as seen from the car."""
+    ready_measurement(s, measurement_id, user)
+    start, end = sorted((body.start_ns, body.end_ns))
+    if end - start > MOST_AROUND:
+        raise HTTPException(413, "This time range is too long.")
+    by_id = {x.id: x for x in _signals(s, measurement_id, list(body.signals.values()))}
+    signals = {key: by_id[i] for key, i in body.signals.items()}
+    ids = _own_ids(s, signals)
+    everything = [*by_id.values(), *(x for x in ids.values() if x.id not in by_id)]
+    conversion.request(s, everything)
+    if any((state := _not_ready(x)) and state["status"] == "pending" for x in everything):
+        return _json({"status": "pending"}, 202)
+
+    notes: list[str] = []
+    folder = storage.processed_dir(measurement_id)
+    lo, hi = start - int(surroundings.LONGEST), end + int(surroundings.LONGEST)
+    columns: dict[str, set[str]] = defaultdict(set)
+    for x in everything:
+        if x.file:
+            columns[x.file].add(x.column)
+    raw = {
+        (file, name): series
+        for file, names in columns.items()
+        for name, series in read_columns(folder / file, sorted(names), lo, hi).items()
+    }
+
+    found: dict[str, dict[str, Series]] = defaultdict(dict)  # "object.3" -> its signals
+    for key, x in signals.items():
+        if x.file is None:  # no samples, or no numbers. The others can still be shown
+            continue
+        thing, _, name = key.rpartition(".")
+        series, table = raw[x.file, x.column], _texts(key, x, body.adjust)
+        if name == "valid":
+            found[thing][name] = surroundings.is_there(series, table)
+        elif name == "id":
+            found[thing][name] = series
+        elif name == "type":
+            types = {float(k): surroundings.type_of(v) for k, v in table.items()}
+            v = np.zeros(len(series.v))
+            for number, meaning in types.items():
+                v[series.v == number] = meaning
+            found[thing][name] = Series(series.t, v)
+        else:
+            try:
+                scale = _scale(key, x, body.adjust, [])
+            except HTTPException as error:
+                notes.append(f"{error.detail} It is not used.")
+                continue
+            series = surroundings.without_errors(series, table)
+            found[thing][name] = Series(series.t, series.v * scale[0] + scale[1])
+
+    if ids and (parts := found.pop("object", None)):
+        own = {key.rpartition(".")[2]: raw[x.file, x.column] for key, x in ids.items() if x.file}
+        values = {name: (own[name], v) for name, v in parts.items() if name in own}
+        if "id" in values:
+            for number, one in surroundings.by_id(parts["id"], values).items():
+                found[f"object.{number}"] = one
+
+    t, o = surroundings.moments(start, end), body.options
+    objects, lanes = [], {}
+    for thing, parts in found.items():
+        kind, _, name = thing.partition(".")
+        if kind == "object" and {"distance_x", "distance_y"} <= set(parts):
+            seen = surroundings.road_user(parts, t)
+            if not seen.empty:
+                values = _placed(seen.values, o.objects_from, o.objects_right)
+                objects.append({"key": name or "1", **_short(values)})
+        elif kind == "lane" and "offset" in parts:
+            seen = surroundings.line(parts, t)
+            if not seen.empty:
+                values = _placed(seen.values, 0, o.lanes_right)
+                lanes[name] = _short(values, 7)
+    if {"left", "right"} <= set(lanes):
+        left, right = (np.nanmedian(np.array(lanes[x]["offset"])) for x in ("left", "right"))
+        if left < right:
+            notes.append("The left line is on the right. Change the positive side of the lanes.")
+    return _json({"status": "ready", "t_ns": t, "objects": objects, "lanes": lanes, "notes": notes})
+
+
+def _own_ids(s: Db, signals: dict[str, Signal]) -> dict[str, Signal]:
+    """When one message is sent for each object, the signal in the same message with its ID.
+
+    A radar can send the distance and the size in two messages, both with the ID of the object.
+    """
+    if "object.id" not in signals:
+        return {}
+    chosen = signals["object.id"]
+    parts = {key: x for key, x in signals.items() if key.count(".") == 1}
+    groups = {x.group_id for x in parts.values()}
+    rows = s.scalars(
+        select(Signal).where(Signal.group_id.in_(groups), Signal.name == chosen.name)
+    ).all()
+    by_group = {x.group_id: x for x in rows} | {chosen.group_id: chosen}
+    return {key: by_group[x.group_id] for key, x in parts.items() if x.group_id in by_group}
+
+
+TURNS = {"distance_y", "speed_y", "heading", "offset", "angle", "curvature", "curvature_change"}
+
+
+def _placed(values: dict, ahead: float, right: bool) -> dict:
+    """From the rear axle, with the left side positive."""
+    placed = {k: -v if right and k in TURNS else v for k, v in values.items()}
+    if "distance_x" in placed:
+        placed["distance_x"] = placed["distance_x"] + ahead
+    return placed
+
+
+def _short(values: dict, digits: int = 3) -> dict:
+    return {k: np.ascontiguousarray(np.round(v, digits)) for k, v in values.items()}

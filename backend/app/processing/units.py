@@ -17,6 +17,8 @@ _KINDS: dict[str, dict[str, tuple[float, float]]] = {
         "rad/s": (1, 0),
         "deg/s degree/s degrees/s deg/sec grad/s": (math.pi / 180, 0),
     },
+    "curvature": {"1/m m-1 m^-1 rad/m": (1, 0), "1/km": (1e-3, 0)},
+    "curvature change": {"1/m2 1/m^2 m-2 m^-2 1/m/m": (1, 0)},
     "acceleration": {"m/s2 m/s/s m/s^2": (1, 0), "g": (9.80665, 0)},
     "rotation": {"rpm 1/min u/min min-1 r/min rev/min": (1, 0), "rps rev/s": (60, 0)},
     "temperature": {

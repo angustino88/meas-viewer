@@ -400,7 +400,7 @@ def write_error(writer, message: can.Message, i: int) -> None:
 
 VEHICLE_DBC = """VERSION ""
 
-BU_: ESP GPS
+BU_: ESP GPS RADAR CAMERA
 
 BO_ 416 VehicleDynamics: 8 ESP
  SG_ YawRate : 0|16@1- (0.01,0) [-200|200] "deg/s" GPS
@@ -415,9 +415,39 @@ BO_ 448 GPS_Position: 8 GPS
  SG_ Latitude : 0|32@1- (1E-007,0) [-90|90] "deg" ESP
  SG_ Longitude : 32|32@1- (1E-007,0) [-180|180] "deg" ESP
 
-VAL_ 432 BrakePressed 0 "Released" 1 "Pressed" ;
-VAL_ 432 GearPosition 0 "N" 1 "D" 14 "R" 15 "P" ;
 """
+_OBJECT = """BO_ {id} Object_0{n}: 8 RADAR
+ SG_ Obj0{n}_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj0{n}_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj0{n}_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj0{n}_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj0{n}_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj0{n}_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj0{n}_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj0{n}_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+
+"""
+_LINE = """BO_ {id} Lane_{side}: 8 CAMERA
+ SG_ Lane{side}_Offset : 0|12@1- (0.005,0) [-10|10] "m" ESP
+ SG_ Lane{side}_Angle : 12|12@1- (0.0005,0) [-1|1] "rad" ESP
+ SG_ Lane{side}_Curvature : 24|16@1- (0.00001,0) [-0.3|0.3] "1/m" ESP
+ SG_ Lane{side}_CurvatureRate : 40|12@1- (0.00001,0) [-0.02|0.02] "1/m2" ESP
+ SG_ Lane{side}_Range : 52|7@1+ (1,0) [0|127] "m" ESP
+ SG_ Lane{side}_Valid : 59|1@1+ (1,0) [0|1] "" ESP
+
+"""
+OBJECTS = 4
+VEHICLE_DBC += "".join(_OBJECT.format(id=1295 + n, n=n) for n in range(1, OBJECTS + 1))
+VEHICLE_DBC += "".join(_LINE.format(id=i, side=x) for i, x in ((1312, "Left"), (1313, "Right")))
+VEHICLE_DBC += 'VAL_ 432 BrakePressed 0 "Released" 1 "Pressed" ;\n'
+VEHICLE_DBC += 'VAL_ 432 GearPosition 0 "N" 1 "D" 14 "R" 15 "P" ;\n'
+CLASSES = {1: "Car", 2: "Truck", 3: "Pedestrian", 4: "Bicycle"}
+VEHICLE_DBC += "".join(
+    f'VAL_ {1295 + n} Obj0{n}_Class 0 "Unknown" '
+    + " ".join(f'{k} "{v}"' for k, v in CLASSES.items())
+    + " ;\n"
+    for n in range(1, OBJECTS + 1)
+)
 WHEELBASE, RATIO = 2.7, 15
 YAW_OFFSET = 0.2  # deg/s, as cheap sensors have
 
@@ -447,16 +477,140 @@ def vehicle_drive(t: np.ndarray) -> dict[str, np.ndarray]:
         "yaw_rate": yaw_rate,
         "brake": (accel * np.sign(speed) < -0.8) | (speed == 0),
         "gear": np.where(speed < 0, 14, np.where((p > 88) | (p < 4), 15, 1)),
+        "heading": heading,
         "x": np.cumsum(speed * np.cos(heading) * dt),
         "y": np.cumsum(speed * np.sin(heading) * dt),
     }
 
 
+BUMPER = 3.65  # m from the rear axle to the front, where the radar and the camera measure from
+
+
+def _road(p: np.ndarray, d: dict[str, np.ndarray]) -> tuple[np.ndarray, ...]:
+    """Its length, position and direction: where the car drives forwards, and then straight on."""
+    ahead = p <= 68
+    way = np.cumsum(d["speed"][ahead] * 0.01)
+    x, y, turn = d["x"][ahead], d["y"][ahead], d["heading"][ahead]
+    more = np.arange(1, 301)
+    return (
+        np.append(way, way[-1] + more),
+        np.append(x, x[-1] + more * np.cos(turn[-1])),
+        np.append(y, y[-1] + more * np.sin(turn[-1])),
+        np.append(turn, np.full(300, turn[-1])),
+    )
+
+
+def _line(i: int, start: float, d: dict, road: tuple, side: float) -> dict[str, float]:
+    """What a camera sends about a line of the road ahead: a curve of the third order."""
+    way, xs, ys, turn = road
+    at = np.linspace(0, 45, 24)
+    h = np.interp(start + at, way, turn)
+    at, h = (v[np.abs(h - h[0]) < 0.7] for v in (at, h))  # sees not further around a curve
+    x = np.interp(start + at, way, xs) - side * np.sin(h) - d["x"][i]
+    y = np.interp(start + at, way, ys) + side * np.cos(h) - d["y"][i]
+    c, s = np.cos(d["heading"][i]), np.sin(d["heading"][i])
+    ahead, left = x * c + y * s - BUMPER, y * c - x * s
+    c3, c2, c1, c0 = np.polyfit(ahead, left, 3)
+    return {
+        "Offset": c0, "Angle": np.arctan(c1), "Curvature": 2 * c2, "CurvatureRate": 6 * c3,
+        "Range": max(np.floor(ahead[-1]), 1),
+    }  # fmt: skip
+
+
+def vehicle_traffic(t: np.ndarray, d: dict[str, np.ndarray]) -> list[dict[str, np.ndarray]]:
+    """Others on the same road: where they are, and what the radar says about them."""
+    n = len(t)
+    there = [
+        {k: np.zeros(n) for k in ("class", "id", "x", "y", "heading", "length", "width", "active")}
+        for _ in range(OBJECTS)
+    ]
+    for first in range(0, int(t[-1]) + 1, 100):
+        now = (t >= first) & (t < first + 100)
+        p = t[now] - first
+        road, xs, ys, turn = _road(p, {k: v[now] for k, v in d.items()})
+        way = np.cumsum(d["speed"][now] * 0.01)
+        end = np.interp(min(68, p[-1]), p, way)
+
+        def put(slot, active, along, side, kind, size, number, against=False):
+            h = np.interp(along, road, turn)  # noqa: B023
+            one = there[slot]
+            values = {
+                "x": np.interp(along, road, xs) - side * np.sin(h),  # noqa: B023
+                "y": np.interp(along, road, ys) + side * np.cos(h),  # noqa: B023
+                "heading": h + (np.pi if against else 0),
+                "class": kind, "length": size[0], "width": size[1], "id": number,
+            }  # fmt: skip
+            for name, v in values.items():
+                one[name][now] = np.where(active, v, one[name][now])  # noqa: B023
+            one["active"][now] = np.where(active, 1, one["active"][now])  # noqa: B023
+
+        def met(when, gap, speed):  # comes towards the car, and is `gap` ahead of it at `when`
+            return np.interp(when, p, way) + gap - speed * (p - when)  # noqa: B023
+
+        car, truck = (4.5, 1.8), (10.0, 2.5)
+        put(0, (p > 5) & (p < 55), way + 14 + d["speed"][now], 0, 1, car, 11)
+        put(1, (p > 14) & (p < 30), met(14, 220, 9), 3.5, 1, (4.2, 1.75), 12, True)
+        put(1, (p > 43) & (p < 55), met(43, 200, 8), 3.5, 2, truck, 13, True)
+        put(2, (p > 58) & (p < 72), np.full(len(p), end - 4.0), -3.6, 1, car, 14)
+        walked = np.clip((p - 64) * 1.2 - 4.5, -4.5, 6)
+        put(3, (p > 60) & (p < 72), np.full(len(p), end + 9.0), walked, 3, (0.5, 0.5), 15)
+
+    seen = []
+    c, s = np.cos(d["heading"]), np.sin(d["heading"])
+    for one in there:
+        dx, dy = one["x"] - d["x"], one["y"] - d["y"]
+        ahead, left = dx * c + dy * s, dy * c - dx * s
+        distance = ahead - one["length"] / 2 - BUMPER
+        moves = np.gradient(one["x"], t) * c + np.gradient(one["y"], t) * s
+        valid = (one["active"] > 0) & (distance > 0) & (distance < 150) & (np.abs(left) < 60)
+        seen.append(one | {
+            "valid": valid, "distance_x": distance, "distance_y": left,
+            "speed_x": np.clip(moves - d["speed"], -100, 100),
+        })  # fmt: skip
+    return seen
+
+
+def _seen_messages(i: int, t: float, d: dict, traffic: list[dict], roads: dict) -> list[tuple]:
+    """What the radar sends every 50 ms, and the camera every 40 ms."""
+    messages = []
+    if i % 5 == 0:
+        for n, one in enumerate(traffic, 1):
+            v = {k: float(x[i]) for k, x in one.items()} if one["valid"][i] else {}
+            values = {
+                "DistX": "distance_x", "DistY": "distance_y", "RelVelX": "speed_x",
+                "Class": "class", "Valid": "valid", "ID": "id", "Length": "length",
+                "Width": "width",
+            }  # fmt: skip
+            messages.append((
+                0.001 + n * 2e-4, f"Object_0{n}",
+                {f"Obj0{n}_{k}": v.get(x, 0) for k, x in values.items()},
+            ))  # fmt: skip
+    if i % 4 == 0:
+        p, first = t % 100, i - round(t % 100 * 100)
+        if first not in roads:  # the same way is driven again every 100 s
+            now = slice(first, first + 10_000)
+            part = {k: v[now] for k, v in d.items()}
+            one = _road(np.arange(len(part["x"])) * 0.01, part)
+            roads[first] = one, np.cumsum(part["speed"] * 0.01)
+        road, way = roads[first]
+        for late, side, offset in ((0.002, "Left", 1.75), (0.0022, "Right", -1.75)):
+            line = "Offset Angle Curvature CurvatureRate Range".split()
+            values = dict.fromkeys(line, 0) | {"Valid": 0}
+            if p < 70:
+                start = way[i - first] + BUMPER
+                values = _line(i, start, d, road, offset) | {"Valid": 1}
+            messages.append((
+                late, f"Lane_{side}", {f"Lane{side}_{k}": float(v) for k, v in values.items()}
+            ))  # fmt: skip
+    return messages
+
+
 def write_vehicle_log(path: Path, seconds: float) -> None:
-    """For the vehicle view. The position is invented and far from any road test."""
+    """For the vehicle view. The position and all others on the road are invented."""
     db = cantools.database.load_string(VEHICLE_DBC, "dbc")
     t = np.arange(0, seconds, 0.01)
     d = vehicle_drive(t)
+    traffic, roads = vehicle_traffic(t, d), {}
     rng = np.random.default_rng(3)
     yaw = np.degrees(d["yaw_rate"]) + YAW_OFFSET + rng.normal(0, 0.05, len(t))
     lat = 50 + np.degrees(d["y"] / 6_371_000)
@@ -473,6 +627,7 @@ def write_vehicle_log(path: Path, seconds: float) -> None:
             if i % 20 == 0:
                 position = {"Latitude": lat[i], "Longitude": lon[i]}
                 messages.append((0.0008, "GPS_Position", position))
+            messages += _seen_messages(i, x, d, traffic, roads)
             for late, name, values in messages:
                 message = db.get_message_by_name(name)
                 write_frame(

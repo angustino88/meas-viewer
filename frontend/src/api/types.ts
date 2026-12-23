@@ -185,8 +185,27 @@ export interface XyData { status: 'ready'; samples: number; t_ns: number[]; x: n
 /** What a signal is in the vehicle view. */
 export type VehicleRole = 'speed' | 'yaw_rate' | 'steering' | 'brake' | 'gear' | 'latitude' | 'longitude'
 export type VehicleMethod = 'gps' | 'yaw_rate' | 'steering' | 'straight'
-export interface VehicleOptions { wheelbase: number; ratio: number; yaw_right: boolean; steering_right: boolean; path: 'auto' | 'gps' | 'yaw_rate' | 'steering' }
-export interface VehicleSetup { known: boolean; signals: Partial<Record<VehicleRole, string>>; options: VehicleOptions }
+export interface VehicleOptions {
+  wheelbase: number; ratio: number; yaw_right: boolean; steering_right: boolean; path: 'auto' | 'gps' | 'yaw_rate' | 'steering'
+  objects_right: boolean; objects_ground: boolean; objects_center: boolean; objects_from: number; lanes_right: boolean; lanes_from: number
+}
+/** What the DBC file does not say, or says differently: factor * value + offset, in this unit. */
+export interface Adjust { factor: number; offset: number; unit: string; values: Record<string, string> }
+/** Signals by what they are: a VehicleRole, or around the car, such as object.3.distance_x and lane.left.offset. */
+export interface VehicleSetup { known: boolean; signals: Record<string, string>; adjust: Record<string, Adjust>; options: VehicleOptions }
+
+type Series = (number | null)[]
+/** One object of the radar. Metres from the rear axle, ahead and to the left. null: not seen. */
+export interface RoadUser {
+  key: string; distance_x: Series; distance_y: Series; speed_x?: Series; speed_y?: Series; length?: Series; width?: Series; heading?: Series; type?: Series; id?: Series
+}
+export interface SurroundingsData {
+  status: 'ready'
+  t_ns: number[]
+  objects: RoadUser[]
+  lanes: Partial<Record<'left' | 'right' | 'next_left' | 'next_right', { offset: Series; angle?: Series; curvature?: Series; curvature_change?: Series; range?: Series }>>
+  notes: string[]
+}
 
 /** The car over time. Positions are in metres and angles in radians, to the left. null: not known. */
 export interface VehicleData {
@@ -202,6 +221,7 @@ export interface VehicleData {
   y: (number | null)[]
   heading: number[]
   values: Partial<Record<VehicleRole, (number | null)[]>>
+  speed: (number | null)[] | null // m/s, less than 0 backwards
   wheel: (number | null)[] | null
   braking: boolean[] | null
   backwards: boolean[] | null

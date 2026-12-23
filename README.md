@@ -14,7 +14,7 @@ Browser-based viewer for automotive measurement files and logs of CAN, LIN, Flex
 - **Bus health:** lost frames, live counters, checksums (CRC), invalid values, error frames, cycle times and bus load
 - **Computed signals:** ready formulas for faults and common values, or your own ones over any signals, with derivative, integral, moving mean and conditions
 - **XY plot:** one signal over another, linked to the probes
-- **Vehicle from above:** the car on the path it drives, with steering, brake lights and gear, from the signals on the CAN bus. It can be played like a film
+- **Vehicle from above:** the car on the path it drives, with steering, brake lights and gear, from the signals on the CAN bus, with the other road users and the lane lines that its sensors see. It can be played like a film, and a mapping file connects it to the signals of your cars
 - **Comparison:** up to four recordings in one graph, moved in time until they match
 - **Bookmarks:** comments on a point in time or a time range, visible to everyone who can open the recording
 - **Pictures:** the graph as a PNG file or in the clipboard, with legend, values and probes
@@ -100,7 +100,8 @@ The sample generator writes an MF4, a BLF, an ASC and DBC files, and other ones 
 `sample_j1939.dbc` to CAN 2. The CAN logs contain faults for the bus health: lost frames of `VehicleMotion` at
 63.2 s, a burst of error frames on CAN 2 at 80 s, and in `SteeringAngle` a counter that stands still at 70 s, wrong
 checksums at 75 s and an invalid state at 90 s. The CAN FD message `BatteryStatus` has wrong checksums at 100 s.
-For the vehicle view, attach `vehicle.dbc` to CAN 1 of `vehicle.blf`: curves, a hard stop and parking backwards.
+For the vehicle view, attach `vehicle.dbc` to CAN 1 of `vehicle.blf`: curves, other cars, a truck, a pedestrian who makes the
+car stop hard, and parking backwards.
 
 `sample_network.blf` and `.asc` hold LIN, FlexRay and Ethernet, with a wrong checksum and a missing response on LIN every five seconds.
 Attach `sample_network.arxml` to LIN 1, FlexRay 1 and Ethernet PDU 1.
@@ -560,7 +561,7 @@ the last sample of a signal.
 
 ### The vehicle from above
 
-![The car on its path, linked to the graph](docs/vehicle.png)
+![The car with other road users and lane lines, linked to the graph](docs/vehicle.png)
 
 **Vehicle** shows the car at P1 on the path it drives. When P1 moves, the car moves, and the play button moves P1 by itself at
 0.1 to 10 times the recorded speed. The front wheels turn with the steering, the brake lights are red while the brake is pressed,
@@ -587,6 +588,43 @@ the speed, half of the paths were wrong by more than this:
 | 10 min | 1,050 m | 31 m |
 
 - If the path is mirrored, change **Positive yaw rate** or **Positive steering** under **Signals**.
+
+#### Other road users and lane lines
+
+**Around the car** shows the car from close by, with the road ahead to the right: the objects of the radar or camera in their size,
+with type, distance and speed, and the lane lines. It shows what the sensors of the car saw, not what was really there. It plays back
+the recording and does not calculate what would happen with other inputs.
+
+- **Objects.** Choose the signals of one object under **Signals**, for example `Obj01_DistX`. Those of `Obj02`, `Obj03` and so on are
+  found by themselves. Both distances are needed, everything else is optional. Without a size, a usual one for the type is drawn.
+- **One message for all objects.** Some radars send the same message again for each object, with its ID inside. Choose the ID too.
+- **Speed.** Radars usually send it relative to the car. The own speed is added, so a parked car **stands**. Without a signal for
+  the speed to the side, the viewer cannot tell standing from crossing, and says so. In curves the speed is rough.
+- **Lane lines** are drawn from the distance, angle, curvature and its change: `y = c0 + tan(angle) x + curvature/2 x² + change/6 x³`.
+- An object is gone when its signal says so, when both distances are 0 and there is no such signal, or when no new sample comes.
+
+#### The mapping file
+
+The mapping connects common names with the signals of your car. **Save mapping** gives a CSV table for Excel with all inputs, and with
+the signals that are chosen. Fill in the column `signal`, load it with **Load mapping**, check the picture, then click **Keep these
+signals**. Rows that do not fit are listed with their line number. Rows without a signal are skipped.
+
+| input | signal | message | factor | unit | values |
+|---|---|---|---|---|---|
+| `host.speed` | `VehSpd` | | | | |
+| `host.gear` | `GearLvr` | | | | `7=reverse` |
+| `object.{n}.distance_x` | `Obj{n}_DistX` | | | | |
+| `object.{n}.distance_y` | `DistY` | `Object_{n}` | `-1` | | |
+| `object.{n}.type` | `Obj{n}_Class` | | | | `1=car\|2=truck\|5=pedestrian` |
+| `lane.left.curvature` | `LL_C2` | | `2` | `1/m` | |
+| `option.wheelbase` | `2.85` | | | | |
+
+- `{n}` is the number of the object, in the name of the signal, of the message or both. `Obj01` and `Obj1` both work.
+- `message` and `channel` are only needed when several messages have a signal with this name.
+- `factor`, `offset`, `unit` and `values` are for what the DBC file does not say, or says differently: factor · value + offset, in this unit.
+- `values` gives numbers a meaning. Types are `car`, `truck`, `motorcycle`, `bicycle` and `pedestrian`.
+- If all objects are in one message, write `object.id`, `object.distance_x` and so on, without `{n}`.
+- Tables with `;`, `,` or tabs can be read, and numbers with a decimal comma. Save them in Excel as **CSV UTF-8**.
 - Many cars send the speed without a sign. Then the viewer only knows that the car drives backwards from the text of the gear
   (`R`, `Reverse`, `Rueckwaerts`), or from -1 when the gear has no texts.
 - Where samples are missing for more than 1 s (GPS: 5 s) the path has a gap. It is not guessed.
@@ -851,7 +889,7 @@ Settings are environment variables that start with `MV_`, listed in `backend/app
 
 ## Not included yet
 
-- Other road users, lanes, a 3D scene and a map in the vehicle view
+- A 3D scene, a map and traffic signs in the vehicle view, and an export as ASAM OSI
 - XY plots and formulas over signals of different recordings, and conditions that combine signals of several recordings
 - Searching new recordings for a curve that looks similar
 - Raw CAN frames stored inside MF4 files (these groups are skipped with a note)

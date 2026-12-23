@@ -2,25 +2,60 @@ import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api } from '../../api/client'
 import { queryClient } from '../../api/queryClient'
-import type { Group, VehicleOptions, VehicleSetup as Setup } from '../../api/types'
+import type { Group, SignalInfo, VehicleOptions, VehicleSetup as Setup } from '../../api/types'
+import { download } from '../../shared/download'
 import { IconButton, Notice } from '../../shared/ui'
+import { signalsOf } from '../workspace/compare'
 import { SignalPicker } from './SignalPicker'
-import { canMove, chosenSignals, type Draft, namesOf, ROLES, sameSetup, useVehicle } from './vehicle'
+import { adjustText, canMove, chosenSignals, type Draft, namesOf, partOf, ROLES, sameSetup, useVehicle } from './vehicle'
+import { LINE, LINES, type LineValue, OBJECT, objectKey, type ObjectValue, ofObjects, others, readMapping, type Side as LineSide, without, writeMapping } from './vehicleMap'
 
-/** Which signal is the speed, which one the brake, and so on. */
+const MOST_BYTES = 2e6
+
+/** Lets the user choose a mapping file. What it says is a draft, which is only kept with the button. */
+function chooseMapping(groups: Group[], current: Draft, onError: (message: string | null) => void) {
+  const input = document.createElement('input')
+  input.type = 'file'
+  input.accept = '.csv,.txt,.tsv'
+  input.onchange = async () => {
+    const file = input.files?.[0]
+    if (!file) return
+    try {
+      if (file.size > MOST_BYTES) throw new Error('This file is too large for a mapping.')
+      const text = await file.text()
+      if (text.includes('\0')) throw new Error('This is not a CSV file. In Excel, save it as “CSV UTF-8”.')
+      const { draft, problems } = readMapping(text, groups, current.options)
+      useVehicle.setState({ draft, problems, editing: true, path: null, camera: null })
+      onError(null)
+    } catch (e) { onError((e as Error).message) }
+  }
+  input.click()
+}
+
+/** Which signal is the speed, which one the brake, and which ones are around the car. */
 export function VehicleSetup({ measurementId, groups, setup, current }: { measurementId: string; groups: Group[]; setup: Setup; current: Draft }) {
   const chosen = chosenSignals(current.signals, groups)
+  const problems = useVehicle((s) => s.problems)
+  const [error, setError] = useState<string | null>(null)
   const change = (draft: Partial<Draft>) => useVehicle.setState({ draft: { ...current, ...draft }, editing: true, ...(draft.signals && { path: null }) })
   const option = (options: Partial<VehicleOptions>) => change({ options: { ...current.options, ...options } })
-  const close = () => useVehicle.setState({ draft: null, editing: false })
+  const close = () => useVehicle.setState({ draft: null, editing: false, problems: [] })
+  /** Another signal for these inputs. What a mapping changed at the old one does not count for it. */
+  const put = (gone: (key: string) => boolean, signals: Record<string, string>) => { const rest = without(current, gone); change({ ...rest, signals: { ...rest.signals, ...signals } }) }
   const keep = useMutation({
-    mutationFn: () => api.saveVehicleSetup({ signals: namesOf(current.signals, groups), options: current.options }),
+    mutationFn: () => api.saveVehicleSetup({ signals: namesOf(current, groups), options: current.options }),
     onSuccess: () => {
       queryClient.removeQueries({ predicate: ({ queryKey }) => queryKey[0] === 'vehicle-setup' && queryKey[1] !== measurementId }) // they can have these signals too
-      queryClient.setQueryData<Setup>(['vehicle-setup', measurementId], { known: true, signals: Object.fromEntries([...chosen].map(([role, s]) => [role, s.id])), options: current.options })
+      const [car, around] = [partOf(current, groups, false), partOf(current, groups, true)]
+      queryClient.setQueryData<Setup>(['vehicle-setup', measurementId], { known: true, signals: { ...car.signals, ...around.signals }, adjust: { ...car.adjust, ...around.adjust }, options: current.options })
       close()
     },
   })
+  const suggest = useMutation({
+    mutationFn: () => api.vehicleSetup(measurementId, true),
+    onSuccess: ({ signals, adjust }) => useVehicle.setState({ draft: { signals, adjust, options: current.options }, problems: [], editing: true, path: null }),
+  })
+  const failed = error ?? keep.error?.message ?? suggest.error?.message
   return (
     <div className="vehicle-setup">
       <p className="muted small">
@@ -28,13 +63,22 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
           : chosen.size ? 'Suggested by name and unit. Please check them, then keep them for this and other recordings.'
           : 'No signal was recognized by its name. Choose at least the speed.'}
       </p>
-      {ROLES.map(({ role, label }) => (
-        <div key={role} className="vehicle-role">
-          <span>{label}</span>
-          <SignalPicker groups={groups} value={chosen.get(role) ?? null} onPick={(s) => change({ signals: { ...current.signals, [role]: s.id } })} />
-          <IconButton icon="close" label={`No signal for ${label}`} disabled={!chosen.has(role)}
-            onClick={() => { const { [role]: _, ...signals } = current.signals; change({ signals }) }} />
+      <div className="vehicle-files">
+        <button type="button" title="Fill all fields from a mapping file" onClick={() => chooseMapping(groups, current, setError)}>Load mapping</button>
+        <button type="button" title="A table for Excel with all inputs, and the signals that are chosen here"
+          onClick={() => download(new Blob([writeMapping(current, groups)], { type: 'text/csv' }), 'vehicle_mapping.csv')}>Save mapping</button>
+        <button type="button" title="Look for the signals by their names again" disabled={suggest.isPending} onClick={() => suggest.mutate()}>Suggest</button>
+      </div>
+      {failed && <Notice tone="error">{failed}</Notice>}
+      {problems.length > 0 && (
+        <div className="mapping-problems">
+          <b>{problems.length === 1 ? 'One line of the mapping was not used' : `${problems.length} lines of the mapping were not used`}</b>
+          <ul>{problems.slice(0, 100).map((x) => <li key={x}>{x}</li>)}</ul>
         </div>
+      )}
+      {ROLES.map(({ role, label }) => (
+        <Row key={role} label={label} groups={groups} value={chosen.get(role) ?? null} note={adjustText(current.adjust[role])}
+          onPick={(s) => put((key) => key === role, { [role]: s.id })} onClear={() => put((key) => key === role, {})} />
       ))}
       {chosen.has('yaw_rate') && <Side label="Positive yaw rate" right={current.options.yaw_right} onChange={(yaw_right) => option({ yaw_right })} />}
       {chosen.has('steering') && (
@@ -45,7 +89,8 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
           <NumberField label="Wheelbase" title="From the front axle to the rear axle" value={current.options.wheelbase} min={0.5} max={15} unit="m" onChange={(wheelbase) => option({ wheelbase })} />
         </>
       )}
-      {keep.error && <Notice tone="error">{keep.error.message}</Notice>}
+      <Objects groups={groups} current={current} put={put} option={option} />
+      <Lines groups={groups} current={current} put={put} option={option} />
       <div className="vehicle-buttons">
         {(setup.known || !sameSetup(current, setup)) && <button type="button" onClick={close}>Cancel</button>}
         <button type="button" className="primary" disabled={!canMove(chosen) || keep.isPending} onClick={() => keep.mutate()}>Keep these signals</button>
@@ -54,12 +99,78 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
   )
 }
 
-const Side = ({ label, right, onChange }: { label: string; right: boolean; onChange: (right: boolean) => void }) => (
+interface PartProps { groups: Group[]; current: Draft; put: (gone: (key: string) => boolean, signals: Record<string, string>) => void; option: (options: Partial<VehicleOptions>) => void }
+
+/** One signal is chosen for one object. Those of the other objects are found by their names. */
+function Objects({ groups, current, put, option }: PartProps) {
+  const byId = signalsOf(groups)
+  const { signals, adjust, options } = current
+  const count = ofObjects(signals, 'distance_x').size
+  const listed = Object.keys(signals).some((key) => /^object\.\D/.test(key))
+  return (
+    <details>
+      <summary>Other road users <span className="muted">{listed ? 'one message for all' : count || 'none'}</span></summary>
+      <p className="muted small">Choose the signals of one object, for example Obj01_DistX. The other objects are found by their names.</p>
+      {(Object.keys(OBJECT) as ObjectValue[]).map((value) => {
+        const all = ofObjects(signals, value)
+        const [first] = all
+        const mine = (key: string) => key.startsWith('object.') && key.endsWith(`.${value}`)
+        const note = [all.size > 1 && `${all.size} objects`, first && adjustText(adjust[objectKey(first[0], value)])].filter(Boolean).join(', ')
+        return (
+          <Row key={value} label={OBJECT[value].label} title={OBJECT[value].text} groups={groups} value={byId.get(first?.[1] ?? '')?.signal ?? null} note={note}
+            onPick={(s) => put(mine, Object.fromEntries([...others(byId.get(s.id)!, groups, listed)].map(([n, x]) => [objectKey(n, value), x.signal.id])))} onClear={() => put(mine, {})} />
+        )
+      })}
+      <Side label="Positive side" right={options.objects_right} onChange={(objects_right) => option({ objects_right })} />
+      <Choice label="Speed" value={options.objects_ground} no="relative to the own car" yes="over ground" onChange={(objects_ground) => option({ objects_ground })} />
+      <Choice label="Distance" value={options.objects_center} no="to the closest side" yes="to the center" onChange={(objects_center) => option({ objects_center })} />
+      <NumberField label="Measured from" title="Where the distances start, in metres ahead of the rear axle. 3.65 is the front bumper of a usual car." value={options.objects_from} min={-10} max={20} unit="m ahead of the rear axle"
+        onChange={(objects_from) => option({ objects_from })} />
+    </details>
+  )
+}
+
+function Lines({ groups, current, put, option }: PartProps) {
+  const [side, setSide] = useState<LineSide>('left')
+  const byId = signalsOf(groups)
+  const { signals, adjust, options } = current
+  const count = (Object.keys(LINES) as LineSide[]).filter((x) => signals[`lane.${x}.offset`]).length
+  return (
+    <details>
+      <summary>Lane lines <span className="muted">{count || 'none'}</span></summary>
+      <label className="vehicle-role">
+        <span>Line</span>
+        <select value={side} onChange={(e) => setSide(e.target.value as LineSide)}>{Object.entries(LINES).map(([x, label]) => <option key={x} value={x}>{label}</option>)}</select>
+      </label>
+      {(Object.keys(LINE) as LineValue[]).map((value) => {
+        const key = `lane.${side}.${value}`
+        return (
+          <Row key={key} label={LINE[value].label} title={LINE[value].text} groups={groups} value={byId.get(signals[key] ?? '')?.signal ?? null} note={adjustText(adjust[key])}
+            onPick={(s) => put((x) => x === key, { [key]: s.id })} onClear={() => put((x) => x === key, {})} />
+        )
+      })}
+      <Side label="Positive side" right={options.lanes_right} onChange={(lanes_right) => option({ lanes_right })} />
+      <NumberField label="Measured from" title="Where the lines are measured from, in metres ahead of the rear axle" value={options.lanes_from} min={-10} max={20} unit="m ahead of the rear axle" onChange={(lanes_from) => option({ lanes_from })} />
+    </details>
+  )
+}
+
+const Row = ({ label, title, groups, value, note, onPick, onClear }: { label: string; title?: string; groups: Group[]; value: SignalInfo | null; note?: string; onPick: (signal: SignalInfo) => void; onClear: () => void }) => (
+  <div className="vehicle-role" title={title}>
+    <span>{label}</span>
+    <SignalPicker groups={groups} value={value} onPick={onPick} />
+    <IconButton icon="close" label={`No signal for ${label}`} disabled={!value} onClick={onClear} />
+    {value && note && <small className="muted">{note}</small>}
+  </div>
+)
+
+const Choice = ({ label, value, no, yes, onChange }: { label: string; value: boolean; no: string; yes: string; onChange: (value: boolean) => void }) => (
   <label className="vehicle-role">
     <span>{label}</span>
-    <select value={right ? 'right' : 'left'} onChange={(e) => onChange(e.target.value === 'right')}><option value="left">is to the left</option><option value="right">is to the right</option></select>
+    <select value={value ? 'yes' : 'no'} onChange={(e) => onChange(e.target.value === 'yes')}><option value="no">{no}</option><option value="yes">{yes}</option></select>
   </label>
 )
+const Side = ({ label, right, onChange }: { label: string; right: boolean; onChange: (right: boolean) => void }) => <Choice label={label} value={right} no="is to the left" yes="is to the right" onChange={onChange} />
 
 function NumberField({ label, title, value, min, max, unit, onChange }: { label: string; title: string; value: number; min: number; max: number; unit: string; onChange: (value: number) => void }) {
   const [text, setText] = useState<string | null>(null) // null: not being typed

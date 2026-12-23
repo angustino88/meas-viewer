@@ -1,11 +1,15 @@
 import type { VehicleData } from '../../api/types'
 import { cssVar } from '../../shared/theme'
+import { metres, type Scene, WALKER } from './surroundings'
 import { type Camera, type Pose, roundLength, type Size, toScreen } from './vehicle'
 
 const CAR = { behind: 0.9, wheelbase: 2.7, ahead: 0.95, width: 1.8 } // m
+const LENGTH = CAR.behind + CAR.wheelbase + CAR.ahead
 const SMALLEST = 46 // px. On a long way a car in its true size could not be seen
+/** From here on everything has its true size, so the others can be drawn next to the car. */
+export const trueSize = (camera: Camera) => camera.scale * LENGTH >= 18
 
-export function drawScene(ctx: CanvasRenderingContext2D, size: Size, camera: Camera, path: VehicleData, pose: Pose | null, t: number | undefined) {
+export function drawScene(ctx: CanvasRenderingContext2D, size: Size, camera: Camera, path: VehicleData, pose: Pose | null, t: number | undefined, scene: Scene | null) {
   const [text, plot, line, grid, muted] = ['--text', '--plot', '--line', '--grid', '--text-2'].map(cssVar) as [string, string, string, string, string]
   const at = (x: number, y: number) => toScreen(camera, size, x, y)
 
@@ -15,8 +19,15 @@ export function drawScene(ctx: CanvasRenderingContext2D, size: Size, camera: Cam
   ctx.lineWidth = 1
   ctx.beginPath()
   const [w, h] = [size.width / 2 / camera.scale, size.height / 2 / camera.scale]
-  for (let x = Math.ceil((camera.x - w) / step); x * step <= camera.x + w; x++) { const { left } = at(x * step, 0); ctx.moveTo(Math.round(left) + 0.5, 0); ctx.lineTo(Math.round(left) + 0.5, size.height) }
-  for (let y = Math.ceil((camera.y - h) / step); y * step <= camera.y + h; y++) { const { top } = at(0, y * step); ctx.moveTo(0, Math.round(top) + 0.5); ctx.lineTo(size.width, Math.round(top) + 0.5) }
+  if (camera.angle) {
+    const r = Math.hypot(w, h)
+    const line = (x0: number, y0: number, x1: number, y1: number) => { const [a, b] = [at(x0, y0), at(x1, y1)]; ctx.moveTo(a.left, a.top); ctx.lineTo(b.left, b.top) }
+    for (let x = Math.ceil((camera.x - r) / step); x * step <= camera.x + r; x++) line(x * step, camera.y - r, x * step, camera.y + r)
+    for (let y = Math.ceil((camera.y - r) / step); y * step <= camera.y + r; y++) line(camera.x - r, y * step, camera.x + r, y * step)
+  } else {
+    for (let x = Math.ceil((camera.x - w) / step); x * step <= camera.x + w; x++) { const { left } = at(x * step, 0); ctx.moveTo(Math.round(left) + 0.5, 0); ctx.lineTo(Math.round(left) + 0.5, size.height) }
+    for (let y = Math.ceil((camera.y - h) / step); y * step <= camera.y + h; y++) { const { top } = at(0, y * step); ctx.moveTo(0, Math.round(top) + 0.5); ctx.lineTo(size.width, Math.round(top) + 0.5) }
+  }
   ctx.stroke()
 
   ctx.lineJoin = ctx.lineCap = 'round'
@@ -41,12 +52,73 @@ export function drawScene(ctx: CanvasRenderingContext2D, size: Size, camera: Cam
   way(Math.max(driven - 1, 0), path.t_ns.length)
   ctx.strokeStyle = muted
   way(0, driven)
-  if (pose) drawCar(ctx, at(pose.x, pose.y), camera.scale, pose, { text, plot, muted })
+  if (!pose) return
+  const near = scene && trueSize(camera) ? scene : null
+  if (near) drawAround(ctx, size, camera, pose, near, { text, plot, muted })
+  drawCar(ctx, at(pose.x, pose.y), near ? camera.scale : Math.max(camera.scale, SMALLEST / LENGTH), { ...pose, heading: pose.heading - (camera.angle ?? 0) }, { text, plot, muted })
 }
 
-function drawCar(ctx: CanvasRenderingContext2D, at: { left: number; top: number }, scale: number, pose: Pose, color: { text: string; plot: string; muted: string }) {
-  const length = CAR.behind + CAR.wheelbase + CAR.ahead
-  const m = Math.max(scale, SMALLEST / length) // px per metre of the car
+interface Colors { text: string; plot: string; muted: string }
+
+/** What the sensors see now: the lane lines, and the others on the road in their true size. */
+function drawAround(ctx: CanvasRenderingContext2D, size: Size, camera: Camera, pose: Pose, scene: Scene, color: Colors) {
+  const [cos, sin] = [Math.cos(pose.heading), Math.sin(pose.heading)]
+  const at = (x: number, y: number) => toScreen(camera, size, pose.x + x * cos - y * sin, pose.y + x * sin + y * cos)
+  ctx.strokeStyle = color.text
+  ctx.lineWidth = Math.max(0.15 * camera.scale, 1.5)
+  for (const { points } of scene.lines) {
+    ctx.beginPath()
+    points.forEach((p, i) => { const { left, top } = at(p.x, p.y); if (i) ctx.lineTo(left, top); else ctx.moveTo(left, top) })
+    ctx.stroke()
+  }
+  ctx.lineWidth = 1.5
+  const m = camera.scale
+  for (const o of scene.objects) {
+    const p = at(o.x, o.y)
+    ctx.save()
+    ctx.translate(p.left, p.top)
+    ctx.rotate((camera.angle ?? 0) - pose.heading - (o.heading ?? 0))
+    ctx.beginPath()
+    if (o.round) ctx.arc(0, 0, Math.max(WALKER * m, 4), 0, 7)
+    else {
+      const [length, width] = [Math.max(o.length * m, 6), Math.max(o.width * m, 4)]
+      ctx.roundRect(-length / 2, -width / 2, length, width, Math.min(0.35 * m, width / 3))
+    }
+    ctx.fillStyle = color.plot // covers the path and the lines
+    ctx.fill()
+    ctx.fillStyle = color.muted
+    ctx.globalAlpha = o.round ? 1 : 0.35
+    ctx.fill()
+    ctx.globalAlpha = 1
+    ctx.stroke()
+    ctx.restore()
+  }
+  // The closest ones first. A name that would cover another one is only in the list.
+  ctx.font = `600 13px ${getComputedStyle(document.body).fontFamily}`
+  ctx.textAlign = 'center'
+  ctx.lineJoin = 'round'
+  const taken: { left: number; top: number; width: number }[] = []
+  for (const o of scene.objects) {
+    const p = at(o.x, o.y)
+    const text = labelOf(o)
+    const width = ctx.measureText(text).width
+    const half = o.round ? Math.max(WALKER * m, 4) : (Math.hypot(o.length * sinOf(o, pose, camera), o.width) * m) / 2
+    const top = o.side < -0.5 ? p.top + half + 16 : p.top - half - 6 // away from what is on the other side
+    if (p.left < 0 || p.left > size.width || taken.some((x) => Math.abs(x.left - p.left) < (x.width + width) / 2 + 6 && Math.abs(x.top - top) < 17)) continue
+    taken.push({ left: p.left, top, width })
+    ctx.lineWidth = 4
+    ctx.strokeStyle = color.plot
+    ctx.strokeText(text, p.left, top)
+    ctx.fillStyle = color.text
+    ctx.fillText(text, p.left, top)
+  }
+}
+
+const sinOf = (o: { heading: number | null }, pose: Pose, camera: Camera) => Math.abs(Math.sin(pose.heading + (o.heading ?? 0) - (camera.angle ?? 0)))
+const labelOf = (o: Scene['objects'][number]) => `${o.name} ${metres(Math.hypot(o.ahead, o.side))}`
+
+function drawCar(ctx: CanvasRenderingContext2D, at: { left: number; top: number }, m: number, pose: Pose, color: Colors) {
+  const length = LENGTH
   const box = (x: number, y: number, w: number, h: number, r: number) => { ctx.beginPath(); ctx.roundRect(x * m, y * m, w * m, h * m, r * m) }
   ctx.save()
   ctx.translate(at.left, at.top) // the middle of the rear axle, which follows the path

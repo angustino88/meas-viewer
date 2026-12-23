@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { type PointerEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { api } from '../../api/client'
-import type { Group, SignalInfo, VehicleData, VehicleMethod, VehicleRole } from '../../api/types'
+import type { Adjust, Group, SignalInfo, SurroundingsData, VehicleData, VehicleMethod, VehicleRole } from '../../api/types'
 import { formatSeconds } from '../../shared/format'
 import { useTheme } from '../../shared/theme'
 import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
@@ -10,16 +10,25 @@ import { useProbeValues, useSettledView } from '../workspace/data'
 import { hint } from '../workspace/shortcuts'
 import { type Range, useWorkspace } from '../workspace/store'
 import { SPEEDS, stepPlay, stopPlay, togglePlay, usePlay } from './play'
-import { canMove, chosenSignals, type Camera, type Draft, fitCamera, lengthText, METHODS, pointAt, type Pose, poseAt, readout, ROLES, roundLength, toScreen, trustOf, useVehicle, zoomAt } from './vehicle'
-import { drawScene } from './vehicleDrawing'
+import { type Scene as Around, aheadText, sceneAt, sideText } from './surroundings'
+import {
+  adjustText, cameraAround, canMove, chosenSignals, type Camera, type Draft, fitCamera, lengthText, METHODS, partOf, pointAt, type Pose, poseAt, readout, ROLES, roundLength, toGround, toScreen, trustOf,
+  useVehicle, type View, zoomAt,
+} from './vehicle'
+import { drawScene, trueSize } from './vehicleDrawing'
 import { VehicleSetup } from './VehicleSetup'
 
 const CHUNK = 60e9 // ns around P1 are read in full detail
 const FOLLOW = 12 // px per metre
+const SCENE = 10e9 // ns of everything around the car. It is much more than the path
+const VIEWS: Record<View, { label: string; title: string }> = {
+  path: { label: 'Path', title: 'The whole path' }, follow: { label: 'Follow the car', title: 'The car stays in the middle' },
+  around: { label: 'Around the car', title: 'The car from close by, with the road ahead to the right' },
+}
 
 /** The car from above at P1, on the path it drives. */
 export function VehiclePanel({ measurementId, groups }: { measurementId: string; groups: Group[] }) {
-  const { draft, editing, path, whole, follow, camera } = useVehicle()
+  const { draft, editing, path, whole, view: chosenView, camera } = useVehicle()
   const setup = useQuery({ queryKey: ['vehicle-setup', measurementId], queryFn: () => api.vehicleSetup(measurementId), staleTime: Infinity, retry: false })
   const current: Draft | null = draft ?? setup.data ?? null
   const signals = useMemo(() => chosenSignals(current?.signals ?? {}, groups), [current, groups])
@@ -29,7 +38,7 @@ export function VehiclePanel({ measurementId, groups }: { measurementId: string;
   useEffect(() => stopPlay, [])
 
   const wanted = current && canMove(signals)
-    ? { signals: Object.fromEntries([...signals].map(([role, s]) => [role, s.id])), options: { ...current.options, path: path && path !== 'straight' ? path : current.options.path } } : null
+    ? { ...partOf(current, groups, false), options: { ...current.options, path: path && path !== 'straight' ? path : current.options.path } } : null
   const ask = (range: Range | null, enabled = true) => ({
     queryKey: ['vehicle', measurementId, wanted, range?.start, range?.end],
     queryFn: ({ signal }: { signal: AbortSignal }) => api.vehicle(measurementId, { ...wanted!, start_ns: range!.start, end_ns: range!.end }, signal),
@@ -46,6 +55,26 @@ export function VehiclePanel({ measurementId, groups }: { measurementId: string;
   const close = near.data?.status === 'ready' ? near.data : data
   const pose = close && p1 !== undefined ? poseAt(close, p1) : null
 
+  // Only the options that matter here, so that another path does not ask for everything again.
+  const others = useMemo(() => {
+    const part = current && partOf(current, groups, true)
+    if (!part || !Object.keys(part.signals).length) return null
+    return { ...part, options: { ...current.options, path: 'auto' as const, wheelbase: 2.7, ratio: 15 } }
+  }, [current, groups])
+  const look = (n: number, enabled: boolean) => ({
+    queryKey: ['surroundings', measurementId, others, n],
+    queryFn: ({ signal }: { signal: AbortSignal }) => api.surroundings(measurementId, { ...others!, start_ns: n * SCENE, end_ns: (n + 1) * SCENE }, signal),
+    enabled: enabled && !!others, staleTime: Infinity, gcTime: 60_000, retry: false,
+    refetchInterval: (q: { state: { data?: SurroundingsData | { status: 'pending' } } }) => (q.state.data?.status === 'pending' ? 600 : false as const),
+  })
+  const part = Math.floor((p1 ?? 0) / SCENE)
+  const seen = useQuery(look(part, p1 !== undefined))
+  for (const next of [1, 2]) useQuery(look(part + next, playing && !!full && (part + next) * SCENE < full.end))
+  const surroundings = seen.data?.status === 'ready' ? seen.data : null
+  const ownSpeed = pose ? close?.speed?.[pose.index] ?? null : null
+  const scene = useMemo(() => (surroundings && others && p1 !== undefined ? sceneAt(surroundings, p1, others.options, ownSpeed) : null), [surroundings, others, p1, ownSpeed])
+  const mode: View = chosenView ?? (others ? 'around' : 'path')
+
   if (setup.error) return <Notice tone="error">{setup.error.message}</Notice>
   if (!setup.data || !current) return <div className="empty"><Spinner label="Looking for the signals of the car" /></div>
   const open = editing || !setup.data.known || !canMove(signals)
@@ -57,31 +86,35 @@ export function VehiclePanel({ measurementId, groups }: { measurementId: string;
           <button type="button" aria-pressed={!whole} onClick={() => useVehicle.setState({ whole: false, camera: null })}>Visible time</button>
           <button type="button" aria-pressed={whole} onClick={() => useVehicle.setState({ whole: true, camera: null })}>Whole recording</button>
         </div>
-        <button type="button" className="toggle" aria-pressed={follow} title="The car stays in the middle" onClick={() => useVehicle.setState({ follow: !follow, camera: null })}>Follow the car</button>
-        <button type="button" title="Show the whole path again" disabled={!follow && !camera} onClick={() => useVehicle.setState({ follow: false, camera: null })}>Fit</button>
+        <div className="segmented" role="group" aria-label="View">
+          {(Object.keys(VIEWS) as View[]).map((v) => <button key={v} type="button" aria-pressed={mode === v} title={VIEWS[v].title} onClick={() => useVehicle.setState({ view: v, camera: null })}>{VIEWS[v].label}</button>)}
+        </div>
+        <button type="button" title="Undo zooming and moving" disabled={!camera} onClick={() => useVehicle.setState({ camera: null })}>Fit</button>
         <span className="spacer" />
         {data && data.methods.length > 1 && (
           <label>Path from <select value={data.method} onChange={(e) => useVehicle.setState({ path: e.target.value as VehicleMethod, camera: null })}>
             {data.methods.map((m) => <option key={m} value={m}>{METHODS[m]}</option>)}
           </select></label>
         )}
-        <button type="button" className="toggle" aria-pressed={open} disabled={open && !setup.data.known} onClick={() => useVehicle.setState({ editing: !editing, draft: null })}>Signals</button>
+        <button type="button" className="toggle" aria-pressed={open} disabled={open && !setup.data.known} onClick={() => useVehicle.setState({ editing: !editing, draft: null, problems: [] })}>Signals</button>
       </div>
       <div className="vehicle-body">
         <div className="vehicle-main">
           {!wanted ? <p className="empty">Choose a signal for the speed, or the two GPS signals.</p>
             : query.error ? <Notice tone="error">{query.error.message}</Notice>
             : !data ? <div className="empty"><Spinner label="Calculating the path" /></div>
-            : <Scene data={data} pose={pose} />}
+            : <Scene data={data} pose={pose} scene={scene} mode={mode} />}
           {data && wanted && !query.error && (
             <p className="vehicle-trust small muted">
               {[trustOf(data), ...data.notes, data.gaps > 0 && `The signals are missing in ${data.gaps === 1 ? 'one place' : `${data.gaps} places`}. After it, the path goes on where it stopped.`].filter(Boolean).join(' ')}
             </p>
           )}
+          {(seen.error || !!surroundings?.notes.length) && <Notice tone="error">{seen.error?.message ?? surroundings!.notes.join(' ')}</Notice>}
         </div>
         <aside>
           {open && <VehicleSetup measurementId={measurementId} groups={groups} setup={setup.data} current={current} />}
-          {signals.size > 0 && <Readouts measurementId={measurementId} signals={signals} data={close} pose={pose} />}
+          {signals.size > 0 && <Readouts measurementId={measurementId} signals={signals} adjust={current.adjust} data={close} pose={pose} />}
+          {others && <RoadUsers scene={scene} />}
         </aside>
       </div>
     </div>
@@ -105,7 +138,7 @@ function PlayButtons() {
 }
 
 /** The exact values at P1. While it moves, those next to it. */
-function Readouts({ measurementId, signals, data, pose }: { measurementId: string; signals: Map<VehicleRole, SignalInfo>; data: VehicleData | null; pose: Pose | null }) {
+function Readouts({ measurementId, signals, adjust, data, pose }: { measurementId: string; signals: Map<VehicleRole, SignalInfo>; adjust: Record<string, Adjust>; data: VehicleData | null; pose: Pose | null }) {
   const { values, current } = useProbeValues(measurementId, [...signals.values()].map((s) => s.id))
   const dragging = useWorkspace((s) => s.dragging)
   return (
@@ -115,25 +148,43 @@ function Readouts({ measurementId, signals, data, pose }: { measurementId: strin
         if (!signal) return []
         const exact = values.get(signal.id)
         const value = current && !dragging && exact?.status === 'ready' ? exact.p1.value : pose ? data?.values[role]?.[pose.index] : undefined
-        const text = readout(value, signal.value_table, signal.unit, role === 'latitude' || role === 'longitude' ? 9 : 5)
-        return [<div key={role} title={signal.name}><dt>{label}</dt><dd>{role === 'brake' && pose?.braking && <i className="brake-lamp" />}{text}</dd></div>]
+        const own = adjust[role]
+        const changed = own && typeof value === 'number' ? value * own.factor + own.offset : value
+        const state = own?.values[String(value)] ?? signal.value_table?.[String(value)]
+        const text = state ?? readout(changed, null, own?.unit || signal.unit, role === 'latitude' || role === 'longitude' ? 9 : 5)
+        return [<div key={role} title={[signal.name, adjustText(own)].filter(Boolean).join(': ')}><dt>{label}</dt><dd>{role === 'brake' && pose?.braking && <i className="brake-lamp" />}{text}</dd></div>]
       })}
     </dl>
   )
 }
 
-function Scene({ data, pose }: { data: VehicleData; pose: Pose | null }) {
+function RoadUsers({ scene }: { scene: Around | null }) {
+  return (
+    <section className="road-users" aria-label="Around the car">
+      <h3>Around the car</h3>
+      {!scene ? <Spinner label="Reading" /> : !scene.objects.length ? <p className="muted">Nothing is seen at P1.</p> : (
+        <ul>
+          {scene.objects.map((o) => (
+            <li key={o.key}><b>{o.name} <span className="muted">{o.key}</span></b><span>{aheadText(o.ahead)}{sideText(o.side) && `, ${sideText(o.side)}`}</span><span className="muted">{o.speed}</span></li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function Scene({ data, pose, scene, mode }: { data: VehicleData; pose: Pose | null; scene: Around | null; mode: View }) {
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [hovered, setHovered] = useState<number | null>(null)
   const drag = useRef<{ x: number; y: number; camera: Camera; moved: boolean } | null>(null)
   const theme = useTheme((s) => s.theme)
-  const follow = useVehicle((s) => s.follow)
   const chosen = useVehicle((s) => s.camera)
   const { p1, p2 } = useWorkspace(useShallow((s) => ({ p1: s.probes?.p1, p2: s.probeCount === 2 ? s.probes?.p2 : undefined })))
   const fitted = useMemo(() => fitCamera(data, size.width, size.height), [data, size])
-  const camera: Camera = follow && pose ? { x: pose.x, y: pose.y, scale: chosen?.scale ?? FOLLOW } : chosen ?? fitted
+  const camera: Camera = !pose || mode === 'path' ? chosen ?? fitted : mode === 'around' ? cameraAround(pose, size, chosen?.scale) : { x: pose.x, y: pose.y, scale: chosen?.scale ?? FOLLOW }
+  const follow = mode !== 'path' && !!pose
   const latest = useRef({ camera, size, follow })
   latest.current = { camera, size, follow }
 
@@ -163,8 +214,8 @@ function Scene({ data, pose }: { data: VehicleData; pose: Pose | null }) {
     const ctx = c.getContext('2d')!
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
     ctx.clearRect(0, 0, size.width, size.height)
-    drawScene(ctx, size, camera, data, pose, p1)
-  }, [data, size, theme, camera.x, camera.y, camera.scale, pose, p1])
+    drawScene(ctx, size, camera, data, pose, p1, scene)
+  }, [data, size, theme, camera.x, camera.y, camera.scale, camera.angle, pose, p1, scene])
 
   function move(e: PointerEvent) {
     const start = drag.current
@@ -173,7 +224,8 @@ function Scene({ data, pose }: { data: VehicleData; pose: Pose | null }) {
       if (!start.moved && Math.hypot(dx, dy) < 4) return
       start.moved = true
       setHovered(null)
-      useVehicle.setState({ follow: false, camera: { ...start.camera, x: start.camera.x - dx / start.camera.scale, y: start.camera.y + dy / start.camera.scale } })
+      const by = toGround(start.camera, dx, dy)
+      useVehicle.setState({ view: 'path', camera: { ...start.camera, x: start.camera.x - by.x, y: start.camera.y - by.y } })
       return
     }
     const at = box.current!.getBoundingClientRect()
@@ -200,7 +252,8 @@ function Scene({ data, pose }: { data: VehicleData; pose: Pose | null }) {
       <canvas ref={canvas} style={size} role="img" aria-label="The car and its path from above" />
       {second && <b className="xy-probe p2" style={second}><span>P2</span></b>}
       <span className="vehicle-scale" style={{ width: bar * camera.scale }}>{lengthText(bar)}</span>
-      {data.method === 'gps' && <span className="vehicle-north" title="North"><Icon name="up" />N</span>}
+      {data.method === 'gps' && <span className="vehicle-north" title="North"><i style={{ transform: `rotate(${camera.angle ?? 0}rad)` }}><Icon name="up" /></i>N</span>}
+      {!!scene?.objects.length && !outside && !trueSize(camera) && <span className="vehicle-hint">Zoom in to see the others on the road.</span>}
       {(outside || !pose) && <span className="vehicle-hint">{pose ? 'The car is outside of this picture.' : 'The position at P1 is not known.'}</span>}
       {point && (
         <>

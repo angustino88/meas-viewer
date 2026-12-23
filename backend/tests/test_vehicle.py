@@ -9,11 +9,11 @@ from test_auth import entra, sign_in  # noqa: F401
 
 from app.core.db import session_scope
 from app.domain.models import VehicleSetup
-from app.processing import motion
+from app.processing import motion, surroundings
 from app.processing.formula import Series
-from app.samples import VEHICLE_DBC, WHEELBASE, vehicle_drive, write_vehicle_log
+from app.samples import VEHICLE_DBC, WHEELBASE, vehicle_drive, vehicle_traffic, write_vehicle_log
 from app.services.matching import Row
-from app.services.vehicle import ROLES, _points
+from app.services.vehicle import ROLES, _points, suggest_around
 
 NS = 1_000_000_000
 SECONDS = 100
@@ -168,10 +168,10 @@ def nothing_chosen(client):
         s.execute(delete(VehicleSetup))
 
 
-def ask(client, mid, signals, status=200, **body):
+def ask(client, mid, signals, status=200, path="vehicle", **body):
     def ready():
         r = client.post(
-            f"{API}/measurements/{mid}/vehicle",
+            f"{API}/measurements/{mid}/{path}",
             json={"signals": signals, "start_ns": 0, "end_ns": SECONDS * NS, **body},
         )
         if r.status_code == 202:
@@ -186,11 +186,12 @@ def test_the_view_of_a_can_log(client, drive):
     setup = client.get(f"{API}/measurements/{drive}/vehicle-setup").json()
     names = {x["id"]: name for (_, name), x in signals_by_name(client, drive).items()}
     assert setup["known"] is False
-    assert {role: names[i] for role, i in setup["signals"].items()} == {
+    assert {k: names[i] for k, i in setup["signals"].items() if "." not in k} == {
         "speed": "VehicleSpeed", "yaw_rate": "YawRate", "steering": "SteeringWheelAngle",
         "brake": "BrakePressed", "gear": "GearPosition",
         "latitude": "Latitude", "longitude": "Longitude",
     }  # fmt: skip
+    setup["signals"] = {k: i for k, i in setup["signals"].items() if "." not in k}
     r = ask(client, drive, setup["signals"], max_points=500)
     assert r["method"] == "gps" and r["methods"] == ["gps", "yaw_rate", "steering"]
     assert len(r["t_ns"]) <= 502 and r["gaps"] == 0
@@ -198,6 +199,7 @@ def test_the_view_of_a_can_log(client, drive):
     assert r["backwards"][at] and not r["braking"][at] and r["wheel"][at] > 0.3
     assert r["braking"][np.searchsorted(r["t_ns"], 67 * NS)]
     assert r["value_tables"]["gear"]["14"] == "R"
+    assert r["speed"][at] == pytest.approx(-1.5, abs=0.01)
 
     r = ask(client, drive, setup["signals"], options={"path": "yaw_rate"})
     assert r["stops"] == 3 and r["offset"] == pytest.approx(0.2, abs=0.02)
@@ -274,6 +276,191 @@ VAL_ 1201 Gang 1 "Vorwaerts" 7 "Rueckwaerts" ;
     assert not on[(seconds < 0.95) | (seconds > 2.05)].any()
     assert back[seconds > 2.05].all() and not back[seconds < 1.95].any()
     assert max(r["y"]) == pytest.approx(20, abs=0.5) and r["y"][-1] == pytest.approx(10, abs=0.5)
+
+
+def around(client, mid, signals, status=200, **body):
+    signals = {k: i for k, i in signals.items() if "." in k}
+    return ask(client, mid, signals, status, "surroundings", **body)
+
+
+def test_others_are_where_they_really_are(client, drive):
+    setup = client.get(f"{API}/measurements/{drive}/vehicle-setup").json()
+    assert len([k for k in setup["signals"] if k.startswith("object.")]) == 4 * 8
+    r = around(client, drive, setup["signals"])
+    truth = vehicle_traffic(T, TRUE)
+    t = np.array(r["t_ns"]) / NS
+    assert [o["key"] for o in r["objects"]] == ["1", "2", "3", "4"] and r["notes"] == []
+    for o, true in zip(r["objects"], truth, strict=True):
+        x = np.array(o["distance_x"], float)
+        there = np.isfinite(x)
+        valid = np.interp(t, T, true["valid"])
+        assert there[valid == 1].mean() > 0.98 and not there[valid == 0][5:].all()
+        sure = there & (valid == 1)
+        middle = x[sure] - 3.65  # from the bumper, as it was sent
+        assert np.abs(middle - np.interp(t[sure], T, true["distance_x"])).max() < 0.4
+        side = np.array(o["distance_y"], float)[sure]
+        assert np.abs(side - np.interp(t[sure], T, true["distance_y"])).max() < 0.4
+    kinds = {surroundings.TYPES[int(k)] for o in r["objects"] for k in o["type"] if k is not None}
+    assert kinds == {"car", "truck", "pedestrian"}
+    left, right = r["lanes"]["left"], r["lanes"]["right"]
+    at = np.searchsorted(t, 20)
+    assert left["offset"][at] == pytest.approx(1.75, abs=0.01)
+    assert right["offset"][at] == pytest.approx(-1.75, abs=0.01)
+    assert left["offset"][np.searchsorted(t, 80)] is None  # parks, without any lines
+    # Seen from the other side, it is the mirrored picture.
+    r = around(client, drive, setup["signals"], options={"lanes_right": True})
+    assert "The left line is on the right" in r["notes"][0]
+    around(client, drive, {"object.1.colour": "x"}, 422)
+    around(client, drive, {"object.1.distance_x": "x"}, 404)
+    around(client, drive, setup["signals"], 413, end_ns=500 * NS)
+
+
+def log(client, path, dbc, frames):
+    with can.Logger(path) as writer:
+        for t, can_id, data in frames:
+            writer(can.Message(t, can_id, False, data=data, channel=0))
+    mid = upload_ready(client, path)["id"]
+    attach(client, mid, dbc)
+    return mid
+
+
+def test_one_message_for_each_object(client, tmp_path):
+    """Many radars send the same message again and again, with the number of the object in it."""
+    dbc = """VERSION ""
+BU_: R
+BO_ 1211 Obj_1_General: 5 R
+ SG_ Obj_ID : 0|8@1+ (1,0) [0|255] "" R
+ SG_ Obj_DistLong : 8|8@1+ (1,0) [0|255] "m" R
+ SG_ Obj_DistLat : 16|8@1- (1,0) [-128|127] "m" R
+ SG_ Obj_VrelLong : 24|8@1- (1,0) [-128|127] "m/s" R
+BO_ 1212 Obj_3_Extended: 3 R
+ SG_ Obj_ID : 0|8@1+ (1,0) [0|255] "" R
+ SG_ Obj_Length : 8|8@1+ (0.1,0) [0|25] "m" R
+ SG_ Obj_Class : 16|8@1+ (1,0) [0|7] "" R
+
+VAL_ 1212 Obj_Class 1 "Pkw" 2 "Lkw" ;
+"""
+    frames = []
+    for i in range(100):
+        t = i * 0.05
+        frames.append((t, 1211, [3, 50 + i // 10, 2, 1, 0]))
+        frames.append((t + 0.001, 1212, [3, 45, 1]))
+        if i < 50:  # is gone after 2.5 s
+            frames.append((t + 0.002, 1211, [7, 20, 253, 0, 0]))
+            frames.append((t + 0.003, 1212, [7, 120, 2]))
+    mid = log(client, tmp_path / "list.blf", dbc, frames)
+    signals = client.get(f"{API}/measurements/{mid}/vehicle-setup").json()["signals"]
+    assert set(signals) == {f"object.{x}" for x in (
+        "id", "distance_x", "distance_y", "speed_x", "length", "type")}  # fmt: skip
+    r = around(client, mid, signals, end_ns=5 * NS, options={"objects_from": 0})
+    three, seven = r["objects"]
+    assert (three["key"], seven["key"]) == ("3", "7")
+    assert set(three["length"][2:99]) == {4.5} and set(seven["length"][2:50]) == {12.0}
+    assert (three["type"][10], seven["type"][10]) == (1, 2)
+    assert three["distance_x"][20] == pytest.approx(52, abs=0.6) and seven["distance_y"][20] == -3
+    assert seven["distance_x"][-1] is None and three["distance_x"][-2] is not None
+
+
+def test_objects_without_a_valid_signal(client, tmp_path):
+    dbc = """VERSION ""
+BU_: R
+BO_ 1221 Target_A: 4 R
+ SG_ Tgt1_PosX : 0|8@1+ (1,0) [0|255] "ft" R
+ SG_ Tgt1_PosY : 8|8@1- (1,0) [-128|127] "ft" R
+ SG_ Tgt2_PosX : 16|8@1+ (1,0) [0|255] "" R
+ SG_ Tgt2_PosY : 24|8@1- (1,0) [-128|127] "V" R
+
+VAL_ 1221 Tgt1_PosX 255 "SNA" ;
+"""
+    frames = []
+    for i in range(100):
+        first = [0, 0] if i < 30 else [255, 9] if i < 40 else [100, 10] if i < 70 else [20, 246]
+        frames.append((i * 0.05, 1221, [*first, 30, 5]))
+    mid = log(client, tmp_path / "targets.blf", dbc, frames)
+    setup = client.get(f"{API}/measurements/{mid}/vehicle-setup").json()
+    assert set(setup["signals"]) == {f"object.{n}.distance_{d}" for n in (1, 2) for d in "xy"}
+    options = {"objects_from": 0, "objects_right": True}
+    r = around(client, mid, setup["signals"], end_ns=5 * NS, options=options)
+    assert [o["key"] for o in r["objects"]] == ["1"]
+    assert "Tgt2_PosY has the unit V, which is no length. It is not used." in r["notes"]
+    x, y = r["objects"][0]["distance_x"], r["objects"][0]["distance_y"]
+    assert x[:40] == [None] * 40  # empty, then "not available"
+    assert x[50] == pytest.approx(30.48) and y[50] == pytest.approx(-3.048)
+    # Another object took the place. Nothing flew from one to the other.
+    assert {round(v, 1) for v in x if v is not None} == {30.5, 6.1}
+
+    # The mapping file can say what the DBC file does not.
+    adjust = {
+        "object.2.distance_y": {"unit": "m", "factor": -0.5, "offset": 1},
+        "object.2.distance_x": {"unit": "km", "factor": 0.001},
+    }
+    r = around(client, mid, setup["signals"], end_ns=5 * NS, adjust=adjust,
+               options={"objects_from": 2})  # fmt: skip
+    second = next(o for o in r["objects"] if o["key"] == "2")
+    assert second["distance_x"][50] == pytest.approx(32)
+    assert second["distance_y"][50] == pytest.approx(-1.5)
+
+
+def test_the_mapping_of_the_own_car(client, drive):
+    signals = {name: x["id"] for (_, name), x in signals_by_name(client, drive).items()}
+    chosen = {"speed": signals["VehicleSpeed"], "brake": signals["BrakePressed"],
+              "gear": signals["GearPosition"]}  # fmt: skip
+    plain = ask(client, drive, chosen)
+    adjust = {"speed": {"factor": 2, "unit": "mph"},
+              "brake": {"values": {"0": "Pressed", "1.0": "Off"}},
+              "gear": {"values": {"14": "forwards", "1": "reverse"}}}  # fmt: skip
+    r = ask(client, drive, chosen, adjust=adjust)
+    at = np.searchsorted(r["t_ns"], 20 * NS)
+    assert plain["speed"][at] == pytest.approx(14, abs=0.01)
+    assert r["speed"][at] == pytest.approx(-14 * 3.6 * 2 * 0.44704, abs=0.02)
+    assert r["braking"][at] and not plain["braking"][at] and r["backwards"][at]
+    ask(client, drive, chosen, 422, adjust={"gear": {"values": {"x": "reverse"}}})
+
+
+@pytest.mark.parametrize("name, group, others, key", [
+    ("Obj01_DistX", "", ["Obj01_DistY"], "object.1.distance_x"),
+    ("DistY", "FusionObject_07", ["DistX"], "object.7.distance_y"),
+    ("Target3_RelVelX", "", ["Target3_X_Dist", "Target3_Y_Dist"], "object.3.speed_x"),
+    ("ObjVrelLong", "Obj12", ["ObjDistLong", "ObjDistLat"], "object.12.speed_x"),
+    ("Track_02_dx", "", ["Track_02_dy"], "object.2.distance_x"),
+    ("Objekt4_Breite", "", ["Objekt4_PosX", "Objekt4_PosY"], "object.4.width"),
+    ("Obj01_AccelX", "", ["Obj01_DistX", "Obj01_DistY"], None),
+    ("Obj01_DistX", "", [], None),  # nobody knows on which side it is
+    ("LaneLeft_C0", "", [], "lane.left.offset"),
+    ("C2", "Lane_Right", ["C0"], "lane.right.curvature"),
+    ("NextLaneLeft_Offset", "", [], "lane.next_left.offset"),
+    ("VFC_LaneHdr_AliveCtr", "", [], None),
+])  # fmt: skip
+def test_names_of_things_around(name, group, others, key):
+    rows = [Row(x, x, "", "", "numeric", None, group, "CAN 1", 9) for x in (name, *others)]
+    found, adjust = suggest_around(rows)
+    assert [k for k, i in found.items() if i == name] == ([key] if key else [])
+    if name == "C2":  # half of the curvature
+        assert adjust[key].factor == 2
+
+
+def test_objects_can_be_missing_in_a_remembered_choice(client, drive):
+    setup = client.get(f"{API}/measurements/{drive}/vehicle-setup").json()
+    source = {"source": "CAN 1"}
+    signals = {
+        "speed": {"name": "VehicleSpeed", "group": "VehicleStatus", **source},
+        "object.1.distance_x": {"name": "Obj01_DistX", "group": "Object_01", **source,
+                                "adjust": {"factor": 2}},
+        "object.9.distance_x": {"name": "Obj09_DistX", "group": "Object_09", **source},
+        "object.8.distance_x": {"name": "Obj01_DistX", "group": "Object_08", **source},
+    }  # fmt: skip
+    assert client.put(f"{API}/vehicle-setup", json={"signals": signals}).status_code == 204
+    kept = client.get(f"{API}/measurements/{drive}/vehicle-setup").json()
+    assert kept["known"] and set(kept["signals"]) == {"speed", "object.1.distance_x"}
+    assert kept["adjust"]["object.1.distance_x"]["factor"] == 2 and len(kept["adjust"]) == 1
+    # The suggestions are still there for those who ask.
+    again = client.get(f"{API}/measurements/{drive}/vehicle-setup?suggest=true").json()
+    assert not again["known"] and again["signals"] == setup["signals"]
+    # The same signals of the car replace the earlier choice.
+    del signals["object.1.distance_x"]
+    assert client.put(f"{API}/vehicle-setup", json={"signals": signals}).status_code == 204
+    kept = client.get(f"{API}/measurements/{drive}/vehicle-setup").json()
+    assert set(kept["signals"]) == {"speed"}
 
 
 def test_setups_belong_to_a_user(entra, drive):  # noqa: F811

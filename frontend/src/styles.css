@@ -613,6 +613,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .vehicle-trust { flex: none; padding: 5px 12px; border-top: 1px solid var(--grid); }
 .vehicle-scale { position: absolute; left: 14px; bottom: 10px; border: 1.5px solid var(--text-2); border-top: 0; color: var(--text-2); font-size: 12px; line-height: 17px; text-align: center; white-space: nowrap; pointer-events: none; }
 .vehicle-north { position: absolute; top: 8px; right: 12px; display: grid; justify-items: center; color: var(--text-2); font-size: 12px; font-weight: 600; line-height: 12px; }
+.vehicle-north i { display: grid; }
 .vehicle-hint { position: absolute; top: 10px; left: 50%; padding: 3px 10px; transform: translateX(-50%); background: var(--chrome); border: 1px solid var(--line); border-radius: 4px; pointer-events: none; white-space: nowrap; }
 .vehicle aside { flex: none; width: 300px; padding: 8px 12px 12px; overflow: auto; border-left: 1px solid var(--line); }
 .vehicle-values > div { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
@@ -626,6 +627,22 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .vehicle-role > select { flex: 1; min-width: 0; }
 .vehicle-role > input { width: 70px; }
 .vehicle-role > input[aria-invalid='true'] { border-color: var(--critical); }
+.vehicle-role:has(> small) { flex-wrap: wrap; }
+.vehicle-role > small { flex: 1 0 100%; margin: -4px 0 2px 110px; overflow-wrap: anywhere; }
+.vehicle-files { display: flex; gap: 6px; }
+.vehicle-files button { flex: 1; padding: 0 6px; }
+.vehicle-setup details { padding-top: 6px; border-top: 1px solid var(--grid); }
+.vehicle-setup details > * + * { margin: 6px 0 0; }
+.vehicle-setup summary { cursor: pointer; font-weight: 600; }
+.vehicle-setup summary span { font-weight: 400; }
+.mapping-problems { padding: 6px 8px; border: 1px solid var(--critical); border-radius: 4px; }
+.mapping-problems ul { max-height: 150px; margin: 4px 0 0; padding-left: 16px; overflow: auto; overflow-wrap: anywhere; }
+.road-users { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--grid); }
+.road-users h3 { margin: 0 0 4px; font-size: 14px; }
+.road-users ul { margin: 0; padding: 0; list-style: none; }
+.road-users li { display: grid; grid-template-columns: 1fr auto; padding: 3px 0; }
+.road-users li > :last-child { grid-column: 1 / -1; }
+.road-users b .muted { font-weight: 400; }
 .vehicle-buttons { position: sticky; bottom: -12px; display: flex; justify-content: flex-end; gap: 8px; padding: 6px 0 10px; background: var(--plot); }
 
 /* The probes: a caliper over all lanes */

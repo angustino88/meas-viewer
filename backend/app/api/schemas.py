@@ -1,7 +1,8 @@
+import math
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, FiniteFloat
+from pydantic import BaseModel, Field, FiniteFloat, field_validator
 
 from app.domain.models import CheckState, Measurement, SystemRole
 from app.processing.findings import KINDS
@@ -418,6 +419,35 @@ class XyQuery(BaseModel):
 
 
 VehicleRole = Literal["speed", "yaw_rate", "steering", "brake", "gear", "latitude", "longitude"]
+# object.3.distance_x is of the third object. Without a number, one message is sent for each
+# object, and object.id says which one it is.
+Around = Annotated[
+    str,
+    Field(
+        pattern=r"^(object(\.\d{1,3})?\.(distance_x|distance_y|speed_x|speed_y|length|width|heading"
+        r"|type|id|valid)|lane\.(left|right|next_left|next_right)\.(offset|angle|curvature"
+        r"|curvature_change|range|valid))$"
+    ),
+]
+
+
+class Adjust(BaseModel):
+    """What the DBC file does not say, or says differently. factor * value + offset"""
+
+    factor: float = Field(default=1, allow_inf_nan=False)
+    offset: float = Field(default=0, allow_inf_nan=False)
+    unit: str = Field(default="", max_length=32)  # after that. Empty: as in the DBC file
+    values: dict[str, str] = Field(default={}, max_length=300)  # texts of numbers
+
+    @field_validator("values")
+    @classmethod
+    def _numbers(cls, values: dict[str, str]) -> dict[str, str]:
+        for number, text in values.items():
+            if not math.isfinite(float(number)):
+                raise ValueError("This is not a number.")
+            if len(text) > 255:
+                raise ValueError("A text is too long.")
+        return values
 
 
 class VehicleOptions(BaseModel):
@@ -426,14 +456,29 @@ class VehicleOptions(BaseModel):
     yaw_right: bool = False  # positive to the right
     steering_right: bool = False
     path: Literal["auto", "gps", "yaw_rate", "steering"] = "auto"
+    objects_right: bool = False
+    objects_ground: bool = False  # speeds over ground, not relative to the car
+    objects_center: bool = False  # distances to the middle, not to the closest side
+    objects_from: float = Field(default=3.65, ge=-10, le=20)  # m ahead of the rear axle
+    lanes_right: bool = False
+    lanes_from: float = Field(default=3.65, ge=-10, le=20)
 
 
 class VehicleQuery(BaseModel):
     signals: dict[VehicleRole, str] = Field(min_length=1)  # signal IDs
+    adjust: dict[VehicleRole, Adjust] = {}
     options: VehicleOptions = VehicleOptions()
     start_ns: int
     end_ns: int
     max_points: int = Field(default=4000, ge=2, le=10_000)
+
+
+class AroundQuery(BaseModel):
+    signals: dict[Around, str] = Field(min_length=1, max_length=2000)
+    adjust: dict[Around, Adjust] = {}
+    options: VehicleOptions = VehicleOptions()
+    start_ns: int = Field(ge=0, le=2**62)
+    end_ns: int = Field(ge=0, le=2**62)
 
 
 class SignalName(BaseModel):
@@ -442,14 +487,19 @@ class SignalName(BaseModel):
     source: str = Field(default="", max_length=255)
 
 
+class MappedSignal(SignalName):
+    adjust: Adjust | None = None
+
+
 class VehicleSetupIn(BaseModel):
-    signals: dict[VehicleRole, SignalName] = Field(min_length=1)
+    signals: dict[VehicleRole | Around, MappedSignal] = Field(min_length=1, max_length=2000)
     options: VehicleOptions = VehicleOptions()
 
 
 class VehicleSetupOut(BaseModel):
     known: bool  # chosen by the user in an earlier recording, not only suggested
-    signals: dict[VehicleRole, str]
+    signals: dict[VehicleRole | Around, str]
+    adjust: dict[VehicleRole | Around, Adjust] = {}
     options: VehicleOptions
 
 
