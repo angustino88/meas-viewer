@@ -43,7 +43,7 @@ function Form({ old, workspace, groups, done }: { old: CheckNames; workspace: st
   const submit = (e: FormEvent) => { e.preventDefault(); save.mutate() }
   return (
     <form onSubmit={submit}>
-      <p>Usual names, such as AliveCounter, BZ, CRC or Checksum, are found without this. Enter other names of your DBC files here, one per line.</p>
+      <p>Usual names, such as AliveCounter, BZ, CRC or Checksum, are found without this. Enter other names of your DBC and ARXML files here, one per line.</p>
       <Field label="Live counters" example={'HeartBeat\n*_SeqNo'} text={counters} set={(x) => { setCounters(x); save.reset() }} typed={typed.counters} found={found.counters} />
       <Field label="Checksums (CRC)" example="E2E_Check" text={checksums} set={(x) => { setChecksums(x); save.reset() }} typed={typed.checksums} found={found.checksums} />
       {library.algorithms.length > 0 && (

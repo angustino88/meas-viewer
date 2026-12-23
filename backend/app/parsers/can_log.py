@@ -100,25 +100,20 @@ class _BlfReader(blf.BLFReader):
         others = blf_objects(data) if self._OTHERS.search(data) else iter(())
         start, event = next(others, (None, None))
         end = None
-        messages = super()._parse_data(data)
-        while True:
-            try:
-                message = next(messages)
-            except StopIteration:
-                break
-            except (struct.error, blf.BLFParseError) as exc:
-                # The first one is usual: the header of the last object goes on in the next
-                # container. What is before that place must not be lost.
-                end = exc
-                break
-            self.measured = NOT_MEASURED
-            here = data.index(b"LOBJ", self._pos)
-            while event and start < here:
-                yield event
-                start, event = next(others, (None, None))
-            if not message.is_error_frame:
-                self._read_measured(data, here)
-            yield message
+        try:
+            for message in super()._parse_data(data):
+                self.measured = NOT_MEASURED
+                here = data.index(b"LOBJ", self._pos)
+                while event and start < here:
+                    yield event
+                    start, event = next(others, (None, None))
+                if not message.is_error_frame:
+                    self._read_measured(data, here)
+                yield message
+        except (struct.error, blf.BLFParseError) as exc:
+            # The first one is usual: the header of the last object goes on in the next
+            # container. What is before that place must not be lost.
+            end = exc
         while event and start < self._pos:
             yield event
             start, event = next(others, (None, None))

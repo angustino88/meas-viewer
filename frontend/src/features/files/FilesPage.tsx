@@ -136,7 +136,7 @@ export function FilesPage() {
           <button type="button" className="first-file" onClick={choose}>
             <Icon name="upload" size={28} />
             <strong>Drop a recording here, or click to choose one</strong>
-            <span>MF4, MDF, BLF or ASC, up to {limit}, also in ZIP files and whole folders. DBC files go to the library of this workspace.</span>
+            <span>MF4, MDF, BLF or ASC, up to {limit}, also in ZIP files and whole folders. DBC and ARXML files go to the library of this workspace.</span>
           </button>
         ) : found && (
           <table className="file-table">
@@ -219,7 +219,7 @@ function FileRow({ m, space, targets, choose, chosen, select }: { m: Measurement
         {space && m.shared && <span className="tag shared">Shared with everyone</span>}
         {(m.frame_count !== null || m.archive_path) && (
           <div className="muted small">
-            {[m.frame_count !== null && `${formatCount(m.frame_count)} CAN frames`, m.archive_path && `from ${origin(m)}`].filter(Boolean).join(', ')}
+            {[m.frame_count !== null && `${formatCount(m.frame_count)} frames`, m.archive_path && `from ${origin(m)}`].filter(Boolean).join(', ')}
           </div>
         )}
         </div>

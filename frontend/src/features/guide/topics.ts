@@ -39,7 +39,7 @@ export const TOPICS: Topic[] = [
   {
     id: 'signals', title: 'Draw and measure signals', picture: signals,
     steps: [
-      'For a CAN log, click **Attach DBC** and choose the channel. Without a DBC there are no signal names. Later recordings with the same messages get the same DBC automatically.',
+      'For a BLF or ASC file, click **Attach file** and choose the channel. A DBC describes CAN, an ARXML file also LIN, FlexRay and Ethernet. Without one there are no signal names. Later recordings with the same messages get the same file automatically.',
       'Search for a signal. `*alive*` finds every name with “alive” in it.',
       'Double-click a signal to draw it. Ctrl or Shift selects several.',
       'Drag **P1** and **P2**. The columns show the values at both and the difference.',
@@ -49,9 +49,9 @@ export const TOPICS: Topic[] = [
     open: { label: 'Search signals', run: command('search') },
   },
   {
-    id: 'trace', title: 'Look at CAN frames', picture: trace, canLogOnly: true,
+    id: 'trace', title: 'Look at frames', picture: trace, canLogOnly: true,
     steps: [
-      'Open **CAN trace**. **Chronological** shows every frame, **Fixed position** one row for every ID, or for every value of a multiplexer.',
+      'Open **Trace**. **Chronological** shows every frame, **Fixed position** one row for every ID, or for every value of a multiplexer.',
       'Filter by ID or message name, several with a comma: `0x100, Vehicle*`. **Messages** lists all of them to tick.',
       'Click a row: P1 goes there. The small arrow opens the frame, with all bytes and signals.',
       'Click a signal to see its place: a box marks its digits in the data, in every frame of this message. **Draw** adds it to the graph.',
@@ -63,17 +63,19 @@ export const TOPICS: Topic[] = [
       'To see less, choose **Changed only** in the list with **All frames**, or **Changed, except counters and CRCs**.',
       '**Δt** is the time since the frame before, **Δt ID** since the frame before with the same ID. Shift+click a second row to measure the time between two frames.',
       'In **Fixed position**, the pin in front of a row keeps it at the top, also when the filter hides its message. The pins are kept for each recording.',
-      'The symbol at the left end of the header, or a right-click on the header, chooses the columns: **Send node**, **Date and time**, **Data as text** and **Comment of the DBC** too.',
+      'The symbol at the left end of the header, or a right-click on the header, chooses the columns: **Send node**, **Date and time**, **Data as text** and **Comment of the database** too.',
+      '**Ch** is the channel: 1 for CAN, L1 for LIN, F1 for FlexRay, E1 for Ethernet. P1 has the PDUs and SOME/IP messages that are inside the frames of E1, and these have the signals.',
+      'The ID of FlexRay is the slot, A or B, and the cycle in brackets. In **Fixed position**, all cycles of a message are one row.',
       'Click the name of a column to sort. **Δt ID** shows the longest gaps first. The third click goes back to the usual order.',
       'To find bytes in the data, enter them in **Bytes**: `8B 30`, `8B ?? 30` for any byte between, `2: 8B` for byte 2. Enter goes to the next frame.',
       'With **Link to probe** the trace follows P1 when you move it in the graph.',
     ],
-    open: { label: 'Open the CAN trace', run: panel('trace') },
+    open: { label: 'Open the trace', run: panel('trace') },
   },
   {
     id: 'bus', title: 'Check counters and CRCs', picture: busHealth, canLogOnly: true,
     steps: [
-      'Open **Bus health**. The whole recording is checked by itself, with the DBC.',
+      'Open **Bus health**. The whole recording is checked by itself, with the attached DBC and ARXML files.',
       '**Counters and CRCs** lists every counter and checksum with its result.',
       'Click a row to go to its first fault. **Draw** adds the signal to the graph too, **Trace** shows the frames of the message there.',
       'A counter is not in the list? Enter its name in **Counter and CRC names**. `*AliveCtr` stands for all names with this end.',
@@ -83,9 +85,9 @@ export const TOPICS: Topic[] = [
       '**Frames lost**: the counter skips as many values as there are frames missing.',
       '**Cannot be checked**: the result says why.',
       '**Algorithm**, in the row of a checksum, shows how it is calculated, with frames of the recording. Choose a standard such as **E2E P01** and enter the Data ID, or choose **New algorithm …** and add the one of your customer. It gets a name, and you can use it for many messages.',
-      '**Findings** of the kind **Unlike DBC** are messages with another cycle time or length than the DBC says, those that were never sent, and IDs that no DBC has.',
+      '**Findings** of the kind **Unlike database** are messages with another cycle time or length than the DBC or ARXML file says, those that were never sent, and IDs that no file has.',
       'The arrow above the list saves it as a CSV file, for Excel or a report.',
-      '**Bus load** shows the bit rate and the sample point when the log has them. If not, choose the bit rate there.',
+      '**Bus load** is for CAN. It shows the bit rate and the sample point when the log has them. If not, choose the bit rate there.',
     ],
     open: { label: 'Open the bus health', run: panel('bus') },
   },
@@ -97,7 +99,7 @@ export const TOPICS: Topic[] = [
       'Rows of the kind **Timing** are timeouts. Click one.',
       'P1 and P2 stand at the start and the end of the gap.',
     ],
-    tips: ['**Messages** shows the cycle time and the longest gap of every message, next to the cycle time of the DBC. Click **Findings** or **Longest** there to see the worst first.'],
+    tips: ['**Messages** shows the cycle time and the longest gap of every message, next to the planned one. Click **Findings** or **Longest** there to see the worst first.'],
     open: { label: 'Open the bus health', run: panel('bus') },
   },
   {
@@ -136,7 +138,7 @@ export const TOPICS: Topic[] = [
     ],
     tips: [
       'Import also reads a text file with one signal name in every line, for example from Excel. Write `Message.Signal` when several messages have the same signal name.',
-      '**Displays** saves the graph under a name for the workspace, with the filter of the CAN trace, the search in **Events**, and the choices in **Bus health** and **XY plot**. A signal list is a file that you can send to others.',
+      '**Displays** saves the graph under a name for the workspace, with the filter of the trace, the search in **Events**, and the choices in **Bus health** and **XY plot**. A signal list is a file that you can send to others.',
       'The star next to a display lets it open by itself with every new recording, for everyone in the workspace. Only the owner can choose it.',
     ],
     open: { label: 'Import a signal list', run: command('import') },

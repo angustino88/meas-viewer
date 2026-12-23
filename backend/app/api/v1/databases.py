@@ -29,6 +29,7 @@ router = APIRouter(tags=["databases"])
 
 
 def _attachment(a: DatabaseAttachment) -> AttachmentOut:
+    bus = next((c for c in a.database.clusters if a.cluster and c["name"] == a.cluster), None)
     return AttachmentOut(
         id=a.id,
         database_id=a.database_id,
@@ -36,7 +37,7 @@ def _attachment(a: DatabaseAttachment) -> AttachmentOut:
         can_channel=a.can_channel,
         j1939=a.j1939,
         matched_messages=a.matched_messages,
-        message_count=a.database.message_count,
+        message_count=bus["messages"] if bus else a.database.message_count,
         warnings=a.warnings,
         same_as=a.same_as,
         cluster=a.cluster,

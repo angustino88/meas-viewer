@@ -218,8 +218,8 @@ export const api = {
   },
   canChannels: (id: string) => request<CanChannel[]>(`${m(id)}/can-channels`),
   attachments: (id: string) => request<Attachment[]>(`${m(id)}/databases`),
-  attach: (id: string, database_id: string, can_channel: number) =>
-    send<Attachment>('POST', `${m(id)}/databases`, { database_id, can_channel }),
+  attach: (id: string, database_id: string, can_channel: number, cluster = '') =>
+    send<Attachment>('POST', `${m(id)}/databases`, { database_id, can_channel, ...(cluster && { cluster }) }),
   detach: (id: string, attachment: string) =>
     send<void>('DELETE', `${m(id)}/databases/${attachment}`),
 }

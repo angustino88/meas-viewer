@@ -1,7 +1,8 @@
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef } from 'react'
 import type { Frame, Group, MessageChoice } from '../../api/types'
 import { copyText } from '../../shared/clipboard'
-import { formatCanId, formatCount } from '../../shared/format'
+import { channelName, idText } from '../../shared/buses'
+import { formatCount } from '../../shared/format'
 import { usable } from '../workspace/compare'
 import { useLayout } from '../workspace/shortcuts'
 import { MOST_SIGNALS, useWorkspace } from '../workspace/store'
@@ -56,7 +57,7 @@ export function RowMenu({ at: { row, x, y }, groups, choice, onChoice, onStep, o
   return (
     <div ref={menu} popover="auto" className="row-menu" role="menu" aria-label="Frame" onKeyDown={onKey} onContextMenu={(e) => e.preventDefault()}
       onToggle={(e) => { if (e.newState === 'closed') onClose() }}>
-      <p>{key ? [row.name, row.multiplexer, formatCanId(row.can_id, row.extended), `CAN ${row.channel}`].filter(Boolean).join(' · ') : row.error_type ?? 'Error frame'}</p>
+      <p>{key ? [row.name, row.multiplexer, idText(row), channelName(row.channel)].filter(Boolean).join(' · ') : row.error_type ?? 'Error frame'}</p>
       {item('Show only this message', () => onChoice({ hide: false, keys: [key!] }), { off: !key })}
       {item('Hide this message', () => onChoice(hidden || null), { off: !hidden || (!hidden.hide && !hidden.keys.length) })}
       {choice && item('Show all messages', () => onChoice(null))}

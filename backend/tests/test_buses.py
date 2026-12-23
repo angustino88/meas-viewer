@@ -7,6 +7,7 @@ import cantools
 import numpy as np
 import pytest
 from conftest import API, query, signals_by_name, upload_ready
+from test_archives import make_zip, unpacked
 
 from app import samples_network
 from app.decoders.dbc import InvalidDatabase, MessageMatcher, parse
@@ -279,6 +280,16 @@ def test_one_wrong_frame_does_not_spoil_the_file():
     assert chassis.unread == 2  # on both channels
 
 
+def test_buses_with_one_name():
+    text = samples_network.arxml()
+    start, end = text.index("<LIN-CLUSTER>"), text.index("</LIN-CLUSTER>") + len("</LIN-CLUSTER>")
+    others = "".join(samples_network._elements(f"Car{i}", text[start:end]) for i in (2, 3))
+    text = text.replace("</AR-PACKAGES>", f"{others}</AR-PACKAGES>")
+    clusters = parse(text.encode())
+    names = [c.name for c in clusters if c.bus == buses.LIN]
+    assert names == ["Doors", "Doors (2)", "Doors (3)"]
+
+
 @pytest.mark.parametrize("content", [b"<a/>", b"<AUTOSAR", b'<AUTOSAR xmlns="http://x"/>'])
 def test_other_xml_files_are_refused(content):
     with pytest.raises(InvalidDatabase, match="ARXML"):
@@ -302,6 +313,7 @@ def network_log(client, samples):
         )
         assert a.status_code == 201, a.text
         assert (a.json()["cluster"], a.json()["warnings"]) == (cluster, [])
+        assert a.json()["matched_messages"] == a.json()["message_count"]
     return {**m, "url": url, "database": r.json()["id"]}
 
 
@@ -449,3 +461,12 @@ def test_the_best_fitting_bus_is_chosen(client, network_log):
     assert (a["cluster"], a["matched_messages"]) == ("Doors", 0)
     assert "attached earlier" in a["warnings"][0]
     client.delete(f"{url}/{a['id']}")
+
+
+def test_an_arxml_file_in_a_zip(client, samples):
+    arxml = samples_network.arxml().replace("Doors", "Zipped").encode()
+    log = (samples / "sample_network.asc").read_bytes() + b"\n"  # not uploaded yet
+    unpacked(client, make_zip({"drive/one.asc": log, "Drive.ARXML": arxml}), "car.zip")
+    found = client.get(f"{API}/databases").json()
+    [database] = [d for d in found if d["filename"] == "Drive.ARXML"]
+    assert "Zipped" in [c["name"] for c in database["clusters"]]

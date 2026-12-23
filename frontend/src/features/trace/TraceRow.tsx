@@ -2,26 +2,29 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { type CSSProperties, type MouseEvent, type ReactNode, useCallback, useState } from 'react'
 import { api } from '../../api/client'
 import type { DecodedValue, Frame, Group, Measurement, TraceColumn, TraceSort } from '../../api/types'
-import { formatValue } from '../../shared/format'
+import { channelName, idText } from '../../shared/buses'
+import { formatCount, formatValue } from '../../shared/format'
 import { Icon, Notice, Spinner } from '../../shared/ui'
 import { useWorkspace } from '../workspace/store'
-import { byteCount, dataRuns, dataWidth, type Run } from './bytes'
+import { byteCount, dataRuns, dataWidth, ROW_BYTES, rowData, type Run } from './bytes'
 import { cellText, type ColumnKey, COLUMNS, isSortable, split, useColumns, widths } from './columns'
 import { ColumnsMenu } from './ColumnsMenu'
 import { foundBytes } from './pattern'
 import { type Marks, markText } from './marks'
 import { digitsOf, messageOf, type Place, placeIn, placeText } from './place'
-import { besideName, groupOf } from './row'
+import { besideName, groupOf, nameText } from './row'
 
 /** Characters in the column of the message. */
-export const nameLength = (row: Frame | undefined) => (row?.name ? `${row.name} ${besideName(row)}`.length : 0)
+export const nameLength = (row: Frame | undefined) => (row ? nameText(row).length : 0)
+/** And of the identifier. */
+export const idLength = (row: Frame | undefined) => (row ? idText(row).length : 0)
 
 /** Header and rows, as wide as the longest data, so that all of it can be scrolled to. */
-export function TraceSheet({ groups, bytes, names, fixed = false, sort, onSort, children }: { groups: Group[]; bytes: number; names: number; fixed?: boolean; sort: TraceSort; onSort: (by: TraceColumn) => void; children: ReactNode }) {
+export function TraceSheet({ groups, bytes, names, ids, fixed = false, sort, onSort, children }: { groups: Group[]; bytes: number; names: number; ids: number; fixed?: boolean; sort: TraceSort; onSort: (by: TraceColumn) => void; children: ReactNode }) {
   const [naming, rest] = split(useColumns((s) => s.shown), fixed)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const closeMenu = useCallback(() => setMenu(null), [])
-  const messages = groups.filter((g) => g.source?.startsWith('CAN '))
+  const messages = groups.filter((g) => g.kind === 'decoded')
   const j1939 = messages.some((g) => g.name.includes('(SA 0x'))
   const longest = Math.max(names, Math.max(0, ...messages.map((g) => g.name.length)) + (j1939 ? 16 : 0))
   const head = (key: ColumnKey) => {
@@ -39,7 +42,7 @@ export function TraceSheet({ groups, bytes, names, fixed = false, sort, onSort, 
     )
   }
   const style = {
-    '--message': `${Math.min(Math.max(longest + 1, 9), 40)}ch`, '--chars': dataWidth(bytes), '--bytes': bytes,
+    '--message': `${Math.min(Math.max(longest + 1, 9), 40)}ch`, '--chars': dataWidth(Math.min(bytes, ROW_BYTES)) + (bytes > ROW_BYTES ? 12 : 0), '--bytes': Math.min(bytes, ROW_BYTES), '--id': ids,
     '--naming': widths(naming), '--rest': widths(rest, true),
   } as CSSProperties
   return (
@@ -87,10 +90,10 @@ export function TraceRow({ row, start, fixed = false, previous = null, find = ''
   const cell = (key: ColumnKey) => {
     const text = cellText(row, key, start)
     if (key === 'data') return <span key={key} className="data"><Data row={row} previous={previous} find={find} place={place} /></span>
-    if (key === 'text') return <span key={key} className="data">{text}</span>
-    if (key === 'name') return <span key={key} className="message" title={text || undefined}>{row.name}{row.name && besideName(row) && <em> {besideName(row)}</em>}</span>
+    if (key === 'text') return <span key={key} className="data">{text.slice(0, ROW_BYTES)}</span>
+    if (key === 'name') return <span key={key} className="message" title={text || undefined}>{row.name ?? row.route}{row.name && besideName(row) && <em> {besideName(row)}</em>}</span>
     const hint = key === 'id' && row.error && row.can_id ? 'As recorded by the logger. It can be wrong when the error was in the identifier itself.'
-      : key === 'type' ? row.error_type ?? undefined : key === 'comment' ? row.comment ?? undefined : key === 'sender' ? text || undefined : undefined
+      : key === 'channel' ? channelName(row.channel) : key === 'type' ? row.error_type ?? undefined : key === 'comment' ? row.comment ?? undefined : key === 'sender' ? text || undefined : undefined
     return <span key={key} className={COLUMNS[key].right && 'right'} title={hint}>{text}</span>
   }
   return (
@@ -119,7 +122,8 @@ export function TraceRow({ row, start, fixed = false, previous = null, find = ''
 
 function Data({ row, previous, find, place }: { row: Frame; previous: string | null; find: string; place: Place | null }) {
   const bits = placeIn(row, place)
-  const runs = dataRuns(row.data, previous, find ? foundBytes(row.data, find) : undefined, bits && digitsOf(bits))
+  const data = rowData(row.data)
+  const runs = dataRuns(data, previous, find ? foundBytes(data, find) : undefined, bits && digitsOf(bits))
   const text = (r: Run, i: number) => {
     const name = look(previous !== null, r.changed, r.found)
     return name ? <span key={i} className={name}>{r.text}</span> : r.text
@@ -134,6 +138,7 @@ function Data({ row, previous, find, place }: { row: Frame; previous: string | n
     <>
       {row.error_place ? `in the ${row.error_place} ` : ''}
       {parts.map((part, i) => <span key={i} className={part.placed ? 'placed' : undefined}>{part.runs.map(text)}</span>)}
+      {data !== row.data && <span className="muted" title="All bytes are in the details of the frame"> +{formatCount(byteCount(row.data) - ROW_BYTES)} bytes</span>}
     </>
   )
 }

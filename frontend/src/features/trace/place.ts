@@ -1,10 +1,11 @@
 import type { DecodedValue, Frame } from '../../api/types'
+import { withoutCycle } from '../../shared/buses'
 
 /** A signal whose place is shown in the data of its message. */
 export interface Place { message: string; signal: string; bits: DecodedValue['place'] }
 
 /** Frames in which a signal is at the same place. */
-export const messageOf = (r: Frame) => [r.channel, r.can_id, r.extended, r.page].join('/')
+export const messageOf = (r: Frame) => [r.channel, withoutCycle(r.channel, r.can_id), r.extended, r.page].join('/')
 
 export const placeIn = (row: Frame, place: Place | null) => (place && !row.error && place.message === messageOf(row) ? place.bits : undefined)
 

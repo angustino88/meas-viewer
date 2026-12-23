@@ -8,7 +8,7 @@ import { isPinned, type Pin, pinOf, rowOf, togglePin, withPins } from './pins'
 import type { Place } from './place'
 import { revealBytes } from './reveal'
 import { sortRows } from './sort'
-import { canExpand, FrameDetails, nameLength, TraceRow, TraceSheet } from './TraceRow'
+import { canExpand, FrameDetails, idLength, nameLength, TraceRow, TraceSheet } from './TraceRow'
 
 const ROW = 23
 const HEAD = 26
@@ -70,7 +70,7 @@ export function FixedTrace({ m, groups, rows, pinned, pins, place, onPlace, book
 
   return (
     <div className="trace-body" ref={body} style={{ scrollPaddingTop: HEAD + ROW * Math.max(staying, 0) }} role="grid" aria-rowcount={list.length} tabIndex={0} onKeyDown={onKey}>
-      <TraceSheet groups={groups} bytes={Math.max(0, ...list.map((r) => byteCount(r.data)))} names={Math.max(0, ...list.map(nameLength))} fixed sort={sort} onSort={onSort}>
+      <TraceSheet groups={groups} bytes={Math.max(0, ...list.map((r) => byteCount(r.data)))} names={Math.max(0, ...list.map(nameLength))} ids={Math.max(0, ...list.map(idLength))} fixed sort={sort} onSort={onSort}>
         {list.map((row, i) => {
           const key = rowOf(row)
           const expanded = open.has(key) && canExpand(row)

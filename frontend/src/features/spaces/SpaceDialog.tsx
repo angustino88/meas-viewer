@@ -61,7 +61,7 @@ function Content({ space, done, people }: { space: Workspace; done: () => void; 
   function finish() {
     const n = space.recordings
     const question = mine
-      ? `Delete “${space.name}”${n ? ` with ${n} recording${n === 1 ? '' : 's'} (${formatBytes(space.size_bytes)})` : ''}, its DBC files and displays?${space.members ? ' The people you share it with lose them too.' : ''} You can restore it for some days.`
+      ? `Delete “${space.name}”${n ? ` with ${n} recording${n === 1 ? '' : 's'} (${formatBytes(space.size_bytes)})` : ''}, its DBC and ARXML files and displays?${space.members ? ' The people you share it with lose them too.' : ''} You can restore it for some days.`
       : `Leave “${space.name}”? Only ${space.owner} can add you again.`
     if (confirm(question)) end.mutate()
   }

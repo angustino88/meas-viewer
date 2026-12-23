@@ -1,7 +1,8 @@
 import { useQueries } from '@tanstack/react-query'
 import { api } from '../../api/client'
 import type { DecodedValue, Frame, Measurement } from '../../api/types'
-import { formatCanId, formatSeconds, formatValue } from '../../shared/format'
+import { channelName, idText } from '../../shared/buses'
+import { formatSeconds, formatValue } from '../../shared/format'
 import { Dialog, Notice, Spinner } from '../../shared/ui'
 import { frameType } from './row'
 import { FrameBytes } from './TraceRow'
@@ -29,7 +30,7 @@ function Differences({ m, frames }: { m: Measurement; frames: [Frame, Frame] }) 
         {[[a, b], [b, a]].map(([f, other], i) => (
           <section key={i}>
             <h3>{formatSeconds(f!.t_ns)} s</h3>
-            <p className="muted small">{[f!.name, f!.error && !f!.can_id ? null : formatCanId(f!.can_id, f!.extended), `CAN ${f!.channel}`, f!.rx ? 'Rx' : 'Tx', frameType(f!)].filter(Boolean).join(' · ')}</p>
+            <p className="muted small">{[f!.name, f!.error && !f!.can_id ? null : idText(f!), channelName(f!.channel), f!.rx ? 'Rx' : 'Tx', frameType(f!)].filter(Boolean).join(' · ')}</p>
             {f!.data ? <FrameBytes data={f!.data} previous={other!.data} width={8} /> : <p className="muted">No data</p>}
           </section>
         ))}

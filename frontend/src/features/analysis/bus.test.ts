@@ -188,14 +188,14 @@ describe('compared with the DBC', () => {
   const texts = (m: Partial<BusMessage>, c: Partial<BusChannel> = {}) => findingsOf(bus([channel(c)], [message({ name: 'A', ...m })]), 2).map((f) => f.text)
 
   it('finds another cycle time', () => {
-    expect(texts({ expected: says({ cycle_ns: 50 * MS, fixed: true }) })).toEqual(['Sent every 10 ms, the DBC says 50 ms'])
+    expect(texts({ expected: says({ cycle_ns: 50 * MS, fixed: true }) })).toEqual(['Sent every 10 ms, the database says 50 ms'])
     expect(texts({ expected: says({ cycle_ns: 10.5 * MS }) })).toEqual([])
     expect(texts({ expected: says({ cycle_ns: 50 * MS, fast_ns: 10 * MS }) })).toEqual([]) // allowed while it is active
   })
 
   it('finds a message without its cycle, if it had the time for some', () => {
     const slow = (cycle_ns: number, fixed = true) => ({ cycle_ns: null, expected: says({ cycle_ns, fixed }) })
-    expect(texts(slow(100 * MS))).toEqual(['Not sent in a fixed cycle, the DBC says every 100 ms'])
+    expect(texts(slow(100 * MS))).toEqual(['Not sent in a fixed cycle, the database says every 100 ms'])
     expect(texts(slow(100 * MS, false))).toEqual([]) // sent with an event
     expect(texts(slow(2e9))).toEqual([]) // 10 s are only five cycles
     expect(texts(slow(500 * MS), { silences: [{ start_ns: 1e9, end_ns: 9e9 }] })).toEqual(['No frames from any message'])
@@ -204,7 +204,7 @@ describe('compared with the DBC', () => {
   it('finds frames of another length', () => {
     const lengths = [{ bytes: 6, count: 3, first_ns: 2e9 }, { bytes: 8, count: 97, first_ns: 0 }]
     const [found] = findingsOf(bus([], [message({ name: 'A', lengths, expected: says({}) })]), 2)
-    expect(found).toMatchObject({ start_ns: 2e9, kind: 'dbc', text: '6 bytes in 3 frames, the DBC says 8', messages: ['1-100'] })
+    expect(found).toMatchObject({ start_ns: 2e9, kind: 'dbc', text: '6 bytes in 3 frames, the database says 8', messages: ['1-100'] })
     expect(texts({ lengths: [{ bytes: 32, count: 9, first_ns: 0 }], expected: says({ length: 27 }) })).toEqual([]) // filled up in CAN FD
     expect(texts({ lengths, expected: says({ length: null }) })).toEqual([])
   })
@@ -213,9 +213,9 @@ describe('compared with the DBC', () => {
     const never = (name: string, fixed = true) => ({ can_id: 0x600, extended: false, name, cycle_ns: 500 * MS, fast_ns: null, fixed })
     const data = bus([channel({ never_sent: [never('Climate'), never('Rare', false)] })], [message({ name: null }), message({ can_id: 0x3a1, name: null, first_ns: 1e9 }), message({ name: 'A' })])
     const list = findingsOf(data, 2)
-    expect(list.map((f) => [f.text, f.messages])).toEqual([['Never sent: Climate (every 500 ms)', []], ['Not in the DBC: 0x100, 0x3A1', ['1-100', '1-3A1']]])
+    expect(list.map((f) => [f.text, f.messages])).toEqual([['Never sent: Climate (every 500 ms)', []], ['Not in the database: 0x100, 0x3A1', ['1-100', '1-3A1']]])
     const many = findingsOf(bus([channel({ never_sent: [] })], Array.from({ length: 9 }, (_, i) => message({ can_id: i, name: null }))), 2)
-    expect(many[0]!.text).toBe('Not in the DBC: 0x000, 0x001, 0x002, 0x003, 0x004 and 4 more')
+    expect(many[0]!.text).toBe('Not in the database: 0x000, 0x001, 0x002, 0x003, 0x004 and 4 more')
     // Without a DBC there is nothing to compare with.
     expect(findingsOf(bus([channel({})], [message({ name: null })]), 2)).toEqual([])
     // The list of messages has all of them.

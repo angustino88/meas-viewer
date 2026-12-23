@@ -1,4 +1,5 @@
 import type { Frame, TraceColumn, TraceSort } from '../../api/types'
+import { withoutCycle } from '../../shared/buses'
 import { byteCount } from './bytes'
 
 /** The next click on a header: one way, the other way, back to the usual order. Of times, the longest come first. */
@@ -13,7 +14,7 @@ const VALUES: Record<TraceColumn, (r: Frame) => (number | string | null)[]> = {
   gap: (r) => [r.gap_ns ?? null],
   cycle: (r) => [r.cycle_ns],
   channel: (r) => [r.channel],
-  id: (r) => [r.error && !r.can_id ? null : r.can_id, Number(r.extended)],
+  id: (r) => [r.error && !r.can_id ? null : withoutCycle(r.channel, r.can_id), Number(r.extended)],
   name: (r) => [r.name && r.name.toLowerCase()],
   direction: (r) => [Number(r.rx)],
   type: (r) => [r.error, r.remote, r.fd, r.brs, r.esi].map(Number),

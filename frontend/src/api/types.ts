@@ -359,6 +359,7 @@ export interface Frame {
   cycle_ns: number | null // since the frame before with the same ID
   gap_ns?: number | null // since the frame before in the trace
   j1939: { pgn: number; source: number; destination: number | null } | null
+  route: string | null // of a frame on Ethernet: from where to where it goes
 }
 
 export type TraceColumn = 'time' | 'gap' | 'cycle' | 'channel' | 'id' | 'name' | 'direction' | 'type' | 'dlc' | 'length' | 'data'
@@ -402,6 +403,7 @@ export interface Database {
   filename: string
   message_count: number
   has_j1939: boolean
+  clusters: { name: string; bus: number; messages: number }[] // the buses of an ARXML file. Empty: a DBC, which is for CAN
 }
 
 export interface Attachment {
@@ -409,6 +411,7 @@ export interface Attachment {
   database_id: string
   filename: string
   can_channel: number
+  cluster: string // of an ARXML file, otherwise empty
   j1939: boolean
   matched_messages: number
   message_count: number
@@ -418,6 +421,7 @@ export interface Attachment {
 
 export interface CanChannel {
   channel: number
+  name: string
   identifiers: number
   frames: number
 }

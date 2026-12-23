@@ -13,6 +13,10 @@ export const sentLength = (length: number) => FD_LENGTHS.find((n) => n >= length
 /** Number of bytes in "FD 77 00". */
 export const byteCount = (data: string) => (data ? (data.length + 1) / 3 : 0)
 
+/** Bytes in a row of the trace: those of the longest CAN frame. A frame of Ethernet can have 1500, which are in its details. */
+export const ROW_BYTES = 64
+export const rowData = (data: string) => (byteCount(data) > ROW_BYTES ? data.slice(0, 3 * ROW_BYTES - 1) : data)
+
 /** Characters that this many bytes need, with a wider gap after every eighth. */
 export const dataWidth = (bytes: number) => (bytes ? bytes * 3 - 1 + Math.floor((bytes - 1) / 8) : 0)
 

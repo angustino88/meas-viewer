@@ -48,7 +48,7 @@ describe('columns', () => {
   it('have their widths, and the last one the rest', () => {
     const [naming, rest] = split(['time', 'gap', 'id', 'data', 'comment'], true)
     expect(naming).toEqual(['time', 'id'])
-    expect(widths(naming)).toBe('104px 84px')
+    expect(widths(naming)).toBe(`104px ${COLUMNS.id.width}`)
     expect(widths(rest, true)).toBe(`${COLUMNS.data.width} minmax(320px, 1fr)`)
   })
 })

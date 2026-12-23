@@ -114,7 +114,7 @@ it('says that a file is not a signal list', async () => {
 
 it('asks for the DBC file first', async () => {
   open('one', [])
-  await expect(importSignals('one', file('Speed'), true)).rejects.toThrow(/attach its DBC file first/)
+  await expect(importSignals('one', file('Speed'), true)).rejects.toThrow(/attach its DBC or ARXML file first/)
 })
 
 it('names the file after the recording', () => expect(signalFileName('drive.1.blf')).toBe('drive.1_signals.json'))

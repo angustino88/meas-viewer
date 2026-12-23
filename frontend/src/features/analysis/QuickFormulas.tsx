@@ -76,7 +76,7 @@ export function QuickFormulas({ measurementId, groups, onFill }: { measurementId
               )}
             </label>
           ))}
-          {counting && <p className="muted small" role="status">{range.error ? range.error.message : range.data?.status !== 'ready' ? 'Reading the range from the DBC …' : limits ? `${first!.name} counts from ${limits.low} to ${limits.high}, from the DBC.` : 'There is no range for this signal in a DBC. Enter it.'}</p>}
+          {counting && <p className="muted small" role="status">{range.error ? range.error.message : range.data?.status !== 'ready' ? 'Reading the range from the database …' : limits ? `${first!.name} counts from ${limits.low} to ${limits.high}, from the database.` : 'There is no range for this signal in a DBC. Enter it.'}</p>}
         </div>
       )}
     </fieldset>

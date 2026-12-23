@@ -2,7 +2,8 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import type { Algorithm, Group } from '../../api/types'
-import { formatCanId, formatCount, formatSeconds } from '../../shared/format'
+import { channelName, idText } from '../../shared/buses'
+import { formatCount, formatSeconds } from '../../shared/format'
 import { Dialog, Notice, Spinner } from '../../shared/ui'
 import { spaceOf } from '../spaces/spaces'
 import { type ChecksumOf } from './bus'
@@ -124,7 +125,7 @@ function Form({ of, names, workspace, measurementId, groups, mine, done }: Props
         {editable && <label>Name<input value={name} maxLength={100} placeholder="Customer A, CRC-8" onChange={(e) => write({ name: e.target.value })} /></label>}
         {mine && !editable && formula && <button type="button" onClick={() => copy()}>Change a copy</button>}
       </div>
-      <p className="muted small">CAN {channel}, ID {formatCanId(can_id, extended)}. {mine ? about : 'You can only view this recording, so you cannot change how it is checked.'}{restoring && `The viewer looks for the algorithm by itself after saving${old && chosenBy(old, groups).length > 1 ? `, for all signals of ${placeOf(old)}` : ''}.`}</p>
+      <p className="muted small">{channelName(channel)}, ID {idText(of)}. {mine ? about : 'You can only view this recording, so you cannot change how it is checked.'}{restoring && `The viewer looks for the algorithm by itself after saving${old && chosenBy(old, groups).length > 1 ? `, for all signals of ${placeOf(old)}` : ''}.`}</p>
       {editable ? (
         <>
           <label>How it is calculated

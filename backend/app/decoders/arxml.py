@@ -69,6 +69,10 @@ class _Loader(SystemLoader):
             for element in self._all(self._root, tag):
                 name = self._get_unique_arxml_child(element, "SHORT-NAME").text
                 if (cluster := read(name, element)).messages:
+                    # A name is unique in its package only, and an attachment refers to it.
+                    n = sum(c.name == name or c.name.startswith(f"{name} (") for c in found)
+                    if n:
+                        cluster.name = f"{name} ({n + 1})"
                     found.append(cluster)
         if not found and self.problem:
             raise self.problem

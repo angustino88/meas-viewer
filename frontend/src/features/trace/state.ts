@@ -3,7 +3,7 @@ import type { TraceFilter, TraceSort } from '../../api/types'
 
 export const NO_FILTER: TraceFilter = { channel: null, direction: null, errorsOnly: false, search: '', messages: null, data: '', changed: '' }
 
-/** What the user has chosen in the CAN trace. It is saved with the recording and with a display. */
+/** What the user has chosen in the trace. It is saved with the recording and with a display. */
 export interface TraceState {
   fixed: boolean // one row per identifier instead of every frame
   filter: TraceFilter // `data` stays empty here, see `typed`

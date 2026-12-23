@@ -727,7 +727,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .load-tip.before { margin-left: -7px; transform: translateX(-100%); }
 .load-times { grid-column: 2; display: flex; justify-content: space-between; }
 
-/* CAN trace */
+/* Trace */
 .trace { display: flex; flex-direction: column; height: 100%; background: var(--plot); }
 .trace-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--grid); }
 .trace-tools .search input { width: 150px; }

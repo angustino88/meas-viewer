@@ -79,7 +79,7 @@ export function showRange({ start_ns: start, end_ns: end }: TimeRange) {
   const { view, probeCount, setProbe, rescale } = useWorkspace.getState()
   if (!view) return
   if (probeCount === 2) setProbe('p2', end) // who works with one probe keeps one
-  setProbe('p1', start) // the last one is active, and the CAN trace follows it
+  setProbe('p1', start) // the last one is active, and the trace follows it
   rescale({ view: viewFor({ start, end }, view) })
 }
 

@@ -15,7 +15,7 @@ export function Guide({ recording }: { recording?: { canLog: boolean } }) {
     <Dialog title="Guide" className="guide" open={id !== null} onClose={() => show(null)}>
       <div className="guide-body">
         <nav aria-label="Topics">
-          {TOPICS.map((t) => <button key={t.id} type="button" aria-current={t === topic} onClick={() => show(t.id)}>{t.title}{t.canLogOnly && <small>CAN log</small>}</button>)}
+          {TOPICS.map((t) => <button key={t.id} type="button" aria-current={t === topic} onClick={() => show(t.id)}>{t.title}{t.canLogOnly && <small>Bus log</small>}</button>)}
         </nav>
         <article key={topic.id}>
           <h3>{topic.title}</h3>
