@@ -161,6 +161,11 @@ def test_bus_health_of_a_file(client, blf, mf4):
     assert names[2, 0x0CF00403][0] == "EEC1 (SA 0x03)"
     assert names[2, 0x3A1][0] is None
     assert sum(c["frames"] for c in r["channels"]) == blf["frame_count"]
+    # What the DBC files say about it, see test_expected.py.
+    expected = {(m["channel"], m["can_id"]): m["expected"] for m in r["messages"]}
+    assert expected[1, 0x100]["cycle_ns"] == 10 * MS and expected[1, 0x100]["length"] == 8
+    assert expected[2, 0x3A1] is None
+    assert [[x["name"] for x in c["never_sent"]] for c in r["channels"]] == [["ClimateStatus"], []]
     assert client.get(f"{API}/measurements/{mf4['id']}/bus-health").status_code == 409
 
 

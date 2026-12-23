@@ -49,7 +49,7 @@ export const TOPICS: Topic[] = [
       'Open **CAN trace**. **Chronological** shows every frame, **Fixed position** one row for every ID, or for every value of a multiplexer.',
       'Filter by ID or message name, several with a comma: `0x100, Vehicle*`. **Messages** lists all of them to tick.',
       'Click a row: P1 goes there. The small arrow opens the frame, with all bytes and signals.',
-      '**Draw** adds a signal of this frame to the graph.',
+      'Click a signal to see its place: a box marks its digits in the data, in every frame of this message. **Draw** adds it to the graph.',
     ],
     tips: [
       'Right-click a row to show only this message, hide it, draw all its signals, or compare it with the selected frame. `Alt` `↓` goes to the next frame of the same message.',
@@ -57,6 +57,8 @@ export const TOPICS: Topic[] = [
       'Double-click left of a row to write a comment. Later, the symbol there shows the text.',
       'To see less, choose **Changed only** in the list with **All frames**, or **Changed, except counters and CRCs**.',
       '**Δt** is the time since the frame before, **Δt ID** since the frame before with the same ID. Shift+click a second row to measure the time between two frames.',
+      'In **Fixed position**, the pin in front of a row keeps it at the top, also when the filter hides its message. The pins are kept for each recording.',
+      'The symbol at the left end of the header, or a right-click on the header, chooses the columns: **Send node**, **Date and time**, **Data as text** and **Comment of the DBC** too.',
       'Click the name of a column to sort. **Δt ID** shows the longest gaps first. The third click goes back to the usual order.',
       'To find bytes in the data, enter them in **Bytes**: `8B 30`, `8B ?? 30` for any byte between, `2: 8B` for byte 2. Enter goes to the next frame.',
       'With **Link to probe** the trace follows P1 when you move it in the graph.',
@@ -68,13 +70,15 @@ export const TOPICS: Topic[] = [
     steps: [
       'Open **Bus health**. The whole recording is checked by itself, with the DBC.',
       '**Counters and CRCs** lists every counter and checksum with its result.',
-      'Click a row to go to its first fault. **Draw** adds the signal to the graph too.',
+      'Click a row to go to its first fault. **Draw** adds the signal to the graph too, **Trace** shows the frames of the message there.',
       'A counter is not in the list? Enter its name in **Counter and CRC names**. `*AliveCtr` stands for all names with this end.',
     ],
     tips: [
       '**Wrong**: the counter stands still or jumps although no frame is missing, or the CRC does not fit the data.',
       '**Frames lost**: the counter skips as many values as there are frames missing.',
       '**Cannot be checked**: the result says why. An E2E checksum needs its Data ID, which is not in the DBC.',
+      '**Findings** of the kind **Unlike DBC** are messages with another cycle time or length than the DBC says, those that were never sent, and IDs that no DBC has.',
+      'The arrow above the list saves it as a CSV file, for Excel or a report.',
     ],
     open: { label: 'Open the bus health', run: panel('bus') },
   },
@@ -86,7 +90,7 @@ export const TOPICS: Topic[] = [
       'Rows of the kind **Timing** are timeouts. Click one.',
       'P1 and P2 stand at the start and the end of the gap.',
     ],
-    tips: ['**Messages** shows the cycle time and the longest gap of every message.'],
+    tips: ['**Messages** shows the cycle time and the longest gap of every message, next to the cycle time of the DBC. Click **Findings** or **Longest** there to see the worst first.'],
     open: { label: 'Open the bus health', run: panel('bus') },
   },
   {

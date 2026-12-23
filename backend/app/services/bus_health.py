@@ -17,11 +17,12 @@ from app.core.db import session_scope
 from app.domain.models import CheckNames, DatabaseAttachment, Measurement, new_id
 from app.processing import bus, checks
 from app.processing.scan import Report
+from app.query import expected
 from app.query.frames import TraceDecoder
 from app.services.errors import ServiceError
 from app.storage.local import LocalStorage
 
-BUS = "bus-5.json"
+BUS = "bus-6.json"
 CHECKS = "checks-6"
 
 
@@ -114,8 +115,14 @@ def load(s: Session, measurement_id: str, storage: LocalStorage) -> dict | None:
         for burst in c["errors"]["list"]:
             for x in burst["ids"]:
                 x["name"] = name(c["channel"], x["can_id"], x["extended"])
+        ids = [
+            (m["can_id"], m["extended"]) for m in result["messages"] if m["channel"] == c["channel"]
+        ]
+        c["never_sent"] = expected.never_sent(decoder.matchers(c["channel"]), ids)
     for m in result["messages"]:
         key = m["channel"], m["can_id"], m["extended"]
         m.update(by_message[key])
         m["name"] = name(*key)
+        match = decoder.find(*key)
+        m["expected"] = match and expected.of(match)
     return result

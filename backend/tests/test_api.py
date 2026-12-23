@@ -418,6 +418,23 @@ def test_very_long_recordings_are_not_compared(client, blf, monkeypatch):
     assert r.status_code == 409
 
 
+def test_a_row_has_what_the_dbc_says_about_its_message(client, blf):
+    engine = get(client, blf["id"], "", search="EngineStatus", limit=1)[0]
+    assert engine["sender"] == "ECM" and engine["comment"].startswith("Speed, load")
+    unknown = get(client, blf["id"], "", search="0x3A1", limit=1)[0]
+    assert (unknown["name"], unknown["sender"], unknown["comment"]) == (None, None, None)
+    # Byte, lowest bit and number of bits, from the least significant part upwards.
+    signals = get(client, blf["id"], f"/{engine['frame']}/signals")
+    places = {x["name"]: x["place"] for x in signals}
+    assert places["EngineSpeed"] == [[0, 0, 8], [1, 0, 8]]
+    assert places["EngineTorque"] == [[3, 0, 8], [4, 0, 4]]
+    motion = get(client, blf["id"], "", search="VehicleMotion", limit=1)[0]
+    signals = get(client, blf["id"], f"/{motion['frame']}/signals")
+    places = {x["name"]: x["place"] for x in signals}
+    assert places["VehicleSpeed"] == [[1, 0, 8], [0, 0, 8]]  # Motorola
+    assert places["Gear"] == [[4, 3, 4]]
+
+
 def test_fixed_position_has_a_row_for_every_multiplexer_value(client, blf):
     mid, at = blf["id"], 5_000_000_000
     rows = [r for r in every(client, mid, search="0x300") if not r["error"] and not r["remote"]]

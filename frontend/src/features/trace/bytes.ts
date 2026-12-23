@@ -7,29 +7,47 @@ export function dlcCode(length: number, fd: boolean): number {
   return code < 0 ? length : code
 }
 
+/** Bytes on the bus: a CAN FD frame cannot have every length, so it is filled up. */
+export const sentLength = (length: number) => FD_LENGTHS.find((n) => n >= length) ?? length
+
 /** Number of bytes in "FD 77 00". */
 export const byteCount = (data: string) => (data ? (data.length + 1) / 3 : 0)
 
 /** Characters that this many bytes need, with a wider gap after every eighth. */
 export const dataWidth = (bytes: number) => (bytes ? bytes * 3 - 1 + Math.floor((bytes - 1) / 8) : 0)
 
-export interface Run { text: string; changed: boolean; found?: boolean }
+/** The bytes as ASCII, with a dot for every one that is no character. */
+export const plainText = (data: string) => (data ? data.split(' ').map((byte) => {
+  const code = parseInt(byte, 16)
+  return code >= 0x20 && code < 0x7f ? String.fromCharCode(code) : '.'
+}).join('') : '')
 
-/** The data as text with a gap after every 8 bytes, split where changed and unchanged bytes meet, or found and other ones. */
-export function dataRuns(data: string, previous: string | null = null, marks: boolean[] = []): Run[] {
+export interface Run { text: string; changed: boolean; found?: true; placed?: true }
+
+/**
+ * The data as text with a gap after every 8 bytes, split where changed and unchanged bytes meet, or marked and other
+ * ones. `found` marks whole bytes, `placed` the two digits of each byte on their own.
+ */
+export function dataRuns(data: string, previous: string | null = null, found: boolean[] = [], placed: Record<number, [boolean, boolean]> = {}): Run[] {
   if (!data) return []
   const old = previous?.split(' ')
   const runs: Run[] = []
+  const add = (text: string, changed: boolean, found?: boolean, placed?: boolean) => {
+    const last = runs.at(-1)
+    if (last && last.changed === changed && !!last.found === !!found && !!last.placed === !!placed) last.text += text
+    else runs.push({ text, changed, ...(found && { found }), ...(placed && { placed }) })
+  }
   data.split(' ').forEach((byte, i) => {
     const changed = !!old && byte !== old[i]
-    const gap = i === 0 ? '' : i % 8 ? ' ' : '  '
-    const last = runs.at(-1)
-    const found = !!marks[i]
-    if (last && last.changed === changed && !!last.found === found) last.text += gap + byte
-    else if (found) {
-      if (last && !last.found) last.text += gap // the mark starts at the byte
-      runs.push({ text: last?.found ? gap + byte : byte, changed, found })
-    } else runs.push({ text: gap + byte, changed })
+    const [high, low] = placed[i] ?? [false, false]
+    if (i) {
+      // A mark starts and ends at a byte, and not in the gap beside it.
+      const before = runs.at(-1)!
+      const starts = (found[i] && !before.found) || (high && !before.placed)
+      add(i % 8 ? ' ' : '  ', starts ? before.changed : changed, found[i] && before.found, high && before.placed)
+    }
+    add(byte[0]!, changed, found[i], high)
+    add(byte[1]!, changed, found[i], low)
   })
   return runs
 }

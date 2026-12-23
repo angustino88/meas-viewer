@@ -7,7 +7,10 @@ import { useLayout } from '../workspace/shortcuts'
 import { MOST_SIGNALS, useWorkspace } from '../workspace/store'
 import { choose, keyOf } from './messages'
 import { newComment } from './marks'
-import { groupOf, rowText } from './row'
+import { rowText, split, useColumns } from './columns'
+import { moveFocus, placeMenu } from './menu'
+import { isPinned, pinOf, togglePin } from './pins'
+import { groupOf } from './row'
 
 export interface MenuAt { row: Frame; x: number; y: number }
 
@@ -19,25 +22,23 @@ interface Props {
   onStep: (row: Frame, back: boolean) => void
   other: Frame | null // the selected row, when the menu is on another one
   onCompare: (a: Frame, b: Frame) => void
+  fixed: boolean
+  start: string | null // when the recording began
   onClose: () => void
 }
 
 /** What can be done with a row of the trace, with the right mouse button. */
-export function RowMenu({ at: { row, x, y }, groups, choice, onChoice, onStep, other, onCompare, onClose }: Props) {
+export function RowMenu({ at: { row, x, y }, groups, choice, onChoice, onStep, other, onCompare, fixed, start, onClose }: Props) {
   const menu = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const el = menu.current!
-    el.showPopover()
-    const { width, height } = el.getBoundingClientRect()
-    Object.assign(el.style, { left: `${Math.max(Math.min(x, innerWidth - width - 8), 8)}px`, top: `${Math.max(Math.min(y, innerHeight - height - 8), 8)}px` })
-    el.querySelector<HTMLElement>('button:enabled')?.focus()
-  }, [x, y, row])
+  useLayoutEffect(() => placeMenu(menu.current!, x, y), [x, y, row])
   useEffect(() => { // the row stays, but the trace below would move away
     addEventListener('wheel', onClose, { passive: true })
     return () => removeEventListener('wheel', onClose)
   }, [onClose])
 
   const key = keyOf(row)
+  const pinCount = useLayout((s) => s.pins.length)
+  const pinned = useLayout((s) => isPinned(s.pins, row))
   const plotted = useWorkspace((s) => s.signals)
   const group = groupOf(row, groups)
   const signals = group?.signals.filter((s) => usable(s, group)) ?? []
@@ -47,10 +48,7 @@ export function RowMenu({ at: { row, x, y }, groups, choice, onChoice, onStep, o
   function onKey(e: KeyboardEvent) {
     e.stopPropagation() // Escape only closes this menu
     if (e.key === 'Tab') { e.preventDefault(); onClose() }
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
-    e.preventDefault()
-    const all = [...menu.current!.querySelectorAll<HTMLElement>('button:enabled')]
-    all.at((all.indexOf(document.activeElement as HTMLElement) + (e.key === 'ArrowDown' ? 1 : -1)) % all.length)?.focus()
+    moveFocus(menu.current!, e)
   }
   const item = (label: string, action: () => void, { off = false, keys = '' } = {}) => (
     <button type="button" role="menuitem" disabled={off} onClick={() => { onClose(); action() }}>{label}{keys && <kbd>{keys}</kbd>}</button>
@@ -62,6 +60,8 @@ export function RowMenu({ at: { row, x, y }, groups, choice, onChoice, onStep, o
       {item('Show only this message', () => onChoice({ hide: false, keys: [key!] }), { off: !key })}
       {item('Hide this message', () => onChoice(hidden || null), { off: !hidden || (!hidden.hide && !hidden.keys.length) })}
       {choice && item('Show all messages', () => onChoice(null))}
+      {fixed && item(pinned ? 'Unpin this row' : 'Pin this row at the top', () => togglePin(row), { off: !pinOf(row) })}
+      {fixed && pinCount > 1 && item('Unpin all rows', () => useLayout.setState({ pins: [] }))}
       <hr />
       {item('Next frame of this message', () => onStep(row, false), { off: !key, keys: 'Alt ↓' })}
       {item('Previous frame of this message', () => onStep(row, true), { off: !key, keys: 'Alt ↑' })}
@@ -71,7 +71,7 @@ export function RowMenu({ at: { row, x, y }, groups, choice, onChoice, onStep, o
         { off: !missing.length || missing.length > MOST_SIGNALS - Object.keys(plotted).length })}
       {item('Compare with the selected frame', () => onCompare(other!, row), { off: !other })}
       {item('Write a comment here', () => newComment(row))}
-      {item('Copy row', () => { void copyText(rowText(row)).then((done) => useLayout.setState({ toast: done ? 'Row copied' : 'The browser did not allow to copy' })) })}
+      {item('Copy row', () => { void copyText(rowText(row, split(useColumns.getState().shown, fixed).flat(), start)).then((done) => useLayout.setState({ toast: done ? 'Row copied' : 'The browser did not allow to copy' })) })}
     </div>
   )
 }

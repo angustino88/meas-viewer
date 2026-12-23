@@ -1,5 +1,6 @@
 import { api } from '../../api/client'
 import type { Group, Method } from '../../api/types'
+import type { Pin } from '../trace/pins'
 import { comparedSources, findSignal, type Found, type SignalRef, signalsOf } from './compare'
 import type { BottomPanel } from './shortcuts'
 import { type AxisMode, MOST_SIGNALS, newPane, pickColor, type PlottedSignal, type ProbeCount, type ProbeName, type Range, useWorkspace, yKey } from './store'
@@ -42,6 +43,7 @@ export interface Session extends Display {
   probes: Record<ProbeName, number> | null
   probeCount?: ProbeCount // not in older sessions
   bottom: BottomPanel | null
+  pins?: Pin[] // not in older sessions
 }
 
 type State = ReturnType<typeof useWorkspace.getState>

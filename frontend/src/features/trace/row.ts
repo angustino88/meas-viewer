@@ -1,6 +1,4 @@
 import type { Frame, Group } from '../../api/types'
-import { formatCanId, formatSeconds } from '../../shared/format'
-import { dlcCode } from './bytes'
 
 const hex2 = (n: number) => n.toString(16).toUpperCase().padStart(2, '0')
 export const j1939Text = (j: NonNullable<Frame['j1939']>) =>
@@ -21,9 +19,3 @@ export function groupOf(row: Frame, groups: Group[]): Group | undefined {
   const name = row.j1939 ? `${row.name} (SA 0x${hex2(row.j1939.source)})` : row.name
   return groups.find((g) => g.name === name && g.source === `CAN ${row.channel}`)
 }
-
-/** A row for a table in another program. */
-export const rowText = (row: Frame) => [
-  formatSeconds(row.t_ns), row.channel, row.error && !row.can_id ? '' : formatCanId(row.can_id, row.extended), [row.name, row.multiplexer].filter(Boolean).join(' '),
-  row.rx ? 'Rx' : 'Tx', frameType(row), dlcCode(row.dlc, row.fd), row.data,
-].join('\t')

@@ -237,7 +237,26 @@ click on **Δt ID** lists the longest gaps first: with one message chosen, these
 | **Draw its signals** | Adds all signals of the message to the graph, in one lane |
 | **Compare with the selected frame** | Shows both frames next to each other: bytes, signals and their difference. Also **Compare** after Shift+click |
 | **Write a comment here** | A bookmark at the time of the frame, see below |
-| **Copy row** | For a table in another program |
+| **Pin this row at the top** | Only in fixed position, see below |
+| **Copy row** | The columns that are shown, for a table in another program |
+
+**Place of a signal:** open a frame with the small arrow and click a signal. A box marks its hex digits in the data, in every frame of
+this message, and the list says which bytes and bits they are. Bytes count from 0, and bit 0 is the lowest of a byte. One digit is four
+bits, so a signal of one bit marks a whole digit. A second click takes the box away.
+
+**Pinned rows:** in fixed position, the pin in front of a row keeps it at the top. It stays there with every filter and sort order, and while the
+others are scrolled, as long as the pinned rows need less than half of the panel. They are in the order in which you pinned them,
+and are kept for each recording in this browser.
+
+**Columns:** the symbol at the left end of the header, or a right-click on the header, chooses them. The choice holds for all recordings.
+Besides the usual ones there are:
+
+| Column | Shows |
+|---|---|
+| **Date and time** | Start of the recording plus the time of the frame |
+| **Send node** | The ECU that sends the message, from the DBC |
+| **Data as text** | The bytes as ASCII, for example a VIN. A dot is a byte that is no character |
+| **Comment of the DBC** | What the DBC says about the message |
 
 **Comments** are the bookmarks of the recording. The column on the left has a symbol at each row with one: point at it to read the text,
 double-click to change it. A double click in the empty column writes a new one. A bookmark between two frames is at the next frame
@@ -355,8 +374,18 @@ the last sample of a signal.
 | Live counter | The counter stands still, jumps, or never changes. Where frames are missing: it skips as many values ("frames were lost"), or goes on at another value |
 | Checksum | The checksum does not fit the rest of the frame |
 | Invalid value | The DBC names the value as invalid, not available or error, or it is outside the limits of the signal. In J1939 also the reserved highest values |
+| Unlike DBC | The message is sent in another cycle than the DBC says (more than 10% away), in no fixed cycle, or with another length. A message of the DBC with a cycle was never sent. An ID is in no DBC |
 | Error frames | Grouped, like wrong counters and checksums, when they are less than 1 s apart. With the type and ID, if they were recorded |
 | Controller | The CAN controller of the logger was in error warning, error passive or bus off, or in an unknown state |
+
+**Trace**, in the first column, shows only the frames of this message in the CAN trace, at this time. Click the name of a
+column to sort, for example **Duration** or, in **Messages**, **Findings** for the worst message. The arrow above the list saves
+what it shows as a CSV file, for Excel or a report.
+
+**Unlike DBC** uses the cycle time in the attribute `GenMsgCycleTime`. `GenMsgCycleTimeFast` is allowed too. A message whose
+`GenMsgSendType` is not cyclic can pause, so it is only reported when it has another cycle. Missing frames are always counted with
+the cycle that the message really has. CAN FD frames can be filled up to the next possible length. The **Messages** view lists every
+message of the DBC that was never sent, also those without a cycle.
 
 The type of an error (bit, form, stuff, CRC, ACK) and the ID of the disturbed frame come from the CAN hardware. Not every
 tool and interface records them; then only "Error" is shown. The ID can be wrong when the error was in the identifier
@@ -389,9 +418,9 @@ only lists faults, so a counter that is right does not appear there. A counter c
 have 2 to 32 bits, or when there are too few frames. A counter that is only wrong where frames are missing is shown as "Frames
 lost". These places are always reported, also when **Report from** hides the missing frames themselves.
 
-**Draw**, in the first column of **Findings** and **Counters and CRCs**, adds the signal of the row to the graph and goes to
+**Draw**, next to **Trace** in **Findings** and **Counters and CRCs**, adds the signal of the row to the graph and goes to
 the fault. A double-click on the row does the same. **Remove** takes it out again. Rows that are not about one signal, such as
-missing frames, have no button.
+missing frames, have no **Draw**.
 
 **Multiplexed messages:** the DBC says which frames carry a signal. A counter can count all of these frames, those of each
 multiplexer value on their own, or together with the counters that the DBC has at the same place. The viewer takes the way

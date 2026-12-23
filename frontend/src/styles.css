@@ -562,6 +562,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .row-head { position: sticky; top: 0; z-index: 1; background: var(--plot); color: var(--text-2); font-size: 13px; }
 .row-place { position: absolute; inset: 0 0 auto; }
 .row-action { position: absolute; top: 0; left: 12px; height: 25px; display: flex; align-items: center; }
+.row-action { gap: 8px; }
 .row-list .row { justify-content: normal; background: none; font-weight: 400; }
 .row-list .row:hover { background: var(--chrome); border-color: var(--grid); }
 .row-list .row.active { background: var(--select); }
@@ -636,6 +637,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .trace { display: flex; flex-direction: column; height: 100%; background: var(--plot); }
 .trace-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--grid); }
 .trace-tools .search input { width: 150px; }
+.trace-tools .kinds { width: 104px; }
 .trace-tools .goto { width: 112px; }
 .messages-button { display: flex; align-items: center; }
 .messages-button .on { font-weight: 600; background: var(--select); }
@@ -664,24 +666,40 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 /* The columns that name a frame stay in place when long CAN FD data is scrolled sideways. */
 .trace-row, .trace-id, .trace-rest { display: grid; align-items: center; column-gap: 12px; white-space: nowrap; }
 .trace-row { grid-template-columns: auto 1fr; height: 23px; background: var(--plot); border-bottom: 1px solid var(--grid); }
-.trace-id { position: sticky; left: 0; z-index: 1; height: 22px; padding-right: 10px; grid-template-columns: 14px 22px 104px 74px 78px 28px 84px var(--message, 9ch); background: inherit; border-right: 1px solid var(--grid); }
-.trace-sheet.fixed .trace-id { grid-template-columns: 14px 22px 104px 78px 28px 84px var(--message, 9ch); }
-.trace-rest { padding-right: 10px; grid-template-columns: 26px 76px 28px 28px minmax(190px, 1fr); }
+.trace-id { position: sticky; left: 0; z-index: 1; height: 22px; padding-right: 10px; grid-template-columns: 14px 22px var(--naming); background: inherit; border-right: 1px solid var(--grid); }
+.trace-sheet.fixed .trace-id { grid-template-columns: 14px 22px 14px var(--naming); }
+.trace-rest { padding-right: 10px; grid-template-columns: var(--rest); }
 .trace-id > *, .trace-rest > * { overflow: hidden; text-overflow: ellipsis; }
-.trace-id > :nth-child(3), .trace-id > :nth-child(4), .trace-id > :nth-child(5), .trace-sheet:not(.fixed) .trace-id > :nth-child(6), .trace-rest > :nth-child(3), .trace-rest > :nth-child(4) { text-align: right; }
+.trace-row .right { text-align: right; }
 .trace-rest > .data { overflow: visible; }
-.trace-head { position: sticky; top: 0; z-index: 2; height: 26px; color: var(--text-2); border-bottom-color: var(--line); }
+.trace-head { position: sticky; top: 0; z-index: 3; height: 26px; color: var(--text-2); border-bottom-color: var(--line); }
 .trace-body { flex: 1; overflow: auto; }
 .trace-body:focus-visible { outline-offset: -2px; }
-.trace-sheet { width: max-content; min-width: 100%; }
+/* Columns with data are as wide as their characters, which have another font than the grid around them. */
+@property --mono-width { syntax: '<length>'; inherits: true; initial-value: 7.500px; }
+.trace-sheet { width: max-content; min-width: 100%; font: 12.500px/1 var(--mono); --mono-width: 1ch; }
+.trace-sheet > * { font: 400 14px/1.4 var(--font); }
 .trace-head span { font-size: 13px; }
 /* The arrow is in the gap between two columns, so that the narrow ones have room for their name. */
-.trace-head [role=columnheader] { overflow: visible; }
-.trace-head .sort { position: relative; height: 24px; margin: 0; padding: 0; border: 0; color: inherit; font: inherit; }
-.trace-head .sort svg { position: absolute; left: 100%; }
-.trace-head .sort:hover, .trace-head [aria-sort] { color: var(--text); }
-.trace-head [aria-sort] { font-weight: 600; }
-.trace-head .data i { display: block; width: calc(var(--chars) * 1ch); height: 0; font: 12.500px/1 var(--mono); }
+.trace-head [role=columnheader], .row-head [role=columnheader] { overflow: visible; }
+:is(.trace-head, .row-head) .sort { position: relative; height: 24px; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; }
+:is(.trace-head, .row-head) .sort svg { position: absolute; left: 100%; }
+:is(.trace-head, .row-head) :is(.sort:hover, [aria-sort]) { color: var(--text); }
+:is(.trace-head, .row-head) [aria-sort] { font-weight: 600; }
+.columns-button { grid-column: 1 / 3; justify-self: start; width: 26px; height: 22px; padding: 0; display: grid; place-items: center; background: none; border: 0; color: var(--text-2); }
+.columns-button:hover { color: var(--text); }
+.trace-sheet.fixed .columns-button { grid-column: 1 / 4; }
+.columns-menu button { justify-content: flex-start; gap: 8px; }
+.columns-menu i { width: 14px; display: grid; }
+/* Pinned rows. They are above the parts of other rows that stay in place sideways. */
+.trace-item.pinned { display: contents; }
+.trace-item.pinned.last > .trace-row { border-bottom: 1px solid var(--text-2); }
+.trace-row.stays { position: sticky; z-index: 2; }
+.pin { margin: 0 -6px; width: 20px; height: 22px; padding: 0; display: grid; place-items: center; background: none; border: 0; color: var(--text-2); opacity: 0; }
+.pin.on { opacity: 1; color: var(--text); }
+.pin.on path { fill: currentColor; }
+.trace-row:hover .pin:not(.on) { opacity: .5; }
+.pin:not(.on):hover { opacity: 1; }
 .trace-virtual { position: relative; }
 .trace-virtual .trace-item { position: absolute; inset: 0 0 auto; }
 .trace-item .trace-row { cursor: default; }
@@ -694,6 +712,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 /* Compared with the frame before: what is the same steps back. */
 .trace-item .same { color: var(--text-2); }
 .trace-item .changed { font-weight: 700; }
+.trace-item .placed { box-shadow: inset 0 0 0 1px var(--text), 0 0 0 1px var(--text); color: var(--text); }
 .trace-item .byte-found { background: var(--strong); color: var(--on-strong); }
 /* The empty ones appear below the pointer, to show where a comment can be written. */
 .trace-id > .trace-mark { align-self: stretch; display: grid; place-items: center; margin-right: -12px; width: 20px; }
@@ -712,6 +731,11 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .frame-bytes tr > :nth-child(9) { padding-right: 14px; }
 .frame-signals { border-collapse: collapse; }
 .frame-signals td { height: 21px; padding: 0 14px 0 0; }
+.frame-signals tr { cursor: pointer; }
+.frame-signals tr:hover { background: var(--chrome); }
+.frame-signals tr.on { background: var(--select); }
+.frame-signals td > button:not(.link) { height: 20px; padding: 0 0 0 4px; background: none; border: 0; }
+.frame-signals .on td > button:not(.link) { font-weight: 600; }
 
 @media (max-width: 1250px) { .frequency { display: none; } }
 @media (max-width: 1420px) { .facts { display: none; } }

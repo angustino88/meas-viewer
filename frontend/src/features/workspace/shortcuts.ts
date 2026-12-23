@@ -4,6 +4,7 @@ import { api } from '../../api/client'
 import type { Bookmark, SignalInfo } from '../../api/types'
 import { stepEvent } from '../analysis/events'
 import { betweenProbes, fit, fitBetweenProbes, goHome, moveCurves, roundAxes, saveHome, stackSignals, zoom } from '../graph/scaling'
+import type { Pin } from '../trace/pins'
 import { partsOf } from './data'
 import { chooseSignals } from './signalFile'
 import { type ProbeName, PROBES, useWorkspace } from './store'
@@ -31,8 +32,10 @@ interface Layout {
   notice: string | null
   toast: string | null // goes away by itself
   styling: Styling | null
+  pins: Pin[] // rows of the trace that stay at the top
+  tracing: { messages: string[] | null; t_ns: number } | null // what the trace shall show: this time, and only these messages
 }
-const closed = { help: false, guide: null, time: false, palette: false, displays: false, exporting: false, computing: null, comparing: false, marking: null, listed: null, notice: null, toast: null, styling: null }
+const closed = { help: false, guide: null, time: false, palette: false, displays: false, exporting: false, computing: null, comparing: false, marking: null, listed: null, notice: null, toast: null, styling: null, pins: [], tracing: null }
 
 /** What is open around the graph. */
 export const useLayout = create<Layout>()(() => ({ measurementId: '', canLog: false, list: true, bottom: null, ...closed }))

@@ -51,6 +51,7 @@ class MessageMatcher:
 
     def __init__(self, attachment_id: str, db: Database, use_j1939: bool):
         self.attachment_id = attachment_id
+        self.messages = db.messages
         self._exact: dict[tuple[int, bool], Message] = {}
         self._pgn: dict[int, Message] = {}
         for message in db.messages:

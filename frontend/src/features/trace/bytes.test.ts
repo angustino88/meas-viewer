@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { byteCount, dataRuns, dataWidth, dlcCode } from './bytes'
+import { byteCount, dataRuns, dataWidth, dlcCode, plainText, sentLength } from './bytes'
 
 const hex = (n: number) => Array.from({ length: n }, (_, i) => i.toString(16).toUpperCase().padStart(2, '0')).join(' ')
 const text = (data: string, previous?: string) => dataRuns(data, previous).map((r) => r.text).join('')
@@ -40,4 +40,19 @@ describe('data of a frame', () => {
     expect(both.map((r) => r.text)).toEqual(['00', ' 01 02 03 04 05 06 ', '07', '  08'])
     expect(both.map((r) => r.text).join('')).toBe(text(hex(9)))
   })
+
+  it('marks the digits of a signal', () => {
+    const run = (text: string, placed = false, changed = false) => ({ text, changed, ...(placed && { placed }) })
+    expect(dataRuns('00 11 22 33', null, [], { 1: [false, true], 2: [true, true] })).toEqual([run('00 1'), run('1 22', true), run(' 33')])
+    expect(dataRuns('00 11 22', '00 10 22', [], { 1: [true, false] })).toEqual([run('00 '), run('1', true, true), run('1', false, true), run(' 22')])
+    const runs = dataRuns(hex(9), null, [], { 7: [true, true], 8: [true, true] })
+    expect(runs.map((r) => r.text)).toEqual(['00 01 02 03 04 05 06 ', '07  08'])
+  })
+
+  it('shows the data as text', () => {
+    expect(plainText('57 42 41 00 20 7E 7F FF')).toBe('WBA. ~..')
+    expect(plainText('')).toBe('')
+  })
+
+  it('knows how a CAN FD frame is filled up', () => expect([0, 6, 9, 27, 64].map(sentLength)).toEqual([0, 6, 12, 32, 64]))
 })

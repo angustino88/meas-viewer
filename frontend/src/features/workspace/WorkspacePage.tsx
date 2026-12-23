@@ -151,7 +151,7 @@ export function WorkspacePage({ id }: { id: string }) {
                     {bottom === 'events' && <div className="tab-body"><EventsPanel measurementId={id} groups={channels.data} /></div>}
                     {bottom === 'bookmarks' && <div className="tab-body"><BookmarksPanel measurementId={id} mine={m.mine} /></div>}
                     {bottom === 'xy' && <div className="tab-body"><XyPanel measurementId={id} groups={groups} /></div>}
-                    {canLog && bottom === 'bus' && <div className="tab-body"><BusPanel measurementId={id} groups={groups} mine={m.mine} /></div>}
+                    {canLog && bottom === 'bus' && <div className="tab-body"><BusPanel measurementId={id} filename={m.filename} groups={groups} mine={m.mine} /></div>}
                   </section>
                 </Panel>
               </>

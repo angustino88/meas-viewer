@@ -17,6 +17,7 @@ from can.io.blf import CAN_ERROR_EXT, CAN_ERROR_EXT_STRUCT
 
 START = datetime(2026, 12, 22, 8, 0, 0, tzinfo=UTC)
 
+# The log differs from it in two ways: Diagnostics is sent every 100 ms, and ClimateStatus never.
 DBC = """VERSION ""
 
 NS_ :
@@ -56,6 +57,22 @@ BO_ 1280 BatteryStatus: 32 BCM
  SG_ PackCurrent : 24|16@1- (0.1,0) [-1000|1000] "A" ECM
  SG_ PackVoltage : 40|16@1+ (0.01,0) [0|600] "V" ECM
  SG_ ChargeLevel : 56|8@1+ (0.5,0) [0|100] "%" ECM
+
+BO_ 1536 ClimateStatus: 8 BCM
+ SG_ CabinTemp : 0|8@1+ (0.5,-40) [-40|87.5] "degC" ECM
+
+CM_ BO_ 256 "Speed, load and temperature of the engine";
+CM_ BO_ 768 "Slow values, one page after the other";
+CM_ BO_ 1024 "Angle of the steering wheel, protected with E2E profile 1";
+
+BA_DEF_ BO_ "GenMsgCycleTime" INT 0 65535;
+BA_DEF_DEF_ "GenMsgCycleTime" 0;
+BA_ "GenMsgCycleTime" BO_ 256 10;
+BA_ "GenMsgCycleTime" BO_ 512 20;
+BA_ "GenMsgCycleTime" BO_ 768 50;
+BA_ "GenMsgCycleTime" BO_ 1024 20;
+BA_ "GenMsgCycleTime" BO_ 1280 50;
+BA_ "GenMsgCycleTime" BO_ 1536 500;
 
 VAL_ 1024 AngleState 0 "OK" 1 "Calibrating" 3 "Invalid" ;
 VAL_ 256 EngineState 0 "Off" 1 "Cranking" 2 "Running" 3 "Stopping" ;

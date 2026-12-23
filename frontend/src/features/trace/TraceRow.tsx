@@ -1,50 +1,59 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import type { CSSProperties, MouseEvent, ReactNode } from 'react'
+import { type CSSProperties, type MouseEvent, type ReactNode, useCallback, useState } from 'react'
 import { api } from '../../api/client'
 import type { DecodedValue, Frame, Group, Measurement, TraceColumn, TraceSort } from '../../api/types'
-import { formatCanId, formatSeconds, formatValue } from '../../shared/format'
+import { formatValue } from '../../shared/format'
 import { Icon, Notice, Spinner } from '../../shared/ui'
 import { useWorkspace } from '../workspace/store'
-import { byteCount, dataRuns, dataWidth, dlcCode } from './bytes'
+import { byteCount, dataRuns, dataWidth, type Run } from './bytes'
+import { cellText, type ColumnKey, COLUMNS, isSortable, split, useColumns, widths } from './columns'
+import { ColumnsMenu } from './ColumnsMenu'
 import { foundBytes } from './pattern'
 import { type Marks, markText } from './marks'
-import { besideName, frameType, groupOf } from './row'
+import { digitsOf, messageOf, type Place, placeIn, placeText } from './place'
+import { besideName, groupOf } from './row'
 
 /** Characters in the column of the message. */
 export const nameLength = (row: Frame | undefined) => (row?.name ? `${row.name} ${besideName(row)}`.length : 0)
 
 /** Header and rows, as wide as the longest data, so that all of it can be scrolled to. */
 export function TraceSheet({ groups, bytes, names, fixed = false, sort, onSort, children }: { groups: Group[]; bytes: number; names: number; fixed?: boolean; sort: TraceSort; onSort: (by: TraceColumn) => void; children: ReactNode }) {
+  const [naming, rest] = split(useColumns((s) => s.shown), fixed)
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const closeMenu = useCallback(() => setMenu(null), [])
   const messages = groups.filter((g) => g.source?.startsWith('CAN '))
   const j1939 = messages.some((g) => g.name.includes('(SA 0x'))
   const longest = Math.max(names, Math.max(0, ...messages.map((g) => g.name.length)) + (j1939 ? 16 : 0))
-  const head = (by: TraceColumn, label: string, about?: string) => {
-    const on = sort?.by === by
+  const head = (key: ColumnKey) => {
+    const { label, right } = COLUMNS[key]
+    const about = key === 'cycle' ? `${COLUMNS.cycle.about}${fixed ? ', and the same value of its multiplexer' : ': its cycle time'}` : COLUMNS[key].about
+    const on = sort?.by === key
     return (
-      <span role="columnheader" className={by === 'data' ? 'data' : undefined} aria-sort={on ? (sort.down ? 'descending' : 'ascending') : undefined}>
-        <button type="button" className="sort" title={[about, 'Click to sort. The third click goes back to the usual order'].filter(Boolean).join('.\n')} onClick={() => onSort(by)}>
-          {label}{on && <Icon name={sort.down ? 'down' : 'up'} size={11} />}
-        </button>
-        {by === 'data' && <i />}
+      <span key={key} role="columnheader" className={right && 'right'} title={isSortable(key) ? undefined : about} aria-sort={on ? (sort.down ? 'descending' : 'ascending') : undefined}>
+        {isSortable(key) ? (
+          <button type="button" className="sort" title={[about, 'Click to sort. The third click goes back to the usual order'].filter(Boolean).join('.\n')} onClick={() => onSort(key)}>
+            {label}{on && <Icon name={sort.down ? 'down' : 'up'} size={11} />}
+          </button>
+        ) : label}
       </span>
     )
   }
-  const style = { '--message': `${Math.min(Math.max(longest + 1, 9), 40)}ch`, '--chars': dataWidth(bytes) } as CSSProperties
+  const style = {
+    '--message': `${Math.min(Math.max(longest + 1, 9), 40)}ch`, '--chars': dataWidth(bytes), '--bytes': bytes,
+    '--naming': widths(naming), '--rest': widths(rest, true),
+  } as CSSProperties
   return (
     <div className={`trace-sheet ${fixed ? 'fixed' : ''}`} style={style}>
-      <div className="trace-row trace-head" role="row">
+      <div className="trace-row trace-head" role="row" onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }) }}>
         <div className="trace-id">
-          <span /><span />{head('time', 'Time (s)')}
-          {!fixed && head('gap', 'Δt (ms)', 'Time since the frame before, of any ID that passes the filter')}
-          {head('cycle', 'Δt ID (ms)', `Time since the frame before with the same ID${fixed ? ', and the same value of its multiplexer' : ': its cycle time'}`)}
-          {head('channel', 'Ch', 'CAN channel')}{head('id', 'ID')}{head('name', 'Message')}
+          <button type="button" className="columns-button" aria-label="Choose columns" title="Choose columns. A right-click on the header does the same" aria-haspopup="menu"
+            onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); setMenu({ x: box.left, y: box.bottom + 2 }) }}><Icon name="columns" size={15} /></button>
+          {naming.map(head)}
         </div>
-        <div className="trace-rest">
-          {head('direction', 'Dir', 'Direction')}{head('type', 'Type')}{head('dlc', 'DLC', 'Code in the frame: 9 to 15 stand for 12 to 64 bytes')}{head('length', 'Len', 'Number of bytes')}
-          {head('data', 'Data')}
-        </div>
+        <div className="trace-rest">{rest.map(head)}</div>
       </div>
       {children}
+      {menu && <ColumnsMenu key={`${menu.x}/${menu.y}`} at={menu} onClose={closeMenu} />}
     </div>
   )
 }
@@ -54,9 +63,11 @@ export const canExpand = (row: Frame) => !row.error && (!!row.name || byteCount(
 
 interface RowProps {
   row: Frame
+  start: string | null // when the recording began
   fixed?: boolean // there is no row above
   previous?: string | null // data to compare with
   find?: string // bytes to mark
+  place?: Place | null // of a signal, to mark too
   selected: boolean
   marked?: boolean // the second one, to measure the time between them
   expanded: boolean
@@ -66,12 +77,25 @@ interface RowProps {
   onSelect: (e: MouseEvent) => void
   onMenu: (e: MouseEvent) => void
   onToggle: () => void
+  pinned?: boolean
+  onPin?: () => void
+  top?: number // the place of a pinned row that stays in view, in pixels
 }
 
-export function TraceRow({ row, fixed = false, previous = null, find = '', selected, marked = false, expanded, marks, mine, onMark, onSelect, onMenu, onToggle }: RowProps) {
+export function TraceRow({ row, start, fixed = false, previous = null, find = '', place = null, selected, marked = false, expanded, marks, mine, onMark, onSelect, onMenu, onToggle, pinned = false, onPin, top }: RowProps) {
+  const [naming, rest] = split(useColumns((s) => s.shown), fixed)
+  const cell = (key: ColumnKey) => {
+    const text = cellText(row, key, start)
+    if (key === 'data') return <span key={key} className="data"><Data row={row} previous={previous} find={find} place={place} /></span>
+    if (key === 'text') return <span key={key} className="data">{text}</span>
+    if (key === 'name') return <span key={key} className="message" title={text || undefined}>{row.name}{row.name && besideName(row) && <em> {besideName(row)}</em>}</span>
+    const hint = key === 'id' && row.error && row.can_id ? 'As recorded by the logger. It can be wrong when the error was in the identifier itself.'
+      : key === 'type' ? row.error_type ?? undefined : key === 'comment' ? row.comment ?? undefined : key === 'sender' ? text || undefined : undefined
+    return <span key={key} className={COLUMNS[key].right && 'right'} title={hint}>{text}</span>
+  }
   return (
-    <div role="row" aria-selected={selected} aria-expanded={expanded}
-      className={`trace-row ${selected || marked ? 'selected' : ''} ${row.error ? 'is-error' : ''}`}
+    <div role="row" aria-selected={selected} aria-expanded={expanded} style={top === undefined ? undefined : { top }}
+      className={`trace-row ${selected || marked ? 'selected' : ''} ${row.error ? 'is-error' : ''} ${top === undefined ? '' : 'stays'}`}
       onMouseDown={(e) => { if (e.shiftKey || e.detail > 1) e.preventDefault() }} // otherwise it selects text
       onClick={onSelect} onDoubleClick={onToggle} onContextMenu={onMenu}>
       <div className="trace-id">
@@ -82,43 +106,52 @@ export function TraceRow({ row, fixed = false, previous = null, find = '', selec
           disabled={!canExpand(row)} onClick={(e) => { e.stopPropagation(); onToggle() }}>
           {canExpand(row) && <Icon name={expanded ? 'down' : 'right'} size={13} />}
         </button>
-        <span>{formatSeconds(row.t_ns)}</span>
-        {!fixed && <span>{inMs(row.gap_ns)}</span>}
-        <span>{inMs(row.cycle_ns)}</span>
-        <span>{row.channel}</span>
-        <span title={row.error && row.can_id ? 'As recorded by the logger. It can be wrong when the error was in the identifier itself.' : undefined}>{row.error && !row.can_id ? '' : formatCanId(row.can_id, row.extended)}</span>
-        <span className="message" title={[row.name, besideName(row)].filter(Boolean).join(' ') || undefined}>{row.name}{row.name && besideName(row) && <em> {besideName(row)}</em>}</span>
+        {onPin && (
+          <button type="button" className={`pin ${pinned ? 'on' : ''}`} aria-pressed={pinned} tabIndex={-1} aria-label={pinned ? 'Unpin' : 'Pin at the top'} title={pinned ? 'Unpin' : 'Pin at the top. The row stays there with every filter'}
+            onClick={(e) => { e.stopPropagation(); onPin() }} onDoubleClick={(e) => e.stopPropagation()}><Icon name="pin" size={13} /></button>
+        )}
+        {naming.map(cell)}
       </div>
-      <div className="trace-rest">
-        <span>{row.rx ? 'Rx' : 'Tx'}</span>
-        <span title={row.error_type ?? undefined}>{frameType(row)}</span>
-        <span>{dlcCode(row.dlc, row.fd)}</span>
-        <span>{byteCount(row.data)}</span>
-        <span className="data">
-          {row.error_place ? `in the ${row.error_place} ` : ''}
-          {dataRuns(row.data, previous, find ? foundBytes(row.data, find) : undefined).map((r, i) => (
-            previous === null && !r.found ? r.text : <span key={i} className={look(previous !== null, r.changed, r.found)}>{r.text}</span>
-          ))}
-        </span>
-      </div>
+      <div className="trace-rest">{rest.map(cell)}</div>
     </div>
   )
 }
 
-const look = (compared: boolean, changed: boolean, found = false) => [compared && (changed ? 'changed' : 'same'), found && 'byte-found'].filter(Boolean).join(' ') || undefined
-const inMs = (ns: number | null | undefined) => (ns == null ? '' : (ns / 1e6).toFixed(3))
+function Data({ row, previous, find, place }: { row: Frame; previous: string | null; find: string; place: Place | null }) {
+  const bits = placeIn(row, place)
+  const runs = dataRuns(row.data, previous, find ? foundBytes(row.data, find) : undefined, bits && digitsOf(bits))
+  const text = (r: Run, i: number) => {
+    const name = look(previous !== null, r.changed, r.found)
+    return name ? <span key={i} className={name}>{r.text}</span> : r.text
+  }
+  // One box around a signal, also when only some of its bytes changed.
+  const parts: { placed: boolean; runs: Run[] }[] = []
+  for (const r of runs) {
+    if (!!r.placed === parts.at(-1)?.placed) parts.at(-1)!.runs.push(r)
+    else parts.push({ placed: !!r.placed, runs: [r] })
+  }
+  return (
+    <>
+      {row.error_place ? `in the ${row.error_place} ` : ''}
+      {parts.map((part, i) => <span key={i} className={part.placed ? 'placed' : undefined}>{part.runs.map(text)}</span>)}
+    </>
+  )
+}
 
-export function FrameDetails({ m, row, previous = null, find = '', groups }: { m: Measurement; row: Frame; previous?: string | null; find?: string; groups: Group[] }) {
+const look = (compared: boolean, changed: boolean, found = false) => [compared && (changed ? 'changed' : 'same'), found && 'byte-found'].filter(Boolean).join(' ') || undefined
+
+export function FrameDetails({ m, row, previous = null, find = '', groups, place, onPlace }: { m: Measurement; row: Frame; previous?: string | null; find?: string; groups: Group[]; place: Place | null; onPlace: (place: Place | null) => void }) {
   return (
     <div className="frame-details">
-      {byteCount(row.data) > 8 && <FrameBytes data={row.data} previous={previous} find={find} />}
-      {row.name && <FrameSignals m={m} row={row} groups={groups} />}
+      {byteCount(row.data) > 8 && <FrameBytes data={row.data} previous={previous} find={find} bits={placeIn(row, place)} />}
+      {row.name && <FrameSignals m={m} row={row} groups={groups} place={place} onPlace={onPlace} />}
     </div>
   )
 }
 
 /** All bytes in lines of 16, with their numbers. */
-export function FrameBytes({ data, previous, find = '', width = 16 }: { data: string; previous: string | null; find?: string; width?: number }) {
+export function FrameBytes({ data, previous, find = '', bits, width = 16 }: { data: string; previous: string | null; find?: string; bits?: Place['bits']; width?: number }) {
+  const placed = digitsOf(bits ?? [])
   const found = foundBytes(data, find)
   const bytes = data.split(' ')
   const old = previous?.split(' ')
@@ -130,7 +163,7 @@ export function FrameBytes({ data, previous, find = '', width = 16 }: { data: st
         {Array.from({ length: Math.ceil(bytes.length / width) }, (_, line) => line * width).map((start) => (
           <tr key={start}>
             <th>{start}</th>
-            {columns.map((i) => <td key={i} className={look(!!old, bytes[start + i] !== old?.[start + i], found[start + i])}>{bytes[start + i]}</td>)}
+            {columns.map((i) => <td key={i} className={look(!!old, bytes[start + i] !== old?.[start + i], found[start + i])}>{digits(bytes[start + i], placed[start + i])}</td>)}
           </tr>
         ))}
       </tbody>
@@ -138,7 +171,10 @@ export function FrameBytes({ data, previous, find = '', width = 16 }: { data: st
   )
 }
 
-function FrameSignals({ m, row, groups }: { m: Measurement; row: Frame; groups: Group[] }) {
+const digits = (byte: string | undefined, placed: [boolean, boolean] | undefined) =>
+  byte && placed && !(placed[0] && placed[1]) ? [...byte].map((digit, i) => (placed[i] ? <span key={i} className="placed">{digit}</span> : digit)) : byte && placed ? <span className="placed">{byte}</span> : byte
+
+function FrameSignals({ m, row, groups, place, onPlace }: { m: Measurement; row: Frame; groups: Group[]; place: Place | null; onPlace: (place: Place | null) => void }) {
   const plotted = useWorkspace((s) => s.signals)
   // In fixed position the frame changes under an open row: its old values stay until the new ones are there.
   const values = useQuery({ queryKey: ['frames', m.id, 'signals', row.frame], queryFn: () => api.frameSignals(m.id, row.frame), staleTime: Infinity, placeholderData: keepPreviousData })
@@ -151,18 +187,21 @@ function FrameSignals({ m, row, groups }: { m: Measurement; row: Frame; groups: 
     const signal = group?.signals.find((s) => s.name === v.name)
     if (signal && group) useWorkspace.getState().add(signal, group)
   }
+  const message = messageOf(row)
   return (
     <table className="frame-signals">
       <tbody>
         {values.data.map((v) => {
           const signal = group?.signals.find((s) => s.name === v.name)
+          const on = place?.message === message && place.signal === v.name
           return (
-            <tr key={v.name}>
-              <td>{v.name}</td>
+            <tr key={v.name} className={on ? 'on' : ''} title="Click to see where it is in the data" onClick={() => onPlace(on ? null : { message, signal: v.name, bits: v.place })}>
+              <td><button type="button" aria-pressed={on}>{v.name}</button></td>
               <td className="right number">{v.text ?? formatValue(v.value)}</td>
               <td className="muted">{v.unit}</td>
               <td className="muted number">raw {v.raw}</td>
-              <td>{signal && !plotted[signal.id] && <button type="button" className="link" onClick={() => plot(v)}>Draw</button>}</td>
+              <td className="muted">{placeText(v.place)}</td>
+              <td>{signal && !plotted[signal.id] && <button type="button" className="link" onClick={(e) => { e.stopPropagation(); plot(v) }}>Draw</button>}</td>
             </tr>
           )
         })}

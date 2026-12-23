@@ -50,6 +50,7 @@ const ICONS = {
   camera: 'M4 8h4l1.500-3h5L16 8h4v11H4zM12 10a3.300 3.300 0 100 6.600 3.300 3.300 0 000-6.600z',
   swap: 'M7 4v15M3.500 15.500L7 19l3.500-3.500M17 20V5M13.500 8.500L17 5l3.500 3.500',
   command: 'M5 7l5 5-5 5M12 18h7',
+  columns: 'M4 5h16v14H4zM9.500 5v14M14.500 5v14',
   grip: 'M9 6v.5M15 6v.5M9 12v.5M15 12v.5M9 18v.5M15 18v.5',
 }
 export type IconName = keyof typeof ICONS

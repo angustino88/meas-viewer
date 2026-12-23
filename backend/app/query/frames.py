@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.decoders import j1939
+from app.decoders.bulk import segments
 from app.decoders.dbc import Match, MessageMatcher, load_dbc
 from app.domain import can_errors
 from app.domain.models import DatabaseAttachment, FrameIdSummary
@@ -43,11 +44,15 @@ class TraceDecoder:
             self._matchers.setdefault(channel, []).append(matcher)
         self._cache: dict[tuple, Match | None] = {}
 
+    def matchers(self, channel: int) -> list[MessageMatcher]:
+        """One for each DBC on this channel, in the order in which they were attached."""
+        return self._matchers.get(channel, [])
+
     def find(self, channel: int, can_id: int, extended: bool) -> Match | None:
         """The DBC that was attached first wins."""
         key = (channel, can_id, extended)
         if key not in self._cache:
-            found = (m.find(can_id, extended) for m in self._matchers.get(channel, []))
+            found = (m.find(can_id, extended) for m in self.matchers(channel))
             self._cache[key] = next((m for m in found if m), None)
         return self._cache[key]
 
@@ -460,6 +465,8 @@ def describe(row: dict, decoder: TraceDecoder) -> dict:
         "data": row["data"].hex(" ").upper(),
         "previous": None if (p := row.get("previous")) is None else p.hex(" ").upper(),
         "name": None,
+        "sender": None,
+        "comment": None,
         "multiplexer": None,
         "j1939": None,
         "error_type": can_errors.TYPES[row.get("error_type") or 0],
@@ -467,6 +474,8 @@ def describe(row: dict, decoder: TraceDecoder) -> dict:
     }
     if match:
         result["name"] = match.message.name
+        result["sender"] = ", ".join(match.message.senders) or None
+        result["comment"] = match.message.comment
         if not row["error"] and not row["remote"]:
             result["multiplexer"] = layout.page_text(match.message, bytes(row["data"]))
         if match.source_address is not None:
@@ -503,6 +512,7 @@ def decode_row(row: dict, decoder: TraceDecoder) -> list[dict]:
                 "raw": str(raw[signal.name]),
                 "unit": signal.unit or "",
                 "text": str(text) if text is not None else None,
+                "place": segments(signal),
             }
         )
     return result

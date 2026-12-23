@@ -188,7 +188,10 @@ export interface BusChannel {
     })[]
   }
   states: { count: number; list: ControllerState[] }
+  never_sent: (Cycle & { can_id: number; extended: boolean; name: string })[] | null // in the DBC, but not in the recording. null: no DBC
 }
+/** From the DBC. fixed: the message is always sent in this cycle. fast_ns: some are sent faster while something is active. */
+interface Cycle { cycle_ns: number | null; fast_ns: number | null; fixed: boolean }
 export interface BusMessage {
   channel: number
   can_id: number
@@ -199,6 +202,8 @@ export interface BusMessage {
   last_ns: number
   cycle_ns: number | null // null: not sent in a fixed cycle
   jitter_ns: number | null
+  lengths: { bytes: number; count: number; first_ns: number }[]
+  expected: Cycle & { length: number | null } | null // null: no DBC has this message
   shortest_ns: number | null
   longest: TimeRange | null
   gap_counts: number[] // one for each of the limits
@@ -252,6 +257,8 @@ export interface Frame {
   page: string | null // only to tell the values of a multiplexer apart
   multiplexer: string | null // its name and value
   name: string | null
+  sender: string | null // the ECU, from the DBC
+  comment: string | null // from the DBC
   cycle_ns: number | null // since the frame before with the same ID
   gap_ns?: number | null // since the frame before in the trace
   j1939: { pgn: number; source: number; destination: number | null } | null
@@ -267,6 +274,7 @@ export interface DecodedValue {
   raw: string
   unit: string
   text: string | null
+  place: [byte: number, lowestBit: number, bits: number][] // least significant part first
 }
 
 export interface TraceFilter {

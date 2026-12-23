@@ -1,6 +1,8 @@
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { BusChannel, BusHealth, BusMessage, ControllerState, Faults, Group } from '../../api/types'
-import { checksOf, findingsOf, gapCount, guessRate, highest, isShortened, loadOf, matches, resetBus, setLimit, signalOf, useBus } from './bus'
+import { checksOf, findingsOf, gapCount, guessRate, highest, isShortened, loadOf, matches, messagesOf, resetBus, setLimit, signalOf, useBus } from './bus'
+import { csvText, findingsTable, messagesTable } from './busTable'
+import { sortBy } from './sorting'
 
 const MS = 1e6
 const none: Faults = { frames: 0, count: 0, list: [] }
@@ -10,9 +12,9 @@ const errors = (start_ns: number, count: number, types: [string, number][] = [],
   list: [{ start_ns, end_ns: start_ns, count, types: types.map(([type, n]) => ({ type, count: n })), ids: ids.map(([can_id, n, name]) => ({ can_id, extended: false, count: n, name: name ?? null })) }],
 })
 const channel = (c: Partial<BusChannel>): BusChannel =>
-  ({ channel: 1, frames: 1, slow_bits: [0], fast_bits: null, silence_count: 0, silences: [], errors: { ...none, list: [] }, states: { count: 0, list: [] }, ...c })
+  ({ channel: 1, frames: 1, slow_bits: [0], fast_bits: null, silence_count: 0, silences: [], errors: { ...none, list: [] }, states: { count: 0, list: [] }, never_sent: null, ...c })
 const message = (m: Partial<BusMessage>): BusMessage =>
-  ({ channel: 1, can_id: 0x100, extended: false, name: null, count: 100, first_ns: 0, last_ns: 9e9, cycle_ns: 10 * MS, jitter_ns: 0, shortest_ns: 1, longest: null, gap_counts: [0, 0, 0], gaps: [], starts_late: false, stops_early: false, counters: [], checksums: [], dead_counters: [], unknown_counters: [], unknown_checksums: [], invalid: [], ...m })
+  ({ channel: 1, can_id: 0x100, extended: false, name: null, count: 100, first_ns: 0, last_ns: 9e9, cycle_ns: 10 * MS, jitter_ns: 0, lengths: [], expected: null, shortest_ns: 1, longest: null, gap_counts: [0, 0, 0], gaps: [], starts_late: false, stops_early: false, counters: [], checksums: [], dead_counters: [], unknown_counters: [], unknown_checksums: [], invalid: [], ...m })
 const bus = (channels: BusChannel[], messages: BusMessage[] = []): BusHealth => ({ status: 'ready', duration_ns: 10e9, window_ns: 1e9, complete: true, limits: [1, 2, 10], channels, messages })
 
 it('lists what is unusual in the order of time', () => {
@@ -163,4 +165,66 @@ it('finds the signal of a finding in the list, to draw it', () => {
   expect(signalOf(1, 'Never', 'CRC', groups)).toBeNull()
   const list = findingsOf(bus([], [message({ name: 'Lane', dead_counters: ['AliveCtr'], stops_early: true })]), 2)
   expect(list.map((f) => f.signal)).toEqual(['AliveCtr', undefined])
+})
+
+describe('compared with the DBC', () => {
+  const says = (e: Partial<NonNullable<BusMessage['expected']>>) => ({ cycle_ns: null, fast_ns: null, fixed: false, length: 8, ...e })
+  const texts = (m: Partial<BusMessage>, c: Partial<BusChannel> = {}) => findingsOf(bus([channel(c)], [message({ name: 'A', ...m })]), 2).map((f) => f.text)
+
+  it('finds another cycle time', () => {
+    expect(texts({ expected: says({ cycle_ns: 50 * MS, fixed: true }) })).toEqual(['Sent every 10 ms, the DBC says 50 ms'])
+    expect(texts({ expected: says({ cycle_ns: 10.5 * MS }) })).toEqual([])
+    expect(texts({ expected: says({ cycle_ns: 50 * MS, fast_ns: 10 * MS }) })).toEqual([]) // allowed while it is active
+  })
+
+  it('finds a message without its cycle, if it had the time for some', () => {
+    const slow = (cycle_ns: number, fixed = true) => ({ cycle_ns: null, expected: says({ cycle_ns, fixed }) })
+    expect(texts(slow(100 * MS))).toEqual(['Not sent in a fixed cycle, the DBC says every 100 ms'])
+    expect(texts(slow(100 * MS, false))).toEqual([]) // sent with an event
+    expect(texts(slow(2e9))).toEqual([]) // 10 s are only five cycles
+    expect(texts(slow(500 * MS), { silences: [{ start_ns: 1e9, end_ns: 9e9 }] })).toEqual(['No frames from any message'])
+  })
+
+  it('finds frames of another length', () => {
+    const lengths = [{ bytes: 6, count: 3, first_ns: 2e9 }, { bytes: 8, count: 97, first_ns: 0 }]
+    const [found] = findingsOf(bus([], [message({ name: 'A', lengths, expected: says({}) })]), 2)
+    expect(found).toMatchObject({ start_ns: 2e9, kind: 'dbc', text: '6 bytes in 3 frames, the DBC says 8', messages: ['1-100'] })
+    expect(texts({ lengths: [{ bytes: 32, count: 9, first_ns: 0 }], expected: says({ length: 27 }) })).toEqual([]) // filled up in CAN FD
+    expect(texts({ lengths, expected: says({ length: null }) })).toEqual([])
+  })
+
+  it('names what is only in the DBC, and only in the recording', () => {
+    const never = (name: string, fixed = true) => ({ can_id: 0x600, extended: false, name, cycle_ns: 500 * MS, fast_ns: null, fixed })
+    const data = bus([channel({ never_sent: [never('Climate'), never('Rare', false)] })], [message({ name: null }), message({ can_id: 0x3a1, name: null, first_ns: 1e9 }), message({ name: 'A' })])
+    const list = findingsOf(data, 2)
+    expect(list.map((f) => [f.text, f.messages])).toEqual([['Never sent: Climate (every 500 ms)', []], ['Not in the DBC: 0x100, 0x3A1', ['1-100', '1-3A1']]])
+    const many = findingsOf(bus([channel({ never_sent: [] })], Array.from({ length: 9 }, (_, i) => message({ can_id: i, name: null }))), 2)
+    expect(many[0]!.text).toBe('Not in the DBC: 0x000, 0x001, 0x002, 0x003, 0x004 and 4 more')
+    // Without a DBC there is nothing to compare with.
+    expect(findingsOf(bus([channel({})], [message({ name: null })]), 2)).toEqual([])
+    // The list of messages has all of them.
+    expect(messagesOf(data, list).map((r) => [r.name, r.m?.count ?? 'never'])).toEqual([[null, 100], [null, 100], ['A', 100], ['Climate', 'never'], ['Rare', 'never']])
+  })
+})
+
+it('counts the findings of each message', () => {
+  const data = bus([], [message({ name: 'A', stops_early: true, dead_counters: ['X'] }), message({ channel: 2, name: 'A' })])
+  expect(messagesOf(data, findingsOf(data, 2)).map((r) => r.findings)).toEqual([2, 0])
+})
+
+it('sorts rows, and those without a value are last', () => {
+  const rows = [{ x: 2 }, { x: null }, { x: 10 }]
+  expect(sortBy(rows, (r) => r.x, true).map((r) => r.x)).toEqual([10, 2, null])
+  expect(sortBy(rows, (r) => r.x, false).map((r) => r.x)).toEqual([2, 10, null])
+})
+
+it('writes a list as a file for Excel', () => {
+  const data = bus([], [message({ name: 'A', stops_early: true, last_ns: 4e9, expected: { cycle_ns: 10 * MS, fast_ns: null, fixed: true, length: 8 } })])
+  const list = findingsOf(data, 2)
+  expect(csvText(findingsTable(list)).split('\r\n')).toEqual([
+    '\uFEFFStart (s),End (s),Duration (ms),Channel,ID,Message,Signal,Kind,Finding',
+    '4.000000,10.000000,6000,1,0x100,A,,Timing,"No more frames until the end, sent every 10 ms"', '',
+  ])
+  expect(messagesTable(messagesOf(data, list), data, { limit: 2 })[1]).toEqual([1, '0x100', 'A', 1, 100, 10, 10, 0, 1e-6, null, 0])
+  expect(csvText([['a "b"', null]])).toBe('\uFEFF"a ""b""",\r\n')
 })

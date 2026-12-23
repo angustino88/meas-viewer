@@ -44,6 +44,7 @@ class _Message:
     count: int = 0
     classes: np.ndarray = field(default_factory=lambda: np.zeros(CLASSES, dtype="int64"))
     sums: np.ndarray = field(default_factory=lambda: np.zeros(CLASSES))  # of the distances
+    lengths: dict[int, list[int]] = field(default_factory=dict)  # count and first time
     shortest: int | None = None
     longest: tuple[int, int] = (0, 0)
     cycle: float | None = None
@@ -96,9 +97,10 @@ def analyze(path: Path, report: Report = lambda _: None, states: pa.Table | None
             if number not in channels:
                 channels[number] = _Channel(np.zeros(windows), np.zeros(windows))
         _measure_channels(channels, table, window)
-        t = table["t_ns"].to_numpy()
+        t, length = table["t_ns"].to_numpy(), table["dlc"].to_numpy()
         for key, rows in split(table, keys(table)):
             _measure_message(messages, key, t[rows])
+            _measure_length(messages[key], t[rows], length[rows])
 
     for message in messages.values():
         message.cycle = _usual_cycle(message)
@@ -204,6 +206,12 @@ def _measure_message(messages: dict[int, _Message], key: int, t: np.ndarray) -> 
     i = int(distance.argmax())
     if distance[i] > m.longest[1] - m.longest[0]:
         m.longest = (int(before[i]), int(now[i]))
+
+
+def _measure_length(m: _Message, t: np.ndarray, length: np.ndarray) -> None:
+    values, first, counts = np.unique(length, return_index=True, return_counts=True)
+    for value, i, count in zip(values.tolist(), first, counts.tolist(), strict=True):
+        m.lengths.setdefault(value, [0, int(t[i])])[0] += count
 
 
 def _usual_cycle(m: _Message) -> float | None:
@@ -370,6 +378,10 @@ def _message_out(key: int, m: _Message, c: _Channel) -> dict:
         "last_ns": m.last,
         "cycle_ns": None if cycle is None else round(cycle),
         "jitter_ns": None if jitter is None else round(jitter),
+        "lengths": [
+            {"bytes": length, "count": count, "first_ns": first}
+            for length, (count, first) in sorted(m.lengths.items())
+        ],
         "shortest_ns": m.shortest,
         "longest": {"start_ns": m.longest[0], "end_ns": m.longest[1]} if m.count > 1 else None,
         "gap_counts": m.gap_counts.tolist(),
