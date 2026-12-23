@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Group, SignalInfo } from '../../api/types'
-import { clampRange, useWorkspace } from './store'
+import { clampRange, lanesInOrder, useWorkspace } from './store'
 
 const group = { id: 'g', name: 'Group' } as Group
 const signal = (id: string) => ({ id, name: id }) as SignalInfo
@@ -127,4 +127,18 @@ it('shows and hides signals without removing them', () => {
   expect(s().panes.flatMap((p) => p.signals)).toHaveLength(3)
   s().setVisible(['a', 'b'], true)
   expect(Object.values(s().signals).every((x) => x.visible)).toBe(true)
+})
+
+it('puts lanes with nothing ticked behind the others, and keeps their place', () => {
+  for (const id of ['a', 'b', 'c', 'd']) s().add(signal(id), group)
+  const order = () => lanesInOrder(s()).flatMap((p) => p.signals).join('')
+  s().setVisible(['a', 'c'], false)
+  expect(order()).toBe('bdac')
+  s().select('b')
+  s().selectNext(1) // follows what is on the screen
+  expect(s().active).toBe('d')
+  s().swapPanes(s().panes[1]!.id, s().panes[3]!.id) // b and d, which are next to each other on the screen
+  expect(order()).toBe('dbac')
+  s().setVisible(['a', 'c'], true)
+  expect(order()).toBe('adcb')
 })

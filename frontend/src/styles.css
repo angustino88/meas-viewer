@@ -106,6 +106,14 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .search { display: flex; align-items: center; position: relative; }
 .search svg { position: absolute; left: 8px; color: var(--text-2); pointer-events: none; }
 .search input { width: 100%; padding-left: 30px; }
+.search input[aria-invalid='true'] { border-color: var(--critical); }
+.icon-button.search-mode { font-family: var(--mono); font-weight: 600; }
+.search-menu { position: fixed; inset: auto; margin: 0; padding: 6px 0; background: var(--chrome); color: var(--text); border: 1px solid var(--text-2); border-radius: 6px; box-shadow: 0 6px 20px rgb(0 0 0 / 25%); }
+.search-menu label { display: flex; align-items: baseline; gap: 9px; padding: 4px 12px; cursor: pointer; }
+.search-menu label:hover { background: var(--raised); }
+.search-menu input { flex: none; height: auto; margin: 0; padding: 0; accent-color: var(--strong); }
+.search-menu small { display: block; color: var(--text-2); font-size: 13px; }
+.search-menu hr { height: 1px; margin: 6px 0; background: var(--line); border: 0; }
 .check, .inline { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .check input { margin: 0; accent-color: var(--strong); }
 [hidden] { display: none !important; }
@@ -198,7 +206,14 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .tab-body { flex: 1; min-height: 0; }
 
 /* Signal list */
-.explorer { display: flex; flex-direction: column; height: 100%; background: var(--chrome); }
+.browser { display: flex; flex-direction: column; height: 100%; background: var(--chrome); }
+.browser-head { display: flex; align-items: center; justify-content: space-between; flex: none; height: 32px; padding: 0 6px 0 10px; border-bottom: 1px solid var(--line); }
+.browser-head h2 { font-size: 14px; }
+.browser-strip { flex-direction: column; justify-content: flex-start; gap: 8px; width: 100%; height: 100%; padding: 8px 0; background: var(--chrome); border: 0; border-radius: 0; color: var(--text-2); font-weight: 600; }
+.browser-strip:hover { background: var(--raised); color: var(--text); }
+.browser-strip:focus-visible { outline-offset: -2px; }
+.browser-strip span { writing-mode: vertical-rl; }
+.explorer { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--chrome); }
 .explorer-tools { display: flex; gap: 4px; flex: none; margin: 8px; }
 .explorer-tools .search { flex: 1; min-width: 0; }
 .explorer > .spinner { padding: 0 12px; }
@@ -285,6 +300,7 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .legend-head span:not(:first-of-type) { text-align: right; }
 .lanes { flex: 1; min-height: 0; overflow: hidden auto; }
 .lane { position: relative; display: flex; border-bottom: 1px solid var(--line); }
+.lane.rest .lane-tools, .lane.rest .lane-resize { display: none; }
 .lane.dropping, .graph-empty.dropping { background: var(--raised); box-shadow: inset 0 0 0 2px var(--text); }
 .lane-legend { position: relative; flex: none; overflow: hidden auto; scrollbar-width: thin; background: var(--chrome); border-right: 1px solid var(--line); }
 .lane-plot { position: relative; flex: 1; min-width: 0; }
@@ -334,7 +350,9 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .graph-empty strong { font-size: 18px; font-weight: 600; color: var(--text); }
 
 .uplot, .uplot * { font-family: var(--font); }
-.u-select { background: var(--span); box-shadow: inset 1px 0 var(--text), inset -1px 0 var(--text); }
+.uplot .u-over { cursor: crosshair; }
+.lanes.moving { cursor: grabbing; }
+.zoom-area { position: absolute; z-index: 6; background: color-mix(in srgb, var(--text) 14%, transparent); outline: 1px solid var(--text); pointer-events: none; }
 .u-hz .u-cursor-x { border-right: 1px solid var(--text-2); opacity: .6; }
 .u-hz .u-cursor-y { border-bottom: 1px solid var(--text-2); opacity: .6; }
 .lane-plot:not(:hover) .u-cursor-y { display: none; }
@@ -410,6 +428,8 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .computed-inputs td:first-child { font-family: var(--mono); font-size: 13px; }
 .palette { width: 620px; margin-top: 12vh; }
 .palette > div { padding: 10px; }
+.palette-search { display: flex; align-items: center; gap: 4px; }
+.palette-search .search { flex: 1; }
 .palette .search input { height: 36px; font-size: 16px; }
 .palette [role='listbox'] { max-height: 50vh; margin-top: 8px; overflow: auto; }
 .palette [role='option'] { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: 4px; cursor: pointer; }

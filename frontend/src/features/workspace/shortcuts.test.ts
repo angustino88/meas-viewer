@@ -42,6 +42,7 @@ it('has the keys of the Graphic Window in CANape', () => {
     a: 'Multi-signal mode: all signals', e: 'Zoom in', d: 'Zoom out', Backspace: 'Undo zoom', 'shift+Backspace': 'Back to the original scaling',
     'shift+ArrowUp': 'Move the signals up', '.': 'P1 on or off', ',': 'P1 and P2 on or off', 'ctrl+ArrowLeft': 'Move P1 left',
     'shift+ArrowRight': 'Move P2 right', 'ctrl+shift+ArrowLeft': 'Move P1 and P2 left', 'ctrl+alt+ArrowLeft': 'Move P1 ten steps left',
+    'shift+F': 'Fit to the time between P1 and P2', 'ctrl+a': 'Select all signals',
     r: 'Round the Y axis limits', t: 'Enter the time axis limits', m: 'Sample points of the selected signals on or off', g: 'Show or hide the grid', v: 'Show or hide the Y axes',
     ' ': 'Hide or show the selected signals', '-': 'Show only the selected signals', 'shift+_': 'Only the selected signals in color', F1: 'Help',
   }
@@ -54,7 +55,7 @@ it('opens the signal properties with the key of CANape', () => {
 
 it('needs Shift only where a command asks for it, and leaves browser keys alone', () => {
   expect(press('shift+?')).toBe('Help')
-  expect(press('shift+F')).toBe('Fit signals')
+  expect(press('shift+D')).toBe('Zoom out')
   expect(press('shift+>')).toBe('Probe to the next sample')
   for (const keys of ['ctrl+f', 'ctrl+t', 'ctrl+r', 'ctrl+c', 'alt+ArrowLeft', 'q', 'shift+PageUp']) expect(press(keys), keys).toBeUndefined()
 })
@@ -181,4 +182,32 @@ it('opens the help before the length of the recording is known', () => {
   expect(useLayout.getState().help).toBe(true)
   run('help')
   expect(useLayout.getState().help).toBe(false)
+})
+
+it('selects all signals, and inverts the selection', () => {
+  state().select('s1')
+  press('ctrl+a')
+  expect([state().selected.length, state().active, state().single]).toEqual([100, 's1', true])
+  press('shift+T')
+  expect([state().selected, state().active]).toEqual([[], null])
+  state().select('s0')
+  press('shift+T')
+  expect([state().selected.length, state().selected.includes('s0'), state().active]).toEqual([99, false, 's1'])
+})
+
+it('fits to the time between the probes, as the axis mode says', () => {
+  const yRanges = { [`${lane}|unit:V`]: [1, 2] as [number, number] }
+  state().setProbe('p1', 700_000)
+  state().setProbe('p2', 300_000)
+  useWorkspace.setState({ yRanges })
+  press('x')
+  press('shift+F')
+  expect([state().view, state().yRanges]).toEqual([{ start: 280_000, end: 720_000 }, yRanges])
+  press('z')
+  press('shift+F')
+  expect(state().yRanges).toEqual({})
+  state().fit()
+  press('.') // P2 is off
+  press('shift+F')
+  expect(state().view).toEqual({ start: 0, end: 1_000_000 })
 })

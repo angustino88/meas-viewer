@@ -71,6 +71,8 @@ interface WorkspaceState extends Scaling {
   back: () => void
   select: (id: string | null, add?: boolean) => void
   selectTo: (id: string) => void
+  selectAll: () => void
+  invertSelection: () => void
   rescale: (to: Partial<Scaling>) => void // one command, one step back
   adjust: (to: Partial<Scaling>) => void // part of a gesture
   setY: (key: string, range: [number, number] | null) => void
@@ -95,7 +97,7 @@ interface WorkspaceState extends Scaling {
   setVisible: (ids: string[], visible: boolean) => void
   setStyle: (ids: string[], change: SavedStyle | null) => void // null: as at the beginning
   move: (ids: string[], paneId: string | null) => void
-  movePane: (id: string, by: -1 | 1) => void
+  swapPanes: (a: string, b: string) => void
   stack: () => void
   overlay: () => void
 }
@@ -103,6 +105,11 @@ interface WorkspaceState extends Scaling {
 const MIN_SPAN = 100 // ns
 let nextPane = 1
 export const newPane = (signals: string[], weight = 1): Pane => ({ id: `pane-${nextPane++}`, signals, weight })
+/** Whether nothing of a lane is ticked in the legend. */
+export const isResting = (pane: Pane, signals: Record<string, PlottedSignal>) => pane.signals.every((id) => !signals[id]!.visible)
+/** The lanes as they stand on the screen: those with nothing ticked come last, so that the others are together. */
+export const lanesInOrder = ({ panes, signals }: { panes: Pane[]; signals: Record<string, PlottedSignal> }) =>
+  [...panes.filter((p) => !isResting(p, signals)), ...panes.filter((p) => isResting(p, signals))]
 const withoutEmpty = (panes: Pane[]) => panes.filter((p) => p.signals.length)
 
 const initial = {
@@ -233,9 +240,20 @@ export const useWorkspace = create<WorkspaceState>()((set) => ({
   // Everything in the legend between the active signal and this one.
   selectTo: (id) =>
     set((s) => {
-      const ids = s.panes.flatMap((p) => p.signals)
+      const ids = lanesInOrder(s).flatMap((p) => p.signals)
       const [from, to] = [ids.indexOf(s.active ?? id), ids.indexOf(id)].sort((a, b) => a - b)
       return { selected: ids.slice(from, to! + 1), active: id }
+    }),
+  // As in CANape, both switch to single-signal mode, because the selection only counts there.
+  selectAll: () =>
+    set((s) => {
+      const selected = lanesInOrder(s).flatMap((p) => p.signals)
+      return { selected, active: s.active ?? selected[0] ?? null, single: true }
+    }),
+  invertSelection: () =>
+    set((s) => {
+      const selected = lanesInOrder(s).flatMap((p) => p.signals).filter((id) => !s.selected.includes(id))
+      return { selected, active: selected[0] ?? null, single: true }
     }),
   setY: (key, range) =>
     set((s) => {
@@ -312,7 +330,7 @@ export const useWorkspace = create<WorkspaceState>()((set) => ({
     })),
   selectNext: (by) =>
     set((s) => {
-      const ids = s.panes.flatMap((p) => p.signals)
+      const ids = lanesInOrder(s).flatMap((p) => p.signals)
       const at = s.active ? ids.indexOf(s.active) : by > 0 ? -1 : ids.length
       const active = ids[Math.min(Math.max(at + by, 0), ids.length - 1)] ?? null
       return { active, selected: active ? [active] : [] }
@@ -366,14 +384,11 @@ export const useWorkspace = create<WorkspaceState>()((set) => ({
       })
       return { panes: withoutEmpty(target ? panes : [...panes, newPane(moving)]) }
     }),
-  movePane: (id, by) =>
+  swapPanes: (a, b) =>
     set((s) => {
-      const from = s.panes.findIndex((p) => p.id === id)
-      const to = from + by
-      if (from < 0 || to < 0 || to >= s.panes.length) return s
-      const panes = [...s.panes]
-      ;[panes[from], panes[to]] = [panes[to]!, panes[from]!]
-      return { panes }
+      const [first, second] = [a, b].map((id) => s.panes.find((p) => p.id === id))
+      if (!first || !second) return s
+      return { panes: s.panes.map((p) => (p === first ? second : p === second ? first : p)) }
     }),
   // Y ranges and bands belong to a lane, so they end with it.
   stack: () => set((s) => ({ panes: s.panes.flatMap((p) => p.signals.map((id) => newPane([id]))), yRanges: {}, bands: {} })),

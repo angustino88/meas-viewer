@@ -28,8 +28,14 @@ export const LegendRow = memo(function LegendRow({ signal: s, active, selected, 
   const probeCount = useWorkspace((w) => w.probeCount)
   const ready = result?.status === 'ready' ? result : null
 
-  // The signal may have been selected in the plot or with a key.
-  useEffect(() => { if (active) row.current!.scrollIntoView({ block: 'nearest' }) }, [active])
+  // The signal may have been selected in the plot, with a key, or in the search. A lane out of sight comes to the middle.
+  useEffect(() => {
+    if (!active) return
+    const lane = row.current!.closest('.lane')!
+    const [own, shown] = [lane.getBoundingClientRect(), lane.parentElement!.getBoundingClientRect()]
+    if (own.bottom <= shown.top + 24 || own.top >= shown.bottom - 24) lane.scrollIntoView({ block: 'center' })
+    row.current!.scrollIntoView({ block: 'nearest' })
+  }, [active])
 
   return (
     <div ref={row} data-signal={s.id} className={`legend-row ${selected ? 'active' : ''} ${hot ? 'hot' : ''} ${s.visible ? '' : 'off'}`} draggable

@@ -1,0 +1,55 @@
+import { expect, it } from 'vitest'
+import { createSearch, type SearchOptions } from './search'
+
+const names = ['EngineSpeed', 'VehicleSpeed', 'Engine_Torque', 'ABS_Wheel1', 'ABS_Wheel12']
+const find = (text: string, options: Partial<SearchOptions> = {}, list = names) => {
+  const { test } = createSearch(text, { mode: 'words', matchCase: false, comments: false, ...options })
+  return list.filter((name) => test({ name, context: 'Chassis 10ms', comment: name === 'ABS_Wheel1' ? 'Front left\nin km/h' : '' }))
+}
+
+it('finds words in any order, also in the group', () => {
+  expect(find('speed eng')).toEqual(['EngineSpeed'])
+  expect(find('chassis torque')).toEqual(['Engine_Torque'])
+  expect(find('^engine')).toEqual([])
+  expect(find('  ')).toEqual(names)
+})
+
+it('finds names by a regular expression', () => {
+  const regex = (text: string) => find(text, { mode: 'regex' })
+  expect(regex('^engine')).toEqual(['EngineSpeed', 'Engine_Torque'])
+  expect(regex('speed$')).toEqual(['EngineSpeed', 'VehicleSpeed'])
+  expect(regex('wheel\\d$')).toEqual(['ABS_Wheel1'])
+  expect(regex('^(vehicle|abs).*(speed|2)$')).toEqual(['VehicleSpeed', 'ABS_Wheel12'])
+  expect(regex('chassis')).toEqual([]) // the name only
+})
+
+it('understands wildcards as CANape describes them', () => {
+  const list = ['cyc', 'xcyc', 'cycx', 'xcycx', 'cac', 'xcac', 'cacx', 'xxcyc']
+  const found = (text: string) => find(text, { mode: 'wildcards' }, list)
+  expect(found('cyc')).toEqual(['cyc', 'xcyc', 'cycx', 'xcycx', 'xxcyc']) // contains
+  expect(found('cyc*')).toEqual(['cyc', 'cycx']) // starts with
+  expect(found('*cyc')).toEqual(['cyc', 'xcyc', 'xxcyc']) // ends with
+  expect(found('c?c')).toEqual(['cyc', 'cycx', 'cac', 'cacx']) // starts with
+  expect(found('*c?c')).toEqual(list) // contains
+  expect(found('?cyc')).toEqual(['xcyc', 'xcycx']) // starts with one character and cyc
+  expect(found('*?cyc')).toEqual(['xcyc', 'xcycx', 'xxcyc'])
+  expect(found('cyc?')).toEqual(['cycx'])
+  expect(found('*cyc?')).toEqual(['cycx', 'xcycx'])
+  expect(found('x*c')).toEqual(['xcyc', 'xcac', 'xxcyc'])
+  expect(find('Wheel[1].x', { mode: 'wildcards' }, ['Wheel[1].x', 'Wheel1ax'])).toEqual(['Wheel[1].x']) // nothing else is special
+})
+
+it('can match case and search the comments', () => {
+  expect(find('speed', { matchCase: true })).toEqual([])
+  expect(find('^engine', { mode: 'regex', matchCase: true })).toEqual([])
+  expect(find('Eng*', { mode: 'wildcards', matchCase: true })).toEqual(['EngineSpeed', 'Engine_Torque'])
+  expect(find('front')).toEqual([])
+  for (const [mode, text] of [['words', 'left front'], ['wildcards', 'front*km/h'], ['regex', '^front']] as const) expect(find(text, { mode, comments: true }), mode).toEqual(['ABS_Wheel1'])
+})
+
+it('says why a regular expression is not valid, and finds nothing', () => {
+  const search = createSearch('wheel(', { mode: 'regex', matchCase: false, comments: false })
+  expect(search.error).toBe('Not a valid regular expression: Unterminated group')
+  expect(names.some((name) => search.test({ name }))).toBe(false)
+  for (const mode of ['words', 'wildcards'] as const) expect(createSearch('wheel(', { mode, matchCase: false, comments: false }).error).toBeNull()
+})
