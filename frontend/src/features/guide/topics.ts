@@ -34,7 +34,7 @@ export const TOPICS: Topic[] = [
   {
     id: 'signals', title: 'Draw and measure signals', picture: signals,
     steps: [
-      'For a CAN log, click **Attach DBC** and choose the channel. Without a DBC there are no signal names.',
+      'For a CAN log, click **Attach DBC** and choose the channel. Without a DBC there are no signal names. Later recordings with the same messages get the same DBC automatically.',
       'Search for a signal. `*alive*` finds every name with “alive” in it.',
       'Double-click a signal to draw it. Ctrl or Shift selects several.',
       'Drag **P1** and **P2**. The columns show the values at both and the difference.',

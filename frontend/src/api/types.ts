@@ -322,6 +322,7 @@ export interface Attachment {
   matched_messages: number
   message_count: number
   warnings: string[]
+  same_as: string | null // attached by itself, as in this recording
 }
 
 export interface CanChannel {

@@ -134,6 +134,9 @@ class Measurement(Base):
     duration_ns: Mapped[int | None] = mapped_column(BigInteger)
     frame_count: Mapped[int | None] = mapped_column(BigInteger)
     keep: Mapped[bool] = mapped_column(default=False)
+    # DBC files may still be attached by themselves: that was not done yet, and the user has
+    # not attached or removed one.
+    auto_dbc: Mapped[bool] = mapped_column(default=True)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     last_opened_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
@@ -181,9 +184,33 @@ class DatabaseAttachment(Base):
     j1939: Mapped[bool] = mapped_column(default=False)
     matched_messages: Mapped[int] = mapped_column(Integer, default=0)
     warnings: Mapped[list] = mapped_column(JSON, default=list)
+    # Attached by itself: the name of the recording that had the same DBC on this channel
+    same_as: Mapped[str | None] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
     database: Mapped[BusDatabase] = relationship()
+
+
+class DatabaseChoice(Base):
+    """A DBC as the user had it in one recording, to attach it to later ones by itself.
+
+    This is not a foreign key to the recording, because the choice outlives it: recordings
+    expire after some days.
+    """
+
+    __tablename__ = "database_choices"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    owner_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", name="fk_choice_owner"), index=True
+    )
+    recording_id: Mapped[str] = mapped_column(String(32), index=True)
+    recording: Mapped[str] = mapped_column(String(255))  # its file name
+    database_id: Mapped[str] = mapped_column(ForeignKey("bus_databases.id", ondelete="CASCADE"))
+    can_channel: Mapped[int] = mapped_column(Integer)
+    j1939: Mapped[bool] = mapped_column(default=False)
+    matched_messages: Mapped[int] = mapped_column(Integer, default=0)
+    used_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
 
 class ChannelGroup(Base):

@@ -7,6 +7,7 @@ from app.api.deps import (
     Db,
     Storage,
     find_measurement,
+    is_owner,
     own_measurement,
     ready_measurement,
     visible_to,
@@ -14,7 +15,7 @@ from app.api.deps import (
 from app.api.schemas import GroupOut, MeasurementOut, MeasurementPatch
 from app.core.config import get_settings
 from app.domain.models import ChannelGroup, Job, JobState, Measurement, Status, utcnow
-from app.services import jobs
+from app.services import databases, jobs
 from app.services.cleanup import request_delete, used_by
 
 router = APIRouter(tags=["measurements"])
@@ -37,9 +38,14 @@ def get_measurement(measurement_id: str, s: Db, user: CurrentUser) -> Measuremen
 
 
 @router.post("/measurements/{measurement_id}/open")
-def open_measurement(measurement_id: str, s: Db, user: CurrentUser) -> MeasurementOut:
+def open_measurement(
+    measurement_id: str, s: Db, user: CurrentUser, storage: Storage
+) -> MeasurementOut:
     """Opening a file starts its expiry time again."""
     m = ready_measurement(s, measurement_id, user)
+    if is_owner(m, user):
+        # After the upload there was maybe no DBC that fits, but now there is one.
+        databases.attach_known(s, m, storage)
     m.last_opened_at = utcnow()
     s.commit()
     return MeasurementOut.of(m, user)

@@ -32,6 +32,7 @@ def _attachment(a: DatabaseAttachment) -> AttachmentOut:
         matched_messages=a.matched_messages,
         message_count=a.database.message_count,
         warnings=a.warnings,
+        same_as=a.same_as,
     )
 
 
@@ -121,6 +122,7 @@ def attach_database(
         raise HTTPException(409, "This DBC is already attached to this channel.")
     use_j1939 = database.has_j1939 if body.j1939 is None else body.j1939
     a = databases.attach(s, m, database, body.can_channel, use_j1939, storage)
+    databases.remember(s, m)
     s.commit()
     return _attachment(a)
 
@@ -129,12 +131,15 @@ def attach_database(
 def detach_database(
     measurement_id: str, attachment_id: str, s: Db, user: CurrentUser, storage: Storage
 ) -> None:
-    own_measurement(s, measurement_id, user)
+    m = own_measurement(s, measurement_id, user)
     a = s.get(DatabaseAttachment, attachment_id)
     if a is None or a.measurement_id != measurement_id:
         raise HTTPException(404, "This DBC is not attached.")
     groups = s.scalars(select(ChannelGroup).where(ChannelGroup.attachment_id == a.id)).all()
+    databases.forget(s, m, a)
     s.delete(a)  # groups and signals follow by foreign key
+    s.flush()
+    databases.remember(s, m)
     s.commit()
     for group in groups:
         remove_group_files(storage, measurement_id, group)

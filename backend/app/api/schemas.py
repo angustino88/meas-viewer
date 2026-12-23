@@ -216,3 +216,4 @@ class AttachmentOut(BaseModel):
     matched_messages: int
     message_count: int
     warnings: list[str]
+    same_as: str | None  # attached by itself, as in this recording

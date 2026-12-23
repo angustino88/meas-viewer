@@ -538,6 +538,8 @@ def test_detach_and_conflict(client, samples):
     m = upload_ready(client, samples / "sample.asc")
     dbc = (samples / "sample.dbc").read_bytes()
     url = f"{API}/measurements/{m['id']}/databases"
+    for a in client.get(url).json():  # attached by itself, see test_auto_dbc.py
+        client.delete(f"{url}/{a['id']}")
     ids = [
         client.post(f"{API}/databases", files={"file": ("x.dbc", c)}).json()["id"]
         for c in (dbc, dbc + b"\n\n")

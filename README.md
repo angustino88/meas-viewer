@@ -22,7 +22,7 @@ Browser-based viewer for automotive measurement files and CAN logs. Read-only: r
 - **Guide:** the most common tasks step by step, with pictures, in the viewer itself
 - **Command search:** `Ctrl` `K` finds every command and every signal
 - **CAN trace:** every frame with ID, flags and all of its data, up to the 64 bytes of CAN FD, and error frames with their type, with or without a DBC. **Fixed position** shows one row per ID as at the probe, with its changed bytes
-- **DBC decoding:** attach DBC files per CAN channel, expand a frame to see its signals, draw any signal
+- **DBC decoding:** attach DBC files per CAN channel, later recordings with the same messages get them automatically, expand a frame to see its signals, draw any signal
 - **J1939:** messages are matched by PGN, and each source address has its own signals
 - **Time:** whole nanoseconds everywhere
 - **Login:** Microsoft Entra ID (Azure AD); files are private until their owner shares them
@@ -208,6 +208,19 @@ can be added from the list. Click a recording above the list to see its signals 
 Probes, statistics, steps from sample to sample and sample details work with all signals. All times are those of A, so they are
 negative before its start. An export writes one of the recordings, with its own times. Event search, XY plots, computed signals,
 bookmarks and the CAN trace use only the open recording. A CAN log needs its DBC file before: open it once to attach one.
+
+## DBC files
+
+Attach a DBC once. Later recordings get the same DBC files on the same CAN channels automatically, right after the upload. Recordings
+that you uploaded before get them when you open them. The list of DBC files says from which recording the choice is.
+
+- **It must fit:** the DBC has to know at least half as many messages as in the earlier recording, or half of all IDs on the channel.
+  With several cars, each one gets its own DBC: for each channel, the last recording counts whose DBC fits.
+- **Not the right one?** Detach it. It does not come back in this recording, and new recordings do not get it on this channel
+  either, until you attach it by hand again. Recordings that have it already keep it.
+- **A new version of a DBC:** detach the old one and attach the new one. New recordings get the new one.
+- Only your own recordings and DBC files are used. The DBC files of your last 30 recordings are remembered, also after a recording has
+  expired.
 
 ## CAN trace
 

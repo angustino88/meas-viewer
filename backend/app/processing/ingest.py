@@ -147,6 +147,7 @@ def _index_frames(
         )
         m = s.get_one(Measurement, measurement_id)
         m.frame_count = count
+        m.auto_dbc = True  # an earlier attempt can have attached what was removed above
         m.duration_ns = summary.last_ns
         m.start_time_ns = reader.info.start_time_ns
         m.warnings = reader.info.warnings
