@@ -1,4 +1,4 @@
-"""The CAN trace sorted by one of its columns.
+"""The trace sorted by one of its columns.
 
 Sorting reads the whole recording, which takes about a second for 10 million frames. So the order is
 kept in memory: afterwards every page only reads its own rows.
@@ -12,6 +12,7 @@ from typing import Literal, NamedTuple
 
 import numpy as np
 
+from app.domain import buses
 from app.query.duck import cursor
 from app.query.frames import SAME, TraceFilter, first_at, row_of
 from app.query.layout import NO_PAGE
@@ -104,7 +105,7 @@ class Order:
         self.path, self.pages = path, f.pages
         where, params = f.where()
         ranks = {name: i for i, name in enumerate(sorted({n[3] for n in names}, key=str.lower))}
-        packed = {(c << 32) | (int(x) << 30) | i: ranks[name] for c, i, x, name in names}
+        packed = {buses.pack(c, i, int(x)): ranks[name] for c, i, x, name in names}
         key = (str(path), where, repr(params), column, descending, tuple(sorted(packed.items())))
         self._sorted = _remember(
             key, lambda: self._build(where, params, column, descending, packed)
@@ -115,7 +116,7 @@ class Order:
         if column == "name":
             source += (
                 " LEFT JOIN (SELECT unnest($keys) AS name_key, unnest($ranks) AS name_rank)"
-                " ON name_key = (channel::BIGINT << 32) | (extended::BIGINT << 30) | can_id"
+                f" ON name_key = {buses.KEY}"
                 f" AND NOT ({NO_ID})"
             )
             params = {**params, "keys": list(packed), "ranks": list(packed.values())}

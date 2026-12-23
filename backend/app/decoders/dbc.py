@@ -1,5 +1,6 @@
-"""DBC files: loading, and matching their messages to CAN identifiers."""
+"""DBC and ARXML files: loading, and matching their messages to recorded identifiers."""
 
+from collections import defaultdict
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -7,7 +8,9 @@ from pathlib import Path
 import cantools
 from cantools.database.can import Database, Message
 
-from app.decoders import j1939
+from app.decoders import arxml, j1939
+from app.decoders.arxml import Cluster
+from app.domain import buses
 
 
 class InvalidDatabase(ValueError):
@@ -29,13 +32,30 @@ def parse_dbc(content: bytes) -> Database:
     return db
 
 
+def parse_arxml(content: bytes) -> list[Cluster]:
+    try:
+        clusters = arxml.load(content.decode("utf-8-sig", "replace"))
+    except Exception as exc:
+        raise InvalidDatabase(f"This ARXML file could not be read: {exc}") from exc
+    if not clusters:
+        raise InvalidDatabase("This ARXML file contains no messages of a bus.")
+    return clusters
+
+
+def parse(content: bytes) -> list[Cluster]:
+    """A DBC file describes one bus. An ARXML file can describe all buses of a car."""
+    if content.removeprefix(b"\xef\xbb\xbf").lstrip().startswith(b"<"):
+        return parse_arxml(content)
+    return [Cluster("", buses.CAN, parse_dbc(content).messages)]
+
+
 @lru_cache(maxsize=16)
-def load_dbc(path: Path) -> Database:
+def load(path: Path) -> list[Cluster]:
     """Database files are immutable, so the parsed result can be cached."""
-    return parse_dbc(path.read_bytes())
+    return parse(path.read_bytes())
 
 
-def is_j1939(db: Database) -> bool:
+def is_j1939(db: Database | Cluster) -> bool:
     return any(m.protocol == "j1939" for m in db.messages)
 
 
@@ -47,11 +67,19 @@ class Match:
 
 
 class MessageMatcher:
-    """Finds the message for a CAN identifier on one channel."""
+    """Finds the message for an identifier on one channel."""
 
-    def __init__(self, attachment_id: str, db: Database, use_j1939: bool):
+    def __init__(self, attachment_id: str, db: Database | Cluster, use_j1939: bool):
         self.attachment_id = attachment_id
         self.messages = db.messages
+        self.unread = db.unread if isinstance(db, Cluster) else 0
+        # FlexRay: A or B, first cycle, repetition and message by slot
+        self._slots: dict[int, list[tuple[int, int, int, Message]]] | None = None
+        if isinstance(db, Cluster) and db.bus == buses.FLEXRAY:
+            self._slots = defaultdict(list)
+            for (slot, *when), message in zip(db.slots, db.messages, strict=True):
+                self._slots[slot].append((*when, message))
+            return
         self._exact: dict[tuple[int, bool], Message] = {}
         self._pgn: dict[int, Message] = {}
         for message in db.messages:
@@ -62,8 +90,24 @@ class MessageMatcher:
                 self._exact.setdefault((message.frame_id, message.is_extended_frame), message)
 
     def find(self, can_id: int, extended: bool) -> Match | None:
+        if self._slots is not None:
+            found = self.find_all(can_id, extended)
+            return found[0] if len(found) == 1 else None
         if message := self._exact.get((can_id, extended)):
             return Match(self.attachment_id, message, None)
         if extended and (message := self._pgn.get(j1939.pgn(can_id))):
             return Match(self.attachment_id, message, j1939.source_address(can_id))
         return None
+
+    def find_all(self, can_id: int, extended: bool) -> list[Match]:
+        """More than one only for a FlexRay slot without its cycle, see `buses.without_cycle`."""
+        if self._slots is None:
+            return [found] if (found := self.find(can_id, extended)) else []
+        slot, sides, cycle = buses.flexray_parts(can_id)
+        found = [
+            message
+            for on, first, repetition, message in self._slots.get(slot, ())
+            if (not sides or on & sides) and (cycle is None or cycle % repetition == first)
+        ]
+        # A frame on both channels has only one content, also if the file has two.
+        return [Match(self.attachment_id, m, None) for m in (found if cycle is None else found[:1])]

@@ -18,13 +18,12 @@ from app.api.deps import (
 )
 from app.api.schemas import ComputedSignal, ExportRequest, SignalOut, XyQuery
 from app.api.v1.signals import _json, _not_ready, _signals
-from app.decoders.dbc import load_dbc
 from app.domain.models import DatabaseAttachment, Signal, new_id
 from app.processing.checks import counter_range
 from app.processing.compute import read_series
 from app.processing.formula import align
 from app.query import export
-from app.services import computed, conversion
+from app.services import computed, conversion, databases
 
 router = APIRouter(prefix="/measurements/{measurement_id}", tags=["analysis"])
 
@@ -83,7 +82,7 @@ def counter(
     found = next(
         (
             y
-            for m in load_dbc(storage.database_path(attachment.database_id)).messages
+            for m in databases.matcher_of(attachment, storage).messages
             if m.frame_id == x.group.message_id
             for y in m.signals
             if y.name == x.name

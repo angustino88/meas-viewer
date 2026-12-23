@@ -452,11 +452,18 @@ class StandardIn(BaseModel):
     standard: bool
 
 
+class BusCluster(BaseModel):
+    name: str
+    bus: int  # index in buses.NAMES
+    messages: int
+
+
 class DatabaseOut(BaseModel):
     id: str
     filename: str
     message_count: int
     has_j1939: bool
+    clusters: list[BusCluster]  # buses in an ARXML file. Empty for a DBC file
     created_at: datetime
 
 
@@ -465,6 +472,8 @@ class AttachRequest(BaseModel):
     can_channel: int = Field(ge=0)
     # None: use what the DBC file declares.
     j1939: bool | None = None
+    # The bus in an ARXML file. None: the one that fits best.
+    cluster: str | None = Field(default=None, max_length=255)
 
 
 class AttachmentOut(BaseModel):
@@ -477,3 +486,4 @@ class AttachmentOut(BaseModel):
     message_count: int
     warnings: list[str]
     same_as: str | None  # attached by itself, as in this recording
+    cluster: str  # the bus in an ARXML file

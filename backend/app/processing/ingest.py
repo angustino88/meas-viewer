@@ -10,6 +10,7 @@ from sqlalchemy import delete
 
 from app.core.config import get_settings
 from app.core.db import session_scope
+from app.domain import buses
 from app.domain.models import (
     ChannelGroup,
     DatabaseAttachment,
@@ -26,13 +27,13 @@ log = logging.getLogger(__name__)
 Report = Callable[[float | None], None]
 
 
-def is_can_log(fmt: str) -> bool:
+def is_bus_log(fmt: str) -> bool:
     return fmt in ("blf", "asc")
 
 
 def ingest(measurement_id: str, fmt: str, storage: LocalStorage, report: Report) -> None:
     path = storage.original_path(measurement_id, fmt)
-    if is_can_log(fmt):
+    if is_bus_log(fmt):
         _index_frames(measurement_id, path, fmt, storage, report)
     else:
         _read_catalog(measurement_id, path, storage, report)
@@ -81,8 +82,7 @@ class _Summary:
         ids = table["can_id"].to_numpy()
         ext = table["extended"].to_numpy()
         channel = table["channel"].to_numpy()
-        # channel (16 bit) | extended (1 bit) | identifier (29 bit) in one integer
-        key = (channel.astype("int64") << 32) | (ext.astype("int64") << 30) | ids
+        key = buses.pack(channel.astype("int64"), ids, ext.astype("int64"))
         key, t = key[data_frames], t[data_frames]
         if not len(key):
             return
@@ -93,8 +93,7 @@ class _Summary:
         lows, highs = np.minimum.reduceat(t, starts), np.maximum.reduceat(t, starts)
         rows = zip(key[starts], counts, lows, highs, strict=True)
         for k, n, low, high in rows:
-            k = int(k)
-            entry = (k >> 32, k & 0x1FFFFFFF, bool(k >> 30 & 1))
+            entry = buses.unpack(int(k))
             row = self.rows.setdefault(entry, [0, int(low), int(high)])
             row[0] += int(n)
             row[1] = min(row[1], int(low))
@@ -115,7 +114,7 @@ def _index_frames(
                 count += table.num_rows
                 report(reader.progress())
         if not count:
-            raise ValueError("No CAN frames were found in this file.")
+            raise ValueError("No frames were found in this file.")
         states = reader.states()
         if len(states):  # sorted by time
             summary.last_ns = max(summary.last_ns, states["t_ns"][-1].as_py())

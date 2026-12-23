@@ -1,4 +1,4 @@
-"""Bus health of a CAN log: the job that computes it, and its saved result.
+"""Bus health of a recording: the job that computes it, and its saved result.
 
 There are two files, because counters, checksums and invalid values depend on the attached
 DBC files and the names that the user has given, and the rest does not. The numbers in their
@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.db import session_scope
+from app.domain import buses
 from app.domain.models import CheckNames, DatabaseAttachment, Measurement, new_id
 from app.processing import bus, checks
 from app.processing.algorithms import KNOWN, Use, read_value
@@ -132,12 +133,17 @@ def names_for(s: Session, measurement_id: str) -> checks.Names:
 def _checks_name(s: Session, measurement_id: str) -> str:
     rows = s.execute(
         select(
-            DatabaseAttachment.can_channel, DatabaseAttachment.database_id, DatabaseAttachment.j1939
+            DatabaseAttachment.can_channel,
+            DatabaseAttachment.database_id,
+            DatabaseAttachment.j1939,
+            DatabaseAttachment.cluster,
         )
         .where(DatabaseAttachment.measurement_id == measurement_id)
         .order_by(DatabaseAttachment.created_at, DatabaseAttachment.id)
     )
-    text, names = repr([tuple(r) for r in rows]), names_for(s, measurement_id)
+    # Without the bus of a DBC file, which has only one
+    chosen = [tuple(r) if r.cluster else tuple(r)[:-1] for r in rows]
+    text, names = repr(chosen), names_for(s, measurement_id)
     if names != checks.Names():
         text += repr(names)
     return f"{CHECKS}-{hashlib.sha256(text.encode()).hexdigest()[:16]}.json"
@@ -188,7 +194,7 @@ def load(s: Session, measurement_id: str, storage: LocalStorage) -> dict | None:
     def name(*key) -> str | None:
         match = decoder.find(*key)
         if not match or match.source_address is None:
-            return match and match.message.name
+            return decoder.name(*key)
         return f"{match.message.name} (SA 0x{match.source_address:02X})"
 
     for c in result["channels"]:
@@ -204,5 +210,5 @@ def load(s: Session, measurement_id: str, storage: LocalStorage) -> dict | None:
         m.update(by_message[key])
         m["name"] = name(*key)
         match = decoder.find(*key)
-        m["expected"] = match and expected.of(match)
+        m["expected"] = match and expected.of(match, buses.bus_of(m["channel"]))
     return result

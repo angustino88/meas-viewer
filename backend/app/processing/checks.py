@@ -1,4 +1,4 @@
-"""Content checks of a CAN log: live counters, checksums and invalid values.
+"""Content checks of a recording: live counters, checksums and invalid values.
 
 Only the DBC says which signals are counters and checksums, and where they are. What a DBC
 does not contain is the kind of a checksum, so that is found by trying the known ones at
@@ -29,6 +29,8 @@ from app.processing.frame_formula import Frames as FormulaFrames
 from app.processing.scan import BASE, Bursts, Largest, Report, batches, key_parts, keys, split
 
 Find = Callable[[int, int, bool], Match | None]
+CAN_BYTES = 64  # in the longest frame
+MOST_BYTES = 254  # in the longest frame of FlexRay. Longer PDUs of Ethernet are not checked
 
 # The kind of a checksum is learned from a sample that is spread over the recording.
 SAMPLE_BATCHES = 20
@@ -926,6 +928,11 @@ def analyze(
     names: Names = Names(),
 ) -> list[dict]:
     """`cycles` holds every message of the recording, with its usual cycle in ns."""
+
+    def find_short(*key) -> Match | None:
+        found = find(*key)
+        return found if found and found.message.length <= MOST_BYTES else None
+
     file = pq.ParquetFile(path, memory_map=True)
     messages: dict[int, _Message] = {}
     total = file.metadata.num_row_groups
@@ -933,7 +940,7 @@ def analyze(
     for table in batches(file, [*BASE, "data"], report, chosen):
         for key, rows in split(table, keys(table)):
             if key not in messages:
-                messages[key] = _Message(find(*key_parts(key)), key_parts(key)[1])
+                messages[key] = _Message(find_short(*key_parts(key)), key_parts(key)[1])
             if messages[key].find:
                 _sample(messages[key], table, rows, SAMPLE_FRAMES // len(chosen))
     for key, m in messages.items():
@@ -944,7 +951,7 @@ def analyze(
         t = table["t_ns"].to_numpy()
         for key, rows in split(table, keys(table)):
             if key not in messages:  # too rare to be in the sample
-                messages[key] = _Message(find(*key_parts(key)), key_parts(key)[1])
+                messages[key] = _Message(find_short(*key_parts(key)), key_parts(key)[1])
                 _learn(messages[key], cycles.get(key_parts(key)), names)
             _check(messages[key], table, rows, t[rows])
     return [_out(key, m) for key, m in sorted(messages.items())]
@@ -973,7 +980,8 @@ def _sample(m: _Message, table: pa.Table, rows: np.ndarray, most: int) -> None:
         chosen = np.unique((starts[:, None] + np.arange(PIECE)).ravel())
     else:
         chosen = np.arange(n)
-    data, sizes = _payloads(table, rows[chosen], 64)
+    length = m.find.message.length if m.find else 0
+    data, sizes = _payloads(table, rows[chosen], max(CAN_BYTES, length))
     m.samples.append(data)
     m.sizes.append(sizes)
     m.follows.append(np.r_[False, np.diff(chosen) == 1])
@@ -998,7 +1006,7 @@ def _learn(m: _Message, cycle: float | None, names: Names) -> None:
                 text = names.formula(use.algorithm)
                 own = OwnChecksum(m.find.message, x, m.can_id, text, use, names)
                 m.own.append(_OwnCheck(own, distance))
-                m.length = 64
+                m.length = max(CAN_BYTES, m.find.message.length)
             except FormulaError as e:
                 m.bad_formulas.append({"signal": x.name, "reason": str(e)})
     others = [x for x in m.find.message.signals if x.name not in given]
@@ -1221,7 +1229,7 @@ def try_formula(path: Path, key: tuple[int, int, bool], own: OwnChecksum, messag
         if not len(found):
             continue
         t = table["t_ns"].to_numpy()[found]
-        data, sizes = _payloads(table, found, 64)
+        data, sizes = _payloads(table, found, max(CAN_BYTES, message.length))
         carry = _Frames(message, data, sizes).carry(own.signal)
         for size in np.unique(sizes[carry]).tolist():
             chosen = np.flatnonzero(carry & (sizes == size))

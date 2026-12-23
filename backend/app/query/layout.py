@@ -12,11 +12,12 @@ from cantools.database.can import Message
 from cantools.database.can import Signal as DbcSignal
 
 from app.decoders.bulk import segments, signal_bits
+from app.domain import buses
 
 NO_PAGE = "NULL::VARCHAR"
 UNKNOWN = "?"  # any value that the DBC does not know. One page, so that there are never thousands
 DIGITS = "0123456789ABCDEF"
-KEY = "((channel::BIGINT << 32) | (extended::BIGINT << 30) | can_id)"
+KEY = buses.KEY
 
 Messages = Iterable[tuple[int, Message]]  # with the identifier, packed as in KEY
 
@@ -99,25 +100,34 @@ def _page(message: Message) -> str | None:
     return " || '.' || ".join(parts) or None
 
 
-def _by_message(messages: Messages, sql: Callable[[Message], str | None]) -> str:
+def _by_message(messages: Messages, sql: Callable[[int, Message], str | None]) -> str:
     """The cases for every identifier whose message has such an expression."""
     found = defaultdict(list)
     for key, message in messages:
-        if text := sql(message):
+        if text := sql(key, message):
             found[text].append(str(key))
     return " ".join(f"WHEN {KEY} IN ({', '.join(k)}) THEN {text}" for text, k in found.items())
 
 
 def page_sql(messages: Messages) -> str:
     """The value of the multiplexer, or NULL for a frame without one."""
-    cases = _by_message(messages, _page)
+
+    def page(key: int, message: Message) -> str | None:
+        found = _page(message)
+        if buses.bus_of(buses.unpack(key)[0]) != buses.FLEXRAY:
+            return found
+        # Messages in different cycles of one slot
+        name = "'" + message.name.replace("'", "''") + "'"
+        return f"{name} || '.' || {found}" if found else name
+
+    cases = _by_message(messages, page)
     return f"CASE WHEN error OR remote THEN NULL {cases} END" if cases else NO_PAGE
 
 
 def content_sql(messages: Messages, ignored: Callable[[str, str], bool]) -> str:
     """The data without the signals that are ignored, by the names of the message and the signal."""
 
-    def rest(message: Message) -> str | None:
+    def rest(_key: int, message: Message) -> str | None:
         always: set[int] = set()
         sometimes = defaultdict(set)  # by multiplexer and value
         multiplexer = None

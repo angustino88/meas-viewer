@@ -1,0 +1,410 @@
+"""Sample files of LIN, FlexRay and Ethernet, and one ARXML file that describes all of them.
+
+They are written byte by byte, because python-can knows only CAN. `samples.py` calls this.
+"""
+
+import struct
+from pathlib import Path
+from typing import NamedTuple
+
+import can
+import numpy as np
+
+SECONDS_OF_CYCLE = 0.005  # of FlexRay
+LIN_ID = 0x2D
+RADAR, STATE = 0x00010001, 0x12348001  # IDs of the PDUs on Ethernet. The second one is SOME/IP
+
+
+class Field(NamedTuple):
+    name: str
+    start: int
+    bits: int
+    factor: float = 1
+    offset: float = 0
+    unit: str = ""
+    big_endian: bool = False
+    texts: tuple[str, ...] = ()
+
+
+PDUS: dict[str, tuple[int, float, list[Field]]] = {  # length, cycle in s and signals
+    "SteeringPdu": (
+        8,
+        0.01,
+        [Field("SteeringAngle", 7, 16, 0.1, -1000, "deg", True), Field("SteeringValid", 16, 1)],
+    ),
+    "WindowPdu": (
+        4,
+        0.05,
+        [
+            Field("WindowPosition", 0, 8, 0.5, 0, "%"),
+            Field("MotorCurrent", 15, 12, 0.01, 0, "A", True),
+            Field("WindowState", 24, 2, texts=("Stopped", "Opening", "Closing")),
+        ],
+    ),
+    "WheelSpeedPdu": (
+        8,
+        0.01,
+        [
+            Field("WheelSpeedLeft", 0, 16, 0.01, 0, "km/h"),
+            Field("WheelSpeedRight", 16, 16, 0.01, 0, "km/h"),
+        ],
+    ),
+    "BrakePdu": (8, 0.01, [Field("BrakePressure", 7, 16, 0.01, 0, "bar", True)]),
+    "YawPdu": (4, 0.005, [Field("YawRate", 0, 16, 0.01, -300, "deg/s")]),
+    "RollPdu": (4, 0.005, [Field("RollRate", 0, 16, 0.01, -300, "deg/s")]),
+    "RadarPdu": (
+        8,
+        0.05,
+        [
+            Field("ObjectDistance", 7, 16, 0.01, 0, "m", True),
+            Field("ObjectSpeed", 23, 16, 0.01, -300, "m/s", True),
+        ],
+    ),
+    # After the second half of the SOME/IP header, which belongs to the PDU
+    "StatePdu": (12, 0.1, [Field("BatteryCharge", 71, 16, 0.1, 0, "%", True)]),
+}
+# Frame: length, and the PDUs with the byte where they begin
+FRAMES = {
+    "SteeringFrame": (8, [("SteeringPdu", 0)]),
+    "WindowFrame": (4, [("WindowPdu", 0)]),
+    "WheelSpeedFrame": (8, [("WheelSpeedPdu", 0)]),
+    "BrakeFrame": (8, [("BrakePdu", 0)]),
+    "MotionFrame": (16, [("YawPdu", 0), ("RollPdu", 8)]),
+}
+SLOTS = (  # slot, first cycle, repetition and frame
+    (23, 0, 2, "WheelSpeedFrame"),
+    (23, 1, 2, "BrakeFrame"),
+    (40, 0, 1, "MotionFrame"),
+)
+
+
+def _encode(pdu: str, values: dict[str, float]) -> bytes:
+    length, _, fields = PDUS[pdu]
+    data = 0
+    for f in fields:
+        raw = round((values[f.name] - f.offset) / f.factor) & ((1 << f.bits) - 1)
+        for i in range(f.bits):
+            if f.big_endian:  # from the most significant bit on, downwards in every byte
+                place = 8 * (f.start // 8) + 7 - f.start % 8 + i
+                bit, at = raw >> (f.bits - 1 - i) & 1, 8 * (place // 8) + 7 - place % 8
+            else:
+                bit, at = raw >> i & 1, f.start + i
+            data |= bit << at
+    return data.to_bytes(length, "little")
+
+
+def values_at(t: float) -> dict[str, float]:
+    """What was recorded, for the tests."""
+    wave = float(np.sin(t))
+    return {
+        "WindowPosition": 50 + round(80 * wave) / 2,
+        "MotorCurrent": 5 + round(300 * wave) / 100,
+        "WindowState": int(t) % 3,
+        "WheelSpeedLeft": 80 + round(1000 * wave) / 100,
+        "WheelSpeedRight": 81 + round(1000 * wave) / 100,
+        "BrakePressure": 20 + round(1000 * wave) / 100,
+        "YawRate": round(1000 * wave) / 100,
+        "RollRate": round(-500 * wave) / 100,
+        "ObjectDistance": 60 + round(2000 * wave) / 100,
+        "ObjectSpeed": round(-700 * wave) / 100,
+        "BatteryCharge": 70 + round(50 * wave) / 10,
+    }
+
+
+def _udp(port: int, payload: bytes) -> bytes:
+    udp = struct.pack(">HHHH", 50000, port, 8 + len(payload), 0) + payload
+    ip = struct.pack(
+        ">BBHHHBBH4s4s", 0x45, 0, 20 + len(udp), 1, 0, 64, 17, 0, b"\xa0\0\0\1", b"\xe0\0\0\5"
+    )
+    mac = bytes.fromhex("01005e000005020000000001 8100 0005 0800")
+    return mac + ip + udp
+
+
+def pdu(header: int, data: bytes) -> bytes:
+    return struct.pack(">II", header, len(data)) + data
+
+
+ARP = bytes.fromhex("ffffffffffff 020000000001 0806 0001080006040001") + bytes(38)
+
+
+def _events(seconds: float) -> list[tuple[float, str, tuple]]:
+    events: list[tuple[float, str, tuple]] = []
+    for t in np.arange(0, seconds, 0.05).tolist():
+        v = values_at(t)
+        events.append((t + 0.001, "lin", (LIN_ID, _encode("WindowPdu", v), "")))
+        if round(t / 0.05) % 100 == 50:
+            events.append((t + 0.011, "lin", (LIN_ID, _encode("WindowPdu", v), "checksum")))
+            events.append((t + 0.021, "lin", (0x31, b"", "no response")))
+        payload = pdu(RADAR, _encode("RadarPdu", v))
+        if round(t / 0.05) % 2 == 0:
+            header = struct.pack(">HHBBBB", 0, 1, 1, 1, 2, 0)  # a notification
+            payload += pdu(STATE, header + _encode("StatePdu", v)[8:])
+        events.append((t + 0.002, "ethernet", (_udp(30490, payload),)))
+        if round(t / 0.05) % 20 == 0:
+            events.append((t + 0.003, "ethernet", (ARP,)))
+    for i, t in enumerate(np.arange(0, seconds, SECONDS_OF_CYCLE).tolist()):
+        v, cycle = values_at(t), i % 64
+        for slot, first, repetition, frame in SLOTS:
+            if cycle % repetition != first:
+                continue
+            length, content = FRAMES[frame]
+            data = bytearray(length)
+            for name, at in content:
+                data[at : at + PDUS[name][0]] = _encode(name, v)
+            events.append((t + slot * 2e-5, "flexray", (slot, 3, cycle, bytes(data), 0x02)))
+        events.append((t + 60 * 2e-5, "flexray", (60, 1, cycle, bytes(8), 0x01)))  # a null frame
+    return sorted(events, key=lambda e: e[0])
+
+
+def _blf(writer: can.BLFWriter, t: float, kind: str, content: tuple) -> None:
+    if kind == "lin":
+        identifier, data, problem = content
+        start = struct.pack("<QIHH", round(t * 1e9), 19200, 1, 0) + bytes(16)
+        start += struct.pack("<HHBBBB", 0, 0, 0, identifier, len(data), 1) + bytes(72)
+        if problem == "no response":
+            body = start[:40] + bytes(24)
+            writer._add_object(58, body, t)
+        else:
+            end = struct.pack("<8sHBB", data, 0x55, 0, 0) + bytes(28)
+            writer._add_object(60 if problem else 57, start + end, t)
+    elif kind == "flexray":
+        slot, sides, cycle, data, flags = content
+        head = struct.pack(
+            "<HHHHIIHHHHHHIIII",
+            1, 1, sides, 0, 0, 0, slot, 0, 0, len(data), len(data), cycle, 5, 0, flags, 0,
+        )  # fmt: skip
+        writer._add_object(50, head + data, t)
+    else:
+        (frame,) = content
+        head = struct.pack("<HHHHQIHHII", 32, 0, 1, 1, 0, 0, 0, len(frame), 0, 0)
+        writer._add_object(120, head + frame, t)
+
+
+def _asc(writer: can.ASCWriter, t: float, kind: str, content: tuple) -> None:
+    if kind == "lin":
+        identifier, data, problem = content
+        text = " ".join(f"{x:02x}" for x in data)
+        if problem == "no response":
+            line = f"Li {identifier:x} TransmErr header time = 40, full time = 166"
+        elif problem:
+            line = f"Li {identifier:x} CSErr Rx {len(data)} {text} checksum = 55 CSM = enhanced"
+        else:
+            line = f"Li {identifier:x} Rx {len(data)} {text} checksum = 55 CSM = enhanced"
+    elif kind == "flexray":
+        slot, sides, cycle, data, flags = content
+        text = " ".join(f"{x:02x}" for x in data)
+        n = f"{len(data):x}"
+        line = (
+            f"Fr RMSG 0 0 1 {sides} {slot:x} {cycle:x} Rx 0 {flags:x} 5 0 0 x {n} {n} {text} 0 0 0"
+        )
+    else:
+        (frame,) = content
+        line = f"ETH 1 Rx {len(frame):x}:{frame.hex().upper()}"
+    writer.log_event(line, t)
+
+
+def write_log(path: Path, seconds: float, start: float) -> None:
+    with can.Logger(path) as writer:
+        write = _asc if isinstance(writer, can.ASCWriter) else _blf
+        for t, kind, content in _events(seconds):
+            write(writer, start + t, kind, content)
+
+
+# The ARXML file
+
+
+def _tag(name: str, *content: str, dest: str = "") -> str:
+    attribute = f' DEST="{dest}"' if dest else ""
+    return f"<{name}{attribute}>{''.join(content)}</{name}>"
+
+
+def _short(name: str) -> str:
+    return _tag("SHORT-NAME", name)
+
+
+def _elements(package: str, *elements: str) -> str:
+    return _tag("AR-PACKAGE", _short(package), _tag("ELEMENTS", *elements))
+
+
+def _compu(f: Field) -> str:
+    if f.texts:
+        scales = [
+            _tag(
+                "COMPU-SCALE",
+                _tag("LOWER-LIMIT", str(i)),
+                _tag("UPPER-LIMIT", str(i)),
+                _tag("COMPU-CONST", _tag("VT", text)),
+            )
+            for i, text in enumerate(f.texts)
+        ]
+        category = "TEXTTABLE"
+    else:
+        up = _tag("COMPU-NUMERATOR", _tag("V", str(f.offset)), _tag("V", str(f.factor)))
+        down = _tag("COMPU-DENOMINATOR", _tag("V", "1"))
+        scales = [_tag("COMPU-SCALE", _tag("COMPU-RATIONAL-COEFFS", up, down))]
+        category = "LINEAR"
+    unit = _tag("UNIT-REF", f"/Units/{_unit_name(f.unit)}", dest="UNIT") if f.unit else ""
+    scales_of = _tag("COMPU-INTERNAL-TO-PHYS", _tag("COMPU-SCALES", *scales))
+    name = _short(f"{f.name}Compu")
+    return _tag("COMPU-METHOD", name, _tag("CATEGORY", category), unit, scales_of)
+
+
+def _unit_name(unit: str) -> str:
+    return "Unit_" + "".join(c if c.isalnum() else "_" if c == "/" else "Percent" for c in unit)
+
+
+def _system_signal(f: Field) -> str:
+    compu = _tag("COMPU-METHOD-REF", f"/Compu/{f.name}Compu", dest="COMPU-METHOD")
+    props = _tag("SW-DATA-DEF-PROPS-VARIANTS", _tag("SW-DATA-DEF-PROPS-CONDITIONAL", compu))
+    return _tag("SYSTEM-SIGNAL", _short(f.name), _tag("PHYSICAL-PROPS", props))
+
+
+def _i_signal(f: Field) -> str:
+    reference = _tag("SYSTEM-SIGNAL-REF", f"/Signals/{f.name}", dest="SYSTEM-SIGNAL")
+    return _tag("I-SIGNAL", _short(f.name), _tag("LENGTH", str(f.bits)), reference)
+
+
+def _pdu(name: str) -> str:
+    length, cycle, fields = PDUS[name]
+    period = _tag("CYCLIC-TIMING", _tag("TIME-PERIOD", _tag("VALUE", str(cycle))))
+    mode = _tag("TRANSMISSION-MODE-DECLARATION", _tag("TRANSMISSION-MODE-TRUE-TIMING", period))
+    timing = _tag("I-PDU-TIMING-SPECIFICATIONS", _tag("I-PDU-TIMING", mode))
+    mappings = [
+        _tag(
+            "I-SIGNAL-TO-I-PDU-MAPPING",
+            _short(f"{f.name}Mapping"),
+            _tag("I-SIGNAL-REF", f"/ISignals/{f.name}", dest="I-SIGNAL"),
+            _tag(
+                "PACKING-BYTE-ORDER",
+                f"MOST-SIGNIFICANT-BYTE-{'FIRST' if f.big_endian else 'LAST'}",
+            ),
+            _tag("START-POSITION", str(f.start)),
+        )
+        for f in fields
+    ]
+    signals = _tag("I-SIGNAL-TO-PDU-MAPPINGS", *mappings)
+    return _tag("I-SIGNAL-I-PDU", _short(name), _tag("LENGTH", str(length)), timing, signals)
+
+
+def _frame(name: str, kind: str) -> str:
+    length, content = FRAMES[name]
+    mappings = [
+        _tag(
+            "PDU-TO-FRAME-MAPPING",
+            _short(f"{p}Mapping"),
+            _tag("PACKING-BYTE-ORDER", "MOST-SIGNIFICANT-BYTE-LAST"),
+            _tag("PDU-REF", f"/Pdus/{p}", dest="I-SIGNAL-I-PDU"),
+            _tag("START-POSITION", str(8 * at)),
+        )
+        for p, at in content
+    ]
+    size = _tag("FRAME-LENGTH", str(length))
+    return _tag(kind, _short(name), size, _tag("PDU-TO-FRAME-MAPPINGS", *mappings))
+
+
+def _cluster(kind: str, name: str, channels: str) -> str:
+    content = _tag("PHYSICAL-CHANNELS", channels)
+    variants = _tag(f"{kind}-CLUSTER-VARIANTS", _tag(f"{kind}-CLUSTER-CONDITIONAL", content))
+    return _tag(f"{kind}-CLUSTER", _short(name), variants)
+
+
+def _slots(side: str) -> str:
+    triggerings = []
+    for slot, first, repetition, frame in SLOTS:
+        repeated = _tag("CYCLE-REPETITION", f"CYCLE-REPETITION-{repetition}")
+        cycle = _tag("CYCLE-REPETITION", _tag("BASE-CYCLE", str(first)), repeated)
+        timing = _tag(
+            "FLEXRAY-ABSOLUTELY-SCHEDULED-TIMING",
+            _tag("COMMUNICATION-CYCLE", cycle),
+            _tag("SLOT-ID", str(slot)),
+        )
+        triggerings.append(
+            _tag(
+                "FLEXRAY-FRAME-TRIGGERING",
+                _short(f"{frame}Triggering{side}"),
+                _tag("FRAME-REF", f"/Frames/{frame}", dest="FLEXRAY-FRAME"),
+                _tag("ABSOLUTELY-SCHEDULED-TIMINGS", timing),
+            )
+        )
+    name = _tag("CHANNEL-NAME", f"CHANNEL-{side}")
+    slots = _tag("FRAME-TRIGGERINGS", *triggerings)
+    return _tag("FLEXRAY-PHYSICAL-CHANNEL", _short(f"Channel{side}"), slots, name)
+
+
+def arxml() -> str:
+    fields = [f for _, _, some in PDUS.values() for f in some]
+    units = [
+        _tag("UNIT", _short(_unit_name(u)), _tag("DISPLAY-NAME", u))
+        for u in sorted({f.unit for f in fields if f.unit})
+    ]
+
+    def triggering(kind: str, frame: str, *more: str) -> str:
+        reference = _tag("FRAME-REF", f"/Frames/{frame}", dest=f"{kind}-FRAME")
+        if kind == "LIN":
+            reference = reference.replace("LIN-FRAME", "LIN-UNCONDITIONAL-FRAME")
+        content = _tag(f"{kind}-FRAME-TRIGGERING", _short(f"{frame}Triggering"), reference, *more)
+        name = _short(f"{kind.title()}Channel")
+        return _tag(f"{kind}-PHYSICAL-CHANNEL", name, _tag("FRAME-TRIGGERINGS", content))
+
+    can_bus = triggering(
+        "CAN", "SteeringFrame", _tag("CAN-ADDRESSING-MODE", "STANDARD"), _tag("IDENTIFIER", "256")
+    )
+    lin_bus = triggering(
+        "LIN", "WindowFrame", _tag("IDENTIFIER", str(LIN_ID)), _tag("LIN-CHECKSUM", "ENHANCED")
+    )
+    channel = "/Network/Backbone/EthernetChannel"
+    pdus = {"RadarPdu": RADAR, "StatePdu": STATE}
+    triggerings = [
+        _tag(
+            "PDU-TRIGGERING",
+            _short(f"{p}Triggering"),
+            _tag("I-PDU-REF", f"/Pdus/{p}", dest="I-SIGNAL-I-PDU"),
+        )
+        for p in pdus
+    ]
+    identifiers = [
+        _tag(
+            "SO-CON-I-PDU-IDENTIFIER",
+            _short(f"{p}Identifier"),
+            _tag("HEADER-ID", str(header)),
+            _tag("PDU-TRIGGERING-REF", f"{channel}/{p}Triggering", dest="PDU-TRIGGERING"),
+        )
+        for p, header in pdus.items()
+    ]
+    ethernet = _tag(
+        "ETHERNET-PHYSICAL-CHANNEL",
+        _short("EthernetChannel"),
+        _tag("PDU-TRIGGERINGS", *triggerings),
+    )
+    packages = [
+        _elements("Units", *units),
+        _elements("Compu", *map(_compu, fields)),
+        _elements("Signals", *map(_system_signal, fields)),
+        _elements("ISignals", *map(_i_signal, fields)),
+        _elements("Pdus", *map(_pdu, PDUS)),
+        _elements(
+            "Frames",
+            _frame("SteeringFrame", "CAN-FRAME"),
+            _frame("WindowFrame", "LIN-UNCONDITIONAL-FRAME"),
+            *(_frame(f, "FLEXRAY-FRAME") for f in ("WheelSpeedFrame", "BrakeFrame", "MotionFrame")),
+        ),
+        _elements(
+            "Network",
+            _cluster("CAN", "Steering", can_bus),
+            _cluster("LIN", "Doors", lin_bus),
+            _cluster("FLEXRAY", "Chassis", _slots("A") + _slots("B")),
+            _cluster("ETHERNET", "Backbone", ethernet),
+            _tag(
+                "SOCKET-CONNECTION-IPDU-IDENTIFIER-SET",
+                _short("Identifiers"),
+                _tag("I-PDU-IDENTIFIERS", *identifiers),
+            ),
+        ),
+    ]
+    head = (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<AUTOSAR xmlns="http://autosar.org/schema/r4.0"'
+        ' xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'
+        ' xsi:schemaLocation="http://autosar.org/schema/r4.0 AUTOSAR_00050.xsd">\n'
+    )
+    return head + _tag("AR-PACKAGES", *packages) + "\n</AUTOSAR>\n"

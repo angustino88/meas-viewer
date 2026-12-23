@@ -387,7 +387,7 @@ def test_an_older_database_is_taken_over(tmp_path):
         (now,),
     )
     db.execute("UPDATE measurements SET status = 'TRASHED', trashed_at = ? WHERE id = 'm1'", (now,))
-    db.execute("INSERT INTO bus_databases VALUES ('e', 'w2', 'a.dbc', 'x', 5, 0, ?)", (now,))
+    db.execute("INSERT INTO bus_databases VALUES ('e', 'w2', 'a.dbc', 'x', 5, 0, ?, '[]')", (now,))
     db.execute("UPDATE database_attachments SET database_id = 'e'")
     db.execute("UPDATE measurements SET workspace_id = 'w2' WHERE id = 'm1'")
     db.commit()

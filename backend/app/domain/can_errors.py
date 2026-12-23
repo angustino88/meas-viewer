@@ -1,4 +1,4 @@
-"""What a CAN controller reports about error frames and itself, as Vector tools log it."""
+"""What a controller reports about error frames and itself, as Vector tools log it."""
 
 import re
 
@@ -15,7 +15,15 @@ TYPES = (
     "ACK error",
     "Overload",
     "Bit error",
+    # Of other buses
+    "Checksum error",
+    "Receive error",
+    "No response",
+    "Sync error",
+    "Frame error",
 )
+_CAN_TYPES = 11
+CHECKSUM_ERROR, RECEIVE_ERROR, NO_RESPONSE, SYNC_ERROR, FRAME_ERROR = range(_CAN_TYPES, 16)
 
 # Segment codes of the SJA1000 controller, the same as CAN_ERR_PROT_LOC in linux/can/error.h
 PLACES = {
@@ -60,7 +68,7 @@ def from_registers(flags: int, ecc: int, extended: int) -> tuple[int, int]:
 
 def from_can_core(extended: int) -> int:
     kind = (extended >> 6 & 0x3F) + 1
-    return kind if kind < len(TYPES) else 0
+    return kind if kind < _CAN_TYPES else 0
 
 
 def state_from_text(text: str) -> int | None:

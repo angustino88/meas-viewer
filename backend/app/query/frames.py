@@ -1,4 +1,4 @@
-"""CAN trace queries."""
+"""Trace queries, for the frames of all buses."""
 
 import re
 from dataclasses import dataclass
@@ -12,12 +12,13 @@ from sqlalchemy.orm import Session
 
 from app.decoders import j1939
 from app.decoders.bulk import segments
-from app.decoders.dbc import Match, MessageMatcher, load_dbc
-from app.domain import can_errors
+from app.decoders.dbc import Match, MessageMatcher
+from app.domain import buses, can_errors
 from app.domain.models import DatabaseAttachment, FrameIdSummary
 from app.processing.checks import name_pattern
-from app.query import data_pattern, layout
+from app.query import data_pattern, layout, network
 from app.query.duck import cursor
+from app.services.databases import matcher_of
 from app.storage.local import LocalStorage
 
 
@@ -25,8 +26,7 @@ def matcher_for(
     s: Session, attachment_id: str, storage: LocalStorage
 ) -> tuple[MessageMatcher, int]:
     a = s.get_one(DatabaseAttachment, attachment_id)
-    db = load_dbc(storage.database_path(a.database_id))
-    return MessageMatcher(a.id, db, a.j1939), a.can_channel
+    return matcher_of(a, storage), a.can_channel
 
 
 class TraceDecoder:
@@ -55,6 +55,13 @@ class TraceDecoder:
             found = (m.find(can_id, extended) for m in self.matchers(channel))
             self._cache[key] = next((m for m in found if m), None)
         return self._cache[key]
+
+    def name(self, channel: int, can_id: int, extended: bool) -> str | None:
+        """Of its message. A FlexRay slot without a cycle can have several."""
+        for matcher in self.matchers(channel):
+            if found := matcher.find_all(can_id, extended):
+                return ", ".join(dict.fromkeys(m.message.name for m in found))
+        return None
 
 
 def identifiers_for(
@@ -128,10 +135,10 @@ class TraceFilter:
             if not self.identifiers:
                 return "false", {}
             params["ids"] = _packed(self.identifiers)
-            parts.append(_ONE_OF.format("$ids"))
+            parts.append(_one_of("$ids", self.identifiers))
         if self.hidden:
             params["hidden"] = _packed(self.hidden)
-            parts.append(f"NOT ({_ONE_OF.format('$hidden')})")
+            parts.append(f"NOT ({_one_of('$hidden', self.hidden)})")
         if self.data:
             parts.append("regexp_matches(hex(data), $data)")
             params["data"] = data_pattern.regex(self.data)
@@ -149,20 +156,28 @@ class TraceFilter:
         return " AND ".join(parts) or "true", params
 
 
+# An identifier in the lists of the trace. The cycles of a FlexRay slot are one row, unless the
+# database has several messages for them: these are different pages.
+ROW_ID = buses.ROW_ID
 # Fixed position has one row for each of these, and for each value of the multiplexer. Every filter
 # takes or leaves all frames of such a group, apart from those that look at the data.
-SAME = "channel, can_id, extended, rx, error"
+SAME = f"channel, {ROW_ID}, extended, rx, error"
 
 # Same packing as the frame index: one integer list is much faster than ORs.
 # An error frame without an identifier is stored with 0.
-_ONE_OF = (
-    "(NOT error OR can_id > 0) AND list_contains({}, (channel::BIGINT << 32) "
-    "| (extended::BIGINT << 30) | can_id)"
-)
+_KNOWN_ID = "(NOT error OR can_id > 0)"
+
+
+def _one_of(name: str, identifiers: list[tuple[int, int, bool]]) -> str:
+    test = f"list_contains({name}, {buses.KEY})"
+    # A filter for FlexRay can have the whole slot, or only one of its cycles.
+    if any(buses.bus_of(c) == buses.FLEXRAY for c, _, _ in identifiers):
+        test = f"({test} OR list_contains({name}, {buses.key_sql(ROW_ID)}))"
+    return f"{_KNOWN_ID} AND {test}"
 
 
 def _packed(identifiers: list[tuple[int, int, bool]]) -> list[int]:
-    return [(c << 32) | (int(x) << 30) | i for c, i, x in identifiers]
+    return [buses.pack(c, i, int(x)) for c, i, x in identifiers]
 
 
 def search_identifiers(
@@ -175,7 +190,7 @@ def search_identifiers(
     for key in recorded_identifiers(s, measurement_id):
         match = decoder.find(*key)
         name = match.message.name if match else ""
-        if any(test(key[1], name) for test in tests):
+        if any(test(key, name) for test in tests):
             result.append(key)
     return result
 
@@ -190,14 +205,27 @@ def _identifier_test(word: str):
         number = re.compile(
             "".join({"*": ".*", "?": "."}.get(c, re.escape(c)) for c in digits), re.IGNORECASE
         )
-        return lambda can_id, text: (
-            bool(number.fullmatch(f"{can_id:x}")) or (not only_id and bool(name.search(text)))
+        return lambda key, text: (
+            bool(number.fullmatch(_searched(key))) or (not only_id and bool(name.search(text)))
         )
-    try:
-        wanted = int(digits, 16)
-    except ValueError:
-        wanted = None
-    return lambda can_id, text: can_id == wanted or (not only_id and word in text.lower())
+    return lambda key, text: (
+        _searched(key) == digits
+        or (not only_id and (word in text.lower() or word in _protocol(key)))
+    )
+
+
+def _searched(key: tuple[int, int, bool]) -> str:
+    """The number that the trace shows: hexadecimal, but FlexRay slots and ports are decimal."""
+    channel, identifier, _ = key
+    if buses.bus_of(channel) == buses.FLEXRAY:
+        return str(buses.flexray_parts(identifier)[0])
+    if buses.bus_of(channel) == buses.ETHERNET and identifier >> 16:
+        return str(identifier & 0xFFFF)
+    return f"{identifier:x}"
+
+
+def _protocol(key: tuple[int, int, bool]) -> str:
+    return buses.identifier_name(*key).lower() if buses.bus_of(key[0]) == buses.ETHERNET else ""
 
 
 def recorded_identifiers(s: Session, measurement_id: str) -> list[tuple[int, int, bool]]:
@@ -218,7 +246,7 @@ def read_identifiers(keys: str) -> list[tuple[int, int, bool]]:
     """Separated by dots, which stay one character in an address."""
     result = []
     for key in keys.split("."):
-        found = re.fullmatch(r"(\d{1,3})-([0-9A-F]{1,8})(x?)", key)
+        found = re.fullmatch(r"(\d{1,5})-([0-9A-F]{1,8})(x?)", key)
         if not found:
             raise ValueError(f"{key[:20]!r} is not an identifier.")
         result.append((int(found[1]), int(found[2], 16), bool(found[3])))
@@ -232,22 +260,24 @@ def list_identifiers(s: Session, measurement_id: str, decoder: TraceDecoder) -> 
         .where(FrameIdSummary.measurement_id == measurement_id)
         .order_by(FrameIdSummary.can_channel, FrameIdSummary.extended, FrameIdSummary.can_id)
     )
-    result = []
+    result = {}
     for row in rows:
-        key = (row.can_channel, row.can_id, row.extended)
+        identifier = buses.without_cycle(row.can_channel, row.can_id)
+        key = (row.can_channel, identifier, row.extended)
+        if key in result:  # another cycle of a FlexRay slot
+            result[key]["frame_count"] += row.frame_count
+            continue
         match = decoder.find(*key)
-        result.append(
-            {
-                "key": identifier_key(*key),
-                "channel": row.can_channel,
-                "can_id": row.can_id,
-                "extended": row.extended,
-                "name": match.message.name if match else None,
-                "source_address": match.source_address if match else None,
-                "frame_count": row.frame_count,
-            }
-        )
-    return result
+        result[key] = {
+            "key": identifier_key(*key),
+            "channel": row.can_channel,
+            "can_id": identifier,
+            "extended": row.extended,
+            "name": decoder.name(*key),
+            "source_address": match.source_address if match else None,
+            "frame_count": row.frame_count,
+        }
+    return list(result.values())
 
 
 def page(path: Path, f: TraceFilter, offset: int, limit: int) -> list[dict]:
@@ -312,7 +342,7 @@ def page_with_gaps(path: Path, f: TraceFilter, offset: int, limit: int) -> list[
         found = cursor().execute(
             f"SELECT {SAME}, {f.pages} AS page, max(frame), arg_max(t_ns, frame), "
             "arg_max(data, frame) FROM read_parquet($p) "
-            "WHERE frame >= $low AND frame < $high AND list_contains($ids, can_id) "
+            f"WHERE frame >= $low AND frame < $high AND list_contains($ids, {ROW_ID}) "
             f"GROUP BY {SAME}, page ORDER BY max(frame) DESC",
             {"p": str(path), "low": low, "high": high, "ids": list({k[1] for k in first_alike})},
         )
@@ -335,13 +365,13 @@ def frames_before(path: Path, rows: list[dict], pages: str) -> dict[int, Before]
     found = cursor().execute(
         "SELECT * FROM (SELECT frame, lag(t_ns) OVER same, lag(frame) OVER alike, "
         "lag(data) OVER alike FROM read_parquet($p) "
-        "WHERE list_contains($ids, can_id) AND frame <= $last "
+        f"WHERE list_contains($ids, {ROW_ID}) AND frame <= $last "
         f"WINDOW same AS (PARTITION BY {SAME} ORDER BY frame), "
         f"alike AS (PARTITION BY {SAME}, {pages} ORDER BY frame)) "
         "WHERE list_contains($numbers, frame)",
         {
             "p": str(path),
-            "ids": list({r["can_id"] for r in rows}),
+            "ids": list({_same(r)[1] for r in rows}),
             "last": max(numbers),
             "numbers": numbers,
         },
@@ -350,7 +380,9 @@ def frames_before(path: Path, rows: list[dict], pages: str) -> dict[int, Before]
 
 
 def _same(row: dict) -> tuple:
-    return tuple(row[name] for name in SAME.split(", "))
+    channel, extended = row["channel"], row["extended"]
+    identifier = buses.without_cycle(channel, row["can_id"])
+    return channel, identifier, extended, row["rx"], row["error"]
 
 
 def messages(s: Session, measurement_id: str, decoder: TraceDecoder) -> list[tuple[int, Message]]:
@@ -424,7 +456,7 @@ def latest(path: Path, f: TraceFilter, t_ns: int | None) -> list[tuple[dict, dic
         .execute(
             f"SELECT max(frame, 2) FROM read_parquet($p) WHERE {where} "
             f"GROUP BY {SAME}, {f.pages} "
-            f"ORDER BY channel, error, extended, can_id, rx, {f.pages}",
+            f"ORDER BY channel, error, extended, {ROW_ID}, rx, {f.pages}",
             {"p": str(path), **params},
         )
         .fetchall()
@@ -457,6 +489,7 @@ def one(path: Path, frame: int) -> dict | None:
 
 def describe(row: dict, decoder: TraceDecoder) -> dict:
     """Trace row for the API: raw frame plus message name and J1939 addresses."""
+    bus = buses.bus_of(row["channel"])
     match = None
     if not row["error"] or row["can_id"]:
         match = decoder.find(row["channel"], row["can_id"], row["extended"])
@@ -471,6 +504,7 @@ def describe(row: dict, decoder: TraceDecoder) -> dict:
         "j1939": None,
         "error_type": can_errors.TYPES[row.get("error_type") or 0],
         "error_place": can_errors.PLACES.get(row.get("error_place")),
+        "route": network.route(bytes(row["data"])) if bus == buses.ETHERNET else None,
     }
     if match:
         result["name"] = match.message.name
@@ -492,7 +526,7 @@ def decode_row(row: dict, decoder: TraceDecoder) -> list[dict]:
     if row["error"] or row["remote"]:
         return []
     match = decoder.find(row["channel"], row["can_id"], row["extended"])
-    if not match:
+    if not match or match.message.is_container:
         return []
     message, data = match.message, bytes(row["data"])
     # Recorded data can be short or carry a multiplexer value the DBC does not know.

@@ -257,11 +257,13 @@ class BusDatabase(Base):
     checksum: Mapped[str] = mapped_column(String(64))
     message_count: Mapped[int] = mapped_column(Integer)
     has_j1939: Mapped[bool] = mapped_column(default=False)
+    # Buses in an ARXML file, each with name, bus (index in buses.NAMES) and number of messages
+    clusters: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
 
 class DatabaseAttachment(Base):
-    """A DBC attached to one CAN channel of one measurement."""
+    """A DBC, or one bus of an ARXML file, attached to one channel of one measurement."""
 
     __tablename__ = "database_attachments"
 
@@ -272,6 +274,7 @@ class DatabaseAttachment(Base):
     database_id: Mapped[str] = mapped_column(ForeignKey("bus_databases.id"))
     can_channel: Mapped[int] = mapped_column(Integer)
     j1939: Mapped[bool] = mapped_column(default=False)
+    cluster: Mapped[str] = mapped_column(String(255), default="", server_default="")  # ARXML only
     matched_messages: Mapped[int] = mapped_column(Integer, default=0)
     warnings: Mapped[list] = mapped_column(JSON, default=list)
     # Attached by itself: the name of the recording that had the same DBC on this channel
@@ -299,6 +302,7 @@ class DatabaseChoice(Base):
     database_id: Mapped[str] = mapped_column(ForeignKey("bus_databases.id", ondelete="CASCADE"))
     can_channel: Mapped[int] = mapped_column(Integer)
     j1939: Mapped[bool] = mapped_column(default=False)
+    cluster: Mapped[str] = mapped_column(String(255), default="", server_default="")  # ARXML only
     matched_messages: Mapped[int] = mapped_column(Integer, default=0)
     used_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
@@ -364,7 +368,7 @@ class FrameIdSummary(Base):
     measurement_id: Mapped[str] = mapped_column(
         ForeignKey("measurements.id", ondelete="CASCADE"), primary_key=True
     )
-    can_channel: Mapped[int] = mapped_column(Integer, primary_key=True)
+    can_channel: Mapped[int] = mapped_column(Integer, primary_key=True)  # see domain/buses.py
     can_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     extended: Mapped[bool] = mapped_column(primary_key=True)
     frame_count: Mapped[int] = mapped_column(BigInteger)

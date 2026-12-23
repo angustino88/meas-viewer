@@ -22,6 +22,8 @@ from can.io.blf import (
     CAN_MSG_STRUCT,
 )
 
+from app import samples_network
+
 START = datetime(2026, 12, 22, 8, 0, 0, tzinfo=UTC)
 
 # The log differs from it in two ways: Diagnostics is sent every 100 ms, and ClimateStatus never.
@@ -403,6 +405,9 @@ def write_all(folder: Path, seconds: float = 120) -> None:
     write_mf4(folder / "sample.mf4", seconds)
     write_can_log(folder / "sample.blf", seconds)
     write_can_log(folder / "sample.asc", seconds)
+    (folder / "sample_network.arxml").write_text(samples_network.arxml())
+    for name in ("sample_network.blf", "sample_network.asc"):
+        samples_network.write_log(folder / name, seconds, START.timestamp())
 
 
 if __name__ == "__main__":
