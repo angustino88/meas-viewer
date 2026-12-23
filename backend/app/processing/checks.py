@@ -240,7 +240,7 @@ class Constants:
     proof: int  # their number
 
     @classmethod
-    def learn(cls, rest: np.ndarray, group: np.ndarray) -> "Constants":
+    def learn(cls, rest: np.ndarray, group: np.ndarray) -> Constants:
         """The most common value in each group."""
         values, known = np.zeros(256, rest.dtype), np.zeros(256, bool)
         agree = 0
@@ -504,8 +504,8 @@ class _Message:
     follows: list[np.ndarray] = field(default_factory=list)
 
     length: int = 0
-    counters: list["_CounterCheck"] = field(default_factory=list)
-    checksums: list["_ChecksumCheck"] = field(default_factory=list)
+    counters: list[_CounterCheck] = field(default_factory=list)
+    checksums: list[_ChecksumCheck] = field(default_factory=list)
     dead: list[str] = field(default_factory=list)  # counters that never change
     # By their name in the DBC. They were not recognized in the data.
     unknown_counters: list[str] = field(default_factory=list)

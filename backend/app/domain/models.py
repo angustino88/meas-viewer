@@ -133,7 +133,7 @@ class Measurement(Base):
     last_opened_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
     owner: Mapped[User | None] = relationship()
-    groups: Mapped[list["ChannelGroup"]] = relationship(
+    groups: Mapped[list[ChannelGroup]] = relationship(
         back_populates="measurement", cascade="all, delete-orphan", passive_deletes=True
     )
 
@@ -205,7 +205,7 @@ class ChannelGroup(Base):
     source_address: Mapped[int | None] = mapped_column(Integer)  # J1939
 
     measurement: Mapped[Measurement] = relationship(back_populates="groups")
-    signals: Mapped[list["Signal"]] = relationship(
+    signals: Mapped[list[Signal]] = relationship(
         back_populates="group",
         cascade="all, delete-orphan",
         passive_deletes=True,

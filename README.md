@@ -80,7 +80,7 @@ cd backend && python -m app.samples ../samples
 
 ## Develop
 
-Python 3.12 or newer and Node 22. No Docker, PostgreSQL or Redis needed: by default the API uses SQLite and
+Python 3.14 or newer and Node 22. No Docker, PostgreSQL or Redis needed: by default the API uses SQLite and
 runs jobs in its own process.
 
 ```bash

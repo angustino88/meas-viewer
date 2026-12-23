@@ -239,7 +239,7 @@ class CanLogReader:
         f = getattr(f, "buffer", f)  # text files wrap a byte buffer
         try:
             return min(f.tell() / self.size, 1.0)
-        except (ValueError, OSError):
+        except ValueError, OSError:
             return 1.0
 
     def close(self) -> None:
@@ -354,6 +354,6 @@ def _asc_start(path: Path) -> int | None:
         return None
     try:
         return round(ASCReader._datetime_to_timestamp(found, UTC) * 1000) * 1_000_000
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         log.info("Unreadable ASC date: %s", found)
         return None

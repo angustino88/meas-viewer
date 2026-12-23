@@ -49,7 +49,7 @@ class MdfReader:
     def __init__(self, path: Path, temporary_folder: Path):
         try:
             self._mdf = MDF(path, temporary_folder=str(temporary_folder))
-        except (OSError, MemoryError):
+        except OSError, MemoryError:
             raise  # a problem of the server, not of the file
         except Exception as exc:  # asammdf fails in many ways, with texts only for programmers
             raise ValueError("This file is damaged or incomplete and cannot be read.") from exc
@@ -170,16 +170,16 @@ def _value_table(conversion) -> dict[str, str] | None:
     for i in range(10_000):
         try:
             value = conversion[f"val_{i}"]
-        except (KeyError, AttributeError, TypeError):
+        except KeyError, AttributeError, TypeError:
             try:
                 value = conversion[f"param_val_{i}"]
-            except (KeyError, AttributeError, TypeError):
+            except KeyError, AttributeError, TypeError:
                 break
         text = blocks.get(f"text_{i}")
         if text is None:
             try:
                 text = conversion[f"text_{i}"]
-            except (KeyError, AttributeError, TypeError):
+            except KeyError, AttributeError, TypeError:
                 break
         if isinstance(text, bytes) and float(value).is_integer():
             table[str(int(value))] = text.decode("utf-8", "replace").rstrip("\0 ")
