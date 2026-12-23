@@ -288,10 +288,19 @@ save the log as ASC to see its name.
 
 Files that were uploaded before error types and controller states were added lack them until they are uploaded again.
 
-Counters and checksums are recognized in the data, so they need no DBC and no secret IDs. Counters have 3, 4 or 8 bits
-and go up by one; of a longer counter, the lowest 8 bits are checked. At least 80% of the frames must be right, otherwise
-there is nothing to learn from. The **Messages** view shows "unknown" when the DBC names a counter or checksum that was
-not recognized. These checksums are known:
+Counters, checksums and invalid values need a DBC file. **Only its signals are checked**, at the place that it gives:
+
+| Signal | How it is found | What it is compared with |
+|---|---|---|
+| Live counter | Its name has `alive`, `rolling`, `MsgCnt`, `FrameCounter`, `SeqCtr`, `BZ` or similar | It goes up by one with every frame, in the range of the DBC. When the DBC only gives the size of the field, the highest value or 0 can be left out |
+| Checksum | Its name has `CRC`, `Checksum`, `ChkSum`, `Pruefsumme` or similar | The rest of the frame, with one of the kinds below |
+
+Signals with a less clear name, such as `EventCounter` or `CS`, are only checked when at least 80% of the frames fit.
+
+A DBC file does not say how a checksum is computed. The viewer therefore tries the known kinds at its place, and takes the one
+that fits at least 80% of the frames. The data ID is learned in the same way, so an ID that is wrong in every frame is not noticed.
+The **Messages** view shows "unknown" when no kind fits or a signal cannot be checked, and "no DBC" for messages that no DBC file
+has. Point at a cell to see the signal, its place and the kind of checksum. These are known:
 
 | Checksum | Polynomials | AUTOSAR E2E profiles |
 |---|---|---|

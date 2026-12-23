@@ -60,9 +60,9 @@ it('lists wrong counters, checksums and values', () => {
   const signal = { unit: 'deg', min: -780, max: 780, frames: 1, always: false, count: 1 }
   const list = findingsOf(bus([], [message({
     cycle_ns: null, dead_counters: ['Alive2'],
-    counters: [{ signal: null, byte: 1, bit: 0, length: 4, low: 0, high: 14, stuck: once(1, 5), jumps: once(2) }],
+    counters: [{ signal: 'Alive1', byte: 1, bit: 0, length: 4, low: 0, high: 14, stuck: once(1, 5), jumps: once(2) }],
     checksums: [
-      { signal: null, byte: 0, size: 2, name: 'CRC-16 0x1021', wrong: once(3) },
+      { signal: 'HeadCRC', byte: 0, size: 2, name: 'CRC-16 0x1021', wrong: once(3) },
       { signal: 'BatteryCRC', byte: 16, size: 2, name: 'CRC-16 0x1021', wrong: once(3, 2) },
     ],
     invalid: [
@@ -75,9 +75,9 @@ it('lists wrong counters, checksums and values', () => {
   expect(list.map((f) => [f.kind, f.text])).toEqual([
     ['counter', 'Alive2 never changes'],
     ['invalid', 'Never valid: Unused'],
-    ['counter', 'Counter stands still in 5 frames'],
-    ['counter', 'Counter jumps'],
-    ['checksum', 'Checksum in byte 0 is wrong in 1 frame'],
+    ['counter', 'Alive1 stands still in 5 frames'],
+    ['counter', 'Alive1 jumps'],
+    ['checksum', 'HeadCRC is wrong in 1 frame'],
     ['checksum', 'BatteryCRC is wrong in 2 frames'],
     ['invalid', 'Angle is 900 deg, allowed -780 to 780 deg'],
     ['invalid', 'State is "Invalid"'],
@@ -85,7 +85,7 @@ it('lists wrong counters, checksums and values', () => {
     ['invalid', 'Speed reports an error'],
   ])
   expect(isShortened(bus([], [message({ invalid: [{ ...signal, signal: 'Unused', always: true, list: [] }] })]), 2)).toBe(false)
-  expect(isShortened(bus([], [message({ checksums: [{ signal: null, byte: 0, size: 1, name: '', wrong: { ...none, count: 1 } }] })]), 2)).toBe(true)
+  expect(isShortened(bus([], [message({ checksums: [{ signal: 'CRC', byte: 0, size: 1, name: '', wrong: { ...none, count: 1 } }] })]), 2)).toBe(true)
 })
 
 it('says when the list is shortened', () => {

@@ -1,8 +1,8 @@
 """Bus health of a CAN log: the job that computes it, and its saved result.
 
-There are two files, because the invalid values depend on the attached DBC files and the
-rest does not. The numbers in their names count up when the content changes, so that old
-results are not used.
+There are two files, because counters, checksums and invalid values depend on the attached
+DBC files and the rest does not. The numbers in their names count up when the content
+changes, so that old results are not used.
 """
 
 import hashlib
@@ -21,7 +21,7 @@ from app.query.frames import TraceDecoder
 from app.storage.local import LocalStorage
 
 BUS = "bus-5.json"
-CHECKS = "checks-2"
+CHECKS = "checks-3"
 
 
 def _checks_name(s: Session, measurement_id: str) -> str:
@@ -51,7 +51,7 @@ def run(measurement_id: str, storage: LocalStorage, report: Report) -> None:
         cycles = {(m["channel"], m["can_id"], m["extended"]): m["cycle_ns"] for m in messages}
         result = checks.analyze(frames, cycles, decoder.find, report)
         _save(result, measurement_id, checks_name, storage, report)
-        for old in folder.glob(f"{CHECKS}-*.json"):
+        for old in folder.glob("checks-*.json"):
             if old.name != checks_name:
                 old.unlink(missing_ok=True)
 

@@ -58,7 +58,8 @@ def signal_bits(signal: DbcSignal) -> set[int]:
     return {8 * byte + right + i for byte, right, count in parts for i in range(count)}
 
 
-def _raw(signal: DbcSignal, data: np.ndarray, sizes: np.ndarray) -> Decoded:
+def raw_values(signal: DbcSignal, data: np.ndarray, sizes: np.ndarray) -> Decoded:
+    """One signal before scaling, without a look at its multiplexer."""
     parts = _segments(signal)
     value = np.zeros(len(data), "uint64")
     shift = 0
@@ -93,7 +94,7 @@ def decode_message(message: Message, payloads: list[bytes]) -> dict[str, Decoded
 
 def decode_matrix(message: Message, data: np.ndarray, sizes: np.ndarray) -> dict[str, Decoded]:
     """The same for the output of `payload_matrix`."""
-    raw = {s.name: _raw(s, data, sizes) for s in message.signals}
+    raw = {s.name: raw_values(s, data, sizes) for s in message.signals}
     by_name = {s.name: s for s in message.signals}
     active: dict[str, np.ndarray] = {}
 

@@ -10,7 +10,7 @@ import { type Column, RowList } from './RowList'
 
 const VIEWS: Record<BusView, string> = { findings: 'Findings', messages: 'Messages', load: 'Bus load' }
 
-/** Lost frames, counters, checksums, invalid values, errors and load. Only invalid values need a DBC. */
+/** Lost frames, counters, checksums, invalid values, errors and load. The DBC says what is a counter, a checksum or an invalid value. */
 export function BusPanel({ measurementId }: { measurementId: string }) {
   const client = useQueryClient()
   const bus = useBus()
@@ -69,6 +69,7 @@ export function BusPanel({ measurementId }: { measurementId: string }) {
             </label>
           </>
         )}
+        {bus.view !== 'load' && data.messages.every((m) => m.name === null) && <span className="muted small">Attach a DBC file to check live counters, checksums and values too.</span>}
         {bus.view === 'findings' && isShortened(data, bus.limit) && <span className="muted small">Only the 100 longest of each kind and message are listed.</span>}
       </div>
       {!data.complete && <Notice tone="warning">This file was read by an older version of the viewer. The types of error frames, some error frames and the state of the CAN controller can be missing. Upload it again to see them.</Notice>}
@@ -93,7 +94,7 @@ function Findings({ all }: { all: Finding[] }) {
   const { search, channel, kind } = useBus()
   const [picked, setPicked] = useState<Finding | null>(null)
   const rows = useMemo(() => all.filter((f) => (!kind || f.kind === kind) && matches(f, { search, channel })), [all, search, channel, kind])
-  if (!all.length) return <p className="empty">Nothing unusual: no lost frames, no wrong counters, checksums or values, and no error frames.</p>
+  if (!all.length) return <p className="empty">Nothing unusual was found in what could be checked. The Messages view shows what that is.</p>
   if (!rows.length) return <p className="empty">No finding matches this filter.</p>
   const at = picked ? rows.indexOf(picked) : -1
   return (
@@ -115,25 +116,28 @@ const MESSAGES: Column[] = [
   { title: 'Shortest', width: '72px', right: true, hint: 'Shortest distance of two frames' },
   { title: 'Longest', width: '72px', right: true, hint: 'Longest distance of two frames. Click a row to go there' },
   { title: 'Gaps', width: '48px', right: true, hint: 'How often at least the chosen number of frames was missing, while the bus was active' },
-  { title: 'Counter', width: '68px', right: true, hint: 'Frames in which the live counter stands still or jumps' },
-  { title: 'Checksum', width: '68px', right: true, hint: 'Frames with a wrong checksum' },
+  { title: 'Counter', width: '68px', right: true, hint: 'Frames in which the live counter of the DBC stands still or jumps' },
+  { title: 'Checksum', width: '68px', right: true, hint: 'Frames in which the checksum of the DBC is wrong' },
   { title: 'Invalid', width: '52px', right: true, hint: 'Signals with invalid values. This needs a DBC' },
 ]
 
 const Errors = ({ count, title }: { count: number; title: string }) => <span title={title} className={count ? 'error-text' : ''}>{count ? <b>{formatCount(count)}</b> : 'OK'}</span>
-const NotFound = ({ names }: { names: string[] }) => (names.length ? <span className="muted" title={`Not recognized: ${names.join(', ')}`}>unknown</span> : '–')
+const NoDbc = () => <span className="muted" title="No attached DBC file has this message">no DBC</span>
+const NotChecked = ({ names, why }: { names: string[]; why: string }) => (names.length ? <span className="muted" title={`${names.join(', ')}: ${why}`}>unknown</span> : '–')
 
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0)
 
-function counterCell({ counters, dead_counters: dead, unknown_counters }: BusMessage) {
+function counterCell({ name, counters, dead_counters: dead, unknown_counters }: BusMessage) {
+  if (name === null) return <NoDbc />
   if (dead.length) return <b className="error-text" title={`${dead.join(', ')} never changes`}>dead</b>
-  if (!counters.length) return <NotFound names={unknown_counters} />
-  const title = counters.map((c) => `${c.signal ?? 'Counter'}: byte ${c.byte}, bit ${c.bit}, ${c.length} bits, counts from ${c.low} to ${c.high}`).join('\n')
+  if (!counters.length) return <NotChecked names={unknown_counters} why="cannot be checked, for example because it is multiplexed or there are too few frames" />
+  const title = counters.map((c) => `${c.signal}: byte ${c.byte}, bit ${c.bit}, ${c.length} bits, counts from ${c.low} to ${c.high}`).join('\n')
   return <Errors count={sum(counters.map((c) => c.stuck.frames + c.jumps.frames))} title={title} />
 }
-function checksumCell({ checksums, unknown_checksums }: BusMessage) {
-  if (!checksums.length) return <NotFound names={unknown_checksums} />
-  const title = checksums.map((c) => `${c.signal ?? 'Checksum'}: ${c.name}, byte ${c.byte}${c.size > 1 ? ` to ${c.byte + c.size - 1}` : ''}`).join('\n')
+function checksumCell({ name, checksums, unknown_checksums }: BusMessage) {
+  if (name === null) return <NoDbc />
+  if (!checksums.length) return <NotChecked names={unknown_checksums} why="no known kind of checksum fits at the place that the DBC gives, or the data changes too little to tell" />
+  const title = checksums.map((c) => `${c.signal}: ${c.name}, byte ${c.byte}${c.size > 1 ? ` to ${c.byte + c.size - 1}` : ''}`).join('\n')
   return <Errors count={sum(checksums.map((c) => c.wrong.frames))} title={title} />
 }
 

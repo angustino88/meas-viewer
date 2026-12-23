@@ -85,14 +85,12 @@ export function findingsOf({ channels, messages, duration_ns }: BusHealth, limit
     const about = { kind: 'timing' as const, channel: m.channel, id: formatCanId(m.can_id, m.extended), name: m.name ?? '' }
     const whole = { start_ns: m.first_ns, end_ns: m.last_ns }
     for (const c of m.counters) {
-      const name = c.signal ?? (m.counters.length > 1 ? `Counter in byte ${c.byte}` : 'Counter')
-      for (const { count, ...range } of c.stuck.list) result.push({ ...about, ...range, kind: 'counter', text: `${name} stands still in ${frames(count)}` })
-      for (const { count, ...range } of c.jumps.list) result.push({ ...about, ...range, kind: 'counter', text: `${name} jumps${count > 1 ? ` ${formatCount(count)} times` : ''}` })
+      for (const { count, ...range } of c.stuck.list) result.push({ ...about, ...range, kind: 'counter', text: `${c.signal} stands still in ${frames(count)}` })
+      for (const { count, ...range } of c.jumps.list) result.push({ ...about, ...range, kind: 'counter', text: `${c.signal} jumps${count > 1 ? ` ${formatCount(count)} times` : ''}` })
     }
     for (const name of m.dead_counters) result.push({ ...about, ...whole, kind: 'counter', text: `${name} never changes` })
     for (const c of m.checksums) {
-      const name = c.signal ?? (m.checksums.length > 1 ? `Checksum in byte ${c.byte}` : 'Checksum')
-      for (const { count, ...range } of c.wrong.list) result.push({ ...about, ...range, kind: 'checksum', text: `${name} is wrong in ${frames(count)}` })
+      for (const { count, ...range } of c.wrong.list) result.push({ ...about, ...range, kind: 'checksum', text: `${c.signal} is wrong in ${frames(count)}` })
     }
     for (const s of m.invalid) for (const { value, reason, text, ...range } of s.list) result.push({ ...about, ...range, kind: 'invalid', text: `${s.signal} ${describe(s, value, reason, text)}` })
     const never = m.invalid.filter((s) => s.always).map((s) => s.signal)
