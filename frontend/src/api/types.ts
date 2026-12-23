@@ -248,7 +248,9 @@ export interface Frame {
   rx: boolean
   dlc: number
   data: string
-  previous: string | null // data of the frame before with the same ID
+  previous: string | null // data of the frame before with the same ID, and the same multiplexer value
+  page: string | null // only to tell the values of a multiplexer apart
+  multiplexer: string | null // its name and value
   name: string | null
   cycle_ns: number | null // since the frame before with the same ID
   gap_ns?: number | null // since the frame before in the trace
@@ -274,6 +276,7 @@ export interface TraceFilter {
   search: string
   messages: MessageChoice
   data: string // only frames with these bytes, see pattern.ts
+  changed: '' | 'data' | 'values' // only frames unlike the one before. values: not only a counter or a CRC
 }
 
 /** Only these messages, or all but these. The keys are those of `Identifier`. */

@@ -216,12 +216,12 @@ bookmarks and the CAN trace use only the open recording. A CAN log needs its DBC
 | View | Rows |
 |---|---|
 | **Chronological** | Every frame in the order of the recording |
-| **Fixed position** | One row per channel, ID and direction, with its last frame at the time of the active probe |
+| **Fixed position** | One row per channel, ID and direction, with its last frame at the time of the active probe. A multiplexed message has a row for each value of its multiplexer |
 
 | Time | Meaning |
 |---|---|
 | **Δt** | Since the frame before, of any ID that passes the filter. Only in chronological order |
-| **Δt ID** | Since the frame before with the same ID, whatever is between them: its cycle time |
+| **Δt ID** | Since the frame before with the same ID, whatever is between them: its cycle time. In fixed position, since the one with the same multiplexer value |
 | Between any two frames | Click one row and Shift+click another: the time is shown above the trace, and P1 and P2 go there |
 
 Click the name of a column to **sort** by it, again for the other way, and a third time to go back to the usual order. All frames are
@@ -236,8 +236,23 @@ click on **Δt ID** lists the longest gaps first: with one message chosen, these
 | **Next frame**, **Previous frame** | Goes to the same message again, without a filter. Also `Alt` `↓` and `Alt` `↑`. In fixed position, the probe goes there |
 | **Draw its signals** | Adds all signals of the message to the graph, in one lane |
 | **Compare with the selected frame** | Shows both frames next to each other: bytes, signals and their difference. Also **Compare** after Shift+click |
-| **Write a comment here** | A bookmark at the time of the frame |
+| **Write a comment here** | A bookmark at the time of the frame, see below |
 | **Copy row** | For a table in another program |
+
+**Comments** are the bookmarks of the recording. The column on the left has a symbol at each row with one: point at it to read the text,
+double-click to change it. A double click in the empty column writes a new one. A bookmark between two frames is at the next frame
+that the trace shows, and a line marks the rows of a time range. In fixed position, only a frame with exactly the same time has the symbol.
+
+**Only what changes:** the list with **All frames** makes a long trace shorter. Only in chronological order, for recordings of up to
+20 million frames.
+
+| Choice | Shows |
+|---|---|
+| **Changed only** | Frames whose data is not the same as in the frame before of this message |
+| **Changed, except counters and CRCs** | The same, but a new counter or CRC alone is no change |
+
+Which signals are counters and CRCs is known from their names in the DBC. In **Bus health**, **Names** adds others, for example a
+counter that is only called `Count`. The first frame of a message, error frames and remote frames are always shown.
 
 **Several messages:** **Messages** lists every message of the recording to tick. Untick some to hide them, or use **Untick all** and tick
 those that you want to see. The search field takes several IDs or names too: `0x100, Vehicle*`. A `*` stands for any text, a `?` for one
@@ -255,7 +270,8 @@ since the frame before with the same ID, also when that one is hidden.
 
 To find a value of a signal instead, use **Events**.
 
-Bytes that differ from the frame before with the same ID are bold, and the others are gray. In fixed position, expanded rows stay open while the
+Bytes that differ from the frame before with the same ID are bold, and the others are gray. In a multiplexed message, that is the
+frame before with the same multiplexer value, because another one has other signals in the same bytes. In fixed position, expanded rows stay open while the
 probe moves, so you can watch the signals of a message. Without **Link to probe**, the view stays at its time until you enter another one.
 
 Data is never cut off: scroll sideways to see all 64 bytes of a CAN FD frame, while time, ID and message stay in place. There is a

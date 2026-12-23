@@ -4,7 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api.deps import CurrentUser, Db, Storage, ready_measurement
 from app.core.config import get_settings
-from app.query import data_pattern, frames, trace_order
+from app.query import data_pattern, frames, layout, trace_order
+from app.services import bus_health
 
 router = APIRouter(prefix="/measurements/{measurement_id}/frames", tags=["trace"])
 
@@ -25,6 +26,10 @@ class Trace:
         only: Annotated[str | None, Query(max_length=30_000)] = None,
         hide: Annotated[str | None, Query(max_length=30_000)] = None,
         data: Annotated[str, Query(pattern=f"^$|{data_pattern.SYNTAX}")] = "",
+        changed: Annotated[
+            Literal["data", "values"] | None,
+            Query(description="values: not only a counter or a checksum"),
+        ] = None,
         sort: trace_order.Column | None = None,
         descending: bool = False,
     ):
@@ -43,6 +48,13 @@ class Trace:
             found = frames.search_identifiers(s, measurement_id, search, self.decoder)
             chosen = None if identifiers is None else set(identifiers)
             identifiers = [i for i in found if chosen is None or i in chosen]
+        messages = frames.messages(s, measurement_id, self.decoder)
+        compared = changed and "data"
+        if changed == "values":
+            names = bus_health.names_for(s, measurement_id)
+            compared = layout.content_sql(
+                messages, lambda name: "sure" in (names.counter(name), names.checksum(name))
+            )
         self.filter = frames.TraceFilter(
             channel=channel,
             rx=None if direction is None else direction == "rx",
@@ -50,10 +62,15 @@ class Trace:
             identifiers=identifiers,
             hidden=hidden,
             data=data,
+            pages=layout.page_sql(messages),
+            changed=compared,
         )
         self.order = None
-        if data and not sort and self.total <= trace_order.MOST_FRAMES:
-            sort = "time"  # the same rows, but without looking for the bytes again for every page
+        if changed and self.total > trace_order.MOST_FRAMES:
+            most = trace_order.MOST_FRAMES // 1_000_000
+            raise HTTPException(409, f"Up to {most} million frames can be compared.")
+        if (data or changed) and not sort and self.total <= trace_order.MOST_FRAMES:
+            sort = "time"  # the same rows, but without looking at the data again for every page
         if sort:
             if self.total > trace_order.MOST_FRAMES:
                 most = trace_order.MOST_FRAMES // 1_000_000
@@ -83,14 +100,17 @@ def list_frames(
 def count_frames(trace: TraceDep) -> dict:
     if trace.filter.where()[0] == "true":
         return {"count": trace.total}
+    if trace.order:
+        return {"count": len(trace.order)}
     return {"count": frames.count(trace.path, trace.filter)}
 
 
 @router.get("/seek")
 def seek(trace: TraceDep, t_ns: int) -> dict:
     """Row to scroll to for a given time, for "go to time" and probe sync."""
-    offset = frames.seek(trace.path, trace.filter, t_ns)
-    return {"offset": trace.order.position(offset) if trace.order else offset}
+    if trace.order:
+        return {"offset": trace.order.seek(t_ns)}
+    return {"offset": frames.seek(trace.path, trace.filter, t_ns)}
 
 
 @router.get("/find")
@@ -98,16 +118,18 @@ def find(
     trace: TraceDep,
     bytes: Annotated[str, Query(pattern=f"^$|{data_pattern.SYNTAX}")] = "",
     like: str = "",
+    page: Annotated[str | None, Query(max_length=200)] = None,
     after: Annotated[int | None, Query(ge=0)] = None,
     back: bool = False,
 ) -> dict | None:
-    """The next row whose data has these bytes, or with the identifier `like`, or the one before."""
+    """The next row whose data has these bytes, or with the identifier `like`, or the one before.
+    `page` is that of a row: only frames with the same multiplexer value."""
     if not bytes and not like:
         raise HTTPException(422, "Nothing to look for.")
     try:
         same = frames.read_identifiers(like)[0] if like else None
         return trace_order.find(
-            trace.path, trace.filter, trace.order, after, back, data=bytes, like=same
+            trace.path, trace.filter, trace.order, after, back, bytes, same, page
         )
     except ValueError as e:
         raise HTTPException(422, str(e)) from None

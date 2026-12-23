@@ -6,6 +6,7 @@ import { usable } from '../workspace/compare'
 import { useLayout } from '../workspace/shortcuts'
 import { MOST_SIGNALS, useWorkspace } from '../workspace/store'
 import { choose, keyOf } from './messages'
+import { newComment } from './marks'
 import { groupOf, rowText } from './row'
 
 export interface MenuAt { row: Frame; x: number; y: number }
@@ -51,17 +52,13 @@ export function RowMenu({ at: { row, x, y }, groups, choice, onChoice, onStep, o
     const all = [...menu.current!.querySelectorAll<HTMLElement>('button:enabled')]
     all.at((all.indexOf(document.activeElement as HTMLElement) + (e.key === 'ArrowDown' ? 1 : -1)) % all.length)?.focus()
   }
-  function comment() {
-    useWorkspace.getState().setProbe('p1', row.t_ns)
-    useLayout.setState({ marking: { bookmark: null } })
-  }
   const item = (label: string, action: () => void, { off = false, keys = '' } = {}) => (
     <button type="button" role="menuitem" disabled={off} onClick={() => { onClose(); action() }}>{label}{keys && <kbd>{keys}</kbd>}</button>
   )
   return (
     <div ref={menu} popover="auto" className="row-menu" role="menu" aria-label="Frame" onKeyDown={onKey} onContextMenu={(e) => e.preventDefault()}
       onToggle={(e) => { if (e.newState === 'closed') onClose() }}>
-      <p>{key ? [row.name, formatCanId(row.can_id, row.extended), `CAN ${row.channel}`].filter(Boolean).join(' · ') : row.error_type ?? 'Error frame'}</p>
+      <p>{key ? [row.name, row.multiplexer, formatCanId(row.can_id, row.extended), `CAN ${row.channel}`].filter(Boolean).join(' · ') : row.error_type ?? 'Error frame'}</p>
       {item('Show only this message', () => onChoice({ hide: false, keys: [key!] }), { off: !key })}
       {item('Hide this message', () => onChoice(hidden || null), { off: !hidden || (!hidden.hide && !hidden.keys.length) })}
       {choice && item('Show all messages', () => onChoice(null))}
@@ -73,7 +70,7 @@ export function RowMenu({ at: { row, x, y }, groups, choice, onChoice, onStep, o
         () => useWorkspace.getState().addMany(missing.map((signal) => ({ signal, group: group! }))),
         { off: !missing.length || missing.length > MOST_SIGNALS - Object.keys(plotted).length })}
       {item('Compare with the selected frame', () => onCompare(other!, row), { off: !other })}
-      {item('Write a comment here', comment)}
+      {item('Write a comment here', () => newComment(row))}
       {item('Copy row', () => { void copyText(rowText(row)).then((done) => useLayout.setState({ toast: done ? 'Row copied' : 'The browser did not allow to copy' })) })}
     </div>
   )

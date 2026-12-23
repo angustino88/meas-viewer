@@ -46,7 +46,7 @@ export const TOPICS: Topic[] = [
   {
     id: 'trace', title: 'Look at CAN frames', picture: trace, canLogOnly: true,
     steps: [
-      'Open **CAN trace**. **Chronological** shows every frame, **Fixed position** one row for every ID.',
+      'Open **CAN trace**. **Chronological** shows every frame, **Fixed position** one row for every ID, or for every value of a multiplexer.',
       'Filter by ID or message name, several with a comma: `0x100, Vehicle*`. **Messages** lists all of them to tick.',
       'Click a row: P1 goes there. The small arrow opens the frame, with all bytes and signals.',
       '**Draw** adds a signal of this frame to the graph.',
@@ -54,6 +54,8 @@ export const TOPICS: Topic[] = [
     tips: [
       'Right-click a row to show only this message, hide it, draw all its signals, or compare it with the selected frame. `Alt` `↓` goes to the next frame of the same message.',
       'Bold bytes changed since the frame before with the same ID. Gray ones are the same.',
+      'Double-click left of a row to write a comment. Later, the symbol there shows the text.',
+      'To see less, choose **Changed only** in the list with **All frames**, or **Changed, except counters and CRCs**.',
       '**Δt** is the time since the frame before, **Δt ID** since the frame before with the same ID. Shift+click a second row to measure the time between two frames.',
       'Click the name of a column to sort. **Δt ID** shows the longest gaps first. The third click goes back to the usual order.',
       'To find bytes in the data, enter them in **Bytes**: `8B 30`, `8B ?? 30` for any byte between, `2: 8B` for byte 2. Enter goes to the next frame.',

@@ -32,6 +32,7 @@ function Form({ old, groups, done }: { old: CheckNames; groups: Group[]; done: (
     mutationFn: () => api.saveCheckNames(typed),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ['bus'] }) // of every recording
+      void client.invalidateQueries({ queryKey: ['frames'] }) // the trace can leave counters and CRCs out
       useBus.setState({ view: 'checks', search: '', channel: null }) // the findings would not show a counter that is right
       done()
     },

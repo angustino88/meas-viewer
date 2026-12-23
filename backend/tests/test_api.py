@@ -323,13 +323,22 @@ def test_rows_with_bytes_are_the_same_in_very_long_recordings(client, blf, monke
     assert r.status_code == 409
 
 
+def same_kind(r):
+    """What a row in fixed position stands for. Diagnostics has a multiplexer in its first byte."""
+    page = r["data"][:2] if r["can_id"] == 0x300 and not r["error"] else None
+    return (*(r[k] for k in ("channel", "can_id", "extended", "rx", "error")), page)
+
+
 def test_every_row_knows_the_data_of_the_frame_before(client, blf):
     mid = blf["id"]
     rows, last = every(client, mid), {}
     for r in rows:
-        key = tuple(r[k] for k in ("channel", "can_id", "extended", "rx", "error"))
-        assert r["previous"] == last.get(key)
-        last[key] = r["data"]
+        assert r["previous"] == last.get(same_kind(r))
+        last[same_kind(r)] = r["data"]
+    # A page on its own finds the frames before it, near or far.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(frames, "NEAR", 3)
+        assert get(client, mid, offset=990, limit=10) == rows[990:1000]
     by_frame = {r["frame"]: r["previous"] for r in rows}
     # From the middle, and in every other way to ask for rows
     for r in get(client, mid, offset=3000, limit=50) + every(client, mid, data="7D7D"):
@@ -350,6 +359,81 @@ def test_going_to_the_next_frame_of_a_message(client, blf, order):
     for bad in ({}, {"like": "200"}):
         r = client.get(f"{API}/measurements/{mid}/frames/find", params=bad)
         assert r.status_code == 422
+
+
+def test_only_changed_frames(client, blf, request):
+    mid = blf["id"]
+    rows, last, changed, values = every(client, mid), {}, [], []
+
+    def without_checks(r):
+        data = bytearray.fromhex(r["data"])
+        if r["name"] == "SteeringAngle":  # a CRC, and four bits of a counter
+            data[0], data[1] = 0, data[1] & 0xF0
+        if r["name"] == "BatteryStatus":
+            data[:3] = bytes(3)
+        return data
+
+    # "BatteryCounter" could also count something else, so it needs the setting of Bus health.
+    assert client.put(
+        f"{API}/check-names", json={"counters": ["BatteryC*er"], "checksums": []}
+    ).is_success
+    request.addfinalizer(
+        lambda: client.put(f"{API}/check-names", json={"counters": [], "checksums": []})
+    )
+
+    for r in rows:
+        if r["error"] or r["remote"]:
+            changed.append(r)
+            values.append(r)
+            continue
+        before = last.get(same_kind(r))
+        if not before or before["data"] != r["data"]:
+            changed.append(r)
+        if not before or without_checks(before) != without_checks(r):
+            values.append(r)
+        last[same_kind(r)] = r
+    assert 0 < len(values) < len(changed) < len(rows)
+
+    by_frame = {r["frame"]: r for r in rows}
+    for kind, expected in (("data", changed), ("values", values)):
+        found = every(client, mid, changed=kind)
+        assert [r["frame"] for r in found] == [r["frame"] for r in expected]
+        for r, above in zip(found[1:], found, strict=False):
+            assert r["gap_ns"] == r["t_ns"] - above["t_ns"]
+            assert r["cycle_ns"] == by_frame[r["frame"]]["cycle_ns"]
+        # Together with everything else
+        some = every(client, mid, changed=kind, search="0x200", sort="data")
+        wanted = sorted((r for r in expected if r["can_id"] == 0x200), key=SORTED_BY["data"])
+        assert [r["frame"] for r in some] == [r["frame"] for r in wanted]
+        at = get(client, mid, "/seek", t_ns=5_000_000_000, changed=kind)["offset"]
+        assert found[at - 1]["t_ns"] < 5_000_000_000 <= found[at]["t_ns"]
+        next_one = get(client, mid, "/find", like="1-200", after=found[at]["frame"], changed=kind)
+        after = [i for i, r in enumerate(found) if r["can_id"] == 0x200 and i > at]
+        assert next_one["offset"] == after[0]
+
+
+def test_very_long_recordings_are_not_compared(client, blf, monkeypatch):
+    monkeypatch.setattr(trace_order, "MOST_FRAMES", 100)
+    r = client.get(f"{API}/measurements/{blf['id']}/frames", params={"changed": "data"})
+    assert r.status_code == 409
+
+
+def test_fixed_position_has_a_row_for_every_multiplexer_value(client, blf):
+    mid, at = blf["id"], 5_000_000_000
+    rows = [r for r in every(client, mid, search="0x300") if not r["error"] and not r["remote"]]
+    assert {r["multiplexer"] for r in rows} == {"Page 0", "Page 1"}
+    latest = [r for r in get(client, mid, "/latest", t_ns=at) if r["can_id"] == 0x300]
+    assert [r["multiplexer"] for r in latest] == ["Page 0", "Page 1"]
+    for r in latest:
+        same = [x for x in rows if x["multiplexer"] == r["multiplexer"]]
+        before, last = [x for x in same if x["t_ns"] <= at][-2:]
+        assert (r["frame"], r["previous"]) == (last["frame"], before["data"])
+        assert r["cycle_ns"] == last["t_ns"] - before["t_ns"]
+        # The next frame of this row has the same value.
+        params = {"like": "1-300", "page": r["page"], "after": r["frame"], "search": "0x300"}
+        found = get(client, mid, "/find", **params)
+        assert found["count"] == len(same)
+        assert rows[found["offset"]] == next(x for x in same if x["frame"] > r["frame"])
 
 
 def test_finding_bytes_between_rows_with_other_bytes(client, blf):
@@ -382,11 +466,13 @@ def test_latest_frames_with_bytes_are_compared_with_the_frame_before(client, blf
 def test_latest_frame_of_every_identifier(client, blf):
     mid, at = blf["id"], 5_000_000_000
     rows = get(client, mid, "/latest", t_ns=at)
-    keys = [(r["channel"], r["can_id"]) for r in rows]
+    keys = [(r["channel"], r["can_id"], r["multiplexer"] or "") for r in rows]
     assert keys == sorted(keys) and len(set(keys)) == len(keys)
 
     # The same as the last two rows of the filtered trace before this time.
     for row in rows:
+        if row["multiplexer"]:
+            continue
         only = {"search": hex(row["can_id"]), "channel": row["channel"]}
         offset = get(client, mid, "/seek", t_ns=at + 1, **only)["offset"]
         before, last = get(client, mid, offset=offset - 2, limit=2, **only)

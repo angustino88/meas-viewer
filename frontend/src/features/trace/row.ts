@@ -6,6 +6,9 @@ const hex2 = (n: number) => n.toString(16).toUpperCase().padStart(2, '0')
 export const j1939Text = (j: NonNullable<Frame['j1939']>) =>
   `PGN ${j.pgn} · from ${hex2(j.source)}${j.destination === null ? '' : ` to ${hex2(j.destination)}`}`
 
+/** What is next to the name of the message. */
+export const besideName = (row: Frame) => [row.j1939 && j1939Text(row.j1939), row.multiplexer].filter(Boolean).join(' · ')
+
 export function frameType(row: Frame): string {
   if (row.error) return row.error_type ?? 'Error'
   if (row.remote) return 'Remote'
@@ -21,6 +24,6 @@ export function groupOf(row: Frame, groups: Group[]): Group | undefined {
 
 /** A row for a table in another program. */
 export const rowText = (row: Frame) => [
-  formatSeconds(row.t_ns), row.channel, row.error && !row.can_id ? '' : formatCanId(row.can_id, row.extended), row.name ?? '',
+  formatSeconds(row.t_ns), row.channel, row.error && !row.can_id ? '' : formatCanId(row.can_id, row.extended), [row.name, row.multiplexer].filter(Boolean).join(' '),
   row.rx ? 'Rx' : 'Tx', frameType(row), dlcCode(row.dlc, row.fd), row.data,
 ].join('\t')

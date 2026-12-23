@@ -43,7 +43,7 @@ def save_names(
     return names_of(s, user_id)
 
 
-def _names(s: Session, measurement_id: str) -> checks.Names:
+def names_for(s: Session, measurement_id: str) -> checks.Names:
     """Those of the owner, so that everyone sees the same findings in a shared recording."""
     return names_of(s, s.get_one(Measurement, measurement_id).owner_id)
 
@@ -56,7 +56,7 @@ def _checks_name(s: Session, measurement_id: str) -> str:
         .where(DatabaseAttachment.measurement_id == measurement_id)
         .order_by(DatabaseAttachment.created_at, DatabaseAttachment.id)
     )
-    text, names = repr([tuple(r) for r in rows]), _names(s, measurement_id)
+    text, names = repr([tuple(r) for r in rows]), names_for(s, measurement_id)
     if names != checks.Names():
         text += repr(names)
     return f"{CHECKS}-{hashlib.sha256(text.encode()).hexdigest()[:16]}.json"
@@ -66,7 +66,7 @@ def run(measurement_id: str, storage: LocalStorage, report: Report) -> None:
     with session_scope() as s:
         decoder = TraceDecoder(s, measurement_id, storage)
         checks_name = _checks_name(s, measurement_id)
-        names = _names(s, measurement_id)
+        names = names_for(s, measurement_id)
     folder, frames = storage.processed_dir(measurement_id), storage.frames_path(measurement_id)
 
     if not (folder / BUS).exists():

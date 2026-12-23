@@ -664,11 +664,11 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 /* The columns that name a frame stay in place when long CAN FD data is scrolled sideways. */
 .trace-row, .trace-id, .trace-rest { display: grid; align-items: center; column-gap: 12px; white-space: nowrap; }
 .trace-row { grid-template-columns: auto 1fr; height: 23px; background: var(--plot); border-bottom: 1px solid var(--grid); }
-.trace-id { position: sticky; left: 0; z-index: 1; height: 22px; padding-right: 10px; grid-template-columns: 22px 104px 74px 78px 28px 84px var(--message, 9ch); background: inherit; border-right: 1px solid var(--grid); }
-.trace-sheet.fixed .trace-id { grid-template-columns: 22px 104px 78px 28px 84px var(--message, 9ch); }
+.trace-id { position: sticky; left: 0; z-index: 1; height: 22px; padding-right: 10px; grid-template-columns: 14px 22px 104px 74px 78px 28px 84px var(--message, 9ch); background: inherit; border-right: 1px solid var(--grid); }
+.trace-sheet.fixed .trace-id { grid-template-columns: 14px 22px 104px 78px 28px 84px var(--message, 9ch); }
 .trace-rest { padding-right: 10px; grid-template-columns: 26px 76px 28px 28px minmax(190px, 1fr); }
 .trace-id > *, .trace-rest > * { overflow: hidden; text-overflow: ellipsis; }
-.trace-id > :nth-child(2), .trace-id > :nth-child(3), .trace-id > :nth-child(4), .trace-sheet:not(.fixed) .trace-id > :nth-child(5), .trace-rest > :nth-child(3), .trace-rest > :nth-child(4) { text-align: right; }
+.trace-id > :nth-child(3), .trace-id > :nth-child(4), .trace-id > :nth-child(5), .trace-sheet:not(.fixed) .trace-id > :nth-child(6), .trace-rest > :nth-child(3), .trace-rest > :nth-child(4) { text-align: right; }
 .trace-rest > .data { overflow: visible; }
 .trace-head { position: sticky; top: 0; z-index: 2; height: 26px; color: var(--text-2); border-bottom-color: var(--line); }
 .trace-body { flex: 1; overflow: auto; }
@@ -695,9 +695,17 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .trace-item .same { color: var(--text-2); }
 .trace-item .changed { font-weight: 700; }
 .trace-item .byte-found { background: var(--strong); color: var(--on-strong); }
+/* The empty ones appear below the pointer, to show where a comment can be written. */
+.trace-id > .trace-mark { align-self: stretch; display: grid; place-items: center; margin-right: -12px; width: 20px; }
+.trace-mark > svg { opacity: 0; color: var(--text-2); }
+.trace-mark:hover > svg { opacity: .5; }
+.trace-mark i { display: grid; }
+.trace-mark i path { fill: currentColor; }
+.trace-mark.during { border-left: 3px solid var(--line); }
+.changed-only { width: 128px; }
 .expander { height: 22px; padding: 0; background: none; border: 0; color: var(--text-2); }
 .expander:disabled { opacity: 0; }
-.frame-details { position: sticky; left: 0; width: max-content; padding: 2px 0 6px 168px; }
+.frame-details { position: sticky; left: 0; width: max-content; padding: 2px 0 6px 194px; }
 .frame-bytes { margin-bottom: 6px; border-collapse: collapse; font: 12.500px/19px var(--mono); }
 .frame-bytes th { font-weight: 400; color: var(--text-2); }
 .frame-bytes :is(th, td) { padding: 0 4px; text-align: right; }

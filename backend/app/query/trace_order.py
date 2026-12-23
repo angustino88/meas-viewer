@@ -13,7 +13,8 @@ from typing import Literal, NamedTuple
 import numpy as np
 
 from app.query.duck import cursor
-from app.query.frames import SAME, TraceFilter, row_of
+from app.query.frames import SAME, TraceFilter, first_at, row_of
+from app.query.layout import NO_PAGE
 
 Column = Literal[
     "time", "gap", "cycle", "channel", "id", "name", "direction", "type", "dlc", "length", "data"
@@ -71,14 +72,14 @@ def _remember(key: tuple, build):
         return result
 
 
-def _previous(path: Path) -> np.ndarray:
-    """For every frame, the number of the one before with the same identifier, or -1."""
+def _previous(path: Path, same: str) -> np.ndarray:
+    """For every frame, the number of the one before for which all of `same` is equal, or -1."""
 
     def build() -> np.ndarray:
         found = (
             cursor()
             .execute(
-                f"SELECT frame, coalesce(lag(frame) OVER (PARTITION BY {SAME} ORDER BY frame), -1)"
+                f"SELECT frame, coalesce(lag(frame) OVER (PARTITION BY {same} ORDER BY frame), -1)"
                 "::INTEGER AS before FROM read_parquet($p)",
                 {"p": str(path)},
             )
@@ -88,7 +89,7 @@ def _previous(path: Path) -> np.ndarray:
         result[found["frame"]] = found["before"]
         return result
 
-    return _remember((str(path), "previous"), build)
+    return _remember((str(path), "previous", same), build)
 
 
 class Order:
@@ -100,7 +101,7 @@ class Order:
         descending: bool,
         names: list[tuple[int, int, bool, str]],
     ):
-        self.path = path
+        self.path, self.pages = path, f.pages
         where, params = f.where()
         ranks = {name: i for i, name in enumerate(sorted({n[3] for n in names}, key=str.lower))}
         packed = {(c << 32) | (int(x) << 30) | i: ranks[name] for c, i, x, name in names}
@@ -133,6 +134,17 @@ class Order:
         )
         return _Sorted(np.asarray(frames), None if where == "true" else np.sort(frames))
 
+    def __len__(self) -> int:
+        return len(self._sorted.frames)
+
+    def seek(self, t_ns: int) -> int:
+        """Where the first frame at or after this time is."""
+        frame = first_at(self.path, t_ns)
+        kept = self._sorted.kept
+        if frame is None or not len(self):
+            return self.position(len(self))
+        return self.position(frame if kept is None else int(np.searchsorted(kept, frame)))
+
     def position(self, row: int) -> int:
         """Where a row of the recording, counted with the same filter, is in this order."""
         frames, kept = self._sorted
@@ -162,19 +174,24 @@ class Order:
         else:
             at = np.searchsorted(kept, numbers)
             above = np.where(at > 0, kept[at - 1], -1)
-        before = _previous(self.path)[numbers]
-        others = self._read("frame, t_ns, data", np.concatenate([above, before])).fetchall()
+        before = _previous(self.path, SAME)[numbers]
+        alike = before
+        if self.pages != NO_PAGE:
+            alike = _previous(self.path, f"{SAME}, {self.pages}")[numbers]
+        others = np.concatenate([above, before, alike])
+        others = self._read("frame, t_ns, data", others).fetchall()
         times = {frame: t for frame, t, _ in others}
         contents = {frame: data for frame, _, data in others}
-        rel = self._read("*", numbers)
+        rel = self._read(f"*, {self.pages} AS page", numbers)
         names = [d[0] for d in rel.description]
         rows = {row[0]: dict(zip(names, row, strict=True)) for row in rel.fetchall()}
         result = []
-        for number, a, b in zip(numbers.tolist(), above.tolist(), before.tolist(), strict=True):
+        columns = [x.tolist() for x in (numbers, above, before, alike)]
+        for number, a, b, c in zip(*columns, strict=True):
             row = rows[number]
             row["gap_ns"] = row["t_ns"] - times[a] if a >= 0 else None
             row["cycle_ns"] = row["t_ns"] - times[b] if b >= 0 else None
-            row["previous"] = contents[b] if b >= 0 else None
+            row["previous"] = contents[c] if c >= 0 else None
             result.append(row)
         return result
 
@@ -199,11 +216,14 @@ def find(
     back: bool,
     data: str = "",
     like: tuple[int, int, bool] | None = None,
+    page: str | None = None,
 ) -> dict | None:
     """The next frame with these bytes, or with the identifier `like`, from the frame `after` on, in
-    the order of the trace. From the last one it goes on with the first."""
+    the order of the trace. From the last one it goes on with the first. With a `page`, only frames
+    with this multiplexer value."""
     # A row with this identifier passes the filter, so nothing is lost when it replaces the others.
-    wanted = replace(f, data=data or f.data)
+    # An order has only its own frames, so there is no need to compare all of them again.
+    wanted = replace(f, data=data or f.data, page=page, changed=None if order else f.changed)
     where, params = (replace(wanted, identifiers=[like]) if like else wanted).where()
     if data and f.data:  # one name for two patterns is not possible
         kept, extra = f.where()

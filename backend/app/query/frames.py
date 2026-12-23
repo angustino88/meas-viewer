@@ -3,8 +3,10 @@
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
+from cantools.database.can import Message
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -13,7 +15,7 @@ from app.decoders.dbc import Match, MessageMatcher, load_dbc
 from app.domain import can_errors
 from app.domain.models import DatabaseAttachment, FrameIdSummary
 from app.processing.checks import name_pattern
-from app.query import data_pattern
+from app.query import data_pattern, layout
 from app.query.duck import cursor
 from app.storage.local import LocalStorage
 
@@ -101,6 +103,11 @@ class TraceFilter:
     identifiers: list[tuple[int, int, bool]] | None = None
     hidden: list[tuple[int, int, bool]] | None = None
     data: str = ""  # only frames with these bytes, see data_pattern.py
+    # The value of the multiplexer, see layout.py. Frames with another one have other signals, so
+    # data is only compared between frames with the same.
+    pages: str = layout.NO_PAGE
+    page: str | None = None  # only frames with this value
+    changed: str | None = None  # only frames for which this is not the same as in the one before
 
     def where(self) -> tuple[str, dict]:
         parts, params = [], {}
@@ -123,8 +130,23 @@ class TraceFilter:
         if self.data:
             parts.append("regexp_matches(hex(data), $data)")
             params["data"] = data_pattern.regex(self.data)
+        if self.page is not None:
+            parts.append(f"({self.pages}) = $page")
+            params["page"] = self.page
+        if self.changed:
+            # Errors and remote frames have no data to compare, so all of them stay.
+            parts.append(
+                "(error OR remote OR frame IN (SELECT frame FROM (SELECT frame, "
+                f"hash({self.changed}) IS DISTINCT FROM lag(hash({self.changed})) OVER "
+                f"(PARTITION BY {SAME}, {self.pages} ORDER BY frame) AS differs "
+                "FROM read_parquet($p) WHERE NOT error AND NOT remote) WHERE differs))"
+            )
         return " AND ".join(parts) or "true", params
 
+
+# Fixed position has one row for each of these, and for each value of the multiplexer. Every filter
+# takes or leaves all frames of such a group, apart from those that look at the data.
+SAME = "channel, can_id, extended, rx, error"
 
 # Same packing as the frame index: one integer list is much faster than ORs.
 # An error frame without an identifier is stored with 0.
@@ -232,23 +254,20 @@ def page(path: Path, f: TraceFilter, offset: int, limit: int) -> list[dict]:
         # DuckDB keeps the file order, so this needs no sort.
         sql = f"{where} LIMIT $limit OFFSET $offset"
     rel = cursor().execute(
-        f"SELECT * FROM read_parquet($p) WHERE {sql}",
+        f"SELECT *, {f.pages} AS page FROM read_parquet($p) WHERE {sql}",
         {"p": str(path), "offset": offset, "limit": limit, **params},
     )
     names = [d[0] for d in rel.description]
     return [dict(zip(names, row, strict=True)) for row in rel.fetchall()]
 
 
-# Fixed position has one row for each of these. Every filter takes or leaves all frames of such a
-# group, apart from the one for data.
-SAME = "channel, can_id, extended, rx, error"
 NEAR = 200_000  # frames: nearly every identifier was sent again within that
 
 
 def page_with_gaps(path: Path, f: TraceFilter, offset: int, limit: int) -> list[dict]:
     """A page in the order of the recording, with two times for every row: `gap_ns` since the row
     above, and `cycle_ns` since the frame before with the same identifier. `previous` is the data of
-    that one."""
+    that one, or of the one before with the same multiplexer value."""
     before = min(offset, 1)
     rows = page(path, f, offset - before, limit + before)
     if len(rows) <= before:
@@ -257,49 +276,64 @@ def page_with_gaps(path: Path, f: TraceFilter, offset: int, limit: int) -> list[
         for row, above in zip(rows[1:], rows, strict=False):
             row["gap_ns"] = row["t_ns"] - above["t_ns"]
         rows[0]["gap_ns"] = None
-        earlier = frames_before(path, rows)
+        earlier = frames_before(path, rows, f.pages)
         for row in rows:
-            found = earlier.get(row["frame"])
-            row["cycle_ns"] = found and row["t_ns"] - found[1]
-            row["previous"] = found and found[2]
+            found = earlier[row["frame"]]
+            row["cycle_ns"] = None if found.t_ns is None else row["t_ns"] - found.t_ns
+            row["previous"] = found.data
         return rows[before:]
     last: dict[tuple, dict] = {}
-    first = {}  # row of every identifier for which the frame before is not on this page
+    alike: dict[tuple, dict] = {}
+    # The rows for which the frame before is not here, by identifier and with the multiplexer value
+    first, first_alike = {}, {}
     for i, row in enumerate(rows):
         key = _same(row)
         row["gap_ns"] = row["t_ns"] - rows[i - 1]["t_ns"] if i else None
         same = last.get(key)
         row["cycle_ns"] = row["t_ns"] - same["t_ns"] if same else None
-        row["previous"] = same["data"] if same else None
         if not same:
             first[key] = row
         last[key] = row
+        key += (row["page"],)
+        same = alike.get(key)
+        row["previous"] = same["data"] if same else None
+        if not same:
+            first_alike[key] = row
+        alike[key] = row
     end = rows[0]["frame"]
     for low, high in ((max(end - NEAR, 0), end), (0, max(end - NEAR, 0))):
-        if not first or low >= high:
+        if not first_alike or low >= high:
             break
         found = cursor().execute(
-            f"SELECT {SAME}, arg_max(t_ns, frame), arg_max(data, frame) FROM read_parquet($p) "
+            f"SELECT {SAME}, {f.pages} AS page, max(frame), arg_max(t_ns, frame), "
+            "arg_max(data, frame) FROM read_parquet($p) "
             "WHERE frame >= $low AND frame < $high AND list_contains($ids, can_id) "
-            f"GROUP BY {SAME}",
-            {"p": str(path), "low": low, "high": high, "ids": list({k[1] for k in first})},
+            f"GROUP BY {SAME}, page ORDER BY max(frame) DESC",
+            {"p": str(path), "low": low, "high": high, "ids": list({k[1] for k in first_alike})},
         )
-        for *key, t, data in found.fetchall():
-            if row := first.pop(tuple(key), None):
+        for *key, _, t, data in found.fetchall():
+            if row := first.pop(tuple(key[:-1]), None):
                 row["cycle_ns"] = row["t_ns"] - t
+            if row := first_alike.pop(tuple(key), None):
                 row["previous"] = data
     return rows[before:]
 
 
-def frames_before(path: Path, rows: list[dict]) -> dict[int, tuple[int, int, bytes]]:
-    """Number, time and data of the frame before with the same identifier, also of a hidden one."""
+class Before(NamedTuple):
+    t_ns: int | None  # of the frame before with the same identifier, also of a hidden one
+    frame: int | None  # the one before that has the same multiplexer value too
+    data: bytes | None
+
+
+def frames_before(path: Path, rows: list[dict], pages: str) -> dict[int, Before]:
     numbers = [int(r["frame"]) for r in rows]
     found = cursor().execute(
-        "SELECT * FROM (SELECT frame, lag(frame) OVER same AS before, lag(t_ns) OVER same, "
-        "lag(data) OVER same FROM read_parquet($p) "
+        "SELECT * FROM (SELECT frame, lag(t_ns) OVER same, lag(frame) OVER alike, "
+        "lag(data) OVER alike FROM read_parquet($p) "
         "WHERE list_contains($ids, can_id) AND frame <= $last "
-        f"WINDOW same AS (PARTITION BY {SAME} ORDER BY frame)) "
-        "WHERE before IS NOT NULL AND list_contains($numbers, frame)",
+        f"WINDOW same AS (PARTITION BY {SAME} ORDER BY frame), "
+        f"alike AS (PARTITION BY {SAME}, {pages} ORDER BY frame)) "
+        "WHERE list_contains($numbers, frame)",
         {
             "p": str(path),
             "ids": list({r["can_id"] for r in rows}),
@@ -307,11 +341,17 @@ def frames_before(path: Path, rows: list[dict]) -> dict[int, tuple[int, int, byt
             "numbers": numbers,
         },
     )
-    return {frame: before for frame, *before in found.fetchall()}
+    return {frame: Before(*before) for frame, *before in found.fetchall()}
 
 
 def _same(row: dict) -> tuple:
     return tuple(row[name] for name in SAME.split(", "))
+
+
+def messages(s: Session, measurement_id: str, decoder: TraceDecoder) -> list[tuple[int, Message]]:
+    """Every recorded identifier that a DBC knows, for layout.py."""
+    keys = recorded_identifiers(s, measurement_id)
+    return [(_packed([key])[0], m.message) for key in keys if (m := decoder.find(*key))]
 
 
 def message_names(
@@ -331,15 +371,20 @@ def count(path: Path, f: TraceFilter) -> int:
     )
 
 
-def seek(path: Path, f: TraceFilter, t_ns: int) -> int:
-    """Row number, inside the filtered trace, of the first frame at or after t_ns."""
-    frame = (
+def first_at(path: Path, t_ns: int) -> int | None:
+    """The first frame at or after this time."""
+    return (
         cursor()
         .execute(
             "SELECT min(frame) FROM read_parquet($p) WHERE t_ns >= $t", {"p": str(path), "t": t_ns}
         )
         .fetchone()[0]
     )
+
+
+def seek(path: Path, f: TraceFilter, t_ns: int) -> int:
+    """Row number, inside the filtered trace, of the first frame at or after t_ns."""
+    frame = first_at(path, t_ns)
     if frame is None:
         return max(count(path, f) - 1, 0)
     return row_of(path, f, frame)
@@ -361,7 +406,8 @@ def row_of(path: Path, f: TraceFilter, frame: int) -> int:
 
 
 def latest(path: Path, f: TraceFilter, t_ns: int | None) -> list[tuple[dict, dict | None]]:
-    """The last frame of every identifier up to t_ns, and the one before it, by channel and ID."""
+    """The last frame of every identifier up to t_ns, and the one before it, by channel and ID.
+    A message with a multiplexer has one for each value of it."""
     where, params = f.where()
     if t_ns is not None:
         where += " AND t_ns <= $t"
@@ -372,8 +418,8 @@ def latest(path: Path, f: TraceFilter, t_ns: int | None) -> list[tuple[dict, dic
         for (numbers,) in cursor()
         .execute(
             f"SELECT max(frame, 2) FROM read_parquet($p) WHERE {where} "
-            "GROUP BY channel, can_id, extended, rx, error "
-            "ORDER BY channel, error, extended, can_id, rx",
+            f"GROUP BY {SAME}, {f.pages} "
+            f"ORDER BY channel, error, extended, can_id, rx, {f.pages}",
             {"p": str(path), **params},
         )
         .fetchall()
@@ -381,18 +427,19 @@ def latest(path: Path, f: TraceFilter, t_ns: int | None) -> list[tuple[dict, dic
     if not pairs:
         return []
     if f.data:  # compared with the frame before, not with the one that has the same bytes
-        found = _read(path, [numbers[0] for numbers in pairs])
-        earlier = frames_before(path, list(found.values()))
-        pairs = [[n[0], *earlier.get(n[0], ())[:1]] for n in pairs]
-    rows = _read(path, [n for numbers in pairs for n in numbers])
+        found = _read(path, [numbers[0] for numbers in pairs], f.pages)
+        earlier = frames_before(path, list(found.values()), f.pages)
+        pairs = [[n[0]] + [b for b in [earlier[n[0]].frame] if b is not None] for n in pairs]
+    rows = _read(path, [n for numbers in pairs for n in numbers], f.pages)
     return [(rows[n[0]], rows[n[1]] if len(n) > 1 else None) for n in pairs]
 
 
-def _read(path: Path, numbers: list[int]) -> dict[int, dict]:
+def _read(path: Path, numbers: list[int], pages: str) -> dict[int, dict]:
     # Written into the query, because DuckDB skips parts of the file only for constants.
     wanted = ", ".join(str(int(n)) for n in numbers)
     rel = cursor().execute(
-        f"SELECT * FROM read_parquet($p) WHERE frame IN ({wanted})", {"p": str(path)}
+        f"SELECT *, {pages} AS page FROM read_parquet($p) WHERE frame IN ({wanted})",
+        {"p": str(path)},
     )
     names = [d[0] for d in rel.description]
     return {r["frame"]: r for r in (dict(zip(names, x, strict=True)) for x in rel.fetchall())}
@@ -413,12 +460,15 @@ def describe(row: dict, decoder: TraceDecoder) -> dict:
         "data": row["data"].hex(" ").upper(),
         "previous": None if (p := row.get("previous")) is None else p.hex(" ").upper(),
         "name": None,
+        "multiplexer": None,
         "j1939": None,
         "error_type": can_errors.TYPES[row.get("error_type") or 0],
         "error_place": can_errors.PLACES.get(row.get("error_place")),
     }
     if match:
         result["name"] = match.message.name
+        if not row["error"] and not row["remote"]:
+            result["multiplexer"] = layout.page_text(match.message, bytes(row["data"]))
         if match.source_address is not None:
             result["j1939"] = {
                 "pgn": j1939.pgn(row["can_id"]),

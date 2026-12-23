@@ -83,6 +83,7 @@ function traceParams(filter: TraceFilter, extra: Record<string, number | string>
   if (filter.search.trim()) p.set('search', filter.search.trim())
   if (filter.messages?.keys.length) p.set(filter.messages.hide ? 'hide' : 'only', filter.messages.keys.join('.'))
   if (filter.data) p.set('data', filter.data)
+  if (filter.changed) p.set('changed', filter.changed)
   if (sort) { p.set('sort', sort.by); p.set('descending', String(sort.down)) }
   for (const [k, v] of Object.entries(extra)) p.set(k, String(v))
   return p.toString()
@@ -165,7 +166,7 @@ export const api = {
   seek: (id: string, filter: TraceFilter, sort: TraceSort, t_ns: number) =>
     request<{ offset: number }>(`${m(id)}/frames/seek?${traceParams(filter, { t_ns }, sort)}`),
   /** The next row with these bytes or this message after a frame, or the one before it. */
-  find: (id: string, filter: TraceFilter, sort: TraceSort, what: { bytes: string } | { like: string }, after: number | undefined, back: boolean) =>
+  find: (id: string, filter: TraceFilter, sort: TraceSort, what: { bytes: string } | { like: string; page?: string }, after: number | undefined, back: boolean) =>
     request<{ number: number; count: number; offset: number } | null>(`${m(id)}/frames/find?${traceParams(filter, { ...what, back: String(back), ...(after === undefined ? {} : { after }) }, sort)}`),
   identifiers: (id: string) => request<Identifier[]>(`${m(id)}/frames/identifiers`),
   latestFrames: (id: string, filter: TraceFilter, t_ns: number | null, signal?: AbortSignal) =>

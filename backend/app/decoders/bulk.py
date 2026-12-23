@@ -31,7 +31,7 @@ def payload_matrix(payloads: list[bytes], length: int) -> tuple[np.ndarray, np.n
     return np.frombuffer(joined, "uint8").reshape(len(payloads), length), sizes
 
 
-def _segments(signal: DbcSignal) -> list[tuple[int, int, int]]:
+def segments(signal: DbcSignal) -> list[tuple[int, int, int]]:
     """(byte, right shift, bit count) from the least significant part upwards."""
     parts = []
     remaining = signal.length
@@ -55,13 +55,13 @@ def _segments(signal: DbcSignal) -> list[tuple[int, int, int]]:
 
 def signal_bits(signal: DbcSignal) -> set[int]:
     """Numbers of its bits, eight for each byte."""
-    parts = _segments(signal)
+    parts = segments(signal)
     return {8 * byte + right + i for byte, right, count in parts for i in range(count)}
 
 
 def raw_values(signal: DbcSignal, data: np.ndarray, sizes: np.ndarray) -> Decoded:
     """One signal before scaling, without a look at its multiplexer."""
-    parts = _segments(signal)
+    parts = segments(signal)
     value = np.zeros(len(data), "uint64")
     shift = 0
     for byte, right, count in parts:

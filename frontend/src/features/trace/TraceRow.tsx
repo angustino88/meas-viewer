@@ -7,13 +7,17 @@ import { Icon, Notice, Spinner } from '../../shared/ui'
 import { useWorkspace } from '../workspace/store'
 import { byteCount, dataRuns, dataWidth, dlcCode } from './bytes'
 import { foundBytes } from './pattern'
-import { frameType, groupOf, j1939Text } from './row'
+import { type Marks, markText } from './marks'
+import { besideName, frameType, groupOf } from './row'
+
+/** Characters in the column of the message. */
+export const nameLength = (row: Frame | undefined) => (row?.name ? `${row.name} ${besideName(row)}`.length : 0)
 
 /** Header and rows, as wide as the longest data, so that all of it can be scrolled to. */
-export function TraceSheet({ groups, bytes, fixed = false, sort, onSort, children }: { groups: Group[]; bytes: number; fixed?: boolean; sort: TraceSort; onSort: (by: TraceColumn) => void; children: ReactNode }) {
+export function TraceSheet({ groups, bytes, names, fixed = false, sort, onSort, children }: { groups: Group[]; bytes: number; names: number; fixed?: boolean; sort: TraceSort; onSort: (by: TraceColumn) => void; children: ReactNode }) {
   const messages = groups.filter((g) => g.source?.startsWith('CAN '))
   const j1939 = messages.some((g) => g.name.includes('(SA 0x'))
-  const longest = Math.max(0, ...messages.map((g) => g.name.length)) + (j1939 ? 16 : 0)
+  const longest = Math.max(names, Math.max(0, ...messages.map((g) => g.name.length)) + (j1939 ? 16 : 0))
   const head = (by: TraceColumn, label: string, about?: string) => {
     const on = sort?.by === by
     return (
@@ -30,9 +34,9 @@ export function TraceSheet({ groups, bytes, fixed = false, sort, onSort, childre
     <div className={`trace-sheet ${fixed ? 'fixed' : ''}`} style={style}>
       <div className="trace-row trace-head" role="row">
         <div className="trace-id">
-          <span />{head('time', 'Time (s)')}
+          <span /><span />{head('time', 'Time (s)')}
           {!fixed && head('gap', 'Δt (ms)', 'Time since the frame before, of any ID that passes the filter')}
-          {head('cycle', 'Δt ID (ms)', 'Time since the frame before with the same ID: its cycle time')}
+          {head('cycle', 'Δt ID (ms)', `Time since the frame before with the same ID${fixed ? ', and the same value of its multiplexer' : ': its cycle time'}`)}
           {head('channel', 'Ch', 'CAN channel')}{head('id', 'ID')}{head('name', 'Message')}
         </div>
         <div className="trace-rest">
@@ -56,18 +60,24 @@ interface RowProps {
   selected: boolean
   marked?: boolean // the second one, to measure the time between them
   expanded: boolean
+  marks: Marks
+  mine: boolean // bookmarks can be changed
+  onMark: () => void
   onSelect: (e: MouseEvent) => void
   onMenu: (e: MouseEvent) => void
   onToggle: () => void
 }
 
-export function TraceRow({ row, fixed = false, previous = null, find = '', selected, marked = false, expanded, onSelect, onMenu, onToggle }: RowProps) {
+export function TraceRow({ row, fixed = false, previous = null, find = '', selected, marked = false, expanded, marks, mine, onMark, onSelect, onMenu, onToggle }: RowProps) {
   return (
     <div role="row" aria-selected={selected} aria-expanded={expanded}
       className={`trace-row ${selected || marked ? 'selected' : ''} ${row.error ? 'is-error' : ''}`}
       onMouseDown={(e) => { if (e.shiftKey || e.detail > 1) e.preventDefault() }} // otherwise it selects text
       onClick={onSelect} onDoubleClick={onToggle} onContextMenu={onMenu}>
       <div className="trace-id">
+        <span className={`trace-mark ${marks.during ? 'during' : ''}`} title={markText(marks.here, mine) || undefined} onDoubleClick={(e) => { e.stopPropagation(); onMark() }}>
+          {marks.here.length ? <i role="img" aria-label={`Bookmark: ${marks.here.map((b) => b.text).join('; ')}`}><Icon name="bookmark" size={13} /></i> : mine && <Icon name="bookmark" size={13} />}
+        </span>
         <button type="button" className="expander" aria-label={expanded ? 'Hide details' : 'Show details'} tabIndex={-1}
           disabled={!canExpand(row)} onClick={(e) => { e.stopPropagation(); onToggle() }}>
           {canExpand(row) && <Icon name={expanded ? 'down' : 'right'} size={13} />}
@@ -77,7 +87,7 @@ export function TraceRow({ row, fixed = false, previous = null, find = '', selec
         <span>{inMs(row.cycle_ns)}</span>
         <span>{row.channel}</span>
         <span title={row.error && row.can_id ? 'As recorded by the logger. It can be wrong when the error was in the identifier itself.' : undefined}>{row.error && !row.can_id ? '' : formatCanId(row.can_id, row.extended)}</span>
-        <span className="message" title={row.name ?? undefined}>{row.name}{row.j1939 && <em> {j1939Text(row.j1939)}</em>}</span>
+        <span className="message" title={[row.name, besideName(row)].filter(Boolean).join(' ') || undefined}>{row.name}{row.name && besideName(row) && <em> {besideName(row)}</em>}</span>
       </div>
       <div className="trace-rest">
         <span>{row.rx ? 'Rx' : 'Tx'}</span>
