@@ -18,6 +18,8 @@ Browser-based viewer for automotive measurement files and CAN logs. Read-only: r
 - **Pictures:** the graph as a PNG file or in the clipboard, with legend, values and probes
 - **Displays:** save lanes, colors and scaling under a name and open them with any other recording. Every recording opens as you left it
 - **Export:** the original samples of signals as CSV or MF4, for the visible time, P1 to P2 or everything
+- **Signal lists:** export which signals are selected as a small file, and import it with any other recording
+- **Guide:** the most common tasks step by step, with pictures, in the viewer itself
 - **Command search:** `Ctrl` `K` finds every command and every signal
 - **CAN trace:** every frame with ID, flags and all of its data, up to the 64 bytes of CAN FD, and error frames with their type, with or without a DBC. **Fixed position** shows one row per ID as at the probe, with its changed bytes
 - **DBC decoding:** attach DBC files per CAN channel, expand a frame to see its signals, draw any signal
@@ -169,6 +171,8 @@ you like. The server unpacks them, and every MF4, MDF, BLF and ASC file in them 
 | Take a picture of the graph | `Shift` `S` saves it, `Shift` `C` copies it |
 | Save the arrangement | `S` or **Displays**, then enter a name |
 | Write signals to a file | `W` or **Export** |
+| Send your selection of signals to somebody | Select them, **Export**, then **Signal list**. The other person opens the file with `Shift` `W` or **Import** |
+| Learn the viewer | **Guide** at the top right, or `Shift` `F1` |
 | Say which signals are counters or checksums | **Bus health**, then **Counter and CRC names** |
 | Find events | **Events** tab: choose signals and limits, then click a result to put P1 and P2 on it; `N` and `Shift` `N` go to the next and previous one |
 | Draw many signals | Search, then **Add all matches**, or **Add all** on a group (up to 500 signals) |
@@ -269,6 +273,13 @@ needs a page with HTTPS, or `localhost`.
 **Export** always writes the original samples. A CSV file has one row for every recorded time, or with a raster one row for
 every step with the last value. An MF4 file keeps the sample times, units and state names. One export can hold up to 10
 million values.
+
+**Signal list**, also in **Export**, writes only which signals they are, with their lanes, colors, scaling and formulas, and no
+samples. **Import** finds them by name in the open recording and adds them to the graph; what is there already stays. It says
+which signals the recording does not have. Import also reads a text or CSV file with one signal name in every line, where the
+first column counts. Write `Message.Signal` when several messages have a signal of this name. A display is for yourself and
+replaces the graph, a signal list is a file for others and adds to it. Computed signals that are missing are only created in
+your own recordings.
 
 ## Events and bus health
 
@@ -372,7 +383,7 @@ Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
 | `backend/app/processing` | indexing, conversion, decoding, formulas, bus health, display downsampling |
 | `backend/app/query` | charts, probes, statistics, events, trace and export from Parquet |
 | `backend/app/services` | uploads, unpacking of ZIP files, jobs, computed signals, cleanup, DBC management |
-| `frontend/src/features` | file list and uploads, graph window, workspace, analysis (events, bus health, formulas, XY plot), CAN trace, login |
+| `frontend/src/features` | file list and uploads, graph window, workspace, analysis (events, bus health, formulas, XY plot), CAN trace, guide, login |
 
 ### Uploads
 

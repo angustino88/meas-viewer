@@ -112,7 +112,7 @@ function Findings({ all, groups }: { all: Finding[]; groups: Group[] }) {
       {...drawing((i) => { const f = rows[i]!; return { ...f, message: f.name, at: f } }, groups, drawn, (i) => setPicked(rows[i]!))}
       cells={(i) => {
         const f = rows[i]!
-        return ['', formatSeconds(f.start_ns, 6), formatLength(f.end_ns - f.start_ns), f.channel, f.id, <b>{f.name}</b>, KINDS[f.kind], f.text]
+        return ['', formatSeconds(f.start_ns, 6), f.end_ns > f.start_ns ? formatLength(f.end_ns - f.start_ns) : '–', f.channel, f.id, <b title={f.name}>{f.name}</b>, KINDS[f.kind], <span title={f.text}>{f.text}</span>]
       }} />
   )
 }

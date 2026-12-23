@@ -5,6 +5,7 @@ export const LEGEND = 400 // as wide as the legend is without long texts
 const MOST_LEGEND = 580 // it grows up to here by itself. The user can make it wider.
 const VALUE = 64 // enough for every number
 const NAME = 120 // what a long value leaves for the name of the signal
+const MOST_NAME = 240 // names of up to 30 characters are not cut
 const GAP = 6
 const FIXED = 16 + 14 + 26 + 2 * GAP // padding, tick box and color
 
@@ -41,11 +42,12 @@ export function tableWidth(table: Table): number {
 
 /**
  * The width of the legend and of the columns P1 and P2 in it, for the longest text that can stand there.
- * `chosen` is the width that the user has given to the legend, `most` what it may take of the window.
+ * `name` is the longest name of a signal. `chosen` is the width that the user has given to the legend, `most` what it may take of the window.
  */
-export function legendLayout(longest: number, probes: ProbeCount, chosen: number | null, most: number): { legend: number; value: number } {
+export function legendLayout(longest: number, probes: ProbeCount, chosen: number | null, most: number, name = 0): { legend: number; value: number } {
   const wanted = Math.max(VALUE, Math.ceil(longest) + 16) // with the "≈" of a preview
-  const taken = FIXED + NAME + (probes === 2 ? VALUE + GAP : 0) + probes * GAP
+  const taken = FIXED + Math.min(Math.max(NAME, Math.ceil(name * 1.04) + 4), MOST_NAME) + // the selected one is bolder
+    (probes === 2 ? VALUE + GAP : 0) + probes * GAP
   const legend = chosen ?? Math.max(LEGEND, Math.min(taken + probes * wanted, MOST_LEGEND, Math.floor(most)))
   const value = probes ? Math.min(wanted, Math.max(VALUE, Math.floor((legend - taken) / probes))) : VALUE
   return { legend, value }

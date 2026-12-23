@@ -27,3 +27,11 @@ it('makes Y axes wider for texts, unless there are many', () => {
   expect(axisWidth(900, 2)).toBe(110)
   expect(axisWidth(900, 4)).toBe(AXIS)
 })
+
+it('does not cut the names of signals while there is room', () => {
+  const [short, long] = [legendLayout(30, 2, null, 900, 90), legendLayout(30, 2, null, 900, 200)]
+  expect(short.legend).toBe(400)
+  expect(long.legend - short.legend).toBeGreaterThan(20)
+  expect(legendLayout(30, 2, null, 900, 5000).legend).toBeLessThanOrEqual(580)
+  expect(legendLayout(30, 2, null, 380, 200).legend).toBe(400) // as before in a small window
+})

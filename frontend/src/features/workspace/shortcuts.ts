@@ -5,6 +5,7 @@ import type { Bookmark, SignalInfo } from '../../api/types'
 import { stepEvent } from '../analysis/events'
 import { betweenProbes, fit, fitBetweenProbes, goHome, moveCurves, roundAxes, saveHome, stackSignals, zoom } from '../graph/scaling'
 import { partsOf } from './data'
+import { chooseSignals } from './signalFile'
 import { type ProbeName, PROBES, useWorkspace } from './store'
 
 export type BottomPanel = 'trace' | 'statistics' | 'events' | 'bookmarks' | 'xy' | 'bus'
@@ -18,6 +19,7 @@ interface Layout {
   list: boolean
   bottom: BottomPanel | null
   help: boolean
+  guide: string | null // the topic
   time: boolean
   palette: boolean
   displays: boolean
@@ -30,7 +32,7 @@ interface Layout {
   toast: string | null // goes away by itself
   styling: Styling | null
 }
-const closed = { help: false, time: false, palette: false, displays: false, exporting: false, computing: null, comparing: false, marking: null, listed: null, notice: null, toast: null, styling: null }
+const closed = { help: false, guide: null, time: false, palette: false, displays: false, exporting: false, computing: null, comparing: false, marking: null, listed: null, notice: null, toast: null, styling: null }
 
 /** What is open around the graph. */
 export const useLayout = create<Layout>()(() => ({ measurementId: '', canLog: false, list: true, bottom: null, ...closed }))
@@ -197,7 +199,9 @@ export const SHORTCUTS = {
     palette: { label: 'Find a command or a signal', show: 'Ctrl K', keys: ['ctrl+k'], run: () => useLayout.setState({ palette: true }) },
     displays: { label: 'Save or open a display', show: 'S', keys: ['s'], run: () => useLayout.setState((x) => ({ displays: !x.displays })) },
     compute: { label: 'New computed signal', show: 'U', keys: ['u'], run: () => useLayout.setState({ computing: { signal: null } }) },
-    export: { label: 'Write signals to a file', show: 'W', keys: ['w'], run: (s) => s.panes.length && useLayout.setState({ exporting: true }) },
+    guide: { label: 'Guide: how to use this viewer', show: 'Shift F1', keys: ['shift+f1'], run: () => useLayout.setState({ guide: 'start' }) },
+    import: { label: 'Import a signal list', show: 'Shift W', keys: ['shift+w'], run: chooseSignals },
+    export: { label: 'Export signals, or the list of them', show: 'W', keys: ['w'], run: (s) => s.panes.length && useLayout.setState({ exporting: true }) },
     compare: { label: 'Compare with another recording', show: 'Shift A', keys: ['shift+a'], run: () => useLayout.setState({ comparing: true }) },
     bookmark: { label: 'New bookmark at P1, or from P1 to P2', show: 'Shift B', keys: ['shift+b'], run: () => useLayout.setState({ marking: { bookmark: null } }) },
     image: { label: 'Save the graph as an image', show: 'Shift S', keys: ['shift+s'], run: (s) => s.panes.length && void import('../graph/image').then((x) => x.saveImage()) },
@@ -247,7 +251,7 @@ const COMMANDS = Object.assign({}, ...Object.values(SHORTCUTS)) as Record<Comman
 export const allCommands = () => Object.entries(COMMANDS) as [Command, Shortcut][]
 const BY_KEY = new Map(Object.values(COMMANDS).flatMap((c) => c.keys.map((k) => [k, c] as const)))
 // Before the first signal is read, the length of a recording can be unknown.
-const ALWAYS = new Set([COMMANDS.help, COMMANDS.list, COMMANDS.search, COMMANDS.panel, COMMANDS.palette, COMMANDS.displays, COMMANDS.compute, COMMANDS.compare, COMMANDS.xyPlot])
+const ALWAYS = new Set([COMMANDS.help, COMMANDS.guide, COMMANDS.import, COMMANDS.list, COMMANDS.search, COMMANDS.panel, COMMANDS.palette, COMMANDS.displays, COMMANDS.compute, COMMANDS.compare, COMMANDS.xyPlot])
 
 function execute(command: Shortcut) {
   const s = useWorkspace.getState()

@@ -357,6 +357,7 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .legend-resize { position: absolute; top: 0; bottom: 24px; z-index: 7; width: 6px; cursor: ew-resize; touch-action: none; }
 .legend-resize:hover { background: color-mix(in srgb, var(--text) 35%, transparent); }
 .graph-empty { display: grid; gap: 4px; height: 100%; place-content: center; text-align: center; color: var(--text-2); }
+.graph-empty-links { display: flex; justify-content: center; gap: 8px; margin-top: 10px; }
 .graph-empty strong { font-size: 18px; font-weight: 600; color: var(--text); }
 
 .uplot, .uplot * { font-family: var(--font); }
@@ -407,6 +408,22 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .shortcuts dl > div { display: grid; grid-template-columns: 116px 1fr; align-items: baseline; padding: 2.5px 0; border-top: 1px solid var(--line); }
 .shortcuts dt { display: flex; gap: 3px; }
 kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px solid var(--line); border-radius: 3px; font: 500 12px/18px var(--font); text-align: center; }
+
+/* Guide. The numbers have the color of those in the pictures. */
+.guide { width: 1240px; }
+.guide-body { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 24px; align-items: start; }
+.guide nav { position: sticky; top: 14px; display: grid; gap: 2px; }
+.guide nav button { display: flex; justify-content: space-between; align-items: center; gap: 6px; height: auto; min-height: 32px; background: none; border: 0; font-weight: 400; text-align: left; }
+.guide nav button:hover { background: var(--raised); }
+.guide nav button[aria-current=true] { background: var(--select); font-weight: 600; }
+.guide nav small { font-size: 12px; font-weight: 400; color: var(--text-2); }
+.guide h3 { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
+.guide img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 4px; }
+.guide ol { counter-reset: step; display: grid; gap: 6px; margin: 0 0 14px; padding: 0; list-style: none; }
+.guide ol li { counter-increment: step; display: grid; grid-template-columns: 22px 1fr; gap: 10px; }
+.guide ol li::before { content: counter(step); width: 22px; height: 22px; border-radius: 50%; background: #d6206b; color: #fff; font-size: 13px; font-weight: 600; line-height: 22px; text-align: center; }
+.guide ul { display: grid; gap: 4px; margin: 14px 0; padding: 10px 14px 10px 30px; background: var(--raised); border-radius: 4px; }
+.guide b { font-weight: 600; }
 
 /* Displays, export, computed signals, commands */
 .notice .icon-button { width: 22px; height: 22px; margin-left: auto; }
@@ -658,4 +675,5 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .frame-signals { border-collapse: collapse; }
 .frame-signals td { height: 21px; padding: 0 14px 0 0; }
 
-@media (max-width: 1250px) { .facts, .frequency { display: none; } }
+@media (max-width: 1250px) { .frequency { display: none; } }
+@media (max-width: 1420px) { .facts { display: none; } }

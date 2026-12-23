@@ -2,7 +2,7 @@ import { api } from '../../api/client'
 import type { Group, Method } from '../../api/types'
 import { comparedSources, findSignal, type Found, type SignalRef, signalsOf } from './compare'
 import type { BottomPanel } from './shortcuts'
-import { type AxisMode, newPane, type PlottedSignal, type ProbeCount, type ProbeName, type Range, useWorkspace, yKey } from './store'
+import { type AxisMode, MOST_SIGNALS, newPane, pickColor, type PlottedSignal, type ProbeCount, type ProbeName, type Range, useWorkspace, yKey } from './store'
 import { cleanStyle, DEFAULT_STYLE, type SignalStyle } from './style'
 
 /**
@@ -104,12 +104,16 @@ export function capture(s: State, groups: Group[], others = comparedSources()): 
   return { version: 1, panes: panes.filter((p) => p.signals.length), computed: [...computed.values()], axisMode, single, grid, yAxis, samples, method }
 }
 
-/** Replaces the graph. Returns the names of signals that the recordings do not have. */
-export function apply(display: Display, groups: Group[], others = comparedSources()): string[] {
+/**
+ * Replaces the graph, or adds to it and keeps everything that is there. Returns the names of signals that the
+ * recordings do not have.
+ */
+export function apply(display: Display, groups: Group[], others = comparedSources(), keep = false): string[] {
   const missing: string[] = []
-  const signals: Record<string, PlottedSignal> = {}
-  const yRanges: State['yRanges'] = {}
-  const bands: State['bands'] = {}
+  const old = useWorkspace.getState()
+  const signals: Record<string, PlottedSignal> = keep ? { ...old.signals } : {}
+  const yRanges: State['yRanges'] = keep ? { ...old.yRanges } : {}
+  const bands: State['bands'] = keep ? { ...old.bands } : {}
   const panes = display.panes.flatMap((saved) => {
     const ids = saved.signals.map((ref) => {
       const source = ref.recording ? others.find((o) => o.letter === ref.recording) : { recording: null, groups }
@@ -118,10 +122,18 @@ export function apply(display: Display, groups: Group[], others = comparedSource
         if (!found) missing.push(ref.recording ? `${ref.name} (${ref.recording})` : ref.name)
         return null
       }
+      if (Object.keys(signals).length >= MOST_SIGNALS) return null
       const { signal, group } = found
       const style = cleanStyle({ ...ref.style, color: ref.color })
       const { color = 0, ...rest } = style
-      signals[signal.id] = { ...signal, group: group.name, groupId: group.id, recording: source!.recording, color, style: { ...DEFAULT_STYLE, ...rest }, visible: ref.visible !== false }
+      const look = { color, style: { ...DEFAULT_STYLE, ...rest } }
+      // Next to other signals its color can be taken already.
+      if (keep && !look.style.custom && Object.values(old.signals).some((s) => !s.style.custom && s.color === color && s.style.line === look.style.line)) {
+        const free = pickColor(Object.values(signals))
+        look.color = free.color
+        look.style.line = free.style.line
+      }
+      signals[signal.id] = { ...signal, group: group.name, groupId: group.id, recording: source!.recording, ...look, visible: ref.visible !== false }
       return signal.id
     })
     const present = ids.filter((id) => id !== null)
@@ -135,6 +147,10 @@ export function apply(display: Display, groups: Group[], others = comparedSource
     }
     return [pane]
   })
+  if (keep) {
+    useWorkspace.setState({ signals, panes: [...old.panes, ...panes], yRanges, bands })
+    return missing
+  }
   const { axisMode, single, grid, yAxis, samples, method } = display
   useWorkspace.setState({ signals, panes, yRanges, bands, axisMode, single, grid, yAxis, samples, method, active: null, selected: [], show: 'all', history: [], home: null })
   return missing

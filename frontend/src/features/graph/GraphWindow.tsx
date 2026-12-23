@@ -8,6 +8,7 @@ import { useProbeValues } from '../workspace/data'
 import { isResting, lanesInOrder, type Pane, useWorkspace } from '../workspace/store'
 import { useAreaZoom } from './area'
 import { RIGHT } from './Chart'
+import { run } from '../workspace/shortcuts'
 import { axisWidth, legendLayout, tableWidth, textWidth } from './fit'
 import { Lane } from './Lane'
 import { DRAG_TYPE } from './LegendRow'
@@ -27,7 +28,7 @@ const FOLD = 25 // the line for all lanes with nothing ticked
 const MOST_ROWS = 8 // a lane with more signals scrolls its legend
 const REST = 0.25 // of the height, at most, for lanes with nothing ticked, when they are listed. The others are below.
 
-export function GraphWindow({ measurementId, canLog, mine }: { measurementId: string; canLog: boolean; mine: boolean }) {
+export function GraphWindow({ measurementId, canLog, needsDbc, mine }: { measurementId: string; canLog: boolean; needsDbc: boolean; mine: boolean }) {
   const { panes: allPanes, signals, bands, yAxis, show, selected } = useWorkspace(useShallow(({ panes, signals, bands, yAxis, show, selected }) => ({ panes, signals, bands, yAxis, show, selected })))
   const drawnIds = (ids: string[]) => drawnIn({ signals, show, selected }, ids)
   // With only the selected signals shown, lanes without one would be empty.
@@ -52,7 +53,8 @@ export function GraphWindow({ measurementId, canLog, mine }: { measurementId: st
   // The names of states can come with the values only, when the file was not read for them before.
   const texts = [...values.values()].flatMap((r) => (r.status === 'ready' ? [r.p1.text, r.p2.text] : [])).map((text) => (text ? textWidth(text) : 0))
   const longest = Math.max(0, ...texts, ...allPanes.flatMap((p) => p.signals).map((id) => tableWidth(signals[id]!.value_table)))
-  const { legend: narrow, value } = legendLayout(longest, probeCount, column, size.width * 0.45)
+  const names = Math.max(0, ...allPanes.flatMap((p) => p.signals).map((id) => textWidth(signals[id]!.name) + (signals[id]!.unit ? 6 + textWidth(signals[id]!.unit) : 0)))
+  const { legend: narrow, value } = legendLayout(longest, probeCount, column, size.width * 0.5, names)
   const legend = narrow + letters
 
   useEffect(() => {
@@ -145,7 +147,11 @@ export function GraphWindow({ measurementId, canLog, mine }: { measurementId: st
             <div className={`graph-empty ${target === 'new' ? 'dropping' : ''}`} {...dropTarget(null)}>
               <strong>Pick a signal to draw it</strong>
               <span>
-                {canLog ? 'Attach a DBC file first. Then double-click a signal in the list on the left, or draw it from the CAN trace.' : 'Double-click it in the list on the left. Select several with Ctrl or Shift, and drag them here.'}
+                {needsDbc ? 'Attach a DBC file first. Then the signals are in the list on the left.' : `Double-click it in the list on the left. Select several with Ctrl or Shift, and drag them here.${canLog ? ' The CAN trace and the bus health can draw signals too.' : ''}`}
+              </span>
+              <span className="graph-empty-links">
+                <button type="button" onClick={() => run('import')}><Icon name="upload" /> Import a signal list</button>
+                <button type="button" onClick={() => run('guide')}><Icon name="guide" /> Show the guide</button>
               </span>
             </div>
           )}
