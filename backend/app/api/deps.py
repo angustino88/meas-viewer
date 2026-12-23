@@ -2,30 +2,57 @@ from typing import Annotated
 from urllib.parse import urlsplit
 
 from fastapi import Depends, HTTPException, Request
-from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
 from app.core.db import get_session
-from app.domain.models import Measurement, Status, User
-from app.services import auth
+from app.domain.models import Measurement, Status, User, Workspace
+from app.services import auth, roles, workspaces
+from app.services.workspaces import Access, Role
 from app.storage.local import LocalStorage, get_storage
 
 Db = Annotated[Session, Depends(get_session)]
 Storage = Annotated[LocalStorage, Depends(get_storage)]
 
 
-def current_user(request: Request, s: Db) -> User | None:
-    """The logged-in user, or None on a server without login. Otherwise 401."""
-    if get_settings().auth == "none":
-        return None
+def current_user(request: Request, s: Db) -> User:
     user = auth.user_for(s, request.cookies.get(auth.COOKIE))
     if user is None:
         raise HTTPException(401, "Please sign in.")
     return user
 
 
-CurrentUser = Annotated[User | None, Depends(current_user)]
+CurrentUser = Annotated[User, Depends(current_user)]
+
+
+def administrator(user: CurrentUser) -> User:
+    if not roles.is_admin(user):
+        raise HTTPException(403, "Only administrators can do this.")
+    return user
+
+
+Admin = Annotated[User, Depends(administrator)]
+
+
+def _listed(s: Db, user: CurrentUser, also: str | None = None) -> Access:
+    return Access(s, user, also)
+
+
+# For lists. Administrators can open every workspace, but only see the one in `also` besides
+# their own ones and those that are shared with them.
+Listed = Annotated[Access, Depends(_listed)]
+
+
+def _open_workspace(s: Db, user: CurrentUser, workspace: str | None = None) -> Workspace:
+    """The one in the address. Without it, the first one of the user."""
+    return workspaces.find(s, user, workspace or user.id)
+
+
+def _edit_workspace(s: Db, user: CurrentUser, workspace: str | None = None) -> Workspace:
+    return workspaces.find(s, user, workspace or user.id, Role.EDIT)
+
+
+OpenWorkspace = Annotated[Workspace, Depends(_open_workspace)]
+EditWorkspace = Annotated[Workspace, Depends(_edit_workspace)]
 
 
 def same_origin(request: Request) -> None:
@@ -39,30 +66,27 @@ def same_origin(request: Request) -> None:
         raise HTTPException(403, "This request came from another website.")
 
 
-def is_owner(m: Measurement, user: User | None) -> bool:
-    return user is None or m.owner_id == user.id
-
-
-def visible_to(user: User | None):
-    """Filter for lists: own files and files shared by others."""
-    if user is None:
-        return True
-    return or_(Measurement.owner_id == user.id, Measurement.shared)
-
-
-def find_measurement(s: Session, measurement_id: str, user: User | None) -> Measurement:
+def find_measurement(s: Session, measurement_id: str, user: User) -> Measurement:
     m = s.get(Measurement, measurement_id)
-    hidden = m is not None and not is_owner(m, user) and not m.shared
+    gone = m is None or m.status in (Status.DELETING, Status.TRASHED)
     # The same answer for "does not exist" and "not yours" gives nothing away.
-    if m is None or hidden or m.status == Status.DELETING:
+    if gone or not Access(s, user).can_open(m):
         raise HTTPException(404, "This measurement does not exist or was deleted.")
     return m
 
 
-def own_measurement(s: Session, measurement_id: str, user: User | None) -> Measurement:
+def editable_measurement(s: Session, measurement_id: str, user: User) -> Measurement:
     m = find_measurement(s, measurement_id, user)
-    if not is_owner(m, user):
-        raise HTTPException(403, "Only the owner of this file can do this.")
+    if not Access(s, user).can_edit(m.workspace_id):
+        raise HTTPException(403, "You can only view this file.")
+    return m
+
+
+def deleted_measurement(s: Session, measurement_id: str, user: User) -> Measurement:
+    """One that can be restored."""
+    m = s.get(Measurement, measurement_id)
+    if m is None or m.status != Status.TRASHED or not Access(s, user).can_edit(m.workspace_id):
+        raise HTTPException(404, "This recording is not among the deleted ones.")
     return m
 
 
@@ -72,5 +96,5 @@ def require_ready(m: Measurement) -> Measurement:
     return m
 
 
-def ready_measurement(s: Session, measurement_id: str, user: User | None) -> Measurement:
+def ready_measurement(s: Session, measurement_id: str, user: User) -> Measurement:
     return require_ready(find_measurement(s, measurement_id, user))

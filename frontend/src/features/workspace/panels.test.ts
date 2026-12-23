@@ -1,15 +1,15 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Group, SignalInfo } from '../../api/types'
-import { resetBus, useBus } from '../analysis/bus'
+import { resetBus, setLimit, useBus } from '../analysis/bus'
 import { newCondition, resetEvents, toQuery, useEvents } from '../analysis/events'
 import { resetXy, useXy } from '../analysis/xy'
 import { USUAL, useColumns } from '../trace/columns'
 import { NO_FILTER, resetTrace, useTrace } from '../trace/state'
 import { applyPanels, capturePanels, panelSignals, parsePanels, refsOf } from './panels'
-import { restoreSession, saveSession } from './session'
+import { readSession, restoreSession, saveSession } from './session'
 import { openRecording, useLayout } from './shortcuts'
 
-vi.mock('../../api/client', () => ({ api: {} }))
+vi.mock('../../api/client', () => ({ api: {}, ApiError: Error }))
 
 const signal = (id: string, name: string) => ({ id, name, unit: '', kind: 'numeric', formula: null, inputs: null, value_table: null }) as unknown as SignalInfo
 /** The same signals in two recordings. The IDs are always different. */
@@ -126,8 +126,8 @@ it('opens a recording with the panels as they were left', () => {
   choose(groups)
   saveSession('m', groups)
   clear()
-  useBus.setState({ limit: 3 })
-  restoreSession('m', groups)
+  setLimit(3)
+  restoreSession(readSession('m'), groups)
   expect(useTrace.getState().filter).toEqual(filter)
   expect(useBus.getState()).toMatchObject({ view: 'messages', limit: 3 }) // the limit is the same for all recordings
   expect(useLayout.getState()).toMatchObject({ bottom: 'events', pins })
@@ -135,7 +135,7 @@ it('opens a recording with the panels as they were left', () => {
   // As an older version saved it
   clear()
   localStorage.setItem('session:old', JSON.stringify({ version: 1, panes: [], bottom: 'bus', pins }))
-  restoreSession('old', groups)
+  restoreSession(readSession('old'), groups)
   expect(useLayout.getState()).toMatchObject({ bottom: 'bus', pins })
   expect(useTrace.getState().filter).toEqual(NO_FILTER)
 })

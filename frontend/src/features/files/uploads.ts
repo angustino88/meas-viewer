@@ -22,6 +22,7 @@ export type Phase =
 export interface Upload {
   key: number
   file: File
+  workspace: string // where it goes, also when the user looks at another one meanwhile
   phase: Phase
   sent: number // bytes
   speed: number | null // bytes per second
@@ -52,6 +53,7 @@ export const isUnfinished = (u: Upload) => isActive(u) || u.phase === 'queued'
 const refresh = () => {
   queryClient.invalidateQueries({ queryKey: ['measurements'] })
   queryClient.invalidateQueries({ queryKey: ['usage'] })
+  queryClient.invalidateQueries({ queryKey: ['workspaces'] })
 }
 
 /** Speed over the last seconds. A mean of the whole upload would hide what happens now. */
@@ -69,16 +71,16 @@ export class Meter {
   reset() { this.samples = [] }
 }
 
-/** Takes recordings into the queue and DBC files into the library. Returns what was refused. */
-export async function addFiles(files: File[]): Promise<string[]> {
+/** Takes recordings into the queue and DBC files into the library of a workspace. Returns what was refused. */
+export async function addFiles(files: File[], workspace: string): Promise<string[]> {
   const typeOf = (f: File) => f.name.split('.').pop()!.toLowerCase()
   const known = (f: File) => useUploads.getState().uploads.some((u) =>
-    (isUnfinished(u) || u.phase === 'paused') && u.file.name === f.name && u.file.size === f.size && u.file.lastModified === f.lastModified)
+    (isUnfinished(u) || u.phase === 'paused') && u.workspace === workspace && u.file.name === f.name && u.file.size === f.size && u.file.lastModified === f.lastModified)
   const recordings = files.filter((f) => FORMATS.includes(typeOf(f)) && f.size > 0 && !known(f))
   const added = recordings.map((file): Upload => {
     const key = nextKey++
     work.set(key, { controller: new AbortController(), confirmed: new Set(), allowDuplicate: false, meter: new Meter() })
-    return { key, file, phase: 'queued', sent: 0, speed: null, error: null, id: null, duplicate: null }
+    return { key, file, workspace, phase: 'queued', sent: 0, speed: null, error: null, id: null, duplicate: null }
   })
   if (added.length) useUploads.setState((s) => ({ uploads: [...s.uploads, ...added] }))
   pump()
@@ -87,7 +89,7 @@ export async function addFiles(files: File[]): Promise<string[]> {
   problems.push(...files.filter((f) => FORMATS.includes(typeOf(f)) && !f.size).map((f) => `${f.name} is empty`))
   for (const file of files.filter((f) => typeOf(f) === 'dbc')) {
     try {
-      await api.uploadDatabase(file)
+      await api.uploadDatabase(workspace, file)
     } catch (error) {
       problems.push(`${file.name}: ${(error as Error).message}`)
     }
@@ -105,14 +107,14 @@ function pump() {
 
 async function run(key: number) {
   const w = work.get(key)!
-  const { file } = find(key)!
+  const { file, workspace } = find(key)!
   const { signal } = (w.controller = new AbortController())
   w.meter.reset()
   change(key, { phase: 'checking', error: null, speed: null })
   let shown = 0
   const waiting = (yes: boolean) => { if (!signal.aborted) change(key, yes ? { phase: 'waiting', speed: null } : { phase: 'uploading' }) }
   try {
-    const state = await begin(key, file, w, signal, waiting)
+    const state = await begin(key, file, workspace, w, signal, waiting)
     signal.throwIfAborted()
     if (state.status === 'duplicate') return change(key, { phase: 'duplicate', duplicate: state.measurement })
     change(key, { id: state.id, phase: 'uploading' })
@@ -142,10 +144,10 @@ async function run(key: number) {
 }
 
 /** A new upload, or one that was interrupted: in this tab, after a reload or on another PC. */
-async function begin(key: number, file: File, w: Work, signal: AbortSignal, waiting: (yes: boolean) => void) {
+async function begin(key: number, file: File, workspace: string, w: Work, signal: AbortSignal, waiting: (yes: boolean) => void) {
   const mark = await fingerprint(file).catch(() => { throw new Error('The file cannot be read.') })
   // Without a fingerprint only this browser knows which upload belongs to the file.
-  const earlier = find(key)?.id ?? (mark ? null : recall(file))
+  const earlier = find(key)?.id ?? (mark ? null : recall(file, workspace))
   if (earlier) {
     try {
       return await persist((): Promise<UploadState> => api.uploadState(earlier), signal, waiting)
@@ -154,17 +156,17 @@ async function begin(key: number, file: File, w: Work, signal: AbortSignal, wait
       w.confirmed.clear() // finished, expired or deleted
     }
   }
-  const state = await persist(() => api.startUpload({ filename: file.name, size_bytes: file.size, fingerprint: mark, allow_duplicate: w.allowDuplicate }), signal, waiting)
-  if (!mark && state.status === 'uploading') remember(file, state.id)
+  const state = await persist(() => api.startUpload({ filename: file.name, size_bytes: file.size, fingerprint: mark, allow_duplicate: w.allowDuplicate, workspace_id: workspace }), signal, waiting)
+  if (!mark && state.status === 'uploading') remember(file, workspace, state.id)
   return state
 }
 
-const storageKey = (file: File) => `upload:${file.name}:${file.size}:${file.lastModified}`
-function recall(file: File): string | null {
-  try { return localStorage.getItem(storageKey(file)) } catch { return null }
+const storageKey = (file: File, workspace: string) => `upload:${workspace}:${file.name}:${file.size}:${file.lastModified}`
+function recall(file: File, workspace: string): string | null {
+  try { return localStorage.getItem(storageKey(file, workspace)) } catch { return null }
 }
-function remember(file: File, id: string) {
-  try { localStorage.setItem(storageKey(file), id) } catch { /* private mode: it cannot be continued after a reload */ }
+function remember(file: File, workspace: string, id: string) {
+  try { localStorage.setItem(storageKey(file, workspace), id) } catch { /* private mode: it cannot be continued after a reload */ }
 }
 
 // ---------------------------------------------------------------- commands

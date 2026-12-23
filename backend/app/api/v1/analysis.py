@@ -8,7 +8,14 @@ from fastapi import APIRouter, HTTPException, Response
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
-from app.api.deps import CurrentUser, Db, Storage, own_measurement, ready_measurement, require_ready
+from app.api.deps import (
+    CurrentUser,
+    Db,
+    Storage,
+    editable_measurement,
+    ready_measurement,
+    require_ready,
+)
 from app.api.schemas import ComputedSignal, ExportRequest, SignalOut, XyQuery
 from app.api.v1.signals import _json, _not_ready, _signals
 from app.decoders.dbc import load_dbc
@@ -29,7 +36,7 @@ XY_SAMPLES = 20_000_000
 def create_computed(
     measurement_id: str, body: ComputedSignal, s: Db, user: CurrentUser, storage: Storage
 ) -> SignalOut:
-    m = require_ready(own_measurement(s, measurement_id, user))
+    m = require_ready(editable_measurement(s, measurement_id, user))
     x = computed.save(s, m, storage, **body.model_dump())
     s.commit()
     return SignalOut.model_validate(x, from_attributes=True)
@@ -44,7 +51,7 @@ def change_computed(
     user: CurrentUser,
     storage: Storage,
 ) -> SignalOut:
-    m = require_ready(own_measurement(s, measurement_id, user))
+    m = require_ready(editable_measurement(s, measurement_id, user))
     x = computed.save(s, m, storage, signal_id=signal_id, **body.model_dump())
     s.commit()
     return SignalOut.model_validate(x, from_attributes=True)
@@ -54,7 +61,7 @@ def change_computed(
 def delete_computed(
     measurement_id: str, signal_id: str, s: Db, user: CurrentUser, storage: Storage
 ) -> None:
-    computed.remove(s, own_measurement(s, measurement_id, user), signal_id, storage)
+    computed.remove(s, editable_measurement(s, measurement_id, user), signal_id, storage)
 
 
 @router.get("/signals/{signal_id}/counter")

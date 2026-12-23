@@ -7,17 +7,22 @@ from fastapi.responses import JSONResponse
 
 from app.api.deps import current_user, same_origin
 from app.api.v1 import (
+    admin,
     analysis,
     auth,
     bookmarks,
     bus,
     check_names,
+    checks,
     databases,
     displays,
     frames,
     measurements,
+    personal,
     signals,
+    trash,
     uploads,
+    workspaces,
 )
 from app.core.config import get_settings
 from app.services.errors import ServiceError
@@ -69,6 +74,7 @@ def service_error(_request: Request, error: ServiceError) -> JSONResponse:
 
 
 for module in (
+    admin,
     uploads,
     measurements,
     signals,
@@ -77,8 +83,12 @@ for module in (
     frames,
     bus,
     check_names,
+    checks,
     databases,
     displays,
+    personal,
+    trash,
+    workspaces,
 ):
     # Required for every endpoint here, so a new one cannot be public by accident.
     app.include_router(

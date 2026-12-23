@@ -14,7 +14,7 @@ export function BookmarkDialog({ measurementId, mine }: { measurementId: string;
   const close = () => useLayout.setState({ marking: null })
   return (
     <Dialog title={marking?.bookmark ? 'Change bookmark' : 'New bookmark'} open={!!marking} onClose={close} className="bookmark-dialog">
-      {mine ? <Form old={marking?.bookmark ?? null} measurementId={measurementId} done={close} /> : <p>Only the owner of this recording can add bookmarks.</p>}
+      {mine ? <Form old={marking?.bookmark ?? null} measurementId={measurementId} done={close} /> : <p>You can only view this recording, so you cannot add bookmarks.</p>}
     </Dialog>
   )
 }

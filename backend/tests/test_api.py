@@ -587,6 +587,9 @@ def test_delete_removes_files(client, samples):
     assert path.exists()
     assert client.delete(f"{API}/measurements/{m['id']}").status_code == 202
     assert client.get(f"{API}/measurements/{m['id']}").status_code == 404
+    assert path.exists()  # it can still be restored
+    body = {"ids": [m["id"]], "action": "remove"}
+    assert client.post(f"{API}/measurements/bulk", json=body).json()["done"] == [m["id"]]
     wait_for(lambda: not path.exists() and not get_storage().frames_path(m["id"]).exists())
 
 

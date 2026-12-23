@@ -23,24 +23,24 @@ from app.storage.local import LocalStorage
 
 log = logging.getLogger(__name__)
 
-RECORDINGS_KEPT = 30  # whose DBC files are remembered, for each user
+RECORDINGS_KEPT = 30  # whose DBC files are remembered, for each workspace
 MOST_TRIED = 5  # different choices for one channel. Reading a large DBC takes seconds
 
 
 def save_database(
-    s: Session, owner_id: str | None, filename: str, content: bytes, storage: LocalStorage
+    s: Session, workspace_id: str | None, filename: str, content: bytes, storage: LocalStorage
 ) -> BusDatabase:
     checksum = hashlib.sha256(content).hexdigest()
     existing = s.scalar(
         select(BusDatabase).where(
-            BusDatabase.checksum == checksum, BusDatabase.owner_id == owner_id
+            BusDatabase.checksum == checksum, BusDatabase.workspace_id == workspace_id
         )
     )
     if existing:
         return existing
     db = parse_dbc(content)
     row = BusDatabase(
-        owner_id=owner_id,
+        workspace_id=workspace_id,
         filename=filename,
         checksum=checksum,
         message_count=len(db.messages),
@@ -145,7 +145,13 @@ def attach(
 def remember(s: Session, m: Measurement) -> None:
     """Keep what the user has attached to this recording, for later ones."""
     m.auto_dbc = False
-    s.execute(delete(DatabaseChoice).where(DatabaseChoice.recording_id == m.id))
+    s.execute(
+        delete(DatabaseChoice).where(
+            DatabaseChoice.recording_id == m.id,
+            # A recording can be moved. The workspace where it was before still remembers it.
+            DatabaseChoice.workspace_id == m.workspace_id,
+        )
+    )
     now = utcnow()
     attachments = s.scalars(
         select(DatabaseAttachment)
@@ -154,7 +160,7 @@ def remember(s: Session, m: Measurement) -> None:
     )
     s.add_all(
         DatabaseChoice(
-            owner_id=m.owner_id,
+            workspace_id=m.workspace_id,
             recording_id=m.id,
             recording=m.filename,
             database_id=a.database_id,
@@ -166,26 +172,30 @@ def remember(s: Session, m: Measurement) -> None:
         for i, a in enumerate(attachments)
     )
     s.flush()
-    old = list(_choices(s, m.owner_id))[RECORDINGS_KEPT:]
-    s.execute(delete(DatabaseChoice).where(DatabaseChoice.recording_id.in_(old)))
+    old = list(_choices(s, m.workspace_id))[RECORDINGS_KEPT:]
+    s.execute(
+        delete(DatabaseChoice).where(
+            DatabaseChoice.recording_id.in_(old), DatabaseChoice.workspace_id == m.workspace_id
+        )
+    )
 
 
 def forget(s: Session, m: Measurement, a: DatabaseAttachment) -> None:
     """The user has removed it, so no other recording gets it by itself either."""
     s.execute(
         delete(DatabaseChoice).where(
-            DatabaseChoice.owner_id == m.owner_id,
+            DatabaseChoice.workspace_id == m.workspace_id,
             DatabaseChoice.database_id == a.database_id,
             DatabaseChoice.can_channel == a.can_channel,
         )
     )
 
 
-def _choices(s: Session, owner_id: str | None) -> dict[str, list[DatabaseChoice]]:
+def _choices(s: Session, workspace_id: str | None) -> dict[str, list[DatabaseChoice]]:
     """By recording, the one that was changed last comes first."""
     rows = s.scalars(
         select(DatabaseChoice)
-        .where(DatabaseChoice.owner_id == owner_id)
+        .where(DatabaseChoice.workspace_id == workspace_id)
         .order_by(DatabaseChoice.used_at.desc())
     )
     found: dict[str, list[DatabaseChoice]] = {}
@@ -223,7 +233,7 @@ def attach_known(s: Session, m: Measurement, storage: LocalStorage) -> None:
 
 def _find_known(s: Session, m: Measurement, storage: LocalStorage) -> list[DatabaseChoice]:
     """For each channel, those of the last recording whose DBC files fit."""
-    recordings = _choices(s, m.owner_id).values()
+    recordings = _choices(s, m.workspace_id).values()
     if not recordings:
         return []
     identifiers: dict[int, list[tuple[int, bool]]] = defaultdict(list)
@@ -257,3 +267,16 @@ def _fits(c: DatabaseChoice, ids: list[tuple[int, bool]], storage: LocalStorage)
     matcher = MessageMatcher(c.id, db, c.j1939)
     known = [match.message.frame_id for x in ids if (match := matcher.find(*x))]
     return bool(known) and (2 * len(set(known)) >= c.matched_messages or 2 * len(known) >= len(ids))
+
+
+def take_along(s: Session, m: Measurement, storage: LocalStorage) -> None:
+    """The recording was moved to another workspace. Its DBC files are copied there."""
+    attachments = s.scalars(
+        select(DatabaseAttachment).where(DatabaseAttachment.measurement_id == m.id)
+    ).all()
+    for a in attachments:
+        content = storage.database_path(a.database_id).read_bytes()
+        a.database = save_database(s, m.workspace_id, a.database.filename, content, storage)
+    s.flush()
+    if attachments:
+        remember(s, m)

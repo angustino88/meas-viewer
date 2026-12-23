@@ -5,36 +5,52 @@ from sqlalchemy.orm import joinedload, selectinload
 from app.api.deps import (
     CurrentUser,
     Db,
+    Listed,
     Storage,
+    deleted_measurement,
+    editable_measurement,
     find_measurement,
-    is_owner,
-    own_measurement,
     ready_measurement,
-    visible_to,
+    require_ready,
 )
-from app.api.schemas import GroupOut, MeasurementOut, MeasurementPatch
+from app.api.schemas import (
+    Bulk,
+    BulkOut,
+    BulkProblem,
+    GroupOut,
+    MeasurementOut,
+    MeasurementPatch,
+)
 from app.core.config import get_settings
-from app.domain.models import ChannelGroup, Job, JobState, Measurement, Status, utcnow
-from app.services import databases, jobs
-from app.services.cleanup import request_delete, used_by
+from app.domain.models import ChannelGroup, Job, JobState, Measurement, Status, Workspace, utcnow
+from app.services import auto_checks, cleanup, databases, jobs, trash, workspaces
+from app.services.errors import ServiceError
+from app.services.workspaces import Access, Role
 
 router = APIRouter(tags=["measurements"])
 
 
 @router.get("/measurements")
-def list_measurements(s: Db, user: CurrentUser) -> list[MeasurementOut]:
+def list_measurements(s: Db, access: Listed) -> list[MeasurementOut]:
     rows = s.scalars(
         select(Measurement)
-        .where(Measurement.status != Status.DELETING, visible_to(user))
-        .options(joinedload(Measurement.owner))
+        .where(
+            Measurement.status.not_in([Status.DELETING, Status.TRASHED]),
+            access.visible(),
+        )
+        .options(
+            joinedload(Measurement.workspace).joinedload(Workspace.owner),
+            joinedload(Measurement.uploaded_by),
+            joinedload(Measurement.check),
+        )
         .order_by(Measurement.created_at.desc())
     )
-    return [MeasurementOut.of(m, user) for m in rows]
+    return [MeasurementOut.of(m, access) for m in rows]
 
 
 @router.get("/measurements/{measurement_id}")
 def get_measurement(measurement_id: str, s: Db, user: CurrentUser) -> MeasurementOut:
-    return MeasurementOut.of(find_measurement(s, measurement_id, user), user)
+    return MeasurementOut.of(find_measurement(s, measurement_id, user), Access(s, user))
 
 
 @router.post("/measurements/{measurement_id}/open")
@@ -42,39 +58,110 @@ def open_measurement(
     measurement_id: str, s: Db, user: CurrentUser, storage: Storage
 ) -> MeasurementOut:
     """Opening a file starts its expiry time again."""
-    m = ready_measurement(s, measurement_id, user)
-    if is_owner(m, user):
+    m, check = ready_measurement(s, measurement_id, user), None
+    access = Access(s, user)
+    if access.can_edit(m.workspace_id):
         # After the upload there was maybe no DBC that fits, but now there is one.
+        before = m.auto_dbc
         databases.attach_known(s, m, storage)
+        s.refresh(m, ["auto_dbc"])
+        if before and not m.auto_dbc:
+            check = auto_checks.request(s, m)
     m.last_opened_at = utcnow()
+    if access.takes_part(m.workspace_id):  # somebody who only looks after it does not use it
+        m.workspace.last_used_at = utcnow()
     s.commit()
-    return MeasurementOut.of(m, user)
+    if check:
+        jobs.dispatch(check)
+    return MeasurementOut.of(m, access)
 
 
 @router.patch("/measurements/{measurement_id}")
 def patch_measurement(
-    measurement_id: str, body: MeasurementPatch, s: Db, user: CurrentUser
+    measurement_id: str, body: MeasurementPatch, s: Db, user: CurrentUser, storage: Storage
 ) -> MeasurementOut:
-    m = own_measurement(s, measurement_id, user)
+    m = editable_measurement(s, measurement_id, user)
     if body.shared is not None:
+        workspaces.find(s, user, m.workspace_id, Role.OWNER)
         m.shared = body.shared
     if body.keep is not None:
-        m.keep = body.keep
-        if not body.keep:
-            m.last_opened_at = utcnow()
+        _keep(m, body.keep)
+    check = None
+    if body.workspace_id is not None:
+        workspaces.move(s, m, user, body.workspace_id, storage)
+        check = auto_checks.request(s, m)
     s.commit()
-    return MeasurementOut.of(m, user)
+    if check:
+        jobs.dispatch(check)
+    return MeasurementOut.of(m, Access(s, user))
 
 
 @router.delete("/measurements/{measurement_id}", status_code=202)
 def delete_measurement(measurement_id: str, s: Db, user: CurrentUser) -> None:
-    own_measurement(s, measurement_id, user)
-    request_delete(measurement_id)
+    """A recording that is ready can be restored for some days."""
+    job = trash.put(s, editable_measurement(s, measurement_id, user), user)
+    s.commit()
+    if job:
+        jobs.dispatch(job)
+
+
+@router.post("/measurements/bulk")
+def change_several(body: Bulk, s: Db, user: CurrentUser, storage: Storage) -> BulkOut:
+    """The same change for several recordings. Where it is not possible, the others go on."""
+    result = BulkOut(done=[], problems=[])
+    for measurement_id in dict.fromkeys(body.ids):
+        try:
+            job = _change(body, measurement_id, s, user, storage)
+            s.commit()
+        except (ServiceError, HTTPException) as e:
+            s.rollback()
+            m = s.get(Measurement, measurement_id)
+            # The name only when the user can know it
+            name = m.filename if m and _status(e) != 404 else None
+            detail = e.message if isinstance(e, ServiceError) else e.detail
+            result.problems.append(BulkProblem(id=measurement_id, filename=name, detail=detail))
+            continue
+        result.done.append(measurement_id)
+        if job:
+            jobs.dispatch(job)
+    return result
+
+
+def _status(e: ServiceError | HTTPException) -> int:
+    return e.status if isinstance(e, ServiceError) else e.status_code
+
+
+def _change(body: Bulk, measurement_id: str, s: Db, user: CurrentUser, storage: Storage):
+    """Returns the job that has to be dispatched, if there is one."""
+    if body.action in ("restore", "remove"):
+        m = deleted_measurement(s, measurement_id, user)
+        if body.action == "remove":
+            return cleanup.mark_deleting(s, m)
+        trash.restore(s, m, user)
+        # It was deleted before its check was done
+        return None if m.check else auto_checks.request(s, m)
+    m = editable_measurement(s, measurement_id, user)
+    match body.action:
+        case "delete":
+            return trash.put(s, m, user)
+        case "move":
+            workspaces.move(s, m, user, body.workspace_id or user.id, storage)
+            return auto_checks.request(s, m)
+        case "check":
+            return auto_checks.request(s, require_ready(m))
+        case "keep" | "release":
+            _keep(m, body.action == "keep")
+
+
+def _keep(m: Measurement, keep: bool) -> None:
+    if m.keep and not keep:
+        m.last_opened_at = utcnow()  # its time starts again
+    m.keep = keep
 
 
 @router.post("/measurements/{measurement_id}/cancel")
 def cancel(measurement_id: str, s: Db, user: CurrentUser) -> MeasurementOut:
-    m = own_measurement(s, measurement_id, user)
+    m = editable_measurement(s, measurement_id, user)
     if m.status not in (Status.QUEUED, Status.INDEXING):
         raise HTTPException(409, "There is nothing to cancel.")
     m.status = Status.CANCELED
@@ -84,12 +171,12 @@ def cancel(measurement_id: str, s: Db, user: CurrentUser) -> MeasurementOut:
         .values(state=JobState.CANCELED)
     )
     s.commit()
-    return MeasurementOut.of(m, user)
+    return MeasurementOut.of(m, Access(s, user))
 
 
 @router.post("/measurements/{measurement_id}/retry", status_code=202)
 def retry(measurement_id: str, s: Db, user: CurrentUser, storage: Storage) -> MeasurementOut:
-    m = own_measurement(s, measurement_id, user)
+    m = editable_measurement(s, measurement_id, user)
     if m.status not in (Status.FAILED, Status.CANCELED):
         raise HTTPException(409, "Only failed or canceled files can be processed again.")
     if not storage.original_path(m.id, m.format).exists():
@@ -103,7 +190,7 @@ def retry(measurement_id: str, s: Db, user: CurrentUser, storage: Storage) -> Me
     job = jobs.add_job(s, m.id, jobs.first_job(m.format))
     s.commit()
     jobs.dispatch(job)
-    return MeasurementOut.of(m, user)
+    return MeasurementOut.of(m, Access(s, user))
 
 
 @router.get("/measurements/{measurement_id}/channels")
@@ -132,7 +219,8 @@ def usage(s: Db, user: CurrentUser, storage: Storage) -> dict:
         "warning": percent > settings.disk_warn_percent,
         "blocked": percent > settings.disk_block_percent,
         "expire_days": settings.expire_days,
+        "trash_days": settings.trash_days,
         "max_upload_bytes": settings.max_upload_bytes,
-        "own_bytes": used_by(s, user) if user else None,
-        "quota_bytes": settings.quota_bytes if user else None,
+        "own_bytes": cleanup.used_by(s, user),
+        "quota_bytes": settings.quota_bytes,
     }

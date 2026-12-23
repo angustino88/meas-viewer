@@ -1,7 +1,7 @@
 """A stand-in for Microsoft Entra ID on this computer: python -m tests.fake_entra
 
 For development without an app registration. Start the API with
-  MV_AUTH=aad MV_COOKIE_SECURE=false MV_AAD_AUTHORITY=http://localhost:8765
+  MV_COOKIE_SECURE=false MV_AAD_AUTHORITY=http://localhost:8765
   MV_AAD_TENANT_ID=00000000-0000-0000-0000-000000000001 MV_AAD_CLIENT_ID=dev-client
 Anyone can sign in as anybody here, so never point a real server at it.
 """

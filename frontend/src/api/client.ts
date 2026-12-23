@@ -1,7 +1,7 @@
 import type {
-  Attachment, AuthConfig, Bookmark, BusHealth, CanChannel, CheckNames, ChecksumTry, ComputedSignal, CounterRange, Database, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
-  Frame, Group, Identifier, KnownAlgorithm, Measurement, Method, ProbeResult, Protected, SavedDisplay, SignalInfo, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
-  UploadState, User, XyData,
+  Attachment, AuthConfig, Bookmark, BulkAction, BulkResult, BusHealth, BusRule, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
+  Frame, Group, Identifier, KnownAlgorithm, Measurement, Member, Method, ProbeResult, Protected, SavedDisplay, SearchCheck, SignalInfo, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
+  Report, Trash, UploadState, User, Workspace, XyData,
 } from './types'
 
 const BASE = '/api/v1'
@@ -90,22 +90,50 @@ function traceParams(filter: TraceFilter, extra: Record<string, number | string>
 }
 
 const m = (id: string) => `/measurements/${id}`
+/** Without a workspace, the server takes the first one of the user. */
+const at = (path: string, workspace: string | null) => (workspace ? `${path}?workspace=${workspace}` : path)
+const plus = (path: string, also: string | null) => (also ? `${path}?also=${also}` : path)
 
 export const api = {
   authConfig: () => request<AuthConfig>('/auth/config'),
-  me: () => request<{ user: User | null }>('/auth/me'),
+  me: () => request<{ user: User }>('/auth/me'),
   login: (id_token: string, nonce_secret: string) => send<{ user: User }>('POST', '/auth/login', { id_token, nonce_secret }),
   logout: () => send<void>('POST', '/auth/logout'),
 
-  measurements: () => request<Measurement[]>('/measurements'),
+  settings: () => request<Record<string, unknown>>('/settings'),
+  /** `keepalive` lets it arrive when the page is closed, up to 64 KB. */
+  saveSetting: (key: string, value: unknown, keepalive = false) =>
+    request<void>(`/settings/${key}`, { method: 'PUT', keepalive, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value }) }),
+  view: (id: string) => request<{ content: unknown }>(`${m(id)}/view`),
+  saveView: (id: string, content: unknown, keepalive = false) =>
+    request<void>(`${m(id)}/view`, { method: 'PUT', keepalive, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content }) }),
+
+  report: (days: number) => request<Report>(`/admin/report?days=${days}`),
+  giveRole: (user: string, role: User['role']) => send<void>('PUT', `/admin/people/${user}/role`, { role }),
+  changeOwner: (id: string, username: string) => send<{ id: string; name: string; owner: string }>('PUT', `/admin/workspaces/${id}/owner`, { username }),
+
+  /** `also` is a workspace of somebody else, which only administrators get. */
+  workspaces: (also: string | null) => request<Workspace[]>(plus('/workspaces', also)),
+  createWorkspace: (name: string) => send<Workspace>('POST', '/workspaces', { name }),
+  renameWorkspace: (id: string, name: string) => send<Workspace>('PATCH', `/workspaces/${id}`, { name }),
+  removeWorkspace: (id: string) => send<void>('DELETE', `/workspaces/${id}`),
+  members: (id: string) => request<Member[]>(`/workspaces/${id}/members`),
+  shareWorkspace: (id: string, username: string, can_edit: boolean) => send<Member[]>('PUT', `/workspaces/${id}/members`, { username, can_edit }),
+  removeMember: (id: string, user: string) => send<void>('DELETE', `/workspaces/${id}/members/${user}`),
+
+  measurements: (also: string | null) => request<Measurement[]>(plus('/measurements', also)),
   open: (id: string) => send<Measurement>('POST', `${m(id)}/open`),
-  change: (id: string, patch: { keep?: boolean; shared?: boolean }) => send<Measurement>('PATCH', m(id), patch),
+  change: (id: string, patch: { keep?: boolean; shared?: boolean; workspace_id?: string }) => send<Measurement>('PATCH', m(id), patch),
   remove: (id: string) => send<void>('DELETE', m(id)),
+  bulk: (ids: string[], action: BulkAction, workspace_id?: string) => send<BulkResult>('POST', '/measurements/bulk', { ids, action, workspace_id }),
+  trash: (also: string | null) => request<Trash>(plus('/trash', also)),
+  restoreWorkspace: (id: string) => send<void>('POST', `/trash/workspaces/${id}/restore`),
+  purgeWorkspace: (id: string) => send<void>('DELETE', `/trash/workspaces/${id}`),
   cancel: (id: string) => send<Measurement>('POST', `${m(id)}/cancel`),
   retry: (id: string) => send<Measurement>('POST', `${m(id)}/retry`),
   usage: () => request<StorageUsage>('/storage/usage'),
 
-  startUpload: (body: { filename: string; size_bytes: number; fingerprint: string | null; allow_duplicate: boolean }) =>
+  startUpload: (body: { filename: string; size_bytes: number; fingerprint: string | null; allow_duplicate: boolean; workspace_id: string }) =>
     send<UploadState | Duplicate>('POST', '/measurements/uploads', body),
   uploadState: (id: string) => request<UploadState>(`/measurements/uploads/${id}`),
   completeUpload: (id: string) => send<Measurement>('POST', `/measurements/uploads/${id}/complete`),
@@ -147,18 +175,25 @@ export const api = {
     send<Bookmark>(bookmark ? 'PUT' : 'POST', `${m(id)}/bookmarks${bookmark ? `/${bookmark}` : ''}`, body),
   removeBookmark: (id: string, bookmark: string) => send<void>('DELETE', `${m(id)}/bookmarks/${bookmark}`),
 
-  displays: () => request<SavedDisplay[]>('/displays'),
-  saveDisplay: (name: string, content: unknown) => send<SavedDisplay>('PUT', '/displays', { name, content }),
+  displays: (workspace: string | null) => request<SavedDisplay[]>(at('/displays', workspace)),
+  saveDisplay: (workspace: string | null, name: string, content: unknown) => send<SavedDisplay>('PUT', at('/displays', workspace), { name, content }),
   removeDisplay: (id: string) => send<void>('DELETE', `/displays/${id}`),
+  setStandard: (id: string, standard: boolean) => send<SavedDisplay>('PUT', `/displays/${id}/standard`, { standard }),
+
+  checks: (workspace: string) => request<Checks>(at('/checks', workspace)),
+  setBusRule: (workspace: string, rule: BusRule) => send<Checks>('PUT', at('/checks/bus', workspace), rule),
+  saveCheck: (workspace: string, check: SearchCheck) => send<Checks>('PUT', at('/checks', workspace), check),
+  removeCheck: (id: string) => send<void>('DELETE', `/checks/${id}`),
+  runChecks: (workspace: string) => send<Checks>('POST', at('/checks/run', workspace)),
 
   events: (id: string, query: EventQuery, signal?: AbortSignal) =>
     send<EventList | { status: 'pending' }>('POST', `${m(id)}/events`, query, signal),
   busHealth: (id: string, retry = false) =>
     request<BusHealth | { status: 'pending' } | { status: 'failed'; error: string }>(`${m(id)}/bus-health${retry ? '?retry=true' : ''}`),
 
-  checkNames: () => request<CheckNames & { known: KnownAlgorithm[] }>('/check-names'),
+  checkNames: (workspace: string | null) => request<CheckNames & { known: KnownAlgorithm[] }>(at('/check-names', workspace)),
   tryChecksum: (id: string, body: { channel: number; can_id: number; extended: boolean; signal: string; formula: string } & Protected) => send<ChecksumTry>('POST', `/measurements/${id}/checksum-formula`, body),
-  saveCheckNames: (names: CheckNames) => send<CheckNames>('PUT', '/check-names', names),
+  saveCheckNames: (workspace: string | null, names: CheckNames) => send<CheckNames>('PUT', at('/check-names', workspace), names),
 
   frames: (id: string, filter: TraceFilter, sort: TraceSort, offset: number, limit: number, signal?: AbortSignal) =>
     request<Frame[]>(`${m(id)}/frames?${traceParams(filter, { offset, limit }, sort)}`, { signal }),
@@ -175,11 +210,11 @@ export const api = {
   frameSignals: (id: string, frame: number) =>
     request<DecodedValue[]>(`${m(id)}/frames/${frame}/signals`),
 
-  databases: () => request<Database[]>('/databases'),
-  uploadDatabase: (file: File) => {
+  databases: (workspace: string | null) => request<Database[]>(at('/databases', workspace)),
+  uploadDatabase: (workspace: string | null, file: File) => {
     const body = new FormData()
     body.append('file', file)
-    return request<Database>('/databases', { method: 'POST', body })
+    return request<Database>(at('/databases', workspace), { method: 'POST', body })
   },
   canChannels: (id: string) => request<CanChannel[]>(`${m(id)}/can-channels`),
   attachments: (id: string) => request<Attachment[]>(`${m(id)}/databases`),

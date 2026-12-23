@@ -243,7 +243,7 @@ def test_recordings_belong_to_the_user_and_count_for_the_quota(
     assert len(children(ann, mid)) == 1 and not children(bob, mid)
     with session_scope() as s:
         m = s.query(Measurement).filter_by(archive_id=mid).one()
-        assert m.owner_id is not None
+        assert m.workspace_id is not None
 
 
 def test_nothing_is_left_in_the_temporary_folder(client, logs):
@@ -252,4 +252,5 @@ def test_nothing_is_left_in_the_temporary_folder(client, logs):
     mid, _ = upload(client, None, "tmp.zip", data)
     failed(client, mid)
     wait_for(lambda: all(m["status"] == "READY" for m in children(client, mid).values()))
-    assert set(get_storage().tmp.iterdir()) <= before
+    # The automatic checks of the recordings may still be writing theirs.
+    wait_for(lambda: set(get_storage().tmp.iterdir()) <= before)

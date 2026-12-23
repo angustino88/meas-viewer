@@ -5,11 +5,12 @@ from typing import Annotated
 from fastapi import APIRouter, Header, Request, Response
 from fastapi.concurrency import run_in_threadpool
 
-from app.api.deps import CurrentUser, Db, Storage, own_measurement
+from app.api.deps import CurrentUser, Db, Storage, editable_measurement
 from app.api.schemas import ChunkOut, Duplicate, MeasurementOut, UploadRequest, UploadState
 from app.domain.models import Measurement, Status
-from app.services import jobs, uploads
+from app.services import jobs, uploads, workspaces
 from app.services.errors import ServiceError
+from app.services.workspaces import Access, Role
 
 router = APIRouter(prefix="/measurements/uploads", tags=["uploads"])
 
@@ -31,20 +32,21 @@ def start_upload(
 ) -> UploadState | Duplicate:
     """Start an upload, or continue one of the same file from any browser."""
     uploads.check_name(body.filename)
+    w = workspaces.find(s, user, body.workspace_id or user.id, Role.EDIT)
     mark, size = body.fingerprint, body.size_bytes
-    if mark and not body.allow_duplicate and (m := uploads.find_duplicate(s, user, mark, size)):
+    if mark and not body.allow_duplicate and (m := uploads.find_duplicate(s, w.id, mark, size)):
         response.status_code = 200
-        return Duplicate(measurement=MeasurementOut.of(m, user))
-    if mark and (m := uploads.find_interrupted(s, user, mark, size)):
+        return Duplicate(measurement=MeasurementOut.of(m, Access(s, user)))
+    if mark and (m := uploads.find_interrupted(s, w.id, mark, size)):
         response.status_code = 200
         return _state(s, m)
-    return _state(s, uploads.start(s, user, body.filename, size, mark, storage))
+    return _state(s, uploads.start(s, w, user, body.filename, size, mark, storage))
 
 
 @router.get("/{measurement_id}")
 def upload_state(measurement_id: str, s: Db, user: CurrentUser) -> UploadState:
     """Used to continue after a dropped connection."""
-    m = own_measurement(s, measurement_id, user)
+    m = editable_measurement(s, measurement_id, user)
     if m.status != Status.UPLOADING:
         raise ServiceError(409, "This upload is already finished.")
     return _state(s, m)
@@ -61,7 +63,7 @@ async def put_chunk(
     storage = request.app.state.storage
 
     def find(s) -> Measurement:
-        return own_measurement(s, measurement_id, user)
+        return editable_measurement(s, measurement_id, user)
 
     offset, length = await run_in_threadpool(uploads.begin_chunk, find, index)
     path = storage.upload_path(measurement_id)
@@ -85,7 +87,7 @@ async def put_chunk(
 def complete_upload(
     measurement_id: str, s: Db, user: CurrentUser, storage: Storage
 ) -> MeasurementOut:
-    m, job = uploads.complete(s, own_measurement(s, measurement_id, user), storage)
+    m, job = uploads.complete(s, editable_measurement(s, measurement_id, user), storage)
     if job:
         jobs.dispatch(job)
-    return MeasurementOut.of(m, user)
+    return MeasurementOut.of(m, Access(s, user))

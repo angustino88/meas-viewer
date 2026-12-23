@@ -37,6 +37,8 @@ class JobBusy(Exception):
 
 
 def queue_for(kind: str) -> str:
+    if kind == "check":
+        return "checks"  # can wait: nobody looks at the result while it is calculated
     return "heavy" if kind in HEAVY else "light"
 
 
@@ -55,7 +57,8 @@ def add_job(session: Session, measurement_id: str, kind: str, **payload) -> Job:
 
 @lru_cache
 def _pools() -> dict[str, ThreadPoolExecutor]:
-    return {q: ThreadPoolExecutor(2, thread_name_prefix=q) for q in ("heavy", "light")}
+    threads = {"heavy": 2, "light": 2, "checks": 1}
+    return {q: ThreadPoolExecutor(n, thread_name_prefix=q) for q, n in threads.items()}
 
 
 def dispatch(job: Job) -> None:
@@ -73,7 +76,25 @@ def dispatch(job: Job) -> None:
         log.exception("Could not send job %s to the queue", job.id)
         return
     with session_scope() as session:
-        session.execute(update(Job).where(Job.id == job.id).values(dispatched_at=utcnow()))
+        session.execute(
+            update(Job)
+            # Not when it has run meanwhile and is back in the queue: it has to be sent again.
+            .where(Job.id == job.id, Job.heartbeat_at.is_not_distinct_from(job.heartbeat_at))
+            .values(dispatched_at=utcnow())
+        )
+
+
+def send_waiting_delete(measurement_id: str) -> None:
+    """A recording is only deleted when none of its jobs is running. Every job calls this at its
+    end, also the one that deletes when it had to go back to the queue: whichever is last finds
+    the other one done."""
+    with session_scope() as s:
+        rows = select(Job).where(Job.measurement_id == measurement_id)
+        if s.scalar(rows.where(Job.state == JobState.RUNNING).limit(1)):
+            return
+        job = s.scalar(rows.where(Job.kind == "delete", Job.state == JobState.QUEUED).limit(1))
+    if job:
+        dispatch(job)
 
 
 def claim(session: Session, job_id: str) -> Job | None:

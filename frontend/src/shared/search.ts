@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { onSetting, readSetting, saveSetting } from './settings'
 
 export type SearchMode = 'words' | 'wildcards' | 'regex'
 export interface SearchOptions { mode: SearchMode; matchCase: boolean; comments: boolean }
@@ -7,17 +8,17 @@ const KEY = 'search'
 const MODES: SearchMode[] = ['words', 'wildcards', 'regex']
 
 function saved(): SearchOptions {
-  let old: Partial<SearchOptions> | null = null
-  try { old = JSON.parse(localStorage.getItem(KEY) ?? 'null') } catch { /* storage not available, or damaged */ }
+  const old = readSetting(KEY) as Partial<SearchOptions> | null
   return { mode: MODES.find((m) => m === old?.mode) ?? 'words', matchCase: old?.matchCase === true, comments: old?.comments === true }
 }
 
 /** How the signal list and Ctrl K search. The options are those of the Symbol Explorer in CANape. */
 export const useSearchOptions = create<SearchOptions>()(() => saved())
+onSetting(KEY, () => useSearchOptions.setState(saved()))
 
 export function setSearchOptions(change: Partial<SearchOptions>) {
   useSearchOptions.setState(change)
-  try { localStorage.setItem(KEY, JSON.stringify(useSearchOptions.getState())) } catch { /* storage not available */ }
+  saveSetting(KEY, useSearchOptions.getState())
 }
 
 /** `context` is where the signal belongs: group, source, unit. */

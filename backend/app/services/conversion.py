@@ -87,6 +87,17 @@ def request(s: Session, signals: list[Signal]) -> None:
         jobs.dispatch(job)
 
 
+def state_of(x: Signal) -> str:
+    """ready | pending | empty | failed | unsupported"""
+    if x.file is not None:
+        return "ready"
+    if x.kind == "unsupported":
+        return "unsupported"
+    if x.group.sample_count == 0:
+        return "empty"
+    return "failed" if x.group.state == GroupState.FAILED else "pending"
+
+
 def retry(s: Session, group: ChannelGroup) -> bool:
     """Let a failed conversion run again, with the inputs that made it fail."""
     known = _with_inputs(s, list(group.signals))

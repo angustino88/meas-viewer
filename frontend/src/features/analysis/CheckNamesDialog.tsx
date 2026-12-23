@@ -4,26 +4,27 @@ import { api } from '../../api/client'
 import type { CheckNames, Group } from '../../api/types'
 import { formatCount } from '../../shared/format'
 import { Dialog, IconButton, Notice, Spinner } from '../../shared/ui'
+import { spaceOf } from '../spaces/spaces'
 import { useBus } from './bus'
 import { placeOf, withoutAlgorithm } from './checksum'
 import { namedSignals, readNames } from './checkNames'
 
 /** A DBC does not mark counters and checksums, so the user can say how they are called. */
-export function CheckNamesDialog({ open, onClose, groups }: { open: boolean; onClose: () => void; groups: Group[] }) {
+export function CheckNamesDialog({ open, onClose, measurementId, groups }: { open: boolean; onClose: () => void; measurementId: string; groups: Group[] }) {
   return (
     <Dialog title="Counter and CRC names" open={open} onClose={onClose} className="names-dialog">
-      <Loaded groups={groups} done={onClose} />
+      <Loaded workspace={spaceOf(measurementId)} groups={groups} done={onClose} />
     </Dialog>
   )
 }
 
-function Loaded({ groups, done }: { groups: Group[]; done: () => void }) {
-  const names = useQuery({ queryKey: ['check-names'], queryFn: api.checkNames, staleTime: 0, gcTime: 0 })
+function Loaded({ workspace, groups, done }: { workspace: string | null; groups: Group[]; done: () => void }) {
+  const names = useQuery({ queryKey: ['check-names', workspace], queryFn: () => api.checkNames(workspace), staleTime: 0, gcTime: 0 })
   if (names.error) return <Notice tone="error">{names.error.message}</Notice>
-  return names.data ? <Form old={names.data} groups={groups} done={done} /> : <Spinner label="Loading" />
+  return names.data ? <Form old={names.data} workspace={workspace} groups={groups} done={done} /> : <Spinner label="Loading" />
 }
 
-function Form({ old, groups, done }: { old: CheckNames; groups: Group[]; done: () => void }) {
+function Form({ old, workspace, groups, done }: { old: CheckNames; workspace: string | null; groups: Group[]; done: () => void }) {
   const client = useQueryClient()
   const [counters, setCounters] = useState(old.counters.join('\n'))
   const [checksums, setChecksums] = useState(old.checksums.join('\n'))
@@ -31,7 +32,7 @@ function Form({ old, groups, done }: { old: CheckNames; groups: Group[]; done: (
   const typed = { counters: readNames(counters), checksums: readNames(checksums), ...library }
   const found = namedSignals(typed, groups)
   const save = useMutation({
-    mutationFn: () => api.saveCheckNames(typed),
+    mutationFn: () => api.saveCheckNames(workspace, typed),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ['bus'] }) // of every recording
       void client.invalidateQueries({ queryKey: ['frames'] }) // the trace can leave counters and CRCs out

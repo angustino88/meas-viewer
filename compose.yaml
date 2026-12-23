@@ -12,11 +12,12 @@ x-backend: &backend
     MV_JOB_BACKEND: celery
     MV_DATA_DIR: /data
     MV_EXPIRE_DAYS: ${MV_EXPIRE_DAYS:-14}
-    # Login is on unless .env turns it off.
-    MV_AUTH: ${MV_AUTH:-aad}
-    MV_AAD_TENANT_ID: ${MV_AAD_TENANT_ID:-}
-    MV_AAD_CLIENT_ID: ${MV_AAD_CLIENT_ID:-}
+    MV_TRASH_DAYS: ${MV_TRASH_DAYS:-7}
+    # Everyone signs in with Microsoft. There is no mode without login.
+    MV_AAD_TENANT_ID: ${MV_AAD_TENANT_ID:?Set MV_AAD_TENANT_ID in .env, see Login in README.md}
+    MV_AAD_CLIENT_ID: ${MV_AAD_CLIENT_ID:?Set MV_AAD_CLIENT_ID in .env, see Login in README.md}
     MV_AAD_ALLOWED_DOMAINS: ${MV_AAD_ALLOWED_DOMAINS:-[]}
+    MV_ADMINS: ${MV_ADMINS:-[]}
     # The backend loads Microsoft's public keys. Set this behind a company proxy.
     HTTPS_PROXY: ${HTTPS_PROXY:-}
   volumes:
@@ -63,9 +64,9 @@ services:
       interval: 10s
       start_period: 120s # a slow disk needs longer for the first start; ready earlier is healthy earlier
 
-  worker-heavy: # unpacking, MF4 conversion, BLF/ASC indexing
+  worker-heavy: # unpacking, MF4 conversion, BLF/ASC indexing, and automatic checks when nothing else waits
     <<: *backend
-    command: ["python", "-m", "celery", "-A", "app.workers.celery_app", "worker", "-Q", "heavy", "-c", "2", "-n", "heavy@%h", "-l", "info"]
+    command: ["python", "-m", "celery", "-A", "app.workers.celery_app", "worker", "-Q", "heavy,checks", "-c", "2", "-n", "heavy@%h", "-l", "info"]
     depends_on: *after-migration
     mem_limit: 16g
     stop_grace_period: 30s

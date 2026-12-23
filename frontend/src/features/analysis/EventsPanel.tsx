@@ -3,15 +3,15 @@ import { type FormEvent, useEffect, useState } from 'react'
 import { api } from '../../api/client'
 import type { Group, Operator } from '../../api/types'
 import { formatCount, formatLength, formatSeconds } from '../../shared/format'
-import { IconButton, Notice, Spinner } from '../../shared/ui'
+import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
+import { SaveCheck } from '../checks/SaveCheck'
 import { drawn } from '../workspace/data'
 import { hint, run } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
-import { changeCondition, changeDraft, type Condition, newCondition, showEvent, toQuery, useEvents } from './events'
+import { changeCondition, changeDraft, type Condition, newCondition, OPERATORS, showEvent, toQuery, useEvents } from './events'
 import { type Column, RowList } from './RowList'
 import { SignalPicker } from './SignalPicker'
 
-const OPERATORS: Record<Operator, string> = { '>': '>', '>=': '≥', '<': '<', '<=': '≤', '=': '=', '!=': '≠', invalid: 'is invalid' }
 const MOST_CONDITIONS = 10
 const COLUMNS: Column[] = [
   { title: 'No.', width: '56px', right: true },
@@ -21,7 +21,8 @@ const COLUMNS: Column[] = [
 ]
 
 /** Finds the times at which conditions on signals are true. */
-export function EventsPanel({ measurementId, groups }: { measurementId: string; groups?: Group[] }) {
+export function EventsPanel({ measurementId, groups, workspace }: { measurementId: string; groups?: Group[]; workspace: string | null }) {
+  const [saving, setSaving] = useState(false)
   const { draft, query, result, current } = useEvents()
   const [problem, setProblem] = useState<string | null>(null)
   const search = useQuery({
@@ -37,7 +38,7 @@ export function EventsPanel({ measurementId, groups }: { measurementId: string; 
     if (data?.status !== 'ready' || data === now.result || query !== now.query) return
     if (data.duration_ns) useWorkspace.getState().setDuration(data.duration_ns)
     useEvents.setState({ result: data, current: null })
-  }, [data])
+  }, [data, query]) // the same search can be started again, by a display or a check
 
   // Most searches are about the signal that is already selected in the graph.
   useEffect(() => {
@@ -81,10 +82,12 @@ export function EventsPanel({ measurementId, groups }: { measurementId: string; 
           <label className="inline"><input className="least" aria-label="Shortest duration in seconds" inputMode="decimal" placeholder="0" value={least} onChange={(e) => changeDraft({ least: e.target.value })} />s</label>
           <button type="button" disabled={conditions.length >= MOST_CONDITIONS} onClick={() => changeDraft({ conditions: [...conditions, newCondition()] })}>Add condition</button>
           <button type="submit" className="primary">Search</button>
+          {workspace && !saving && <button type="button" title="Search for this in every new recording of the workspace, and show pass or fail in the list of files" onClick={() => { const missing = toQuery(draft); setProblem(typeof missing === 'string' ? missing : null); setSaving(typeof missing !== 'string') }}><Icon name="checks" /> Save as check</button>}
         </div>
         {problem && <p className="error-text" role="alert">{problem}</p>}
       </form>
       <div className="event-results">
+        {workspace && saving && <SaveCheck workspace={workspace} groups={groups ?? []} done={() => setSaving(false)} />}
         {search.error && <Notice tone="error">{search.error.message}</Notice>}
         <div className="results-head">
           {busy ? <Spinner label={data?.status === 'pending' ? 'Reading signals from the file' : 'Searching'} />

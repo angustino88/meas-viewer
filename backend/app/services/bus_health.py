@@ -30,8 +30,8 @@ BUS = "bus-7.json"
 CHECKS = "checks-8"
 
 
-def names_of(s: Session, user_id: str | None) -> checks.Names:
-    row = s.get(CheckNames, user_id or "")
+def names_of(s: Session, workspace_id: str | None) -> checks.Names:
+    row = s.get(CheckNames, workspace_id or "")
     if not row:
         return checks.Names()
     return checks.Names(
@@ -42,7 +42,7 @@ def names_of(s: Session, user_id: str | None) -> checks.Names:
     )
 
 
-def save_names(s: Session, user_id: str | None, names: checks.Names) -> checks.Names:
+def save_names(s: Session, workspace_id: str, names: checks.Names) -> checks.Names:
     counters, checksums = (
         list(dict.fromkeys(x.strip() for x in y if x.strip()))
         for y in (names.counters, names.checksums)
@@ -56,7 +56,7 @@ def save_names(s: Session, user_id: str | None, names: checks.Names) -> checks.N
         if len(name.replace("*", "").replace("?", "").strip()) < 2:
             raise ServiceError(400, f"“{name}” is too short. Enter at least 2 letters.")
     row = CheckNames(
-        owner=user_id or "",
+        workspace=workspace_id,
         counters=counters,
         checksums=checksums,
         algorithms=algorithms,
@@ -64,7 +64,7 @@ def save_names(s: Session, user_id: str | None, names: checks.Names) -> checks.N
     )
     s.merge(row)
     s.commit()
-    return names_of(s, user_id)
+    return names_of(s, workspace_id)
 
 
 def _algorithms(given: tuple[tuple[str, str], ...]) -> list[dict]:
@@ -125,8 +125,8 @@ def try_formula(
 
 
 def names_for(s: Session, measurement_id: str) -> checks.Names:
-    """Those of the owner, so that everyone sees the same findings in a shared recording."""
-    return names_of(s, s.get_one(Measurement, measurement_id).owner_id)
+    """Those of its workspace, so that everyone sees the same findings in a recording."""
+    return names_of(s, s.get_one(Measurement, measurement_id).workspace_id)
 
 
 def _checks_name(s: Session, measurement_id: str) -> str:

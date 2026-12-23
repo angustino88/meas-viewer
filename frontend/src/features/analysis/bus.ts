@@ -4,6 +4,7 @@ import { usable } from '../workspace/compare'
 import { sentLength } from '../trace/bytes'
 import { keyOf } from '../trace/messages'
 import { formatCanId, formatCount, formatLength, formatSeconds } from '../../shared/format'
+import { onSetting, readSetting, saveSetting } from '../../shared/settings'
 
 export type BusView = 'findings' | 'checks' | 'messages' | 'load'
 export const KINDS = { timing: 'Timing', counter: 'Live counter', checksum: 'Checksum', invalid: 'Invalid value', error: 'Error frame', state: 'Controller', dbc: 'Unlike DBC' }
@@ -19,23 +20,18 @@ export interface BusState {
 const LIMIT = 'bus-missing-frames'
 export const LIMITS = [1, 2, 3, 5, 10] // as in the backend
 const DEFAULT_LIMIT = 2 // one lost frame alone is common on a busy bus
-function savedLimit(): number {
-  try {
-    return Number(localStorage.getItem(LIMIT)) || DEFAULT_LIMIT
-  } catch {
-    return DEFAULT_LIMIT // storage not available
-  }
-}
+const savedLimit = () => { const n = Number(readSetting(LIMIT)); return LIMITS.includes(n) ? n : DEFAULT_LIMIT }
 const initial = { view: 'findings' as const, search: '', kind: null, channel: null, rates: {} }
+let own = savedLimit()
 /** What the user has set. Many log files do not say which bit rate the bus had. */
-export const useBus = create<BusState>()(() => ({ ...initial, limit: savedLimit() }))
-export const resetBus = () => useBus.setState(initial) // the limit stays, for the next file too
+export const useBus = create<BusState>()(() => ({ ...initial, limit: own }))
+onSetting(LIMIT, () => { own = savedLimit(); useBus.setState({ limit: own }) })
+export const resetBus = () => useBus.setState({ ...initial, limit: own }) // that of the user, for the next file too
 
 export function setLimit(limit: number) {
+  own = limit
   useBus.setState({ limit })
-  try {
-    localStorage.setItem(LIMIT, String(limit))
-  } catch { /* storage not available */ }
+  saveSetting(LIMIT, limit)
 }
 
 /** How often at least `limit` frames in a row were missing. */

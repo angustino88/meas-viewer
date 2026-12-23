@@ -18,8 +18,11 @@ export interface Measurement {
   frame_count: number | null
   keep: boolean
   shared: boolean
-  mine: boolean
-  owner: string | null
+  mine: boolean // the user may change and delete it
+  workspace_id: string | null // null: only this recording is shared, not its workspace
+  owner: string | null // of the workspace
+  uploaded_by: string | null
+  checks: CheckResult | null // null: nothing is checked
   archive_id: string | null // of the ZIP it came in
   archive_path: string | null // 'drives.zip/monday/a.mf4'
   created_at: string
@@ -27,12 +30,84 @@ export interface Measurement {
   expires_at: string | null
 }
 
-export interface AuthConfig {
-  mode: 'none' | 'aad'
-  authority?: string
-  client_id?: string
+/** What the automatic checks have found in a recording. */
+export interface CheckResult {
+  state: 'PENDING' | 'DONE'
+  stale: boolean // the checks were changed since then
+  items: CheckItem[]
+  checked_at: string | null
 }
-export interface User { id: string; name: string; username: string }
+/** `problem`: why it could not be checked */
+export type CheckItem = { name: string; problem?: string } & (
+  | { kind: 'bus'; counts: Partial<Record<FindingKind, number>>; limit: number }
+  | { kind: 'search'; id: string; total?: number; total_ns?: number; first_ns?: number | null }
+  | { kind: 'job' }
+)
+export type FindingKind = 'timing' | 'counter' | 'checksum' | 'invalid' | 'error' | 'state' | 'dbc'
+export interface BusRule { on: boolean; kinds: FindingKind[]; limit: number }
+export interface NamedSignal { name: string; group: string; source: string }
+/** A search for events that belongs to the workspace. Signals have names, because every recording has other IDs. */
+export interface SearchCheck {
+  name: string
+  conditions: { signal: NamedSignal; operator: Operator; value: number }[]
+  match: 'all' | 'any'
+  min_duration_ns: number
+  computed: { name: string; unit: string; formula: string; inputs: Record<string, NamedSignal> }[]
+}
+export interface Checks { bus: BusRule; searches: (SearchCheck & { id: string })[]; recordings: number; outdated: number }
+
+export type BulkAction = 'move' | 'keep' | 'release' | 'check' | 'delete' | 'restore' | 'remove'
+export interface BulkResult { done: string[]; problems: { id: string; filename: string | null; detail: string }[] }
+interface Trashed { id: string; size_bytes: number; trashed_at: string; gone_at: string }
+export interface Trash {
+  days: number
+  workspaces: (Trashed & { name: string; recordings: number })[]
+  recordings: (Trashed & { filename: string; format: string; workspace: string; trashed_by: string | null })[]
+}
+
+export interface AuthConfig { authority: string; client_id: string }
+export interface User { id: string; name: string; username: string; role: 'admin' | 'user' }
+
+/** A place for recordings with their DBC files, displays and names of counters. */
+export interface Workspace {
+  id: string
+  name: string
+  role: 'view' | 'edit' | 'owner' // what I can do. An administrator is like an owner everywhere
+  mine: boolean // I am the owner
+  owner: string
+  first: boolean // cannot be deleted
+  recordings: number
+  size_bytes: number
+  members: number // besides the owner
+}
+/** Of the report for administrators. Days are those of UTC. */
+export interface WorkspaceRow extends Workspace {
+  owner_id: string
+  owner_username: string
+  uploads: number // in the chosen time
+  created_at: string
+  last_used_at: string
+  trashed_at: string | null
+  gone_at: string | null
+}
+export interface PersonRow { id: string; name: string; username: string; role: User['role']; fixed: boolean; active: boolean; workspaces: number; used_bytes: number; last_login_at: string }
+export interface ReportDay { day: string; uploads: number; recordings: number | null; size_bytes: number | null }
+export interface Report {
+  days: number
+  since: string | null
+  history: ReportDay[]
+  disk_total: number
+  disk_free: number
+  disk_warn_percent: number
+  disk_block_percent: number
+  trash_bytes: number
+  quota_bytes: number
+  nobody_recordings: number
+  nobody_bytes: number
+  workspaces: WorkspaceRow[]
+  people: PersonRow[]
+}
+export interface Member { user_id: string; name: string; username: string; can_edit: boolean }
 
 export interface UploadState {
   status: 'uploading'
@@ -51,9 +126,10 @@ export interface StorageUsage {
   warning: boolean
   blocked: boolean
   expire_days: number
+  trash_days: number
   max_upload_bytes: number
-  own_bytes: number | null
-  quota_bytes: number | null
+  own_bytes: number
+  quota_bytes: number
 }
 
 export interface SignalInfo {
@@ -109,7 +185,7 @@ export interface XyData { status: 'ready'; samples: number; t_ns: number[]; x: n
 /** A comment on one recording. A point in time ends where it starts. */
 export interface Bookmark extends TimeRange { id: string; text: string; updated_at: string }
 
-export interface SavedDisplay { id: string; name: string; content: unknown; updated_at: string }
+export interface SavedDisplay { id: string; name: string; content: unknown; updated_at: string; standard: boolean }
 
 export interface Group {
   id: string

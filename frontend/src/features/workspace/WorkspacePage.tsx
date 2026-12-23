@@ -19,6 +19,7 @@ import { GraphWindow } from '../graph/GraphWindow'
 import { MethodSelect, StatisticsTable } from '../graph/StatisticsTable'
 import { Guide } from '../guide/Guide'
 import { UserMenu } from '../login/Login'
+import { choose } from '../spaces/spaces'
 import { resetTrace } from '../trace/state'
 import { TracePanel } from '../trace/TracePanel'
 import { type Source } from './compare'
@@ -47,10 +48,12 @@ export function WorkspacePage({ id }: { id: string }) {
   useEffect(() => {
     const clear = () => { reset(); resetEvents(); resetBus(); resetXy(); resetTrace() }
     clear()
-    return () => { flushSession(); clear() }
+    return () => { void flushSession(); clear() }
   }, [id, reset])
   const duration = measurement.data?.duration_ns
   useEffect(() => { if (duration) setDuration(duration) }, [duration, setDuration])
+  const space = measurement.data?.workspace_id
+  useEffect(() => { if (space) choose(space) }, [space]) // for the way back to all files
   const canLog = measurement.data ? measurement.data.frame_count !== null : null
   useEffect(() => { if (canLog !== null) openRecording(id, canLog) }, [id, canLog])
   useSession(id, channels.data) // after the effects above, which empty the graph
@@ -149,7 +152,7 @@ export function WorkspacePage({ id }: { id: string }) {
                     </div>
                     {canLog && <div className="tab-body" hidden={bottom !== 'trace'}><TracePanel m={m} groups={groups} shown={bottom === 'trace'} /></div>}
                     {bottom === 'statistics' && <div className="tab-body"><StatisticsTable measurementId={id} /></div>}
-                    {bottom === 'events' && <div className="tab-body"><EventsPanel measurementId={id} groups={channels.data} /></div>}
+                    {bottom === 'events' && <div className="tab-body"><EventsPanel measurementId={id} groups={channels.data} workspace={m.mine ? m.workspace_id : null} /></div>}
                     {bottom === 'bookmarks' && <div className="tab-body"><BookmarksPanel measurementId={id} mine={m.mine} /></div>}
                     {bottom === 'xy' && <div className="tab-body"><XyPanel measurementId={id} groups={groups} /></div>}
                     {canLog && bottom === 'bus' && <div className="tab-body"><BusPanel measurementId={id} filename={m.filename} groups={groups} mine={m.mine} /></div>}

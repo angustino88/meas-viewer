@@ -1,11 +1,13 @@
-from datetime import datetime
-from typing import Annotated, Literal
+from datetime import date, datetime
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, FiniteFloat
 
-from app.domain.models import Measurement, User
+from app.domain.models import CheckState, Measurement, SystemRole
+from app.processing.findings import KINDS
 from app.query.events import Operator
 from app.services.cleanup import expires_at
+from app.services.workspaces import Access, Role
 
 
 class UploadRequest(BaseModel):
@@ -14,6 +16,7 @@ class UploadRequest(BaseModel):
     # Missing when the page was not opened with HTTPS: browsers then offer no SHA-256.
     fingerprint: str | None = Field(default=None, pattern="^[0-9a-f]{64}$")
     allow_duplicate: bool = False
+    workspace_id: str | None = None  # None: the first one of the user
 
 
 class ChunkOut(BaseModel):
@@ -27,6 +30,13 @@ class UploadState(BaseModel):
     chunk_bytes: int
     total_chunks: int
     received: list[ChunkOut]
+
+
+class CheckResultOut(BaseModel):
+    state: CheckState
+    stale: bool  # the checks were changed since then
+    items: list[dict]  # one for each check, see services/auto_checks.py
+    checked_at: datetime | None
 
 
 class MeasurementOut(BaseModel):
@@ -45,7 +55,11 @@ class MeasurementOut(BaseModel):
     keep: bool
     shared: bool
     mine: bool  # the user may change and delete it
-    owner: str | None
+    # None: the user cannot open the workspace, only this recording, which is shared with everyone
+    workspace_id: str | None
+    owner: str | None  # of the workspace
+    uploaded_by: str | None  # None: not known, or the user cannot open the workspace
+    checks: CheckResultOut | None  # None: nothing is checked
     archive_id: str | None  # of the ZIP it came in
     archive_path: str | None
     created_at: datetime
@@ -53,16 +67,22 @@ class MeasurementOut(BaseModel):
     expires_at: datetime | None
 
     @classmethod
-    def of(cls, m: Measurement, user: User | None) -> MeasurementOut:
+    def of(cls, m: Measurement, access: Access) -> MeasurementOut:
         fields = {name: getattr(m, name) for name in cls.model_fields if hasattr(m, name)}
         start = None if m.start_time_ns is None else str(m.start_time_ns)
+        inside = access.role(m.workspace_id) is not None
         return cls(
             **{
                 **fields,
                 "start_time_ns": start,
                 "expires_at": expires_at(m),
-                "mine": user is None or m.owner_id == user.id,
-                "owner": m.owner.display_name if m.owner else None,
+                "mine": access.can_edit(m.workspace_id),
+                "workspace_id": m.workspace_id if inside else None,
+                "owner": m.workspace.owner.display_name if m.workspace else None,
+                "uploaded_by": m.uploaded_by.display_name if inside and m.uploaded_by else None,
+                "checks": CheckResultOut.model_validate(m.check, from_attributes=True)
+                if inside and m.check
+                else None,
             }
         )
 
@@ -77,6 +97,148 @@ class Duplicate(BaseModel):
 class MeasurementPatch(BaseModel):
     keep: bool | None = None
     shared: bool | None = None
+    workspace_id: str | None = None  # move it there
+
+
+class Bulk(BaseModel):
+    """One change for several recordings."""
+
+    ids: list[str] = Field(min_length=1, max_length=2000)
+    action: Literal["move", "keep", "release", "check", "delete", "restore", "remove"]
+    workspace_id: str | None = None  # for "move"
+
+
+class BulkProblem(BaseModel):
+    id: str
+    filename: str | None
+    detail: str
+
+
+class BulkOut(BaseModel):
+    done: list[str]
+    problems: list[BulkProblem]
+
+
+class TrashedWorkspace(BaseModel):
+    id: str
+    name: str
+    recordings: int
+    size_bytes: int
+    trashed_at: datetime
+    gone_at: datetime
+
+
+class TrashedRecording(BaseModel):
+    id: str
+    filename: str
+    format: str
+    size_bytes: int
+    workspace: str
+    trashed_by: str | None
+    trashed_at: datetime
+    gone_at: datetime
+
+
+class TrashOut(BaseModel):
+    days: int
+    workspaces: list[TrashedWorkspace]
+    recordings: list[TrashedRecording]
+
+
+class SettingIn(BaseModel):
+    value: Any
+
+
+class ViewIn(BaseModel):
+    content: dict
+
+
+class ViewOut(BaseModel):
+    content: dict | None
+
+
+class WorkspaceIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+
+
+class WorkspaceOut(BaseModel):
+    id: str
+    name: str
+    role: Role  # what the user can do. An administrator can do everything, as an owner
+    mine: bool  # the user is the owner
+    owner: str
+    first: bool  # cannot be deleted
+    recordings: int
+    size_bytes: int  # with the converted data
+    members: int  # besides the owner
+
+
+class WorkspaceRow(WorkspaceOut):
+    """In the report for administrators"""
+
+    owner_id: str
+    owner_username: str
+    uploads: int  # in the chosen time
+    created_at: datetime
+    last_used_at: datetime
+    trashed_at: datetime | None
+    gone_at: datetime | None
+
+
+class PersonRow(BaseModel):
+    id: str
+    name: str
+    username: str
+    role: SystemRole
+    fixed: bool  # an administrator by MV_ADMINS, which cannot be changed in the tool
+    active: bool
+    workspaces: int  # own ones
+    used_bytes: int
+    last_login_at: datetime
+
+
+class ReportDay(BaseModel):
+    day: date
+    uploads: int
+    recordings: int | None  # at the end of the day. None: not known
+    size_bytes: int | None
+
+
+class Report(BaseModel):
+    days: int
+    since: date | None  # the first day that is known
+    history: list[ReportDay]
+    disk_total: int
+    disk_free: int
+    disk_warn_percent: float
+    disk_block_percent: float
+    trash_bytes: int
+    quota_bytes: int
+    # From a version without login: they belong to nobody and are hidden
+    nobody_recordings: int
+    nobody_bytes: int
+    workspaces: list[WorkspaceRow]
+    people: list[PersonRow]
+
+
+class PersonRowRole(BaseModel):
+    role: SystemRole
+
+
+class NewOwner(BaseModel):
+    username: str = Field(min_length=1, max_length=255)
+
+
+class MemberIn(BaseModel):
+    username: str = Field(min_length=1, max_length=255)
+    can_edit: bool = False
+
+
+class MemberOut(BaseModel):
+    user_id: str
+    name: str
+    username: str
+    can_edit: bool
 
 
 class SignalOut(BaseModel):
@@ -138,6 +300,54 @@ class EventQuery(BaseModel):
     conditions: list[EventCondition] = Field(min_length=1, max_length=10)
     match: Literal["all", "any"] = "all"
     min_duration_ns: int = Field(default=0, ge=0)
+
+
+class SignalRef(BaseModel):
+    """A signal by its names, because its ID is different in every recording."""
+
+    name: str = Field(min_length=1, max_length=512)
+    group: str = Field(max_length=255)
+    source: str = Field(max_length=255)
+
+
+class NamedCondition(BaseModel):
+    signal: SignalRef
+    operator: Operator
+    value: FiniteFloat = 0.0
+
+
+class NamedComputed(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    unit: str = Field(default="", max_length=64)
+    formula: str = Field(max_length=2000)
+    inputs: dict[str, SignalRef] = Field(max_length=100)
+
+
+class SearchCheck(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    conditions: list[NamedCondition] = Field(min_length=1, max_length=10)
+    match: Literal["all", "any"] = "all"
+    min_duration_ns: int = Field(default=0, ge=0)
+    # Created in recordings that do not have them, inputs first
+    computed: list[NamedComputed] = Field(default=[], max_length=50)
+
+
+class CheckOut(SearchCheck):
+    id: str
+
+
+class BusRule(BaseModel):
+    on: bool
+    # Kinds of findings with which a recording fails
+    kinds: list[Literal[KINDS]]
+    limit: int  # missing frames in a row
+
+
+class ChecksOut(BaseModel):
+    bus: BusRule
+    searches: list[CheckOut]
+    recordings: int
+    outdated: int  # of them, never checked or not since the last change
 
 
 class ComputedSignal(BaseModel):
@@ -234,7 +444,12 @@ class DisplayIn(BaseModel):
 
 class DisplayOut(DisplayIn):
     id: str
+    standard: bool  # opens by itself with every new recording
     updated_at: datetime
+
+
+class StandardIn(BaseModel):
+    standard: bool
 
 
 class DatabaseOut(BaseModel):

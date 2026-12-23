@@ -16,7 +16,8 @@ Browser-based viewer for automotive measurement files and CAN logs. Read-only: r
 - **Comparison:** up to four recordings in one graph, moved in time until they match
 - **Bookmarks:** comments on a point in time or a time range, visible to everyone who can open the recording
 - **Pictures:** the graph as a PNG file or in the clipboard, with legend, values and probes
-- **Displays:** save lanes, colors, scaling, filters and searches under a name and open them with any other recording. Every recording opens as you left it
+- **Displays:** save lanes, colors, scaling, filters and searches under a name and open them with any other recording. Every recording opens as you left it, on every PC
+- **Automatic checks:** every new recording is checked for bus faults and for your own searches, and the list of files shows how much was found
 - **Export:** the original samples of signals as CSV or MF4, for the visible time, P1 to P2 or everything
 - **Signal lists:** export which signals are selected as a small file, and import it with any other recording
 - **Guide:** the most common tasks step by step, with pictures, in the viewer itself
@@ -25,32 +26,32 @@ Browser-based viewer for automotive measurement files and CAN logs. Read-only: r
 - **DBC decoding:** attach DBC files per CAN channel, later recordings with the same messages get them automatically, expand a frame to see its signals, draw any signal
 - **J1939:** messages are matched by PGN, and each source address has its own signals
 - **Time:** whole nanoseconds everywhere
-- **Login:** Microsoft Entra ID (Azure AD); files are private until their owner shares them
-- **Cleanup:** files are deleted 14 days after they were last opened, unless you pin them; 100 GB per user
+- **Login and roles:** everyone signs in with Microsoft Entra ID (Azure AD), as a user or an administrator. Files are private until their owner shares them; administrators can open everything
+- **Administration:** a report with charts about the disk, uploads, workspaces and people. Administrators manage workspaces, their owners and the roles there
+- **Workspaces:** several for each user, for example one per project, with their own recordings, DBC files and displays. Share one with chosen people, to view or to edit
+- **Cleanup:** files are deleted 14 days after they were last opened, unless you pin them; 100 GB per user. What you delete yourself can be restored for 7 days
 
 ## Start with Docker
 
 ```bash
-cp .env.example .env      # set POSTGRES_PASSWORD
+cp .env.example .env      # set POSTGRES_PASSWORD, MV_AAD_TENANT_ID and MV_AAD_CLIENT_ID
 docker compose up --build -d
 ```
 
-Open http://localhost:8080.
+Open http://localhost:8080 and sign in with Microsoft. The two IDs come from an app registration, see below. The login
+is required: without them, the server does not start. This setup has no HTTPS, so it only listens on `127.0.0.1`.
 
-`.env.example` starts without login (`MV_AUTH=none`): everyone who can open the page can see and delete every
-file. It therefore only listens on `127.0.0.1`. For a team, set up login and HTTPS first.
-
-## Login and HTTPS for a team
+## Login and HTTPS
 
 1. **App registration** in the Microsoft Entra admin center:
    - Account type: this organization only
-   - Platform: **Single-page application**, redirect URI `https://<your-server>/` (with the slash at the end)
+   - Platform: **Single-page application**, redirect URI `https://<your-server>/` (with the slash at the end), and
+     `http://localhost:8080/` to try it on your own PC
    - No client secret and no API permissions beyond `openid` and `profile`
-2. **Certificate:** put `server.crt` (with its chain) and `server.key` into one folder.
+2. **Certificate**, for a team: put `server.crt` (with its chain) and `server.key` into one folder.
 3. **`.env`:**
 
    ```bash
-   MV_AUTH=aad
    MV_AAD_TENANT_ID=<directory (tenant) ID>
    MV_AAD_CLIENT_ID=<application (client) ID>
    BIND_ADDRESS=0.0.0.0
@@ -65,9 +66,30 @@ The browser and the backend both need to reach `login.microsoftonline.com`. Behi
 Who can do what:
 
 - Every member of the organization can sign in; guests cannot. `MV_AAD_ALLOWED_DOMAINS` limits it further.
-- Files and DBC files are private. The owner can share a recording with everyone who can sign in, view only.
+- What somebody can do then depends on the [role](#roles).
+- Files and DBC files are private, except for administrators. The owner can share a workspace with chosen people, see [Workspaces](#workspaces), or a single
+  recording with everyone who can sign in, view only.
 - A session lasts 12 hours. An account that is disabled in Entra ID loses access when its session ends.
-- Files uploaded before login was turned on belong to nobody. They are hidden and expire normally.
+- Files uploaded to an older version without login (`MV_AUTH=none`) belong to nobody. They are hidden and expire normally, except
+  those with a pin.
+
+## Roles
+
+There are two roles in the whole system:
+
+| Role | Can do |
+|---|---|
+| **User** | Everyone who signs in. Has own workspaces, shares them, and opens those that others share |
+| **Administrator** | Also sees the [report](#administration), gives roles, changes the owner of a workspace, and can do everything in every workspace: open, change, delete and restore |
+
+In each workspace, a user is **Owner**, **Can edit** or **Can view**, see [Workspaces](#workspaces).
+
+- **The first administrator** is set on the server: `MV_ADMINS=["ann@example.com"]` in `.env`, then `docker compose up -d`. Several are
+  possible. The name is the one that is shown when you point at your name at the top right. The object ID of the account in Entra ID
+  works too, and stays the same when a user name changes.
+- **All others** get the role from an administrator, under **Administration**, **People and roles**. It works at once, without signing in again.
+- Who is in `MV_ADMINS` stays an administrator until the name is removed there. The last administrator cannot give up the role.
+- Administrators can open the recordings of everyone, so give this role to few people. New roles and owners are written to the log of the server.
 
 ## Try it without real data
 
@@ -90,6 +112,10 @@ cd backend
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements.lock -e '.[dev]'
 mkdir -p data && alembic upgrade head
+python -m tests.fake_entra &    # stands in for Microsoft, so no app registration is needed
+export MV_AAD_AUTHORITY=http://localhost:8765 MV_AAD_CLIENT_ID=dev-client MV_COOKIE_SECURE=false
+export MV_ADMINS='["ann@example.com"]'
+export MV_AAD_TENANT_ID=00000000-0000-0000-0000-000000000001
 uvicorn app.main:app --reload --reload-dir app    # http://localhost:8000/api/docs
 pytest
 ```
@@ -101,8 +127,78 @@ npm run dev                                        # http://localhost:5173
 npm test
 ```
 
-To develop with login but without an app registration, run `python -m tests.fake_entra` in `backend`. The file
-lists the settings for the API.
+The login is required here too. Anyone can sign in as anybody with `tests.fake_entra`, so never point a real server at it.
+
+## Workspaces
+
+![The workspaces of a user](docs/workspaces.png)
+
+A workspace holds recordings with their DBC files, displays, and names of counters and checksum algorithms. Everyone starts with
+one. Click its name above the list of files to go to another one or to create one, for example for each project or vehicle.
+
+| Action | How |
+|---|---|
+| Share it | **Share**, then the user name of the person. They must have signed in here once |
+| Move a recording | The folder in its row. Bookmarks, computed signals and DBC files go with it |
+| Change several recordings | Tick them, with `Shift` all up to the last one. Then move, keep, check or delete them together |
+| Rename or delete it | **Share**. Deleting takes all of its recordings with it. The first workspace stays |
+| Restore what was deleted | **Undo**, or later **Recently deleted** in the menu with the workspaces |
+
+| Who | Can |
+|---|---|
+| **Can view** | Open recordings and displays, and see the results of the checks |
+| **Can edit** | Also upload, change, move, delete and restore recordings, DBC files, displays and checks |
+| **Owner** | Also share, rename, delete and restore the workspace, choose its standard display, and share a single recording with everyone |
+
+- Files count for the limit of 100 GB of the workspace's owner, whoever has uploaded them. The limit is for all own workspaces together,
+  and the menu shows the size of each one.
+- A new workspace starts with a copy of the counter names and checksum algorithms of your first one.
+- Recordings that others share with everyone are in the menu under **Shared with everyone**.
+- In a shared workspace, the name below the upload date says who has uploaded a recording.
+- What is deleted stays under **Recently deleted** for 7 days (`MV_TRASH_DAYS`) and does not count for the limit. When the disk is
+  almost full, it is removed earlier. Recordings that nobody has opened for 14 days are deleted at once.
+- How you left the graph of a recording, the colors of signals, the columns of the trace and the way you search are kept on the server
+  for you alone, so they are the same on every PC. Save a display to share them.
+
+### Administration
+
+![The report for administrators](docs/report.png)
+
+Administrators have **Administration** at the top of the list of files. It shows for the last 7, 30, 90 or 365 days:
+
+- **Numbers:** disk, recordings, workspaces and people
+- **To look at:** a disk or a person near the limit, owners who have not signed in for 90 days, and workspaces that nobody has used for 60 days
+- **Charts:** what is stored, uploads per day, the largest workspaces, and the workspaces with most uploads. Point at a day to read its value
+- **Workspaces:** **Open** shows the recordings. **Manage** renames, shares or deletes a workspace, or changes its owner. Deleted ones can be restored
+- **People and roles:** the role, what each person stores, and the last sign-in
+
+Both lists can be saved as CSV, and the whole report can be printed or saved as PDF.
+
+- Recordings expire, so the past cannot be counted later. The charts over time begin on the day of the update to this version.
+- After **Make owner**, the owner until then can still edit the workspace. It counts for the storage limit of the new owner.
+- The first workspace of a person always stays. When it gets a new owner, its content goes to a new workspace of that person.
+- **Last used** is when somebody of the workspace uploaded or opened a recording. Administrators who only look do not count.
+
+### Automatic checks
+
+![The result of the checks in the list of files](docs/checks.png)
+
+Every new recording is checked after the upload, and again when its DBC files change or when it is moved to another workspace.
+The list of files shows how much was found, for example **13 findings, 2 events**. Click it to see what; **Show** opens the recording with the findings or the events.
+
+This is information, not a verdict: nearly every recording has findings, for example from messages and signals that nobody uses.
+
+**Checks** above the list says what is checked in this workspace:
+
+| Check | What it counts |
+|---|---|
+| Bus health of CAN logs | Findings of the kinds that you ticked. Values that are not available, and differences from the DBC, are very common, so they do not count at first |
+| Search for events | How often the conditions are true. Make one in the panel **Events** with **Save as check** |
+
+- Searches find signals by name, like displays. Computed signals that they need are created in the recording.
+- When a signal of a search is missing, for example because no DBC is attached yet, the result says so.
+- After a change of the checks, older results are marked as outdated until you click **Check all recordings again**.
+- A search looks at each signal that it needs, so an MF4 file takes a little longer until its result is there. Uploads go first.
 
 ## Uploading files
 
@@ -127,7 +223,7 @@ Recordings often become much smaller in a ZIP, and then upload faster. Choose on
 you like. The server unpacks them, and every MF4, MDF, BLF and ASC file in them becomes a recording of its own.
 
 - Folders in the ZIP are fine. The list shows where a recording came from, for example `drives.zip/monday`, and the search finds it.
-- DBC files in the ZIP go to your library. Other files are ignored.
+- DBC files in the ZIP go to the library of the workspace. Other files are ignored.
 - The ZIP is deleted when everything is unpacked. If a file in it is damaged, protected with a password or not a real recording,
   the others are used anyway, and the ZIP stays in the list with the reason.
 - The ZIP and every file in it can have up to 10 GB, and a ZIP can hold up to 500 files. The unpacked size counts for your
@@ -259,7 +355,7 @@ bits, so a signal of one bit marks a whole digit. A second click takes the box a
 
 **Pinned rows:** in fixed position, the pin in front of a row keeps it at the top. It stays there with every filter and sort order, and while the
 others are scrolled, as long as the pinned rows need less than half of the panel. They are in the order in which you pinned them,
-and are kept for each recording in this browser.
+and are kept for each recording.
 
 **Columns:** the symbol at the left end of the header, or a right-click on the header, chooses them. The choice holds for all recordings.
 Besides the usual ones there are:
@@ -315,7 +411,7 @@ number of bytes: DLC 15 stands for 64 bytes.
 ![A new computed signal](docs/computed-signal.png)
 
 **Computed signals** belong to a recording and behave like all others: probes, statistics, events, XY plots and export work
-with them, and they can be used in other formulas. Only the owner of the recording can create or change them.
+with them, and they can be used in other formulas. Who can edit the recording can create or change them.
 
 **Quick formulas** write the formula for you. Select a signal in the graph, press `U`, pick one and fill in the limits:
 
@@ -346,9 +442,13 @@ value until then. Characters that a formula cannot contain become `_`, so `n[rpm
 
 ![XY plot](docs/xy-plot.png)
 
-**Displays** belong to a user. They find signals by name, so they fit every recording with the same signals, also an MF4 file
+**Displays** belong to a workspace. They find signals by name, so they fit every recording with the same signals, also an MF4 file
 and a CAN log. Computed signals are saved with them and created where they are missing. The viewer names the signals that a
 recording does not have. Signals of a compared recording come back when a recording with the same letter is there.
+
+The star next to a display makes it the **standard display** of the workspace. It opens by itself with every recording that a person
+has not used yet, so everyone starts with the same view. In a CAN log this happens when its DBC is attached. What you have changed in
+a recording stays. Only the owner of the workspace chooses it.
 
 A display also has the choices in the panels below the graph, so a check is made once and opened with one click:
 
@@ -364,7 +464,7 @@ when they were not used, and all panels with displays that were saved before thi
 same name to add them. The columns of the trace are the same everywhere, so they are not in a display. Every recording also opens
 with these choices as you left it.
 
-**Bookmarks** belong to a recording. Only its owner can write them, and everyone it is shared with sees them.
+**Bookmarks** belong to a recording. Who can edit it writes them, and everyone it is shared with sees them.
 
 **Pictures** show the graph as it stands on the screen, in light or dark colors and with the resolution of the screen. Copying
 needs a page with HTTPS, or `localhost`.
@@ -376,8 +476,8 @@ million values.
 **Signal list**, also in **Export**, writes only which signals they are, with their lanes, colors, scaling and formulas, and no
 samples. **Import** finds them by name in the open recording and adds them to the graph; what is there already stays. It says
 which signals the recording does not have. Import also reads a text or CSV file with one signal name in every line, where the
-first column counts. Write `Message.Signal` when several messages have a signal of this name. A display is for yourself and
-replaces the graph, a signal list is a file for others and adds to it. Computed signals that are missing are only created in
+first column counts. Write `Message.Signal` when several messages have a signal of this name. A display stays in its
+workspace and replaces the graph, a signal list is a file and adds to it. Computed signals that are missing are only created in
 your own recordings.
 
 ## Events and bus health
@@ -437,7 +537,7 @@ Signals with a less clear name, such as `EventCounter` or `CS`, are only checked
 
 A DBC file does not mark its counters and checksums, so other names, such as `HeartBeat` or `E2E_Check`, are not known.
 Enter them with **Counter and CRC names**, one per line. A part of the name is enough; `HB*` starts and `*HB` ends the name.
-The window lists the signals that this finds in the open recording. They are never taken for something else. The names belong to a user and hold for all of their recordings; a shared recording uses those of its owner. Without
+The window lists the signals that this finds in the open recording. They are never taken for something else. The names belong to a workspace and hold for all recordings in it. Without
 login there is one list for everyone.
 
 **Counters and CRCs** lists every one of these signals with its result: OK, wrong, or why it cannot be checked. **Findings**
@@ -543,6 +643,7 @@ uploaded again.
 Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
                        │  └─── Redis ── Celery workers
                        │                  heavy: unpacking, MF4 conversion, BLF/ASC indexing
+                       │                  checks: automatic checks, by the same workers when nothing heavy waits
                        │                  light: DBC decoding, computed signals, bus health, cleanup
                        └── DuckDB ── Parquet on the local disk
 ```
@@ -553,8 +654,8 @@ Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
 | `backend/app/decoders` | DBC matching, J1939, fast NumPy decoder |
 | `backend/app/processing` | indexing, conversion, decoding, formulas, bus health, display downsampling |
 | `backend/app/query` | charts, probes, statistics, events, trace and export from Parquet |
-| `backend/app/services` | uploads, unpacking of ZIP files, jobs, computed signals, cleanup, DBC management |
-| `frontend/src/features` | file list and uploads, graph window, workspace, analysis (events, bus health, formulas, XY plot), CAN trace, guide, login |
+| `backend/app/services` | uploads, unpacking of ZIP files, jobs, computed signals, automatic checks, trash and cleanup, DBC management, roles and the numbers for the report |
+| `frontend/src/features` | file list and uploads, workspaces, checks, administration, graph window, workspace, analysis (events, bus health, formulas, XY plot), CAN trace, guide, login |
 
 ### Uploads
 
@@ -581,7 +682,9 @@ Rules worth knowing before changing code:
 - Charts may show reduced data. **Probes, statistics, events, computed signals and exports always read the original samples.**
 - An API request never opens an original file. If a signal is not converted yet, a job is queued and the API answers 202.
 - BLF times are read relative to the start. Absolute epoch seconds in a float are only accurate to about 238 ns.
-- Every API endpoint requires a login, set once in `app/main.py`. New queries must go through `find_measurement` or `own_measurement`.
+- Every API endpoint requires a login, set once in `app/main.py`. New queries must go through `find_measurement` or `editable_measurement`.
+- Bus findings are counted in the backend (`processing/findings.py`) and listed in the browser (`features/analysis/bus.ts`). The tests of
+  both use `findings.fixture.json`, so change them together.
 - The `jobs` table is the source of truth. Redis only carries job IDs, so a lost or repeated message does no harm.
 - `cantools` is the reference for the NumPy decoder; the tests compare both on random DBC layouts.
 
@@ -589,7 +692,6 @@ Settings are environment variables that start with `MV_`, listed in `backend/app
 
 ## Not included yet
 
-- Projects, sharing with selected people, and an administrator role
 - Event search, XY plots and formulas over signals of different recordings
 - Raw CAN frames stored inside MF4 files (these groups are skipped with a note)
 - J1939 messages longer than 8 bytes

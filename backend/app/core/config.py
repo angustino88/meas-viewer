@@ -15,17 +15,19 @@ class Settings(BaseSettings):
     data_dir: Path = Path("./data")
     database_url: str = "sqlite:///./data/meas-viewer.db"
     redis_url: str = "redis://localhost:6379/0"
-    # "aad" requires a Microsoft Entra ID (Azure AD) login. "none" gives everyone who
-    # can reach the server access to every file.
-    auth: Literal["none", "aad"] = "none"
+    # Everyone signs in with Microsoft Entra ID (Azure AD). The server does not start without
+    # these two.
     aad_tenant_id: str = ""
     aad_client_id: str = ""
     aad_authority: str = "https://login.microsoftonline.com"
     # Optional: only these user name domains may sign in, e.g. '["example.com"]'.
     aad_allowed_domains: list[str] = []
+    # User names or object IDs of people who are always administrators, e.g. '["ann@example.com"]'.
+    # They can make others administrators in the tool, see services/roles.py.
+    admins: list[str] = []
     session_hours: int = 12
     cookie_secure: bool = True
-    # Originals and converted data of one user. Only enforced with a login.
+    # Originals and converted data in all workspaces of one user.
     quota_bytes: int = 100 * GB
 
     # "thread" runs jobs inside the API process: no Redis needed for development.
@@ -40,6 +42,7 @@ class Settings(BaseSettings):
 
     expire_days: int = 14
     abandoned_upload_hours: int = 24
+    trash_days: int = 7  # in which something deleted can be restored
     disk_warn_percent: float = 80
     disk_block_percent: float = 90
 
@@ -55,10 +58,10 @@ class Settings(BaseSettings):
     max_database_bytes: int = 50_000_000
 
     def check_auth(self) -> None:
-        if self.auth == "aad" and not (self.aad_tenant_id and self.aad_client_id):
+        if not (self.aad_tenant_id and self.aad_client_id):
             raise RuntimeError(
-                "MV_AUTH=aad needs MV_AAD_TENANT_ID and MV_AAD_CLIENT_ID. "
-                "Use MV_AUTH=none only on a computer that nobody else can reach."
+                "Set MV_AAD_TENANT_ID and MV_AAD_CLIENT_ID. Everyone has to sign in with "
+                "Microsoft, see “Login and HTTPS” in README.md."
             )
 
 

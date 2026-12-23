@@ -370,7 +370,10 @@ def test_error_frames_in_the_trace(client, samples, tmp_path, fmt):
 
     # A file from before the types were kept still opens.
     path = get_storage().frames_path(m["id"])
-    pq.write_table(pq.read_table(path).drop_columns(["error_type", "error_place"]), path)
+    # Replaced, never written in place: the automatic check can be reading it.
+    older = path.with_suffix(".older")
+    pq.write_table(pq.read_table(path).drop_columns(["error_type", "error_place"]), older)
+    older.replace(path)
     row = client.get(f"{url}/frames", params={"errors_only": True}).json()[0]
     assert row["error"] and row["error_type"] is None and row["error_place"] is None
 
@@ -380,13 +383,13 @@ def test_a_failed_analysis_can_run_again(client, samples, monkeypatch):
 
     from app.processing import bus
 
-    m = upload_ready(client, samples / "sample.asc")
-    url = f"{API}/measurements/{m['id']}/bus-health"
-
     def broken(*_):
         raise RuntimeError("disk error")
 
+    # Before the upload, because the automatic check calculates it too.
     monkeypatch.setattr(bus, "analyze", broken)
+    m = upload_ready(client, samples / "sample.asc")
+    url = f"{API}/measurements/{m['id']}/bus-health"
     r = wait_for(lambda: (x := client.get(url).json())["status"] == "failed" and x)
     assert r["error"] == "disk error"
     assert client.get(f"{API}/measurements/{m['id']}").json()["status"] == "READY"

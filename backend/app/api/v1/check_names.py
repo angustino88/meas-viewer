@@ -2,30 +2,33 @@
 
 from fastapi import APIRouter
 
-from app.api.deps import CurrentUser, Db
+from app.api.deps import Db, EditWorkspace, OpenWorkspace
 from app.api.schemas import Algorithm, AlgorithmUse, CheckNamesBody, CheckNamesOut, KnownAlgorithm
 from app.processing.algorithms import KNOWN, Use
 from app.processing.checks import Names
-from app.services import bus_health
+from app.services import auto_checks, bus_health
 
 router = APIRouter(prefix="/check-names", tags=["bus"])
 
 
 @router.get("")
-def get_names(s: Db, user: CurrentUser) -> CheckNamesOut:
-    return _out(bus_health.names_of(s, user.id if user else None))
+def get_names(s: Db, w: OpenWorkspace) -> CheckNamesOut:
+    return _out(bus_health.names_of(s, w.id))
 
 
 @router.put("")
-def save_names(body: CheckNamesBody, s: Db, user: CurrentUser) -> CheckNamesOut:
-    """They hold for every recording of this user, also for others who open a shared one."""
+def save_names(body: CheckNamesBody, s: Db, w: EditWorkspace) -> CheckNamesOut:
+    """They hold for every recording in the workspace, for everyone who can open it."""
     names = Names(
         tuple(body.counters),
         tuple(body.checksums),
         tuple((x.name, x.formula) for x in body.algorithms),
         tuple(Use(**{**x.model_dump(), "values": tuple(x.values.items())}) for x in body.uses),
     )
-    return _out(bus_health.save_names(s, user.id if user else None, names))
+    saved = bus_health.save_names(s, w.id, names)
+    auto_checks.mark_stale(s, w.id)
+    s.commit()
+    return _out(saved)
 
 
 def _out(names: Names) -> CheckNamesOut:

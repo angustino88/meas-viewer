@@ -42,8 +42,8 @@ describe('differences between two frames', () => {
 describe('columns', () => {
   it('are those that were chosen, in their order', () => {
     expect(readColumns(null)).toEqual(USUAL)
-    expect(readColumns('{"damaged"')).toEqual(USUAL)
-    expect(readColumns('["comment","data","unknown"]')).toEqual(['time', 'id', 'data', 'comment']) // two are always there
+    expect(readColumns({ damaged: 1 })).toEqual(USUAL)
+    expect(readColumns(['comment', 'data', 'unknown'])).toEqual(['time', 'id', 'data', 'comment']) // two are always there
   })
   it('have their widths, and the last one the rest', () => {
     const [naming, rest] = split(['time', 'gap', 'id', 'data', 'comment'], true)

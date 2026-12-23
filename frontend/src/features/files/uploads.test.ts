@@ -31,7 +31,7 @@ beforeEach(() => {
 })
 
 it('sends two files at a time and the others when there is room', async () => {
-  await addFiles(['a.mf4', 'b.blf', 'c.asc', 'd.mdf'].map((n) => file(n)))
+  await addFiles(['a.mf4', 'b.blf', 'c.asc', 'd.mdf'].map((n) => file(n)), 'w')
   await settle()
   expect(phases()).toEqual(['uploading', 'uploading', 'queued', 'queued'])
   ends['a.mf4']!()
@@ -40,7 +40,7 @@ it('sends two files at a time and the others when there is room', async () => {
 })
 
 it('gives the place of a paused file to the next one, and continues the same upload', async () => {
-  await addFiles(['a.mf4', 'b.mf4', 'c.mf4'].map((n) => file(n)))
+  await addFiles(['a.mf4', 'b.mf4', 'c.mf4'].map((n) => file(n)), 'w')
   await settle()
   const [a] = useUploads.getState().uploads
   pauseUpload(a!.key)
@@ -57,7 +57,7 @@ it('gives the place of a paused file to the next one, and continues the same upl
 })
 
 it('deletes a stopped upload on the server, but not a finished one', async () => {
-  await addFiles([file('a.mf4'), file('b.mf4')])
+  await addFiles([file('a.mf4'), file('b.mf4')], 'w')
   await settle()
   const [a, b] = useUploads.getState().uploads
   ends['b.mf4']!()
@@ -70,7 +70,7 @@ it('deletes a stopped upload on the server, but not a finished one', async () =>
 
 it('asks before it uploads the same file again', async () => {
   vi.mocked(api.startUpload).mockResolvedValueOnce({ status: 'duplicate', measurement: { id: 'old' } as Measurement })
-  await addFiles([file('a.mf4')])
+  await addFiles([file('a.mf4')], 'w')
   await settle()
   expect(phases()).toEqual(['duplicate'])
   uploadAnyway(useUploads.getState().uploads[0]!.key)
@@ -81,16 +81,16 @@ it('asks before it uploads the same file again', async () => {
 
 it('ignores a file that is already in the queue and explains what it cannot use', async () => {
   vi.mocked(api.uploadDatabase).mockRejectedValueOnce(new Error('not a DBC'))
-  const problems = await addFiles([file('a.mf4'), file('x.exe'), file('empty.blf', ''), file('bad.dbc')])
+  const problems = await addFiles([file('a.mf4'), file('x.exe'), file('empty.blf', ''), file('bad.dbc')], 'w')
   expect(problems).toEqual(['x.exe: only MF4, MDF, BLF, ASC, ZIP and DBC files can be used', 'empty.blf is empty', 'bad.dbc: not a DBC'])
-  await addFiles([file('a.mf4')])
+  await addFiles([file('a.mf4')], 'w')
   await settle()
   expect(phases()).toEqual(['uploading'])
 })
 
 it('shows a failure and starts the next file', async () => {
   vi.mocked(transfer).mockRejectedValueOnce(new Error('No space'))
-  await addFiles([file('a.mf4')])
+  await addFiles([file('a.mf4')], 'w')
   await settle()
   expect(useUploads.getState().uploads[0]).toMatchObject({ phase: 'failed', error: 'No space' })
   expect(totals(useUploads.getState().uploads).count).toBe(0)
@@ -110,4 +110,13 @@ it('sorts names as people do and files without a value last', () => {
   expect(by('name', false)).toEqual(['drive1', 'Drive2', 'drive10'])
   expect(by('length', false)).toEqual(['Drive2', 'drive1', 'drive10'])
   expect(by('length', true)).toEqual(['drive1', 'Drive2', 'drive10'])
+})
+
+it('sends each file to the workspace that was open when it was added', async () => {
+  await addFiles([file('a.mf4'), file('x.dbc')], 'one')
+  await addFiles([file('a.mf4')], 'one') // is on its way already
+  await addFiles([file('a.mf4')], 'two')
+  await settle()
+  expect(vi.mocked(api.startUpload).mock.calls.map(([body]) => body.workspace_id)).toEqual(['one', 'two'])
+  expect(api.uploadDatabase).toHaveBeenCalledWith('one', expect.objectContaining({ name: 'x.dbc' }))
 })

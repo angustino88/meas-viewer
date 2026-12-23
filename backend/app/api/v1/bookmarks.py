@@ -1,9 +1,9 @@
-"""Bookmarks. Everyone who can open a recording sees them, and only its owner changes them."""
+"""Bookmarks. Everyone who can open a recording sees them, who can edit it changes them."""
 
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import func, select
 
-from app.api.deps import CurrentUser, Db, own_measurement, ready_measurement, require_ready
+from app.api.deps import CurrentUser, Db, editable_measurement, ready_measurement, require_ready
 from app.api.schemas import BookmarkIn, BookmarkOut
 from app.domain.models import Bookmark
 
@@ -45,7 +45,7 @@ def list_bookmarks(measurement_id: str, s: Db, user: CurrentUser) -> list[Bookma
 
 @router.post("", status_code=201)
 def add_bookmark(measurement_id: str, body: BookmarkIn, s: Db, user: CurrentUser) -> BookmarkOut:
-    require_ready(own_measurement(s, measurement_id, user))
+    require_ready(editable_measurement(s, measurement_id, user))
     count = select(func.count()).where(Bookmark.measurement_id == measurement_id)
     if s.scalar(count) >= MOST:
         raise HTTPException(409, f"A recording can have {MOST:,} bookmarks. Delete one first.")
@@ -59,7 +59,7 @@ def add_bookmark(measurement_id: str, body: BookmarkIn, s: Db, user: CurrentUser
 def change_bookmark(
     measurement_id: str, bookmark_id: str, body: BookmarkIn, s: Db, user: CurrentUser
 ) -> BookmarkOut:
-    own_measurement(s, measurement_id, user)
+    editable_measurement(s, measurement_id, user)
     b = _find(s, measurement_id, bookmark_id)
     for key, value in _checked(body).items():
         setattr(b, key, value)
@@ -69,6 +69,6 @@ def change_bookmark(
 
 @router.delete("/{bookmark_id}", status_code=204)
 def delete_bookmark(measurement_id: str, bookmark_id: str, s: Db, user: CurrentUser) -> None:
-    own_measurement(s, measurement_id, user)
+    editable_measurement(s, measurement_id, user)
     s.delete(_find(s, measurement_id, bookmark_id))
     s.commit()

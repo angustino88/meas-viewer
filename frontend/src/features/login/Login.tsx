@@ -2,26 +2,40 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useState } from 'react'
 import { ApiError, api } from '../../api/client'
 import type { AuthConfig } from '../../api/types'
+import { leaveSettings, loadSettings, sendSettings } from '../../shared/settings'
 import { Notice, Spinner } from '../../shared/ui'
 import { forgetUploads } from '../files/uploads'
+import { flushSession } from '../workspace/session'
 import { finishLogin, startLogin } from './entra'
 
 export const useMe = () => useQuery({ queryKey: ['me'], queryFn: api.me, staleTime: Infinity, retry: false })
 
-/** Shows the app to signed-in users, and to everyone on a server without login. */
+/** Shows the app to signed-in users only. */
 export function LoginGate({ children }: { children: ReactNode }) {
   const client = useQueryClient()
   const config = useQuery({ queryKey: ['auth-config'], queryFn: api.authConfig, staleTime: Infinity })
   const login = useQuery({
     queryKey: ['finish-login'],
     queryFn: () => finishLogin(config.data!),
-    enabled: config.data?.mode === 'aad',
+    enabled: config.isSuccess,
     staleTime: Infinity, gcTime: Infinity, retry: false,
   })
   const me = useQuery({
     queryKey: ['me'], queryFn: api.me, staleTime: Infinity, retry: false,
-    enabled: config.data?.mode === 'none' || login.isFetched,
+    enabled: login.isFetched,
   })
+
+  // Another PC can change them, so they are read again when the user comes back to this page.
+  const user = me.data?.user.id
+  const settings = useQuery({
+    queryKey: ['settings', user], queryFn: () => loadSettings(user!).then(() => true), enabled: !!user,
+    staleTime: 30_000, refetchOnWindowFocus: true, retry: false, gcTime: Infinity,
+  })
+  useEffect(() => {
+    const closed = () => void sendSettings(true)
+    addEventListener('pagehide', closed)
+    return () => removeEventListener('pagehide', closed)
+  }, [])
 
   // Any request can find out that the session has ended.
   useEffect(() => {
@@ -32,9 +46,9 @@ export function LoginGate({ children }: { children: ReactNode }) {
 
   if (config.error) return <div className="center"><Notice tone="error">{config.error.message}</Notice></div>
   const signedOut = me.error instanceof ApiError && me.error.status === 401
-  if (config.data?.mode === 'aad' && signedOut) return <LoginPage config={config.data} error={login.error?.message} />
+  if (config.data && signedOut) return <LoginPage config={config.data} error={login.error?.message} />
   if (me.error) return <div className="center"><Notice tone="error">{me.error.message}</Notice></div>
-  if (!me.data) return <div className="center"><Spinner label="Loading" /></div>
+  if (!me.data || settings.isPending) return <div className="center"><Spinner label="Loading" /></div>
   return children
 }
 
@@ -74,6 +88,7 @@ export function UserMenu() {
   if (!user) return null
   async function signOut() {
     forgetUploads()
+    await Promise.all([flushSession(), leaveSettings()])
     await api.logout()
     location.hash = '#/'
     // Nothing of this user may stay visible for the next one.

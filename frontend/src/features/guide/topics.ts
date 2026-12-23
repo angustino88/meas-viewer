@@ -26,10 +26,15 @@ export const TOPICS: Topic[] = [
     id: 'start', title: 'Open a recording', picture: files,
     steps: [
       'Click **Upload**, or drop files anywhere on the page: MF4, MDF, BLF or ASC, also in a ZIP file or a folder.',
-      'When the status is **Ready**, click the name to open the recording.',
+      'When the file was read, click its name to open the recording.',
       'The pin keeps a recording. Others are deleted some time after they were last opened, see **Deleted on**.',
+      'Click the name above the list to choose a workspace or to create one, for example for each project. **Share** opens it for chosen people.',
     ],
-    tips: ['The viewer does not change your recording. Keep your original file anyway.'],
+    tips: [
+      'Every new recording is checked by itself. The gray text below **Ready** says how much was found, and a click shows what. **Checks** above the list says what is checked.',
+      'Tick several recordings to move, keep or delete them together. **Recently deleted**, in the menu with the workspaces, brings them back.',
+      'The viewer does not change your recording. Keep your original file anyway.',
+    ],
   },
   {
     id: 'signals', title: 'Draw and measure signals', picture: signals,
@@ -115,7 +120,10 @@ export const TOPICS: Topic[] = [
       'Click **Search**.',
       'Click a result: P1 and P2 go there. `N` goes to the next one.',
     ],
-    tips: ['**Statistics P1 to P2** gives minimum, maximum and mean of this time.'],
+    tips: [
+      '**Save as check** runs the search in every new recording of the workspace, and the list of files shows how often it happens.',
+      '**Statistics P1 to P2** gives minimum, maximum and mean of this time.',
+    ],
     open: { label: 'Open the events', run: panel('events') },
   },
   {
@@ -128,7 +136,8 @@ export const TOPICS: Topic[] = [
     ],
     tips: [
       'Import also reads a text file with one signal name in every line, for example from Excel. Write `Message.Signal` when several messages have the same signal name.',
-      '**Displays** saves the graph under a name for yourself, with the filter of the CAN trace, the search in **Events**, and the choices in **Bus health** and **XY plot**. A signal list is a file that you can send to others.',
+      '**Displays** saves the graph under a name for the workspace, with the filter of the CAN trace, the search in **Events**, and the choices in **Bus health** and **XY plot**. A signal list is a file that you can send to others.',
+      'The star next to a display lets it open by itself with every new recording, for everyone in the workspace. Only the owner can choose it.',
     ],
     open: { label: 'Import a signal list', run: command('import') },
   },

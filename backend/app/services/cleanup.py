@@ -5,7 +5,7 @@ import shutil
 import time
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -20,6 +20,7 @@ from app.domain.models import (
     Status,
     User,
     UserSession,
+    Workspace,
     utcnow,
 )
 from app.processing.series import remove_group_files
@@ -30,6 +31,8 @@ log = logging.getLogger(__name__)
 
 
 def expires_at(m: Measurement) -> datetime | None:
+    if m.status == Status.TRASHED:
+        return m.trashed_at + timedelta(days=get_settings().trash_days)
     if m.keep:
         return None
     if m.status == Status.UPLOADING:
@@ -38,9 +41,20 @@ def expires_at(m: Measurement) -> datetime | None:
 
 
 def used_by(s: Session, user: User) -> int:
-    """Bytes that count toward the quota of a user."""
+    """Bytes that count toward the quota of a user: everything in the own workspaces, but not
+    what is in the trash. That is only there as long as the disk has room for it."""
     total = func.sum(Measurement.size_bytes + Measurement.processed_bytes)
-    return int(s.scalar(select(func.coalesce(total, 0)).where(Measurement.owner_id == user.id)))
+    return int(
+        s.scalar(
+            select(func.coalesce(total, 0))
+            .join(Workspace, Measurement.workspace_id == Workspace.id)
+            .where(
+                Workspace.owner_id == user.id,
+                Workspace.trashed_at.is_(None),
+                Measurement.status != Status.TRASHED,
+            )
+        )
+    )
 
 
 def request_delete(measurement_id: str) -> None:
@@ -65,17 +79,71 @@ def mark_deleting(s: Session, m: Measurement) -> Job:
     return jobs.add_job(s, m.id, "delete")
 
 
+def _in_trash():
+    """Filter for recordings that can be restored, alone or with their workspace."""
+    return or_(Measurement.status == Status.TRASHED, Workspace.trashed_at.is_not(None))
+
+
+def trash_bytes(s: Session) -> int:
+    """What emptying the trash of all users would give back."""
+    total = func.sum(Measurement.size_bytes + Measurement.processed_bytes)
+    rows = select(func.coalesce(total, 0)).outerjoin(Measurement.workspace).where(_in_trash())
+    return int(s.scalar(rows))
+
+
+def empty_trash(older_than: timedelta = timedelta(0)) -> int:
+    """Delete what is in the trash of all users for good."""
+    limit, removed = utcnow() - older_than, 0
+    with session_scope() as s:
+        recordings = s.scalars(
+            select(Measurement.id).where(
+                Measurement.status == Status.TRASHED, Measurement.trashed_at <= limit
+            )
+        ).all()
+        spaces = s.scalars(select(Workspace.id).where(Workspace.trashed_at <= limit)).all()
+    for measurement_id in recordings:
+        request_delete(measurement_id)
+        removed += 1
+    for workspace_id in spaces:
+        remove_workspace(workspace_id)
+        removed += 1
+    return removed
+
+
+def remove_workspace(workspace_id: str) -> None:
+    from app.services import workspaces
+
+    with session_scope() as s:
+        w = s.get(Workspace, workspace_id)
+        if w is None:
+            return
+        removals, files = workspaces.remove(s, w)
+    for job in removals:
+        jobs.dispatch(job)
+    for database_id in files:
+        get_storage().database_path(database_id).unlink(missing_ok=True)
+
+
 def used_percent() -> float:
     total, free = get_storage().disk_usage()
     return 100 * (1 - free / total)
 
 
 def cleanup() -> dict[str, int]:
+    from app.services import usage
+
     now = utcnow()
     with session_scope() as s:
         expired = [
             m.id
-            for m in s.scalars(select(Measurement).where(Measurement.status != Status.DELETING))
+            for m in s.scalars(
+                select(Measurement)
+                .outerjoin(Measurement.workspace)
+                .where(
+                    Measurement.status.not_in([Status.DELETING, Status.TRASHED]),
+                    Workspace.trashed_at.is_(None),  # these go together with their workspace
+                )
+            )
             if (limit := expires_at(m)) and limit < now
         ]
         s.execute(delete(UserSession).where(UserSession.expires_at < now))
@@ -83,8 +151,12 @@ def cleanup() -> dict[str, int]:
     for measurement_id in expired:
         request_delete(measurement_id)
     result = {"expired": len(expired), "orphans": _remove_orphans(), "released": 0}
-    if used_percent() > get_settings().disk_warn_percent:
+    full = used_percent() > get_settings().disk_warn_percent
+    days = timedelta(days=0 if full else get_settings().trash_days)
+    result["trashed"] = empty_trash(days)
+    if full:
         result["released"] = _release_converted()
+    usage.note_sizes()
     log.info("Cleanup: %s", result)
     return result
 

@@ -18,11 +18,13 @@ from app.domain.models import (
 from app.processing.compute import compute_group
 from app.processing.ingest import ingest
 from app.processing.series import convert_group, decode_group
-from app.services import archives, bus_health, databases, jobs
+from app.services import archives, auto_checks, bus_health, databases, jobs, usage
 from app.services.cleanup import mark_deleting
 from app.storage.local import get_storage
 
 log = logging.getLogger(__name__)
+
+CONVERSIONS = {"convert", "decode", "compute"}
 
 
 def run_job(job_id: str) -> None:
@@ -40,6 +42,8 @@ def run_job(job_id: str) -> None:
             if job := s.get(Job, job_id):
                 job.state, job.dispatched_at = JobState.QUEUED, None
                 job.attempt -= 1
+        if kind == "check":
+            auto_checks.returned(measurement_id)
     except jobs.JobCanceled:
         log.info("Job %s (%s) was canceled", job_id, kind)
         with session_scope() as s:
@@ -50,6 +54,9 @@ def run_job(job_id: str) -> None:
         with session_scope() as s:
             if job := s.get(Job, job_id):
                 mark_failed(s, job, str(exc) or type(exc).__name__)
+        if kind in CONVERSIONS:
+            auto_checks.wake(measurement_id)
+    jobs.send_waiting_delete(measurement_id)
 
 
 def mark_failed(s: Session, job: Job, error: str) -> None:
@@ -58,6 +65,8 @@ def mark_failed(s: Session, job: Job, error: str) -> None:
         m = s.get(Measurement, job.measurement_id)
         if m and m.status in (Status.QUEUED, Status.INDEXING):
             m.status, m.error = Status.FAILED, error[:2000]
+    elif job.kind == "check":
+        auto_checks.failed(s, job.measurement_id, error[:2000])
     elif group := s.get(ChannelGroup, job.payload.get("group_id", "")):
         # A failed conversion never hides the measurement or its raw frames.
         group.state, group.error = GroupState.FAILED, error[:2000]
@@ -92,11 +101,13 @@ def _run(job_id: str, measurement_id: str, kind: str, payload: dict) -> None:
         compute_group(measurement_id, payload["group_id"], storage, report)
     elif kind == "bus":
         bus_health.run(measurement_id, storage, report)
+    elif kind == "check":
+        auto_checks.run(measurement_id, storage, report)
     else:
         raise ValueError(f"Unknown job kind: {kind}")
 
     report(None)  # last chance to notice a cancel before publishing the result
-    removal = None
+    following = None
     with session_scope() as s:
         job = s.get_one(Job, job_id)
         job.state, job.finished_at = JobState.DONE, utcnow()
@@ -104,12 +115,18 @@ def _run(job_id: str, measurement_id: str, kind: str, payload: dict) -> None:
         m.processed_bytes = storage.processed_bytes(measurement_id)
         if kind == "ingest":
             m.status, m.progress, m.error = Status.READY, 1.0, None
+            if m.workspace:
+                m.workspace.last_used_at = utcnow()
+                usage.count_upload(s, m.workspace_id)
+            following = auto_checks.request(s, m)
         elif kind == "unpack":
-            removal = mark_deleting(s, m)  # its recordings are complete, so it is not needed
+            following = mark_deleting(s, m)  # its recordings are complete, so it is not needed
         elif group := s.get(ChannelGroup, payload.get("group_id", "")):
             group.state, group.error = GroupState.READY, None
-    if removal:
-        jobs.dispatch(removal)
+    if following:
+        jobs.dispatch(following)
+    if kind in CONVERSIONS:
+        auto_checks.wake(measurement_id)
 
 
 def _delete(job_id: str, measurement_id: str) -> None:

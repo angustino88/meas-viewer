@@ -1,4 +1,5 @@
 import { formatValue } from '../../shared/format'
+import { onSetting, readSetting, saveSetting } from '../../shared/settings'
 
 /** How one signal is drawn and written. The color slot is kept beside it, in the signal. */
 export interface SignalStyle {
@@ -63,12 +64,10 @@ let saved: Record<string, SavedStyle> | null = null
 
 function all(): Record<string, SavedStyle> {
   if (saved) return saved
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(KEY) ?? '{}')
-    if (stored && typeof stored === 'object') return (saved = stored as Record<string, SavedStyle>)
-  } catch { /* storage not available, or damaged */ }
-  return (saved = {})
+  const stored = readSetting(KEY)
+  return (saved = stored && typeof stored === 'object' ? (stored as Record<string, SavedStyle>) : {})
 }
+onSetting(KEY, () => { saved = null })
 
 const CHECKS: { [K in keyof Required<SavedStyle>]: (v: unknown) => boolean } = {
   color: (v) => Number.isInteger(v) && Number(v) >= 0 && Number(v) < 8,
@@ -95,7 +94,5 @@ export function saveStyles(names: string[], change: SavedStyle | null) {
     if (change) saved[name] = { ...savedStyle(name), ...change }
     else delete saved[name]
   }
-  try {
-    localStorage.setItem(KEY, JSON.stringify(saved))
-  } catch { /* storage not available */ }
+  saveSetting(KEY, saved)
 }

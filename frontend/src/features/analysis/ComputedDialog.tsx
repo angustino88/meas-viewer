@@ -20,7 +20,7 @@ export function ComputedDialog({ measurementId, groups, mine }: { measurementId:
   return (
     <Dialog title={computing?.signal ? 'Change computed signal' : 'New computed signal'} open={!!computing} onClose={close} className="computed-dialog">
       {mine ? <Form key={computing?.signal?.id ?? 'new'} old={computing?.signal ?? null} measurementId={measurementId} groups={groups} done={close} />
-        : <p>Only the owner of this recording can add computed signals.</p>}
+        : <p>You can only view this recording, so you cannot add computed signals.</p>}
     </Dialog>
   )
 }
