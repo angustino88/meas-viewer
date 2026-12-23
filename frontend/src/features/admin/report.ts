@@ -45,8 +45,7 @@ export function largest(rows: WorkspaceRow[], n = 8): { rows: WorkspaceRow[]; ot
   return { rows: shown, others: rest.length, othersBytes: rest.reduce((sum, w) => sum + w.size_bytes, 0) }
 }
 
-export const checked = (w: WorkspaceRow) => w.passed + w.failed
-export const mostFailed = (rows: WorkspaceRow[], n = 8) => rows.filter((w) => checked(w) > 0).sort((a, b) => b.failed - a.failed || checked(b) - checked(a)).slice(0, n)
+export const mostUploads = (rows: WorkspaceRow[], n = 8) => rows.filter((w) => w.uploads > 0).sort((a, b) => b.uploads - a.uploads).slice(0, n)
 
 const utc = (day: string) => Date.parse(`${day}T00:00:00Z`)
 export interface Point { day: string; row: ReportDay | null }
@@ -79,7 +78,7 @@ export function ticks(max: number, whole = false, n = 4): number[] {
   return result
 }
 
-export type SortBy = 'name' | 'owner' | 'members' | 'recordings' | 'size_bytes' | 'uploads' | 'failed' | 'last_used_at'
+export type SortBy = 'name' | 'owner' | 'members' | 'recordings' | 'size_bytes' | 'uploads' | 'last_used_at'
 const names = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
 
 /** Deleted ones are always at the end. */
@@ -100,8 +99,8 @@ type Cell = string | number | null
 const safe = (rows: Cell[][]): Cell[][] => rows.map((row) => row.map((cell) => (typeof cell === 'string' && /^[=+\-@\t\r]/.test(cell) ? `'${cell}` : cell)))
 
 export const spacesTable = (report: Report): Cell[][] => safe([
-  ['Workspace', 'Owner', 'User name of the owner', 'People', 'Recordings', 'Size (bytes)', `Uploads in ${report.days} days`, 'Passed', 'Failed', 'Created', 'Last used', 'Deleted'],
-  ...sortSpaces(report.workspaces, 'size_bytes', true).map((w) => [w.name, w.owner, w.owner_username, w.members + 1, w.recordings, w.size_bytes, w.uploads, w.passed, w.failed, w.created_at, w.last_used_at, w.trashed_at]),
+  ['Workspace', 'Owner', 'User name of the owner', 'People', 'Recordings', 'Size (bytes)', `Uploads in ${report.days} days`, 'Created', 'Last used', 'Deleted'],
+  ...sortSpaces(report.workspaces, 'size_bytes', true).map((w) => [w.name, w.owner, w.owner_username, w.members + 1, w.recordings, w.size_bytes, w.uploads, w.created_at, w.last_used_at, w.trashed_at]),
 ])
 
 export const peopleTable = (report: Report): Cell[][] => safe([

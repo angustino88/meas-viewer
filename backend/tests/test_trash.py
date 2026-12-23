@@ -66,12 +66,12 @@ def test_a_deleted_recording_can_be_restored(samples):
 def test_a_restored_recording_is_checked_when_it_was_not(samples):
     ann, _ = person("Ann")
     m = add(ann, samples)
-    wait_for(lambda: (ann.get(m).json()["checks"] or {}).get("state") == "PASSED")
+    wait_for(lambda: (ann.get(m).json()["checks"] or {}).get("state") == "DONE")
     ann.delete(m)
     with session_scope() as s:  # as if the check had started only now
         s.delete(s.get(CheckResult, m.rsplit("/", 1)[-1]))
     assert bulk(ann, "restore", m)["done"]
-    wait_for(lambda: (ann.get(m).json()["checks"] or {}).get("state") == "PASSED")
+    wait_for(lambda: (ann.get(m).json()["checks"] or {}).get("state") == "DONE")
 
 
 def test_deleting_does_not_wait_long_for_a_running_check(samples, monkeypatch):

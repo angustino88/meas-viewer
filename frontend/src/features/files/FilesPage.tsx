@@ -279,8 +279,8 @@ function StatusCell({ m, refresh }: { m: Measurement; refresh: () => void }) {
     case 'READY':
       return (
         <>
-          {m.checks ? <CheckCell m={m} result={m.checks} refresh={refresh} /> : !notes && 'Ready'}
-          {notes > 0 && <span className={`status ${m.checks ? 'small' : ''}`} title={m.warnings.join('\n')}><Icon name="warning" size={14} /> {m.checks ? '' : 'Ready, '}{notes} note{notes > 1 ? 's' : ''}</span>}
+          {notes > 0 ? <span className="status" title={m.warnings.join('\n')}><Icon name="warning" size={14} /> Ready, {notes} note{notes > 1 ? 's' : ''}</span> : 'Ready'}
+          {m.checks && <CheckCell m={m} result={m.checks} refresh={refresh} />}
         </>
       )
     case 'INDEXING':

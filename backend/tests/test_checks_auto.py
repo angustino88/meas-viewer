@@ -61,13 +61,13 @@ def test_the_bus_health_is_checked_by_itself(samples):
     m = add(ann, samples, project)
     first = result(ann, m)
     (item,) = first["items"]
-    assert first["state"] == item["state"] == "PASSED" and not first["stale"]
+    assert first["state"] == "DONE" and not first["stale"]
     assert item["counts"] == {}, "there is no DBC yet"
 
     # With a DBC there is more to check, so it runs again.
     database = dbc(ann, samples, project)
     ann.post(f"{m}/databases", json={"database_id": database, "can_channel": 1})
-    wait_for(lambda: result(ann, m)["state"] == "FAILED")
+    wait_for(lambda: result(ann, m)["items"][0]["counts"])
     # What the list says is what the bus health shows.
     health = wait_for(lambda: (r := ann.get(f"{m}/bus-health").json())["status"] == "ready" and r)
     counts = findings.count(health, 2)
@@ -82,8 +82,7 @@ def test_searches_find_signals_by_name(samples):
     other_group = {**SPEED, "group": "Renamed", "source": ""}
     save(ann, project, search())
     save(ann, project, search("Very fast", value=1e6))
-    save(ann, project, search("Drives", signal=other_group, must_happen=True))
-    save(ann, project, search("Flies", value=1e6, must_happen=True))
+    save(ann, project, search("Drives", signal=other_group))
     save(ann, project, search("Unknown", signal={**SPEED, "name": "Altitude"}))
     save(ann, project, search("For long", min_duration_ns=int(1e15)))
     double = [{"name": "Twice", "formula": "2 * v", "inputs": {"v": SPEED}}]
@@ -92,23 +91,20 @@ def test_searches_find_signals_by_name(samples):
 
     m = add(ann, samples, project)
     assert items(ann, m)["Too fast"]["problem"] == "This recording has no signal VehicleSpeed."
-    assert result(ann, m)["state"] == "UNKNOWN"
     database = dbc(ann, samples, project)
     ann.post(f"{m}/databases", json={"database_id": database, "can_channel": 1})
     wait_for(lambda: "total" in items(ann, m)["Too fast"])
 
     found = items(ann, m)
-    states = {name: x["state"] for name, x in found.items()}
-    assert states == {
-        "Computed": "PASSED",
-        "Drives": "PASSED",
-        "Flies": "FAILED",
-        "For long": "PASSED",
-        "Too fast": "FAILED",
-        "Unknown": "UNKNOWN",
-        "Very fast": "PASSED",
+    happens = {name: x["total"] > 0 for name, x in found.items() if "problem" not in x}
+    assert happens == {
+        "Computed": False,
+        "Drives": True,
+        "For long": False,
+        "Too fast": True,
+        "Very fast": False,
     }
-    assert result(ann, m)["state"] == "FAILED"
+    assert "Altitude" in found["Unknown"]["problem"]
     groups = {g["name"]: g for g in ann.get(f"{m}/channels").json()}
     assert "Twice" in groups, "it was created for the check"
     # The same search by hand gives the same.
@@ -140,8 +136,8 @@ def test_mf4_files_are_checked_when_there_are_searches(samples):
     group = next(g for g in ann.get(f"{m}/channels").json() if g["sample_count"])
     name = next(x["name"] for x in group["signals"] if x["kind"] == "numeric")
     ref = {"name": name, "group": group["name"], "source": group["source"]}
-    save(ann, project, search("Any", signal=ref, value=-1e30, must_happen=True))
-    assert result(ann, send())["state"] == "PASSED"
+    save(ann, project, search("Any", signal=ref, value=-1e30))
+    assert items(ann, send())["Any"]["total"] > 0
 
 
 def test_a_change_makes_results_outdated(samples):
@@ -158,7 +154,7 @@ def test_a_change_makes_results_outdated(samples):
     assert result(ann, m)["stale"]
     assert ann.post(f"{CHECKS}/run", params=where).status_code == 202
     again = result(ann, m)
-    assert again["state"] == "PASSED" and not again["stale"], "only checksums count now"
+    assert again["items"][0]["counts"] == {} and not again["stale"], "only checksums count now"
 
     names = {"counters": ["Beat"], "checksums": [], "algorithms": [], "uses": []}
     ann.put(f"{API}/check-names", json=names, params=where)
@@ -210,7 +206,7 @@ def test_a_check_that_breaks_says_so(samples, monkeypatch):
     monkeypatch.setattr(auto_checks, "run", broken)
     m = add(ann, samples)
     found = result(ann, m)
-    assert found["state"] == "UNKNOWN" and found["items"][0]["problem"] == "Out of paper"
+    assert found["items"][0]["problem"] == "Out of paper"
     assert ann.get(m).json()["status"] == "READY"
 
 
@@ -228,7 +224,7 @@ def test_a_waiting_check_is_not_queued_twice(samples, monkeypatch):
         assert len(waiting) == 1 and s.get(CheckResult, mid).state == "PENDING"
     monkeypatch.undo()
     jobs.dispatch(waiting[0])
-    assert result(ann, m)["state"] == "PASSED"
+    assert result(ann, m)["state"] == "DONE"
 
 
 def test_a_job_that_returned_to_the_queue_is_sent_again(samples):

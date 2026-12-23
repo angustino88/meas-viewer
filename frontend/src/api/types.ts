@@ -32,14 +32,15 @@ export interface Measurement {
 
 /** What the automatic checks have found in a recording. */
 export interface CheckResult {
-  state: 'PENDING' | CheckItem['state']
+  state: 'PENDING' | 'DONE'
   stale: boolean // the checks were changed since then
   items: CheckItem[]
   checked_at: string | null
 }
-export type CheckItem = { name: string; state: 'PASSED' | 'FAILED' | 'UNKNOWN'; problem?: string } & (
+/** `problem`: why it could not be checked */
+export type CheckItem = { name: string; problem?: string } & (
   | { kind: 'bus'; counts: Partial<Record<FindingKind, number>>; limit: number }
-  | { kind: 'search'; id: string; must_happen: boolean; total?: number; total_ns?: number; first_ns?: number | null }
+  | { kind: 'search'; id: string; total?: number; total_ns?: number; first_ns?: number | null }
   | { kind: 'job' }
 )
 export type FindingKind = 'timing' | 'counter' | 'checksum' | 'invalid' | 'error' | 'state' | 'dbc'
@@ -48,7 +49,6 @@ export interface NamedSignal { name: string; group: string; source: string }
 /** A search for events that belongs to the workspace. Signals have names, because every recording has other IDs. */
 export interface SearchCheck {
   name: string
-  must_happen: boolean // false: a recording fails when it happens
   conditions: { signal: NamedSignal; operator: Operator; value: number }[]
   match: 'all' | 'any'
   min_duration_ns: number
@@ -85,8 +85,6 @@ export interface WorkspaceRow extends Workspace {
   owner_id: string
   owner_username: string
   uploads: number // in the chosen time
-  passed: number
-  failed: number
   created_at: string
   last_used_at: string
   trashed_at: string | null

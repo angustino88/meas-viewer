@@ -1,8 +1,7 @@
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import type { WorkspaceRow } from '../../api/types'
 import { formatBytes, formatCount } from '../../shared/format'
-import { Icon } from '../../shared/ui'
-import { checked, formatDay, type Point, ticks } from './report'
+import { formatDay, type Point, ticks } from './report'
 
 const HEIGHT = 190
 const EDGE = { left: 58, right: 14, top: 22, bottom: 24 }
@@ -96,7 +95,7 @@ function column(x: number, top: number, width: number, bottom: number) {
 
 const Row = ({ w, open, children, end }: { w: WorkspaceRow; open: (w: WorkspaceRow) => void; children: ReactNode; end: string }) => (
   <li>
-    <button type="button" onClick={() => open(w)} title={`${w.name}, owner: ${w.owner}\n${w.recordings} recordings, ${formatBytes(w.size_bytes)}\nChecks: ${w.failed} failed, ${w.passed} passed`}>
+    <button type="button" onClick={() => open(w)} title={`${w.name}, owner: ${w.owner}\n${w.recordings} recordings, ${formatBytes(w.size_bytes)}`}>
       <span className="name">{w.name} <span className="muted small">{w.owner}</span></span>
       <span className="track">{children}</span>
       <span className="end">{end}</span>
@@ -116,20 +115,11 @@ export function SizeBars({ rows, others, othersBytes, open }: { rows: WorkspaceR
   )
 }
 
-export function CheckBars({ rows, open }: { rows: WorkspaceRow[]; open: (w: WorkspaceRow) => void }) {
-  const max = Math.max(...rows.map(checked))
-  if (!rows.length) return <p className="empty">No recording was checked yet.</p>
+export function UploadBars({ rows, open }: { rows: WorkspaceRow[]; open: (w: WorkspaceRow) => void }) {
+  if (!rows.length) return <p className="empty">Nothing was uploaded in this time.</p>
   return (
-    <>
-      <p className="legend"><span className="failed"><Icon name="close" size={13} /> Failed</span><span><Icon name="check" size={13} /> Passed</span></p>
-      <ul className="bars">
-        {rows.map((w) => (
-          <Row key={w.id} w={w} open={open} end={`${w.failed} of ${checked(w)}`}>
-            {w.failed > 0 && <i className="failed" style={{ width: `${(w.failed / max) * 100}%` }} />}
-            {w.passed > 0 && <i className="passed" style={{ width: `${(w.passed / max) * 100}%` }} />}
-          </Row>
-        ))}
-      </ul>
-    </>
+    <ul className="bars">
+      {rows.map((w) => <Row key={w.id} w={w} open={open} end={formatCount(w.uploads)}><i className="size" style={{ width: `${(w.uploads / rows[0]!.uploads) * 100}%` }} /></Row>)}
+    </ul>
   )
 }

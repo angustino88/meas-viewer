@@ -24,8 +24,7 @@ def _out(s: Db, w: Workspace) -> ChecksOut:
     return ChecksOut(
         bus=BusRule(**auto_checks.bus_rule(w)),
         searches=[
-            CheckOut(id=x.id, name=x.name, must_happen=x.must_happen, **x.content)
-            for x in auto_checks.searches(s, w.id)
+            CheckOut(id=x.id, name=x.name, **x.content) for x in auto_checks.searches(s, w.id)
         ],
         recordings=count,
         outdated=count - s.scalar(up_to_date),
@@ -47,8 +46,8 @@ def set_bus_rule(body: BusRule, s: Db, w: EditWorkspace) -> ChecksOut:
 @router.put("")
 def save_search(body: SearchCheck, s: Db, w: EditWorkspace) -> ChecksOut:
     """Create a search, or replace the one with this name."""
-    content = body.model_dump(exclude={"name", "must_happen"})
-    auto_checks.save_search(s, w, body.name, body.must_happen, content)
+    content = body.model_dump(exclude={"name"})
+    auto_checks.save_search(s, w, body.name, content)
     s.commit()
     return _out(s, w)
 

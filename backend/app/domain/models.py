@@ -58,9 +58,7 @@ class GroupState(StrEnum):
 
 class CheckState(StrEnum):
     PENDING = "PENDING"
-    PASSED = "PASSED"
-    FAILED = "FAILED"
-    UNKNOWN = "UNKNOWN"  # something could not be checked, and nothing else has failed
+    DONE = "DONE"
 
 
 class UtcDateTime(TypeDecorator):
@@ -444,7 +442,6 @@ class Check(Base):
     )
     name: Mapped[str] = mapped_column(String(120))
     # False: a recording fails when it is found. True: when it is not found
-    must_happen: Mapped[bool] = mapped_column(default=False)
     content: Mapped[dict] = mapped_column(JSON)  # conditions, with signals by their names
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 

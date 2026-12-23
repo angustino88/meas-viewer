@@ -1,8 +1,10 @@
 """Automatic checks: the bus health and saved event searches, on every new recording.
 
 A workspace says what is checked. After a recording was read, or when its DBC files change, a job
-checks it and saves the result, which the list of files shows. The job never waits for signals
-that must be converted first: it goes back to the queue, and is sent again when one is there.
+checks it and saves what it has found, which the list of files shows. That is no verdict: nearly
+every recording has findings, for example from messages that nobody uses. The job never waits for
+signals that must be converted first: it goes back to the queue, and is sent again when one is
+there.
 """
 
 from sqlalchemy import delete, func, select, update
@@ -31,7 +33,7 @@ from app.storage.local import LocalStorage
 
 MOST = 50  # searches in a workspace
 LIMITS = (1, 2, 3, 5, 10)  # missing frames, as in the bus health
-# Values that are not available, and a DBC that is not up to date, are common in good recordings.
+# Not values that are not available, nor a DBC that is not up to date: there are too many of them.
 USUAL = {
     "on": True,
     "kinds": ["timing", "counter", "checksum", "error", "state"],
@@ -60,7 +62,7 @@ def searches(s: Session, workspace_id: str) -> list[Check]:
     return list(s.scalars(rows.order_by(func.lower(Check.name), Check.id)))
 
 
-def save_search(s: Session, w: Workspace, name: str, must_happen: bool, content: dict) -> Check:
+def save_search(s: Session, w: Workspace, name: str, content: dict) -> Check:
     """Create one, or replace the one with this name."""
     name = " ".join(name.split())
     if not name:
@@ -72,7 +74,7 @@ def save_search(s: Session, w: Workspace, name: str, must_happen: bool, content:
             raise ServiceError(409, f"A workspace can have {MOST} searches. Delete one first.")
         row = Check(workspace_id=w.id, name=name)
         s.add(row)
-    row.must_happen, row.content = must_happen, content
+    row.content = content
     mark_stale(s, w.id)
     s.flush()
     return row
@@ -168,27 +170,24 @@ def run(measurement_id: str, storage: LocalStorage, report: Report) -> None:
         items.insert(0, _bus(measurement_id, rule, storage, report))
     if pending:
         raise jobs.JobBusy
-    states = {x["state"] for x in items}
-    worst_first = (CheckState.FAILED, CheckState.UNKNOWN, CheckState.PASSED)
-    state = next(x for x in worst_first if x in states)
-    _save(measurement_id, state, items)
+    _save(measurement_id, items)
 
 
 def failed(s: Session, measurement_id: str, error: str) -> None:
     """The job itself has failed, which says nothing about the recording."""
-    item = {"kind": "job", "name": "", "state": CheckState.UNKNOWN, "problem": error}
+    item = {"kind": "job", "name": "", "problem": error}
     row = s.get(CheckResult, measurement_id)
     if row:
-        row.state, row.items, row.checked_at = CheckState.UNKNOWN, [item], utcnow()
+        row.state, row.items, row.checked_at = CheckState.DONE, [item], utcnow()
 
 
-def _save(measurement_id: str, state: CheckState, items: list[dict]) -> None:
+def _save(measurement_id: str, items: list[dict]) -> None:
     with session_scope() as s:
         # Not `stale`: the checks can have been changed while they were running.
         s.execute(
             update(CheckResult)
             .where(CheckResult.measurement_id == measurement_id)
-            .values(state=state, items=items, checked_at=utcnow())
+            .values(state=CheckState.DONE, items=items, checked_at=utcnow())
         )
 
 
@@ -200,20 +199,13 @@ def _bus(measurement_id: str, rule: dict, storage: LocalStorage, report: Report)
         raise jobs.JobBusy  # a DBC was attached meanwhile
     counts = findings.count(result, rule["limit"])
     counts = {k: n for k, n in counts.items() if k in rule["kinds"]}
-    state = CheckState.FAILED if counts else CheckState.PASSED
-    limit = rule["limit"]
-    return {"kind": "bus", "name": "Bus health", "state": state, "counts": counts, "limit": limit}
+    return {"kind": "bus", "name": "Bus health", "counts": counts, "limit": rule["limit"]}
 
 
 def _search(s: Session, m: Measurement, check: Check, storage: LocalStorage) -> dict | None:
     """None while signals are still read from the file."""
     content = check.content
-    item = {
-        "kind": "search",
-        "id": check.id,
-        "name": check.name,
-        "must_happen": check.must_happen,
-    }
+    item = {"kind": "search", "id": check.id, "name": check.name}
     try:
         signals = _signals(s, m, content, storage)
         found = event_search.search(
@@ -229,14 +221,12 @@ def _search(s: Session, m: Measurement, check: Check, storage: LocalStorage) -> 
         )
     except ServiceError as e:
         s.rollback()
-        return {**item, "state": CheckState.UNKNOWN, "problem": e.message}
+        return {**item, "problem": e.message}
     if found is None:
         return None
     starts, ends = found
-    passed = bool(len(starts)) == check.must_happen
     return {
         **item,
-        "state": CheckState.PASSED if passed else CheckState.FAILED,
         "total": len(starts),
         "total_ns": int((ends - starts).sum()),
         "first_ns": int(starts[0]) if len(starts) else None,

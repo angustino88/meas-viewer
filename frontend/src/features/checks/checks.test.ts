@@ -13,7 +13,7 @@ const recording = (n: string): Group[] => [
   { id: `${n}h`, name: 'Power', kind: 'computed', source: '', sample_count: 9, state: 'READY', signals: [signal(`${n}p`, 'Power', { formula: 'n * m', unit: 'W', inputs: { n: `${n}a`, m: `${n}b` } })] },
 ] as unknown as Group[]
 const speed = { name: 'Speed', group: 'Engine', source: 'CAN 1' }
-const search: SearchCheck = { name: 'x', must_happen: false, conditions: [{ signal: speed, operator: '>=', value: 4.5 }, { signal: { ...speed, name: 'Torque' }, operator: 'invalid', value: 0 }], match: 'any', min_duration_ns: 5e8, computed: [] }
+const search: SearchCheck = { name: 'x', conditions: [{ signal: speed, operator: '>=', value: 4.5 }, { signal: { ...speed, name: 'Torque' }, operator: 'invalid', value: 0 }], match: 'any', min_duration_ns: 5e8, computed: [] }
 
 beforeEach(resetEvents)
 
@@ -38,13 +38,20 @@ it('saves the search of the form with names, and opens it in another recording',
 
 it('says what was checked and found', () => {
   expect(describeSearch(search)).toBe('Speed ≥ 4.5 or Torque is invalid for at least 500 ms')
-  const item = (more: object) => ({ kind: 'search', id: '1', name: 'x', must_happen: false, state: 'PASSED', ...more }) as CheckItem
+  const item = (more: object) => ({ kind: 'search', id: '1', name: 'x', ...more }) as CheckItem
   expect(outcome(item({ total: 0 }))).toBe('Never happens')
-  expect(outcome(item({ total: 0, must_happen: true, state: 'FAILED' }))).toBe('Never happens, but it must')
   expect(outcome(item({ total: 3, total_ns: 2e9, first_ns: 5.34e9 }))).toBe('Happens 3 times, 2 s in total, first at 5.340 s')
   expect(outcome(item({ problem: 'This recording has no signal Speed.' }))).toBe('This recording has no signal Speed.')
-  const bus = { kind: 'bus', name: 'Bus health', state: 'FAILED', counts: { timing: 2, state: 1 }, limit: 2 } as CheckItem
+  const bus = { kind: 'bus', name: 'Bus health', counts: { timing: 2, state: 1 }, limit: 2 } as CheckItem
   expect(outcome(bus)).toBe('Timing: 2, Controller: 1')
-  const result = (state: CheckItem['state'], items: CheckItem[]) => summary({ state, items, stale: false, checked_at: null }).text
-  expect([result('PASSED', [item({})]), result('FAILED', [bus]), result('FAILED', [bus, item({})])]).toEqual(['Passed', 'Failed', 'Failed 1 of 2'])
+})
+
+it('says in the list how much was found, without a verdict', () => {
+  const search = (more: object) => ({ kind: 'search', id: '1', name: 'x', ...more }) as CheckItem
+  const bus = (counts: object) => ({ kind: 'bus', name: 'Bus health', counts, limit: 2 }) as CheckItem
+  const missing = search({ problem: 'This recording has no signal Speed.' })
+  expect(summary({ items: [bus({ timing: 2, state: 1 }), search({ total: 1 }), search({ total: 3 }), missing] })).toBe('3 findings, 4 events')
+  expect(summary({ items: [bus({ timing: 1 }), search({ total: 0 })] })).toBe('1 finding')
+  expect(summary({ items: [bus({}), missing] })).toBe('Nothing found')
+  expect(summary({ items: [missing] })).toBe('Not checked')
 })

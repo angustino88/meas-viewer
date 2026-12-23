@@ -179,8 +179,6 @@ class WorkspaceRow(WorkspaceOut):
     owner_id: str
     owner_username: str
     uploads: int  # in the chosen time
-    passed: int  # recordings, by the result of the automatic checks
-    failed: int
     created_at: datetime
     last_used_at: datetime
     trashed_at: datetime | None
@@ -327,7 +325,6 @@ class NamedComputed(BaseModel):
 
 class SearchCheck(BaseModel):
     name: str = Field(min_length=1, max_length=120)
-    must_happen: bool = False
     conditions: list[NamedCondition] = Field(min_length=1, max_length=10)
     match: Literal["all", "any"] = "all"
     min_duration_ns: int = Field(default=0, ge=0)

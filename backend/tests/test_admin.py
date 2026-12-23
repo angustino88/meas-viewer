@@ -199,9 +199,9 @@ def test_the_report_counts(root, samples):
     ann, _ = person("Ann")
     project = create(ann)
     m = add(ann, samples, project)
-    wait_for(lambda: ann.get(m).json()["checks"]["state"] != "PENDING")
+    wait_for(lambda: ann.get(m).json()["checks"]["state"] == "DONE")
     w = row(root, project)
-    assert w["recordings"] == w["uploads"] == w["passed"] + w["failed"] == 1
+    assert w["recordings"] == w["uploads"] == 1
     assert w["owner"] == "Ann" and w["owner_id"] == me(ann)
     r = report(root)
     mine = next(x for x in r["people"] if x["id"] == me(ann))

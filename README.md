@@ -17,7 +17,7 @@ Browser-based viewer for automotive measurement files and CAN logs. Read-only: r
 - **Bookmarks:** comments on a point in time or a time range, visible to everyone who can open the recording
 - **Pictures:** the graph as a PNG file or in the clipboard, with legend, values and probes
 - **Displays:** save lanes, colors, scaling, filters and searches under a name and open them with any other recording. Every recording opens as you left it, on every PC
-- **Automatic checks:** every new recording is checked for bus faults and for your own searches, and the list of files shows pass or fail
+- **Automatic checks:** every new recording is checked for bus faults and for your own searches, and the list of files shows how much was found
 - **Export:** the original samples of signals as CSV or MF4, for the visible time, P1 to P2 or everything
 - **Signal lists:** export which signals are selected as a small file, and import it with any other recording
 - **Guide:** the most common tasks step by step, with pictures, in the viewer itself
@@ -27,7 +27,7 @@ Browser-based viewer for automotive measurement files and CAN logs. Read-only: r
 - **J1939:** messages are matched by PGN, and each source address has its own signals
 - **Time:** whole nanoseconds everywhere
 - **Login and roles:** everyone signs in with Microsoft Entra ID (Azure AD), as a user or an administrator. Files are private until their owner shares them; administrators can open everything
-- **Administration:** a report with charts about the disk, uploads, workspaces, people and failed checks. Administrators manage workspaces, their owners and the roles there
+- **Administration:** a report with charts about the disk, uploads, workspaces and people. Administrators manage workspaces, their owners and the roles there
 - **Workspaces:** several for each user, for example one per project, with their own recordings, DBC files and displays. Share one with chosen people, to view or to edit
 - **Cleanup:** files are deleted 14 days after they were last opened, unless you pin them; 100 GB per user. What you delete yourself can be restored for 7 days
 
@@ -166,9 +166,9 @@ one. Click its name above the list of files to go to another one or to create on
 
 Administrators have **Administration** at the top of the list of files. It shows for the last 7, 30, 90 or 365 days:
 
-- **Numbers:** disk, recordings, workspaces, people and failed checks
+- **Numbers:** disk, recordings, workspaces and people
 - **To look at:** a disk or a person near the limit, owners who have not signed in for 90 days, and workspaces that nobody has used for 60 days
-- **Charts:** what is stored, uploads per day, the largest workspaces, and where most checks fail. Point at a day to read its value
+- **Charts:** what is stored, uploads per day, the largest workspaces, and the workspaces with most uploads. Point at a day to read its value
 - **Workspaces:** **Open** shows the recordings. **Manage** renames, shares or deletes a workspace, or changes its owner. Deleted ones can be restored
 - **People and roles:** the role, what each person stores, and the last sign-in
 
@@ -184,17 +184,19 @@ Both lists can be saved as CSV, and the whole report can be printed or saved as 
 ![The result of the checks in the list of files](docs/checks.png)
 
 Every new recording is checked after the upload, and again when its DBC files change or when it is moved to another workspace.
-The list of files shows **Passed** or **Failed**. Click it to see why; **Show** opens the recording with the findings or the events.
+The list of files shows how much was found, for example **13 findings, 2 events**. Click it to see what; **Show** opens the recording with the findings or the events.
+
+This is information, not a verdict: nearly every recording has findings, for example from messages and signals that nobody uses.
 
 **Checks** above the list says what is checked in this workspace:
 
-| Check | Fails when |
+| Check | What it counts |
 |---|---|
-| Bus health of CAN logs | It has a finding of a kind that you ticked. Values that are not available, and differences from the DBC, are common in good recordings, so they do not count at first |
-| Search for events | The conditions are true somewhere, or never, as you choose. Make one in the panel **Events** with **Save as check** |
+| Bus health of CAN logs | Findings of the kinds that you ticked. Values that are not available, and differences from the DBC, are very common, so they do not count at first |
+| Search for events | How often the conditions are true. Make one in the panel **Events** with **Save as check** |
 
 - Searches find signals by name, like displays. Computed signals that they need are created in the recording.
-- **Not all checked** means that a signal is missing, for example because no DBC is attached yet.
+- When a signal of a search is missing, for example because no DBC is attached yet, the result says so.
 - After a change of the checks, older results are marked as outdated until you click **Check all recordings again**.
 - A search looks at each signal that it needs, so an MF4 file takes a little longer until its result is there. Uploads go first.
 

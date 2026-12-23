@@ -7,20 +7,18 @@ import { capture } from '../workspace/display'
 import type { Panels } from '../workspace/panels'
 import { useWorkspace } from '../workspace/store'
 
-export type Tone = 'busy' | 'passed' | 'failed' | 'unknown'
-
-/** For the list of files. */
-export function summary({ state, items }: CheckResult): { tone: Tone; text: string } {
-  const count = items.filter((x) => x.state === state).length
-  switch (state) {
-    case 'PENDING': return { tone: 'busy', text: 'Checking' }
-    case 'PASSED': return { tone: 'passed', text: 'Passed' }
-    case 'FAILED': return { tone: 'failed', text: items.length > 1 ? `Failed ${count} of ${items.length}` : 'Failed' }
-    case 'UNKNOWN': return { tone: 'unknown', text: 'Not all checked' }
-  }
-}
-
 const plural = (n: number, one: string) => `${formatCount(n)} ${one}${n === 1 ? '' : 's'}`
+
+/** What was found, for the list of files. It is no verdict: nearly every recording has findings, for example from messages that nobody uses. */
+export function summary({ items }: Pick<CheckResult, 'items'>): string {
+  let [findings, events] = [0, 0]
+  for (const item of items) {
+    if (item.kind === 'bus') for (const n of Object.values(item.counts)) findings += n
+    if (item.kind === 'search') events += item.total ?? 0
+  }
+  const found = [findings && plural(findings, 'finding'), events && plural(events, 'event')].filter(Boolean).join(', ')
+  return found || (items.some((x) => !x.problem) ? 'Nothing found' : 'Not checked')
+}
 
 /** What one check has found, in words. */
 export function outcome(item: CheckItem): string {
@@ -31,7 +29,7 @@ export function outcome(item: CheckItem): string {
     return found.join(', ') || 'Nothing found'
   }
   const { total = 0, total_ns = 0, first_ns } = item
-  if (!total) return item.must_happen ? 'Never happens, but it must' : 'Never happens'
+  if (!total) return 'Never happens'
   return `Happens ${plural(total, 'time')}${total_ns ? `, ${formatLength(total_ns)} in total` : ''}, first at ${formatSeconds(first_ns ?? 0, 3)} s`
 }
 
@@ -40,7 +38,7 @@ export const describeSearch = ({ conditions, match, min_duration_ns }: Pick<Sear
   + (min_duration_ns ? ` for at least ${formatLength(min_duration_ns)}` : '')
 
 /** The search in the form with the names of its signals, and with the computed signals that it needs. Or what is still missing. */
-export function toCheck(draft: Draft, groups: Group[]): Omit<SearchCheck, 'name' | 'must_happen'> | string {
+export function toCheck(draft: Draft, groups: Group[]): Omit<SearchCheck, 'name'> | string {
   const query: EventQuery | string = toQuery(draft)
   if (typeof query === 'string') return query
   const byId = signalsOf(groups)

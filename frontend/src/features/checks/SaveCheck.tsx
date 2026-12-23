@@ -10,14 +10,13 @@ import { toCheck } from './checks'
 export function SaveCheck({ workspace, groups, done }: { workspace: string; groups: Group[]; done: () => void }) {
   const client = useQueryClient()
   const [name, setName] = useState('')
-  const [must, setMust] = useState(false)
   const checks = useQuery({ queryKey: ['checks', workspace], queryFn: () => api.checks(workspace) })
   const typed = name.trim().replace(/\s+/g, ' ')
   const save = useMutation({
     mutationFn: async () => {
       const check = toCheck(useEvents.getState().draft, groups)
       if (typeof check === 'string') throw new Error(check)
-      return api.saveCheck(workspace, { ...check, name: typed, must_happen: must })
+      return api.saveCheck(workspace, { ...check, name: typed })
     },
     onSuccess: (now) => {
       client.setQueryData(['checks', workspace], now)
@@ -31,10 +30,6 @@ export function SaveCheck({ workspace, groups, done }: { workspace: string; grou
   return (
     <form className="save-check" onSubmit={submit}>
       <input autoFocus aria-label="Name of the check" placeholder="Name, such as Overspeed" maxLength={120} value={name} onChange={(e) => { setName(e.target.value); save.reset() }} />
-      <select aria-label="When the check fails" value={must ? 'must' : 'never'} onChange={(e) => setMust(e.target.value === 'must')}>
-        <option value="never">Fails when it happens</option>
-        <option value="must">Fails when it never happens</option>
-      </select>
       <button type="submit" className="primary" disabled={!typed || save.isPending}>{exists ? 'Replace check' : 'Save check'}</button>
       <button type="button" onClick={done}>Cancel</button>
       {save.error && <p className="error-text" role="alert">{save.error.message}</p>}

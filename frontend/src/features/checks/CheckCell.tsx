@@ -3,27 +3,21 @@ import { useState } from 'react'
 import { api } from '../../api/client'
 import type { BusRule, CheckItem, CheckResult, FindingKind, Measurement } from '../../api/types'
 import { Popup } from '../../shared/Popup'
-import { Icon, type IconName, Spinner } from '../../shared/ui'
+import { Spinner } from '../../shared/ui'
 import { useBus } from '../analysis/bus'
 import { applyPanels } from '../workspace/panels'
 import { openWith } from '../workspace/session'
 import { useLayout } from '../workspace/shortcuts'
-import { outcome, searchPanels, summary, type Tone } from './checks'
+import { outcome, searchPanels, summary } from './checks'
 
-const ICONS: Record<Exclude<Tone, 'busy'>, IconName> = { passed: 'check', failed: 'close', unknown: 'warning' }
-const TONES = { PASSED: 'passed', FAILED: 'failed', UNKNOWN: 'unknown' } as const
-
-/** Pass or fail in the list of files, and on a click why. `refresh` reads the list again. */
+/** How much the automatic checks have found, and on a click what. `refresh` reads the list again. */
 export function CheckCell({ m, result, refresh }: { m: Measurement; result: CheckResult; refresh: () => void }) {
   const [open, setOpen] = useState(false)
   const again = useMutation({ mutationFn: () => api.bulk([m.id], 'check'), onSettled: refresh })
-  const { tone, text } = summary(result)
-  if (tone === 'busy') return <Spinner label={text} />
+  if (result.state === 'PENDING') return <Spinner label="Checking" />
   return (
     <Popup open={open} onClose={() => setOpen(false)} width={430} button={
-      <button type="button" className={`check-result ${tone}`} aria-expanded={open} title="What was checked" onClick={() => setOpen(!open)}>
-        <Icon name={ICONS[tone]} size={14} />{text}{result.stale && <span className="muted small">outdated</span>}
-      </button>
+      <button type="button" className="check-result" aria-expanded={open} title="What the automatic checks have found" onClick={() => setOpen(!open)}>{summary(result)}{result.stale && ', outdated'}</button>
     }>
       <div className="check-items">
         <ul>{result.items.map((item, i) => <Item key={i} m={m} item={item} />)}</ul>
@@ -39,10 +33,8 @@ export function CheckCell({ m, result, refresh }: { m: Measurement; result: Chec
 
 function Item({ m, item }: { m: Measurement; item: CheckItem }) {
   const show = useMutation({ mutationFn: () => showItem(m, item) })
-  const tone = TONES[item.state]
   return (
     <li>
-      <span className={`check-result ${tone}`}><Icon name={ICONS[tone]} size={14} /><span className="sr-only">{summary({ state: item.state, items: [], stale: false, checked_at: null }).text}</span></span>
       <div><b>{item.kind === 'job' ? 'The checks stopped' : item.name}</b><div className="muted small">{outcome(item)}</div></div>
       {item.kind !== 'job' && !item.problem && <button type="button" disabled={show.isPending} onClick={() => show.mutate()}>Show</button>}
       {show.error && <p className="error-text small" role="alert">{show.error.message}</p>}

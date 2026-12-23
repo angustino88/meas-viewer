@@ -31,7 +31,7 @@ export const TOPICS: Topic[] = [
       'Click the name above the list to choose a workspace or to create one, for example for each project. **Share** opens it for chosen people.',
     ],
     tips: [
-      'Every new recording is checked by itself. Click **Passed** or **Failed** to see why. **Checks** above the list says what is checked.',
+      'Every new recording is checked by itself. The gray text below **Ready** says how much was found, and a click shows what. **Checks** above the list says what is checked.',
       'Tick several recordings to move, keep or delete them together. **Recently deleted**, in the menu with the workspaces, brings them back.',
       'The viewer does not change your recording. Keep your original file anyway.',
     ],
@@ -121,7 +121,7 @@ export const TOPICS: Topic[] = [
       'Click a result: P1 and P2 go there. `N` goes to the next one.',
     ],
     tips: [
-      '**Save as check** runs the search in every new recording of the workspace, and shows pass or fail in the list of files.',
+      '**Save as check** runs the search in every new recording of the workspace, and the list of files shows how often it happens.',
       '**Statistics P1 to P2** gives minimum, maximum and mean of this time.',
     ],
     open: { label: 'Open the events', run: panel('events') },

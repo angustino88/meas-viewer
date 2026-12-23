@@ -10,8 +10,8 @@ import { refreshFiles, UndoBar, useUndo } from '../files/Trash'
 import { useMe, UserMenu } from '../login/Login'
 import { SpaceDialog } from '../spaces/SpaceDialog'
 import { choose } from '../spaces/spaces'
-import { CheckBars, DayChart, SizeBars } from './charts'
-import { calendar, diskPercent, formatDay, hints, inUse, isEmptyFirst, largest, mostFailed, peopleTable, type SortBy, sortSpaces, spacesTable } from './report'
+import { DayChart, SizeBars, UploadBars } from './charts'
+import { calendar, diskPercent, formatDay, hints, inUse, isEmptyFirst, largest, mostUploads, peopleTable, type SortBy, sortSpaces, spacesTable } from './report'
 import { RolesDialog } from './RolesDialog'
 
 const PERIODS = [7, 30, 90, 365]
@@ -101,8 +101,8 @@ function Content({ report }: { report: Report }) {
           <SizeBars {...largest(spaces)} open={manage} />
         </section>
         <section className="card">
-          <h3>Automatic checks</h3>
-          <CheckBars rows={mostFailed(spaces)} open={manage} />
+          <h3>Most uploads, last {report.days} days</h3>
+          <UploadBars rows={mostUploads(spaces)} open={manage} />
         </section>
       </div>
       <details className="day-table">
@@ -127,7 +127,7 @@ const Tile = ({ label, value, about, children }: { label: string; value: string;
 
 function Tiles({ report }: { report: Report }) {
   const spaces = inUse(report)
-  const sum = (key: 'recordings' | 'size_bytes' | 'passed' | 'failed') => spaces.reduce((n, w) => n + w[key], 0)
+  const sum = (key: 'recordings' | 'size_bytes') => spaces.reduce((n, w) => n + w[key], 0)
   const used = diskPercent(report)
   const tone = used > report.disk_block_percent ? 'critical' : used > report.disk_warn_percent ? 'warning' : ''
   const recent = report.people.filter((p) => Date.now() - Date.parse(p.last_login_at) < report.days * 86_400_000).length
@@ -139,7 +139,6 @@ function Tiles({ report }: { report: Report }) {
       <Tile label="Recordings" value={formatCount(sum('recordings'))} about={formatBytes(sum('size_bytes')) + (report.trash_bytes ? `, and ${formatBytes(report.trash_bytes)} deleted that can be restored` : '')} />
       <Tile label="Workspaces" value={formatCount(spaces.length)} about={`${formatCount(spaces.filter((w) => w.members).length)} shared`} />
       <Tile label="People" value={formatCount(report.people.length)} about={`${formatCount(recent)} signed in within ${report.days} days`} />
-      <Tile label="Failed checks" value={formatCount(sum('failed'))} about={`of ${formatCount(sum('failed') + sum('passed'))} recordings with a result`} />
     </div>
   )
 }
@@ -178,7 +177,7 @@ function Spaces({ report, manage }: { report: Report; manage: (w: WorkspaceRow) 
       </div>
       {act.error && <Notice tone="error">{act.error.message}</Notice>}
       <table className="report-table">
-        <thead><tr>{head('name', 'Workspace', false)}{head('owner', 'Owner', false)}{head('members', 'People')}{head('recordings', 'Recordings')}{head('size_bytes', 'Size')}{head('uploads', `Uploads, ${report.days} days`)}{head('failed', 'Failed')}{head('last_used_at', 'Last used')}<th><span className="sr-only">Actions</span></th></tr></thead>
+        <thead><tr>{head('name', 'Workspace', false)}{head('owner', 'Owner', false)}{head('members', 'People')}{head('recordings', 'Recordings')}{head('size_bytes', 'Size')}{head('uploads', `Uploads, ${report.days} days`)}{head('last_used_at', 'Last used')}<th><span className="sr-only">Actions</span></th></tr></thead>
         <tbody>
           {rows.map((w) => (
             <tr key={w.id} className={w.trashed_at ? 'gone' : ''}>
@@ -188,7 +187,6 @@ function Spaces({ report, manage }: { report: Report; manage: (w: WorkspaceRow) 
               <td className="right">{formatCount(w.recordings)}</td>
               <td className="right">{formatBytes(w.size_bytes)}</td>
               <td className="right">{formatCount(w.uploads)}</td>
-              <td className={`right ${w.failed ? 'error-text' : ''}`}>{w.failed ? `${w.failed} of ${w.failed + w.passed}` : w.passed ? '0' : '–'}</td>
               <td className="right">{date(w.last_used_at)}</td>
               <td className="actions">
                 {w.trashed_at ? <button type="button" disabled={act.isPending} onClick={() => restore(w)}>Restore</button> : (
@@ -197,7 +195,7 @@ function Spaces({ report, manage }: { report: Report; manage: (w: WorkspaceRow) 
               </td>
             </tr>
           ))}
-          {!rows.length && <tr><td colSpan={9} className="empty">{search ? `No workspace matches “${search}”.` : 'No workspace is in use yet.'}</td></tr>}
+          {!rows.length && <tr><td colSpan={8} className="empty">{search ? `No workspace matches “${search}”.` : 'No workspace is in use yet.'}</td></tr>}
         </tbody>
       </table>
     </section>

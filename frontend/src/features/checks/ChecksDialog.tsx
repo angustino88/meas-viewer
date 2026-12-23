@@ -10,7 +10,7 @@ const ABOUT: Record<FindingKind, string> = {
   timing: 'Missing frames, silence, and messages that start late or stop early',
   counter: 'Live counters that stand still or skip values',
   checksum: 'Checksums that are wrong',
-  invalid: 'Values outside of the range in the DBC, or marked as not available. Common in good recordings',
+  invalid: 'Values outside of the range in the DBC, or marked as not available. Common in most recordings',
   error: 'Error frames on the bus',
   state: 'The CAN controller was error passive or off the bus',
   dbc: 'Messages, cycle times and lengths that are different from the DBC. Common when it is not up to date',
@@ -42,12 +42,12 @@ function Content({ space, checks }: { space: Workspace; checks: Checks }) {
   const something = bus.on || searches.length > 0
   return (
     <div className="checks">
-      <p>Every new recording of this workspace is checked after the upload, and again when its DBC files change. The list of files shows the result.</p>
+      <p>Every new recording of this workspace is checked after the upload, and again when its DBC files change. The list of files shows how much was found.</p>
       <fieldset disabled={locked}>
         <label className="check head"><input type="checkbox" checked={bus.on} onChange={(e) => change({ on: e.target.checked })} /> Bus health of CAN logs</label>
         {bus.on && (
           <>
-            <p className="muted small">A recording fails when it has a finding of these kinds:</p>
+            <p className="muted small">Count findings of these kinds:</p>
             <ul className="kinds">
               {(Object.entries(KINDS) as [FindingKind, string][]).map(([kind, label]) => (
                 <li key={kind}>
@@ -75,11 +75,6 @@ function Content({ space, checks }: { space: Workspace; checks: Checks }) {
           {searches.map((x) => (
             <li key={x.id}>
               <div><b>{x.name}</b><div className="muted small">{describeSearch(x)}</div></div>
-              <select aria-label={`When “${x.name}” fails`} value={x.must_happen ? 'must' : 'never'} disabled={locked}
-                onChange={(e) => { const { id: _, ...check } = x; act.mutate(() => api.saveCheck(space.id, { ...check, must_happen: e.target.value === 'must' })) }}>
-                <option value="never">Fails when it happens</option>
-                <option value="must">Fails when it never happens</option>
-              </select>
               {editable && <IconButton icon="trash" label={`Delete the check ${x.name}`} disabled={locked} onClick={() => { if (confirm(`Delete the check “${x.name}”?`)) act.mutate(() => api.removeCheck(x.id)) }} />}
             </li>
           ))}

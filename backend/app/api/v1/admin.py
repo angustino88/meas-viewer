@@ -19,7 +19,6 @@ from app.api.schemas import (
 )
 from app.core.config import get_settings
 from app.domain.models import (
-    CheckResult,
     Measurement,
     Status,
     User,
@@ -32,19 +31,6 @@ from app.services.workspaces import Role
 
 # Required here for all of them, so that a new one cannot be open to everybody by accident.
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(administrator)])
-
-
-def _check_results(s: Db) -> dict[str, dict[str, int]]:
-    rows = s.execute(
-        select(Measurement.workspace_id, CheckResult.state, func.count())
-        .join(CheckResult, CheckResult.measurement_id == Measurement.id)
-        .where(Measurement.status == Status.READY)
-        .group_by(Measurement.workspace_id, CheckResult.state)
-    )
-    result: dict[str, dict[str, int]] = {}
-    for workspace_id, state, n in rows:
-        result.setdefault(workspace_id, {})[state] = n
-    return result
 
 
 @router.get("/report")
@@ -62,13 +48,12 @@ def report(
             )
         )
     }
-    results, uploads = _check_results(s), usage.uploads(s, days)
+    uploads = usage.uploads(s, days)
     trash = timedelta(days=settings.trash_days)
 
     rows, used, owned = [], {}, {}
     for w in spaces:
         recordings, size = sizes.get(w.id, (0, 0))
-        found = results.get(w.id, {})
         if w.trashed_at is None:
             used[w.owner_id] = used.get(w.owner_id, 0) + size
             owned[w.owner_id] = owned.get(w.owner_id, 0) + 1
@@ -86,8 +71,6 @@ def report(
                 owner_id=w.owner_id,
                 owner_username=w.owner.username,
                 uploads=uploads.get(w.id, 0),
-                passed=found.get("PASSED", 0),
-                failed=found.get("FAILED", 0),
                 created_at=w.created_at,
                 last_used_at=w.last_used_at or w.created_at,
                 trashed_at=w.trashed_at,

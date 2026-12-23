@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { PersonRow, Report, WorkspaceRow } from '../../api/types'
-import { calendar, hints, largest, mostFailed, peopleTable, sortSpaces, spacesTable, ticks } from './report'
+import { calendar, hints, largest, mostUploads, peopleTable, sortSpaces, spacesTable, ticks } from './report'
 
 const NOW = Date.parse('2026-12-23T12:00:00Z')
 const ago = (days: number) => new Date(NOW - days * 86_400_000).toISOString()
 const space = (x: Partial<WorkspaceRow>): WorkspaceRow => ({
   id: x.name ?? 'w', name: 'W', role: 'owner', mine: false, owner: 'Ann', owner_id: 'ann', owner_username: 'ann@example.com', first: false,
-  recordings: 1, size_bytes: 10, members: 0, uploads: 0, passed: 0, failed: 0, created_at: ago(200), last_used_at: ago(1), trashed_at: null, gone_at: null, ...x,
+  recordings: 1, size_bytes: 10, members: 0, uploads: 0, created_at: ago(200), last_used_at: ago(1), trashed_at: null, gone_at: null, ...x,
 })
 const person = (x: Partial<PersonRow>): PersonRow => ({ id: 'ann', name: 'Ann', username: 'ann@example.com', role: 'user', fixed: false, active: true, workspaces: 1, used_bytes: 0, last_login_at: ago(1), ...x })
 const report = (x: Partial<Report>): Report => ({
@@ -46,9 +46,10 @@ it('puts the smaller workspaces together', () => {
   expect(largest(rows.slice(0, 10), 8)).toMatchObject({ others: 0, othersBytes: 0 }) // no "1 other"
 })
 
-it('lists where most checks fail', () => {
-  const rows = [space({ name: 'none' }), space({ name: 'good', passed: 9 }), space({ name: 'bad', failed: 2, passed: 1 }), space({ name: 'worse', failed: 3 })]
-  expect(mostFailed(rows).map((w) => w.name)).toEqual(['worse', 'bad', 'good'])
+it('lists where most is uploaded', () => {
+  const rows = [space({ name: 'none' }), space({ name: 'some', uploads: 2 }), space({ name: 'most', uploads: 9 })]
+  expect(mostUploads(rows).map((w) => w.name)).toEqual(['most', 'some'])
+  expect(mostUploads(rows, 1)).toHaveLength(1)
 })
 
 describe('the days', () => {
