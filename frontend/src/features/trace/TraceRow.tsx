@@ -1,25 +1,41 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import type { CSSProperties, ReactNode } from 'react'
+import type { CSSProperties, MouseEvent, ReactNode } from 'react'
 import { api } from '../../api/client'
-import type { DecodedValue, Frame, Group, Measurement } from '../../api/types'
+import type { DecodedValue, Frame, Group, Measurement, TraceColumn, TraceSort } from '../../api/types'
 import { formatCanId, formatSeconds, formatValue } from '../../shared/format'
 import { Icon, Notice, Spinner } from '../../shared/ui'
 import { useWorkspace } from '../workspace/store'
 import { byteCount, dataRuns, dataWidth, dlcCode } from './bytes'
 
 /** Header and rows, as wide as the longest data, so that all of it can be scrolled to. */
-export function TraceSheet({ groups, bytes, gap, children }: { groups: Group[]; bytes: number; gap: string; children: ReactNode }) {
+export function TraceSheet({ groups, bytes, fixed = false, sort, onSort, children }: { groups: Group[]; bytes: number; fixed?: boolean; sort: TraceSort; onSort: (by: TraceColumn) => void; children: ReactNode }) {
   const messages = groups.filter((g) => g.source?.startsWith('CAN '))
   const j1939 = messages.some((g) => g.name.includes('(SA 0x'))
   const longest = Math.max(0, ...messages.map((g) => g.name.length)) + (j1939 ? 16 : 0)
+  const head = (by: TraceColumn, label: string, about?: string) => {
+    const on = sort?.by === by
+    return (
+      <span role="columnheader" className={by === 'data' ? 'data' : undefined} aria-sort={on ? (sort.down ? 'descending' : 'ascending') : undefined}>
+        <button type="button" className="sort" title={[about, 'Click to sort. The third click goes back to the usual order'].filter(Boolean).join('.\n')} onClick={() => onSort(by)}>
+          {label}{on && <Icon name={sort.down ? 'down' : 'up'} size={11} />}
+        </button>
+        {by === 'data' && <i />}
+      </span>
+    )
+  }
   const style = { '--message': `${Math.min(Math.max(longest + 1, 9), 40)}ch`, '--chars': dataWidth(bytes) } as CSSProperties
   return (
-    <div className="trace-sheet" style={style}>
-      <div className="trace-row trace-head" aria-hidden="true">
-        <div className="trace-id"><span /><span>Time (s)</span><span title={gap}>Δt (ms)</span><span>Ch</span><span>ID</span><span>Message</span></div>
+    <div className={`trace-sheet ${fixed ? 'fixed' : ''}`} style={style}>
+      <div className="trace-row trace-head" role="row">
+        <div className="trace-id">
+          <span />{head('time', 'Time (s)')}
+          {!fixed && head('gap', 'Δt (ms)', 'Time since the frame before, of any ID that passes the filter')}
+          {head('cycle', 'Δt ID (ms)', 'Time since the frame before with the same ID: its cycle time')}
+          {head('channel', 'Ch', 'CAN channel')}{head('id', 'ID')}{head('name', 'Message')}
+        </div>
         <div className="trace-rest">
-          <span>Dir</span><span>Type</span><span title="Code in the frame: 9 to 15 stand for 12 to 64 bytes">DLC</span><span title="Number of bytes">Len</span>
-          <span className="data">Data<i /></span>
+          {head('direction', 'Dir', 'Direction')}{head('type', 'Type')}{head('dlc', 'DLC', 'Code in the frame: 9 to 15 stand for 12 to 64 bytes')}{head('length', 'Len', 'Number of bytes')}
+          {head('data', 'Data')}
         </div>
       </div>
       {children}
@@ -32,18 +48,20 @@ export const canExpand = (row: Frame) => !row.error && (!!row.name || byteCount(
 
 interface RowProps {
   row: Frame
-  gap: number | null // ns, for the column Δt
+  fixed?: boolean // there is no row above
   previous?: string | null // data to compare with
   selected: boolean
+  marked?: boolean // the second one, to measure the time between them
   expanded: boolean
-  onSelect: () => void
+  onSelect: (e: MouseEvent) => void
   onToggle: () => void
 }
 
-export function TraceRow({ row, gap, previous = null, selected, expanded, onSelect, onToggle }: RowProps) {
+export function TraceRow({ row, fixed = false, previous = null, selected, marked = false, expanded, onSelect, onToggle }: RowProps) {
   return (
     <div role="row" aria-selected={selected} aria-expanded={expanded}
-      className={`trace-row ${selected ? 'selected' : ''} ${row.error ? 'is-error' : ''}`}
+      className={`trace-row ${selected || marked ? 'selected' : ''} ${row.error ? 'is-error' : ''}`}
+      onMouseDown={(e) => { if (e.shiftKey || e.detail > 1) e.preventDefault() }} // otherwise it selects text
       onClick={onSelect} onDoubleClick={onToggle}>
       <div className="trace-id">
         <button type="button" className="expander" aria-label={expanded ? 'Hide details' : 'Show details'} tabIndex={-1}
@@ -51,7 +69,8 @@ export function TraceRow({ row, gap, previous = null, selected, expanded, onSele
           {canExpand(row) && <Icon name={expanded ? 'down' : 'right'} size={13} />}
         </button>
         <span>{formatSeconds(row.t_ns)}</span>
-        <span>{gap === null ? '' : (gap / 1e6).toFixed(3)}</span>
+        {!fixed && <span>{inMs(row.gap_ns)}</span>}
+        <span>{inMs(row.cycle_ns)}</span>
         <span>{row.channel}</span>
         <span title={row.error && row.can_id ? 'As recorded by the logger. It can be wrong when the error was in the identifier itself.' : undefined}>{row.error && !row.can_id ? '' : formatCanId(row.can_id, row.extended)}</span>
         <span className="message" title={row.name ?? undefined}>{row.name}{row.j1939 && <em> {j1939Text(row.j1939)}</em>}</span>
@@ -71,6 +90,7 @@ export function TraceRow({ row, gap, previous = null, selected, expanded, onSele
   )
 }
 
+const inMs = (ns: number | null | undefined) => (ns == null ? '' : (ns / 1e6).toFixed(3))
 const hex2 = (n: number) => n.toString(16).toUpperCase().padStart(2, '0')
 const j1939Text = (j: NonNullable<Frame['j1939']>) =>
   `PGN ${j.pgn} · from ${hex2(j.source)}${j.destination === null ? '' : ` to ${hex2(j.destination)}`}`

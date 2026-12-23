@@ -9,6 +9,7 @@ from conftest import API, query, signals_by_name, upload, upload_ready, wait_for
 
 from app.core.db import session_scope
 from app.domain.models import Job, JobState, Measurement, utcnow
+from app.query import frames, trace_order
 from app.services import jobs
 from app.services.cleanup import cleanup
 from app.storage.local import get_storage
@@ -127,6 +128,89 @@ def test_trace_paging_filter_and_seek(client, blf):
     offset = get(client, mid, "/seek", t_ns=at, search="0x200")["offset"]
     before, after = get(client, mid, offset=offset - 1, limit=2, search="0x200")
     assert before["t_ns"] < at <= after["t_ns"]
+
+
+def test_trace_has_the_time_since_the_same_identifier(client, blf):
+    mid = blf["id"]
+    everything = get(client, mid, limit=1000)
+    seen, above = {}, None
+    for r in everything:
+        key = (r["channel"], r["can_id"], r["extended"], r["rx"], r["error"])
+        assert r["cycle_ns"] == (r["t_ns"] - seen[key] if key in seen else None)
+        assert r["gap_ns"] == (None if above is None else r["t_ns"] - above)
+        seen[key] = above = r["t_ns"]
+    # A page on its own finds the frames before it, near or far.
+    assert get(client, mid, offset=990, limit=10) == everything[990:]
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(frames, "NEAR", 3)
+        assert get(client, mid, offset=990, limit=10) == everything[990:]
+    # With a filter, the row above is the one that is shown. The other time stays.
+    one = get(client, mid, offset=5, limit=2, search="0x200")
+    assert one[1]["gap_ns"] == one[1]["cycle_ns"] == one[1]["t_ns"] - one[0]["t_ns"]
+
+
+SORTED_BY = {
+    "time": lambda r: r["frame"],
+    "gap": lambda r: r["gap_ns"],
+    "cycle": lambda r: r["cycle_ns"],
+    "channel": lambda r: r["channel"],
+    "id": lambda r: None if r["error"] and not r["can_id"] else (r["can_id"], r["extended"]),
+    "name": lambda r: r["name"] and r["name"].lower(),
+    "direction": lambda r: r["rx"],
+    "dlc": lambda r: r["dlc"],
+    "length": lambda r: len(r["data"]),
+    "data": lambda r: bytes.fromhex(r["data"]),
+}
+
+
+@pytest.mark.parametrize("filtered", [{}, {"channel": 2}, {"search": "vehiclemo"}])
+def test_trace_sorted_by_every_column(client, blf, filtered):
+    mid = blf["id"]
+    total = get(client, mid, "/count", **filtered)["count"]
+    pages = range(0, total, 1000)
+    recorded = [r for o in pages for r in get(client, mid, offset=o, limit=1000, **filtered)]
+    for column, value in SORTED_BY.items():
+        for descending in (False, True):
+            # Python's sort is stable, so equal rows stay in the order of the recording.
+            expected = sorted(
+                (r for r in recorded if value(r) is not None), key=value, reverse=descending
+            )
+            expected += [r for r in recorded if value(r) is None]
+            by = {"sort": column, "descending": descending, **filtered}
+            middle = total // 2
+            for offset in (0, middle, total - 5):
+                assert get(client, mid, offset=offset, limit=20, **by) == expected[offset:][:20]
+            at = get(client, mid, "/seek", t_ns=5_000_000_000, **by)["offset"]
+            unsorted = get(client, mid, "/seek", t_ns=5_000_000_000, **filtered)["offset"]
+            assert expected[at] == recorded[unsorted]
+    assert get(client, mid, offset=total, sort="id", **filtered) == []
+
+
+def test_trace_sorted_by_type_and_without_a_result(client, blf):
+    mid = blf["id"]
+    rows = get(client, mid, limit=1000, sort="type", descending=True)
+    kinds = [(r["error"], r["remote"], r["fd"]) for r in rows]
+    assert kinds == sorted(kinds, reverse=True) and kinds[0] > kinds[-1]
+    assert get(client, mid, sort="id", search="nothing") == []
+    assert get(client, mid, "/seek", t_ns=0, sort="id", search="nothing") == {"offset": 0}
+    late = get(client, mid, "/seek", t_ns=10**15, sort="time", descending=True)
+    assert late == {"offset": 0}
+    r = client.get(f"{API}/measurements/{mid}/frames", params={"sort": "frame; DROP"})
+    assert r.status_code == 422
+
+
+def test_very_long_recordings_are_not_sorted(client, blf, monkeypatch):
+    monkeypatch.setattr(trace_order, "MOST_FRAMES", 100)
+    r = client.get(f"{API}/measurements/{blf['id']}/frames", params={"sort": "id"})
+    assert r.status_code == 409
+
+
+def test_orders_in_memory_are_limited(client, blf, monkeypatch):
+    monkeypatch.setattr(trace_order, "MOST_BYTES", 1)
+    trace_order._known.clear()
+    for column in ("id", "gap", "id"):
+        get(client, blf["id"], sort=column)
+        assert len(trace_order._known) == 1
 
 
 def test_latest_frame_of_every_identifier(client, blf):

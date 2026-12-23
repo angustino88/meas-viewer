@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api.deps import CurrentUser, Db, Storage, ready_measurement
 from app.core.config import get_settings
-from app.query import frames
+from app.query import frames, trace_order
 
 router = APIRouter(prefix="/measurements/{measurement_id}/frames", tags=["trace"])
 
@@ -22,6 +22,8 @@ class Trace:
         direction: Literal["rx", "tx"] | None = None,
         errors_only: bool = False,
         search: Annotated[str, Query(max_length=100)] = "",
+        sort: trace_order.Column | None = None,
+        descending: bool = False,
     ):
         m = ready_measurement(s, measurement_id, user)
         if not m.frame_count:
@@ -38,6 +40,13 @@ class Trace:
             errors_only=errors_only,
             identifiers=identifiers,
         )
+        self.order = None
+        if sort:
+            if self.total > trace_order.MOST_FRAMES:
+                most = trace_order.MOST_FRAMES // 1_000_000
+                raise HTTPException(409, f"Up to {most} million frames can be sorted.")
+            names = frames.message_names(s, measurement_id, self.decoder) if sort == "name" else []
+            self.order = trace_order.Order(self.path, self.filter, sort, descending, names)
 
 
 TraceDep = Annotated[Trace, Depends()]
@@ -50,7 +59,10 @@ def list_frames(
     limit: Annotated[int, Query(ge=1)] = 200,
 ) -> list[dict]:
     limit = min(limit, get_settings().max_frames_per_page)
-    rows = frames.page(trace.path, trace.filter, offset, limit)
+    if trace.order:
+        rows = trace.order.page(offset, limit)
+    else:
+        rows = frames.page_with_gaps(trace.path, trace.filter, offset, limit)
     return [frames.describe(row, trace.decoder) for row in rows]
 
 
@@ -64,7 +76,8 @@ def count_frames(trace: TraceDep) -> dict:
 @router.get("/seek")
 def seek(trace: TraceDep, t_ns: int) -> dict:
     """Row to scroll to for a given time, for "go to time" and probe sync."""
-    return {"offset": frames.seek(trace.path, trace.filter, t_ns)}
+    offset = frames.seek(trace.path, trace.filter, t_ns)
+    return {"offset": trace.order.position(offset) if trace.order else offset}
 
 
 @router.get("/latest")

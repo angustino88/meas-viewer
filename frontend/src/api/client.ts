@@ -1,6 +1,6 @@
 import type {
   Attachment, AuthConfig, Bookmark, BusHealth, CanChannel, CheckNames, ComputedSignal, CounterRange, Database, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
-  Frame, Group, LatestFrame, Measurement, Method, ProbeResult, SavedDisplay, SignalInfo, SignalResult, StatisticsResult, StorageUsage, TraceFilter,
+  Frame, Group, LatestFrame, Measurement, Method, ProbeResult, SavedDisplay, SignalInfo, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   UploadState, User, XyData,
 } from './types'
 
@@ -75,12 +75,13 @@ const send = <T>(method: string, path: string, body?: unknown, signal?: AbortSig
       : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
   })
 
-function traceParams(filter: TraceFilter, extra: Record<string, number> = {}): string {
+function traceParams(filter: TraceFilter, extra: Record<string, number> = {}, sort: TraceSort = null): string {
   const p = new URLSearchParams()
   if (filter.channel !== null) p.set('channel', String(filter.channel))
   if (filter.direction) p.set('direction', filter.direction)
   if (filter.errorsOnly) p.set('errors_only', 'true')
   if (filter.search.trim()) p.set('search', filter.search.trim())
+  if (sort) { p.set('sort', sort.by); p.set('descending', String(sort.down)) }
   for (const [k, v] of Object.entries(extra)) p.set(k, String(v))
   return p.toString()
 }
@@ -155,12 +156,12 @@ export const api = {
   checkNames: () => request<CheckNames>('/check-names'),
   saveCheckNames: (names: CheckNames) => send<CheckNames>('PUT', '/check-names', names),
 
-  frames: (id: string, filter: TraceFilter, offset: number, limit: number, signal?: AbortSignal) =>
-    request<Frame[]>(`${m(id)}/frames?${traceParams(filter, { offset, limit })}`, { signal }),
+  frames: (id: string, filter: TraceFilter, sort: TraceSort, offset: number, limit: number, signal?: AbortSignal) =>
+    request<Frame[]>(`${m(id)}/frames?${traceParams(filter, { offset, limit }, sort)}`, { signal }),
   frameCount: (id: string, filter: TraceFilter, signal?: AbortSignal) =>
     request<{ count: number }>(`${m(id)}/frames/count?${traceParams(filter)}`, { signal }),
-  seek: (id: string, filter: TraceFilter, t_ns: number) =>
-    request<{ offset: number }>(`${m(id)}/frames/seek?${traceParams(filter, { t_ns })}`),
+  seek: (id: string, filter: TraceFilter, sort: TraceSort, t_ns: number) =>
+    request<{ offset: number }>(`${m(id)}/frames/seek?${traceParams(filter, { t_ns }, sort)}`),
   latestFrames: (id: string, filter: TraceFilter, t_ns: number | null, signal?: AbortSignal) =>
     request<LatestFrame[]>(`${m(id)}/frames/latest?${traceParams(filter, t_ns === null ? {} : { t_ns })}`, { signal }),
   frameSignals: (id: string, frame: number) =>

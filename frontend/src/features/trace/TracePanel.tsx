@@ -2,13 +2,14 @@ import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import type { Frame, Group, Measurement, TraceFilter } from '../../api/types'
+import type { Frame, Group, Measurement, TraceColumn, TraceFilter, TraceSort } from '../../api/types'
 import { formatCount, formatSeconds, parseSeconds } from '../../shared/format'
 import { Icon, Notice } from '../../shared/ui'
 import { useDebounced } from '../workspace/data'
 import { useWorkspace } from '../workspace/store'
 import { byteCount } from './bytes'
 import { FixedTrace } from './FixedTrace'
+import { nextSort } from './sort'
 import { canExpand, FrameDetails, TraceRow, TraceSheet } from './TraceRow'
 
 const ROW = 23
@@ -24,7 +25,10 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
   const applied = useDebounced(filter, 250)
   const [base, setBase] = useState(0)
   const [open, setOpen] = useState<Set<number>>(new Set())
-  const [selected, setSelected] = useState<number | null>(null)
+  const [selected, setSelected] = useState<Frame | null>(null)
+  const [marked, setMarked] = useState<Frame | null>(null) // the second row, with Shift
+  const [sorting, setSorting] = useState<Record<'all' | 'fixed', TraceSort>>({ all: null, fixed: null })
+  const sort = sorting.all
   const [follow, setFollow] = useState(true)
   const [goto, setGoto] = useState('')
   const [message, setMessage] = useState<string | null>(null)
@@ -46,8 +50,8 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
   const lastBlock = Math.floor((base + (items.at(-1)?.index ?? 0)) / BLOCK)
   const blocks = useQueries({
     queries: Array.from({ length: shown ? lastBlock - firstBlock + 1 : 0 }, (_, i) => ({
-      queryKey: ['frames', m.id, 'rows', applied, firstBlock + i],
-      queryFn: ({ signal }: { signal: AbortSignal }) => api.frames(m.id, applied, (firstBlock + i) * BLOCK, BLOCK, signal),
+      queryKey: ['frames', m.id, 'rows', applied, sort, firstBlock + i],
+      queryFn: ({ signal }: { signal: AbortSignal }) => api.frames(m.id, applied, sort, (firstBlock + i) * BLOCK, BLOCK, signal),
       staleTime: Infinity,
     })),
   })
@@ -60,7 +64,7 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
   const seen = Math.max(...items.map((i) => byteCount(rowAt(i.index)?.data ?? '')))
   if (seen > longest) setLongest(seen)
 
-  useEffect(() => { setBase(0); setOpen(new Set()); body.current?.scrollTo({ top: 0 }) }, [applied])
+  useEffect(() => { setBase(0); setOpen(new Set()); body.current?.scrollTo({ top: 0 }) }, [applied, sort])
 
   const pendingScroll = useRef<number | null>(null)
   function showRow(offset: number) {
@@ -75,10 +79,11 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
   })
   async function seek(t: number) {
     try {
-      const { offset } = await api.seek(m.id, applied, t)
+      const { offset } = await api.seek(m.id, applied, sort, t)
       showRow(offset)
-      const [frame] = await api.frames(m.id, applied, offset, 1)
-      setSelected(frame?.frame ?? null)
+      const [frame] = await api.frames(m.id, applied, sort, offset, 1)
+      setSelected(frame ?? null)
+      setMarked(null)
       setMessage(null)
     } catch (e) {
       setMessage((e as Error).message)
@@ -111,8 +116,32 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
     else setOwnTime(t)
   }
 
-  function select(row: Frame) {
-    setSelected(row.frame)
+  function changeSort(by: TraceColumn) {
+    const next = nextSort(sort, by)
+    setSorting((s) => ({ ...s, all: next }))
+    setMessage(null)
+  }
+  // Back in the order of the recording, the trace is where it was.
+  const wasSorted = useRef(false)
+  useEffect(() => {
+    if (!sort && wasSorted.current && selected) seek(selected.t_ns)
+    wasSorted.current = !!sort
+  }, [sort])
+
+  /** With Shift, a second row: P1 and P2 go to the two frames, and the time between them is shown. */
+  function select(row: Frame, second = false) {
+    if (second && selected && row.frame !== selected.frame) {
+      setMarked(row)
+      if (follow) {
+        const { setProbe } = useWorkspace.getState()
+        setProbe('p2', row.t_ns)
+        setProbe('p1', selected.t_ns) // the last one is active
+        own.current = selected.t_ns
+      }
+      return
+    }
+    setSelected(row)
+    setMarked(null)
     if (follow) {
       own.current = row.t_ns // the probe comes to the row, not the other way round
       useWorkspace.getState().setProbe(activeProbe, row.t_ns)
@@ -128,7 +157,7 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
     })
   }
   function onKey(e: KeyboardEvent) {
-    const index = items.find((i) => rowAt(i.index)?.frame === selected)?.index
+    const index = items.find((i) => rowAt(i.index)?.frame === selected?.frame)?.index
     if (index === undefined) return
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       const row = rowAt(index + (e.key === 'ArrowDown' ? 1 : -1))
@@ -172,7 +201,8 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
         <label className="check" title={fixed ? 'The rows show the bus at the active probe' : 'The trace follows the active probe, and clicking a row moves the probe there'}>
           <input type="checkbox" checked={follow} onChange={(e) => { setOwnTime(target); setFollow(e.target.checked) }} />Link to probe
         </label>
-        <span className="muted small">{fixed ? `${formatCount(latest.data?.length ?? 0)} IDs at ${moment === null ? 'the end' : `${formatSeconds(moment)} s`}` : count.isFetching ? 'Counting…' : `${formatCount(total)}${filtered ? ` of ${formatCount(m.frame_count!)}` : ''} frames`}</span>
+        {!fixed && marked && selected && <span className="small" title="Between the two chosen rows">Δt <b>{(Math.abs(marked.t_ns - selected.t_ns) / 1e6).toFixed(3)} ms</b></span>}
+        <span className="muted small">{fixed ? `${formatCount(latest.data?.length ?? 0)} IDs at ${moment === null ? 'the end' : `${formatSeconds(moment)} s`}` : count.isFetching ? 'Counting…' : sort && blocks.some((b) => b.isLoading) ? 'Sorting…' : `${formatCount(total)}${filtered ? ` of ${formatCount(m.frame_count!)}` : ''} frames`}</span>
       </div>
       {!fixed && total > WINDOW && (
         <div className="trace-window">
@@ -182,20 +212,19 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
         </div>
       )}
       {(message || error) && <Notice tone={error ? 'error' : 'warning'}>{error?.message ?? message}</Notice>}
-      {fixed && <FixedTrace m={m} groups={groups} rows={latest} />}
+      {fixed && <FixedTrace m={m} groups={groups} rows={latest} sort={sorting.fixed} onSort={(by) => setSorting((s) => ({ ...s, fixed: nextSort(s.fixed, by) }))} />}
       {/* Only hidden, so that it is still at the same place afterwards. */}
       <div className="trace-body" hidden={fixed} ref={body} role="grid" aria-rowcount={total} tabIndex={0} onKeyDown={onKey}>
-        <TraceSheet groups={groups} bytes={longest} gap="Time since the row above">
+        <TraceSheet groups={groups} bytes={longest} sort={sort} onSort={changeSort}>
           <div className="trace-virtual" style={{ height: virtual.getTotalSize() }}>
             {items.map((item) => {
               const row = rowAt(item.index)
-              const above = item.index > 0 ? rowAt(item.index - 1) : undefined
               const expanded = !!row && open.has(row.frame)
               return (
                 <div key={item.key} data-index={item.index} ref={virtual.measureElement} className="trace-item" style={{ transform: `translateY(${item.start - HEAD}px)` }}>
                   {row ? (
-                    <TraceRow row={row} gap={above ? row.t_ns - above.t_ns : null} selected={row.frame === selected} expanded={expanded}
-                      onSelect={() => select(row)} onToggle={() => toggle(item.index)} />
+                    <TraceRow row={row} selected={row.frame === selected?.frame} marked={row.frame === marked?.frame} expanded={expanded}
+                      onSelect={(e) => select(row, e.shiftKey)} onToggle={() => toggle(item.index)} />
                   ) : <div className="trace-row loading" />}
                   {expanded && <FrameDetails m={m} row={row} groups={groups} />}
                 </div>

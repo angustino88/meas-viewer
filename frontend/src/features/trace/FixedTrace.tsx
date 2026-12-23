@@ -1,19 +1,20 @@
 import type { UseQueryResult } from '@tanstack/react-query'
-import { type KeyboardEvent, useRef, useState } from 'react'
-import type { Frame, Group, LatestFrame, Measurement } from '../../api/types'
+import { type KeyboardEvent, useMemo, useRef, useState } from 'react'
+import type { Frame, Group, LatestFrame, Measurement, TraceColumn, TraceSort } from '../../api/types'
 import { Spinner } from '../../shared/ui'
 import { byteCount } from './bytes'
+import { sortRows } from './sort'
 import { canExpand, FrameDetails, TraceRow, TraceSheet } from './TraceRow'
 
 /** What a row stands for. The frame in it changes with the time. */
 const keyOf = (r: Frame) => [r.channel, r.can_id, r.extended, r.rx, r.error].join('/')
 
 /** One row per identifier, always at the same place, with its last frame at one time. */
-export function FixedTrace({ m, groups, rows }: { m: Measurement; groups: Group[]; rows: UseQueryResult<LatestFrame[]> }) {
+export function FixedTrace({ m, groups, rows, sort, onSort }: { m: Measurement; groups: Group[]; rows: UseQueryResult<LatestFrame[]>; sort: TraceSort; onSort: (by: TraceColumn) => void }) {
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [selected, setSelected] = useState<string | null>(null)
   const body = useRef<HTMLDivElement>(null)
-  const list = rows.data ?? []
+  const list = useMemo(() => sortRows(rows.data ?? [], sort), [rows.data, sort])
 
   function toggle(row: Frame) {
     if (!canExpand(row)) return
@@ -39,13 +40,13 @@ export function FixedTrace({ m, groups, rows }: { m: Measurement; groups: Group[
 
   return (
     <div className="trace-body" ref={body} role="grid" aria-rowcount={list.length} tabIndex={0} onKeyDown={onKey}>
-      <TraceSheet groups={groups} bytes={Math.max(0, ...list.map((r) => byteCount(r.data)))} gap="Time since the frame before with the same ID">
+      <TraceSheet groups={groups} bytes={Math.max(0, ...list.map((r) => byteCount(r.data)))} fixed sort={sort} onSort={onSort}>
         {list.map((row) => {
           const key = keyOf(row)
           const expanded = open.has(key) && canExpand(row)
           return (
             <div key={key} className="trace-item">
-              <TraceRow row={row} gap={row.cycle_ns} previous={row.previous} selected={key === selected} expanded={expanded}
+              <TraceRow row={row} fixed previous={row.previous} selected={key === selected} expanded={expanded}
                 onSelect={() => setSelected(key)} onToggle={() => toggle(row)} />
               {expanded && <FrameDetails m={m} row={row} previous={row.previous} groups={groups} />}
             </div>

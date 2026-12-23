@@ -249,12 +249,18 @@ export interface Frame {
   dlc: number
   data: string
   name: string | null
+  cycle_ns: number | null // since the frame before with the same ID
+  gap_ns?: number | null // since the frame before in the trace
   j1939: { pgn: number; source: number; destination: number | null } | null
 }
 
 /** The last frame of an identifier at some time, and what the one before it looked like. */
+export type TraceColumn = 'time' | 'gap' | 'cycle' | 'channel' | 'id' | 'name' | 'direction' | 'type' | 'dlc' | 'length' | 'data'
+/** null: in the order of the recording. */
+export type TraceSort = { by: TraceColumn; down: boolean } | null
+
+/** In fixed position there is no row above. */
 export interface LatestFrame extends Frame {
-  cycle_ns: number | null
   previous: string | null
 }
 

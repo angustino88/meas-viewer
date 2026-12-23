@@ -161,6 +161,59 @@ def page(path: Path, f: TraceFilter, offset: int, limit: int) -> list[dict]:
     return [dict(zip(names, row, strict=True)) for row in rel.fetchall()]
 
 
+# Fixed position has one row for each of these. A filter takes or leaves all frames of such a group.
+SAME = "channel, can_id, extended, rx, error"
+NEAR = 200_000  # frames: nearly every identifier was sent again within that
+
+
+def page_with_gaps(path: Path, f: TraceFilter, offset: int, limit: int) -> list[dict]:
+    """A page in the order of the recording, with two times for every row: `gap_ns` since the row
+    above, and `cycle_ns` since the frame before with the same identifier."""
+    before = min(offset, 1)
+    rows = page(path, f, offset - before, limit + before)
+    if len(rows) <= before:
+        return []
+    last: dict[tuple, int] = {}
+    first = {}  # row of every identifier for which the frame before is not on this page
+    for i, row in enumerate(rows):
+        key = _same(row)
+        row["gap_ns"] = row["t_ns"] - rows[i - 1]["t_ns"] if i else None
+        row["cycle_ns"] = row["t_ns"] - last[key] if key in last else None
+        if key not in last:
+            first[key] = row
+        last[key] = row["t_ns"]
+    end = rows[0]["frame"]
+    for low, high in ((max(end - NEAR, 0), end), (0, max(end - NEAR, 0))):
+        if not first or low >= high:
+            break
+        found = cursor().execute(
+            f"SELECT {SAME}, arg_max(t_ns, frame) FROM read_parquet($p) "
+            "WHERE frame >= $low AND frame < $high AND list_contains($ids, can_id) "
+            f"GROUP BY {SAME}",
+            {"p": str(path), "low": low, "high": high, "ids": list({k[1] for k in first})},
+        )
+        for *key, t in found.fetchall():
+            if row := first.pop(tuple(key), None):
+                row["cycle_ns"] = row["t_ns"] - t
+    return rows[before:]
+
+
+def _same(row: dict) -> tuple:
+    return tuple(row[name] for name in SAME.split(", "))
+
+
+def message_names(
+    s: Session, measurement_id: str, decoder: TraceDecoder
+) -> list[tuple[int, int, bool, str]]:
+    """The names that the trace shows, as (channel, can_id, extended, name)."""
+    rows = s.execute(
+        select(FrameIdSummary.can_channel, FrameIdSummary.can_id, FrameIdSummary.extended).where(
+            FrameIdSummary.measurement_id == measurement_id
+        )
+    )
+    return [(*key, m.message.name) for key in map(tuple, rows) if (m := decoder.find(*key))]
+
+
 def count(path: Path, f: TraceFilter) -> int:
     where, params = f.where()
     return (

@@ -51,7 +51,11 @@ export const TOPICS: Topic[] = [
       'Click a row: P1 goes there. The small arrow opens the frame, with all bytes and signals.',
       '**Draw** adds a signal of this frame to the graph.',
     ],
-    tips: ['With **Link to probe** the trace follows P1 when you move it in the graph.'],
+    tips: [
+      '**Δt** is the time since the frame before, **Δt ID** since the frame before with the same ID. Shift+click a second row to measure the time between two frames.',
+      'Click the name of a column to sort. **Δt ID** shows the longest gaps first. The third click goes back to the usual order.',
+      'With **Link to probe** the trace follows P1 when you move it in the graph.',
+    ],
     open: { label: 'Open the CAN trace', run: panel('trace') },
   },
   {

@@ -213,10 +213,20 @@ bookmarks and the CAN trace use only the open recording. A CAN log needs its DBC
 
 ![The trace in fixed position, with CAN FD data](docs/can-trace-fixed.png)
 
-| View | Rows | Δt |
-|---|---|---|
-| **Chronological** | Every frame in the order of the recording | Since the row above. Search for one ID to see its cycle time |
-| **Fixed position** | One row per channel, ID and direction, with its last frame at the time of the active probe | Since the frame before with the same ID |
+| View | Rows |
+|---|---|
+| **Chronological** | Every frame in the order of the recording |
+| **Fixed position** | One row per channel, ID and direction, with its last frame at the time of the active probe |
+
+| Time | Meaning |
+|---|---|
+| **Δt** | Since the frame before, of any ID that passes the filter. Only in chronological order |
+| **Δt ID** | Since the frame before with the same ID, whatever is between them: its cycle time |
+| Between any two frames | Click one row and Shift+click another: the time is shown above the trace, and P1 and P2 go there |
+
+Click the name of a column to **sort** by it, again for the other way, and a third time to go back to the usual order. All frames are
+sorted, not only the visible ones, for recordings of up to 20 million frames. Both times stay those in the recording. A
+click on **Δt ID** lists the longest gaps first: with one message in the search field, these are its timeouts.
 
 In fixed position, bytes that differ from the frame before are bold, and the others are gray. Expanded rows stay open while the
 probe moves, so you can watch the signals of a message. Without **Link to probe**, the view stays at its time until you enter another one.
