@@ -18,8 +18,9 @@ export interface Measurement {
   frame_count: number | null
   keep: boolean
   shared: boolean
-  mine: boolean
-  owner: string | null
+  mine: boolean // the user may change and delete it
+  workspace_id: string | null // null: only this recording is shared, not its workspace
+  owner: string | null // of the workspace
   archive_id: string | null // of the ZIP it came in
   archive_path: string | null // 'drives.zip/monday/a.mf4'
   created_at: string
@@ -27,12 +28,21 @@ export interface Measurement {
   expires_at: string | null
 }
 
-export interface AuthConfig {
-  mode: 'none' | 'aad'
-  authority?: string
-  client_id?: string
-}
+export interface AuthConfig { authority: string; client_id: string }
 export interface User { id: string; name: string; username: string }
+
+/** A place for recordings with their DBC files, displays and names of counters. */
+export interface Workspace {
+  id: string
+  name: string
+  role: 'view' | 'edit' | 'owner'
+  owner: string
+  first: boolean // cannot be deleted
+  recordings: number
+  size_bytes: number
+  members: number // besides the owner
+}
+export interface Member { user_id: string; name: string; username: string; can_edit: boolean }
 
 export interface UploadState {
   status: 'uploading'
@@ -52,8 +62,8 @@ export interface StorageUsage {
   blocked: boolean
   expire_days: number
   max_upload_bytes: number
-  own_bytes: number | null
-  quota_bytes: number | null
+  own_bytes: number
+  quota_bytes: number
 }
 
 export interface SignalInfo {

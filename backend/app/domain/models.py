@@ -86,6 +86,44 @@ class User(Base):
     last_login_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
 
+class Workspace(Base):
+    """A place for recordings with their DBC files, displays and names of counters. A user can
+    have several, and share each of them with chosen people.
+
+    Everything else refers to its workspace, and not to a user. Without a reference it belongs
+    to nobody and is hidden: files from an older version that worked without login, and
+    recordings whose workspace was just deleted.
+    """
+
+    __tablename__ = "workspaces"
+
+    # The first workspace of a user has the ID of the user, so it always exists exactly once.
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    owner_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", name="fk_workspace_owner"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+    owner: Mapped[User] = relationship()
+
+
+class WorkspaceMember(Base):
+    """Somebody else who can open a workspace."""
+
+    __tablename__ = "workspace_members"
+
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    can_edit: Mapped[bool] = mapped_column(default=False)
+
+    user: Mapped[User] = relationship()
+
+
 class UserSession(Base):
     __tablename__ = "user_sessions"
 
@@ -109,10 +147,10 @@ class Measurement(Base):
     __tablename__ = "measurements"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
-    owner_id: Mapped[str | None] = mapped_column(
-        ForeignKey("users.id", name="fk_measurement_owner"), index=True
+    workspace_id: Mapped[str | None] = mapped_column(
+        ForeignKey("workspaces.id", name="fk_measurement_workspace"), index=True
     )
-    shared: Mapped[bool] = mapped_column(default=False)
+    shared: Mapped[bool] = mapped_column(default=False)  # with everyone who can sign in
     filename: Mapped[str] = mapped_column(String(255))
     format: Mapped[str] = mapped_column(String(8))
     size_bytes: Mapped[int] = mapped_column(BigInteger)
@@ -140,7 +178,7 @@ class Measurement(Base):
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     last_opened_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
-    owner: Mapped[User | None] = relationship()
+    workspace: Mapped[Workspace | None] = relationship()
     groups: Mapped[list[ChannelGroup]] = relationship(
         back_populates="measurement", cascade="all, delete-orphan", passive_deletes=True
     )
@@ -159,10 +197,14 @@ class UploadChunk(Base):
 
 class BusDatabase(Base):
     __tablename__ = "bus_databases"
-    __table_args__ = (UniqueConstraint("owner_id", "checksum", name="uq_database_owner_checksum"),)
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "checksum", name="uq_database_workspace_checksum"),
+    )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
-    owner_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", name="fk_database_owner"))
+    workspace_id: Mapped[str | None] = mapped_column(
+        ForeignKey("workspaces.id", name="fk_database_workspace")
+    )
     filename: Mapped[str] = mapped_column(String(255))
     checksum: Mapped[str] = mapped_column(String(64))
     message_count: Mapped[int] = mapped_column(Integer)
@@ -201,8 +243,8 @@ class DatabaseChoice(Base):
     __tablename__ = "database_choices"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
-    owner_id: Mapped[str | None] = mapped_column(
-        ForeignKey("users.id", name="fk_choice_owner"), index=True
+    workspace_id: Mapped[str | None] = mapped_column(
+        ForeignKey("workspaces.id", name="fk_choice_workspace"), index=True
     )
     recording_id: Mapped[str] = mapped_column(String(32), index=True)
     recording: Mapped[str] = mapped_column(String(255))  # its file name
@@ -297,13 +339,13 @@ class Bookmark(Base):
 
 
 class Display(Base):
-    """What a user has arranged in the graph, saved under a name to use it for any recording."""
+    """What was arranged in the graph, saved under a name for any recording of the workspace."""
 
     __tablename__ = "displays"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
-    owner_id: Mapped[str | None] = mapped_column(
-        ForeignKey("users.id", name="fk_display_owner"), index=True
+    workspace_id: Mapped[str | None] = mapped_column(
+        ForeignKey("workspaces.id", name="fk_display_workspace"), index=True
     )
     name: Mapped[str] = mapped_column(String(120))
     content: Mapped[dict] = mapped_column(JSON)
@@ -311,14 +353,14 @@ class Display(Base):
 
 
 class CheckNames(Base):
-    """What a user has said about live counters and checksums, see processing/checks.py."""
+    """What was said about live counters and checksums, see processing/checks.py."""
 
     __tablename__ = "check_names"
 
-    owner: Mapped[str] = mapped_column(String(32), primary_key=True)  # user, "" without login
+    workspace: Mapped[str] = mapped_column(String(32), primary_key=True)  # its ID
     counters: Mapped[list] = mapped_column(JSON)
     checksums: Mapped[list] = mapped_column(JSON)
-    # Checksum algorithms of the user, and which signals use them or a standard one
+    # Checksum algorithms of the workspace, and which signals use them or a standard one
     algorithms: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
     uses: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
 

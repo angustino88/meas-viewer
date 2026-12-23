@@ -14,7 +14,7 @@ from sqlalchemy import select
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.decoders.dbc import InvalidDatabase
-from app.domain.models import Measurement, Status, User, new_id
+from app.domain.models import Measurement, Status, Workspace, new_id
 from app.parsers.zip_file import Entry, UnpackError, ZipReader
 from app.processing.ingest import Report
 from app.services import databases, jobs, uploads
@@ -89,8 +89,9 @@ def _path(archive: Measurement, entry: Entry) -> str:
 
 def _check_room(archive: Measurement, size: int, storage: LocalStorage) -> None:
     with session_scope() as s:
-        user = s.get(User, archive.owner_id) if archive.owner_id else None
-        uploads.check_room(s, user, size, storage, archive)
+        w = s.get(Workspace, archive.workspace_id or "")
+        if w:  # otherwise it was just deleted, and the job stops at its next report
+            uploads.check_room(s, w, w.owner, size, storage, archive)
 
 
 def _add_database(
@@ -100,7 +101,7 @@ def _add_database(
         raise UnpackError("too large")
     content = b"".join(reader.read(entry))
     with session_scope() as s:
-        databases.save_database(s, archive.owner_id, entry.name[-255:], content, storage)
+        databases.save_database(s, archive.workspace_id, entry.name[-255:], content, storage)
 
 
 def _add_recording(
@@ -120,7 +121,7 @@ def _add_recording(
         _check_signature(tmp, fmt)
         m = Measurement(
             id=new_id(),
-            owner_id=archive.owner_id,
+            workspace_id=archive.workspace_id,
             filename=entry.name[-255:],
             format=fmt,
             size_bytes=entry.size,

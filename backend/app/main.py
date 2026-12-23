@@ -18,6 +18,7 @@ from app.api.v1 import (
     measurements,
     signals,
     uploads,
+    workspaces,
 )
 from app.core.config import get_settings
 from app.services.errors import ServiceError
@@ -79,6 +80,7 @@ for module in (
     check_names,
     databases,
     displays,
+    workspaces,
 ):
     # Required for every endpoint here, so a new one cannot be public by accident.
     app.include_router(

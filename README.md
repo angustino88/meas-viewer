@@ -25,32 +25,31 @@ Browser-based viewer for automotive measurement files and CAN logs. Read-only: r
 - **DBC decoding:** attach DBC files per CAN channel, later recordings with the same messages get them automatically, expand a frame to see its signals, draw any signal
 - **J1939:** messages are matched by PGN, and each source address has its own signals
 - **Time:** whole nanoseconds everywhere
-- **Login:** Microsoft Entra ID (Azure AD); files are private until their owner shares them
+- **Login:** everyone signs in with Microsoft Entra ID (Azure AD); files are private until their owner shares them
+- **Workspaces:** several for each user, for example one per project, with their own recordings, DBC files and displays. Share one with chosen people, to view or to edit
 - **Cleanup:** files are deleted 14 days after they were last opened, unless you pin them; 100 GB per user
 
 ## Start with Docker
 
 ```bash
-cp .env.example .env      # set POSTGRES_PASSWORD
+cp .env.example .env      # set POSTGRES_PASSWORD, MV_AAD_TENANT_ID and MV_AAD_CLIENT_ID
 docker compose up --build -d
 ```
 
-Open http://localhost:8080.
+Open http://localhost:8080 and sign in with Microsoft. The two IDs come from an app registration, see below. The login
+is required: without them, the server does not start. This setup has no HTTPS, so it only listens on `127.0.0.1`.
 
-`.env.example` starts without login (`MV_AUTH=none`): everyone who can open the page can see and delete every
-file. It therefore only listens on `127.0.0.1`. For a team, set up login and HTTPS first.
-
-## Login and HTTPS for a team
+## Login and HTTPS
 
 1. **App registration** in the Microsoft Entra admin center:
    - Account type: this organization only
-   - Platform: **Single-page application**, redirect URI `https://<your-server>/` (with the slash at the end)
+   - Platform: **Single-page application**, redirect URI `https://<your-server>/` (with the slash at the end), and
+     `http://localhost:8080/` to try it on your own PC
    - No client secret and no API permissions beyond `openid` and `profile`
-2. **Certificate:** put `server.crt` (with its chain) and `server.key` into one folder.
+2. **Certificate**, for a team: put `server.crt` (with its chain) and `server.key` into one folder.
 3. **`.env`:**
 
    ```bash
-   MV_AUTH=aad
    MV_AAD_TENANT_ID=<directory (tenant) ID>
    MV_AAD_CLIENT_ID=<application (client) ID>
    BIND_ADDRESS=0.0.0.0
@@ -65,9 +64,11 @@ The browser and the backend both need to reach `login.microsoftonline.com`. Behi
 Who can do what:
 
 - Every member of the organization can sign in; guests cannot. `MV_AAD_ALLOWED_DOMAINS` limits it further.
-- Files and DBC files are private. The owner can share a recording with everyone who can sign in, view only.
+- Files and DBC files are private. The owner can share a workspace with chosen people, see [Workspaces](#workspaces), or a single
+  recording with everyone who can sign in, view only.
 - A session lasts 12 hours. An account that is disabled in Entra ID loses access when its session ends.
-- Files uploaded before login was turned on belong to nobody. They are hidden and expire normally.
+- Files uploaded to an older version without login (`MV_AUTH=none`) belong to nobody. They are hidden and expire normally, except
+  those with a pin.
 
 ## Try it without real data
 
@@ -90,6 +91,9 @@ cd backend
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements.lock -e '.[dev]'
 mkdir -p data && alembic upgrade head
+python -m tests.fake_entra &    # stands in for Microsoft, so no app registration is needed
+export MV_AAD_AUTHORITY=http://localhost:8765 MV_AAD_CLIENT_ID=dev-client MV_COOKIE_SECURE=false
+export MV_AAD_TENANT_ID=00000000-0000-0000-0000-000000000001
 uvicorn app.main:app --reload --reload-dir app    # http://localhost:8000/api/docs
 pytest
 ```
@@ -101,8 +105,32 @@ npm run dev                                        # http://localhost:5173
 npm test
 ```
 
-To develop with login but without an app registration, run `python -m tests.fake_entra` in `backend`. The file
-lists the settings for the API.
+The login is required here too. Anyone can sign in as anybody with `tests.fake_entra`, so never point a real server at it.
+
+## Workspaces
+
+![The workspaces of a user](docs/workspaces.png)
+
+A workspace holds recordings with their DBC files, displays, and names of counters and checksum algorithms. Everyone starts with
+one. Click its name above the list of files to go to another one or to create one, for example for each project or vehicle.
+
+| Action | How |
+|---|---|
+| Share it | **Share**, then the user name of the person. They must have signed in here once |
+| Move a recording | The folder in its row. Bookmarks, computed signals and DBC files go with it |
+| Rename or delete it | **Share**. Deleting takes all of its recordings with it. The first workspace stays |
+
+| Who | Can |
+|---|---|
+| **Can view** | Open recordings and displays |
+| **Can edit** | Also upload, change, move and delete recordings, DBC files and displays |
+| **Owner** | Also share, rename and delete the workspace, and share a single recording with everyone |
+
+- Files count for the limit of 100 GB of the workspace's owner, whoever has uploaded them. The limit is for all own workspaces together,
+  and the menu shows the size of each one.
+- A new workspace starts with a copy of the counter names and checksum algorithms of your first one.
+- Recordings that others share with everyone are in the menu under **Shared with everyone**.
+- How you left the graph of a recording, and the colors of signals, are kept in your browser. Save a display to share them.
 
 ## Uploading files
 
@@ -127,7 +155,7 @@ Recordings often become much smaller in a ZIP, and then upload faster. Choose on
 you like. The server unpacks them, and every MF4, MDF, BLF and ASC file in them becomes a recording of its own.
 
 - Folders in the ZIP are fine. The list shows where a recording came from, for example `drives.zip/monday`, and the search finds it.
-- DBC files in the ZIP go to your library. Other files are ignored.
+- DBC files in the ZIP go to the library of the workspace. Other files are ignored.
 - The ZIP is deleted when everything is unpacked. If a file in it is damaged, protected with a password or not a real recording,
   the others are used anyway, and the ZIP stays in the list with the reason.
 - The ZIP and every file in it can have up to 10 GB, and a ZIP can hold up to 500 files. The unpacked size counts for your
@@ -315,7 +343,7 @@ number of bytes: DLC 15 stands for 64 bytes.
 ![A new computed signal](docs/computed-signal.png)
 
 **Computed signals** belong to a recording and behave like all others: probes, statistics, events, XY plots and export work
-with them, and they can be used in other formulas. Only the owner of the recording can create or change them.
+with them, and they can be used in other formulas. Who can edit the recording can create or change them.
 
 **Quick formulas** write the formula for you. Select a signal in the graph, press `U`, pick one and fill in the limits:
 
@@ -346,7 +374,7 @@ value until then. Characters that a formula cannot contain become `_`, so `n[rpm
 
 ![XY plot](docs/xy-plot.png)
 
-**Displays** belong to a user. They find signals by name, so they fit every recording with the same signals, also an MF4 file
+**Displays** belong to a workspace. They find signals by name, so they fit every recording with the same signals, also an MF4 file
 and a CAN log. Computed signals are saved with them and created where they are missing. The viewer names the signals that a
 recording does not have. Signals of a compared recording come back when a recording with the same letter is there.
 
@@ -364,7 +392,7 @@ when they were not used, and all panels with displays that were saved before thi
 same name to add them. The columns of the trace are the same everywhere, so they are not in a display. Every recording also opens
 with these choices as you left it.
 
-**Bookmarks** belong to a recording. Only its owner can write them, and everyone it is shared with sees them.
+**Bookmarks** belong to a recording. Who can edit it writes them, and everyone it is shared with sees them.
 
 **Pictures** show the graph as it stands on the screen, in light or dark colors and with the resolution of the screen. Copying
 needs a page with HTTPS, or `localhost`.
@@ -376,8 +404,8 @@ million values.
 **Signal list**, also in **Export**, writes only which signals they are, with their lanes, colors, scaling and formulas, and no
 samples. **Import** finds them by name in the open recording and adds them to the graph; what is there already stays. It says
 which signals the recording does not have. Import also reads a text or CSV file with one signal name in every line, where the
-first column counts. Write `Message.Signal` when several messages have a signal of this name. A display is for yourself and
-replaces the graph, a signal list is a file for others and adds to it. Computed signals that are missing are only created in
+first column counts. Write `Message.Signal` when several messages have a signal of this name. A display stays in its
+workspace and replaces the graph, a signal list is a file and adds to it. Computed signals that are missing are only created in
 your own recordings.
 
 ## Events and bus health
@@ -437,7 +465,7 @@ Signals with a less clear name, such as `EventCounter` or `CS`, are only checked
 
 A DBC file does not mark its counters and checksums, so other names, such as `HeartBeat` or `E2E_Check`, are not known.
 Enter them with **Counter and CRC names**, one per line. A part of the name is enough; `HB*` starts and `*HB` ends the name.
-The window lists the signals that this finds in the open recording. They are never taken for something else. The names belong to a user and hold for all of their recordings; a shared recording uses those of its owner. Without
+The window lists the signals that this finds in the open recording. They are never taken for something else. The names belong to a workspace and hold for all recordings in it. Without
 login there is one list for everyone.
 
 **Counters and CRCs** lists every one of these signals with its result: OK, wrong, or why it cannot be checked. **Findings**

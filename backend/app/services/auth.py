@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.domain.models import LoginNonce, User, UserSession, utcnow
+from app.services import workspaces
 
 log = logging.getLogger(__name__)
 
@@ -117,6 +118,7 @@ def login(s: Session, id_token: str, nonce_secret: str) -> tuple[User, str]:
     user.display_name = (str(claims.get("name") or "").strip() or username or "Unknown")[:255]
     user.last_login_at = now
     s.flush()
+    workspaces.add_first(s, user)
 
     token = secrets.token_urlsafe(32)
     s.add(

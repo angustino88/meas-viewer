@@ -243,7 +243,7 @@ def test_recordings_belong_to_the_user_and_count_for_the_quota(
     assert len(children(ann, mid)) == 1 and not children(bob, mid)
     with session_scope() as s:
         m = s.query(Measurement).filter_by(archive_id=mid).one()
-        assert m.owner_id is not None
+        assert m.workspace_id is not None
 
 
 def test_nothing_is_left_in_the_temporary_folder(client, logs):

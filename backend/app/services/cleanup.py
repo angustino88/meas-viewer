@@ -20,6 +20,7 @@ from app.domain.models import (
     Status,
     User,
     UserSession,
+    Workspace,
     utcnow,
 )
 from app.processing.series import remove_group_files
@@ -38,9 +39,15 @@ def expires_at(m: Measurement) -> datetime | None:
 
 
 def used_by(s: Session, user: User) -> int:
-    """Bytes that count toward the quota of a user."""
+    """Bytes that count toward the quota of a user: everything in the own workspaces."""
     total = func.sum(Measurement.size_bytes + Measurement.processed_bytes)
-    return int(s.scalar(select(func.coalesce(total, 0)).where(Measurement.owner_id == user.id)))
+    return int(
+        s.scalar(
+            select(func.coalesce(total, 0))
+            .join(Workspace, Measurement.workspace_id == Workspace.id)
+            .where(Workspace.owner_id == user.id)
+        )
+    )
 
 
 def request_delete(measurement_id: str) -> None:

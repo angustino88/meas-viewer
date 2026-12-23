@@ -98,7 +98,7 @@ export function BusPanel({ measurementId, filename, groups, mine }: { measuremen
         {bus.view !== 'load' && data.messages.every((m) => m.name === null) && <span className="muted small">Attach a DBC file to check live counters, checksums and values too.</span>}
         {bus.view === 'findings' && isShortened(data, bus.limit) && <span className="muted small">Only the 100 longest of each kind and message are listed.</span>}
       </div>
-      <CheckNamesDialog open={naming} onClose={() => setNaming(false)} groups={groups} />
+      <CheckNamesDialog open={naming} onClose={() => setNaming(false)} measurementId={measurementId} groups={groups} />
       {!data.complete && <Notice tone="warning">This file was read by an older version of the viewer. The types of error frames, some error frames and the state of the CAN controller can be missing. Upload it again to see them.</Notice>}
       {bus.view === 'findings' && <Findings all={findings} groups={groups} />}
       {bus.view === 'checks' && <Checks bus={data} groups={groups} measurementId={measurementId} mine={mine} />}

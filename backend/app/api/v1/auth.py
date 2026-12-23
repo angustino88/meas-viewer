@@ -14,18 +14,15 @@ class LoginRequest(BaseModel):
     nonce_secret: str = Field(min_length=43, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
 
 
-def _user(user: User | None) -> dict | None:
-    return user and {"id": user.id, "name": user.display_name, "username": user.username}
+def _user(user: User) -> dict:
+    return {"id": user.id, "name": user.display_name, "username": user.username}
 
 
 @router.get("/config")
 def config() -> dict:
     """What the browser needs to start a login. None of this is secret."""
     s = get_settings()
-    if s.auth == "none":
-        return {"mode": "none"}
     return {
-        "mode": "aad",
         "authority": f"{s.aad_authority}/{s.aad_tenant_id}",
         "client_id": s.aad_client_id,
     }
@@ -39,8 +36,6 @@ def me(user: CurrentUser) -> dict:
 @router.post("/login")
 def login(body: LoginRequest, response: Response, s: Db) -> dict:
     settings = get_settings()
-    if settings.auth != "aad":
-        raise HTTPException(409, "This server has no login.")
     try:
         user, token = auth.login(s, body.id_token, body.nonce_secret)
     except auth.LoginRefused as exc:

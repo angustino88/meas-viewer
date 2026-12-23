@@ -4,6 +4,7 @@ import { api } from '../../api/client'
 import type { Group, SavedDisplay } from '../../api/types'
 import { Popup } from '../../shared/Popup'
 import { Icon, IconButton } from '../../shared/ui'
+import { spaceOf } from '../spaces/spaces'
 import { apply, capture, createComputed, parseDisplay } from './display'
 import { applyPanels, capturePanels, panelSignals, parsePanels, refsOf } from './panels'
 import { forgetResults, reloadGroups } from './groups'
@@ -24,7 +25,7 @@ export async function openDisplay(saved: SavedDisplay, measurementId: string, gr
   })
 }
 
-/** Displays belong to the user, not to a recording: the same arrangement for every test drive. */
+/** Displays belong to the workspace, not to a recording: the same arrangement for every test drive. */
 export function DisplayMenu({ measurementId, groups, mine }: { measurementId: string; groups: Group[]; mine: boolean }) {
   const open = useLayout((s) => s.displays)
   return (
@@ -39,11 +40,13 @@ export function DisplayMenu({ measurementId, groups, mine }: { measurementId: st
 function Content({ measurementId, groups, mine }: { measurementId: string; groups: Group[]; mine: boolean }) {
   const client = useQueryClient()
   const [name, setName] = useState('')
-  const displays = useQuery({ queryKey: ['displays'], queryFn: api.displays })
+  const workspace = spaceOf(measurementId)
+  const editable = mine || !workspace // without the workspace of the recording, they are those of the user
+  const displays = useQuery({ queryKey: ['displays', workspace], queryFn: () => api.displays(workspace) })
   const refresh = () => client.invalidateQueries({ queryKey: ['displays'] })
   const open = useMutation({ mutationFn: (d: SavedDisplay) => openDisplay(d, measurementId, groups, mine) })
   const save = useMutation({
-    mutationFn: () => api.saveDisplay(name.trim(), { ...capture(useWorkspace.getState(), groups, undefined, panelSignals()), panels: capturePanels(groups) }),
+    mutationFn: () => api.saveDisplay(workspace, name.trim(), { ...capture(useWorkspace.getState(), groups, undefined, panelSignals()), panels: capturePanels(groups) }),
     onSuccess: () => { setName(''); return refresh() },
   })
   const remove = useMutation({ mutationFn: (d: SavedDisplay) => api.removeDisplay(d.id), onSettled: refresh })
@@ -56,21 +59,21 @@ function Content({ measurementId, groups, mine }: { measurementId: string; group
   }
   return (
     <div className="display-menu">
-      {displays.data?.length === 0 && <p className="muted">Save the graph and the choices in the panels below it: the filter of the CAN trace, the search in Events, Bus health and the XY plot. Open them with any other recording.</p>}
+      {displays.data?.length === 0 && <p className="muted">{!editable ? 'There are no displays in this workspace. You can only view it, so you cannot save one.' : <>Save the graph and the choices in the panels below it: the filter of the CAN trace, the search in Events, Bus health and the XY plot. Open them with any other recording of this workspace.</>}</p>}
       {!!displays.data?.length && (
         <ul>
           {displays.data.map((d) => (
             <li key={d.id}>
               <button type="button" className="display-name" disabled={open.isPending} onClick={() => open.mutate(d)}><span className="name">{d.name}</span><span className="muted small">{new Date(d.updated_at).toLocaleDateString('en-GB', { dateStyle: 'medium' })}</span></button>
-              <IconButton icon="trash" label={`Delete the display ${d.name}`} disabled={remove.isPending} onClick={() => { if (confirm(`Delete the display “${d.name}”?`)) remove.mutate(d) }} />
+              {editable && <IconButton icon="trash" label={`Delete the display ${d.name}`} disabled={remove.isPending} onClick={() => { if (confirm(`Delete the display “${d.name}”?`)) remove.mutate(d) }} />}
             </li>
           ))}
         </ul>
       )}
-      <form onSubmit={submit}>
+      {editable && <form onSubmit={submit}>
         <input aria-label="Name of the display" placeholder="Name for the current display" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
         <button type="submit" className="primary" disabled={!name.trim() || save.isPending}>{exists ? 'Replace' : 'Save'}</button>
-      </form>
+      </form>}
       {error && <p className="error-text" role="alert">{error.message}</p>}
     </div>
   )

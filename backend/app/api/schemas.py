@@ -3,9 +3,10 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, FiniteFloat
 
-from app.domain.models import Measurement, User
+from app.domain.models import Measurement
 from app.query.events import Operator
 from app.services.cleanup import expires_at
+from app.services.workspaces import Access, Role
 
 
 class UploadRequest(BaseModel):
@@ -14,6 +15,7 @@ class UploadRequest(BaseModel):
     # Missing when the page was not opened with HTTPS: browsers then offer no SHA-256.
     fingerprint: str | None = Field(default=None, pattern="^[0-9a-f]{64}$")
     allow_duplicate: bool = False
+    workspace_id: str | None = None  # None: the first one of the user
 
 
 class ChunkOut(BaseModel):
@@ -45,7 +47,9 @@ class MeasurementOut(BaseModel):
     keep: bool
     shared: bool
     mine: bool  # the user may change and delete it
-    owner: str | None
+    # None: the user cannot open the workspace, only this recording, which is shared with everyone
+    workspace_id: str | None
+    owner: str | None  # of the workspace
     archive_id: str | None  # of the ZIP it came in
     archive_path: str | None
     created_at: datetime
@@ -53,7 +57,7 @@ class MeasurementOut(BaseModel):
     expires_at: datetime | None
 
     @classmethod
-    def of(cls, m: Measurement, user: User | None) -> MeasurementOut:
+    def of(cls, m: Measurement, access: Access) -> MeasurementOut:
         fields = {name: getattr(m, name) for name in cls.model_fields if hasattr(m, name)}
         start = None if m.start_time_ns is None else str(m.start_time_ns)
         return cls(
@@ -61,8 +65,9 @@ class MeasurementOut(BaseModel):
                 **fields,
                 "start_time_ns": start,
                 "expires_at": expires_at(m),
-                "mine": user is None or m.owner_id == user.id,
-                "owner": m.owner.display_name if m.owner else None,
+                "mine": access.can_edit(m.workspace_id),
+                "workspace_id": m.workspace_id if access.role(m.workspace_id) else None,
+                "owner": m.workspace.owner.display_name if m.workspace else None,
             }
         )
 
@@ -77,6 +82,34 @@ class Duplicate(BaseModel):
 class MeasurementPatch(BaseModel):
     keep: bool | None = None
     shared: bool | None = None
+    workspace_id: str | None = None  # move it there
+
+
+class WorkspaceIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+
+
+class WorkspaceOut(BaseModel):
+    id: str
+    name: str
+    role: Role
+    owner: str
+    first: bool  # cannot be deleted
+    recordings: int
+    size_bytes: int  # with the converted data
+    members: int  # besides the owner
+
+
+class MemberIn(BaseModel):
+    username: str = Field(min_length=1, max_length=255)
+    can_edit: bool = False
+
+
+class MemberOut(BaseModel):
+    user_id: str
+    name: str
+    username: str
+    can_edit: bool
 
 
 class SignalOut(BaseModel):

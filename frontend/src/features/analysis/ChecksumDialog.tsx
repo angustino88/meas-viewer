@@ -4,6 +4,7 @@ import { api } from '../../api/client'
 import type { Algorithm, Group } from '../../api/types'
 import { formatCanId, formatCount, formatSeconds } from '../../shared/format'
 import { Dialog, Notice, Spinner } from '../../shared/ui'
+import { spaceOf } from '../spaces/spaces'
 import { type ChecksumOf } from './bus'
 import { chosenBy, PARTS, placeOf, useFor, withAlgorithm, withUse } from './checksum'
 
@@ -20,9 +21,10 @@ type Names = Awaited<ReturnType<typeof api.checkNames>>
 interface Props { of: ChecksumOf; measurementId: string; groups: Group[]; mine: boolean; done: () => void }
 
 function Loaded(props: Props) {
-  const names = useQuery({ queryKey: ['check-names'], queryFn: api.checkNames, staleTime: 0, gcTime: 0 })
+  const workspace = spaceOf(props.measurementId)
+  const names = useQuery({ queryKey: ['check-names', workspace], queryFn: () => api.checkNames(workspace), staleTime: 0, gcTime: 0 })
   if (names.error) return <Notice tone="error">{names.error.message}</Notice>
-  return names.data ? <Form names={names.data} {...props} /> : <Spinner label="Loading" />
+  return names.data ? <Form names={names.data} workspace={workspace} {...props} /> : <Spinner label="Loading" />
 }
 
 const NEW = '\n' // no name of an algorithm
@@ -41,7 +43,7 @@ function useTried<T>(now: T): [tried: T, waiting: boolean] {
 
 const readByte = (text: string) => (/^\d+$/.test(text.trim()) ? Number(text) : null)
 
-function Form({ of, names, measurementId, groups, mine, done }: Props & { names: Names }) {
+function Form({ of, names, workspace, measurementId, groups, mine, done }: Props & { names: Names; workspace: string | null }) {
   const client = useQueryClient()
   const old = mine ? useFor(names.uses, of.message, of.signal) : null
   const [chosen, setChosen] = useState(old?.algorithm ?? AUTOMATIC)
@@ -80,7 +82,7 @@ function Form({ of, names, measurementId, groups, mine, done }: Props & { names:
       const before = old && uses[names.uses.indexOf(old)]!
       const needed = Object.fromEntries(Object.entries(values).filter(([x, value]) => value.trim() && needs.some((n) => n.name === x)))
       const now = chosen === AUTOMATIC ? null : { message: message.trim(), signal: signal.trim(), algorithm: name.trim(), values: needed, ...protect }
-      return api.saveCheckNames({ counters: names.counters, checksums: names.checksums, algorithms, uses: withUse(uses, before, now) })
+      return api.saveCheckNames(workspace, { counters: names.counters, checksums: names.checksums, algorithms, uses: withUse(uses, before, now) })
     },
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ['bus'] }) // of every recording
@@ -122,7 +124,7 @@ function Form({ of, names, measurementId, groups, mine, done }: Props & { names:
         {editable && <label>Name<input value={name} maxLength={100} placeholder="Customer A, CRC-8" onChange={(e) => write({ name: e.target.value })} /></label>}
         {mine && !editable && formula && <button type="button" onClick={() => copy()}>Change a copy</button>}
       </div>
-      <p className="muted small">CAN {channel}, ID {formatCanId(can_id, extended)}. {mine ? about : 'Only the owner of this recording can change how it is checked.'}{restoring && `The viewer looks for the algorithm by itself after saving${old && chosenBy(old, groups).length > 1 ? `, for all signals of ${placeOf(old)}` : ''}.`}</p>
+      <p className="muted small">CAN {channel}, ID {formatCanId(can_id, extended)}. {mine ? about : 'You can only view this recording, so you cannot change how it is checked.'}{restoring && `The viewer looks for the algorithm by itself after saving${old && chosenBy(old, groups).length > 1 ? `, for all signals of ${placeOf(old)}` : ''}.`}</p>
       {editable ? (
         <>
           <label>How it is calculated

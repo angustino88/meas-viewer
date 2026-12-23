@@ -23,9 +23,9 @@ SECRET = "s" * 43
 
 @pytest.fixture
 def entra(client, monkeypatch):
-    """A server with login. Only the download of Microsoft's signing keys is replaced."""
+    """Only the download of Microsoft's signing keys is replaced."""
     settings = get_settings()
-    for name, value in {"auth": "aad", "aad_tenant_id": TENANT, "aad_client_id": CLIENT}.items():
+    for name, value in {"aad_tenant_id": TENANT, "aad_client_id": CLIENT}.items():
         monkeypatch.setattr(settings, name, value)
     keys = SimpleNamespace(
         get_signing_key_from_jwt=lambda _token: SimpleNamespace(key=KEY.public_key())
@@ -235,4 +235,11 @@ def test_other_websites_cannot_send_requests(entra):
 
 def test_incomplete_configuration_stops_the_server():
     with pytest.raises(RuntimeError, match="MV_AAD_TENANT_ID"):
-        Settings(auth="aad", aad_client_id="x", _env_file=None).check_auth()
+        Settings(aad_tenant_id="", aad_client_id="x", _env_file=None).check_auth()
+
+
+def test_the_login_cannot_be_turned_off(entra, monkeypatch):
+    monkeypatch.setenv("MV_AUTH", "none")  # as in the settings of an older version
+    with pytest.raises(RuntimeError, match="sign in"):
+        Settings(aad_tenant_id="", aad_client_id="", _env_file=None).check_auth()
+    assert browser().get(f"{API}/measurements").status_code == 401

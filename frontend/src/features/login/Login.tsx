@@ -8,19 +8,19 @@ import { finishLogin, startLogin } from './entra'
 
 export const useMe = () => useQuery({ queryKey: ['me'], queryFn: api.me, staleTime: Infinity, retry: false })
 
-/** Shows the app to signed-in users, and to everyone on a server without login. */
+/** Shows the app to signed-in users only. */
 export function LoginGate({ children }: { children: ReactNode }) {
   const client = useQueryClient()
   const config = useQuery({ queryKey: ['auth-config'], queryFn: api.authConfig, staleTime: Infinity })
   const login = useQuery({
     queryKey: ['finish-login'],
     queryFn: () => finishLogin(config.data!),
-    enabled: config.data?.mode === 'aad',
+    enabled: config.isSuccess,
     staleTime: Infinity, gcTime: Infinity, retry: false,
   })
   const me = useQuery({
     queryKey: ['me'], queryFn: api.me, staleTime: Infinity, retry: false,
-    enabled: config.data?.mode === 'none' || login.isFetched,
+    enabled: login.isFetched,
   })
 
   // Any request can find out that the session has ended.
@@ -32,7 +32,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
 
   if (config.error) return <div className="center"><Notice tone="error">{config.error.message}</Notice></div>
   const signedOut = me.error instanceof ApiError && me.error.status === 401
-  if (config.data?.mode === 'aad' && signedOut) return <LoginPage config={config.data} error={login.error?.message} />
+  if (config.data && signedOut) return <LoginPage config={config.data} error={login.error?.message} />
   if (me.error) return <div className="center"><Notice tone="error">{me.error.message}</Notice></div>
   if (!me.data) return <div className="center"><Spinner label="Loading" /></div>
   return children

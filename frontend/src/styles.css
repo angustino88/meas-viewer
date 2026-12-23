@@ -59,7 +59,7 @@ body {
   background: var(--page); color: var(--text);
   font: 400 14px/1.4 var(--font); font-variant-numeric: tabular-nums;
 }
-h1, h2, p, dl, dd { margin: 0; }
+h1, h2, h3, p, dl, dd { margin: 0; }
 h1, h2 { font-weight: 600; }
 a { color: inherit; }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -136,6 +136,31 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .files-head h2 { font-size: 24px; line-height: 1.2; }
 .files-head .search { width: 230px; }
 .files-head button, .files-head input:not([type='file']) { height: 32px; }
+.space-button { max-width: 420px; padding: 0 6px; margin-left: -6px; background: none; border-color: transparent; font-size: 24px; font-weight: inherit; }
+.files-head .space-button { height: 36px; }
+.files-head h2 + .popup { right: auto; left: -6px; }
+.space-menu h3 { padding: 10px 12px 2px; font-size: 13px; font-weight: 500; color: var(--text-2); }
+.space-menu ul { margin: 0; padding: 4px 0; list-style: none; }
+.space-menu .apart { border-top: 1px solid var(--line); }
+.space-menu li button { width: 100%; justify-content: flex-start; gap: 8px; padding: 0 12px 0 8px; background: none; border: 0; text-align: left; }
+.space-menu li button:hover { background: var(--raised); }
+.space-menu li button:focus-visible { outline-offset: -2px; }
+.space-menu .tick { width: 14px; flex: none; }
+.space-menu .name { flex: 1; min-width: 60px; }
+.space-menu .about { overflow: hidden; text-overflow: ellipsis; }
+.space-menu form { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; border-top: 1px solid var(--line); }
+.space-menu input { flex: 1; min-width: 0; }
+.space-menu .error-text { flex-basis: 100%; }
+.space-dialog { width: 520px; }
+.space-settings { display: grid; gap: 12px; }
+.space-settings h3 { font-size: 15px; }
+.space-settings form { display: flex; align-items: center; gap: 6px; }
+.space-settings form label { display: flex; flex: 1; align-items: center; gap: 10px; }
+.space-settings form input { flex: 1; min-width: 0; }
+.space-settings ul { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 4px; }
+.space-settings li { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 3px 8px 3px 10px; }
+.space-settings li + li { border-top: 1px solid var(--grid); }
+.space-settings li .name { flex: 1; min-width: 0; }
 .capacity { display: grid; gap: 3px; color: var(--text-2); font-size: 13px; }
 .capacity b { color: var(--text); font-weight: 600; }
 .capacity .meter { width: 100%; min-width: 150px; }

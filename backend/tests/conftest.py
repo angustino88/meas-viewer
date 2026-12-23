@@ -1,6 +1,9 @@
+import hashlib
 import os
 import tempfile
 import time
+import uuid
+from datetime import timedelta
 
 # Settings are read when the app is imported, so the environment comes first.
 _dir = tempfile.mkdtemp(prefix="meas-viewer-test-")
@@ -9,14 +12,16 @@ os.environ.setdefault("MV_DATABASE_URL", f"sqlite:///{_dir}/test.db")
 os.environ["MV_JOB_BACKEND"] = "thread"
 os.environ["MV_CHUNK_BYTES"] = "100000"
 os.environ["MV_DISK_BLOCK_PERCENT"] = "100"
+os.environ["MV_AAD_TENANT_ID"], os.environ["MV_AAD_CLIENT_ID"] = str(uuid.uuid4()), "tests"
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app.core.db import get_engine  # noqa: E402
-from app.domain.models import Base  # noqa: E402
+from app.core.db import get_engine, session_scope  # noqa: E402
+from app.domain.models import Base, User, UserSession, utcnow  # noqa: E402
 from app.main import app  # noqa: E402
 from app.samples import write_all  # noqa: E402
+from app.services import auth, workspaces  # noqa: E402
 
 API = "/api/v1"
 
@@ -30,9 +35,19 @@ def samples(tmp_path_factory):
 
 @pytest.fixture(scope="session")
 def client():
+    """Signed in as one user. The login itself is tested in test_auth.py."""
     Base.metadata.drop_all(get_engine())
     Base.metadata.create_all(get_engine())
-    with TestClient(app) as c:
+    token = uuid.uuid4().hex
+    with session_scope() as s:
+        user = User(tenant_id="t", object_id="o", username="test@example.com", display_name="Test")
+        s.add(user)
+        s.flush()
+        workspaces.add_first(s, user)
+        digest = hashlib.sha256(token.encode()).hexdigest()
+        expires = utcnow() + timedelta(hours=1)
+        s.add(UserSession(token_hash=digest, user_id=user.id, expires_at=expires))
+    with TestClient(app, cookies={auth.COOKIE: token}) as c:
         yield c
 
 

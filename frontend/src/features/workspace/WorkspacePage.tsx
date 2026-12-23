@@ -19,6 +19,7 @@ import { GraphWindow } from '../graph/GraphWindow'
 import { MethodSelect, StatisticsTable } from '../graph/StatisticsTable'
 import { Guide } from '../guide/Guide'
 import { UserMenu } from '../login/Login'
+import { choose } from '../spaces/spaces'
 import { resetTrace } from '../trace/state'
 import { TracePanel } from '../trace/TracePanel'
 import { type Source } from './compare'
@@ -51,6 +52,8 @@ export function WorkspacePage({ id }: { id: string }) {
   }, [id, reset])
   const duration = measurement.data?.duration_ns
   useEffect(() => { if (duration) setDuration(duration) }, [duration, setDuration])
+  const space = measurement.data?.workspace_id
+  useEffect(() => { if (space) choose(space) }, [space]) // for the way back to all files
   const canLog = measurement.data ? measurement.data.frame_count !== null : null
   useEffect(() => { if (canLog !== null) openRecording(id, canLog) }, [id, canLog])
   useSession(id, channels.data) // after the effects above, which empty the graph

@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.db import session_scope
-from app.domain.models import Job, Measurement, Status, UploadChunk, User, utcnow
+from app.domain.models import Job, Measurement, Status, UploadChunk, User, Workspace, utcnow
 from app.services import jobs
 from app.services.cleanup import used_by
 from app.services.errors import ServiceError
@@ -97,13 +97,13 @@ def received(s: Session, m: Measurement) -> list[UploadChunk]:
     )
 
 
-def _same_file(s: Session, user: User | None, mark: str, size: int, states: list[Status]):
+def _same_file(s: Session, workspace: str, mark: str, size: int, states: list[Status]):
     return s.scalar(
         select(Measurement)
         .where(
             Measurement.fingerprint == mark,
             Measurement.size_bytes == size,
-            Measurement.owner_id == (user.id if user else None),
+            Measurement.workspace_id == workspace,
             Measurement.status.in_(states),
         )
         .order_by(Measurement.created_at.desc())
@@ -111,14 +111,14 @@ def _same_file(s: Session, user: User | None, mark: str, size: int, states: list
     )
 
 
-def find_duplicate(s: Session, user: User | None, mark: str, size: int) -> Measurement | None:
-    """The same file, already uploaded by the same user. For a ZIP, a recording from it."""
+def find_duplicate(s: Session, workspace: str, mark: str, size: int) -> Measurement | None:
+    """The same file, already in the same workspace. For a ZIP, a recording from it."""
     states = [Status.READY, Status.QUEUED, Status.INDEXING]
-    return _same_file(s, user, mark, size, states) or s.scalar(
+    return _same_file(s, workspace, mark, size, states) or s.scalar(
         select(Measurement)
         .where(
             Measurement.archive_fingerprint == mark,
-            Measurement.owner_id == (user.id if user else None),
+            Measurement.workspace_id == workspace,
             Measurement.status.in_(states),
         )
         .order_by(Measurement.created_at)
@@ -126,13 +126,14 @@ def find_duplicate(s: Session, user: User | None, mark: str, size: int) -> Measu
     )
 
 
-def find_interrupted(s: Session, user: User | None, mark: str, size: int) -> Measurement | None:
-    return _same_file(s, user, mark, size, [Status.UPLOADING])
+def find_interrupted(s: Session, workspace: str, mark: str, size: int) -> Measurement | None:
+    return _same_file(s, workspace, mark, size, [Status.UPLOADING])
 
 
 def start(
     s: Session,
-    user: User | None,
+    w: Workspace,
+    user: User,
     name: str,
     size: int,
     mark: str | None,
@@ -142,9 +143,9 @@ def start(
     limit = get_settings().max_upload_bytes
     if size > limit:
         raise ServiceError(413, f"The file is larger than the limit of {limit / 1e9:g} GB.")
-    check_room(s, user, size, storage)
+    check_room(s, w, user, size, storage)
     m = Measurement(
-        owner_id=user.id if user else None,
+        workspace_id=w.id,
         filename=filename,
         format=fmt,
         size_bytes=size,
@@ -167,23 +168,36 @@ def check_name(name: str) -> tuple[str, str]:
     return filename, fmt
 
 
+def check_quota(s: Session, w: Workspace, size: int, user: User, what: str = "This file") -> None:
+    """Files count for the owner of the workspace, and not for `user`, who has added them."""
+    quota = get_settings().quota_bytes
+    if used_by(s, w.owner) + size <= quota:
+        return
+    whose, of = "your limit", ""
+    if user.id != w.owner_id:
+        whose, of = "the limit", f" for {w.owner.display_name}, who owns this workspace"
+    raise ServiceError(
+        413,
+        f"{what} would exceed {whose} of {quota / 1e9:g} GB{of}. "
+        "Delete files you no longer need first.",
+    )
+
+
 def check_room(
     s: Session,
-    user: User | None,
+    w: Workspace,
+    user: User,
     size: int,
     storage: LocalStorage,
     archive: Measurement | None = None,
 ) -> None:
     """With `archive`, `size` is that of its unpacked files. They replace the ZIP."""
     settings = get_settings()
-    used = used_by(s, user) - (archive.size_bytes if archive else 0) if user else 0
-    if user and used + size > settings.quota_bytes:
-        what = f"Unpacked, this ZIP has {size / 1e9:.3g} GB and" if archive else "This file"
-        raise ServiceError(
-            413,
-            f"{what} would exceed your limit of {settings.quota_bytes / 1e9:g} GB. "
-            "Delete files you no longer need first.",
-        )
+    if archive:
+        what = f"Unpacked, this ZIP has {size / 1e9:.3g} GB and"
+        check_quota(s, w, size - archive.size_bytes, user, what)
+    else:
+        check_quota(s, w, size, user)
     # Uploads and conversions in progress have not used all of their space yet.
     pending = s.scalar(
         select(func.coalesce(func.sum(Measurement.size_bytes), 0)).where(

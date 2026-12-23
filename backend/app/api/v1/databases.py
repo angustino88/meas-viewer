@@ -1,7 +1,16 @@
 from fastapi import APIRouter, HTTPException, UploadFile
 from sqlalchemy import func, select
 
-from app.api.deps import CurrentUser, Db, Storage, own_measurement, ready_measurement, require_ready
+from app.api.deps import (
+    CurrentUser,
+    Db,
+    EditWorkspace,
+    OpenWorkspace,
+    Storage,
+    editable_measurement,
+    ready_measurement,
+    require_ready,
+)
 from app.api.schemas import AttachmentOut, AttachRequest, DatabaseOut
 from app.core.config import get_settings
 from app.decoders.dbc import InvalidDatabase
@@ -10,16 +19,12 @@ from app.domain.models import (
     ChannelGroup,
     DatabaseAttachment,
     FrameIdSummary,
-    User,
 )
 from app.processing.series import remove_group_files
-from app.services import databases
+from app.services import databases, workspaces
+from app.services.workspaces import Role
 
 router = APIRouter(tags=["databases"])
-
-
-def _id(user: User | None) -> str | None:
-    return user.id if user else None
 
 
 def _attachment(a: DatabaseAttachment) -> AttachmentOut:
@@ -37,15 +42,15 @@ def _attachment(a: DatabaseAttachment) -> AttachmentOut:
 
 
 @router.get("/databases")
-def list_databases(s: Db, user: CurrentUser) -> list[DatabaseOut]:
+def list_databases(s: Db, w: OpenWorkspace) -> list[DatabaseOut]:
     rows = s.scalars(
-        select(BusDatabase).where(BusDatabase.owner_id == _id(user)).order_by(BusDatabase.filename)
+        select(BusDatabase).where(BusDatabase.workspace_id == w.id).order_by(BusDatabase.filename)
     )
     return [DatabaseOut.model_validate(d, from_attributes=True) for d in rows]
 
 
 @router.post("/databases", status_code=201)
-def upload_database(file: UploadFile, s: Db, user: CurrentUser, storage: Storage) -> DatabaseOut:
+def upload_database(file: UploadFile, s: Db, w: EditWorkspace, storage: Storage) -> DatabaseOut:
     name = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
     if not name.lower().endswith(".dbc"):
         raise HTTPException(400, "Only DBC files are supported.")
@@ -54,7 +59,7 @@ def upload_database(file: UploadFile, s: Db, user: CurrentUser, storage: Storage
     if len(content) > limit:
         raise HTTPException(413, "This DBC file is too large.")
     try:
-        row = databases.save_database(s, _id(user), name[:255], content, storage)
+        row = databases.save_database(s, w.id, name[:255], content, storage)
     except InvalidDatabase as exc:
         raise HTTPException(400, str(exc)) from exc
     s.commit()
@@ -64,8 +69,9 @@ def upload_database(file: UploadFile, s: Db, user: CurrentUser, storage: Storage
 @router.delete("/databases/{database_id}", status_code=204)
 def delete_database(database_id: str, s: Db, user: CurrentUser, storage: Storage) -> None:
     row = s.get(BusDatabase, database_id)
-    if row is None or row.owner_id != _id(user):
+    if row is None or row.workspace_id is None:
         raise HTTPException(404, "This DBC file does not exist.")
+    workspaces.find(s, user, row.workspace_id, Role.EDIT)
     used = s.scalar(select(func.count()).where(DatabaseAttachment.database_id == database_id))
     if used:
         raise HTTPException(409, f"This DBC file is attached to {used} recording(s).")
@@ -105,11 +111,11 @@ def list_attachments(measurement_id: str, s: Db, user: CurrentUser) -> list[Atta
 def attach_database(
     measurement_id: str, body: AttachRequest, s: Db, user: CurrentUser, storage: Storage
 ) -> AttachmentOut:
-    m = require_ready(own_measurement(s, measurement_id, user))
+    m = require_ready(editable_measurement(s, measurement_id, user))
     if not m.frame_count:
         raise HTTPException(409, "This file has no CAN frames, so it does not need a DBC.")
     database = s.get(BusDatabase, body.database_id)
-    if database is None or database.owner_id != _id(user):
+    if database is None or database.workspace_id != m.workspace_id:
         raise HTTPException(404, "This DBC file does not exist.")
     exists = s.scalar(
         select(DatabaseAttachment.id).where(
@@ -131,7 +137,7 @@ def attach_database(
 def detach_database(
     measurement_id: str, attachment_id: str, s: Db, user: CurrentUser, storage: Storage
 ) -> None:
-    m = own_measurement(s, measurement_id, user)
+    m = editable_measurement(s, measurement_id, user)
     a = s.get(DatabaseAttachment, attachment_id)
     if a is None or a.measurement_id != measurement_id:
         raise HTTPException(404, "This DBC is not attached.")

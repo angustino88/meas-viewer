@@ -5,6 +5,7 @@ import type { Group } from '../../api/types'
 import { formatCount } from '../../shared/format'
 import { IconButton, Notice, Spinner } from '../../shared/ui'
 import { forgetMissing } from '../analysis/events'
+import { spaceOf } from '../spaces/spaces'
 import { useWorkspace } from '../workspace/store'
 
 export function DatabaseBar({ measurementId, mine }: { measurementId: string; mine: boolean }) {
@@ -58,12 +59,13 @@ function AttachForm({ measurementId, onDone }: { measurementId: string; onDone: 
   const client = useQueryClient()
   const [channel, setChannel] = useState<number | null>(null)
   const channels = useQuery({ queryKey: ['can-channels', measurementId], queryFn: () => api.canChannels(measurementId) })
-  const databases = useQuery({ queryKey: ['databases'], queryFn: api.databases })
+  const workspace = spaceOf(measurementId)
+  const databases = useQuery({ queryKey: ['databases', workspace], queryFn: () => api.databases(workspace) })
   const chosen = channel ?? channels.data?.[0]?.channel ?? 1
 
   const attach = useMutation({
     mutationFn: async (source: File | string) => {
-      const id = typeof source === 'string' ? source : (await api.uploadDatabase(source)).id
+      const id = typeof source === 'string' ? source : (await api.uploadDatabase(workspace, source)).id
       await api.attach(measurementId, id, chosen)
     },
     onSuccess: onDone,

@@ -1,0 +1,66 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { type FormEvent, useState } from 'react'
+import { api } from '../../api/client'
+import type { Workspace } from '../../api/types'
+import { formatBytes } from '../../shared/format'
+import { Popup } from '../../shared/Popup'
+import { Icon } from '../../shared/ui'
+import { choose, EVERYONE } from './spaces'
+
+/** Chooses the workspace whose recordings are listed, and makes new ones. `shared` counts the recordings outside of them. */
+export function SpaceMenu({ spaces, current, shared }: { spaces: Workspace[]; current: Workspace | typeof EVERYONE; shared: number }) {
+  const [open, setOpen] = useState(false)
+  const pick = (id: string) => { choose(id); setOpen(false) }
+  const own = spaces.filter((w) => w.role === 'owner')
+  const others = spaces.filter((w) => w.role !== 'owner')
+  const row = (w: Workspace) => (
+    <Row key={w.id} name={w.name} on={w === current} pick={() => pick(w.id)}
+      about={w.role !== 'owner' ? `${w.owner}, ${w.role === 'edit' ? 'can edit' : 'view only'}` : w.members ? `Shared with ${w.members}` : ''}
+      size={`${w.recordings} recording${w.recordings === 1 ? '' : 's'}, ${formatBytes(w.size_bytes)}`} />
+  )
+  return (
+    <Popup open={open} onClose={() => setOpen(false)} width={420} button={
+      <h2><button type="button" className="space-button" aria-expanded={open} title="Choose a workspace" onClick={() => setOpen(!open)}>
+        <span className="name">{current === EVERYONE ? 'Shared with everyone' : current.name}</span><Icon name="down" />
+      </button></h2>
+    }>
+      <div className="space-menu">
+        <h3>My workspaces</h3>
+        <ul>{own.map(row)}</ul>
+        {others.length > 0 && <><h3>Shared with me</h3><ul>{others.map(row)}</ul></>}
+        {(shared > 0 || current === EVERYONE) && (
+          <ul className="apart"><Row name="Shared with everyone" on={current === EVERYONE} pick={() => pick(EVERYONE)} about="" size={`${shared} recording${shared === 1 ? '' : 's'}`} /></ul>
+        )}
+        <New done={pick} />
+      </div>
+    </Popup>
+  )
+}
+
+const Row = ({ name, about, size, on, pick }: { name: string; about: string; size: string; on: boolean; pick: () => void }) => (
+  <li>
+    <button type="button" aria-current={on || undefined} onClick={pick}>
+      <span className="tick">{on && <Icon name="check" size={14} />}</span>
+      <span className="name" title={name}>{name}</span>
+      {about && <span className="muted small about" title={about}>{about}</span>}
+      <span className="muted small">{size}</span>
+    </button>
+  </li>
+)
+
+function New({ done }: { done: (id: string) => void }) {
+  const client = useQueryClient()
+  const [name, setName] = useState('')
+  const create = useMutation({
+    mutationFn: () => api.createWorkspace(name),
+    onSuccess: async (w) => { await client.invalidateQueries({ queryKey: ['workspaces'] }); done(w.id) },
+  })
+  const submit = (e: FormEvent) => { e.preventDefault(); if (name.trim()) create.mutate() }
+  return (
+    <form onSubmit={submit}>
+      <input aria-label="Name of the new workspace" placeholder="New workspace, for example a project" maxLength={80} value={name} onChange={(e) => { setName(e.target.value); create.reset() }} />
+      <button type="submit" disabled={!name.trim() || create.isPending}>Create</button>
+      {create.error && <p className="error-text" role="alert">{create.error.message}</p>}
+    </form>
+  )
+}

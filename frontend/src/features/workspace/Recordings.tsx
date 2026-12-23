@@ -5,6 +5,7 @@ import type { Measurement } from '../../api/types'
 import { formatSeconds, formatStart, parseSeconds } from '../../shared/format'
 import { Dialog, FormatBadge, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { origin } from '../files/archive'
+import { spaceOf, useSpaces } from '../spaces/spaces'
 import { addRecording, drawSame, isCanLog, realOffset } from './compare'
 import { useLayout } from './shortcuts'
 import { type Compared, LETTERS, useWorkspace } from './store'
@@ -22,6 +23,8 @@ function Choose({ measurementId, done }: { measurementId: string; done: () => vo
   const [search, setSearch] = useState('')
   const [same, setSame] = useState(true)
   const list = useQuery({ queryKey: ['measurements'], queryFn: api.measurements })
+  const spaces = useSpaces()
+  const here = spaceOf(measurementId)
   const add = useMutation({
     mutationFn: (m: Measurement) => addRecording(m.id),
     onSuccess: (_, m) => {
@@ -31,7 +34,10 @@ function Choose({ measurementId, done }: { measurementId: string; done: () => vo
       done()
     },
   })
+  // Those of the same workspace come first.
   const others = list.data?.filter((m) => m.status === 'READY' && m.id !== measurementId && !compared.some((c) => c.id === m.id))
+    .sort((a, b) => Number(b.workspace_id === here) - Number(a.workspace_id === here))
+  const placeOf = (m: Measurement) => (m.workspace_id === here ? null : spaces.data?.find((w) => w.id === m.workspace_id)?.name ?? m.owner)
   const words = search.toLowerCase().split(/\s+/).filter(Boolean)
   const found = others?.filter((m) => words.every((w) => `${m.filename} ${m.archive_path ?? ''}`.toLowerCase().includes(w)))
 
@@ -47,7 +53,7 @@ function Choose({ measurementId, done }: { measurementId: string; done: () => vo
           <li key={m.id}>
             <button type="button" disabled={add.isPending} onClick={() => add.mutate(m)}>
               <FormatBadge format={m.format} />
-              <span className="name" title={m.archive_path ?? m.filename}>{m.filename}{m.archive_path && <span className="muted small"> {origin(m)}</span>}</span>
+              <span className="name" title={m.archive_path ?? m.filename}>{m.filename}{m.archive_path && <span className="muted small"> {origin(m)}</span>}{placeOf(m) && <span className="tag shared">{placeOf(m)}</span>}</span>
               <span className="muted small">{m.start_time_ns && formatStart(m.start_time_ns, !isCanLog(m))}</span>
               <span className="muted small length">{m.duration_ns !== null && `${formatSeconds(m.duration_ns, 1)} s`}</span>
             </button>

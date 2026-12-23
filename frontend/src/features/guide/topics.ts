@@ -28,6 +28,7 @@ export const TOPICS: Topic[] = [
       'Click **Upload**, or drop files anywhere on the page: MF4, MDF, BLF or ASC, also in a ZIP file or a folder.',
       'When the status is **Ready**, click the name to open the recording.',
       'The pin keeps a recording. Others are deleted some time after they were last opened, see **Deleted on**.',
+      'Click the name above the list to choose a workspace or to create one, for example for each project. **Share** opens it for chosen people.',
     ],
     tips: ['The viewer does not change your recording. Keep your original file anyway.'],
   },
