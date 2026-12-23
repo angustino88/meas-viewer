@@ -59,7 +59,7 @@ export function VehiclePanel({ measurementId, groups }: { measurementId: string;
   const others = useMemo(() => {
     const part = current && partOf(current, groups, true)
     if (!part || !Object.keys(part.signals).length) return null
-    return { ...part, options: { ...current.options, path: 'auto' as const, wheelbase: 2.7, ratio: 15 } }
+    return { ...part, options: { ...current.options, path: 'auto' as const, wheelbase: 2.7, ratio: 15, track: 1.55, wheel_radius: 0.32, speed_signal: false } }
   }, [current, groups])
   const look = (n: number, enabled: boolean) => ({
     queryKey: ['surroundings', measurementId, others, n],
@@ -141,8 +141,12 @@ function PlayButtons() {
 function Readouts({ measurementId, signals, adjust, data, pose }: { measurementId: string; signals: Map<VehicleRole, SignalInfo>; adjust: Record<string, Adjust>; data: VehicleData | null; pose: Pose | null }) {
   const { values, current } = useProbeValues(measurementId, [...signals.values()].map((s) => s.id))
   const dragging = useWorkspace((s) => s.dragging)
+  const calculated = pose && data?.from_wheels ? data.speed?.[pose.index] : undefined
   return (
     <dl className="vehicle-values">
+      {calculated != null && (
+        <div title="Of the middle of the rear axle, calculated from the wheels without those that slip"><dt>Calculated speed</dt><dd>{(Math.abs(calculated) * 3.6).toFixed(2)} km/h</dd></div>
+      )}
       {ROLES.flatMap(({ role, label }) => {
         const signal = signals.get(role)
         if (!signal) return []
@@ -152,7 +156,7 @@ function Readouts({ measurementId, signals, adjust, data, pose }: { measurementI
         const changed = own && typeof value === 'number' ? value * own.factor + own.offset : value
         const state = own?.values[String(value)] ?? signal.value_table?.[String(value)]
         const text = state ?? readout(changed, null, own?.unit || signal.unit, role === 'latitude' || role === 'longitude' ? 9 : 5)
-        return [<div key={role} title={[signal.name, adjustText(own)].filter(Boolean).join(': ')}><dt>{label}</dt><dd>{role === 'brake' && pose?.braking && <i className="brake-lamp" />}{text}</dd></div>]
+        return [<div key={role} title={[signal.name, adjustText(own)].filter(Boolean).join(': ')}><dt>{label}</dt><dd>{((role === 'brake' && pose?.braking) || pose?.slips.some((w) => w === role)) && <i className="brake-lamp" />}{text}{pose?.slips.some((w) => w === role) && ', slips'}</dd></div>]
       })}
     </dl>
   )
@@ -252,7 +256,7 @@ function Scene({ data, pose, scene, mode }: { data: VehicleData; pose: Pose | nu
       <canvas ref={canvas} style={size} role="img" aria-label="The car and its path from above" />
       {second && <b className="xy-probe p2" style={second}><span>P2</span></b>}
       <span className="vehicle-scale" style={{ width: bar * camera.scale }}>{lengthText(bar)}</span>
-      {data.method === 'gps' && <span className="vehicle-north" title="North"><i style={{ transform: `rotate(${camera.angle ?? 0}rad)` }}><Icon name="up" /></i>N</span>}
+      {(data.method === 'gps' || data.method === 'all') && <span className="vehicle-north" title="North"><i style={{ transform: `rotate(${camera.angle ?? 0}rad)` }}><Icon name="up" /></i>N</span>}
       {!!scene?.objects.length && !outside && !trueSize(camera) && <span className="vehicle-hint">Zoom in to see the others on the road.</span>}
       {(outside || !pose) && <span className="vehicle-hint">{pose ? 'The car is outside of this picture.' : 'The position at P1 is not known.'}</span>}
       {point && (

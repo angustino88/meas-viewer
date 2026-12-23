@@ -5,7 +5,7 @@ import type { Draft } from './vehicle'
 import { objectKey, ofObjects, others, readMapping, readTable, resolve, without, writeMapping } from './vehicleMap'
 
 const options: VehicleOptions = {
-  wheelbase: 2.7, ratio: 15, yaw_right: false, steering_right: false, path: 'auto', objects_right: false, objects_ground: false, objects_center: false, objects_from: 3.65, lanes_right: false, lanes_from: 3.65,
+  wheelbase: 2.7, ratio: 15, yaw_right: false, steering_right: false, path: 'auto', track: 1.55, wheel_radius: 0.32, speed_signal: false, objects_right: false, objects_ground: false, objects_center: false, objects_from: 3.65, lanes_right: false, lanes_from: 3.65,
 }
 const group = (name: string, signals: string[], source = 'CAN 1') => ({ name, source, sample_count: 5, signals: signals.map((x) => ({ id: `${source}/${name}/${x}`, name: x, kind: 'numeric' })) }) as unknown as Group
 const car = [
@@ -51,6 +51,9 @@ it('says in which line something is wrong', () => {
   expect(problems[0]).toBe('Line 2, host.speed: Speed is in several messages. Fill in the message or the channel.')
   expect(problems[2]).toContain('Gone in Status is not in this recording')
   expect(ids(read(['host.speed;Speed;;CAN 2'], twice).draft)).toEqual({ speed: 'Speed' })
+  expect(read(['option.speed_from;signal', 'host.wheel_speed_rl;Speed;;CAN 2;60;;rpm', 'option.wheel_radius;0,31'], twice).draft).toEqual({
+    signals: { wheel_speed_rl: 'CAN 2/Status/Speed' }, adjust: { wheel_speed_rl: { factor: 60, offset: 0, unit: 'rpm', values: {} } }, options: { ...options, speed_signal: true, wheel_radius: 0.31 },
+  })
   expect(() => readMapping('Speed\r\nGear', car, options)).toThrow('This is not a mapping')
   expect(() => readMapping('', car, options)).toThrow('This is not a mapping')
 })

@@ -3,7 +3,7 @@ import type { RoadUser, SurroundingsData, VehicleOptions } from '../../api/types
 import { aheadText, sceneAt, sideText, speedText } from './surroundings'
 
 const options: VehicleOptions = {
-  wheelbase: 2.7, ratio: 15, yaw_right: false, steering_right: false, path: 'auto', objects_right: false, objects_ground: false, objects_center: false, objects_from: 3.65, lanes_right: false, lanes_from: 3.65,
+  wheelbase: 2.7, ratio: 15, yaw_right: false, steering_right: false, path: 'auto', track: 1.55, wheel_radius: 0.32, speed_signal: false, objects_right: false, objects_ground: false, objects_center: false, objects_from: 3.65, lanes_right: false, lanes_from: 3.65,
 }
 const data = (objects: RoadUser[], lanes: SurroundingsData['lanes'] = {}): SurroundingsData => ({ status: 'ready', t_ns: [0, 5e7, 1e8], objects, lanes, notes: [] })
 const user = (x: (number | null)[], more: Partial<RoadUser> = {}): RoadUser => ({ key: '1', distance_x: x, distance_y: [2, 2, 2], ...more })

@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from app.processing import fusion, wheels
 from app.processing.formula import Series, held
 
 NS = 1e9
@@ -30,50 +31,135 @@ class Inputs:
     latitude: Series | None = None
     longitude: Series | None = None
     reverse: Series | None = None  # 1 while driving backwards
+    wheels: dict[str, Series] = field(default_factory=dict)  # by the names in wheels.WHEELS
+    from_wheels: bool = True  # the speed, if there are wheels
     wheelbase: float = 2.7
+    track: float = 1.55  # m between the left and the right wheel
 
 
 @dataclass
 class Motion:
-    method: str  # gps | yaw_rate | steering | straight
+    method: str  # all | gps | yaw_rate | wheels | steering | straight
     t_ns: np.ndarray
     x: np.ndarray  # NaN where the movement is not known
     y: np.ndarray
     heading: np.ndarray
     offsets: list[float] = field(default_factory=list)  # of the yaw rate, one for each stop
     gaps: int = 0
+    speed: np.ndarray | None = None  # m/s of the middle of the rear axle, less than 0 backwards
+    slips: dict[str, np.ndarray] = field(default_factory=dict)
+    scale: float | None = None  # true speed / speed of the signals, measured with GPS
+    mirrored: bool = False  # GPS says that the yaw rate has the other sign
 
 
 def methods(i: Inputs) -> list[str]:
     """How the path can be calculated, the best one first."""
-    found = ["gps"] if i.latitude and i.longitude else []
-    if i.speed:
-        found += [name for name in ("yaw_rate", "steering") if getattr(i, name)]
-        found += ["straight"]
-    return found
+    gps = bool(i.latitude and i.longitude)
+    moves = bool(i.speed) or wheels.usable(i.wheels)
+    turns = _turns(i) if moves else []
+    found = ["all"] if gps and turns else []
+    found += ["gps"] if gps else []
+    return found + turns + (["straight"] if moves else [])
+
+
+def _turns(i: Inputs) -> list[str]:
+    rear = {"wheel_speed_rl", "wheel_speed_rr"} <= set(i.wheels)
+    there = {"yaw_rate": i.yaw_rate, "wheels": rear, "steering": i.steering}
+    return [name for name, x in there.items() if x]
 
 
 def calculate(i: Inputs, method: str) -> Motion:
     if method == "gps":
         return _from_gps(i)
-    t = _grid(i.speed.t)
-    v, known = _at(i.speed, t, GAP)
-    if i.reverse:
-        v = np.where(held(i.reverse, t) == 1, -np.abs(v), v)
-    turn, offsets = np.zeros(len(t)), []
-    if method == "yaw_rate":
-        turn, sure = _at(i.yaw_rate, t, GAP)
-        offset, offsets = _offset(t, v, turn, known & sure)
-        turn, known = turn - offset, known & sure
-    elif method == "steering":
-        angle, sure = _at(i.steering, t, GAP)
-        turn, known = v * np.tan(np.clip(angle, -1.2, 1.2)) / i.wheelbase, known & sure
+    turns = _turns(i)
+    by = method if method in turns else turns[0] if turns else "straight"
+    t, v, turn, known, sure, offsets, slips = _own(i, by)
+    if method == "all":
+        return _from_all(i, t, v, turn, known & sure, offsets, slips)
+    if method == "straight":
+        turn = np.zeros(len(t))
+    else:
+        known = known & sure
     v, turn = np.where(known, v, 0.0), np.where(known, turn, 0.0)
     dt = np.diff(t) / NS
     heading = np.pi / 2 + _sum((turn[1:] + turn[:-1]) / 2 * dt)
     way, middle = (v[1:] + v[:-1]) / 2 * dt, (heading[1:] + heading[:-1]) / 2
     x, y = _sum(way * np.cos(middle)), _sum(way * np.sin(middle))
-    return _motion(method, t, x, y, heading, known, offsets)
+    found = _motion(method, t, x, y, heading, known, offsets if method == "yaw_rate" else [])
+    found.speed, found.slips = np.where(known, v, np.nan), slips
+    return found
+
+
+def _own(i: Inputs, by: str) -> tuple:
+    """Speed and yaw rate from the sensors of the car, and where they are known."""
+    from_wheels = wheels.usable(i.wheels) and (i.from_wheels or not i.speed)
+    axle = "r" if {"wheel_speed_rl", "wheel_speed_rr"} <= set(i.wheels) else "f"
+    main = i.wheels[f"wheel_speed_{axle}l"] if from_wheels else i.speed
+    t = _grid(main.t)
+    rolled, there = {}, {}
+    for name, s in i.wheels.items():
+        good = np.abs(s.v) < wheels.FASTEST  # everything else means "not available"
+        v, there[name] = _at(Series(s.t, np.where(good, np.abs(s.v), np.nan)), t, GAP)
+        rolled[name] = np.where(there[name], v, np.nan)
+    back = held(i.reverse, t) == 1 if i.reverse else np.zeros(len(t), bool)
+    sign = np.where(back, -1.0, 1.0)
+    if from_wheels:
+        pair = [f"wheel_speed_{axle}l", f"wheel_speed_{axle}r"]
+        known = there[pair[0]] & there[pair[1]]
+        v = np.nan_to_num(rolled[pair[0]] + rolled[pair[1]]) / 2
+    else:
+        v, known = _at(i.speed, t, GAP)
+        sign = np.where(back, -np.sign(v), 1.0)  # can be less than 0 backwards already
+
+    turn, sure, offsets = np.zeros(len(t)), np.ones(len(t), bool), []
+    if by == "yaw_rate":
+        turn, sure = _at(i.yaw_rate, t, GAP)
+        offset, offsets = _offset(t, v, turn, known & sure)
+        turn = turn - offset
+    elif by == "wheels":
+        sure = there["wheel_speed_rl"] & there["wheel_speed_rr"]
+        turn = np.nan_to_num(wheels.turning(rolled, i.track)) * np.where(back, -1.0, 1.0)
+    elif by == "steering":
+        angle, sure = _at(i.steering, t, GAP)
+        bend = np.tan(np.clip(angle, -1.2, 1.2)) / i.wheelbase
+        turn = v * sign * bend
+    slips = {}
+    if from_wheels:
+        found = wheels.combine(
+            rolled, np.where(sure, turn, 0.0) * sign, i.wheelbase, i.track, _step(t)
+        )
+        v, slips = np.nan_to_num(found.speed), found.slips
+        if by == "steering":
+            turn = v * sign * bend
+    return t, v * sign, turn, known, sure, offsets, slips
+
+
+def _step(t: np.ndarray) -> float:
+    return (t[1] - t[0]) / NS if len(t) > 1 else STEP
+
+
+def _from_all(i: Inputs, t, v, turn, known, offsets, slips) -> Motion:
+    """GPS and the sensors of the car together. Where one is missing, the other one goes on."""
+    ts, px, py = _flat(i)
+    gps = _from_gps(i)
+    inside = (t >= gps.t_ns[0]) & (t <= gps.t_ns[-1])
+    x, y = (np.where(inside, np.interp(t, gps.t_ns, a), np.nan) for a in (gps.x, gps.y))
+    heading = np.interp(t, gps.t_ns, gps.heading)
+    speed, results = np.where(known, v, np.nan), []
+    edges = np.flatnonzero(np.diff(known, prepend=False, append=False))
+    seconds, fixes = (t - t[0]) / NS, ((ts - t[0]) / NS, px, py)
+    for a, b in zip(edges[::2], edges[1::2], strict=True):
+        part = slice(a, b)
+        if b - a > 2 and (one := fusion.fuse(seconds[part], v[part], turn[part], fixes)):
+            x[part], y[part], heading[part] = one.x, one.y, one.heading
+            speed[part] = v[part] * one.scale
+            results.append((b - a, one))
+    found = _motion("all", t, x, y, heading, np.isfinite(x), offsets)
+    found.speed, found.slips = speed, slips
+    if results:
+        longest = max(results, key=lambda r: r[0])[1]
+        found.scale, found.mirrored = longest.scale, longest.mirrored
+    return found
 
 
 def _motion(method, t, x, y, heading, known, offsets=None) -> Motion:
@@ -162,11 +248,15 @@ def _nearest(s: Series, t: np.ndarray) -> np.ndarray:
     return s.v[np.where(np.abs(s.t[after] - t) < np.abs(t - s.t[before]), after, before)]
 
 
-def _from_gps(i: Inputs) -> Motion:
+def _flat(i: Inputs) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Flat around the first position. Over 100 km this is wrong by less than the drawn car."""
     ts, lat, lon = _fixes(i)
-    # Flat around the first position. Over 100 km this is wrong by less than the drawn car.
     px = np.radians(lon - lon[0]) * EARTH * np.cos(np.radians(lat[0]))
-    py = np.radians(lat - lat[0]) * EARTH
+    return ts, px, np.radians(lat - lat[0]) * EARTH
+
+
+def _from_gps(i: Inputs) -> Motion:
+    ts, px, py = _flat(i)
     t = _grid(ts)
     x, known = _at(Series(ts, px), t, GAP_GPS)
     y, _ = _at(Series(ts, py), t, GAP_GPS)

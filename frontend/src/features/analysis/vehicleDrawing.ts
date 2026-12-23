@@ -4,6 +4,7 @@ import { metres, type Scene, WALKER } from './surroundings'
 import { type Camera, type Pose, roundLength, type Size, toScreen } from './vehicle'
 
 const CAR = { behind: 0.9, wheelbase: 2.7, ahead: 0.95, width: 1.8 } // m
+const RED = '#e5231b'
 const LENGTH = CAR.behind + CAR.wheelbase + CAR.ahead
 const SMALLEST = 46 // px. On a long way a car in its true size could not be seen
 /** From here on everything has its true size, so the others can be drawn next to the car. */
@@ -123,12 +124,14 @@ function drawCar(ctx: CanvasRenderingContext2D, at: { left: number; top: number 
   ctx.save()
   ctx.translate(at.left, at.top) // the middle of the rear axle, which follows the path
   ctx.rotate(-pose.heading)
-  ctx.fillStyle = color.text
+  // A wheel that locks or spins is red.
+  const wheelColor = (axle: 'f' | 'r', side: number) => (pose.slips.includes(`wheel_speed_${axle}${side < 0 ? 'l' : 'r'}`) ? RED : color.text)
   for (const [x, angle] of [[0, 0], [CAR.wheelbase, -pose.wheel]] as const) {
     for (const side of [-1, 1]) {
       ctx.save()
       ctx.translate(x * m, side * 0.82 * m)
       ctx.rotate(angle)
+      ctx.fillStyle = wheelColor(x ? 'f' : 'r', side)
       box(-0.36, -0.14, 0.72, 0.28, 0.08)
       ctx.fill()
       ctx.restore()
@@ -144,8 +147,8 @@ function drawCar(ctx: CanvasRenderingContext2D, at: { left: number; top: number 
   ctx.lineWidth = 1.5
   ctx.stroke()
   // Front wheels again, because they show where the driver steers.
-  ctx.fillStyle = color.text
   for (const side of [-1, 1]) {
+    ctx.fillStyle = wheelColor('f', side)
     ctx.save()
     ctx.translate(CAR.wheelbase * m, side * 0.72 * m)
     ctx.rotate(-pose.wheel)
@@ -163,10 +166,10 @@ function drawCar(ctx: CanvasRenderingContext2D, at: { left: number; top: number 
   for (const side of [-1, 1]) {
     const y = side < 0 ? -half + 0.1 : half - 0.55
     box(-CAR.behind - 0.06, y, 0.26, 0.45, 0.06)
-    ctx.fillStyle = pose.braking ? '#e5231b' : color.muted
+    ctx.fillStyle = pose.braking ? RED : color.muted
     ctx.fill()
     if (pose.braking) {
-      ctx.shadowColor = '#e5231b'
+      ctx.shadowColor = RED
       ctx.shadowBlur = 12
       ctx.fill()
       ctx.shadowBlur = 0

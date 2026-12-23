@@ -411,6 +411,12 @@ BO_ 432 VehicleStatus: 8 ESP
  SG_ BrakePressed : 16|1@1+ (1,0) [0|1] "" GPS
  SG_ GearPosition : 24|4@1+ (1,0) [0|15] "" GPS
 
+BO_ 464 WheelSpeeds: 8 ESP
+ SG_ WheelSpeedFL : 0|16@1+ (0.01,0) [0|400] "km/h" GPS
+ SG_ WheelSpeedFR : 16|16@1+ (0.01,0) [0|400] "km/h" GPS
+ SG_ WheelSpeedRL : 32|16@1+ (0.01,0) [0|400] "km/h" GPS
+ SG_ WheelSpeedRR : 48|16@1+ (0.01,0) [0|400] "km/h" GPS
+
 BO_ 448 GPS_Position: 8 GPS
  SG_ Latitude : 0|32@1- (1E-007,0) [-90|90] "deg" ESP
  SG_ Longitude : 32|32@1- (1E-007,0) [-180|180] "deg" ESP
@@ -450,6 +456,8 @@ VEHICLE_DBC += "".join(
 )
 WHEELBASE, RATIO = 2.7, 15
 YAW_OFFSET = 0.2  # deg/s, as cheap sensors have
+TRACK = 1.55  # m between the left and the right wheels
+TYRES = {"FL": 1.004, "FR": 0.998, "RL": 1.003, "RR": 0.999}  # they are never equally large
 
 
 def vehicle_drive(t: np.ndarray) -> dict[str, np.ndarray]:
@@ -481,6 +489,19 @@ def vehicle_drive(t: np.ndarray) -> dict[str, np.ndarray]:
         "x": np.cumsum(speed * np.cos(heading) * dt),
         "y": np.cumsum(speed * np.sin(heading) * dt),
     }
+
+
+def vehicle_wheels(t: np.ndarray, d: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+    """How fast each wheel turns, in m/s. In the hard stop, the front left one locks twice."""
+    p, turn = t % 100, d["yaw_rate"]
+    found = {}
+    for name, tyre in TYRES.items():
+        v = d["speed"] - turn * (TRACK / 2 if name[1] == "L" else -TRACK / 2)
+        if name[0] == "F":
+            v = np.hypot(v, turn * WHEELBASE)
+        found[name] = np.abs(v) * tyre
+    found["FL"] *= 1 - np.interp(p, [66.3, 66.5, 66.7, 66.9, 67.1, 67.3], [0, 0.7, 0, 0, 0.7, 0])
+    return found
 
 
 BUMPER = 3.65  # m from the rear axle to the front, where the radar and the camera measure from
@@ -610,7 +631,7 @@ def write_vehicle_log(path: Path, seconds: float) -> None:
     db = cantools.database.load_string(VEHICLE_DBC, "dbc")
     t = np.arange(0, seconds, 0.01)
     d = vehicle_drive(t)
-    traffic, roads = vehicle_traffic(t, d), {}
+    traffic, roads, wheels = vehicle_traffic(t, d), {}, vehicle_wheels(t, d)
     rng = np.random.default_rng(3)
     yaw = np.degrees(d["yaw_rate"]) + YAW_OFFSET + rng.normal(0, 0.05, len(t))
     lat = 50 + np.degrees(d["y"] / 6_371_000)
@@ -623,6 +644,8 @@ def write_vehicle_log(path: Path, seconds: float) -> None:
                 (0.0005, "VehicleStatus",
                  {"VehicleSpeed": abs(d["speed"][i]) * 3.6, "BrakePressed": int(d["brake"][i]),
                   "GearPosition": int(d["gear"][i])}),
+                (0.0006, "WheelSpeeds",
+                 {f"WheelSpeed{k}": v[i] * 3.6 for k, v in wheels.items()}),
             ]  # fmt: skip
             if i % 20 == 0:
                 position = {"Latitude": lat[i], "Longitude": lon[i]}

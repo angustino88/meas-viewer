@@ -183,10 +183,12 @@ export interface ExportRequest {
 export interface XyData { status: 'ready'; samples: number; t_ns: number[]; x: number[]; y: number[] }
 
 /** What a signal is in the vehicle view. */
-export type VehicleRole = 'speed' | 'yaw_rate' | 'steering' | 'brake' | 'gear' | 'latitude' | 'longitude'
-export type VehicleMethod = 'gps' | 'yaw_rate' | 'steering' | 'straight'
+export type Wheel = 'wheel_speed_fl' | 'wheel_speed_fr' | 'wheel_speed_rl' | 'wheel_speed_rr'
+export type VehicleRole = 'speed' | Wheel | 'yaw_rate' | 'steering' | 'brake' | 'gear' | 'latitude' | 'longitude'
+export type VehicleMethod = 'all' | 'gps' | 'yaw_rate' | 'wheels' | 'steering' | 'straight'
 export interface VehicleOptions {
-  wheelbase: number; ratio: number; yaw_right: boolean; steering_right: boolean; path: 'auto' | 'gps' | 'yaw_rate' | 'steering'
+  wheelbase: number; ratio: number; yaw_right: boolean; steering_right: boolean; path: 'auto' | Exclude<VehicleMethod, 'straight'>
+  track: number; wheel_radius: number; speed_signal: boolean
   objects_right: boolean; objects_ground: boolean; objects_center: boolean; objects_from: number; lanes_right: boolean; lanes_from: number
 }
 /** What the DBC file does not say, or says differently: factor * value + offset, in this unit. */
@@ -222,6 +224,9 @@ export interface VehicleData {
   heading: number[]
   values: Partial<Record<VehicleRole, (number | null)[]>>
   speed: (number | null)[] | null // m/s, less than 0 backwards
+  from_wheels: boolean // the speed
+  scale: number | null // true speed / speed of the signals, measured with GPS
+  slips: Partial<Record<Wheel, boolean[]>>
   wheel: (number | null)[] | null
   braking: boolean[] | null
   backwards: boolean[] | null

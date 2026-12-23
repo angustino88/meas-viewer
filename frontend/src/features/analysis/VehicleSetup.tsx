@@ -7,7 +7,7 @@ import { download } from '../../shared/download'
 import { IconButton, Notice } from '../../shared/ui'
 import { signalsOf } from '../workspace/compare'
 import { SignalPicker } from './SignalPicker'
-import { adjustText, canMove, chosenSignals, type Draft, namesOf, partOf, ROLES, sameSetup, useVehicle } from './vehicle'
+import { adjustText, canMove, chosenSignals, type Draft, hasWheels, namesOf, partOf, ROLES, sameSetup, useVehicle } from './vehicle'
 import { LINE, LINES, type LineValue, OBJECT, objectKey, type ObjectValue, ofObjects, others, readMapping, type Side as LineSide, without, writeMapping } from './vehicleMap'
 
 const MOST_BYTES = 2e6
@@ -55,13 +55,15 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
     mutationFn: () => api.vehicleSetup(measurementId, true),
     onSuccess: ({ signals, adjust }) => useVehicle.setState({ draft: { signals, adjust, options: current.options }, problems: [], editing: true, path: null }),
   })
+  const wheels = hasWheels(chosen)
+  const turns = [...chosen].some(([role, s]) => role.startsWith('wheel_') && /^(rpm|rps|1\/min|u\/min|min-1|r\/min|rev\/|rad\/s)/i.test(current.adjust[role]?.unit || s.unit))
   const failed = error ?? keep.error?.message ?? suggest.error?.message
   return (
     <div className="vehicle-setup">
       <p className="muted small">
         {setup.known ? 'Kept for every recording that has signals with these names.'
           : chosen.size ? 'Suggested by name and unit. Please check them, then keep them for this and other recordings.'
-          : 'No signal was recognized by its name. Choose at least the speed.'}
+          : 'No signal was recognized by its name. Choose at least the speed, or two wheels of an axle.'}
       </p>
       <div className="vehicle-files">
         <button type="button" title="Fill all fields from a mapping file" onClick={() => chooseMapping(groups, current, setError)}>Load mapping</button>
@@ -80,15 +82,18 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
         <Row key={role} label={label} groups={groups} value={chosen.get(role) ?? null} note={adjustText(current.adjust[role])}
           onPick={(s) => put((key) => key === role, { [role]: s.id })} onClear={() => put((key) => key === role, {})} />
       ))}
+      {wheels && chosen.has('speed') && <Choice label="Speed from" value={current.options.speed_signal} no="the wheels" yes="the speed signal" onChange={(speed_signal) => option({ speed_signal })} />}
+      {wheels && <NumberField label="Track width" title="From the middle of the left wheel to the middle of the right wheel. In a curve they do not turn equally fast." value={current.options.track} min={0.5} max={3} unit="m" onChange={(track) => option({ track })} />}
+      {turns && <NumberField label="Wheel radius" title="From the middle of the wheel to the road. Needed because these signals are turns, not speeds." value={current.options.wheel_radius} min={0.1} max={1} unit="m" onChange={(wheel_radius) => option({ wheel_radius })} />}
       {chosen.has('yaw_rate') && <Side label="Positive yaw rate" right={current.options.yaw_right} onChange={(yaw_right) => option({ yaw_right })} />}
       {chosen.has('steering') && (
         <>
           <Side label="Positive steering" right={current.options.steering_right} onChange={(steering_right) => option({ steering_right })} />
           <NumberField label="Steering ratio" title="How far the steering wheel turns for 1° at the front wheels. Often 13 to 18, and 1 if the signal is the angle of the front wheels."
             value={current.options.ratio} min={0.5} max={50} unit=": 1" onChange={(ratio) => option({ ratio })} />
-          <NumberField label="Wheelbase" title="From the front axle to the rear axle" value={current.options.wheelbase} min={0.5} max={15} unit="m" onChange={(wheelbase) => option({ wheelbase })} />
         </>
       )}
+      {(wheels || chosen.has('steering')) && <NumberField label="Wheelbase" title="From the front axle to the rear axle" value={current.options.wheelbase} min={0.5} max={15} unit="m" onChange={(wheelbase) => option({ wheelbase })} />}
       <Objects groups={groups} current={current} put={put} option={option} />
       <Lines groups={groups} current={current} put={put} option={option} />
       <div className="vehicle-buttons">

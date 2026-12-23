@@ -6,12 +6,12 @@ import { adjustText, cameraAround, canMove, chosenSignals, fitCamera, lengthText
 
 const data = (changes: Partial<VehicleData> = {}): VehicleData => ({
   status: 'ready', method: 'yaw_rate', methods: ['yaw_rate'], notes: [], stops: 2, offset: 0.2, gaps: 0, t_ns: [1e9, 2e9, 3e9, 4e9], x: [0, 10, null, 20], y: [0, 0, null, 10],
-  heading: [0, 1, 1, 2], values: {}, speed: null, wheel: [0.1, 0.2, 0.3, null], braking: [false, true, true, false], backwards: null, ...changes,
+  heading: [0, 1, 1, 2], values: {}, speed: null, from_wheels: false, scale: null, slips: { wheel_speed_fl: [false, true, false, false] }, wheel: [0.1, 0.2, 0.3, null], braking: [false, true, true, false], backwards: null, ...changes,
 })
 
 it('moves the car evenly between two points', () => {
-  expect(poseAt(data(), 1.5e9)).toEqual({ x: 5, y: 0, heading: 0.5, wheel: 0.1, braking: false, backwards: false, index: 0 })
-  expect(poseAt(data(), 2e9)).toMatchObject({ x: 10, y: 0, braking: true, wheel: 0.2 })
+  expect(poseAt(data(), 1.5e9)).toEqual({ x: 5, y: 0, heading: 0.5, wheel: 0.1, braking: false, backwards: false, slips: [], index: 0 })
+  expect(poseAt(data(), 2e9)).toMatchObject({ x: 10, y: 0, braking: true, wheel: 0.2, slips: ['wheel_speed_fl'] })
   // Next to a gap it stays, and inside nobody knows where it is.
   expect(poseAt(data(), 2.5e9)).toMatchObject({ x: 10, y: 0 })
   expect(poseAt(data(), 3.5e9)).toBeNull()
@@ -47,7 +47,7 @@ it('zooms around the pointer', () => {
 })
 
 it('turns the picture, so that the road ahead is to the right', () => {
-  const pose = { x: 100, y: 50, heading: Math.PI / 2, wheel: 0, braking: false, backwards: false, index: 0 } // to the north
+  const pose = { x: 100, y: 50, heading: Math.PI / 2, wheel: 0, braking: false, backwards: false, slips: [], index: 0 } // to the north
   const camera = cameraAround(pose, size, 10)
   const at = (x: number, y: number) => { const p = toScreen(camera, size, x, y); return [Math.round(p.left), Math.round(p.top)] }
   expect(at(100, 50)).toEqual([88, 100]) // left of the middle
@@ -85,6 +85,9 @@ it('says how far the path can be trusted', () => {
   expect(trustOf(data())).toContain('Sensor error of 0.20 °/s, measured at 2 stops')
   expect(trustOf(data({ stops: 1 }))).toContain('at one stop,')
   expect(trustOf(data({ offset: null, stops: 0 }))).toContain('is not removed')
+  expect(trustOf(data({ from_wheels: true }))).toContain('From the wheels and yaw rate')
+  expect(trustOf(data({ method: 'all', from_wheels: true, scale: 1 / 1.012 }))).toBe('GPS and the sensors of the car together, with the speed from the wheels. GPS shows that this speed is 1.2 % too high, which is corrected.')
+  expect(trustOf(data({ method: 'all', scale: 1 }))).toBe('GPS and the sensors of the car together, with the speed from the speed signal.')
   expect(trustOf(data({ method: 'gps' }))).not.toContain('error grows')
 })
 
@@ -104,6 +107,8 @@ it('uses only signals that still exist', () => {
   expect(partOf(all, groups, true)).toEqual({ signals: { 'object.1.distance_x': 'lat' }, adjust: {} })
   expect(canMove(chosen)).toBe(true)
   expect(canMove(chosenSignals({ latitude: 'lat' }, groups))).toBe(false)
+  expect(canMove(chosenSignals({ wheel_speed_rl: 'v', wheel_speed_rr: 'lat' }, groups))).toBe(true)
+  expect(canMove(chosenSignals({ wheel_speed_rl: 'v', wheel_speed_fr: 'lat' }, groups))).toBe(false)
 })
 
 let next: ((now: number) => void) | null = null

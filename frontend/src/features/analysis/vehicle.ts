@@ -1,13 +1,16 @@
 import { create } from 'zustand'
-import type { Adjust, Group, SignalInfo, VehicleData, VehicleMethod, VehicleOptions, VehicleRole, VehicleSetup } from '../../api/types'
+import type { Adjust, Group, SignalInfo, VehicleData, VehicleMethod, VehicleOptions, VehicleRole, VehicleSetup, Wheel } from '../../api/types'
 import { formatValue } from '../../shared/format'
 import { signalsOf } from '../workspace/compare'
 
 export const ROLES: { role: VehicleRole; label: string }[] = [
-  { role: 'speed', label: 'Speed' }, { role: 'yaw_rate', label: 'Yaw rate' }, { role: 'steering', label: 'Steering wheel' }, { role: 'brake', label: 'Brake' },
+  { role: 'speed', label: 'Speed' },
+  { role: 'wheel_speed_fl', label: 'Wheel front left' }, { role: 'wheel_speed_fr', label: 'Wheel front right' },
+  { role: 'wheel_speed_rl', label: 'Wheel rear left' }, { role: 'wheel_speed_rr', label: 'Wheel rear right' },
+  { role: 'yaw_rate', label: 'Yaw rate' }, { role: 'steering', label: 'Steering wheel' }, { role: 'brake', label: 'Brake' },
   { role: 'gear', label: 'Gear' }, { role: 'latitude', label: 'GPS latitude' }, { role: 'longitude', label: 'GPS longitude' },
 ]
-export const METHODS: Record<VehicleMethod, string> = { gps: 'GPS', yaw_rate: 'Speed and yaw rate', steering: 'Speed and steering', straight: 'Speed only' }
+export const METHODS: Record<VehicleMethod, string> = { all: 'GPS and car together', gps: 'GPS', yaw_rate: 'Speed and yaw rate', wheels: 'Wheels only', steering: 'Speed and steering', straight: 'Speed only' }
 
 export type Signals = Record<string, string>
 export interface Draft { signals: Signals; adjust: Record<string, Adjust>; options: VehicleOptions }
@@ -62,9 +65,11 @@ export function adjustText(a: Adjust | undefined): string {
   return [a.factor !== 1 && `× ${a.factor}`, a.offset !== 0 && `${a.offset < 0 ? '−' : '+'} ${Math.abs(a.offset)}`, a.unit && `in ${a.unit}`, ...Object.entries(a.values).map(([n, x]) => `${n} = ${x}`)].filter(Boolean).join(', ')
 }
 
-export const canMove = (signals: ReadonlyMap<VehicleRole, unknown>) => signals.has('speed') || (signals.has('latitude') && signals.has('longitude'))
+/** Two wheels of an axle are enough for the speed. */
+export const hasWheels = (signals: ReadonlyMap<VehicleRole, unknown>) => (['f', 'r'] as const).some((a) => signals.has(`wheel_speed_${a}l`) && signals.has(`wheel_speed_${a}r`))
+export const canMove = (signals: ReadonlyMap<VehicleRole, unknown>) => signals.has('speed') || hasWheels(signals) || (signals.has('latitude') && signals.has('longitude'))
 
-export interface Pose { x: number; y: number; heading: number; wheel: number; braking: boolean; backwards: boolean; index: number }
+export interface Pose { x: number; y: number; heading: number; wheel: number; braking: boolean; backwards: boolean; slips: Wheel[]; index: number }
 const NEAR = 1e9 // ns. Signals start a little later than the recording and end a little earlier
 
 /** Where the car is at this time. Between two points it moves on evenly. */
@@ -86,7 +91,8 @@ export function poseAt(data: VehicleData, t: number): Pose | null {
   const between = (a: number, b: number) => a + (b - a) * part
   return {
     x: known ? between(x0, x1) : x0, y: known ? between(y0, y1) : y0, heading: between(heading[low]!, heading[next]!),
-    wheel: data.wheel?.[low] ?? 0, braking: data.braking?.[low] ?? false, backwards: data.backwards?.[low] ?? false, index: low,
+    wheel: data.wheel?.[low] ?? 0, braking: data.braking?.[low] ?? false, backwards: data.backwards?.[low] ?? false,
+    slips: (Object.keys(data.slips) as Wheel[]).filter((w) => data.slips[w]![low]), index: low,
   }
 }
 
@@ -163,13 +169,20 @@ export function readout(value: number | string | null | undefined, table: Record
 
 /** How the path came about, and how far it can be trusted. */
 export function trustOf(data: VehicleData): string {
+  if (data.method === 'all') {
+    const speed = data.from_wheels ? 'the wheels' : 'the speed signal'
+    const wrong = data.scale === null ? 0 : (1 / data.scale - 1) * 100
+    return `GPS and the sensors of the car together, with the speed from ${speed}.${Math.abs(wrong) < 0.05 ? '' : ` GPS shows that this speed is ${Math.abs(wrong).toFixed(1)} % too ${wrong > 0 ? 'high' : 'low'}, which is corrected.`}`
+  }
   if (data.method === 'gps') return 'From GPS. While the car stands or parks, its direction is only rough.'
   if (data.method === 'straight') return 'Only the distance is known. For the curves, choose a yaw rate or a steering signal.'
+  const from = data.from_wheels ? 'the wheels' : 'speed'
   const drift = 'Good for single manoeuvres, not for a whole drive: the error grows with time.'
-  if (data.method === 'steering') return `From speed and steering. This is rougher than a yaw rate. ${drift}`
+  if (data.method === 'wheels') return `Only from the wheels: the curves come from the difference between left and right. This is rough. ${drift}`
+  if (data.method === 'steering') return `From ${from} and steering. This is rougher than a yaw rate. ${drift}`
   return data.offset === null
-    ? `From speed and yaw rate. The car does not stand still in this recording, so the error of the sensor is not removed. ${drift}`
-    : `From speed and yaw rate. Sensor error of ${data.offset.toFixed(2)} °/s, measured at ${data.stops === 1 ? 'one stop' : `${data.stops} stops`}, is removed. ${drift}`
+    ? `From ${from} and yaw rate. The car does not stand still in this recording, so the error of the sensor is not removed. ${drift}`
+    : `From ${from} and yaw rate. Sensor error of ${data.offset.toFixed(2)} °/s, measured at ${data.stops === 1 ? 'one stop' : `${data.stops} stops`}, is removed. ${drift}`
 }
 
 export const sameSetup = (a: Draft, b: VehicleSetup) => JSON.stringify([a.signals, a.adjust, a.options]) === JSON.stringify([b.signals, b.adjust, b.options])

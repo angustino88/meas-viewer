@@ -15,6 +15,7 @@ from app.api.schemas import (
     WantedSignal,
 )
 from app.domain.models import Signal, VehicleSetup, utcnow
+from app.processing import wheels
 from app.processing.names import words
 from app.processing.units import kind_of
 from app.services.matching import LIKELY, Row, rows_of, score, the_one, usable
@@ -63,12 +64,51 @@ def _points(role: Role, x: Row) -> float:
     return max(score(WantedSignal(name=n, group="", unit=role.unit), x) for n in role.names)
 
 
+_CORNERS = {
+    "fl": "fl", "lf": "fl", "vl": "fl", "fr": "fr", "rf": "fr", "vr": "fr",
+    "rl": "rl", "lr": "rl", "hl": "rl", "rr": "rr", "hr": "rr",
+}  # fmt: skip
+_SIDES = {"left": "l", "le": "l", "lt": "l", "l": "l", "ri": "r", "rt": "r", "r": "r"}
+_NOT_THE_SPEED = {"steering", "error", "invalid", "valid", "status", "direction", "acceleration"}
+
+
+def _corner(x: Row) -> str | None:
+    """Which wheel this is the speed of."""
+    a = words(x.name)
+    kind = kind_of(x.unit)
+    if a & _NOT_THE_SPEED or (x.unit.strip() and kind not in ("speed", "rotation", "turn rate")):
+        return None
+    if not a & {"speed", "rotation"} or not (a | words(x.group)) & {"wheel"}:
+        return None
+    # "FrLe" is front left, although "fr" alone is front right. "Re" is read as "right" before.
+    sides = {_SIDES[x] for x in a & _SIDES.keys()}
+    axles = {"f"} if a & {"front", "fr"} else {"r"} if a & {"rear", "rr"} else set()
+    if not sides and a & {"right", "rate"}:  # "Rt" is read as a rate
+        sides = {"r"}
+    elif not axles and "right" in a:
+        axles = {"r"}
+    if len(sides) == 1 and axles:
+        return axles.pop() + sides.pop()
+    codes = {_CORNERS[x] for x in a & _CORNERS.keys()}
+    return codes.pop() if len(codes) == 1 and not sides else None
+
+
+def suggest_wheels(rows: list[Row]) -> dict[str, str]:
+    """All wheels from the same bus, or both of an axle."""
+    sources: dict[str, dict[str, str]] = defaultdict(dict)
+    for x in sorted(rows, key=lambda x: (len(x.name), x.name, x.group)):
+        if corner := _corner(x):
+            sources[x.source].setdefault(f"wheel_speed_{corner}", x.id)
+    best = max(sources.values(), key=len, default={})
+    return best if wheels.usable(best) else {}
+
+
 def suggest(s: Session, measurement_id: str) -> tuple[dict[str, str], dict[str, Adjust]]:
     """Signal IDs by their role. The view says that they are only suggested."""
     rows = [x for x in rows_of(s, measurement_id) if usable(x)]
     around, adjust = suggest_around(rows)
-    taken = set(around.values())
-    found = {}
+    found = suggest_wheels(rows)
+    taken = {*around.values(), *found.values()}
     for name, role in ROLES.items():
         scored = [(p, x) for x in rows if x.id not in taken and (p := _points(role, x)) >= LIKELY]
         if scored:

@@ -9,6 +9,10 @@ import type { Draft } from './vehicle'
  */
 const HOST: [string, VehicleRole, string][] = [
   ['host.speed', 'speed', 'Speed of the own car'],
+  ['host.wheel_speed_fl', 'wheel_speed_fl', 'Speed of the front left wheel. Two wheels of an axle are needed, all four are best'],
+  ['host.wheel_speed_fr', 'wheel_speed_fr', 'Speed of the front right wheel'],
+  ['host.wheel_speed_rl', 'wheel_speed_rl', 'Speed of the rear left wheel'],
+  ['host.wheel_speed_rr', 'wheel_speed_rr', 'Speed of the rear right wheel'],
   ['host.yaw_rate', 'yaw_rate', 'Yaw rate'],
   ['host.steering_wheel', 'steering', 'Angle of the steering wheel'],
   ['host.brake', 'brake', 'Brake pressed, or its pressure. Values: 1=pressed'],
@@ -47,6 +51,9 @@ const SIDES = Object.keys(LINES) as Side[]
 type Option = { name: string; key: keyof VehicleOptions; text: string } & ({ words: [string, string] } | { min: number; max: number })
 const OPTIONS: Option[] = [
   { name: 'option.wheelbase', key: 'wheelbase', min: 0.5, max: 15, text: 'From the front axle to the rear axle, in m' },
+  { name: 'option.track_width', key: 'track', min: 0.5, max: 3, text: 'From the left wheel to the right wheel, in m' },
+  { name: 'option.wheel_radius', key: 'wheel_radius', min: 0.1, max: 1, text: 'In m. Only for wheels in rpm or rad/s' },
+  { name: 'option.speed_from', key: 'speed_signal', words: ['wheels', 'signal'], text: 'Speed of the own car, when both are there: wheels or signal' },
   { name: 'option.steering_ratio', key: 'ratio', min: 0.5, max: 50, text: 'How far the steering wheel turns for 1° at the front wheels' },
   { name: 'option.yaw_rate_positive', key: 'yaw_right', words: ['left', 'right'], text: 'Side of a positive yaw rate: left or right' },
   { name: 'option.steering_positive', key: 'steering_right', words: ['left', 'right'], text: 'Side of a positive steering angle: left or right' },

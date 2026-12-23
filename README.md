@@ -101,7 +101,7 @@ The sample generator writes an MF4, a BLF, an ASC and DBC files, and other ones 
 63.2 s, a burst of error frames on CAN 2 at 80 s, and in `SteeringAngle` a counter that stands still at 70 s, wrong
 checksums at 75 s and an invalid state at 90 s. The CAN FD message `BatteryStatus` has wrong checksums at 100 s.
 For the vehicle view, attach `vehicle.dbc` to CAN 1 of `vehicle.blf`: curves, other cars, a truck, a pedestrian who makes the
-car stop hard, and parking backwards.
+car stop hard with a wheel that locks, and parking backwards.
 
 `sample_network.blf` and `.asc` hold LIN, FlexRay and Ethernet, with a wrong checksum and a missing response on LIN every five seconds.
 Attach `sample_network.arxml` to LIN 1, FlexRay 1 and Ethernet PDU 1.
@@ -573,19 +573,38 @@ are read, so `Pressed` and `Betaetigt` both switch the brake lights on.
 
 | Path from | Needs | What to expect |
 |---|---|---|
+| GPS and car together | GPS, a speed or wheels, and best a yaw rate | The best one. GPS knows the place, and the car knows the exact movement. In a tunnel the path goes on without GPS |
 | GPS | Latitude and longitude | No growing error, but only as exact as the receiver. While the car stands or parks, its direction is rough |
 | Speed and yaw rate | Both signals | Smooth and good for single manoeuvres. The start is always upwards, because the direction to the north is not known |
+| Wheels only | Both rear wheels and the track width | Rough: the curves come from the small difference between left and right |
 | Speed and steering | Both, the steering ratio and the wheelbase | Rough. Use it when there is no yaw rate |
 
-**Do not trust a whole drive without GPS.** Small errors of the sensors add up. A sensor often shows a small yaw rate while the car
-stands. The viewer measures that at every stop of at least 1 s and removes it. In a simulation with an error of 0.2 °/s and 1 % of
-the speed, half of the paths were wrong by more than this:
+**Speed from the wheels.** With both wheels of an axle, best all four, the speed is calculated from them and not taken from the speed
+signal. **Speed from** under **Signals** changes that.
 
-| Time driven | Without any stop | Error removed at a stop |
-|---|---|---|
-| 30 s | 18 m | 2 m |
-| 60 s | 39 m | 3 m |
-| 10 min | 1,050 m | 31 m |
+- The path belongs to the middle of the rear axle, so the average of the two rear wheels is used. In a curve the front wheels drive
+  a longer way. They are calculated back with the yaw rate and the wheelbase, and compared with the rear ones.
+- Differences between the tyres are measured while the car drives steadily, and removed.
+- When the wheels do not agree, one of them slips. While braking, the fastest wheel is right, and while speeding up the slowest one.
+  Wheels that slip are red. If all four slip in the same way, nobody can see it.
+- With GPS, the size of the tyres is measured too: the view says how much the speed is too high or too low, and corrects it.
+- Many sensors send 0 below about 3 km/h, so very slow parking is rough without GPS.
+- Wheels in rpm or rad/s work too. They need the **Wheel radius**.
+
+**How exact it is** was measured in 40 invented drives with usual errors: tyres 1 % too large or small, slip while braking, a speed signal
+that reads 0.5 to 4 % too high, a yaw rate that is wrong by 0.25 °/s, and GPS once a second with an error of about 2 m. Real cars differ.
+
+| Path from | Farthest away in 1 min | In 10 min | Error of 5 s of way | Error of the direction in 10 min |
+|---|---|---|---|---|
+| Speed signal and yaw rate | 8 m | 130 m | 2.5 m | 2.5° |
+| Wheels and yaw rate | 5 m | 106 m | 2.0 m | 2.5° |
+| Wheels only | 59 m | 1,330 m | 18 m | 30° |
+| GPS | 3 m | 4.5 m | 0.7 m | 23° |
+| GPS, speed signal and yaw rate | 2.5 m | 4 m | 0.5 m | 0.3° |
+| **GPS, wheels and yaw rate** | 2 m | 3.5 m | **0.2 m** | 0.3° |
+
+**Do not trust a whole drive without GPS.** Small errors of the sensors add up. A sensor often shows a small yaw rate while the car
+stands. The viewer measures that at every stop of at least 1 s and removes it. Without any stop the error is much larger.
 
 - If the path is mirrored, change **Positive yaw rate** or **Positive steering** under **Signals**.
 
@@ -613,6 +632,7 @@ signals**. Rows that do not fit are listed with their line number. Rows without 
 |---|---|---|---|---|---|
 | `host.speed` | `VehSpd` | | | | |
 | `host.gear` | `GearLvr` | | | | `7=reverse` |
+| `host.wheel_speed_rl` | `WhlSpd_RL` | | | | |
 | `object.{n}.distance_x` | `Obj{n}_DistX` | | | | |
 | `object.{n}.distance_y` | `DistY` | `Object_{n}` | `-1` | | |
 | `object.{n}.type` | `Obj{n}_Class` | | | | `1=car\|2=truck\|5=pedestrian` |

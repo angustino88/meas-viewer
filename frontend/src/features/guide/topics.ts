@@ -135,7 +135,7 @@ export const TOPICS: Topic[] = [
     id: 'vehicle', title: 'See the car and the traffic', picture: vehicle,
     steps: [
       'Open **Vehicle**.',
-      'Check the suggested signals, or load the mapping file of your car. At least a speed or GPS is needed, and a yaw rate for the curves.',
+      'Check the suggested signals, or load the mapping file of your car. The best path comes from GPS, the four wheel speeds and the yaw rate together. At least a speed or GPS is needed.',
       'Click **Keep these signals**. Later recordings with these names use them too.',
       'Click the play button, or press `Shift` `Space`: P1 moves in the graph, and the car drives.',
       '**Around the car** shows other road users and lane lines. **Path** shows the whole way: click it to put P1 there. Turn the mouse wheel to zoom.',
@@ -143,6 +143,7 @@ export const TOPICS: Topic[] = [
     tips: [
       '**Save mapping** gives a table for Excel with every input. Write the names of your signals in it, then use **Load mapping**. One row with `Obj{n}_DistX` is enough for all objects.',
       'For other road users, open **Other road users** under **Signals** and choose the signals of one object. The other objects are found by their names.',
+      'A wheel that locks or spins is red. The speed is then taken from the other wheels.',
       'Without GPS the error of the path grows with time. It is good for single manoeuvres, not for a whole drive.',
       'If the path is mirrored, change **Positive yaw rate** under **Signals**.',
     ],

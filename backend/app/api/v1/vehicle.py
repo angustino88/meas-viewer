@@ -20,7 +20,7 @@ from app.api.schemas import (
 )
 from app.api.v1.signals import _json, _not_ready, _signals
 from app.domain.models import Signal
-from app.processing import motion, surroundings
+from app.processing import motion, surroundings, wheels
 from app.processing.compute import read_columns, read_series
 from app.processing.formula import Series, held
 from app.processing.names import same_state
@@ -33,6 +33,7 @@ router = APIRouter(tags=["vehicle"])
 MOST_SAMPLES = 50_000_000
 UNITS = {  # what is calculated with, and what a signal without a unit is taken for
     "speed": ("m/s", "km/h", "speed"),
+    **dict.fromkeys(wheels.WHEELS, ("m/s", "km/h", "speed")),
     "yaw_rate": ("rad/s", "deg/s", "yaw rate"),
     "steering": ("rad", "deg", "angle"),
     "latitude": ("deg", "deg", "angle"),
@@ -83,6 +84,15 @@ def _scale(role: str, x: Signal, adjust: dict, notes: list[str]) -> tuple[float,
     return own.factor * scale[0], own.offset * scale[0] + scale[1]
 
 
+def _rolling(role: str, x: Signal, adjust: dict, radius: float) -> tuple[float, float] | None:
+    """The scale of a wheel that is sent in rpm, not as a speed."""
+    own = adjust.get(role) or Adjust()
+    for turns, factor in (("rpm", 2 * math.pi / 60 * radius), ("rad/s", radius)):
+        if found := convert(own.unit.strip() or x.unit.strip(), turns):
+            return own.factor * found[0] * factor, own.offset * found[0] * factor
+    return None
+
+
 def _turned(scale: tuple[float, float], turned: bool, by: float = 1) -> tuple[float, float]:
     sign = (-1 if turned else 1) / by
     return scale[0] * sign, scale[1] * sign
@@ -122,17 +132,23 @@ def _backwards(table: dict[str, str]) -> list[float]:
 Column = tuple[Path, str, float, float]
 
 
-@lru_cache(maxsize=4)
+@lru_cache(maxsize=6)
 def _motion(
-    columns: tuple[tuple[str, Column], ...], reverse: tuple, wheelbase: float, method: str
+    columns: tuple[tuple[str, Column], ...],
+    reverse: tuple,
+    size: tuple[float, float],
+    from_wheels: bool,
+    method: str,
 ) -> motion.Motion:
     """Of the whole recording, so that a place has the same position in every time range."""
-    inputs = motion.Inputs(wheelbase=wheelbase)
+    inputs = motion.Inputs(wheelbase=size[0], track=size[1], from_wheels=from_wheels)
     for role, (path, column, factor, offset) in columns:
         series = read_series(path, column)
         if role == "gear":
             values = np.isin(series.v, reverse).astype("float64")
             inputs.reverse = Series(series.t, values)
+        elif role in wheels.WHEELS:
+            inputs.wheels[role] = Series(series.t, series.v * factor + offset)
         else:
             setattr(inputs, role, Series(series.t, series.v * factor + offset))
     return motion.calculate(inputs, method)
@@ -160,33 +176,43 @@ def get_vehicle(
     ):
         raise HTTPException(413, "This recording has too many samples for the vehicle view.")
     scales = {
-        role: _scale(role, x, body.adjust, notes) for role, x in signals.items() if role in UNITS
+        role: (role in wheels.WHEELS and _rolling(role, x, body.adjust, o.wheel_radius))
+        or _scale(role, x, body.adjust, notes)
+        for role, x in signals.items()
+        if role in UNITS
     }
     if "yaw_rate" in scales:
         scales["yaw_rate"] = _turned(scales["yaw_rate"], o.yaw_right)
     if "steering" in scales:
         scales["steering"] = _turned(scales["steering"], o.steering_right, o.ratio)
 
-    there = motion.Inputs(**{r: True for r in signals if r in UNITS})
-    possible = motion.methods(there)
+    rolling = {r: True for r in signals if r in wheels.WHEELS}
+    others = {r: True for r in signals if r in UNITS and r not in rolling}
+    possible = motion.methods(motion.Inputs(**others, wheels=rolling))
     if not possible:
-        raise HTTPException(400, "Choose a signal for the speed, or both GPS signals.")
+        raise HTTPException(
+            400, "Choose a signal for the speed, two wheels of an axle, or both GPS signals."
+        )
     method = o.path if o.path in possible else possible[0]
     if o.path not in ("auto", method):
         notes.append(f"The path cannot be taken from the {o.path.replace('_', ' ')}.")
-    needed = {"gps": ("latitude", "longitude"), "straight": ("speed",)}.get(
-        method, ("speed", method)
-    )
+    from_wheels = wheels.usable(rolling) and not (o.speed_signal and "speed" in signals)
     back = _backwards(texts["gear"]) if "gear" in signals else []
-    columns = [
+    columns = tuple(
         (role, (folder / x.file, x.column, *scales.get(role, (1.0, 0.0))))
         for role, x in signals.items()
-        if role in needed or (role == "gear" and back)
-    ]
+        if role in UNITS or (role == "gear" and back)
+    )
+    size = o.wheelbase, o.track
     try:
-        found = _motion(tuple(columns), tuple(back), o.wheelbase, method)
+        found = _motion(columns, tuple(back), size, from_wheels, method)
+        moving = found
+        if found.speed is None and possible[-1] == "straight":
+            moving = _motion(columns, tuple(back), size, from_wheels, possible[-1])
     except ValueError as error:
         raise HTTPException(409, str(error)) from None
+    if found.mirrored:
+        notes.append("GPS turns to the other side. Change the side of the positive yaw rate.")
 
     start, end = sorted((body.start_ns, body.end_ns))
     first, last = np.searchsorted(found.t_ns, start), np.searchsorted(found.t_ns, end, "right")
@@ -194,22 +220,23 @@ def get_vehicle(
     step = math.ceil(max(last - first, 1) / body.max_points)
     part = slice(first, last, step)
     t = found.t_ns[part]
-    values, speed, wheel, braking, backwards = {}, None, None, None, None
+    values, wheel, braking, backwards = {}, None, None, None
     for role, x in signals.items():
         lo, hi = (int(t[0]), int(t[-1])) if len(t) else (0, 0)
         series = read_series(folder / x.file, x.column, lo, hi, neighbours=True)
         v = values[role] = held(series, t)
         if role == "steering":
             wheel = v * scales[role][0] + scales[role][1]
-        elif role == "speed":
-            speed = v * scales[role][0] + scales[role][1]
         elif role == "brake":
             own = body.adjust.get(role) or Adjust()
             braking = _is_on(own.unit or x.unit, texts[role], v * own.factor + own.offset)
         elif role == "gear" and back:
             backwards = np.isin(v, back)
-    if speed is not None and backwards is not None:
-        speed = np.where(backwards, -np.abs(speed), speed)
+    speed, slips = None, {}
+    if moving.speed is not None and len(t):
+        near = np.searchsorted(moving.t_ns, t).clip(0, len(moving.t_ns) - 1)
+        speed = np.round(moving.speed[near], 4)
+        slips = {role: np.ascontiguousarray(v[near]) for role, v in moving.slips.items()}
     offsets = found.offsets
     return _json(
         {
@@ -221,6 +248,9 @@ def get_vehicle(
             "stops": len(offsets),
             "offset": math.degrees(sum(offsets) / len(offsets)) if offsets else None,
             "gaps": found.gaps,
+            "from_wheels": from_wheels,
+            "scale": found.scale,
+            "slips": slips,
             "t_ns": np.ascontiguousarray(t),
             "x": np.round(found.x[part], 3),
             "y": np.round(found.y[part], 3),

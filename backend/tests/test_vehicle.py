@@ -11,9 +11,17 @@ from app.core.db import session_scope
 from app.domain.models import VehicleSetup
 from app.processing import motion, surroundings
 from app.processing.formula import Series
-from app.samples import VEHICLE_DBC, WHEELBASE, vehicle_drive, vehicle_traffic, write_vehicle_log
+from app.samples import (
+    TRACK,
+    VEHICLE_DBC,
+    WHEELBASE,
+    vehicle_drive,
+    vehicle_traffic,
+    vehicle_wheels,
+    write_vehicle_log,
+)
 from app.services.matching import Row
-from app.services.vehicle import ROLES, _points, suggest_around
+from app.services.vehicle import ROLES, _points, suggest_around, suggest_wheels
 
 NS = 1_000_000_000
 SECONDS = 100
@@ -45,7 +53,7 @@ def inputs(offset=0.0, **changes):
 def errors(m):
     """Largest error of the position in metres, and of the direction in degrees."""
     x, y, heading = m.x, m.y, m.heading
-    if m.method != "gps":  # nobody knows the direction at the start, so up is taken
+    if m.method not in ("gps", "all"):  # nobody knows the direction at the start, so up is taken
         a = np.radians(60) - np.pi / 2
         x, y = x * np.cos(a) - y * np.sin(a), x * np.sin(a) + y * np.cos(a)
         heading = heading + a
@@ -64,6 +72,168 @@ def test_the_path_is_the_true_one(method, metres, degrees):
     m = motion.calculate(inputs(), method)
     way, turned = errors(m)
     assert way < metres and turned < degrees and m.gaps == 0
+
+
+ROLLED = vehicle_wheels(T, TRUE)
+
+
+def rolled(only=("FL", "FR", "RL", "RR"), **changes):
+    v = ROLLED | changes
+    return {f"wheel_speed_{x.casefold()}": series(v[x]) for x in only}
+
+
+def by_wheels(**changes):
+    return inputs(**{"speed": None, "wheels": rolled(), "track": TRACK, **changes})
+
+
+def true_speed(m):
+    return np.interp(m.t_ns / NS, T, TRUE["speed"])
+
+
+def test_the_speed_comes_from_the_wheels():
+    m = motion.calculate(by_wheels(), "yaw_rate")
+    wrong = np.abs(m.speed - true_speed(m))
+    assert wrong.max() < 0.06  # in curves, while parking backwards, and with a wheel that locks
+    assert errors(m)[0] < 1
+    front = ("FL", "FR")
+    # The front wheels turn faster in a curve. This is calculated back to the rear axle.
+    healthy = vehicle_wheels(T % 60, vehicle_drive(T % 60))
+    drive = motion.calculate(
+        by_wheels(wheels=rolled(front, **{x: healthy[x] for x in front})), "yaw_rate"
+    )
+    curve = (drive.t_ns > 29 * NS) & (drive.t_ns < 35 * NS)
+    assert np.abs(drive.speed - true_speed(drive))[curve].max() < 0.03
+    assert healthy["FR"][3200] - 7 > 0.3
+    # The signal for the speed is only used when there are no wheels, or when it is chosen.
+    both = by_wheels(speed=series(abs(TRUE["speed"]) * 1.1))
+    assert motion.calculate(both, "yaw_rate").speed[1000] == pytest.approx(14, abs=0.1)
+    both.from_wheels = False
+    m = motion.calculate(both, "yaw_rate")
+    assert m.speed[1000] == pytest.approx(14 * 1.1, abs=0.1) and m.slips == {}
+
+
+def test_wheels_that_slip():
+    m = motion.calculate(by_wheels(), "yaw_rate")
+    t = m.t_ns / NS
+    slips = m.slips["wheel_speed_fl"]
+    assert slips[np.searchsorted(t, 66.5)] and slips[np.searchsorted(t, 67.1)]
+    assert not slips[(t < 66.2) | (t > 67.5)].any()
+    assert not any(m.slips[f"wheel_speed_{x}"].any() for x in ("fr", "rl", "rr"))
+    # Both rear wheels spin on ice while the car starts.
+    spin = 1 + np.interp(T, [6, 7, 8, 9], [0, 0.5, 0.5, 0])
+    m = motion.calculate(
+        by_wheels(wheels=rolled(RL=ROLLED["RL"] * spin, RR=ROLLED["RR"] * spin)), "yaw_rate"
+    )
+    start = (m.t_ns > 5 * NS) & (m.t_ns < 10 * NS)
+    assert np.abs(m.speed - true_speed(m))[start].max() < 0.3
+    assert m.slips["wheel_speed_rl"][start].any() and not m.slips["wheel_speed_fr"][start].any()
+
+
+def test_a_wheel_without_samples_does_not_stop_the_car():
+    fl = ROLLED["FL"].copy()
+    fl[2000:4000] = 65535 * 0.01 / 3.6  # not available
+    m = motion.calculate(by_wheels(wheels=rolled(FL=fl)), "yaw_rate")
+    assert m.gaps == 0 and np.abs(m.speed - true_speed(m)).max() < 0.06
+
+
+def test_turning_from_the_wheels():
+    i = by_wheels(yaw_rate=None, steering=None, latitude=None)
+    assert motion.methods(i) == ["wheels", "straight"]
+    # Without a yaw rate it is rougher, but the curves are there, backwards too.
+    way, turned = errors(motion.calculate(i, "wheels"))
+    assert way < 10 and turned < 10
+    one = motion.Inputs(wheels=rolled(("RL",)))
+    assert motion.methods(one) == []
+
+
+def noisy(rng, places=1.0):
+    i = inputs()
+    e = rng.normal(0, places, (2, len(i.latitude.t))) / motion.EARTH
+    e = np.degrees(e)
+    lon = e[1] / np.cos(np.radians(50))
+    return {"latitude": Series(i.latitude.t, i.latitude.v + e[0]),
+            "longitude": Series(i.longitude.t, i.longitude.v + lon)}  # fmt: skip
+
+
+def far(m):
+    t = m.t_ns / NS
+    return np.hypot(m.x - np.interp(t, T, TRUE["x"]), m.y - np.interp(t, T, TRUE["y"]))
+
+
+def test_everything_together_is_better_than_gps():
+    i = by_wheels(offset=0.2, **noisy(np.random.default_rng(1)))
+    assert motion.methods(i)[:2] == ["all", "gps"]
+    # The first position is wrong too, and everything is drawn from there.
+    alone, m = motion.calculate(i, "gps"), motion.calculate(i, "all")
+    shift = np.hypot(np.median(m.x - np.interp(m.t_ns / NS, T, TRUE["x"])),
+                     np.median(m.y - np.interp(m.t_ns / NS, T, TRUE["y"])))  # fmt: skip
+    assert np.median(far(m)) < shift + 0.4
+    assert errors(m)[1] < 1.5 and errors(alone)[1] > 20  # degrees
+    steps = np.hypot(np.diff(m.x), np.diff(m.y)) / motion.STEP
+    assert np.abs(steps - np.abs(true_speed(m)[1:])).max() < 0.8  # does not tremble
+    assert not m.mirrored
+
+
+def test_gps_corrects_the_speed():
+    m = motion.calculate(
+        by_wheels(wheels={k: Series(s.t, s.v * 1.02) for k, s in rolled().items()}), "all"
+    )
+    assert m.scale == pytest.approx(1 / 1.02, abs=0.004)
+    assert np.abs(m.speed - true_speed(m)).max() < 0.1
+    assert far(m).max() < 0.5
+
+
+def test_a_tunnel_and_a_wrong_position():
+    i = inputs()
+    out = (i.latitude.t < 35 * NS) | (i.latitude.t > 60 * NS)
+    lat = i.latitude.v.copy()
+    lat[50:53] += 0.001  # 111 m away for 0.6 s
+    m = motion.calculate(
+        by_wheels(latitude=Series(i.latitude.t[out], lat[out]),
+                  longitude=Series(i.longitude.t[out], i.longitude.v[out])), "all")  # fmt: skip
+    assert m.gaps == 0 and far(m).max() < 2
+
+
+def test_one_source_is_missing():
+    # Nothing on the bus of the car for 10 s: GPS goes on alone.
+    cut = {
+        k: Series(s.t[(T < 40) | (T > 50)], s.v[(T < 40) | (T > 50)]) for k, s in rolled().items()
+    }
+    m = motion.calculate(by_wheels(wheels=cut), "all")
+    assert m.gaps == 0 and far(m).max() < 1
+    assert np.isnan(m.speed[np.searchsorted(m.t_ns, 45 * NS)])
+    # The car only stands. GPS knows the place, and nobody the direction.
+    still = {k: series(np.zeros(len(T))) for k in rolled()}
+    i = inputs()
+    here = {"latitude": Series(i.latitude.t, i.latitude.v * 0 + 50),
+            "longitude": Series(i.longitude.t, i.longitude.v * 0 + 10)}  # fmt: skip
+    m = motion.calculate(by_wheels(wheels=still, **here), "all")
+    assert np.nanmax(np.abs(m.x)) == 0 and m.scale is None
+
+
+def test_gps_finds_a_mirrored_yaw_rate():
+    assert motion.calculate(by_wheels(yaw_rate=series(-TRUE["yaw_rate"])), "all").mirrored
+    assert not motion.calculate(by_wheels(), "all").mirrored
+
+
+@pytest.mark.parametrize("names, unit, count", [
+    (["WheelSpeedFL", "WheelSpeedFR", "WheelSpeedRL", "WheelSpeedRR"], "km/h", 4),
+    (["v_Rad_VL", "v_Rad_VR", "v_Rad_HL", "v_Rad_HR"], "km/h", 4),
+    (["WhlSpdFrLe", "WhlSpdFrRi", "WhlSpdReLe", "WhlSpdReRi"], "rpm", 4),
+    (["WhlSpdFrntLt", "WhlSpdFrntRt", "WhlSpdRrLt", "WhlSpdRrRt"], "km/h", 4),
+    (["WheelSpeedFrontLeft", "WheelSpeedFrontRight"], "", 2),
+    (["WheelSpeedFL", "WheelSpeedRL"], "km/h", 0),
+    (["SteeringWheelSpeedRL", "SteeringWheelSpeedRR"], "deg/s", 0),
+    (["WheelSpeedRL_Valid", "WheelSpeedRR_Valid"], "", 0),
+    (["WheelTorqueRL", "WheelTorqueRR"], "Nm", 0),
+])  # fmt: skip
+def test_names_of_wheels(names, unit, count):
+    rows = [Row(x, x, unit, "", "numeric", None, "ABS", "CAN 1", 9) for x in names]
+    found = suggest_wheels(rows)
+    assert list(found.values()) == names[:count] or sorted(found.values()) == sorted(names[:count])
+    for key, name in found.items():
+        assert (key[-1] == "l") == name.endswith(("L", "Le", "Lt", "Left"))
+        assert (key[-2] == "f") == ("Fr" in name or name.endswith(("FL", "FR", "VL", "VR")))
 
 
 def test_the_offset_of_the_yaw_rate_is_measured_while_standing():
@@ -190,10 +360,18 @@ def test_the_view_of_a_can_log(client, drive):
         "speed": "VehicleSpeed", "yaw_rate": "YawRate", "steering": "SteeringWheelAngle",
         "brake": "BrakePressed", "gear": "GearPosition",
         "latitude": "Latitude", "longitude": "Longitude",
+        **{f"wheel_speed_{x.casefold()}": f"WheelSpeed{x}" for x in ("FL", "FR", "RL", "RR")},
     }  # fmt: skip
     setup["signals"] = {k: i for k, i in setup["signals"].items() if "." not in k}
     r = ask(client, drive, setup["signals"], max_points=500)
-    assert r["method"] == "gps" and r["methods"] == ["gps", "yaw_rate", "steering"]
+    assert r["method"] == "all" and r["notes"] == [] and r["from_wheels"]
+    assert r["methods"] == ["all", "gps", "yaw_rate", "wheels", "steering"]
+    assert r["scale"] == pytest.approx(1 / 1.001, abs=0.002)
+    whole = ask(client, drive, setup["signals"], max_points=10_000)
+    slips = {role: np.array(v) for role, v in whole["slips"].items()}
+    assert slips["wheel_speed_fl"].any() and not slips["wheel_speed_rl"].any()
+    gps = ask(client, drive, setup["signals"], options={"path": "gps"}, max_points=500)
+    assert gps["method"] == "gps" and len(gps["speed"]) == len(gps["t_ns"])
     assert len(r["t_ns"]) <= 502 and r["gaps"] == 0
     at = np.searchsorted(r["t_ns"], 80 * NS)
     assert r["backwards"][at] and not r["braking"][at] and r["wheel"][at] > 0.3
@@ -210,7 +388,7 @@ def test_the_view_of_a_can_log(client, drive):
     assert np.interp(40.5 * NS, part["t_ns"], part["x"]) == pytest.approx(whole, abs=0.1)
     # The other sign gives the mirrored path.
     right = ask(client, drive, setup["signals"], options={"path": "yaw_rate", "yaw_right": True})
-    assert right["x"][-1] == pytest.approx(-r["x"][-1], abs=1)
+    assert right["x"][-1] == pytest.approx(-r["x"][-1], abs=3)
 
 
 def test_what_the_view_needs(client, drive):
@@ -223,6 +401,17 @@ def test_what_the_view_needs(client, drive):
     assert "which is no speed" in r["detail"]
     r = ask(client, drive, {"speed": signals["VehicleSpeed"]}, options={"path": "gps"})
     assert r["method"] == "straight" and "cannot be taken from the gps" in r["notes"][0]
+    rear = {f"wheel_speed_r{x}": signals[f"WheelSpeedR{x.upper()}"] for x in "lr"}
+    r = ask(client, drive, rear)
+    assert r["method"] == "wheels" and r["from_wheels"]
+    ask(client, drive, {"wheel_speed_rl": rear["wheel_speed_rl"]}, 400)
+    # In turns per minute, the radius is needed.
+    turns = {role: {"unit": "rpm", "factor": 10} for role in rear}
+    r = ask(client, drive, rear, adjust=turns, options={"wheel_radius": 0.3})
+    at = np.searchsorted(r["t_ns"], 20 * NS)
+    assert r["speed"][at] == pytest.approx(14 * 3.6 * 10 / 60 * 2 * np.pi * 0.3, rel=0.01)
+    both = rear | {"speed": signals["VehicleSpeed"]}
+    assert not ask(client, drive, both, options={"speed_signal": True})["from_wheels"]
     ask(client, drive, {"speed": "x"}, 404)
     ask(client, drive, {"horn": signals["YawRate"]}, 422)
 
