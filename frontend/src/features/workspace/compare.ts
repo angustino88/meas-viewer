@@ -12,6 +12,19 @@ export const readGroups = (id: string) => queryClient.fetchQuery({ queryKey: ['c
 
 export const comparedSources = (): Source[] => useWorkspace.getState().compared.map((c) => ({ recording: c.id, letter: c.letter, groups: groupsOf(c.id) }))
 
+const indexes = new WeakMap<Group[], Map<string, Found>>()
+
+/** The signals of a recording by their IDs. Only made once, because it can have 500,000 of them. */
+export function signalsOf(groups: Group[]): Map<string, Found> {
+  let index = indexes.get(groups)
+  if (!index) {
+    index = new Map()
+    for (const group of groups) for (const signal of group.signals) index.set(signal.id, { signal, group })
+    indexes.set(groups, index)
+  }
+  return index
+}
+
 export const usable = (signal: SignalInfo, group: Group) => signal.kind === 'numeric' && group.sample_count > 0
 
 /** What a signal is called outside of its recording. IDs are different in every recording. */

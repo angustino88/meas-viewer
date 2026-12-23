@@ -89,3 +89,10 @@ export function shorten(text: string, width: number, measure: (text: string) => 
   while (end > 0 && measure(`${text.slice(0, end)}…`) > width) end--
   return end > 0 ? `${text.slice(0, end)}…` : ''
 }
+
+/** "2026-12-23 05:10", in the time zone of the reader. */
+export function formatBuilt(iso: string): string {
+  const d = new Date(iso)
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`
+}

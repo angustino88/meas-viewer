@@ -1,36 +1,55 @@
 import type { Group } from '../../api/types'
 import { formatCount } from '../../shared/format'
-import type { Search } from '../../shared/search'
-import type { Found } from './compare'
+import type { Searched } from '../../shared/search'
+import { type Found, usable } from './compare'
 
-export type Item = Found & { recording: string | null }
+/** A signal in the list. `section` and `where` are the ID and the name of what it stands below. */
+export interface Item extends Found { type: 'signal'; section: string; where: string }
 /** What stands below one heading. All computed signals share one, although each has its own time axis. */
 export interface Section { id: string; name: string; source: string; title: string; items: Item[] }
-export type Row = { type: 'section'; section: Section; open: boolean } | ({ type: 'signal' } & Item)
+export type Row = { type: 'section'; section: Section; open: boolean } | Item
+/** The signals of a recording, ready to be listed and searched. */
+export interface Listing { sections: Section[]; all: Item[]; usable: Item[] }
 
 const OPEN = 12 // with more groups than this, they are closed at first
+const known = new WeakMap<Group[], Listing>()
 
-function toSections(groups: Group[], recording: string | null): Section[] {
-  const itemsOf = (group: Group) => group.signals.map((signal) => ({ signal, group, recording }))
-  const computed = groups.filter((g) => g.kind === 'computed').flatMap(itemsOf)
-  const sections = groups.filter((g) => g.kind !== 'computed').map((group): Section => ({
-    id: group.id, name: group.name, source: group.source, title: `${group.name}\n${formatCount(group.sample_count)} samples`, items: itemsOf(group),
-  }))
-  return computed.length ? [{ id: 'computed', name: 'Computed signals', source: '', title: 'Calculated from other signals', items: computed }, ...sections] : sections
+/** Only made once for each recording, because it can have 500,000 signals. */
+export function listingOf(groups: Group[]): Listing {
+  const old = known.get(groups)
+  if (old) return old
+  const section = (id: string, name: string, source: string, title: string, from: Group[]): Section => ({
+    id, name, source, title,
+    items: from.flatMap((group) => group.signals.map((signal): Item => ({ type: 'signal', signal, group, section: id, where: `${source} ${name}` }))),
+  })
+  const computed = groups.filter((g) => g.kind === 'computed')
+  const sections = groups.filter((g) => g.kind !== 'computed').map((g) => section(g.id, g.name, g.source, `${g.name}\n${formatCount(g.sample_count)} samples`, [g]))
+  if (computed.some((g) => g.signals.length)) sections.unshift(section('computed', 'Computed signals', '', 'Calculated from other signals', computed))
+  const all = sections.flatMap((s) => s.items)
+  const listing = { sections, all, usable: all.filter((x) => usable(x.signal, x.group)) }
+  known.set(groups, listing)
+  return listing
 }
 
-/** The rows of the signal list. A search opens every group in which it finds something. */
-export function toRows(groups: Group[], recording: string | null, search: Search, toggled: Set<string>): Row[] {
-  const sections = toSections(groups, recording)
+export const readItem = ({ signal: { name, unit, comment }, where }: Item): Searched => ({ name, context: `${where} ${unit}`, comment })
+
+/** The rows of the signal list. `hits` are in the order of the list; null: nothing is searched. A search opens every group in which it finds something. */
+export function toRows(sections: Section[], hits: Item[] | null, toggled: Set<string>): Row[] {
   const openByDefault = sections.length <= OPEN
   const rows: Row[] = []
+  let at = 0
   for (const section of sections) {
-    const items = search.empty ? section.items : section.items.filter(({ signal: s }) => search.test({ name: s.name, context: `${section.source} ${section.name} ${s.unit}`, comment: s.comment }))
-    if (!search.empty && !items.length) continue
-    const open = !search.empty || (section.id === 'computed' || openByDefault) !== toggled.has(section.id)
+    let items = section.items
+    if (hits) {
+      const from = at
+      while (hits[at]?.section === section.id) at++
+      if (at === from) continue
+      items = hits.slice(from, at)
+    }
+    const open = !!hits || (section.id === 'computed' || openByDefault) !== toggled.has(section.id)
     rows.push({ type: 'section', section: { ...section, items }, open })
     // One by one: a group can have more signals than a function call can have arguments.
-    if (open) for (const item of items) rows.push({ type: 'signal', ...item })
+    if (open) for (const item of items) rows.push(item)
   }
   return rows
 }

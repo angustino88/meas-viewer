@@ -1,6 +1,6 @@
 import { api } from '../../api/client'
 import type { Group, Method } from '../../api/types'
-import { comparedSources, findSignal, type Found, type SignalRef } from './compare'
+import { comparedSources, findSignal, type Found, type SignalRef, signalsOf } from './compare'
 import type { BottomPanel } from './shortcuts'
 import { type AxisMode, newPane, type PlottedSignal, type ProbeCount, type ProbeName, type Range, useWorkspace, yKey } from './store'
 import { cleanStyle, DEFAULT_STYLE, type SignalStyle } from './style'
@@ -63,10 +63,15 @@ function resolved(key: string, ids: (string | null)[]): string | null {
 }
 
 export function capture(s: State, groups: Group[], others = comparedSources()): Display {
-  const idsOf = (groups: Group[]) => groups.flatMap((group) => group.signals.map((signal) => [signal.id, { signal, group }] as const))
-  const byId = new Map(idsOf(groups))
-  const compared = new Map(others.flatMap(({ letter, groups }) => idsOf(groups).map(([id, found]) => [id, { ...refOf(found), recording: letter! }] as const)))
-  const saved = (id: string) => { const own = byId.get(id); return own ? refOf(own) : compared.get(id) }
+  const byId = signalsOf(groups)
+  const saved = (id: string) => {
+    const own = byId.get(id)
+    if (own) return refOf(own)
+    for (const { letter, groups } of others) {
+      const found = signalsOf(groups).get(id)
+      if (found) return { ...refOf(found), recording: letter! }
+    }
+  }
   const computed = new Map<string, SavedComputed>()
   /** With everything it is calculated from, inputs first. */
   function addComputed({ signal }: Found) {

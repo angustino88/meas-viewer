@@ -1,3 +1,4 @@
+import { formatBuilt } from '../../shared/format'
 import { Dialog } from '../../shared/ui'
 import { SHORTCUTS, useLayout } from './shortcuts'
 
@@ -23,6 +24,7 @@ export function ShortcutHelp() {
         ))}
         <Section title="Mouse over the graph" rows={MOUSE} whole />
       </div>
+      <p className="muted small">Version of {formatBuilt(__BUILT__)}</p>
     </Dialog>
   )
 }

@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { EventList, EventQuery, Group, Operator, SignalInfo, TimeRange } from '../../api/types'
 import { parseSeconds } from '../../shared/format'
+import { signalsOf } from '../workspace/compare'
 import { type Range, useWorkspace } from '../workspace/store'
 
 export interface Condition {
@@ -32,7 +33,7 @@ export const changeCondition = (key: number, change: Partial<Condition>) =>
 
 /** Signals disappear when their DBC file is detached. */
 export function forgetMissing(groups: Group[]) {
-  const ids = new Set(groups.flatMap((g) => g.signals.map((s) => s.id)))
+  const ids = signalsOf(groups)
   const { draft, query } = useEvents.getState()
   const gone = (id?: string) => id !== undefined && !ids.has(id)
   if (draft.conditions.some((c) => gone(c.signal?.id))) changeDraft({ conditions: draft.conditions.map((c) => (gone(c.signal?.id) ? { ...c, signal: null } : c)) })

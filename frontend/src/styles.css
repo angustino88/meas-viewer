@@ -87,6 +87,9 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .error-text { color: var(--critical); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .center { display: grid; gap: 12px; height: 100%; place-content: center; justify-items: center; }
+.center details { max-width: min(760px, 90vw); color: var(--text-2); }
+.center summary { text-align: center; cursor: pointer; }
+.center pre { max-height: 40vh; margin: 8px 0 0; padding: 10px; overflow: auto; background: var(--plot); border: 1px solid var(--line); border-radius: 4px; font: 12px/1.5 var(--mono); user-select: text; }
 .swatch { display: inline-block; width: 12px; height: 4px; margin-right: 8px; border-radius: 1px; vertical-align: middle; }
 .tag { padding: 0 6px; background: var(--raised); border-radius: 3px; font-size: 12px; font-weight: 500; white-space: nowrap; }
 .format { display: inline-flex; align-items: center; gap: 5px; width: 58px; flex: none; color: var(--text-2); font-size: 13px; font-weight: 600; }

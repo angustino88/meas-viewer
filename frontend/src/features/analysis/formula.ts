@@ -1,4 +1,5 @@
 import type { Group, SignalInfo } from '../../api/types'
+import { type Found, signalsOf, usable } from '../workspace/compare'
 
 /** The functions of backend/app/processing/formula.py, with what the user has to know. */
 export const FUNCTIONS: [name: string, example: string, meaning: string][] = [
@@ -37,17 +38,36 @@ export function nameFor(signal: SignalInfo, inputs: Record<string, string>): str
 export const namesIn = (formula: string): string[] =>
   [...new Set((formula.match(/(?<![\w.])[A-Za-z_]\w*/g) ?? []).filter((name) => !TAKEN.has(name)))]
 
+const isUsable = (found?: Found) => !!found && usable(found.signal, found.group)
+const aliases = new WeakMap<Group[], Map<string, SignalInfo[]>>()
+
+/** The usable signals by their names in formulas. Only made once, because a recording can have 500,000 signals. */
+function aliasesOf(groups: Group[]): Map<string, SignalInfo[]> {
+  let index = aliases.get(groups)
+  if (!index) {
+    index = new Map()
+    for (const group of groups) for (const signal of group.signals) {
+      if (!usable(signal, group)) continue
+      const alias = aliasOf(signal.name)
+      const same = index.get(alias)
+      if (same) same.push(signal)
+      else index.set(alias, [signal])
+    }
+    aliases.set(groups, index)
+  }
+  return index
+}
+
 /**
  * The signals of all names in the formula. Typed names are looked up in the recording, as
  * long as only one signal has this name.
  */
 export function resolveInputs(formula: string, inputs: Record<string, string>, groups: Group[], self?: string): { inputs: Record<string, string>; problem: string | null } {
   const result: Record<string, string> = {}
-  const usable = groups.flatMap((g) => (g.sample_count ? g.signals.filter((s) => s.kind === 'numeric' && s.id !== self) : []))
   let problem: string | null = null
   for (const name of namesIn(formula)) {
-    const chosen = inputs[name] && usable.some((s) => s.id === inputs[name]) ? inputs[name] : null
-    const same = chosen ? [] : usable.filter((s) => aliasOf(s.name) === name)
+    const chosen = inputs[name] && inputs[name] !== self && isUsable(signalsOf(groups).get(inputs[name])) ? inputs[name] : null
+    const same = chosen ? [] : (aliasesOf(groups).get(name) ?? []).filter((s) => s.id !== self)
     if (chosen) result[name] = chosen
     else if (same.length === 1) result[name] = same[0]!.id
     else problem ??= same.length ? `There are ${same.length} signals ${name}. Insert the right one from the list.` : `There is no signal ${name}.`
