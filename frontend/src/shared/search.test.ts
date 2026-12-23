@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { createSearch, type SearchOptions } from './search'
+import { createSearch, openEnds, type SearchOptions } from './search'
 
 const names = ['EngineSpeed', 'VehicleSpeed', 'Engine_Torque', 'ABS_Wheel1', 'ABS_Wheel12']
 const find = (text: string, options: Partial<SearchOptions> = {}, list = names) => {
@@ -81,4 +81,10 @@ it('says why a regular expression is not valid, and finds nothing', () => {
   expect(search.error).toBe('Not a valid regular expression: Unterminated group')
   expect(names.some((name) => search.test({ name }))).toBe(false)
   for (const mode of ['words', 'wildcards'] as const) expect(createSearch('wheel(', { mode, matchCase: false, comments: false }).error).toBeNull()
+})
+
+it('can open both ends of wildcards', () => {
+  expect(openEnds('*dem*all*e', 'wildcards')).toBe('*dem*all*e*')
+  expect(openEnds('dem all*', 'wildcards')).toBe('*dem all*')
+  expect(openEnds('core0  *dem*e', 'words')).toBe('core0 *dem*e*')
 })

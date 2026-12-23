@@ -11,9 +11,25 @@ export interface Query<T> {
   first?: (item: T) => boolean // these come before the others
   most?: number // that are needed. All are counted.
 }
-export interface Hits<T> { hits: T[]; count: number; search: Search }
+/** `search` is the one that found them: `search.anywhere` of the query when nothing fitted exactly. */
+export interface Hits<T> { hits: T[]; count: number; search: Search; more?: number /* that have it anywhere in the name */ }
 
-export function collect<T>({ search, read, first, most = Infinity }: Query<T>) {
+export function collect<T>(query: Query<T>) {
+  const exact = collectWith(query, query.search)
+  // Someone who types "*dem*all*ev" is not at the end yet, so an empty list would not help.
+  const loose = query.search.anywhere && collectWith(query, query.search.anywhere)
+  return {
+    add(item: T) { exact.add(item); loose?.add(item) },
+    result(): Hits<T> {
+      const fits = exact.result()
+      const others = loose?.result()
+      if (!others || others.count === fits.count) return fits
+      return fits.count ? { ...fits, more: others.count - fits.count } : others
+    },
+  }
+}
+
+function collectWith<T>({ read, first, most = Infinity }: Query<T>, search: Search) {
   const front: T[] = []
   const rest: T[] = []
   let count = 0

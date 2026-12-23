@@ -137,7 +137,7 @@ you like. The server unpacks them, and every MF4, MDF, BLF and ASC file in them 
 | Action | How |
 |---|---|
 | Add signals | Double-click one in the list, or select several with Ctrl or Shift and drag them into the graph |
-| Find signals | Type words in any order; they can also be in the name of the group. `*Dem*` works in every mode. The button next to the search, also in `Ctrl` `K`, switches to wildcards (`Eng*`, `*Speed`, `c?c`) or regular expressions (`^Engine.*(Speed\|Torque)$`) on the signal name, and can match case and search the comments |
+| Find signals | Type words in any order; they can also be in the name of the group. `*Dem*` works in every mode. The button next to the search, also in `Ctrl` `K`, switches to wildcards (`Eng*`, `*Speed`, `c?c`; when no name fits exactly, they are found anywhere in the name) or regular expressions (`^Engine.*(Speed\|Torque)$`) on the signal name, and can match case and search the comments |
 | Make room for the graph | Collapse the signal list with the arrow in its heading, `Ctrl` `Enter`, or by dragging its edge to the left. Click the strip that remains to open it; the search is kept |
 | Show or hide a signal | Tick box in the legend; the one in the heading is for all signals |
 | Focus on a few of many signals | Untick the others: their lanes fold into one line below, and the ticked ones share the window. Click this line to list them and tick them again. Or select some and press `−` to show only these |

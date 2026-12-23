@@ -4,7 +4,7 @@ import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState }
 import { api } from '../../api/client'
 import type { Group, SignalInfo } from '../../api/types'
 import { formatCount } from '../../shared/format'
-import { createSearch, useSearchOptions } from '../../shared/search'
+import { createSearch, openEnds, useSearchOptions } from '../../shared/search'
 import { SearchMenu } from '../../shared/SearchMenu'
 import { useHits } from '../../shared/useHits'
 import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
@@ -47,6 +47,7 @@ export function Explorer({ measurementId, recording: compared, groups, error, ca
   const pattern = useMemo(() => createSearch(search, options), [search, options])
   const found = useHits(all, useMemo(() => ({ search: pattern, read: readItem }), [pattern]))
   const hits = found.search.empty ? null : found.hits // what is listed now, while a new search may still run
+  const loose = !!pattern.anywhere && found.search === pattern.anywhere
   const rows = useMemo(() => toRows(sections, hits, toggled), [sections, hits, toggled])
 
   const isChosen = useMemo(() => new Set(chosen), [chosen])
@@ -92,9 +93,10 @@ export function Explorer({ measurementId, recording: compared, groups, error, ca
         <SearchMenu />
         {mine && !compared && <IconButton icon="formula" label={hint('compute')} disabled={!groups?.length} onClick={() => run('compute')} />}
       </div>
-      {hits && hits.length > 1 && (
+      {hits && (hits.length > 1 || (hits.length === 1 && (loose || found.more))) && (
         <div className="found">
-          <span>{formatCount(hits.length)} matches{found.search.wildcards && ', read as wildcards'}</span>
+          <span title={loose ? 'No name fits exactly, so these have it anywhere. Without a * at the end, a name has to end there; without one at the start, it has to start there.' : undefined}>{formatCount(hits.length)} {hits.length === 1 ? 'match' : 'matches'}{found.search.wildcards && ', read as wildcards'}{loose && ', anywhere in the name'}</span>
+          {found.more && !found.busy && <button type="button" className="link" title="Also names that go on before or after it, with a * on both sides" onClick={() => setSearch(openEnds(search, options.mode))}>{formatCount(found.more)} more</button>}
           <DrawAll items={hits} recording={recording} label="Add all matches" />
         </div>
       )}
