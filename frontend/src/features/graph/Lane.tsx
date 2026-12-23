@@ -19,7 +19,7 @@ interface Props {
   above?: string // the lanes next to it, to change places with
   below?: string
   resting: boolean // nothing is ticked: only its rows in the legend
-  note: boolean // says how to show a signal again
+  note: boolean // nothing at all is shown: says how to show a signal again
   values: Map<string, ProbeResult>
   current: boolean
   dropping: boolean
@@ -75,7 +75,7 @@ export function Lane({ measurementId, pane, height, legend, plot, axes, above, b
         {near && ready.length > 0 && plot > 0 && (
           <Chart paneId={pane.id} signals={ready.map((r) => r.signal)} bands={ready.map((r) => r.signal.id).filter((id) => stacked?.includes(id))} data={ready.map((r) => r.data)} source={query.data} plot={plot} height={height - 1} axes={axes} active={active} selected={selected} />
         )}
-        {dense && <span className="dense">Zoom in to see the sample points of {chosen.length > 1 ? 'the selected signals' : chosen[0]!.signal.name}</span>}
+        {dense && <span className="dense">Zoom in to see the sample points</span>}
         <div className="lane-state">
           {waiting && <Spinner label={ready.length ? 'Loading more signals' : 'Reading signal from the file'} />}
           {query.error && <span className="error-text">{query.error.message}</span>}

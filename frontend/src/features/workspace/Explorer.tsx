@@ -94,7 +94,7 @@ export function Explorer({ measurementId, recording: compared, groups, error, ca
       </div>
       {hits && hits.length > 1 && (
         <div className="found">
-          <span>{formatCount(hits.length)} matches</span>
+          <span>{formatCount(hits.length)} matches{found.search.wildcards && ', read as wildcards'}</span>
           <DrawAll items={hits} recording={recording} label="Add all matches" />
         </div>
       )}

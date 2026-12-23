@@ -23,6 +23,20 @@ it('finds names by a regular expression', () => {
   expect(regex('chassis')).toEqual([]) // the name only
 })
 
+it('takes wildcards for what they are, also as a regular expression', () => {
+  const list = ['_Dem_AllEventsState._106_', 'x_dem', 'Dem.a', 'Debug', 'Nvm']
+  const regex = (text: string) => find(text, { mode: 'regex' }, list)
+  expect(regex('*Dem*')).toEqual(['_Dem_AllEventsState._106_', 'x_dem', 'Dem.a'])
+  expect(regex('*Dem.*')).toEqual(regex('*Dem*'))
+  expect(regex(' *dem')).toEqual(['x_dem'])
+  expect(regex('*')).toEqual(list) // still typing
+  expect(regex('.*Dem.*')).toEqual(regex('*Dem*'))
+  const options = { mode: 'regex', matchCase: false, comments: false } as const
+  expect(createSearch('*Dem*', options)).toMatchObject({ error: null, wildcards: true })
+  expect(createSearch('.*Dem.*', options).wildcards).toBe(false)
+  expect(createSearch('*(Dem|Nvm)', options).error).toBe('Not a valid regular expression: Nothing to repeat. For any text, write .* instead of *')
+})
+
 it('understands wildcards as CANape describes them', () => {
   const list = ['cyc', 'xcyc', 'cycx', 'xcycx', 'cac', 'xcac', 'cacx', 'xxcyc']
   const found = (text: string) => find(text, { mode: 'wildcards' }, list)

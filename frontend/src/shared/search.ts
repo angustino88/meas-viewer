@@ -25,6 +25,7 @@ export interface Searched { name: string; context?: string; comment?: string }
 export interface Search {
   empty: boolean // nothing typed: everything matches
   error: string | null // why the regular expression is not valid. Nothing matches then.
+  wildcards?: boolean // typed as a regular expression, but understood as wildcards
   test: (item: Searched) => boolean
 }
 
@@ -38,6 +39,9 @@ function fromWildcards(text: string): string {
   return `${text.startsWith('*') ? '' : '^'}${inner}${text.endsWith('*') || text.includes('?') ? '' : '$'}`
 }
 const escape = (text: string) => text.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&')
+
+/** No regular expression starts with "*" or "?", so "*Dem*" can only mean wildcards. Unless other signs say that it is a regular expression with a mistake. */
+const meansWildcards = (text: string) => /^[*?]/.test(text) && !/[\\^$+()[\]{}|]/.test(text)
 
 /**
  * Words match anywhere in the name or its context, in any order. The other modes only look at the name, so that it
@@ -53,11 +57,16 @@ export function createSearch(text: string, { mode, matchCase, comments }: Search
       test: ({ name, context = '', comment = '' }) => { const all = fold(`${context} ${name} ${comments ? comment : ''}`); return words.every((w) => all.includes(w)) },
     }
   }
+  const typed = text.trim()
+  const wildcards = mode === 'regex' && meansWildcards(typed)
   try {
-    const pattern = mode === 'regex' ? new RegExp(text, matchCase ? '' : 'i') : new RegExp(fromWildcards(text.trim()), matchCase ? 's' : 'is')
-    return { empty: false, error: null, test: ({ name, comment }) => pattern.test(name) || (comments && !!comment && pattern.test(comment)) }
+    const pattern = mode === 'regex' && !wildcards ? new RegExp(text, matchCase ? '' : 'i')
+      : new RegExp(fromWildcards(wildcards ? typed.replaceAll('.*', '*') : typed), matchCase ? 's' : 'is')
+    return { empty: false, error: null, wildcards, test: ({ name, comment }) => pattern.test(name) || (comments && !!comment && pattern.test(comment)) }
   } catch (error) {
     // "Invalid regular expression: /(/i: Unterminated group"
-    return { empty: false, error: `Not a valid regular expression: ${(error as Error).message.split(': ').at(-1)}`, test: () => false }
+    const reason = (error as Error).message.split(': ').at(-1)
+    const help = reason === 'Nothing to repeat' ? '. For any text, write .* instead of *' : ''
+    return { empty: false, error: `Not a valid regular expression: ${reason}${help}`, test: () => false }
   }
 }
