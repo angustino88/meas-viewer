@@ -1,45 +1,48 @@
 import { useMutation } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
 import { api } from '../../api/client'
+import { download } from '../../shared/download'
 import { formatSeconds } from '../../shared/format'
 import { Dialog } from '../../shared/ui'
 import { useLayout } from './shortcuts'
 import { type Range, useWorkspace } from './store'
 
+interface Props { measurementId: string; filename: string }
+
 /** Writes the original samples of the drawn signals into a file. */
-export function ExportDialog({ measurementId }: { measurementId: string }) {
+export function ExportDialog({ measurementId, filename }: Props) {
   const open = useLayout((s) => s.exporting)
   const close = () => useLayout.setState({ exporting: false })
-  return <Dialog title="Write signals to a file" open={open} onClose={close} className="export-dialog"><Form measurementId={measurementId} done={close} /></Dialog>
+  return <Dialog title="Write signals to a file" open={open} onClose={close} className="export-dialog"><Form measurementId={measurementId} filename={filename} done={close} /></Dialog>
 }
 
-function save(blob: Blob, name: string) {
-  const link = document.createElement('a')
-  link.href = URL.createObjectURL(blob)
-  link.download = name
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
-}
-
-function Form({ measurementId, done }: { measurementId: string; done: () => void }) {
-  const { panes, selected, view, full, probes } = useWorkspace.getState()
-  const all = panes.flatMap((p) => p.signals)
-  const [only, setOnly] = useState(selected.length > 1) // a single one is mostly just the last one clicked
+function Form({ measurementId, filename, done }: Props & { done: () => void }) {
+  const { panes, selected: allSelected, view, full, probes, signals, compared, duration } = useWorkspace.getState()
+  const drawn = panes.flatMap((p) => p.signals)
+  // One file holds one recording. The times in it are those of the recording, not of the graph.
+  const recordings = [{ id: null, letter: 'A', filename, offset: 0, duration }, ...compared].filter((r) => drawn.some((id) => signals[id]!.recording === r.id))
+  const [letter, setLetter] = useState(recordings[0]!.letter)
+  const from = recordings.find((r) => r.letter === letter)!
+  const own = (id: string) => signals[id]!.recording === from.id
+  const [all, selected] = [drawn.filter(own), allSelected.filter(own)]
+  const [several, setOnly] = useState(selected.length > 1) // a single one is mostly just the last one clicked
+  const only = several && selected.length > 0
   const [format, setFormat] = useState<'csv' | 'mf4'>('csv')
   const [range, setRange] = useState<'view' | 'probes' | 'full'>('view')
   const [raster, setRaster] = useState('')
   const ranges: Record<typeof range, Range> = {
     view: view!, full: full!, probes: { start: Math.min(probes!.p1, probes!.p2), end: Math.max(probes!.p1, probes!.p2) },
   }
-  const { start, end } = ranges[range]
+  const { start, end } = range === 'full' && from.duration ? { start: 0, end: from.duration }
+    : { start: ranges[range].start - from.offset, end: ranges[range].end - from.offset }
   const ms = raster.trim() ? Number(raster.replace(',', '.')) : null
   const problem = format === 'csv' && ms !== null && !(ms >= 0.001) ? 'The raster must be at least 0.001 ms.' : null
 
   const write = useMutation({
-    mutationFn: () => api.exportSignals(measurementId, {
+    mutationFn: () => api.exportSignals(from.id ?? measurementId, {
       signal_ids: only ? selected : all, start_ns: start, end_ns: end, format, raster_ns: format === 'csv' && ms !== null ? Math.round(ms * 1e6) : null,
     }),
-    onSuccess: ({ blob, name }) => { save(blob, name); done() },
+    onSuccess: ({ blob, name }) => { download(blob, name); done() },
   })
   function submit(e: FormEvent) {
     e.preventDefault()
@@ -50,6 +53,16 @@ function Form({ measurementId, done }: { measurementId: string; done: () => void
   )
   return (
     <form onSubmit={submit}>
+      {compared.length > 0 && (
+        <div className="form-row"><span>Recording</span>
+          <div>
+            <div className="segmented" role="group" aria-label="Recording">
+              {recordings.map((r) => <button key={r.letter} type="button" aria-pressed={r === from} onClick={() => setLetter(r.letter)}>{r.letter}</button>)}
+            </div>
+            <p className="muted small">{from.filename}{from.offset !== 0 && ', with its own times'}</p>
+          </div>
+        </div>
+      )}
       <div className="form-row"><span>Signals</span>
         <div className="segmented" role="group" aria-label="Signals">
           <button type="button" aria-pressed={only} disabled={!selected.length} onClick={() => setOnly(true)}>Selected ({selected.length})</button>

@@ -1,5 +1,6 @@
 import { api } from '../../api/client'
-import type { Group, Method, SignalInfo } from '../../api/types'
+import type { Group, Method } from '../../api/types'
+import { comparedSources, findSignal, type Found, type SignalRef } from './compare'
 import type { BottomPanel } from './shortcuts'
 import { type AxisMode, newPane, type PlottedSignal, type ProbeName, type Range, useWorkspace, yKey } from './store'
 import { cleanStyle, DEFAULT_STYLE, type SignalStyle } from './style'
@@ -8,8 +9,12 @@ import { cleanStyle, DEFAULT_STYLE, type SignalStyle } from './style'
  * What the graph shows, in a form that can be saved. Signals are described by their names,
  * so that a display made for one recording can be opened with every other one.
  */
-export interface SignalRef { name: string; group: string; source: string }
-interface SavedSignal extends SignalRef { color: number; style: SignalStyle; visible: boolean }
+interface SavedSignal extends SignalRef {
+  recording?: string // letter, for signals of a recording to compare with
+  color: number
+  style: SignalStyle
+  visible: boolean
+}
 interface SavedPane {
   weight: number
   signals: SavedSignal[]
@@ -31,14 +36,14 @@ export interface Display {
 /** The state of one recording when it was last open. */
 export interface Session extends Display {
   at: number
-  full: Range | null
+  full: Range | null // of the open recording alone
+  compared: { id: string; letter: string; filename: string; offset: number }[]
   view: Range | null
   probes: Record<ProbeName, number> | null
   bottom: BottomPanel | null
 }
 
 type State = ReturnType<typeof useWorkspace.getState>
-interface Found { signal: SignalInfo; group: Group }
 
 const refOf = ({ signal, group }: Found): SignalRef => ({ name: signal.name, group: group.name, source: group.source })
 
@@ -56,8 +61,11 @@ function resolved(key: string, ids: (string | null)[]): string | null {
   return id ? `${kind}:${id}` : null
 }
 
-export function capture(s: State, groups: Group[]): Display {
-  const byId = new Map(groups.flatMap((group) => group.signals.map((signal) => [signal.id, { signal, group }] as const)))
+export function capture(s: State, groups: Group[], others = comparedSources()): Display {
+  const idsOf = (groups: Group[]) => groups.flatMap((group) => group.signals.map((signal) => [signal.id, { signal, group }] as const))
+  const byId = new Map(idsOf(groups))
+  const compared = new Map(others.flatMap(({ letter, groups }) => idsOf(groups).map(([id, found]) => [id, { ...refOf(found), recording: letter! }] as const)))
+  const saved = (id: string) => { const own = byId.get(id); return own ? refOf(own) : compared.get(id) }
   const computed = new Map<string, SavedComputed>()
   /** With everything it is calculated from, inputs first. */
   function addComputed({ signal }: Found) {
@@ -72,8 +80,8 @@ export function capture(s: State, groups: Group[]): Display {
     computed.set(signal.id, { name: signal.name, unit: signal.unit, formula: signal.formula, inputs })
   }
   const panes = s.panes.map((pane): SavedPane => {
-    const ids = pane.signals.filter((id) => byId.has(id))
-    ids.forEach((id) => addComputed(byId.get(id)!))
+    const ids = pane.signals.filter(saved)
+    for (const id of ids) if (byId.has(id)) addComputed(byId.get(id)!)
     const prefix = yKey(pane.id, '')
     const y = Object.entries(s.yRanges).flatMap(([key, range]) => {
       const name = key.startsWith(prefix) ? portable(key.slice(prefix.length), ids) : null
@@ -81,7 +89,7 @@ export function capture(s: State, groups: Group[]): Display {
     })
     return {
       weight: pane.weight,
-      signals: ids.map((id) => { const { color, style, visible } = s.signals[id]!; return { ...refOf(byId.get(id)!), color, style, visible } }),
+      signals: ids.map((id) => { const { color, style, visible } = s.signals[id]!; return { ...saved(id)!, color, style, visible } }),
       stacked: (s.bands[pane.id] ?? []).map((id) => ids.indexOf(id)).filter((i) => i >= 0),
       y: Object.fromEntries(y),
     }
@@ -90,30 +98,24 @@ export function capture(s: State, groups: Group[]): Display {
   return { version: 1, panes: panes.filter((p) => p.signals.length), computed: [...computed.values()], axisMode, single, grid, yAxis, samples, method }
 }
 
-/** The signal in this recording. Another group is fine as long as the name is unique. */
-export function findSignal(ref: SignalRef, groups: Group[]): Found | null {
-  const same = groups.flatMap((group) => group.signals.filter((s) => s.name === ref.name && s.kind === 'numeric' && group.sample_count > 0).map((signal) => ({ signal, group })))
-  const inGroup = same.filter((x) => x.group.name === ref.group)
-  return inGroup.find((x) => x.group.source === ref.source) ?? inGroup[0] ?? (same.length === 1 ? same[0]! : null)
-}
-
-/** Replaces the graph. Returns the names of signals that this recording does not have. */
-export function apply(display: Display, groups: Group[]): string[] {
+/** Replaces the graph. Returns the names of signals that the recordings do not have. */
+export function apply(display: Display, groups: Group[], others = comparedSources()): string[] {
   const missing: string[] = []
   const signals: Record<string, PlottedSignal> = {}
   const yRanges: State['yRanges'] = {}
   const bands: State['bands'] = {}
   const panes = display.panes.flatMap((saved) => {
     const ids = saved.signals.map((ref) => {
-      const found = findSignal(ref, groups)
+      const source = ref.recording ? others.find((o) => o.letter === ref.recording) : { recording: null, groups }
+      const found = source && findSignal(ref, source.groups)
       if (!found || signals[found.signal.id]) {
-        if (!found) missing.push(ref.name)
+        if (!found) missing.push(ref.recording ? `${ref.name} (${ref.recording})` : ref.name)
         return null
       }
       const { signal, group } = found
       const style = cleanStyle({ ...ref.style, color: ref.color })
       const { color = 0, ...rest } = style
-      signals[signal.id] = { ...signal, group: group.name, groupId: group.id, color, style: { ...DEFAULT_STYLE, ...rest }, visible: ref.visible !== false }
+      signals[signal.id] = { ...signal, group: group.name, groupId: group.id, recording: source!.recording, color, style: { ...DEFAULT_STYLE, ...rest }, visible: ref.visible !== false }
       return signal.id
     })
     const present = ids.filter((id) => id !== null)
@@ -135,7 +137,7 @@ export function apply(display: Display, groups: Group[]): string[] {
 /** Creates the computed signals of a display that this recording does not have yet. */
 export async function createComputed(display: Display, measurementId: string, groups: Group[], reload: () => Promise<Group[]>): Promise<Group[]> {
   let now = groups
-  const wanted = new Set(display.panes.flatMap((p) => p.signals.filter((ref) => !findSignal(ref, groups)).map((ref) => ref.name)))
+  const wanted = new Set(display.panes.flatMap((p) => p.signals.filter((ref) => !ref.recording && !findSignal(ref, groups)).map((ref) => ref.name)))
   // Inputs come first in the list. What needs one that cannot be created is left out.
   const needed = display.computed.filter((c) => !groups.some((g) => g.kind === 'computed' && g.name === c.name))
   for (const c of needed) {

@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Group, SignalInfo } from '../../api/types'
-import { apply, capture, createComputed, findSignal, parseDisplay } from './display'
+import { apply, capture, createComputed, parseDisplay } from './display'
+import { findSignal } from './compare'
 import { restoreSession, saveSession } from './session'
 import { openRecording } from './shortcuts'
 import { useWorkspace } from './store'

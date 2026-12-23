@@ -31,11 +31,16 @@ beforeEach(() => {
 })
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 
-/** Runs until it is done, however long it waits in between. */
+const { setTimeout: realTimeout } = globalThis // from before the timers are faked
+
+/** Runs until it is done, however long it waits in between. Checksums take real time, so that has to pass too. */
 async function finish<T>(promise: Promise<T>): Promise<T> {
   let done = false
   promise.then(() => { done = true }, () => { done = true })
-  for (let i = 0; i < 1000 && !done; i++) await vi.advanceTimersByTimeAsync(1000)
+  while (!done) {
+    await vi.advanceTimersByTimeAsync(1000)
+    await new Promise((next) => realTimeout(next))
+  }
   return promise
 }
 const offline = new ApiError(0, 'offline')
@@ -49,9 +54,10 @@ it('sends the first chunk alone and then the others, each with its checksum', as
   expect(sentChunks()).toEqual([0]) // a file of a wrong type stops here
   release()
   await finish(result)
-  expect(sentChunks()).toEqual([0, 1, 2, 3])
+  // Several are on their way at once, so their order can change.
+  expect(sentChunks().sort()).toEqual([0, 1, 2, 3])
   expect(put.mock.calls.every(([, , headers]) => headers['Content-Digest']!.startsWith('sha-256=:'))).toBe(true)
-  expect(put.mock.calls[3]![1].size).toBe(1)
+  expect(put.mock.calls[sentChunks().indexOf(3)]![1].size).toBe(1)
   expect(to.onSent).toHaveBeenLastCalledWith(10)
 })
 
@@ -119,7 +125,7 @@ it('sends only what is missing, and what is different on the server', async () =
 
 it('does not trust its own memory when the server has lost a chunk', async () => {
   await finish(transfer(file, state([{ index: 0, sha256: null }]), new Set([0, 1, 2, 3]), to))
-  expect(sentChunks()).toEqual([1, 2, 3])
+  expect(sentChunks().sort()).toEqual([1, 2, 3])
 })
 
 it('can be paused while it waits', async () => {

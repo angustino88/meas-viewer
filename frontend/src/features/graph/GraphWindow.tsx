@@ -1,8 +1,8 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { type DragEvent, useEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import type { Group } from '../../api/types'
+import { BookmarkLayer } from '../analysis/BookmarkLayer'
 import { EventLayer } from '../analysis/EventLayer'
+import { findDragged } from '../workspace/compare'
 import { useProbeValues } from '../workspace/data'
 import { useWorkspace } from '../workspace/store'
 import { AXIS, RIGHT } from './Chart'
@@ -27,10 +27,10 @@ export function GraphWindow({ measurementId, canLog }: { measurementId: string; 
   // With only the selected signals shown, lanes without one would be empty.
   const panes = show === 'only' && selected.length ? allPanes.filter((p) => drawnIds(p.signals).length) : allPanes
   const { add, addMany, move, setVisible } = useWorkspace.getState()
-  const client = useQueryClient()
   const lanes = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
-  const [legend, setLegend] = useState(400)
+  const [column, setColumn] = useState(400)
+  const legend = useWorkspace((s) => (s.compared.length ? 22 : 0)) + column // room for the letters
   const [target, setTarget] = useState<string | null>(null)
   const { values, current } = useProbeValues(measurementId, allPanes.flatMap((p) => p.signals))
 
@@ -66,9 +66,8 @@ export function GraphWindow({ measurementId, canLog }: { measurementId: string; 
     e.preventDefault()
     e.stopPropagation()
     const ids = new Set<string>(JSON.parse(data))
-    const groups = client.getQueryData<Group[]>(['channels', measurementId]) ?? []
-    const added = groups.flatMap((group) => group.signals.filter((s) => ids.has(s.id) && !signals[s.id]).map((signal) => ({ signal, group })))
-    if (added.length === 1) add(added[0]!.signal, added[0]!.group, paneId ?? undefined)
+    const added = findDragged(ids, measurementId).filter(({ signal }) => !signals[signal.id])
+    if (added.length === 1) add(added[0]!.signal, added[0]!.group, paneId ?? undefined, added[0]!.recording)
     else if (added.length) addMany(added, paneId ?? undefined)
     else move([...ids], paneId)
   }
@@ -86,7 +85,7 @@ export function GraphWindow({ measurementId, canLog }: { measurementId: string; 
   function resizeLegend(e: React.PointerEvent<HTMLDivElement>) {
     const element = e.currentTarget
     element.setPointerCapture(e.pointerId)
-    const move = (m: PointerEvent) => setLegend(Math.min(Math.max(legend + m.clientX - e.clientX, 200), 620))
+    const move = (m: PointerEvent) => setColumn(Math.min(Math.max(column + m.clientX - e.clientX, 200), 620))
     element.addEventListener('pointermove', move)
     element.addEventListener('pointerup', () => element.removeEventListener('pointermove', move), { once: true })
   }
@@ -119,6 +118,7 @@ export function GraphWindow({ measurementId, canLog }: { measurementId: string; 
         {!empty && (
           <>
             <EventLayer left={left} width={plot} />
+            <BookmarkLayer measurementId={measurementId} left={left} width={plot} />
             <ProbeLayer left={left} width={plot} />
             <div className="legend-resize" style={{ left: legend - 3 }} onPointerDown={resizeLegend} title="Drag to change the width" />
             <div className={`new-lane ${target === 'new' ? 'dropping' : ''}`} {...dropTarget(null)}>

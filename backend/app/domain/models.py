@@ -250,6 +250,20 @@ class FrameIdSummary(Base):
     last_ns: Mapped[int] = mapped_column(BigInteger)
 
 
+class Bookmark(Base):
+    """A comment on a point in time or on a time range of one recording."""
+
+    __tablename__ = "bookmarks"
+    __table_args__ = (Index("ix_bookmark_measurement", "measurement_id", "start_ns"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    measurement_id: Mapped[str] = mapped_column(ForeignKey("measurements.id", ondelete="CASCADE"))
+    start_ns: Mapped[int] = mapped_column(BigInteger)
+    end_ns: Mapped[int] = mapped_column(BigInteger)  # the same as the start for a point
+    text: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, onupdate=utcnow)
+
+
 class Display(Base):
     """What a user has arranged in the graph, saved under a name to use it for any recording."""
 

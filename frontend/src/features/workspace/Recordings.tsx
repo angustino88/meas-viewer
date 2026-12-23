@@ -1,0 +1,127 @@
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { type FormEvent, useEffect, useState } from 'react'
+import { api } from '../../api/client'
+import type { Measurement } from '../../api/types'
+import { formatSeconds, formatStart, parseSeconds } from '../../shared/format'
+import { Dialog, FormatBadge, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
+import { addRecording, drawSame, isCanLog, realOffset } from './compare'
+import { useLayout } from './shortcuts'
+import { type Compared, LETTERS, useWorkspace } from './store'
+
+/** Chooses another recording to draw in the same graph. */
+export function CompareDialog({ measurementId }: { measurementId: string }) {
+  const open = useLayout((s) => s.comparing)
+  const close = () => useLayout.setState({ comparing: false })
+  return <Dialog title="Compare with another recording" open={open} onClose={close} className="compare-dialog"><Choose measurementId={measurementId} done={close} /></Dialog>
+}
+
+function Choose({ measurementId, done }: { measurementId: string; done: () => void }) {
+  const compared = useWorkspace((s) => s.compared)
+  const empty = useWorkspace((s) => !s.panes.length)
+  const [search, setSearch] = useState('')
+  const [same, setSame] = useState(true)
+  const list = useQuery({ queryKey: ['measurements'], queryFn: api.measurements })
+  const add = useMutation({
+    mutationFn: (m: Measurement) => addRecording(m.id),
+    onSuccess: (_, m) => {
+      const drawn = same && !empty ? drawSame(measurementId, m.id) : null
+      if (drawn === 0) useLayout.setState({ notice: `${m.filename} has none of the signals in the graph. Its own signals are in the list on the left.` })
+      useLayout.setState({ list: true, listed: m.id })
+      done()
+    },
+  })
+  const others = list.data?.filter((m) => m.status === 'READY' && m.id !== measurementId && !compared.some((c) => c.id === m.id))
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean)
+  const found = others?.filter((m) => words.every((w) => m.filename.toLowerCase().includes(w)))
+
+  if (compared.length >= LETTERS.length) return <p>You can compare {LETTERS.length + 1} recordings at once. Remove one in the signal list first.</p>
+  return (
+    <div className="compare-list">
+      <label className="search"><Icon name="search" /><input type="search" placeholder="Search files" aria-label="Search files" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
+      {list.error && <Notice tone="error">{list.error.message}</Notice>}
+      {add.error && <Notice tone="error">{add.error.message}</Notice>}
+      {!list.data && !list.error && <Spinner label="Loading files" />}
+      <ul>
+        {found?.map((m) => (
+          <li key={m.id}>
+            <button type="button" disabled={add.isPending} onClick={() => add.mutate(m)}>
+              <FormatBadge format={m.format} />
+              <span className="name" title={m.filename}>{m.filename}</span>
+              <span className="muted small">{m.start_time_ns && formatStart(m.start_time_ns, !isCanLog(m))}</span>
+              <span className="muted small length">{m.duration_ns !== null && `${formatSeconds(m.duration_ns, 1)} s`}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {found?.length === 0 && <p className="empty">{others!.length ? `No file matches “${search}”.` : 'There is no other recording yet. Upload one on the page with all files.'}</p>}
+      <footer>
+        {empty ? <span className="muted small">Draw signals first, and they are taken from the other recording too.</span>
+          : <label className="inline"><input type="checkbox" checked={same} onChange={(e) => setSame(e.target.checked)} /> Draw the signals of the graph from it too</label>}
+        {add.isPending && <Spinner label="Opening" />}
+      </footer>
+    </div>
+  )
+}
+
+/** The recordings of the graph, above the list of their signals. The one with a click is listed below. */
+export function Recordings({ open, listed, list }: { open: Measurement; listed: string | null; list: (id: string | null) => void }) {
+  const compared = useWorkspace((s) => s.compared)
+  if (!compared.length) return null
+  const chosen = compared.find((c) => c.id === listed)
+  return (
+    <div className="recordings">
+      <div role="radiogroup" aria-label="Recording whose signals are listed">
+        <button type="button" role="radio" aria-checked={!chosen} onClick={() => list(null)} title={`${open.filename}\nThe open recording. All times are its times.`}><b className="letter">A</b><span className="name">{open.filename}</span></button>
+        {compared.map((c) => (
+          <div key={c.id}>
+            <button type="button" role="radio" aria-checked={c === chosen} onClick={() => list(c.id)} title={c.filename}><b className="letter">{c.letter}</b><span className="name">{c.filename}</span></button>
+            <IconButton icon="close" label={`Remove ${c.filename} from the graph`} onClick={() => useWorkspace.getState().uncompare(c.id)} />
+          </div>
+        ))}
+      </div>
+      {chosen && <Position key={chosen.id} open={open} recording={chosen} />}
+    </div>
+  )
+}
+
+/** Moves a recording in time, until the same thing happens at the same time. */
+function Position({ open, recording: r }: { open: Measurement; recording: Compared }) {
+  const { shift } = useWorkspace.getState()
+  const [text, setText] = useState(formatSeconds(r.offset))
+  const [note, setNote] = useState<string | null>(null)
+  useEffect(() => { setText(formatSeconds(r.offset)); setNote(null) }, [r.offset])
+  const real = realOffset({ start_time_ns: open.start_time_ns, canLog: isCanLog(open) }, r)
+  function commit(e?: FormEvent) {
+    e?.preventDefault()
+    const offset = parseSeconds(text, true)
+    if (offset === null) setText(formatSeconds(r.offset))
+    else if (offset !== r.offset) shift(r.id, offset)
+  }
+  function nudge(by: -1 | 1) {
+    const { view } = useWorkspace.getState()
+    if (view) shift(r.id, r.offset + by * Math.max(Math.round((view.end - view.start) / 500), 1))
+  }
+  function bringTogether() {
+    const { probes } = useWorkspace.getState()
+    if (probes) shift(r.id, r.offset + probes.p1 - probes.p2)
+  }
+  function draw() {
+    const { measurementId } = useLayout.getState()
+    if (!drawSame(measurementId, r.id)) setNote('There is no other signal with the same name.')
+  }
+  return (
+    <form className="position" onSubmit={commit}>
+      <label className="inline" title="Arrow up and down move it by a small part of the visible time">Move {r.letter} by
+        <input value={text} aria-label={`Seconds by which ${r.letter} is moved`} onChange={(e) => setText(e.target.value)} onBlur={() => commit()}
+          onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); nudge(e.key === 'ArrowUp' ? 1 : -1) } }} /> s
+      </label>
+      <div>
+        <button type="button" disabled={r.offset === 0} title="Both recordings start at 0 s" onClick={() => shift(r.id, 0)}>Same start</button>
+        <button type="button" disabled={typeof real === 'string' || real === r.offset} title={typeof real === 'string' ? real : 'As far apart as they were recorded'} onClick={() => shift(r.id, real as number)}>Real time</button>
+        <button type="button" title={`Put P1 on an event in A and P2 on the same event in ${r.letter}. Then this brings them together.`} onClick={bringTogether}>P2 to P1</button>
+      </div>
+      <button type="button" onClick={draw}>Draw the same signals as A</button>
+      {note && <p className="muted small" role="status">{note}</p>}
+    </form>
+  )
+}

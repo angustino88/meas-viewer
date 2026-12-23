@@ -2,6 +2,7 @@ import { useShallow } from 'zustand/react/shallow'
 import type { Method } from '../../api/types'
 import { formatCount, formatValue } from '../../shared/format'
 import { useStatistics } from '../workspace/data'
+import { Letter } from '../workspace/Letter'
 import { useWorkspace } from '../workspace/store'
 import { colorOf } from '../workspace/style'
 
@@ -38,7 +39,7 @@ export function StatisticsTable({ measurementId }: { measurementId: string }) {
             const v = r?.status === 'ready' ? r : null
             return (
               <tr key={id} className={selected.includes(id) ? 'active' : ''} onClick={(e) => select(id, e.ctrlKey || e.metaKey)}>
-                <td><i className="swatch" style={{ background: colorOf(s) }} />{s.name}</td>
+                <td><i className="swatch" style={{ background: colorOf(s) }} /><Letter recording={s.recording} />{s.name}</td>
                 <td className="muted">{s.unit}</td>
                 {(['min', 'max', 'mean', 'rms'] as const).map((k) => <td key={k} className="right">{v ? formatValue(v[k], 6) : '–'}</td>)}
                 <td className="right">{v ? formatCount(v.count) : '–'}</td>

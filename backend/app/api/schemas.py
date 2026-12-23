@@ -161,6 +161,17 @@ class XyQuery(BaseModel):
     end_ns: int
 
 
+class BookmarkIn(BaseModel):
+    start_ns: int = Field(ge=0, le=2**62)
+    end_ns: int = Field(ge=0, le=2**62)
+    text: str = Field(max_length=2000)
+
+
+class BookmarkOut(BookmarkIn):
+    id: str
+    updated_at: datetime
+
+
 class DisplayIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     content: dict

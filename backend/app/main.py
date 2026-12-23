@@ -9,6 +9,7 @@ from app.api.deps import current_user, same_origin
 from app.api.v1 import (
     analysis,
     auth,
+    bookmarks,
     bus,
     databases,
     displays,
@@ -66,7 +67,17 @@ def service_error(_request: Request, error: ServiceError) -> JSONResponse:
     return JSONResponse({"detail": error.message}, error.status)
 
 
-for module in (uploads, measurements, signals, analysis, frames, bus, databases, displays):
+for module in (
+    uploads,
+    measurements,
+    signals,
+    analysis,
+    bookmarks,
+    frames,
+    bus,
+    databases,
+    displays,
+):
     # Required for every endpoint here, so a new one cannot be public by accident.
     app.include_router(
         module.router,

@@ -43,7 +43,7 @@ export function EventsPanel({ measurementId, groups }: { measurementId: string; 
   useEffect(() => {
     const { signals, active } = useWorkspace.getState()
     const { conditions } = useEvents.getState().draft
-    if (active && conditions.length === 1 && !conditions[0]!.signal) changeCondition(conditions[0]!.key, { signal: signals[active]! })
+    if (active && !signals[active]!.recording && conditions.length === 1 && !conditions[0]!.signal) changeCondition(conditions[0]!.key, { signal: signals[active]! })
   }, [])
 
   function submit(e: FormEvent) {

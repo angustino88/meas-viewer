@@ -13,6 +13,9 @@ Browser-based viewer for automotive measurement files and CAN logs. Read-only: r
 - **Bus health:** lost frames, live counters, checksums (CRC), invalid values, error frames, cycle times and bus load
 - **Computed signals:** formulas over any signals, with derivative, integral, moving mean and conditions
 - **XY plot:** one signal over another, linked to the probes
+- **Comparison:** up to four recordings in one graph, moved in time until they match
+- **Bookmarks:** comments on a point in time or a time range, visible to everyone who can open the recording
+- **Pictures:** the graph as a PNG file or in the clipboard, with legend, values and probes
 - **Displays:** save lanes, colors and scaling under a name and open them with any other recording. Every recording opens as you left it
 - **Export:** the original samples of signals as CSV or MF4, for the visible time, P1 to P2 or everything
 - **Command search:** `Ctrl` `K` finds every command and every signal
@@ -138,6 +141,9 @@ be continued after the page was closed.
 | Find anything | `Ctrl` `K`, then type a command or the name of a signal |
 | Calculate a signal | `U` or the **fx** button next to the search. Type signal names or insert them from the list |
 | Plot one signal over another | Select both and press `J`. Click a point to put P1 on it |
+| Compare recordings | `Shift` `A` or **Compare** |
+| Write a comment | `Shift` `B` for P1 or P1 to P2. The **Bookmarks** tab lists all of them; click one to go there |
+| Take a picture of the graph | `Shift` `S` saves it, `Shift` `C` copies it |
 | Save the arrangement | `S` or **Displays**, then enter a name |
 | Write signals to a file | `W` or **Export** |
 | Find events | **Events** tab: choose signals and limits, then click a result to put P1 and P2 on it; `N` and `Shift` `N` go to the next and previous one |
@@ -154,6 +160,25 @@ The keys are those of the Graphic Window in
 [CANape 24](https://help.vector.com/CANape/24/en/Help/html/index.html#1733576843), as far as this viewer has the
 function. P1 is the measurement cursor (`Ctrl` with arrows), P2 the difference cursor (`Shift` with arrows).
 Press `F1` or the keyboard button at the top right for the complete list.
+
+## Comparing recordings
+
+![The same signals of two test drives](docs/comparison.png)
+
+**Compare** draws the signals of up to three other recordings next to those of the open one, MF4 files and CAN logs mixed. The
+open recording is A, the others are B, C and D. Signals with the same name are added to the same lanes, and every other signal
+can be added from the list. Click a recording above the list to see its signals and to move it in time:
+
+| Move B | How |
+|---|---|
+| By a number of seconds | Type it, or press the up and down arrows in the field |
+| To the same start | **Same start** |
+| To where it was in reality | **Real time**, from the start times in the files. Not between a CAN log and an MF4 file, because CAN logs hold local time |
+| Until an event matches | Put P1 on the event in A and P2 on the same event in B, then **P2 to P1** |
+
+Probes, statistics, steps from sample to sample and sample details work with all signals. All times are those of A, so they are
+negative before its start. An export writes one of the recordings, with its own times. Event search, XY plots, computed signals,
+bookmarks and the CAN trace use only the open recording. A CAN log needs its DBC file before: open it once to attach one.
 
 ## Computed signals, displays and export
 
@@ -177,7 +202,12 @@ value until then. Characters that a formula cannot contain become `_`, so `n[rpm
 
 **Displays** belong to a user. They find signals by name, so they fit every recording with the same signals, also an MF4 file
 and a CAN log. Computed signals are saved with them and created where they are missing. The viewer names the signals that a
-recording does not have.
+recording does not have. Signals of a compared recording come back when a recording with the same letter is there.
+
+**Bookmarks** belong to a recording. Only its owner can write them, and everyone it is shared with sees them.
+
+**Pictures** show the graph as it stands on the screen, in light or dark colors and with the resolution of the screen. Copying
+needs a page with HTTPS, or `localhost`.
 
 **Export** always writes the original samples. A CSV file has one row for every recorded time, or with a raster one row for
 every step with the last value. An MF4 file keeps the sample times, units and state names. One export can hold up to 10
@@ -291,8 +321,7 @@ Settings are environment variables that start with `MV_`, listed in `backend/app
 ## Not included yet
 
 - Projects, sharing with selected people, and an administrator role
-- Comparing several recordings in one graph
-- Bookmarks and comments on a recording, and saving the graph as an image
+- Event search, XY plots and formulas over signals of different recordings
 - Raw CAN frames stored inside MF4 files (these groups are skipped with a note)
 - J1939 messages longer than 8 bytes
 - ARXML, LIN, FlexRay and Ethernet

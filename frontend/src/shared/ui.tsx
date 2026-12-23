@@ -44,6 +44,9 @@ const ICONS = {
   download: 'M12 5v11M7.500 11.500L12 16l4.500-4.500M5 20h14',
   layout: 'M4 5h16v14H4zM4 10h16M10 10v9',
   scatter: 'M4 4v16h16M9 15h.010M12 11h.010M15 13h.010M13 7h.010M18 8h.010',
+  compare: 'M3 8c3-4 5 4 9 0s6-4 9 0M3 16h4l2-3 4 6 2-3h6',
+  bookmark: 'M7 4h10v16l-5-4-5 4z',
+  camera: 'M4 8h4l1.500-3h5L16 8h4v11H4zM12 10a3.300 3.300 0 100 6.600 3.300 3.300 0 000-6.600z',
   swap: 'M7 4v15M3.500 15.500L7 19l3.500-3.500M17 20V5M13.500 8.500L17 5l3.500 3.500',
   command: 'M5 7l5 5-5 5M12 18h7',
   grip: 'M9 6v.5M15 6v.5M9 12v.5M15 12v.5M9 18v.5M15 18v.5',
@@ -99,7 +102,7 @@ export function Dialog({ title, open, onClose, className = '', children }: { tit
   useEffect(() => {
     if (!open) return dialog.current!.close()
     dialog.current!.showModal()
-    dialog.current!.querySelector('input')?.focus() // otherwise the close button gets it
+    dialog.current!.querySelector<HTMLElement>('input, textarea')?.focus() // otherwise the close button gets it
   }, [open])
   return (
     <dialog ref={dialog} className={`dialog ${className}`} aria-labelledby={id} onClose={onClose} onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>

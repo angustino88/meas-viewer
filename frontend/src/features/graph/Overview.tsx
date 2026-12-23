@@ -1,31 +1,34 @@
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useRef } from 'react'
-import { api } from '../../api/client'
 import { formatSeconds } from '../../shared/format'
+import { BookmarkStrip } from '../analysis/BookmarkLayer'
 import { EventStrip } from '../analysis/EventLayer'
-import { useWorkspace } from '../workspace/store'
+import { partsOf, readSeries } from '../workspace/data'
+import { Letter } from '../workspace/Letter'
+import { type Range, useWorkspace } from '../workspace/store'
 import { colorOf } from '../workspace/style'
-import { toX } from './time'
+import { toTime, toX } from './time'
 
 const HEIGHT = 38
 
 /** The whole recording with the visible part marked. Shows the selected signal. */
 export function Overview({ measurementId, left, width }: { measurementId: string; left: number; width: number }) {
-  const { full, view, signals, panes, active, probes } = useWorkspace()
+  const { full, view, signals, panes, active, probes, compared } = useWorkspace()
   const { setView, fit } = useWorkspace.getState()
   const strip = useRef<HTMLDivElement>(null)
   const id = active ?? panes[0]?.signals[0]
   const signal = id ? signals[id] : undefined
 
+  const parts = id ? partsOf(measurementId, [id], signals, compared) : []
   const query = useQuery({
-    queryKey: ['overview', measurementId, id, full?.end],
-    queryFn: ({ signal: abort }) => api.signals(measurementId, { signal_ids: [id!], start_ns: null, end_ns: null, max_points: 1000 }, abort),
-    enabled: !!id && !!full,
+    queryKey: ['overview', measurementId, parts, full],
+    queryFn: ({ signal: abort }) => readSeries(parts, null, 1000, abort),
+    enabled: parts.length > 0 && !!full,
     staleTime: Infinity,
     refetchInterval: (q) => (q.state.data?.signals.some((s) => s.status === 'pending') ? 800 : false),
   })
   const data = query.data?.signals[0]
-  const path = useMemo(() => (data?.status === 'ready' && full ? draw(data.t_ns, data.values, data.discrete, full.end) : ''), [data, full])
+  const path = useMemo(() => (data?.status === 'ready' && full ? draw(data.t_ns, data.values, data.discrete, full) : ''), [data, full])
   if (!full || !view || width <= 0) return <div className="overview" />
 
   const from = toX(view.start, full, width)
@@ -41,7 +44,7 @@ export function Overview({ measurementId, left, width }: { measurementId: string
     const move = (m: PointerEvent) => {
       const shift = (m.clientX - e.clientX) * perPixel
       if (part === 'move') setView({ start: origin.start + shift, end: origin.end + shift })
-      else if (part === 'start') setView({ start: Math.min(Math.max(origin.start + shift, 0), origin.end - 1000), end: origin.end })
+      else if (part === 'start') setView({ start: Math.min(Math.max(origin.start + shift, full!.start), origin.end - 1000), end: origin.end })
       else setView({ start: origin.start, end: Math.max(Math.min(origin.end + shift, full!.end), origin.start + 1000) })
     }
     const end = () => target.removeEventListener('pointermove', move)
@@ -50,7 +53,7 @@ export function Overview({ measurementId, left, width }: { measurementId: string
     target.addEventListener('pointercancel', end, { once: true })
   }
   function jump(e: React.PointerEvent) {
-    const at = ((e.clientX - strip.current!.getBoundingClientRect().left) / width) * full!.end
+    const at = toTime(e.clientX - strip.current!.getBoundingClientRect().left, full!, width)
     const half = (view!.end - view!.start) / 2
     setView({ start: at - half, end: at + half })
   }
@@ -58,14 +61,15 @@ export function Overview({ measurementId, left, width }: { measurementId: string
   return (
     <div className="overview">
       <span className="overview-label" style={{ width: left - 12 }}>
-        <b>{signal?.name ?? 'Overview'}</b>
-        <span className="muted">{formatSeconds(full.end, 1)} s in total</span>
+        <b>{signal && <Letter recording={signal.recording} />}{signal?.name ?? 'Overview'}</b>
+        <span className="muted">{formatSeconds(full.end - full.start, 1)} s in total</span>
       </span>
       <div className="overview-strip" ref={strip} style={{ left, width }} onPointerDown={jump} onDoubleClick={fit} title="Click to jump, drag the window to move, double-click to show everything">
         <svg viewBox={`0 0 1000 ${HEIGHT}`} preserveAspectRatio="none" aria-hidden="true">
           <path d={path} style={{ stroke: signal && colorOf(signal) }} />
         </svg>
         <EventStrip full={full} width={width} />
+        <BookmarkStrip measurementId={measurementId} full={full} width={width} />
         <i className="shade" style={{ left: 0, width: from }} />
         <i className="shade" style={{ left: to, right: 0 }} />
         {probes && (['p1', 'p2'] as const).map((p) => <i key={p} className={`overview-probe ${p}`} style={{ left: toX(probes[p], full, width) }} />)}
@@ -78,7 +82,7 @@ export function Overview({ measurementId, left, width }: { measurementId: string
   )
 }
 
-function draw(t: number[], values: (number | null)[], stepped: boolean, end: number): string {
+function draw(t: number[], values: (number | null)[], stepped: boolean, full: Range): string {
   let min = Infinity
   let max = -Infinity
   for (const v of values) if (v !== null) { min = Math.min(min, v); max = Math.max(max, v) }
@@ -88,7 +92,7 @@ function draw(t: number[], values: (number | null)[], stepped: boolean, end: num
   let pen = false
   values.forEach((v, i) => {
     if (v === null) { pen = false; return }
-    const x = ((t[i]! / end) * 1000).toFixed(1)
+    const x = toX(t[i]!, full, 1000).toFixed(1)
     path += pen ? (stepped ? `H${x}V${y(v)}` : `L${x} ${y(v)}`) : `M${x} ${y(v)}`
     pen = true
   })

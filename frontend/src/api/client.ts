@@ -1,5 +1,5 @@
 import type {
-  Attachment, AuthConfig, BusHealth, CanChannel, ComputedSignal, Database, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
+  Attachment, AuthConfig, Bookmark, BusHealth, CanChannel, ComputedSignal, Database, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
   Frame, Group, Measurement, Method, ProbeResult, SavedDisplay, SignalInfo, SignalResult, StatisticsResult, StorageUsage, TraceFilter,
   UploadState, User, XyData,
 } from './types'
@@ -136,6 +136,11 @@ export const api = {
     const name = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? `export.${body.format}`
     return { name, blob: await response.blob() }
   },
+
+  bookmarks: (id: string) => request<Bookmark[]>(`${m(id)}/bookmarks`),
+  saveBookmark: (id: string, body: { start_ns: number; end_ns: number; text: string }, bookmark?: string) =>
+    send<Bookmark>(bookmark ? 'PUT' : 'POST', `${m(id)}/bookmarks${bookmark ? `/${bookmark}` : ''}`, body),
+  removeBookmark: (id: string, bookmark: string) => send<void>('DELETE', `${m(id)}/bookmarks/${bookmark}`),
 
   displays: () => request<SavedDisplay[]>('/displays'),
   saveDisplay: (name: string, content: unknown) => send<SavedDisplay>('PUT', '/displays', { name, content }),

@@ -84,6 +84,9 @@ export interface ExportRequest {
 /** Pairs of two signals, in the order of time. Points that cover each other are left out. */
 export interface XyData { status: 'ready'; samples: number; t_ns: number[]; x: number[]; y: number[] }
 
+/** A comment on one recording. A point in time ends where it starts. */
+export interface Bookmark extends TimeRange { id: string; text: string; updated_at: string }
+
 export interface SavedDisplay { id: string; name: string; content: unknown; updated_at: string }
 
 export interface Group {

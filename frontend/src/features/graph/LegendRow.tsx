@@ -3,6 +3,7 @@ import type { ProbeResult, ProbeValue } from '../../api/types'
 import { formatSeconds, formatValue } from '../../shared/format'
 import { IconButton } from '../../shared/ui'
 import { previewValue } from '../workspace/data'
+import { Letter } from '../workspace/Letter'
 import { type PlottedSignal, type ProbeName, useWorkspace } from '../workspace/store'
 import { openStyle } from '../workspace/shortcuts'
 import { colorOf, dashOf, isOutline, markerPath, writeValue } from '../workspace/style'
@@ -41,7 +42,7 @@ export const LegendRow = memo(function LegendRow({ signal: s, active, selected, 
       <button type="button" className="legend-color" aria-label={`Properties of ${s.name}`} title="Color, line, sample points and number format" onClick={(e) => { e.stopPropagation(); openStyle(s.id) }}>
         <Preview signal={s} points={points} />
       </button>
-      <span className="legend-name">{s.name}{s.unit && <small>{s.unit}</small>}</span>
+      <span className="legend-name"><Letter recording={s.recording} />{s.name}{s.unit && <small>{s.unit}</small>}</span>
       <Value name="p1" s={s} exact={current && ready ? ready.p1 : null} />
       <Value name="p2" s={s} exact={current && ready ? ready.p2 : null} />
       <span className="legend-value">{current && ready ? short(ready.delta) : '–'}</span>

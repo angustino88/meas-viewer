@@ -203,6 +203,29 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .explorer-tools .search { flex: 1; min-width: 0; }
 .explorer > .spinner { padding: 0 12px; }
 .signal-list { flex: 1; overflow: auto; }
+.letter { flex: none; display: inline-block; min-width: 16px; margin-right: 5px; padding: 0 4px; border: 1px solid var(--text-2); border-radius: 3px; color: var(--text); font-size: 11px; font-weight: 600; line-height: 14px; text-align: center; }
+.recordings { flex: none; border-bottom: 1px solid var(--line); }
+.recordings [role='radiogroup'] { padding: 4px 0; }
+.recordings [role='radiogroup'] > div { position: relative; }
+.recordings [role='radio'] { width: 100%; height: 26px; justify-content: flex-start; gap: 3px; padding: 0 10px; background: none; border: 0; border-radius: 0; font-weight: 400; }
+.recordings [role='radio']:hover { background: var(--raised); }
+.recordings [role='radio']:focus-visible { outline-offset: -2px; }
+.recordings [role='radio'][aria-checked='true'] { background: var(--select); font-weight: 600; }
+.recordings [role='radiogroup'] > div [role='radio'] { padding-right: 32px; }
+.recordings .icon-button { position: absolute; right: 4px; top: 2px; width: 24px; height: 22px; }
+.position { display: grid; gap: 6px; padding: 8px 10px 10px; background: var(--raised); }
+.position > div { display: flex; flex-wrap: wrap; gap: 4px; }
+.position button { height: 24px; padding: 0 8px; }
+.position input { flex: 1; min-width: 60px; width: 100px; height: 24px !important; padding: 0 6px; text-align: right; }
+.compare-dialog { width: 620px; }
+.compare-list { display: grid; gap: 10px; }
+.compare-list ul { max-height: 50vh; margin: 0; padding: 0; overflow: auto; list-style: none; border: 1px solid var(--line); border-radius: 4px; background: var(--plot); }
+.compare-list ul:empty { display: none; }
+.compare-list li button { width: 100%; height: 32px; justify-content: flex-start; background: none; border: 0; border-radius: 0; font-weight: 400; }
+.compare-list li button:hover:not(:disabled) { background: var(--raised); }
+.compare-list li button:focus-visible { outline-offset: -2px; }
+.compare-list .name { flex: 1; overflow: hidden; text-align: left; text-overflow: ellipsis; }
+.compare-list .length { width: 70px; text-align: right; }
 .group-row, .signal-row { position: absolute; inset: 0 0 auto; justify-content: flex-start; gap: 7px; width: 100%; height: 25px; padding: 0 10px 0 8px; background: none; border: 0; border-radius: 0; text-align: left; }
 .group-row { display: flex; align-items: center; padding: 0; font-weight: 600; }
 .group-name { flex: 1; min-width: 0; height: 25px; justify-content: flex-start; gap: 7px; padding: 0 10px 0 8px; background: none; border: 0; border-radius: 0; font-weight: 600; text-align: left; }
@@ -435,7 +458,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 
 .overview { position: relative; flex: none; height: 50px; background: var(--chrome); border-top: 1px solid var(--line); }
 .overview-label { position: absolute; top: 5px; left: 0; display: grid; padding-left: 10px; font-size: 13px; line-height: 19px; white-space: nowrap; }
-.overview-label b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; }
+.overview-label > b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; }
 .overview-strip { position: absolute; top: 5px; height: 38px; background: var(--plot); box-shadow: 0 0 0 1px var(--line); touch-action: none; }
 .overview-strip svg { display: block; width: 100%; height: 100%; }
 .overview-strip path { fill: none; stroke-width: 1.2; vector-effect: non-scaling-stroke; }
@@ -494,6 +517,22 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 /* Neutral, because color belongs to the signals */
 .event-layer { position: absolute; top: 26px; bottom: 24px; z-index: 4; height: calc(100% - 50px); pointer-events: none; }
 .event-layer path { fill: color-mix(in srgb, var(--text) 9%, transparent); }
+.bookmark-layer { position: absolute; top: 26px; bottom: 24px; z-index: 4; pointer-events: none; }
+.bookmark-layer i { position: absolute; top: 0; bottom: 0; border-left: 1px dotted var(--text-2); background: var(--span); }
+.bookmark-layer i.open { border-left: 0; }
+.flag { position: absolute; bottom: 2px; justify-content: flex-start; gap: 3px; height: 18px; padding: 0 4px; background: var(--raised); border-color: var(--text-2); border-radius: 0 3px 3px 0; font-size: 12px; pointer-events: auto; overflow: hidden; }
+.flag svg { flex: none; }
+.flag span { overflow: hidden; text-overflow: ellipsis; }
+.overview-bookmark { position: absolute; top: 0; width: 0; height: 0; margin-left: -4px; border: 4px solid transparent; border-top: 6px solid var(--text-2); }
+.bookmarks { display: flex; flex-direction: column; height: 100%; }
+.bookmarks .table-scroll { flex: 1; min-height: 0; }
+.bookmarks td:first-child, .bookmarks td:nth-child(2) { width: 1%; }
+.bookmarks .comment { white-space: pre-wrap; cursor: pointer; }
+.bookmarks .actions { width: 1%; padding: 0 6px; }
+.bookmark-dialog { width: 460px; }
+.toast { position: fixed; left: 50%; bottom: 44px; z-index: 40; transform: translateX(-50%); pointer-events: none; }
+.toast span { display: block; padding: 8px 14px; background: var(--strong); color: var(--on-strong); border-radius: 5px; font-weight: 500; }
+.bookmark-dialog form { display: grid; gap: 12px; }
 .event-strip { position: absolute; bottom: 0; left: 0; height: 4px !important; }
 .overview-strip .event-strip path { fill: var(--text); }
 

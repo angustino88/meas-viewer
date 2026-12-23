@@ -5,6 +5,7 @@ import { DEFAULT_STYLE, savedStyle, type SavedStyle, saveStyles, type SignalStyl
 export interface PlottedSignal extends SignalInfo {
   group: string
   groupId: string
+  recording: string | null // null: the open recording, else the ID of one it is compared with
   color: number // palette slot, stays with the signal
   style: SignalStyle
   visible: boolean
@@ -12,6 +13,16 @@ export interface PlottedSignal extends SignalInfo {
 /** One lane of the graph. `weight` is its share of the height. */
 export interface Pane { id: string; signals: string[]; weight: number }
 export interface Range { start: number; end: number }
+/** Another recording in the same graph. All times of the graph are those of the open recording. */
+export interface Compared {
+  id: string
+  letter: string // the open recording is A
+  filename: string
+  start_time_ns: string | null
+  canLog: boolean
+  duration: number | null
+  offset: number // time in the graph = time in this recording + offset
+}
 export type ProbeName = 'p1' | 'p2'
 export type AxisMode = 'x' | 'y' | 'xy' // the axes that zoom, fit and home work on
 /** Everything that zooming changes. Undo and home put it back. */
@@ -23,11 +34,14 @@ export interface Scaling {
 
 export const COLORS = 8
 export const MOST_SIGNALS = 500 // the server answers for this many at once
+export const LETTERS = ['B', 'C', 'D'] // of the recordings to compare with
 
 interface WorkspaceState extends Scaling {
   signals: Record<string, PlottedSignal>
   panes: Pane[]
-  full: Range | null // whole recording
+  duration: number | null // of the open recording
+  compared: Compared[]
+  full: Range | null // from the start of the first recording to the end of the last one
   probes: Record<ProbeName, number> | null
   activeProbe: ProbeName
   dragging: boolean
@@ -44,7 +58,10 @@ interface WorkspaceState extends Scaling {
   samples: boolean // show sample points and their details
 
   reset: () => void
-  setDuration: (ns: number) => void
+  setDuration: (ns: number, recording?: string) => void
+  compare: (recording: Omit<Compared, 'letter' | 'offset'>, offset?: number, letter?: string) => void
+  shift: (recording: string, offset: number) => void
+  uncompare: (recording: string) => void
   setView: (view: Range) => void
   fit: () => void
   back: () => void
@@ -60,8 +77,8 @@ interface WorkspaceState extends Scaling {
   setActiveProbe: (name: ProbeName) => void
   showProbe: () => void
   setMethod: (method: Method) => void
-  add: (signal: SignalInfo, group: Group, paneId?: string) => void
-  addMany: (items: { signal: SignalInfo; group: Group }[], paneId?: string) => void
+  add: (signal: SignalInfo, group: Group, paneId?: string, recording?: string | null) => void
+  addMany: (items: { signal: SignalInfo; group: Group; recording?: string | null }[], paneId?: string) => void
   remove: (id: string) => void
   clear: () => void
   removeSelected: () => void
@@ -84,7 +101,7 @@ export const newPane = (signals: string[], weight = 1): Pane => ({ id: `pane-${n
 const withoutEmpty = (panes: Pane[]) => panes.filter((p) => p.signals.length)
 
 const initial = {
-  signals: {}, panes: [], full: null, view: null, probes: null,
+  signals: {}, panes: [], duration: null, compared: [], full: null, view: null, probes: null,
   activeProbe: 'p1' as const, dragging: false, method: 'previous' as const,
   active: null, selected: [], yRanges: {}, bands: {}, history: [], home: null, samples: true,
   axisMode: 'xy' as const, single: false, show: 'all' as const, grid: true, yAxis: true,
@@ -106,10 +123,31 @@ export function pickColor(signals: PlottedSignal[]): Pick<PlottedSignal, 'color'
 }
 
 /** A signal new in the graph: with a free color, or with what the user has set for this name. */
-function plot(signal: SignalInfo, group: Group, others: PlottedSignal[]): PlottedSignal {
+function plot(signal: SignalInfo, group: Group, others: PlottedSignal[], recording: string | null = null): PlottedSignal {
   const free = pickColor(others)
-  const { color = free.color, ...style } = savedStyle(signal.name)
-  return { ...signal, group: group.name, groupId: group.id, visible: true, color, style: { ...free.style, ...style } }
+  const saved = savedStyle(signal.name)
+  // The same signal of two recordings must not have the same color.
+  const { color = free.color, ...style } = recording ? { ...saved, color: free.color, custom: null, line: free.style.line } : saved
+  return { ...signal, group: group.name, groupId: group.id, recording, visible: true, color, style: { ...free.style, ...style } }
+}
+
+const clamp = (t: number, { start, end }: Range) => Math.round(Math.min(Math.max(t, start), end))
+
+/** New lengths or offsets change the whole time, and keep the view and the probes inside it. */
+function lay(s: WorkspaceState, change: Partial<Pick<WorkspaceState, 'duration' | 'compared'>>): Partial<WorkspaceState> {
+  const { duration, compared } = { ...s, ...change }
+  const spans = compared.flatMap((c) => (c.duration === null ? [] : [{ start: c.offset, end: c.offset + c.duration }]))
+  if (duration !== null) spans.push({ start: 0, end: duration })
+  if (!spans.length) return change
+  const full = { start: Math.min(...spans.map((x) => x.start)), end: Math.max(...spans.map((x) => x.end)) }
+  const wholeShown = !s.view || same(s.view, s.full)
+  const length = full.end - full.start
+  return {
+    ...change, full,
+    view: wholeShown ? full : clampRange(s.view!, full),
+    probes: s.probes ? { p1: clamp(s.probes.p1, full), p2: clamp(s.probes.p2, full) }
+      : { p1: Math.round(full.start + length * 0.25), p2: Math.round(full.start + length * 0.75) },
+  }
 }
 
 export const yKey = (paneId: string, scale: string) => `${paneId}|${scale}`
@@ -142,23 +180,34 @@ function without(s: WorkspaceState, gone: (id: string) => boolean): Partial<Work
 export const useWorkspace = create<WorkspaceState>()((set) => ({
   ...initial,
   reset: () => set(initial),
-  setDuration: (ns) =>
+  // The length of an MF4 file grows while its signals are read, and never shrinks.
+  setDuration: (ns, recording) =>
     set((s) => {
-      const full = { start: 0, end: Math.max(ns, MIN_SPAN) }
-      if (s.full && s.full.end >= full.end) return s
-      const wholeShown = !s.view || !s.full || (s.view.start === s.full.start && s.view.end === s.full.end)
-      return {
-        full,
-        view: wholeShown ? full : s.view,
-        probes: s.probes ?? { p1: Math.round(full.end * 0.25), p2: Math.round(full.end * 0.75) },
-      }
+      const known = recording ? s.compared.find((c) => c.id === recording) : s
+      const duration = Math.max(ns, MIN_SPAN)
+      if (!known || (known.duration !== null && known.duration >= duration)) return s
+      return lay(s, recording ? { compared: s.compared.map((c) => (c === known ? { ...c, duration } : c)) } : { duration })
     }),
+  compare: (recording, offset = 0, letter) =>
+    set((s) => {
+      const free = LETTERS.filter((l) => !s.compared.some((c) => c.letter === l))
+      const mark = free.find((l) => l === letter) ?? free[0]
+      if (!mark || s.compared.some((c) => c.id === recording.id)) return s
+      const duration = recording.duration === null ? null : Math.max(recording.duration, MIN_SPAN)
+      const compared = [...s.compared, { ...recording, duration, offset, letter: mark }].sort((a, b) => a.letter.localeCompare(b.letter))
+      return lay(s, { compared })
+    }),
+  shift: (recording, offset) => set((s) => lay(s, { compared: s.compared.map((c) => (c.id === recording ? { ...c, offset: Math.round(offset) } : c)) })),
+  uncompare: (recording) =>
+    set((s) => ({ ...lay(s, { compared: s.compared.filter((c) => c.id !== recording) }), ...without(s, (id) => s.signals[id]!.recording === recording) })),
   setView: (view) => set((s) => (s.full ? change(s, { view: clampRange(view, s.full) }) : s)),
   fit: () => set((s) => (s.full ? change(s, { view: s.full }) : s)),
   back: () =>
     set((s) => {
       lastChange = 0
-      return s.history.length ? { ...s.history.at(-1)!, history: s.history.slice(0, -1) } : s
+      const last = s.history.at(-1)
+      // The whole time can be shorter now than it was then.
+      return last ? { ...last, view: last.view && s.full && clampRange(last.view, s.full), history: s.history.slice(0, -1) } : s
     }),
   rescale: (to) =>
     set((s) => {
@@ -198,7 +247,7 @@ export const useWorkspace = create<WorkspaceState>()((set) => ({
   setProbe: (name, ns, dragging = false) =>
     set((s) => {
       if (!s.full) return s
-      const t = Math.round(Math.min(Math.max(ns, s.full.start), s.full.end))
+      const t = clamp(ns, s.full)
       const probes = { ...(s.probes ?? { p1: t, p2: t }), [name]: t }
       return { probes, activeProbe: name, dragging }
     }),
@@ -214,10 +263,10 @@ export const useWorkspace = create<WorkspaceState>()((set) => ({
       return { view: clampRange({ start, end: start + span }, s.full) }
     }),
   setMethod: (method) => set({ method }),
-  add: (signal, group, paneId) =>
+  add: (signal, group, paneId, recording) =>
     set((s) => {
       if (s.signals[signal.id] || Object.keys(s.signals).length >= MOST_SIGNALS) return s
-      const plotted = plot(signal, group, Object.values(s.signals))
+      const plotted = plot(signal, group, Object.values(s.signals), recording)
       const panes = paneId
         ? s.panes.map((p) => (p.id === paneId ? { ...p, signals: [...p.signals, signal.id] } : p))
         : [...s.panes, newPane([signal.id], signal.value_table ? 0.6 : 1)]
@@ -228,9 +277,9 @@ export const useWorkspace = create<WorkspaceState>()((set) => ({
     set((s) => {
       const signals = { ...s.signals }
       const ids: string[] = []
-      for (const { signal, group } of items) {
+      for (const { signal, group, recording } of items) {
         if (signals[signal.id] || Object.keys(signals).length >= MOST_SIGNALS) continue
-        signals[signal.id] = plot(signal, group, Object.values(signals))
+        signals[signal.id] = plot(signal, group, Object.values(signals), recording)
         ids.push(signal.id)
       }
       if (!ids.length) return s
@@ -268,7 +317,7 @@ export const useWorkspace = create<WorkspaceState>()((set) => ({
   remove: (id) => set((s) => without(s, (x) => x === id)),
   removeGroups: (existing) =>
     set((s) => {
-      const gone = (id: string) => !existing.has(s.signals[id]!.groupId)
+      const gone = (id: string) => !s.signals[id]!.recording && !existing.has(s.signals[id]!.groupId)
       return Object.keys(s.signals).some(gone) ? without(s, gone) : s
     }),
   // A computed signal can get another name, unit or kind while it is in the graph.
@@ -294,7 +343,7 @@ export const useWorkspace = create<WorkspaceState>()((set) => ({
         const others = Object.values(signals).filter((x) => !known.includes(x.id))
         for (const id of known) others.push(signals[id] = { ...signals[id]!, ...pickColor(others) })
       }
-      saveStyles(known.map((id) => signals[id]!.name), change)
+      saveStyles(known.filter((id) => !signals[id]!.recording).map((id) => signals[id]!.name), change)
       return { signals }
     }),
   move: (ids, paneId) =>

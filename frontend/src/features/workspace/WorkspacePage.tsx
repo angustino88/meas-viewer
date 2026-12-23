@@ -1,5 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useQueries, useQuery } from '@tanstack/react-query'
+import { useEffect, useMemo } from 'react'
 import { Group as PanelGroup, Panel, Separator, usePanelRef } from 'react-resizable-panels'
 import { api } from '../../api/client'
 import type { Measurement } from '../../api/types'
@@ -7,6 +7,8 @@ import { formatCount, formatSeconds, formatStart } from '../../shared/format'
 import { FormatBadge, Icon, IconButton, Notice, Spinner, ThemeButton } from '../../shared/ui'
 import { BusPanel } from '../analysis/BusPanel'
 import { resetBus } from '../analysis/bus'
+import { BookmarkDialog } from '../analysis/BookmarkDialog'
+import { BookmarksPanel } from '../analysis/BookmarksPanel'
 import { ComputedDialog } from '../analysis/ComputedDialog'
 import { resetEvents } from '../analysis/events'
 import { EventsPanel } from '../analysis/EventsPanel'
@@ -17,10 +19,12 @@ import { GraphWindow } from '../graph/GraphWindow'
 import { MethodSelect, StatisticsTable } from '../graph/StatisticsTable'
 import { UserMenu } from '../login/Login'
 import { TracePanel } from '../trace/TracePanel'
+import { type Source } from './compare'
 import { DisplayMenu } from './DisplayMenu'
 import { Explorer } from './Explorer'
 import { ExportDialog } from './ExportDialog'
 import { Palette } from './Palette'
+import { CompareDialog, Recordings } from './Recordings'
 import { ShortcutHelp } from './ShortcutHelp'
 import { TimeDialog } from './TimeDialog'
 import { flushSession, useSession } from './session'
@@ -31,9 +35,11 @@ export function WorkspacePage({ id }: { id: string }) {
   const { reset, setDuration } = useWorkspace.getState()
   const measurement = useQuery({ queryKey: ['measurement', id], queryFn: () => api.open(id), staleTime: Infinity })
   const channels = useQuery({ queryKey: ['channels', id], queryFn: () => api.channels(id), staleTime: Infinity, enabled: measurement.isSuccess })
-  const full = useWorkspace((s) => s.full)
+  const compared = useWorkspace((s) => s.compared)
+  const others = useQueries({ queries: compared.map((c) => ({ queryKey: ['channels', c.id], queryFn: () => api.channels(c.id), staleTime: Infinity })) })
+  const length = useWorkspace((s) => s.duration)
   const empty = useWorkspace((s) => !s.panes.length)
-  const { list, bottom, notice } = useLayout()
+  const { list, bottom, notice, listed } = useLayout()
   const setBottom = (bottom: BottomPanel | null) => useLayout.setState({ bottom })
 
   useEffect(() => {
@@ -51,6 +57,9 @@ export function WorkspacePage({ id }: { id: string }) {
   const bottomPanel = usePanelRef()
   useEffect(() => { if (bottom === 'xy' && bottomPanel.current && bottomPanel.current.getSize().asPercentage < 45) bottomPanel.current.resize('45%') }, [bottom, bottomPanel, canLog])
 
+  const sources = useMemo((): Source[] => [{ recording: null, letter: null, groups: channels.data ?? [] }, ...compared.map((c, i) => ({ recording: c.id, letter: c.letter, groups: others[i]?.data ?? [] }))],
+    [channels.data, compared, others])
+
   if (measurement.error) {
     return (
       <div className="center">
@@ -64,15 +73,18 @@ export function WorkspacePage({ id }: { id: string }) {
   const m = measurement.data
   const graph = <GraphWindow measurementId={id} canLog={!!canLog} />
   const groups = channels.data ?? []
+  const shown = compared.findIndex((c) => c.id === listed) // -1: the open recording
+  const from = shown < 0 ? channels : others[shown]!
   return (
     <div className="workspace">
       <header className="appbar">
         <IconButton icon="back" label="All files" onClick={() => { location.hash = '#/' }} />
         <FormatBadge format={m.format} />
         <h1 title={m.filename}>{m.filename}</h1>
-        <Facts m={m} canLog={!!canLog} duration={full?.end ?? m.duration_ns} />
+        <Facts m={m} canLog={!!canLog} duration={length ?? m.duration_ns} />
         <span className="spacer" />
         <button type="button" className="find" title={hint('palette')} onClick={() => run('palette')}><Icon name="search" /> Find <kbd>Ctrl K</kbd></button>
+        <button type="button" title={hint('compare')} onClick={() => run('compare')}><Icon name="compare" /> Compare</button>
         <DisplayMenu measurementId={id} groups={groups} mine={m.mine} />
         <button type="button" title={hint('export')} disabled={empty} onClick={() => run('export')}><Icon name="download" /> Export</button>
         <UploadsButton />
@@ -93,7 +105,9 @@ export function WorkspacePage({ id }: { id: string }) {
         {list && (
           <>
             <Panel id="browser" defaultSize={264} minSize={190} maxSize="45%">
-              <Explorer measurementId={id} groups={channels.data} error={channels.error?.message} canLog={!!canLog} mine={m.mine} />
+              <Explorer measurementId={id} recording={compared[shown]} groups={from.data} error={from.error?.message} canLog={compared[shown]?.canLog ?? !!canLog} mine={m.mine}>
+                <Recordings open={m} listed={listed} list={(listed) => useLayout.setState({ listed })} />
+              </Explorer>
             </Panel>
             <Separator className="separator vertical" />
           </>
@@ -110,6 +124,7 @@ export function WorkspacePage({ id }: { id: string }) {
                       {canLog && <button type="button" role="tab" aria-selected={bottom === 'trace'} onClick={() => setBottom('trace')}>CAN trace</button>}
                       <button type="button" role="tab" aria-selected={bottom === 'statistics'} onClick={() => setBottom('statistics')}>Statistics P1 to P2</button>
                       <button type="button" role="tab" aria-selected={bottom === 'events'} onClick={() => setBottom('events')}>Events</button>
+                      <button type="button" role="tab" aria-selected={bottom === 'bookmarks'} onClick={() => setBottom('bookmarks')}>Bookmarks</button>
                       <button type="button" role="tab" aria-selected={bottom === 'xy'} onClick={() => setBottom('xy')}>XY plot</button>
                       {canLog && <button type="button" role="tab" aria-selected={bottom === 'bus'} onClick={() => setBottom('bus')}>Bus health</button>}
                       <span className="spacer" />
@@ -119,6 +134,7 @@ export function WorkspacePage({ id }: { id: string }) {
                     {canLog && <div className="tab-body" hidden={bottom !== 'trace'}><TracePanel m={m} groups={groups} shown={bottom === 'trace'} /></div>}
                     {bottom === 'statistics' && <div className="tab-body"><StatisticsTable measurementId={id} /></div>}
                     {bottom === 'events' && <div className="tab-body"><EventsPanel measurementId={id} groups={channels.data} /></div>}
+                    {bottom === 'bookmarks' && <div className="tab-body"><BookmarksPanel measurementId={id} mine={m.mine} /></div>}
                     {bottom === 'xy' && <div className="tab-body"><XyPanel measurementId={id} groups={groups} /></div>}
                     {canLog && bottom === 'bus' && <div className="tab-body"><BusPanel measurementId={id} /></div>}
                   </section>
@@ -128,13 +144,27 @@ export function WorkspacePage({ id }: { id: string }) {
           </PanelGroup>
         </Panel>
       </PanelGroup>
+      <Toast />
       <ShortcutHelp />
       <TimeDialog />
-      <ExportDialog measurementId={id} />
+      <ExportDialog measurementId={id} filename={m.filename} />
+      <CompareDialog measurementId={id} />
       <ComputedDialog measurementId={id} groups={groups} mine={m.mine} />
-      <Palette groups={groups} />
+      <BookmarkDialog measurementId={id} mine={m.mine} />
+      <Palette sources={sources} />
     </div>
   )
+}
+
+/** Tells that something worked that cannot be seen. */
+function Toast() {
+  const toast = useLayout((s) => s.toast)
+  useEffect(() => {
+    if (!toast) return
+    const timer = setTimeout(() => useLayout.setState({ toast: null }), 3000)
+    return () => clearTimeout(timer)
+  }, [toast])
+  return <div className="toast" role="status">{toast && <span>{toast}</span>}</div>
 }
 
 function Facts({ m, canLog, duration }: { m: Measurement; canLog: boolean; duration: number | null }) {

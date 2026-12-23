@@ -18,7 +18,7 @@ export async function openDisplay(saved: SavedDisplay, measurementId: string, gr
   const missing = apply(display, now)
   useLayout.setState({
     displays: false,
-    notice: missing.length ? `Not in this recording: ${missing.slice(0, 8).join(', ')}${missing.length > 8 ? ` and ${missing.length - 8} more` : ''}.` : null,
+    notice: missing.length ? `Not found: ${missing.slice(0, 8).join(', ')}${missing.length > 8 ? ` and ${missing.length - 8} more` : ''}.` : null,
   })
 }
 

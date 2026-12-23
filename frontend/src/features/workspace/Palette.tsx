@@ -1,6 +1,6 @@
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
-import type { Group } from '../../api/types'
 import { Icon } from '../../shared/ui'
+import { type Source, usable } from './compare'
 import { allCommands, run, useLayout } from './shortcuts'
 import { useWorkspace } from './store'
 
@@ -8,33 +8,33 @@ const MOST = 60
 interface Entry { key: string; label: string; note: string; keys: string[]; run: () => void }
 
 /** Every command and every signal, found by typing. */
-export function Palette({ groups }: { groups: Group[] }) {
+export function Palette({ sources }: { sources: Source[] }) {
   const open = useLayout((s) => s.palette)
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => { if (open) dialog.current!.showModal(); else dialog.current!.close() }, [open])
   const close = () => useLayout.setState({ palette: false })
   return (
     <dialog ref={dialog} className="dialog palette" aria-label="Find a command or a signal" onClose={close} onClick={(e) => { if (e.target === e.currentTarget) close() }}>
-      {open && <Search groups={groups} close={() => { dialog.current!.close(); close() }} />}
+      {open && <Search sources={sources} close={() => { dialog.current!.close(); close() }} />}
     </dialog>
   )
 }
 
-function Search({ groups, close }: { groups: Group[]; close: () => void }) {
+function Search({ sources, close }: { sources: Source[]; close: () => void }) {
   const [text, setText] = useState('')
   const [at, setAt] = useState(0)
   const entries = useMemo(() => {
     const commands = allCommands().filter(([name]) => name !== 'palette').map(([name, c]): Entry => ({ key: name, label: c.label, note: '', keys: c.show.split(' '), run: () => run(name) }))
-    const signals = groups.flatMap((group) => (group.sample_count ? group.signals.filter((s) => s.kind === 'numeric') : []).map((signal): Entry => ({
-      key: signal.id, label: signal.name, note: `${group.name}${group.source && ` · ${group.source}`}`, keys: [],
+    const signals = sources.flatMap(({ recording, letter, groups }) => groups.flatMap((group) => group.signals.filter((s) => usable(s, group)).map((signal): Entry => ({
+      key: signal.id, label: signal.name, note: [letter && `Recording ${letter}`, group.name, group.source].filter(Boolean).join(' · '), keys: [],
       run: () => {
         const s = useWorkspace.getState()
         if (s.signals[signal.id]) s.select(signal.id)
-        else s.add(signal, group)
+        else s.add(signal, group, undefined, recording)
       },
-    })))
+    }))))
     return [...commands, ...signals]
-  }, [groups])
+  }, [sources])
   const found = useMemo(() => {
     const words = text.toLowerCase().split(/\s+/).filter(Boolean)
     const hits = entries.filter((e) => { const all = `${e.label} ${e.note}`.toLowerCase(); return words.every((w) => all.includes(w)) })
