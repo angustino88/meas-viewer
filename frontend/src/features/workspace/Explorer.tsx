@@ -104,7 +104,7 @@ export function Explorer({ measurementId, recording: compared, groups, error, ca
       {removeComputed.error && <Notice tone="error">{removeComputed.error.message}</Notice>}
       {!groups && !error && <Spinner label="Loading signals" />}
       {groups?.length === 0 && (
-        <p className="empty">{compared ? (canLog ? 'Open this recording to attach a DBC file. Then its signals appear here too.' : 'This file has no signals to show.') : canLog ? (mine ? 'Attach a DBC file to see decoded signals. The CAN trace works without one.' : 'The owner has not attached a DBC file yet. The CAN trace works without one.') : 'This file has no signals to show.'}</p>
+        <p className="empty">{compared ? (canLog ? 'Open this recording to attach a DBC or ARXML file. Then its signals appear here too.' : 'This file has no signals to show.') : canLog ? (mine ? 'Attach a DBC or ARXML file to see decoded signals. The trace works without one.' : 'The owner has not attached a DBC or ARXML file yet. The trace works without one.') : 'This file has no signals to show.'}</p>
       )}
       {groups && groups.length > 0 && rows.length === 0 && !found.busy && <p className={`empty ${pattern.error ? 'error-text' : ''}`} role="status">{pattern.error ?? `No signal matches “${search}”.`}</p>}
       <div className="signal-list" ref={list} aria-busy={found.busy}>

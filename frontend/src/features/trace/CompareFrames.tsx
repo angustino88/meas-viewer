@@ -1,10 +1,10 @@
 import { useQueries } from '@tanstack/react-query'
-import { api } from '../../api/client'
 import type { DecodedValue, Frame, Measurement } from '../../api/types'
-import { formatCanId, formatSeconds, formatValue } from '../../shared/format'
+import { channelName, idText } from '../../shared/buses'
+import { formatSeconds, formatValue } from '../../shared/format'
 import { Dialog, Notice, Spinner } from '../../shared/ui'
 import { frameType } from './row'
-import { FrameBytes } from './TraceRow'
+import { FrameBytes, signalsOf } from './TraceRow'
 import { differences } from './differences'
 
 /** Two frames next to each other, as in the difference view of CANalyzer. */
@@ -18,9 +18,9 @@ export function CompareFrames({ m, frames, onClose }: { m: Measurement; frames: 
 
 function Differences({ m, frames }: { m: Measurement; frames: [Frame, Frame] }) {
   const [a, b] = frames
-  const [first, second] = useQueries({ queries: frames.map((f) => ({ queryKey: ['frames', m.id, 'signals', f.frame], queryFn: () => api.frameSignals(m.id, f.frame), staleTime: Infinity })) })
+  const [first, second] = useQueries({ queries: frames.map((f) => signalsOf(m, f)) })
   const error = first!.error ?? second!.error
-  const rows = first!.data && second!.data ? differences(first!.data, second!.data) : null
+  const rows = first!.data && second!.data ? differences(first!.data.list, second!.data.list, a.pdus, b.pdus) : null
   const text = (v: DecodedValue | null) => (v ? v.text ?? formatValue(v.value) : '')
   return (
     <>
@@ -29,7 +29,7 @@ function Differences({ m, frames }: { m: Measurement; frames: [Frame, Frame] }) 
         {[[a, b], [b, a]].map(([f, other], i) => (
           <section key={i}>
             <h3>{formatSeconds(f!.t_ns)} s</h3>
-            <p className="muted small">{[f!.name, f!.error && !f!.can_id ? null : formatCanId(f!.can_id, f!.extended), `CAN ${f!.channel}`, f!.rx ? 'Rx' : 'Tx', frameType(f!)].filter(Boolean).join(' · ')}</p>
+            <p className="muted small">{[f!.name, f!.pdu && `in ${f!.pdu.container}`, f!.error && !f!.can_id ? null : idText(f!), channelName(f!.channel), f!.rx ? 'Rx' : 'Tx', frameType(f!)].filter(Boolean).join(' · ')}</p>
             {f!.data ? <FrameBytes data={f!.data} previous={other!.data} width={8} /> : <p className="muted">No data</p>}
           </section>
         ))}

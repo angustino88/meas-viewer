@@ -83,9 +83,9 @@ export function ThemeButton() {
   return <IconButton icon={theme === 'dark' ? 'sun' : 'moon'} label={`Use ${theme === 'dark' ? 'light' : 'dark'} colors`} onClick={toggle} />
 }
 
-/** What a file contains: signals over time, CAN frames, or other files. */
+/** What a file contains: signals over time, frames of buses, or other files. */
 export const FormatBadge = ({ format }: { format: string }) => (
-  <span className="format" title={format === 'zip' ? 'ZIP with recordings' : format === 'blf' || format === 'asc' ? 'CAN log' : 'Measurement file'}>
+  <span className="format" title={format === 'zip' ? 'ZIP with recordings' : format === 'blf' || format === 'asc' ? 'Bus log' : 'Measurement file'}>
     <Icon name={format === 'zip' ? 'box' : format === 'blf' || format === 'asc' ? 'frames' : 'wave'} size={15} />
     {format.toUpperCase()}
   </span>

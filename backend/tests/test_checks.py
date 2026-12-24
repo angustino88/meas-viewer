@@ -75,7 +75,7 @@ def check(
         if dbc is None
         else _finder(dbc, j1939, max(8, *(len(p) for p in payloads)))
     )
-    return analyze(path, {(1, 0x100, False): cycle}, find, names=names)[0]
+    return analyze(path, {(1, 0x100, False): cycle}, find, names=names).messages[0]
 
 
 def signal(name, byte, bits=8, bit=0, top=None, order=1):
@@ -539,7 +539,7 @@ def test_a_message_that_is_too_rare_for_the_sample_is_not_left_out(tmp_path):
     times, usual = np.arange(5000) * 10 * MS, [[0, i % 16] for i in range(5000)]
     path = log(tmp_path / "f", (0x200, times, usual), (0x100, [1001 * MS], [[1, 2]]), rows=10)
     find = _finder(signal("AliveCounter", 1), False)
-    row = next(r for r in analyze(path, {}, find) if r["can_id"] == 0x100)
+    row = next(r for r in analyze(path, {}, find).messages if r["can_id"] == 0x100)
     assert row["unknown_counters"] == [{"signal": "AliveCounter", "reason": "few"}]
 
 
@@ -607,7 +607,7 @@ def test_nested_multiplexers(tmp_path):
     rows = [[(1, 5, i // 3 % 256), (1, 6, 9), (2, 5, 9)][i % 3] for i in range(900)]
     path = log(tmp_path / "f", (0x100, np.arange(900) * 10 * MS, rows))
     find = MessageMatcher("a", message, False).find
-    row = analyze(path, {}, lambda _c, i, x: find(i, x))[0]
+    row = analyze(path, {}, lambda _c, i, x: find(i, x)).messages[0]
     c = one(row["counters"])
     assert (c["signal"], wrong(c)) == ("AliveCounter", (0, 0))
 

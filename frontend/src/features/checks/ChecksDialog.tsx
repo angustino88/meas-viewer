@@ -10,10 +10,10 @@ const ABOUT: Record<FindingKind, string> = {
   timing: 'Missing frames, silence, and messages that start late or stop early',
   counter: 'Live counters that stand still or skip values',
   checksum: 'Checksums that are wrong',
-  invalid: 'Values outside of the range in the DBC, or marked as not available. Common in most recordings',
+  invalid: 'Values outside of the range in the database, or marked as not available. Common in most recordings',
   error: 'Error frames on the bus',
   state: 'The CAN controller was error passive or off the bus',
-  dbc: 'Messages, cycle times and lengths that are different from the DBC. Common when it is not up to date',
+  dbc: 'Messages, cycle times and lengths that are different from the DBC or ARXML file. Common when it is not up to date',
 }
 
 /** What is checked by itself in every new recording of a workspace. */
@@ -42,9 +42,9 @@ function Content({ space, checks }: { space: Workspace; checks: Checks }) {
   const something = bus.on || searches.length > 0
   return (
     <div className="checks">
-      <p>Every new recording of this workspace is checked after the upload, and again when its DBC files change. The list of files shows how much was found.</p>
+      <p>Every new recording of this workspace is checked after the upload, and again when its DBC or ARXML files change. The list of files shows how much was found.</p>
       <fieldset disabled={locked}>
-        <label className="check head"><input type="checkbox" checked={bus.on} onChange={(e) => change({ on: e.target.checked })} /> Bus health of CAN logs</label>
+        <label className="check head"><input type="checkbox" checked={bus.on} onChange={(e) => change({ on: e.target.checked })} /> Bus health of logs (BLF, ASC)</label>
         {bus.on && (
           <>
             <p className="muted small">Count findings of these kinds:</p>

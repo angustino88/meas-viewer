@@ -63,7 +63,7 @@ export async function importSignals(measurementId: string, file: { name: string;
   }
 
   let groups = await readGroups(measurementId)
-  if (!groups.length) throw new Error('This recording has no signals yet. For a CAN log, attach its DBC file first, then import the list again.')
+  if (!groups.length) throw new Error('This recording has no signals yet. For a bus log, attach its DBC or ARXML file first, then import the list again.')
   const before = Object.keys(useWorkspace.getState().signals).length
   let missing: string[]
   let unclear: string[] = []

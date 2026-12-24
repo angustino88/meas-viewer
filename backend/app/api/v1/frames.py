@@ -4,7 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api.deps import CurrentUser, Db, Storage, ready_measurement
 from app.core.config import get_settings
-from app.query import data_pattern, frames, layout, trace_order
+from app.decoders import containers, e2e
+from app.query import data_pattern, frames, layout, pdus, trace_order
 from app.services import bus_health
 
 router = APIRouter(prefix="/measurements/{measurement_id}/frames", tags=["trace"])
@@ -49,13 +50,18 @@ class Trace:
             chosen = None if identifiers is None else set(identifiers)
             identifiers = [i for i in found if chosen is None or i in chosen]
         messages = frames.messages(s, measurement_id, self.decoder)
+        self.containers = {key: m for key, m in messages if containers.of(m)}
         compared = changed and "data"
         if changed == "values":
             names = bus_health.names_for(s, measurement_id)
+            protected = {
+                (m.name, x.name) for _, m in messages for p in e2e.of(m) for x in (p.crc, p.counter)
+            }
             compared = layout.content_sql(
                 messages,
                 lambda message, name: (
                     bool(names.use(message, name))
+                    or (message, name) in protected
                     or "sure" in (names.counter(name), names.checksum(name))
                 ),
             )
@@ -81,6 +87,9 @@ class Trace:
                 raise HTTPException(409, f"Up to {most} million frames can be sorted.")
             names = frames.message_names(s, measurement_id, self.decoder) if sort == "name" else []
             self.order = trace_order.Order(self.path, self.filter, sort, descending, names)
+
+    def pdus(self) -> pdus.Index:
+        return trace_order.pdu_index(self.path, self.containers)
 
 
 TraceDep = Annotated[Trace, Depends()]
@@ -123,17 +132,20 @@ def find(
     bytes: Annotated[str, Query(pattern=f"^$|{data_pattern.SYNTAX}")] = "",
     like: str = "",
     page: Annotated[str | None, Query(max_length=200)] = None,
+    pdu: Annotated[str | None, Query(max_length=300)] = None,
     after: Annotated[int | None, Query(ge=0)] = None,
     back: bool = False,
 ) -> dict | None:
     """The next row whose data has these bytes, or with the identifier `like`, or the one before.
-    `page` is that of a row: only frames with the same multiplexer value."""
+    `page` is that of a row: only frames with the same multiplexer value. `pdu` is the
+    name of one in a container: only frames with it."""
     if not bytes and not like:
         raise HTTPException(422, "Nothing to look for.")
     try:
         same = frames.read_identifiers(like)[0] if like else None
+        inside = trace.pdus().frames_with(*same, pdu) if same and pdu else None
         return trace_order.find(
-            trace.path, trace.filter, trace.order, after, back, bytes, same, page
+            trace.path, trace.filter, trace.order, after, back, bytes, same, page, inside
         )
     except ValueError as e:
         raise HTTPException(422, str(e)) from None
@@ -150,18 +162,23 @@ def list_identifiers(measurement_id: str, trace: TraceDep, s: Db) -> list[dict]:
 @router.get("/latest")
 def latest_frames(trace: TraceDep, t_ns: int | None = None) -> list[dict]:
     """The bus at one time: the last frame of every identifier, compared with the one before."""
-    return [
+    rows = [
         {
             **frames.describe({**row, "previous": before and before["data"]}, trace.decoder),
             "cycle_ns": before and row["t_ns"] - before["t_ns"],
         }
         for row, before in frames.latest(trace.path, trace.filter, t_ns)
     ]
+    # These two filters choose frames by all of their data.
+    if not trace.containers or trace.filter.data or trace.filter.changed:
+        return rows
+    return frames.with_pdus(trace.path, rows, trace.decoder, trace.pdus())
 
 
 @router.get("/{frame}/signals")
-def frame_signals(frame: int, trace: TraceDep) -> list[dict]:
+def frame_signals(frame: int, trace: TraceDep, first: int | None = None) -> list[dict]:
+    """`first`: only those of the PDU that begins at this byte of a container."""
     row = frames.one(trace.path, frame)
     if row is None:
         raise HTTPException(404, "This frame does not exist.")
-    return frames.decode_row(row, trace.decoder)
+    return frames.decode_row(row, trace.decoder, first)

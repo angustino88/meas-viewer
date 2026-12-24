@@ -1,27 +1,30 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query'
 import { type CSSProperties, type MouseEvent, type ReactNode, useCallback, useState } from 'react'
 import { api } from '../../api/client'
-import type { DecodedValue, Frame, Group, Measurement, TraceColumn, TraceSort } from '../../api/types'
-import { formatValue } from '../../shared/format'
+import type { ContainedPdu, DecodedValue, Frame, Group, Measurement, TraceColumn, TraceSort } from '../../api/types'
+import { channelName, idText } from '../../shared/buses'
+import { formatCount, formatValue } from '../../shared/format'
 import { Icon, Notice, Spinner } from '../../shared/ui'
 import { useWorkspace } from '../workspace/store'
-import { byteCount, dataRuns, dataWidth, type Run } from './bytes'
+import { byteCount, dataRuns, dataWidth, ROW_BYTES, rowData, type Run } from './bytes'
 import { cellText, type ColumnKey, COLUMNS, isSortable, split, useColumns, widths } from './columns'
 import { ColumnsMenu } from './ColumnsMenu'
 import { foundBytes } from './pattern'
 import { type Marks, markText } from './marks'
 import { digitsOf, messageOf, type Place, placeIn, placeText } from './place'
-import { besideName, groupOf } from './row'
+import { besideName, groupOf, nameText, pduGroup, pduName } from './row'
 
 /** Characters in the column of the message. */
-export const nameLength = (row: Frame | undefined) => (row?.name ? `${row.name} ${besideName(row)}`.length : 0)
+export const nameLength = (row: Frame | undefined) => (row ? nameText(row).length : 0)
+/** And of the identifier. */
+export const idLength = (row: Frame | undefined) => (row ? idText(row).length : 0)
 
 /** Header and rows, as wide as the longest data, so that all of it can be scrolled to. */
-export function TraceSheet({ groups, bytes, names, fixed = false, sort, onSort, children }: { groups: Group[]; bytes: number; names: number; fixed?: boolean; sort: TraceSort; onSort: (by: TraceColumn) => void; children: ReactNode }) {
+export function TraceSheet({ groups, bytes, names, ids, fixed = false, sort, onSort, children }: { groups: Group[]; bytes: number; names: number; ids: number; fixed?: boolean; sort: TraceSort; onSort: (by: TraceColumn) => void; children: ReactNode }) {
   const [naming, rest] = split(useColumns((s) => s.shown), fixed)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const closeMenu = useCallback(() => setMenu(null), [])
-  const messages = groups.filter((g) => g.source?.startsWith('CAN '))
+  const messages = groups.filter((g) => g.kind === 'decoded')
   const j1939 = messages.some((g) => g.name.includes('(SA 0x'))
   const longest = Math.max(names, Math.max(0, ...messages.map((g) => g.name.length)) + (j1939 ? 16 : 0))
   const head = (key: ColumnKey) => {
@@ -39,7 +42,7 @@ export function TraceSheet({ groups, bytes, names, fixed = false, sort, onSort, 
     )
   }
   const style = {
-    '--message': `${Math.min(Math.max(longest + 1, 9), 40)}ch`, '--chars': dataWidth(bytes), '--bytes': bytes,
+    '--message': `${Math.min(Math.max(longest + 1, 9), 40)}ch`, '--chars': dataWidth(Math.min(bytes, ROW_BYTES)) + (bytes > ROW_BYTES ? 12 : 0), '--bytes': Math.min(bytes, ROW_BYTES), '--id': ids,
     '--naming': widths(naming), '--rest': widths(rest, true),
   } as CSSProperties
   return (
@@ -87,10 +90,10 @@ export function TraceRow({ row, start, fixed = false, previous = null, find = ''
   const cell = (key: ColumnKey) => {
     const text = cellText(row, key, start)
     if (key === 'data') return <span key={key} className="data"><Data row={row} previous={previous} find={find} place={place} /></span>
-    if (key === 'text') return <span key={key} className="data">{text}</span>
-    if (key === 'name') return <span key={key} className="message" title={text || undefined}>{row.name}{row.name && besideName(row) && <em> {besideName(row)}</em>}</span>
+    if (key === 'text') return <span key={key} className="data">{text.slice(0, ROW_BYTES)}</span>
+    if (key === 'name') return <span key={key} className="message" title={text || undefined}>{row.name ?? row.route}{row.name && besideName(row) && <em> {besideName(row)}</em>}</span>
     const hint = key === 'id' && row.error && row.can_id ? 'As recorded by the logger. It can be wrong when the error was in the identifier itself.'
-      : key === 'type' ? row.error_type ?? undefined : key === 'comment' ? row.comment ?? undefined : key === 'sender' ? text || undefined : undefined
+      : key === 'channel' ? channelName(row.channel) : key === 'type' ? row.error_type ?? undefined : key === 'comment' ? row.comment ?? undefined : key === 'sender' ? text || undefined : undefined
     return <span key={key} className={COLUMNS[key].right && 'right'} title={hint}>{text}</span>
   }
   return (
@@ -119,7 +122,8 @@ export function TraceRow({ row, start, fixed = false, previous = null, find = ''
 
 function Data({ row, previous, find, place }: { row: Frame; previous: string | null; find: string; place: Place | null }) {
   const bits = placeIn(row, place)
-  const runs = dataRuns(row.data, previous, find ? foundBytes(row.data, find) : undefined, bits && digitsOf(bits))
+  const data = rowData(row.data)
+  const runs = dataRuns(data, previous, find ? foundBytes(data, find) : undefined, bits && digitsOf(bits))
   const text = (r: Run, i: number) => {
     const name = look(previous !== null, r.changed, r.found)
     return name ? <span key={i} className={name}>{r.text}</span> : r.text
@@ -134,6 +138,7 @@ function Data({ row, previous, find, place }: { row: Frame; previous: string | n
     <>
       {row.error_place ? `in the ${row.error_place} ` : ''}
       {parts.map((part, i) => <span key={i} className={part.placed ? 'placed' : undefined}>{part.runs.map(text)}</span>)}
+      {data !== row.data && <span className="muted" title="All bytes are in the details of the frame"> +{formatCount(byteCount(row.data) - ROW_BYTES)} bytes</span>}
     </>
   )
 }
@@ -174,38 +179,55 @@ export function FrameBytes({ data, previous, find = '', bits, width = 16 }: { da
 const digits = (byte: string | undefined, placed: [boolean, boolean] | undefined) =>
   byte && placed && !(placed[0] && placed[1]) ? [...byte].map((digit, i) => (placed[i] ? <span key={i} className="placed">{digit}</span> : digit)) : byte && placed ? <span className="placed">{byte}</span> : byte
 
+/** With their row: its PDUs belong to these signals. */
+export const signalsOf = (m: Measurement, row: Frame) => queryOptions({ queryKey: ['frames', m.id, 'signals', row.frame, row.pdu?.first], queryFn: async () => ({ row, list: await api.frameSignals(m.id, row) }), staleTime: Infinity })
+
 function FrameSignals({ m, row, groups, place, onPlace }: { m: Measurement; row: Frame; groups: Group[]; place: Place | null; onPlace: (place: Place | null) => void }) {
   const plotted = useWorkspace((s) => s.signals)
   // In fixed position the frame changes under an open row: its old values stay until the new ones are there.
-  const values = useQuery({ queryKey: ['frames', m.id, 'signals', row.frame], queryFn: () => api.frameSignals(m.id, row.frame), staleTime: Infinity, placeholderData: keepPreviousData })
+  const values = useQuery({ ...signalsOf(m, row), placeholderData: keepPreviousData })
   if (values.error) return <Notice tone="error">{values.error.message}</Notice>
   if (!values.data) return <Spinner label="Decoding" />
-  if (!values.data.length) return <p className="muted small">This frame is too short to contain a signal.</p>
+  const { list, row: { pdus } } = values.data
+  if (!list.length && !pdus) return <p className="muted small">This frame is too short to contain a signal.</p>
+  if (!list.length && !pdus?.length) return <p className="muted small">This container has no PDU.</p>
 
-  const group = groupOf(row, groups)
-  function plot(v: DecodedValue) {
-    const signal = group?.signals.find((s) => s.name === v.name)
-    if (signal && group) useWorkspace.getState().add(signal, group)
-  }
   const message = messageOf(row)
+  const signalRow = (v: DecodedValue, group: Group | undefined) => {
+    const signal = group?.signals.find((s) => s.name === v.name)
+    const key = v.pdu === null || row.pdu ? v.name : `${v.pdu}/${v.name}` // two PDUs can have a signal of this name
+    const on = place?.message === message && place.signal === key
+    return (
+      <tr key={key} className={on ? 'on' : ''} title="Click to see where it is in the data" onClick={() => onPlace(on ? null : { message, signal: key, bits: v.place })}>
+        <td><button type="button" aria-pressed={on}>{v.name}</button></td>
+        <td className="right number">{v.text ?? formatValue(v.value)}</td>
+        <td className="muted">{v.unit}</td>
+        <td className="muted number">raw {v.raw}</td>
+        <td className="muted">{placeText(v.place)}</td>
+        <td>{signal && group && !plotted[signal.id] && <button type="button" className="link" onClick={(e) => { e.stopPropagation(); useWorkspace.getState().add(signal, group) }}>Draw</button>}</td>
+      </tr>
+    )
+  }
+  const own = groupOf(row, groups)
   return (
     <table className="frame-signals">
-      <tbody>
-        {values.data.map((v) => {
-          const signal = group?.signals.find((s) => s.name === v.name)
-          const on = place?.message === message && place.signal === v.name
-          return (
-            <tr key={v.name} className={on ? 'on' : ''} title="Click to see where it is in the data" onClick={() => onPlace(on ? null : { message, signal: v.name, bits: v.place })}>
-              <td><button type="button" aria-pressed={on}>{v.name}</button></td>
-              <td className="right number">{v.text ?? formatValue(v.value)}</td>
-              <td className="muted">{v.unit}</td>
-              <td className="muted number">raw {v.raw}</td>
-              <td className="muted">{placeText(v.place)}</td>
-              <td>{signal && !plotted[signal.id] && <button type="button" className="link" onClick={(e) => { e.stopPropagation(); plot(v) }}>Draw</button>}</td>
+      <tbody>{(pdus ? list.filter((v) => v.pdu === null) : list).map((v) => signalRow(v, own))}</tbody>
+      {pdus?.map((pdu, i) => {
+        const inside = list.filter((v) => v.pdu === i)
+        const group = pduGroup(pdu.name, row, groups)
+        return (
+          <tbody key={i} className="pdu">
+            <tr>
+              <th scope="rowgroup" colSpan={6}>
+                {pduName(pdu)} <span className="muted">{[pdu.name && pdu.header !== null && `ID 0x${pdu.header.toString(16).toUpperCase()}`, bytesText(pdu), !pdu.name ? 'not in the ARXML file' : !inside.length && 'no signals'].filter(Boolean).join(' · ')}</span>
+              </th>
             </tr>
-          )
-        })}
-      </tbody>
+            {inside.map((v) => signalRow(v, group))}
+          </tbody>
+        )
+      })}
     </table>
   )
 }
+
+const bytesText = ({ first, length }: ContainedPdu) => (length > 1 ? `byte ${first}–${first + length - 1}` : length ? `byte ${first}` : 'no data')

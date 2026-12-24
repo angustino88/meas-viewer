@@ -532,6 +532,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .checksum-choice > button { justify-self: start; }
 .checksum-formula { max-height: 190px; margin: 0; padding: 7px 9px; overflow: auto; font-family: var(--mono); font-size: 13px; white-space: pre-wrap; background: var(--raised); border-radius: 5px; }
 .checksum-values { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 10px; }
+.checksum-values textarea:disabled { background: transparent; color: var(--text); resize: none; }
 .checksum-dialog footer .error-text { flex: 1; }
 .checksum-result { min-height: 170px; }
 .checksum-result.stale { opacity: 0.6; }
@@ -727,7 +728,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .load-tip.before { margin-left: -7px; transform: translateX(-100%); }
 .load-times { grid-column: 2; display: flex; justify-content: space-between; }
 
-/* CAN trace */
+/* Trace */
 .trace { display: flex; flex-direction: column; height: 100%; background: var(--plot); }
 .trace-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--grid); }
 .trace-tools .search input { width: 150px; }
@@ -830,6 +831,10 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .frame-signals tr.on { background: var(--select); }
 .frame-signals td > button:not(.link) { height: 20px; padding: 0 0 0 4px; background: none; border: 0; }
 .frame-signals .on td > button:not(.link) { font-weight: 600; }
+.frame-signals .pdu th { height: 24px; padding: 4px 14px 0 0; text-align: left; font-weight: 600; }
+.frame-signals .pdu th .muted { font-weight: 400; }
+.frame-signals .pdu tr:first-child { cursor: default; background: none; }
+.frame-signals .pdu td:first-child { padding-left: 14px; }
 
 @media (max-width: 1250px) { .frequency { display: none; } }
 @media (max-width: 1420px) { .facts { display: none; } }

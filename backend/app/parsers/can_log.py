@@ -16,6 +16,7 @@ from can.io import blf
 from can.io.asc import ASC_TRIGGER_REGEX, ASCReader
 
 from app.domain import can_errors
+from app.parsers.bus_frames import BLF_OBJECTS, BusEvent, BusFrame, asc_frames, blf_objects
 
 log = logging.getLogger(__name__)
 
@@ -23,16 +24,16 @@ FRAME_SCHEMA = pa.schema(
     [
         ("frame", pa.int64()),  # position in the file, the stable order of the trace
         ("t_ns", pa.int64()),  # from measurement start
-        ("channel", pa.int16()),  # 1-based, as shown in CAN tools
+        ("channel", pa.int16()),  # 1-based, and with the bus in it, see domain/buses.py
         ("can_id", pa.int64()),
         ("extended", pa.bool_()),
         ("fd", pa.bool_()),
         ("brs", pa.bool_()),
         ("esi", pa.bool_()),
-        ("remote", pa.bool_()),
+        ("remote", pa.bool_()),  # or another frame without data
         ("error", pa.bool_()),
         ("rx", pa.bool_()),
-        ("dlc", pa.uint8()),
+        ("dlc", pa.uint16()),  # uint8 in files that were read before other buses than CAN
         ("data", pa.binary()),
         # Files that were read before these two existed do not have them.
         ("error_type", pa.uint8()),  # index in can_errors.TYPES
@@ -78,6 +79,10 @@ class _BlfReader(blf.BLFReader):
     # Object header: signature, header size, version, object size, type
     _ERRORS = re.compile(rb"LOBJ(..)[\x01\x02]\0(....)([\x02\x1f\x49\x4a\x68])\0\0\0", re.DOTALL)
 
+    _OTHERS = re.compile(
+        rb"LOBJ..[\x01\x02]\0....[%s]\0\0\0" % re.escape(bytes(BLF_OBJECTS)), re.DOTALL
+    )
+
     def __init__(self, path: Path):
         super().__init__(path)
         self.states: list[tuple] = []  # rows of STATE_SCHEMA
@@ -86,15 +91,34 @@ class _BlfReader(blf.BLFReader):
         data, errors = self._read_errors(self._tail + data)
         self._tail = b""
         for message in super()._parse_container(data):
-            self.error = errors.pop(0) if message.is_error_frame and errors else NOT_RECORDED
+            if not isinstance(message, BusEvent):
+                self.error = errors.pop(0) if message.is_error_frame and errors else NOT_RECORDED
             yield message
 
-    def _parse_data(self, data: bytes) -> Iterator[Message]:
-        for message in super()._parse_data(data):
-            self.measured = NOT_MEASURED
-            if not message.is_error_frame:
-                self._read_measured(data, data.index(b"LOBJ", self._pos))
-            yield message
+    def _parse_data(self, data: bytes) -> Iterator[Message | BusEvent]:
+        # Most files have only CAN, and going through all objects a second time takes a while.
+        others = blf_objects(data) if self._OTHERS.search(data) else iter(())
+        start, event = next(others, (None, None))
+        end = None
+        try:
+            for message in super()._parse_data(data):
+                self.measured = NOT_MEASURED
+                here = data.index(b"LOBJ", self._pos)
+                while event and start < here:
+                    yield event
+                    start, event = next(others, (None, None))
+                if not message.is_error_frame:
+                    self._read_measured(data, here)
+                yield message
+        except (struct.error, blf.BLFParseError) as exc:
+            # The first one is usual: the header of the last object goes on in the next
+            # container. What is before that place must not be lost.
+            end = exc
+        while event and start < self._pos:
+            yield event
+            start, event = next(others, (None, None))
+        if end:
+            raise end
 
     # After the header, size and type of the object. Then behind the start of its content:
     # length in ns and bits, or the lengths and the two bit timings.
@@ -164,13 +188,20 @@ class _BlfReader(blf.BLFReader):
 
 
 class _StatusLines:
-    """The lines of an ASC file. Collects the states of the controllers on the way."""
+    """The lines of an ASC file. Collects the states of the controllers on the way.
+
+    python-can skips the lines of other buses. So it gets an error frame in place of each, and
+    `_AscReader` puts the frames of the line there.
+    """
+
+    _OTHERS = re.compile(r"\s*(\d+\.\d+)\s+((?:L(?:i|\d+)|Fr|ETH)\s.*)", re.DOTALL)
 
     _STATUS = re.compile(r"\s*(\d+\.\d+)\s+CAN\w*\s+(\d+)\s+Status:(.*)", re.IGNORECASE)
     _COUNTERS = re.compile(r"TxErr:\s*(\d+)\s+RxErr:\s*(\d+)", re.IGNORECASE)
 
     def __init__(self, file):
         self._file = file
+        self.other: str | None = None  # the last line, if it was of another bus
         self.states: list[tuple] = []  # rows of STATE_SCHEMA
 
     def __getattr__(self, name: str):
@@ -185,6 +216,9 @@ class _StatusLines:
                     tx, rx = map(int, counters.groups()) if counters else (None, None)
                     t = round(float(found[1]) * 1e9)
                     self.states.append((t, int(found[2]), state, tx, rx, None, None))
+            if found := self._OTHERS.match(line):
+                self.other = found[2]
+                line = f"{found[1]} 1 ErrorFrame"
             yield line
 
 
@@ -211,7 +245,14 @@ class _AscReader(ASCReader):
 
     _LENGTH = re.compile(r"\sLength\s*=\s*(\d+)\s+BitCount\s*=\s*(\d+)", re.IGNORECASE)
 
-    def _process_classic_can_frame(self, line: str, msg_kwargs: dict) -> Message:
+    def _process_classic_can_frame(self, line: str, msg_kwargs: dict) -> Message | BusEvent | None:
+        if self.file.other:
+            fields, self.file.other = self.file.other.split(), None
+            try:
+                frames = asc_frames(fields, self._converted_base)
+            except IndexError as exc:
+                raise ValueError("It ends too early") from exc
+            return BusEvent(msg_kwargs["timestamp"], frames) if frames else None
         self.error, self.measured = NOT_RECORDED, NOT_MEASURED
         if line.lstrip()[:10].lower() == "errorframe":
             fields = {name.lower(): value for name, value in self._FIELD.findall(line)}
@@ -262,8 +303,27 @@ class CanLogInfo:
     warnings: list[str] = field(default_factory=list)
 
 
+def _other_row(frame: BusFrame) -> tuple:
+    return (
+        frame.channel,
+        frame.identifier,
+        False,
+        False,
+        False,
+        False,
+        frame.empty,
+        bool(frame.error),
+        frame.rx,
+        len(frame.data),
+        frame.data,
+        frame.error,
+        0,
+        *NOT_MEASURED,
+    )
+
+
 class CanLogReader:
-    """Common reader for BLF and ASC.
+    """Common reader for BLF and ASC, for the frames of all buses.
 
     Times are read relative to the measurement start. python-can can also return
     absolute epoch seconds, but a float64 holding today's epoch time only resolves
@@ -291,7 +351,7 @@ class CanLogReader:
             self._reader = _AscReader(path)
             self.info.start_time_ns = _asc_start(path)
         else:
-            raise ValueError(f"Not a CAN log format: {fmt}")
+            raise ValueError(f"Not a bus log format: {fmt}")
 
     def progress(self) -> float:
         f = self._reader.file
@@ -331,6 +391,14 @@ class CanLogReader:
                 elapsed = self._add_up_states(states, elapsed) + t
                 states = len(self._reader.states)
                 t = elapsed
+            if isinstance(msg, BusEvent):
+                times += [t] * len(msg.frames)
+                rows += map(_other_row, msg.frames)
+                if len(rows) >= size:
+                    yield self._table(first, times, rows)
+                    first += len(rows)
+                    times, rows = [], []
+                continue
             times.append(t)
             channel = msg.channel if isinstance(msg.channel, int) else -1
             rows.append(
@@ -391,7 +459,7 @@ class CanLogReader:
         if self._reader.timestamps_format == "relative":
             self.info.warnings.append(
                 "This ASC file stores times relative to the previous event. Times can drift "
-                "if it also contains events other than CAN frames."
+                "if it also contains events other than frames."
             )
 
 

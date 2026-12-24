@@ -1,8 +1,8 @@
-"""Bus health of a CAN log: cycle times, missing frames, errors and bus load.
+"""Bus health of a recording: cycle times, missing frames, errors and bus load.
 
 The frames are read twice, one batch at a time, so the memory does not grow with the
 recording. The first pass finds the usual cycle of every identifier, the second one
-compares every frame with it. No DBC is needed.
+compares every frame with it. No DBC is needed. The bus load is that of CAN only.
 """
 
 import heapq
@@ -14,7 +14,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from app.domain import bit_timing, can_errors
+from app.domain import bit_timing, buses, can_errors
 from app.processing.scan import BASE, KEEP, Bursts, Largest, Report, batches, key_parts, keys, split
 
 # The user chooses how many missing frames in a row are reported. Gaps are counted for
@@ -128,7 +128,7 @@ def analyze(path: Path, report: Report = lambda _: None, states: pa.Table | None
     for number, channel in channels.items():
         channel.timing = _find_timing(channel)
         channel.bursts = channel.errors.result()
-        cycles = [m.cycle for key, m in messages.items() if key >> 32 == number and m.cycle]
+        cycles = [m.cycle for key, m in messages.items() if key_parts(key)[0] == number and m.cycle]
         if cycles:
             channel.silence_from = max(LEAST_SILENCE_NS, QUIET * min(cycles))
 
@@ -142,7 +142,7 @@ def analyze(path: Path, report: Report = lambda _: None, states: pa.Table | None
         for number, rows in split(table, table["channel"].to_numpy()):
             _find_silences(channels[number], t[rows])
         for key, rows in split(table, keys(table)):
-            _find_gaps(messages[key], channels[key >> 32], t[rows])
+            _find_gaps(messages[key], channels[key_parts(key)[0]], t[rows])
 
     return {
         "duration_ns": end,
@@ -154,7 +154,9 @@ def analyze(path: Path, report: Report = lambda _: None, states: pa.Table | None
             {**_channel_out(n, c, end, windows), "states": found.get(n, {"count": 0, "list": []})}
             for n, c in sorted(channels.items())
         ],
-        "messages": [_message_out(k, m, channels[k >> 32]) for k, m in sorted(messages.items())],
+        "messages": [
+            _message_out(k, m, channels[key_parts(k)[0]]) for k, m in sorted(messages.items())
+        ],
     }
 
 
@@ -231,6 +233,8 @@ def _measure_load(
     slow, fast = _bits(table)
     has_length = "length_ns" in table.column_names
     for n in np.unique(number[~error]).tolist():
+        if buses.bus_of(n) != buses.CAN:
+            continue
         c, mine = channels[n], (number == n) & ~error
         known = np.zeros(len(mine), dtype=bool)
         if has_length and c.timing.nominal:
@@ -324,7 +328,7 @@ def _describe_errors(channels: dict[int, _Channel], table: pa.Table) -> None:
         return
     t, number = table["t_ns"].to_numpy()[error], table["channel"].to_numpy()[error]
     kind = table["error_type"].to_numpy()[error].astype("int64")
-    key = keys(table)[error] & 0x7FFFFFFF
+    key = keys(table)[error] & ((1 << buses.KEY_BITS) - 1)
     for n in np.unique(number).tolist():
         c, mine = channels[n], number == n
         starts = np.array([b["start_ns"] for b in c.bursts["list"]])
@@ -332,7 +336,7 @@ def _describe_errors(channels: dict[int, _Channel], table: pa.Table) -> None:
         burst = np.searchsorted(starts, t[mine], side="right") - 1
         listed = (burst >= 0) & (t[mine] <= ends[burst])
         for values, counter in ((kind[mine], c.error_types), (key[mine], c.error_ids)):
-            known = listed & ((values & 0x1FFFFFFF) > 0)
+            known = listed & ((values & 0xFFFFFFFF) > 0)
             pairs = np.stack([burst[known], values[known]], axis=1)
             found, counts = np.unique(pairs, axis=0, return_counts=True)
             for (at, value), count in zip(found.tolist(), counts.tolist(), strict=True):
@@ -436,8 +440,9 @@ def _channel_out(number: int, c: _Channel, end: int, windows: int) -> dict:
         ids = Counter({key: n for (at, key), n in c.error_ids.items() if at == i})
         burst["types"] = [{"type": kind, "count": n} for kind, n in types.most_common()]
         burst["ids"] = [
-            {"can_id": key & 0x1FFFFFFF, "extended": bool(key >> 30), "count": n}
+            {"can_id": can_id, "extended": extended, "count": n}
             for key, n in ids.most_common(3)
+            for _, can_id, extended in [key_parts(key)]
         ]
     return {
         "channel": number,

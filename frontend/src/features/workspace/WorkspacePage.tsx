@@ -140,7 +140,7 @@ export function WorkspacePage({ id }: { id: string }) {
                 <Panel id="bottom" panelRef={bottomPanel} defaultSize={canLog ? '40%' : '24%'} minSize={90}>
                   <section className="bottom">
                     <div className="tabs" role="tablist">
-                      {canLog && <button type="button" role="tab" aria-selected={bottom === 'trace'} onClick={() => setBottom('trace')}>CAN trace</button>}
+                      {canLog && <button type="button" role="tab" aria-selected={bottom === 'trace'} onClick={() => setBottom('trace')}>Trace</button>}
                       <button type="button" role="tab" aria-selected={bottom === 'statistics'} onClick={() => setBottom('statistics')}>Statistics P1 to P2</button>
                       <button type="button" role="tab" aria-selected={bottom === 'events'} onClick={() => setBottom('events')}>Events</button>
                       <button type="button" role="tab" aria-selected={bottom === 'bookmarks'} onClick={() => setBottom('bookmarks')}>Bookmarks</button>

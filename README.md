@@ -1,6 +1,6 @@
 # Measurement Viewer
 
-Browser-based viewer for automotive measurement files and CAN logs. Read-only: recordings are never changed.
+Browser-based viewer for automotive measurement files and logs of CAN, LIN, FlexRay and Ethernet. Read-only: recordings are never changed.
 
 ![CAN log with DBC decoding, charts and trace](docs/can-trace.png)
 
@@ -22,13 +22,14 @@ Browser-based viewer for automotive measurement files and CAN logs. Read-only: r
 - **Signal lists:** export which signals are selected as a small file, and import it with any other recording
 - **Guide:** the most common tasks step by step, with pictures, in the viewer itself
 - **Command search:** `Ctrl` `K` finds every command and every signal
-- **CAN trace:** every frame with ID, flags and all of its data, up to the 64 bytes of CAN FD, and error frames with their type, with or without a DBC. **Fixed position** shows one row per ID as at the probe, with its changed bytes
-- **DBC decoding:** attach DBC files per CAN channel, later recordings with the same messages get them automatically, expand a frame to see its signals, draw any signal
+- **Buses:** CAN, CAN FD, LIN, FlexRay and Ethernet from BLF and ASC, in one trace, with the PDUs and SOME/IP messages in Ethernet frames, see [LIN, FlexRay and Ethernet](#lin-flexray-and-ethernet)
+- **Trace:** every frame with ID, flags and all of its data, and error frames with their type, with or without a DBC or ARXML file. **Fixed position** shows one row per ID as at the probe, with its changed bytes
+- **DBC and ARXML decoding:** attach files per channel, also with [container PDUs](#container-pdus), later recordings with the same messages get them automatically, expand a frame to see its signals, draw any signal
 - **J1939:** messages are matched by PGN, and each source address has its own signals
 - **Time:** whole nanoseconds everywhere
 - **Login and roles:** everyone signs in with Microsoft Entra ID (Azure AD), as a user or an administrator. Files are private until their owner shares them; administrators can open everything
 - **Administration:** a report with charts about the disk, uploads, workspaces and people. Administrators manage workspaces, their owners and the roles there
-- **Workspaces:** several for each user, for example one per project, with their own recordings, DBC files and displays. Share one with chosen people, to view or to edit
+- **Workspaces:** several for each user, for example one per project, with their own recordings, DBC and ARXML files and displays. Share one with chosen people, to view or to edit
 - **Cleanup:** files are deleted 14 days after they were last opened, unless you pin them; 100 GB per user. What you delete yourself can be restored for 7 days
 
 ## Start with Docker
@@ -67,7 +68,7 @@ Who can do what:
 
 - Every member of the organization can sign in; guests cannot. `MV_AAD_ALLOWED_DOMAINS` limits it further.
 - What somebody can do then depends on the [role](#roles).
-- Files and DBC files are private, except for administrators. The owner can share a workspace with chosen people, see [Workspaces](#workspaces), or a single
+- Recordings, DBC and ARXML files are private, except for administrators. The owner can share a workspace with chosen people, see [Workspaces](#workspaces), or a single
   recording with everyone who can sign in, view only.
 - A session lasts 12 hours. An account that is disabled in Entra ID loses access when its session ends.
 - Files uploaded to an older version without login (`MV_AUTH=none`) belong to nobody. They are hidden and expire normally, except
@@ -93,10 +94,15 @@ In each workspace, a user is **Owner**, **Can edit** or **Can view**, see [Works
 
 ## Try it without real data
 
-The sample generator writes an MF4, a BLF, an ASC and two DBC files. Attach `sample.dbc` to CAN 1 and
+The sample generator writes an MF4, a BLF, an ASC and two DBC files, and other ones for the buses besides CAN. Attach `sample.dbc` to CAN 1 and
 `sample_j1939.dbc` to CAN 2. The CAN logs contain faults for the bus health: lost frames of `VehicleMotion` at
 63.2 s, a burst of error frames on CAN 2 at 80 s, and in `SteeringAngle` a counter that stands still at 70 s, wrong
 checksums at 75 s and an invalid state at 90 s. The CAN FD message `BatteryStatus` has wrong checksums at 100 s.
+
+`sample_network.blf` and `.asc` hold LIN, FlexRay and Ethernet, with a wrong checksum and a missing response on LIN every five seconds.
+Attach `sample_network.arxml` to LIN 1, FlexRay 1 and Ethernet PDU 1.
+`sample_container.blf` and `.asc` hold CAN FD frames with several PDUs in each. Attach the same ARXML file to CAN 1, see [Container PDUs](#container-pdus).
+In it, `MotorPdu` has wrong checksums at 3.0 s and is missing once at 7.0 s.
 
 ```bash
 cd backend && python -m app.samples ../samples
@@ -133,13 +139,13 @@ The login is required here too. Anyone can sign in as anybody with `tests.fake_e
 
 ![The workspaces of a user](docs/workspaces.png)
 
-A workspace holds recordings with their DBC files, displays, and names of counters and checksum algorithms. Everyone starts with
+A workspace holds recordings with their DBC and ARXML files, displays, and names of counters and checksum algorithms. Everyone starts with
 one. Click its name above the list of files to go to another one or to create one, for example for each project or vehicle.
 
 | Action | How |
 |---|---|
 | Share it | **Share**, then the user name of the person. They must have signed in here once |
-| Move a recording | The folder in its row. Bookmarks, computed signals and DBC files go with it |
+| Move a recording | The folder in its row. Bookmarks, computed signals, DBC and ARXML files go with it |
 | Change several recordings | Tick them, with `Shift` all up to the last one. Then move, keep, check or delete them together |
 | Rename or delete it | **Share**. Deleting takes all of its recordings with it. The first workspace stays |
 | Restore what was deleted | **Undo**, or later **Recently deleted** in the menu with the workspaces |
@@ -147,7 +153,7 @@ one. Click its name above the list of files to go to another one or to create on
 | Who | Can |
 |---|---|
 | **Can view** | Open recordings and displays, and see the results of the checks |
-| **Can edit** | Also upload, change, move, delete and restore recordings, DBC files, displays and checks |
+| **Can edit** | Also upload, change, move, delete and restore recordings, DBC and ARXML files, displays and checks |
 | **Owner** | Also share, rename, delete and restore the workspace, choose its standard display, and share a single recording with everyone |
 
 - Files count for the limit of 100 GB of the workspace's owner, whoever has uploaded them. The limit is for all own workspaces together,
@@ -183,7 +189,7 @@ Both lists can be saved as CSV, and the whole report can be printed or saved as 
 
 ![The result of the checks in the list of files](docs/checks.png)
 
-Every new recording is checked after the upload, and again when its DBC files change or when it is moved to another workspace.
+Every new recording is checked after the upload, and again when its DBC or ARXML files change or when it is moved to another workspace.
 The list of files shows how much was found, for example **13 findings, 2 events**. Click it to see what; **Show** opens the recording with the findings or the events.
 
 This is information, not a verdict: nearly every recording has findings, for example from messages and signals that nobody uses.
@@ -192,11 +198,11 @@ This is information, not a verdict: nearly every recording has findings, for exa
 
 | Check | What it counts |
 |---|---|
-| Bus health of CAN logs | Findings of the kinds that you ticked. Values that are not available, and differences from the DBC, are very common, so they do not count at first |
+| Bus health of logs (BLF, ASC) | Findings of the kinds that you ticked. Values that are not available, and differences from the DBC or ARXML file, are very common, so they do not count at first |
 | Search for events | How often the conditions are true. Make one in the panel **Events** with **Save as check** |
 
 - Searches find signals by name, like displays. Computed signals that they need are created in the recording.
-- When a signal of a search is missing, for example because no DBC is attached yet, the result says so.
+- When a signal of a search is missing, for example because no DBC or ARXML file is attached yet, the result says so.
 - After a change of the checks, older results are marked as outdated until you click **Check all recordings again**.
 - A search looks at each signal that it needs, so an MF4 file takes a little longer until its result is there. Uploads go first.
 
@@ -223,7 +229,7 @@ Recordings often become much smaller in a ZIP, and then upload faster. Choose on
 you like. The server unpacks them, and every MF4, MDF, BLF and ASC file in them becomes a recording of its own.
 
 - Folders in the ZIP are fine. The list shows where a recording came from, for example `drives.zip/monday`, and the search finds it.
-- DBC files in the ZIP go to the library of the workspace. Other files are ignored.
+- DBC and ARXML files in the ZIP go to the library of the workspace. Other files are ignored.
 - The ZIP is deleted when everything is unpacked. If a file in it is damaged, protected with a password or not a real recording,
   the others are used anyway, and the ZIP stays in the list with the reason.
 - The ZIP and every file in it can have up to 10 GB, and a ZIP can hold up to 500 files. The unpacked size counts for your
@@ -303,22 +309,80 @@ can be added from the list. Click a recording above the list to see its signals 
 
 Probes, statistics, steps from sample to sample and sample details work with all signals. All times are those of A, so they are
 negative before its start. An export writes one of the recordings, with its own times. Event search, XY plots, computed signals,
-bookmarks and the CAN trace use only the open recording. A CAN log needs its DBC file before: open it once to attach one.
+bookmarks and the trace use only the open recording. A log needs its DBC or ARXML file before: open it once to attach one.
 
-## DBC files
+## DBC and ARXML files
 
-Attach a DBC once. Later recordings get the same DBC files on the same CAN channels automatically, right after the upload. Recordings
-that you uploaded before get them when you open them. The list of DBC files says from which recording the choice is.
+A DBC file describes one CAN bus. An ARXML file (AUTOSAR system description, version 4, or 3 for CAN) can describe many buses: when you
+attach it to a channel, the viewer takes the bus of this kind that knows most of the recorded IDs. Under **or use one from the server** you
+can choose another bus of the file.
 
-- **It must fit:** the DBC has to know at least half as many messages as in the earlier recording, or half of all IDs on the channel.
-  With several cars, each one gets its own DBC: for each channel, the last recording counts whose DBC fits.
+Attach a file once. Later recordings get the same files on the same channels automatically, right after the upload. Recordings
+that you uploaded before get them when you open them. The list of files says from which recording the choice is.
+
+- **It must fit:** the file has to know at least half as many messages as in the earlier recording, or half of all IDs on the channel.
+  With several cars, each one gets its own file: for each channel, the last recording counts whose file fits.
 - **Not the right one?** Detach it. It does not come back in this recording, and new recordings do not get it on this channel
   either, until you attach it by hand again. Recordings that have it already keep it.
-- **A new version of a DBC:** detach the old one and attach the new one. New recordings get the new one.
-- Only your own recordings and DBC files are used. The DBC files of your last 30 recordings are remembered, also after a recording has
+- **A new version of a file:** detach the old one and attach the new one. New recordings get the new one.
+- Only your own recordings and files are used. The files of your last 30 recordings are remembered, also after a recording has
   expired.
 
-## CAN trace
+From an ARXML file the viewer reads frames, PDUs, signals with their scaling, units and names of values, cycle times, senders and
+multiplexers, [container PDUs](#container-pdus), and the end-to-end protection that [Bus health](#end-to-end-protection-in-an-arxml-file) uses.
+It does not read signals longer than 64 bits.
+Attaching says when a frame of the file could not be read.
+
+### Container PDUs
+
+A long frame, most often CAN FD, can carry several PDUs, and other ones each time. The ARXML file calls that a container PDU. The viewer
+splits it, on CAN, FlexRay and in the PDUs of Ethernet, so that each PDU can be used like a message:
+
+![A container and its PDUs in fixed position](docs/containers.png)
+
+| Where | What you see |
+|---|---|
+| **Signals** | One entry for each PDU, for example `MotorPdu` of `CAN 1 container`, with its signals to draw, measure and export. A PDU that several containers carry is one entry |
+| Trace, **Chronological** | One row per frame, with the names of the PDUs that are in it. Expand it for the ID, bytes and signals of each PDU |
+| Trace, **Fixed position** | Below the container, one row per PDU with its own last value, bytes and **Δt ID**. It can be from an earlier frame than the container's. With a filter for bytes, only the containers are shown |
+| **Next frame**, **Previous frame** | On the row of a PDU in fixed position: the next frame that carries this PDU |
+| **IDs or names**, **Messages** | The name of a PDU finds the containers that can carry it |
+
+- **PDUs with a header:** 4 bytes (24-bit ID and 8-bit length) or 8 bytes (32 bits each), in the byte order that the file gives. The length
+  in the header counts. An ID of 0 or a length that goes past the end is padding: nothing after it is read.
+- **PDUs at fixed places:** a PDU with an update bit only counts when the bit is set.
+- **An ID that the file does not know** is shown as `0xA07` with its bytes, and a warning appears when you attach the file.
+- **Secured PDUs** are read without checking the authenticator. A container inside another container is not split.
+- **Bus health** checks the containers like other messages, but not their length. The counters, checksums and invalid values of each PDU
+  are checked over all containers that carry it. It does not look for PDUs that are sent too rarely or never; a live counter shows lost ones.
+- ARXML files that were attached with an older version have no entries for these PDUs. Detach such a file and attach it again.
+
+## LIN, FlexRay and Ethernet
+
+![LIN, FlexRay and Ethernet in one trace](docs/buses.png)
+
+These frames are read from BLF and ASC files, together with those of CAN. **Ch** shows a letter in front of the number of the channel:
+
+| Channel | ID | Note |
+|---|---|---|
+| **CAN 1** (`1`) | `0x100` | |
+| **LIN 1** (`L1`) | `0x2D`, without the parity bits | Checksum error, No response, Receive error and Sync error are error frames |
+| **FlexRay 1** (`F1`) | `23 A+B [5]`: slot, channels A and B, cycle | A null frame has no data. Messages that share a slot in different cycles are told apart with the ARXML file |
+| **Ethernet 1** (`E1`) | `UDP 30490`, `TCP 13400`, `ARP`, `0x88F7` | The lower one of both ports, and as the message from where to where the frame goes, with its VLAN |
+| **Ethernet PDU 1** (`P1`) | `0x12348001`: header ID, or service and method | What is inside the UDP and TCP frames of Ethernet 1 |
+
+- **Signals of Ethernet** belong to PDUs, so attach the ARXML file to **Ethernet PDU 1**. A frame is split when all of its payload is made of
+  parts with a 32-bit ID and a 32-bit length, as the AUTOSAR socket adaptor and SOME/IP send them. The data of a SOME/IP message
+  begins with the second half of its header (client, session, versions, type and return code), as in the PDU of the ARXML file.
+- **Not put together again:** fragments of IP packets, PDUs that are spread over several TCP segments, and SOME/IP-TP.
+  The frames are in the trace, but such PDUs are not.
+- **Bus health** checks missing frames, counters and checksums on all buses, with these limits: messages longer than 254 bytes have no
+  counters and checksums, FlexRay slots are not compared with the cycle time and length of the ARXML file, and only CAN has a bus load.
+- **Search** takes a slot (`23`), a protocol (`UDP`) or a port (`30490`) too.
+- **Long frames** show their first 64 bytes in the row, and all of them when you open it.
+- Recordings that were uploaded before this was added have only their CAN frames. Upload them again to see the others.
+
+## Trace
 
 ![The trace in fixed position, with CAN FD data](docs/can-trace-fixed.png)
 
@@ -363,9 +427,9 @@ Besides the usual ones there are:
 | Column | Shows |
 |---|---|
 | **Date and time** | Start of the recording plus the time of the frame |
-| **Send node** | The ECU that sends the message, from the DBC |
+| **Send node** | The ECU that sends the message, from the DBC or ARXML file |
 | **Data as text** | The bytes as ASCII, for example a VIN. A dot is a byte that is no character |
-| **Comment of the DBC** | What the DBC says about the message |
+| **Comment of the database** | What the DBC or ARXML file says about the message |
 
 **Comments** are the bookmarks of the recording. The column on the left has a symbol at each row with one: point at it to read the text,
 double-click to change it. A double click in the empty column writes a new one. A bookmark between two frames is at the next frame
@@ -379,7 +443,7 @@ that the trace shows, and a line marks the rows of a time range. In fixed positi
 | **Changed only** | Frames whose data is not the same as in the frame before of this message |
 | **Changed, except counters and CRCs** | The same, but a new counter or CRC alone is no change |
 
-Which signals are counters and CRCs is known from their names in the DBC. In **Bus health**, **Names** adds others, for example a
+Which signals are counters and CRCs is known from their names in the DBC or ARXML file. In **Bus health**, **Names** adds others, for example a
 counter that is only called `Count`. The first frame of a message, error frames and remote frames are always shown.
 
 **Several messages:** **Messages** lists every message of the recording to tick. Untick some to hide them, or use **Untick all** and tick
@@ -402,8 +466,8 @@ Bytes that differ from the frame before with the same ID are bold, and the other
 frame before with the same multiplexer value, because another one has other signals in the same bytes. In fixed position, expanded rows stay open while the
 probe moves, so you can watch the signals of a message. Without **Link to probe**, the view stays at its time until you enter another one.
 
-Data is never cut off: scroll sideways to see all 64 bytes of a CAN FD frame, while time, ID and message stay in place. There is a
-gap after every 8 bytes. Expand a frame with more than 8 bytes to see them numbered, also without a DBC. **DLC** is the code in the frame, **Len** the
+The data of CAN is never cut off: scroll sideways to see all 64 bytes of a CAN FD frame, while time, ID and message stay in place. There is a
+gap after every 8 bytes. Expand a frame with more than 8 bytes to see them numbered, also without a DBC or ARXML file. **DLC** is the code in the frame, **Len** the
 number of bytes: DLC 15 stands for 64 bytes.
 
 ## Computed signals, displays and export
@@ -447,14 +511,14 @@ and a CAN log. Computed signals are saved with them and created where they are m
 recording does not have. Signals of a compared recording come back when a recording with the same letter is there.
 
 The star next to a display makes it the **standard display** of the workspace. It opens by itself with every recording that a person
-has not used yet, so everyone starts with the same view. In a CAN log this happens when its DBC is attached. What you have changed in
+has not used yet, so everyone starts with the same view. In a bus log this happens when its DBC or ARXML file is attached. What you have changed in
 a recording stays. Only the owner of the workspace chooses it.
 
 A display also has the choices in the panels below the graph, so a check is made once and opened with one click:
 
 | Panel | Saved |
 |---|---|
-| CAN trace | Chronological or fixed position, all filters, the bytes to find, sorting, **Link to probe** and pinned rows |
+| Trace | Chronological or fixed position, all filters, the bytes to find, sorting, **Link to probe** and pinned rows |
 | Events | The conditions. If they were searched, the search starts by itself |
 | Bus health | The open view, search, kind, channel, **Report from** and the bit rates that you chose |
 | XY plot | Both signals and the time range |
@@ -501,18 +565,18 @@ the last sample of a signal.
 | Live counter | The counter stands still, jumps, or never changes. Where frames are missing: it skips as many values ("frames were lost"), or goes on at another value |
 | Checksum | The checksum does not fit the rest of the frame |
 | Invalid value | The DBC names the value as invalid, not available or error, or it is outside the limits of the signal. In J1939 also the reserved highest values |
-| Unlike DBC | The message is sent in another cycle than the DBC says (more than 10% away), in no fixed cycle, or with another length. A message of the DBC with a cycle was never sent. An ID is in no DBC |
+| Unlike database | The message is sent in another cycle than the DBC or ARXML file says (more than 10% away), in no fixed cycle, or with another length. A checksum is calculated in another way than the ARXML file says. A message of the file with a cycle was never sent. An ID is in no file |
 | Error frames | Grouped, like wrong counters and checksums, when they are less than 1 s apart. With the type and ID, if they were recorded |
 | Controller | The CAN controller of the logger was in error warning, error passive or bus off, or in an unknown state |
 
-**Trace**, in the first column, shows only the frames of this message in the CAN trace, at this time. Click the name of a
+**Trace**, in the first column, shows only the frames of this message in the trace, at this time. Click the name of a
 column to sort, for example **Duration** or, in **Messages**, **Findings** for the worst message. The arrow above the list saves
 what it shows as a CSV file, for Excel or a report.
 
-**Unlike DBC** uses the cycle time in the attribute `GenMsgCycleTime`. `GenMsgCycleTimeFast` is allowed too. A message whose
+**Unlike database** uses the cycle time in the attribute `GenMsgCycleTime` of a DBC, or of the PDU in an ARXML file. `GenMsgCycleTimeFast` is allowed too. A message whose
 `GenMsgSendType` is not cyclic can pause, so it is only reported when it has another cycle. Missing frames are always counted with
 the cycle that the message really has. CAN FD frames can be filled up to the next possible length. The **Messages** view lists every
-message of the DBC that was never sent, also those without a cycle.
+message of the file that was never sent, also those without a cycle.
 
 The type of an error (bit, form, stuff, CRC, ACK) and the ID of the disturbed frame come from the CAN hardware. Not every
 tool and interface records them; then only "Error" is shown. The ID can be wrong when the error was in the identifier
@@ -526,7 +590,8 @@ save the log as ASC to see its name.
 
 Files that were uploaded before error types and controller states were added lack them until they are uploaded again.
 
-Counters, checksums and invalid values need a DBC file. **Only its signals are checked**, at the place that it gives:
+Counters, checksums and invalid values need a DBC or ARXML file. **Only its signals are checked**, at the place that it gives. An ARXML file
+can also say how, see [below](#end-to-end-protection-in-an-arxml-file). Without that, the names decide:
 
 | Signal | How it is found | What it is compared with |
 |---|---|---|
@@ -557,18 +622,37 @@ multiplexer shows that its values are checked on their own. Values with too few 
 A DBC file does not say how a checksum is computed. The viewer therefore tries the known kinds at its place, and takes the one
 that fits at least 80% of the frames. The data ID is learned in the same way, so an ID that is wrong in every frame is not noticed,
 unless you choose the algorithm and enter the Data ID (see below).
-The **Messages** view shows "unknown" when no kind fits or a signal cannot be checked, and "no DBC" for messages that no DBC file
-has. Point at a cell to see the signal, its place and the kind of checksum. These are known:
+The **Messages** view shows "unknown" when no kind fits or a signal cannot be checked, and "no file" for messages that no DBC or ARXML
+file has. Point at a cell to see the signal, its place and the kind of checksum. These are known:
 
 | Checksum | Polynomials | AUTOSAR E2E profiles |
 |---|---|---|
 | CRC-8 | All. 0x1D, 0x2F, 0x07 and 0x31 are tried first | 1 and 11 (0x1D), 2 and 22 (0x2F) |
 | CRC-16 | 0x1021, 0x8005, 0x3D65, 0x8BB7, 0xC867 | 5 and 6 (0x1021) |
-| CRC-32 | 0xF4ACFB13, 0x04C11DB7, 0x1EDC6F41 | 4 (0xF4ACFB13) |
+| CRC-32 | 0xF4ACFB13, 0x04C11DB7, 0x1EDC6F41 | 4, 8 and 44 (0xF4ACFB13) |
 | CRC-64 | 0x42F0E1EBA9EA3693 | 7 |
 | Sum, inverted sum or XOR of all bytes | | |
 
-**Algorithms:** **Algorithm**, in the row of a checksum in **Counters and CRCs**, shows how it is calculated, and takes another
+### End-to-end protection in an ARXML file
+
+An ARXML file can say how a message or PDU is protected: the E2E profile, the Data ID or the list of 16 IDs, the protected bytes, and where the
+checksum and the counter are. The viewer reads this from the settings of the E2E transformer and from the older end-to-end protection sets,
+for profiles 1, 2, 4, 5, 6, 7, 8, 11, 22 and 44, and for the variants 4m, 7m, 8m and 44m. Then nothing is guessed: names do not matter, and also a Data ID
+that is wrong in every frame is noticed. **(ARXML)** behind the algorithm in **Counters and CRCs** marks these checksums.
+
+![Counters and checksums of the PDUs in containers, with the profile from the ARXML file](docs/container-checks.png)
+
+- **What counts first:** the algorithm that you chose for a signal, then the ARXML file, then the names and the search for a usual kind.
+- **When the file does not fit:** if the settings fit less than 80% of the frames, but a usual kind does fit, that kind is used and
+  **Unlike database** reports "is not calculated as the ARXML file says". When nothing fits, the frames are wrong.
+- **When the file says too little**, for example no Data ID, the checksum is searched as usual, at the place that the file gives.
+- **No signals for the checksum and the counter:** they are read at their place all the same, and are named `…_E2E_CRC` and `…_E2E_Counter`.
+- Profiles of a manufacturer are not known. The length and Data ID that some profiles send in the frame are part of the checksum, but are not
+  compared with the file.
+
+### Algorithms for checksums
+
+**Algorithm**, in the row of a checksum in **Counters and CRCs**, shows how it is calculated, and takes another
 algorithm. While you type, it is tried with up to 2,000 frames of the open recording: you see what stands in the frame and what the
 algorithm gives. There are three kinds:
 
@@ -594,7 +678,7 @@ is listed in **Counter and CRC names**. The server never runs code from users. A
 |---|---|
 | `data` | All protected bytes without the checksum. In a byte that also has other signals, the bits of the checksum are 0 |
 | `frame[0]`, `frame[1:8]`, `bytes(1, 7)` | One byte, or byte 1 to 7. The first one is byte 0, and the checksum counts as 0 |
-| `id`, `length` | CAN ID, and how many bytes the frame has |
+| `id`, `length` | ID of the message, and how many bytes the frame has |
 | `AliveCounter` | Any other signal of the message, as it is sent (without factor and offset) |
 | `crc8(0x1D, 0xFF, 0xFF, data)` | Polynomial, start value, final XOR, then the bytes in their order. Also `crc16`, `crc32`, `crc64`, and `crc8r` … with reflected bits |
 | `sum(…)`, `xor(…)`, `nibbles(…)`, `reversed(…)`, `len(…)` | Of bytes and numbers. `nibbles` splits every byte into its two halves |
@@ -650,12 +734,12 @@ Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
 
 | Folder | Content |
 |---|---|
-| `backend/app/parsers` | MF4/MDF and BLF/ASC reading |
-| `backend/app/decoders` | DBC matching, J1939, fast NumPy decoder |
+| `backend/app/parsers` | MF4/MDF and BLF/ASC reading. python-can reads CAN, and `bus_frames.py` the other buses |
+| `backend/app/decoders` | DBC and ARXML matching, J1939, fast NumPy decoder |
 | `backend/app/processing` | indexing, conversion, decoding, formulas, bus health, display downsampling |
 | `backend/app/query` | charts, probes, statistics, events, trace and export from Parquet |
-| `backend/app/services` | uploads, unpacking of ZIP files, jobs, computed signals, automatic checks, trash and cleanup, DBC management, roles and the numbers for the report |
-| `frontend/src/features` | file list and uploads, workspaces, checks, administration, graph window, workspace, analysis (events, bus health, formulas, XY plot), CAN trace, guide, login |
+| `backend/app/services` | uploads, unpacking of ZIP files, jobs, computed signals, automatic checks, trash and cleanup, DBC and ARXML files, roles and the numbers for the report |
+| `frontend/src/features` | file list and uploads, workspaces, checks, administration, graph window, workspace, analysis (events, bus health, formulas, XY plot), trace, guide, login |
 
 ### Uploads
 
@@ -685,6 +769,8 @@ Rules worth knowing before changing code:
 - Every API endpoint requires a login, set once in `app/main.py`. New queries must go through `find_measurement` or `editable_measurement`.
 - Bus findings are counted in the backend (`processing/findings.py`) and listed in the browser (`features/analysis/bus.ts`). The tests of
   both use `findings.fixture.json`, so change them together.
+- All buses share the columns of a CAN frame. `domain/buses.py` says what channel and ID mean for each of them, and `shared/buses.ts` does it for
+  the browser, so change them together.
 - The `jobs` table is the source of truth. Redis only carries job IDs, so a lost or repeated message does no harm.
 - `cantools` is the reference for the NumPy decoder; the tests compare both on random DBC layouts.
 
@@ -695,5 +781,7 @@ Settings are environment variables that start with `MV_`, listed in `backend/app
 - Event search, XY plots and formulas over signals of different recordings
 - Raw CAN frames stored inside MF4 files (these groups are skipped with a note)
 - J1939 messages longer than 8 bytes
-- ARXML, LIN, FlexRay and Ethernet
+- LDF and FIBEX files. LIN and FlexRay need an ARXML file for their signals
+- Raw Ethernet recordings (PCAP), and the parts of Ethernet that are listed [above](#lin-flexray-and-ethernet)
+- MOST and K-Line, and the events of LIN and FlexRay that are no frames, such as wake-up and sleep
 - A faster BLF reader: python-can needs roughly half an hour for an 8 GB BLF file

@@ -23,7 +23,7 @@ import { revealBytes } from './reveal'
 import { type MenuAt, RowMenu } from './RowMenu'
 import { nextSort } from './sort'
 import { changeFilter, changeSorting, NO_FILTER, useTrace } from './state'
-import { canExpand, FrameDetails, nameLength, TraceRow, TraceSheet } from './TraceRow'
+import { canExpand, FrameDetails, idLength, nameLength, TraceRow, TraceSheet } from './TraceRow'
 
 const ROW = 23
 const HEAD = 26 // the header scrolls sideways with the rows, so it is in the same element
@@ -35,7 +35,7 @@ const NO_ROWS: Frame[] = []
 export function TracePanel({ m, groups, shown: visible }: { m: Measurement; groups: Group[]; shown: boolean }) {
   const { fixed, filter, typed, onlyFound, sorting, follow } = useTrace()
   const [choosing, setChoosing] = useState(false)
-  const [found, setFound] = useState<{ row: Frame; number: number | null } | null>(null) // number: of the bytes that were found
+  const [found, setFound] = useState<{ row: Frame; number: number | null; pdu: string | null } | null>(null) // number: of the bytes that were found
   const [menu, setMenu] = useState<MenuAt & { other: Frame | null } | null>(null)
   const closeMenu = useCallback(() => setMenu(null), [])
   const [place, setPlace] = useState<Place | null>(null) // of the signal that was clicked
@@ -94,6 +94,9 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
   const [names, setNames] = useState(0)
   const longestName = Math.max(0, ...items.map((i) => nameLength(rowAt(i.index))))
   if (longestName > names) setNames(longestName)
+  const [ids, setIds] = useState(0)
+  const longestId = Math.max(0, ...items.map((i) => idLength(rowAt(i.index))))
+  if (longestId > ids) setIds(longestId)
 
   useEffect(() => { setBase(0); setOpen(new Set()); body.current?.scrollTo({ top: 0 }) }, [applied, sort])
 
@@ -172,18 +175,18 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
   }
   function step(row: Frame, back: boolean) {
     const like = keyOf(row)
-    // A row in fixed position has only frames with the same value of the multiplexer.
-    if (like) goToNext({ like, ...(fixed && row.page !== null ? { page: row.page } : {}) }, row.frame, back)
+    // A row in fixed position has only frames with the same value of the multiplexer, or with the same PDU.
+    if (like) goToNext({ like, ...(fixed && row.page !== null ? { page: row.page } : {}), ...(row.pdu && row.name ? { pdu: row.name } : {}) }, row.frame, back)
   }
   // Quick presses wait for each other, and go on from where the one before arrived.
   const steps = useRef({ waiting: 0, last: Promise.resolve<Frame | null>(null) })
-  function goToNext(what: { bytes: string } | { like: string }, from: number | undefined, back: boolean) {
+  function goToNext(what: { bytes: string } | { like: string; pdu?: string }, from: number | undefined, back: boolean) {
     const s = steps.current
     if (s.waiting > 3) return // a key that is held down
     const before = s.waiting++ ? s.last : Promise.resolve(null)
     s.last = before.then((row) => moveToNext(what, row?.frame ?? from, back)).finally(() => { s.waiting-- })
   }
-  async function moveToNext(what: { bytes: string } | { like: string }, from: number | undefined, back: boolean): Promise<Frame | null> {
+  async function moveToNext(what: { bytes: string } | { like: string; pdu?: string }, from: number | undefined, back: boolean): Promise<Frame | null> {
     const order = fixed ? null : sort
     try {
       const next = await api.find(m.id, inView, order, what, from, back)
@@ -191,7 +194,7 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
       setMessage('like' in what && next.count === 1 ? 'There is no other frame of this message in the trace.' : null)
       const [row] = await api.frames(m.id, inView, order, next.offset, 1)
       if (!row) return null
-      setFound({ row, number: 'bytes' in what ? next.number : null })
+      setFound({ row, number: 'bytes' in what ? next.number : null, pdu: 'like' in what ? what.pdu ?? null : null })
       reveal.current = !fixed && 'bytes' in what
       if (fixed) goTo(row.t_ns)
       else { showRow(next.offset); select(row) }
@@ -303,7 +306,7 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
   const filtered = JSON.stringify(applied) !== JSON.stringify(NO_FILTER)
 
   return (
-    <section className="trace" aria-label="CAN trace">
+    <section className="trace" aria-label="Trace">
       <div className="trace-tools">
         <div className="segmented" role="group" aria-label="Rows of the trace">
           <button type="button" aria-pressed={!fixed} title="Every frame in the order of the recording" onClick={() => useTrace.setState({ fixed: false })}>Chronological</button>
@@ -311,15 +314,15 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
         </div>
         <label className="search">
           <Icon name="search" />
-          <input type="search" placeholder="IDs or names" title={'Several with a comma: 0x100, Vehicle*\nA * stands for any text, a ? for one character'} aria-label="Filter by ID or message name" value={filter.search} onChange={(e) => change({ search: e.target.value })} />
+          <input type="search" placeholder="IDs or names" title={'Several with a comma: 0x100, Vehicle*\nOf FlexRay the slot, such as 23, and of Ethernet the protocol or port, such as UDP or 30490\nA * stands for any text, a ? for one character'} aria-label="Filter by ID or message name" value={filter.search} onChange={(e) => change({ search: e.target.value })} />
         </label>
         <span className="messages-button">
           <button type="button" className={filter.messages ? 'on' : ''} title="Choose which messages the trace shows" onClick={() => setChoosing(true)}>{choiceText(filter.messages)}</button>
           {filter.messages && <IconButton icon="close" label="Show all messages" onClick={() => change({ messages: null })} />}
         </span>
-        <select aria-label="CAN channel" value={filter.channel ?? ''} onChange={(e) => change({ channel: e.target.value ? Number(e.target.value) : null })}>
+        <select aria-label="Channel" value={filter.channel ?? ''} onChange={(e) => change({ channel: e.target.value ? Number(e.target.value) : null })}>
           <option value="">All channels</option>
-          {channels.data?.map((c) => <option key={c.channel} value={c.channel}>CAN {c.channel}</option>)}
+          {channels.data?.map((c) => <option key={c.channel} value={c.channel}>{c.name}</option>)}
         </select>
         <select aria-label="Direction" value={filter.direction ?? ''} onChange={(e) => change({ direction: (e.target.value || null) as TraceFilter['direction'] })}>
           <option value="">Rx and Tx</option><option value="rx">Rx</option><option value="tx">Tx</option>
@@ -374,10 +377,10 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
         </div>
       )}
       {(message || error) && <Notice tone={error ? 'error' : 'warning'}>{error?.message ?? message}</Notice>}
-      {fixed && <FixedTrace m={m} groups={groups} rows={latest} pinned={pinned} pins={pins} place={place} onPlace={setPlace} bookmarks={bookmarks} find={pattern.text} found={found?.row ?? null} onStep={step} onMenu={openMenu} sort={sorting.fixed} onSort={(by) => changeSorting({ fixed: nextSort(sorting.fixed, by) })} />}
+      {fixed && <FixedTrace m={m} groups={groups} rows={latest} pinned={pinned} pins={pins} place={place} onPlace={setPlace} bookmarks={bookmarks} find={pattern.text} found={found?.row ?? null} foundPdu={found?.pdu ?? null} onStep={step} onMenu={openMenu} sort={sorting.fixed} onSort={(by) => changeSorting({ fixed: nextSort(sorting.fixed, by) })} />}
       {/* Only hidden, so that it is still at the same place afterwards. */}
       <div className="trace-body" hidden={fixed} ref={body} role="grid" aria-rowcount={total} tabIndex={0} onKeyDown={onKey}>
-        <TraceSheet groups={groups} bytes={longest} names={names} sort={sort} onSort={changeSort}>
+        <TraceSheet groups={groups} bytes={longest} names={names} ids={ids} sort={sort} onSort={changeSort}>
           <div className="trace-virtual" style={{ height: virtual.getTotalSize() }}>
             {items.map((item) => {
               const row = rowAt(item.index)

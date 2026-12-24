@@ -30,7 +30,7 @@ from test_checks import (
 )
 
 from app.processing.algorithms import KNOWN, Use, read_value
-from app.processing.checks import Names, OwnChecksum, try_formula
+from app.processing.checks import Names, OwnChecksum, frames_of, try_formula
 from app.processing.formula import FormulaError
 from app.processing.frame_formula import Bytes, FrameFormula, Frames, whole
 
@@ -276,7 +276,7 @@ def tried(tmp_path, rows, text, dbc=PROFILE_1, name="CRC", values=(), **options)
     message = _finder(dbc, False)(1, 0x100, False).message
     use = Use("", name, "", values, **options)
     own = OwnChecksum(message, message.get_signal_by_name(name), 0x100, text, use, Names())
-    return try_formula(path, (1, 0x100, False), own, message)
+    return try_formula(path, frames_of((1, 0x100, False)), own, message)
 
 
 def test_trying_a_formula(tmp_path):

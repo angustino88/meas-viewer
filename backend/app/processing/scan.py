@@ -1,4 +1,4 @@
-"""Reading all frames of a CAN log one batch at a time, and collecting what was found."""
+"""Reading all frames of a recording one batch at a time, and collecting what was found."""
 
 import heapq
 from collections.abc import Callable, Iterator, Sequence
@@ -6,6 +6,8 @@ from collections.abc import Callable, Iterator, Sequence
 import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
+
+from app.domain import buses
 
 Report = Callable[[float | None], None]
 
@@ -23,14 +25,18 @@ def batches(
 
 
 def keys(table: pa.Table) -> np.ndarray:
-    """Channel (16 bit), extended (1 bit) and identifier (29 bit) in one integer."""
+    """Channel, extended and identifier in one integer. The cycles of a FlexRay slot are not
+    distinguished: a frame that is sent in every cycle would be 64 messages otherwise."""
     channel = table["channel"].to_numpy().astype("int64")
-    extended = table["extended"].to_numpy().astype("int64")
-    return (channel << 32) | (extended << 30) | table["can_id"].to_numpy()
+    identifier = table["can_id"].to_numpy()
+    flexray = channel // buses.STEP == buses.FLEXRAY
+    if flexray.any():
+        whole_slot = buses.without_cycle(buses.FLEXRAY * buses.STEP, identifier)
+        identifier = np.where(flexray, whole_slot, identifier)
+    return buses.pack(channel, identifier, table["extended"].to_numpy().astype("int64"))
 
 
-def key_parts(key: int) -> tuple[int, int, bool]:
-    return key >> 32, key & 0x1FFFFFFF, bool(key >> 30 & 1)
+key_parts = buses.unpack
 
 
 def split(table: pa.Table, key: np.ndarray) -> Iterator[tuple[int, np.ndarray]]:

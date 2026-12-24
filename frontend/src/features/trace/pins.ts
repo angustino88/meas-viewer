@@ -1,9 +1,10 @@
 import type { Frame, TraceFilter } from '../../api/types'
+import { withoutCycle } from '../../shared/buses'
 import { useLayout } from '../workspace/shortcuts'
 import { keyOf } from './messages'
 
 /** What a row in fixed position stands for. The frame in it changes with the time. */
-export const rowOf = (r: Frame) => [r.channel, r.can_id, r.extended, r.rx, r.error, r.page].join('/')
+export const rowOf = (r: Frame) => [r.channel, withoutCycle(r.channel, r.can_id), r.extended, r.rx, r.error, r.page, ...(r.pdu ? [r.name] : [])].join('/')
 
 /** Rows that stay at the top in fixed position: the key of the message, as the server reads it, and the row. */
 export interface Pin { message: string; row: string }

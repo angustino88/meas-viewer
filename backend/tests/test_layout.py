@@ -6,6 +6,7 @@ import pyarrow as pa
 import pytest
 
 from app.decoders.dbc import parse_dbc
+from app.domain import buses
 from app.query import layout
 
 DBC = b"""VERSION ""
@@ -51,7 +52,7 @@ def messages():
 
 
 def run(messages, message, payloads, sql):
-    known = [((1 << 32) | i, m) for i, m in messages.items()]
+    known = [(buses.pack(1, i, 0), m) for i, m in messages.items()]
     n = len(payloads)
     f = pa.table(
         {

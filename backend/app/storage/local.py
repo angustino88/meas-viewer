@@ -67,6 +67,7 @@ class LocalStorage:
 
     # databases
     def database_path(self, database_id: str) -> Path:
+        """Of a DBC or an ARXML file. The content says which of them it is."""
         return self.root / "databases" / f"{database_id}.dbc"
 
     @property

@@ -6,7 +6,7 @@ export const PARTS: [title: string, part: string, meaning: string][] = [
   ['data', 'data', 'All protected bytes, without the checksum'],
   ['frame', 'frame[0]', 'One byte of the frame. The first one is byte 0, and the checksum counts as 0'],
   ['bytes', 'bytes(1, 7)', 'Byte 1 to 7. The checksum in it counts as 0'],
-  ['id', 'id', 'The CAN ID. id & 0xFF is its lowest byte'],
+  ['id', 'id', 'The ID of the message. id & 0xFF is its lowest byte'],
   ['length', 'length', 'How many bytes the frame has'],
   ['DataID', 'DataID', 'Any name of your own, such as DataID, gets a field below. Its value can be different for every message'],
   ['crc8', 'crc8(0x1D, 0xFF, 0xFF, data)', 'Polynomial, start value, final XOR, then the bytes in their order. Also crc16, crc32 and crc64.\nWith an r at the end, such as crc8r, the bits are reflected'],

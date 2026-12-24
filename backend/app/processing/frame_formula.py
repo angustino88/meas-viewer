@@ -48,7 +48,7 @@ class Frames:
 
     data: np.ndarray  # one row for each frame
     protected: list[int]  # the bytes that the checksum is about
-    can_id: int
+    can_id: int | None  # None: a PDU in a container, which can be in several frames
     find: Callable[[str], Value]  # another signal of the message, or a value from the user
 
     def __post_init__(self) -> None:
@@ -408,6 +408,8 @@ class FrameFormula:
             case ast.Name(id="frame"):
                 return Bytes(frames.columns)
             case ast.Name(id="id"):
+                if frames.can_id is None:
+                    raise FormulaError("A PDU in a container has no ID that “id” could give.")
                 return whole(frames.can_id)
             case ast.Name(id="length"):
                 return whole(frames.length)

@@ -50,7 +50,7 @@ def unpack(measurement_id: str, storage: LocalStorage, report: Report) -> None:
     try:
         entries = reader.entries()
         recordings = [e for e in entries if e.extension in uploads.RECORDINGS]
-        libraries = [e for e in entries if e.extension == "dbc"]
+        libraries = [e for e in entries if f".{e.extension}" in databases.EXTENSIONS]
         packed = [e for e in entries if e.extension in PACKED]
         total = len(recordings) + len(libraries) + len(packed)
         if not total:

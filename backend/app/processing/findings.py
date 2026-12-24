@@ -26,13 +26,15 @@ def count(bus: dict, limit: int) -> dict[str, int]:
             found["dbc"] += any(
                 m["name"] is None for m in bus["messages"] if m["channel"] == c["channel"]
             )
-    for m in bus["messages"]:
+    for m in [*bus["messages"], *bus["pdus"]]:
         for x in m["counters"]:
             found["counter"] += sum(len(x[y]["list"]) for y in ("stuck", "lost", "gaps", "jumps"))
         found["counter"] += len(m["dead_counters"])
         found["checksum"] += sum(len(x["wrong"]["list"]) for x in m["checksums"])
+        found["dbc"] += len(m["misfits"])
         found["invalid"] += sum(len(x["list"]) for x in m["invalid"])
         found["invalid"] += any(x["always"] for x in m["invalid"])
+    for m in bus["messages"]:
         found["dbc"] += _unlike_dbc(m, awake.get(m["channel"], bus["duration_ns"]))
         if m["cycle_ns"]:
             found["timing"] += sum(x["missing"] >= limit for x in m["gaps"])

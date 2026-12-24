@@ -47,7 +47,7 @@ function Content({ measurementId, groups, mine }: { measurementId: string; group
   }
   return (
     <div className="display-menu">
-      {displays.data?.length === 0 && <p className="muted">{!editable ? 'There are no displays in this workspace. You can only view it, so you cannot save one.' : <>Save the graph and the choices in the panels below it: the filter of the CAN trace, the search in Events, Bus health and the XY plot. Open them with any other recording of this workspace.</>}</p>}
+      {displays.data?.length === 0 && <p className="muted">{!editable ? 'There are no displays in this workspace. You can only view it, so you cannot save one.' : <>Save the graph and the choices in the panels below it: the filter of the trace, the search in Events, Bus health and the XY plot. Open them with any other recording of this workspace.</>}</p>}
       {!!displays.data?.length && (
         <ul>
           {displays.data.map((d) => (

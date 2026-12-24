@@ -4,7 +4,7 @@ import { Dialog, Icon } from '../../shared/ui'
 const RIGHTS: [what: string, admin: boolean, owner: boolean, edit: boolean, view: boolean][] = [
   ['Open recordings and displays, see the results of the checks', true, true, true, true],
   ['Upload, change, move, delete and restore recordings', true, true, true, false],
-  ['Change DBC files, displays and checks', true, true, true, false],
+  ['Change DBC and ARXML files, displays and checks', true, true, true, false],
   ['Share, rename, delete and restore the workspace, choose its standard display', true, true, false, false],
   ['Share a recording with everyone who can sign in', true, true, false, false],
   ['Change the owner of a workspace', true, false, false, false],

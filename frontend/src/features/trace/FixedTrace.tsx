@@ -8,16 +8,16 @@ import { isPinned, type Pin, pinOf, rowOf, togglePin, withPins } from './pins'
 import type { Place } from './place'
 import { revealBytes } from './reveal'
 import { sortRows } from './sort'
-import { canExpand, FrameDetails, nameLength, TraceRow, TraceSheet } from './TraceRow'
+import { canExpand, FrameDetails, idLength, nameLength, TraceRow, TraceSheet } from './TraceRow'
 
 const ROW = 23
 const HEAD = 26
 
 /**
- * One row per identifier and value of its multiplexer, always at the same place, with its last frame at one time.
+ * One row per identifier and value of its multiplexer, and per PDU of a container, always at the same place, with its last frame at one time.
  * Pinned ones are above them. They come from `pinned`, because the filter does not hide them.
  */
-export function FixedTrace({ m, groups, rows, pinned, pins, place, onPlace, bookmarks, sort, onSort, find, found, onStep, onMenu }: { m: Measurement; groups: Group[]; rows: UseQueryResult<Frame[]>; pinned: Frame[]; pins: Pin[]; place: Place | null; onPlace: (place: Place | null) => void; bookmarks: Bookmark[] | undefined; sort: TraceSort; onSort: (by: TraceColumn) => void; find: string; found: Frame | null; onStep: (row: Frame, back: boolean) => void; onMenu: (row: Frame, other: Frame | null, e: MouseEvent) => void }) {
+export function FixedTrace({ m, groups, rows, pinned, pins, place, onPlace, bookmarks, sort, onSort, find, found, foundPdu, onStep, onMenu }: { m: Measurement; groups: Group[]; rows: UseQueryResult<Frame[]>; pinned: Frame[]; pins: Pin[]; place: Place | null; onPlace: (place: Place | null) => void; bookmarks: Bookmark[] | undefined; sort: TraceSort; onSort: (by: TraceColumn) => void; find: string; found: Frame | null; foundPdu: string | null; onStep: (row: Frame, back: boolean) => void; onMenu: (row: Frame, other: Frame | null, e: MouseEvent) => void }) {
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [selected, setSelected] = useState<string | null>(null)
   const body = useRef<HTMLDivElement>(null)
@@ -35,14 +35,15 @@ export function FixedTrace({ m, groups, rows, pinned, pins, place, onPlace, book
   // The frame that was found is there as soon as the rows of its time are.
   const shown = useRef<Frame | null>(null)
   useEffect(() => {
-    const at = found ? list.findIndex((r) => r.frame === found.frame) : -1
+    // A container and its PDUs are the same frame.
+    const at = found ? list.findIndex((r) => r.frame === found.frame && (r.pdu ? r.name : null) === foundPdu) : -1
     if (at < 0 || shown.current === found) return
     shown.current = found
-    setSelected(rowOf(found!))
+    setSelected(rowOf(list[at]!))
     const item = body.current?.querySelectorAll('.trace-item > .trace-row')[at]
     item?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     if (item) revealBytes(body.current!, item)
-  }, [found, list])
+  }, [found, foundPdu, list])
 
   function toggle(row: Frame) {
     if (!canExpand(row)) return
@@ -70,7 +71,7 @@ export function FixedTrace({ m, groups, rows, pinned, pins, place, onPlace, book
 
   return (
     <div className="trace-body" ref={body} style={{ scrollPaddingTop: HEAD + ROW * Math.max(staying, 0) }} role="grid" aria-rowcount={list.length} tabIndex={0} onKeyDown={onKey}>
-      <TraceSheet groups={groups} bytes={Math.max(0, ...list.map((r) => byteCount(r.data)))} names={Math.max(0, ...list.map(nameLength))} fixed sort={sort} onSort={onSort}>
+      <TraceSheet groups={groups} bytes={Math.max(0, ...list.map((r) => byteCount(r.data)))} names={Math.max(0, ...list.map(nameLength))} ids={Math.max(0, ...list.map(idLength))} fixed sort={sort} onSort={onSort}>
         {list.map((row, i) => {
           const key = rowOf(row)
           const expanded = open.has(key) && canExpand(row)

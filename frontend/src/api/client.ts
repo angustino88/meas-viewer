@@ -192,7 +192,7 @@ export const api = {
     request<BusHealth | { status: 'pending' } | { status: 'failed'; error: string }>(`${m(id)}/bus-health${retry ? '?retry=true' : ''}`),
 
   checkNames: (workspace: string | null) => request<CheckNames & { known: KnownAlgorithm[] }>(at('/check-names', workspace)),
-  tryChecksum: (id: string, body: { channel: number; can_id: number; extended: boolean; signal: string; formula: string } & Protected) => send<ChecksumTry>('POST', `/measurements/${id}/checksum-formula`, body),
+  tryChecksum: (id: string, body: { channel: number; can_id: number; extended: boolean; pdu: string | null; signal: string; formula: string } & Protected) => send<ChecksumTry>('POST', `/measurements/${id}/checksum-formula`, body),
   saveCheckNames: (workspace: string | null, names: CheckNames) => send<CheckNames>('PUT', at('/check-names', workspace), names),
 
   frames: (id: string, filter: TraceFilter, sort: TraceSort, offset: number, limit: number, signal?: AbortSignal) =>
@@ -202,13 +202,13 @@ export const api = {
   seek: (id: string, filter: TraceFilter, sort: TraceSort, t_ns: number) =>
     request<{ offset: number }>(`${m(id)}/frames/seek?${traceParams(filter, { t_ns }, sort)}`),
   /** The next row with these bytes or this message after a frame, or the one before it. */
-  find: (id: string, filter: TraceFilter, sort: TraceSort, what: { bytes: string } | { like: string; page?: string }, after: number | undefined, back: boolean) =>
+  find: (id: string, filter: TraceFilter, sort: TraceSort, what: { bytes: string } | { like: string; page?: string; pdu?: string }, after: number | undefined, back: boolean) =>
     request<{ number: number; count: number; offset: number } | null>(`${m(id)}/frames/find?${traceParams(filter, { ...what, back: String(back), ...(after === undefined ? {} : { after }) }, sort)}`),
   identifiers: (id: string) => request<Identifier[]>(`${m(id)}/frames/identifiers`),
   latestFrames: (id: string, filter: TraceFilter, t_ns: number | null, signal?: AbortSignal) =>
     request<Frame[]>(`${m(id)}/frames/latest?${traceParams(filter, t_ns === null ? {} : { t_ns })}`, { signal }),
-  frameSignals: (id: string, frame: number) =>
-    request<DecodedValue[]>(`${m(id)}/frames/${frame}/signals`),
+  frameSignals: (id: string, { frame, pdu }: Pick<Frame, 'frame' | 'pdu'>) =>
+    request<DecodedValue[]>(`${m(id)}/frames/${frame}/signals${pdu ? `?first=${pdu.first}` : ''}`),
 
   databases: (workspace: string | null) => request<Database[]>(at('/databases', workspace)),
   uploadDatabase: (workspace: string | null, file: File) => {
@@ -218,8 +218,8 @@ export const api = {
   },
   canChannels: (id: string) => request<CanChannel[]>(`${m(id)}/can-channels`),
   attachments: (id: string) => request<Attachment[]>(`${m(id)}/databases`),
-  attach: (id: string, database_id: string, can_channel: number) =>
-    send<Attachment>('POST', `${m(id)}/databases`, { database_id, can_channel }),
+  attach: (id: string, database_id: string, can_channel: number, cluster = '') =>
+    send<Attachment>('POST', `${m(id)}/databases`, { database_id, can_channel, ...(cluster && { cluster }) }),
   detach: (id: string, attachment: string) =>
     send<void>('DELETE', `${m(id)}/databases/${attachment}`),
 }

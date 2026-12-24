@@ -78,7 +78,7 @@ const DAY = 86_400e9 // ns
 export function realOffset(open: { start_time_ns: string | null; canLog: boolean }, other: Pick<Compared, 'start_time_ns' | 'canLog'>): number | string {
   if (!open.start_time_ns || !other.start_time_ns) return 'One of the files does not say when it was recorded.'
   // CAN logs hold local time without a zone, the other files UTC.
-  if (open.canLog !== other.canLog) return 'The start times of a CAN log and a measurement file cannot be compared.'
+  if (open.canLog !== other.canLog) return 'The start times of a bus log and a measurement file cannot be compared.'
   const offset = Number(BigInt(other.start_time_ns) - BigInt(open.start_time_ns))
   return Math.abs(offset) > DAY ? 'There is more than a day between the two recordings.' : offset
 }

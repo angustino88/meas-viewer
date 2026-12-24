@@ -8,6 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
+import pyarrow as pa
 from cantools.database.can import Message
 from cantools.database.can import Signal as DbcSignal
 
@@ -29,6 +30,24 @@ def payload_matrix(payloads: list[bytes], length: int) -> tuple[np.ndarray, np.n
     else:
         joined = b"".join(p[:length].ljust(length, b"\0") for p in payloads)
     return np.frombuffer(joined, "uint8").reshape(len(payloads), length), sizes
+
+
+def binary(column: pa.Array) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The bytes of all values as one array, without a copy, and where each begins and its size."""
+    _, offsets, content = column.buffers()
+    offsets = np.frombuffer(offsets, "int32")[column.offset : column.offset + len(column) + 1]
+    content = np.frombuffer(content or b"", "uint8")
+    return content, offsets[:-1].astype("int64"), np.diff(offsets).astype("int64")
+
+
+def gather(content: np.ndarray, starts: np.ndarray, sizes: np.ndarray, length: int) -> np.ndarray:
+    """The same matrix as `payload_matrix` for some parts of `binary`."""
+    if not len(content) or not length:
+        return np.zeros((len(starts), length), "uint8")
+    data = content[np.minimum(starts[:, None] + np.arange(length), len(content) - 1)]
+    if (sizes < length).any():
+        data[np.arange(length) >= sizes[:, None]] = 0
+    return data
 
 
 def segments(signal: DbcSignal) -> list[tuple[int, int, int]]:

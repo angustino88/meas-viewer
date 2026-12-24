@@ -1,4 +1,4 @@
-const KNOWN = /\.(mf4|mdf|blf|asc|zip|dbc)$/i
+const KNOWN = /\.(mf4|mdf|blf|asc|zip|dbc|arxml)$/i
 
 /**
  * Files of a drop, also from folders. In a folder other files are normal and ignored; a

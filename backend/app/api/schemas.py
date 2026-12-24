@@ -387,7 +387,7 @@ class BookmarkOut(BookmarkIn):
 Names = Annotated[list[Annotated[str, Field(max_length=200)]], Field(max_length=100)]
 
 
-ByteNumber = Annotated[int, Field(ge=0, le=63)]
+ByteNumber = Annotated[int, Field(ge=0, le=253)]  # of a FlexRay frame
 Formula = Annotated[str, Field(max_length=10_000)]
 # A table with one line for each message can be long.
 AlgorithmValues = Annotated[
@@ -430,6 +430,7 @@ class ChecksumTry(BaseModel):
     channel: int
     can_id: int
     extended: bool
+    pdu: str | None = Field(None, max_length=200)  # the name of a PDU in this container
     signal: str = Field(max_length=200)
     formula: Formula
     values: AlgorithmValues = {}
@@ -452,11 +453,18 @@ class StandardIn(BaseModel):
     standard: bool
 
 
+class BusCluster(BaseModel):
+    name: str
+    bus: int  # index in buses.NAMES
+    messages: int
+
+
 class DatabaseOut(BaseModel):
     id: str
     filename: str
     message_count: int
     has_j1939: bool
+    clusters: list[BusCluster]  # buses in an ARXML file. Empty for a DBC file
     created_at: datetime
 
 
@@ -465,6 +473,8 @@ class AttachRequest(BaseModel):
     can_channel: int = Field(ge=0)
     # None: use what the DBC file declares.
     j1939: bool | None = None
+    # The bus in an ARXML file. None: the one that fits best.
+    cluster: str | None = Field(default=None, max_length=255)
 
 
 class AttachmentOut(BaseModel):
@@ -477,3 +487,4 @@ class AttachmentOut(BaseModel):
     message_count: int
     warnings: list[str]
     same_as: str | None  # attached by itself, as in this recording
+    cluster: str  # the bus in an ARXML file

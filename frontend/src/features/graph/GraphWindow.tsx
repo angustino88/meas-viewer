@@ -147,7 +147,7 @@ export function GraphWindow({ measurementId, canLog, needsDbc, mine }: { measure
             <div className={`graph-empty ${target === 'new' ? 'dropping' : ''}`} {...dropTarget(null)}>
               <strong>Pick a signal to draw it</strong>
               <span>
-                {needsDbc ? 'Attach a DBC file first. Then the signals are in the list on the left.' : `Double-click it in the list on the left. Select several with Ctrl or Shift, and drag them here.${canLog ? ' The CAN trace and the bus health can draw signals too.' : ''}`}
+                {needsDbc ? 'Attach a DBC or ARXML file first. Then the signals are in the list on the left.' : `Double-click it in the list on the left. Select several with Ctrl or Shift, and drag them here.${canLog ? ' The trace and the bus health can draw signals too.' : ''}`}
               </span>
               <span className="graph-empty-links">
                 <button type="button" onClick={() => run('import')}><Icon name="upload" /> Import a signal list</button>
