@@ -44,8 +44,8 @@ export interface Seen {
   ttc: number | null // s
   facts: Fact[] // everything else
 }
-/** Where it is, and which point of the thing it is: half a length and half a width from its middle, in its own direction. */
-interface Point { x: number; y: number; along: number; aside: number; turned: number }
+/** Where it is, and which point of the thing it is: half a length and half a width from its middle, in its own direction. closest: the side to the own car, whichever it is. */
+interface Point { x: number; y: number; along: number; aside: number; turned: number; closest?: boolean }
 /** edge: how high the edge of the road is drawn, in metres. null: a line on the road */
 export interface Line { sensor: string; side: Side; points: { x: number; y: number }[]; dashed: boolean; width: number; edge: number | null; facts: Fact[] }
 export interface Scene extends Roadside {
@@ -55,7 +55,12 @@ export interface Scene extends Roadside {
   mounted: { sensor: string; x: number; y: number; z: number; yaw: number }[]
 }
 
-const middleOf = ({ x, y, along, aside, turned }: Point, length: number, width: number): [number, number] => {
+/** How long it is in the direction of the own car. What stands sideways is as long as it is wide. */
+const reach = (length: number, width: number, turned: number | null) => (turned ? Math.abs(Math.cos(turned)) * length + Math.abs(Math.sin(turned)) * width : length)
+const reachOf = (o: Pick<Seen, 'length' | 'width' | 'heading' | 'round'>) => reach(o.length, o.width, o.round ? null : o.heading)
+
+const middleOf = ({ x, y, along, aside, turned, closest }: Point, length: number, width: number): [number, number] => {
+  if (closest) return [x - along * reach(length, width, turned), y]
   const [a, b] = [along * length, aside * width]
   return [x - a * Math.cos(turned) + b * Math.sin(turned), y - a * Math.sin(turned) - b * Math.cos(turned)]
 }
@@ -131,14 +136,15 @@ export function sceneAt(data: SurroundingsData, t: number, options: VehicleOptio
     const point = pointOf(told.text('point'))
     // The sensor says to which point it measures, or it sees the closest side. The rest of a car behind us is still further behind.
     const from = point ? { x: px, y: py, ...point, turned: heading ?? (Math.abs(moves.moves ?? 0) > Math.PI / 2 ? Math.PI : 0) }
-      : how.objects_center ? null : { x: px, y: py, along: px < 0 ? 0.5 : -0.5, aside: 0, turned: 0 }
+      : how.objects_center ? null : { x: px, y: py, along: px < 0 ? 0.5 : -0.5, aside: 0, turned: number === PEDESTRIAN ? 0 : heading ?? 0, closest: true }
     const [x, y] = from ? middleOf(from, length, width) : [px, py]
     const id = told.number('id')
+    const round = number === PEDESTRIAN
     return [{
-      sensor, key: String(id ?? rest), slot: rest, name: type.name, round: number === PEDESTRIAN, x, y, length, width, height,
+      sensor, key: String(id ?? rest), slot: rest, name: type.name, round, x, y, length, width, height,
       measured: Object.fromEntries(sizes.flatMap(([x, v]) => (v ? [[x, true]] : []))),
       middle, up: above(middle, height), from, ...moves, heading,
-      ahead: sensor ? gap(x, length) : dx - options.objects_from, side: y, speed: speedText(vx, vy, own, how.objects_ground),
+      ahead: sensor ? gap(x, reachOf({ length, width, heading, round })) : dx - options.objects_from, side: y, speed: speedText(vx, vy, own, how.objects_ground),
       predicted: isPredicted(told.text('state')), selected: told.flag('selected') ?? false, ttc: told.number('ttc'), facts: factsOfObject(told),
     }]
   })
@@ -170,7 +176,7 @@ export function sceneAt(data: SurroundingsData, t: number, options: VehicleOptio
 
 const above = (middle: number | null, height: number) => (middle === null ? 0 : Math.max(middle - height / 2, 0))
 
-/** A sensor that does not know what it sees, or how long it is, gets this from the others. Otherwise a pedestrian would have the length of a car. */
+/** A sensor that does not know what it sees, how long it is, or to which side it is turned, gets this from the others. Otherwise a pedestrian would have the length of a car. */
 export function sameSize(group: Seen[]): Seen[] {
   const known = group.find((o) => o.name !== TYPES[0]!.name)
   return group.map((o) => {
@@ -181,15 +187,18 @@ export function sameSize(group: Seen[]): Seen[] {
       const from = o.measured[x] ? null : group.find((other) => other.measured[x]) ?? (typed ? null : known)
       if (from) size[x] = from[x]
     }
-    const [x, y] = o.from ? middleOf(o.from, size.length, size.width) : [o.x, o.y]
-    return { ...o, ...size, x, y, side: y, round: !typed && !!known?.round, up: above(o.middle, size.height), ahead: o.sensor ? gap(x, size.length) : o.ahead }
+    const round = !typed && !!known?.round
+    const heading = o.heading ?? group.find((other) => other.heading !== null)?.heading ?? null
+    const from = o.from && o.heading === null && heading !== null && !round ? { ...o.from, turned: heading } : o.from
+    const [x, y] = from ? middleOf(from, size.length, size.width) : [o.x, o.y]
+    return { ...o, ...size, x, y, from, heading, side: y, round, up: above(o.middle, size.height), ahead: o.sensor ? gap(x, reachOf({ ...size, heading, round })) : o.ahead }
   })
 }
 
 /** How far two sensors are apart about the same thing, in metres. null: it is not the same. */
 function apart(a: Seen, b: Seen): number | null {
   // One sensor can say how long a truck is and the other one not. So their closest sides count too.
-  const side = (o: Seen) => o.x - (Math.sign(o.x) * o.length) / 2
+  const side = (o: Seen) => o.x - (Math.sign(o.x) * reachOf(o)) / 2
   const dx = Math.min(Math.abs(a.x - b.x), Math.abs(side(a) - side(b)))
   const dy = Math.abs(a.y - b.y)
   const far = Math.hypot(a.x, a.y)

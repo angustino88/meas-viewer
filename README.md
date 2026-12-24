@@ -717,7 +717,8 @@ own signals. Add them with **New sensor** under **Signals**, or in the mapping f
 - **Place.** `x` is ahead of the rear axle, `y` to the left, and the angle says where the sensor looks. Many corner radars already
   send their values in the directions of the car: then the angle is 0. If a thing is seen twice at different places, check these first.
 - **Distances** are from the own car, not from the sensor, so that they can be compared. A sensor that does not send the type or the
-  size gets it from the others that see the same thing.
+  size gets it from the others that see the same thing, and also the direction. It is the distance to the closest side: for a truck
+  that crosses the road, this is its long side.
 - A turned sensor needs both parts of the speed, ahead and to the side. Otherwise its speed is not shown.
 
 #### 3D
