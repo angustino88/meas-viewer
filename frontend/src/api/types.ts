@@ -220,8 +220,25 @@ export interface SurroundingsData {
   limit: Record<string, Told>
   health: Record<string, Told>
   texts: string[]
+  means: string[] // of the text at the same place. '' is not known
   notes: string[]
 }
+
+/** The numbers of an input in this recording. Meanings are '' when they are not known. */
+export interface Meanings {
+  status: 'ready'
+  choices: string[]
+  understood: boolean // false: it is only shown as it is written
+  state: boolean // false: it is measured, and only numbers with a text are listed
+  free: boolean // every other text is shown too
+  scaled: boolean // a factor, an offset and a unit can matter
+  many: boolean // too many different numbers for a state
+  unit: string
+  numbers: MeaningOfNumber[]
+  reverse: string | null // the number that seems to be the reverse gear
+}
+/** here: it is in the recording. means: of the text in the file, own: of that of the user, alone: how it is read without both. */
+export interface MeaningOfNumber { number: string; here: boolean | null; text: string; means: string; own: string; alone: string }
 
 /** The car over time. Positions are in metres and angles in radians, to the left. null: not known. */
 export interface VehicleData {

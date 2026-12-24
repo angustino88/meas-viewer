@@ -1,7 +1,7 @@
 import type { Adjust, Group, SensorOptions, VehicleOptions, VehicleRole } from '../../api/types'
 import { type Found, signalsOf, usable } from '../workspace/compare'
 import { csvText } from './busTable'
-import type { Draft } from './vehicle'
+import { type Draft, isAdjusted, NO_ADJUST } from './vehicle'
 import { type Kind, KIND_NAMES, type KindName, KINDS, type Side, SIDES, valuesOf } from './vehicleInputs'
 
 /**
@@ -199,6 +199,30 @@ export function numbersOf(signals: Record<string, string>, kind: KindName, value
 export const isListed = (signals: Record<string, string>, kind: KindName, sensor = '') =>
   kindOf(kind).how === 'numbered' && Object.keys(valuesOf(kind)).some((value) => numbersOf(signals, kind, value, sensor).has(''))
 export const isAround = (key: string) => key.includes('.')
+
+const sameValues = (a: Adjust | undefined, b: Adjust | undefined) => JSON.stringify(Object.entries(a?.values ?? {}).sort()) === JSON.stringify(Object.entries(b?.values ?? {}).sort())
+/** The inputs that are changed together with this one: the same value of all objects of a sensor, or of its lines, if nothing says that they are different. */
+export function withLikeIt({ signals, adjust }: Pick<Draft, 'signals' | 'adjust'>, key: string): string[] {
+  if (!isAround(key)) return [key]
+  const { sensor, kind, n, value } = readKey(key)
+  if (kindOf(kind).how === 'single') return [key]
+  const edge = (x: string) => x.startsWith('road_edge')
+  const all = Object.keys(signals).filter((x) => isAround(x) && splitKey(x).sensor === sensor && readKey(x).kind === kind && readKey(x).value === value)
+  return all.filter((x) => x === key || (sameValues(adjust[x], adjust[key]) && edge(readKey(x).n) === edge(n)))
+}
+/** The changes of all inputs after this one was changed. Lines can have other signs on the left and on the right, so only the meanings of their numbers are the same. */
+export function adjusted(draft: Pick<Draft, 'signals' | 'adjust'>, key: string, to: Adjust): Draft['adjust'] {
+  const all = { ...draft.adjust }
+  const [from, sides] = [draft.adjust[key] ?? NO_ADJUST, isAround(key) && kindOf(readKey(key).kind).how === 'sides']
+  for (const x of withLikeIt(draft, key)) {
+    const own = all[x] ?? NO_ADJUST
+    const alike = x === key || (!sides && own.factor === from.factor && own.offset === from.offset && own.unit === from.unit)
+    const next = alike ? to : { ...own, values: to.values }
+    if (isAdjusted(next)) all[x] = next
+    else delete all[x]
+  }
+  return all
+}
 
 /** Without the signals of these inputs. */
 export function without(draft: Draft, gone: (key: string) => boolean): Pick<Draft, 'signals' | 'adjust'> {

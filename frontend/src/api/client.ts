@@ -1,6 +1,6 @@
 import type {
   Attachment, AuthConfig, Bookmark, BulkAction, BulkResult, BusHealth, BusRule, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
-  Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Match, Measurement, Member, Method, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
+  Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Match, Meanings, Measurement, Member, Method, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   Report, Trash, UploadState, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData,
 } from './types'
 
@@ -164,6 +164,8 @@ export const api = {
     send<XyData | { status: 'pending' }>('POST', `${m(id)}/signals/xy`, body, signal),
   vehicle: (id: string, body: VehicleQuery, signal?: AbortSignal) => send<VehicleData | { status: 'pending' }>('POST', `${m(id)}/vehicle`, body, signal),
   surroundings: (id: string, body: VehicleQuery, signal?: AbortSignal) => send<SurroundingsData | { status: 'pending' }>('POST', `${m(id)}/surroundings`, body, signal),
+  meanings: (id: string, body: { input: string; ids: string[]; values: Record<string, string>; signals: Record<string, string>; adjust: Record<string, Adjust> }, signal?: AbortSignal) =>
+    send<Meanings | { status: 'pending' }>('POST', `${m(id)}/meanings`, body, signal),
   vehicleSetup: (id: string, suggest = false) => request<VehicleSetup>(`${m(id)}/vehicle-setup${suggest ? '?suggest=true' : ''}`),
   saveVehicleSetup: (body: { signals: Record<string, { name: string; group: string; source: string; adjust?: Adjust }>; options: VehicleOptions }) => send<void>('PUT', '/vehicle-setup', body),
   saveComputed: (id: string, signal: ComputedSignal, signalId?: string) =>

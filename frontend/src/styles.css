@@ -624,7 +624,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .vehicle-north { position: absolute; top: 8px; right: 12px; display: grid; justify-items: center; color: var(--text-2); font-size: 12px; font-weight: 600; line-height: 12px; }
 .vehicle-north i { display: grid; }
 .vehicle-hint { position: absolute; top: 10px; left: 50%; padding: 3px 10px; transform: translateX(-50%); background: var(--chrome); border: 1px solid var(--line); border-radius: 4px; pointer-events: none; white-space: nowrap; }
-.vehicle aside { flex: none; width: 300px; padding: 8px 12px 12px; overflow: auto; border-left: 1px solid var(--line); }
+.vehicle aside { flex: none; width: 330px; padding: 8px 12px 12px; overflow: auto; border-left: 1px solid var(--line); }
 .vehicle-values > div { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
 .vehicle-values dt { color: var(--text-2); }
 .vehicle-values dd { font-weight: 600; text-align: right; }
@@ -638,7 +638,16 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .vehicle-role > input.sensor-name { flex: 1; min-width: 0; width: auto; }
 .vehicle-role > input[aria-invalid='true'] { border-color: var(--critical); }
 .vehicle-role:has(> small) { flex-wrap: wrap; }
+.vehicle-role:has(> small) > :nth-child(2) { flex: 1 1 0; min-width: 0; }
 .vehicle-role > small { flex: 1 0 100%; margin: -4px 0 2px 110px; overflow-wrap: anywhere; }
+.meanings { display: grid; gap: 4px; margin: 0 0 4px; padding: 6px 8px; background: var(--chrome); border: 1px solid var(--line); border-radius: 4px; }
+.meanings p { margin: 2px 0; }
+.meanings .vehicle-role > span:first-child { width: 96px; }
+.meaning { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 6px; align-items: center; }
+.meaning > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meaning > select, .meaning > input { width: 100%; min-width: 0; }
+.meaning > select.unknown { border-color: var(--critical); }
+.meaning.away > span { color: var(--text-2); }
 .vehicle-files { display: flex; gap: 6px; }
 .vehicle-files button { flex: 1; padding: 0 6px; }
 .vehicle-setup details { padding-top: 6px; border-top: 1px solid var(--grid); }

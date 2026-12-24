@@ -39,13 +39,14 @@ export interface Seen {
   ahead: number // as the sensor measured it. With a name of the sensor: from the own car, 0 is beside it
   side: number
   speed: string
+  oncoming: boolean // it drives against the direction of the own car, wherever it is
   predicted: boolean // the sensor does not see it now
   selected: boolean // by a function of the car
   ttc: number | null // s
   facts: Fact[] // everything else
 }
-/** Where it is, and which point of the thing it is: half a length and half a width from its middle, in its own direction. */
-interface Point { x: number; y: number; along: number; aside: number; turned: number }
+/** Where it is, and which point of the thing it is: half a length and half a width from its middle, in its own direction. closest: the side to the own car, whichever it is. */
+interface Point { x: number; y: number; along: number; aside: number; turned: number; closest?: boolean }
 /** edge: how high the edge of the road is drawn, in metres. null: a line on the road */
 export interface Line { sensor: string; side: Side; points: { x: number; y: number }[]; dashed: boolean; width: number; edge: number | null; facts: Fact[] }
 export interface Scene extends Roadside {
@@ -55,20 +56,23 @@ export interface Scene extends Roadside {
   mounted: { sensor: string; x: number; y: number; z: number; yaw: number }[]
 }
 
-const middleOf = ({ x, y, along, aside, turned }: Point, length: number, width: number): [number, number] => {
+/** How long it is in the direction of the own car. What stands sideways is as long as it is wide. */
+const reach = (length: number, width: number, turned: number | null) => (turned ? Math.abs(Math.cos(turned)) * length + Math.abs(Math.sin(turned)) * width : length)
+const reachOf = (o: Pick<Seen, 'length' | 'width' | 'heading' | 'round'>) => reach(o.length, o.width, o.round ? null : o.heading)
+
+const middleOf = ({ x, y, along, aside, turned, closest }: Point, length: number, width: number): [number, number] => {
+  if (closest) return [x - along * reach(length, width, turned), y]
   const [a, b] = [along * length, aside * width]
   return [x - a * Math.cos(turned) + b * Math.sin(turned), y - a * Math.sin(turned) - b * Math.cos(turned)]
 }
-/** The point of an object to which its distances are measured, from the words for it. null: not known. */
-export function pointOf(text: string): { along: number; aside: number } | null {
-  const t = text.toLowerCase()
-  const [front, rear, left, right] = [/front|vorn/, /rear|back|hinten|heck/, /left|links/, /right|rechts/].map((x) => x.test(t))
-  if (!front && !rear && !left && !right) return /cent|middle|mitte/.test(t) ? { along: 0, aside: 0 } : null
-  return { along: front ? 0.5 : rear ? -0.5 : 0, aside: left ? 0.5 : right ? -0.5 : 0 }
+/** The point of an object to which its distances are measured: "front left". null: not known. */
+export function pointOf(name: string): { along: number; aside: number } | null {
+  if (!name) return null
+  const is = (x: string) => name.split(' ').includes(x)
+  return { along: is('front') ? 0.5 : is('rear') ? -0.5 : 0, aside: is('left') ? 0.5 : is('right') ? -0.5 : 0 }
 }
-export const isPredicted = (state: string) => /predict|extrapol|coast|guess|not.?measured|unmeasured|geschätzt|prädiziert/i.test(state)
 /** How high the edge of a road is drawn. Only its type is known, not its height. */
-export const edgeHeight = (type: string) => (/curb|kerb|bord/i.test(type) ? 0.12 : /barrier|guard|rail|planke|wall|mauer|structure/i.test(type) ? 0.75 : 0.04)
+export const edgeHeight = (type: string) => ({ curb: 0.12, 'guard rail': 0.75 }[type] ?? 0.04)
 
 const kmh = (v: number) => `${Math.round(Math.abs(v) * 3.6)} km/h`
 
@@ -79,9 +83,15 @@ export function speedText(x: number | null, y: number | null, own: number | null
   const ahead = ground ? x : x + own!
   const total = Math.hypot(ahead, y ?? 0)
   if (total < 0.5) return y === null ? 'stands or crosses' : 'stands' // without the speed to the side, nobody knows
-  if (Math.abs(y ?? 0) > Math.abs(ahead)) return `${kmh(total)}, crossing`
-  return ahead < 0 ? `${kmh(total)}, coming towards you` : kmh(total)
+  return Math.abs(y ?? 0) > Math.abs(ahead) ? `${kmh(total)}, crossing` : kmh(total)
 }
+function isOncoming(x: number | null, y: number | null, own: number | null, ground: boolean): boolean {
+  if (x === null || (!ground && own === null)) return false
+  const ahead = ground ? x : x + own!
+  return ahead < 0 && Math.abs(y ?? 0) <= -ahead && Math.hypot(ahead, y ?? 0) >= 0.5
+}
+/** Its speed and where it goes. An oncoming car no longer comes towards us when it has passed. */
+export const paceText = (o: Pick<Seen, 'speed' | 'oncoming' | 'ahead'>) => (o.oncoming ? `${o.speed}, ${o.ahead > 0 ? 'coming towards you' : 'going the other way'}` : o.speed)
 
 const moving = (x: number | null, y: number | null, own: number | null, ground: boolean) => {
   if (x === null || (!ground && own === null)) return { moves: null, pace: null }
@@ -128,18 +138,19 @@ export function sceneAt(data: SurroundingsData, t: number, options: VehicleOptio
     const sent = told.number('heading', 0.5)
     const heading = sent === null ? null : sent + (sensor ? (how.yaw * Math.PI) / 180 : 0)
     const moves = moving(vx, vy, own, how.objects_ground)
-    const point = pointOf(told.text('point'))
+    const point = pointOf(told.means('point'))
     // The sensor says to which point it measures, or it sees the closest side. The rest of a car behind us is still further behind.
     const from = point ? { x: px, y: py, ...point, turned: heading ?? (Math.abs(moves.moves ?? 0) > Math.PI / 2 ? Math.PI : 0) }
-      : how.objects_center ? null : { x: px, y: py, along: px < 0 ? 0.5 : -0.5, aside: 0, turned: 0 }
+      : how.objects_center ? null : { x: px, y: py, along: px < 0 ? 0.5 : -0.5, aside: 0, turned: number === PEDESTRIAN ? 0 : heading ?? 0, closest: true }
     const [x, y] = from ? middleOf(from, length, width) : [px, py]
     const id = told.number('id')
+    const round = number === PEDESTRIAN
     return [{
-      sensor, key: String(id ?? rest), slot: rest, name: type.name, round: number === PEDESTRIAN, x, y, length, width, height,
+      sensor, key: String(id ?? rest), slot: rest, name: type.name, round, x, y, length, width, height,
       measured: Object.fromEntries(sizes.flatMap(([x, v]) => (v ? [[x, true]] : []))),
       middle, up: above(middle, height), from, ...moves, heading,
-      ahead: sensor ? gap(x, length) : dx - options.objects_from, side: y, speed: speedText(vx, vy, own, how.objects_ground),
-      predicted: isPredicted(told.text('state')), selected: told.flag('selected') ?? false, ttc: told.number('ttc'), facts: factsOfObject(told),
+      ahead: sensor ? gap(x, reachOf({ length, width, heading, round })) : dx - options.objects_from, side: y, speed: speedText(vx, vy, own, how.objects_ground), oncoming: isOncoming(vx, vy, own, how.objects_ground),
+      predicted: told.means('state') === 'predicted', selected: told.flag('selected') ?? false, ttc: told.number('ttc'), facts: factsOfObject(told),
     }]
   })
   const lines = Object.entries(data.lanes).flatMap(([lane, values]): Line[] => {
@@ -151,7 +162,7 @@ export function sceneAt(data: SurroundingsData, t: number, options: VehicleOptio
     if (offset === null) return []
     const [angle, curvature, change] = [told.number('angle', 0.1) ?? 0, told.number('curvature', 0.01) ?? 0, told.number('curvature_change', 0.01) ?? 0]
     const range = Math.min(told.number('range') || LINE_LENGTH, 200)
-    const [type, points, side] = [told.text('type'), [], rest as Side] as [string, Line['points'], Side]
+    const [type, points, side] = [told.means('type'), [], rest as Side] as [string, Line['points'], Side]
     for (let x = Math.max(told.number('range_start') ?? 0, 0); x <= range; x += 1) {
       const y = offset + Math.tan(angle) * x + (curvature / 2) * x ** 2 + (change / 6) * x ** 3
       const [px, py] = sensor ? place(x, y) : [x + options.lanes_from, y]
@@ -159,7 +170,7 @@ export function sceneAt(data: SurroundingsData, t: number, options: VehicleOptio
     }
     if (points.length < 2) return []
     const edge = side.startsWith('road_edge') ? edgeHeight(type) : null
-    return [{ sensor, side, points, dashed: edge === null && /dash|broken|gestrichelt|unterbrochen|dotted/i.test(type) && !/solid|durchgezogen/i.test(type), width: Math.min(told.number('marking_width') || 0.14, 0.6), edge, facts: factsOfLine(told) }]
+    return [{ sensor, side, points, dashed: edge === null && type === 'dashed', width: Math.min(told.number('marking_width') || 0.14, 0.6), edge, facts: factsOfLine(told) }]
   })
   objects.sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))
   const places = Object.entries(options.sensors).flatMap(([sensor, { x, y, z, yaw }]) => (hidden.includes(sensor) ? [] : [{ sensor, x, y, z, yaw: (yaw * Math.PI) / 180 }]))
@@ -170,7 +181,7 @@ export function sceneAt(data: SurroundingsData, t: number, options: VehicleOptio
 
 const above = (middle: number | null, height: number) => (middle === null ? 0 : Math.max(middle - height / 2, 0))
 
-/** A sensor that does not know what it sees, or how long it is, gets this from the others. Otherwise a pedestrian would have the length of a car. */
+/** A sensor that does not know what it sees, how long it is, or to which side it is turned, gets this from the others. Otherwise a pedestrian would have the length of a car. */
 export function sameSize(group: Seen[]): Seen[] {
   const known = group.find((o) => o.name !== TYPES[0]!.name)
   return group.map((o) => {
@@ -181,15 +192,18 @@ export function sameSize(group: Seen[]): Seen[] {
       const from = o.measured[x] ? null : group.find((other) => other.measured[x]) ?? (typed ? null : known)
       if (from) size[x] = from[x]
     }
-    const [x, y] = o.from ? middleOf(o.from, size.length, size.width) : [o.x, o.y]
-    return { ...o, ...size, x, y, side: y, round: !typed && !!known?.round, up: above(o.middle, size.height), ahead: o.sensor ? gap(x, size.length) : o.ahead }
+    const round = !typed && !!known?.round
+    const heading = o.heading ?? group.find((other) => other.heading !== null)?.heading ?? null
+    const from = o.from && o.heading === null && heading !== null && !round ? { ...o.from, turned: heading } : o.from
+    const [x, y] = from ? middleOf(from, size.length, size.width) : [o.x, o.y]
+    return { ...o, ...size, x, y, from, heading, side: y, round, up: above(o.middle, size.height), ahead: o.sensor ? gap(x, reachOf({ ...size, heading, round })) : o.ahead }
   })
 }
 
 /** How far two sensors are apart about the same thing, in metres. null: it is not the same. */
 function apart(a: Seen, b: Seen): number | null {
   // One sensor can say how long a truck is and the other one not. So their closest sides count too.
-  const side = (o: Seen) => o.x - (Math.sign(o.x) * o.length) / 2
+  const side = (o: Seen) => o.x - (Math.sign(o.x) * reachOf(o)) / 2
   const dx = Math.min(Math.abs(a.x - b.x), Math.abs(side(a) - side(b)))
   const dy = Math.abs(a.y - b.y)
   const far = Math.hypot(a.x, a.y)

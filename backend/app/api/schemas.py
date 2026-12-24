@@ -526,6 +526,18 @@ class AroundQuery(BaseModel):
     end_ns: int = Field(ge=0, le=2**62)
 
 
+class MeaningsQuery(BaseModel):
+    """What the numbers of the signals of one input mean. Those of all objects are asked at once."""
+
+    input: VehicleRole | Around
+    ids: list[str] = Field(min_length=1, max_length=1000)
+    values: dict[str, str] = Field(default={}, max_length=300)  # as the user has written them
+    signals: dict[VehicleRole, str] = {}  # of the own car, to find the reverse gear
+    adjust: dict[VehicleRole, Adjust] = {}
+
+    _numbers = field_validator("values")(Adjust._numbers.__func__)
+
+
 class SignalName(BaseModel):
     name: str = Field(min_length=1, max_length=512)
     group: str = Field(max_length=255)

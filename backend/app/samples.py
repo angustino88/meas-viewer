@@ -5,6 +5,7 @@ They contain no real vehicle data, so they are safe to share and commit.
 
 import argparse
 import struct
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -400,7 +401,7 @@ def write_error(writer, message: can.Message, i: int) -> None:
 
 VEHICLE_DBC = """VERSION ""
 
-BU_: ESP GPS RADAR CAMERA CORNER
+BU_: ESP GPS RADAR CAMERA CORNER REAR
 
 BO_ 416 VehicleDynamics: 8 ESP
  SG_ YawRate : 0|16@1- (0.01,0) [-200|200] "deg/s" GPS
@@ -431,7 +432,7 @@ _LINE = """BO_ {id} Lane_{side}: 8 CAMERA
  SG_ Lane{side}_Valid : 59|1@1+ (1,0) [0|1] "" ESP
 
 """
-_MORE = """BO_ {id} {name}_Obj{n}: 8 {sender}
+_MORE = """BO_ {id} {name}_Obj{n}: 12 {sender}
  SG_ {name}_Obj{n}_PosX : 0|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ {name}_Obj{n}_PosY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ {name}_Obj{n}_VelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -440,13 +441,18 @@ _MORE = """BO_ {id} {name}_Obj{n}: 8 {sender}
  SG_ {name}_Obj{n}_Valid : 51|1@1+ (1,0) [0|1] "" ESP
  SG_ {name}_Obj{n}_Height : 52|6@1+ (0.1,0) [0|6.3] "m" ESP
  SG_ {name}_Obj{n}_PosZ : 58|6@1- (0.1,0) [-3.2|3.1] "m" ESP
-
+ SG_ {name}_Obj{n}_Heading : 80|10@1- (0.5,0) [-180|180] "deg" ESP
 """
-OBJECTS = 4  # that the camera and the corner radar have in their lists
-VEHICLE_DBC += "".join(_LINE.format(id=i, side=x) for i, x in ((1312, "Left"), (1313, "Right")))
+_ZONE = """ SG_ {name}_Obj{n}_Zone : 64|2@1+ (1,0) [0|3] "" ESP
+ SG_ {name}_Obj{n}_TTM : 72|8@1+ (0.1,0) [0|25.5] "s" ESP
+"""
+OBJECTS = 4  # that the camera and the corner radars have in their lists
+VEHICLE_DBC += "".join(
+    _LINE.format(id=i, side=x) for i, x in enumerate(samples_sensors.LINES, 1312)
+)
 VEHICLE_DBC += 'VAL_ 432 BrakePressed 0 "Released" 1 "Pressed" ;\n'
 VEHICLE_DBC += 'VAL_ 432 GearPosition 0 "N" 1 "D" 14 "R" 15 "P" ;\n'
-# Two more sensors that see the same. x, y and yaw: where they are, from the rear axle, and to
+# More sensors that see the same. x, y and yaw: where they are, from the rear axle, and to
 # which side they look.
 CAMERA = {
     "name": "Cam",
@@ -468,19 +474,43 @@ CORNER = {
     "half": 75,
     "scale": 1.0,
 }
-for _first, _sensor, _sender in ((1328, CAMERA, "CAMERA"), (1344, CORNER, "CORNER")):
+REAR = {
+    "name": "CrRL",
+    "x": -0.8,
+    "y": 0.8,
+    "z": 0.2,
+    "yaw": 130.0,
+    "range": 70,
+    "half": 75,
+    "scale": 1.0,
+}
+BLIND_SPOT = (-4.5, 1.5, 1.0, 5.0)  # m from the rear axle: from and to, along and to the left
+for _first, _sensor, _sender in (
+    (1328, CAMERA, "CAMERA"), (1344, CORNER, "CORNER"), (1348, REAR, "REAR"),
+):  # fmt: skip
     VEHICLE_DBC = VEHICLE_DBC.replace("VAL_ ", "\0", 1).replace(
         "\0",
         "".join(
-            _MORE.format(id=_first + n, n=n + 1, name=_sensor["name"], sender=_sender)
+            (_MORE + (_ZONE if _sensor is REAR else "") + "\n").format(
+                id=_first + n,
+                n=n + 1,
+                name=_sensor["name"],
+                sender=_sender,
+            )  # fmt: skip
             for n in range(OBJECTS)
         )
         + "VAL_ ",
     )
 VEHICLE_DBC += "".join(
-    f"VAL_ {1328 + n} Cam_Obj{n + 1}_Class "
+    f"VAL_ {first + n} {name}_Obj{n + 1}_Class "
     + " ".join(f'{k} "{v}"' for k, v in samples_sensors.CLASSES.items())
     + " ;\n"
+    for first, name in ((1328, "Cam"), (1348, "CrRL"))
+    for n in range(OBJECTS)
+)
+VEHICLE_DBC += "".join(
+    f'VAL_ {1348 + n} CrRL_Obj{n + 1}_Zone 0 "None" 1 "Blind spot" 2 "Comes closer" ;\n'
+    f'VAL_ {1348 + n} CrRL_Obj{n + 1}_TTM 255 "Not available" ;\n'
     for n in range(OBJECTS)
 )
 VEHICLE_DBC = VEHICLE_DBC.replace("VAL_ ", samples_sensors.MESSAGES + "VAL_ ", 1)
@@ -523,7 +553,9 @@ def vehicle_drive(t: np.ndarray) -> dict[str, np.ndarray]:
     }
 
 
-def vehicle_wheels(t: np.ndarray, d: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+def vehicle_wheels(
+    t: np.ndarray, d: dict[str, np.ndarray], locks: bool = True
+) -> dict[str, np.ndarray]:
     """How fast each wheel turns, in m/s. In the hard stop, the front left one locks twice."""
     p, turn = t % 100, d["yaw_rate"]
     found = {}
@@ -532,7 +564,10 @@ def vehicle_wheels(t: np.ndarray, d: dict[str, np.ndarray]) -> dict[str, np.ndar
         if name[0] == "F":
             v = np.hypot(v, turn * WHEELBASE)
         found[name] = np.abs(v) * tyre
-    found["FL"] *= 1 - np.interp(p, [66.3, 66.5, 66.7, 66.9, 67.1, 67.3], [0, 0.7, 0, 0, 0.7, 0])
+    if locks:
+        found["FL"] *= 1 - np.interp(
+            p, [66.3, 66.5, 66.7, 66.9, 67.1, 67.3], [0, 0.7, 0, 0, 0.7, 0]
+        )
     return found
 
 
@@ -553,10 +588,12 @@ def _road(p: np.ndarray, d: dict[str, np.ndarray]) -> tuple[np.ndarray, ...]:
     )
 
 
-def _line(i: int, start: float, d: dict, road: tuple, side: float) -> dict[str, float]:
+def _line(
+    i: int, start: float, d: dict, road: tuple, side: float, reach: float = 45
+) -> dict[str, float]:
     """What a camera sends about a line of the road ahead: a curve of the third order."""
     way, xs, ys, turn = road
-    at = np.linspace(0, 45, 24)
+    at = np.linspace(0, reach, 24)
     h = np.interp(start + at, way, turn)
     at, h = (v[np.abs(h - h[0]) < 0.7] for v in (at, h))  # sees not further around a curve
     x = np.interp(start + at, way, xs) - side * np.sin(h) - d["x"][i]
@@ -587,6 +624,8 @@ def vehicle_traffic(t: np.ndarray, d: dict[str, np.ndarray]) -> list[dict[str, n
                 "active",
                 "parked",
                 "against",
+                "side",
+                "crosses",
             )
         }
         for _ in range(OBJECTS)
@@ -606,7 +645,7 @@ def vehicle_traffic(t: np.ndarray, d: dict[str, np.ndarray]) -> list[dict[str, n
                 "y": np.interp(along, road, ys) + side * np.cos(h),  # noqa: B023
                 "heading": h + (np.pi if against else 0),
                 "class": kind, "length": size[0], "width": size[1], "id": number,
-                "against": against, "parked": parked,
+                "against": against, "parked": parked, "side": side,
             }  # fmt: skip
             for name, v in values.items():
                 one[name][now] = np.where(active, v, one[name][now])  # noqa: B023
@@ -646,7 +685,16 @@ def vehicle_radar(
     more = [
         {k: np.concatenate([x[k] for x in one]) for k in one[0]} for one in zip(*parts, strict=True)
     ]
-    return traffic + _measured(t, d, more, samples_traffic.RANGE)
+    found = traffic + _measured(t, d, more, samples_traffic.RANGE)
+    p, edges = t % 100, samples_sensors.EDGES
+    for x, behind in zip(found, samples_traffic.hidden(found), strict=True):
+        side, first = x["side"], x["id"] == 11
+        # The car ahead is hidden for a moment, and the radar only guesses where it is.
+        guessed = np.where(first & (p > 30) & (p < 31.5), p - 30, 0)
+        lane = np.select([p >= 77, np.abs(side) <= 1.75, (side > 0) & (side < edges["Left"]),
+                          (side < 0) & (side > edges["Right"])], [0, 1, 2, 3], 4)  # fmt: skip
+        x |= {"hidden": behind, "guessed": guessed, "lane": lane, "selected": first}
+    return found
 
 
 def _measured(t: np.ndarray, d: dict, there: list[dict], reach: float) -> list[dict]:
@@ -685,17 +733,29 @@ def seen_by(sensor: dict, one: dict[str, np.ndarray], t: np.ndarray) -> dict[str
     if sensor is CAMERA:  # loses the car ahead for a moment
         valid &= ~((one["id"] == 11) & (t % 100 > 20) & (t % 100 < 23))
     vx, vy = one["speed_x"], one["speed_y"]
-    height = np.choose(one["class"].astype(int), [0, 1.5, 3.6, 1.8])  # car, truck, pedestrian
-    return {
+    # Nothing, car, truck, pedestrian, bicycle, motorcycle
+    height = np.choose(one["class"].astype(int), [0, 1.5, 3.6, 1.8, 1.7, 1.4])
+    found = {
         "PosX": x * sensor["scale"], "PosY": y,
         "VelX": vx * np.cos(a) + vy * np.sin(a), "VelY": vy * np.cos(a) - vx * np.sin(a),
         "Class": one["class"], "Valid": valid,
         "Height": height, "PosZ": height / 2 - AXLE - sensor["z"],
+        "Heading": np.degrees(np.angle(np.exp(1j * (np.radians(one["turned"]) - a)))),
     }  # fmt: skip
+    if sensor is REAR:
+        back, front, close, wide = BLIND_SPOT
+        beside = valid & (one["left"] > close) & (one["left"] < wide)
+        beside &= one["against"] == 0  # only for those who go the same way
+        inside = beside & (one["ahead"] > back) & (one["ahead"] < front)
+        time = (back - one["ahead"]) / np.maximum(vx, 1e-3)
+        comes = beside & (one["ahead"] <= back) & (time < 4)
+        found["Zone"] = np.select([inside, comes], [1, 2], 0)
+        found["TTM"] = np.where(comes, time, samples_sensors.NO_TIME)
+    return found
 
 
-def _seen_messages(i: int, t: float, d: dict, more: dict, roads: dict) -> list[tuple]:
-    """What the corner radar sends every 50 ms, and the camera every 40 ms."""
+def _seen_messages(i: int, more: dict) -> list[tuple]:
+    """What the corner radars send every 50 ms, and the camera every 40 ms."""
     messages = []
     for name, objects in more.items():
         if i % (4 if name == "Cam" else 5) == 0:
@@ -705,31 +765,79 @@ def _seen_messages(i: int, t: float, d: dict, more: dict, roads: dict) -> list[t
                     0.003 + n * 2e-4, f"{name}_Obj{n}",
                     {f"{name}_Obj{n}_{k}": v for k, v in values.items()},
                 ))  # fmt: skip
-    if i % 4 == 0:
-        p, first = t % 100, i - round(t % 100 * 100)
-        if first not in roads:  # the same way is driven again every 100 s
-            now = slice(first, first + 10_000)
-            part = {k: v[now] for k, v in d.items()}
-            one = _road(np.arange(len(part["x"])) * 0.01, part)
-            roads[first] = one, np.cumsum(part["speed"] * 0.01)
-        road, way = roads[first]
-        for late, side, offset in ((0.002, "Left", 1.75), (0.0022, "Right", -1.75)):
-            line = "Offset Angle Curvature CurvatureRate Range".split()
-            values = dict.fromkeys(line, 0) | {"Valid": 0}
-            if p < 70:
-                start = way[i - first] + BUMPER
-                values = _line(i, start, d, road, offset) | {"Valid": 1}
-            messages.append((
-                late, f"Lane_{side}", {f"Lane{side}_{k}": float(v) for k, v in values.items()}
-            ))  # fmt: skip
     return messages
 
 
-class _Sensors:
-    """Everything that the sensors say besides the distances. The same road comes every 100 s."""
+@dataclass
+class Moment:
+    """What there is to see at one moment, and how the sensors are."""
 
-    def __init__(self, t: np.ndarray, d: dict, objects: list[dict], db) -> None:
-        self.t, self.d, self.objects = t, d, objects
+    road: tuple[np.ndarray, ...]
+    along: float  # where the front of the car is on it
+    signs: dict[int, dict[str, float]]
+    lights: dict[int, dict[str, float]]
+    # Without them, the camera sees no road. How far to the left, its type, and how wide the lane is
+    lines: dict[str, tuple[float, int, float]]
+    edges: dict[str, tuple[float, int]]  # how far to the left, and its type
+    limit: tuple[int, int]  # km/h, and where it comes from
+    radar: dict[str, float]  # only what is not as usual
+    camera: dict[str, float]
+    weak: bool = False  # the camera is not as sure as usual
+    reach: float = 45  # m, how far the camera sees the lines
+    # Only for lines that the car comes close to: whether it is on it, to which side it leaves the
+    # lane, and how long it takes
+    leaves: dict[str, tuple[int, int, float]] = field(default_factory=dict)
+
+
+class VehicleWorld:
+    """Around the car of the vehicle sample. The same road comes every 100 s."""
+
+    def __init__(self, t: np.ndarray, d: dict) -> None:
+        self.t, self.d = t, d
+        self.parts: dict[int, tuple] = {}
+
+    def _part(self, first: int) -> tuple:
+        if first not in self.parts:
+            now = slice(first, first + 10_000)
+            part = {k: v[now] for k, v in self.d.items()}
+            p, way = np.arange(len(part["x"])) * 0.01, np.cumsum(part["speed"] * 0.01)
+            road = _road(p, part)
+            signs, lights = samples_sensors.stands(p, way)
+            camera = samples_sensors.Camera(CAMERA["x"], CAMERA["z"], road, signs, lights)
+            self.parts[first] = camera, road, way
+        return self.parts[first]
+
+    def at(self, i: int) -> Moment:
+        p = self.t[i] % 100
+        first = i - round(p * 100)
+        camera, road, way = self._part(first)
+        own = self.d["x"][i], self.d["y"][i], self.d["heading"][i]
+        on_road, hot = p < 70, 50 < p < 54
+        limit = [v for start, v in samples_sensors.LIMITS if start <= p][-1]
+        state = 0 if p < 1 else 2 if hot else 1
+        types, edges = {"Left": 2}, {"Left": 3, "Right": 1}
+        return Moment(
+            road=road,
+            along=way[i - first] + BUMPER,
+            signs=camera.signs(own) if on_road else {},
+            lights=camera.lights(own, p) if p < 76 else {},
+            lines={k: (v, types.get(k, 1), 3.1 if k == "NextRight" else 3.5)
+                   for k, v in samples_sensors.LINES.items()} if on_road else {},
+            edges={k: (v, edges[k]) for k, v in samples_sensors.EDGES.items()} if on_road else {},
+            limit=(limit, 1 if limit else 0),
+            radar={"Radar_Blind": int(86 < p < 92)},
+            camera={"Cam_SensorState": state, "Cam_HighTemperature": int(hot),
+                    "Cam_ObjectStatus": state, "Cam_Starting": int(p < 1),
+                    "Cam_LaneStatus": 3 if p >= 70 else state},
+            weak=hot,
+        )  # fmt: skip
+
+
+class Sensors:
+    """Everything that the radar and the camera say, besides the objects of the camera."""
+
+    def __init__(self, t: np.ndarray, d: dict, objects: list[dict], db, world) -> None:
+        self.t, self.d, self.objects, self.db, self.world = t, d, objects, db, world
         self.count = sum((x["valid"] > 0).astype(int) for x in objects)
         self.frames = []
         for n, one in enumerate(objects, 1):
@@ -738,72 +846,101 @@ class _Sensors:
             values = {f"Obj{n:02}_{k}": np.where(one["valid"], v, 0)[now] for k, v in about.items()}
             message = db.get_message_by_name(f"Object_{n:02}")
             self.frames.append((message.name, samples_traffic.packed(message, values)))
-        self.cameras: dict[int, tuple] = {}
-
-    def _camera(self, first: int) -> tuple:
-        if first not in self.cameras:
-            now = slice(first, first + 10_000)
-            part = {k: v[now] for k, v in self.d.items()}
-            p, way = np.arange(len(part["x"])) * 0.01, np.cumsum(part["speed"] * 0.01)
-            road = _road(p, part)
-            camera = samples_sensors.Camera(CAMERA["x"], CAMERA["z"], road, way, p)
-            self.cameras[first] = camera, road, way
-        return self.cameras[first]
 
     def messages(self, i: int) -> list[tuple]:
-        p, found = self.t[i] % 100, []
+        found = []
         if i % 5 == 0:  # the radar
             for n, (name, frames) in enumerate(self.frames):
                 found.append((0.001 + n * 2e-4, name, frames[i // 5]))
+        if i % 10 and i % 4:
+            return found
+        now = self.world.at(i)
         if i % 10 == 0:
             found.append((0.0027, "RadarHeader", {
                 "Radar_ObjNum": int(self.count[i]),
-                "Radar_Blind": int(86 < p < 92), "Radar_Fail": 0,
+                "Radar_Blind": 0, "Radar_Fail": 0,
                 "Radar_AziOutOfSpec": 0, "Radar_OrientYaw": 0.35,
-            }))  # fmt: skip
-            found.append((0.0028, "CameraStatus", {
-                "Cam_SensorState": 0 if p < 1 else 2 if 50 < p < 54 else 1,
-                "Cam_HighTemperature": int(50 < p < 54),
-            }))  # fmt: skip
-            limit = [v for start, v in samples_sensors.LIMITS if start <= p][-1]
+                "Radar_ElevOutOfSpec": 0, "Radar_OrientPitch": -0.15,
+                "Radar_ObjListFull": int(self.count[i] == len(self.objects)),
+                "Radar_Starting": 0,
+            } | now.radar))  # fmt: skip
+            usual = {"Cam_HighTemperature": 0, "Cam_Blocked": 0, "Cam_Fail": 0, "Cam_Starting": 0}
+            found.append((0.0028, "CameraStatus", usual | now.camera))
+            limit, source = now.limit
             found.append((0.0029, "CameraSpeedLimit", {
                 "SpeedLimit_Value": limit, "SpeedLimit_Valid": int(limit > 0),
-                "SpeedLimit_Source": 1 if limit else 0,
+                "SpeedLimit_Source": source, "SpeedLimit_Confidence": 95 if limit else 0,
             }))  # fmt: skip
         if i % 4 == 0:
-            found += self._seen_by_camera(i, p)
+            found = self._lines(i, now) + found + self._seen_by_camera(i, now)
         return found
 
-    def _seen_by_camera(self, i: int, p: float) -> list[tuple]:
-        first = i - round(p * 100)
-        camera, road, way = self._camera(first)
-        own = self.d["x"][i], self.d["y"][i], self.d["heading"][i]
-        on_road = p < 70
-        found, edges = [], {}
-        signs = camera.signs(own) if on_road else {1: {}, 2: {}}
-        names = "ID Valid Type Value DistX DistY DistZ Confidence".split()
-        for n, one in signs.items():
-            values = {f"Sign{n}_{k}": one.get(k, 0) for k in names}
-            found.append((0.0024 + n * 1e-4, f"CameraSign_{n}", values))
-        light = camera.lights(own, p) if p < 76 else {}
-        names = "ID Valid Color Flashing DistX DistY DistZ Confidence Relevant".split()
-        found.append(
-            (0.0027, "CameraLight_1", {f"TrafficLight1_{k}": light.get(k, 0) for k in names})
-        )
-        for side, offset in samples_sensors.EDGES.items():
-            line = {f"Lane{side}_{k}": 0 for k in ("Type", "Color", "Confidence", "MarkingWidth")}
+    def _lines(self, i: int, now: Moment) -> list[tuple]:
+        found = []
+        for n, side in enumerate(samples_sensors.LINES):
+            line = "Offset Angle Curvature CurvatureRate Range".split()
+            values = dict.fromkeys(line, 0) | {"Valid": 0}
+            if side in now.lines:
+                offset = now.lines[side][0]
+                values = _line(i, now.along, self.d, now.road, offset, now.reach) | {"Valid": 1}
+                values["CurvatureRate"] = np.clip(values["CurvatureRate"], -0.02, 0.02)
+            found.append((
+                0.002 + n * 5e-5, f"Lane_{side}",
+                {f"Lane{side}_{k}": float(v) for k, v in values.items()},
+            ))  # fmt: skip
+        return found
+
+    def _seen_by_camera(self, i: int, now: Moment) -> list[tuple]:
+        found, edges, weak = [], {}, int(now.weak)
+        for late, name, short, ids, seen in (
+            (0.0024, "CameraSign", "Sign", samples_sensors.SIGN_IDS, now.signs),
+            (0.0027, "CameraLight", "TrafficLight", samples_sensors.LIGHT_IDS, now.lights),
+        ):
+            for n in range(1, len(ids) + 1):
+                one = seen.get(n, {})
+                names = [x.name for x in self.db.get_message_by_name(f"{name}_{n}").signals]
+                values = {k: float(one.get(k.removeprefix(f"{short}{n}_"), 0)) for k in names}
+                found.append((late + n * 5e-5, f"{name}_{n}", values))
+        for k, side in enumerate(samples_sensors.LINES, 1):
+            names = "Type Color Confidence MarkingWidth Quality LaneWidth RangeStart ID".split()
+            line = dict.fromkeys(names, 0)
+            if side in now.lines:
+                own_lane, (_, kind, width) = not side.startswith("Next"), now.lines[side]
+                line = {
+                    "Type": kind, "Color": 1,
+                    "Confidence": (96 if own_lane else 80) - 30 * weak, "MarkingWidth": 0.12,
+                    "Quality": (3 if own_lane else 2) - weak, "ID": k, "LaneWidth": width,
+                    "RangeStart": 1 if own_lane else 3,
+                }  # fmt: skip
+            nothing = 0, 0, samples_sensors.NO_TIME
+            leaves = zip(
+                ("Crossing", "DepartureSide", "TLC"), now.leaves.get(side, nothing), strict=True
+            )
+            values = {f"Lane{side}_{name}": v for name, v in (line | dict(leaves)).items()}
+            found.append((0.0023 + k * 1e-5, f"LaneInfo_{side}", values))
+        # The last number of the range means that there is no value.
+        about = {"Road_Width": 25.5, "Road_Curvature": -0.32768, "Road_Heading": -1.024}
+        if now.edges:
+            at = now.along
+            before, here, after = np.interp([at - 1, at, at + 1], now.road[0], now.road[3])
+            about = {"Road_Width": now.edges["Left"][0] - now.edges["Right"][0],
+                     "Road_Curvature": (after - before) / 2,
+                     "Road_Heading": here - self.d["heading"][i]}  # fmt: skip
+        found.append((0.0029, "RoadInfo", about))
+        found.append((0.0034, "FreeSpaceStatus", {
+            "FreeSpace_Valid": int(bool(now.edges)),
+            "FreeSpace_Confidence": 0 if not now.edges else 60 if weak else 92,
+        }))  # fmt: skip
+        for side in samples_sensors.EDGES:
             c = dict.fromkeys(("C0", "C1", "C2", "C3", "ViewRange", "Valid", "Type"), 0)
             edges[side] = {}
-            if on_road:
-                line = {f"Lane{side}_Type": 2 if side == "Left" else 1, f"Lane{side}_Color": 1,
-                        f"Lane{side}_Confidence": 96, f"Lane{side}_MarkingWidth": 0.12}  # fmt: skip
-                one = _line(i, way[i - first] + BUMPER, self.d, road, offset)
+            if side in now.edges:
+                offset, kind = now.edges[side]
+                one = _line(i, now.along, self.d, now.road, offset, now.reach)
                 c = {"C0": one["Offset"], "C1": np.tan(one["Angle"]), "C2": one["Curvature"] / 2,
                      "C3": np.clip(one["CurvatureRate"] / 6, -0.004, 0.004),
-                     "ViewRange": one["Range"], "Valid": 1,
-                     "Type": 1 if side == "Right" else 3}  # fmt: skip
+                     "ViewRange": one["Range"], "Valid": 1, "Type": kind}  # fmt: skip
                 edges[side] = c
-            found.append((0.0023, f"LaneInfo_{side}", line))
             values = {f"RoadEdge{side}_{k}": float(v) for k, v in c.items()}
             found.append((0.00235, f"RoadEdge_{side}", values))
         boxes = [
@@ -812,7 +949,7 @@ class _Sensors:
             if one["active"][i] > 0 and abs(one["ahead"][i]) < 60
         ]
         ahead = BUMPER - CAMERA["x"]
-        rays = samples_sensors.free_space(edges, boxes, ahead) if on_road else {}
+        rays = samples_sensors.free_space(edges, boxes, ahead) if now.edges else {}
         for n in range(samples_sensors.RAYS // 4):
             values = {f"FreeSpace{n * 4 + k}_{axis}": rays.get(f"FreeSpace{n * 4 + k}_{axis}", 0)
                       for k in range(1, 5) for axis in "XY"}  # fmt: skip
@@ -822,12 +959,18 @@ class _Sensors:
 
 def write_vehicle_log(path: Path, seconds: float) -> None:
     """For the vehicle view. The position and all others on the road are invented."""
-    db = cantools.database.load_string(VEHICLE_DBC, "dbc")
     t = np.arange(0, seconds, 0.01)
     d = vehicle_drive(t)
-    traffic, roads, wheels = vehicle_traffic(t, d), {}, vehicle_wheels(t, d)
-    more = {x["name"]: [seen_by(x, one, t) for one in traffic] for x in (CAMERA, CORNER)}
-    sensors = _Sensors(t, d, vehicle_radar(t, d, traffic), db)
+    traffic = vehicle_traffic(t, d)
+    more = {x["name"]: [seen_by(x, one, t) for one in traffic] for x in (CAMERA, CORNER, REAR)}
+    radar = vehicle_radar(t, d, traffic)
+    write_drive(path, t, d, vehicle_wheels(t, d), more, radar, VehicleWorld(t, d))
+
+
+def write_drive(path: Path, t, d: dict, wheels: dict, more: dict, radar: list[dict], world) -> None:
+    """All messages of one drive: of the car itself, and of its sensors."""
+    db = cantools.database.load_string(VEHICLE_DBC, "dbc")
+    sensors = Sensors(t, d, radar, db, world)
     rng = np.random.default_rng(3)
     yaw = np.degrees(d["yaw_rate"]) + YAW_OFFSET + rng.normal(0, 0.05, len(t))
     lat = 50 + np.degrees(d["y"] / 6_371_000)
@@ -846,7 +989,7 @@ def write_vehicle_log(path: Path, seconds: float) -> None:
             if i % 20 == 0:
                 position = {"Latitude": lat[i], "Longitude": lon[i]}
                 messages.append((0.0008, "GPS_Position", position))
-            messages += _seen_messages(i, x, d, more, roads)
+            messages += _seen_messages(i, more)
             messages += sensors.messages(i)
             messages.sort(key=lambda m: m[0])
             for late, name, values in messages:
@@ -889,4 +1032,7 @@ if __name__ == "__main__":
     parser.add_argument("--seconds", type=float, default=120)
     args = parser.parse_args()
     write_all(args.folder, args.seconds)
+    from app import samples_scenarios  # it needs this module
+
+    samples_scenarios.write_all(args.folder)
     print(f"Sample files written to {args.folder}")

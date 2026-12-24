@@ -6,7 +6,7 @@ import { FRONT, REAR, type Seen } from './surroundings'
 
 const gray = look('#aaaaaa')
 const seen = (more: Partial<Seen> = {}): Seen => ({
-  sensor: 'radar', key: '1', name: 'Car', round: false, x: 20, y: 0, length: 4.5, width: 1.8, height: 1.5, measured: {}, up: 0, middle: null, from: null, slot: '1', predicted: false, selected: false, ttc: null, facts: [], moves: null, pace: null, heading: null, ahead: 14, side: 0, speed: '', ...more,
+  sensor: 'radar', key: '1', name: 'Car', round: false, x: 20, y: 0, length: 4.5, width: 1.8, height: 1.5, measured: {}, up: 0, middle: null, from: null, slot: '1', predicted: false, selected: false, ttc: null, facts: [], moves: null, pace: null, heading: null, ahead: 14, side: 0, speed: '', oncoming: false, ...more,
 })
 
 it('has models with the size that is used for scaling them, and that stand on the road', () => {

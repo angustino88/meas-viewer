@@ -3,13 +3,13 @@ import { useTheme } from '../../shared/theme'
 import { Spinner } from '../../shared/ui'
 import type { Light, Sign } from './roadside'
 import { drawLight, drawSign } from './signs'
-import { heightText, type Line, metres, nameOf, placeText, type Scene, type Seen, sideText, spread } from './surroundings'
+import { heightText, type Line, metres, nameOf, paceText, placeText, type Scene, type Seen, sideText, spread } from './surroundings'
 import type { Fact } from './told'
 import { useVehicle } from './vehicle'
 import { sensorColor } from './vehicleDrawing'
 import { SIDES } from './vehicleInputs'
 
-const about = (o: Seen) => [o.speed, o.ttc !== null && `TTC ${o.ttc.toFixed(1)} s`, o.predicted && 'predicted', o.selected && 'selected', heightText(o)].filter(Boolean).join(', ')
+const about = (o: Seen) => [paceText(o), o.ttc !== null && `TTC ${o.ttc.toFixed(1)} s`, o.predicted && 'predicted', o.selected && 'selected', heightText(o)].filter(Boolean).join(', ')
 const sensorName = (sensor: string) => sensor || 'no name'
 const whereText = (x: Sign | Light) => (x.ahead === null ? '' : [x.ahead < 0 ? `${metres(-x.ahead)} behind` : metres(x.ahead), sideText(x.y ?? 0)].filter(Boolean).join(', '))
 

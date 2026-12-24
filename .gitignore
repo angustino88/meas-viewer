@@ -3,8 +3,11 @@
 *.mdf
 *.blf
 *.asc
-# Only this one, which is invented
+# Only these, which are invented
 !/docs/example/vehicle.blf
+!/docs/example/motorway.blf
+!/docs/example/city.blf
+!/docs/example/country_road.blf
 /data/
 backend/data/
 samples/

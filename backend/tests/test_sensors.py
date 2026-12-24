@@ -21,7 +21,7 @@ from test_vehicle import (  # noqa: F401
     nothing_chosen,
 )
 
-from app.processing import vocabulary
+from app.processing import meanings, vocabulary
 from app.processing.formula import Series
 from app.processing.surroundings import Texts, flag, line, moments, share, without_these
 from app.samples import (
@@ -54,7 +54,10 @@ def test_the_example_mapping_fits_to_the_sample():
         options = {name.replace("{n}", x) for n in range(1, 13) for x in (str(n), f"{n:02}")}
         assert options & names, name
         found += 1
-    assert found > 80
+        names -= options | {name.replace("{n}", f"{n:02}") for n in range(13, 33)}
+    assert found > 140
+    # Nothing in the sample is forgotten, except what the corner radar says about the kind.
+    assert {x for x in names if not x.startswith("CrFL_")} == set()
 
 
 def test_the_sample_in_the_repository_is_the_generated_one():
@@ -96,7 +99,7 @@ def test_the_list_of_the_radar():
     # What is in the frames is what was calculated
     message = cantools.database.load_string(VEHICLE_DBC, "dbc").get_message_by_name("Object_07")
     limits = [(x.start // 64, (x.start + x.length - 1) // 64) for x in message.signals]
-    assert message.length == 20 and all(a == b for a, b in limits)
+    assert message.length == 24 and all(a == b for a, b in limits)
     values = {k: v[::50] for k, v in about(t, objects[6]).items()}
     frames = packed(message, {f"Obj07_{k}": v for k, v in values.items()})
     for i, frame in enumerate(frames):
@@ -105,6 +108,33 @@ def test_the_list_of_the_radar():
             for x in message.signals:
                 sent = values[x.name.removeprefix("Obj07_")][i]
                 assert abs(found[x.name] - sent) <= x.scale / 2 + 1e-9, x.name
+
+
+def test_what_the_radar_says_about_the_traffic():
+    """The direction, the lane and what is hidden fit to where everything is."""
+    t = np.arange(0, 100, 0.01)
+    d = vehicle_drive(t)
+    objects = vehicle_radar(t, d, vehicle_traffic(t, d))
+    said = [about(t, x) for x in objects]
+    at = 2000  # drives straight on, behind another car
+    ahead = said[0]
+    assert (ahead["Direction"][at], ahead["Lane"][at], ahead["Occlusion"][at]) == (1, 1, 0)
+    came = said[1]  # towards the car
+    assert (came["Direction"][at], came["Lane"][at]) == (2, 2)
+    walker = said[3]
+    crosses = (walker["Valid"] > 0) & (t > 65) & (t < 71.9)
+    assert crosses.any() and (walker["Direction"][crosses] == 3).all()
+    assert set(walker["Lane"][crosses]) == {1, 2, 3}  # from one side to the other
+    for x, one in zip(objects, said, strict=True):
+        assert (one["Direction"][x["parked"] > 0] == 0).all()
+        assert np.isfinite(one["YawRate"]).all() and np.abs(one["YawRate"]).max() <= 100
+    # The closest thing is never hidden.
+    there = np.array([x["valid"] > 0 for x in objects])
+    far = np.array([np.hypot(x["ahead"] - 3.65, x["left"]) for x in objects])
+    closest = np.where(there, far, np.inf).argmin(axis=0)
+    hidden = np.array([x["Occlusion"] for x in said])
+    seen = there.any(axis=0)
+    assert (hidden[closest, np.arange(len(t))][seen] == 0).all() and (hidden == 2).any()
 
 
 def series(*values, step=0.05):
@@ -133,15 +163,17 @@ def test_keys(key, good):
     ("Level 3", None), ("Notice", None),
 ])  # fmt: skip
 def test_yes_or_no(text, said):
-    assert vocabulary.yes_or_no(text) is said
+    assert meanings.yes_or_no(text) is said
 
 
 def test_flags_and_shares():
-    assert flag(series(0, 1, 2), {}).v.tolist() == [0, 1, 1]
+    assert flag(series(0, 1, 2), {}, "health.blind").v.tolist() == [0, 1, 1]
     # The texts win over the numbers.
-    turned = flag(series(0, 1, 7), {"0": "Blind", "1": "Not blind", "7": "Not available"}).v
+    turned = flag(
+        series(0, 1, 7), {"0": "Blind", "1": "Not blind", "7": "Not available"}, "health.blind"
+    ).v
     assert turned[:2].tolist() == [1, 0] and np.isnan(turned[2])
-    assert flag(series(0, 1), {"0": "Init", "1": "Running"}, starting=True).v[0] == 1
+    assert flag(series(0, 1), {"0": "Init", "1": "Running"}, "health.starting").v[0] == 1
     assert share(series(0.2, 1), "").v.tolist() == [0.2, 1]
     assert share(series(20, 100), "").v.tolist() == [0.2, 1]
     assert share(series(0.5, 1), "%").v.tolist() == [0.005, 0.01]
@@ -149,14 +181,14 @@ def test_flags_and_shares():
 
 
 def test_texts():
-    texts = Texts()
+    texts, key = Texts(), "light.color"
     table = {"1": "Red", "2": "Green", "7": "SNA"}
-    assert texts.read(series(1, 2, 7, 9), table, 1, 0, "").v[[0, 1, 3]].tolist() == [0, 1, 2]
-    assert texts.all == ["Red", "Green", "9"]
-    assert texts.read(series(50, 80), {}, 1, 0, "km/h").v.tolist() == [3, 4]
+    assert texts.read(key, series(1, 2, 7, 9), table, 1, 0, "").v[[0, 1, 3]].tolist() == [0, 1, 2]
+    assert texts.all == ["Red", "Green", "9"] and texts.means == ["red", "green", ""]
+    assert texts.read(key, series(50, 80), {}, 1, 0, "km/h").v.tolist() == [3, 4]
     assert texts.all[3:] == ["50 km/h", "80 km/h"]
     with pytest.raises(ValueError, match="too many"):
-        texts.read(series(*range(400)), {}, 1, 0, "")
+        texts.read(key, series(*range(400)), {}, 1, 0, "")
 
 
 def test_a_line_as_a_polynomial():
@@ -246,16 +278,20 @@ def test_the_camera_of_the_sample(client, drive):  # noqa: F811
     ids = {name: x["id"] for (_, name), x in signals_by_name(client, drive).items()}
     signals = {}
     for kind, name, parts in (
-        ("sign.1", "Sign1", "id:ID valid:Valid type:Type value:Value distance_x:DistX"
-         " distance_y:DistY distance_z:DistZ"),
-        ("sign.2", "Sign2", "id:ID valid:Valid type:Type value:Value distance_x:DistX"
-         " distance_y:DistY distance_z:DistZ"),
-        ("light.1", "TrafficLight1", "id:ID valid:Valid color:Color distance_x:DistX"
-         " distance_y:DistY flashing:Flashing"),
+        *((f"sign.{n}", f"Sign{n}", "id:ID valid:Valid type:Type value:Value distance_x:DistX"
+           " distance_y:DistY distance_z:DistZ passed:Passed more:Supplement lane:Lane"
+           " country:Country existence:ExistProb width:Width") for n in range(1, 5)),
+        *((f"light.{n}", f"TrafficLight{n}", "id:ID valid:Valid color:Color distance_x:DistX"
+           " distance_y:DistY flashing:Flashing arrow:Arrow type:Type lane:Lane height:Height"
+           " relevant:Relevant") for n in range(1, 4)),
+        ("lane.next_left", "LaneNextLeft", "offset:Offset valid:Valid type:Type quality:Quality"),
+        ("lane.next_right", "LaneNextRight", "offset:Offset valid:Valid lane_width:LaneWidth"),
+        ("road", "Road", "width:Width curvature:Curvature heading:Heading"),
+        ("space", "FreeSpace", "valid:Valid confidence:Confidence"),
         ("lane.road_edge_left", "RoadEdgeLeft", "c0:C0 c1:C1 c2:C2 c3:C3 valid:Valid type:Type"),
         ("lane.road_edge_right", "RoadEdgeRight", "c0:C0 c1:C1 c2:C2 c3:C3 valid:Valid"),
-        ("limit", "SpeedLimit", "value:Value valid:Valid source:Source"),
-        ("health", "Cam", "hot:HighTemperature status:SensorState"),
+        ("limit", "SpeedLimit", "value:Value valid:Valid source:Source confidence:Confidence"),
+        ("health", "Cam", "hot:HighTemperature status:SensorState lanes:LaneStatus"),
         *((f"point.{n}", f"FreeSpace{n}", "x:X y:Y") for n in range(1, 13)),
     ):  # fmt: skip
         for part in parts.split():
@@ -263,7 +299,9 @@ def test_the_camera_of_the_sample(client, drive):  # noqa: F811
             signals[f"camera/{kind}.{key}"] = ids[f"{name}_{short}"]
     r = around(client, drive, signals)
     t, texts = np.array(r["t_ns"]) / NS, r["texts"]
-    assert r["notes"] == [] and [x["key"] for x in r["signs"]] == ["camera/1", "camera/2"]
+    assert r["notes"] == [] and [x["key"] for x in r["signs"]] == [
+        f"camera/{n}" for n in range(1, 5)
+    ]
 
     # Every sign stands where it was put up, when it is put next to the car on its path.
     way = np.cumsum(TRUE["speed"] * 0.01)
@@ -273,7 +311,7 @@ def test_the_camera_of_the_sample(client, drive):  # noqa: F811
     for one in r["signs"]:
         at, side, up = (np.array(one[f"distance_{k}"], float) for k in "xyz")
         number = np.array(one["id"], float)
-        for i, (when, across, _, value, high) in enumerate(SIGNS):
+        for i, (when, across, _, value, high, *_) in enumerate(SIGNS):
             here = np.flatnonzero(number == 20 + i)
             if not len(here):
                 continue
@@ -296,9 +334,38 @@ def test_the_camera_of_the_sample(client, drive):  # noqa: F811
         value = thing[name][int(np.searchsorted(t, when))]
         return value if value is None else texts[int(value)]
 
-    (light,) = r["lights"]
-    colors = [said(light, "color", x) for x in (64.8, 65.5, 67)]
-    assert colors == ["Green", "Yellow", "Red"]
+    light, left, walkers = r["lights"]
+    colors = [said(light, "color", x) for x in (64.8, 65.5, 67, 73.5, 75)]
+    assert colors == ["Green", "Yellow", "Red", "Red and yellow", "Green"]
+    assert [said(left, "color", x) for x in (65.5, 66.5, 68)] == ["Green", "Yellow", "Red"]
+    assert [said(x, "arrow", 68) for x in (light, left)] == ["Straight on", "Left"]
+    # Pedestrians never have green together with cars.
+    green = [np.array([x is not None and texts[int(x)] == "Green" for x in one["color"]])
+             for one in (light, left, walkers)]  # fmt: skip
+    assert green[2].any() and not (green[2] & (green[0] | green[1])).any()
+    assert (
+        said(walkers, "type", 45) == "Warning light" and said(walkers, "type", 68) == "Pedestrians"
+    )
+    at = int(np.searchsorted(t, 45))
+    assert walkers["flashing"][at] == 1 and light["relevant"][int(np.searchsorted(t, 68))] == 1
+
+    # A sign that is behind the car has been passed.
+    for one in r["signs"]:
+        behind, ahead = np.array(one["passed"], float), np.array(one["distance_x"], float)
+        assert (behind[ahead < -1] == 1).all() and (behind[ahead > 1] == 0).all()
+    assert said(r["signs"][3], "more", 23) == "Children"
+    kinds = {texts[int(x)] for one in r["signs"] for x in one["type"] if x is not None}
+    assert len(kinds) == 7
+
+    # The road, and the lines of the lanes beside the own one
+    road, at = r["road"]["camera"], int(np.searchsorted(t, 20))
+    assert road["width"][at] == pytest.approx(10.4) and road["curvature"][at] == 0
+    bend = road["curvature"][int(np.searchsorted(t, 32))]
+    assert bend == pytest.approx(np.tan(np.radians(8)) / 2.7, rel=0.01)
+    assert road["width"][int(np.searchsorted(t, 80))] is None  # it parks
+    lines = [r["lanes"][f"camera/next_{x}"] for x in ("left", "right")]
+    assert [x["offset"][at] for x in lines] == pytest.approx([5.25, -4.85], abs=0.01)
+    assert said(r["health"]["camera"], "lanes", 80) == "No lines"
     assert said(r["limit"]["camera"], "value", 20) == "50 km/h"
     assert said(r["limit"]["camera"], "value", 30) == "30 km/h"
     assert r["limit"]["camera"]["value"][int(np.searchsorted(t, 8))] is None

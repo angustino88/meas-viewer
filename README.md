@@ -119,8 +119,22 @@ without the generator. They have curves, other cars, a truck, a pedestrian who m
 car stop hard with a wheel that locks, and parking backwards. The front radar has a list of 32 objects with one CAN FD message for
 each (`Object_01` to `Object_32`): also parked cars, a queue, people on the pavement, cyclists and posts. All 32 are there at 65 s.
 A camera (`Cam_…`) and a corner radar that looks 50° to the left (`CrFL_…`) see the four most important of them. The camera loses the car ahead between 20 and 23 s, and is too hot from 50 to 54 s. The radar only
-predicts the car ahead at 30 s, and is blind from 86 to 92 s. There are also speed limits, a traffic light at 65 s, the edges of the
-road and the free space. Load `docs/vehicle_mapping_example.csv` in **Vehicle** to see all of it.
+predicts the car ahead at 30 s, and is blind from 86 to 92 s. There are also traffic signs, traffic lights at 65 s, the edges of the
+road and the free space. The lines of the lanes beside the own one, the width of the road, and in which lane and direction the others
+drive are there too. The signs are speed limits, a warning with a flashing light above it, no overtaking, no entry, priority road and
+a pedestrian crossing. At the crossing there is one traffic light for the own car, one with an arrow to the left and one for the
+pedestrians. Load `docs/vehicle_mapping_example.csv` in **Vehicle** to see all of it.
+
+There are three more drives in the same folder, also 120 s long each. The same `vehicle.dbc` and mapping fit to them, so they are also good to try the
+comparison and the search in many recordings:
+
+| Recording | What happens, and at which second |
+|---|---|
+| `motorway.blf` | A car in the blind spot (11), changes the lane (14) to overtake a truck, and goes back (28). Another car cuts in (37). Leaves the lane without a reason (50). Gantries with 100 and 80 (50, 59), a traffic jam (60) with a motorcycle between the lanes (70), which ends (80). Changes the lane again (94), and brakes for a truck that drives around a car that has broken down (101 to 112) |
+| `city.blf` | A stop sign with crossing traffic (0), children on a pedestrian crossing (13), a red light and then a green arrow to the left (28 to 35), a bicycle that is passed over the line (46), a child that runs onto the road (60), and give way (77). Drives around a truck that stands in the lane (95), then a parked car leaves its place just ahead (103). Both wait at a red light (113) |
+| `country_road.blf` | Wants to overtake a tractor, but goes back because a car comes (19 to 23), then overtakes it (28). Two deer (56). The sensors have faults: both start late (0), the camera is blocked (40 to 45), the radar is turned to the side (47 to 53), and has failed (60 to 66). In a sharp curve, a car comes over the line in the middle (79). The sun blinds the camera a bit (86 to 93). Overtakes three bicycles (99), and waits for a train (114) |
+
+A second corner radar looks back to the left (`CrRL_…`). It says what is in the blind spot, and how long it takes until something is there.
 
 `sample_network.blf` and `.asc` hold LIN, FlexRay and Ethernet, with a wrong checksum and a missing response on LIN every five seconds.
 Attach `sample_network.arxml` to LIN 1, FlexRay 1 and Ethernet PDU 1.
@@ -645,8 +659,9 @@ that reads 0.5 to 4 % too high, a yaw rate that is wrong by 0.25 °/s, and GPS o
 **Do not trust a whole drive without GPS.** Small errors of the sensors add up. A sensor often shows a small yaw rate while the car
 stands. The viewer measures that at every stop of at least 1 s and removes it. Without any stop the error is much larger.
 
-- Many cars send the speed without a sign. Then the viewer only knows that the car drives backwards from the text of the gear
-  (`R`, `Reverse`, `Rueckwaerts`), or from -1 when the gear has no texts.
+- Many cars send the speed without a sign. Then the viewer only knows that the car drives backwards from the text of the gear, such as
+  `R`, `Gear_Rear` or `Rueckwaertsgang`, or from -1 when the gear has no texts. Otherwise choose the number: see
+  [What the numbers mean](#what-the-numbers-mean).
 - Where samples are missing for more than 1 s (GPS: 5 s) the path has a gap. It is not guessed.
 - On a long way the car is drawn larger than it is.
 - If the path is mirrored, change **Positive yaw rate** or **Positive steering** under **Signals**.
@@ -684,9 +699,26 @@ the recording and does not calculate what would happen with other inputs.
 A sensor can be blind and still send old objects. So the state is shown next to them, and hides nothing. The list also compares the
 number of objects that the radar says with those that arrive.
 
-**The numbers of the states are different in each car**, so the viewer never guesses them. It reads the texts of the DBC or MF4 file. If
-there are none, write them in the column `values`, such as `1=red|2=yellow|3=green`. For the color of a light, the reference
-point of an object and measured or predicted, the signal is not used until then, and a note says so.
+#### What the numbers mean
+
+A gear can be 7, 14 or -1 when the car drives backwards. This is different in each car, and the same is true for the brake, the types of
+objects, signs and lines, the color of a light, and every other state.
+
+1. **By itself.** The viewer reads the texts of the DBC or MF4 file, however they are written: `Gear_Rear`, `R-Gang` and `REVERSE` are all
+   the reverse gear, `OBJ_HGV` and `Lkw` are a truck, and `Dist_SNA` is no distance. A text that is not clear, such as
+   `Between_R_and_N`, is not used.
+2. **By you.** Click the pencil next to a signal under **Signals**. It lists the numbers in this recording, with their text and what the
+   viewer understands. Choose another meaning where it is wrong or **Not known**. What you choose always wins.
+
+- For all objects of a sensor, and for all its lines, you choose it once.
+- **Another text…** is for states that are only shown, such as a zone.
+- Signals that are measured have a **factor**, an **offset** and a **unit** there, and numbers that are **invalid**, such as 4095.
+- **The reverse gear without a text.** With a yaw rate and a steering wheel, the viewer looks for the gear in which the car turns against
+  its steering wheel, and suggests it. It needs at least 2 s of turning backwards. It is only used after you click it.
+- **Keep these signals** remembers it for other recordings, and **Save mapping** writes it in the column `values`.
+
+A number without a text is never guessed. For the color of a light, the reference point of an object and measured or predicted, the signal
+is not used until you choose a meaning, and a note says so.
 
 #### Several sensors
 
@@ -703,7 +735,8 @@ own signals. Add them with **New sensor** under **Signals**, or in the mapping f
 - **Place.** `x` is ahead of the rear axle, `y` to the left, and the angle says where the sensor looks. Many corner radars already
   send their values in the directions of the car: then the angle is 0. If a thing is seen twice at different places, check these first.
 - **Distances** are from the own car, not from the sensor, so that they can be compared. A sensor that does not send the type or the
-  size gets it from the others that see the same thing.
+  size gets it from the others that see the same thing, and also the direction. It is the distance to the closest side: for a truck
+  that crosses the road, this is its long side.
 - A turned sensor needs both parts of the speed, ahead and to the side. Otherwise its speed is not shown.
 
 #### 3D
@@ -813,7 +846,7 @@ Some rows as an example:
 - `{n}` is the number of the object, in the name of the signal, of the message or both. `Obj01` and `Obj1` both work.
 - `message` and `channel` are only needed when several messages have a signal with this name.
 - `factor`, `offset`, `unit` and `values` are for what the DBC file does not say, or says differently: factor · value + offset, in this unit.
-- `values` gives numbers a meaning. Types are `car`, `truck`, `motorcycle`, `bicycle` and `pedestrian`.
+- `values` gives numbers a meaning, as [the pencil](#what-the-numbers-mean) does. Types are `car`, `truck`, `motorcycle`, `bicycle` and `pedestrian`.
 - If all objects are in one message, leave out `{n}`: `sensor_data.moving_object.header.tracking_id` and so on.
 - Files with the names of earlier versions, such as `host.speed` and `object.{n}.distance_x`, can still be read.
 - Tables with `;`, `,` or tabs can be read, and numbers with a decimal comma. Save them in Excel as **CSV UTF-8**.

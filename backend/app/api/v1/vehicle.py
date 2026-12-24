@@ -13,6 +13,7 @@ from app.api.deps import CurrentUser, Db, Storage, ready_measurement
 from app.api.schemas import (
     Adjust,
     AroundQuery,
+    MeaningsQuery,
     SensorOptions,
     VehicleOptions,
     VehicleQuery,
@@ -21,10 +22,9 @@ from app.api.schemas import (
 )
 from app.api.v1.signals import _json, _not_ready, _signals
 from app.domain.models import Signal
-from app.processing import motion, surroundings, vocabulary, wheels
+from app.processing import meanings, motion, reverse, surroundings, vocabulary, wheels
 from app.processing.compute import read_columns, read_series
 from app.processing.formula import Series, held
-from app.processing.names import same_state
 from app.processing.units import convert
 from app.query import export
 from app.services import conversion, event_search, vehicle
@@ -40,7 +40,6 @@ UNITS = {  # what is calculated with, and what a signal without a unit is taken 
     "latitude": ("deg", "deg", "angle"),
     "longitude": ("deg", "deg", "angle"),
 }
-REVERSE = {"r", "rev", "reverse", "reversing", "rueckwaerts", "rückwärts", "rueckwaertsgang"}
 PRESSED = 2  # bar. A pressure sensor never says exactly 0
 
 
@@ -108,23 +107,114 @@ def _number(text: str) -> str:
     return str(int(value)) if value.is_integer() else repr(value)
 
 
-def _is_on(unit: str, table: dict[str, str], values: np.ndarray) -> np.ndarray:
+def _is_on(unit: str, table: dict[str, str], raw: np.ndarray, own: Adjust) -> np.ndarray:
     """Whether the brake is pressed: from the texts of the signal, or from its number."""
+    values = raw * own.factor + own.offset
     bar = convert(unit, "bar")
     on = values * bar[0] > PRESSED if bar else values > 0
     for number, text in table.items():
-        one = {"0": text}
-        if any(same_state(t, one) for t in ("Released", "Off", "Error", "Invalid")):
-            on = np.where(values == float(number), False, on)
-        elif any(same_state(t, one) for t in ("Pressed", "On")):
-            on = np.where(values == float(number), True, on)
+        if means := meanings.meaning("brake", text):
+            on = np.where(raw == float(number), means == "pressed", on)
     return on
 
 
-def _backwards(table: dict[str, str]) -> list[float]:
-    """The numbers of the reverse gear."""
-    texts = [float(k) for k, v in table.items() if v.strip().casefold() in REVERSE]
-    return texts or ([-1.0, -2.0, -3.0] if not table else [])
+MOST_STATES = 100  # numbers of a signal. With more, it is no state
+
+
+@router.post("/measurements/{measurement_id}/meanings")
+def get_meanings(
+    measurement_id: str, body: MeaningsQuery, s: Db, user: CurrentUser, storage: Storage
+) -> Response:
+    """The numbers that an input has in this recording, with their texts and what they mean."""
+    ready_measurement(s, measurement_id, user)
+    own_car = {r: i for r, i in body.signals.items() if r in ("steering", "yaw_rate")}
+    drive = own_car if body.input == "gear" and len(own_car) == 2 else {}
+    by_id = {x.id: x for x in _signals(s, measurement_id, [*body.ids, *drive.values()])}
+    signals = [by_id[i] for i in dict.fromkeys(body.ids)]
+    state, folder = meanings.is_state(body.input), storage.processed_dir(measurement_id)
+    here: set[float] = set()
+    if state:
+        conversion.request(s, list(by_id.values()))
+        if any((x := _not_ready(one)) and x["status"] == "pending" for one in by_id.values()):
+            return _json({"status": "pending"}, 202)
+        files: dict[str, set[str]] = defaultdict(set)
+        for x in signals:
+            if x.file and x.kind == "numeric":
+                files[x.file].add(x.column)
+        if sum(export.count_samples(folder / f, 0, 2**62) * len(c) for f, c in files.items()) > (
+            MOST_SAMPLES
+        ):
+            raise HTTPException(413, "These signals have too many samples to list their numbers.")
+        for file, columns in files.items():
+            for series in read_columns(folder / file, sorted(columns), 0, 2**62).values():
+                here.update(np.unique(series.v[np.isfinite(series.v)]).tolist())
+    many = len(here) > MOST_STATES
+    in_file: dict[str, str] = {}
+    for x in reversed(signals):
+        in_file |= {_number(k): text for k, text in (x.value_table or {}).items()}
+    user_ = {_number(k): text for k, text in body.values.items()}
+    listed = {float(k) for k in (in_file | user_)} | (set() if many else here)
+    texts = any(meanings.meaning(body.input, x) != "invalid" for x in (in_file | user_).values())
+    numbers = []
+    for value in sorted(listed):
+        number = _number(repr(value))
+        numbers.append(
+            {
+                "number": number,
+                "here": value in here if state else None,
+                "text": in_file.get(number, ""),
+                "means": meanings.meaning(body.input, in_file.get(number, "")),
+                "own": meanings.meaning(body.input, user_.get(number, "")),
+                "alone": meanings.alone(body.input, value, texts),
+            }
+        )
+    guess = None
+    if drive and not many and not _backwards(in_file | user_, here):
+        guess = _reverse_gear(folder, by_id, body, drive)
+    return _json(
+        {
+            "status": "ready",
+            "choices": meanings.choices(body.input),
+            "understood": meanings.understood(body.input),
+            "state": state,
+            "free": meanings.is_free(body.input),
+            "scaled": meanings.is_scaled(body.input),
+            "many": many,
+            "unit": next((x.unit for x in signals if x.unit), ""),
+            "numbers": numbers,
+            "reverse": guess,
+        }
+    )
+
+
+def _reverse_gear(
+    folder: Path, by_id: dict[str, Signal], body: MeaningsQuery, drive: dict[str, str]
+) -> str | None:
+    """The number in which the car seems to drive backwards. Nobody has said it yet."""
+    used = {"gear": by_id[body.ids[0]], **{role: by_id[i] for role, i in drive.items()}}
+    if any(x.file is None or x.kind != "numeric" for x in used.values()):
+        return None
+    series = {role: read_series(folder / x.file, x.column) for role, x in used.items()}
+    if sum(len(x.t) for x in series.values()) > MOST_SAMPLES:
+        return None
+    try:
+        for role in drive:
+            factor, offset = _scale(role, used[role], body.adjust, [])
+            series[role] = Series(series[role].t, series[role].v * factor + offset)
+    except HTTPException:  # a wrong unit. The view already says so
+        return None
+    found = reverse.from_the_drive(series["gear"], series["yaw_rate"], series["steering"])
+    return None if found is None else _number(repr(found))
+
+
+def _backwards(table: dict[str, str], here: set[float] | None = None) -> list[float]:
+    """The numbers of the reverse gear. With `here`, only those that are in the recording."""
+    means = {float(number): meanings.meaning("gear", text) for number, text in table.items()}
+    found = [number for number, x in means.items() if x == "reverse"]
+    # A text such as "invalid" alone says nothing about the other numbers.
+    if not found and set(means.values()) <= {meanings.INVALID}:
+        found = [-1.0, -2.0, -3.0]
+    return found if here is None else [x for x in found if x in here]
 
 
 Column = tuple[Path, str, float, float]
@@ -196,6 +286,11 @@ def get_vehicle(
         notes.append(f"The path cannot be taken from the {o.path.replace('_', ' ')}.")
     from_wheels = wheels.usable(rolling) and not (o.speed_signal and "speed" in signals)
     back = _backwards(texts["gear"]) if "gear" in signals else []
+    if "gear" in signals and not back and not (body.adjust.get("gear") or Adjust()).values:
+        notes.append(
+            f"No text of {signals['gear'].name} says which number is the reverse gear. If the car"
+            " drives backwards, click the pencil next to it under Signals."
+        )
     columns = tuple(
         (role, (folder / x.file, x.column, *scales.get(role, (1.0, 0.0))))
         for role, x in signals.items()
@@ -227,7 +322,7 @@ def get_vehicle(
             wheel = v * scales[role][0] + scales[role][1]
         elif role == "brake":
             own = body.adjust.get(role) or Adjust()
-            braking = _is_on(own.unit or x.unit, texts[role], v * own.factor + own.offset)
+            braking = _is_on(own.unit or x.unit, texts[role], v, own)
         elif role == "gear" and back:
             backwards = np.isin(v, back)
     speed, slips = None, {}
@@ -290,13 +385,13 @@ class _Reader:
                 v[series.v == float(number)] = surroundings.type_of(text)
             return {name: Series(series.t, v)}
         if meaning == vocabulary.FLAG:
-            return {name: surroundings.flag(series, table, name == "starting")}
+            return {name: surroundings.flag(series, table, key)}
         if meaning == vocabulary.TEXT:
             if not table and (kind, name) in vocabulary.NEEDS_TEXTS:
                 about = f"{sensor}: " if sensor else ""
                 self.notes[
-                    f"{about}Say what the numbers of {x.name} mean, in the column “values” of the"
-                    " mapping. It is not used."
+                    f"{about}Say what the numbers of {x.name} mean: click the pencil next to it"
+                    " under Signals. It is not used."
                 ] = None
                 return {}
             if name == "value" and f"{key.rpartition('.')[0]}.unit" in self.signals:
@@ -304,12 +399,12 @@ class _Reader:
             elif kind == "limit" and name == "value":
                 unit = unit or "km/h"
             try:
-                return {name: self.texts.read(series, table, own.factor, own.offset, unit)}
+                return {name: self.texts.read(key, series, table, own.factor, own.offset, unit)}
             except ValueError as error:
                 self.notes[f"{x.name} {error}"] = None
                 return {}
         if meaning == vocabulary.SHARE:
-            states = [x for x in table.values() if x.strip().casefold() not in surroundings.NOTHING]
+            states = [x for x in table.values() if not meanings.nothing(x)]
             if states:  # classes such as "high" are no number
                 return (
                     {"valid": surroundings.is_there(series, table)} if name == "existence" else {}
@@ -405,6 +500,7 @@ def get_surroundings(
         seen.add(thing, parts)
     notes = [*reader.notes, *seen.mirrored()]
     return _json({"status": "ready", "t_ns": t, **seen.answer(), "texts": reader.texts.all,
+                  "means": reader.texts.means,
                   "notes": notes})  # fmt: skip
 
 
