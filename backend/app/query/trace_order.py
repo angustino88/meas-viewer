@@ -16,6 +16,7 @@ from app.domain import buses
 from app.query.duck import cursor
 from app.query.frames import SAME, TraceFilter, first_at, row_of
 from app.query.layout import NO_PAGE
+from app.query.pdus import Index, Messages
 
 Column = Literal[
     "time", "gap", "cycle", "channel", "id", "name", "direction", "type", "dlc", "length", "data"
@@ -39,6 +40,12 @@ BY: dict[str, list[str]] = {
 }
 
 
+def pdu_index(path: Path, messages: Messages) -> Index:
+    """Where the PDUs in containers are. Attaching another file changes the messages."""
+    key = (str(path), "pdus", tuple(sorted(messages.items(), key=lambda x: x[0])))
+    return _remember(key, lambda: Index(path, messages))
+
+
 class _Sorted(NamedTuple):
     frames: np.ndarray  # frame numbers in the wanted order
     kept: np.ndarray | None  # the same in the order of the recording. None: all frames
@@ -48,7 +55,7 @@ class _Sorted(NamedTuple):
         return self.frames.nbytes + (0 if self.kept is None else self.kept.nbytes)
 
 
-_known: OrderedDict[tuple, _Sorted | np.ndarray] = OrderedDict()
+_known: OrderedDict[tuple, _Sorted | np.ndarray | Index] = OrderedDict()
 _lock = threading.Lock()
 _building = threading.Lock()  # one at a time, because the pages of a trace are asked for together
 
@@ -218,10 +225,11 @@ def find(
     data: str = "",
     like: tuple[int, int, bool] | None = None,
     page: str | None = None,
+    inside: np.ndarray | None = None,
 ) -> dict | None:
     """The next frame with these bytes, or with the identifier `like`, from the frame `after` on, in
     the order of the trace. From the last one it goes on with the first. With a `page`, only frames
-    with this multiplexer value."""
+    with this multiplexer value, and with `inside` only these."""
     # A row with this identifier passes the filter, so nothing is lost when it replaces the others.
     # An order has only its own frames, so there is no need to compare all of them again.
     wanted = replace(f, data=data or f.data, page=page, changed=None if order else f.changed)
@@ -242,6 +250,8 @@ def find(
     hits = _remember((str(path), "hits", where, repr(params)), build)
     if len(hits) > MOST_FRAMES:
         raise TooManyFrames
+    if inside is not None:
+        hits = np.intersect1d(hits, inside, assume_unique=True)
     places = order.places(hits) if order else hits
     if not len(places):
         return None

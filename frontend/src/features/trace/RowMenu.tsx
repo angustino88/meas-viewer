@@ -11,7 +11,7 @@ import { newComment } from './marks'
 import { rowText, split, useColumns } from './columns'
 import { moveFocus, placeMenu } from './menu'
 import { isPinned, pinOf, togglePin } from './pins'
-import { groupOf } from './row'
+import { groupsOf } from './row'
 
 export interface MenuAt { row: Frame; x: number; y: number }
 
@@ -41,9 +41,8 @@ export function RowMenu({ at: { row, x, y }, groups, choice, onChoice, onStep, o
   const pinCount = useLayout((s) => s.pins.length)
   const pinned = useLayout((s) => isPinned(s.pins, row))
   const plotted = useWorkspace((s) => s.signals)
-  const group = groupOf(row, groups)
-  const signals = group?.signals.filter((s) => usable(s, group)) ?? []
-  const missing = signals.filter((s) => !plotted[s.id])
+  const signals = groupsOf(row, groups).flatMap((group) => group.signals.filter((s) => usable(s, group)).map((signal) => ({ signal, group })))
+  const missing = signals.filter(({ signal }) => !plotted[signal.id])
   const hidden = key && choose(choice, [key], false)
 
   function onKey(e: KeyboardEvent) {
@@ -57,7 +56,7 @@ export function RowMenu({ at: { row, x, y }, groups, choice, onChoice, onStep, o
   return (
     <div ref={menu} popover="auto" className="row-menu" role="menu" aria-label="Frame" onKeyDown={onKey} onContextMenu={(e) => e.preventDefault()}
       onToggle={(e) => { if (e.newState === 'closed') onClose() }}>
-      <p>{key ? [row.name, row.multiplexer, idText(row), channelName(row.channel)].filter(Boolean).join(' · ') : row.error_type ?? 'Error frame'}</p>
+      <p>{key ? [row.name, row.pdu && `in ${row.pdu.container}`, row.multiplexer, idText(row), channelName(row.channel)].filter(Boolean).join(' · ') : row.error_type ?? 'Error frame'}</p>
       {item('Show only this message', () => onChoice({ hide: false, keys: [key!] }), { off: !key })}
       {item('Hide this message', () => onChoice(hidden || null), { off: !hidden || (!hidden.hide && !hidden.keys.length) })}
       {choice && item('Show all messages', () => onChoice(null))}
@@ -68,7 +67,7 @@ export function RowMenu({ at: { row, x, y }, groups, choice, onChoice, onStep, o
       {item('Previous frame of this message', () => onStep(row, true), { off: !key, keys: 'Alt ↑' })}
       <hr />
       {item(signals.length && !missing.length ? 'Its signals are drawn' : missing.length > 1 ? `Draw its ${formatCount(missing.length)} signals` : 'Draw its signal',
-        () => useWorkspace.getState().addMany(missing.map((signal) => ({ signal, group: group! }))),
+        () => useWorkspace.getState().addMany(missing),
         { off: !missing.length || missing.length > MOST_SIGNALS - Object.keys(plotted).length })}
       {item('Compare with the selected frame', () => onCompare(other!, row), { off: !other })}
       {item('Write a comment here', () => newComment(row))}

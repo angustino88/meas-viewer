@@ -35,7 +35,7 @@ const NO_ROWS: Frame[] = []
 export function TracePanel({ m, groups, shown: visible }: { m: Measurement; groups: Group[]; shown: boolean }) {
   const { fixed, filter, typed, onlyFound, sorting, follow } = useTrace()
   const [choosing, setChoosing] = useState(false)
-  const [found, setFound] = useState<{ row: Frame; number: number | null } | null>(null) // number: of the bytes that were found
+  const [found, setFound] = useState<{ row: Frame; number: number | null; pdu: string | null } | null>(null) // number: of the bytes that were found
   const [menu, setMenu] = useState<MenuAt & { other: Frame | null } | null>(null)
   const closeMenu = useCallback(() => setMenu(null), [])
   const [place, setPlace] = useState<Place | null>(null) // of the signal that was clicked
@@ -175,18 +175,18 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
   }
   function step(row: Frame, back: boolean) {
     const like = keyOf(row)
-    // A row in fixed position has only frames with the same value of the multiplexer.
-    if (like) goToNext({ like, ...(fixed && row.page !== null ? { page: row.page } : {}) }, row.frame, back)
+    // A row in fixed position has only frames with the same value of the multiplexer, or with the same PDU.
+    if (like) goToNext({ like, ...(fixed && row.page !== null ? { page: row.page } : {}), ...(row.pdu && row.name ? { pdu: row.name } : {}) }, row.frame, back)
   }
   // Quick presses wait for each other, and go on from where the one before arrived.
   const steps = useRef({ waiting: 0, last: Promise.resolve<Frame | null>(null) })
-  function goToNext(what: { bytes: string } | { like: string }, from: number | undefined, back: boolean) {
+  function goToNext(what: { bytes: string } | { like: string; pdu?: string }, from: number | undefined, back: boolean) {
     const s = steps.current
     if (s.waiting > 3) return // a key that is held down
     const before = s.waiting++ ? s.last : Promise.resolve(null)
     s.last = before.then((row) => moveToNext(what, row?.frame ?? from, back)).finally(() => { s.waiting-- })
   }
-  async function moveToNext(what: { bytes: string } | { like: string }, from: number | undefined, back: boolean): Promise<Frame | null> {
+  async function moveToNext(what: { bytes: string } | { like: string; pdu?: string }, from: number | undefined, back: boolean): Promise<Frame | null> {
     const order = fixed ? null : sort
     try {
       const next = await api.find(m.id, inView, order, what, from, back)
@@ -194,7 +194,7 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
       setMessage('like' in what && next.count === 1 ? 'There is no other frame of this message in the trace.' : null)
       const [row] = await api.frames(m.id, inView, order, next.offset, 1)
       if (!row) return null
-      setFound({ row, number: 'bytes' in what ? next.number : null })
+      setFound({ row, number: 'bytes' in what ? next.number : null, pdu: 'like' in what ? what.pdu ?? null : null })
       reveal.current = !fixed && 'bytes' in what
       if (fixed) goTo(row.t_ns)
       else { showRow(next.offset); select(row) }
@@ -377,7 +377,7 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
         </div>
       )}
       {(message || error) && <Notice tone={error ? 'error' : 'warning'}>{error?.message ?? message}</Notice>}
-      {fixed && <FixedTrace m={m} groups={groups} rows={latest} pinned={pinned} pins={pins} place={place} onPlace={setPlace} bookmarks={bookmarks} find={pattern.text} found={found?.row ?? null} onStep={step} onMenu={openMenu} sort={sorting.fixed} onSort={(by) => changeSorting({ fixed: nextSort(sorting.fixed, by) })} />}
+      {fixed && <FixedTrace m={m} groups={groups} rows={latest} pinned={pinned} pins={pins} place={place} onPlace={setPlace} bookmarks={bookmarks} find={pattern.text} found={found?.row ?? null} foundPdu={found?.pdu ?? null} onStep={step} onMenu={openMenu} sort={sorting.fixed} onSort={(by) => changeSorting({ fixed: nextSort(sorting.fixed, by) })} />}
       {/* Only hidden, so that it is still at the same place afterwards. */}
       <div className="trace-body" hidden={fixed} ref={body} role="grid" aria-rowcount={total} tabIndex={0} onKeyDown={onKey}>
         <TraceSheet groups={groups} bytes={longest} names={names} ids={ids} sort={sort} onSort={changeSort}>

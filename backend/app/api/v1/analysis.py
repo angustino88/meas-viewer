@@ -18,6 +18,7 @@ from app.api.deps import (
 )
 from app.api.schemas import ComputedSignal, ExportRequest, SignalOut, XyQuery
 from app.api.v1.signals import _json, _not_ready, _signals
+from app.decoders import containers
 from app.domain.models import DatabaseAttachment, Signal, new_id
 from app.processing.checks import counter_range
 from app.processing.compute import read_series
@@ -79,14 +80,14 @@ def counter(
     if x.file is None:
         return _json({"status": "pending"}, 202)
     attachment = s.get_one(DatabaseAttachment, x.group.attachment_id)
+    messages = databases.matcher_of(attachment, storage).messages
+    if x.group.message_id is None:  # in containers
+        messages = [p.message for m in messages for p in containers.pdus_of(m)]
+        messages = [m for m in messages if m.name == x.group.name]
+    else:
+        messages = [m for m in messages if m.frame_id == x.group.message_id]
     found = next(
-        (
-            y
-            for m in databases.matcher_of(attachment, storage).messages
-            if m.frame_id == x.group.message_id
-            for y in m.signals
-            if y.name == x.name
-        ),
+        (y for m in messages for y in m.signals if y.name == x.name),
         None,
     )
     values = read_series(storage.processed_dir(measurement_id) / x.file, x.column).v

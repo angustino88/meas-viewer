@@ -11,7 +11,9 @@ from sqlalchemy import select
 
 from app.core.config import get_settings
 from app.core.db import session_scope
-from app.decoders.bulk import decode_message
+from app.decoders import containers
+from app.decoders.bulk import decode_matrix, payload_matrix
+from app.domain import buses
 from app.domain.models import (
     ChannelGroup,
     GroupState,
@@ -21,6 +23,7 @@ from app.domain.models import (
 )
 from app.parsers.mdf import MdfReader
 from app.query import frames as frame_query
+from app.query import pdus
 from app.storage.local import LocalStorage
 
 log = logging.getLogger(__name__)
@@ -97,29 +100,43 @@ def _publish_channels(measurement_id, by_channel, channels, file, t_ns) -> None:
 
 
 def decode_group(measurement_id: str, group_id: str, storage: LocalStorage, report: Report) -> None:
-    """All signals of one CAN message, for one channel (and J1939 source address)."""
+    """All signals of one message, for one channel (and J1939 source address), or of a PDU in
+    containers."""
     with session_scope() as s:
         group = s.get_one(ChannelGroup, group_id)
         matcher, channel = frame_query.matcher_for(s, group.attachment_id, storage)
-        entries = frame_query.identifiers_for(
-            s, measurement_id, channel, matcher, group.message_id, group.source_address
-        )
+        in_containers = group.message_id is None
+        if in_containers:
+            keys = frame_query.recorded_identifiers(s, measurement_id)
+        else:
+            entries = frame_query.identifiers_for(
+                s, measurement_id, channel, matcher, group.message_id, group.source_address
+            )
+        name = group.name
         source_address = group.source_address
         signal_ids = {x.name: x.id for x in group.signals}
-    if not entries:
+    path = storage.frames_path(measurement_id)
+    if in_containers:
+        found = {
+            buses.pack(channel, i, int(extended)): match.message
+            for number, i, extended in keys
+            if number == channel and (match := matcher.find(i, extended))
+        }
+        found = {key: m for key, m in found.items() if containers.of(m)}
+        message, t_ns, data, sizes = pdus.payloads(path, found, name)
+    elif entries:
+        can_id, extended = entries[0]
+        message = matcher.find(can_id, extended).message
+        t_ns, payloads = frame_query.payloads(path, channel, [e[0] for e in entries], extended)
+        data, sizes = payload_matrix(payloads, message.length)
+    else:
         raise ValueError("This message is not in the recording.")
-
-    can_id, extended = entries[0]
-    message = matcher.find(can_id, extended).message
-    t_ns, payloads = frame_query.payloads(
-        storage.frames_path(measurement_id), channel, [e[0] for e in entries], extended
-    )
     report(None)
     if len(t_ns) > 1 and np.any(t_ns[1:] < t_ns[:-1]):
         order = np.argsort(t_ns, kind="stable")
         t_ns = t_ns[order]
-        payloads = [payloads[i] for i in order]
-    decoded = decode_message(message, payloads)
+        data, sizes = data[order], sizes[order]
+    decoded = decode_matrix(message, data, sizes)
     # Signals of one multiplexer page get their own time axis. On the axis of the whole
     # message, every frame with another page would look like a gap.
     pages: dict[tuple, list[int]] = {}

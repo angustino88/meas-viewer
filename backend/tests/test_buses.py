@@ -214,7 +214,7 @@ def clusters():
 
 def test_all_buses_of_an_arxml_file(clusters):
     assert {c.name: (c.bus, len(c.messages), c.unread) for c in clusters.values()} == {
-        "Steering": (buses.CAN, 1, 0),
+        "Steering": (buses.CAN, 3, 0),
         "Doors": (buses.LIN, 1, 0),
         "Chassis": (buses.FLEXRAY, 3, 0),
         "Backbone": (buses.PDU, 2, 0),
@@ -224,8 +224,8 @@ def test_all_buses_of_an_arxml_file(clusters):
 
 
 def test_can_messages_are_those_of_cantools(clusters):
-    [expected] = cantools.database.load_string(samples_network.arxml(), "arxml").messages
-    [found] = clusters["Steering"].messages
+    expected = cantools.database.load_string(samples_network.arxml(), "arxml").messages[0]
+    found = clusters["Steering"].messages[0]
     assert (found.name, found.frame_id, found.length) == (expected.name, 0x100, 8)
     data = bytes.fromhex("2F5B010000000000")
     assert found.decode(data) == expected.decode(data)

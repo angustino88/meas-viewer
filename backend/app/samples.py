@@ -408,6 +408,8 @@ def write_all(folder: Path, seconds: float = 120) -> None:
     (folder / "sample_network.arxml").write_text(samples_network.arxml())
     for name in ("sample_network.blf", "sample_network.asc"):
         samples_network.write_log(folder / name, seconds, START.timestamp())
+    for name in ("sample_container.blf", "sample_container.asc"):
+        samples_network.write_container_log(folder / name, seconds, START.timestamp())
 
 
 if __name__ == "__main__":

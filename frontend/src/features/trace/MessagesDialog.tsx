@@ -27,7 +27,7 @@ function Choice({ all, choice: old, onChange, onClose }: Props & { all: Identifi
   const [choice, setChoice] = useState(old)
   const [text, setText] = useState('')
   const search = createSearch(text, { mode: 'words', matchCase: false, comments: false })
-  const listed = all.filter((i) => search.test({ name: i.name ?? '', context: `${idText(i)} ${channelName(i.channel).replaceAll(' ', '')}` }))
+  const listed = all.filter((i) => search.test({ name: [i.name, ...i.pdus].join(' '), context: `${idText(i)} ${channelName(i.channel).replaceAll(' ', '')}` }))
   const ticked = all.filter((i) => isShown(choice, i.key)).length
   const setAll = (shown: boolean) => setChoice(search.empty ? (shown ? null : { hide: false, keys: [] }) : choose(choice, listed.map((i) => i.key), shown))
   return (
@@ -53,7 +53,7 @@ function Choice({ all, choice: old, onChange, onClose }: Props & { all: Identifi
                   <td><input type="checkbox" aria-label={`${i.name ?? id} on ${channelName(i.channel)}`} checked={shown} onChange={change} onClick={(e) => e.stopPropagation()} /></td>
                   <td className="right number" title={channelName(i.channel)}>{channelShort(i.channel)}</td>
                   <td className="number">{id}</td>
-                  <td>{i.name}{i.source_address !== null && <span className="muted"> from {hex2(i.source_address)}</span>}</td>
+                  <td title={i.pdus.length ? `Can have the PDUs ${i.pdus.join(', ')}` : undefined}>{i.name}{i.source_address !== null && <span className="muted"> from {hex2(i.source_address)}</span>}</td>
                   <td className="right number">{formatCount(i.frame_count)}</td>
                 </tr>
               )

@@ -2,6 +2,7 @@
 
 from cantools.database.can import Message
 
+from app.decoders import containers
 from app.decoders.dbc import Match, MessageMatcher
 from app.domain import buses
 
@@ -17,6 +18,8 @@ def of(match: Match, bus: int = buses.CAN) -> dict | None:
     if bus == buses.FLEXRAY:  # The bus sends a slot when it is due, and pads it.
         return None
     if bus == buses.PDU:  # The length in the file is only the longest one.
+        return {"length": None, **_cycle(message)}
+    if containers.of(message):  # as long as the PDUs that are in it this time
         return {"length": None, **_cycle(message)}
     # J1939 sends longer messages in several frames with other identifiers.
     whole = match.source_address is None or not _long(message)

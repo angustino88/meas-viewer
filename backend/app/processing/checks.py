@@ -19,7 +19,16 @@ import pyarrow.parquet as pq
 from cantools.database.can import Message
 from cantools.database.can import Signal as DbcSignal
 
-from app.decoders.bulk import Decoded, decode_matrix, presence, raw_values, segments, signal_bits
+from app.decoders.bulk import (
+    Decoded,
+    binary,
+    decode_matrix,
+    gather,
+    presence,
+    raw_values,
+    segments,
+    signal_bits,
+)
 from app.decoders.dbc import Match
 from app.processing import crc
 from app.processing.algorithms import KNOWN, Use, read_value
@@ -959,18 +968,8 @@ def analyze(
 
 def _payloads(table: pa.Table, rows: np.ndarray, length: int) -> tuple[np.ndarray, np.ndarray]:
     """The same as `payload_matrix`, straight from the memory of the table."""
-    column = table["data"].combine_chunks()
-    _, offsets, content = column.buffers()
-    offsets = np.frombuffer(offsets, "int32")[column.offset : column.offset + len(column) + 1]
-    sizes = (offsets[1:] - offsets[:-1])[rows].astype("int64")
-    if not content or not length:
-        return np.zeros((len(rows), length), "uint8"), sizes
-    content = np.frombuffer(content, "uint8")
-    at = offsets[:-1][rows].astype("int64")[:, None] + np.arange(length)
-    data = content[np.minimum(at, len(content) - 1)]
-    if (sizes < length).any():
-        data[np.arange(length) >= sizes[:, None]] = 0
-    return data, sizes
+    content, starts, sizes = binary(table["data"].combine_chunks())
+    return gather(content, starts[rows], sizes[rows], length), sizes[rows]
 
 
 def _sample(m: _Message, table: pa.Table, rows: np.ndarray, most: int) -> None:

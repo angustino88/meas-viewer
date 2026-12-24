@@ -4,8 +4,11 @@ import { withoutCycle } from '../../shared/buses'
 /** A signal whose place is shown in the data of its message. */
 export interface Place { message: string; signal: string; bits: DecodedValue['place'] }
 
-/** Frames in which a signal is at the same place. */
-export const messageOf = (r: Frame) => [r.channel, withoutCycle(r.channel, r.can_id), r.extended, r.page].join('/')
+/** Frames in which a signal is at the same place. In a container that depends on the PDUs that are in it. */
+export const messageOf = (r: Frame) => {
+  const inside = r.pdu ? [r.name] : (r.pdus ?? []).map((p) => `${p.header}@${p.first}`)
+  return [r.channel, withoutCycle(r.channel, r.can_id), r.extended, r.page, ...inside].join('/')
+}
 
 export const placeIn = (row: Frame, place: Place | null) => (place && !row.error && place.message === messageOf(row) ? place.bits : undefined)
 

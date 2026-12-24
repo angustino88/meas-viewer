@@ -24,7 +24,7 @@ Browser-based viewer for automotive measurement files and logs of CAN, LIN, Flex
 - **Command search:** `Ctrl` `K` finds every command and every signal
 - **Buses:** CAN, CAN FD, LIN, FlexRay and Ethernet from BLF and ASC, in one trace, with the PDUs and SOME/IP messages in Ethernet frames, see [LIN, FlexRay and Ethernet](#lin-flexray-and-ethernet)
 - **Trace:** every frame with ID, flags and all of its data, and error frames with their type, with or without a DBC or ARXML file. **Fixed position** shows one row per ID as at the probe, with its changed bytes
-- **DBC and ARXML decoding:** attach files per channel, later recordings with the same messages get them automatically, expand a frame to see its signals, draw any signal
+- **DBC and ARXML decoding:** attach files per channel, also with [container PDUs](#container-pdus), later recordings with the same messages get them automatically, expand a frame to see its signals, draw any signal
 - **J1939:** messages are matched by PGN, and each source address has its own signals
 - **Time:** whole nanoseconds everywhere
 - **Login and roles:** everyone signs in with Microsoft Entra ID (Azure AD), as a user or an administrator. Files are private until their owner shares them; administrators can open everything
@@ -101,6 +101,7 @@ checksums at 75 s and an invalid state at 90 s. The CAN FD message `BatteryStatu
 
 `sample_network.blf` and `.asc` hold LIN, FlexRay and Ethernet, with a wrong checksum and a missing response on LIN every five seconds.
 Attach `sample_network.arxml` to LIN 1, FlexRay 1 and Ethernet PDU 1.
+`sample_container.blf` and `.asc` hold CAN FD frames with several PDUs in each. Attach the same ARXML file to CAN 1, see [Container PDUs](#container-pdus).
 
 ```bash
 cd backend && python -m app.samples ../samples
@@ -327,8 +328,31 @@ that you uploaded before get them when you open them. The list of files says fro
   expired.
 
 From an ARXML file the viewer reads frames, PDUs, signals with their scaling, units and names of values, cycle times, senders and
-multiplexers. It does not read container PDUs with a header for each part, signals longer than 64 bits and end-to-end protection.
+multiplexers, and [container PDUs](#container-pdus). It does not read signals longer than 64 bits and end-to-end protection.
 Attaching says when a frame of the file could not be read.
+
+### Container PDUs
+
+A long frame, most often CAN FD, can carry several PDUs, and other ones each time. The ARXML file calls that a container PDU. The viewer
+splits it, on CAN, FlexRay and in the PDUs of Ethernet, so that each PDU can be used like a message:
+
+![A container and its PDUs in fixed position](docs/containers.png)
+
+| Where | What you see |
+|---|---|
+| **Signals** | One entry for each PDU, for example `MotorPdu` of `CAN 1 container`, with its signals to draw, measure and export. A PDU that several containers carry is one entry |
+| Trace, **Chronological** | One row per frame, with the names of the PDUs that are in it. Expand it for the ID, bytes and signals of each PDU |
+| Trace, **Fixed position** | Below the container, one row per PDU with its own last value, bytes and **Δt ID**. It can be from an earlier frame than the container's. With a filter for bytes, only the containers are shown |
+| **Next frame**, **Previous frame** | On the row of a PDU in fixed position: the next frame that carries this PDU |
+| **IDs or names**, **Messages** | The name of a PDU finds the containers that can carry it |
+
+- **PDUs with a header:** 4 bytes (24-bit ID and 8-bit length) or 8 bytes (32 bits each), in the byte order that the file gives. The length
+  in the header counts. An ID of 0 or a length that goes past the end is padding: nothing after it is read.
+- **PDUs at fixed places:** a PDU with an update bit only counts when the bit is set.
+- **An ID that the file does not know** is shown as `0xA07` with its bytes, and a warning appears when you attach the file.
+- **Secured PDUs** are read without checking the authenticator. A container inside another container is not split.
+- **Bus health** checks the containers like other messages, but not their length, and no counters, checksums and invalid values of the PDUs inside.
+- ARXML files that were attached with an older version have no entries for these PDUs. Detach such a file and attach it again.
 
 ## LIN, FlexRay and Ethernet
 
@@ -734,6 +758,7 @@ Settings are environment variables that start with `MV_`, listed in `backend/app
 - Event search, XY plots and formulas over signals of different recordings
 - Raw CAN frames stored inside MF4 files (these groups are skipped with a note)
 - J1939 messages longer than 8 bytes
+- Counters, checksums and invalid values inside container PDUs in **Bus health**
 - LDF and FIBEX files. LIN and FlexRay need an ARXML file for their signals
 - Raw Ethernet recordings (PCAP), and the parts of Ethernet that are listed [above](#lin-flexray-and-ethernet)
 - MOST and K-Line, and the events of LIN and FlexRay that are no frames, such as wake-up and sleep

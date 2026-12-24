@@ -202,13 +202,13 @@ export const api = {
   seek: (id: string, filter: TraceFilter, sort: TraceSort, t_ns: number) =>
     request<{ offset: number }>(`${m(id)}/frames/seek?${traceParams(filter, { t_ns }, sort)}`),
   /** The next row with these bytes or this message after a frame, or the one before it. */
-  find: (id: string, filter: TraceFilter, sort: TraceSort, what: { bytes: string } | { like: string; page?: string }, after: number | undefined, back: boolean) =>
+  find: (id: string, filter: TraceFilter, sort: TraceSort, what: { bytes: string } | { like: string; page?: string; pdu?: string }, after: number | undefined, back: boolean) =>
     request<{ number: number; count: number; offset: number } | null>(`${m(id)}/frames/find?${traceParams(filter, { ...what, back: String(back), ...(after === undefined ? {} : { after }) }, sort)}`),
   identifiers: (id: string) => request<Identifier[]>(`${m(id)}/frames/identifiers`),
   latestFrames: (id: string, filter: TraceFilter, t_ns: number | null, signal?: AbortSignal) =>
     request<Frame[]>(`${m(id)}/frames/latest?${traceParams(filter, t_ns === null ? {} : { t_ns })}`, { signal }),
-  frameSignals: (id: string, frame: number) =>
-    request<DecodedValue[]>(`${m(id)}/frames/${frame}/signals`),
+  frameSignals: (id: string, { frame, pdu }: Pick<Frame, 'frame' | 'pdu'>) =>
+    request<DecodedValue[]>(`${m(id)}/frames/${frame}/signals${pdu ? `?first=${pdu.first}` : ''}`),
 
   databases: (workspace: string | null) => request<Database[]>(at('/databases', workspace)),
   uploadDatabase: (workspace: string | null, file: File) => {

@@ -10,7 +10,7 @@ import { frameType, groupOf, nameText } from './row'
 import { sortRows } from './sort'
 
 const row = (channel: number, can_id: number, more: Partial<Frame> = {}) => ({
-  frame: 0, t_ns: 0, channel, can_id, extended: false, fd: false, brs: false, esi: false, remote: false, error: false, error_type: null, rx: true, dlc: 2, data: '01 02', page: null, name: null, route: null, j1939: null, multiplexer: null, ...more,
+  frame: 0, t_ns: 0, channel, can_id, extended: false, fd: false, brs: false, esi: false, remote: false, error: false, error_type: null, rx: true, dlc: 2, data: '01 02', page: null, name: null, route: null, j1939: null, multiplexer: null, pdus: null, pdu: null, ...more,
 }) as Frame
 const slot = (n: number, cycle: number, more = {}) => row(2001, (n << 9) | (3 << 7) | cycle, more)
 

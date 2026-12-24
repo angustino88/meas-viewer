@@ -10,13 +10,13 @@ from cantools.database.can import Message
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.decoders import j1939
+from app.decoders import containers, j1939
 from app.decoders.bulk import segments
 from app.decoders.dbc import Match, MessageMatcher
 from app.domain import buses, can_errors
 from app.domain.models import DatabaseAttachment, FrameIdSummary
 from app.processing.checks import name_pattern
-from app.query import data_pattern, layout, network
+from app.query import data_pattern, layout, network, pdus
 from app.query.duck import cursor
 from app.services.databases import matcher_of
 from app.storage.local import LocalStorage
@@ -184,13 +184,15 @@ def search_identifiers(
     s: Session, measurement_id: str, text: str, decoder: TraceDecoder
 ) -> list[tuple[int, int, bool]]:
     """Identifiers whose hex ID or DBC message name matches one of the words, which can have * and ?
-    in them."""
+    in them. A container is also found by the names of its PDUs."""
     tests = [_identifier_test(word) for word in re.split(r"[\s,;]+", text) if word]
     result = []
     for key in recorded_identifiers(s, measurement_id):
         match = decoder.find(*key)
-        name = match.message.name if match else ""
-        if any(test(key, name) for test in tests):
+        names = [""]
+        if match:
+            names = [match.message.name, *(p.name for p in containers.pdus_of(match.message))]
+        if any(test(key, name) for test in tests for name in names):
             result.append(key)
     return result
 
@@ -275,6 +277,7 @@ def list_identifiers(s: Session, measurement_id: str, decoder: TraceDecoder) -> 
             "extended": row.extended,
             "name": decoder.name(*key),
             "source_address": match.source_address if match else None,
+            "pdus": [p.name for p in containers.pdus_of(match.message)] if match else [],
             "frame_count": row.frame_count,
         }
     return list(result.values())
@@ -501,6 +504,8 @@ def describe(row: dict, decoder: TraceDecoder) -> dict:
         "sender": None,
         "comment": None,
         "multiplexer": None,
+        "pdus": None,
+        "pdu": row.get("pdu"),
         "j1939": None,
         "error_type": can_errors.TYPES[row.get("error_type") or 0],
         "error_place": can_errors.PLACES.get(row.get("error_place")),
@@ -511,7 +516,19 @@ def describe(row: dict, decoder: TraceDecoder) -> dict:
         result["sender"] = ", ".join(match.message.senders) or None
         result["comment"] = match.message.comment
         if not row["error"] and not row["remote"]:
-            result["multiplexer"] = layout.page_text(match.message, bytes(row["data"]))
+            data = bytes(row["data"])
+            result["multiplexer"] = layout.page_text(match.message, data)
+            if containers.of(match.message):
+                parts = containers.parts_of(match.message, data)
+                result["pdus"] = [
+                    {
+                        "name": p.pdu and p.pdu.name,
+                        "header": p.header or None,
+                        "first": p.first,
+                        "length": p.length,
+                    }
+                    for p in parts
+                ]
         if match.source_address is not None:
             result["j1939"] = {
                 "pgn": j1939.pgn(row["can_id"]),
@@ -521,14 +538,86 @@ def describe(row: dict, decoder: TraceDecoder) -> dict:
     return result
 
 
-def decode_row(row: dict, decoder: TraceDecoder) -> list[dict]:
-    """Every signal of one frame, decoded by cantools."""
+def with_pdus(path: Path, rows: list[dict], decoder: TraceDecoder, index: pdus.Index) -> list[dict]:
+    """The rows of `latest`, as `describe` gives them, and below every container one row for each of
+    its PDUs. Its last frame with this PDU can be an older one than that of the container."""
+    wanted, numbers = [], set()
+    for row in rows:
+        wanted.append((row, None, []))
+        if not (message := _container(row, decoder)):
+            continue
+        identifier = buses.without_cycle(row["channel"], row["can_id"])
+        key = row["channel"], identifier, row["extended"], row["rx"]
+        for pdu, places in index.of(key, message).items():
+            end = int(np.searchsorted(places.frames, row["frame"], "right"))
+            last = [
+                (int(places.frames[i]), int(places.first[i]), int(places.length[i]))
+                for i in range(max(end - 2, 0), end)
+            ]
+            if last:
+                wanted.append((row, pdu, last[::-1]))
+                numbers.update(frame for frame, _, _ in last)
+    contents = _read(path, sorted(numbers), layout.NO_PAGE) if numbers else {}
+    result = []
+    for row, pdu, last in wanted:
+        if pdu is None:
+            result.append(row)
+            continue
+        frames = [contents[frame] for frame, _, _ in last]
+        data = [
+            bytes(x["data"])[first : first + length]
+            for x, (_, first, length) in zip(frames, last, strict=True)
+        ]
+        frame, first, length = last[0]
+        result.append(
+            {
+                **row,
+                "frame": frame,
+                "t_ns": frames[0]["t_ns"],
+                **{x: frames[0][x] for x in ("can_id", "fd", "brs", "esi", "dlc")},
+                "data": data[0].hex(" ").upper(),
+                "previous": data[1].hex(" ").upper() if len(data) > 1 else None,
+                "cycle_ns": frames[0]["t_ns"] - frames[1]["t_ns"] if len(data) > 1 else None,
+                "name": pdu.name,
+                "sender": ", ".join(pdu.senders) or row["sender"],
+                "comment": pdu.comment,
+                "multiplexer": layout.page_text(pdu, data[0]),
+                "pdus": None,
+                "pdu": {"container": row["name"], "first": first, "length": length},
+            }
+        )
+    return result
+
+
+def _container(row: dict, decoder: TraceDecoder) -> Message | None:
+    """The message of a row, if it has PDUs in containers."""
+    if row["error"] or row["remote"]:
+        return None
+    match = decoder.find(row["channel"], row["can_id"], row["extended"])
+    return match.message if match and containers.of(match.message) else None
+
+
+def decode_row(row: dict, decoder: TraceDecoder, first: int | None = None) -> list[dict]:
+    """Every signal of one frame, decoded by cantools. `pdu` is the number of its PDU in the
+    containers, see `describe`. With `first`, only those of the PDU that begins at this byte, as if
+    it was a frame."""
     if row["error"] or row["remote"]:
         return []
     match = decoder.find(row["channel"], row["can_id"], row["extended"])
-    if not match or match.message.is_container:
+    if not match:
         return []
-    message, data = match.message, bytes(row["data"])
+    data = bytes(row["data"])
+    result = [] if first is not None else _decode(match.message, data)
+    for i, part in enumerate(containers.parts_of(match.message, data)):
+        if part.pdu and first in (None, part.first):
+            content = data[part.first : part.first + part.length]
+            result += _decode(part.pdu.message, content, i, part.first if first is None else 0)
+    return result
+
+
+def _decode(message: Message, data: bytes, pdu: int | None = None, first: int = 0) -> list[dict]:
+    if not message.signals:
+        return []
     # Recorded data can be short or carry a multiplexer value the DBC does not know.
     options = {"decode_choices": False, "allow_truncated": True, "allow_unknown_mux": True}
     physical = message.decode(data, **options)
@@ -546,7 +635,8 @@ def decode_row(row: dict, decoder: TraceDecoder) -> list[dict]:
                 "raw": str(raw[signal.name]),
                 "unit": signal.unit or "",
                 "text": str(text) if text is not None else None,
-                "place": segments(signal),
+                "place": [(byte + first, low, count) for byte, low, count in segments(signal)],
+                "pdu": pdu,
             }
         )
     return result

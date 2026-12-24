@@ -830,6 +830,10 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .frame-signals tr.on { background: var(--select); }
 .frame-signals td > button:not(.link) { height: 20px; padding: 0 0 0 4px; background: none; border: 0; }
 .frame-signals .on td > button:not(.link) { font-weight: 600; }
+.frame-signals .pdu th { height: 24px; padding: 4px 14px 0 0; text-align: left; font-weight: 600; }
+.frame-signals .pdu th .muted { font-weight: 400; }
+.frame-signals .pdu tr:first-child { cursor: default; background: none; }
+.frame-signals .pdu td:first-child { padding-left: 14px; }
 
 @media (max-width: 1250px) { .frequency { display: none; } }
 @media (max-width: 1420px) { .facts { display: none; } }

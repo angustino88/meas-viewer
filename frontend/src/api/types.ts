@@ -353,6 +353,8 @@ export interface Frame {
   previous: string | null // data of the frame before with the same ID, and the same multiplexer value
   page: string | null // only to tell the values of a multiplexer apart
   multiplexer: string | null // its name and value
+  pdus: ContainedPdu[] | null // of a container
+  pdu: { container: string; first: number; length: number } | null // the row is only a part of a container, in fixed position
   name: string | null
   sender: string | null // the ECU, from the DBC
   comment: string | null // from the DBC
@@ -361,6 +363,9 @@ export interface Frame {
   j1939: { pgn: number; source: number; destination: number | null } | null
   route: string | null // of a frame on Ethernet: from where to where it goes
 }
+
+/** A PDU in the data of a container. Without a name: the ARXML file has no PDU with this ID. */
+export interface ContainedPdu { name: string | null; header: number | null; first: number; length: number }
 
 export type TraceColumn = 'time' | 'gap' | 'cycle' | 'channel' | 'id' | 'name' | 'direction' | 'type' | 'dlc' | 'length' | 'data'
 /** null: in the order of the recording. */
@@ -373,6 +378,7 @@ export interface DecodedValue {
   unit: string
   text: string | null
   place: [byte: number, lowestBit: number, bits: number][] // least significant part first
+  pdu: number | null // which of `Frame.pdus`
 }
 
 export interface TraceFilter {
@@ -396,6 +402,7 @@ export interface Identifier {
   name: string | null
   source_address: number | null
   frame_count: number
+  pdus: string[] // that a container can have
 }
 
 export interface Database {

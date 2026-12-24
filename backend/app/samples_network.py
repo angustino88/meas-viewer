@@ -1,4 +1,4 @@
-"""Sample files of LIN, FlexRay and Ethernet, and one ARXML file that describes all of them.
+"""Sample files of LIN, FlexRay, Ethernet and containers on CAN FD, and one ARXML file for all.
 
 They are written byte by byte, because python-can knows only CAN. `samples.py` calls this.
 """
@@ -12,6 +12,7 @@ import numpy as np
 
 SECONDS_OF_CYCLE = 0.005  # of FlexRay
 LIN_ID = 0x2D
+DYNAMIC, FIXED = 0x300, 0x301  # CAN FD frames with several PDUs, with and without headers
 RADAR, STATE = 0x00010001, 0x12348001  # IDs of the PDUs on Ethernet. The second one is SOME/IP
 
 
@@ -62,6 +63,38 @@ PDUS: dict[str, tuple[int, float, list[Field]]] = {  # length, cycle in s and si
     ),
     # After the second half of the SOME/IP header, which belongs to the PDU
     "StatePdu": (12, 0.1, [Field("BatteryCharge", 71, 16, 0.1, 0, "%", True)]),
+    # In containers
+    "MotorPdu": (
+        8,
+        0.01,
+        [
+            Field("RotorSpeed", 0, 16, 0.5, 0, "rpm"),
+            Field("RotorTorque", 23, 16, 0.1, -1000, "Nm", True),
+        ],
+    ),
+    "CellPdu": (
+        4,
+        0.1,
+        [
+            Field("CellVoltage", 0, 16, 0.001, 0, "V"),
+            Field("CellTemperature", 16, 8, 1, -40, "degC"),
+        ],
+    ),
+    "LampPdu": (2, 1, [Field("LampState", 0, 2, texts=("Off", "On", "Blinking"))]),
+    "SeatPdu": (4, 0.05, [Field("SeatPosition", 0, 16, 0.1, 0, "%")]),
+    "MirrorPdu": (4, 0.05, [Field("MirrorAngle", 0, 16, 0.1, -90, "deg")]),
+}
+# The properties of a PDU in a container: its header ID, or its first byte and its update bit
+CONTAINED = {
+    "MotorPdu": (0x0A01, None, None),
+    "CellPdu": (0x0A02, None, None),
+    "LampPdu": (0x0A03, None, None),
+    "SeatPdu": (None, 0, 64),
+    "MirrorPdu": (None, 4, 65),
+}
+CONTAINERS = {  # length, type of the header, and the PDUs
+    "PowertrainContainer": (32, "SHORT-HEADER", ("MotorPdu", "CellPdu", "LampPdu")),
+    "BodyContainer": (12, "NO-HEADER", ("SeatPdu", "MirrorPdu")),
 }
 # Frame: length, and the PDUs with the byte where they begin
 FRAMES = {
@@ -70,6 +103,8 @@ FRAMES = {
     "WheelSpeedFrame": (8, [("WheelSpeedPdu", 0)]),
     "BrakeFrame": (8, [("BrakePdu", 0)]),
     "MotionFrame": (16, [("YawPdu", 0), ("RollPdu", 8)]),
+    "PowertrainFrame": (32, [("PowertrainContainer", 0)]),
+    "BodyFrame": (12, [("BodyContainer", 0)]),
 }
 SLOTS = (  # slot, first cycle, repetition and frame
     (23, 0, 2, "WheelSpeedFrame"),
@@ -108,6 +143,13 @@ def values_at(t: float) -> dict[str, float]:
         "ObjectDistance": 60 + round(2000 * wave) / 100,
         "ObjectSpeed": round(-700 * wave) / 100,
         "BatteryCharge": 70 + round(50 * wave) / 10,
+        "RotorSpeed": 3000 + round(4000 * wave) / 2,
+        "RotorTorque": round(1500 * wave) / 10,
+        "CellVoltage": 3.7 + round(300 * wave) / 1000,
+        "CellTemperature": 30 + round(10 * wave),
+        "LampState": int(t) % 3,
+        "SeatPosition": 50 + round(200 * wave) / 10,
+        "MirrorAngle": round(-300 * wave) / 10,
     }
 
 
@@ -210,6 +252,44 @@ def write_log(path: Path, seconds: float, start: float) -> None:
             write(writer, start + t, kind, content)
 
 
+def contained(header: int, data: bytes) -> bytes:
+    """A PDU in a container with short headers."""
+    return header.to_bytes(3, "big") + bytes([len(data)]) + data
+
+
+def _padded(data: bytes) -> bytes:
+    return data.ljust(next(n for n in (8, 12, 16, 20, 24, 32, 48, 64) if n >= len(data)), b"\0")
+
+
+def container_messages(seconds: float) -> list[can.Message]:
+    result = []
+
+    def send(t: float, can_id: int, data: bytes) -> None:
+        about = {"is_fd": True, "bitrate_switch": True, "is_extended_id": False}
+        result.append(can.Message(t, can_id, data=_padded(data), dlc=len(_padded(data)), **about))
+
+    for i, t in enumerate(np.arange(0, seconds, 0.01).tolist()):
+        v = values_at(t)
+        # Which PDUs are in it, and in which order, is not always the same.
+        names = ["MotorPdu"]
+        names += ["CellPdu"] if i % 10 == 0 else []
+        names = ["LampPdu", *names] if i % 100 == 50 else names
+        parts = (contained(CONTAINED[p][0], _encode(p, v)) for p in names)
+        send(t, DYNAMIC, b"".join(parts))
+        if i % 5 == 0:
+            data = bytearray(_encode("SeatPdu", v) + _encode("MirrorPdu", v) + bytes(4))
+            data[8] = 1 if i % 20 else 3  # the mirror is only new in every fourth frame
+            send(t + 0.002, FIXED, bytes(data))
+    return result
+
+
+def write_container_log(path: Path, seconds: float, start: float) -> None:
+    with can.Logger(path) as writer:
+        for message in container_messages(seconds):
+            message.timestamp += start
+            writer.on_message_received(message)
+
+
 # The ARXML file
 
 
@@ -283,7 +363,48 @@ def _pdu(name: str) -> str:
         for f in fields
     ]
     signals = _tag("I-SIGNAL-TO-PDU-MAPPINGS", *mappings)
-    return _tag("I-SIGNAL-I-PDU", _short(name), _tag("LENGTH", str(length)), timing, signals)
+    size = _tag("LENGTH", str(length))
+    props = _contained_props(*CONTAINED[name]) if name in CONTAINED else ""
+    return _tag("I-SIGNAL-I-PDU", _short(name), size, props, timing, signals)
+
+
+def _contained_props(header: int | None, offset: int | None, update_bit: int | None) -> str:
+    values = {
+        "HEADER-ID-SHORT-HEADER": header,
+        "OFFSET": offset,
+        "UPDATE-INDICATION-BIT-POSITION": update_bit,
+    }
+    known = [_tag(name, str(x)) for name, x in values.items() if x is not None]
+    return _tag("CONTAINED-I-PDU-PROPS", _tag("COLLECTION-SEMANTICS", "LAST-IS-BEST"), *known)
+
+
+def _container(name: str) -> str:
+    length, header, pdus = CONTAINERS[name]
+    references = [
+        _tag(
+            "CONTAINED-PDU-TRIGGERING-REF",
+            f"/Network/Steering/CanChannel/{p}Triggering",
+            dest="PDU-TRIGGERING",
+        )
+        for p in pdus
+    ]
+    return _tag(
+        "CONTAINER-I-PDU",
+        _short(name),
+        _tag("LENGTH", str(length)),
+        _tag("CONTAINED-PDU-TRIGGERING-REFS", *references),
+        _tag("HEADER-TYPE", header),
+        _tag("RX-ACCEPT-CONTAINED-I-PDU", "ACCEPT-CONFIGURED"),
+    )
+
+
+def _kind(pdu: str) -> str:
+    return "CONTAINER-I-PDU" if pdu in CONTAINERS else "I-SIGNAL-I-PDU"
+
+
+def _triggering(pdu: str) -> str:
+    reference = _tag("I-PDU-REF", f"/Pdus/{pdu}", dest=_kind(pdu))
+    return _tag("PDU-TRIGGERING", _short(f"{pdu}Triggering"), reference)
 
 
 def _frame(name: str, kind: str) -> str:
@@ -293,7 +414,7 @@ def _frame(name: str, kind: str) -> str:
             "PDU-TO-FRAME-MAPPING",
             _short(f"{p}Mapping"),
             _tag("PACKING-BYTE-ORDER", "MOST-SIGNIFICANT-BYTE-LAST"),
-            _tag("PDU-REF", f"/Pdus/{p}", dest="I-SIGNAL-I-PDU"),
+            _tag("PDU-REF", f"/Pdus/{p}", dest=_kind(p)),
             _tag("START-POSITION", str(8 * at)),
         )
         for p, at in content
@@ -338,30 +459,30 @@ def arxml() -> str:
         for u in sorted({f.unit for f in fields if f.unit})
     ]
 
+    def channel_of(kind: str, *triggerings: str, pdus: str = "") -> str:
+        name = _short(f"{kind.title()}Channel")
+        frames = _tag("FRAME-TRIGGERINGS", *triggerings)
+        return _tag(f"{kind}-PHYSICAL-CHANNEL", name, frames, pdus)
+
     def triggering(kind: str, frame: str, *more: str) -> str:
         reference = _tag("FRAME-REF", f"/Frames/{frame}", dest=f"{kind}-FRAME")
         if kind == "LIN":
             reference = reference.replace("LIN-FRAME", "LIN-UNCONDITIONAL-FRAME")
-        content = _tag(f"{kind}-FRAME-TRIGGERING", _short(f"{frame}Triggering"), reference, *more)
-        name = _short(f"{kind.title()}Channel")
-        return _tag(f"{kind}-PHYSICAL-CHANNEL", name, _tag("FRAME-TRIGGERINGS", content))
+        return _tag(f"{kind}-FRAME-TRIGGERING", _short(f"{frame}Triggering"), reference, *more)
 
-    can_bus = triggering(
-        "CAN", "SteeringFrame", _tag("CAN-ADDRESSING-MODE", "STANDARD"), _tag("IDENTIFIER", "256")
+    standard = _tag("CAN-ADDRESSING-MODE", "STANDARD")
+    fd = _tag("CAN-FRAME-RX-BEHAVIOR", "CAN-FD") + _tag("CAN-FRAME-TX-BEHAVIOR", "CAN-FD")
+    can_bus = channel_of(
+        "CAN",
+        triggering("CAN", "SteeringFrame", standard, _tag("IDENTIFIER", "256")),
+        triggering("CAN", "PowertrainFrame", standard, fd, _tag("IDENTIFIER", str(DYNAMIC))),
+        triggering("CAN", "BodyFrame", standard, fd, _tag("IDENTIFIER", str(FIXED))),
+        pdus=_tag("PDU-TRIGGERINGS", *map(_triggering, [*CONTAINERS, *CONTAINED])),
     )
-    lin_bus = triggering(
-        "LIN", "WindowFrame", _tag("IDENTIFIER", str(LIN_ID)), _tag("LIN-CHECKSUM", "ENHANCED")
-    )
+    identifier = _tag("IDENTIFIER", str(LIN_ID)), _tag("LIN-CHECKSUM", "ENHANCED")
+    lin_bus = channel_of("LIN", triggering("LIN", "WindowFrame", *identifier))
     channel = "/Network/Backbone/EthernetChannel"
     pdus = {"RadarPdu": RADAR, "StatePdu": STATE}
-    triggerings = [
-        _tag(
-            "PDU-TRIGGERING",
-            _short(f"{p}Triggering"),
-            _tag("I-PDU-REF", f"/Pdus/{p}", dest="I-SIGNAL-I-PDU"),
-        )
-        for p in pdus
-    ]
     identifiers = [
         _tag(
             "SO-CON-I-PDU-IDENTIFIER",
@@ -374,17 +495,17 @@ def arxml() -> str:
     ethernet = _tag(
         "ETHERNET-PHYSICAL-CHANNEL",
         _short("EthernetChannel"),
-        _tag("PDU-TRIGGERINGS", *triggerings),
+        _tag("PDU-TRIGGERINGS", *map(_triggering, pdus)),
     )
     packages = [
         _elements("Units", *units),
         _elements("Compu", *map(_compu, fields)),
         _elements("Signals", *map(_system_signal, fields)),
         _elements("ISignals", *map(_i_signal, fields)),
-        _elements("Pdus", *map(_pdu, PDUS)),
+        _elements("Pdus", *map(_pdu, PDUS), *map(_container, CONTAINERS)),
         _elements(
             "Frames",
-            _frame("SteeringFrame", "CAN-FRAME"),
+            *(_frame(f, "CAN-FRAME") for f in ("SteeringFrame", "PowertrainFrame", "BodyFrame")),
             _frame("WindowFrame", "LIN-UNCONDITIONAL-FRAME"),
             *(_frame(f, "FLEXRAY-FRAME") for f in ("WheelSpeedFrame", "BrakeFrame", "MotionFrame")),
         ),
@@ -398,6 +519,12 @@ def arxml() -> str:
                 "SOCKET-CONNECTION-IPDU-IDENTIFIER-SET",
                 _short("Identifiers"),
                 _tag("I-PDU-IDENTIFIERS", *identifiers),
+            ),
+            _tag(
+                "SYSTEM",
+                _short("Car"),
+                _tag("CATEGORY", "SYSTEM_EXTRACT"),
+                _tag("CONTAINER-I-PDU-HEADER-BYTE-ORDER", "MOST-SIGNIFICANT-BYTE-FIRST"),
             ),
         ),
     ]

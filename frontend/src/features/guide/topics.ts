@@ -40,6 +40,7 @@ export const TOPICS: Topic[] = [
     id: 'signals', title: 'Draw and measure signals', picture: signals,
     steps: [
       'For a BLF or ASC file, click **Attach file** and choose the channel. A DBC describes CAN, an ARXML file also LIN, FlexRay and Ethernet. Without one there are no signal names. Later recordings with the same messages get the same file automatically.',
+      'When an ARXML file describes container PDUs, each PDU in them has its own entry in the list, for example **CAN 1 container**.',
       'Search for a signal. `*alive*` finds every name with “alive” in it.',
       'Double-click a signal to draw it. Ctrl or Shift selects several.',
       'Drag **P1** and **P2**. The columns show the values at both and the difference.',
@@ -51,7 +52,7 @@ export const TOPICS: Topic[] = [
   {
     id: 'trace', title: 'Look at frames', picture: trace, canLogOnly: true,
     steps: [
-      'Open **Trace**. **Chronological** shows every frame, **Fixed position** one row for every ID, or for every value of a multiplexer.',
+      'Open **Trace**. **Chronological** shows every frame, **Fixed position** one row for every ID, or for every value of a multiplexer, and for every PDU of a container.',
       'Filter by ID or message name, several with a comma: `0x100, Vehicle*`. **Messages** lists all of them to tick.',
       'Click a row: P1 goes there. The small arrow opens the frame, with all bytes and signals.',
       'Click a signal to see its place: a box marks its digits in the data, in every frame of this message. **Draw** adds it to the graph.',

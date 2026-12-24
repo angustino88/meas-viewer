@@ -6,7 +6,7 @@ so its loader is used for that, and this one finds the PDUs of the other buses.
 
 import logging
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from xml.etree import ElementTree
 
 from cantools.database.can import Message
@@ -15,12 +15,21 @@ from cantools.database.can.formats.arxml.message_specifics import AutosarMessage
 from cantools.database.can.formats.arxml.system_loader import SystemLoader
 from cantools.database.can.formats.arxml.utils import parse_number_string
 
+from app.decoders import containers
+from app.decoders.containers import Container, Pdu
 from app.domain import buses
 
 log = logging.getLogger(__name__)
 
 MOST_BITS = 64  # of a signal. Longer ones are arrays of bytes and no numbers
 CYCLES = 64  # of FlexRay, then it counts from 0 again
+HEADERS = {"NO-HEADER": 0, "SHORT-HEADER": containers.SHORT, "LONG-HEADER": containers.LONG}
+# Bytes in front of the content of a secured PDU
+SECURED_HEADERS = {
+    "SECURED-PDU-HEADER-08-BIT": 1,
+    "SECURED-PDU-HEADER-16-BIT": 2,
+    "SECURED-PDU-HEADER-32-BIT": 4,
+}
 
 
 @dataclass
@@ -56,6 +65,24 @@ class _Loader(SystemLoader):
     def __init__(self, root: ElementTree.Element):
         super().__init__(root, strict=False)
         self.problem: Exception | None = None  # with the first frame that cannot be read
+        order = next(self._all(root, "CONTAINER-I-PDU-HEADER-BYTE-ORDER"), None)
+        self._little_endian = order is not None and "LAST" in (order.text or "")
+        self._accepting = [
+            c
+            for c in self._all(root, "CONTAINER-I-PDU")
+            if self._text(c, "RX-ACCEPT-CONTAINED-I-PDU") == "ACCEPT-ALL"
+        ]
+        self._found: list[Container] = []  # in the PDU that is being read
+        self._start_cluster(root)
+
+    def _start_cluster(self, element: ElementTree.Element) -> None:
+        self._own = {id(x) for x in self._all(element, "PDU-TRIGGERING")}
+        # What was read already, by element. A PDU has only one name in all containers of the bus.
+        self._containers: dict[int, Container] = {}
+        self._paths: dict[int, list[str]] = {}  # who sends one of these PDUs sends the container
+        self._shared: dict[int, list[Pdu]] = {}  # by the size of the header
+        self._contained: dict[int, Message | None] = {}
+        self._names: set[str] = set()
 
     def clusters(self) -> list[Cluster]:
         readers = {
@@ -68,6 +95,7 @@ class _Loader(SystemLoader):
         for tag, read in readers.items():
             for element in self._all(self._root, tag):
                 name = self._get_unique_arxml_child(element, "SHORT-NAME").text
+                self._start_cluster(element)
                 if (cluster := read(name, element)).messages:
                     # A name is unique in its package only, and an attachment refers to it.
                     n = sum(c.name == name or c.name.startswith(f"{name} (") for c in found)
@@ -84,6 +112,7 @@ class _Loader(SystemLoader):
     def _add_senders(self, found: list[Cluster]) -> None:
         packages = "AR-PACKAGES" if self.autosar_version_newer(4) else "TOP-LEVEL-PACKAGES"
         messages = [m for c in found for m in c.messages]
+        messages += dict.fromkeys(p.message for m in messages for p in containers.pdus_of(m))
         try:
             top = self._get_unique_arxml_child(self._root, packages)
             self._load_senders_and_receivers(top, messages)
@@ -97,6 +126,10 @@ class _Loader(SystemLoader):
     def _number(self, element: ElementTree.Element, tag: str) -> int | None:
         child = self._get_unique_arxml_child(element, tag)
         return None if child is None or not child.text else parse_number_string(child.text)
+
+    def _text(self, element: ElementTree.Element, tag: str) -> str:
+        child = self._get_unique_arxml_child(element, tag)
+        return "" if child is None else (child.text or "").strip()
 
     def _each(self, cluster: Cluster, elements, read) -> None:
         """A large file nearly always has a frame that cannot be read. The others can be used."""
@@ -114,7 +147,10 @@ class _Loader(SystemLoader):
         cluster = Cluster(name, buses.CAN, [])
 
         def read(triggering: ElementTree.Element) -> None:
-            cluster.messages.append(self._load_message(name, triggering))
+            self._found = []
+            message = self._load_message(name, triggering)
+            message.containers = self._found
+            cluster.messages.append(message)
 
         self._each(cluster, self._all(element, "CAN-FRAME-TRIGGERING"), read)
         return cluster
@@ -179,13 +215,12 @@ class _Loader(SystemLoader):
         """The PDUs that have a header ID. It stands next to the reference to the PDU, in the
         connections of the cluster or, in newer files, in a list of its own."""
         cluster = Cluster(name, buses.PDU, [])
-        own = {id(x) for x in self._all(element, "PDU-TRIGGERING")}
         known = set()
 
         def read(entry: ElementTree.Element) -> None:
             header = self._number(entry, "HEADER-ID")
             triggering = self._get_unique_arxml_child(entry, "&PDU-TRIGGERING")
-            if triggering is None or id(triggering) not in own or header in (*known, None):
+            if triggering is None or id(triggering) not in self._own or header in (*known, None):
                 return
             pdu = self._get_unique_arxml_child(triggering, "&I-PDU")
             cluster.messages.append(self._message(name, self._name(pdu), header, [(pdu, 0)]))
@@ -221,16 +256,22 @@ class _Loader(SystemLoader):
     ) -> Message:
         """`pdus` with the byte where each begins."""
         signals, cycles, selector, end, paths = [], [], 1, 0, []
+        inside: list[Container] = []
+        specifics = AutosarMessageSpecifics()
         for pdu, first in pdus:
+            self._found = []
             selector, size, found, cycle, inner, _ = self._load_pdu(pdu, name, selector)
+            if self._kind(pdu) == "SECURED-I-PDU":
+                self._load_secured_properties(self._name(pdu), pdu, found, specifics)
             for signal in found:
                 signal.start += 8 * first
+            last = first + size if size and len(pdus) > 1 else None  # otherwise to the end
+            inside += [replace(c, start=c.start + first, end=last) for c in self._found]
             signals += found
             cycles += [cycle] if cycle else []
             end = max(end, first + (size or 0))
             paths += [self._node_to_arxml_path[pdu], *inner]
         _make_unique(signals)
-        specifics = AutosarMessageSpecifics()
         specifics._pdu_paths = paths
         message = Message(
             frame_id=0,  # cantools allows only identifiers of CAN here
@@ -244,6 +285,143 @@ class _Loader(SystemLoader):
             strict=False,
         )
         message.frame_id = identifier
+        message.containers = inside
+        return message
+
+    # Containers
+
+    def _load_pdu(self, pdu: ElementTree.Element, frame_name: str, next_selector_idx: int):
+        """cantools knows only containers with short headers and a list of their PDUs."""
+        kind = self._kind(pdu)
+        if kind == "CONTAINER-I-PDU":
+            found = self._found
+            container = self._container(pdu)
+            self._found = [*found, container]
+            size = self._number(pdu, "LENGTH")
+            return next_selector_idx, size, [], None, self._paths[id(pdu)], None
+        if kind != "SECURED-I-PDU":
+            return super()._load_pdu(pdu, frame_name, next_selector_idx)
+        before = len(self._found)
+        selector, _, signals, cycle, paths, _ = super()._load_pdu(
+            pdu, frame_name, next_selector_idx
+        )
+        size = self._number(pdu, "LENGTH")  # with freshness and authenticator
+        if self._text(pdu, "USE-AS-CRYPTOGRAPHIC-I-PDU") in ("true", "1"):
+            del self._found[before:]  # it only proves the content of another message
+            return selector, size, [], None, [], None
+        first = self._secured_header(pdu)
+        for signal in signals:
+            signal.start += 8 * first
+        self._found[before:] = [replace(c, start=c.start + first) for c in self._found[before:]]
+        return selector, size, signals, cycle, paths, None
+
+    def _kind(self, element: ElementTree.Element) -> str:
+        return element.tag.rpartition("}")[2]
+
+    def _secured_header(self, pdu: ElementTree.Element) -> int:
+        return SECURED_HEADERS.get(self._text(pdu, "USE-SECURED-PDU-HEADER"), 0)
+
+    def _load_secured_properties(self, message_name, pdu, signals, autosar_specifics) -> None:
+        """Freshness and authenticator, which cantools puts behind the longest content."""
+        before = len(signals)
+        try:
+            super()._load_secured_properties(message_name, pdu, signals, autosar_specifics)
+        except TypeError as exc:  # an authenticator without freshness. The content can be read
+            log.info("Skipped the authenticator of %s: %s", message_name, exc)
+        payload = self._get_unique_arxml_child(pdu, ["&PAYLOAD", "&I-PDU"])
+        alone = self._text(pdu, "USE-AS-CRYPTOGRAPHIC-I-PDU") in ("true", "1")
+        if alone or self._kind(payload) == "CONTAINER-I-PDU":
+            del signals[before:]  # they are somewhere else
+        for signal in signals[before:]:
+            signal.start += 8 * self._secured_header(pdu)
+
+    def _container(self, element: ElementTree.Element) -> Container:
+        if id(element) not in self._containers:
+            header = HEADERS[self._text(element, "HEADER-TYPE")]
+            own = self._read_pdus(self._entries(element), header)
+            self._paths[id(element)] = [x for p in own for x in p.message.autosar.pdu_paths]
+            if header:
+                accepts = any(element is c for c in self._accepting)
+                known: dict[int | None, Pdu] = {}
+                for pdu in [*own, *(self._shared_pdus(header) if accepts else [])]:
+                    known.setdefault(pdu.header, pdu)
+                own = list(known.values())
+            self._containers[id(element)] = Container(header, self._little_endian, own)
+        return self._containers[id(element)]
+
+    def _shared_pdus(self, header: int) -> list[Pdu]:
+        """Any container that accepts all PDUs can have those of the others of this kind too."""
+        if header not in self._shared:
+            entries = [e for c in self._accepting for e in self._entries(c)]
+            # Two buses can have the same ID. That of the own bus is the better guess.
+            entries.sort(key=lambda e: id(e[0]) not in self._own)
+            self._shared[header] = self._read_pdus(entries, header)
+        return self._shared[header]
+
+    def _read_pdus(self, entries: list[tuple], header: int) -> list[Pdu]:
+        result = []
+        for triggering, props in entries:
+            try:
+                result.append(self._pdu(triggering, props, header))
+            except Exception as exc:  # it is unknown then, and the others can be read
+                log.info("Skipped a PDU of a container: %s: %s", type(exc).__name__, exc)
+        return result
+
+    def _entries(self, container: ElementTree.Element) -> list[tuple]:
+        """The references to its PDUs, and their properties if the container has them."""
+        result = []
+        wanted = f"{{{self.xml_namespace}}}CONTAINED-PDU-TRIGGERING-REF"
+        for tag in ("CONTAINED-PDU-TRIGGERING-REFS", "CONTAINED-I-PDU-TRIGGERING-PROPSS"):
+            if (group := self._get_unique_arxml_child(container, tag)) is None:
+                continue
+            # Either the references themselves, or one in each of the properties
+            for owner in [group, *group]:
+                for reference in owner.findall(wanted):
+                    triggering = self._follow_arxml_reference(
+                        base_elem=owner,
+                        arxml_path=reference.text,
+                        dest_tag_name=reference.attrib.get("DEST"),
+                        refbase_name=reference.attrib.get("BASE"),
+                    )
+                    if triggering is not None:
+                        result.append((triggering, None if owner is group else owner))
+        return result
+
+    def _pdu(self, triggering: ElementTree.Element, props, header: int) -> Pdu:
+        element = self._get_unique_arxml_child(triggering, "&I-PDU")
+        if props is None:
+            props = self._get_unique_arxml_child(element, "CONTAINED-I-PDU-PROPS")
+        message = self._contained_message(element)
+        if header:
+            size = "SHORT" if header == containers.SHORT else "LONG"
+            if (number := self._number(props, f"HEADER-ID-{size}-HEADER")) is None:
+                raise ValueError(f"{message.name} has no ID")
+            return Pdu(message, number)
+        if (offset := self._number(props, "OFFSET")) is None:
+            raise ValueError(f"{message.name} has no place")
+        return Pdu(
+            message,
+            offset=offset,
+            update_bit=self._number(props, "UPDATE-INDICATION-BIT-POSITION"),
+            any_length=self._text(element, "HAS-DYNAMIC-LENGTH") in ("true", "1"),
+        )
+
+    def _contained_message(self, element: ElementTree.Element) -> Message:
+        if id(element) not in self._contained:
+            self._contained[id(element)] = None  # also when it cannot be read
+            name = first = self._name(element)
+            message = self._message("", name, 0, [(element, 0)])
+            if containers.of(message):
+                raise ValueError(f"{name} is a container in a container")
+            n = 1
+            while name in self._names:
+                n += 1
+                name = f"{first} ({n})"
+            self._names.add(name)
+            message.name = name
+            self._contained[id(element)] = _numbers([message])[0]
+        if (message := self._contained[id(element)]) is None:
+            raise ValueError(f"{self._name(element)} cannot be read")
         return message
 
 

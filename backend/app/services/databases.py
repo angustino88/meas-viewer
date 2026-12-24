@@ -9,6 +9,7 @@ from cantools.database.can import Message
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
+from app.decoders import containers
 from app.decoders.dbc import Cluster, MessageMatcher, is_j1939, load, parse
 from app.domain import buses
 from app.domain.models import (
@@ -21,6 +22,7 @@ from app.domain.models import (
     Signal,
     utcnow,
 )
+from app.query import pdus
 from app.services.errors import ServiceError
 from app.storage.local import LocalStorage
 
@@ -141,6 +143,7 @@ def attach(
 
     counts: dict[tuple[int, int | None], int] = defaultdict(int)
     messages, conflicts = {}, set()
+    with_pdus: dict[int, Message] = {}  # by packed identifier
     rows = s.scalars(
         select(FrameIdSummary).where(
             FrameIdSummary.measurement_id == measurement.id,
@@ -156,9 +159,13 @@ def attach(
             continue
         counts[match.message.frame_id, match.source_address] += row.frame_count
         messages[match.message.frame_id] = match.message
+        if containers.of(match.message):
+            with_pdus[buses.pack(can_channel, row.can_id, int(row.extended))] = match.message
 
     for (message_id, source_address), n in counts.items():
         message = messages[message_id]
+        if containers.of(message) and not message.signals:
+            continue  # its PDUs have the signals
         name = message.name
         if source_address is not None:
             name += f" (SA 0x{source_address:02X})"
@@ -172,17 +179,22 @@ def attach(
             message_id=message_id,
             source_address=source_address,
         )
-        group.signals = [
-            Signal(
-                source_index=i,
-                name=x.name,
-                unit=x.unit or "",
-                comment=x.comment or "",
-                discrete=bool(x.choices) or x.length == 1,
-                value_table={str(k): str(v) for k, v in x.choices.items()} if x.choices else None,
-            )
-            for i, x in enumerate(message.signals)
-        ]
+        group.signals = _signals(message)
+        s.add(group)
+
+    # A PDU can be in several containers, and is one group for all of them. It has no message ID.
+    path = storage.frames_path(measurement.id)
+    found = pdus.contents(path, with_pdus) if with_pdus else pdus.Contents()
+    for name, n in sorted(found.counts.items()):
+        group = ChannelGroup(
+            measurement_id=measurement.id,
+            kind="decoded",
+            name=name,
+            source=f"{buses.channel_name(can_channel)} container",
+            sample_count=n,
+            attachment_id=attachment.id,
+        )
+        group.signals = _signals(found.messages[name])
         s.add(group)
 
     attachment.matched_messages = len(messages)
@@ -192,19 +204,33 @@ def attach(
             f"{len(conflicts)} messages are already defined by a file attached earlier, "
             f"which is used instead: {names}"
         ]
-    attachment.warnings = [*(attachment.warnings or []), *_not_decoded(messages, matcher)]
+    attachment.warnings = [*(attachment.warnings or []), *_not_decoded(found, matcher)]
     return attachment
 
 
-def _not_decoded(messages: dict[int, Message], matcher: MessageMatcher) -> list[str]:
+def _signals(message: Message) -> list[Signal]:
+    return [
+        Signal(
+            source_index=i,
+            name=x.name,
+            unit=x.unit or "",
+            comment=x.comment or "",
+            discrete=bool(x.choices) or x.length == 1,
+            value_table={str(k): str(v) for k, v in x.choices.items()} if x.choices else None,
+        )
+        for i, x in enumerate(message.signals)
+    ]
+
+
+def _not_decoded(found: pdus.Contents, matcher: MessageMatcher) -> list[str]:
     """What the user would look for in vain."""
     result = []
-    containers = sorted(m.name for m in messages.values() if m.is_container)
-    if containers:
-        names = ", ".join(containers[:5]) + (" …" if len(containers) > 5 else "")
+    if found.unknown:
+        names = [f"0x{x:X} in {frame}" for (x, frame), _ in found.unknown.most_common(5)]
+        more = " …" if len(found.unknown) > 5 else ""
         result.append(
-            f"{len(containers)} messages are containers for other PDUs, "
-            f"which are not decoded: {names}"
+            "Some PDUs in containers are not described in this file, or not in a way that can be "
+            f"read: {', '.join(names)}{more}"
         )
     if matcher.unread:
         result.append(f"{matcher.unread} frames of this file could not be read.")
