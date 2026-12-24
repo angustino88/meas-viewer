@@ -6,7 +6,7 @@ import { leaveSettings, loadSettings, sendSettings } from '../../shared/settings
 import { Notice, Spinner } from '../../shared/ui'
 import { forgetUploads } from '../files/uploads'
 import { flushSession } from '../workspace/session'
-import { DrivePicture } from './DrivePicture'
+import { DriveScene } from './DriveScene'
 import { finishLogin, startLogin } from './entra'
 
 export const useMe = () => useQuery({ queryKey: ['me'], queryFn: api.me, staleTime: Infinity, retry: false })
@@ -57,8 +57,9 @@ function LoginPage({ config, error }: { config: AuthConfig; error?: string }) {
   const [failure, setFailure] = useState(error)
   return (
     <main className="login">
+      <h1>Measurement<br />Viewer</h1>
+      <DriveScene />
       <div className="welcome">
-        <h1>Measurement Viewer</h1>
         <p>Open MF4, MDF, BLF and ASC recordings in the browser. Draw their signals, measure between two points and find faults.</p>
         {failure && <Notice tone="error">{failure}</Notice>}
         <button type="button" className="primary" onClick={() => startLogin(config).catch((e: Error) => setFailure(e.message))}>
@@ -66,7 +67,6 @@ function LoginPage({ config, error }: { config: AuthConfig; error?: string }) {
         </button>
         <p className="muted">Your recordings are private until you share them. Administrators can open all of them.</p>
       </div>
-      <DrivePicture />
     </main>
   )
 }

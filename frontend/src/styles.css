@@ -29,7 +29,7 @@
   --series-1-text: #1b64b8; --series-2-text: #b54407; --series-3-text: #00755e; --series-4-text: #8a5d00;
   --series-5-text: #b83a72; --series-6-text: #007513; --series-7-text: #5a3cd0; --series-8-text: #c42a2c;
 }
-:root[data-theme='dark'], .drive {
+:root[data-theme='dark'], .login {
   color-scheme: dark;
   --page: #0f1419;
   --chrome: #1f272f;
@@ -248,55 +248,18 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .space-menu .trash-button:hover { background: var(--raised); border-color: var(--line); }
 
 /* Login */
-.login { display: grid; grid-template-columns: minmax(400px, 5fr) 8fr; height: 100%; background: var(--chrome); }
-.welcome { display: grid; align-content: center; justify-items: start; gap: 16px; min-width: 0; padding: 32px clamp(24px, 4.5vw, 88px); }
-.welcome h1 { font-size: clamp(34px, 3.6vw, 52px); line-height: 1.05; }
-.welcome p { max-width: 40ch; font-size: 18px; line-height: 1.45; }
-.welcome p.muted { font-size: 15px; }
-.welcome .primary { height: 48px; margin: 12px 0 4px; padding: 0 28px; font-size: 17px; }
-/* The picture reaches three edges of the window, and is dark in both themes. Colors belong to the signals here too. */
-.drive { --plot: #10161c; position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--plot); cursor: ew-resize; touch-action: pan-y; user-select: none; }
-.drive svg { position: absolute; inset: 0; display: block; font: 600 13px var(--font); fill: var(--text); }
-.drive .grid { fill: none; stroke: #222c36; }
-.drive .grid.fine { stroke: #19222a; }
-.drive .lane-end { stroke: var(--line); }
-.drive .tick { fill: none; stroke: var(--text-2); }
-.drive .time { fill: var(--text-2); font-weight: 400; }
-.drive .scale { font-size: 12px; font-weight: 500; }
-.drive .curve { fill: none; stroke-width: 1.1; stroke-linejoin: round; }
-.drive .curve .main { stroke-width: 1.8; }
-.drive .curve .glow { stroke-width: 6; opacity: .12; }
-.drive .name { font-size: 14px; font-weight: 500; paint-order: stroke; stroke: var(--plot); stroke-width: 5; stroke-linejoin: round; }
-.drive .number { font-weight: 600; }
-.drive .state { fill-opacity: .28; }
-.drive .between { fill: rgb(233 238 242 / 8%); }
-.drive .probe { stroke: var(--probe); stroke-width: 1.5; }
-.drive .probe.p2 { stroke-dasharray: 5 4; }
-.drive .dot { stroke: var(--plot); stroke-width: 1.5; }
-.drive .length path { fill: none; stroke: var(--probe); stroke-width: 1.2; }
-.drive .length text { paint-order: stroke; stroke: var(--plot); stroke-width: 10; stroke-linejoin: round; }
-.drive .flag-p1 rect { fill: var(--strong); }
-.drive .flag-p1 text { fill: var(--on-strong); }
-.drive .flag-p2 rect { fill: var(--plot); stroke: var(--probe); }
-.drive .trace { fill: #0b1014; stroke: var(--line); }
-.drive .frame { font: 400 12px var(--mono); fill: var(--text-2); }
-.drive .frame :is(.message, .changed) { fill: var(--text); }
-.drive .verge { fill: #1b232a; }
-.drive .asphalt { fill: #2f3943; }
-.drive .border { stroke: #a9b4be; stroke-width: 2.5; }
-.drive .marks { stroke: #a9b4be; stroke-width: 2.5; stroke-dasharray: 32 40; }
-.drive .shadow { fill: rgb(10 15 20 / 35%); }
-.drive .body, .drive .trailer { fill: #f4f7f9; stroke: #1c2630; }
-.drive .trailer { fill: #c3ccd4; }
-.drive .glass { fill: #1c2630; }
-.drive .crease, .drive .rib { fill: none; stroke: #8d99a4; }
-.drive .lamp { fill: #fff; stroke: #8d99a4; stroke-width: .6; }
-.drive .stop { fill: #8f2b27; }
-.drive .stop.on { fill: #ff3b30; }
-@media (max-width: 860px) {
-  .login { grid-template: minmax(250px, 1fr) auto / minmax(0, 1fr); min-height: 100%; height: auto; }
-  .drive { grid-row: 1; }
-  .welcome { gap: 12px; padding-block: 28px; }
+/* One picture over the whole window, at night in both themes. The name is behind the signals, everything else in front of them. */
+.login { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 32px; min-height: 100%; padding: clamp(24px, 4.5vh, 56px) clamp(24px, 4.5vw, 80px); overflow: hidden; color: var(--text); background: linear-gradient(#05070a, #0b1117 30%, #1d2933 60%); }
+.login h1 { margin-left: -.04em; font-size: min(13vw, 25vh, 220px); font-weight: 600; line-height: .86; letter-spacing: -.025em; color: #f2f6f9; }
+.scene { position: absolute; inset: 0; width: 100%; height: 100%; font-family: var(--font); pointer-events: none; }
+.welcome { position: relative; display: grid; justify-items: start; gap: 14px; max-width: 380px; }
+.welcome p { font-size: 18px; line-height: 1.4; }
+.welcome p.muted { max-width: 300px; font-size: 15px; }
+.welcome .primary { height: 52px; margin: 6px 0 2px; padding: 0 30px; font-size: 18px; }
+.scene-motion { position: absolute; right: 24px; bottom: 24px; color: var(--text); background: rgb(10 15 20 / 70%); border-color: var(--line); }
+@media (max-width: 760px) {
+  .login { justify-content: flex-start; gap: 20px; min-height: max(100%, 700px); }
+  .login h1 { font-size: min(16.6vw, 110px); }
 }
 
 /* Workspace */
