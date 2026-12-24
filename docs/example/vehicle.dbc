@@ -1,0 +1,355 @@
+VERSION ""
+
+BU_: ESP GPS RADAR CAMERA CORNER
+
+BO_ 416 VehicleDynamics: 8 ESP
+ SG_ YawRate : 0|16@1- (0.01,0) [-200|200] "deg/s" GPS
+ SG_ SteeringWheelAngle : 16|16@1- (0.1,0) [-780|780] "deg" GPS
+
+BO_ 432 VehicleStatus: 8 ESP
+ SG_ VehicleSpeed : 0|16@1+ (0.01,0) [0|400] "km/h" GPS
+ SG_ BrakePressed : 16|1@1+ (1,0) [0|1] "" GPS
+ SG_ GearPosition : 24|4@1+ (1,0) [0|15] "" GPS
+
+BO_ 464 WheelSpeeds: 8 ESP
+ SG_ WheelSpeedFL : 0|16@1+ (0.01,0) [0|400] "km/h" GPS
+ SG_ WheelSpeedFR : 16|16@1+ (0.01,0) [0|400] "km/h" GPS
+ SG_ WheelSpeedRL : 32|16@1+ (0.01,0) [0|400] "km/h" GPS
+ SG_ WheelSpeedRR : 48|16@1+ (0.01,0) [0|400] "km/h" GPS
+
+BO_ 448 GPS_Position: 8 GPS
+ SG_ Latitude : 0|32@1- (1E-007,0) [-90|90] "deg" ESP
+ SG_ Longitude : 32|32@1- (1E-007,0) [-180|180] "deg" ESP
+
+BO_ 1296 Object_01: 8 RADAR
+ SG_ Obj01_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj01_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj01_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj01_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj01_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj01_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj01_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj01_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+
+BO_ 1297 Object_02: 8 RADAR
+ SG_ Obj02_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj02_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj02_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj02_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj02_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj02_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj02_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj02_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+
+BO_ 1298 Object_03: 8 RADAR
+ SG_ Obj03_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj03_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj03_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj03_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj03_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj03_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj03_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj03_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+
+BO_ 1299 Object_04: 8 RADAR
+ SG_ Obj04_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj04_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj04_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj04_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj04_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj04_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj04_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj04_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+
+BO_ 1312 Lane_Left: 8 CAMERA
+ SG_ LaneLeft_Offset : 0|12@1- (0.005,0) [-10|10] "m" ESP
+ SG_ LaneLeft_Angle : 12|12@1- (0.0005,0) [-1|1] "rad" ESP
+ SG_ LaneLeft_Curvature : 24|16@1- (0.00001,0) [-0.3|0.3] "1/m" ESP
+ SG_ LaneLeft_CurvatureRate : 40|12@1- (0.00001,0) [-0.02|0.02] "1/m2" ESP
+ SG_ LaneLeft_Range : 52|7@1+ (1,0) [0|127] "m" ESP
+ SG_ LaneLeft_Valid : 59|1@1+ (1,0) [0|1] "" ESP
+
+BO_ 1313 Lane_Right: 8 CAMERA
+ SG_ LaneRight_Offset : 0|12@1- (0.005,0) [-10|10] "m" ESP
+ SG_ LaneRight_Angle : 12|12@1- (0.0005,0) [-1|1] "rad" ESP
+ SG_ LaneRight_Curvature : 24|16@1- (0.00001,0) [-0.3|0.3] "1/m" ESP
+ SG_ LaneRight_CurvatureRate : 40|12@1- (0.00001,0) [-0.02|0.02] "1/m2" ESP
+ SG_ LaneRight_Range : 52|7@1+ (1,0) [0|127] "m" ESP
+ SG_ LaneRight_Valid : 59|1@1+ (1,0) [0|1] "" ESP
+
+BO_ 1328 Cam_Obj1: 8 CAMERA
+ SG_ Cam_Obj1_PosX : 0|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Cam_Obj1_PosY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Cam_Obj1_VelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Cam_Obj1_VelY : 36|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Cam_Obj1_Class : 48|3@1+ (1,0) [0|7] "" ESP
+ SG_ Cam_Obj1_Valid : 51|1@1+ (1,0) [0|1] "" ESP
+ SG_ Cam_Obj1_Height : 52|6@1+ (0.1,0) [0|6.3] "m" ESP
+ SG_ Cam_Obj1_PosZ : 58|6@1- (0.1,0) [-3.2|3.1] "m" ESP
+
+BO_ 1329 Cam_Obj2: 8 CAMERA
+ SG_ Cam_Obj2_PosX : 0|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Cam_Obj2_PosY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Cam_Obj2_VelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Cam_Obj2_VelY : 36|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Cam_Obj2_Class : 48|3@1+ (1,0) [0|7] "" ESP
+ SG_ Cam_Obj2_Valid : 51|1@1+ (1,0) [0|1] "" ESP
+ SG_ Cam_Obj2_Height : 52|6@1+ (0.1,0) [0|6.3] "m" ESP
+ SG_ Cam_Obj2_PosZ : 58|6@1- (0.1,0) [-3.2|3.1] "m" ESP
+
+BO_ 1330 Cam_Obj3: 8 CAMERA
+ SG_ Cam_Obj3_PosX : 0|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Cam_Obj3_PosY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Cam_Obj3_VelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Cam_Obj3_VelY : 36|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Cam_Obj3_Class : 48|3@1+ (1,0) [0|7] "" ESP
+ SG_ Cam_Obj3_Valid : 51|1@1+ (1,0) [0|1] "" ESP
+ SG_ Cam_Obj3_Height : 52|6@1+ (0.1,0) [0|6.3] "m" ESP
+ SG_ Cam_Obj3_PosZ : 58|6@1- (0.1,0) [-3.2|3.1] "m" ESP
+
+BO_ 1331 Cam_Obj4: 8 CAMERA
+ SG_ Cam_Obj4_PosX : 0|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Cam_Obj4_PosY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Cam_Obj4_VelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Cam_Obj4_VelY : 36|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Cam_Obj4_Class : 48|3@1+ (1,0) [0|7] "" ESP
+ SG_ Cam_Obj4_Valid : 51|1@1+ (1,0) [0|1] "" ESP
+ SG_ Cam_Obj4_Height : 52|6@1+ (0.1,0) [0|6.3] "m" ESP
+ SG_ Cam_Obj4_PosZ : 58|6@1- (0.1,0) [-3.2|3.1] "m" ESP
+
+BO_ 1344 CrFL_Obj1: 8 CORNER
+ SG_ CrFL_Obj1_PosX : 0|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ CrFL_Obj1_PosY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ CrFL_Obj1_VelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ CrFL_Obj1_VelY : 36|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ CrFL_Obj1_Class : 48|3@1+ (1,0) [0|7] "" ESP
+ SG_ CrFL_Obj1_Valid : 51|1@1+ (1,0) [0|1] "" ESP
+ SG_ CrFL_Obj1_Height : 52|6@1+ (0.1,0) [0|6.3] "m" ESP
+ SG_ CrFL_Obj1_PosZ : 58|6@1- (0.1,0) [-3.2|3.1] "m" ESP
+
+BO_ 1345 CrFL_Obj2: 8 CORNER
+ SG_ CrFL_Obj2_PosX : 0|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ CrFL_Obj2_PosY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ CrFL_Obj2_VelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ CrFL_Obj2_VelY : 36|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ CrFL_Obj2_Class : 48|3@1+ (1,0) [0|7] "" ESP
+ SG_ CrFL_Obj2_Valid : 51|1@1+ (1,0) [0|1] "" ESP
+ SG_ CrFL_Obj2_Height : 52|6@1+ (0.1,0) [0|6.3] "m" ESP
+ SG_ CrFL_Obj2_PosZ : 58|6@1- (0.1,0) [-3.2|3.1] "m" ESP
+
+BO_ 1346 CrFL_Obj3: 8 CORNER
+ SG_ CrFL_Obj3_PosX : 0|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ CrFL_Obj3_PosY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ CrFL_Obj3_VelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ CrFL_Obj3_VelY : 36|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ CrFL_Obj3_Class : 48|3@1+ (1,0) [0|7] "" ESP
+ SG_ CrFL_Obj3_Valid : 51|1@1+ (1,0) [0|1] "" ESP
+ SG_ CrFL_Obj3_Height : 52|6@1+ (0.1,0) [0|6.3] "m" ESP
+ SG_ CrFL_Obj3_PosZ : 58|6@1- (0.1,0) [-3.2|3.1] "m" ESP
+
+BO_ 1347 CrFL_Obj4: 8 CORNER
+ SG_ CrFL_Obj4_PosX : 0|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ CrFL_Obj4_PosY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ CrFL_Obj4_VelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ CrFL_Obj4_VelY : 36|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ CrFL_Obj4_Class : 48|3@1+ (1,0) [0|7] "" ESP
+ SG_ CrFL_Obj4_Valid : 51|1@1+ (1,0) [0|1] "" ESP
+ SG_ CrFL_Obj4_Height : 52|6@1+ (0.1,0) [0|6.3] "m" ESP
+ SG_ CrFL_Obj4_PosZ : 58|6@1- (0.1,0) [-3.2|3.1] "m" ESP
+
+BO_ 1352 ObjectInfo_01: 8 RADAR
+ SG_ Obj01_ExistProb : 0|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj01_Predicted : 7|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj01_MotionType : 8|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj01_RefPoint : 11|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj01_Selected : 14|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj01_RCS : 16|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj01_AccelX : 24|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj01_Age : 34|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj01_TTC : 44|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj01_DistXStd : 52|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj01_DistYStd : 58|6@1+ (0.02,0) [0|1.26] "m" ESP
+
+BO_ 1353 ObjectInfo_02: 8 RADAR
+ SG_ Obj02_ExistProb : 0|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj02_Predicted : 7|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj02_MotionType : 8|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj02_RefPoint : 11|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj02_Selected : 14|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj02_RCS : 16|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj02_AccelX : 24|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj02_Age : 34|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj02_TTC : 44|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj02_DistXStd : 52|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj02_DistYStd : 58|6@1+ (0.02,0) [0|1.26] "m" ESP
+
+BO_ 1354 ObjectInfo_03: 8 RADAR
+ SG_ Obj03_ExistProb : 0|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj03_Predicted : 7|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj03_MotionType : 8|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj03_RefPoint : 11|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj03_Selected : 14|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj03_RCS : 16|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj03_AccelX : 24|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj03_Age : 34|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj03_TTC : 44|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj03_DistXStd : 52|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj03_DistYStd : 58|6@1+ (0.02,0) [0|1.26] "m" ESP
+
+BO_ 1355 ObjectInfo_04: 8 RADAR
+ SG_ Obj04_ExistProb : 0|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj04_Predicted : 7|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj04_MotionType : 8|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj04_RefPoint : 11|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj04_Selected : 14|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj04_RCS : 16|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj04_AccelX : 24|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj04_Age : 34|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj04_TTC : 44|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj04_DistXStd : 52|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj04_DistYStd : 58|6@1+ (0.02,0) [0|1.26] "m" ESP
+
+BO_ 1360 RadarHeader: 4 RADAR
+ SG_ Radar_ObjNum : 0|6@1+ (1,0) [0|32] "" ESP
+ SG_ Radar_Blind : 6|1@1+ (1,0) [0|1] "" ESP
+ SG_ Radar_Fail : 7|1@1+ (1,0) [0|1] "" ESP
+ SG_ Radar_AziOutOfSpec : 8|1@1+ (1,0) [0|1] "" ESP
+ SG_ Radar_OrientYaw : 16|8@1- (0.05,0) [-6|6] "deg" ESP
+
+BO_ 1361 CameraStatus: 2 CAMERA
+ SG_ Cam_SensorState : 0|3@1+ (1,0) [0|7] "" ESP
+ SG_ Cam_HighTemperature : 3|1@1+ (1,0) [0|1] "" ESP
+
+BO_ 1362 CameraSpeedLimit: 2 CAMERA
+ SG_ SpeedLimit_Value : 0|8@1+ (1,0) [0|255] "km/h" ESP
+ SG_ SpeedLimit_Valid : 8|1@1+ (1,0) [0|1] "" ESP
+ SG_ SpeedLimit_Source : 9|2@1+ (1,0) [0|3] "" ESP
+
+BO_ 1364 CameraSign_1: 8 CAMERA
+ SG_ Sign1_ID : 0|8@1+ (1,0) [0|255] "" ESP
+ SG_ Sign1_Valid : 8|1@1+ (1,0) [0|1] "" ESP
+ SG_ Sign1_Type : 9|4@1+ (1,0) [0|15] "" ESP
+ SG_ Sign1_Value : 13|8@1+ (1,0) [0|255] "km/h" ESP
+ SG_ Sign1_DistX : 21|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Sign1_DistY : 33|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Sign1_DistZ : 45|8@1- (0.05,0) [-6|6] "m" ESP
+ SG_ Sign1_Confidence : 53|7@1+ (1,0) [0|100] "%" ESP
+
+BO_ 1365 CameraSign_2: 8 CAMERA
+ SG_ Sign2_ID : 0|8@1+ (1,0) [0|255] "" ESP
+ SG_ Sign2_Valid : 8|1@1+ (1,0) [0|1] "" ESP
+ SG_ Sign2_Type : 9|4@1+ (1,0) [0|15] "" ESP
+ SG_ Sign2_Value : 13|8@1+ (1,0) [0|255] "km/h" ESP
+ SG_ Sign2_DistX : 21|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Sign2_DistY : 33|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Sign2_DistZ : 45|8@1- (0.05,0) [-6|6] "m" ESP
+ SG_ Sign2_Confidence : 53|7@1+ (1,0) [0|100] "%" ESP
+
+BO_ 1367 CameraLight_1: 8 CAMERA
+ SG_ TrafficLight1_ID : 0|8@1+ (1,0) [0|255] "" ESP
+ SG_ TrafficLight1_Valid : 8|1@1+ (1,0) [0|1] "" ESP
+ SG_ TrafficLight1_Color : 9|3@1+ (1,0) [0|7] "" ESP
+ SG_ TrafficLight1_Flashing : 12|1@1+ (1,0) [0|1] "" ESP
+ SG_ TrafficLight1_DistX : 13|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ TrafficLight1_DistY : 25|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ TrafficLight1_DistZ : 37|8@1- (0.05,0) [-6|6] "m" ESP
+ SG_ TrafficLight1_Confidence : 45|7@1+ (1,0) [0|100] "%" ESP
+ SG_ TrafficLight1_Relevant : 52|1@1+ (1,0) [0|1] "" ESP
+
+BO_ 1368 LaneInfo_Left: 3 CAMERA
+ SG_ LaneLeft_Type : 0|3@1+ (1,0) [0|7] "" ESP
+ SG_ LaneLeft_Color : 3|3@1+ (1,0) [0|7] "" ESP
+ SG_ LaneLeft_Confidence : 6|7@1+ (1,0) [0|100] "%" ESP
+ SG_ LaneLeft_MarkingWidth : 13|6@1+ (0.01,0) [0|0.6] "m" ESP
+
+BO_ 1369 LaneInfo_Right: 3 CAMERA
+ SG_ LaneRight_Type : 0|3@1+ (1,0) [0|7] "" ESP
+ SG_ LaneRight_Color : 3|3@1+ (1,0) [0|7] "" ESP
+ SG_ LaneRight_Confidence : 6|7@1+ (1,0) [0|100] "%" ESP
+ SG_ LaneRight_MarkingWidth : 13|6@1+ (0.01,0) [0|0.6] "m" ESP
+
+BO_ 1370 RoadEdge_Left: 8 CAMERA
+ SG_ RoadEdgeLeft_C0 : 0|12@1- (0.01,0) [-20|20] "m" ESP
+ SG_ RoadEdgeLeft_C1 : 12|12@1- (0.0005,0) [-1|1] "-" ESP
+ SG_ RoadEdgeLeft_C2 : 24|16@1- (0.000005,0) [-0.15|0.15] "1/m" ESP
+ SG_ RoadEdgeLeft_C3 : 40|12@1- (0.000002,0) [-0.004|0.004] "1/m2" ESP
+ SG_ RoadEdgeLeft_ViewRange : 52|7@1+ (1,0) [0|127] "m" ESP
+ SG_ RoadEdgeLeft_Valid : 59|1@1+ (1,0) [0|1] "" ESP
+ SG_ RoadEdgeLeft_Type : 60|3@1+ (1,0) [0|7] "" ESP
+
+BO_ 1371 RoadEdge_Right: 8 CAMERA
+ SG_ RoadEdgeRight_C0 : 0|12@1- (0.01,0) [-20|20] "m" ESP
+ SG_ RoadEdgeRight_C1 : 12|12@1- (0.0005,0) [-1|1] "-" ESP
+ SG_ RoadEdgeRight_C2 : 24|16@1- (0.000005,0) [-0.15|0.15] "1/m" ESP
+ SG_ RoadEdgeRight_C3 : 40|12@1- (0.000002,0) [-0.004|0.004] "1/m2" ESP
+ SG_ RoadEdgeRight_ViewRange : 52|7@1+ (1,0) [0|127] "m" ESP
+ SG_ RoadEdgeRight_Valid : 59|1@1+ (1,0) [0|1] "" ESP
+ SG_ RoadEdgeRight_Type : 60|3@1+ (1,0) [0|7] "" ESP
+
+BO_ 1376 FreeSpace_1: 8 CAMERA
+ SG_ FreeSpace1_X : 0|8@1+ (0.25,0) [0|0] "m" ESP
+ SG_ FreeSpace1_Y : 8|8@1- (0.25,0) [0|0] "m" ESP
+ SG_ FreeSpace2_X : 16|8@1+ (0.25,0) [0|0] "m" ESP
+ SG_ FreeSpace2_Y : 24|8@1- (0.25,0) [0|0] "m" ESP
+ SG_ FreeSpace3_X : 32|8@1+ (0.25,0) [0|0] "m" ESP
+ SG_ FreeSpace3_Y : 40|8@1- (0.25,0) [0|0] "m" ESP
+ SG_ FreeSpace4_X : 48|8@1+ (0.25,0) [0|0] "m" ESP
+ SG_ FreeSpace4_Y : 56|8@1- (0.25,0) [0|0] "m" ESP
+
+BO_ 1377 FreeSpace_2: 8 CAMERA
+ SG_ FreeSpace5_X : 0|8@1+ (0.25,0) [0|0] "m" ESP
+ SG_ FreeSpace5_Y : 8|8@1- (0.25,0) [0|0] "m" ESP
+ SG_ FreeSpace6_X : 16|8@1+ (0.25,0) [0|0] "m" ESP
+ SG_ FreeSpace6_Y : 24|8@1- (0.25,0) [0|0] "m" ESP
+ SG_ FreeSpace7_X : 32|8@1+ (0.25,0) [0|0] "m" ESP
+ SG_ FreeSpace7_Y : 40|8@1- (0.25,0) [0|0] "m" ESP
+ SG_ FreeSpace8_X : 48|8@1+ (0.25,0) [0|0] "m" ESP
+ SG_ FreeSpace8_Y : 56|8@1- (0.25,0) [0|0] "m" ESP
+
+BO_ 1378 FreeSpace_3: 8 CAMERA
+ SG_ FreeSpace9_X : 0|8@1+ (0.25,0) [0|0] "m" ESP
+ SG_ FreeSpace9_Y : 8|8@1- (0.25,0) [0|0] "m" ESP
+ SG_ FreeSpace10_X : 16|8@1+ (0.25,0) [0|0] "m" ESP
+ SG_ FreeSpace10_Y : 24|8@1- (0.25,0) [0|0] "m" ESP
+ SG_ FreeSpace11_X : 32|8@1+ (0.25,0) [0|0] "m" ESP
+ SG_ FreeSpace11_Y : 40|8@1- (0.25,0) [0|0] "m" ESP
+ SG_ FreeSpace12_X : 48|8@1+ (0.25,0) [0|0] "m" ESP
+ SG_ FreeSpace12_Y : 56|8@1- (0.25,0) [0|0] "m" ESP
+
+VAL_ 432 BrakePressed 0 "Released" 1 "Pressed" ;
+VAL_ 432 GearPosition 0 "N" 1 "D" 14 "R" 15 "P" ;
+VAL_ 1296 Obj01_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1297 Obj02_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1298 Obj03_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1299 Obj04_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1328 Cam_Obj1_Class 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1329 Cam_Obj2_Class 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1330 Cam_Obj3_Class 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1331 Cam_Obj4_Class 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1352 Obj01_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1352 Obj01_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1352 Obj01_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1352 Obj01_TTC 255 "Not available" ;
+VAL_ 1353 Obj02_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1353 Obj02_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1353 Obj02_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1353 Obj02_TTC 255 "Not available" ;
+VAL_ 1354 Obj03_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1354 Obj03_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1354 Obj03_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1354 Obj03_TTC 255 "Not available" ;
+VAL_ 1355 Obj04_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1355 Obj04_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1355 Obj04_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1355 Obj04_TTC 255 "Not available" ;
+VAL_ 1361 Cam_SensorState 0 "Init" 1 "OK" 2 "Reduced" 3 "Blocked" ;
+VAL_ 1362 SpeedLimit_Source 1 "Camera" 2 "Map" ;
+VAL_ 1364 Sign1_Type 1 "Speed limit" 2 "End of speed limit" 3 "Warning" ;
+VAL_ 1365 Sign2_Type 1 "Speed limit" 2 "End of speed limit" 3 "Warning" ;
+VAL_ 1367 TrafficLight1_Color 0 "Unknown" 1 "Red" 2 "Yellow" 3 "Green" ;
+VAL_ 1368 LaneLeft_Type 0 "Unknown" 1 "Solid" 2 "Dashed" ;
+VAL_ 1368 LaneLeft_Color 0 "Unknown" 1 "White" 2 "Yellow" ;
+VAL_ 1369 LaneRight_Type 0 "Unknown" 1 "Solid" 2 "Dashed" ;
+VAL_ 1369 LaneRight_Color 0 "Unknown" 1 "White" 2 "Yellow" ;
+VAL_ 1370 RoadEdgeLeft_Type 0 "Unknown" 1 "Curb" 2 "Guard rail" 3 "Grass" ;
+VAL_ 1371 RoadEdgeRight_Type 0 "Unknown" 1 "Curb" 2 "Guard rail" 3 "Grass" ;

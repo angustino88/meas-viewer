@@ -1,5 +1,5 @@
 input,signal,unit,values,description
-# Fits to vehicle.blf and vehicle.dbc of the samples: python -m app.samples <folder>,,,,
+# Fits to vehicle.blf and vehicle.dbc in docs/example,,,,
 host_vehicle_data.vehicle_motion.velocity.x,VehicleSpeed,,,Own car
 host_vehicle_data.vehicle_motion.orientation_rate.yaw,YawRate,,,
 host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_1.rotation_rate,WheelSpeedFL,,,

@@ -2,8 +2,10 @@
 
 import csv
 import re
+from itertools import islice
 from pathlib import Path
 
+import can
 import numpy as np
 import pytest
 from conftest import signals_by_name
@@ -43,6 +45,15 @@ def test_the_example_mapping_fits_to_the_sample():
         assert options & names, name
         found += 1
     assert found > 80
+
+
+def test_the_sample_in_the_repository_is_the_generated_one():
+    """After a change of the sample: python -m app.samples, then copy both files to docs/example."""
+    folder = EXAMPLE.parent / "example"
+    assert (folder / "vehicle.dbc").read_text() == VEHICLE_DBC
+    known = {int(x.split()[1]) for x in VEHICLE_DBC.splitlines() if x.startswith("BO_ ")}
+    with can.BLFReader(folder / "vehicle.blf") as log_file:
+        assert {m.arbitration_id for m in islice(log_file, 5000)} == known
 
 
 def series(*values, step=0.05):

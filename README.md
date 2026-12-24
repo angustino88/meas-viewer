@@ -100,7 +100,8 @@ The sample generator writes an MF4, a BLF, an ASC and DBC files, and other ones 
 `sample_j1939.dbc` to CAN 2. The CAN logs contain faults for the bus health: lost frames of `VehicleMotion` at
 63.2 s, a burst of error frames on CAN 2 at 80 s, and in `SteeringAngle` a counter that stands still at 70 s, wrong
 checksums at 75 s and an invalid state at 90 s. The CAN FD message `BatteryStatus` has wrong checksums at 100 s.
-For the vehicle view, attach `vehicle.dbc` to CAN 1 of `vehicle.blf`: curves, other cars, a truck, a pedestrian who makes the
+For the vehicle view, attach `vehicle.dbc` to CAN 1 of `vehicle.blf`. Both are also in [`docs/example`](docs/example), so you can try it
+without the generator. They have curves, other cars, a truck, a pedestrian who makes the
 car stop hard with a wheel that locks, and parking backwards. A camera (`Cam_…`) and a corner radar that looks 50° to the left
 (`CrFL_…`) see the same objects. The camera loses the car ahead between 20 and 23 s, and is too hot from 50 to 54 s. The radar only
 predicts the car ahead at 30 s, and is blind from 86 to 92 s. There are also speed limits, a traffic light at 65 s, the edges of the
@@ -697,7 +698,8 @@ inside a control unit in an MF4 file. **Save mapping** gives a CSV table for Exc
 chosen. Fill in the column `signal`, load it with **Load mapping**, check the picture, then click **Keep these signals**. Rows that do
 not fit are listed with their line number. Rows without a signal are skipped.
 There are empty ones to fill in without a recording: for [one sensor](docs/vehicle_mapping_template.csv), and for
-[several sensors](docs/vehicle_mapping_template_sensors.csv). A [filled one](docs/vehicle_mapping_example.csv) fits to the sample `vehicle.blf`.
+[several sensors](docs/vehicle_mapping_template_sensors.csv). A [filled one](docs/vehicle_mapping_example.csv) fits to the sample [`vehicle.blf`](docs/example/vehicle.blf) with
+[`vehicle.dbc`](docs/example/vehicle.dbc).
 
 The names are those of [ASAM OSI](https://www.asam.net/standards/detail/osi/) 3.7.0, the Open Simulation Interface. `axle_0` is the front
 axle, and `index` counts the wheels from the right to the left, as in OSI.

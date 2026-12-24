@@ -3,6 +3,8 @@
 *.mdf
 *.blf
 *.asc
+# Only this one, which is invented
+!/docs/example/vehicle.blf
 /data/
 backend/data/
 samples/
