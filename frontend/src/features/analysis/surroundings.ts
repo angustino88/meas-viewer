@@ -39,6 +39,7 @@ export interface Seen {
   ahead: number // as the sensor measured it. With a name of the sensor: from the own car, 0 is beside it
   side: number
   speed: string
+  oncoming: boolean // it drives against the direction of the own car, wherever it is
   predicted: boolean // the sensor does not see it now
   selected: boolean // by a function of the car
   ttc: number | null // s
@@ -84,9 +85,15 @@ export function speedText(x: number | null, y: number | null, own: number | null
   const ahead = ground ? x : x + own!
   const total = Math.hypot(ahead, y ?? 0)
   if (total < 0.5) return y === null ? 'stands or crosses' : 'stands' // without the speed to the side, nobody knows
-  if (Math.abs(y ?? 0) > Math.abs(ahead)) return `${kmh(total)}, crossing`
-  return ahead < 0 ? `${kmh(total)}, coming towards you` : kmh(total)
+  return Math.abs(y ?? 0) > Math.abs(ahead) ? `${kmh(total)}, crossing` : kmh(total)
 }
+function isOncoming(x: number | null, y: number | null, own: number | null, ground: boolean): boolean {
+  if (x === null || (!ground && own === null)) return false
+  const ahead = ground ? x : x + own!
+  return ahead < 0 && Math.abs(y ?? 0) <= -ahead && Math.hypot(ahead, y ?? 0) >= 0.5
+}
+/** Its speed and where it goes. An oncoming car no longer comes towards us when it has passed. */
+export const paceText = (o: Pick<Seen, 'speed' | 'oncoming' | 'ahead'>) => (o.oncoming ? `${o.speed}, ${o.ahead > 0 ? 'coming towards you' : 'going the other way'}` : o.speed)
 
 const moving = (x: number | null, y: number | null, own: number | null, ground: boolean) => {
   if (x === null || (!ground && own === null)) return { moves: null, pace: null }
@@ -144,7 +151,7 @@ export function sceneAt(data: SurroundingsData, t: number, options: VehicleOptio
       sensor, key: String(id ?? rest), slot: rest, name: type.name, round, x, y, length, width, height,
       measured: Object.fromEntries(sizes.flatMap(([x, v]) => (v ? [[x, true]] : []))),
       middle, up: above(middle, height), from, ...moves, heading,
-      ahead: sensor ? gap(x, reachOf({ length, width, heading, round })) : dx - options.objects_from, side: y, speed: speedText(vx, vy, own, how.objects_ground),
+      ahead: sensor ? gap(x, reachOf({ length, width, heading, round })) : dx - options.objects_from, side: y, speed: speedText(vx, vy, own, how.objects_ground), oncoming: isOncoming(vx, vy, own, how.objects_ground),
       predicted: isPredicted(told.text('state')), selected: told.flag('selected') ?? false, ttc: told.number('ttc'), facts: factsOfObject(told),
     }]
   })
