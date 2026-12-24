@@ -27,8 +27,9 @@ interface VehicleState {
   whole: boolean // the path of the whole recording, not only of the visible time
   view: View | null // null: around the car, if anything is known there
   camera: Camera | null // null: everything fits
+  hidden: string[] // sensors that are not drawn
 }
-const initial: VehicleState = { draft: null, problems: [], editing: false, path: null, whole: false, view: null, camera: null }
+const initial: VehicleState = { draft: null, problems: [], editing: false, path: null, whole: false, view: null, camera: null, hidden: [] }
 
 /** Kept while other panels are open. */
 export const useVehicle = create<VehicleState>()(() => initial)

@@ -143,6 +143,7 @@ export const TOPICS: Topic[] = [
     tips: [
       '**Save mapping** gives a table for Excel with every input. Write the names of your signals in it, then use **Load mapping**. One row with `Obj{n}_DistX` is enough for all objects.',
       'For other road users, open **Other road users** under **Signals** and choose the signals of one object. The other objects are found by their names.',
+      '**New sensor** adds one more radar or camera, with its own signals and its place on the car. **Around the car** then shows which sensors see the same thing, and how far they are apart.',
       'A wheel that locks or spins is red. The speed is then taken from the other wheels.',
       'Without GPS the error of the path grows with time. It is good for single manoeuvres, not for a whole drive.',
       'If the path is mirrored, change **Positive yaw rate** under **Signals**.',

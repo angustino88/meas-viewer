@@ -1,0 +1,183 @@
+﻿input,signal,message,channel,factor,offset,unit,values,description
+host_vehicle_data.vehicle_motion.velocity.x,,,,,,,,"Speed of the own car. The most accurate one that there is, from a bus or from a control unit"
+host_vehicle_data.vehicle_motion.orientation_rate.yaw,,,,,,,,Yaw rate
+host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_1.rotation_rate,,,,,,,,"Front left wheel, as rotation or as speed. Two wheels of an axle are needed, all four are best"
+host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_0.rotation_rate,,,,,,,,Front right wheel
+host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_1.rotation_rate,,,,,,,,Rear left wheel
+host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_0.rotation_rate,,,,,,,,Rear right wheel
+host_vehicle_data.vehicle_steering.vehicle_steering_wheel.angle,,,,,,,,Angle of the steering wheel
+host_vehicle_data.vehicle_brake_system.pedal_position_brake,,,,,,,,"Brake pedal: its position, its pressure, or whether it is pressed. Values: 1=pressed"
+host_vehicle_data.vehicle_powertrain.gear_transmission,,,,,,,,"Gear. Less than 0 is reverse, or Values: 7=reverse"
+host_vehicle_data.vehicle_localization.geodetic_position.latitude,,,,,,,,GPS latitude
+host_vehicle_data.vehicle_localization.geodetic_position.longitude,,,,,,,,GPS longitude
+option.wheelbase,2.7,,,,,,,"From the front axle to the rear axle, in m. Write it in the column ""signal"""
+option.track_width,1.55,,,,,,,"From the left wheel to the right wheel, in m. Write it in the column ""signal"""
+option.wheel_radius,0.32,,,,,,,"In m. Only for wheels in rpm or rad/s. Write it in the column ""signal"""
+option.speed_from,wheels,,,,,,,"Speed of the own car, when both are there: wheels (wheel_data) or signal (velocity.x). Write it in the column ""signal"""
+option.steering_ratio,15,,,,,,,"How far the steering wheel turns for 1° at the front wheels. Write it in the column ""signal"""
+option.yaw_rate_positive,left,,,,,,,"Side of a positive yaw rate: left or right. Write it in the column ""signal"""
+option.steering_positive,left,,,,,,,"Side of a positive steering angle: left or right. Write it in the column ""signal"""
+sensor_data.front_radar.mounting_position.position.x,3.65,,,,,,,"Where the sensor is, in m ahead of the rear axle. Write it in the column ""signal"""
+sensor_data.front_radar.mounting_position.position.y,0,,,,,,,"Where the sensor is, in m to the left of the middle of the car. Write it in the column ""signal"""
+sensor_data.front_radar.mounting_position.orientation.yaw,0,,,,,deg,,"Where it looks: 0 is ahead, 90 deg to the left. 0 too, if it sends its values in the directions of the car. Write it in the column ""signal"""
+sensor_data.front_radar.option.objects_positive,left,,,,,,,"Side of a positive distance to an object: left or right. Write it in the column ""signal"""
+sensor_data.front_radar.option.objects_speed,relative,,,,,,,"Speed of objects: relative to the own car, or over ground. Write it in the column ""signal"""
+sensor_data.front_radar.option.objects_distance_to,side,,,,,,,"Distances to the closest side of the object, or to its center. Write it in the column ""signal"""
+sensor_data.front_radar.option.lanes_positive,left,,,,,,,"Side of a positive distance to a line: left or right. Write it in the column ""signal"""
+sensor_data.front_radar.moving_object.{n}.base.position.x,,,,,,,,Distance ahead of the sensor
+sensor_data.front_radar.moving_object.{n}.base.position.y,,,,,,,,Distance to the side
+sensor_data.front_radar.moving_object.{n}.base.velocity.x,,,,,,,,Speed in the same direction as the distance ahead
+sensor_data.front_radar.moving_object.{n}.base.velocity.y,,,,,,,,Speed to the side
+sensor_data.front_radar.moving_object.{n}.candidate.type,,,,,,,,Type. Values: 1=car|2=truck|3=motorcycle|4=bicycle|5=pedestrian
+sensor_data.front_radar.moving_object.{n}.header.existence_probability,,,,,,,,Whether there is an object: 0 is none. Values: 0=invalid
+sensor_data.front_radar.moving_object.{n}.base.dimension.length,,,,,,,,Length of the object
+sensor_data.front_radar.moving_object.{n}.base.dimension.width,,,,,,,,Width of the object
+sensor_data.front_radar.moving_object.{n}.base.orientation.yaw,,,,,,,,Direction of the object. 0 is where the sensor looks
+sensor_data.front_radar.moving_object.{n}.header.tracking_id,,,,,,,,"ID of the object. Needed when all objects are sent in the same message, one after the other: then write sensor_data.front_radar.moving_object.header.tracking_id, sensor_data.front_radar.moving_object.base.position.x and so on, without {n}"
+sensor_data.front_radar.lane.left.offset,,,,,,,,Left: Distance to the line at the camera
+sensor_data.front_radar.lane.left.angle,,,,,,,,Left: Angle to the line
+sensor_data.front_radar.lane.left.curvature,,,,,,,,"Left: Curvature. If the signal is c2 of c0 + c1 x + c2 x² + c3 x³, the factor is 2"
+sensor_data.front_radar.lane.left.curvature_change,,,,,,,,Left: Change of the curvature. For c3 the factor is 6
+sensor_data.front_radar.lane.left.range,,,,,,,,Left: How far the line is seen
+sensor_data.front_radar.lane.left.valid,,,,,,,,Left: Whether there is a line. Values: 0=invalid
+sensor_data.front_radar.lane.right.offset,,,,,,,,Right: Distance to the line at the camera
+sensor_data.front_radar.lane.right.angle,,,,,,,,Right: Angle to the line
+sensor_data.front_radar.lane.right.curvature,,,,,,,,"Right: Curvature. If the signal is c2 of c0 + c1 x + c2 x² + c3 x³, the factor is 2"
+sensor_data.front_radar.lane.right.curvature_change,,,,,,,,Right: Change of the curvature. For c3 the factor is 6
+sensor_data.front_radar.lane.right.range,,,,,,,,Right: How far the line is seen
+sensor_data.front_radar.lane.right.valid,,,,,,,,Right: Whether there is a line. Values: 0=invalid
+sensor_data.front_radar.lane.next_left.offset,,,,,,,,Next one on the left: Distance to the line at the camera
+sensor_data.front_radar.lane.next_left.angle,,,,,,,,Next one on the left: Angle to the line
+sensor_data.front_radar.lane.next_left.curvature,,,,,,,,"Next one on the left: Curvature. If the signal is c2 of c0 + c1 x + c2 x² + c3 x³, the factor is 2"
+sensor_data.front_radar.lane.next_left.curvature_change,,,,,,,,Next one on the left: Change of the curvature. For c3 the factor is 6
+sensor_data.front_radar.lane.next_left.range,,,,,,,,Next one on the left: How far the line is seen
+sensor_data.front_radar.lane.next_left.valid,,,,,,,,Next one on the left: Whether there is a line. Values: 0=invalid
+sensor_data.front_radar.lane.next_right.offset,,,,,,,,Next one on the right: Distance to the line at the camera
+sensor_data.front_radar.lane.next_right.angle,,,,,,,,Next one on the right: Angle to the line
+sensor_data.front_radar.lane.next_right.curvature,,,,,,,,"Next one on the right: Curvature. If the signal is c2 of c0 + c1 x + c2 x² + c3 x³, the factor is 2"
+sensor_data.front_radar.lane.next_right.curvature_change,,,,,,,,Next one on the right: Change of the curvature. For c3 the factor is 6
+sensor_data.front_radar.lane.next_right.range,,,,,,,,Next one on the right: How far the line is seen
+sensor_data.front_radar.lane.next_right.valid,,,,,,,,Next one on the right: Whether there is a line. Values: 0=invalid
+sensor_data.front_camera.mounting_position.position.x,1.9,,,,,,,"Where the sensor is, in m ahead of the rear axle. Write it in the column ""signal"""
+sensor_data.front_camera.mounting_position.position.y,0,,,,,,,"Where the sensor is, in m to the left of the middle of the car. Write it in the column ""signal"""
+sensor_data.front_camera.mounting_position.orientation.yaw,0,,,,,deg,,"Where it looks: 0 is ahead, 90 deg to the left. 0 too, if it sends its values in the directions of the car. Write it in the column ""signal"""
+sensor_data.front_camera.option.objects_positive,left,,,,,,,"Side of a positive distance to an object: left or right. Write it in the column ""signal"""
+sensor_data.front_camera.option.objects_speed,relative,,,,,,,"Speed of objects: relative to the own car, or over ground. Write it in the column ""signal"""
+sensor_data.front_camera.option.objects_distance_to,side,,,,,,,"Distances to the closest side of the object, or to its center. Write it in the column ""signal"""
+sensor_data.front_camera.option.lanes_positive,left,,,,,,,"Side of a positive distance to a line: left or right. Write it in the column ""signal"""
+sensor_data.front_camera.moving_object.{n}.base.position.x,,,,,,,,Distance ahead of the sensor
+sensor_data.front_camera.moving_object.{n}.base.position.y,,,,,,,,Distance to the side
+sensor_data.front_camera.moving_object.{n}.base.velocity.x,,,,,,,,Speed in the same direction as the distance ahead
+sensor_data.front_camera.moving_object.{n}.base.velocity.y,,,,,,,,Speed to the side
+sensor_data.front_camera.moving_object.{n}.candidate.type,,,,,,,,Type. Values: 1=car|2=truck|3=motorcycle|4=bicycle|5=pedestrian
+sensor_data.front_camera.moving_object.{n}.header.existence_probability,,,,,,,,Whether there is an object: 0 is none. Values: 0=invalid
+sensor_data.front_camera.moving_object.{n}.base.dimension.length,,,,,,,,Length of the object
+sensor_data.front_camera.moving_object.{n}.base.dimension.width,,,,,,,,Width of the object
+sensor_data.front_camera.moving_object.{n}.base.orientation.yaw,,,,,,,,Direction of the object. 0 is where the sensor looks
+sensor_data.front_camera.moving_object.{n}.header.tracking_id,,,,,,,,"ID of the object. Needed when all objects are sent in the same message, one after the other: then write sensor_data.front_camera.moving_object.header.tracking_id, sensor_data.front_camera.moving_object.base.position.x and so on, without {n}"
+sensor_data.front_camera.lane.left.offset,,,,,,,,Left: Distance to the line at the camera
+sensor_data.front_camera.lane.left.angle,,,,,,,,Left: Angle to the line
+sensor_data.front_camera.lane.left.curvature,,,,,,,,"Left: Curvature. If the signal is c2 of c0 + c1 x + c2 x² + c3 x³, the factor is 2"
+sensor_data.front_camera.lane.left.curvature_change,,,,,,,,Left: Change of the curvature. For c3 the factor is 6
+sensor_data.front_camera.lane.left.range,,,,,,,,Left: How far the line is seen
+sensor_data.front_camera.lane.left.valid,,,,,,,,Left: Whether there is a line. Values: 0=invalid
+sensor_data.front_camera.lane.right.offset,,,,,,,,Right: Distance to the line at the camera
+sensor_data.front_camera.lane.right.angle,,,,,,,,Right: Angle to the line
+sensor_data.front_camera.lane.right.curvature,,,,,,,,"Right: Curvature. If the signal is c2 of c0 + c1 x + c2 x² + c3 x³, the factor is 2"
+sensor_data.front_camera.lane.right.curvature_change,,,,,,,,Right: Change of the curvature. For c3 the factor is 6
+sensor_data.front_camera.lane.right.range,,,,,,,,Right: How far the line is seen
+sensor_data.front_camera.lane.right.valid,,,,,,,,Right: Whether there is a line. Values: 0=invalid
+sensor_data.front_camera.lane.next_left.offset,,,,,,,,Next one on the left: Distance to the line at the camera
+sensor_data.front_camera.lane.next_left.angle,,,,,,,,Next one on the left: Angle to the line
+sensor_data.front_camera.lane.next_left.curvature,,,,,,,,"Next one on the left: Curvature. If the signal is c2 of c0 + c1 x + c2 x² + c3 x³, the factor is 2"
+sensor_data.front_camera.lane.next_left.curvature_change,,,,,,,,Next one on the left: Change of the curvature. For c3 the factor is 6
+sensor_data.front_camera.lane.next_left.range,,,,,,,,Next one on the left: How far the line is seen
+sensor_data.front_camera.lane.next_left.valid,,,,,,,,Next one on the left: Whether there is a line. Values: 0=invalid
+sensor_data.front_camera.lane.next_right.offset,,,,,,,,Next one on the right: Distance to the line at the camera
+sensor_data.front_camera.lane.next_right.angle,,,,,,,,Next one on the right: Angle to the line
+sensor_data.front_camera.lane.next_right.curvature,,,,,,,,"Next one on the right: Curvature. If the signal is c2 of c0 + c1 x + c2 x² + c3 x³, the factor is 2"
+sensor_data.front_camera.lane.next_right.curvature_change,,,,,,,,Next one on the right: Change of the curvature. For c3 the factor is 6
+sensor_data.front_camera.lane.next_right.range,,,,,,,,Next one on the right: How far the line is seen
+sensor_data.front_camera.lane.next_right.valid,,,,,,,,Next one on the right: Whether there is a line. Values: 0=invalid
+sensor_data.front_left_radar.mounting_position.position.x,3.4,,,,,,,"Where the sensor is, in m ahead of the rear axle. Write it in the column ""signal"""
+sensor_data.front_left_radar.mounting_position.position.y,0.8,,,,,,,"Where the sensor is, in m to the left of the middle of the car. Write it in the column ""signal"""
+sensor_data.front_left_radar.mounting_position.orientation.yaw,50,,,,,deg,,"Where it looks: 0 is ahead, 90 deg to the left. 0 too, if it sends its values in the directions of the car. Write it in the column ""signal"""
+sensor_data.front_left_radar.option.objects_positive,left,,,,,,,"Side of a positive distance to an object: left or right. Write it in the column ""signal"""
+sensor_data.front_left_radar.option.objects_speed,relative,,,,,,,"Speed of objects: relative to the own car, or over ground. Write it in the column ""signal"""
+sensor_data.front_left_radar.option.objects_distance_to,side,,,,,,,"Distances to the closest side of the object, or to its center. Write it in the column ""signal"""
+sensor_data.front_left_radar.option.lanes_positive,left,,,,,,,"Side of a positive distance to a line: left or right. Write it in the column ""signal"""
+sensor_data.front_left_radar.moving_object.{n}.base.position.x,,,,,,,,Distance ahead of the sensor
+sensor_data.front_left_radar.moving_object.{n}.base.position.y,,,,,,,,Distance to the side
+sensor_data.front_left_radar.moving_object.{n}.base.velocity.x,,,,,,,,Speed in the same direction as the distance ahead
+sensor_data.front_left_radar.moving_object.{n}.base.velocity.y,,,,,,,,Speed to the side
+sensor_data.front_left_radar.moving_object.{n}.candidate.type,,,,,,,,Type. Values: 1=car|2=truck|3=motorcycle|4=bicycle|5=pedestrian
+sensor_data.front_left_radar.moving_object.{n}.header.existence_probability,,,,,,,,Whether there is an object: 0 is none. Values: 0=invalid
+sensor_data.front_left_radar.moving_object.{n}.base.dimension.length,,,,,,,,Length of the object
+sensor_data.front_left_radar.moving_object.{n}.base.dimension.width,,,,,,,,Width of the object
+sensor_data.front_left_radar.moving_object.{n}.base.orientation.yaw,,,,,,,,Direction of the object. 0 is where the sensor looks
+sensor_data.front_left_radar.moving_object.{n}.header.tracking_id,,,,,,,,"ID of the object. Needed when all objects are sent in the same message, one after the other: then write sensor_data.front_left_radar.moving_object.header.tracking_id, sensor_data.front_left_radar.moving_object.base.position.x and so on, without {n}"
+sensor_data.front_left_radar.lane.left.offset,,,,,,,,Left: Distance to the line at the camera
+sensor_data.front_left_radar.lane.left.angle,,,,,,,,Left: Angle to the line
+sensor_data.front_left_radar.lane.left.curvature,,,,,,,,"Left: Curvature. If the signal is c2 of c0 + c1 x + c2 x² + c3 x³, the factor is 2"
+sensor_data.front_left_radar.lane.left.curvature_change,,,,,,,,Left: Change of the curvature. For c3 the factor is 6
+sensor_data.front_left_radar.lane.left.range,,,,,,,,Left: How far the line is seen
+sensor_data.front_left_radar.lane.left.valid,,,,,,,,Left: Whether there is a line. Values: 0=invalid
+sensor_data.front_left_radar.lane.right.offset,,,,,,,,Right: Distance to the line at the camera
+sensor_data.front_left_radar.lane.right.angle,,,,,,,,Right: Angle to the line
+sensor_data.front_left_radar.lane.right.curvature,,,,,,,,"Right: Curvature. If the signal is c2 of c0 + c1 x + c2 x² + c3 x³, the factor is 2"
+sensor_data.front_left_radar.lane.right.curvature_change,,,,,,,,Right: Change of the curvature. For c3 the factor is 6
+sensor_data.front_left_radar.lane.right.range,,,,,,,,Right: How far the line is seen
+sensor_data.front_left_radar.lane.right.valid,,,,,,,,Right: Whether there is a line. Values: 0=invalid
+sensor_data.front_left_radar.lane.next_left.offset,,,,,,,,Next one on the left: Distance to the line at the camera
+sensor_data.front_left_radar.lane.next_left.angle,,,,,,,,Next one on the left: Angle to the line
+sensor_data.front_left_radar.lane.next_left.curvature,,,,,,,,"Next one on the left: Curvature. If the signal is c2 of c0 + c1 x + c2 x² + c3 x³, the factor is 2"
+sensor_data.front_left_radar.lane.next_left.curvature_change,,,,,,,,Next one on the left: Change of the curvature. For c3 the factor is 6
+sensor_data.front_left_radar.lane.next_left.range,,,,,,,,Next one on the left: How far the line is seen
+sensor_data.front_left_radar.lane.next_left.valid,,,,,,,,Next one on the left: Whether there is a line. Values: 0=invalid
+sensor_data.front_left_radar.lane.next_right.offset,,,,,,,,Next one on the right: Distance to the line at the camera
+sensor_data.front_left_radar.lane.next_right.angle,,,,,,,,Next one on the right: Angle to the line
+sensor_data.front_left_radar.lane.next_right.curvature,,,,,,,,"Next one on the right: Curvature. If the signal is c2 of c0 + c1 x + c2 x² + c3 x³, the factor is 2"
+sensor_data.front_left_radar.lane.next_right.curvature_change,,,,,,,,Next one on the right: Change of the curvature. For c3 the factor is 6
+sensor_data.front_left_radar.lane.next_right.range,,,,,,,,Next one on the right: How far the line is seen
+sensor_data.front_left_radar.lane.next_right.valid,,,,,,,,Next one on the right: Whether there is a line. Values: 0=invalid
+sensor_data.front_right_radar.mounting_position.position.x,3.4,,,,,,,"Where the sensor is, in m ahead of the rear axle. Write it in the column ""signal"""
+sensor_data.front_right_radar.mounting_position.position.y,-0.8,,,,,,,"Where the sensor is, in m to the left of the middle of the car. Write it in the column ""signal"""
+sensor_data.front_right_radar.mounting_position.orientation.yaw,-50,,,,,deg,,"Where it looks: 0 is ahead, 90 deg to the left. 0 too, if it sends its values in the directions of the car. Write it in the column ""signal"""
+sensor_data.front_right_radar.option.objects_positive,left,,,,,,,"Side of a positive distance to an object: left or right. Write it in the column ""signal"""
+sensor_data.front_right_radar.option.objects_speed,relative,,,,,,,"Speed of objects: relative to the own car, or over ground. Write it in the column ""signal"""
+sensor_data.front_right_radar.option.objects_distance_to,side,,,,,,,"Distances to the closest side of the object, or to its center. Write it in the column ""signal"""
+sensor_data.front_right_radar.option.lanes_positive,left,,,,,,,"Side of a positive distance to a line: left or right. Write it in the column ""signal"""
+sensor_data.front_right_radar.moving_object.{n}.base.position.x,,,,,,,,Distance ahead of the sensor
+sensor_data.front_right_radar.moving_object.{n}.base.position.y,,,,,,,,Distance to the side
+sensor_data.front_right_radar.moving_object.{n}.base.velocity.x,,,,,,,,Speed in the same direction as the distance ahead
+sensor_data.front_right_radar.moving_object.{n}.base.velocity.y,,,,,,,,Speed to the side
+sensor_data.front_right_radar.moving_object.{n}.candidate.type,,,,,,,,Type. Values: 1=car|2=truck|3=motorcycle|4=bicycle|5=pedestrian
+sensor_data.front_right_radar.moving_object.{n}.header.existence_probability,,,,,,,,Whether there is an object: 0 is none. Values: 0=invalid
+sensor_data.front_right_radar.moving_object.{n}.base.dimension.length,,,,,,,,Length of the object
+sensor_data.front_right_radar.moving_object.{n}.base.dimension.width,,,,,,,,Width of the object
+sensor_data.front_right_radar.moving_object.{n}.base.orientation.yaw,,,,,,,,Direction of the object. 0 is where the sensor looks
+sensor_data.front_right_radar.moving_object.{n}.header.tracking_id,,,,,,,,"ID of the object. Needed when all objects are sent in the same message, one after the other: then write sensor_data.front_right_radar.moving_object.header.tracking_id, sensor_data.front_right_radar.moving_object.base.position.x and so on, without {n}"
+sensor_data.front_right_radar.lane.left.offset,,,,,,,,Left: Distance to the line at the camera
+sensor_data.front_right_radar.lane.left.angle,,,,,,,,Left: Angle to the line
+sensor_data.front_right_radar.lane.left.curvature,,,,,,,,"Left: Curvature. If the signal is c2 of c0 + c1 x + c2 x² + c3 x³, the factor is 2"
+sensor_data.front_right_radar.lane.left.curvature_change,,,,,,,,Left: Change of the curvature. For c3 the factor is 6
+sensor_data.front_right_radar.lane.left.range,,,,,,,,Left: How far the line is seen
+sensor_data.front_right_radar.lane.left.valid,,,,,,,,Left: Whether there is a line. Values: 0=invalid
+sensor_data.front_right_radar.lane.right.offset,,,,,,,,Right: Distance to the line at the camera
+sensor_data.front_right_radar.lane.right.angle,,,,,,,,Right: Angle to the line
+sensor_data.front_right_radar.lane.right.curvature,,,,,,,,"Right: Curvature. If the signal is c2 of c0 + c1 x + c2 x² + c3 x³, the factor is 2"
+sensor_data.front_right_radar.lane.right.curvature_change,,,,,,,,Right: Change of the curvature. For c3 the factor is 6
+sensor_data.front_right_radar.lane.right.range,,,,,,,,Right: How far the line is seen
+sensor_data.front_right_radar.lane.right.valid,,,,,,,,Right: Whether there is a line. Values: 0=invalid
+sensor_data.front_right_radar.lane.next_left.offset,,,,,,,,Next one on the left: Distance to the line at the camera
+sensor_data.front_right_radar.lane.next_left.angle,,,,,,,,Next one on the left: Angle to the line
+sensor_data.front_right_radar.lane.next_left.curvature,,,,,,,,"Next one on the left: Curvature. If the signal is c2 of c0 + c1 x + c2 x² + c3 x³, the factor is 2"
+sensor_data.front_right_radar.lane.next_left.curvature_change,,,,,,,,Next one on the left: Change of the curvature. For c3 the factor is 6
+sensor_data.front_right_radar.lane.next_left.range,,,,,,,,Next one on the left: How far the line is seen
+sensor_data.front_right_radar.lane.next_left.valid,,,,,,,,Next one on the left: Whether there is a line. Values: 0=invalid
+sensor_data.front_right_radar.lane.next_right.offset,,,,,,,,Next one on the right: Distance to the line at the camera
+sensor_data.front_right_radar.lane.next_right.angle,,,,,,,,Next one on the right: Angle to the line
+sensor_data.front_right_radar.lane.next_right.curvature,,,,,,,,"Next one on the right: Curvature. If the signal is c2 of c0 + c1 x + c2 x² + c3 x³, the factor is 2"
+sensor_data.front_right_radar.lane.next_right.curvature_change,,,,,,,,Next one on the right: Change of the curvature. For c3 the factor is 6
+sensor_data.front_right_radar.lane.next_right.range,,,,,,,,Next one on the right: How far the line is seen
+sensor_data.front_right_radar.lane.next_right.valid,,,,,,,,Next one on the right: Whether there is a line. Values: 0=invalid

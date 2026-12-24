@@ -423,11 +423,13 @@ VehicleRole = Literal[
     "yaw_rate", "steering", "brake", "gear", "latitude", "longitude",
 ]  # fmt: skip
 # object.3.distance_x is of the third object. Without a number, one message is sent for each
-# object, and object.id says which one it is.
+# object, and object.id says which one it is. With several sensors, the name of the sensor is in
+# front of it: front_radar/object.3.distance_x.
+SensorName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,31}$")]
 Around = Annotated[
     str,
     Field(
-        pattern=r"^(object(\.\d{1,3})?\.(distance_x|distance_y|speed_x|speed_y|length|width|heading"
+        pattern=r"^([a-z][a-z0-9_]{0,31}/)?(object(\.\d{1,3})?\.(distance_x|distance_y|speed_x|speed_y|length|width|heading"
         r"|type|id|valid)|lane\.(left|right|next_left|next_right)\.(offset|angle|curvature"
         r"|curvature_change|range|valid))$"
     ),
@@ -453,6 +455,18 @@ class Adjust(BaseModel):
         return values
 
 
+class SensorOptions(BaseModel):
+    """Where a sensor is, and how it measures. Its x axis is the direction in which it looks."""
+
+    x: float = Field(default=3.65, ge=-20, le=20)  # m ahead of the rear axle
+    y: float = Field(default=0, ge=-5, le=5)  # m to the left
+    yaw: float = Field(default=0, ge=-180, le=180)  # degrees to the left
+    objects_right: bool = False  # positive to the right
+    objects_ground: bool = False  # speeds over ground, not relative to the car
+    objects_center: bool = False  # distances to the middle, not to the closest side
+    lanes_right: bool = False
+
+
 class VehicleOptions(BaseModel):
     wheelbase: float = Field(default=2.7, ge=0.5, le=15)  # m
     ratio: float = Field(default=15, ge=0.5, le=50)  # of the steering wheel to the road wheels
@@ -468,6 +482,8 @@ class VehicleOptions(BaseModel):
     objects_from: float = Field(default=3.65, ge=-10, le=20)  # m ahead of the rear axle
     lanes_right: bool = False
     lanes_from: float = Field(default=3.65, ge=-10, le=20)
+    # Those above are for the signals without the name of a sensor.
+    sensors: dict[SensorName, SensorOptions] = Field(default={}, max_length=20)
 
 
 class VehicleQuery(BaseModel):
@@ -479,8 +495,11 @@ class VehicleQuery(BaseModel):
     max_points: int = Field(default=4000, ge=2, le=10_000)
 
 
+MOST_AROUND_CAR = 10_000  # signals. A sensor can have 40 objects with 10 each
+
+
 class AroundQuery(BaseModel):
-    signals: dict[Around, str] = Field(min_length=1, max_length=2000)
+    signals: dict[Around, str] = Field(min_length=1, max_length=MOST_AROUND_CAR)
     adjust: dict[Around, Adjust] = {}
     options: VehicleOptions = VehicleOptions()
     start_ns: int = Field(ge=0, le=2**62)
@@ -498,7 +517,9 @@ class MappedSignal(SignalName):
 
 
 class VehicleSetupIn(BaseModel):
-    signals: dict[VehicleRole | Around, MappedSignal] = Field(min_length=1, max_length=2000)
+    signals: dict[VehicleRole | Around, MappedSignal] = Field(
+        min_length=1, max_length=MOST_AROUND_CAR
+    )
     options: VehicleOptions = VehicleOptions()
 
 

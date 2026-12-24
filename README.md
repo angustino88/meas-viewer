@@ -101,7 +101,8 @@ The sample generator writes an MF4, a BLF, an ASC and DBC files, and other ones 
 63.2 s, a burst of error frames on CAN 2 at 80 s, and in `SteeringAngle` a counter that stands still at 70 s, wrong
 checksums at 75 s and an invalid state at 90 s. The CAN FD message `BatteryStatus` has wrong checksums at 100 s.
 For the vehicle view, attach `vehicle.dbc` to CAN 1 of `vehicle.blf`: curves, other cars, a truck, a pedestrian who makes the
-car stop hard with a wheel that locks, and parking backwards.
+car stop hard with a wheel that locks, and parking backwards. A camera (`Cam_…`) and a corner radar that looks 50° to the left
+(`CrFL_…`) see the same objects. The camera loses the car ahead between 20 and 23 s.
 
 `sample_network.blf` and `.asc` hold LIN, FlexRay and Ethernet, with a wrong checksum and a missing response on LIN every five seconds.
 Attach `sample_network.arxml` to LIN 1, FlexRay 1 and Ethernet PDU 1.
@@ -626,13 +627,31 @@ the recording and does not calculate what would happen with other inputs.
 - **Lane lines** are drawn from the distance, angle, curvature and its change: `y = c0 + tan(angle) x + curvature/2 x² + change/6 x³`.
 - An object is gone when its signal says so, when both distances are 0 and there is no such signal, or when no new sample comes.
 
+#### Several sensors
+
+![A radar, a camera and a corner radar see the same cars](docs/vehicle-sensors.png)
+
+Radars and cameras can be shown together. Each one has a name that you choose, such as `front_radar`, its own place on the car and its
+own signals. Add them with **New sensor** under **Signals**, or in the mapping file.
+
+- **Colors.** Each sensor has a color, also for its lane lines. The small mark on the car shows where it is and where it looks. Switch
+  sensors off under **Around the car**.
+- **The same thing.** What several sensors see at the same place is listed together, with how far their places are **apart**. **One
+  sensor** means that no other one sees it. This can be right: a corner radar cannot see everything that the front radar sees.
+  Things in the next lane are never put together, but close to each other, such as in a group of pedestrians, it can be wrong.
+- **Place.** `x` is ahead of the rear axle, `y` to the left, and the angle says where the sensor looks. Many corner radars already
+  send their values in the directions of the car: then the angle is 0. If a thing is seen twice at different places, check these first.
+- **Distances** are from the own car, not from the sensor, so that they can be compared.
+- A turned sensor needs both parts of the speed, ahead and to the side. Otherwise its speed is not shown.
+
 #### The mapping file
 
 The mapping connects abstract signals with the signals of your car. Where those come from does not matter: from a bus, or from
 inside a control unit in an MF4 file. **Save mapping** gives a CSV table for Excel with all inputs, and with the signals that are
 chosen. Fill in the column `signal`, load it with **Load mapping**, check the picture, then click **Keep these signals**. Rows that do
 not fit are listed with their line number. Rows without a signal are skipped.
-[vehicle_mapping_template.csv](docs/vehicle_mapping_template.csv) is an empty one, to fill in without a recording.
+There are empty ones to fill in without a recording: for [one sensor](docs/vehicle_mapping_template.csv), and for
+[several sensors](docs/vehicle_mapping_template_sensors.csv).
 
 The names are those of [ASAM OSI](https://www.asam.net/standards/detail/osi/) 3.7.0, the Open Simulation Interface. `axle_0` is the front
 axle, and `index` counts the wheels from the right to the left, as in OSI.
@@ -660,6 +679,20 @@ axle, and `index` counts the wheels from the right to the left, as in OSI.
 Two groups are not from OSI. OSI describes lane lines with points, but cameras send curves: `lane.left`, `lane.right`,
 `lane.next_left` and `lane.next_right`, each with `offset` (m), `angle` (rad), `curvature` (1/m), `curvature_change` (1/m²), `range` (m)
 and `valid`. And `option.…` has the sizes of the car and the sides of positive values.
+
+**Several sensors:** write the name of the sensor after `sensor_data`. For one more sensor, copy its rows and change the name.
+
+| input | signal | unit | What it is |
+|---|---|---|---|
+| `sensor_data.front_radar.moving_object.{n}.base.position.x` | `Obj{n}_DistX` | | As above, for this sensor |
+| `sensor_data.front_camera.lane.left.offset` | `LaneLeft_C0` | | A lane line |
+| `sensor_data.front_left_radar.mounting_position.position.x` | `3.4` | | Place, in m ahead of the rear axle |
+| `sensor_data.front_left_radar.mounting_position.position.y` | `0.8` | | In m to the left |
+| `sensor_data.front_left_radar.mounting_position.orientation.yaw` | `50` | `deg` | Where it looks, to the left. The unit is needed |
+| `sensor_data.front_left_radar.option.objects_positive` | `left` | | `left` or `right` |
+| `sensor_data.front_left_radar.option.objects_speed` | `relative` | | `relative` or `ground` |
+| `sensor_data.front_left_radar.option.objects_distance_to` | `side` | | `side` or `center` |
+| `sensor_data.front_camera.option.lanes_positive` | `left` | | `left` or `right` |
 
 Some rows as an example:
 

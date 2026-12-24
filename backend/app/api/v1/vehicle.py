@@ -13,6 +13,7 @@ from app.api.deps import CurrentUser, Db, Storage, ready_measurement
 from app.api.schemas import (
     Adjust,
     AroundQuery,
+    SensorOptions,
     VehicleOptions,
     VehicleQuery,
     VehicleSetupIn,
@@ -272,7 +273,10 @@ MOST_AROUND = 120_000_000_000  # ns in one request
 def get_surroundings(
     measurement_id: str, body: AroundQuery, s: Db, user: CurrentUser, storage: Storage
 ) -> Response:
-    """Other road users and lane lines, as seen from the car."""
+    """Other road users and lane lines, as each sensor of the car sees them.
+
+    Those of a sensor with a name are given from where it is, in the direction in which it looks.
+    """
     ready_measurement(s, measurement_id, user)
     start, end = sorted((body.start_ns, body.end_ns))
     if end - start > MOST_AROUND:
@@ -298,7 +302,7 @@ def get_surroundings(
         for name, series in read_columns(folder / file, sorted(names), lo, hi).items()
     }
 
-    found: dict[str, dict[str, Series]] = defaultdict(dict)  # "object.3" -> its signals
+    found: dict[str, dict[str, Series]] = defaultdict(dict)  # "radar/object.3" -> signals
     for key, x in signals.items():
         if x.file is None:  # no samples, or no numbers. The others can still be shown
             continue
@@ -323,31 +327,47 @@ def get_surroundings(
             series = surroundings.without_errors(series, table)
             found[thing][name] = Series(series.t, series.v * scale[0] + scale[1])
 
-    if ids and (parts := found.pop("object", None)):
-        own = {key.rpartition(".")[2]: raw[x.file, x.column] for key, x in ids.items() if x.file}
+    for listed in dict.fromkeys(key.rpartition(".")[0] for key in ids):  # one for each such sensor
+        parts = found.pop(listed, {})
+        own = {
+            key.rpartition(".")[2]: raw[x.file, x.column]
+            for key, x in ids.items()
+            if x.file and key.rpartition(".")[0] == listed
+        }
         values = {name: (own[name], v) for name, v in parts.items() if name in own}
         if "id" in values:
             for number, one in surroundings.by_id(parts["id"], values).items():
-                found[f"object.{number}"] = one
+                found[f"{listed}.{number}"] = one
 
     t, o = surroundings.moments(start, end), body.options
     objects, lanes = [], {}
     for thing, parts in found.items():
-        kind, _, name = thing.partition(".")
+        sensor, _, rest = thing.rpartition("/")
+        kind, _, name = rest.partition(".")
+        # A sensor with a name has its own options, and its place is taken into account later.
+        own_options = o.sensors.get(sensor, SensorOptions()) if sensor else o
+        key = f"{sensor}/{name or 1}" if sensor else name or "1"
         if kind == "object" and {"distance_x", "distance_y"} <= set(parts):
             seen = surroundings.road_user(parts, t)
             if not seen.empty:
-                values = _placed(seen.values, o.objects_from, o.objects_right)
-                objects.append({"key": name or "1", **_short(values)})
+                values = _placed(
+                    seen.values, 0 if sensor else o.objects_from, own_options.objects_right
+                )
+                objects.append({"key": key, **_short(values)})
         elif kind == "lane" and "offset" in parts:
             seen = surroundings.line(parts, t)
             if not seen.empty:
-                values = _placed(seen.values, 0, o.lanes_right)
-                lanes[name] = _short(values, 7)
-    if {"left", "right"} <= set(lanes):
-        left, right = (np.nanmedian(np.array(lanes[x]["offset"])) for x in ("left", "right"))
-        if left < right:
-            notes.append("The left line is on the right. Change the positive side of the lanes.")
+                values = _placed(seen.values, 0, own_options.lanes_right)
+                lanes[key] = _short(values, 7)
+    for sensor in sorted({key.rpartition("/")[0] for key in lanes}):
+        both = [lanes.get(f"{sensor}/{x}" if sensor else x) for x in ("left", "right")]
+        if all(both):
+            left, right = (np.nanmedian(np.array(x["offset"])) for x in both)
+            if left < right:
+                about = f"{sensor}: " if sensor else ""
+                notes.append(
+                    f"{about}The left line is on the right. Change the positive side of the lanes."
+                )
     return _json({"status": "ready", "t_ns": t, "objects": objects, "lanes": lanes, "notes": notes})
 
 
@@ -356,16 +376,19 @@ def _own_ids(s: Db, signals: dict[str, Signal]) -> dict[str, Signal]:
 
     A radar can send the distance and the size in two messages, both with the ID of the object.
     """
-    if "object.id" not in signals:
-        return {}
-    chosen = signals["object.id"]
-    parts = {key: x for key, x in signals.items() if key.count(".") == 1}
-    groups = {x.group_id for x in parts.values()}
-    rows = s.scalars(
-        select(Signal).where(Signal.group_id.in_(groups), Signal.name == chosen.name)
-    ).all()
-    by_group = {x.group_id: x for x in rows} | {chosen.group_id: chosen}
-    return {key: by_group[x.group_id] for key, x in parts.items() if x.group_id in by_group}
+    found = {}
+    for id_key, chosen in signals.items():
+        thing, _, name = id_key.rpartition(".")
+        if name != "id" or thing.rpartition("/")[2] != "object":
+            continue
+        parts = {key: x for key, x in signals.items() if key.rpartition(".")[0] == thing}
+        groups = {x.group_id for x in parts.values()}
+        rows = s.scalars(
+            select(Signal).where(Signal.group_id.in_(groups), Signal.name == chosen.name)
+        ).all()
+        by_group = {x.group_id: x for x in rows} | {chosen.group_id: chosen}
+        found |= {k: by_group[x.group_id] for k, x in parts.items() if x.group_id in by_group}
+    return found
 
 
 TURNS = {"distance_y", "speed_y", "heading", "offset", "angle", "curvature", "curvature_change"}

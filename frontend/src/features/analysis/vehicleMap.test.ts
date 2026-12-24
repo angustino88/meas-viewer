@@ -1,12 +1,13 @@
 import { expect, it } from 'vitest'
+import sensorTemplate from '../../../../docs/vehicle_mapping_template_sensors.csv?raw'
 import template from '../../../../docs/vehicle_mapping_template.csv?raw'
 import type { Group, VehicleOptions } from '../../api/types'
 import { signalsOf } from '../workspace/compare'
 import type { Draft } from './vehicle'
-import { keyOf, objectKey, ofObjects, others, readMapping, readTable, resolve, without, writeMapping } from './vehicleMap'
+import { keyOf, objectKey, ofObjects, NEW_SENSOR, others, readMapping, readTable, resolve, sensorsOf, without, writeMapping } from './vehicleMap'
 
 const options: VehicleOptions = {
-  wheelbase: 2.7, ratio: 15, yaw_right: false, steering_right: false, path: 'auto', track: 1.55, wheel_radius: 0.32, speed_signal: false, objects_right: false, objects_ground: false, objects_center: false, objects_from: 3.65, lanes_right: false, lanes_from: 3.65,
+  wheelbase: 2.7, ratio: 15, yaw_right: false, steering_right: false, path: 'auto', track: 1.55, wheel_radius: 0.32, speed_signal: false, objects_right: false, objects_ground: false, objects_center: false, objects_from: 3.65, lanes_right: false, lanes_from: 3.65, sensors: {},
 }
 const group = (name: string, signals: string[], source = 'CAN 1') => ({ name, source, sample_count: 5, signals: signals.map((x) => ({ id: `${source}/${name}/${x}`, name: x, kind: 'numeric' })) }) as unknown as Group
 const car = [
@@ -62,6 +63,64 @@ it('has the names of ASAM OSI, and knows the earlier ones', () => {
   const rows = ['host_vehicle_data.vehicle_motion.velocity.x;Speed', 'sensor_data.moving_object.{n}.base.position.y;Obj{n}_DistY']
   expect(read(rows)).toEqual(read(['host.speed;Speed', 'object.{n}.distance_y;Obj{n}_DistY']))
   expect(read(rows).problems).toEqual([])
+})
+
+it('reads several sensors, each with its place', () => {
+  const both = [...car, ...[1, 2].map((n) => group(`Cam_${n}`, [`Cam${n}_X`, `Cam${n}_Y`], 'CAN 2'))]
+  const { draft, problems } = read([
+    'sensor_data.front_radar.mounting_position.position.x;3,7', // before its signals
+    'sensor_data.front_radar.moving_object.{n}.base.position.x;Obj{n}_DistX;;;-1',
+    'sensor_data.front_camera.moving_object.{n}.base.position.x;Cam{n}_X',
+    'sensor_data.front_camera.lane.left.offset;LL_c0',
+    'sensor_data.front_camera.mounting_position.orientation.yaw;-90;;;;;deg',
+    'sensor_data.front_camera.option.objects_positive;right',
+    'sensor_data.rear_radar.mounting_position.position.x;-1', // has no signals
+  ], both)
+  expect(problems).toEqual([])
+  expect(ids(draft)).toEqual({
+    'front_radar/object.1.distance_x': 'Obj01_DistX', 'front_radar/object.2.distance_x': 'Obj02_DistX', 'front_radar/object.10.distance_x': 'Obj10_DistX',
+    'front_camera/object.1.distance_x': 'Cam1_X', 'front_camera/object.2.distance_x': 'Cam2_X', 'front_camera/lane.left.offset': 'LL_c0',
+  })
+  expect(draft.adjust['front_radar/object.2.distance_x']!.factor).toBe(-1)
+  expect(draft.options).toEqual({ ...options, sensors: { front_radar: { ...NEW_SENSOR, x: 3.7 }, front_camera: { ...NEW_SENSOR, yaw: -90, objects_right: true } } })
+  expect(sensorsOf(draft)).toEqual(['front_radar', 'front_camera'])
+  // The file that is written means the same again.
+  const text = writeMapping(draft, both)
+  expect(text).toContain('sensor_data.front_camera.moving_object.{n}.base.position.x,Cam{n}_X,')
+  expect(text).toContain('sensor_data.front_camera.mounting_position.orientation.yaw,-90,,,,,deg,')
+  expect(text).not.toContain('sensor_data.moving_object') // nothing without a name is used
+  expect(readMapping(text, both, options)).toEqual({ draft, problems: [] })
+  // Without and with a name, next to each other
+  const mixed: Draft = { ...draft, signals: { ...draft.signals, 'object.1.distance_y': 'CAN 1/Object_01/Obj01_DistY' }, options: { ...draft.options, objects_from: 0 } }
+  expect(sensorsOf(mixed)).toEqual(['', 'front_radar', 'front_camera'])
+  expect(readMapping(writeMapping(mixed, both), both, options).draft).toEqual(mixed)
+})
+
+it('does not guess the angle of a sensor', () => {
+  const yaw = (cells: string) => read([`sensor_data.left.mounting_position.orientation.yaw;${cells}`, 'sensor_data.left.lane.left.offset;LL_c0'])
+  expect(yaw('1').problems).toEqual(['Line 2, sensor_data.left.mounting_position.orientation.yaw: write deg or rad in the column “unit”.'])
+  expect(yaw('0').draft.options.sensors.left!.yaw).toBe(0)
+  expect(yaw('1,5708;;;;;rad').draft.options.sensors.left!.yaw).toBeCloseTo(90, 3)
+  expect(yaw('200;;;;;deg').problems[0]).toContain('from -180 to 180 deg')
+  expect(yaw('left;;;;;deg').problems[0]).toContain('from -180 to 180 deg')
+})
+
+it('says what is wrong with the name of a sensor', () => {
+  const rows = ['front-radar', 'constructor', '1st', 'x'.repeat(33)].map((x) => `sensor_data.${x}.lane.left.offset;LL_c0`)
+  const { draft, problems } = read(rows)
+  expect(draft.signals).toEqual({})
+  expect(problems).toHaveLength(4)
+  expect(problems[0]).toContain('write the name of the sensor with a to z')
+  expect(read(Array.from({ length: 21 }, (_, i) => `sensor_data.s${i}.lane.left.offset;LL_c0`)).problems).toEqual(['Line 22, sensor_data.s20.lane.left.offset: there can be 20 sensors at most.'])
+  expect(keyOf('sensor_data.front_radar.moving_object.{n}.candidate.type')).toBe('front_radar/object.{n}.type')
+  expect(keyOf('sensor_data.front_radar.host.speed')).toBe(null)
+})
+
+it('has an empty template for several sensors', () => {
+  const place = (x: number, y = 0, yaw = 0) => ({ ...NEW_SENSOR, x, y, yaw })
+  const empty = { signals: {}, adjust: {}, options: { ...options, sensors: { front_radar: place(3.65), front_camera: place(1.9), front_left_radar: place(3.4, 0.8, 50), front_right_radar: place(3.4, -0.8, -50) } } }
+  expect(sensorTemplate.replace(/^\uFEFF/, '')).toBe(writeMapping(empty, []).replace(/^\uFEFF/, ''))
+  expect(readMapping(sensorTemplate, car, options)).toEqual({ draft: { signals: {}, adjust: {}, options }, problems: [] })
 })
 
 it('says in which line something is wrong', () => {

@@ -12,9 +12,11 @@ from app.domain.models import VehicleSetup
 from app.processing import motion, surroundings
 from app.processing.formula import Series
 from app.samples import (
+    CORNER,
     TRACK,
     VEHICLE_DBC,
     WHEELBASE,
+    seen_by,
     vehicle_drive,
     vehicle_traffic,
     vehicle_wheels,
@@ -509,6 +511,58 @@ def test_others_are_where_they_really_are(client, drive):
     around(client, drive, setup["signals"], 413, end_ns=500 * NS)
 
 
+def test_several_sensors(client, drive):
+    by_name = {name: x["id"] for (_, name), x in signals_by_name(client, drive).items()}
+    parts = {"distance_x": "PosX", "distance_y": "PosY", "speed_x": "VelX", "speed_y": "VelY",
+             "type": "Class", "valid": "Valid"}  # fmt: skip
+    signals = {f"object.{n}.{x}": by_name[f"Obj0{n}_Dist{x[-1].upper()}"]
+               for n in (1, 2, 3, 4) for x in ("distance_x", "distance_y")}  # fmt: skip
+    for sensor, name in (("front_camera", "Cam"), ("left_radar", "CrFL")):
+        for n in (1, 2, 3, 4):
+            for key, x in parts.items():
+                signals[f"{sensor}/object.{n}.{key}"] = by_name[f"{name}_Obj{n}_{x}"]
+    for value, x in (("offset", "Offset"), ("valid", "Valid")):
+        for side in ("left", "right"):
+            signals[f"front_camera/lane.{side}.{value}"] = by_name[f"Lane{side.title()}_{x}"]
+    r = around(client, drive, signals)
+    t = np.array(r["t_ns"]) / NS
+    assert [o["key"] for o in r["objects"]] == [
+        *"1234", *(f"front_camera/{n}" for n in "1234"), *(f"left_radar/{n}" for n in "124")
+    ]  # fmt: skip
+    assert list(r["lanes"]) == ["front_camera/left", "front_camera/right"] and r["notes"] == []
+    # What a sensor with a name sees is given from its own place, without any change.
+    truth = seen_by(CORNER, vehicle_traffic(T, TRUE)[1], T)
+    one = next(o for o in r["objects"] if o["key"] == "left_radar/2")
+    x, y = (np.array(one[k], float) for k in ("distance_x", "distance_y"))
+    sure = np.isfinite(x) & (np.interp(t, T, truth["Valid"]) == 1)
+    assert sure.sum() > 10
+    assert np.abs(x[sure] - np.interp(t[sure], T, truth["PosX"])).max() < 1.2
+    assert np.abs(y[sure] - np.interp(t[sure], T, truth["PosY"])).max() < 1.2
+    # Each sensor has its own signs.
+    sensors = {"left_radar": {"objects_right": True}, "front_camera": {"lanes_right": True}}
+    turned = around(client, drive, signals, options={"sensors": sensors})
+    other = next(o for o in turned["objects"] if o["key"] == "left_radar/2")
+    at = int(np.flatnonzero(sure)[5])
+    assert other["distance_y"][at] == -one["distance_y"][at] != 0
+    assert other["distance_x"][at] == one["distance_x"][at]
+    assert turned["objects"][1]["distance_y"] == r["objects"][1]["distance_y"]
+    assert turned["notes"] == [
+        "front_camera: The left line is on the right. Change the positive side of the lanes."
+    ]
+    around(client, drive, {"Front/object.1.distance_x": "x"}, 422)
+    around(client, drive, signals, 422, options={"sensors": {"front_camera": {"yaw": 500}}})
+    # It is remembered with everything.
+    names = {x["id"]: (g, name) for (g, name), x in signals_by_name(client, drive).items()}
+    body = {"signals": {k: {"name": names[i][1], "group": names[i][0], "source": "CAN 1"}
+                        for k, i in signals.items()},
+            "options": {"sensors": {"left_radar": {"x": 3.4, "y": 0.8, "yaw": 50}}}}  # fmt: skip
+    body["signals"]["speed"] = {"name": "VehicleSpeed", "group": "VehicleStatus", "source": "CAN 1"}
+    assert client.put(f"{API}/vehicle-setup", json=body).status_code == 204
+    setup = client.get(f"{API}/measurements/{drive}/vehicle-setup").json()
+    assert setup["known"] and setup["signals"].items() >= signals.items()
+    assert setup["options"]["sensors"]["left_radar"]["yaw"] == 50
+
+
 def log(client, path, dbc, frames):
     with can.Logger(path) as writer:
         for t, can_id, data in frames:
@@ -553,6 +607,11 @@ VAL_ 1212 Obj_Class 1 "Pkw" 2 "Lkw" ;
     assert (three["type"][10], seven["type"][10]) == (1, 2)
     assert three["distance_x"][20] == pytest.approx(52, abs=0.6) and seven["distance_y"][20] == -3
     assert seven["distance_x"][-1] is None and three["distance_x"][-2] is not None
+    # The same for a sensor with a name, next to one without.
+    named = {f"rear_radar/{k}": i for k, i in signals.items()}
+    both = around(client, mid, signals | named, end_ns=5 * NS)["objects"]
+    assert [o["key"] for o in both] == ["3", "7", "rear_radar/3", "rear_radar/7"]
+    assert both[3]["distance_x"][20] == both[1]["distance_x"][20] - 3.65
 
 
 def test_objects_without_a_valid_signal(client, tmp_path):

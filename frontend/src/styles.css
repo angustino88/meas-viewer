@@ -620,12 +620,13 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .vehicle-values dt { color: var(--text-2); }
 .vehicle-values dd { font-weight: 600; text-align: right; }
 .brake-lamp { display: inline-block; width: 9px; height: 9px; margin-right: 6px; background: #e5231b; border-radius: 50%; }
-.vehicle-setup { display: grid; gap: 6px; }
+.vehicle-setup { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .vehicle-setup + .vehicle-values { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--grid); }
 .vehicle-role { display: flex; align-items: center; gap: 6px; }
 .vehicle-role > span:first-child { flex: none; width: 104px; }
 .vehicle-role > select { flex: 1; min-width: 0; }
 .vehicle-role > input { width: 70px; }
+.vehicle-role > input.sensor-name { flex: 1; min-width: 0; width: auto; }
 .vehicle-role > input[aria-invalid='true'] { border-color: var(--critical); }
 .vehicle-role:has(> small) { flex-wrap: wrap; }
 .vehicle-role > small { flex: 1 0 100%; margin: -4px 0 2px 110px; overflow-wrap: anywhere; }
@@ -641,7 +642,15 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .road-users h3 { margin: 0 0 4px; font-size: 14px; }
 .road-users ul { margin: 0; padding: 0; list-style: none; }
 .road-users li { display: grid; grid-template-columns: 1fr auto; padding: 3px 0; }
-.road-users li > :last-child { grid-column: 1 / -1; }
+.road-users li > :nth-child(3) { grid-column: 1 / -1; }
+.road-users li li { padding: 0 0 0 2px; }
+.sensors { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-bottom: 4px; }
+.sensors label { display: flex; align-items: center; gap: 4px; }
+.sensor-dot { display: inline-block; flex: none; width: 9px; height: 9px; margin-right: 5px; border-radius: 2px; }
+.vehicle-sensor { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding-top: 6px; border-top: 1px solid var(--grid); }
+.vehicle-sensor > header { display: flex; align-items: center; justify-content: space-between; }
+.vehicle-sensor > details { margin-left: 10px; }
+.vehicle-sensor > header + details { padding-top: 0; border-top: 0; }
 .road-users b .muted { font-weight: 400; }
 .vehicle-buttons { position: sticky; bottom: -12px; display: flex; justify-content: flex-end; gap: 8px; padding: 6px 0 10px; background: var(--plot); }
 

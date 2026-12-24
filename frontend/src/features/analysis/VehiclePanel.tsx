@@ -10,12 +10,13 @@ import { useProbeValues, useSettledView } from '../workspace/data'
 import { hint } from '../workspace/shortcuts'
 import { type Range, useWorkspace } from '../workspace/store'
 import { SPEEDS, stepPlay, stopPlay, togglePlay, usePlay } from './play'
-import { type Scene as Around, aheadText, sceneAt, sideText } from './surroundings'
+import { type Scene as Around, metres, nameOf, placeText, sceneAt, spread } from './surroundings'
 import {
   adjustText, cameraAround, canMove, chosenSignals, type Camera, type Draft, fitCamera, lengthText, METHODS, partOf, pointAt, type Pose, poseAt, readout, ROLES, roundLength, toGround, toScreen, trustOf,
   useVehicle, type View, zoomAt,
 } from './vehicle'
-import { drawScene, trueSize } from './vehicleDrawing'
+import { drawScene, sensorColor, trueSize } from './vehicleDrawing'
+import { sensorsOf } from './vehicleMap'
 import { VehicleSetup } from './VehicleSetup'
 
 const ALL: Range = { start: 0, end: Number.MAX_SAFE_INTEGER } // while the length of the recording is not known
@@ -29,7 +30,7 @@ const VIEWS: Record<View, { label: string; title: string }> = {
 
 /** The car from above at P1, on the path it drives. */
 export function VehiclePanel({ measurementId, groups }: { measurementId: string; groups: Group[] }) {
-  const { draft, editing, path, whole, view: chosenView, camera } = useVehicle()
+  const { draft, editing, path, whole, view: chosenView, camera, hidden } = useVehicle()
   const setup = useQuery({ queryKey: ['vehicle-setup', measurementId], queryFn: () => api.vehicleSetup(measurementId), staleTime: Infinity, retry: false })
   const current: Draft | null = draft ?? setup.data ?? null
   const signals = useMemo(() => chosenSignals(current?.signals ?? {}, groups), [current, groups])
@@ -75,7 +76,8 @@ export function VehiclePanel({ measurementId, groups }: { measurementId: string;
   for (const next of [1, 2]) useQuery(look(part + next, playing && !!full && (part + next) * SCENE < full.end))
   const surroundings = seen.data?.status === 'ready' ? seen.data : null
   const ownSpeed = pose ? close?.speed?.[pose.index] ?? null : null
-  const scene = useMemo(() => (surroundings && others && p1 !== undefined ? sceneAt(surroundings, p1, others.options, ownSpeed) : null), [surroundings, others, p1, ownSpeed])
+  const scene = useMemo(() => (surroundings && others && p1 !== undefined ? sceneAt(surroundings, p1, others.options, ownSpeed, hidden) : null), [surroundings, others, p1, ownSpeed, hidden])
+  const sensors = useMemo(() => (others ? sensorsOf(others) : []), [others])
   const mode: View = chosenView ?? (others ? 'around' : 'path')
 
   if (setup.error) return <Notice tone="error">{setup.error.message}</Notice>
@@ -106,7 +108,7 @@ export function VehiclePanel({ measurementId, groups }: { measurementId: string;
           {!wanted ? <p className="empty">Choose a signal for the speed, or the two GPS signals.</p>
             : query.error ? <Notice tone="error">{query.error.message}</Notice>
             : !data ? <div className="empty"><Spinner label="Calculating the path" /></div>
-            : <Scene data={data} pose={pose} scene={scene} mode={mode} />}
+            : <Scene data={data} pose={pose} scene={scene} sensors={sensors} mode={mode} />}
           {data && wanted && !query.error && (
             <p className="vehicle-trust small muted">
               {[trustOf(data), ...data.notes, data.gaps > 0 && `The signals are missing in ${data.gaps === 1 ? 'one place' : `${data.gaps} places`}. After it, the path goes on where it stopped.`].filter(Boolean).join(' ')}
@@ -117,7 +119,7 @@ export function VehiclePanel({ measurementId, groups }: { measurementId: string;
         <aside>
           {open && <VehicleSetup measurementId={measurementId} groups={groups} setup={setup.data} current={current} />}
           {signals.size > 0 && <Readouts measurementId={measurementId} signals={signals} adjust={current.adjust} data={close} pose={pose} />}
-          {others && <RoadUsers scene={scene} />}
+          {others && <RoadUsers scene={scene} sensors={sensors} />}
         </aside>
       </div>
     </div>
@@ -165,22 +167,49 @@ function Readouts({ measurementId, signals, adjust, data, pose }: { measurementI
   )
 }
 
-function RoadUsers({ scene }: { scene: Around | null }) {
+const sensorName = (sensor: string) => sensor || 'no name'
+
+function RoadUsers({ scene, sensors }: { scene: Around | null; sensors: string[] }) {
+  const hidden = useVehicle((s) => s.hidden)
+  const several = sensors.length > 1
+  const dot = (sensor: string) => <i className="sensor-dot" style={{ background: `var(${sensorColor(sensor, sensors)})` }} />
   return (
     <section className="road-users" aria-label="Around the car">
       <h3>Around the car</h3>
+      {several && (
+        <div className="sensors" role="group" aria-label="Sensors that are shown">
+          {sensors.map((x) => (
+            <label key={x}>
+              <input type="checkbox" checked={!hidden.includes(x)} onChange={(e) => useVehicle.setState({ hidden: e.target.checked ? hidden.filter((h) => h !== x) : [...hidden, x] })} />
+              {dot(x)}{sensorName(x)}
+            </label>
+          ))}
+        </div>
+      )}
       {!scene ? <Spinner label="Reading" /> : !scene.objects.length ? <p className="muted">Nothing is seen at P1.</p> : (
         <ul>
-          {scene.objects.map((o) => (
-            <li key={o.key}><b>{o.name} <span className="muted">{o.key}</span></b><span>{aheadText(o.ahead)}{sideText(o.side) && `, ${sideText(o.side)}`}</span><span className="muted">{o.speed}</span></li>
-          ))}
+          {scene.groups.map((group) => {
+            const [o] = group as [typeof group[number]]
+            if (!several) return <li key={o.key}><b>{o.name} <span className="muted">{o.key}</span></b><span>{placeText(o)}</span><span className="muted">{o.speed}</span></li>
+            return (
+              <li key={`${o.sensor}/${o.key}`}>
+                <b>{nameOf(group)}</b>
+                <span className="muted" title={group.length > 1 ? 'The largest distance between the places that the sensors report' : undefined}>{group.length > 1 ? `${metres(spread(group))} apart` : 'one sensor'}</span>
+                <ul>
+                  {sensors.flatMap((x) => group.filter((one) => one.sensor === x)).map((one) => (
+                    <li key={one.sensor}><span>{dot(one.sensor)}{sensorName(one.sensor)} <span className="muted">{one.key}</span></span><span>{placeText(one)}</span>{one.speed && <span className="muted">{one.speed}</span>}</li>
+                  ))}
+                </ul>
+              </li>
+            )
+          })}
         </ul>
       )}
     </section>
   )
 }
 
-function Scene({ data, pose, scene, mode }: { data: VehicleData; pose: Pose | null; scene: Around | null; mode: View }) {
+function Scene({ data, pose, scene, sensors, mode }: { data: VehicleData; pose: Pose | null; scene: Around | null; sensors: string[]; mode: View }) {
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
@@ -221,8 +250,8 @@ function Scene({ data, pose, scene, mode }: { data: VehicleData; pose: Pose | nu
     const ctx = c.getContext('2d')!
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
     ctx.clearRect(0, 0, size.width, size.height)
-    drawScene(ctx, size, camera, data, pose, p1, scene)
-  }, [data, size, theme, camera.x, camera.y, camera.scale, camera.angle, pose, p1, scene])
+    drawScene(ctx, size, camera, data, pose, p1, scene, sensors)
+  }, [data, size, theme, camera.x, camera.y, camera.scale, camera.angle, pose, p1, scene, sensors])
 
   function move(e: PointerEvent) {
     const start = drag.current

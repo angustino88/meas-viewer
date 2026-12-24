@@ -186,18 +186,21 @@ export interface XyData { status: 'ready'; samples: number; t_ns: number[]; x: n
 export type Wheel = 'wheel_speed_fl' | 'wheel_speed_fr' | 'wheel_speed_rl' | 'wheel_speed_rr'
 export type VehicleRole = 'speed' | Wheel | 'yaw_rate' | 'steering' | 'brake' | 'gear' | 'latitude' | 'longitude'
 export type VehicleMethod = 'all' | 'gps' | 'yaw_rate' | 'wheels' | 'steering' | 'straight'
+/** Where a sensor is, in metres from the rear axle and degrees to the left, and how it measures. */
+export interface SensorOptions { x: number; y: number; yaw: number; objects_right: boolean; objects_ground: boolean; objects_center: boolean; lanes_right: boolean }
 export interface VehicleOptions {
   wheelbase: number; ratio: number; yaw_right: boolean; steering_right: boolean; path: 'auto' | Exclude<VehicleMethod, 'straight'>
   track: number; wheel_radius: number; speed_signal: boolean
-  objects_right: boolean; objects_ground: boolean; objects_center: boolean; objects_from: number; lanes_right: boolean; lanes_from: number
+  objects_right: boolean; objects_ground: boolean; objects_center: boolean; objects_from: number; lanes_right: boolean; lanes_from: number // of the signals without the name of a sensor
+  sensors: Record<string, SensorOptions>
 }
 /** What the DBC file does not say, or says differently: factor * value + offset, in this unit. */
 export interface Adjust { factor: number; offset: number; unit: string; values: Record<string, string> }
-/** Signals by what they are: a VehicleRole, or around the car, such as object.3.distance_x and lane.left.offset. */
+/** Signals by what they are: a VehicleRole, or around the car, such as object.3.distance_x and front_camera/lane.left.offset. */
 export interface VehicleSetup { known: boolean; signals: Record<string, string>; adjust: Record<string, Adjust>; options: VehicleOptions }
 
 type Series = (number | null)[]
-/** One object of the radar. Metres from the rear axle, ahead and to the left. null: not seen. */
+/** One object. Metres from the rear axle, or from the sensor when the key has its name: front_radar/3. null: not seen. */
 export interface RoadUser {
   key: string; distance_x: Series; distance_y: Series; speed_x?: Series; speed_y?: Series; length?: Series; width?: Series; heading?: Series; type?: Series; id?: Series
 }
@@ -205,7 +208,7 @@ export interface SurroundingsData {
   status: 'ready'
   t_ns: number[]
   objects: RoadUser[]
-  lanes: Partial<Record<'left' | 'right' | 'next_left' | 'next_right', { offset: Series; angle?: Series; curvature?: Series; curvature_change?: Series; range?: Series }>>
+  lanes: Record<string, { offset: Series; angle?: Series; curvature?: Series; curvature_change?: Series; range?: Series }> // left, front_camera/left
   notes: string[]
 }
 

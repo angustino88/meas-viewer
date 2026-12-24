@@ -400,7 +400,7 @@ def write_error(writer, message: can.Message, i: int) -> None:
 
 VEHICLE_DBC = """VERSION ""
 
-BU_: ESP GPS RADAR CAMERA
+BU_: ESP GPS RADAR CAMERA CORNER
 
 BO_ 416 VehicleDynamics: 8 ESP
  SG_ YawRate : 0|16@1- (0.01,0) [-200|200] "deg/s" GPS
@@ -442,6 +442,15 @@ _LINE = """BO_ {id} Lane_{side}: 8 CAMERA
  SG_ Lane{side}_Valid : 59|1@1+ (1,0) [0|1] "" ESP
 
 """
+_MORE = """BO_ {id} {name}_Obj{n}: 8 {sender}
+ SG_ {name}_Obj{n}_PosX : 0|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ {name}_Obj{n}_PosY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ {name}_Obj{n}_VelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ {name}_Obj{n}_VelY : 36|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ {name}_Obj{n}_Class : 48|3@1+ (1,0) [0|7] "" ESP
+ SG_ {name}_Obj{n}_Valid : 51|1@1+ (1,0) [0|1] "" ESP
+
+"""
 OBJECTS = 4
 VEHICLE_DBC += "".join(_OBJECT.format(id=1295 + n, n=n) for n in range(1, OBJECTS + 1))
 VEHICLE_DBC += "".join(_LINE.format(id=i, side=x) for i, x in ((1312, "Left"), (1313, "Right")))
@@ -453,6 +462,25 @@ VEHICLE_DBC += "".join(
     + " ".join(f'{k} "{v}"' for k, v in CLASSES.items())
     + " ;\n"
     for n in range(1, OBJECTS + 1)
+)
+# Two more sensors that see the same. x, y and yaw: where they are, from the rear axle, and to
+# which side they look.
+CAMERA = {"name": "Cam", "x": 1.9, "y": 0.0, "yaw": 0.0, "range": 80, "half": 50, "scale": 1.03}
+CORNER = {"name": "CrFL", "x": 3.4, "y": 0.8, "yaw": 50.0, "range": 50, "half": 75, "scale": 1.0}
+for _first, _sensor, _sender in ((1328, CAMERA, "CAMERA"), (1344, CORNER, "CORNER")):
+    VEHICLE_DBC = VEHICLE_DBC.replace("VAL_ ", "\0", 1).replace(
+        "\0",
+        "".join(
+            _MORE.format(id=_first + n, n=n + 1, name=_sensor["name"], sender=_sender)
+            for n in range(OBJECTS)
+        )
+        + "VAL_ ",
+    )
+VEHICLE_DBC += "".join(
+    f"VAL_ {1328 + n} Cam_Obj{n + 1}_Class "
+    + " ".join(f'{k} "{v}"' for k, v in CLASSES.items())
+    + " ;\n"
+    for n in range(OBJECTS)
 )
 WHEELBASE, RATIO = 2.7, 15
 YAW_OFFSET = 0.2  # deg/s, as cheap sensors have
@@ -587,13 +615,44 @@ def vehicle_traffic(t: np.ndarray, d: dict[str, np.ndarray]) -> list[dict[str, n
         seen.append(one | {
             "valid": valid, "distance_x": distance, "distance_y": left,
             "speed_x": np.clip(moves - d["speed"], -100, 100),
+            "ahead": ahead, "left": left,
+            "speed_y": np.clip(np.gradient(one["y"], t) * c - np.gradient(one["x"], t) * s, -9, 9),
         })  # fmt: skip
     return seen
 
 
-def _seen_messages(i: int, t: float, d: dict, traffic: list[dict], roads: dict) -> list[tuple]:
-    """What the radar sends every 50 ms, and the camera every 40 ms."""
+def seen_by(sensor: dict, one: dict[str, np.ndarray], t: np.ndarray) -> dict[str, np.ndarray]:
+    """The same object from another place. In the coordinates of the sensor, to its middle."""
+    a = np.radians(sensor["yaw"])
+    dx, dy = one["ahead"] - sensor["x"], one["left"] - sensor["y"]
+    x, y = dx * np.cos(a) + dy * np.sin(a), dy * np.cos(a) - dx * np.sin(a)
+    inside = (np.hypot(x, y) < sensor["range"]) & (
+        np.abs(np.degrees(np.arctan2(y, x))) < sensor["half"]
+    )
+    valid = (one["active"] > 0) & inside
+    if sensor is CAMERA:  # loses the car ahead for a moment
+        valid &= ~((one["id"] == 11) & (t % 100 > 20) & (t % 100 < 23))
+    vx, vy = one["speed_x"], one["speed_y"]
+    return {
+        "PosX": x * sensor["scale"], "PosY": y,
+        "VelX": vx * np.cos(a) + vy * np.sin(a), "VelY": vy * np.cos(a) - vx * np.sin(a),
+        "Class": one["class"], "Valid": valid,
+    }  # fmt: skip
+
+
+def _seen_messages(
+    i: int, t: float, d: dict, traffic: list[dict], more: dict, roads: dict
+) -> list[tuple]:
+    """What the radars send every 50 ms, and the camera every 40 ms."""
     messages = []
+    for name, objects in more.items():
+        if i % (4 if name == "Cam" else 5) == 0:
+            for n, one in enumerate(objects, 1):
+                values = {k: float(x[i]) if one["Valid"][i] else 0 for k, x in one.items()}
+                messages.append((
+                    0.003 + n * 2e-4, f"{name}_Obj{n}",
+                    {f"{name}_Obj{n}_{k}": v for k, v in values.items()},
+                ))  # fmt: skip
     if i % 5 == 0:
         for n, one in enumerate(traffic, 1):
             v = {k: float(x[i]) for k, x in one.items()} if one["valid"][i] else {}
@@ -632,6 +691,7 @@ def write_vehicle_log(path: Path, seconds: float) -> None:
     t = np.arange(0, seconds, 0.01)
     d = vehicle_drive(t)
     traffic, roads, wheels = vehicle_traffic(t, d), {}, vehicle_wheels(t, d)
+    more = {x["name"]: [seen_by(x, one, t) for one in traffic] for x in (CAMERA, CORNER)}
     rng = np.random.default_rng(3)
     yaw = np.degrees(d["yaw_rate"]) + YAW_OFFSET + rng.normal(0, 0.05, len(t))
     lat = 50 + np.degrees(d["y"] / 6_371_000)
@@ -650,7 +710,7 @@ def write_vehicle_log(path: Path, seconds: float) -> None:
             if i % 20 == 0:
                 position = {"Latitude": lat[i], "Longitude": lon[i]}
                 messages.append((0.0008, "GPS_Position", position))
-            messages += _seen_messages(i, x, d, traffic, roads)
+            messages += _seen_messages(i, x, d, traffic, more, roads)
             for late, name, values in messages:
                 message = db.get_message_by_name(name)
                 write_frame(

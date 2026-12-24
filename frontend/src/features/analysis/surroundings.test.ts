@@ -1,9 +1,10 @@
 import { expect, it } from 'vitest'
 import type { RoadUser, SurroundingsData, VehicleOptions } from '../../api/types'
-import { aheadText, sceneAt, sideText, speedText } from './surroundings'
+import { aheadText, nameOf, placeText, sceneAt, type Seen, sideText, speedText, spread, together } from './surroundings'
+import { NEW_SENSOR } from './vehicleMap'
 
 const options: VehicleOptions = {
-  wheelbase: 2.7, ratio: 15, yaw_right: false, steering_right: false, path: 'auto', track: 1.55, wheel_radius: 0.32, speed_signal: false, objects_right: false, objects_ground: false, objects_center: false, objects_from: 3.65, lanes_right: false, lanes_from: 3.65,
+  wheelbase: 2.7, ratio: 15, yaw_right: false, steering_right: false, path: 'auto', track: 1.55, wheel_radius: 0.32, speed_signal: false, objects_right: false, objects_ground: false, objects_center: false, objects_from: 3.65, lanes_right: false, lanes_from: 3.65, sensors: {},
 }
 const data = (objects: RoadUser[], lanes: SurroundingsData['lanes'] = {}): SurroundingsData => ({ status: 'ready', t_ns: [0, 5e7, 1e8], objects, lanes, notes: [] })
 const user = (x: (number | null)[], more: Partial<RoadUser> = {}): RoadUser => ({ key: '1', distance_x: x, distance_y: [2, 2, 2], ...more })
@@ -22,7 +23,7 @@ it('puts a car where it is, behind its closest side', () => {
 it('does not fly from one object to the next, and forgets those that are gone', () => {
   expect(sceneAt(data([user([20, 60, null])]), 2.5e7, { ...options, objects_center: true }, 0).objects[0]!.x).toBe(20)
   expect(sceneAt(data([user([20, 20, null])]), 1e8, options, 0).objects).toEqual([])
-  expect(sceneAt(data([user([20, 20, 20])]), 5e9, options, 0)).toEqual({ objects: [], lines: [] })
+  expect(sceneAt(data([user([20, 20, 20])]), 5e9, options, 0)).toEqual({ objects: [], lines: [], groups: [], mounted: [] })
   const near = sceneAt(data([user([50, 50, 50], { key: '1' }), user([10, 10, 10], { key: '2' })]), 0, options, 0).objects
   expect(near.map((o) => o.key)).toEqual(['2', '1'])
 })
@@ -43,6 +44,50 @@ it('draws lines as far as the camera sees', () => {
   expect(line!.points).toHaveLength(21)
   expect(line!.points[0]).toEqual({ x: 3.65, y: 2 })
   expect(line!.points[20]!.y).toBeCloseTo(4) // 2 + 0.01 / 2 * 20²
+})
+
+const sensors = {
+  left_radar: { ...NEW_SENSOR, x: 3.4, y: 0.8, yaw: 90, objects_center: true },
+  front_camera: { ...NEW_SENSOR, x: 2 },
+}
+const same = (v: number) => [v, v, v]
+
+it('puts what a turned sensor sees at its place around the car', () => {
+  // 5 m in front of a radar that looks to the left, and 2 m to its right: this is ahead for the car.
+  const one = { ...user(same(5), { type: same(1), heading: same(0), speed_x: same(3), speed_y: same(-4) }), key: 'left_radar/7', distance_y: same(-2) }
+  const scene = sceneAt(data([one]), 0, { ...options, sensors }, 10)
+  const [seen] = scene.objects
+  expect(seen).toMatchObject({ sensor: 'left_radar', key: '7', ahead: 0 })
+  expect([seen!.x, seen!.y, seen!.heading]).toEqual([expect.closeTo(5.4), expect.closeTo(5.8), expect.closeTo(Math.PI / 2)])
+  expect(seen!.speed).toBe('52 km/h') // 4 m/s faster than the car, and 3 m/s to the left
+  expect(placeText(seen!)).toBe('beside, 5.8 m left')
+  // One part of the speed alone cannot be turned.
+  expect(sceneAt(data([{ ...one, speed_y: undefined }]), 0, { ...options, sensors }, 10).objects[0]!.speed).toBe('')
+  expect(scene.mounted).toEqual([{ sensor: 'left_radar', x: 3.4, y: 0.8, yaw: Math.PI / 2 }, { sensor: 'front_camera', x: 2, y: 0, yaw: 0 }])
+  // The closest side, from the bumper: 2 + 11.65 - 3.65
+  const camera = sceneAt(data([{ ...user(same(11.65)), key: 'front_camera/1' }]), 0, { ...options, sensors }, 0).objects[0]!
+  expect(camera.ahead).toBeCloseTo(10)
+  expect(sceneAt(data([one]), 0, { ...options, sensors }, 10, ['left_radar'])).toMatchObject({ objects: [], mounted: [{ sensor: 'front_camera' }] })
+  const line = sceneAt(data([], { 'left_radar/left': { offset: same(1), range: same(3) } }), 0, { ...options, sensors }, 0).lines[0]!
+  expect(line).toMatchObject({ sensor: 'left_radar', side: 'left' })
+  expect([line.points[3]!.x, line.points[3]!.y]).toEqual([expect.closeTo(2.4), expect.closeTo(3.8)])
+})
+
+it('knows what several sensors see as the same thing', () => {
+  const seen = (sensor: string, x: number, y: number, more: Partial<Seen> = {}): Seen => ({ sensor, key: '1', name: 'Car', round: false, x, y, length: 4, width: 1.8, heading: null, ahead: x - 5.65, side: y, speed: '', ...more })
+  const [a, b, c] = [seen('radar', 30, 0), seen('camera', 31.5, 0.5), seen('corner', 30.5, 0.2)]
+  expect(together([a, b, c])).toHaveLength(1)
+  expect(spread([a, b, c])).toBeCloseTo(Math.hypot(1.5, 0.5))
+  expect(spread([a])).toBe(0)
+  expect(together([a, seen('camera', 30, 3.5)])).toHaveLength(2) // the next lane
+  expect(together([a, seen('radar', 30.5, 0)])).toHaveLength(2) // one sensor does not see a thing twice
+  // Two cars one behind the other: the closest ones belong together.
+  const close = together([a, seen('radar', 32.5, 0, { key: '2' }), b, seen('camera', 33, 0, { key: '2' })])
+  expect(close.map((g) => g.map((o) => `${o.sensor} ${o.key}`).sort())).toEqual([['camera 1', 'radar 1'], ['camera 2', 'radar 2']])
+  // A radar does not know how long the truck is. Its back is at the same place.
+  const truck = together([seen('radar', 30, 0, { name: 'Object' }), seen('camera', 36, 0, { name: 'Truck', length: 16 })])
+  expect(truck).toHaveLength(1)
+  expect(nameOf(truck[0]!)).toBe('Truck')
 })
 
 it('writes distances', () => {

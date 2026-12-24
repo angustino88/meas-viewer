@@ -1,16 +1,18 @@
 import type { VehicleData } from '../../api/types'
 import { cssVar } from '../../shared/theme'
-import { metres, type Scene, WALKER } from './surroundings'
+import { metres, nameOf, type Scene, WALKER } from './surroundings'
 import { type Camera, type Pose, roundLength, type Size, toScreen } from './vehicle'
 
 const CAR = { behind: 0.9, wheelbase: 2.7, ahead: 0.95, width: 1.8 } // m
 const RED = '#e5231b'
+/** With several sensors each one has a color, from those of the signals. Red stays for the brake lamps. */
+export const sensorColor = (sensor: string, sensors: string[]) => `--series-${(sensors.indexOf(sensor) % 7) + 1}`
 const LENGTH = CAR.behind + CAR.wheelbase + CAR.ahead
 const SMALLEST = 46 // px. On a long way a car in its true size could not be seen
 /** From here on everything has its true size, so the others can be drawn next to the car. */
 export const trueSize = (camera: Camera) => camera.scale * LENGTH >= 18
 
-export function drawScene(ctx: CanvasRenderingContext2D, size: Size, camera: Camera, path: VehicleData, pose: Pose | null, t: number | undefined, scene: Scene | null) {
+export function drawScene(ctx: CanvasRenderingContext2D, size: Size, camera: Camera, path: VehicleData, pose: Pose | null, t: number | undefined, scene: Scene | null, sensors: string[]) {
   const [text, plot, line, grid, muted] = ['--text', '--plot', '--line', '--grid', '--text-2'].map(cssVar) as [string, string, string, string, string]
   const at = (x: number, y: number) => toScreen(camera, size, x, y)
 
@@ -55,19 +57,37 @@ export function drawScene(ctx: CanvasRenderingContext2D, size: Size, camera: Cam
   way(0, driven)
   if (!pose) return
   const near = scene && trueSize(camera) ? scene : null
-  if (near) drawAround(ctx, size, camera, pose, near, { text, plot, muted })
+  const colorOf = (sensor: string) => (sensors.length > 1 ? cssVar(sensorColor(sensor, sensors)) : null)
+  if (near) drawAround(ctx, size, camera, pose, near, { text, plot, muted }, colorOf)
   drawCar(ctx, at(pose.x, pose.y), near ? camera.scale : Math.max(camera.scale, SMALLEST / LENGTH), { ...pose, heading: pose.heading - (camera.angle ?? 0) }, { text, plot, muted })
+  if (near) drawSensors(ctx, at(pose.x, pose.y), camera.scale, pose.heading - (camera.angle ?? 0), near, colorOf, muted)
+}
+
+/** Where the sensors are on the car, and where they look. So a wrong angle in the mapping can be seen. */
+function drawSensors(ctx: CanvasRenderingContext2D, at: { left: number; top: number }, m: number, heading: number, { mounted }: Scene, colorOf: (sensor: string) => string | null, other: string) {
+  ctx.save()
+  ctx.translate(at.left, at.top)
+  ctx.rotate(-heading)
+  for (const { sensor, x, y, yaw } of mounted) {
+    ctx.fillStyle = colorOf(sensor) ?? other
+    ctx.beginPath()
+    ctx.moveTo(x * m, -y * m)
+    ctx.arc(x * m, -y * m, Math.max(0.7 * m, 7), -yaw - 0.45, -yaw + 0.45)
+    ctx.closePath()
+    ctx.fill()
+  }
+  ctx.restore()
 }
 
 interface Colors { text: string; plot: string; muted: string }
 
 /** What the sensors see now: the lane lines, and the others on the road in their true size. */
-function drawAround(ctx: CanvasRenderingContext2D, size: Size, camera: Camera, pose: Pose, scene: Scene, color: Colors) {
+function drawAround(ctx: CanvasRenderingContext2D, size: Size, camera: Camera, pose: Pose, scene: Scene, color: Colors, colorOf: (sensor: string) => string | null) {
   const [cos, sin] = [Math.cos(pose.heading), Math.sin(pose.heading)]
   const at = (x: number, y: number) => toScreen(camera, size, pose.x + x * cos - y * sin, pose.y + x * sin + y * cos)
-  ctx.strokeStyle = color.text
   ctx.lineWidth = Math.max(0.15 * camera.scale, 1.5)
-  for (const { points } of scene.lines) {
+  for (const { points, sensor } of scene.lines) {
+    ctx.strokeStyle = colorOf(sensor) ?? color.text
     ctx.beginPath()
     points.forEach((p, i) => { const { left, top } = at(p.x, p.y); if (i) ctx.lineTo(left, top); else ctx.moveTo(left, top) })
     ctx.stroke()
@@ -75,6 +95,7 @@ function drawAround(ctx: CanvasRenderingContext2D, size: Size, camera: Camera, p
   ctx.lineWidth = 1.5
   const m = camera.scale
   for (const o of scene.objects) {
+    const own = colorOf(o.sensor)
     const p = at(o.x, o.y)
     ctx.save()
     ctx.translate(p.left, p.top)
@@ -85,10 +106,14 @@ function drawAround(ctx: CanvasRenderingContext2D, size: Size, camera: Camera, p
       const [length, width] = [Math.max(o.length * m, 6), Math.max(o.width * m, 4)]
       ctx.roundRect(-length / 2, -width / 2, length, width, Math.min(0.35 * m, width / 3))
     }
-    ctx.fillStyle = color.plot // covers the path and the lines
-    ctx.fill()
-    ctx.fillStyle = color.muted
-    ctx.globalAlpha = o.round ? 1 : 0.35
+    if (!own) { // covers the path and the lines, but not what another sensor sees there
+      ctx.fillStyle = color.plot
+      ctx.fill()
+    }
+    ctx.strokeStyle = own ?? color.text
+    ctx.lineWidth = own ? 2 : 1.5
+    ctx.fillStyle = own ?? color.muted
+    ctx.globalAlpha = own ? 0.18 : o.round ? 1 : 0.35
     ctx.fill()
     ctx.globalAlpha = 1
     ctx.stroke()
@@ -99,9 +124,10 @@ function drawAround(ctx: CanvasRenderingContext2D, size: Size, camera: Camera, p
   ctx.textAlign = 'center'
   ctx.lineJoin = 'round'
   const taken: { left: number; top: number; width: number }[] = []
-  for (const o of scene.objects) {
+  for (const group of scene.groups) { // one name for what several sensors see
+    const o = group[0]!
     const p = at(o.x, o.y)
-    const text = labelOf(o)
+    const text = `${nameOf(group)} ${metres(Math.hypot(o.ahead, o.side))}`
     const width = ctx.measureText(text).width
     const half = o.round ? Math.max(WALKER * m, 4) : (Math.hypot(o.length * sinOf(o, pose, camera), o.width) * m) / 2
     const top = o.side < -0.5 ? p.top + half + 16 : p.top - half - 6 // away from what is on the other side
@@ -116,7 +142,6 @@ function drawAround(ctx: CanvasRenderingContext2D, size: Size, camera: Camera, p
 }
 
 const sinOf = (o: { heading: number | null }, pose: Pose, camera: Camera) => Math.abs(Math.sin(pose.heading + (o.heading ?? 0) - (camera.angle ?? 0)))
-const labelOf = (o: Scene['objects'][number]) => `${o.name} ${metres(Math.hypot(o.ahead, o.side))}`
 
 function drawCar(ctx: CanvasRenderingContext2D, at: { left: number; top: number }, m: number, pose: Pose, color: Colors) {
   const length = LENGTH
