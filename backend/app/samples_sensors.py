@@ -8,7 +8,8 @@ import numpy as np
 
 OBJECTS = 32  # in the list of the radar
 FIRST = 1408  # the identifier of object 1 is the next one
-CLASSES = {1: "Car", 2: "Truck", 3: "Pedestrian", 4: "Bicycle"}
+CLASSES = {1: "Car", 2: "Truck", 3: "Pedestrian", 4: "Bicycle", 5: "Motorcycle"}
+NO_TIME = 25.5  # s. This number means that there is no time
 RAYS = 12  # points of the free space
 EDGES = {"Left": 5.4, "Right": -5.0}  # m from the middle of the own lane
 # The lines of the own lane, then the outer ones of the lanes beside it
@@ -55,6 +56,7 @@ _HEADER = """BO_ 1360 RadarHeader: 5 RADAR
  SG_ Radar_OrientYaw : 16|8@1- (0.05,0) [-6|6] "deg" ESP
  SG_ Radar_ObjListFull : 24|1@1+ (1,0) [0|1] "" ESP
  SG_ Radar_ElevOutOfSpec : 25|1@1+ (1,0) [0|1] "" ESP
+ SG_ Radar_Starting : 26|1@1+ (1,0) [0|1] "" ESP
  SG_ Radar_OrientPitch : 32|8@1- (0.05,0) [-6|6] "deg" ESP
 
 BO_ 1361 CameraStatus: 2 CAMERA
@@ -62,6 +64,9 @@ BO_ 1361 CameraStatus: 2 CAMERA
  SG_ Cam_HighTemperature : 3|1@1+ (1,0) [0|1] "" ESP
  SG_ Cam_ObjectStatus : 4|3@1+ (1,0) [0|7] "" ESP
  SG_ Cam_LaneStatus : 7|3@1+ (1,0) [0|7] "" ESP
+ SG_ Cam_Blocked : 10|1@1+ (1,0) [0|1] "" ESP
+ SG_ Cam_Fail : 11|1@1+ (1,0) [0|1] "" ESP
+ SG_ Cam_Starting : 12|1@1+ (1,0) [0|1] "" ESP
 
 BO_ 1362 CameraSpeedLimit: 3 CAMERA
  SG_ SpeedLimit_Value : 0|8@1+ (1,0) [0|255] "km/h" ESP
@@ -114,7 +119,7 @@ _LIGHT = """BO_ {id} CameraLight_{n}: 12 CAMERA
  SG_ TrafficLight{n}_Height : 80|5@1+ (0.05,0) [0|1.55] "m" ESP
 
 """
-_LINE = """BO_ {id} LaneInfo_{side}: 5 CAMERA
+_LINE = """BO_ {id} LaneInfo_{side}: 6 CAMERA
  SG_ Lane{side}_Type : 0|3@1+ (1,0) [0|7] "" ESP
  SG_ Lane{side}_Color : 3|3@1+ (1,0) [0|7] "" ESP
  SG_ Lane{side}_Confidence : 6|7@1+ (1,0) [0|100] "%" ESP
@@ -123,6 +128,9 @@ _LINE = """BO_ {id} LaneInfo_{side}: 5 CAMERA
  SG_ Lane{side}_LaneWidth : 21|7@1+ (0.05,0) [0|6.35] "m" ESP
  SG_ Lane{side}_RangeStart : 28|5@1+ (0.5,0) [0|15.5] "m" ESP
  SG_ Lane{side}_ID : 33|4@1+ (1,0) [0|15] "" ESP
+ SG_ Lane{side}_Crossing : 37|1@1+ (1,0) [0|1] "" ESP
+ SG_ Lane{side}_DepartureSide : 38|2@1+ (1,0) [0|3] "" ESP
+ SG_ Lane{side}_TLC : 40|8@1+ (0.1,0) [0|25.5] "s" ESP
 
 """
 _EDGE = """BO_ {id} RoadEdge_{side}: 8 CAMERA
@@ -153,7 +161,8 @@ def _ray_messages() -> str:
 
 SIGN_TYPES = {
     1: "Speed limit", 2: "End of speed limit", 3: "Warning", 4: "No overtaking", 5: "No entry",
-    6: "Priority road", 7: "Pedestrian crossing",
+    6: "Priority road", 7: "Pedestrian crossing", 8: "Stop", 9: "Give way",
+    10: "End of all limits",
 }  # fmt: skip
 LANES = {0: "Unknown", 1: "Own", 2: "Left", 3: "Right", 4: "Beside the road", 5: "All"}
 # The identifiers of the messages for the things in each list
@@ -186,7 +195,15 @@ _VALUES = {
         for n, i in enumerate(SIGN_IDS, 1)
         for name, texts in {
             "Type": SIGN_TYPES,
-            "Supplement": {0: "None", 1: "In 100 m", 2: "Children"},
+            "Value": {255: "Not available"},
+            "Supplement": {
+                0: "None",
+                1: "In 100 m",
+                2: "Children",
+                3: "When wet",
+                4: "Trucks only",
+                5: "Wild animals",
+            },
             "Lane": LANES,
             "Country": {0: "Unknown", 1: "Germany"},
         }.items()
@@ -208,6 +225,8 @@ _VALUES = {
             "Type": {0: "Unknown", 1: "Solid", 2: "Dashed"},
             "Color": {0: "Unknown", 1: "White", 2: "Yellow"},
             "Quality": {0: "Unknown", 1: "Low", 2: "Medium", 3: "High"},
+            "DepartureSide": {0: "None", 1: "Left", 2: "Right"},
+            "TLC": {255: "Not available"},
         }.items()
     },
     **{
@@ -262,14 +281,12 @@ def walkers_color(p: np.ndarray) -> np.ndarray:
 
 def about(t: np.ndarray, one: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
     """All that the radar says about one object of its list."""
-    p, there = t % 100, one["valid"] > 0
+    there, guessed = one["valid"] > 0, one["guessed"]
     starts = np.flatnonzero(np.diff(one["id"] * there, prepend=0) != 0)
     first = np.zeros(len(t), int)
     first[starts] = starts
     age = (np.arange(len(t)) - np.maximum.accumulate(first)) // 5
     closer = np.maximum(-one["speed_x"], 1e-3)
-    # The car ahead is hidden for a moment, and the radar only guesses where it is.
-    guessed = (one["id"] == 11) & (p > 30) & (p < 31.5)
     over_ground = np.abs(one["speed_x"] + one["own"])
     still = (over_ground < 0.4) & (np.abs(one["speed_y"]) < 0.4)
     accel = np.gradient(one["speed_x"], t)
@@ -282,44 +299,57 @@ def about(t: np.ndarray, one: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
     far = one["distance_x"].clip(0, 130)
     along = one["speed_x"] + one["own"]
     across = np.abs(one["speed_y"]) > np.abs(along)
-    way = np.select([one["parked"] > 0, one["class"] != 3, still, across],
-                    [0, 1 + one["against"], 0, 3], np.where(along < 0, 2, 1))  # fmt: skip
-    side = one["side"]
-    lane = np.select([p >= 77, np.abs(side) <= 1.75, (side > 0) & (side < EDGES["Left"]),
-                      (side < 0) & (side > EDGES["Right"])], [0, 1, 2, 3], 4)  # fmt: skip
-    likely = np.where(guessed, np.clip(95 - (p - 30) * 30, 0, 100), 60 + np.minimum(age, 38))
+    way = np.select([one["parked"] > 0, one["crosses"] > 0, one["class"] != 3, still, across],
+                    [0, 3, 1 + one["against"], 0, 3], np.where(along < 0, 2, 1))  # fmt: skip
+    likely = np.where(guessed > 0, 95 - guessed * 30, 60 + np.minimum(age, 38))
     return {
         "DistX": one["distance_x"], "DistY": one["distance_y"],
         "RelVelX": one["speed_x"], "RelVelY": one["speed_y"], "Heading": one["turned"],
         "Class": one["class"], "Valid": there, "ID": one["id"],
         "Length": one["length"], "Width": one["width"],
-        "ExistProb": likely, "Predicted": guessed,
+        "ExistProb": likely, "Predicted": guessed > 0,
         "MotionType": np.where(one["parked"] > 0, 4, np.where(still, 3, 2)),
         "RefPoint": np.where(one["against"] > 0, 4, 0),
-        "Selected": one["id"] == 11,
-        "RCS": np.choose(one["class"].astype(int), [0, 10, 25, -5, 2]),
+        "Selected": one["selected"],
+        "RCS": np.choose(one["class"].astype(int), [0, 10, 25, -5, 2, 5]),
         "AccelX": np.clip(accel, -25, 25),
         "Age": np.minimum(age, 1023),
-        "TTC": np.where(hits, one["distance_x"] / closer, 25.5),
+        "TTC": np.where(hits, one["distance_x"] / closer, NO_TIME),
         "DistXStd": 0.1 + far * 0.003, "DistYStd": 0.1 + far * 0.008,
         "RelVelXStd": 0.04 + far * 0.002, "RelVelYStd": 0.1 + far * 0.004,
-        "Direction": way, "Lane": lane, "Occlusion": one["hidden"],
+        "Direction": way, "Lane": one["lane"], "Occlusion": one["hidden"],
         "ClassProb": np.where(one["class"] > 0, 50 + np.minimum(age, 45), 30),
         "ObstacleProb": np.where(one["class"] > 0, 98, 70) * likely / 100,
         "YawRate": np.clip(np.degrees(turns), -100, 100),
     }  # fmt: skip
 
 
+def stands(p: np.ndarray, way: np.ndarray) -> tuple[list, list]:
+    """The signs and lights beside the road that the car drives."""
+    signs = [(np.interp(when, p, way) + 2, *more) for when, *more in SIGNS]
+    end = float(np.interp(68, p, way)) + 2.7
+    car, left, walkers = LIGHTS
+    when, *more = WARNING_LIGHT
+    return (
+        signs,
+        [  # place in the list, ID, where, color, flashing, arrow, type, lane, height
+            (1, 7, (end + car[0], *car[1:]), light_color, 0, 2, 1, 1, 0.9),
+            (2, 8, (end + left[0], *left[1:]), left_color, 0, 1, 1, 2, 0.9),
+            (3, 9, (end + walkers[0], *walkers[1:]), walkers_color, 0, 0, 2, 0, 0.6),
+            (3, 10, (float(np.interp(when, p, way)) + 2, *more), lambda _: 2, 1, 0, 3, 5, 0.3),
+        ],
+    )
+
+
 class Camera:
     """Signs, the light, the edges and the free space, from a camera at this place on the car."""
 
-    def __init__(self, x: float, z: float, road: tuple, way: np.ndarray, p: np.ndarray) -> None:
-        self.x, self.z = x, z
+    def __init__(
+        self, x: float, z: float, road: tuple, signs: list, lights: list, seen: float = SEEN
+    ) -> None:
+        self.x, self.z, self.seen = x, z, seen
+        self.stands, self.lamps = signs, lights
         self.way, self.xs, self.ys, self.turn = road
-        self.stands = [(np.interp(when, p, way) + 2, *more) for when, *more in SIGNS]
-        self.end = float(np.interp(68, p, way)) + 2.7
-        when, *more = WARNING_LIGHT
-        self.warning = (float(np.interp(when, p, way)) + 2, *more)
 
     def _place(self, at: float, side: float, own: tuple[float, float, float]):
         h = np.interp(at, self.way, self.turn)
@@ -333,8 +363,8 @@ class Camera:
         found = {n: {} for n in range(1, len(SIGN_IDS) + 1)}
         for i, (at, side, kind, value, up, more, lane) in enumerate(self.stands):
             x, y = self._place(at, side, own)
-            in_picture = abs(y) < x < SEEN
-            if in_picture or (-8 < x < SEEN and abs(y) < 10):  # still known for a moment
+            in_picture = abs(y) < x < self.seen
+            if in_picture or (-8 < x < self.seen and abs(y) < 10):  # still known for a moment
                 width, height = SIGN_SIZES.get(kind, (0.6, 0.6))
                 found[i % len(found) + 1] = {
                     "ID": 20 + i, "Valid": 1, "Type": kind, "Value": value,
@@ -346,21 +376,13 @@ class Camera:
         return found
 
     def lights(self, own: tuple, p: float) -> dict[int, dict[str, float]]:
-        """The lights at the crossing, and before them the one that warns of it."""
-        now, end = np.array(p), self.end
-        car, left, walkers = LIGHTS
-        rows = [  # place in the list, ID, where, color, flashing, arrow, type, lane, height
-            (1, 7, (end + car[0], *car[1:]), light_color(now), 0, 2, 1, 1, 0.9),
-            (2, 8, (end + left[0], *left[1:]), left_color(now), 0, 1, 1, 2, 0.9),
-            (3, 9, (end + walkers[0], *walkers[1:]), walkers_color(now), 0, 0, 2, 0, 0.6),
-            (3, 10, self.warning, 2, 1, 0, 3, 5, 0.3),
-        ]
         found = {n: {} for n in range(1, len(LIGHT_IDS) + 1)}
-        for n, number, (at, side, up), color, flashing, arrow, kind, lane, height in rows:
+        for n, number, (at, side, up), color, flashing, arrow, kind, lane, height in self.lamps:
             x, y = self._place(at, side, own)
-            if 1 < x < SEEN and abs(y) < x:
+            if 1 < x < self.seen and abs(y) < x:
                 found[n] = {
-                    "ID": number, "Valid": 1, "Color": int(color), "Flashing": flashing,
+                    "ID": number, "Valid": 1, "Color": int(color(np.array(p))),
+                    "Flashing": flashing,
                     "DistX": x, "DistY": y, "DistZ": up - 0.32 - self.z,
                     "Confidence": 97, "ExistProb": 99, "Relevant": int(n == 1),
                     "Arrow": arrow, "Type": kind, "Lane": lane, "Height": height,

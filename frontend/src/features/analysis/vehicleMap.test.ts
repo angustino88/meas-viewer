@@ -227,7 +227,7 @@ it('reads the example, and writes everything in it again', () => {
   const all = [group('All', names.flatMap((x) => (x.includes('{n}') ? [1, 2].map((n) => x.replace('{n}', String(n))) : [x])))]
   const { draft, problems } = readMapping(example, all, options)
   expect(problems).toEqual([])
-  expect(sensorsOf(draft)).toEqual(['front_radar', 'front_camera', 'front_left_radar'])
+  expect(sensorsOf(draft)).toEqual(['front_radar', 'front_camera', 'front_left_radar', 'rear_left_radar'])
   expect(draft.adjust['front_radar/object.2.state']!.values).toEqual({ 0: 'measured', 1: 'predicted' })
   expect(readMapping(writeMapping(draft, all), all, options)).toEqual({ draft, problems: [] })
 })

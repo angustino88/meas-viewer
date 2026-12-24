@@ -1,0 +1,495 @@
+"""More drives for the vehicle view: on a motorway, in a city, and on a country road.
+
+They have the same messages as the vehicle sample, so the same DBC file and mapping fit to them.
+Everything is invented. Each drive is a list of what the car and the others do at which second.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+
+from app import samples_sensors
+from app.samples import (
+    BUMPER,
+    CAMERA,
+    CORNER,
+    OBJECTS,
+    REAR,
+    WHEELBASE,
+    Moment,
+    _measured,
+    seen_by,
+    vehicle_wheels,
+    write_drive,
+)
+from app.samples_traffic import (
+    BICYCLE,
+    CAR,
+    MOTORCYCLE,
+    PEDESTRIAN,
+    POST,
+    RANGE,
+    TRUCK,
+    Road,
+    hidden,
+    into_places,
+)
+
+START = 250.0  # m of road behind the car when the recording begins
+HALF_WIDTH = 0.9  # m of the car
+SOLID, DASHED = 1, 2
+CURB, RAIL, GRASS = 1, 2, 3
+RED, YELLOW, GREEN, RED_YELLOW = 1, 2, 3, 4
+LEFT_ARROW = 1
+OWN, LEFT, RIGHT, ALL = 1, 2, 3, 5  # lanes
+CAMERA_SAYS, MAP_SAYS = 1, 2  # where the speed limit comes from
+NO_VALUE = 255  # of a sign
+Time = tuple[float, float]  # from and to, in seconds
+
+
+@dataclass
+class Scenario:
+    """The road has the middle of the first own lane as its line. Left is positive."""
+
+    seconds: float
+    speed: list[Time]  # m/s along the road, from this second on. It changes evenly between them
+    side: list[Time]  # m to the left. It changes smoothly
+    lines: list[tuple[float, int]]  # from the right to the left, with their types
+    edges: dict[str, tuple[float, int]]
+    bends: Callable[[Trip], list[tuple]]  # where, degrees to the left, radius, length of its ends
+    others: Callable[[Trip], list[dict]]
+    signs: Callable[[Trip], list[tuple]]
+    limits: list[tuple[float, int, int]]  # from this second on: km/h, and where it comes from
+    lights: Callable[[Trip], list[tuple]] = lambda _: []
+    no_lines: Callable[[Trip], list[tuple]] = lambda _: []  # from and to, such as crossings
+    faults: dict[str, Time] = field(default_factory=dict)
+    seen: float = 60  # m, how far the camera sees signs
+    reach: float = 45  # m, and lines
+
+
+def smooth(t: np.ndarray, points: list[Time]) -> np.ndarray:
+    """From point to point without a jerk."""
+    at, v = np.array(points, float).T
+    k = np.clip(np.searchsorted(at, t, side="right") - 1, 0, len(at) - 2)
+    x = np.clip((t - at[k]) / (at[k + 1] - at[k]), 0, 1)
+    return v[k] + (v[k + 1] - v[k]) * x**3 * (10 - 15 * x + 6 * x**2)
+
+
+class Trip:
+    """A scenario, calculated for every 10 ms: the road, the own car, and all others."""
+
+    def __init__(self, plan: Scenario) -> None:
+        self.plan = plan
+        self.t = t = np.arange(0, plan.seconds, 0.01)
+        pace = np.interp(t, *np.array(plan.speed, float).T)
+        self.along = START + np.cumsum(pace) * 0.01
+        self.side = smooth(t, plan.side)
+        self.road = self._road(plan.bends(self))
+        self.own = self._own(pace)
+        self.places = Road(t, self.road, self.along, self.own)
+        self.no_lines = plan.no_lines(self)
+        self.camera = samples_sensors.Camera(
+            CAMERA["x"], CAMERA["z"], self.road, plan.signs(self), plan.lights(self), plan.seen
+        )
+        self.others = [x for x in plan.others(self) if x["active"].any()]
+        self.leaves = self._leaves()
+
+    def at_time(self, when: float) -> float:
+        """How far the car is on the road at this second."""
+        return float(np.interp(when, self.t, self.along))
+
+    def follow(self, when: float, gap: float, points: list[Time]) -> np.ndarray:
+        """The way of another one with these speeds, which is `gap` ahead of the car at `when`."""
+        way = np.cumsum(np.interp(self.t, *np.array(points, float).T)) * 0.01
+        return way - np.interp(when, self.t, way) + self.at_time(when) + gap
+
+    def between(self, *when: float) -> np.ndarray:
+        return (self.t >= when[0]) & (self.t < when[1])
+
+    def fault(self, name: str) -> np.ndarray:
+        return self.between(*self.plan.faults.get(name, (0, 0)))
+
+    def _road(self, bends: list[tuple]) -> tuple[np.ndarray, ...]:
+        way = np.arange(0, self.along[-1] + 400, 0.25)
+        bent = np.zeros(len(way))
+        for start, degrees, radius, ends in bends:
+            whole = np.radians(abs(degrees)) * radius + ends  # as long as it needs for the angle
+            shape = [start, start + ends, start + whole - ends, start + whole]
+            assert shape[1] < shape[2], "The ends are too long for this bend"
+            bent += np.sign(degrees) * np.interp(way, shape, [0, 1 / radius, 1 / radius, 0])
+        turn = np.cumsum(bent) * 0.25
+        return way, np.cumsum(np.cos(turn)) * 0.25, np.cumsum(np.sin(turn)) * 0.25, turn
+
+    def _own(self, pace: np.ndarray) -> dict[str, np.ndarray]:
+        """The car looks to where it drives, so it also turns when it changes the lane."""
+        turn, x, y = (np.interp(self.along, self.road[0], self.road[k]) for k in (3, 1, 2))
+        bend = np.interp(self.along, self.road[0], np.gradient(self.road[3], self.road[0]))
+        forward, sideways = pace * (1 - bend * self.side), np.gradient(self.side, self.t)
+        speed = np.hypot(forward, sideways)
+        moves = speed > 0.3
+        heading = turn + np.where(moves, np.arctan2(sideways, np.maximum(forward, 0.01)), 0)
+        yaw_rate = np.gradient(heading, self.t) * moves
+        # The front wheels stay where they are while the car stands.
+        last = np.maximum.accumulate(np.where(moves, np.arange(len(speed)), 0))
+        wheels = np.arctan(WHEELBASE * yaw_rate / np.maximum(speed, 0.3))[last]
+        accel = np.gradient(speed, self.t)
+        return {
+            "speed": speed, "wheels": wheels, "yaw_rate": yaw_rate, "heading": heading,
+            "brake": (accel < -0.8) | (speed < 0.01), "gear": np.ones(len(speed)),
+            "x": x - self.side * np.sin(turn), "y": y + self.side * np.cos(turn),
+            "off": heading - turn,
+        }  # fmt: skip
+
+    def _leaves(self) -> dict[float, tuple[np.ndarray, ...]]:
+        """For each line: whether the front is on it, and the seconds until it is."""
+        front = self.side + BUMPER * np.sin(self.own["off"])
+        moves = np.gradient(front, self.t)
+        found = {}
+        for offset, _ in self.plan.lines:
+            to = offset - front
+            left = np.maximum(np.abs(to) - HALF_WIDTH, 0)
+            closer = moves * np.sign(to)
+            time = np.where(closer > 0.1, left / np.maximum(closer, 0.1), samples_sensors.NO_TIME)
+            on_it = left == 0
+            found[offset] = on_it, np.where(on_it, 0, np.minimum(time, samples_sensors.NO_TIME))
+        self.front = front
+        return found
+
+    def _lanes(self, i: int) -> tuple[dict, dict]:
+        """The lines from the own lane, and whether the car leaves it."""
+        lines, front = self.plan.lines, self.front[i]
+        first = sum(offset <= front for offset, _ in lines)  # on the left
+        found, leaves = {}, {}
+        for name, k in (("Left", first), ("Right", first - 1), ("NextLeft", first + 1),
+                        ("NextRight", first - 2)):  # fmt: skip
+            if not 0 <= k < len(lines):
+                continue
+            # The lane beside this line, on the side of the own one
+            other = k - 1 if "Left" in name else k + 1
+            width = abs(lines[k][0] - lines[other][0]) if 0 <= other < len(lines) else 0
+            found[name] = *lines[k], width
+            if name in ("Left", "Right"):
+                on_it, time = (x[i] for x in self.leaves[lines[k][0]])
+                leaves[name] = int(on_it), (1 if name == "Left" else 2) * int(on_it), float(time)
+        return found, leaves
+
+    def at(self, i: int) -> Moment:
+        p, plan = self.t[i], self.plan
+        is_now = {name: start <= p < end for name, (start, end) in plan.faults.items()}
+        starting, blocked = is_now.get("camera starting", False), is_now.get("blocked", False)
+        nothing, dirty = starting or blocked, is_now.get("dirty", False)
+        on_road = not any(a < self.along[i] + BUMPER < b for a, b in self.no_lines) and not nothing
+        ends = [a - self.along[i] - BUMPER for a, _ in self.no_lines]  # the lines, at a crossing
+        ends = [max(x, 2) for x in ends if x > 0]
+        own = self.own["x"][i], self.own["y"][i], self.own["heading"][i]
+        lines, leaves = self._lanes(i) if on_road else ({}, {})
+        state = 0 if starting else 2 if dirty else 1
+        yaw, pitch = (0.35 + np.degrees(self._turned()[i]), 1.9 if is_now.get("bumped") else -0.15)
+        return Moment(
+            road=self.road,
+            along=self.along[i] + BUMPER,
+            signs={} if nothing else self.camera.signs(own),
+            lights={} if nothing else self.camera.lights(own, p),
+            lines=lines,
+            edges=plan.edges if on_road else {},
+            limit=[(v, source) for start, v, source in plan.limits if start <= p][-1],
+            radar={
+                "Radar_Blind": int(is_now.get("blind", False)),
+                "Radar_Fail": int(is_now.get("failed", False)),
+                "Radar_Starting": int(is_now.get("radar starting", False)),
+                "Radar_AziOutOfSpec": int(yaw > 2), "Radar_OrientYaw": yaw,
+                "Radar_ElevOutOfSpec": int(pitch > 1.5), "Radar_OrientPitch": pitch,
+            },
+            camera={
+                "Cam_SensorState": 3 if blocked else state, "Cam_Blocked": int(blocked),
+                "Cam_Starting": int(starting), "Cam_ObjectStatus": 2 if blocked else state,
+                "Cam_LaneStatus": state if on_road or starting else 3,
+            },
+            weak=dirty,
+            reach=min([plan.reach, *ends]),
+            leaves=leaves,
+        )  # fmt: skip
+
+    def _turned(self) -> np.ndarray:
+        """How far the radar is turned from where it should look, in rad."""
+        return np.radians(2.6) * self.fault("bumped")
+
+    def radar(self) -> list[dict]:
+        off = self.fault("blind") | self.fault("failed") | self.fault("radar starting")
+        seen = [x | {"active": x["active"] & ~off} for x in self.others]
+        places = into_places(seen, self.own, samples_sensors.OBJECTS)
+        found = _measured(self.t, self.own, places, RANGE)
+        c, s = np.cos(self._turned()), np.sin(self._turned())
+        ahead = np.full(len(self.t), np.inf)
+        off_road = 4
+        lines = np.array([offset for offset, _ in self.plan.lines])
+        lane_of = np.searchsorted(lines, self.side)
+        for x, behind in zip(found, hidden(found), strict=True):
+            lane = np.searchsorted(lines, x["side"])
+            beside = (lane == 0) | (lane == len(lines))
+            x |= {
+                "hidden": behind, "guessed": np.zeros(len(self.t)),
+                "lane": np.select(
+                    [beside, lane == lane_of, lane > lane_of], [off_road, OWN, LEFT], RIGHT
+                ),
+                "leads": (x["valid"] > 0) & (lane == lane_of) & (x["class"] != POST)
+                & (x["against"] == 0) & (x["crosses"] == 0),
+            }  # fmt: skip
+            # What it takes for straight on is not where the car drives.
+            for name in ("distance", "speed"):
+                a, b = x[f"{name}_x"], x[f"{name}_y"]
+                x[f"{name}_x"], x[f"{name}_y"] = a * c + b * s, b * c - a * s
+            x["turned"] = np.degrees(
+                np.angle(np.exp(1j * (np.radians(x["turned"]) - self._turned())))
+            )
+            ahead = np.where(x["leads"], np.minimum(ahead, x["distance_x"]), ahead)
+        for x in found:
+            x["selected"] = x["leads"] & (x["distance_x"] == ahead)
+        return found
+
+    def seen_by_others(self) -> dict[str, list[dict]]:
+        """The camera and the corner radars have short lists, so only for what moves."""
+        off = self.fault("blocked") | self.fault("camera starting")
+        moving = [x for x in self.others if not x["still"]]
+        found = {}
+        for sensor in (CAMERA, CORNER, REAR):
+            seen = moving
+            if sensor is CAMERA:
+                seen = [x | {"active": x["active"] & ~off} for x in moving]
+            places = into_places(seen, self.own, OBJECTS, sensor=sensor)
+            there = _measured(self.t, self.own, places, RANGE)
+            found[sensor["name"]] = [seen_by(sensor, x, self.t) for x in there]
+        return found
+
+
+def beside(road: Road, kind: int, where, side: float, against: bool = False) -> list[dict]:
+    """Things that stand beside the road, or on it."""
+    return [road.thing(kind, a, side, against, still=True) for a in where]
+
+
+# On a motorway with three lanes
+
+
+def _motorway_others(trip: Trip) -> list[dict]:
+    road, t, side = trip.places, trip.t, 3.75
+    found = []
+    # The truck that the car overtakes, and the car that comes from behind before that
+    truck = trip.follow(14, 38, [(0, 22.5), (75, 22.5)])
+    found.append(road.thing(TRUCK, truck, 0, size=(16.0, 2.55)))
+    passing = trip.follow(11, -1, [(0, 33), (20, 33), (24, 42), (75, 42)])
+    found.append(road.thing(CAR, passing, smooth(t, [(0, side), (19, side), (23, 2 * side)]),
+                            active=t < 50))  # fmt: skip
+    # Changes into the own lane just ahead. Then it is the last one in the traffic jam
+    cuts_in = trip.follow(39, 22, [(0, 28), (43, 28), (45, 31), (57, 31), (64, 3), (75, 3)])
+    found.append(road.thing(CAR, cuts_in, smooth(t, [(0, side), (37, side), (40.5, 0)]),
+                            active=t > 15))  # fmt: skip
+    for when in (3, 25, 45):
+        fast = trip.follow(when, 0, [(0, 41), (75, 41)])
+        found.append(road.thing(CAR, fast, 2 * side, active=t < 57))
+    behind = trip.follow(75, -14, [*trip.plan.speed])
+    found.append(road.thing(CAR, behind, 0, active=t > 55))
+    # The traffic jam
+    last = float(np.interp(66, t, cuts_in))
+    for lane, start, count in ((0, last + 9, 8), (1, last - 26, 11), (2, last - 20, 11)):
+        for k in range(count):
+            kind = TRUCK if lane == 0 and k % 3 == 1 else CAR
+            along = start + k * 10.5 + (5 * (k > 1) + 5 * (k > 4)) * (lane == 0) + 3 * (t - 66)
+            found.append(road.thing(kind, along, lane * side, active=t > 45))
+    rides = trip.follow(71, 0, [(0, 9), (75, 9)])  # between the lanes
+    found.append(road.thing(MOTORCYCLE, rides, 1.95, active=t > 60))
+    # The other side
+    end = trip.along[-1] + 34 * trip.plan.seconds
+    for k, start in enumerate(np.arange(300, end, 95)):
+        kind = TRUCK if k % 4 == 2 else CAR
+        found.append(road.thing(kind, start - 33 * t, 18.75 if k % 4 == 2 else 15, True))
+    return found + beside(road, POST, np.arange(25, trip.along[-1] + 200, 50), -5.0)
+
+
+def _motorway_signs(trip: Trip) -> list[tuple]:
+    def gantry(when: float, value: int) -> list[tuple]:
+        lanes = (0, OWN), (3.75, LEFT), (7.5, LEFT)
+        return [(trip.at_time(when), y, 1, value, 5.6, 0, lane) for y, lane in lanes]
+
+    return [
+        (trip.at_time(5), -5.4, 10, NO_VALUE, 2.4, 0, ALL),
+        (trip.at_time(22), -5.4, 4, 0, 2.4, 4, ALL),
+        (trip.at_time(36), -5.4, 1, 120, 2.4, 0, ALL),
+        *gantry(50, 100),
+        (trip.at_time(55), -5.4, 3, 0, 2.4, 1, ALL),
+        *gantry(59, 80),
+    ]
+
+
+MOTORWAY = Scenario(
+    seconds=75,
+    speed=[(0, 30.5), (5, 30.5), (9, 23), (14, 23), (20, 34), (31, 34), (38.5, 33), (41.5, 26),
+           (46, 29), (57, 29), (59, 25), (66, 3), (75, 3)],
+    side=[(0, 0), (14, 0), (18.5, 3.75), (28, 3.75), (32.5, 0), (48, 0), (52, 1.5), (54, 0),
+          (75, 0)],
+    lines=[(-1.875, SOLID), (1.875, DASHED), (5.625, DASHED), (9.375, SOLID)],
+    edges={"Left": (10.4, RAIL), "Right": (-4.4, RAIL)},
+    bends=lambda trip: [(START + 150, 14, 1400, 60), (START + 900, -18, 1200, 60)],
+    others=_motorway_others,
+    signs=_motorway_signs,
+    limits=[(0, 0, 0), (36, 120, CAMERA_SAYS), (50, 100, CAMERA_SAYS), (59, 80, CAMERA_SAYS)],
+    seen=95,
+    reach=80,
+)  # fmt: skip
+
+
+# In a city
+
+
+def _city_others(trip: Trip) -> list[dict]:
+    road, t = trip.places, trip.t
+    first, crossing, light, last = (trip.at_time(x) for x in (0, 13, 28, 77))
+    found = []
+    # On the road that crosses at the stop sign: kind, ahead, second in the middle, m/s, to the left
+    for at, kind, ahead, when, pace, to_left in (
+        (first, CAR, 12, 1.2, 9, False), (first, TRUCK, 15.5, 2.6, 8, True),
+        (light, CAR, 23, 29, 9, False), (light, CAR, 23, 31.5, 9, False),
+        (light, CAR, 26.3, 29.8, 9, True), (light, MOTORCYCLE, 26.3, 32.3, 10, True),
+        (last, CAR, 12, 76, 8, False), (last, CAR, 15.5, 78, 8, True),
+    ):  # fmt: skip
+        side = pace * (t - when) * (1 if to_left else -1)
+        seen = np.abs(side) < 50
+        found.append(road.crossing(kind, at, ahead, side, to_left, active=seen))
+    # Two children on the pedestrian crossing, and two people in front of the red light
+    for at, when, pace, waits in ((crossing, 12, 1.5, 5), (crossing, 12, 1.5, 6),
+                                  (light, 28.5, 1.4, 5), (light, 28.5, 1.4, 6.2)):  # fmt: skip
+        side = np.clip(pace * (t - when) - waits, -waits, 12 - waits)
+        found.append(road.crossing(PEDESTRIAN, at, 6.7, side, True, active=np.abs(t - when) < 9))
+    # Waits on the other side for the green light
+    h = float(np.interp(light, trip.road[0], trip.road[3]))
+    waits = road.crossing(CAR, light, 40, 3.3, True, active=trip.between(20, 44), against=True)
+    found.append(waits | {"heading": np.full(len(t), h + np.pi), "crosses": False})
+    found.append(road.thing(BICYCLE, trip.follow(49.5, 1.4, [(0, 4.2), (80, 4.2)]), -1.1,
+                            active=t > 40))  # fmt: skip
+    for when in (6, 9, 21, 55, 57.5, 70, 72):
+        near = trip.at_time(when) - 7.5 * (t - when)
+        found.append(road.thing(CAR, near, 3.3, True, active=np.abs(t - when) < 4.5))
+    # Runs onto the road between two parked cars
+    child = trip.at_time(61) + BUMPER + 1.9
+    side = np.clip(3 * (t - 60.3), -4.6, 6.5)
+    found.append(road.crossing(PEDESTRIAN, child, 0, side, True, active=trip.between(57.5, 67)))
+    free = [(START - 5, START + 30), (crossing - 2, crossing + 14), (light - 5, light + 52),
+            (last - 5, last + 30)]  # fmt: skip
+
+    def allowed(where: np.ndarray) -> list[float]:
+        return [a for a in where if not any(x < a < y for x, y in free)]
+
+    end = trip.along[-1] + 90
+    parked = beside(road, CAR, allowed(np.arange(180, end, 6.5)), -4.7)
+    parked = [x for x in parked if abs(x["along"][0] - child) > 3.4]
+    parked += beside(road, CAR, allowed(np.arange(183, end, 8.5)), 6.2, True)
+    parked += beside(road, POST, allowed(np.arange(190, end, 24)), -6.2)
+    for k, a in enumerate(np.arange(190, end, 13)):
+        pace, side = (1.2 if k % 3 else -1.3), (-7.4 if k % 2 else 8.2)
+        way = a + pace * t  # walks over the crossings, and is not seen there
+        away = ~np.any([(way > x) & (way < y) for x, y in free], axis=0)
+        parked.append(road.thing(PEDESTRIAN, way, side * (1 if pace > 0 else 1.13), active=away))
+    return found + [x for x in parked if road.alone(x).all() and road.missed(x)]
+
+
+def _city_light(p: np.ndarray) -> np.ndarray:
+    return np.select([p < 25, p < 26, p < 34, p < 35], [GREEN, YELLOW, RED, RED_YELLOW], GREEN)
+
+
+def _city_walkers(p: np.ndarray) -> np.ndarray:
+    return np.where((p > 28) & (p < 32), GREEN, RED)
+
+
+def _city_lights(trip: Trip) -> list[tuple]:
+    light = trip.at_time(28)
+    return [  # place in the list, ID, where, color, flashing, arrow, type, lane, height
+        (1, 7, (light + 9, -4.3, 2.8), _city_light, 0, LEFT_ARROW, 1, OWN, 0.9),
+        (3, 9, (light + 10.5, 5.6, 2.3), _city_walkers, 0, 0, 2, 0, 0.6),
+    ]
+
+
+CITY = Scenario(
+    seconds=80,
+    speed=[(0, 0), (4, 0), (8, 8.3), (10, 8.3), (13, 0), (18, 0), (21.5, 8.3), (24.5, 8.3),
+           (28, 0), (35, 0), (38, 5), (43, 5), (46, 8.3), (60, 8.3), (61, 0), (66, 0), (69, 8.3),
+           (74, 8.3), (77, 0), (80, 0)],
+    side=[(0, 0), (45, 0), (47.5, 1.4), (51.5, 1.4), (54, 0), (80, 0)],
+    lines=[(-3.3, SOLID), (-1.65, DASHED), (1.65, DASHED), (4.95, SOLID)],
+    edges={"Left": (5.1, CURB), "Right": (-3.6, CURB)},
+    bends=lambda trip: [(trip.at_time(28) + 13.5, 90, 11, 5)],
+    others=_city_others,
+    signs=lambda trip: [
+        (trip.at_time(0) + 5.2, -4.3, 8, 0, 2.2, 0, ALL),
+        (trip.at_time(8), -4.3, 1, 30, 2.2, 0, ALL),
+        (trip.at_time(13) + 5.2, -4.3, 7, 0, 2.2, 2, ALL),
+        (trip.at_time(47), 5.7, 5, 0, 2.2, 0, LEFT),
+        (trip.at_time(57), -4.3, 3, 0, 2.3, 2, ALL),
+        (trip.at_time(77) + 5.2, -4.3, 9, 0, 2.2, 0, ALL),
+    ],
+    lights=_city_lights,
+    limits=[(0, 50, MAP_SAYS), (8, 30, CAMERA_SAYS)],
+    no_lines=lambda trip: [
+        (trip.at_time(0) + 6, trip.at_time(0) + 20), (trip.at_time(28) + 10, trip.at_time(28) + 37),
+        (trip.at_time(77) + 6, trip.at_time(77) + 20),
+    ],
+)  # fmt: skip
+
+
+# On a country road, with sensors that fail
+
+
+def _country_others(trip: Trip) -> list[dict]:
+    road, t = trip.places, trip.t
+    tractor = trip.follow(18, 22, [(0, 8.5), (66, 8.5)])
+    found = [road.thing(TRUCK, tractor, 0, size=(6.0, 2.4))]
+    for when, pace in ((7, 21), (12, 20), (24.6, 20), (41, 22), (44, 21), (49, 20), (51, 20),
+                       (63, 21)):  # fmt: skip
+        near = trip.at_time(when) - pace * (t - when)
+        found.append(road.thing(CAR, near, 3.4, True, active=np.abs(t - when) < 6.5))
+    where = trip.at_time(56.5) + 9.5
+    for late in (0, 0.8):  # two deer
+        side = 5 * (t - 56 - late)
+        found.append(road.crossing(POST, where, 0, side, True, active=np.abs(side) < 14,
+                                   size=(1.6, 0.5)))  # fmt: skip
+    where = np.arange(10, trip.along[-1] + 200, 25)
+    return found + beside(road, POST, where, -3.3) + beside(road, POST, where + 12, 6.8)
+
+
+COUNTRY = Scenario(
+    seconds=66,
+    speed=[(0, 20), (6, 22), (10, 22), (15, 9), (18, 9), (20.5, 11.5), (23, 8), (27, 8), (31, 19),
+           (37, 22), (54, 20), (56.5, 5), (58, 5), (62, 18), (66, 18)],
+    side=[(0, 0), (18.5, 0), (20.7, 1.9), (21.2, 1.9), (23.4, 0), (27.5, 0), (30, 3.4),
+          (35.5, 3.4), (38.5, 0), (66, 0)],
+    lines=[(-1.7, SOLID), (1.7, DASHED), (5.1, SOLID)],
+    edges={"Left": (5.8, GRASS), "Right": (-2.4, GRASS)},
+    bends=lambda trip: [
+        (START + 40, 35, 220, 25), (trip.at_time(12), -20, 260, 25), (trip.at_time(46), 30, 200, 25)
+    ],
+    others=_country_others,
+    signs=lambda trip: [
+        (trip.at_time(4), -3.6, 1, 70, 2.1, 3, ALL),
+        (trip.at_time(11), -3.6, 3, 0, 2.2, 1, ALL),
+        (trip.at_time(38), -3.6, 6, 0, 2.1, 0, ALL),
+        (trip.at_time(52), -3.6, 3, 0, 2.2, 5, ALL),
+    ],
+    limits=[(0, 100, MAP_SAYS), (4, 70, CAMERA_SAYS), (40, 100, MAP_SAYS)],
+    faults={
+        "camera starting": (0, 1.5), "radar starting": (0, 0.8), "dirty": (38, 47),
+        "blocked": (40, 45), "bumped": (47, 53), "failed": (60, 66),
+    },
+)  # fmt: skip
+
+SCENARIOS = {"motorway": MOTORWAY, "city": CITY, "country_road": COUNTRY}
+
+
+def write_scenario(path: Path, plan: Scenario) -> None:
+    trip = Trip(plan)
+    wheels = vehicle_wheels(trip.t, trip.own, locks=False)
+    write_drive(path, trip.t, trip.own, wheels, trip.seen_by_others(), trip.radar(), trip)
+
+
+def write_all(folder: Path) -> None:
+    for name, plan in SCENARIOS.items():
+        write_scenario(folder / f"{name}.blf", plan)

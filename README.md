@@ -125,6 +125,17 @@ drive are there too. The signs are speed limits, a warning with a flashing light
 a pedestrian crossing. At the crossing there is one traffic light for the own car, one with an arrow to the left and one for the
 pedestrians. Load `docs/vehicle_mapping_example.csv` in **Vehicle** to see all of it.
 
+There are three more drives in the same folder. The same `vehicle.dbc` and mapping fit to them, so they are also good to try the
+comparison and the search in many recordings:
+
+| Recording | What happens, and at which second |
+|---|---|
+| `motorway.blf`, 75 s | A car in the blind spot (11), changes the lane (14) to overtake a truck, and goes back (28). Another car cuts in (37). Leaves the lane without a reason (50). Gantries with 100 and 80 (50, 59), a traffic jam (60), and a motorcycle between the lanes (70) |
+| `city.blf`, 80 s | A stop sign with crossing traffic (0), children on a pedestrian crossing (13), a red light and then a green arrow to the left (28 to 35), a bicycle that is passed over the line (46), a child that runs onto the road (60), and give way (77) |
+| `country_road.blf`, 66 s | Wants to overtake a tractor, but goes back because a car comes (19 to 23), then overtakes it (28). Two deer (56). The sensors have faults: both start late (0), the camera is blocked (40 to 45), the radar is turned to the side (47 to 53), and has failed (60) |
+
+A second corner radar looks back to the left (`CrRL_…`). It says what is in the blind spot, and how long it takes until something is there.
+
 `sample_network.blf` and `.asc` hold LIN, FlexRay and Ethernet, with a wrong checksum and a missing response on LIN every five seconds.
 Attach `sample_network.arxml` to LIN 1, FlexRay 1 and Ethernet PDU 1.
 `sample_container.blf` and `.asc` hold CAN FD frames with several PDUs in each. Attach the same ARXML file to CAN 1, see [Container PDUs](#container-pdus).

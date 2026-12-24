@@ -1,6 +1,6 @@
 VERSION ""
 
-BU_: ESP GPS RADAR CAMERA CORNER
+BU_: ESP GPS RADAR CAMERA CORNER REAR
 
 BO_ 416 VehicleDynamics: 8 ESP
  SG_ YawRate : 0|16@1- (0.01,0) [-200|200] "deg/s" GPS
@@ -53,7 +53,7 @@ BO_ 1315 Lane_NextRight: 8 CAMERA
  SG_ LaneNextRight_Range : 52|7@1+ (1,0) [0|127] "m" ESP
  SG_ LaneNextRight_Valid : 59|1@1+ (1,0) [0|1] "" ESP
 
-BO_ 1328 Cam_Obj1: 8 CAMERA
+BO_ 1328 Cam_Obj1: 12 CAMERA
  SG_ Cam_Obj1_PosX : 0|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Cam_Obj1_PosY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Cam_Obj1_VelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -62,8 +62,9 @@ BO_ 1328 Cam_Obj1: 8 CAMERA
  SG_ Cam_Obj1_Valid : 51|1@1+ (1,0) [0|1] "" ESP
  SG_ Cam_Obj1_Height : 52|6@1+ (0.1,0) [0|6.3] "m" ESP
  SG_ Cam_Obj1_PosZ : 58|6@1- (0.1,0) [-3.2|3.1] "m" ESP
+ SG_ Cam_Obj1_Heading : 80|10@1- (0.5,0) [-180|180] "deg" ESP
 
-BO_ 1329 Cam_Obj2: 8 CAMERA
+BO_ 1329 Cam_Obj2: 12 CAMERA
  SG_ Cam_Obj2_PosX : 0|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Cam_Obj2_PosY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Cam_Obj2_VelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -72,8 +73,9 @@ BO_ 1329 Cam_Obj2: 8 CAMERA
  SG_ Cam_Obj2_Valid : 51|1@1+ (1,0) [0|1] "" ESP
  SG_ Cam_Obj2_Height : 52|6@1+ (0.1,0) [0|6.3] "m" ESP
  SG_ Cam_Obj2_PosZ : 58|6@1- (0.1,0) [-3.2|3.1] "m" ESP
+ SG_ Cam_Obj2_Heading : 80|10@1- (0.5,0) [-180|180] "deg" ESP
 
-BO_ 1330 Cam_Obj3: 8 CAMERA
+BO_ 1330 Cam_Obj3: 12 CAMERA
  SG_ Cam_Obj3_PosX : 0|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Cam_Obj3_PosY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Cam_Obj3_VelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -82,8 +84,9 @@ BO_ 1330 Cam_Obj3: 8 CAMERA
  SG_ Cam_Obj3_Valid : 51|1@1+ (1,0) [0|1] "" ESP
  SG_ Cam_Obj3_Height : 52|6@1+ (0.1,0) [0|6.3] "m" ESP
  SG_ Cam_Obj3_PosZ : 58|6@1- (0.1,0) [-3.2|3.1] "m" ESP
+ SG_ Cam_Obj3_Heading : 80|10@1- (0.5,0) [-180|180] "deg" ESP
 
-BO_ 1331 Cam_Obj4: 8 CAMERA
+BO_ 1331 Cam_Obj4: 12 CAMERA
  SG_ Cam_Obj4_PosX : 0|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Cam_Obj4_PosY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Cam_Obj4_VelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -92,8 +95,9 @@ BO_ 1331 Cam_Obj4: 8 CAMERA
  SG_ Cam_Obj4_Valid : 51|1@1+ (1,0) [0|1] "" ESP
  SG_ Cam_Obj4_Height : 52|6@1+ (0.1,0) [0|6.3] "m" ESP
  SG_ Cam_Obj4_PosZ : 58|6@1- (0.1,0) [-3.2|3.1] "m" ESP
+ SG_ Cam_Obj4_Heading : 80|10@1- (0.5,0) [-180|180] "deg" ESP
 
-BO_ 1344 CrFL_Obj1: 8 CORNER
+BO_ 1344 CrFL_Obj1: 12 CORNER
  SG_ CrFL_Obj1_PosX : 0|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ CrFL_Obj1_PosY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ CrFL_Obj1_VelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -102,8 +106,9 @@ BO_ 1344 CrFL_Obj1: 8 CORNER
  SG_ CrFL_Obj1_Valid : 51|1@1+ (1,0) [0|1] "" ESP
  SG_ CrFL_Obj1_Height : 52|6@1+ (0.1,0) [0|6.3] "m" ESP
  SG_ CrFL_Obj1_PosZ : 58|6@1- (0.1,0) [-3.2|3.1] "m" ESP
+ SG_ CrFL_Obj1_Heading : 80|10@1- (0.5,0) [-180|180] "deg" ESP
 
-BO_ 1345 CrFL_Obj2: 8 CORNER
+BO_ 1345 CrFL_Obj2: 12 CORNER
  SG_ CrFL_Obj2_PosX : 0|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ CrFL_Obj2_PosY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ CrFL_Obj2_VelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -112,8 +117,9 @@ BO_ 1345 CrFL_Obj2: 8 CORNER
  SG_ CrFL_Obj2_Valid : 51|1@1+ (1,0) [0|1] "" ESP
  SG_ CrFL_Obj2_Height : 52|6@1+ (0.1,0) [0|6.3] "m" ESP
  SG_ CrFL_Obj2_PosZ : 58|6@1- (0.1,0) [-3.2|3.1] "m" ESP
+ SG_ CrFL_Obj2_Heading : 80|10@1- (0.5,0) [-180|180] "deg" ESP
 
-BO_ 1346 CrFL_Obj3: 8 CORNER
+BO_ 1346 CrFL_Obj3: 12 CORNER
  SG_ CrFL_Obj3_PosX : 0|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ CrFL_Obj3_PosY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ CrFL_Obj3_VelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -122,8 +128,9 @@ BO_ 1346 CrFL_Obj3: 8 CORNER
  SG_ CrFL_Obj3_Valid : 51|1@1+ (1,0) [0|1] "" ESP
  SG_ CrFL_Obj3_Height : 52|6@1+ (0.1,0) [0|6.3] "m" ESP
  SG_ CrFL_Obj3_PosZ : 58|6@1- (0.1,0) [-3.2|3.1] "m" ESP
+ SG_ CrFL_Obj3_Heading : 80|10@1- (0.5,0) [-180|180] "deg" ESP
 
-BO_ 1347 CrFL_Obj4: 8 CORNER
+BO_ 1347 CrFL_Obj4: 12 CORNER
  SG_ CrFL_Obj4_PosX : 0|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ CrFL_Obj4_PosY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ CrFL_Obj4_VelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -132,6 +139,59 @@ BO_ 1347 CrFL_Obj4: 8 CORNER
  SG_ CrFL_Obj4_Valid : 51|1@1+ (1,0) [0|1] "" ESP
  SG_ CrFL_Obj4_Height : 52|6@1+ (0.1,0) [0|6.3] "m" ESP
  SG_ CrFL_Obj4_PosZ : 58|6@1- (0.1,0) [-3.2|3.1] "m" ESP
+ SG_ CrFL_Obj4_Heading : 80|10@1- (0.5,0) [-180|180] "deg" ESP
+
+BO_ 1348 CrRL_Obj1: 12 REAR
+ SG_ CrRL_Obj1_PosX : 0|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ CrRL_Obj1_PosY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ CrRL_Obj1_VelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ CrRL_Obj1_VelY : 36|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ CrRL_Obj1_Class : 48|3@1+ (1,0) [0|7] "" ESP
+ SG_ CrRL_Obj1_Valid : 51|1@1+ (1,0) [0|1] "" ESP
+ SG_ CrRL_Obj1_Height : 52|6@1+ (0.1,0) [0|6.3] "m" ESP
+ SG_ CrRL_Obj1_PosZ : 58|6@1- (0.1,0) [-3.2|3.1] "m" ESP
+ SG_ CrRL_Obj1_Heading : 80|10@1- (0.5,0) [-180|180] "deg" ESP
+ SG_ CrRL_Obj1_Zone : 64|2@1+ (1,0) [0|3] "" ESP
+ SG_ CrRL_Obj1_TTM : 72|8@1+ (0.1,0) [0|25.5] "s" ESP
+
+BO_ 1349 CrRL_Obj2: 12 REAR
+ SG_ CrRL_Obj2_PosX : 0|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ CrRL_Obj2_PosY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ CrRL_Obj2_VelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ CrRL_Obj2_VelY : 36|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ CrRL_Obj2_Class : 48|3@1+ (1,0) [0|7] "" ESP
+ SG_ CrRL_Obj2_Valid : 51|1@1+ (1,0) [0|1] "" ESP
+ SG_ CrRL_Obj2_Height : 52|6@1+ (0.1,0) [0|6.3] "m" ESP
+ SG_ CrRL_Obj2_PosZ : 58|6@1- (0.1,0) [-3.2|3.1] "m" ESP
+ SG_ CrRL_Obj2_Heading : 80|10@1- (0.5,0) [-180|180] "deg" ESP
+ SG_ CrRL_Obj2_Zone : 64|2@1+ (1,0) [0|3] "" ESP
+ SG_ CrRL_Obj2_TTM : 72|8@1+ (0.1,0) [0|25.5] "s" ESP
+
+BO_ 1350 CrRL_Obj3: 12 REAR
+ SG_ CrRL_Obj3_PosX : 0|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ CrRL_Obj3_PosY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ CrRL_Obj3_VelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ CrRL_Obj3_VelY : 36|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ CrRL_Obj3_Class : 48|3@1+ (1,0) [0|7] "" ESP
+ SG_ CrRL_Obj3_Valid : 51|1@1+ (1,0) [0|1] "" ESP
+ SG_ CrRL_Obj3_Height : 52|6@1+ (0.1,0) [0|6.3] "m" ESP
+ SG_ CrRL_Obj3_PosZ : 58|6@1- (0.1,0) [-3.2|3.1] "m" ESP
+ SG_ CrRL_Obj3_Heading : 80|10@1- (0.5,0) [-180|180] "deg" ESP
+ SG_ CrRL_Obj3_Zone : 64|2@1+ (1,0) [0|3] "" ESP
+ SG_ CrRL_Obj3_TTM : 72|8@1+ (0.1,0) [0|25.5] "s" ESP
+
+BO_ 1351 CrRL_Obj4: 12 REAR
+ SG_ CrRL_Obj4_PosX : 0|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ CrRL_Obj4_PosY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ CrRL_Obj4_VelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ CrRL_Obj4_VelY : 36|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ CrRL_Obj4_Class : 48|3@1+ (1,0) [0|7] "" ESP
+ SG_ CrRL_Obj4_Valid : 51|1@1+ (1,0) [0|1] "" ESP
+ SG_ CrRL_Obj4_Height : 52|6@1+ (0.1,0) [0|6.3] "m" ESP
+ SG_ CrRL_Obj4_PosZ : 58|6@1- (0.1,0) [-3.2|3.1] "m" ESP
+ SG_ CrRL_Obj4_Heading : 80|10@1- (0.5,0) [-180|180] "deg" ESP
+ SG_ CrRL_Obj4_Zone : 64|2@1+ (1,0) [0|3] "" ESP
+ SG_ CrRL_Obj4_TTM : 72|8@1+ (0.1,0) [0|25.5] "s" ESP
 
 BO_ 1409 Object_01: 24 RADAR
  SG_ Obj01_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
@@ -1133,6 +1193,7 @@ BO_ 1360 RadarHeader: 5 RADAR
  SG_ Radar_OrientYaw : 16|8@1- (0.05,0) [-6|6] "deg" ESP
  SG_ Radar_ObjListFull : 24|1@1+ (1,0) [0|1] "" ESP
  SG_ Radar_ElevOutOfSpec : 25|1@1+ (1,0) [0|1] "" ESP
+ SG_ Radar_Starting : 26|1@1+ (1,0) [0|1] "" ESP
  SG_ Radar_OrientPitch : 32|8@1- (0.05,0) [-6|6] "deg" ESP
 
 BO_ 1361 CameraStatus: 2 CAMERA
@@ -1140,6 +1201,9 @@ BO_ 1361 CameraStatus: 2 CAMERA
  SG_ Cam_HighTemperature : 3|1@1+ (1,0) [0|1] "" ESP
  SG_ Cam_ObjectStatus : 4|3@1+ (1,0) [0|7] "" ESP
  SG_ Cam_LaneStatus : 7|3@1+ (1,0) [0|7] "" ESP
+ SG_ Cam_Blocked : 10|1@1+ (1,0) [0|1] "" ESP
+ SG_ Cam_Fail : 11|1@1+ (1,0) [0|1] "" ESP
+ SG_ Cam_Starting : 12|1@1+ (1,0) [0|1] "" ESP
 
 BO_ 1362 CameraSpeedLimit: 3 CAMERA
  SG_ SpeedLimit_Value : 0|8@1+ (1,0) [0|255] "km/h" ESP
@@ -1272,7 +1336,7 @@ BO_ 1383 CameraLight_3: 12 CAMERA
  SG_ TrafficLight3_Lane : 77|3@1+ (1,0) [0|7] "" ESP
  SG_ TrafficLight3_Height : 80|5@1+ (0.05,0) [0|1.55] "m" ESP
 
-BO_ 1368 LaneInfo_Left: 5 CAMERA
+BO_ 1368 LaneInfo_Left: 6 CAMERA
  SG_ LaneLeft_Type : 0|3@1+ (1,0) [0|7] "" ESP
  SG_ LaneLeft_Color : 3|3@1+ (1,0) [0|7] "" ESP
  SG_ LaneLeft_Confidence : 6|7@1+ (1,0) [0|100] "%" ESP
@@ -1281,8 +1345,11 @@ BO_ 1368 LaneInfo_Left: 5 CAMERA
  SG_ LaneLeft_LaneWidth : 21|7@1+ (0.05,0) [0|6.35] "m" ESP
  SG_ LaneLeft_RangeStart : 28|5@1+ (0.5,0) [0|15.5] "m" ESP
  SG_ LaneLeft_ID : 33|4@1+ (1,0) [0|15] "" ESP
+ SG_ LaneLeft_Crossing : 37|1@1+ (1,0) [0|1] "" ESP
+ SG_ LaneLeft_DepartureSide : 38|2@1+ (1,0) [0|3] "" ESP
+ SG_ LaneLeft_TLC : 40|8@1+ (0.1,0) [0|25.5] "s" ESP
 
-BO_ 1369 LaneInfo_Right: 5 CAMERA
+BO_ 1369 LaneInfo_Right: 6 CAMERA
  SG_ LaneRight_Type : 0|3@1+ (1,0) [0|7] "" ESP
  SG_ LaneRight_Color : 3|3@1+ (1,0) [0|7] "" ESP
  SG_ LaneRight_Confidence : 6|7@1+ (1,0) [0|100] "%" ESP
@@ -1291,8 +1358,11 @@ BO_ 1369 LaneInfo_Right: 5 CAMERA
  SG_ LaneRight_LaneWidth : 21|7@1+ (0.05,0) [0|6.35] "m" ESP
  SG_ LaneRight_RangeStart : 28|5@1+ (0.5,0) [0|15.5] "m" ESP
  SG_ LaneRight_ID : 33|4@1+ (1,0) [0|15] "" ESP
+ SG_ LaneRight_Crossing : 37|1@1+ (1,0) [0|1] "" ESP
+ SG_ LaneRight_DepartureSide : 38|2@1+ (1,0) [0|3] "" ESP
+ SG_ LaneRight_TLC : 40|8@1+ (0.1,0) [0|25.5] "s" ESP
 
-BO_ 1372 LaneInfo_NextLeft: 5 CAMERA
+BO_ 1372 LaneInfo_NextLeft: 6 CAMERA
  SG_ LaneNextLeft_Type : 0|3@1+ (1,0) [0|7] "" ESP
  SG_ LaneNextLeft_Color : 3|3@1+ (1,0) [0|7] "" ESP
  SG_ LaneNextLeft_Confidence : 6|7@1+ (1,0) [0|100] "%" ESP
@@ -1301,8 +1371,11 @@ BO_ 1372 LaneInfo_NextLeft: 5 CAMERA
  SG_ LaneNextLeft_LaneWidth : 21|7@1+ (0.05,0) [0|6.35] "m" ESP
  SG_ LaneNextLeft_RangeStart : 28|5@1+ (0.5,0) [0|15.5] "m" ESP
  SG_ LaneNextLeft_ID : 33|4@1+ (1,0) [0|15] "" ESP
+ SG_ LaneNextLeft_Crossing : 37|1@1+ (1,0) [0|1] "" ESP
+ SG_ LaneNextLeft_DepartureSide : 38|2@1+ (1,0) [0|3] "" ESP
+ SG_ LaneNextLeft_TLC : 40|8@1+ (0.1,0) [0|25.5] "s" ESP
 
-BO_ 1373 LaneInfo_NextRight: 5 CAMERA
+BO_ 1373 LaneInfo_NextRight: 6 CAMERA
  SG_ LaneNextRight_Type : 0|3@1+ (1,0) [0|7] "" ESP
  SG_ LaneNextRight_Color : 3|3@1+ (1,0) [0|7] "" ESP
  SG_ LaneNextRight_Confidence : 6|7@1+ (1,0) [0|100] "%" ESP
@@ -1311,6 +1384,9 @@ BO_ 1373 LaneInfo_NextRight: 5 CAMERA
  SG_ LaneNextRight_LaneWidth : 21|7@1+ (0.05,0) [0|6.35] "m" ESP
  SG_ LaneNextRight_RangeStart : 28|5@1+ (0.5,0) [0|15.5] "m" ESP
  SG_ LaneNextRight_ID : 33|4@1+ (1,0) [0|15] "" ESP
+ SG_ LaneNextRight_Crossing : 37|1@1+ (1,0) [0|1] "" ESP
+ SG_ LaneNextRight_DepartureSide : 38|2@1+ (1,0) [0|3] "" ESP
+ SG_ LaneNextRight_TLC : 40|8@1+ (0.1,0) [0|25.5] "s" ESP
 
 BO_ 1370 RoadEdge_Left: 8 CAMERA
  SG_ RoadEdgeLeft_C0 : 0|12@1- (0.01,0) [-20|20] "m" ESP
@@ -1362,11 +1438,23 @@ BO_ 1378 FreeSpace_3: 8 CAMERA
 
 VAL_ 432 BrakePressed 0 "Released" 1 "Pressed" ;
 VAL_ 432 GearPosition 0 "N" 1 "D" 14 "R" 15 "P" ;
-VAL_ 1328 Cam_Obj1_Class 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
-VAL_ 1329 Cam_Obj2_Class 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
-VAL_ 1330 Cam_Obj3_Class 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
-VAL_ 1331 Cam_Obj4_Class 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
-VAL_ 1409 Obj01_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1328 Cam_Obj1_Class 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
+VAL_ 1329 Cam_Obj2_Class 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
+VAL_ 1330 Cam_Obj3_Class 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
+VAL_ 1331 Cam_Obj4_Class 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
+VAL_ 1348 CrRL_Obj1_Class 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
+VAL_ 1349 CrRL_Obj2_Class 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
+VAL_ 1350 CrRL_Obj3_Class 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
+VAL_ 1351 CrRL_Obj4_Class 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
+VAL_ 1348 CrRL_Obj1_Zone 0 "None" 1 "Blind spot" 2 "Comes closer" ;
+VAL_ 1348 CrRL_Obj1_TTM 255 "Not available" ;
+VAL_ 1349 CrRL_Obj2_Zone 0 "None" 1 "Blind spot" 2 "Comes closer" ;
+VAL_ 1349 CrRL_Obj2_TTM 255 "Not available" ;
+VAL_ 1350 CrRL_Obj3_Zone 0 "None" 1 "Blind spot" 2 "Comes closer" ;
+VAL_ 1350 CrRL_Obj3_TTM 255 "Not available" ;
+VAL_ 1351 CrRL_Obj4_Zone 0 "None" 1 "Blind spot" 2 "Comes closer" ;
+VAL_ 1351 CrRL_Obj4_TTM 255 "Not available" ;
+VAL_ 1409 Obj01_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1409 Obj01_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1409 Obj01_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1409 Obj01_RefPoint 0 "Rear" 4 "Front" ;
@@ -1374,7 +1462,7 @@ VAL_ 1409 Obj01_TTC 255 "Not available" ;
 VAL_ 1409 Obj01_Direction 0 "Unknown" 1 "Same" 2 "Oncoming" 3 "Crossing" ;
 VAL_ 1409 Obj01_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1409 Obj01_Occlusion 0 "Not hidden" 1 "Partly hidden" 2 "Mostly hidden" ;
-VAL_ 1410 Obj02_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1410 Obj02_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1410 Obj02_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1410 Obj02_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1410 Obj02_RefPoint 0 "Rear" 4 "Front" ;
@@ -1382,7 +1470,7 @@ VAL_ 1410 Obj02_TTC 255 "Not available" ;
 VAL_ 1410 Obj02_Direction 0 "Unknown" 1 "Same" 2 "Oncoming" 3 "Crossing" ;
 VAL_ 1410 Obj02_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1410 Obj02_Occlusion 0 "Not hidden" 1 "Partly hidden" 2 "Mostly hidden" ;
-VAL_ 1411 Obj03_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1411 Obj03_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1411 Obj03_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1411 Obj03_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1411 Obj03_RefPoint 0 "Rear" 4 "Front" ;
@@ -1390,7 +1478,7 @@ VAL_ 1411 Obj03_TTC 255 "Not available" ;
 VAL_ 1411 Obj03_Direction 0 "Unknown" 1 "Same" 2 "Oncoming" 3 "Crossing" ;
 VAL_ 1411 Obj03_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1411 Obj03_Occlusion 0 "Not hidden" 1 "Partly hidden" 2 "Mostly hidden" ;
-VAL_ 1412 Obj04_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1412 Obj04_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1412 Obj04_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1412 Obj04_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1412 Obj04_RefPoint 0 "Rear" 4 "Front" ;
@@ -1398,7 +1486,7 @@ VAL_ 1412 Obj04_TTC 255 "Not available" ;
 VAL_ 1412 Obj04_Direction 0 "Unknown" 1 "Same" 2 "Oncoming" 3 "Crossing" ;
 VAL_ 1412 Obj04_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1412 Obj04_Occlusion 0 "Not hidden" 1 "Partly hidden" 2 "Mostly hidden" ;
-VAL_ 1413 Obj05_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1413 Obj05_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1413 Obj05_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1413 Obj05_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1413 Obj05_RefPoint 0 "Rear" 4 "Front" ;
@@ -1406,7 +1494,7 @@ VAL_ 1413 Obj05_TTC 255 "Not available" ;
 VAL_ 1413 Obj05_Direction 0 "Unknown" 1 "Same" 2 "Oncoming" 3 "Crossing" ;
 VAL_ 1413 Obj05_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1413 Obj05_Occlusion 0 "Not hidden" 1 "Partly hidden" 2 "Mostly hidden" ;
-VAL_ 1414 Obj06_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1414 Obj06_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1414 Obj06_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1414 Obj06_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1414 Obj06_RefPoint 0 "Rear" 4 "Front" ;
@@ -1414,7 +1502,7 @@ VAL_ 1414 Obj06_TTC 255 "Not available" ;
 VAL_ 1414 Obj06_Direction 0 "Unknown" 1 "Same" 2 "Oncoming" 3 "Crossing" ;
 VAL_ 1414 Obj06_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1414 Obj06_Occlusion 0 "Not hidden" 1 "Partly hidden" 2 "Mostly hidden" ;
-VAL_ 1415 Obj07_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1415 Obj07_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1415 Obj07_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1415 Obj07_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1415 Obj07_RefPoint 0 "Rear" 4 "Front" ;
@@ -1422,7 +1510,7 @@ VAL_ 1415 Obj07_TTC 255 "Not available" ;
 VAL_ 1415 Obj07_Direction 0 "Unknown" 1 "Same" 2 "Oncoming" 3 "Crossing" ;
 VAL_ 1415 Obj07_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1415 Obj07_Occlusion 0 "Not hidden" 1 "Partly hidden" 2 "Mostly hidden" ;
-VAL_ 1416 Obj08_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1416 Obj08_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1416 Obj08_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1416 Obj08_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1416 Obj08_RefPoint 0 "Rear" 4 "Front" ;
@@ -1430,7 +1518,7 @@ VAL_ 1416 Obj08_TTC 255 "Not available" ;
 VAL_ 1416 Obj08_Direction 0 "Unknown" 1 "Same" 2 "Oncoming" 3 "Crossing" ;
 VAL_ 1416 Obj08_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1416 Obj08_Occlusion 0 "Not hidden" 1 "Partly hidden" 2 "Mostly hidden" ;
-VAL_ 1417 Obj09_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1417 Obj09_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1417 Obj09_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1417 Obj09_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1417 Obj09_RefPoint 0 "Rear" 4 "Front" ;
@@ -1438,7 +1526,7 @@ VAL_ 1417 Obj09_TTC 255 "Not available" ;
 VAL_ 1417 Obj09_Direction 0 "Unknown" 1 "Same" 2 "Oncoming" 3 "Crossing" ;
 VAL_ 1417 Obj09_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1417 Obj09_Occlusion 0 "Not hidden" 1 "Partly hidden" 2 "Mostly hidden" ;
-VAL_ 1418 Obj10_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1418 Obj10_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1418 Obj10_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1418 Obj10_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1418 Obj10_RefPoint 0 "Rear" 4 "Front" ;
@@ -1446,7 +1534,7 @@ VAL_ 1418 Obj10_TTC 255 "Not available" ;
 VAL_ 1418 Obj10_Direction 0 "Unknown" 1 "Same" 2 "Oncoming" 3 "Crossing" ;
 VAL_ 1418 Obj10_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1418 Obj10_Occlusion 0 "Not hidden" 1 "Partly hidden" 2 "Mostly hidden" ;
-VAL_ 1419 Obj11_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1419 Obj11_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1419 Obj11_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1419 Obj11_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1419 Obj11_RefPoint 0 "Rear" 4 "Front" ;
@@ -1454,7 +1542,7 @@ VAL_ 1419 Obj11_TTC 255 "Not available" ;
 VAL_ 1419 Obj11_Direction 0 "Unknown" 1 "Same" 2 "Oncoming" 3 "Crossing" ;
 VAL_ 1419 Obj11_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1419 Obj11_Occlusion 0 "Not hidden" 1 "Partly hidden" 2 "Mostly hidden" ;
-VAL_ 1420 Obj12_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1420 Obj12_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1420 Obj12_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1420 Obj12_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1420 Obj12_RefPoint 0 "Rear" 4 "Front" ;
@@ -1462,7 +1550,7 @@ VAL_ 1420 Obj12_TTC 255 "Not available" ;
 VAL_ 1420 Obj12_Direction 0 "Unknown" 1 "Same" 2 "Oncoming" 3 "Crossing" ;
 VAL_ 1420 Obj12_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1420 Obj12_Occlusion 0 "Not hidden" 1 "Partly hidden" 2 "Mostly hidden" ;
-VAL_ 1421 Obj13_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1421 Obj13_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1421 Obj13_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1421 Obj13_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1421 Obj13_RefPoint 0 "Rear" 4 "Front" ;
@@ -1470,7 +1558,7 @@ VAL_ 1421 Obj13_TTC 255 "Not available" ;
 VAL_ 1421 Obj13_Direction 0 "Unknown" 1 "Same" 2 "Oncoming" 3 "Crossing" ;
 VAL_ 1421 Obj13_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1421 Obj13_Occlusion 0 "Not hidden" 1 "Partly hidden" 2 "Mostly hidden" ;
-VAL_ 1422 Obj14_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1422 Obj14_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1422 Obj14_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1422 Obj14_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1422 Obj14_RefPoint 0 "Rear" 4 "Front" ;
@@ -1478,7 +1566,7 @@ VAL_ 1422 Obj14_TTC 255 "Not available" ;
 VAL_ 1422 Obj14_Direction 0 "Unknown" 1 "Same" 2 "Oncoming" 3 "Crossing" ;
 VAL_ 1422 Obj14_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1422 Obj14_Occlusion 0 "Not hidden" 1 "Partly hidden" 2 "Mostly hidden" ;
-VAL_ 1423 Obj15_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1423 Obj15_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1423 Obj15_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1423 Obj15_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1423 Obj15_RefPoint 0 "Rear" 4 "Front" ;
@@ -1486,7 +1574,7 @@ VAL_ 1423 Obj15_TTC 255 "Not available" ;
 VAL_ 1423 Obj15_Direction 0 "Unknown" 1 "Same" 2 "Oncoming" 3 "Crossing" ;
 VAL_ 1423 Obj15_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1423 Obj15_Occlusion 0 "Not hidden" 1 "Partly hidden" 2 "Mostly hidden" ;
-VAL_ 1424 Obj16_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1424 Obj16_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1424 Obj16_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1424 Obj16_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1424 Obj16_RefPoint 0 "Rear" 4 "Front" ;
@@ -1494,7 +1582,7 @@ VAL_ 1424 Obj16_TTC 255 "Not available" ;
 VAL_ 1424 Obj16_Direction 0 "Unknown" 1 "Same" 2 "Oncoming" 3 "Crossing" ;
 VAL_ 1424 Obj16_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1424 Obj16_Occlusion 0 "Not hidden" 1 "Partly hidden" 2 "Mostly hidden" ;
-VAL_ 1425 Obj17_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1425 Obj17_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1425 Obj17_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1425 Obj17_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1425 Obj17_RefPoint 0 "Rear" 4 "Front" ;
@@ -1502,7 +1590,7 @@ VAL_ 1425 Obj17_TTC 255 "Not available" ;
 VAL_ 1425 Obj17_Direction 0 "Unknown" 1 "Same" 2 "Oncoming" 3 "Crossing" ;
 VAL_ 1425 Obj17_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1425 Obj17_Occlusion 0 "Not hidden" 1 "Partly hidden" 2 "Mostly hidden" ;
-VAL_ 1426 Obj18_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1426 Obj18_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1426 Obj18_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1426 Obj18_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1426 Obj18_RefPoint 0 "Rear" 4 "Front" ;
@@ -1510,7 +1598,7 @@ VAL_ 1426 Obj18_TTC 255 "Not available" ;
 VAL_ 1426 Obj18_Direction 0 "Unknown" 1 "Same" 2 "Oncoming" 3 "Crossing" ;
 VAL_ 1426 Obj18_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1426 Obj18_Occlusion 0 "Not hidden" 1 "Partly hidden" 2 "Mostly hidden" ;
-VAL_ 1427 Obj19_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1427 Obj19_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1427 Obj19_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1427 Obj19_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1427 Obj19_RefPoint 0 "Rear" 4 "Front" ;
@@ -1518,7 +1606,7 @@ VAL_ 1427 Obj19_TTC 255 "Not available" ;
 VAL_ 1427 Obj19_Direction 0 "Unknown" 1 "Same" 2 "Oncoming" 3 "Crossing" ;
 VAL_ 1427 Obj19_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1427 Obj19_Occlusion 0 "Not hidden" 1 "Partly hidden" 2 "Mostly hidden" ;
-VAL_ 1428 Obj20_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1428 Obj20_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1428 Obj20_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1428 Obj20_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1428 Obj20_RefPoint 0 "Rear" 4 "Front" ;
@@ -1526,7 +1614,7 @@ VAL_ 1428 Obj20_TTC 255 "Not available" ;
 VAL_ 1428 Obj20_Direction 0 "Unknown" 1 "Same" 2 "Oncoming" 3 "Crossing" ;
 VAL_ 1428 Obj20_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1428 Obj20_Occlusion 0 "Not hidden" 1 "Partly hidden" 2 "Mostly hidden" ;
-VAL_ 1429 Obj21_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1429 Obj21_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1429 Obj21_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1429 Obj21_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1429 Obj21_RefPoint 0 "Rear" 4 "Front" ;
@@ -1534,7 +1622,7 @@ VAL_ 1429 Obj21_TTC 255 "Not available" ;
 VAL_ 1429 Obj21_Direction 0 "Unknown" 1 "Same" 2 "Oncoming" 3 "Crossing" ;
 VAL_ 1429 Obj21_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1429 Obj21_Occlusion 0 "Not hidden" 1 "Partly hidden" 2 "Mostly hidden" ;
-VAL_ 1430 Obj22_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1430 Obj22_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1430 Obj22_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1430 Obj22_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1430 Obj22_RefPoint 0 "Rear" 4 "Front" ;
@@ -1542,7 +1630,7 @@ VAL_ 1430 Obj22_TTC 255 "Not available" ;
 VAL_ 1430 Obj22_Direction 0 "Unknown" 1 "Same" 2 "Oncoming" 3 "Crossing" ;
 VAL_ 1430 Obj22_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1430 Obj22_Occlusion 0 "Not hidden" 1 "Partly hidden" 2 "Mostly hidden" ;
-VAL_ 1431 Obj23_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1431 Obj23_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1431 Obj23_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1431 Obj23_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1431 Obj23_RefPoint 0 "Rear" 4 "Front" ;
@@ -1550,7 +1638,7 @@ VAL_ 1431 Obj23_TTC 255 "Not available" ;
 VAL_ 1431 Obj23_Direction 0 "Unknown" 1 "Same" 2 "Oncoming" 3 "Crossing" ;
 VAL_ 1431 Obj23_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1431 Obj23_Occlusion 0 "Not hidden" 1 "Partly hidden" 2 "Mostly hidden" ;
-VAL_ 1432 Obj24_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1432 Obj24_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1432 Obj24_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1432 Obj24_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1432 Obj24_RefPoint 0 "Rear" 4 "Front" ;
@@ -1558,7 +1646,7 @@ VAL_ 1432 Obj24_TTC 255 "Not available" ;
 VAL_ 1432 Obj24_Direction 0 "Unknown" 1 "Same" 2 "Oncoming" 3 "Crossing" ;
 VAL_ 1432 Obj24_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1432 Obj24_Occlusion 0 "Not hidden" 1 "Partly hidden" 2 "Mostly hidden" ;
-VAL_ 1433 Obj25_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1433 Obj25_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1433 Obj25_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1433 Obj25_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1433 Obj25_RefPoint 0 "Rear" 4 "Front" ;
@@ -1566,7 +1654,7 @@ VAL_ 1433 Obj25_TTC 255 "Not available" ;
 VAL_ 1433 Obj25_Direction 0 "Unknown" 1 "Same" 2 "Oncoming" 3 "Crossing" ;
 VAL_ 1433 Obj25_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1433 Obj25_Occlusion 0 "Not hidden" 1 "Partly hidden" 2 "Mostly hidden" ;
-VAL_ 1434 Obj26_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1434 Obj26_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1434 Obj26_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1434 Obj26_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1434 Obj26_RefPoint 0 "Rear" 4 "Front" ;
@@ -1574,7 +1662,7 @@ VAL_ 1434 Obj26_TTC 255 "Not available" ;
 VAL_ 1434 Obj26_Direction 0 "Unknown" 1 "Same" 2 "Oncoming" 3 "Crossing" ;
 VAL_ 1434 Obj26_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1434 Obj26_Occlusion 0 "Not hidden" 1 "Partly hidden" 2 "Mostly hidden" ;
-VAL_ 1435 Obj27_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1435 Obj27_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1435 Obj27_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1435 Obj27_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1435 Obj27_RefPoint 0 "Rear" 4 "Front" ;
@@ -1582,7 +1670,7 @@ VAL_ 1435 Obj27_TTC 255 "Not available" ;
 VAL_ 1435 Obj27_Direction 0 "Unknown" 1 "Same" 2 "Oncoming" 3 "Crossing" ;
 VAL_ 1435 Obj27_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1435 Obj27_Occlusion 0 "Not hidden" 1 "Partly hidden" 2 "Mostly hidden" ;
-VAL_ 1436 Obj28_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1436 Obj28_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1436 Obj28_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1436 Obj28_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1436 Obj28_RefPoint 0 "Rear" 4 "Front" ;
@@ -1590,7 +1678,7 @@ VAL_ 1436 Obj28_TTC 255 "Not available" ;
 VAL_ 1436 Obj28_Direction 0 "Unknown" 1 "Same" 2 "Oncoming" 3 "Crossing" ;
 VAL_ 1436 Obj28_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1436 Obj28_Occlusion 0 "Not hidden" 1 "Partly hidden" 2 "Mostly hidden" ;
-VAL_ 1437 Obj29_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1437 Obj29_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1437 Obj29_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1437 Obj29_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1437 Obj29_RefPoint 0 "Rear" 4 "Front" ;
@@ -1598,7 +1686,7 @@ VAL_ 1437 Obj29_TTC 255 "Not available" ;
 VAL_ 1437 Obj29_Direction 0 "Unknown" 1 "Same" 2 "Oncoming" 3 "Crossing" ;
 VAL_ 1437 Obj29_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1437 Obj29_Occlusion 0 "Not hidden" 1 "Partly hidden" 2 "Mostly hidden" ;
-VAL_ 1438 Obj30_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1438 Obj30_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1438 Obj30_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1438 Obj30_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1438 Obj30_RefPoint 0 "Rear" 4 "Front" ;
@@ -1606,7 +1694,7 @@ VAL_ 1438 Obj30_TTC 255 "Not available" ;
 VAL_ 1438 Obj30_Direction 0 "Unknown" 1 "Same" 2 "Oncoming" 3 "Crossing" ;
 VAL_ 1438 Obj30_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1438 Obj30_Occlusion 0 "Not hidden" 1 "Partly hidden" 2 "Mostly hidden" ;
-VAL_ 1439 Obj31_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1439 Obj31_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1439 Obj31_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1439 Obj31_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1439 Obj31_RefPoint 0 "Rear" 4 "Front" ;
@@ -1614,7 +1702,7 @@ VAL_ 1439 Obj31_TTC 255 "Not available" ;
 VAL_ 1439 Obj31_Direction 0 "Unknown" 1 "Same" 2 "Oncoming" 3 "Crossing" ;
 VAL_ 1439 Obj31_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1439 Obj31_Occlusion 0 "Not hidden" 1 "Partly hidden" 2 "Mostly hidden" ;
-VAL_ 1440 Obj32_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1440 Obj32_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1440 Obj32_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1440 Obj32_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
 VAL_ 1440 Obj32_RefPoint 0 "Rear" 4 "Front" ;
@@ -1629,20 +1717,24 @@ VAL_ 1362 SpeedLimit_Source 1 "Camera" 2 "Map" ;
 VAL_ 1374 Road_Width 255 "Not available" ;
 VAL_ 1374 Road_Curvature -32768 "Not available" ;
 VAL_ 1374 Road_Heading -2048 "Not available" ;
-VAL_ 1364 Sign1_Type 1 "Speed limit" 2 "End of speed limit" 3 "Warning" 4 "No overtaking" 5 "No entry" 6 "Priority road" 7 "Pedestrian crossing" ;
-VAL_ 1364 Sign1_Supplement 0 "None" 1 "In 100 m" 2 "Children" ;
+VAL_ 1364 Sign1_Type 1 "Speed limit" 2 "End of speed limit" 3 "Warning" 4 "No overtaking" 5 "No entry" 6 "Priority road" 7 "Pedestrian crossing" 8 "Stop" 9 "Give way" 10 "End of all limits" ;
+VAL_ 1364 Sign1_Value 255 "Not available" ;
+VAL_ 1364 Sign1_Supplement 0 "None" 1 "In 100 m" 2 "Children" 3 "When wet" 4 "Trucks only" 5 "Wild animals" ;
 VAL_ 1364 Sign1_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1364 Sign1_Country 0 "Unknown" 1 "Germany" ;
-VAL_ 1365 Sign2_Type 1 "Speed limit" 2 "End of speed limit" 3 "Warning" 4 "No overtaking" 5 "No entry" 6 "Priority road" 7 "Pedestrian crossing" ;
-VAL_ 1365 Sign2_Supplement 0 "None" 1 "In 100 m" 2 "Children" ;
+VAL_ 1365 Sign2_Type 1 "Speed limit" 2 "End of speed limit" 3 "Warning" 4 "No overtaking" 5 "No entry" 6 "Priority road" 7 "Pedestrian crossing" 8 "Stop" 9 "Give way" 10 "End of all limits" ;
+VAL_ 1365 Sign2_Value 255 "Not available" ;
+VAL_ 1365 Sign2_Supplement 0 "None" 1 "In 100 m" 2 "Children" 3 "When wet" 4 "Trucks only" 5 "Wild animals" ;
 VAL_ 1365 Sign2_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1365 Sign2_Country 0 "Unknown" 1 "Germany" ;
-VAL_ 1380 Sign3_Type 1 "Speed limit" 2 "End of speed limit" 3 "Warning" 4 "No overtaking" 5 "No entry" 6 "Priority road" 7 "Pedestrian crossing" ;
-VAL_ 1380 Sign3_Supplement 0 "None" 1 "In 100 m" 2 "Children" ;
+VAL_ 1380 Sign3_Type 1 "Speed limit" 2 "End of speed limit" 3 "Warning" 4 "No overtaking" 5 "No entry" 6 "Priority road" 7 "Pedestrian crossing" 8 "Stop" 9 "Give way" 10 "End of all limits" ;
+VAL_ 1380 Sign3_Value 255 "Not available" ;
+VAL_ 1380 Sign3_Supplement 0 "None" 1 "In 100 m" 2 "Children" 3 "When wet" 4 "Trucks only" 5 "Wild animals" ;
 VAL_ 1380 Sign3_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1380 Sign3_Country 0 "Unknown" 1 "Germany" ;
-VAL_ 1381 Sign4_Type 1 "Speed limit" 2 "End of speed limit" 3 "Warning" 4 "No overtaking" 5 "No entry" 6 "Priority road" 7 "Pedestrian crossing" ;
-VAL_ 1381 Sign4_Supplement 0 "None" 1 "In 100 m" 2 "Children" ;
+VAL_ 1381 Sign4_Type 1 "Speed limit" 2 "End of speed limit" 3 "Warning" 4 "No overtaking" 5 "No entry" 6 "Priority road" 7 "Pedestrian crossing" 8 "Stop" 9 "Give way" 10 "End of all limits" ;
+VAL_ 1381 Sign4_Value 255 "Not available" ;
+VAL_ 1381 Sign4_Supplement 0 "None" 1 "In 100 m" 2 "Children" 3 "When wet" 4 "Trucks only" 5 "Wild animals" ;
 VAL_ 1381 Sign4_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
 VAL_ 1381 Sign4_Country 0 "Unknown" 1 "Germany" ;
 VAL_ 1367 TrafficLight1_Color 0 "Unknown" 1 "Red" 2 "Yellow" 3 "Green" 4 "Red and yellow" ;
@@ -1660,14 +1752,22 @@ VAL_ 1383 TrafficLight3_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside th
 VAL_ 1368 LaneLeft_Type 0 "Unknown" 1 "Solid" 2 "Dashed" ;
 VAL_ 1368 LaneLeft_Color 0 "Unknown" 1 "White" 2 "Yellow" ;
 VAL_ 1368 LaneLeft_Quality 0 "Unknown" 1 "Low" 2 "Medium" 3 "High" ;
+VAL_ 1368 LaneLeft_DepartureSide 0 "None" 1 "Left" 2 "Right" ;
+VAL_ 1368 LaneLeft_TLC 255 "Not available" ;
 VAL_ 1369 LaneRight_Type 0 "Unknown" 1 "Solid" 2 "Dashed" ;
 VAL_ 1369 LaneRight_Color 0 "Unknown" 1 "White" 2 "Yellow" ;
 VAL_ 1369 LaneRight_Quality 0 "Unknown" 1 "Low" 2 "Medium" 3 "High" ;
+VAL_ 1369 LaneRight_DepartureSide 0 "None" 1 "Left" 2 "Right" ;
+VAL_ 1369 LaneRight_TLC 255 "Not available" ;
 VAL_ 1372 LaneNextLeft_Type 0 "Unknown" 1 "Solid" 2 "Dashed" ;
 VAL_ 1372 LaneNextLeft_Color 0 "Unknown" 1 "White" 2 "Yellow" ;
 VAL_ 1372 LaneNextLeft_Quality 0 "Unknown" 1 "Low" 2 "Medium" 3 "High" ;
+VAL_ 1372 LaneNextLeft_DepartureSide 0 "None" 1 "Left" 2 "Right" ;
+VAL_ 1372 LaneNextLeft_TLC 255 "Not available" ;
 VAL_ 1373 LaneNextRight_Type 0 "Unknown" 1 "Solid" 2 "Dashed" ;
 VAL_ 1373 LaneNextRight_Color 0 "Unknown" 1 "White" 2 "Yellow" ;
 VAL_ 1373 LaneNextRight_Quality 0 "Unknown" 1 "Low" 2 "Medium" 3 "High" ;
+VAL_ 1373 LaneNextRight_DepartureSide 0 "None" 1 "Left" 2 "Right" ;
+VAL_ 1373 LaneNextRight_TLC 255 "Not available" ;
 VAL_ 1370 RoadEdgeLeft_Type 0 "Unknown" 1 "Curb" 2 "Guard rail" 3 "Grass" ;
 VAL_ 1371 RoadEdgeRight_Type 0 "Unknown" 1 "Curb" 2 "Guard rail" 3 "Grass" ;
