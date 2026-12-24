@@ -85,7 +85,7 @@ export function adjustText(a: Adjust | undefined): string {
 export const hasWheels = (signals: ReadonlyMap<VehicleRole, unknown>) => (['f', 'r'] as const).some((a) => signals.has(`wheel_speed_${a}l`) && signals.has(`wheel_speed_${a}r`))
 export const canMove = (signals: ReadonlyMap<VehicleRole, unknown>) => signals.has('speed') || hasWheels(signals) || (signals.has('latitude') && signals.has('longitude'))
 
-export interface Pose { x: number; y: number; heading: number; wheel: number; braking: boolean; backwards: boolean; slips: Wheel[]; lamps: CarLamp[]; index: number; way: number } // way: how far it has driven, in metres
+export interface Pose { x: number; y: number; heading: number; wheel: number; braking: boolean; backwards: boolean; slips: Wheel[]; lamps: CarLamp[]; index: number; way: number; speed: number | null } // way: how far it has driven, in metres. speed: in m/s, less than 0 backwards
 const NEAR = 1e9 // ns. Signals start a little later than the recording and end a little earlier
 
 const WAYS = new WeakMap<VehicleData, number[]>()
@@ -125,9 +125,12 @@ export function poseAt(data: VehicleData, t: number): Pose | null {
   return {
     x: known ? between(x0, x1) : x0, y: known ? between(y0, y1) : y0, heading: between(heading[low]!, heading[next]!),
     wheel: data.wheel?.[low] ?? 0, braking: data.braking?.[low] ?? false, backwards: data.backwards?.[low] ?? false,
-    slips: (Object.keys(data.slips) as Wheel[]).filter((w) => data.slips[w]![low]), lamps: (Object.keys(data.lamps) as CarLamp[]).filter((x) => data.lamps[x]![low]), index: low, way: between(wayOf(data)[low]!, wayOf(data)[next]!),
+    slips: (Object.keys(data.slips) as Wheel[]).filter((w) => data.slips[w]![low]), lamps: (Object.keys(data.lamps) as CarLamp[]).filter((x) => data.lamps[x]![low]), index: low, way: between(wayOf(data)[low]!, wayOf(data)[next]!), speed: data.speed?.[low] ?? null,
   }
 }
+
+/** For the label at the own car. null: not known. */
+export const ownSpeed = ({ speed, backwards }: Pick<Pose, 'speed' | 'backwards'>) => (speed === null ? null : `${Math.round(Math.abs(speed) * 3.6)} km/h${backwards && Math.abs(speed) * 3.6 >= 0.5 ? ' backwards' : ''}`)
 
 const EDGE = 40 // px around the path
 const CLOSEST = 60 // px per metre

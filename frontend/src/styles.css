@@ -617,6 +617,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .vehicle-label b { font-weight: 600; }
 .vehicle-label span { color: var(--text-2); }
 .vehicle-label i { width: 7px; height: 7px; border-radius: 2px; }
+.vehicle-label.own { background: var(--strong); border-color: var(--strong); color: var(--on-strong); }
 .vehicle-label.ring { padding: 0 3px; background: none; border: 0; box-shadow: none; font-size: 12px; }
 .vehicle-label.ring b { color: var(--text-2); font-weight: 500; }
 .vehicle-cameras { position: absolute; top: 8px; left: 10px; z-index: 1; cursor: default; }

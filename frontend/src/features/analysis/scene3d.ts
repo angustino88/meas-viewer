@@ -13,7 +13,7 @@ import { area, arrow, band, car, type CarModel, contactShadow, fading, flat, gra
 import type { Lamp, Light, Sign } from './roadside'
 import { drawSign, LAMPS, written } from './signs'
 import { AXLE, dashes, FRONT, metres, nameOf, REAR, type Scene, type Seen } from './surroundings'
-import type { Camera3D, Pose } from './vehicle'
+import { type Camera3D, ownSpeed, type Pose } from './vehicle'
 
 /** Everything is in metres from the own car: x ahead, y to the left, z up from the road below the rear axle. */
 export const CAMERAS = {
@@ -24,6 +24,9 @@ export const CAMERAS = {
 } satisfies Record<string, { label: string; title: string; view: Camera3D }>
 const RINGS = [10, 25, 50, 100] // m from the front bumper
 const GRID = 10 // m
+const OWN_WIDE = 70 // px, half of the longest label of the own car
+const ROOF = new Vector3(0.1, 0, 1.45) // of the own car, where its speed is written
+const CORNERS = [REAR, FRONT].flatMap((x) => [-0.9, 0.9].flatMap((y) => [0, 1.45].map((z) => new Vector3(x, y, z))))
 const [SIGN_UP, LIGHT_UP] = [2.2, 2.9] // m above the road, when the sensor does not say how high they are
 const ABOVE_ROAD = 4.3 // m. Higher signs hang above the road, where no pole can stand
 const [SIGN_PIXELS, SIGN_GROWS] = [40, 4] // how high a sign is on the screen at least, and how many times larger it gets for that at most
@@ -72,7 +75,7 @@ class Pool<T extends { visible: boolean }> {
   }
 }
 
-interface Label { at: Vector3; text: string; more: string; colors: string[]; ring?: true }
+interface Label { at: Vector3; text: string; more: string; colors: string[]; ring?: true; own?: true }
 export interface Picture { path: VehicleData; pose: Pose | null; t: number | undefined; scene: Scene | null; colorOf: (sensor: string) => string | null }
 
 export class View3D {
@@ -238,6 +241,8 @@ export class View3D {
       for (const [name, group] of Object.entries(this.lit)) group.visible = pose.lamps.includes(name as CarLamp)
       for (const lamp of this.own.heads) recolor(lamp, pose.lamps.some((x) => x.endsWith('_beam')) ? this.looks.head : null)
       this.shadow((FRONT + REAR) / 2, 0, 0, FRONT - REAR, 1.8)
+      const speed = ownSpeed(pose)
+      if (speed) this.texts.push({ at: ROOF, text: speed, more: '', colors: [], own: true }) // the first one, so it always has its place
     }
     if (scene) this.others(scene, colorOf, pose)
     for (const r of RINGS) this.texts.push({ at: new Vector3(FRONT + r * Math.cos(0.62), -r * Math.sin(0.62), 0), text: `${r} m`, more: '', colors: [], ring: true })
@@ -436,8 +441,8 @@ export class View3D {
       const [middle, over] = [onScreen(post.position), onScreen(text)]
       return { ...middle, half: Math.max(middle.place - over.place, 0) }
     }).filter((x) => x.z < 1)
-    for (const { at, text, more, colors, ring } of this.texts) {
-      const { left, place, z } = onScreen(at)
+    for (const { at, text, more, colors, ring, own } of this.texts) {
+      const { left, place, z } = own ? this.ownPlace(onScreen, width, height) : onScreen(at)
       const wide = ring ? 34 : text.length * 6.6 + (more ? more.length * 6 + 8 : 0) + colors.length * 10 + 18
       const free = (y: number) => !taken.some((x) => Math.abs(x.left - left) < (x.width + wide) / 2 && Math.abs(x.top - y) < (ring ? 14 : 24))
         && !signs.some((x) => Math.abs(x.left - left) < x.half + wide / 2 && y > x.place - x.half + 1 && y - 24 < x.place + x.half)
@@ -445,10 +450,10 @@ export class View3D {
       if (z > 1 || top === undefined || left < wide / 2 || left > width - wide / 2 || top < 24 || top > height - 4) continue
       taken.push({ left, top, width: wide })
       const { element } = this.labels.next()
-      const key = [text, more, ...colors].join('|')
+      const key = [own ? 'own' : '', text, more, ...colors].join('|')
       if (element.dataset.key !== key) {
         element.dataset.key = key
-        element.className = ring ? 'vehicle-label ring' : 'vehicle-label'
+        element.className = `vehicle-label${ring ? ' ring' : own ? ' own' : ''}`
         const parts = [...colors.map((color) => { const dot = document.createElement('i'); dot.style.background = color; return dot }), document.createElement('b'), document.createElement('span')]
         parts.at(-2)!.textContent = text
         parts.at(-1)!.textContent = more
@@ -456,6 +461,17 @@ export class View3D {
       }
       element.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px) translate(-50%, -100%)`
     }
+  }
+
+  /** On the roof. Above the car when it is so small that this would hide it, and at the bottom when one looks from inside. */
+  private ownPlace(onScreen: (at: Vector3) => { left: number; place: number; z: number }, width: number, height: number) {
+    if (inside(this.camera.position)) return { left: width / 2, place: height - 14, z: 0 }
+    const roof = onScreen(ROOF)
+    const corners = CORNERS.map(onScreen)
+    const [high, low] = [Math.min(...corners.map((x) => x.place)), Math.max(...corners.map((x) => x.place))]
+    // Next to the edge while a part of the car can still be seen
+    const left = corners.some((x) => x.z < 1 && x.left > 0 && x.left < width) ? Math.min(Math.max(roof.left, OWN_WIDE), width - OWN_WIDE) : roof.left
+    return { left, place: low - high < 110 ? high - 5 : roof.place, z: roof.z }
   }
 
   dispose() {

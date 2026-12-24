@@ -808,6 +808,8 @@ own signals. Add them with **New sensor** under **Signals**, or in the mapping f
 - **What is measured:** the boxes, in the color of each sensor, the lane lines, and the path. **What is not:** the car, truck, bicycle
   or person inside of a box is only a shape for the type. A thing without a type is a plain block.
 - **Arrows** on the road show where something is in one second at its speed. **Arcs** are 10, 25, 50 and 100 m from the front bumper.
+- **Own speed.** The dark label is the speed of your car: on its roof, or at the bottom in the view of the driver. The other views show it above the car.
+  It is the calculated speed, so it can differ a bit from the speed signal.
 - **Height.** `base.dimension.height` is optional. Without it, a usual height for the type is drawn, and the list does not show one.
   `base.position.z` is optional too, for things above the road such as a bridge. As in OSI, it is the middle of the thing above the
   sensor, and the place of the sensor is needed for it: `mounting_position.position.z`, above the middle of the rear axle.

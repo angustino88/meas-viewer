@@ -2,7 +2,7 @@ import type { VehicleData } from '../../api/types'
 import { cssVar } from '../../shared/theme'
 import { drawLight, drawSign } from './signs'
 import { dashes, metres, nameOf, type Scene, WALKER } from './surroundings'
-import { type Camera, type Pose, roundLength, type Size, toScreen } from './vehicle'
+import { type Camera, ownSpeed, type Pose, roundLength, type Size, toScreen } from './vehicle'
 
 const CAR = { behind: 0.9, wheelbase: 2.7, ahead: 0.95, width: 1.8 } // m
 const RED = '#e5231b'
@@ -63,9 +63,30 @@ export function drawScene(ctx: CanvasRenderingContext2D, size: Size, camera: Cam
   const near = scene && trueSize(camera) ? scene : null
   const colorOf = (sensor: string) => (sensors.length > 1 ? cssVar(sensorColor(sensor, sensors)) : null)
   if (near) drawBeams(ctx, at(pose.x, pose.y), camera.scale, pose.heading - (camera.angle ?? 0), pose)
-  if (near) drawAround(ctx, size, camera, pose, near, { text, plot, muted }, colorOf)
+  const own = ownLabel(ctx, at(pose.x, pose.y), camera, pose)
+  if (near) drawAround(ctx, size, camera, pose, near, { text, plot, muted }, colorOf, own ? [own] : [])
   drawCar(ctx, at(pose.x, pose.y), near ? camera.scale : Math.max(camera.scale, SMALLEST / LENGTH), { ...pose, heading: pose.heading - (camera.angle ?? 0) }, { text, plot, muted })
   if (near) drawSensors(ctx, at(pose.x, pose.y), camera.scale, pose.heading - (camera.angle ?? 0), near, colorOf, muted)
+  if (own) drawName(ctx, own.text, own.left, own.top, { text, plot, muted })
+}
+
+const nameFont = () => `600 13px ${getComputedStyle(document.body).fontFamily}`
+function drawName(ctx: CanvasRenderingContext2D, text: string, left: number, top: number, color: Colors) {
+  Object.assign(ctx, { font: nameFont(), textAlign: 'center', textBaseline: 'alphabetic', lineJoin: 'round', lineWidth: 4, strokeStyle: color.plot, fillStyle: color.text })
+  ctx.strokeText(text, left, top)
+  ctx.fillText(text, left, top)
+}
+
+/** The speed of the own car, above it. */
+function ownLabel(ctx: CanvasRenderingContext2D, at: { left: number; top: number }, camera: Camera, pose: Pose) {
+  const text = ownSpeed(pose)
+  if (text === null) return null
+  const m = Math.max(camera.scale, SMALLEST / LENGTH)
+  const heading = pose.heading - (camera.angle ?? 0)
+  const middle = (LENGTH / 2 - CAR.behind) * m
+  const half = (Math.abs(Math.sin(heading)) * LENGTH + Math.abs(Math.cos(heading)) * CAR.width) * m / 2
+  ctx.font = nameFont()
+  return { text, left: at.left + middle * Math.cos(heading), top: at.top - middle * Math.sin(heading) - half - 12, width: ctx.measureText(text).width } // the marks of the sensors stick out a bit
 }
 
 /** Where the sensors are on the car, and where they look. So a wrong angle in the mapping can be seen. */
@@ -115,7 +136,7 @@ function drawBeams(ctx: CanvasRenderingContext2D, at: { left: number; top: numbe
 interface Colors { text: string; plot: string; muted: string }
 
 /** What the sensors see now: the lane lines, and the others on the road in their true size. */
-function drawAround(ctx: CanvasRenderingContext2D, size: Size, camera: Camera, pose: Pose, scene: Scene, color: Colors, colorOf: (sensor: string) => string | null) {
+function drawAround(ctx: CanvasRenderingContext2D, size: Size, camera: Camera, pose: Pose, scene: Scene, color: Colors, colorOf: (sensor: string) => string | null, taken: { left: number; top: number; width: number }[]) {
   const [cos, sin] = [Math.cos(pose.heading), Math.sin(pose.heading)]
   const at = (x: number, y: number) => toScreen(camera, size, pose.x + x * cos - y * sin, pose.y + x * sin + y * cos)
   const m = camera.scale
@@ -167,7 +188,6 @@ function drawAround(ctx: CanvasRenderingContext2D, size: Size, camera: Camera, p
     ctx.stroke()
     ctx.restore()
   }
-  const taken: { left: number; top: number; width: number }[] = []
   for (const x of scene.lights) if (x.x !== null && x.y !== null) {
     const p = at(x.x, x.y)
     ctx.save()
@@ -187,10 +207,7 @@ function drawAround(ctx: CanvasRenderingContext2D, size: Size, camera: Camera, p
     taken.push({ left: p.left, top: p.top + 5, width: 28 })
   }
   // The closest ones first. A name that would cover another one is only in the list.
-  ctx.font = `600 13px ${getComputedStyle(document.body).fontFamily}`
-  ctx.textAlign = 'center'
-  ctx.lineJoin = 'round'
-  ctx.textBaseline = 'alphabetic'
+  ctx.font = nameFont()
   for (const group of scene.groups) { // one name for what several sensors see
     const o = group[0]!
     const p = at(o.x, o.y)
@@ -200,11 +217,7 @@ function drawAround(ctx: CanvasRenderingContext2D, size: Size, camera: Camera, p
     const top = o.side < -0.5 ? p.top + half + 16 : p.top - half - 6 // away from what is on the other side
     if (p.left < 0 || p.left > size.width || taken.some((x) => Math.abs(x.left - p.left) < (x.width + width) / 2 + 6 && Math.abs(x.top - top) < 17)) continue
     taken.push({ left: p.left, top, width })
-    ctx.lineWidth = 4
-    ctx.strokeStyle = color.plot
-    ctx.strokeText(text, p.left, top)
-    ctx.fillStyle = color.text
-    ctx.fillText(text, p.left, top)
+    drawName(ctx, text, p.left, top, color)
   }
 }
 
