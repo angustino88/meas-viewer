@@ -402,6 +402,7 @@ def _covered(name: str, pieces: set[str]) -> float:
 
 MOST_EXAMPLES = 4_000  # letters. They only help, so the signals need the place more
 MOST_OF_ONE = 4  # examples for one input or signal
+LEAST_FITTING = 3  # inputs or signals with an example, if so many are known
 _CONFIRMED = """
 - What people have confirmed before shows how the signals are named in this company. It is right, \
 but often from another car: use it to read the names in the list, and only answer with lines of \
@@ -446,10 +447,39 @@ def _examples(topics: Iterable[list[Entry]], let: _Where) -> str:
     return "\n\nConfirmed before:\n" + "\n".join(lines) if lines else ""
 
 
+def _pieces_of(name: str) -> frozenset[str]:
+    parts = split_words(name)
+    return frozenset(p for p in parts if len(p) > 2 and p not in GENERAL and not p.isdigit())
+
+
 def _name_pieces(entries: Iterable[Entry]) -> frozenset[str]:
     """Parts of confirmed names, because other names of this company can have them too."""
-    parts = {p for e in entries if e.known > 0 for p in split_words(e.name)}
-    return frozenset(p for p in parts if len(p) > 2 and p not in GENERAL and not p.isdigit())
+    return frozenset().union(*(_pieces_of(e.name) for e in entries if e.known > 0))
+
+
+def _fitting(topics: Iterable[list[Entry]], lines: Iterable[Line]) -> list[list[Entry]]:
+    """Those that are named like a signal of the list with such a unit. The names of another maker
+    do not help to read these, and lead the AI to wrong ones. A few that fit are only by chance."""
+    units: dict[str, set[str | None]] = defaultdict(set)
+    for x in lines:
+        unit = kind_of(next(iter(x.rows.values())).unit)
+        for piece in _named(x.name, x.group):
+            units[piece].add(unit)
+
+    def fits(e: Entry) -> bool:
+        kind = kind_of(e.unit)
+        there = [units[p] for p in _named(e.name, e.group) if p in units]
+        return any(not kind or kind in x or None in x for x in there)
+
+    known = [some for entries in topics if (some := [e for e in entries if e.known])]
+    fitting = [some for entries in known if (some := [e for e in entries if fits(e)])]
+    return fitting if len(fitting) >= min(LEAST_FITTING, len(known)) else []
+
+
+def _named(name: str, group: str) -> set[str]:
+    """Parts of both, and the whole name, because Z{n}_lx has no part that says much."""
+    parts = {f"message {p}" for p in _pieces_of(group)}
+    return {_DIGITS.sub("{n}", name), *_pieces_of(name), *parts}
 
 
 # ---------------------------------------------------------------- the same signal in another car
@@ -511,7 +541,7 @@ def find(
     shown = listing(signals, topics, asker)
     result: list[list[dict]] = [[] for _ in wanted]
     if shown.lines:
-        examples = _examples(told, let)
+        examples = _examples(_fitting(told, shown.lines), let)
         question = f"{asked}{examples}\n\nSignals of the recording:\n{shown.text}"
         rules = _SAME + (_CONFIRMED if examples else "")
         for answer in ai.ask(rules, question, _SameAnswer, asker).answers:
@@ -757,7 +787,7 @@ def find_inputs(
         question = f"Inputs:\n{inputs}\n\nSignals of the recording:\n{shown.text}"
         if tell := {key: x for key, x in known.items() if let(x.group, x.source)}:
             question += f"\n\nChosen already, do not answer them again:\n{_already(tell)}"
-        examples = _examples(about.values(), let)
+        examples = _examples(_fitting(about.values(), shown.lines), let)
         question = question.replace("\n\nSignals of", f"{examples}\n\nSignals of", 1)
         used: set[str] = set()
         fits, wrong = _Fits(known, told), Wrong(memory)

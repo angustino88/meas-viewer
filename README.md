@@ -1124,6 +1124,10 @@ clicks **Keep these signals**. When somebody else opens a recording of that work
 | Somebody replaced or removed a suggestion, then clicked **Keep these signals** | It is not suggested for this input again, not by the AI either |
 | People do not agree | It is not suggested. What more people say counts |
 
+An example fits if a signal of the recording has a similar name or message and such a unit. When less than 3 inputs have one, the AI gets
+none: names of another maker lead it to wrong signals. So a memory with cars of several makers does no harm, but it helps most
+for cars whose names are alike.
+
 It stays a suggestion: nobody's own choice is changed, and only what somebody keeps or answers is learned. Numbers of objects are learned once
 for all: after three objects, `Z{n}_lx` stands for the distance of every object. The signals of [sensors with a name](#several-sensors) are not
 learned, because the names are your own.

@@ -401,6 +401,31 @@ def test_the_examples_for_the_ai():
     assert ai_signals._name_pieces([entry("speed", "KBI_angez_Fzg1")]) == {"kbi", "angez"}
 
 
+def test_only_examples_that_fit_the_recording():
+    """Names of another maker only lead the AI to wrong signals."""
+    lines = [
+        ai_signals.Line(x.name, x.group, {"": x})
+        for x in (
+            row("Falke2_VFus", "M1", unit="km/h"), row("Dachs2_P1c", "M2"),
+            row("Zi{n}_dx", "Ziel_{n}", unit="m"), row("ACC_VObj", "M3", unit="km/h"),
+        )
+    ]  # fmt: skip
+
+    def fits(name, group="Other", unit=""):
+        return bool(ai_signals._fitting([[entry("speed", name, group, unit=unit)]], lines))
+
+    assert fits("Falke_V", unit="km/h") and fits("Falke_V", unit="mph") and fits("Falke_V")
+    assert not fits("Falke_Gz", unit="deg/s"), "the name fits, but not to a signal of this unit"
+    assert fits("Dachs_P1", unit="bar"), "this recording does not say the unit"
+    assert not fits("VITESSE_VEHICULE", unit="km/h") and not fits("V1", unit="km/h")
+    # The message can fit too, or the whole name when it is short.
+    assert fits("Z{n}_lx", "Ziel_{n}", "m") and fits("Zi{n}_dx", unit="m")
+    # One of many that fits is only by chance.
+    one, others = [entry("speed", "Falke_V")], [[entry(f"x{i}", "Uhu")] for i in range(5)]
+    assert ai_signals._fitting([one, *others], lines) == []
+    assert ai_signals._fitting([one, one, one, *others], lines) == [one, one, one]
+
+
 def test_a_memory_that_is_full(team, monkeypatch):
     ann, _, _, _, project, mid = team
     monkeypatch.setattr(learned, "MOST", 3)
