@@ -1,5 +1,5 @@
 import type {
-  AiSignals, AiVehicle, Attachment, AuthConfig, Bookmark, BulkAction, BulkResult, BusHealth, BusRule, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
+  AiFoundList, AiSignals, AiVehicle, Attachment, AuthConfig, Bookmark, BulkAction, BulkResult, BusHealth, BusRule, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
   Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Match, Meanings, Measurement, Member, Method, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   Report, Trash, UploadState, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData,
 } from './types'
@@ -205,6 +205,7 @@ export const api = {
     send<{ status: 'ready'; signals: Match[] } | { status: 'pending' }>('POST', `${m(id)}/match`, { signals }, signal),
   ai: () => request<{ available: boolean }>('/ai'),
   aiSignals: (id: string, signals: WantedSignal[], where: string) => send<AiSignals>('POST', `${m(id)}/ai/signals`, { signals, where }),
+  aiFind: (id: string, text: string, where: string) => send<AiFoundList>('POST', `${m(id)}/ai/find`, { text, where }),
   aiVehicle: (id: string, part: 'car' | 'around', signals: Record<string, string>, where: string) => send<AiVehicle>('POST', `${m(id)}/ai/vehicle`, { part, signals, where }),
   hits: (id: string, query: HitQuery, signal?: AbortSignal) =>
     send<HitList | { status: 'pending' }>('POST', `${m(id)}/hits`, query, signal),

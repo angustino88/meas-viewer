@@ -95,7 +95,7 @@ export function sortSpaces(rows: WorkspaceRow[], by: SortBy, down: boolean): Wor
 export const isEmptyFirst = (w: WorkspaceRow) => w.first && !w.recordings && !w.members
 
 export const tokensOf = (x: AiNumbers) => x.prompt_tokens + x.answer_tokens
-export const USES: Record<AiUse['kind'], string> = { search: 'Search in other recordings', vehicle: 'Signals of the vehicle view' }
+export const USES: Record<AiUse['kind'], string> = { search: 'Search in other recordings', vehicle: 'Signals of the vehicle view', find: 'Search in the signal list' }
 
 export const totalOf = (rows: AiNumbers[]): AiNumbers => rows.reduce((a, b) => ({
   questions: a.questions + b.questions, failed: a.failed + b.failed, uncounted: a.uncounted + b.uncounted,

@@ -9,7 +9,7 @@ import { signalsOf } from '../workspace/compare'
 import { AiWhere } from './AiWhere'
 import { askInputs, labelOf, missedOf, signalOf, useAi, withInputs } from './ai'
 import { MeaningEditor } from './MeaningEditor'
-import { SignalPicker } from './SignalPicker'
+import { AiRecording, SignalPicker } from './SignalPicker'
 import { adjustText, canMove, chosenSignals, type Draft, hasWheels, LAMP_OF, namesOf, partOf, ROLES, sameSetup, useVehicle } from './vehicle'
 import { type KindName, KINDS, type Side as LineSide, SIDES, valuesOf } from './vehicleInputs'
 import {
@@ -89,6 +89,7 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
   const turns = [...chosen].some(([role, s]) => role.startsWith('wheel_') && /^(rpm|rps|1\/min|u\/min|min-1|r\/min|rev\/|rad\/s)/i.test(current.adjust[role]?.unit || s.unit))
   const failed = error ?? keep.error?.message ?? suggest.error?.message ?? ai.error?.message
   return (
+    <AiRecording value={measurementId}>
     <div className="vehicle-setup">
       <p className="muted small">
         {!sameSetup(current, setup) ? 'Changed, but not kept yet. Please check the picture, then keep them for this and other recordings.'
@@ -145,6 +146,7 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
         <button type="button" className="primary" disabled={!canMove(chosen) || keep.isPending} onClick={() => keep.mutate()}>Keep these signals</button>
       </div>
     </div>
+    </AiRecording>
   )
 }
 

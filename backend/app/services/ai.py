@@ -58,7 +58,7 @@ class Asker:
     """For the report of the administrators."""
 
     user_id: str
-    kind: Literal["search", "vehicle"]
+    kind: Literal["search", "vehicle", "find"]
 
 
 def available() -> bool:

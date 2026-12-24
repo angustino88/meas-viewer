@@ -3,7 +3,7 @@
 from fastapi import APIRouter
 
 from app.api.deps import CurrentUser, Db, ready_measurement
-from app.api.schemas import AiSignalsQuery, AiVehicleQuery
+from app.api.schemas import AiFindQuery, AiSignalsQuery, AiVehicleQuery
 from app.services import ai, ai_signals
 
 router = APIRouter(tags=["ai"])
@@ -19,6 +19,14 @@ def find_signals(measurement_id: str, body: AiSignalsQuery, s: Db, user: Current
     """What the signals of another recording could be called in this one."""
     m = ready_measurement(s, measurement_id, user)
     return ai_signals.find(s, m.id, body.signals, ai.Asker(user.id, "search"), body.where)
+
+
+@router.post("/measurements/{measurement_id}/ai/find")
+def find_described(measurement_id: str, body: AiFindQuery, s: Db, user: CurrentUser) -> dict:
+    """Signals that a user describes in own words."""
+    m = ready_measurement(s, measurement_id, user)
+    asker = ai.Asker(user.id, "find")
+    return ai_signals.find_described(s, m.id, body.text, asker, body.where)
 
 
 @router.post("/measurements/{measurement_id}/ai/vehicle")

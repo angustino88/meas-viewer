@@ -289,6 +289,17 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .explorer { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--chrome); }
 .explorer-tools { display: flex; gap: 4px; flex: none; margin: 8px; }
 .explorer-tools .search { flex: 1; min-width: 0; }
+.ai-find { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; flex: none; margin: 0 8px 8px; }
+.ai-find .link { max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-find .ai-where { flex: 1 1 100%; }
+.ai-answer { flex: none; max-height: 45%; overflow: auto; margin: 0 8px 8px; padding: 6px 4px 6px 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--plot); }
+.ai-answer > div:first-child { display: flex; align-items: center; justify-content: space-between; min-height: 26px; }
+.ai-answer b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-answer p { margin: 4px 0; }
+.ai-answer ul { margin: 0; padding: 0; list-style: none; }
+.ai-answer li { display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 4px 0; border-top: 1px solid var(--grid); }
+.ai-answer .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-answer .why { grid-column: 1 / -1; }
 .explorer > .spinner { padding: 0 12px; }
 .signal-list { flex: 1; overflow: auto; }
 .letter { flex: none; display: inline-block; min-width: 16px; margin-right: 5px; padding: 0 4px; border: 1px solid var(--text-2); border-radius: 3px; color: var(--text); font-size: 11px; font-weight: 600; line-height: 14px; text-align: center; }
@@ -784,6 +795,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .picker-list [role='option'] { position: absolute; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 3px 10px; cursor: pointer; white-space: nowrap; }
 .picker-list [role='option'] span { overflow: hidden; text-overflow: ellipsis; }
 .picker-list [role='option'] span + span { flex: 0 1 auto; max-width: 45%; }
+.picker-list [role='option'] span.why { max-width: 72%; }
 .picker-list [role='option']:hover { background: var(--raised); }
 .picker-list [aria-selected='true'] { background: var(--select); }
 .picker-list p { padding: 7px 10px; }

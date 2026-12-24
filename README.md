@@ -1078,22 +1078,28 @@ MV_AI_MAX_TOKENS=16000
 docker compose exec backend python -m app.check_ai
 ```
 
-**Ask the AI** is in two places. It only suggests, and you decide:
+**Ask the AI** is in three places. It only suggests, and you decide:
 
 - **Search in other recordings**, when it asks which signals are the same. The suggestions are marked with `AI` and say why. None is chosen
   by itself: choose it if it is right, then click **Use and go on**. After that it is remembered.
+- **Signal list:** describe what you look for in your own words, in any language that the model knows, such as `how hard the driver brakes`, then click
+  **Ask the AI**. It shows up to 5 signals of this recording and what they measure. **+** adds one to the graph. The search by name works as before,
+  and the AI is only asked when you click. It finds signals, not events: for "when did the driver brake", use **Events**. In the fields under
+  **Vehicle → Signals** it works too: type a description, then choose **Ask the AI for …** at the end of the list.
 - **Vehicle → Signals**, for the car and for what is around it. Only inputs without a signal are filled, and a list says what was
   added. Check it, then click **Keep these signals**. The AI does not set what the numbers mean, for example which side is positive.
   Sensors with a name are left to you too, because no name says where they are on the car.
 
 The AI can be wrong and still give a good reason, small models more often than large ones. It can only choose signals that are in the
-recording, and signals whose unit does not fit are left out. A question waits up to 90 s for its answer, so the model should run on a GPU.
+recording, and signals whose unit does not fit are left out. A description has no unit, so there you check this yourself: if the recording
+does not have what you describe, a small model may still show something similar. A question waits up to 90 s for its answer, so the model should run on a GPU.
 
 **Look only in** limits which signals the AI gets, by their message or channel. Write names with commas between them, with the same
 wildcards as in the signal list: `ESP*, CAN 1` only sends these, and `-Diag*` leaves these out. The viewer keeps it for you, for all
 recordings and on every PC. It is only for what the AI is shown: the signals that you search for are always sent, because they are the question.
 
-**What is sent:** names, messages, units, comments and the texts of states of the signals, and their channels if there are several.
+**What is sent:** the description that you type, and names, messages, units, comments and the texts of states of the signals, and their channels
+if there are several.
 **What is not sent:** samples, names of files and users. Signals that only differ in a number, such as those of 40 objects, are sent as
 one line. If the list is still too long, the AI only gets the signals that could be meant, and the viewer says how many it has seen. It
 looks for typical parts of names, such as `yaw`, `gier` and `psi`, in the names, messages and comments. For an input of the vehicle view it knows
@@ -1101,7 +1107,7 @@ them, for other signals it asks the AI first. Every wanted signal gets the same 
 fit are left out. This also works with a million signals, but then the viewer needs some seconds to look through them.
 
 **What it costs:** with the 40,000 characters, a question has at most about 15,000 tokens, however many signals the recording has.
-A search is one question for each recording, or two if the AI has to say how the names could look. **Ask the AI** in the vehicle view is two.
+A search is one question for each recording or description, or two if the AI has to say how the names could look. **Ask the AI** in the vehicle view is two.
 Administrators see the tokens per day, person and use under [Administration](#administration). The log of the server has those of each question,
 without the person: `docker compose logs backend | grep "AI question"`.
 

@@ -1,7 +1,8 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { create } from 'zustand'
 import { api } from '../../api/client'
-import type { AiInput, AiSuggestion, AiVehicle, VehicleRole } from '../../api/types'
+import type { AiFound, AiInput, AiSuggestion, AiVehicle, VehicleRole } from '../../api/types'
+import type { Item } from '../workspace/rows'
 import { onSetting, readSetting, saveSetting } from '../../shared/settings'
 import { type Ask, askedSignals, type Question } from './manySearch'
 import { type Draft, ROLES } from './vehicle'
@@ -56,6 +57,17 @@ export async function askInputs(measurementId: string, chosen: Record<string, st
   // Those that were chosen for the car are not in the second list, so the two numbers only fit together in pairs.
   const { listed, of } = car.of - car.listed > around.of - around.listed ? car : around
   onFound({ signals: { ...car.signals, ...around.signals }, found: [...car.found, ...around.found], listed, of })
+}
+
+/** Finds signals that the user describes in own words. */
+export const useDescribed = (measurementId: string) => useMutation({ mutationFn: (text: string) => api.aiFind(measurementId, text.trim().slice(0, 500), useAiWhere.getState().where) })
+
+/** The signals of the list for what the AI has found, the best first. */
+export function itemsOf(found: AiFound[], items: Item[]): { item: Item; why: string; alike: number }[] {
+  const wanted = new Set(found.map((x) => x.id))
+  const byId = new Map<string, Item>()
+  for (const item of items) if (wanted.has(item.signal.id) && byId.set(item.signal.id, item).size === wanted.size) break
+  return found.flatMap(({ id, why, alike }) => { const item = byId.get(id); return item ? [{ item, why, alike }] : [] })
 }
 
 /** What was chosen before always stays. */

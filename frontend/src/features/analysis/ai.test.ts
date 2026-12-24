@@ -1,7 +1,8 @@
 import { expect, it, vi } from 'vitest'
 import { api } from '../../api/client'
 import type { AiSuggestion, VehicleOptions } from '../../api/types'
-import { askAi, askInputs, labelOf, missedOf, type Said, setAiWhere, withAi, withInputs } from './ai'
+import { askAi, askInputs, itemsOf, labelOf, missedOf, type Said, setAiWhere, withAi, withInputs } from './ai'
+import type { Item } from '../workspace/rows'
 import type { Ask, Question } from './manySearch'
 
 const signal = (name: string): AiSuggestion => ({ id: name, name, group: 'M', source: 'CAN 1', unit: '', value_table: null, factor: 1, offset: 0, states: {}, note: null, why: `because ${name}` })
@@ -68,4 +69,11 @@ it('says what was found as in the list', () => {
   expect(missedOf({ listed: 5, of: 5 })).toBeNull()
   expect(missedOf({ listed: 0, of: 0 })).toContain('Look only in')
   expect(missedOf({ listed: 900, of: 45000 })).toContain('900 of 45,000')
+})
+
+it('shows the signals of the list that the AI has found, the best first', () => {
+  const items = ['a', 'b', 'c'].map((id) => ({ signal: { id } }) as unknown as Item)
+  const found = (id: string) => ({ id, name: id, group: 'M', source: '', unit: '', why: `is ${id}`, alike: 1 })
+  expect(itemsOf([found('c'), found('gone'), found('a')], items).map((x) => [x.item.signal.id, x.why])).toEqual([['c', 'is c'], ['a', 'is a']])
+  expect(itemsOf([], items)).toEqual([])
 })

@@ -8,8 +8,10 @@ import { createSearch, openEnds, useSearchOptions } from '../../shared/search'
 import { SearchMenu } from '../../shared/SearchMenu'
 import { useHits } from '../../shared/useHits'
 import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
+import { useAi } from '../analysis/ai'
 import { DatabaseBar } from '../trace/DatabaseBar'
 import { dragSignals } from '../graph/LegendRow'
+import { AiFind } from './AiFind'
 import { usable } from './compare'
 import { reloadGroups } from './groups'
 import { type Item, listingOf, readItem, toRows } from './rows'
@@ -33,6 +35,7 @@ export function Explorer({ measurementId, recording: compared, groups, error, ca
   const recording = compared?.id ?? null
   const [search, setSearch] = useState('')
   const options = useSearchOptions()
+  const hasAi = useAi()
   const [toggled, setToggled] = useState<Set<string>>(new Set())
   const plotted = useWorkspace((s) => s.signals)
   const { add, addMany, remove } = useWorkspace.getState()
@@ -93,6 +96,7 @@ export function Explorer({ measurementId, recording: compared, groups, error, ca
         <SearchMenu />
         {mine && !compared && <IconButton icon="formula" label={hint('compute')} disabled={!groups?.length} onClick={() => run('compute')} />}
       </div>
+      {hasAi && total > 0 && <AiFind key={recording ?? measurementId} measurementId={recording ?? measurementId} recording={recording} text={search} items={all} />}
       {hits && (hits.length > 1 || (hits.length === 1 && (loose || found.more))) && (
         <div className="found">
           <span title={loose ? 'No name fits exactly, so these have it anywhere. Without a * at the end, a name has to end there; without one at the start, it has to start there.' : undefined}>{formatCount(hits.length)} {hits.length === 1 ? 'match' : 'matches'}{found.search.wildcards && ', read as wildcards'}{loose && ', anywhere in the name'}</span>

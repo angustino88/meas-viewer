@@ -220,7 +220,7 @@ class AiDay(AiNumbers):
 
 
 class AiUse(AiNumbers):
-    kind: Literal["search", "vehicle"]
+    kind: Literal["search", "vehicle", "find"]
     model: str
 
 
@@ -424,6 +424,11 @@ class MatchQuery(BaseModel):
 
 # Messages and channels that the AI gets, such as "ESP*, CAN 1, -Diag*". Empty: all of them
 AiWhere = Annotated[str, Field(max_length=500)]
+
+
+class AiFindQuery(BaseModel):
+    where: AiWhere = ""
+    text: str = Field(min_length=1, max_length=500)  # what the user is looking for
 
 
 class AiSignalsQuery(BaseModel):

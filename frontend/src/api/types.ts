@@ -97,7 +97,7 @@ export interface ReportDay { day: string; uploads: number; recordings: number | 
 /** `failed` of the questions had no useful answer. For `uncounted` ones the endpoint has not said the tokens. */
 export interface AiNumbers { questions: number; failed: number; uncounted: number; prompt_tokens: number; answer_tokens: number; seconds: number }
 export interface AiDay extends AiNumbers { day: string }
-export interface AiUse extends AiNumbers { kind: 'search' | 'vehicle'; model: string }
+export interface AiUse extends AiNumbers { kind: 'search' | 'vehicle' | 'find'; model: string }
 /** `people` by the ID of the user */
 export interface AiReport { since: string | null; history: AiDay[]; uses: AiUse[]; people: Record<string, AiNumbers> }
 export interface Report {
@@ -382,6 +382,9 @@ export interface MatchedSignal {
 export interface AiSuggestion extends MatchedSignal { why: string }
 /** `listed` of all signals were shown to the AI. */
 export interface AiSignals { suggestions: AiSuggestion[][]; listed: number; of: number }
+/** A signal that fits a description. `alike`: so many only differ from it in a number, such as those of 32 objects. */
+export interface AiFound { id: string; name: string; group: string; source: string; unit: string; why: string; alike: number }
+export interface AiFoundList { found: AiFound[]; listed: number; of: number }
 /** object.{n}.distance_x is one input for `count` objects. */
 export interface AiInput { input: string; name: string; count: number }
 export interface AiVehicle { signals: Record<string, string>; found: AiInput[]; listed: number; of: number }

@@ -585,3 +585,56 @@ def test_the_check_of_the_settings(endpoint, monkeypatch, capsys):
     monkeypatch.setattr(get_settings(), "ai_base_url", "")
     monkeypatch.setattr(get_settings(), "ai_model", "")
     assert check_ai.main() == 1
+
+
+def described(client, mid, text, where="", status=200):
+    r = client.post(f"{API}/measurements/{mid}/ai/find", json={"text": text, "where": where})
+    assert r.status_code == status, r.text
+    return r.json()
+
+
+def test_a_signal_that_the_user_describes(client, drive, endpoint):
+    text = "wie schnell dreht sich das Auto?"
+    endpoint.says(
+        lambda: {
+            "found": [
+                endpoint.line("PsiPunkt") | {"n": "", "why": "Drehrate"},
+                endpoint.line("PsiPunkt") | {"n": "", "why": "again"},
+                {"signal": "MadeUp", "number": 999, "n": "", "why": ""},
+                endpoint.line("Z{n}_lx") | {"n": "3", "why": "of the third one"},
+                endpoint.line("Z{n}_ly") | {"n": "", "why": "which one is not said"},
+            ]
+        }
+    )
+    r = described(client, drive, text)
+    assert text in endpoint.question()
+    assert [(x["name"], x["alike"]) for x in r["found"]] == [
+        ("PsiPunkt", 1), ("Z03_lx", len(TARGETS)), (f"Z{min(TARGETS):02}_ly", len(TARGETS)),
+    ]  # fmt: skip
+    first = r["found"][0]
+    assert first["why"] == "Drehrate" and first["unit"] == "deg/s" and first["group"] == "FZ_01"
+    assert first["id"] == signals_by_name(client, drive)["FZ_01", "PsiPunkt"]["id"]
+    assert r["listed"] == r["of"] == 5 + 3 * len(TARGETS)
+
+
+def test_a_description_and_its_limits(client, drive, endpoint, monkeypatch, caplog):
+    caplog.set_level("INFO")
+    names = ("PsiPunkt", "KBI_angez", "tmot", "Z{n}_lx", "Z{n}_ly", "Z{n}_Kl")
+    endpoint.says(lambda: {"found": [endpoint.line(x) | {"n": "", "why": ""} for x in names]})
+    assert len(described(client, drive, "everything")["found"]) == 5
+    asked = len(endpoint.asked)
+    nothing = {"found": [], "listed": 0, "of": 0}
+    assert described(client, drive, "speed", where="Nothing") == nothing
+    assert described(client, drive, "   ")["found"] == []
+    assert len(endpoint.asked) == asked
+    described(client, drive, "", status=422)
+    described(client, drive, "x" * 501, status=422)
+    # Of a large recording only what could be meant. The AI says how the names could look.
+    monkeypatch.setattr(ai_signals, "MOST_LOADED", 3)
+    endpoint.says(parts(["psi", "gier"]), {"found": []})
+    r = described(client, drive, "secret words: the car turns", where="-Ziel*")
+    assert "secret words" in endpoint.question(-2) and "PsiPunkt" in endpoint.question()
+    assert r["listed"] <= r["of"] == 5
+    assert "secret" not in caplog.text
+    with session_scope() as s:
+        assert "find" in {x["kind"] for x in usage.ai(s, 1)["uses"]}
