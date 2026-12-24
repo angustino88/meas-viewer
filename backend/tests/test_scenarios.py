@@ -9,6 +9,7 @@ import pytest
 from conftest import signals_by_name, upload_ready
 from test_vehicle import NS, around, attach, nothing_chosen  # noqa: F401
 
+from app import samples_car
 from app.samples import VEHICLE_DBC, vehicle_lamps
 from app.samples_scenarios import SCENARIOS, Trip, write_scenario
 
@@ -241,6 +242,41 @@ def test_the_time_gap_of_the_acc_fits(any_trip):
     if fast.any():
         gaps = target[fast] / any_trip.own["speed"][fast]
         assert 1.2 < np.median(gaps) < 2.5 and (gaps > 0.5).all()
+
+
+def test_the_pressure_fits_to_the_braking(any_trip):
+    t, own = any_trip.t, any_trip.own | any_trip.brakes()
+    speed, brakes, foot = np.abs(own["speed"]), own["BrakePressure"], own["BrakePedalPressure"]
+    accel, electric = np.gradient(speed, t), any_trip.plan.car.electric
+
+    def apart(now: np.ndarray) -> np.ndarray:
+        """More than 0.3 s from it."""
+        return np.convolve(now, np.ones(61), "same") == 0
+
+    assert (brakes[apart(own["brake"])] < 1).all() and (foot[apart(own["pedal"])] < 1).all()
+    assert 0 <= foot.min() and brakes.max() < 130 and np.abs(np.diff(brakes)).max() < 8
+    # The harder it brakes, the higher is the pressure. The motor of an electric car helps.
+    hard = (accel < -1.5) & (speed > 1) & apart(~own["brake"])
+    if hard.any():
+        each = brakes[hard] / -accel[hard]
+        assert each.max() < 14 and (electric or each.min() > 6)
+    assert (foot[own["emergency"] & (speed > 1)] < 12).all()
+    # Nobody lifts the foot for a tenth of a second.
+    edges = np.flatnonzero(np.diff(own["brake"].astype(int)))
+    assert (np.diff(edges) > 30).all()
+
+
+def test_the_electric_car_brakes_with_its_motor():
+    trip = Trip(SCENARIOS["city"])
+    own = trip.own | trip.brakes()
+    slows = trip.between(103.2, 104.6)  # for the car that leaves its place
+    assert (own["BrakePedalPressure"][slows] > 8).all() and (own["BrakePressure"][slows] < 1).all()
+    # For the child it stops at once, and the motor would be too slow for that.
+    child = own["emergency"] & (np.gradient(own["speed"], trip.t) < -7)
+    assert child.sum() > 50
+    assert own["BrakePressure"][child].min() > 70 and own["BrakePedalPressure"][child].max() < 1
+    power = samples_car.messages(trip.t, own, trip.plan.car)["ElectricDrive"]["MotorPower"]
+    assert power[slows].min() < -20 and power[child].min() > -2
 
 
 def test_the_car_park(any_trip):

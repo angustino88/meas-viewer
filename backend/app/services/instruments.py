@@ -1,5 +1,5 @@
 """Which signals of a recording the dashboard shows: engine speed, temperatures, fuel or battery,
-range, mileage, and the warning lamps.
+range, mileage, the pressure of the brakes, the speed of the steering wheel, and the warning lamps.
 
 A name must say it clearly. The view only suggests them, and the user can choose others.
 """
@@ -14,6 +14,10 @@ _TEMPERATURE = r"(temperature|temperatur|temp|tmp)"
 _LEVEL = r"(level|lvl|stand|content|inhalt|percent|percentage|fill)"
 _BATTERY = r"(battery|batterie|batt|bat|akku|hv|bms|pack|traction)"
 _ENGINE = r"(engine|eng|crankshaft)"
+_BRAKE = r"(brakes?|brk|braking|brems|bremse|bremsen)"
+_PRESSURE = r"(pressure|press|prs|prss|druck)"
+_MASTER = r"(master cyl(inder)?|main cyl(inder)?|mstr cyl|mcyl|thz|hauptbremszylinder)"
+_TURNS = r"(speed|spd|rate|velocity|vel|geschwindigkeit|geschw)"
 # The kind of its unit, and what is in its name
 _INSTRUMENTS = [
     (role, kinds, re.compile(text))
@@ -39,6 +43,17 @@ _INSTRUMENTS = [
          r"|\b(range|rng) (remaining|to empty)\b"),
         ("odometer", {"length"}, r"\bodo(meter)?\b|\bmileage\b|\bkm ?stand\b|\bkilometerstand\b"
          r"|\btotal (vehicle )?(distance|dist|mileage|km)\b|\bgesamt(strecke|kilometer)\b"),
+        # The master cylinder has the pressure from the foot, also when the car brakes by itself.
+        ("pedal_pressure", {"pressure"},
+         rf"\b{_BRAKE} ?(pedal|ped|pdl|driver|fahrer) ?{_PRESSURE}\b"
+         rf"|\b(driver|drv|pedal|ped|fahrer) ?({_BRAKE} ?)?{_PRESSURE}\b"
+         rf"|\b({_BRAKE} )?{_MASTER} ?{_PRESSURE}\b|\bhauptbremszylinderdruck\b"
+         rf"|\b{_PRESSURE} {_MASTER}\b|\bp ?(mc|thz)\b"),
+        ("brake_pressure", {"pressure"}, rf"\b{_BRAKE} ?((system|sys|circuit|line|hydraulic|fluid)"
+         rf" )?{_PRESSURE}\b|\b{_PRESSURE} {_BRAKE}\b"),
+        ("steering_speed", {"turn rate"}, r"\b(steering|steer|strg|str|lenkrad|lenk|sas|lws|lw) ?"
+         rf"((wheel|whl|whl) ?)?((angle|ang|agl|winkel) ?)?{_TURNS}\b"
+         rf"|\blenk(rad)?(winkel)?{_TURNS}\b"),
     )
 ]  # fmt: skip
 _WARNING = r"(warning|warn|wrn|warnung|lamp|lmp|light|lgt|telltale|indicator|ind|malfunction|fault|fail\w*|defect|mil)"  # noqa: E501
@@ -111,6 +126,11 @@ _OTHERS = {  # what is wanted, a limit, about the signal, or of something else
     "cnt", "obj", "object", "track", "sensor", "trip", "idle", "fan", "pump", "test", "count",
     "available", "avail", "wheel", "fcw", "aeb", "assist", "cell", "delta", "gradient", "rear",
 }  # fmt: skip
+_ONE_BRAKE = {  # of one wheel, of one axle, or of another brake
+    "fl", "fr", "rl", "rr", "lf", "rf", "lr", "vl", "vr", "hl", "hr", "front", "left", "right",
+    "axle", "park", "parking", "trailer", "booster", "vacuum",
+}  # fmt: skip
+_NEEDS_UNIT = {"power", "range", "brake_pressure", "pedal_pressure"}  # "BrakePress" is a switch
 _NOT_A_MEASURE = {"warning", "warn", "wrn", "lamp", "error", "err", "fault", "state", "status"}
 _NOT_A_LAMP = {"history", "voltage", "current", "torque", "force", "switch", "sw", "button"}
 # Most names have none of these, and a recording can have 500,000 names.
@@ -119,6 +139,7 @@ _MAYBE = re.compile(
     r"|lev|lvl|range|rng|reichw|empty|dte|odo|mil|km|kilometer|dist|strecke|oil|cool|brake|brk"
     r"|bremse|epb|abs|lock|es[cp]|[dv]sc|stab|bag|srs|belt|gurt|t[iy]re|tpms|reifen|door|t(ue|ü)r"
     r"|trunk|gate|lid|kofferraum|klappe|hood|bonnet|haube|dr"
+    r"|steer|lenk|str|sas|lws?|druck|press|prs|pmc|thz"
     r"|ready|bereit|limp|derat|turtle|engine|eng|ev|hv|hybrid|alt|gen|inhalt", re.I
 )  # fmt: skip
 
@@ -131,15 +152,21 @@ def role_of(x: Row) -> str | None:
     text, plain = " ".join(parts), x.unit.strip() in ("", "-", "1", "[-]")
     if plain and (role := next((role for role, known in _DOORS if known.search(text)), None)):
         return role
-    if _OTHERS & set(parts):
-        return None
     unit = None if plain else kind_of(x.unit)
+    others = _OTHERS & set(parts)
+    if others and not (others == {"wheel"} and unit in (None, "turn rate")):
+        return None
+    if unit == "pressure" and _ONE_BRAKE & set(parts):
+        return None
     if "state of charge" in text or not _NOT_A_MEASURE & set(parts):
         for role, kinds, known in _INSTRUMENTS:
             if known.search(text):
                 # Many signals have no unit, but then a power or a range can be anything.
-                sure = plain and not x.value_table and role not in ("power", "range")
-                return role if unit in kinds or sure else None
+                sure = plain and not x.value_table and role not in _NEEDS_UNIT
+                fits = role == "steering_speed" or not others
+                return role if fits and (unit in kinds or sure) else None
+        if others:
+            return None
     if not plain or _NOT_A_LAMP & set(parts):
         return None
     return next((role for role, known in _TELLTALES if known.search(text)), None)

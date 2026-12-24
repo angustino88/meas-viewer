@@ -100,6 +100,9 @@ PARKING = Car(  # an electric car on a cold morning, so its battery gives less p
 )  # fmt: skip
 
 
+RECOVERS = 75  # kW, the most with which the motor charges the battery
+
+
 def _smooth(v: np.ndarray, samples: int) -> np.ndarray:
     kernel = np.ones(samples) / samples
     return np.convolve(np.pad(v, samples // 2, mode="edge"), kernel, "same")[
@@ -121,7 +124,50 @@ def motor_power(speed: np.ndarray, accel: np.ndarray) -> np.ndarray:
     v = np.abs(speed)
     force = MASS * accel * np.sign(speed) + (v > 0.1) * (MASS * 0.11 + 0.4 * v**2)
     power = force * v / 1000
-    return np.where(power > 0, power / 0.9, np.maximum(power * 0.8, -75)) + 0.6
+    return np.where(power > 0, power / 0.9, np.maximum(power * 0.8, -RECOVERS)) + 0.6
+
+
+BAR = 10.5  # of pressure in the brakes, for each m/s² that they slow the car down
+HOLDS = 16, 22  # bar while the car stands: by the foot of the driver, and by the car itself
+
+
+def pressures(
+    t: np.ndarray,
+    d: dict[str, np.ndarray],
+    helps: np.ndarray,
+    electric: bool = False,
+    slip: np.ndarray | None = None,
+) -> dict[str, np.ndarray]:
+    """In bar: what the brakes get, and what the foot of the driver wants.
+
+    An electric car slows down with its motor first. The brakes only do the rest, but the pedal
+    does not feel different. `helps`: when the EBA adds pressure to that of the foot. `slip`: how
+    much of its speed a wheel has lost. Then the ABS lets some of the pressure out again.
+    """
+    speed = np.abs(d["speed"])
+    slows = -_smooth(np.gradient(speed, t), 15)
+    rolls = 0.11 + 0.4 * speed**2 / MASS + (0 if electric else 0.25) * (speed > 3)
+    wanted = np.maximum(slows - rolls, 0)
+    motor = np.zeros(len(t))
+    if electric:
+        most = RECOVERS * 1000 / 0.8 / MASS / np.maximum(speed, 1)
+        motor = most * np.interp(speed, [1.5, 3], [0, 1]) * ~d["emergency"]
+    rest = np.maximum(wanted - motor, 0)
+    stands = speed < 0.02
+    on = d["brake"] & ((d["gear"] != PARK) | d["pedal"])
+    holds = np.where(d["pedal"], *HOLDS)
+    foot = np.where(stands, holds, 2 + BAR * wanted)
+    brakes = np.where(stands, holds, np.where(rest > 0.05, 2 + BAR * rest, 0))
+    if slip is not None:  # the road is slippery, so more pressure does not help
+        more = 30 * _smooth(slip > 0, 41)
+        foot, brakes = foot + more, brakes + more - 45 * slip
+    foot = foot * (1 - 0.4 * _smooth(helps, 21))
+    rng = np.random.default_rng(5)
+    return {
+        name: np.maximum(_smooth(v * now, 9) + rng.normal(0.1, 0.12, len(t)), 0)
+        for name, v, now in (("BrakePressure", brakes, on),
+                             ("BrakePedalPressure", foot, d["pedal"]))
+    }  # fmt: skip
 
 
 def messages(t: np.ndarray, d: dict[str, np.ndarray], car: Car) -> dict[str, dict]:
@@ -130,6 +176,8 @@ def messages(t: np.ndarray, d: dict[str, np.ndarray], car: Car) -> dict[str, dic
     accel = _smooth(np.gradient(speed, t), 31)
     way = np.cumsum(np.abs(speed)) * (t[1] - t[0]) / 1000  # km
     power = motor_power(speed, accel)
+    # In an emergency only the brakes slow the car down, because they are quicker.
+    power = np.where(power < 0, power * (1 - _smooth(d["emergency"], 21)), power)
     if car.electric:
         level = car.level - np.cumsum(power) * (t[1] - t[0]) / 3600 / 77 * 100  # of 77 kWh
     else:

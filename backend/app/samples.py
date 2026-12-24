@@ -414,6 +414,11 @@ BO_ 432 VehicleStatus: 8 ESP
  SG_ VehicleSpeed : 0|16@1+ (0.01,0) [0|400] "km/h" GPS
  SG_ BrakePressed : 16|1@1+ (1,0) [0|1] "" GPS
  SG_ GearPosition : 24|4@1+ (1,0) [0|15] "" GPS
+ SG_ BrakePressure : 32|12@1+ (0.1,0) [0|250] "bar" GPS
+ SG_ BrakePedalPressure : 48|12@1+ (0.1,0) [0|250] "bar" GPS
+
+BO_ 424 SteeringSensor: 2 ESP
+ SG_ SteeringWheelSpeed : 0|16@1- (0.1,0) [-2000|2000] "deg/s" GPS
 
 BO_ 464 WheelSpeeds: 8 ESP
  SG_ WheelSpeedFL : 0|16@1+ (0.01,0) [0|400] "km/h" GPS
@@ -564,6 +569,14 @@ def softly(v: np.ndarray, seconds: float = 0.35) -> np.ndarray:
     return np.where(np.abs(v) < 1e-6, 0, v)
 
 
+def held_on(brake: np.ndarray, seconds: float = 0.5) -> np.ndarray:
+    """Without short gaps: nobody lifts the foot just before the car stands."""
+    now, found = np.flatnonzero(brake), brake.copy()
+    for k in np.flatnonzero((np.diff(now) > 1) & (np.diff(now) < seconds * 100)):
+        found[now[k] : now[k + 1]] = True
+    return found
+
+
 def vehicle_drive(t: np.ndarray) -> dict[str, np.ndarray]:
     """Curves, a hard stop, and reversing into a parking space, every 100 s. In SI units."""
     p, grid = t % 100, np.arange(0, 100, 0.01)
@@ -575,10 +588,11 @@ def vehicle_drive(t: np.ndarray) -> dict[str, np.ndarray]:
     ))
     wheels = np.radians(np.interp(
         grid,
-        [0, 27, 29, 35, 37, 43, 45, 49, 52, 55, 57, 60, 61.5, 65, 67, 76, 77.5, 81, 82, 86, 90],
+        [0, 27, 29, 35, 37, 43, 45, 49, 52, 55, 57, 60, 61.5, 65, 67, 76, 77.5, 80.6, 82.4, 86, 90],
         [0, 0, 8, 8, 0, 0, 1.6, 1.6, -1.6, -1.6, 0, 0, -9, -9, 0, 0, 24, 24, -24, -24, 0],
     ))
     # fmt: on
+    wheels = softly(wheels, 0.15)  # nor does a hand turn the steering wheel at once
     speed, wheels = (np.interp(p, grid, x) for x in (speed, wheels))
     yaw_rate = speed * np.tan(wheels) / WHEELBASE
     accel = np.gradient(speed, t)
@@ -588,7 +602,7 @@ def vehicle_drive(t: np.ndarray) -> dict[str, np.ndarray]:
         "speed": speed,
         "wheels": wheels,
         "yaw_rate": yaw_rate,
-        "brake": (accel * np.sign(speed) < -0.8) | (speed == 0),
+        "brake": held_on((accel * np.sign(speed) < -0.8) | (speed == 0)),
         "gear": np.where(speed < 0, 14, np.where((p > 88) | (p < 4), 15, 1)),
         "heading": heading,
         "x": np.cumsum(speed * np.cos(heading) * dt),
@@ -624,6 +638,11 @@ def vehicle_lamps(t: np.ndarray, plan: dict[str, list[tuple]]) -> dict[str, np.n
     }  # fmt: skip
 
 
+def _slips(p: np.ndarray) -> np.ndarray:
+    """How much of its speed the front left wheel loses in the hard stop, where it locks twice."""
+    return np.interp(p, [66.3, 66.5, 66.7, 66.9, 67.1, 67.3], [0, 0.7, 0, 0, 0.7, 0])
+
+
 def vehicle_wheels(
     t: np.ndarray, d: dict[str, np.ndarray], locks: bool = True
 ) -> dict[str, np.ndarray]:
@@ -636,9 +655,7 @@ def vehicle_wheels(
             v = np.hypot(v, turn * WHEELBASE)
         found[name] = np.abs(v) * tyre
     if locks:
-        found["FL"] *= 1 - np.interp(
-            p, [66.3, 66.5, 66.7, 66.9, 67.1, 67.3], [0, 0.7, 0, 0, 0.7, 0]
-        )
+        found["FL"] *= 1 - _slips(p)
     return found
 
 
@@ -1080,8 +1097,11 @@ def write_vehicle_log(path: Path, seconds: float) -> None:
         near=closest(t, d, traffic),
     )  # fmt: skip
     world = VehicleWorld(t, d, traffic)
+    plan = samples_functions.VEHICLE
+    d["pedal"] = samples_functions.pedal(t, d, plan)
+    d["emergency"] = samples_functions.emergency(t, plan)
+    d |= samples_car.pressures(t, d, samples_functions.helped(t, plan), slip=_slips(t % 100))
     car = samples_car.messages(t, d, samples_car.VEHICLE)
-    d["pedal"] = samples_functions.pedal(t, d, samples_functions.VEHICLE)
     write_drive(path, t, d, vehicle_wheels(t, d), lamps, more, radar, world, does, car)
 
 
@@ -1135,6 +1155,8 @@ def write_drive(
     # On a small hill, and the car dives a bit while it brakes
     ahead = 1.03 * np.gradient(d["speed"], t) + 0.15 + rng.normal(0, 0.05, len(t))
     side = d["speed"] * d["yaw_rate"] - 0.1 + rng.normal(0, 0.05, len(t))
+    turned = np.degrees(d["wheels"]) * RATIO
+    turns = np.gradient(turned, t)
     lamps = lamps | {"BrakeLight": d["brake"] & ((d["gear"] != 15) | d["pedal"])}
     lat = 50 + np.degrees(d["y"] / 6_371_000)
     lon = 10 + np.degrees(d["x"] / 6_371_000 / np.cos(np.radians(50)))
@@ -1142,11 +1164,13 @@ def write_drive(
         for i, x in enumerate(t):
             messages = [
                 (0.0002, "VehicleDynamics",
-                 {"YawRate": yaw[i], "SteeringWheelAngle": np.degrees(d["wheels"][i]) * RATIO,
+                 {"YawRate": yaw[i], "SteeringWheelAngle": turned[i],
                   "LongAccel": ahead[i], "LatAccel": side[i]}),
+                (0.0003, "SteeringSensor", {"SteeringWheelSpeed": turns[i]}),
                 (0.0005, "VehicleStatus",
                  {"VehicleSpeed": abs(d["speed"][i]) * 3.6, "BrakePressed": int(d["pedal"][i]),
-                  "GearPosition": int(d["gear"][i])}),
+                  "GearPosition": int(d["gear"][i]), "BrakePressure": d["BrakePressure"][i],
+                  "BrakePedalPressure": d["BrakePedalPressure"][i]}),
                 (0.0006, "WheelSpeeds",
                  {f"WheelSpeed{k}": v[i] * 3.6 for k, v in wheels.items()}),
             ]  # fmt: skip

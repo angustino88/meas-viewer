@@ -458,6 +458,8 @@ def ask(client, mid, signals, status=200, path="vehicle", **body):
     return wait_for(ready)
 
 
+FORCES = {"brake_pressure": "BrakePressure", "pedal_pressure": "BrakePedalPressure",
+          "steering_speed": "SteeringWheelSpeed"}  # fmt: skip
 DASHBOARD = {  # without a motor and a battery, because this car has an engine
     "engine_speed": "EngineSpeed", "coolant_temperature": "CoolantTemp", "fuel_level": "FuelLevel",
     "range": "DistanceToEmpty", "odometer": "Odometer", "outside_temperature": "OutsideTemp",
@@ -484,7 +486,7 @@ def test_the_view_of_a_can_log(client, drive):
         "turn_signal": "TurnSignal", "turn_left": "TurnLampLeft", "turn_right": "TurnLampRight",
         "hazard": "HazardLights", "low_beam": "LowBeam", "high_beam": "HighBeam",
         "fog_front": "FogLightFront", "fog_rear": "FogLightRear", "brake_light": "BrakeLight",
-        **DASHBOARD,
+        **FORCES, **DASHBOARD,
         **{f"wheel_speed_{x.casefold()}": f"WheelSpeed{x}" for x in ("FL", "FR", "RL", "RR")},
     }  # fmt: skip
     setup["signals"] = {k: i for k, i in setup["signals"].items() if "." not in k}
@@ -684,6 +686,26 @@ def test_the_dashboard(client, drive):
     assert all(r["telltales"]["fuel_low"][1:9])
 
 
+def test_the_pressure_of_the_brakes(client, drive):
+    signals = {name: x["id"] for (_, name), x in signals_by_name(client, drive).items()}
+    some = {"speed": "VehicleSpeed", "steering": "SteeringWheelAngle", "brake": "BrakePressed"}
+    chosen = {role: signals[name] for role, name in (some | FORCES).items()}
+    r = ask(client, drive, chosen, start_ns=60 * NS, end_ns=70 * NS)
+    t, x = np.array(r["t_ns"]) / NS, {k: np.array(v) for k, v in r["instruments"].items()}
+    assert set(x) == set(FORCES)
+    # The brake assist adds something to the foot, and the ABS lets it out when the wheel locks.
+    helps = (t > 66.4) & (t < 67.8)
+    assert (x["brake_pressure"][helps] > x["pedal_pressure"][helps]).mean() > 0.8
+    assert x["brake_pressure"][np.abs(t - 66.9) < 0.05].min() > 45
+    assert x["brake_pressure"][np.abs(t - 67.1) < 0.05].max() < 45
+    assert np.abs(x["steering_speed"]).max() > 60
+    # Another unit, and one that is none
+    r = ask(client, drive, chosen, adjust={"brake_pressure": {"unit": "MPa", "factor": 0.1},
+                                           "steering_speed": {"unit": "km/h"}})  # fmt: skip
+    assert max(r["instruments"]["brake_pressure"]) == pytest.approx(56, abs=3)
+    assert "steering_speed" not in r["instruments"] and "km/h" in r["notes"][0]
+
+
 def test_the_dashboard_of_another_car_is_suggested(client, drive):
     def keep(**names):
         body = {"signals": {role: {"name": name, "group": group, "source": "CAN 1"}
@@ -697,7 +719,7 @@ def test_the_dashboard_of_another_car_is_suggested(client, drive):
     assert setup["known"] and set(setup["signals"]) == {"speed", "odometer"}
     # These were chosen for an electric car, and this one has an engine.
     setup = keep(speed=speed, power=("MotorPower", "ElectricDrive"))
-    assert setup["known"] and set(setup["signals"]) == {"speed", *DASHBOARD}
+    assert setup["known"] and set(setup["signals"]) == {"speed", *FORCES, *DASHBOARD}
     # Chosen before the single doors could be shown
     keep(speed=speed, odometer=("Odometer", "TripData"))
     with session_scope() as s:
@@ -705,7 +727,7 @@ def test_the_dashboard_of_another_car_is_suggested(client, drive):
             if set(x.signals) == {"speed", "odometer"}:
                 x.options = x.options | {"had_dashboard": True}
     setup = client.get(f"{API}/measurements/{drive}/vehicle-setup").json()
-    assert set(setup["signals"]) == {"speed", "odometer", *vocabulary.DOORS}
+    assert set(setup["signals"]) == {"speed", "odometer", *vocabulary.DOORS, *FORCES}
     # Chosen before the brake light could be shown
     chosen = {"speed": speed, "brake": ("BrakePressed", "VehicleStatus")}
     assert set(keep(**chosen)["signals"]) == {"speed", "brake"}
@@ -714,7 +736,7 @@ def test_the_dashboard_of_another_car_is_suggested(client, drive):
             if "brake" in x.signals:
                 x.options = x.options | {"had_dashboard": 2}
     setup = client.get(f"{API}/measurements/{drive}/vehicle-setup").json()
-    assert set(setup["signals"]) == {"speed", "brake", "brake_light"}
+    assert set(setup["signals"]) == {"speed", "brake", "brake_light", *FORCES}
     # Chosen before there was a dashboard
     keep(speed=speed)
     with session_scope() as s:

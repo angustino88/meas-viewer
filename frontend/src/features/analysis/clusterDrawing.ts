@@ -1,5 +1,5 @@
 import type { CarLamp } from '../../api/types'
-import { type Acc, type Cluster, grouped, type Sign, steeringText } from './cluster'
+import { type Acc, type Cluster, grouped, type Sign, steeringText, TURNING } from './cluster'
 import { openCar, TELLTALE_COLORS, telltale, TELLTALE_WIDTH } from './telltales'
 import type { Tone } from './functions'
 import { drawSign, written } from './signs'
@@ -27,6 +27,7 @@ const hasInfo = (c: Cluster) => !!c.clock || c.range !== undefined || c.outside 
 const MOST = 240 // km/h. The dial is always the same, so that the needle can be compared
 const HARD = 10 // m/s²
 const FAST = 8000 // rpm
+const FULL = 120 // bar, about what an emergency stop on a dry road needs
 const HEAT = { coolant: [50, 130], battery: [-20, 60] } as const // degC, from C to H
 const WARM = 60 // degC. Below it the engine is cold
 const [CHARGES, DRIVES, NOTHING] = [150, 400, 0.3] // kW, and where the scale has its 0, as in the cars of Hyundai and Kia
@@ -192,8 +193,9 @@ function rightDial(ctx: Ctx, c: Cluster, text: Write) {
     if (c.dial === 'engine') engineScale(ctx, c.engine, text)
     else if (c.dial === 'power') powerScale(ctx, c.power, text)
     else accelerationScale(ctx, c.acceleration, text)
-    if (c.brake) glow(ctx, RED, 10, () => text('BRAKE', 0, c.dial === 'power' ? -50 : -33, 15, RED, { weight: 700 }))
+    if (c.brake) at(ctx, 0, c.dial === 'power' ? -50 : -33, () => brake(ctx, c, 15, text))
     const tight = c.dial !== 'acceleration' || !!c.heat
+    const turns = c.turns != null && c.turns >= TURNING ? `${Math.round(c.turns)}°/s` : ''
     if (c.steering !== null) {
       at(ctx, tight ? -29 : 0, tight ? 51 : 64, () => {
         const r = tight ? 13 : 17
@@ -201,17 +203,28 @@ function rightDial(ctx: Ctx, c: Cluster, text: Write) {
         wheel(ctx, r, WHITE)
         arc(ctx, r, 4, CYAN, -Math.PI / 2 - 0.22, -Math.PI / 2 + 0.22) // the top, so that a full turn can be seen
       })
-      text(steeringText(c.steering), tight ? -9 : 0, tight ? 56 : 102, 14, WHITE, { weight: 500, align: tight ? 'left' : 'center' })
+      text(steeringText(c.steering) + (turns && !tight ? ` · ${turns}` : ''), tight ? -9 : 0, tight ? 56 : 102, 14, WHITE, { weight: 500, align: tight ? 'left' : 'center' })
     }
     // An engine that runs in a hybrid is worth more than the acceleration, which can be seen from the speed.
     const more = c.dial === 'power' && c.engine !== null ? `${grouped(c.engine)} rpm` : c.dial !== 'acceleration' && c.acceleration !== null ? `${signed(c.acceleration)} m/s²` : ''
-    text(more, 0, 77, 13, MUTED, { weight: 500 })
+    text([turns && tight && turns, more].filter(Boolean).join(' · '), 0, 77, 13, MUTED, { weight: 500, most: 116 })
     if (!c.heat) return
     const { kind, degrees, hot } = c.heat
     const [cold, warm] = HEAT[kind]
     small100(ctx, degrees === null ? null : (degrees - cold) / (warm - cold), ['C', 'H'], hot ? RED : kind === 'coolant' && degrees !== null && degrees < WARM ? BLUE : WHITE, text, kind === 'coolant' ? (120 - cold) / (warm - cold) : 1)
     beside(ctx, degrees === null ? '– °C' : `${Math.round(degrees)} °C`, (color) => thermometer(ctx, color), hot ? RED : MUTED, text)
   })
+}
+/** How hard the car brakes: the bar is the pressure in the brakes, and the white mark the one from the foot of the driver. */
+function brake(ctx: Ctx, c: Cluster, size: number, text: Write) {
+  const known = c.pressure ?? c.foot
+  const [half, up] = [size * 1.8, known == null ? 0 : -5]
+  glow(ctx, RED, 8, () => text('BRAKE', 0, up, size, RED, { weight: 700 }))
+  if (known == null) return
+  const place = (bar: number) => -half + 2 * half * Math.min(Math.max(bar / FULL, 0), 1)
+  line(ctx, 3.5, FAINT, [-half, 0], [half, 0])
+  if (known >= 1) line(ctx, 3.5, RED, [-half, 0], [place(known), 0])
+  if (c.pressure != null && c.foot != null && c.foot >= 1) line(ctx, 2, WHITE, [place(c.foot), -3], [place(c.foot), 3])
 }
 const signed = (a: number) => `${a < -0.05 ? '−' : ''}${Math.abs(a).toFixed(1)}`
 
@@ -268,7 +281,7 @@ function slim(ctx: Ctx, c: Cluster, height: number, text: Write) {
     text(unit, 0, 25, 12, MUTED, { weight: 500 })
     below?.()
   })
-  dial(left, 0, c.speed === null ? null : c.speed / MOST, BLUE, c.speed === null ? '– –' : String(Math.round(c.speed)), 'km/h', () => c.brake && glow(ctx, RED, 8, () => text('BRAKE', 0, -23, 12, RED, { weight: 700 })))
+  dial(left, 0, c.speed === null ? null : c.speed / MOST, BLUE, c.speed === null ? '– –' : String(Math.round(c.speed)), 'km/h', () => c.brake && at(ctx, 0, -23, () => brake(ctx, c, 12, text)))
   if (c.dial === 'engine') dial(right, 0, c.engine === null ? null : c.engine / FAST, BLUE, c.engine === null ? '– –' : grouped(c.engine), 'rpm')
   else if (c.dial === 'power') {
     const charges = c.power !== null && c.power <= -0.5

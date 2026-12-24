@@ -8,7 +8,10 @@ host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_0.rotation_rate,,,,,,,,
 host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_1.rotation_rate,,,,,,,,Rear left wheel
 host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_0.rotation_rate,,,,,,,,Rear right wheel
 host_vehicle_data.vehicle_steering.vehicle_steering_wheel.angle,,,,,,,,Angle of the steering wheel
+host_vehicle_data.vehicle_steering.vehicle_steering_wheel.angular_speed,,,,,,,,"How fast the steering wheel is turned, in deg/s"
 host_vehicle_data.vehicle_brake_system.pedal_position_brake,,,,,,,,"Brake pedal: its position, its pressure, or whether it is pressed. Values: 1=pressed"
+host_vehicle_data.vehicle_brake_system.brake_pressure,,,,,,,,"Pressure in the brakes, in bar. It also rises when ACC or AEB brakes. Not from OSI"
+host_vehicle_data.vehicle_brake_system.pedal_pressure,,,,,,,,"Brake pressure from the foot of the driver, in bar: often that of the master cylinder. Not from OSI"
 host_vehicle_data.vehicle_powertrain.gear_transmission,,,,,,,,"Gear. Less than 0 is reverse, or Values: 7=reverse"
 host_vehicle_data.vehicle_localization.geodetic_position.latitude,,,,,,,,GPS latitude
 host_vehicle_data.vehicle_localization.geodetic_position.longitude,,,,,,,,GPS longitude

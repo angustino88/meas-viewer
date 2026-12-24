@@ -215,7 +215,7 @@ export type Wheel = 'wheel_speed_fl' | 'wheel_speed_fr' | 'wheel_speed_rl' | 'wh
 export type VehicleRole = 'speed' | Wheel | 'yaw_rate' | 'acceleration_x' | 'acceleration_y' | 'steering' | 'brake' | 'gear' | 'latitude' | 'longitude'
   | 'turn_signal' | 'turn_left' | 'turn_right' | 'hazard' | 'low_beam' | 'high_beam' | 'fog_front' | 'fog_rear' | 'brake_light' | Instrument | Telltale | Door
 /** What the dashboard shows as a number: in rpm, kW (less than 0 while it charges), degC, % and km. */
-export type Instrument = 'engine_speed' | 'power' | 'coolant_temperature' | 'battery_temperature' | 'outside_temperature' | 'fuel_level' | 'battery_level' | 'range' | 'odometer'
+export type Instrument = 'engine_speed' | 'power' | 'coolant_temperature' | 'battery_temperature' | 'outside_temperature' | 'fuel_level' | 'battery_level' | 'range' | 'odometer' | 'brake_pressure' | 'pedal_pressure' | 'steering_speed'
 /** Lamps of the dashboard. */
 export type Telltale = 'check_engine' | 'oil_pressure' | 'coolant_hot' | 'charging' | 'brake_system' | 'parking_brake' | 'abs' | 'esc' | 'airbag' | 'seat_belt' | 'tyre_pressure'
   | 'fuel_low' | 'door_open' | 'ready' | 'power_limited' | 'ev_system'

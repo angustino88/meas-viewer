@@ -72,6 +72,27 @@ def test_what_is_not_for_the_dashboard(unit, names):
     assert {x: role_of(row(x, unit)) for x in names} == dict.fromkeys(names)
 
 
+@pytest.mark.parametrize("role, unit, names", [
+    ("brake_pressure", "bar", "BrakePressure|BrakePress|ESP_Bremsdruck|BRK_Prs"),
+    ("brake_pressure", "MPa", "BrakePressure"),
+    ("pedal_pressure", "bar", "BrakePedalPressure|DriverBrakePressure|Fahrerbremsdruck|pMC"
+     "|MasterCylinderPressure|Hauptbremszylinderdruck"),
+    ("steering_speed", "deg/s", "SteeringWheelSpeed|SteeringAngleSpeed|SteeringRate|StrWhlAngSpd"
+     "|Lenkwinkelgeschwindigkeit|LenkradGeschwindigkeit|LW_Geschw|SAS_Speed"),
+    ("steering_speed", "", "SteeringWheelSpeed"),
+    # Of one brake, of something else, or perhaps only a switch
+    (None, "bar", "BrakePressureFL|BrakePressure_Rear|TargetBrakePressure|BrakeBoosterPressure"
+     "|TyrePressure|OilPressure|ParkBrakePressure|FuelPressure"),
+    (None, "", "BrakePress|BrakePressure|WheelSpeed|SteeringWheelTorque|SteeringWheelAngle"),
+    (None, "deg/s", "YawRate|WheelSpeed|RearSteeringSpeed|SteeringAngleSpeedTarget"),
+    (None, "km/h", "SteeringWheelSpeed|WheelRange"),
+])  # fmt: skip
+def test_how_hard_the_driver_acts(role, unit, names):
+    assert {x: role_of(row(x, unit)) for x in names.split("|")} == dict.fromkeys(
+        names.split("|"), role
+    )
+
+
 def test_a_level_with_texts_is_no_measured_one():
     assert role_of(row("FuelLevel")) == "fuel_level"
     assert role_of(row("FuelLevel", table={"0": "Low", "1": "High"})) is None

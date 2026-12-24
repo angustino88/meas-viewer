@@ -172,10 +172,19 @@ def _behind(gear: np.ndarray, rear: dict[str, list[dict]], own: np.ndarray) -> d
     return level
 
 
+def emergency(t: np.ndarray, plan: Plan) -> np.ndarray:
+    """When the car brakes by itself for something that it would hit."""
+    return _during(t, [(start - 0.3, end) for start, end in plan.aeb + plan.rear_aeb])
+
+
+def helped(t: np.ndarray, plan: Plan) -> np.ndarray:
+    """When the car brakes harder than the driver wants."""
+    return _during(t, [(start, end + 0.4) for start, end in plan.eba])  # until the foot is away
+
+
 def pedal(t: np.ndarray, d: dict[str, np.ndarray], plan: Plan) -> np.ndarray:
     """When the driver brakes, and not one of the functions."""
-    by_itself = _during(t, plan.acc) & ~_during(t, plan.override)
-    by_itself |= _during(t, plan.aeb) | _during(t, plan.rear_aeb)
+    by_itself = _during(t, plan.acc) & ~_during(t, plan.override) | emergency(t, plan)
     # In P, the foot goes away after a moment, and comes back before it drives on.
     parks = d["gear"] == 15
     since = np.arange(len(t)) - np.maximum.accumulate(np.where(parks, 0, np.arange(len(t))))

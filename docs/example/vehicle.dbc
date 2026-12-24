@@ -12,6 +12,11 @@ BO_ 432 VehicleStatus: 8 ESP
  SG_ VehicleSpeed : 0|16@1+ (0.01,0) [0|400] "km/h" GPS
  SG_ BrakePressed : 16|1@1+ (1,0) [0|1] "" GPS
  SG_ GearPosition : 24|4@1+ (1,0) [0|15] "" GPS
+ SG_ BrakePressure : 32|12@1+ (0.1,0) [0|250] "bar" GPS
+ SG_ BrakePedalPressure : 48|12@1+ (0.1,0) [0|250] "bar" GPS
+
+BO_ 424 SteeringSensor: 2 ESP
+ SG_ SteeringWheelSpeed : 0|16@1- (0.1,0) [-2000|2000] "deg/s" GPS
 
 BO_ 464 WheelSpeeds: 8 ESP
  SG_ WheelSpeedFL : 0|16@1+ (0.01,0) [0|400] "km/h" GPS

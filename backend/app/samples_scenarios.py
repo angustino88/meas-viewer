@@ -23,6 +23,7 @@ from app.samples import (
     _measured,
     by_rear,
     closest,
+    held_on,
     seen_by,
     softly,
     vehicle_lamps,
@@ -148,9 +149,17 @@ class Trip:
         return {
             "speed": pace, "wheels": self.steers, "heading": self.turned, "off": self.turned,
             "yaw_rate": pace * np.tan(self.steers) / WHEELBASE,
-            "brake": ((accel < -0.4) | (np.abs(pace) < 0.01)) & (gear != 0), "gear": gear,
+            "brake": held_on((accel < -0.4) | (np.abs(pace) < 0.01)) & (gear != 0), "gear": gear,
             "x": np.interp(self.along, *self.road[:2]), "y": self.side,
         }  # fmt: skip
+
+    def brakes(self) -> dict[str, np.ndarray]:
+        """Who brakes, and with which pressure."""
+        t, does = self.t, self.plan.does
+        found = {"pedal": samples_functions.pedal(t, self.own, does),
+                 "emergency": samples_functions.emergency(t, does)}  # fmt: skip
+        helps = samples_functions.helped(t, does)
+        return found | samples_car.pressures(t, self.own | found, helps, self.plan.car.electric)
 
     def at_time(self, when: float) -> float:
         """How far the car is on the road at this second."""
@@ -197,7 +206,7 @@ class Trip:
         accel = np.gradient(speed, self.t)
         return {
             "speed": speed, "wheels": wheels, "yaw_rate": yaw_rate, "heading": heading,
-            "brake": (accel < -0.8) | (speed < 0.01), "gear": np.ones(len(speed)),
+            "brake": held_on((accel < -0.8) | (speed < 0.01)), "gear": np.ones(len(speed)),
             "x": x - self.side * np.sin(turn), "y": y + self.side * np.cos(turn),
             "off": heading - turn,
         }  # fmt: skip
@@ -863,8 +872,8 @@ def write_scenario(path: Path, plan: Scenario) -> None:
     wheels, lamps = vehicle_wheels(trip.t, trip.own, locks=False), vehicle_lamps(trip.t, plan.lamps)
     more, radar = trip.seen_by_others(), trip.radar()
     does = trip.functions(lamps, radar, more)
+    trip.own |= trip.brakes()
     car = samples_car.messages(trip.t, trip.own, plan.car)
-    trip.own["pedal"] = samples_functions.pedal(trip.t, trip.own, plan.does)
     write_drive(path, trip.t, trip.own, wheels, lamps, more, radar, trip, does, car)
 
 

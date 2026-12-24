@@ -72,6 +72,16 @@ it('shows the engine speed, or the power of an electric car', () => {
   expect(at()).toMatchObject({ dial: 'acceleration', store: null, heat: null, telltales: [], clock: null })
 })
 
+it('says how hard the car brakes, and how fast the steering wheel is turned', () => {
+  const with_ = (instruments: VehicleData['instruments'], more: Partial<VehicleData> = {}, now = pose) => at({ data: { ...data, ...more, instruments }, pose: now })
+  const c = with_({ brake_pressure: [62.4], pedal_pressure: [35.2], steering_speed: [-210] })
+  expect(c).toMatchObject({ brake: true, pressure: 62.4, foot: 35.2, turns: 210 })
+  expect(clusterText(c)).toContain('steering wheel 86° left, turned with 210 degrees per second, brake pressed, brake pressure 62 bar, 35 bar from the pedal')
+  const rolls = clusterText(with_({ brake_pressure: [0.1], pedal_pressure: [0], steering_speed: [2] }, {}, { ...pose, braking: false }))
+  expect(rolls).not.toMatch(/bar|turned/)
+  expect(at()).not.toHaveProperty('pressure') // no signal is chosen
+})
+
 it('is slim, and always as high while the car drives', () => {
   const [calm, lit] = [false, true].map((on) => at({ clock: { date: '', time: '' }, data: { ...data, instruments: {}, telltales: { abs: [on] } } }))
   expect(sizeOf(lit!, false)).toEqual(sizeOf(calm!, false))

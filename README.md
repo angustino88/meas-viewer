@@ -191,6 +191,11 @@ How the drives are made, so that the values fit together:
   wheel speeds, yaw rate, both accelerations, GPS and the steering wheel all come from the same movement, each with its own noise and offset.
 - **ACC** keeps about the time gap that is set. It is shorter for a while after another car cuts in or the lane changes.
 - **Pedal and light.** `BrakePressed` is the foot of the driver. `BrakeLight` is also on when ACC, AEB or the rear AEB brakes.
+- **Pressure.** `BrakePedalPressure` comes from the foot, `BrakePressure` is in the brakes: about 10 bar for each m/s². They differ when
+  the car brakes by itself (`city.blf` at 60: 88 and 0 bar), when the EBA helps (`country_road.blf` at 55: 61 and 36 bar), and in the
+  electric cars, whose motor slows them down first (`city.blf` at 104). In `vehicle.blf`, the ABS lets pressure out when the wheel
+  locks (67.1).
+- **Steering.** `SteeringWheelSpeed` is how fast `SteeringWheelAngle` changes: up to about 550 °/s by hand, while it parks or turns.
 - **Slippery road.** In `vehicle.blf`, it is 3.5 °C. That is why a wheel already locks at 4 m/s².
 
 Some values are in the DBC file, but in none of the recordings: signs in mph, a traffic light with an arrow to the right, a full list of
@@ -942,6 +947,11 @@ sensors see it, the numbers on the dials, the angle of the steering wheel, the a
   while it charges the battery. A hybrid shows the power, with the engine speed as a number. Without a signal for either, the dial shows
   the acceleration: red while the car gets slower. That is the signal **Acceleration ahead** in m/s² or g, or else calculated from the
   speed. Below it are the steering wheel and the temperature of the **coolant**, or of the battery of an electric car.
+- **BRAKE** is red while the car brakes. The bar below it is the **brake pressure**, from 0 to 120 bar, and the white mark is the pressure
+  **from the pedal**. So a long bar without a mark means that the car brakes by itself, and a bar that is longer than the mark means that
+  it brakes harder than the driver. In an electric car the bar can also be shorter, because the motor brakes too.
+- **Speed of the steering wheel**, below its angle in the large one, while it is turned with at least 10 °/s. The values of these
+  three signals are always in the list beside the picture.
 - **Speed**, on the left, as the label at the car: calculated, so it can differ a bit from the speed signal. The dial always goes to
   240 km/h. The sign and the red mark are the speed limit that the camera or the map says. At the bottom is the **fuel**, or the
   **battery**. It is orange below 10 %, or when the lamp for low fuel is on.
@@ -961,6 +971,8 @@ know:
 - The power must be positive while the motor drives the car. If your signal has it the other way round, as the power of the battery often
   does, set its factor to -1. The power of the battery is not suggested for this reason.
 - Fuel in litres: set the unit to `%` and the factor to 100 / size of the tank.
+- The pressure of the master cylinder (`pMC`, `Hauptbremszylinderdruck`) is taken for the one from the pedal. A pressure needs a unit, because
+  `BrakePress` can also be a switch. That of a single wheel, such as `BrakePressureFL`, is not suggested.
 - A lamp with numbers but without texts: 0 is off, everything else is on. If 1 means "belt fastened", set the texts of the values.
 - For a door, 1 is open. If 1 means "closed" in your car, set the texts of the values. `DriverDoor` is taken for the front left one, and
   `PassengerDoor` for the front right one. In a car with the steering wheel on the right, swap them.
@@ -1060,7 +1072,9 @@ axle, and `index` counts the wheels from the right to the left, as in OSI.
 | `host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_1.rotation_rate` | Rear left wheel | km/h |
 | `host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_0.rotation_rate` | Rear right wheel | km/h |
 | `host_vehicle_data.vehicle_steering.vehicle_steering_wheel.angle` | Steering wheel | deg |
+| `host_vehicle_data.vehicle_steering.vehicle_steering_wheel.angular_speed` | Speed of the steering wheel | deg/s |
 | `host_vehicle_data.vehicle_brake_system.pedal_position_brake` | Brake | |
+| `host_vehicle_data.vehicle_brake_system.brake_pressure`, `.pedal_pressure` | Pressure in the brakes, and from the pedal | bar |
 | `host_vehicle_data.vehicle_powertrain.gear_transmission` | Gear. Less than 0 is reverse | |
 | `host_vehicle_data.vehicle_localization.geodetic_position.latitude`, `.longitude` | GPS, optional | deg |
 | `host_vehicle_data.light_state.indicator_state` | Turn signal: left, right, both or off | |

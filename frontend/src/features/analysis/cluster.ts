@@ -12,6 +12,9 @@ export interface Cluster {
   gear: string
   steering: number | null // degrees, to the left
   brake: boolean | null
+  pressure?: number | null // bar, in the brakes. Not there: no signal is chosen
+  foot?: number | null // bar, from the pedal
+  turns?: number | null // deg/s, how fast the steering wheel is turned, always positive
   lamps: { name: CarLamp; on: boolean }[]
   dial: 'engine' | 'power' | 'acceleration' // what the right one shows
   engine: number | null // rpm
@@ -186,6 +189,8 @@ function gaugesOf({ instruments, telltales }: VehicleData, pose: Pose | null) {
     dial: has('power') ? 'power' as const : has('engine_speed') ? 'engine' as const : 'acceleration' as const,
     engine: at('engine_speed'), power: at('power'), store: store ?? null, other: other ?? null,
     heat: heat && { kind: heat, degrees, hot: heat === 'coolant' && ((!!lit('coolant_hot') && (degrees ?? HOT) > TESTED.coolant) || (degrees !== null && degrees >= HOT)) },
+    ...(has('brake_pressure') && { pressure: at('brake_pressure') }), ...(has('pedal_pressure') && { foot: at('pedal_pressure') }),
+    ...(has('steering_speed') && { turns: at('steering_speed') === null ? null : Math.abs(at('steering_speed')!) }),
     ...(has('range') && { range: at('range') }), ...(has('outside_temperature') && { outside: at('outside_temperature') }), ...(has('odometer') && { odometer: at('odometer') }),
     // One lamp for all doors, also when each of them has its own signal
     telltales: TELLTALES.filter((x) => (x === 'door_open' && DOORS.some((d) => telltales?.[d])) || (telltales?.[x] && (inside(x) || telltales[x].includes(true)))).map((name) => ({ name, on: (lit(name) ?? false) || (name === 'door_open' && !!pose?.open.length) })),
@@ -237,10 +242,12 @@ export const TELLTALE_NAMES: Record<Telltale, string> = {
 export const grouped = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, '\u2009')
 export const ACC_NAMES: Record<Acc['state'], string> = { active: 'active', paused: 'paused by the driver', ready: 'ready', off: 'off', fault: 'has a fault' }
 /** The same for those who cannot see the drawing. */
-export const clusterText = ({ speed, limit, gear, steering, brake, lamps, acc, message, dial, engine, power, store, heat, range, outside, odometer, clock, telltales }: Cluster) => ['Dashboard', speed === null ? 'speed not known' : `${Math.round(speed)} km/h`, limit && `speed limit ${limit}`, gear && `gear ${gear}`,
-  acc && `ACC ${ACC_NAMES[acc.state]}${acc.speed && acc.state !== 'off' ? ` with ${acc.speed}` : ''}${acc.tau && acc.state !== 'off' ? `, set time gap ${acc.tau}` : ''}${acc.now !== null ? `, now ${acc.now.toFixed(1)} s` : ''}`, steering !== null && `steering wheel ${steeringText(steering)}`, brake && 'brake pressed', ...lamps.filter((x) => x.on).map((x) => LAMP_NAMES[x.name]), message?.text,
+export const clusterText = ({ speed, limit, gear, steering, brake, pressure, foot, turns, lamps, acc, message, dial, engine, power, store, heat, range, outside, odometer, clock, telltales }: Cluster) => ['Dashboard', speed === null ? 'speed not known' : `${Math.round(speed)} km/h`, limit && `speed limit ${limit}`, gear && `gear ${gear}`,
+  acc && `ACC ${ACC_NAMES[acc.state]}${acc.speed && acc.state !== 'off' ? ` with ${acc.speed}` : ''}${acc.tau && acc.state !== 'off' ? `, set time gap ${acc.tau}` : ''}${acc.now !== null ? `, now ${acc.now.toFixed(1)} s` : ''}`, steering !== null && `steering wheel ${steeringText(steering)}`, turns != null && turns >= TURNING && `turned with ${Math.round(turns)} degrees per second`, brake && 'brake pressed',
+  brake && pressure != null && `brake pressure ${Math.round(pressure)} bar`, brake && foot != null && `${Math.round(foot)} bar from the pedal`, ...lamps.filter((x) => x.on).map((x) => LAMP_NAMES[x.name]), message?.text,
   dial !== 'acceleration' && engine !== null && `engine ${Math.round(engine)} rpm`, power !== null && `motor ${Math.round(power)} kW`, store && store.level !== null && `${store.kind} ${Math.round(store.level)} %`, heat && heat.degrees !== null && `${heat.kind} ${Math.round(heat.degrees)} °C`,
   range != null && `range ${Math.round(range)} km`, outside != null && `outside ${Math.round(outside)} °C`, odometer != null && `mileage ${Math.round(odometer)} km`, clock && `${clock.date} ${clock.time}`, ...telltales.filter((x) => x.on).map((x) => TELLTALE_NAMES[x.name])].filter(Boolean).join(', ')
+export const TURNING = 10 // deg/s. Below it the driver only holds the wheel
 export function steeringText(degrees: number): string {
   const n = Math.round(Math.abs(degrees))
   return n ? `${n}° ${degrees > 0 ? 'left' : 'right'}` : '0°'

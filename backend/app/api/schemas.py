@@ -538,6 +538,7 @@ VehicleRole = Literal[
     # Of the dashboard, as in processing/vocabulary.py
     "engine_speed", "power", "coolant_temperature", "battery_temperature", "outside_temperature",
     "fuel_level", "battery_level", "range", "odometer",
+    "brake_pressure", "pedal_pressure", "steering_speed",
     "check_engine", "oil_pressure", "coolant_hot", "charging", "brake_system", "parking_brake",
     "abs", "esc", "airbag", "seat_belt", "tyre_pressure", "fuel_low", "door_open", "ready",
     "power_limited", "ev_system",

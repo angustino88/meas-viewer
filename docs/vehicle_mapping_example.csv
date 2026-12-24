@@ -9,7 +9,10 @@ host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_0.rotation_rate,WheelSp
 host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_1.rotation_rate,WheelSpeedRL,,,
 host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_0.rotation_rate,WheelSpeedRR,,,
 host_vehicle_data.vehicle_steering.vehicle_steering_wheel.angle,SteeringWheelAngle,,,
+host_vehicle_data.vehicle_steering.vehicle_steering_wheel.angular_speed,SteeringWheelSpeed,,,
 host_vehicle_data.vehicle_brake_system.pedal_position_brake,BrakePressed,,,
+host_vehicle_data.vehicle_brake_system.brake_pressure,BrakePressure,,,
+host_vehicle_data.vehicle_brake_system.pedal_pressure,BrakePedalPressure,,,
 host_vehicle_data.vehicle_powertrain.gear_transmission,GearPosition,,,
 host_vehicle_data.light_state.indicator_state,TurnSignal,,,Own car: lamps
 host_vehicle_data.light_state.indicator_left,TurnLampLeft,,,

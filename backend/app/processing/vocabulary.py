@@ -37,7 +37,11 @@ INSTRUMENTS = {
     "battery_level": ("%", "%", "share"),
     "range": ("km", "km", "distance"),
     "odometer": ("km", "km", "distance"),
+    "brake_pressure": ("bar", "bar", "pressure"),  # in the brakes
+    "pedal_pressure": ("bar", "bar", "pressure"),  # from the foot of the driver
+    "steering_speed": ("deg/s", "deg/s", "turn rate"),  # of the steering wheel
 }
+FORCES = ("brake_pressure", "pedal_pressure", "steering_speed")  # how strongly the driver acts
 DOORS = ("door_fl", "door_fr", "door_rl", "door_rr", "trunk", "hood")  # open, or not
 TELLTALES = (  # each one lights up, or not
     "check_engine", "oil_pressure", "coolant_hot", "charging", "brake_system", "parking_brake",
