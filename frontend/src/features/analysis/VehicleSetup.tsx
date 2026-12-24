@@ -13,9 +13,9 @@ import { askInputs, labelOf, missedOf, signalOf, useAi, withInputs } from './ai'
 import { MeaningEditor } from './MeaningEditor'
 import { AiRecording, SignalPicker } from './SignalPicker'
 import { adjustText, canMove, chosenSignals, type Draft, firstOffered, hasWheels, knownInputs, LAMP_OF, namesOf, offeredBy, offeredNames, partOf, ROLES, sameSetup, useVehicle } from './vehicle'
-import { type KindName, KINDS, type Side as LineSide, SIDES, valuesOf } from './vehicleInputs'
+import { FUNCTION_NAMES, FUNCTIONS, type KindName, KINDS, type Side as LineSide, SIDES, valuesOf } from './vehicleInputs'
 import {
-  adjusted, inputFor, inputOf, isAround, isListed, isSensorName, keyFor, kindOf, MOST_SENSORS, NEW_SENSOR, numbersOf, optionsOf, others, readKey, readMapping, sensorsOf, splitKey, without, withSuggestion, writeMapping,
+  adjusted, inputFor, inputOf, isAround, isListed, isSensorName, keyFor, kindOf, MOST_SENSORS, newSensor, numbersOf, optionsOf, others, readKey, readMapping, sensorsOf, splitKey, without, withSuggestion, writeMapping,
 } from './vehicleMap'
 
 const MOST_BYTES = 2e6
@@ -161,11 +161,12 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
         </>
       )}
       {(wheels || chosen.has('steering')) && <NumberField label="Wheelbase" title="From the front axle to the rear axle" value={current.options.wheelbase} min={0.5} max={15} unit="m" onChange={(wheelbase) => option({ wheelbase })} />}
+      <Functions sensor="" groups={groups} current={current} put={put} option={option} edit={edit} />
       {(!sensors.length || sensors.includes('')) && (
         <Around sensor="" groups={groups} current={current} put={put} option={option} edit={edit} />
       )}
       {sensors.filter(Boolean).map((sensor) => <Sensor key={sensor} sensor={sensor} groups={groups} current={current} put={put} option={option} edit={edit} onRemove={() => remove(sensor)} />)}
-      <NewSensor taken={sensors} onAdd={(name) => option({ sensors: { ...current.options.sensors, [name]: { ...NEW_SENSOR } } })} />
+      <NewSensor taken={sensors} onAdd={(name) => option({ sensors: { ...current.options.sensors, [name]: { ...newSensor(name) } } })} />
       {space && (
         <div className="muted small">
           {canEdit(space) && <>What you keep is also suggested to everyone in “{space.name}”. </>}
@@ -209,7 +210,7 @@ function NewSensor({ taken, onAdd }: { taken: string[]; onAdd: (name: string) =>
   const id = name.trim().toLowerCase().replace(/[\s-]+/g, '_')
   const good = isSensorName(id) && !taken.includes(id) && taken.length < MOST_SENSORS
   return (
-    <form className="vehicle-role" title="For several radars and cameras. Each one has its own place on the car and its own signals." onSubmit={(e) => { e.preventDefault(); if (good) { onAdd(id); setName('') } }}>
+    <form className="vehicle-role" title="For several radars and cameras. Each one has its own place on the car and its own signals. A name such as rear_left_radar starts at the usual place of such a sensor. Please check it." onSubmit={(e) => { e.preventDefault(); if (good) { onAdd(id); setName('') } }}>
       <span>New sensor</span>
       <input className="sensor-name" value={name} maxLength={32} placeholder="front_radar" aria-label="Name of the new sensor" aria-invalid={!!name && !good} onChange={(e) => setName(e.target.value)} />
       <button type="submit" disabled={!good}>Add</button>
@@ -220,6 +221,19 @@ function NewSensor({ taken, onAdd }: { taken: string[]; onAdd: (name: string) =>
 /** Changes how this sensor measures. */
 const sensorOption = ({ sensor, current: { options }, option }: PartProps) => (change: Partial<SensorOptions>) =>
   option(sensor ? { sensors: { ...options.sensors, [sensor]: { ...optionsOf(options, sensor), ...change } } } : change)
+
+/** What the car does by itself, and of what it warns. It belongs to no sensor. */
+function Functions(props: PartProps) {
+  const used = FUNCTION_NAMES.filter((n) => chosenOf(props, 'function', n).length)
+  return (
+    <Fold title={KINDS.function.title} note={used.map((n) => FUNCTIONS[n].short).join(', ') || 'none'}>
+      <p className="muted small">The most important signals of each function are its state and its warning.</p>
+      <div className="vehicle-parts">
+        {FUNCTION_NAMES.map((n) => <Fold key={n} title={FUNCTIONS[n].short} hint={FUNCTIONS[n].title} note={countText(props, 'function', n)}><Values {...props} kind="function" n={n} /></Fold>)}
+      </div>
+    </Fold>
+  )
+}
 
 /** Everything that this sensor can tell. */
 const Around = (props: PartProps) => (
@@ -236,18 +250,18 @@ const Around = (props: PartProps) => (
 )
 
 /** Its content is only made when it is open. A recording can have several sensors with a hundred inputs each. */
-function Fold({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+function Fold({ title, hint, note, children }: { title: string; hint?: string; note?: string; children: ReactNode }) {
   const [open, setOpen] = useState(false)
   return (
     <details onToggle={(e) => { if (e.target === e.currentTarget) setOpen(e.currentTarget.open) }}>
-      <summary>{title} {note && <span className="muted">{note}</span>}</summary>
+      <summary title={hint}>{title} {note && <span className="muted">{note}</span>}</summary>
       {open && children}
     </details>
   )
 }
 
-const chosenOf = ({ current, sensor }: PartProps, kind: KindName, n = '') => Object.keys(valuesOf(kind)).filter((value) => (n ? current.signals[keyFor(kind, n, value, sensor)] : numbersOf(current.signals, kind, value, sensor).size))
-const countText = (props: PartProps, kind: KindName) => { const n = chosenOf(props, kind).length; return n ? `${n} signals`.replace(/^1 signals/, '1 signal') : 'none' }
+const chosenOf = ({ current, sensor }: PartProps, kind: KindName, n = '') => Object.keys(valuesOf(kind, n)).filter((value) => (n ? current.signals[keyFor(kind, n, value, sensor)] : numbersOf(current.signals, kind, value, sensor).size))
+const countText = (props: PartProps, kind: KindName, of = '') => { const n = chosenOf(props, kind, of).length; return n ? `${n} signals`.replace(/^1 signals/, '1 signal') : 'none' }
 
 /** One row for each value of a thing. Those that the picture does not need are below “More”. */
 function Values({ kind, n = '', ...props }: PartProps & { kind: KindName; n?: string }) {
@@ -255,7 +269,7 @@ function Values({ kind, n = '', ...props }: PartProps & { kind: KindName; n?: st
   const byId = signalsOf(groups)
   const numbered = kindOf(kind).how === 'numbered'
   const listed = isListed(signals, kind, sensor)
-  const values = Object.entries(valuesOf(kind))
+  const values = Object.entries(valuesOf(kind, n))
   const row = ([value, { label, text }]: (typeof values)[number]) => {
     const all = numbered ? numbersOf(signals, kind, value, sensor) : new Map([[n, signals[keyFor(kind, n, value, sensor)] ?? '']])
     const [first] = all

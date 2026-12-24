@@ -23,7 +23,7 @@ from can.io.blf import (
     CAN_MSG_STRUCT,
 )
 
-from app import samples_network, samples_sensors, samples_traffic
+from app import samples_functions, samples_network, samples_sensors, samples_traffic
 from app.samples_sight import AXLE, HEIGHTS, RANGE, sight
 
 START = datetime(2026, 12, 22, 8, 0, 0, tzinfo=UTC)
@@ -402,7 +402,7 @@ def write_error(writer, message: can.Message, i: int) -> None:
 
 VEHICLE_DBC = """VERSION ""
 
-BU_: ESP GPS RADAR CAMERA CORNER REAR
+BU_: ESP GPS RADAR CAMERA CORNER REAR ADAS
 
 BO_ 416 VehicleDynamics: 8 ESP
  SG_ YawRate : 0|16@1- (0.01,0) [-200|200] "deg/s" GPS
@@ -502,14 +502,18 @@ REAR = {
     "half": 75,
     "scale": 1.0,
 }
-BLIND_SPOT = (-4.5, 1.5, 1.0, 5.0)  # m from the rear axle: from and to, along and to the left
+REAR_RIGHT = REAR | {"name": "CrRR", "y": -0.8, "yaw": -130.0}
+REARS = {"Left": REAR, "Right": REAR_RIGHT}
+MORE = (CAMERA, CORNER, *REARS.values())  # all with a short list
+BLIND_SPOT = (-4.5, 1.5, 1.0, 5.0)  # m from the rear axle: from and to, along and to the side
 for _first, _sensor, _sender in (
     (1328, CAMERA, "CAMERA"), (1344, CORNER, "CORNER"), (1348, REAR, "REAR"),
+    (1352, REAR_RIGHT, "REAR"),
 ):  # fmt: skip
     VEHICLE_DBC = VEHICLE_DBC.replace("VAL_ ", "\0", 1).replace(
         "\0",
         "".join(
-            (_MORE + (_ZONE if _sensor is REAR else "") + "\n").format(
+            (_MORE + (_ZONE if _sensor["x"] < 0 else "") + "\n").format(
                 id=_first + n,
                 n=n + 1,
                 name=_sensor["name"],
@@ -523,16 +527,19 @@ VEHICLE_DBC += "".join(
     f"VAL_ {first + n} {name}_Obj{n + 1}_Class "
     + " ".join(f'{k} "{v}"' for k, v in samples_sensors.CLASSES.items())
     + " ;\n"
-    for first, name in ((1328, "Cam"), (1348, "CrRL"))
+    for first, name in ((1328, "Cam"), (1348, "CrRL"), (1352, "CrRR"))
     for n in range(OBJECTS)
 )
 VEHICLE_DBC += "".join(
-    f'VAL_ {1348 + n} CrRL_Obj{n + 1}_Zone 0 "None" 1 "Blind spot" 2 "Comes closer" ;\n'
-    f'VAL_ {1348 + n} CrRL_Obj{n + 1}_TTM 255 "Not available" ;\n'
+    f'VAL_ {first + n} {name}_Obj{n + 1}_Zone 0 "None" 1 "Blind spot" 2 "Comes closer" ;\n'
+    f'VAL_ {first + n} {name}_Obj{n + 1}_TTM 255 "Not available" ;\n'
+    for first, name in ((1348, "CrRL"), (1352, "CrRR"))
     for n in range(OBJECTS)
 )
-VEHICLE_DBC = VEHICLE_DBC.replace("VAL_ ", samples_sensors.MESSAGES + "VAL_ ", 1)
-VEHICLE_DBC += samples_sensors.TEXTS
+VEHICLE_DBC = VEHICLE_DBC.replace(
+    "VAL_ ", samples_sensors.MESSAGES + samples_functions.MESSAGES + "VAL_ ", 1
+)
+VEHICLE_DBC += samples_sensors.TEXTS + samples_functions.TEXTS
 WHEELBASE, RATIO = 2.7, 15
 YAW_OFFSET = 0.2  # deg/s, as cheap sensors have
 TRACK = 1.55  # m between the left and the right wheels
@@ -709,6 +716,11 @@ def vehicle_traffic(t: np.ndarray, d: dict[str, np.ndarray]) -> list[dict[str, n
         put(1, (p > 58) & (p < 86), np.full(len(p), end + 16.0), 3.5, 1, car, 16, True)
         walked = np.clip((p - 64) * 1.2 - 4.5, -4.5, 6)
         put(3, (p > 60) & (p < 72), np.full(len(p), end + 9.0), walked, 3, (0.5, 0.5), 15)
+        # Crosses behind the car while it drives backwards, from the right to the left
+        behind = (p > 77) & (p < 86)
+        put(0, behind, np.full(len(p), end - 19.0), 6 * (p - 82), 1, car, 17)
+        there[0]["heading"][now] += np.where(behind, np.pi / 2, 0)
+        there[0]["crosses"][now] = behind
 
     return _measured(t, d, there, 150)
 
@@ -728,9 +740,9 @@ def vehicle_seen_by(
     t: np.ndarray, d: dict[str, np.ndarray], traffic: list[dict[str, np.ndarray]]
 ) -> dict[str, list[dict[str, np.ndarray]]]:
     """The short lists of the camera and the corner radars."""
-    found = {x["name"]: [seen_by(x, one, t) for one in traffic] for x in (CAMERA, CORNER, REAR)}
+    found = {x["name"]: [seen_by(x, one, t) for one in traffic] for x in MORE}
     for now, own, things, others in _vehicle_things(t, d, traffic):
-        for sensor in (CAMERA, CORNER, REAR):
+        for sensor in MORE:
             told = sight([*others, *things], own, sensor)
             for one, x in zip(found[sensor["name"]], told, strict=False):
                 one["Valid"][now] &= x["seen"]
@@ -810,15 +822,18 @@ def seen_by(sensor: dict, one: dict[str, np.ndarray], t: np.ndarray) -> dict[str
         "Height": height, "PosZ": height / 2 - AXLE - sensor["z"],
         "Heading": np.degrees(np.angle(np.exp(1j * (np.radians(one["turned"]) - a)))),
     }  # fmt: skip
-    if sensor is REAR:
+    if sensor["x"] < 0:
         back, front, close, wide = BLIND_SPOT
-        beside = valid & (one["left"] > close) & (one["left"] < wide)
+        aside = one["left"] * np.sign(sensor["y"])
+        beside = valid & (aside > close) & (aside < wide)
         beside &= one["against"] == 0  # only for those who go the same way
         inside = beside & (one["ahead"] > back) & (one["ahead"] < front)
         time = (back - one["ahead"]) / np.maximum(vx, 1e-3)
         comes = beside & (one["ahead"] <= back) & (time < 4)
         found["Zone"] = np.select([inside, comes], [1, 2], 0)
         found["TTM"] = np.where(comes, time, samples_sensors.NO_TIME)
+        # From the car, for its functions. These are not sent.
+        found |= {"ahead": one["ahead"], "left": one["left"], "across": vy}
     return found
 
 
@@ -828,7 +843,11 @@ def _seen_messages(i: int, more: dict) -> list[tuple]:
     for name, objects in more.items():
         if i % (4 if name == "Cam" else 5) == 0:
             for n, one in enumerate(objects, 1):
-                values = {k: float(x[i]) if one["Valid"][i] else 0 for k, x in one.items()}
+                values = {
+                    k: float(x[i]) if one["Valid"][i] else 0
+                    for k, x in one.items()
+                    if k[0].isupper()
+                }
                 messages.append((
                     0.003 + n * 2e-4, f"{name}_Obj{n}",
                     {f"{name}_Obj{n}_{k}": v for k, v in values.items()},
@@ -1033,14 +1052,31 @@ def write_vehicle_log(path: Path, seconds: float) -> None:
     traffic = vehicle_traffic(t, d)
     more = vehicle_seen_by(t, d, traffic)
     radar = vehicle_radar(t, d, traffic)
-    own = vehicle_wheels(t, d), vehicle_lamps(t % 100, LAMPS)
-    write_drive(path, t, d, *own, more, radar, VehicleWorld(t, d, traffic))
+    lamps, blind = vehicle_lamps(t % 100, LAMPS), (t % 100 > 86) & (t % 100 < 92)
+    does = samples_functions.functions(
+        t, d, samples_functions.VEHICLE, lamps, radar, by_rear(more), faults={"blind": blind}
+    )
+    world = VehicleWorld(t, d, traffic)
+    write_drive(path, t, d, vehicle_wheels(t, d), lamps, more, radar, world, does)
+
+
+def by_rear(more: dict[str, list[dict]]) -> dict[str, list[dict]]:
+    """What the rear radars see, by their side."""
+    return {side: more[sensor["name"]] for side, sensor in REARS.items()}
 
 
 def write_drive(
-    path: Path, t, d: dict, wheels: dict, lamps: dict, more: dict, radar: list[dict], world
+    path: Path,
+    t,
+    d: dict,
+    wheels: dict,
+    lamps: dict,
+    more: dict,
+    radar: list[dict],
+    world,
+    does: dict[str, dict[str, np.ndarray]],
 ) -> None:
-    """All messages of one drive: of the car itself, and of its sensors."""
+    """All messages of one drive: of the car itself, of its sensors, and of its functions."""
     db = cantools.database.load_string(VEHICLE_DBC, "dbc")
     sensors = Sensors(t, d, radar, db, world)
     rng = np.random.default_rng(3)
@@ -1064,6 +1100,9 @@ def write_drive(
             ]  # fmt: skip
             if i % 5 == 0:
                 messages.append((0.0007, "VehicleLights", {k: int(v[i]) for k, v in lamps.items()}))
+                for n, (name, values) in enumerate(does.items()):
+                    messages.append((0.0038 + n * 1e-4, name,
+                                     {k: float(v[i]) for k, v in values.items()}))  # fmt: skip
             if i % 20 == 0:
                 position = {"Latitude": lat[i], "Longitude": lon[i]}
                 messages.append((0.0008, "GPS_Position", position))

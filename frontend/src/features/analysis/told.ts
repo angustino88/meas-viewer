@@ -47,7 +47,7 @@ export function reader(data: SurroundingsData, t: number) {
 export type Fact = [label: string, text: string]
 export const metres = (m: number) => `${Math.abs(m) < 9.95 ? m.toFixed(1) : Math.round(m)} m`
 export const percent = (share: number) => `${Math.round(share * 100)} %`
-const signed = (v: number, digits = 1) => (v < 0 ? '−' : '') + Math.abs(v).toFixed(digits)
+export const signed = (v: number, digits = 1) => (v < 0 ? '−' : '') + Math.abs(v).toFixed(digits)
 const both = (told: Told, name: string, digits: number, unit: string) => {
   const [x, y] = [told.number(`${name}_x`), told.number(`${name}_y`)]
   return [x !== null && `${signed(x, digits)} ${unit} ahead`, y !== null && `${signed(y, digits)} ${unit} to the side`].filter(Boolean).join(', ')
@@ -61,7 +61,7 @@ const errors = (told: Told, name: string, digits: number, unit: string) => {
 const degrees = (v: number) => signed((v * 180) / Math.PI)
 const sure = (v: number) => percent(v)
 const seconds = (v: number) => `${v.toFixed(1)} s`
-const known = (facts: Fact[]) => facts.filter(([, text]) => text)
+export const known = (facts: Fact[]) => facts.filter(([, text]) => text)
 
 /** Everything about an object that is not in the picture. */
 export const factsOfObject = (told: Told): Fact[] => known([

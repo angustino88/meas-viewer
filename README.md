@@ -152,7 +152,21 @@ comparison and the search in many recordings:
 | `city.blf` | A stop sign with crossing traffic (0), children on a pedestrian crossing (13), a red light and then a green arrow to the left (28 to 35), a bicycle that is passed over the line (46), a child that runs onto the road (60), and give way (77). Drives around a truck that stands in the lane (95), then a parked car leaves its place just ahead (103). Both wait at a red light (113). Turn signals for the turn and for each time it drives around something |
 | `country_road.blf` | Wants to overtake a tractor, but goes back because a car comes (19 to 23), then overtakes it (28). Two deer (56). The sensors have faults: both start late (0), the camera is blocked (40 to 45), the radar is turned to the side (47 to 53), and has failed (60 to 66). In a sharp curve, a car comes over the line in the middle (79). The sun blinds the camera a bit (86 to 93). Overtakes three bicycles (99), and waits for a train (114). High beam while nobody is ahead (31 and 54), and fog lights (38 to 48) |
 
-A second corner radar looks back to the left (`CrRL_…`). It says what is in the blind spot, and how long it takes until something is there.
+Two corner radars look back, to the left (`CrRL_…`) and to the right (`CrRR_…`). They say what is in the blind spot, and how long it takes
+until something is there. In `vehicle.blf`, a car crosses behind while the car parks backwards (77 to 86).
+
+The messages `ACC_Info`, `BrakeAssist`, `LaneAssist` and `RearAssist` have the [functions of the car](#functions-of-the-car). They fit to
+what happens: the warnings come from what the invented radars see. Good places to look at:
+
+| Function | Recording, and second |
+|---|---|
+| ACC, set aside by the driver | `country_road.blf` (3 to 47, 18 and 27) |
+| FCW, then AEB, because the driver does not brake | `city.blf`: a child runs onto the road (59.2, and 60 to 61.8) |
+| FCW, then EBA, because the driver brakes | `vehicle.blf` (65 and 66), `country_road.blf` (53.7 and 54.3) |
+| LDW | `motorway.blf` (50) |
+| BSW and LCA | `motorway.blf`, before and while it changes the lane |
+| RCTA | `vehicle.blf`, while it drives backwards (83) |
+| Fault of the radar: ACC, FCW and AEB are not available | `country_road.blf` (60 to 66) |
 
 `sample_network.blf` and `.asc` hold LIN, FlexRay and Ethernet, with a wrong checksum and a missing response on LIN every five seconds.
 Attach `sample_network.arxml` to LIN 1, FlexRay 1 and Ethernet PDU 1.
@@ -717,7 +731,8 @@ are read, so `Pressed` and `Betaetigt` both switch the brake lights on.
 
 **What is suggested around the car.** Everything that the view can show, when the names are usual ones: other road users (`Obj01_DistX`),
 lane lines and road edges (`LaneLeft_C0`, `RoadEdgeRight_C0`), traffic signs (`Sign1_Type`), traffic lights (`TrafficLight1_Color`,
-`Ampel1_Farbe`), free space (`FreeSpace1_X`), the speed limit, the road and the state of the sensor. After an update of the viewer, click
+`Ampel1_Farbe`), free space (`FreeSpace1_X`), the speed limit, the road, the state of the sensor, and the
+[functions of the car](#functions-of-the-car) (`AEB_Status`, `FcwWarning`). After an update of the viewer, click
 **Suggest** once for cars whose signals you have kept before.
 
 - Of several radars and cameras, only the one with the most signals is taken for the objects and for the state of the sensor. No name says
@@ -836,6 +851,37 @@ the recording and does not calculate what would happen with other inputs.
 A sensor can be blind and still send old objects. So the state is shown next to them, and hides nothing. The list also compares the
 number of objects that the radar says with those that arrive.
 
+#### Functions of the car
+
+![The car brakes by itself for a child](docs/vehicle-functions.png)
+
+What the car does by itself, and of what it warns. The signals come from the control unit of the function, not from a sensor.
+Choose them under **Signals**, **Functions of the car**. Those with usual names are suggested.
+
+| Short | Function | Where the picture shows it |
+|---|---|---|
+| ACC | Adaptive cruise control: state, set speed, time gap, distance to the car ahead, wanted acceleration | Only as text |
+| FCW | Forward collision warning | In front |
+| AEB | Automatic emergency braking: it brakes by itself | In front, red |
+| EBA | Emergency brake assist: it helps a driver who already brakes. Signals with `EAB` in the name are taken for it too | In front, red |
+| AES | Automatic emergency steering | In front |
+| LDW, LKA | Lane departure warning, lane keeping assist | Beside the front wheels |
+| BSW, LCA | Blind spot warning, and lane change assist for cars that come closer from behind | Beside the rear of the car |
+| RCTA | Rear cross traffic alert, while driving backwards | At the rear corners |
+| RCW, Rear AEB | Rear collision warning, and automatic emergency braking backwards | Behind |
+| DOW | Door open warning | Beside the rear of the car |
+| PDC | Parking collision warning | Only as text, because no signal says where |
+
+- **In the picture** only what happens at P1 is written: orange for a warning, red for a strong one and for braking. In **3D** it is
+  only written, without the marks around the car. The list
+  **Functions of the car** has all of them. Click one for its values, such as the TTC and the wanted braking.
+- **State and warning.** Many cars send both. If there is a signal for the warning, only this one lights up the picture, because "active"
+  can also mean that the function is only ready.
+- **Not clear.** Makers mean different things with `Enabled` and `On`. So such a state is shown as it is written, until you choose its
+  meaning with the pencil.
+- `ACC` in a name is often an acceleration. It is only taken for the cruise control when the rest of the name fits to it.
+- It shows what the car has sent. It does not check whether a function should have braked or warned.
+
 #### What the numbers mean
 
 A gear can be 7, 14 or -1 when the car drives backwards. This is different in each car, and the same is true for the brake, the types of
@@ -862,14 +908,16 @@ is not used until you choose a meaning, and a note says so.
 ![A radar, a camera and a corner radar see the same cars](docs/vehicle-sensors.png)
 
 Radars and cameras can be shown together. Each one has a name that you choose, such as `front_radar`, its own place on the car and its
-own signals. Add them with **New sensor** under **Signals**, or in the mapping file.
+own signals. Add them with **New sensor** under **Signals**, or in the mapping file. The usual ones at the rear are `rear_left_radar` and
+`rear_right_radar`, for the blind spots and the traffic that crosses behind the car, `rear_radar` and `rear_camera`.
 
 - **Colors.** Each sensor has a color, also for its lane lines. The small mark on the car shows where it is and where it looks. Switch
   sensors off under **Around the car**.
 - **The same thing.** What several sensors see at the same place is listed together, with how far their places are **apart**. **One
   sensor** means that no other one sees it. This can be right: a corner radar cannot see everything that the front radar sees.
   Things in the next lane are never put together, but close to each other, such as in a group of pedestrians, it can be wrong.
-- **Place.** `x` is ahead of the rear axle, `y` to the left, and the angle says where the sensor looks. Many corner radars already
+- **Place.** `x` is ahead of the rear axle, `y` to the left, and the angle says where the sensor looks. A new sensor starts at the usual
+  place for its name: `rear_left_radar` at the left rear corner, turned by 130°. This is only a guess, so enter the real place. Many corner radars already
   send their values in the directions of the car: then the angle is 0. If a thing is seen twice at different places, check these first.
 - **Distances** are from the own car, not from the sensor, so that they can be compared. A sensor that does not send the type or the
   size gets it from the others that see the same thing, and also the direction. It is the distance to the closest side: for a truck
@@ -930,6 +978,9 @@ axle, and `index` counts the wheels from the right to the left, as in OSI.
 | `host_vehicle_data.light_state.hazard_lights` | Hazard lights | |
 | `host_vehicle_data.light_state.head_light`, `.high_beam` | Low beam and high beam | |
 | `host_vehicle_data.light_state.front_fog_light`, `.rear_fog_light` | Fog lights | |
+| `host_vehicle_data.vehicle_automated_driving_function.automatic_emergency_braking.state` | What a [function of the car](#functions-of-the-car) does: `0=off\|1=unavailable\|2=standby\|3=active\|4=override\|5=fault` | |
+| `….automatic_emergency_braking.requested_acceleration`, `.time_to_collision` | Values of this function | m/s², s |
+| `….blind_spot_warning.warning_left`, `.warning_right` | `0=no warning\|1=warning\|2=strong warning` | |
 | `sensor_data.moving_object.{n}.base.position.x`, `.y` | Distance ahead and to the side. Both are needed | m |
 | `sensor_data.moving_object.{n}.base.velocity.x`, `.y` | Speed | m/s |
 | `sensor_data.moving_object.{n}.base.dimension.length`, `.width`, `.height` | Size. The height is for 3D | m |
@@ -941,6 +992,10 @@ axle, and `index` counts the wheels from the right to the left, as in OSI.
 | `sensor_data.moving_object.{n}.header.tracking_id` | ID. Often `0=invalid` in `values` | |
 | `sensor_data.moving_object.{n}.header.measurement_state` | `0=measured\|1=predicted`, or the other way round in your car | |
 | `sensor_data.moving_object.{n}.reference_point` | The point to which the distances are measured, such as `0=rear\|4=front\|5=front right` | |
+
+The other functions are `adaptive_cruise_control`, `forward_collision_warning`, `automatic_emergency_steering`, `lane_departure_warning`,
+`lane_keeping_assist`, `rear_cross_traffic_warning`, `reverse_automatic_emergency_braking` and `parking_collision_warning`, all from OSI.
+`emergency_brake_assist`, `lane_change_assist`, `rear_collision_warning` and `door_open_warning` are not from OSI. The template has all values.
 
 Objects have many more optional signals, for example `base.acceleration.x`, `radar_specifics.rcs`, `time_to_collision` and `selected`.
 The templates have all of them, with a description.
@@ -1376,6 +1431,7 @@ Settings are environment variables that start with `MV_`, listed in `backend/app
 
 ## Not included yet
 
+- Parking sensors that send one distance for each zone, such as ultrasonic ones. A warning of them can be shown
 - A map in the vehicle view, lane lines that are sent as points, and an export as ASAM OSI
 - XY plots and formulas over signals of different recordings, and conditions that combine signals of several recordings
 - Searching new recordings for a curve that looks similar

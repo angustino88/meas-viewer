@@ -265,6 +265,7 @@ export interface SurroundingsData {
   road: Record<string, Told>
   limit: Record<string, Told>
   health: Record<string, Told>
+  functions: Record<string, Told> // of the car itself, such as aeb
   texts: string[]
   means: string[] // of the text at the same place. '' is not known
   notes: string[]

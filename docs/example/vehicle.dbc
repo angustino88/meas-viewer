@@ -1,6 +1,6 @@
 VERSION ""
 
-BU_: ESP GPS RADAR CAMERA CORNER REAR
+BU_: ESP GPS RADAR CAMERA CORNER REAR ADAS
 
 BO_ 416 VehicleDynamics: 8 ESP
  SG_ YawRate : 0|16@1- (0.01,0) [-200|200] "deg/s" GPS
@@ -204,6 +204,58 @@ BO_ 1351 CrRL_Obj4: 12 REAR
  SG_ CrRL_Obj4_Heading : 80|10@1- (0.5,0) [-180|180] "deg" ESP
  SG_ CrRL_Obj4_Zone : 64|2@1+ (1,0) [0|3] "" ESP
  SG_ CrRL_Obj4_TTM : 72|8@1+ (0.1,0) [0|25.5] "s" ESP
+
+BO_ 1352 CrRR_Obj1: 12 REAR
+ SG_ CrRR_Obj1_PosX : 0|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ CrRR_Obj1_PosY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ CrRR_Obj1_VelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ CrRR_Obj1_VelY : 36|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ CrRR_Obj1_Class : 48|3@1+ (1,0) [0|7] "" ESP
+ SG_ CrRR_Obj1_Valid : 51|1@1+ (1,0) [0|1] "" ESP
+ SG_ CrRR_Obj1_Height : 52|6@1+ (0.1,0) [0|6.3] "m" ESP
+ SG_ CrRR_Obj1_PosZ : 58|6@1- (0.1,0) [-3.2|3.1] "m" ESP
+ SG_ CrRR_Obj1_Heading : 80|10@1- (0.5,0) [-180|180] "deg" ESP
+ SG_ CrRR_Obj1_Zone : 64|2@1+ (1,0) [0|3] "" ESP
+ SG_ CrRR_Obj1_TTM : 72|8@1+ (0.1,0) [0|25.5] "s" ESP
+
+BO_ 1353 CrRR_Obj2: 12 REAR
+ SG_ CrRR_Obj2_PosX : 0|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ CrRR_Obj2_PosY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ CrRR_Obj2_VelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ CrRR_Obj2_VelY : 36|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ CrRR_Obj2_Class : 48|3@1+ (1,0) [0|7] "" ESP
+ SG_ CrRR_Obj2_Valid : 51|1@1+ (1,0) [0|1] "" ESP
+ SG_ CrRR_Obj2_Height : 52|6@1+ (0.1,0) [0|6.3] "m" ESP
+ SG_ CrRR_Obj2_PosZ : 58|6@1- (0.1,0) [-3.2|3.1] "m" ESP
+ SG_ CrRR_Obj2_Heading : 80|10@1- (0.5,0) [-180|180] "deg" ESP
+ SG_ CrRR_Obj2_Zone : 64|2@1+ (1,0) [0|3] "" ESP
+ SG_ CrRR_Obj2_TTM : 72|8@1+ (0.1,0) [0|25.5] "s" ESP
+
+BO_ 1354 CrRR_Obj3: 12 REAR
+ SG_ CrRR_Obj3_PosX : 0|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ CrRR_Obj3_PosY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ CrRR_Obj3_VelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ CrRR_Obj3_VelY : 36|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ CrRR_Obj3_Class : 48|3@1+ (1,0) [0|7] "" ESP
+ SG_ CrRR_Obj3_Valid : 51|1@1+ (1,0) [0|1] "" ESP
+ SG_ CrRR_Obj3_Height : 52|6@1+ (0.1,0) [0|6.3] "m" ESP
+ SG_ CrRR_Obj3_PosZ : 58|6@1- (0.1,0) [-3.2|3.1] "m" ESP
+ SG_ CrRR_Obj3_Heading : 80|10@1- (0.5,0) [-180|180] "deg" ESP
+ SG_ CrRR_Obj3_Zone : 64|2@1+ (1,0) [0|3] "" ESP
+ SG_ CrRR_Obj3_TTM : 72|8@1+ (0.1,0) [0|25.5] "s" ESP
+
+BO_ 1355 CrRR_Obj4: 12 REAR
+ SG_ CrRR_Obj4_PosX : 0|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ CrRR_Obj4_PosY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ CrRR_Obj4_VelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ CrRR_Obj4_VelY : 36|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ CrRR_Obj4_Class : 48|3@1+ (1,0) [0|7] "" ESP
+ SG_ CrRR_Obj4_Valid : 51|1@1+ (1,0) [0|1] "" ESP
+ SG_ CrRR_Obj4_Height : 52|6@1+ (0.1,0) [0|6.3] "m" ESP
+ SG_ CrRR_Obj4_PosZ : 58|6@1- (0.1,0) [-3.2|3.1] "m" ESP
+ SG_ CrRR_Obj4_Heading : 80|10@1- (0.5,0) [-180|180] "deg" ESP
+ SG_ CrRR_Obj4_Zone : 64|2@1+ (1,0) [0|3] "" ESP
+ SG_ CrRR_Obj4_TTM : 72|8@1+ (0.1,0) [0|25.5] "s" ESP
 
 BO_ 1409 Object_01: 32 RADAR
  SG_ Obj01_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
@@ -1548,6 +1600,37 @@ BO_ 1378 FreeSpace_3: 8 CAMERA
  SG_ FreeSpace12_X : 48|8@1+ (0.25,0) [0|0] "m" ESP
  SG_ FreeSpace12_Y : 56|8@1- (0.25,0) [0|0] "m" ESP
 
+BO_ 1280 ACC_Info: 6 ADAS
+ SG_ ACC_Status : 0|3@1+ (1,0) [0|7] "" ESP
+ SG_ ACC_SetSpeed : 3|8@1+ (1,0) [0|255] "km/h" ESP
+ SG_ ACC_TimeGap : 11|5@1+ (0.1,0) [0|3.1] "s" ESP
+ SG_ ACC_TargetDistance : 16|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ ACC_AccelRequest : 28|12@1- (0.01,0) [-20|20] "m/s2" ESP
+
+BO_ 1281 BrakeAssist: 6 ADAS
+ SG_ FCW_Status : 0|3@1+ (1,0) [0|7] "" ESP
+ SG_ FCW_Warning : 3|2@1+ (1,0) [0|3] "" ESP
+ SG_ AEB_Status : 5|3@1+ (1,0) [0|7] "" ESP
+ SG_ AEB_DecelRequest : 8|10@1- (0.02,0) [-10|10] "m/s2" ESP
+ SG_ AEB_TTC : 18|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ EBA_Status : 26|3@1+ (1,0) [0|7] "" ESP
+
+BO_ 1282 LaneAssist: 2 ADAS
+ SG_ LDW_Status : 0|3@1+ (1,0) [0|7] "" ESP
+ SG_ LDW_WarnLeft : 3|1@1+ (1,0) [0|1] "" ESP
+ SG_ LDW_WarnRight : 4|1@1+ (1,0) [0|1] "" ESP
+ SG_ LKA_Status : 5|3@1+ (1,0) [0|7] "" ESP
+
+BO_ 1283 RearAssist: 3 ADAS
+ SG_ BSW_Status : 0|3@1+ (1,0) [0|7] "" ESP
+ SG_ BSW_WarnLeft : 3|2@1+ (1,0) [0|3] "" ESP
+ SG_ BSW_WarnRight : 5|2@1+ (1,0) [0|3] "" ESP
+ SG_ LCA_WarnLeft : 7|2@1+ (1,0) [0|3] "" ESP
+ SG_ LCA_WarnRight : 9|2@1+ (1,0) [0|3] "" ESP
+ SG_ RCTA_Status : 11|3@1+ (1,0) [0|7] "" ESP
+ SG_ RCTA_WarnLeft : 14|2@1+ (1,0) [0|3] "" ESP
+ SG_ RCTA_WarnRight : 16|2@1+ (1,0) [0|3] "" ESP
+
 VAL_ 432 BrakePressed 0 "Released" 1 "Pressed" ;
 VAL_ 432 GearPosition 0 "N" 1 "D" 14 "R" 15 "P" ;
 VAL_ 480 TurnSignal 0 "Off" 1 "Left" 2 "Right" ;
@@ -1564,6 +1647,10 @@ VAL_ 1348 CrRL_Obj1_Class 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorc
 VAL_ 1349 CrRL_Obj2_Class 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1350 CrRL_Obj3_Class 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1351 CrRL_Obj4_Class 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
+VAL_ 1352 CrRR_Obj1_Class 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
+VAL_ 1353 CrRR_Obj2_Class 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
+VAL_ 1354 CrRR_Obj3_Class 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
+VAL_ 1355 CrRR_Obj4_Class 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1348 CrRL_Obj1_Zone 0 "None" 1 "Blind spot" 2 "Comes closer" ;
 VAL_ 1348 CrRL_Obj1_TTM 255 "Not available" ;
 VAL_ 1349 CrRL_Obj2_Zone 0 "None" 1 "Blind spot" 2 "Comes closer" ;
@@ -1572,6 +1659,14 @@ VAL_ 1350 CrRL_Obj3_Zone 0 "None" 1 "Blind spot" 2 "Comes closer" ;
 VAL_ 1350 CrRL_Obj3_TTM 255 "Not available" ;
 VAL_ 1351 CrRL_Obj4_Zone 0 "None" 1 "Blind spot" 2 "Comes closer" ;
 VAL_ 1351 CrRL_Obj4_TTM 255 "Not available" ;
+VAL_ 1352 CrRR_Obj1_Zone 0 "None" 1 "Blind spot" 2 "Comes closer" ;
+VAL_ 1352 CrRR_Obj1_TTM 255 "Not available" ;
+VAL_ 1353 CrRR_Obj2_Zone 0 "None" 1 "Blind spot" 2 "Comes closer" ;
+VAL_ 1353 CrRR_Obj2_TTM 255 "Not available" ;
+VAL_ 1354 CrRR_Obj3_Zone 0 "None" 1 "Blind spot" 2 "Comes closer" ;
+VAL_ 1354 CrRR_Obj3_TTM 255 "Not available" ;
+VAL_ 1355 CrRR_Obj4_Zone 0 "None" 1 "Blind spot" 2 "Comes closer" ;
+VAL_ 1355 CrRR_Obj4_TTM 255 "Not available" ;
 VAL_ 1409 Obj01_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1409 Obj01_Predicted 0 "Measured" 1 "Predicted" ;
 VAL_ 1409 Obj01_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
@@ -1893,3 +1988,22 @@ VAL_ 1373 LaneNextRight_DepartureSide 0 "None" 1 "Left" 2 "Right" ;
 VAL_ 1373 LaneNextRight_TLC 255 "Not available" ;
 VAL_ 1370 RoadEdgeLeft_Type 0 "Unknown" 1 "Curb" 2 "Guard rail" 3 "Grass" ;
 VAL_ 1371 RoadEdgeRight_Type 0 "Unknown" 1 "Curb" 2 "Guard rail" 3 "Grass" ;
+VAL_ 1280 ACC_Status 0 "Off" 1 "Standby" 2 "Active" 3 "Driver override" 4 "Not available" 5 "Fault" ;
+VAL_ 1281 FCW_Status 0 "Off" 1 "Standby" 2 "Active" 3 "Driver override" 4 "Not available" 5 "Fault" ;
+VAL_ 1281 AEB_Status 0 "Off" 1 "Standby" 2 "Active" 3 "Driver override" 4 "Not available" 5 "Fault" ;
+VAL_ 1281 EBA_Status 0 "Off" 1 "Standby" 2 "Active" 3 "Driver override" 4 "Not available" 5 "Fault" ;
+VAL_ 1282 LDW_Status 0 "Off" 1 "Standby" 2 "Active" 3 "Driver override" 4 "Not available" 5 "Fault" ;
+VAL_ 1282 LKA_Status 0 "Off" 1 "Standby" 2 "Active" 3 "Driver override" 4 "Not available" 5 "Fault" ;
+VAL_ 1283 BSW_Status 0 "Off" 1 "Standby" 2 "Active" 3 "Driver override" 4 "Not available" 5 "Fault" ;
+VAL_ 1283 RCTA_Status 0 "Off" 1 "Standby" 2 "Active" 3 "Driver override" 4 "Not available" 5 "Fault" ;
+VAL_ 1280 ACC_TargetDistance 0 "No target" ;
+VAL_ 1281 AEB_TTC 255 "No object" ;
+VAL_ 1281 FCW_Warning 0 "No warning" 1 "Early warning" 2 "Acute warning" ;
+VAL_ 1282 LDW_WarnLeft 0 "No warning" 1 "Warning" ;
+VAL_ 1282 LDW_WarnRight 0 "No warning" 1 "Warning" ;
+VAL_ 1283 BSW_WarnLeft 0 "No warning" 1 "Lit" 2 "Flashing" ;
+VAL_ 1283 BSW_WarnRight 0 "No warning" 1 "Lit" 2 "Flashing" ;
+VAL_ 1283 LCA_WarnLeft 0 "No warning" 1 "Lit" 2 "Flashing" ;
+VAL_ 1283 LCA_WarnRight 0 "No warning" 1 "Lit" 2 "Flashing" ;
+VAL_ 1283 RCTA_WarnLeft 0 "No warning" 1 "Lit" 2 "Flashing" ;
+VAL_ 1283 RCTA_WarnRight 0 "No warning" 1 "Lit" 2 "Flashing" ;

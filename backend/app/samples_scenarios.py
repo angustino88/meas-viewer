@@ -10,16 +10,16 @@ from pathlib import Path
 
 import numpy as np
 
-from app import samples_sensors
+from app import samples_functions, samples_sensors
 from app.samples import (
     BUMPER,
     CAMERA,
-    CORNER,
+    MORE,
     OBJECTS,
-    REAR,
     WHEELBASE,
     Moment,
     _measured,
+    by_rear,
     seen_by,
     vehicle_lamps,
     vehicle_wheels,
@@ -65,6 +65,7 @@ class Scenario:
     no_lines: Callable[[Trip], list[tuple]] = lambda _: []  # from and to, such as crossings
     faults: list[tuple[str, float, float]] = field(default_factory=list)  # which, from and to
     lamps: dict[str, list[Time]] = field(default_factory=dict)  # which, and from and to
+    does: samples_functions.Plan = field(default_factory=samples_functions.Plan)
     seconds: float = 120
     seen: float = 60  # m, how far the camera sees signs
     reach: float = 45  # m, and lines
@@ -254,11 +255,26 @@ class Trip:
             x["selected"] = x["leads"] & (x["distance_x"] == ahead)
         return found
 
+    def functions(self, lamps: dict, radar: list[dict], more: dict) -> dict[str, dict]:
+        """What the functions of the car do. They need the sensors."""
+        moves = np.gradient(self.front, self.t)
+        close = [on_it | (time < 0.3) for on_it, time in self.leaves.values()]
+        leaves = {"Left": np.any(close, axis=0) & (moves > 0.1),
+                  "Right": np.any(close, axis=0) & (moves < -0.1)}  # fmt: skip
+        faults = {
+            "blind": self.fault("blind") | self.fault("bumped") | self.fault("radar starting"),
+            "failed": self.fault("failed"),
+            "camera": self.fault("blocked") | self.fault("camera starting"),
+        }
+        return samples_functions.functions(
+            self.t, self.own, self.plan.does, lamps, radar, by_rear(more), leaves, faults
+        )
+
     def seen_by_others(self) -> dict[str, list[dict]]:
         """The camera and the corner radars have short lists, so only for what moves."""
         off = self.fault("blocked") | self.fault("camera starting")
         found = {}
-        for sensor in (CAMERA, CORNER, REAR):
+        for sensor in MORE:
             seen = self.others
             if sensor is CAMERA:
                 seen = [x | {"active": x["active"] & ~off} for x in seen]
@@ -357,6 +373,7 @@ MOTORWAY = Scenario(
     # It leaves the lane at 50 s without a signal. At the end of the traffic jam, it warns others.
     lamps={"left": [(12, 18), (92.5, 98)], "right": [(26.5, 32)], "hazard": [(60, 68)],
            "low": [(0, 120)]},
+    does=samples_functions.MOTORWAY,
     seen=95,
     reach=80,
     signs_are=samples_sensors.FASTER,
@@ -493,6 +510,7 @@ CITY = Scenario(
     ],
     lamps={"left": [(24, 43.4), (44.2, 47.5), (92.5, 98.5)], "right": [(51, 53.5), (100, 102.4)],
            "low": [(0, 120)]},
+    does=samples_functions.CITY,
 )  # fmt: skip
 
 
@@ -586,6 +604,7 @@ COUNTRY = Scenario(
         "low": [(0, 120)], "high": [(31.5, 34.5), (54, 57)], "fog_front": [(38, 48)],
         "fog_rear": [(39, 47)],
     },
+    does=samples_functions.COUNTRY,
     signs_are=samples_sensors.FASTER,
 )  # fmt: skip
 
@@ -594,8 +613,10 @@ SCENARIOS = {"motorway": MOTORWAY, "city": CITY, "country_road": COUNTRY}
 
 def write_scenario(path: Path, plan: Scenario) -> None:
     trip = Trip(plan)
-    own = vehicle_wheels(trip.t, trip.own, locks=False), vehicle_lamps(trip.t, plan.lamps)
-    write_drive(path, trip.t, trip.own, *own, trip.seen_by_others(), trip.radar(), trip)
+    wheels, lamps = vehicle_wheels(trip.t, trip.own, locks=False), vehicle_lamps(trip.t, plan.lamps)
+    more, radar = trip.seen_by_others(), trip.radar()
+    does = trip.functions(lamps, radar, more)
+    write_drive(path, trip.t, trip.own, wheels, lamps, more, radar, trip, does)
 
 
 def write_all(folder: Path) -> None:

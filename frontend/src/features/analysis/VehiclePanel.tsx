@@ -9,7 +9,7 @@ import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { useProbeValues, useSettledView } from '../workspace/data'
 import { hint, run } from '../workspace/shortcuts'
 import { type Range, useWorkspace } from '../workspace/store'
-import { AroundList } from './AroundList'
+import { AroundList, FunctionChips, FunctionList } from './AroundList'
 import { autoStep, SPEEDS, STEPS, stepPlay, stopPlay, togglePlay, usePlay } from './play'
 import { type Scene as Around, sceneAt } from './surroundings'
 import {
@@ -17,7 +17,7 @@ import {
   useVehicle, type View, zoomAt,
 } from './vehicle'
 import { drawScene, trueSize } from './vehicleDrawing'
-import { sensorsOf } from './vehicleMap'
+import { isFunction, sensorsOf } from './vehicleMap'
 import { VehicleSetup } from './VehicleSetup'
 
 const Vehicle3D = lazy(() => import('./Vehicle3D'))
@@ -83,7 +83,8 @@ export function VehiclePanel({ measurementId, groups }: { measurementId: string;
   const ownSpeed = pose ? close?.speed?.[pose.index] ?? null : null
   const scene = useMemo(() => (surroundings && others && p1 !== undefined ? sceneAt(surroundings, p1, others.options, ownSpeed, hidden) : null), [surroundings, others, p1, ownSpeed, hidden])
   const sensors = useMemo(() => (others ? sensorsOf(others) : []), [others])
-  const mode: View = chosenView ?? (others ? 'around' : 'path')
+  const hasFunctions = useMemo(() => !!others && Object.keys(others.signals).some(isFunction), [others])
+  const mode: View = chosenView ?? (sensors.length ? 'around' : 'path')
 
   if (setup.error) return <Notice tone="error">{setup.error.message}</Notice>
   if (!setup.data || !current) return <div className="empty"><Spinner label="Looking for the signals of the car" /></div>
@@ -128,7 +129,8 @@ export function VehiclePanel({ measurementId, groups }: { measurementId: string;
         <aside>
           {open && <VehicleSetup measurementId={measurementId} groups={groups} setup={setup.data} current={current} />}
           {signals.size > 0 && <Readouts measurementId={measurementId} signals={signals} adjust={current.adjust} data={close} pose={pose} />}
-          {others && <AroundList scene={scene} sensors={sensors} />}
+          {hasFunctions && scene && <FunctionList functions={scene.functions} />}
+          {others && sensors.length > 0 && <AroundList scene={scene} sensors={sensors} />}
         </aside>
       </div>
     </div>
@@ -264,6 +266,7 @@ function Scene({ data, pose, scene, sensors, mode }: { data: VehicleData; pose: 
       {(data.method === 'gps' || data.method === 'all') && <span className="vehicle-north" title="North"><i style={{ transform: `rotate(${camera.angle ?? 0}rad)` }}><Icon name="up" /></i>N</span>}
       {!!scene?.objects.length && !outside && !trueSize(camera) && <span className="vehicle-hint">Zoom in to see the others on the road.</span>}
       {(outside || !pose) && <span className="vehicle-hint">{pose ? 'The car is outside of this picture.' : 'The position at P1 is not known.'}</span>}
+      {scene && <FunctionChips functions={scene.functions} />}
       {point && (
         <>
           <i className="xy-ring" style={point} />

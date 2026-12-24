@@ -6,8 +6,8 @@ import template from '../../../../docs/vehicle_mapping_template.csv?raw'
 import type { Group, VehicleOptions } from '../../api/types'
 import { signalsOf } from '../workspace/compare'
 import type { Draft } from './vehicle'
-import { KIND_NAMES, KINDS, SIDES, valuesOf } from './vehicleInputs'
-import { adjusted, inputFor, keyFor, keyOf, NEW_SENSOR, numbersOf, others, readMapping, readTable, resolve, sensorsOf, without, withSuggestion, writeMapping } from './vehicleMap'
+import { FUNCTION_NAMES, FUNCTIONS, KIND_NAMES, KINDS, SENSOR_KINDS, SIDES, valuesOf } from './vehicleInputs'
+import { adjusted, inputFor, isFunction, keyFor, keyOf, NEW_SENSOR, newSensor, numbersOf, others, readMapping, readTable, resolve, sensorsOf, without, withSuggestion, writeMapping } from './vehicleMap'
 
 const options: VehicleOptions = {
   wheelbase: 2.7, ratio: 15, yaw_right: false, steering_right: false, acceleration_right: false, path: 'auto', track: 1.55, wheel_radius: 0.32, speed_signal: false, objects_right: false, objects_ground: false, objects_center: false, objects_from: 3.65, objects_from_z: 0.2, lanes_right: false, lanes_from: 3.65, sensors: {},
@@ -128,7 +128,7 @@ const usual = (text: string) => text.split('\r\n').filter((x) => !/^sensor_data\
 
 it('has an empty template for several sensors', () => {
   const place = (x: number, y = 0, yaw = 0, z = 0.2) => ({ ...NEW_SENSOR, x, y, z, yaw })
-  const empty = { signals: {}, adjust: {}, options: { ...options, sensors: { front_radar: place(3.65), front_camera: place(1.9, 0, 0, 0.9), front_left_radar: place(3.4, 0.8, 50), front_right_radar: place(3.4, -0.8, -50) } } }
+  const empty = { signals: {}, adjust: {}, options: { ...options, sensors: { front_radar: place(3.65), front_camera: place(1.9, 0, 0, 0.9), front_left_radar: place(3.4, 0.8, 50), front_right_radar: place(3.4, -0.8, -50), rear_left_radar: place(-0.8, 0.8, 130), rear_right_radar: place(-0.8, -0.8, -130) } } }
   expect(sensorTemplate.replace(/^\uFEFF/, '')).toBe(usual(writeMapping(empty, [])).replace(/^\uFEFF/, ''))
   expect(readMapping(sensorTemplate, car, options)).toEqual({ draft: { signals: {}, adjust: {}, options }, problems: [] })
 })
@@ -211,8 +211,38 @@ it('has a name for every value that the server knows, and no other', () => {
   expect(vocabulary).toContain(`SIDES = (${Object.keys(SIDES).map((x) => `"${x}"`).join(', ')})`)
 })
 
+it('knows which values each function has, as the server does', () => {
+  const said = (name: string) => new RegExp(`^${name} = f?"(.*)"`, 'm').exec(vocabulary)![1]!
+  const [warns, sides] = [said('_WARNS'), said('_SIDES').replace('{_WARNS}', said('_WARNS'))]
+  const table = vocabulary.slice(vocabulary.indexOf('FUNCTIONS = {'), vocabulary.indexOf('LISTED = '))
+  const server = Object.fromEntries([...table.matchAll(/^ {4}"(\w+)": (?:f?"(.*?)"|_(\w+)),/gm)].map(([, name, text, same]) => [name,
+    (text ? text.replace('{_WARNS}', warns).replace('{_SIDES}', sides) : same === 'SIDES' ? sides : warns).split(' ').sort()]))
+  expect(server).toEqual(Object.fromEntries(FUNCTION_NAMES.map((x) => [x, Object.keys(valuesOf('function', x)).sort()])))
+  for (const n of FUNCTION_NAMES) for (const value of FUNCTIONS[n].values.split(' ')) expect(keyOf(inputFor('function', n, value))).toBe(`function.${n}.${value}`)
+  const name = 'host_vehicle_data.vehicle_automated_driving_function'
+  expect(inputFor('function', 'aeb', 'override')).toBe(`${name}.automatic_emergency_braking.driver_override.active`)
+  expect([`${name}.adaptive_cruise_control.warning_left`, `${name}.autopilot.state`, `sensor_data.radar.${name}.adaptive_cruise_control.state`].map(keyOf)).toEqual([null, null, null])
+})
+
+it('keeps the functions of the car apart from its sensors', () => {
+  const draft: Draft = { signals: { 'function.aeb.state': 'a', 'function.bsw.warning_left': 'l', 'function.bsw.warning_right': 'r', 'function.ldw.warning_left': 'x' }, adjust: {}, options }
+  expect(sensorsOf(draft)).toEqual([])
+  const to = { factor: 1, offset: 0, unit: '', values: { 3: 'warning' } }
+  expect(Object.keys(adjusted(draft, 'function.aeb.state', to))).toEqual(['function.aeb.state'])
+  expect(Object.keys(adjusted(draft, 'function.bsw.warning_right', to)).sort()).toEqual(['function.bsw.warning_left', 'function.bsw.warning_right'])
+  // A suggestion only adds the functions that have no signal yet.
+  const mine = { ...draft, signals: { 'function.aeb.state': 'mine', 'front_radar/object.1.distance_x': 'mine' } }
+  expect(withSuggestion(mine, { signals: { 'function.aeb.state': 's', 'function.aeb.ttc': 's', 'function.acc.state': 's' }, adjust: {} }).signals).toEqual({ ...mine.signals, 'function.acc.state': 's' })
+})
+
+it('starts a new sensor where one with such a name usually is', () => {
+  const place = (name: string) => { const { x, y, yaw } = newSensor(name); return [x, y, yaw] }
+  expect(['front_radar', 'rear_left_radar', 'radar_rr', 'front_right_radar', 'rear_radar', 'left_radar', 'my_sensor'].map(place)).toEqual([[3.65, 0, 0], [-0.8, 0.8, 130], [-0.8, -0.8, -130], [3.4, -0.8, -50], [-0.9, 0, 180], [2, 0.8, 90], [3.65, 0, 0]])
+  expect(place('rear_camera')).toEqual([-0.9, 0, 180])
+})
+
 it('finds every input again by its name in the file', () => {
-  for (const kind of KIND_NAMES) for (const value of Object.keys(valuesOf(kind))) for (const sensor of ['', 'front_camera']) {
+  for (const kind of SENSOR_KINDS) for (const value of Object.keys(valuesOf(kind))) for (const sensor of ['', 'front_camera']) {
     const { how } = KINDS[kind]
     const n = how === 'numbered' ? '7' : how === 'sides' ? 'road_edge_left' : ''
     expect(keyOf(inputFor(kind, n, value, sensor))).toBe(keyFor(kind, n, value, sensor))
@@ -227,7 +257,7 @@ it('reads the example, and writes everything in it again', () => {
   const all = [group('All', names.flatMap((x) => (x.includes('{n}') ? [1, 2].map((n) => x.replace('{n}', String(n))) : [x])))]
   const { draft, problems } = readMapping(example, all, options)
   expect(problems).toEqual([])
-  expect(sensorsOf(draft)).toEqual(['front_radar', 'front_camera', 'front_left_radar', 'rear_left_radar'])
+  expect(sensorsOf(draft)).toEqual(['front_radar', 'front_camera', 'front_left_radar', 'rear_left_radar', 'rear_right_radar'])
   expect(draft.adjust['front_radar/object.2.state']!.values).toEqual({ 0: 'measured', 1: 'predicted' })
   expect(readMapping(writeMapping(draft, all), all, options)).toEqual({ draft, problems: [] })
 })
@@ -238,7 +268,10 @@ it('has an example of every input', () => {
   // A line is sent as distance, angle and curvature, or as c0 to c3. The example has both: lines in the first way, edges in the other one.
   const other = /^lane\.(?!road_edge)\w+\.c[0-3]$|^lane\.road_edge_\w+\.(?!c[0-3]$|range$|valid$|type$)/
   expect(all.length).toBeGreaterThan(150)
-  expect(all.filter((x) => !other.test(x) && !there.has(x))).toEqual([])
+  expect(all.filter((x) => !isFunction(x) && !other.test(x) && !there.has(x))).toEqual([])
+  // Nobody has all functions with all their values.
+  const functions = [...there].filter((x) => x && isFunction(x)).map((x) => x!.split('.')[1])
+  expect([...new Set(functions)]).toEqual(['acc', 'fcw', 'aeb', 'eba', 'ldw', 'lka', 'bsw', 'lca', 'rcta'])
 })
 
 it('gives the numbers of all objects and lines a meaning at once', () => {

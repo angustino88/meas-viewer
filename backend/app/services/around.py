@@ -12,6 +12,7 @@ from app.api.schemas import Adjust
 from app.processing import meanings
 from app.processing.names import split_words, words
 from app.processing.units import kind_of
+from app.services import functions
 from app.services.matching import Row
 
 Parts = dict[str, Row]  # the signals of one thing, by their value
@@ -377,7 +378,8 @@ def _best(kind: str, families: dict[tuple, dict[str, Parts]]) -> dict[str, Parts
 
 
 def suggest_around(rows: list[Row]) -> tuple[dict[str, str], dict[str, Adjust]]:
-    """Everything around the car that has common names, and how the sensor itself is.
+    """Everything around the car that has common names, how the sensor itself is, and what the
+    functions of the car do.
 
     Of several sensors only the one that says the most is taken, because no name says where on
     the car the others are.
@@ -387,8 +389,12 @@ def suggest_around(rows: list[Row]) -> tuple[dict[str, str], dict[str, Adjust]]:
     )
     lines: dict[str, dict[str, tuple[Row, float]]] = defaultdict(dict)
     single: dict[str, dict[tuple, Parts]] = defaultdict(lambda: defaultdict(dict))
+    does: list[functions.Does] = []
     for x in sorted(rows, key=lambda x: (len(x.name), x.name, x.source, x.group)):
         inside = _OBJECT.search(x.name)
+        if not (inside and inside[1]) and (one := functions.function_of(x)):
+            does.append(one)
+            continue
         if hit := _in_a_list(x, bool(inside)):
             kind, family, number, value = hit
             families[kind][family][number].setdefault(value, x)
@@ -411,6 +417,8 @@ def suggest_around(rows: list[Row]) -> tuple[dict[str, str], dict[str, Adjust]]:
                 lines[side].setdefault(known[0], (x, known[1]))
         elif (rest := _of_the_rest(a, b)) and _fits(*rest, x):
             single[rest[0]][x.source, x.group].setdefault(rest[1], x)
+        elif not outside and (one := functions.function_of(x, by_message=True)):
+            does.append(one)
 
     found, adjust = {}, {}
     spaces = [family[""] for family in families.pop("space", {}).values()]
@@ -435,4 +443,4 @@ def suggest_around(rows: list[Row]) -> tuple[dict[str, str], dict[str, Adjust]]:
         for kind in ("road", "health"):
             best = max(single[kind].values(), key=len, default={})
             found |= {f"{kind}.{k}": x.id for k, x in best.items()}
-    return found, adjust
+    return found | functions.best(does), adjust

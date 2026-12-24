@@ -20,6 +20,87 @@ host_vehicle_data.light_state.head_light,,,,,,,,Low beam: whether it is on. One 
 host_vehicle_data.light_state.high_beam,,,,,,,,High beam: whether it is on. Values: 0=off|1=on
 host_vehicle_data.light_state.front_fog_light,,,,,,,,Front fog light: whether it is on
 host_vehicle_data.light_state.rear_fog_light,,,,,,,,Rear fog light: whether it is on
+host_vehicle_data.vehicle_automated_driving_function.adaptive_cruise_control.state,,,,,,,,ACC: Adaptive cruise control. What it does now. Values: 0=off|1=unavailable|2=standby|3=active|4=override|5=fault. Check the numbers of your car
+host_vehicle_data.vehicle_automated_driving_function.adaptive_cruise_control.warning,,,,,,,,ACC: Whether it warns. Values: 0=no warning|1=warning|2=strong warning. One signal for both sides has 1=warning left|2=warning right
+host_vehicle_data.vehicle_automated_driving_function.adaptive_cruise_control.active,,,,,,,,"ACC: Whether it controls the car now, if there is a signal only for that. Values: 1=yes"
+host_vehicle_data.vehicle_automated_driving_function.adaptive_cruise_control.requested_acceleration,,,,,,,,ACC: The acceleration or the braking that it asks for
+host_vehicle_data.vehicle_automated_driving_function.adaptive_cruise_control.set_speed,,,,,,,,"ACC: The speed that the driver has set. In km/h, if the signal has no unit"
+host_vehicle_data.vehicle_automated_driving_function.adaptive_cruise_control.time_gap,,,,,,,,"ACC: The distance that the driver has set to the car ahead, in s or as a level"
+host_vehicle_data.vehicle_automated_driving_function.adaptive_cruise_control.target_distance,,,,,,,,ACC: Distance to the car ahead that it follows
+host_vehicle_data.vehicle_automated_driving_function.adaptive_cruise_control.driver_override.active,,,,,,,,"ACC: Whether the driver overrides it, for example with the accelerator. Values: 1=yes"
+host_vehicle_data.vehicle_automated_driving_function.adaptive_cruise_control.enabled,,,,,,,,ACC: Whether the driver has switched it on. Values: 0=no|1=yes
+host_vehicle_data.vehicle_automated_driving_function.adaptive_cruise_control.failed,,,,,,,,ACC: Whether it has a fault. Values: 1=yes
+host_vehicle_data.vehicle_automated_driving_function.forward_collision_warning.state,,,,,,,,FCW: Forward collision warning. What it does now. Values: 0=off|1=unavailable|2=standby|3=active|4=override|5=fault. Check the numbers of your car
+host_vehicle_data.vehicle_automated_driving_function.forward_collision_warning.warning,,,,,,,,FCW: Whether it warns. Values: 0=no warning|1=warning|2=strong warning. One signal for both sides has 1=warning left|2=warning right
+host_vehicle_data.vehicle_automated_driving_function.forward_collision_warning.time_to_collision,,,,,,,,FCW: Time to collision
+host_vehicle_data.vehicle_automated_driving_function.forward_collision_warning.enabled,,,,,,,,FCW: Whether the driver has switched it on. Values: 0=no|1=yes
+host_vehicle_data.vehicle_automated_driving_function.forward_collision_warning.failed,,,,,,,,FCW: Whether it has a fault. Values: 1=yes
+host_vehicle_data.vehicle_automated_driving_function.automatic_emergency_braking.state,,,,,,,,AEB: Automatic emergency braking. What it does now. Values: 0=off|1=unavailable|2=standby|3=active|4=override|5=fault. Check the numbers of your car
+host_vehicle_data.vehicle_automated_driving_function.automatic_emergency_braking.warning,,,,,,,,AEB: Whether it warns. Values: 0=no warning|1=warning|2=strong warning. One signal for both sides has 1=warning left|2=warning right
+host_vehicle_data.vehicle_automated_driving_function.automatic_emergency_braking.active,,,,,,,,"AEB: Whether it controls the car now, if there is a signal only for that. Values: 1=yes"
+host_vehicle_data.vehicle_automated_driving_function.automatic_emergency_braking.requested_acceleration,,,,,,,,AEB: The acceleration or the braking that it asks for
+host_vehicle_data.vehicle_automated_driving_function.automatic_emergency_braking.time_to_collision,,,,,,,,AEB: Time to collision
+host_vehicle_data.vehicle_automated_driving_function.automatic_emergency_braking.driver_override.active,,,,,,,,"AEB: Whether the driver overrides it, for example with the accelerator. Values: 1=yes"
+host_vehicle_data.vehicle_automated_driving_function.automatic_emergency_braking.enabled,,,,,,,,AEB: Whether the driver has switched it on. Values: 0=no|1=yes
+host_vehicle_data.vehicle_automated_driving_function.automatic_emergency_braking.failed,,,,,,,,AEB: Whether it has a fault. Values: 1=yes
+host_vehicle_data.vehicle_automated_driving_function.emergency_brake_assist.state,,,,,,,,"EBA: Emergency brake assist, which helps a driver who brakes. What it does now. Values: 0=off|1=unavailable|2=standby|3=active|4=override|5=fault. Check the numbers of your car. Not from OSI"
+host_vehicle_data.vehicle_automated_driving_function.emergency_brake_assist.active,,,,,,,,"EBA: Whether it controls the car now, if there is a signal only for that. Values: 1=yes"
+host_vehicle_data.vehicle_automated_driving_function.emergency_brake_assist.requested_acceleration,,,,,,,,EBA: The acceleration or the braking that it asks for
+host_vehicle_data.vehicle_automated_driving_function.emergency_brake_assist.failed,,,,,,,,EBA: Whether it has a fault. Values: 1=yes
+host_vehicle_data.vehicle_automated_driving_function.automatic_emergency_steering.state,,,,,,,,AES: Automatic emergency steering. What it does now. Values: 0=off|1=unavailable|2=standby|3=active|4=override|5=fault. Check the numbers of your car
+host_vehicle_data.vehicle_automated_driving_function.automatic_emergency_steering.active,,,,,,,,"AES: Whether it controls the car now, if there is a signal only for that. Values: 1=yes"
+host_vehicle_data.vehicle_automated_driving_function.automatic_emergency_steering.failed,,,,,,,,AES: Whether it has a fault. Values: 1=yes
+host_vehicle_data.vehicle_automated_driving_function.lane_departure_warning.state,,,,,,,,LDW: Lane departure warning. What it does now. Values: 0=off|1=unavailable|2=standby|3=active|4=override|5=fault. Check the numbers of your car
+host_vehicle_data.vehicle_automated_driving_function.lane_departure_warning.warning,,,,,,,,LDW: Whether it warns. Values: 0=no warning|1=warning|2=strong warning. One signal for both sides has 1=warning left|2=warning right
+host_vehicle_data.vehicle_automated_driving_function.lane_departure_warning.warning_left,,,,,,,,LDW: Whether it warns of something on the left. Values: 0=no warning|1=warning|2=strong warning
+host_vehicle_data.vehicle_automated_driving_function.lane_departure_warning.warning_right,,,,,,,,LDW: Whether it warns of something on the right. Values: 0=no warning|1=warning|2=strong warning
+host_vehicle_data.vehicle_automated_driving_function.lane_departure_warning.enabled,,,,,,,,LDW: Whether the driver has switched it on. Values: 0=no|1=yes
+host_vehicle_data.vehicle_automated_driving_function.lane_departure_warning.failed,,,,,,,,LDW: Whether it has a fault. Values: 1=yes
+host_vehicle_data.vehicle_automated_driving_function.lane_keeping_assist.state,,,,,,,,LKA: Lane keeping assist. What it does now. Values: 0=off|1=unavailable|2=standby|3=active|4=override|5=fault. Check the numbers of your car
+host_vehicle_data.vehicle_automated_driving_function.lane_keeping_assist.warning,,,,,,,,LKA: Whether it warns. Values: 0=no warning|1=warning|2=strong warning. One signal for both sides has 1=warning left|2=warning right
+host_vehicle_data.vehicle_automated_driving_function.lane_keeping_assist.warning_left,,,,,,,,LKA: Whether it warns of something on the left. Values: 0=no warning|1=warning|2=strong warning
+host_vehicle_data.vehicle_automated_driving_function.lane_keeping_assist.warning_right,,,,,,,,LKA: Whether it warns of something on the right. Values: 0=no warning|1=warning|2=strong warning
+host_vehicle_data.vehicle_automated_driving_function.lane_keeping_assist.active,,,,,,,,"LKA: Whether it controls the car now, if there is a signal only for that. Values: 1=yes"
+host_vehicle_data.vehicle_automated_driving_function.lane_keeping_assist.driver_override.active,,,,,,,,"LKA: Whether the driver overrides it, for example with the accelerator. Values: 1=yes"
+host_vehicle_data.vehicle_automated_driving_function.lane_keeping_assist.enabled,,,,,,,,LKA: Whether the driver has switched it on. Values: 0=no|1=yes
+host_vehicle_data.vehicle_automated_driving_function.lane_keeping_assist.failed,,,,,,,,LKA: Whether it has a fault. Values: 1=yes
+host_vehicle_data.vehicle_automated_driving_function.blind_spot_warning.state,,,,,,,,BSW: Blind spot warning. What it does now. Values: 0=off|1=unavailable|2=standby|3=active|4=override|5=fault. Check the numbers of your car
+host_vehicle_data.vehicle_automated_driving_function.blind_spot_warning.warning,,,,,,,,BSW: Whether it warns. Values: 0=no warning|1=warning|2=strong warning. One signal for both sides has 1=warning left|2=warning right
+host_vehicle_data.vehicle_automated_driving_function.blind_spot_warning.warning_left,,,,,,,,BSW: Whether it warns of something on the left. Values: 0=no warning|1=warning|2=strong warning
+host_vehicle_data.vehicle_automated_driving_function.blind_spot_warning.warning_right,,,,,,,,BSW: Whether it warns of something on the right. Values: 0=no warning|1=warning|2=strong warning
+host_vehicle_data.vehicle_automated_driving_function.blind_spot_warning.enabled,,,,,,,,BSW: Whether the driver has switched it on. Values: 0=no|1=yes
+host_vehicle_data.vehicle_automated_driving_function.blind_spot_warning.failed,,,,,,,,BSW: Whether it has a fault. Values: 1=yes
+host_vehicle_data.vehicle_automated_driving_function.lane_change_assist.state,,,,,,,,"LCA: Lane change assist, for cars that come closer from behind. What it does now. Values: 0=off|1=unavailable|2=standby|3=active|4=override|5=fault. Check the numbers of your car. Not from OSI"
+host_vehicle_data.vehicle_automated_driving_function.lane_change_assist.warning,,,,,,,,LCA: Whether it warns. Values: 0=no warning|1=warning|2=strong warning. One signal for both sides has 1=warning left|2=warning right
+host_vehicle_data.vehicle_automated_driving_function.lane_change_assist.warning_left,,,,,,,,LCA: Whether it warns of something on the left. Values: 0=no warning|1=warning|2=strong warning
+host_vehicle_data.vehicle_automated_driving_function.lane_change_assist.warning_right,,,,,,,,LCA: Whether it warns of something on the right. Values: 0=no warning|1=warning|2=strong warning
+host_vehicle_data.vehicle_automated_driving_function.lane_change_assist.enabled,,,,,,,,LCA: Whether the driver has switched it on. Values: 0=no|1=yes
+host_vehicle_data.vehicle_automated_driving_function.lane_change_assist.failed,,,,,,,,LCA: Whether it has a fault. Values: 1=yes
+host_vehicle_data.vehicle_automated_driving_function.rear_cross_traffic_warning.state,,,,,,,,RCTA: Rear cross traffic alert. What it does now. Values: 0=off|1=unavailable|2=standby|3=active|4=override|5=fault. Check the numbers of your car
+host_vehicle_data.vehicle_automated_driving_function.rear_cross_traffic_warning.warning,,,,,,,,RCTA: Whether it warns. Values: 0=no warning|1=warning|2=strong warning. One signal for both sides has 1=warning left|2=warning right
+host_vehicle_data.vehicle_automated_driving_function.rear_cross_traffic_warning.warning_left,,,,,,,,RCTA: Whether it warns of something on the left. Values: 0=no warning|1=warning|2=strong warning
+host_vehicle_data.vehicle_automated_driving_function.rear_cross_traffic_warning.warning_right,,,,,,,,RCTA: Whether it warns of something on the right. Values: 0=no warning|1=warning|2=strong warning
+host_vehicle_data.vehicle_automated_driving_function.rear_cross_traffic_warning.enabled,,,,,,,,RCTA: Whether the driver has switched it on. Values: 0=no|1=yes
+host_vehicle_data.vehicle_automated_driving_function.rear_cross_traffic_warning.failed,,,,,,,,RCTA: Whether it has a fault. Values: 1=yes
+host_vehicle_data.vehicle_automated_driving_function.rear_collision_warning.state,,,,,,,,RCW: Rear collision warning. What it does now. Values: 0=off|1=unavailable|2=standby|3=active|4=override|5=fault. Check the numbers of your car. Not from OSI
+host_vehicle_data.vehicle_automated_driving_function.rear_collision_warning.warning,,,,,,,,RCW: Whether it warns. Values: 0=no warning|1=warning|2=strong warning. One signal for both sides has 1=warning left|2=warning right
+host_vehicle_data.vehicle_automated_driving_function.rear_collision_warning.enabled,,,,,,,,RCW: Whether the driver has switched it on. Values: 0=no|1=yes
+host_vehicle_data.vehicle_automated_driving_function.rear_collision_warning.failed,,,,,,,,RCW: Whether it has a fault. Values: 1=yes
+host_vehicle_data.vehicle_automated_driving_function.reverse_automatic_emergency_braking.state,,,,,,,,Rear AEB: Automatic emergency braking while driving backwards. What it does now. Values: 0=off|1=unavailable|2=standby|3=active|4=override|5=fault. Check the numbers of your car
+host_vehicle_data.vehicle_automated_driving_function.reverse_automatic_emergency_braking.active,,,,,,,,"Rear AEB: Whether it controls the car now, if there is a signal only for that. Values: 1=yes"
+host_vehicle_data.vehicle_automated_driving_function.reverse_automatic_emergency_braking.requested_acceleration,,,,,,,,Rear AEB: The acceleration or the braking that it asks for
+host_vehicle_data.vehicle_automated_driving_function.reverse_automatic_emergency_braking.enabled,,,,,,,,Rear AEB: Whether the driver has switched it on. Values: 0=no|1=yes
+host_vehicle_data.vehicle_automated_driving_function.reverse_automatic_emergency_braking.failed,,,,,,,,Rear AEB: Whether it has a fault. Values: 1=yes
+host_vehicle_data.vehicle_automated_driving_function.door_open_warning.state,,,,,,,,DOW: Door open warning. What it does now. Values: 0=off|1=unavailable|2=standby|3=active|4=override|5=fault. Check the numbers of your car. Not from OSI
+host_vehicle_data.vehicle_automated_driving_function.door_open_warning.warning,,,,,,,,DOW: Whether it warns. Values: 0=no warning|1=warning|2=strong warning. One signal for both sides has 1=warning left|2=warning right
+host_vehicle_data.vehicle_automated_driving_function.door_open_warning.warning_left,,,,,,,,DOW: Whether it warns of something on the left. Values: 0=no warning|1=warning|2=strong warning
+host_vehicle_data.vehicle_automated_driving_function.door_open_warning.warning_right,,,,,,,,DOW: Whether it warns of something on the right. Values: 0=no warning|1=warning|2=strong warning
+host_vehicle_data.vehicle_automated_driving_function.door_open_warning.enabled,,,,,,,,DOW: Whether the driver has switched it on. Values: 0=no|1=yes
+host_vehicle_data.vehicle_automated_driving_function.door_open_warning.failed,,,,,,,,DOW: Whether it has a fault. Values: 1=yes
+host_vehicle_data.vehicle_automated_driving_function.parking_collision_warning.state,,,,,,,,PDC: Parking collision warning. What it does now. Values: 0=off|1=unavailable|2=standby|3=active|4=override|5=fault. Check the numbers of your car
+host_vehicle_data.vehicle_automated_driving_function.parking_collision_warning.warning,,,,,,,,PDC: Whether it warns. Values: 0=no warning|1=warning|2=strong warning. One signal for both sides has 1=warning left|2=warning right
+host_vehicle_data.vehicle_automated_driving_function.parking_collision_warning.enabled,,,,,,,,PDC: Whether the driver has switched it on. Values: 0=no|1=yes
+host_vehicle_data.vehicle_automated_driving_function.parking_collision_warning.failed,,,,,,,,PDC: Whether it has a fault. Values: 1=yes
 option.wheelbase,2.7,,,,,,,"From the front axle to the rear axle, in m. Write it in the column ""signal"""
 option.track_width,1.55,,,,,,,"From the left wheel to the right wheel, in m. Write it in the column ""signal"""
 option.wheel_radius,0.32,,,,,,,"In m. Only for wheels in rpm or rad/s. Write it in the column ""signal"""
@@ -423,3 +504,117 @@ sensor_data.front_right_radar.health.object_count,,,,,,,,State of the sensor: Ho
 sensor_data.front_right_radar.health.object_list_full,,,,,,,,State of the sensor: Whether it sees more objects than it can send
 sensor_data.front_right_radar.health.objects_status,,,,,,,,State of the sensor: State of its list of objects
 sensor_data.front_right_radar.health.lanes_status,,,,,,,,State of the sensor: State of its lane lines
+sensor_data.rear_left_radar.mounting_position.position.x,-0.8,,,,,,,"Where the sensor is, in m ahead of the rear axle. Write it in the column ""signal"""
+sensor_data.rear_left_radar.mounting_position.position.y,0.8,,,,,,,"Where the sensor is, in m to the left of the middle of the car. Write it in the column ""signal"""
+sensor_data.rear_left_radar.mounting_position.position.z,0.2,,,,,,,"Where the sensor is, in m above the middle of the rear axle. Only needed for heights above the sensor. Write it in the column ""signal"""
+sensor_data.rear_left_radar.mounting_position.orientation.yaw,130,,,,,deg,,"Where it looks: 0 is ahead, 90 deg to the left. 0 too, if it sends its values in the directions of the car. Write it in the column ""signal"""
+sensor_data.rear_left_radar.option.objects_positive,left,,,,,,,"Side of a positive distance to an object, sign, light or point of the free space: left or right. Write it in the column ""signal"""
+sensor_data.rear_left_radar.option.objects_speed,relative,,,,,,,"Speed of objects: relative to the own car, or over ground. Write it in the column ""signal"""
+sensor_data.rear_left_radar.option.objects_distance_to,side,,,,,,,"Distances to the closest side of the object, or to its center. The reference_point says it better, if there is one. Write it in the column ""signal"""
+sensor_data.rear_left_radar.option.lanes_positive,left,,,,,,,"Side of a positive distance to a line: left or right. Write it in the column ""signal"""
+sensor_data.rear_left_radar.moving_object.{n}.base.position.x,,,,,,,,Distance ahead of the sensor
+sensor_data.rear_left_radar.moving_object.{n}.base.position.y,,,,,,,,Distance to the side
+sensor_data.rear_left_radar.moving_object.{n}.base.position.z,,,,,,,,Height of the middle of the object above the sensor
+sensor_data.rear_left_radar.moving_object.{n}.base.velocity.x,,,,,,,,Speed in the same direction as the distance ahead
+sensor_data.rear_left_radar.moving_object.{n}.base.velocity.y,,,,,,,,Speed to the side
+sensor_data.rear_left_radar.moving_object.{n}.candidate.type,,,,,,,,Type. Values: 1=car|2=truck|3=motorcycle|4=bicycle|5=pedestrian
+sensor_data.rear_left_radar.moving_object.{n}.valid,,,,,,,,Whether there is one: 0 is none. Values: 0=invalid. Not from OSI
+sensor_data.rear_left_radar.moving_object.{n}.header.tracking_id,,,,,,,,"ID. If one of them means that there is nothing, Values: 0=invalid. Needed when all objects are sent in the same message, one after the other: then leave out {n} everywhere, as in moving_object.base.position.x"
+sensor_data.rear_left_radar.moving_object.{n}.header.existence_probability,,,,,,,,"How sure the sensor is that it exists, 0 to 1 or in %. 0 is none"
+sensor_data.rear_left_radar.moving_object.{n}.base.dimension.length,,,,,,,,Length of the object
+sensor_data.rear_left_radar.moving_object.{n}.base.dimension.width,,,,,,,,Width of the object
+sensor_data.rear_left_radar.moving_object.{n}.base.dimension.height,,,,,,,,"Height of the object. Without it, a usual one for the type is drawn in 3D"
+sensor_data.rear_left_radar.moving_object.{n}.base.orientation.yaw,,,,,,,,Direction of the object. 0 is where the sensor looks
+sensor_data.rear_left_radar.moving_object.{n}.reference_point,,,,,,,,The point of the object to which the distances are measured. Values: 0=rear|1=rear left|2=left|3=front left|4=front|5=front right|6=right|7=rear right|8=center. Check the numbers of your sensor
+sensor_data.rear_left_radar.moving_object.{n}.header.measurement_state,,,,,,,,"Measured now, or only predicted. Values: 0=measured|1=predicted. Check the numbers of your sensor"
+sensor_data.rear_left_radar.moving_object.{n}.movement_state,,,,,,,,"Moving, stopped or stationary. Values: 2=moving|3=stopped|4=stationary"
+sensor_data.rear_left_radar.moving_object.{n}.movement_direction,,,,,,,,"The same way as the own car, towards it, or crossing. Values: 1=oncoming|2=same|3=crossing. Not from OSI"
+sensor_data.rear_left_radar.moving_object.{n}.base.acceleration.x,,,,,,,,Acceleration ahead
+sensor_data.rear_left_radar.moving_object.{n}.base.acceleration.y,,,,,,,,Acceleration to the side
+sensor_data.rear_left_radar.moving_object.{n}.base.orientation_rate.yaw,,,,,,,,How fast the object turns
+sensor_data.rear_left_radar.moving_object.{n}.candidate.probability,,,,,,,,"How sure the sensor is about the type, 0 to 1 or in %"
+sensor_data.rear_left_radar.moving_object.{n}.obstacle_probability,,,,,,,,"How sure the sensor is that the car cannot drive over it, 0 to 1 or in %. Not from OSI"
+sensor_data.rear_left_radar.moving_object.{n}.header.age,,,,,,,,"How long the object is known. For a number of cycles, write how long one is in the column ""factor"", such as 0.05, and s as the unit"
+sensor_data.rear_left_radar.moving_object.{n}.radar_specifics.rcs,,,,,,,,"Radar cross section, in dBsm"
+sensor_data.rear_left_radar.moving_object.{n}.time_to_collision,,,,,,,,Time to collision. Not from OSI
+sensor_data.rear_left_radar.moving_object.{n}.time_to_maneuver,,,,,,,,"The second time that some functions send, TTM. Not from OSI"
+sensor_data.rear_left_radar.moving_object.{n}.target_zone,,,,,,,,"The zone of a function in which the target is, such as the blind spot. Not from OSI"
+sensor_data.rear_left_radar.moving_object.{n}.assigned_lane,,,,,,,,The lane in which the object drives. Not from OSI
+sensor_data.rear_left_radar.moving_object.{n}.occlusion,,,,,,,,How much of it is hidden. Not from OSI
+sensor_data.rear_left_radar.moving_object.{n}.selected,,,,,,,,"Whether a function has chosen this object, such as the car that the own one follows. Not from OSI"
+sensor_data.rear_left_radar.moving_object.{n}.base_rmse.position.x,,,,,,,,Standard deviation of the distance ahead
+sensor_data.rear_left_radar.moving_object.{n}.base_rmse.position.y,,,,,,,,Standard deviation of the distance to the side
+sensor_data.rear_left_radar.moving_object.{n}.base_rmse.velocity.x,,,,,,,,Standard deviation of the speed ahead
+sensor_data.rear_left_radar.moving_object.{n}.base_rmse.velocity.y,,,,,,,,Standard deviation of the speed to the side
+sensor_data.rear_left_radar.moving_object.{n}.base_rmse.acceleration.x,,,,,,,,Standard deviation of the acceleration ahead
+sensor_data.rear_left_radar.moving_object.{n}.base_rmse.acceleration.y,,,,,,,,Standard deviation of the acceleration to the side
+sensor_data.rear_left_radar.health.status,,,,,,,,State of the sensor. Values: 0=init|1=ok|2=reduced
+sensor_data.rear_left_radar.health.blind,,,,,,,,"State of the sensor: Whether it is blind, for example because of dirt or snow. Values: 1=blind"
+sensor_data.rear_left_radar.health.failed,,,,,,,,State of the sensor: Whether it has failed. Values: 1=fault
+sensor_data.rear_left_radar.health.too_hot,,,,,,,,State of the sensor: Whether it is too hot. Values: 1=too hot
+sensor_data.rear_left_radar.health.misaligned,,,,,,,,State of the sensor: Whether it looks too far to the side. Values: 1=out of range
+sensor_data.rear_left_radar.health.misaligned_up,,,,,,,,State of the sensor: Whether it looks too far up or down. Values: 1=out of range
+sensor_data.rear_left_radar.health.measured_yaw,,,,,,,,State of the sensor: How far it is turned to the side from where it should look
+sensor_data.rear_left_radar.health.measured_pitch,,,,,,,,State of the sensor: How far it is tilted up or down
+sensor_data.rear_left_radar.health.starting,,,,,,,,State of the sensor: Whether it is not ready yet. Values: 1=init
+sensor_data.rear_left_radar.health.object_count,,,,,,,,State of the sensor: How many objects it says that it sends. It is compared with those that arrive
+sensor_data.rear_left_radar.health.object_list_full,,,,,,,,State of the sensor: Whether it sees more objects than it can send
+sensor_data.rear_left_radar.health.objects_status,,,,,,,,State of the sensor: State of its list of objects
+sensor_data.rear_left_radar.health.lanes_status,,,,,,,,State of the sensor: State of its lane lines
+sensor_data.rear_right_radar.mounting_position.position.x,-0.8,,,,,,,"Where the sensor is, in m ahead of the rear axle. Write it in the column ""signal"""
+sensor_data.rear_right_radar.mounting_position.position.y,-0.8,,,,,,,"Where the sensor is, in m to the left of the middle of the car. Write it in the column ""signal"""
+sensor_data.rear_right_radar.mounting_position.position.z,0.2,,,,,,,"Where the sensor is, in m above the middle of the rear axle. Only needed for heights above the sensor. Write it in the column ""signal"""
+sensor_data.rear_right_radar.mounting_position.orientation.yaw,-130,,,,,deg,,"Where it looks: 0 is ahead, 90 deg to the left. 0 too, if it sends its values in the directions of the car. Write it in the column ""signal"""
+sensor_data.rear_right_radar.option.objects_positive,left,,,,,,,"Side of a positive distance to an object, sign, light or point of the free space: left or right. Write it in the column ""signal"""
+sensor_data.rear_right_radar.option.objects_speed,relative,,,,,,,"Speed of objects: relative to the own car, or over ground. Write it in the column ""signal"""
+sensor_data.rear_right_radar.option.objects_distance_to,side,,,,,,,"Distances to the closest side of the object, or to its center. The reference_point says it better, if there is one. Write it in the column ""signal"""
+sensor_data.rear_right_radar.option.lanes_positive,left,,,,,,,"Side of a positive distance to a line: left or right. Write it in the column ""signal"""
+sensor_data.rear_right_radar.moving_object.{n}.base.position.x,,,,,,,,Distance ahead of the sensor
+sensor_data.rear_right_radar.moving_object.{n}.base.position.y,,,,,,,,Distance to the side
+sensor_data.rear_right_radar.moving_object.{n}.base.position.z,,,,,,,,Height of the middle of the object above the sensor
+sensor_data.rear_right_radar.moving_object.{n}.base.velocity.x,,,,,,,,Speed in the same direction as the distance ahead
+sensor_data.rear_right_radar.moving_object.{n}.base.velocity.y,,,,,,,,Speed to the side
+sensor_data.rear_right_radar.moving_object.{n}.candidate.type,,,,,,,,Type. Values: 1=car|2=truck|3=motorcycle|4=bicycle|5=pedestrian
+sensor_data.rear_right_radar.moving_object.{n}.valid,,,,,,,,Whether there is one: 0 is none. Values: 0=invalid. Not from OSI
+sensor_data.rear_right_radar.moving_object.{n}.header.tracking_id,,,,,,,,"ID. If one of them means that there is nothing, Values: 0=invalid. Needed when all objects are sent in the same message, one after the other: then leave out {n} everywhere, as in moving_object.base.position.x"
+sensor_data.rear_right_radar.moving_object.{n}.header.existence_probability,,,,,,,,"How sure the sensor is that it exists, 0 to 1 or in %. 0 is none"
+sensor_data.rear_right_radar.moving_object.{n}.base.dimension.length,,,,,,,,Length of the object
+sensor_data.rear_right_radar.moving_object.{n}.base.dimension.width,,,,,,,,Width of the object
+sensor_data.rear_right_radar.moving_object.{n}.base.dimension.height,,,,,,,,"Height of the object. Without it, a usual one for the type is drawn in 3D"
+sensor_data.rear_right_radar.moving_object.{n}.base.orientation.yaw,,,,,,,,Direction of the object. 0 is where the sensor looks
+sensor_data.rear_right_radar.moving_object.{n}.reference_point,,,,,,,,The point of the object to which the distances are measured. Values: 0=rear|1=rear left|2=left|3=front left|4=front|5=front right|6=right|7=rear right|8=center. Check the numbers of your sensor
+sensor_data.rear_right_radar.moving_object.{n}.header.measurement_state,,,,,,,,"Measured now, or only predicted. Values: 0=measured|1=predicted. Check the numbers of your sensor"
+sensor_data.rear_right_radar.moving_object.{n}.movement_state,,,,,,,,"Moving, stopped or stationary. Values: 2=moving|3=stopped|4=stationary"
+sensor_data.rear_right_radar.moving_object.{n}.movement_direction,,,,,,,,"The same way as the own car, towards it, or crossing. Values: 1=oncoming|2=same|3=crossing. Not from OSI"
+sensor_data.rear_right_radar.moving_object.{n}.base.acceleration.x,,,,,,,,Acceleration ahead
+sensor_data.rear_right_radar.moving_object.{n}.base.acceleration.y,,,,,,,,Acceleration to the side
+sensor_data.rear_right_radar.moving_object.{n}.base.orientation_rate.yaw,,,,,,,,How fast the object turns
+sensor_data.rear_right_radar.moving_object.{n}.candidate.probability,,,,,,,,"How sure the sensor is about the type, 0 to 1 or in %"
+sensor_data.rear_right_radar.moving_object.{n}.obstacle_probability,,,,,,,,"How sure the sensor is that the car cannot drive over it, 0 to 1 or in %. Not from OSI"
+sensor_data.rear_right_radar.moving_object.{n}.header.age,,,,,,,,"How long the object is known. For a number of cycles, write how long one is in the column ""factor"", such as 0.05, and s as the unit"
+sensor_data.rear_right_radar.moving_object.{n}.radar_specifics.rcs,,,,,,,,"Radar cross section, in dBsm"
+sensor_data.rear_right_radar.moving_object.{n}.time_to_collision,,,,,,,,Time to collision. Not from OSI
+sensor_data.rear_right_radar.moving_object.{n}.time_to_maneuver,,,,,,,,"The second time that some functions send, TTM. Not from OSI"
+sensor_data.rear_right_radar.moving_object.{n}.target_zone,,,,,,,,"The zone of a function in which the target is, such as the blind spot. Not from OSI"
+sensor_data.rear_right_radar.moving_object.{n}.assigned_lane,,,,,,,,The lane in which the object drives. Not from OSI
+sensor_data.rear_right_radar.moving_object.{n}.occlusion,,,,,,,,How much of it is hidden. Not from OSI
+sensor_data.rear_right_radar.moving_object.{n}.selected,,,,,,,,"Whether a function has chosen this object, such as the car that the own one follows. Not from OSI"
+sensor_data.rear_right_radar.moving_object.{n}.base_rmse.position.x,,,,,,,,Standard deviation of the distance ahead
+sensor_data.rear_right_radar.moving_object.{n}.base_rmse.position.y,,,,,,,,Standard deviation of the distance to the side
+sensor_data.rear_right_radar.moving_object.{n}.base_rmse.velocity.x,,,,,,,,Standard deviation of the speed ahead
+sensor_data.rear_right_radar.moving_object.{n}.base_rmse.velocity.y,,,,,,,,Standard deviation of the speed to the side
+sensor_data.rear_right_radar.moving_object.{n}.base_rmse.acceleration.x,,,,,,,,Standard deviation of the acceleration ahead
+sensor_data.rear_right_radar.moving_object.{n}.base_rmse.acceleration.y,,,,,,,,Standard deviation of the acceleration to the side
+sensor_data.rear_right_radar.health.status,,,,,,,,State of the sensor. Values: 0=init|1=ok|2=reduced
+sensor_data.rear_right_radar.health.blind,,,,,,,,"State of the sensor: Whether it is blind, for example because of dirt or snow. Values: 1=blind"
+sensor_data.rear_right_radar.health.failed,,,,,,,,State of the sensor: Whether it has failed. Values: 1=fault
+sensor_data.rear_right_radar.health.too_hot,,,,,,,,State of the sensor: Whether it is too hot. Values: 1=too hot
+sensor_data.rear_right_radar.health.misaligned,,,,,,,,State of the sensor: Whether it looks too far to the side. Values: 1=out of range
+sensor_data.rear_right_radar.health.misaligned_up,,,,,,,,State of the sensor: Whether it looks too far up or down. Values: 1=out of range
+sensor_data.rear_right_radar.health.measured_yaw,,,,,,,,State of the sensor: How far it is turned to the side from where it should look
+sensor_data.rear_right_radar.health.measured_pitch,,,,,,,,State of the sensor: How far it is tilted up or down
+sensor_data.rear_right_radar.health.starting,,,,,,,,State of the sensor: Whether it is not ready yet. Values: 1=init
+sensor_data.rear_right_radar.health.object_count,,,,,,,,State of the sensor: How many objects it says that it sends. It is compared with those that arrive
+sensor_data.rear_right_radar.health.object_list_full,,,,,,,,State of the sensor: Whether it sees more objects than it can send
+sensor_data.rear_right_radar.health.objects_status,,,,,,,,State of the sensor: State of its list of objects
+sensor_data.rear_right_radar.health.lanes_status,,,,,,,,State of the sensor: State of its lane lines

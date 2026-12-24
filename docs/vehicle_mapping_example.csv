@@ -21,6 +21,29 @@ host_vehicle_data.light_state.front_fog_light,FogLightFront,,,
 host_vehicle_data.light_state.rear_fog_light,FogLightRear,,,
 host_vehicle_data.vehicle_localization.geodetic_position.latitude,Latitude,,,
 host_vehicle_data.vehicle_localization.geodetic_position.longitude,Longitude,,,
+host_vehicle_data.vehicle_automated_driving_function.adaptive_cruise_control.state,ACC_Status,,,What the functions of the car do
+host_vehicle_data.vehicle_automated_driving_function.adaptive_cruise_control.set_speed,ACC_SetSpeed,,,
+host_vehicle_data.vehicle_automated_driving_function.adaptive_cruise_control.time_gap,ACC_TimeGap,,,
+host_vehicle_data.vehicle_automated_driving_function.adaptive_cruise_control.target_distance,ACC_TargetDistance,,,
+host_vehicle_data.vehicle_automated_driving_function.adaptive_cruise_control.requested_acceleration,ACC_AccelRequest,,,
+host_vehicle_data.vehicle_automated_driving_function.forward_collision_warning.state,FCW_Status,,,
+host_vehicle_data.vehicle_automated_driving_function.forward_collision_warning.warning,FCW_Warning,,,
+host_vehicle_data.vehicle_automated_driving_function.automatic_emergency_braking.state,AEB_Status,,,
+host_vehicle_data.vehicle_automated_driving_function.automatic_emergency_braking.requested_acceleration,AEB_DecelRequest,,,
+host_vehicle_data.vehicle_automated_driving_function.automatic_emergency_braking.time_to_collision,AEB_TTC,,,
+host_vehicle_data.vehicle_automated_driving_function.emergency_brake_assist.state,EBA_Status,,,Helps the driver who brakes
+host_vehicle_data.vehicle_automated_driving_function.lane_departure_warning.state,LDW_Status,,,
+host_vehicle_data.vehicle_automated_driving_function.lane_departure_warning.warning_left,LDW_WarnLeft,,,
+host_vehicle_data.vehicle_automated_driving_function.lane_departure_warning.warning_right,LDW_WarnRight,,,
+host_vehicle_data.vehicle_automated_driving_function.lane_keeping_assist.state,LKA_Status,,,
+host_vehicle_data.vehicle_automated_driving_function.blind_spot_warning.state,BSW_Status,,,From the rear radars
+host_vehicle_data.vehicle_automated_driving_function.blind_spot_warning.warning_left,BSW_WarnLeft,,,
+host_vehicle_data.vehicle_automated_driving_function.blind_spot_warning.warning_right,BSW_WarnRight,,,
+host_vehicle_data.vehicle_automated_driving_function.lane_change_assist.warning_left,LCA_WarnLeft,,,Somebody comes closer from behind
+host_vehicle_data.vehicle_automated_driving_function.lane_change_assist.warning_right,LCA_WarnRight,,,
+host_vehicle_data.vehicle_automated_driving_function.rear_cross_traffic_warning.state,RCTA_Status,,,While the car drives backwards
+host_vehicle_data.vehicle_automated_driving_function.rear_cross_traffic_warning.warning_left,RCTA_WarnLeft,,,
+host_vehicle_data.vehicle_automated_driving_function.rear_cross_traffic_warning.warning_right,RCTA_WarnRight,,,
 sensor_data.front_radar.mounting_position.position.x,3.65,,,Radar: place
 sensor_data.front_radar.moving_object.{n}.base.position.x,Obj{n}_DistX,,,Radar: objects
 sensor_data.front_radar.moving_object.{n}.base.position.y,Obj{n}_DistY,,,
@@ -215,12 +238,12 @@ sensor_data.front_left_radar.moving_object.{n}.base.velocity.x,CrFL_Obj{n}_VelX,
 sensor_data.front_left_radar.moving_object.{n}.base.velocity.y,CrFL_Obj{n}_VelY,,,
 sensor_data.front_left_radar.moving_object.{n}.base.orientation.yaw,CrFL_Obj{n}_Heading,,,
 sensor_data.front_left_radar.moving_object.{n}.valid,CrFL_Obj{n}_Valid,,,
-sensor_data.rear_left_radar.mounting_position.position.x,-0.8,,,Rear corner radar: place
+sensor_data.rear_left_radar.mounting_position.position.x,-0.8,,,Left rear corner radar: place
 sensor_data.rear_left_radar.mounting_position.position.y,0.8,,,
 sensor_data.rear_left_radar.mounting_position.position.z,0.2,,,
 sensor_data.rear_left_radar.mounting_position.orientation.yaw,130,deg,,
 sensor_data.rear_left_radar.option.objects_distance_to,center,,,
-sensor_data.rear_left_radar.moving_object.{n}.base.position.x,CrRL_Obj{n}_PosX,,,Rear corner radar: objects
+sensor_data.rear_left_radar.moving_object.{n}.base.position.x,CrRL_Obj{n}_PosX,,,Left rear corner radar: objects
 sensor_data.rear_left_radar.moving_object.{n}.base.position.y,CrRL_Obj{n}_PosY,,,
 sensor_data.rear_left_radar.moving_object.{n}.base.position.z,CrRL_Obj{n}_PosZ,,,
 sensor_data.rear_left_radar.moving_object.{n}.base.velocity.x,CrRL_Obj{n}_VelX,,,
@@ -231,3 +254,19 @@ sensor_data.rear_left_radar.moving_object.{n}.candidate.type,CrRL_Obj{n}_Class,,
 sensor_data.rear_left_radar.moving_object.{n}.valid,CrRL_Obj{n}_Valid,,,
 sensor_data.rear_left_radar.moving_object.{n}.target_zone,CrRL_Obj{n}_Zone,,,The blind spot
 sensor_data.rear_left_radar.moving_object.{n}.time_to_maneuver,CrRL_Obj{n}_TTM,,,Time until it is in the blind spot
+sensor_data.rear_right_radar.mounting_position.position.x,-0.8,,,Right rear corner radar: place
+sensor_data.rear_right_radar.mounting_position.position.y,-0.8,,,
+sensor_data.rear_right_radar.mounting_position.position.z,0.2,,,
+sensor_data.rear_right_radar.mounting_position.orientation.yaw,-130,deg,,
+sensor_data.rear_right_radar.option.objects_distance_to,center,,,
+sensor_data.rear_right_radar.moving_object.{n}.base.position.x,CrRR_Obj{n}_PosX,,,Right rear corner radar: objects
+sensor_data.rear_right_radar.moving_object.{n}.base.position.y,CrRR_Obj{n}_PosY,,,
+sensor_data.rear_right_radar.moving_object.{n}.base.position.z,CrRR_Obj{n}_PosZ,,,
+sensor_data.rear_right_radar.moving_object.{n}.base.velocity.x,CrRR_Obj{n}_VelX,,,
+sensor_data.rear_right_radar.moving_object.{n}.base.velocity.y,CrRR_Obj{n}_VelY,,,
+sensor_data.rear_right_radar.moving_object.{n}.base.orientation.yaw,CrRR_Obj{n}_Heading,,,
+sensor_data.rear_right_radar.moving_object.{n}.base.dimension.height,CrRR_Obj{n}_Height,,,
+sensor_data.rear_right_radar.moving_object.{n}.candidate.type,CrRR_Obj{n}_Class,,,
+sensor_data.rear_right_radar.moving_object.{n}.valid,CrRR_Obj{n}_Valid,,,
+sensor_data.rear_right_radar.moving_object.{n}.target_zone,CrRR_Obj{n}_Zone,,,The blind spot
+sensor_data.rear_right_radar.moving_object.{n}.time_to_maneuver,CrRR_Obj{n}_TTM,,,Time until it is in the blind spot

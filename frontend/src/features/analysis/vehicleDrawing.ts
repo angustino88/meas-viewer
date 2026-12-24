@@ -1,5 +1,6 @@
 import type { VehicleData } from '../../api/types'
 import { cssVar } from '../../shared/theme'
+import { type Alert, alertsOf } from './functions'
 import { drawLight, drawSign } from './signs'
 import { dashes, metres, nameOf, type Scene, WALKER } from './surroundings'
 import { type Camera, ownSpeed, type Pose, roundLength, type Size, toScreen } from './vehicle'
@@ -67,6 +68,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, size: Size, camera: Cam
   if (near) drawAround(ctx, size, camera, pose, near, { text, plot, muted }, colorOf, own ? [own] : [])
   drawCar(ctx, at(pose.x, pose.y), near ? camera.scale : Math.max(camera.scale, SMALLEST / LENGTH), { ...pose, heading: pose.heading - (camera.angle ?? 0) }, { text, plot, muted })
   if (near) drawSensors(ctx, at(pose.x, pose.y), camera.scale, pose.heading - (camera.angle ?? 0), near, colorOf, muted)
+  if (near) drawAlerts(ctx, at(pose.x, pose.y), camera.scale, pose.heading - (camera.angle ?? 0), alertsOf(near.functions))
   if (own) drawName(ctx, own.text, own.left, own.top, { text, plot, muted })
 }
 
@@ -105,6 +107,44 @@ function drawSensors(ctx: CanvasRenderingContext2D, at: { left: number; top: num
       ctx.lineWidth = 1.5
       ctx.stroke()
     } else ctx.fill()
+  }
+  ctx.restore()
+}
+
+/** Where a function warns or brakes: beside the car, or in front of it or behind it like waves. */
+function drawAlerts(ctx: CanvasRenderingContext2D, at: { left: number; top: number }, m: number, heading: number, alerts: Alert[]) {
+  ctx.save()
+  ctx.translate(at.left, at.top)
+  ctx.rotate(-heading)
+  ctx.lineCap = 'round'
+  const [front, side] = [LENGTH - CAR.behind, CAR.width / 2 + 0.4]
+  for (const { where, strong } of alerts) {
+    ctx.strokeStyle = strong ? RED : AMBER
+    const waves = (x: number, y: number, angle: number, half: number) => {
+      for (const [r, alpha] of [[0.9, 1], [1.5, 0.7], [2.1, 0.4]] as const) {
+        ctx.globalAlpha = alpha
+        ctx.lineWidth = Math.max(0.2 * m, 3)
+        ctx.beginPath()
+        ctx.arc(x * m, y * m, r * m, angle - half, angle + half)
+        ctx.stroke()
+      }
+    }
+    const bar = (from: number, to: number, y: number) => {
+      ctx.lineWidth = Math.max(0.3 * m, 4)
+      ctx.beginPath()
+      ctx.moveTo(from * m, y * m)
+      ctx.lineTo(to * m, y * m)
+      ctx.stroke()
+    }
+    if (where === 'front') waves(front - 0.3, 0, 0, 0.75)
+    else if (where === 'rear') waves(-CAR.behind + 0.3, 0, Math.PI, 0.75)
+    else {
+      const y = where.endsWith('left') ? -1 : 1
+      if (where.startsWith('rear_')) waves(-CAR.behind + 0.2, 0.6 * y, y * 2.1, 0.5)
+      else if (where.startsWith('line_')) bar(CAR.wheelbase - 0.6, front - 0.1, side * y) // beside the front wheels, where the line is crossed
+      else bar(-CAR.behind + 0.1, 0.9, side * y)
+    }
+    ctx.globalAlpha = 1
   }
   ctx.restore()
 }

@@ -779,6 +779,13 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .road-users li li { padding: 0 0 0 2px; }
 .sensors { display: grid; gap: 2px; margin-bottom: 4px; }
 .sensor-problem { display: inline-block; margin: 2px 0; padding: 1px 7px; border-radius: 4px; background: var(--warning-soft); color: var(--warning); font-weight: 600; }
+.function-state { padding: 0 7px; border-radius: 4px; color: var(--text-2); }
+.function-state.active, .vehicle-functions .active { background: var(--strong); color: var(--on-strong); }
+.function-state.warning, .function-state.fault, .vehicle-functions .warning, .vehicle-functions .fault { background: var(--warning-soft); color: var(--warning); font-weight: 600; }
+.function-state.strong, .vehicle-functions .strong { background: #c81e14; color: #fff; font-weight: 600; }
+.vehicle-functions { position: absolute; bottom: 10px; right: 12px; z-index: 1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 70%; margin: 0; padding: 0; list-style: none; pointer-events: none; }
+.vehicle-functions li { padding: 2px 9px; border-radius: 4px; font-size: 14px; box-shadow: 0 1px 4px rgb(0 0 0 / 14%); }
+.vehicle-parts { margin-left: 10px; }
 .speed-limit { display: flex; align-items: center; gap: 8px; margin: 4px 0 6px; }
 .speed-limit span { display: grid; }
 .speed-limit span span { display: block; }

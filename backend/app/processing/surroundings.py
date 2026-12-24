@@ -111,7 +111,11 @@ class Texts:
         v = np.full(len(s.v), np.nan)
         for number in numbers:
             text = known.get(float(number), "")
-            means = meanings.meaning(key, text) if text else ""
+            means = (
+                meanings.meaning(key, text)
+                if text
+                else meanings.alone(key, float(number), bool(known))
+            )
             text = text or f"{number * factor + offset:.10g} {unit}".strip()
             if means != meanings.INVALID:
                 v[s.v == number] = self._place(text, means)

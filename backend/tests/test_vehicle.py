@@ -958,7 +958,8 @@ def test_everything_around_the_sample_is_suggested(client, drive):
     setup = client.get(f"{API}/measurements/{drive}/vehicle-setup?suggest=true").json()
     count = Counter(re.sub(r"\..*", "", k) for k in setup["signals"] if "." in k)
     assert count == {"object": 32 * 32, "lane": 4 * 17 + 2 * 7, "sign": 4 * 16, "light": 3 * 14,
-                     "point": 12 * 2, "space": 2, "limit": 4, "road": 3, "health": 9}  # fmt: skip
+                     "point": 12 * 2, "space": 2, "limit": 4, "road": 3, "health": 9,
+                     "function": 23}  # fmt: skip
     r = around(client, drive, setup["signals"], adjust=setup["adjust"])
     assert r["notes"] == []
     at = int(np.searchsorted(np.array(r["t_ns"]) / NS, 67))

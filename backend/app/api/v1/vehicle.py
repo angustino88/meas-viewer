@@ -487,7 +487,8 @@ class _Reader:
 def get_surroundings(
     measurement_id: str, body: AroundQuery, s: Db, user: CurrentUser, storage: Storage
 ) -> Response:
-    """What each sensor of the car sees around it, and how the sensor itself is.
+    """What each sensor of the car sees around it, how the sensor itself is, and what the functions
+    of the car do with it.
 
     Those of a sensor with a name are given from where it is, in the direction in which it looks.
     """
@@ -566,6 +567,7 @@ class _Seen:
         self.lists: dict[str, list[dict]] = {"object": [], "sign": [], "light": []}
         self.lanes: dict[str, dict] = {}
         self.single: dict[str, dict[str, dict]] = {"road": {}, "limit": {}, "health": {}}
+        self.functions: dict[str, dict] = {}  # of the car itself, such as aeb
         self.edges: dict[str, dict[int, dict[str, Series]]] = defaultdict(dict)
         self.spaces: dict[str, dict[str, Series]] = {}
 
@@ -598,6 +600,10 @@ class _Seen:
             self.edges[sensor][int(name)] = parts
         elif kind == "space":
             self.spaces[sensor] = parts
+        elif kind == "function":
+            seen = surroundings.without_place(parts, self.t, slow=True)
+            if not seen.empty:
+                self.functions[name] = _short(seen.values)
         else:
             seen = surroundings.without_place(parts, self.t, slow=True)
             if not seen.empty:
@@ -620,7 +626,10 @@ class _Seen:
             if len(edge) > 1:
                 spaces[sensor] = {"points": edge, **_short(space)}
         lists = {f"{kind}s": things for kind, things in self.lists.items()}
-        return {**lists, "lanes": self.lanes, "spaces": spaces, **self.single}
+        return {
+            **lists, "lanes": self.lanes, "spaces": spaces, **self.single,
+            "functions": self.functions,
+        }  # fmt: skip
 
     def mirrored(self) -> list[str]:
         notes = []

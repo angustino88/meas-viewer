@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useTheme } from '../../shared/theme'
 import { Spinner } from '../../shared/ui'
+import { chipText, type Does, happens } from './functions'
 import type { Light, Sign } from './roadside'
 import { drawLight, drawSign } from './signs'
 import { heightText, lineText, metres, nameOf, paceText, placeText, type Scene, type Seen, sideText, spread } from './surroundings'
@@ -12,6 +13,24 @@ import { SIDES } from './vehicleInputs'
 const about = (o: Seen) => [paceText(o), o.ttc !== null && `TTC ${o.ttc.toFixed(1)} s`, o.predicted && 'predicted', o.selected && 'selected', heightText(o)].filter(Boolean).join(', ')
 const sensorName = (sensor: string) => sensor || 'no name'
 const whereText = (x: Sign | Light) => (x.ahead === null ? '' : [x.ahead < 0 ? `${metres(-x.ahead)} behind` : metres(x.ahead), sideText(x.y ?? 0)].filter(Boolean).join(', '))
+
+/** Written into the picture: which functions warn or control the car now. */
+export function FunctionChips({ functions }: { functions: Does[] }) {
+  const now = happens(functions)
+  if (!now.length) return null
+  return <ul className="vehicle-functions" aria-label="What the functions of the car do now">{now.map((x) => <li key={x.key} className={x.tone}>{chipText(x)}</li>)}</ul>
+}
+
+/** What the functions of the car do at P1. */
+export function FunctionList({ functions }: { functions: Does[] }) {
+  return (
+    <section className="road-users functions" aria-label="Functions of the car">
+      <h3>Functions of the car</h3>
+      {!functions.length ? <p className="muted">They say nothing at P1.</p>
+        : <ul>{functions.map((x) => <li key={x.key} title={x.title}><Item facts={x.facts}><b>{x.short}</b><span className={`function-state ${x.tone}`}>{x.status || '–'}</span></Item></li>)}</ul>}
+    </section>
+  )
+}
 
 /** Everything that the sensors tell at P1. */
 export function AroundList({ scene, sensors }: { scene: Scene | null; sensors: string[] }) {

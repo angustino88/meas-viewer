@@ -2,7 +2,7 @@ import type { Adjust, Group, SensorOptions, VehicleOptions, VehicleRole } from '
 import { type Found, signalsOf, usable } from '../workspace/compare'
 import { csvText } from './busTable'
 import { type Draft, isAdjusted, NO_ADJUST } from './vehicle'
-import { type Kind, KIND_NAMES, type KindName, KINDS, type Side, SIDES, valuesOf } from './vehicleInputs'
+import { type FunctionName, FUNCTION_NAMES, FUNCTIONS, type Kind, KIND_NAMES, type KindName, KINDS, SENSOR_KINDS, type Side, SIDES, valuesOf } from './vehicleInputs'
 
 /**
  * The mapping: abstract signals on the one side, the signals of a car on the other. It does not matter whether those come
@@ -13,7 +13,7 @@ import { type Kind, KIND_NAMES, type KindName, KINDS, type Side, SIDES, valuesOf
  * OSI describes lane lines with points, but cameras send curves: these have names of their own. All of them are in vehicleInputs.ts.
  *
  * With several sensors, the name of the sensor comes first: sensor_data.front_radar.moving_object. Inside of the viewer it
- * is front_radar/object.
+ * is front_radar/object. The functions of the car belong to no sensor: function.aeb.state.
  */
 const HOST: { input: string; role: VehicleRole; old: string; text: string }[] = [
   { input: 'host_vehicle_data.vehicle_motion.velocity.x', role: 'speed', old: 'host.speed', text: 'Speed of the own car. The most accurate one that there is, from a bus or from a control unit' },
@@ -41,6 +41,7 @@ const HOST: { input: string; role: VehicleRole; old: string; text: string }[] = 
 ]
 export const inputOf = (role: VehicleRole) => HOST.find((x) => x.role === role)!.input
 const DATA = 'sensor_data'
+const HOST_DATA = 'host_vehicle_data'
 const SIDE_NAMES = Object.keys(SIDES) as Side[]
 export const kindOf = (kind: KindName): Kind => KINDS[kind]
 
@@ -75,6 +76,18 @@ const SENSOR_OPTIONS: SensorOption[] = [
   { name: 'option.lanes_positive', key: 'lanes_right', words: ['left', 'right'], text: 'Side of a positive distance to a line: left or right' },
 ]
 export const NEW_SENSOR: SensorOptions = { x: 3.65, y: 0, z: 0.2, yaw: 0, objects_right: false, objects_ground: false, objects_center: false, lanes_right: false }
+/** A sensor with this name, where such a one usually is: front_radar, rear_left_radar. Nobody has measured it, so it is only to start with. */
+export function newSensor(name: string): SensorOptions {
+  const words = new Set(name.split('_'))
+  const has = (...some: string[]) => some.some((x) => words.has(x))
+  const [rear, front] = [has('rear', 'back', 'rl', 'rr'), has('front', 'fl', 'fr')]
+  const side = (has('left', 'fl', 'rl') ? 1 : 0) - (has('right', 'fr', 'rr') ? 1 : 0)
+  const camera = has('camera', 'cam')
+  if (camera && !side) return { ...NEW_SENSOR, ...(rear ? { x: -0.9, z: 0.6, yaw: 180 } : { x: 1.9, z: 0.9 }) }
+  if (!side) return rear ? { ...NEW_SENSOR, x: -0.9, yaw: 180 } : NEW_SENSOR
+  const [x, yaw] = rear ? [-0.8, 130] : front ? [3.4, 50] : [2, 90]
+  return { ...NEW_SENSOR, x, y: 0.8 * side, z: camera ? 0.7 : 0.2, yaw: yaw * side }
+}
 export const MOST_SENSORS = 20
 /** Names that would be mixed up with something else. */
 const TAKEN = new Set([...KIND_NAMES.map((x) => kindOf(x).word), 'lane_boundary', 'mounting_position', 'option', 'constructor'])
@@ -92,7 +105,7 @@ export const optionsOf = (options: VehicleOptions, sensor: string): SensorOption
     : { x: options.objects_from, y: 0, z: options.objects_from_z, yaw: 0, objects_right: options.objects_right, objects_ground: options.objects_ground, objects_center: options.objects_center, lanes_right: options.lanes_right })
 /** All sensors of a mapping. '' stands for the signals without the name of a sensor. */
 export function sensorsOf({ signals, options }: Pick<Draft, 'signals' | 'options'>): string[] {
-  const used = new Set(Object.keys(signals).filter(isAround).map((key) => splitKey(key).sensor))
+  const used = new Set(Object.keys(signals).filter((key) => isAround(key) && !isFunction(key)).map((key) => splitKey(key).sensor))
   return [...new Set([...(used.has('') ? [''] : []), ...Object.keys(options.sensors), ...used])]
 }
 
@@ -196,7 +209,7 @@ export function numbersOf(signals: Record<string, string>, kind: KindName, value
   let all = NUMBERS.get(signals)
   if (!all) {
     all = new Map()
-    for (const key of Object.keys(signals).filter(isAround).sort((a, b) => Number(readKey(a).n) - Number(readKey(b).n))) {
+    for (const key of Object.keys(signals).filter((x) => isAround(x) && !isFunction(x)).sort((a, b) => Number(readKey(a).n) - Number(readKey(b).n))) {
       const one = readKey(key)
       const name = keyFor(one.kind, '', one.value, one.sensor)
       const list = all.get(name)
@@ -210,7 +223,9 @@ export function numbersOf(signals: Record<string, string>, kind: KindName, value
 /** Whether all objects are sent in the same message, one after the other. */
 export const isListed = (signals: Record<string, string>, kind: KindName, sensor = '') =>
   kindOf(kind).how === 'numbered' && Object.keys(valuesOf(kind)).some((value) => numbersOf(signals, kind, value, sensor).has(''))
+/** Everything besides the own car: around it, and its functions. */
 export const isAround = (key: string) => key.includes('.')
+export const isFunction = (key: string) => key.startsWith('function.')
 
 const sameValues = (a: Adjust | undefined, b: Adjust | undefined) => JSON.stringify(Object.entries(a?.values ?? {}).sort()) === JSON.stringify(Object.entries(b?.values ?? {}).sort())
 /** The inputs that are changed together with this one: the same value of all objects of a sensor, or of its lines, if nothing says that they are different. */
@@ -218,6 +233,8 @@ export function withLikeIt({ signals, adjust }: Pick<Draft, 'signals' | 'adjust'
   if (!isAround(key)) return [key]
   const { sensor, kind, n, value } = readKey(key)
   if (kindOf(kind).how === 'single') return [key]
+  // The states of two functions have different numbers. The warnings to the left and to the right have the same.
+  if (kind === 'function') return value.startsWith('warning_') ? ['warning_left', 'warning_right'].map((x) => keyFor(kind, n, x)).filter((x) => x === key || (x in signals && sameValues(adjust[x], adjust[key]))) : [key]
   const edge = (x: string) => x.startsWith('road_edge')
   const all = Object.keys(signals).filter((x) => isAround(x) && splitKey(x).sensor === sensor && readKey(x).kind === kind && readKey(x).value === value)
   return all.filter((x) => x === key || (sameValues(adjust[x], adjust[key]) && edge(readKey(x).n) === edge(n)))
@@ -244,13 +261,14 @@ export function without(draft: Draft, gone: (key: string) => boolean): Pick<Draf
 
 /**
  * What was found by the names of the signals, next to what is chosen already. Of sensors with a name everything stays, because
- * nobody can guess them. Only what none of them tells is added, such as the traffic signs. The state is always that of one sensor.
+ * nobody can guess them. Only what none of them tells is added, such as the traffic signs, and functions that have no signal yet. The state is always that of one sensor.
  */
 export function withSuggestion(current: Draft, found: Pick<Draft, 'signals' | 'adjust'> & { options?: VehicleOptions; learned?: Record<string, number> }): Draft {
   const named = sensorsOf(current).some(Boolean)
-  const told = new Set<KindName>(['health', ...Object.keys(current.signals).filter(isAround).map((key) => readKey(key).kind)])
+  const about = (key: string) => { const { kind, n } = readKey(key); return kind === 'function' ? n : kind }
+  const told = new Set(['health', ...Object.keys(current.signals).filter(isAround).map(about)])
   const mine = without(current, (key) => !named || !isAround(key))
-  const theirs = without({ ...found, options: current.options }, (key) => named && isAround(key) && told.has(readKey(key).kind))
+  const theirs = without({ ...found, options: current.options }, (key) => named && isAround(key) && told.has(about(key)))
   // What its numbers mean is known together with a learned signal.
   const learned = new Set(Object.keys(theirs.signals).filter((key) => found.learned?.[key]).map((key) => key.split('.')[0]!))
   const names = [...learned].flatMap((kind) => MEANT[kind] ?? [])
@@ -266,12 +284,14 @@ const MEANT: Record<string, (keyof VehicleOptions)[]> = {
 /** How a value is called in the file: sensor_data.front_radar.moving_object.3.base.position.x. The groups that are not from OSI only have sensor_data when there is a sensor. */
 export function inputFor(kind: KindName, n: string, value: string, sensor = ''): string {
   const { word, own } = kindOf(kind)
+  if (kind === 'function') return [HOST_DATA, word, FUNCTIONS[n as FunctionName].word, valuesOf(kind)[value]!.name].join('.')
   return [sensor || !own ? DATA : '', sensor, word, n, valuesOf(kind)[value]!.name].filter(Boolean).join('.')
 }
 
-const WORDS = [...new Set(KIND_NAMES.map((x) => kindOf(x).word))].join('|')
+const WORDS = [...new Set(SENSOR_KINDS.map((x) => kindOf(x).word))].join('|')
 const SENSOR = new RegExp(`^sensor_data\\.([^.]+)\\.((?:${WORDS}|mounting_position|option)\\..+)$`)
 const THING = new RegExp(`^(?:sensor_data\\.)?(${WORDS})(?:\\.(\\{n\\}|\\d{1,3}|${SIDE_NAMES.join('|')}))?\\.(.+)$`)
+const DOES = new RegExp(`^${HOST_DATA}\\.${KINDS.function.word}\\.(\\w+)\\.(.+)$`)
 /** The sensor whose name is in this input, and the rest of it. */
 function sensorIn(input: string): { sensor: string; rest: string } {
   const [, sensor, rest] = SENSOR.exec(input) ?? []
@@ -284,11 +304,17 @@ export function keyOf(input: string): string | null {
   if (sensor && !isSensorName(sensor)) return null
   const host = HOST.find((x) => x.input === input || x.old === input)
   if (host) return host.role
+  const [, called, says] = DOES.exec(input) ?? []
+  if (called) {
+    const n = FUNCTION_NAMES.find((x) => FUNCTIONS[x].word === called) ?? ''
+    const value = Object.entries(valuesOf('function', n)).find(([, x]) => x.name === says)?.[0]
+    return n && value ? keyFor('function', n, value) : null
+  }
   const [, old = '', name] = /^object(?:\.(\{n\}|\d{1,3}))?\.(\w+)$/.exec(rest) ?? []
   if (name) return Object.hasOwn(KINDS.object.values, name) ? keyFor('object', old, name, sensor) : null
   const [, word, n = '', last] = THING.exec(rest) ?? []
   const numbered = n === N || /^\d/.test(n)
-  for (const kind of KIND_NAMES) {
+  for (const kind of SENSOR_KINDS) {
     const { how, values, word: own } = kindOf(kind)
     if (own !== word) continue
     if (how === 'sides' ? !Object.hasOwn(SIDES, n) : how === 'single' ? n : n && !numbered) continue
@@ -313,6 +339,10 @@ export function writeMapping(draft: Draft, groups: Group[]): string {
     return row(input, text, x?.signal.name, x?.group.name, x?.group.source, draft.adjust[key])
   }
   const rows = HOST.map(({ input, role, text }) => one(input, role, text))
+  for (const n of FUNCTION_NAMES) for (const [value, { text }] of Object.entries(valuesOf('function', n))) {
+    const { short, title, ...rest } = FUNCTIONS[n]
+    rows.push(one(inputFor('function', n, value), keyFor('function', n, value), `${short}: ${value === 'state' ? `${title}. ` : ''}${text}${value === 'state' && 'own' in rest ? '. Not from OSI' : ''}`))
+  }
   const note = 'Write it in the column "signal"'
   const optionRow = (name: string, o: Option | SensorOption, value: unknown) =>
     row(name, `${o.text}. ${note}`, 'words' in o ? o.words[value ? 1 : 0] : String(value), '', '', o.key === 'yaw' ? { factor: 1, offset: 0, unit: 'deg', values: {} } : undefined)
@@ -328,7 +358,7 @@ export function writeMapping(draft: Draft, groups: Group[]): string {
     }
   }
   const seenBy = (sensor: string) => {
-    for (const kind of KIND_NAMES) {
+    for (const kind of SENSOR_KINDS) {
       const { how, title } = kindOf(kind)
       if (how === 'numbered') { numbered(kind, sensor); continue }
       for (const side of how === 'sides' ? SIDE_NAMES : ['']) for (const [value, { text }] of Object.entries(valuesOf(kind))) {
