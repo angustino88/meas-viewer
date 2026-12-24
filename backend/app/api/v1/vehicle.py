@@ -126,7 +126,7 @@ def _is_on(unit: str, table: dict[str, str], values: np.ndarray) -> np.ndarray:
 def _backwards(table: dict[str, str]) -> list[float]:
     """The numbers of the reverse gear."""
     texts = [float(k) for k, v in table.items() if v.strip().casefold() in REVERSE]
-    return texts or ([-1.0] if not table else [])
+    return texts or ([-1.0, -2.0, -3.0] if not table else [])
 
 
 Column = tuple[Path, str, float, float]

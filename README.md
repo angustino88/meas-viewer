@@ -606,6 +606,10 @@ that reads 0.5 to 4 % too high, a yaw rate that is wrong by 0.25 °/s, and GPS o
 **Do not trust a whole drive without GPS.** Small errors of the sensors add up. A sensor often shows a small yaw rate while the car
 stands. The viewer measures that at every stop of at least 1 s and removes it. Without any stop the error is much larger.
 
+- Many cars send the speed without a sign. Then the viewer only knows that the car drives backwards from the text of the gear
+  (`R`, `Reverse`, `Rueckwaerts`), or from -1 when the gear has no texts.
+- Where samples are missing for more than 1 s (GPS: 5 s) the path has a gap. It is not guessed.
+- On a long way the car is drawn larger than it is.
 - If the path is mirrored, change **Positive yaw rate** or **Positive steering** under **Signals**.
 
 #### Other road users and lane lines
@@ -624,18 +628,48 @@ the recording and does not calculate what would happen with other inputs.
 
 #### The mapping file
 
-The mapping connects common names with the signals of your car. **Save mapping** gives a CSV table for Excel with all inputs, and with
-the signals that are chosen. Fill in the column `signal`, load it with **Load mapping**, check the picture, then click **Keep these
-signals**. Rows that do not fit are listed with their line number. Rows without a signal are skipped.
+The mapping connects abstract signals with the signals of your car. Where those come from does not matter: from a bus, or from
+inside a control unit in an MF4 file. **Save mapping** gives a CSV table for Excel with all inputs, and with the signals that are
+chosen. Fill in the column `signal`, load it with **Load mapping**, check the picture, then click **Keep these signals**. Rows that do
+not fit are listed with their line number. Rows without a signal are skipped.
+[vehicle_mapping_template.csv](docs/vehicle_mapping_template.csv) is an empty one, to fill in without a recording.
+
+The names are those of [ASAM OSI](https://www.asam.net/standards/detail/osi/) 3.7.0, the Open Simulation Interface. `axle_0` is the front
+axle, and `index` counts the wheels from the right to the left, as in OSI.
+
+| Abstract signal | What it is | Unit, if the signal has none |
+|---|---|---|
+| `host_vehicle_data.vehicle_motion.velocity.x` | Speed: the most accurate one that you have | km/h |
+| `host_vehicle_data.vehicle_motion.orientation_rate.yaw` | Yaw rate. Needed for good curves | deg/s |
+| `host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_1.rotation_rate` | Front left wheel, in rpm, rad/s or km/h | km/h |
+| `host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_0.rotation_rate` | Front right wheel | km/h |
+| `host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_1.rotation_rate` | Rear left wheel | km/h |
+| `host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_0.rotation_rate` | Rear right wheel | km/h |
+| `host_vehicle_data.vehicle_steering.vehicle_steering_wheel.angle` | Steering wheel | deg |
+| `host_vehicle_data.vehicle_brake_system.pedal_position_brake` | Brake | |
+| `host_vehicle_data.vehicle_powertrain.gear_transmission` | Gear. Less than 0 is reverse | |
+| `host_vehicle_data.vehicle_localization.geodetic_position.latitude`, `.longitude` | GPS, optional | deg |
+| `sensor_data.moving_object.{n}.base.position.x`, `.y` | Distance ahead and to the side. Both are needed | m |
+| `sensor_data.moving_object.{n}.base.velocity.x`, `.y` | Speed | m/s |
+| `sensor_data.moving_object.{n}.base.dimension.length`, `.width` | Size | m |
+| `sensor_data.moving_object.{n}.base.orientation.yaw` | Direction | rad |
+| `sensor_data.moving_object.{n}.candidate.type` | Car, truck and so on | |
+| `sensor_data.moving_object.{n}.header.existence_probability` | Whether it is there. 0 is none | |
+| `sensor_data.moving_object.{n}.header.tracking_id` | ID | |
+
+Two groups are not from OSI. OSI describes lane lines with points, but cameras send curves: `lane.left`, `lane.right`,
+`lane.next_left` and `lane.next_right`, each with `offset` (m), `angle` (rad), `curvature` (1/m), `curvature_change` (1/m²), `range` (m)
+and `valid`. And `option.…` has the sizes of the car and the sides of positive values.
+
+Some rows as an example:
 
 | input | signal | message | factor | unit | values |
 |---|---|---|---|---|---|
-| `host.speed` | `VehSpd` | | | | |
-| `host.gear` | `GearLvr` | | | | `7=reverse` |
-| `host.wheel_speed_rl` | `WhlSpd_RL` | | | | |
-| `object.{n}.distance_x` | `Obj{n}_DistX` | | | | |
-| `object.{n}.distance_y` | `DistY` | `Object_{n}` | `-1` | | |
-| `object.{n}.type` | `Obj{n}_Class` | | | | `1=car\|2=truck\|5=pedestrian` |
+| `host_vehicle_data.vehicle_motion.velocity.x` | `VehSpd` | | | | |
+| `host_vehicle_data.vehicle_powertrain.gear_transmission` | `GearLvr` | | | | `7=reverse` |
+| `sensor_data.moving_object.{n}.base.position.x` | `Obj{n}_DistX` | | | | |
+| `sensor_data.moving_object.{n}.base.position.y` | `DistY` | `Object_{n}` | `-1` | | |
+| `sensor_data.moving_object.{n}.candidate.type` | `Obj{n}_Class` | | | | `1=car\|2=truck\|5=pedestrian` |
 | `lane.left.curvature` | `LL_C2` | | `2` | `1/m` | |
 | `option.wheelbase` | `2.85` | | | | |
 
@@ -643,13 +677,9 @@ signals**. Rows that do not fit are listed with their line number. Rows without 
 - `message` and `channel` are only needed when several messages have a signal with this name.
 - `factor`, `offset`, `unit` and `values` are for what the DBC file does not say, or says differently: factor · value + offset, in this unit.
 - `values` gives numbers a meaning. Types are `car`, `truck`, `motorcycle`, `bicycle` and `pedestrian`.
-- If all objects are in one message, write `object.id`, `object.distance_x` and so on, without `{n}`.
+- If all objects are in one message, leave out `{n}`: `sensor_data.moving_object.header.tracking_id` and so on.
+- Files with the names of earlier versions, such as `host.speed` and `object.{n}.distance_x`, can still be read.
 - Tables with `;`, `,` or tabs can be read, and numbers with a decimal comma. Save them in Excel as **CSV UTF-8**.
-- Many cars send the speed without a sign. Then the viewer only knows that the car drives backwards from the text of the gear
-  (`R`, `Reverse`, `Rueckwaerts`), or from -1 when the gear has no texts.
-- Where samples are missing for more than 1 s (GPS: 5 s) the path has a gap. It is not guessed.
-- On a long way the car is drawn larger than it is.
-- It needs only the signals of the car itself. Other cars, lanes and a map are not shown.
 
 ### The same search in many recordings
 

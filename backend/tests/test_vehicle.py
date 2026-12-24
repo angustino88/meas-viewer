@@ -412,6 +412,11 @@ def test_what_the_view_needs(client, drive):
     assert r["speed"][at] == pytest.approx(14 * 3.6 * 10 / 60 * 2 * np.pi * 0.3, rel=0.01)
     both = rear | {"speed": signals["VehicleSpeed"]}
     assert not ask(client, drive, both, options={"speed_signal": True})["from_wheels"]
+    # The view asks for everything while it does not know the length, and learns it from this.
+    r = ask(client, drive, {"speed": signals["VehicleSpeed"]}, start_ns=0, end_ns=2**53)
+    assert r["duration_ns"] == pytest.approx(100 * NS, rel=0.01)
+    assert r["t_ns"][-1] == pytest.approx(r["duration_ns"], rel=0.01)
+    assert r["method"] == "straight" and r["speed"] is not None
     ask(client, drive, {"speed": "x"}, 404)
     ask(client, drive, {"horn": signals["YawRate"]}, 422)
 

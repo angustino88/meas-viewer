@@ -18,6 +18,7 @@ import {
 import { drawScene, trueSize } from './vehicleDrawing'
 import { VehicleSetup } from './VehicleSetup'
 
+const ALL: Range = { start: 0, end: Number.MAX_SAFE_INTEGER } // while the length of the recording is not known
 const CHUNK = 60e9 // ns around P1 are read in full detail
 const FOLLOW = 12 // px per metre
 const SCENE = 10e9 // ns of everything around the car. It is much more than the path
@@ -46,12 +47,14 @@ export function VehiclePanel({ measurementId, groups }: { measurementId: string;
     staleTime: Infinity, retry: false,
     refetchInterval: (q: { state: { data?: VehicleData | { status: 'pending' } } }) => (q.state.data?.status === 'pending' ? 600 : false as const),
   })
-  const query = useQuery({ ...ask(whole ? full : view), placeholderData: (old, last) => (JSON.stringify(last?.queryKey[2]) === JSON.stringify(wanted) ? keepPreviousData(old) : undefined) })
+  const query = useQuery({ ...ask((whole ? full : view) ?? ALL), placeholderData: (old, last) => (JSON.stringify(last?.queryKey[2]) === JSON.stringify(wanted) ? keepPreviousData(old) : undefined) })
   const chunk = Math.floor((p1 ?? 0) / CHUNK)
   const around = (n: number): Range => ({ start: Math.max(n * CHUNK - 1e9, 0), end: (n + 1) * CHUNK + 1e9 })
   const near = useQuery(ask(around(chunk), p1 !== undefined))
   useQuery(ask(around(chunk + 1), playing && !!full && (chunk + 1) * CHUNK < full.end)) // before the car gets there
   const data = query.data?.status === 'ready' ? query.data : null
+  const duration = data?.duration_ns
+  useEffect(() => { if (duration) useWorkspace.getState().setDuration(duration) }, [duration])
   const close = near.data?.status === 'ready' ? near.data : data
   const pose = close && p1 !== undefined ? poseAt(close, p1) : null
 

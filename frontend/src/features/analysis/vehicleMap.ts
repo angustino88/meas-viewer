@@ -4,33 +4,39 @@ import { csvText } from './busTable'
 import type { Draft } from './vehicle'
 
 /**
- * The mapping: common names on the one side, the signals of a car on the other. As a file it is a table for Excel,
- * with one row for each input. {n} stands for the number of an object, so one row is enough for all of them.
+ * The mapping: abstract signals on the one side, the signals of a car on the other. It does not matter whether those come
+ * from a bus or from inside a control unit. As a file it is a table for Excel, with one row for each input. {n} stands for
+ * the number of an object, so one row is enough for all of them.
+ *
+ * The names are those of ASAM OSI 3.7.0 (Open Simulation Interface), the messages HostVehicleData and SensorData.
+ * OSI describes lane lines with points, but cameras send curves: these have names of their own.
  */
-const HOST: [string, VehicleRole, string][] = [
-  ['host.speed', 'speed', 'Speed of the own car'],
-  ['host.wheel_speed_fl', 'wheel_speed_fl', 'Speed of the front left wheel. Two wheels of an axle are needed, all four are best'],
-  ['host.wheel_speed_fr', 'wheel_speed_fr', 'Speed of the front right wheel'],
-  ['host.wheel_speed_rl', 'wheel_speed_rl', 'Speed of the rear left wheel'],
-  ['host.wheel_speed_rr', 'wheel_speed_rr', 'Speed of the rear right wheel'],
-  ['host.yaw_rate', 'yaw_rate', 'Yaw rate'],
-  ['host.steering_wheel', 'steering', 'Angle of the steering wheel'],
-  ['host.brake', 'brake', 'Brake pressed, or its pressure. Values: 1=pressed'],
-  ['host.gear', 'gear', 'Gear. Values: 7=reverse'],
-  ['host.latitude', 'latitude', 'GPS latitude'],
-  ['host.longitude', 'longitude', 'GPS longitude'],
+const HOST: { input: string; role: VehicleRole; old: string; text: string }[] = [
+  { input: 'host_vehicle_data.vehicle_motion.velocity.x', role: 'speed', old: 'host.speed', text: 'Speed of the own car. The most accurate one that there is, from a bus or from a control unit' },
+  { input: 'host_vehicle_data.vehicle_motion.orientation_rate.yaw', role: 'yaw_rate', old: 'host.yaw_rate', text: 'Yaw rate' },
+  { input: 'host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_1.rotation_rate', role: 'wheel_speed_fl', old: 'host.wheel_speed_fl', text: 'Front left wheel, as rotation or as speed. Two wheels of an axle are needed, all four are best' },
+  { input: 'host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_0.rotation_rate', role: 'wheel_speed_fr', old: 'host.wheel_speed_fr', text: 'Front right wheel' },
+  { input: 'host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_1.rotation_rate', role: 'wheel_speed_rl', old: 'host.wheel_speed_rl', text: 'Rear left wheel' },
+  { input: 'host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_0.rotation_rate', role: 'wheel_speed_rr', old: 'host.wheel_speed_rr', text: 'Rear right wheel' },
+  { input: 'host_vehicle_data.vehicle_steering.vehicle_steering_wheel.angle', role: 'steering', old: 'host.steering_wheel', text: 'Angle of the steering wheel' },
+  { input: 'host_vehicle_data.vehicle_brake_system.pedal_position_brake', role: 'brake', old: 'host.brake', text: 'Brake pedal: its position, its pressure, or whether it is pressed. Values: 1=pressed' },
+  { input: 'host_vehicle_data.vehicle_powertrain.gear_transmission', role: 'gear', old: 'host.gear', text: 'Gear. Less than 0 is reverse, or Values: 7=reverse' },
+  { input: 'host_vehicle_data.vehicle_localization.geodetic_position.latitude', role: 'latitude', old: 'host.latitude', text: 'GPS latitude' },
+  { input: 'host_vehicle_data.vehicle_localization.geodetic_position.longitude', role: 'longitude', old: 'host.longitude', text: 'GPS longitude' },
 ]
+export const inputOf = (role: VehicleRole) => HOST.find((x) => x.role === role)!.input
+const MOVING = 'sensor_data.moving_object'
 export const OBJECT = {
-  distance_x: { label: 'Distance ahead', text: 'Distance ahead of the sensor' },
-  distance_y: { label: 'Distance to the side', text: 'Distance to the side' },
-  speed_x: { label: 'Speed ahead', text: 'Speed in the direction of the own car' },
-  speed_y: { label: 'Speed to the side', text: 'Speed to the side' },
-  type: { label: 'Type', text: 'Type. Values: 1=car|2=truck|3=motorcycle|4=bicycle|5=pedestrian' },
-  valid: { label: 'Is there', text: 'Whether there is an object. Values: 0=invalid' },
-  length: { label: 'Length', text: 'Length of the object' },
-  width: { label: 'Width', text: 'Width of the object' },
-  heading: { label: 'Direction', text: 'Direction of the object, relative to the own car' },
-  id: { label: 'ID', text: 'ID of the object. Needed when all objects are sent in the same message, one after the other: then write object.id, object.distance_x and so on, without {n}' },
+  distance_x: { osi: 'base.position.x', label: 'Distance ahead', text: 'Distance ahead of the sensor' },
+  distance_y: { osi: 'base.position.y', label: 'Distance to the side', text: 'Distance to the side' },
+  speed_x: { osi: 'base.velocity.x', label: 'Speed ahead', text: 'Speed in the direction of the own car' },
+  speed_y: { osi: 'base.velocity.y', label: 'Speed to the side', text: 'Speed to the side' },
+  type: { osi: 'candidate.type', label: 'Type', text: 'Type. Values: 1=car|2=truck|3=motorcycle|4=bicycle|5=pedestrian' },
+  valid: { osi: 'header.existence_probability', label: 'Is there', text: 'Whether there is an object: 0 is none. Values: 0=invalid' },
+  length: { osi: 'base.dimension.length', label: 'Length', text: 'Length of the object' },
+  width: { osi: 'base.dimension.width', label: 'Width', text: 'Width of the object' },
+  heading: { osi: 'base.orientation.yaw', label: 'Direction', text: 'Direction of the object, relative to the own car' },
+  id: { osi: 'header.tracking_id', label: 'ID', text: `ID of the object. Needed when all objects are sent in the same message, one after the other: then write ${MOVING}.header.tracking_id, ${MOVING}.base.position.x and so on, without {n}` },
 }
 export const LINE = {
   offset: { label: 'Distance (c0)', text: 'Distance to the line at the camera' },
@@ -53,7 +59,7 @@ const OPTIONS: Option[] = [
   { name: 'option.wheelbase', key: 'wheelbase', min: 0.5, max: 15, text: 'From the front axle to the rear axle, in m' },
   { name: 'option.track_width', key: 'track', min: 0.5, max: 3, text: 'From the left wheel to the right wheel, in m' },
   { name: 'option.wheel_radius', key: 'wheel_radius', min: 0.1, max: 1, text: 'In m. Only for wheels in rpm or rad/s' },
-  { name: 'option.speed_from', key: 'speed_signal', words: ['wheels', 'signal'], text: 'Speed of the own car, when both are there: wheels or signal' },
+  { name: 'option.speed_from', key: 'speed_signal', words: ['wheels', 'signal'], text: 'Speed of the own car, when both are there: wheels (wheel_data) or signal (velocity.x)' },
   { name: 'option.steering_ratio', key: 'ratio', min: 0.5, max: 50, text: 'How far the steering wheel turns for 1° at the front wheels' },
   { name: 'option.yaw_rate_positive', key: 'yaw_right', words: ['left', 'right'], text: 'Side of a positive yaw rate: left or right' },
   { name: 'option.steering_positive', key: 'steering_right', words: ['left', 'right'], text: 'Side of a positive steering angle: left or right' },
@@ -169,6 +175,19 @@ export function without(draft: Draft, gone: (key: string) => boolean): Pick<Draf
   return { signals: keep(draft.signals), adjust: keep(draft.adjust) }
 }
 
+/** How an object's value is called in the file. */
+export const objectInput = (n: string, value: ObjectValue) => `${MOVING}${n && `.${n}`}.${OBJECT[value].osi}`
+/** The key of an input: speed, object.{n}.distance_x, lane.left.offset. The names of earlier versions are known too. */
+export function keyOf(input: string): string | null {
+  const host = HOST.find((x) => x.input === input || x.old === input)
+  if (host) return host.role
+  const [, n = '', name] = /^sensor_data\.moving_object(?:\.(\{n\}|\d{1,3}))?\.(.+)$/.exec(input) ?? []
+  const value = name && OBJECT_VALUES.find((v) => OBJECT[v].osi === name)
+  if (value) return objectKey(n, value)
+  const [, group, last] = /^(object(?:\.(?:\{n\}|\d{1,3}))?|lane\.(?:left|right|next_left|next_right))\.(\w+)$/.exec(input) ?? []
+  return group && Object.hasOwn(group.startsWith('lane') ? LINE : OBJECT, last!) ? input : null
+}
+
 const HEAD = ['input', 'signal', 'message', 'channel', 'factor', 'offset', 'unit', 'values', 'description']
 
 /** A table with every input. What has no signal is empty, so that it can be filled in. */
@@ -182,16 +201,16 @@ export function writeMapping(draft: Draft, groups: Group[]): string {
     const x = index.get(draft.signals[key] ?? '')
     return row(input, text, x?.signal.name, x?.group.name, x?.group.source, draft.adjust[key])
   }
-  const rows = HOST.map(([input, role, text]) => one(input, role, text))
+  const rows = HOST.map(({ input, role, text }) => one(input, role, text))
   const listed = OBJECT_VALUES.some((v) => ofObjects(draft.signals, v).has(''))
   for (const value of OBJECT_VALUES) {
     const { text } = OBJECT[value]
     const all = [...ofObjects(draft.signals, value)].flatMap(([n, id]) => { const x = index.get(id); return x ? [[n, x] as const] : [] })
     const adjusts = new Set(all.map(([n]) => JSON.stringify(draft.adjust[objectKey(n, value)] ?? null)))
     const pattern = all.length > 1 && all.every(([n]) => n) && adjusts.size === 1 && patternOf(all, groups)
-    if (pattern) rows.push(row(`object.${N}.${value}`, text, pattern[0], pattern[1], all[0]![1].group.source, draft.adjust[objectKey(all[0]![0], value)]))
-    else if (all.length) rows.push(...all.map(([n]) => one(objectKey(n, value), objectKey(n, value), text)))
-    else rows.push(row(listed ? `object.${value}` : `object.${N}.${value}`, text))
+    if (pattern) rows.push(row(objectInput(N, value), text, pattern[0], pattern[1], all[0]![1].group.source, draft.adjust[objectKey(all[0]![0], value)]))
+    else if (all.length) rows.push(...all.map(([n]) => one(objectInput(n, value), objectKey(n, value), text)))
+    else rows.push(row(objectInput(listed ? '' : N, value), text))
   }
   for (const side of SIDES) for (const value of LINE_VALUES) rows.push(one(`lane.${side}.${value}`, `lane.${side}.${value}`, `${LINES[side]}: ${LINE[value].text}`))
   for (const o of OPTIONS) {
@@ -245,7 +264,6 @@ export function readMapping(text: string, groups: Group[], options: VehicleOptio
   if (at < 0 || !head.includes('signal')) throw new MappingError('This is not a mapping. It needs a first row with the columns “input” and “signal”. “Save mapping” gives you a file to start with.')
   const draft: Draft = { signals: {}, adjust: {}, options: { ...options } }
   const problems: string[] = []
-  const known = new Set([...HOST.map(([input]) => input), ...SIDES.flatMap((s) => LINE_VALUES.map((v) => `lane.${s}.${v}`))])
   table.slice(at + 1).forEach((cells, i) => {
     const cell = (name: string) => cells[head.indexOf(name)] ?? ''
     const [input, signal] = [cell('input').toLowerCase(), cell('signal')]
@@ -266,12 +284,13 @@ export function readMapping(text: string, groups: Group[], options: VehicleOptio
       return
     }
 
-    const object = /^object(?:\.(\{n\}|\d{1,3}))?\.(\w+)$/.exec(input)
-    if (object ? !(object[2]! in OBJECT) : !known.has(input)) return problem('this input is not known.')
+    const name = keyOf(input)
+    if (!name) return problem('this input is not known.')
+    const object = /^object(?:\.(\{n\}|\d{1,3}))?\.(\w+)$/.exec(name)
     const [message, channel] = [cell('message'), cell('channel')]
     const many = object?.[1] === N
     const uses = signal.includes(N) || message.includes(N)
-    if (many !== uses) return problem(many ? 'the signal or the message needs {n} too, for the number of the object.' : 'only object.{n} can have signals with {n}.')
+    if (many !== uses) return problem(many ? 'the signal or the message needs {n} too, for the number of the object.' : 'only an input with {n} can have signals with {n}.')
 
     const [factor, offset] = [cell('factor'), cell('offset')].map((x) => (x ? numberOf(x) : undefined))
     if (factor === null || offset === null) return problem('the factor or the offset is not a number.')
@@ -288,7 +307,7 @@ export function readMapping(text: string, groups: Group[], options: VehicleOptio
     if (!found.size) return problem(unclear.length ? `${signal} is in several messages. Fill in the message or the channel.` : `${signal}${message && ` in ${message}`} is not in this recording.`)
     if (unclear.length) problem(`${unclear.map((x) => x.signal.name).slice(0, 3).join(', ')} is in several messages and was left out.`)
     for (const [n, x] of found) {
-      const key = object ? objectKey(many ? n : object[1] ? String(Number(object[1])) : '', object[2] as ObjectValue) : HOST.find(([name]) => name === input)?.[1] ?? input
+      const key = object ? objectKey(many ? n : object[1] ? String(Number(object[1])) : '', object[2] as ObjectValue) : name
       draft.signals[key] = x.signal.id
       if (adjusted) draft.adjust[key] = adjust
     }

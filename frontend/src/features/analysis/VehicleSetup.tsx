@@ -8,7 +8,7 @@ import { IconButton, Notice } from '../../shared/ui'
 import { signalsOf } from '../workspace/compare'
 import { SignalPicker } from './SignalPicker'
 import { adjustText, canMove, chosenSignals, type Draft, hasWheels, namesOf, partOf, ROLES, sameSetup, useVehicle } from './vehicle'
-import { LINE, LINES, type LineValue, OBJECT, objectKey, type ObjectValue, ofObjects, others, readMapping, type Side as LineSide, without, writeMapping } from './vehicleMap'
+import { inputOf, LINE, LINES, type LineValue, OBJECT, objectInput, objectKey, type ObjectValue, ofObjects, others, readMapping, type Side as LineSide, without, writeMapping } from './vehicleMap'
 
 const MOST_BYTES = 2e6
 
@@ -61,7 +61,8 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
   return (
     <div className="vehicle-setup">
       <p className="muted small">
-        {setup.known ? 'Kept for every recording that has signals with these names.'
+        {!sameSetup(current, setup) ? 'Changed, but not kept yet. Please check the picture, then keep them for this and other recordings.'
+          : setup.known ? 'Kept for every recording that has signals with these names.'
           : chosen.size ? 'Suggested by name and unit. Please check them, then keep them for this and other recordings.'
           : 'No signal was recognized by its name. Choose at least the speed, or two wheels of an axle.'}
       </p>
@@ -79,7 +80,7 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
         </div>
       )}
       {ROLES.map(({ role, label }) => (
-        <Row key={role} label={label} groups={groups} value={chosen.get(role) ?? null} note={adjustText(current.adjust[role])}
+        <Row key={role} label={label} title={inputOf(role)} groups={groups} value={chosen.get(role) ?? null} note={adjustText(current.adjust[role])}
           onPick={(s) => put((key) => key === role, { [role]: s.id })} onClear={() => put((key) => key === role, {})} />
       ))}
       {wheels && chosen.has('speed') && <Choice label="Speed from" value={current.options.speed_signal} no="the wheels" yes="the speed signal" onChange={(speed_signal) => option({ speed_signal })} />}
@@ -122,7 +123,7 @@ function Objects({ groups, current, put, option }: PartProps) {
         const mine = (key: string) => key.startsWith('object.') && key.endsWith(`.${value}`)
         const note = [all.size > 1 && `${all.size} objects`, first && adjustText(adjust[objectKey(first[0], value)])].filter(Boolean).join(', ')
         return (
-          <Row key={value} label={OBJECT[value].label} title={OBJECT[value].text} groups={groups} value={byId.get(first?.[1] ?? '')?.signal ?? null} note={note}
+          <Row key={value} label={OBJECT[value].label} title={`${OBJECT[value].text}\n${objectInput('{n}', value)}`} groups={groups} value={byId.get(first?.[1] ?? '')?.signal ?? null} note={note}
             onPick={(s) => put(mine, Object.fromEntries([...others(byId.get(s.id)!, groups, listed)].map(([n, x]) => [objectKey(n, value), x.signal.id])))} onClear={() => put(mine, {})} />
         )
       })}

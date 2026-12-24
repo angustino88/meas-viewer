@@ -212,6 +212,7 @@ export interface SurroundingsData {
 /** The car over time. Positions are in metres and angles in radians, to the left. null: not known. */
 export interface VehicleData {
   status: 'ready'
+  duration_ns: number | null // of the recording. In MF4 files it is only known after the first signal is read
   method: VehicleMethod
   methods: VehicleMethod[]
   notes: string[]

@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest'
+import template from '../../../../docs/vehicle_mapping_template.csv?raw'
 import type { Group, VehicleOptions } from '../../api/types'
 import { signalsOf } from '../workspace/compare'
 import type { Draft } from './vehicle'
-import { objectKey, ofObjects, others, readMapping, readTable, resolve, without, writeMapping } from './vehicleMap'
+import { keyOf, objectKey, ofObjects, others, readMapping, readTable, resolve, without, writeMapping } from './vehicleMap'
 
 const options: VehicleOptions = {
   wheelbase: 2.7, ratio: 15, yaw_right: false, steering_right: false, path: 'auto', track: 1.55, wheel_radius: 0.32, speed_signal: false, objects_right: false, objects_ground: false, objects_center: false, objects_from: 3.65, lanes_right: false, lanes_from: 3.65,
@@ -40,6 +41,29 @@ it('reads factors, units and options as Excel writes them', () => {
   expect(ids(draft)).toEqual({ speed: 'Speed', gear: 'Gear', 'lane.left.curvature': 'LL_c2' })
 })
 
+it('has an empty template with every input', () => {
+  // After a change of the inputs, write this into docs/vehicle_mapping_template.csv.
+  expect(template.replace(/^\uFEFF/, '')).toBe(writeMapping({ signals: {}, adjust: {}, options }, []).replace(/^\uFEFF/, ''))
+  const { draft, problems } = readMapping(template, car, options)
+  expect(problems).toEqual([])
+  expect(draft).toEqual({ signals: {}, adjust: {}, options })
+  const filled = template.replace('host_vehicle_data.vehicle_motion.velocity.x,', 'host_vehicle_data.vehicle_motion.velocity.x,Speed')
+  expect(ids(readMapping(filled, car, options).draft)).toEqual({ speed: 'Speed' })
+})
+
+it('has the names of ASAM OSI, and knows the earlier ones', () => {
+  const wheel = 'host_vehicle_data.vehicle_wheels.wheel_data'
+  expect(keyOf(`${wheel}.axle_0.index_1.rotation_rate`)).toBe('wheel_speed_fl') // OSI counts from the right to the left
+  expect(keyOf(`${wheel}.axle_1.index_0.rotation_rate`)).toBe('wheel_speed_rr')
+  expect(keyOf('sensor_data.moving_object.{n}.base.position.x')).toBe('object.{n}.distance_x')
+  expect(keyOf('sensor_data.moving_object.header.tracking_id')).toBe('object.id')
+  expect(keyOf('sensor_data.moving_object.3.base.position.z')).toBe(null)
+  expect(['host.speed', 'object.{n}.type', 'lane.left.offset', 'object.constructor', 'lane.middle.offset'].map(keyOf)).toEqual(['speed', 'object.{n}.type', 'lane.left.offset', null, null])
+  const rows = ['host_vehicle_data.vehicle_motion.velocity.x;Speed', 'sensor_data.moving_object.{n}.base.position.y;Obj{n}_DistY']
+  expect(read(rows)).toEqual(read(['host.speed;Speed', 'object.{n}.distance_y;Obj{n}_DistY']))
+  expect(read(rows).problems).toEqual([])
+})
+
 it('says in which line something is wrong', () => {
   const twice = [...car, group('Status', ['Speed'], 'CAN 2')]
   const { draft, problems } = read([
@@ -69,10 +93,10 @@ it('writes a file that means the same again', () => {
     adjust: { speed: { factor: -0.5, offset: 2, unit: 'mph', values: {} }, 'object.1.type': type, 'object.2.type': type, 'object.10.type': type },
   }
   const text = writeMapping(draft, car)
-  expect(text).toContain('object.{n}.distance_x,Obj{n}_DistX,,CAN 1,')
-  expect(text).toContain('object.{n}.type,Class,Object_{n},CAN 1,')
-  expect(text).toContain('object.2.distance_y,Obj02_DistY,Object_02,CAN 1,')
-  expect(text).toContain('host.gear,,,') // to fill in
+  expect(text).toContain('sensor_data.moving_object.{n}.base.position.x,Obj{n}_DistX,,CAN 1,')
+  expect(text).toContain('sensor_data.moving_object.{n}.candidate.type,Class,Object_{n},CAN 1,')
+  expect(text).toContain('sensor_data.moving_object.2.base.position.y,Obj02_DistY,Object_02,CAN 1,')
+  expect(text).toContain('host_vehicle_data.vehicle_powertrain.gear_transmission,,,') // to fill in
   const again = readMapping(text, car, options)
   expect(again).toEqual({ draft, problems: [] })
 })
@@ -80,8 +104,8 @@ it('writes a file that means the same again', () => {
 it('keeps one row for each object when they are not alike', () => {
   const draft: Draft = { signals: { 'object.1.distance_x': 'CAN 1/Object_01/Obj01_DistX', 'object.2.distance_x': 'CAN 1/Object_10/Obj10_DistX' }, adjust: {}, options }
   const text = writeMapping(draft, car)
-  expect(text).toContain('object.1.distance_x,Obj01_DistX')
-  expect(text).toContain('object.2.distance_x,Obj10_DistX')
+  expect(text).toContain('sensor_data.moving_object.1.base.position.x,Obj01_DistX')
+  expect(text).toContain('sensor_data.moving_object.2.base.position.x,Obj10_DistX')
   expect(readMapping(text, car, options).draft.signals).toEqual(draft.signals)
 })
 
@@ -93,8 +117,8 @@ it('knows radars that send all objects in the same message', () => {
   expect(problems).toEqual([])
   expect(ids(draft)).toEqual({ 'object.id': 'Obj_ID', 'object.distance_x': 'Obj_DistLong' })
   const text = writeMapping(draft, radar)
-  expect(text).toContain('object.id,Obj_ID,Obj_1_General')
-  expect(text).toContain('object.length,,') // the empty rows fit to it
+  expect(text).toContain('sensor_data.moving_object.header.tracking_id,Obj_ID,Obj_1_General')
+  expect(text).toContain('sensor_data.moving_object.base.dimension.length,,') // the empty rows fit to it
   expect(readMapping(text, radar, options).draft).toEqual(draft)
 })
 

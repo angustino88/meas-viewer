@@ -5,7 +5,7 @@ import { startPlay, stopPlay, usePlay } from './play'
 import { adjustText, cameraAround, canMove, chosenSignals, fitCamera, lengthText, namesOf, pointAt, partOf, poseAt, readout, roundLength, toGround, toScreen, trustOf, zoomAt } from './vehicle'
 
 const data = (changes: Partial<VehicleData> = {}): VehicleData => ({
-  status: 'ready', method: 'yaw_rate', methods: ['yaw_rate'], notes: [], stops: 2, offset: 0.2, gaps: 0, t_ns: [1e9, 2e9, 3e9, 4e9], x: [0, 10, null, 20], y: [0, 0, null, 10],
+  status: 'ready', duration_ns: 3e9, method: 'yaw_rate', methods: ['yaw_rate'], notes: [], stops: 2, offset: 0.2, gaps: 0, t_ns: [1e9, 2e9, 3e9, 4e9], x: [0, 10, null, 20], y: [0, 0, null, 10],
   heading: [0, 1, 1, 2], values: {}, speed: null, from_wheels: false, scale: null, slips: { wheel_speed_fl: [false, true, false, false] }, wheel: [0.1, 0.2, 0.3, null], braking: [false, true, true, false], backwards: null, ...changes,
 })
 
