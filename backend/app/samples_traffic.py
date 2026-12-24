@@ -33,6 +33,7 @@ class Road:
             "vx": np.gradient(x, self.p) if moves else np.zeros(len(x)),
             "vy": np.gradient(y, self.p) if moves else np.zeros(len(x)),
             "kind": kind, "still": still, "against": against,
+            "side": np.broadcast_to(np.asarray(side, float), self.p.shape),
             "active": np.broadcast_to(active, self.p.shape) & (along > 0),
         }  # fmt: skip
 
@@ -101,7 +102,7 @@ def into_places(
     """The list of the radar in round `k`. When there is no place for all, the closest of the new
     things come first."""
     n = len(own["x"])
-    names = "x y heading vx vy class length width id active parked against".split()
+    names = "x y heading vx vy class length width id active parked against side".split()
     found = [{k: np.zeros(n) for k in names} for _ in range(places)]
     c, s = np.cos(own["heading"]), np.sin(own["heading"])
     seen, far = [], []
@@ -120,7 +121,7 @@ def into_places(
     def leave(place: int, until: int) -> None:
         i, start, own_id = in_place[place]
         one, part, to = all_things[i], slice(start, until), found[place]
-        for name in ("x", "y", "heading", "vx", "vy"):
+        for name in ("x", "y", "heading", "vx", "vy", "side"):
             to[name][part] = one[name][part]
         to["class"][part], to["id"][part], to["active"][part] = one["kind"], own_id, 1
         to["length"][part], to["width"][part] = SIZES[one["kind"]]
@@ -141,6 +142,24 @@ def into_places(
     for place, here in enumerate(in_place):
         if here:
             leave(place, n)
+    return found
+
+
+def hidden(objects: list[dict[str, np.ndarray]]) -> list[np.ndarray]:
+    """How much of each object is behind a closer one: 0 is nothing, 1 a part, 2 most of it."""
+    names = ("ahead", "left", "turned", "length", "width", "valid")
+    ahead, left, turned, length, width, valid = (np.array([x[k] for x in objects]) for k in names)
+    far, to = np.hypot(ahead - 3.65, left), np.arctan2(left, ahead - 3.65)
+    seen_from = np.radians(turned) - to
+    wide = np.abs(length * np.sin(seen_from)) + np.abs(width * np.cos(seen_from))
+    half = np.arctan(wide / 2 / np.maximum(far, 0.1))
+    found = []
+    for i in range(len(objects)):
+        both = np.minimum(to + half, to[i] + half[i]) - np.maximum(to - half, to[i] - half[i])
+        part = np.where((valid > 0) & (far < far[i]), both, 0).max(axis=0) / np.maximum(
+            2 * half[i], 1e-6
+        )
+        found.append(np.select([valid[i] == 0, part > 0.7, part > 0.1], [0, 2, 1], 0))
     return found
 
 

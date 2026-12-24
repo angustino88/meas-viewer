@@ -119,8 +119,11 @@ without the generator. They have curves, other cars, a truck, a pedestrian who m
 car stop hard with a wheel that locks, and parking backwards. The front radar has a list of 32 objects with one CAN FD message for
 each (`Object_01` to `Object_32`): also parked cars, a queue, people on the pavement, cyclists and posts. All 32 are there at 65 s.
 A camera (`Cam_…`) and a corner radar that looks 50° to the left (`CrFL_…`) see the four most important of them. The camera loses the car ahead between 20 and 23 s, and is too hot from 50 to 54 s. The radar only
-predicts the car ahead at 30 s, and is blind from 86 to 92 s. There are also speed limits, a traffic light at 65 s, the edges of the
-road and the free space. Load `docs/vehicle_mapping_example.csv` in **Vehicle** to see all of it.
+predicts the car ahead at 30 s, and is blind from 86 to 92 s. There are also traffic signs, traffic lights at 65 s, the edges of the
+road and the free space. The lines of the lanes beside the own one, the width of the road, and in which lane and direction the others
+drive are there too. The signs are speed limits, a warning with a flashing light above it, no overtaking, no entry, priority road and
+a pedestrian crossing. At the crossing there is one traffic light for the own car, one with an arrow to the left and one for the
+pedestrians. Load `docs/vehicle_mapping_example.csv` in **Vehicle** to see all of it.
 
 `sample_network.blf` and `.asc` hold LIN, FlexRay and Ethernet, with a wrong checksum and a missing response on LIN every five seconds.
 Attach `sample_network.arxml` to LIN 1, FlexRay 1 and Ethernet PDU 1.
