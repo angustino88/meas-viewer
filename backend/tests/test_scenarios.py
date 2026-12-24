@@ -1,6 +1,6 @@
 """The drives on a motorway, in a city and on a country road: what happens in them, and when."""
 
-from itertools import islice
+from itertools import islice, pairwise
 from pathlib import Path
 
 import can
@@ -9,7 +9,7 @@ import pytest
 from conftest import signals_by_name, upload_ready
 from test_vehicle import NS, around, attach, nothing_chosen  # noqa: F401
 
-from app.samples import VEHICLE_DBC
+from app.samples import VEHICLE_DBC, vehicle_lamps
 from app.samples_scenarios import SCENARIOS, Trip, write_scenario
 
 FOLDER = Path(__file__).parents[2] / "docs" / "example"
@@ -247,3 +247,22 @@ def test_the_view_shows_a_change_of_the_lane(client, tmp_path):
     )
     zones = {r["texts"][int(v)] for o in r["objects"] if (v := at(o["zone"], 11)) is not None}
     assert "Blind spot" in zones
+
+
+def test_the_turn_signals_fit_to_the_drive(any_trip):
+    """On before each lane change, except when the car leaves its lane without a reason."""
+    t, plan = any_trip.t, any_trip.plan
+    lamps = vehicle_lamps(t, plan.lamps)
+    for (start, a), (end, b) in pairwise(plan.side):
+        if abs(b - a) < 1.8:
+            continue
+        now = (t > start) & (t < end - 0.8)
+        assert (lamps["TurnSignal"][now] == (1 if b > a else 2)).all(), start
+    lit = lamps["TurnLampLeft"] | lamps["TurnLampRight"]
+    assert not lit[(lamps["TurnSignal"] == 0) & ~lamps["HazardLights"]].any()
+    if plan is SCENARIOS["motorway"]:
+        assert not lit[(t > 48) & (t < 54)].any()
+    if plan is SCENARIOS["country_road"]:  # nobody is dazzled
+        for x in any_trip.radar():
+            other = (x["valid"] > 0) & (x["class"] != 0)
+            assert not (other & lamps["HighBeam"]).any()

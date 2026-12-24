@@ -8,8 +8,8 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import type { VehicleData } from '../../api/types'
-import { area, arrow, band, car, type CarModel, contactShadow, fading, flat, grain, type Kind, type LightModel, lightPost, type Look, look, other, picture, RED, signPost, SIZE, softBand, wall } from './models3d'
+import type { CarLamp, VehicleData } from '../../api/types'
+import { area, arrow, band, car, type CarModel, contactShadow, fading, flat, grain, type Kind, lampsOf, type LightModel, lightPost, type Look, look, other, picture, RED, signPost, SIZE, softBand, wall } from './models3d'
 import type { Lamp, Light, Sign } from './roadside'
 import { drawSign, LAMPS, written } from './signs'
 import { AXLE, dashes, FRONT, metres, nameOf, REAR, type Scene, type Seen } from './surroundings'
@@ -25,6 +25,8 @@ export const CAMERAS = {
 const RINGS = [10, 25, 50, 100] // m from the front bumper
 const GRID = 10 // m
 const [SIGN_UP, LIGHT_UP] = [2.2, 2.9] // m above the road, when the sensor does not say how high they are
+const ABOVE_ROAD = 4.3 // m. Higher signs hang above the road, where no pole can stand
+const [SIGN_PIXELS, SIGN_GROWS] = [40, 4] // how high a sign is on the screen at least, and how many times larger it gets for that at most
 const COLORS = {
   light: { sky: '#c9d5df', haze: '#e9eef2', ground: '#b9c2ca', grid: '#98a5b0', lane: '#7f8a93', driven: '#6f7d89', coming: '#ffffff', own: '#dfe3e7', others: '#87929c', people: '#7b8894', lines: '#36424d', rings: '#7f8d99', arrow: '#36424d' },
   dark: { sky: '#0d1217', haze: '#1c242c', ground: '#2a333c', grid: '#46535f', lane: '#4a545d', driven: '#8796a4', coming: '#c3ccd4', own: '#e4e8ec', others: '#6f7b86', people: '#8a96a1', lines: '#c3ced8', rings: '#7d8b98', arrow: '#c3ced8' },
@@ -45,6 +47,9 @@ export function shapeOf(group: Seen[]): { kind: Kind; at: Seen; heading: number;
 export const drivenAt = (t_ns: number[], t: number) => { const next = t_ns.findIndex((x) => x > t); return next < 0 ? t_ns.length : next }
 /** Whether one looks from inside of the own car, which would then hide everything. */
 export const inside = ({ x, y, z }: { x: number; y: number; z: number }) => x > REAR && x < FRONT && Math.abs(y) < 0.9 && z < 1.5
+
+/** How large a sign is drawn, in m: as it is, but further away it would be too small to read. `pixels` is how many 1 m has in a distance of 1 m. */
+export const signSize = (size: number, distance: number, pixels: number) => Math.min(Math.max(size, (SIGN_PIXELS * distance) / pixels), size * SIGN_GROWS)
 
 const edges = () => {
   const c = (i: number) => [(i & 1 ? 1 : -1) / 2, (i & 2 ? 1 : -1) / 2, i & 4 ? 1 : 0]
@@ -77,7 +82,8 @@ export class View3D {
   private readonly controls: OrbitControls
   private readonly colors: (typeof COLORS)['light']
   private readonly own: CarModel
-  private readonly looks: { others: Look; people: Look; red: Material; brake: Material }
+  private readonly lit: Record<CarLamp, Group>
+  private readonly looks: { others: Look; people: Look; red: Material; brake: Material; head: Material }
   private readonly lane: MeshStandardMaterial
   private readonly arrows: MeshBasicMaterial
   private readonly places = new Group() // of the path, which does not move with the car
@@ -98,6 +104,7 @@ export class View3D {
   private readonly passing = new Group() // lines and marks, made again for each picture
   private readonly labels: Pool<{ element: HTMLElement; visible: boolean }>
   private texts: Label[] = []
+  private boards: { post: Group; at: Vector3; size: number; text: Vector3 }[] = [] // the signs in this picture
   private path: VehicleData | null = null
   private zero = { x: 0, y: 0 }
   private size = { width: 0, height: 0 }
@@ -143,7 +150,9 @@ export class View3D {
     this.lane = new MeshStandardMaterial({ color: c.lane, roughness: 0.95, side: DoubleSide, map: grain(), envMapIntensity: 0.4, vertexColors: true, transparent: true, depthWrite: false })
     this.arrows = Object.assign(flat(c.arrow), { transparent: true, opacity: 0.75 })
     this.own = car(look(c.own))
-    this.looks = { others: look(c.others), people: look(c.people), red: flat(RED), brake: new MeshBasicMaterial({ color: '#ff2718', toneMapped: false }) }
+    this.lit = lampsOf()
+    this.own.group.add(...Object.values(this.lit))
+    this.looks = { others: look(c.others), people: look(c.people), red: flat(RED), brake: new MeshBasicMaterial({ color: '#ff2718', toneMapped: false }), head: new MeshBasicMaterial({ color: '#fffbe9', toneMapped: false }) }
 
     const line = (at: number, along: boolean) => band(along ? [{ x: at, y: -200 }, { x: at, y: 200 }] : [{ x: -200, y: at }, { x: 200, y: at }], 0.045, 0.004)
     this.grid.geometry = merged(Array.from({ length: 41 }, (_, i) => (i - 20) * GRID).flatMap((at) => [line(at, true), line(at, false)]))
@@ -214,6 +223,7 @@ export class View3D {
     for (const x of this.passing.children) (x as Mesh).geometry.dispose()
     this.passing.clear()
     this.texts = []
+    this.boards = []
     this.places.visible = !!pose
     this.own.group.userData.there = !!pose
     if (pose) {
@@ -225,6 +235,8 @@ export class View3D {
       for (const wheel of this.own.front) wheel.rotation.z = pose.wheel
       for (const { place, tyre } of this.own.wheels) recolor(tyre, pose.slips.includes(`wheel_speed_${place}`) ? this.looks.red : null)
       for (const lamp of this.own.lamps) recolor(lamp, pose.braking ? this.looks.brake : null)
+      for (const [name, group] of Object.entries(this.lit)) group.visible = pose.lamps.includes(name as CarLamp)
+      for (const lamp of this.own.heads) recolor(lamp, pose.lamps.some((x) => x.endsWith('_beam')) ? this.looks.head : null)
       this.shadow((FRONT + REAR) / 2, 0, 0, FRONT - REAR, 1.8)
     }
     if (scene) this.others(scene, colorOf, pose)
@@ -324,10 +336,9 @@ export class View3D {
       this.signs.set(key, pool)
     }
     const post = pool.next()
-    post.position.copy(at)
-    post.getObjectByName('plate')!.scale.setScalar(sign.size)
-    post.getObjectByName('pole')!.scale.z = Math.max(at.z, 0.1)
-    this.texts.push({ at: at.clone().setZ(at.z + sign.size / 2 + 0.15), text: [sign.label || sign.name, sign.ahead !== null && metres(sign.ahead)].filter(Boolean).join(' '), more: '', colors: [colorOf(sign.sensor) ?? []].flat() })
+    const text = at.clone()
+    this.boards.push({ post, at, size: sign.size, text })
+    this.texts.push({ at: text, text: [sign.label || sign.name, sign.ahead !== null && metres(sign.ahead)].filter(Boolean).join(' '), more: '', colors: [colorOf(sign.sensor) ?? []].flat() })
   }
 
   private light(light: Light, colorOf: Picture['colorOf']) {
@@ -401,6 +412,17 @@ export class View3D {
     this.own.group.visible = this.own.group.userData.there === true && !within
     for (const x of this.passing.children) if (x.userData.onCar) x.visible = !within
     this.sky.position.copy(this.camera.position).setZ(0)
+    const pixels = height / 2 / Math.tan((this.camera.fov * Math.PI) / 360)
+    for (const { post, at, size, text } of this.boards) { // it grows upwards, so that it does not cover the road
+      const drawn = signSize(size, this.camera.position.distanceTo(at), pixels)
+      post.position.copy(at).setZ(at.z + (drawn - size) / 2)
+      const [plate, pole] = [post.getObjectByName('plate')!, post.getObjectByName('pole')!]
+      plate.scale.setScalar(drawn)
+      plate.position.x = (-0.045 * drawn) / size // stays in front of the pole
+      pole.visible = at.z < ABOVE_ROAD
+      pole.scale.set(drawn / size, drawn / size, Math.max(post.position.z, 0.1))
+      text.copy(post.position).setZ(post.position.z + drawn / 2 + 0.15)
+    }
     this.renderer.render(this.world, this.camera)
     this.write(width, height)
   }
@@ -409,13 +431,18 @@ export class View3D {
   private write(width: number, height: number) {
     this.labels.start()
     const taken: { left: number; top: number; width: number }[] = []
+    const onScreen = (at: Vector3) => { const p = at.clone().project(this.camera); return { left: ((p.x + 1) / 2) * width, place: ((1 - p.y) / 2) * height, z: p.z } }
+    const signs = this.boards.map(({ post, text }) => { // no name may cover them
+      const [middle, over] = [onScreen(post.position), onScreen(text)]
+      return { ...middle, half: Math.max(middle.place - over.place, 0) }
+    }).filter((x) => x.z < 1)
     for (const { at, text, more, colors, ring } of this.texts) {
-      const p = at.clone().project(this.camera)
-      const [left, place] = [((p.x + 1) / 2) * width, ((1 - p.y) / 2) * height]
+      const { left, place, z } = onScreen(at)
       const wide = ring ? 34 : text.length * 6.6 + (more ? more.length * 6 + 8 : 0) + colors.length * 10 + 18
       const free = (y: number) => !taken.some((x) => Math.abs(x.left - left) < (x.width + wide) / 2 && Math.abs(x.top - y) < (ring ? 14 : 24))
-      const top = (ring ? [0] : [0, 13, 26, 52]).map((up) => place - up).find(free)
-      if (p.z > 1 || top === undefined || left < wide / 2 || left > width - wide / 2 || top < 24 || top > height - 4) continue
+        && !signs.some((x) => Math.abs(x.left - left) < x.half + wide / 2 && y > x.place - x.half + 1 && y - 24 < x.place + x.half)
+      const top = (ring ? [0] : [0, 13, 26, 52, 78]).map((up) => place - up).find(free)
+      if (z > 1 || top === undefined || left < wide / 2 || left > width - wide / 2 || top < 24 || top > height - 4) continue
       taken.push({ left, top, width: wide })
       const { element } = this.labels.next()
       const key = [text, more, ...colors].join('|')

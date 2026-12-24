@@ -1,7 +1,7 @@
 import { Box3, Mesh, MeshBasicMaterial } from 'three'
 import { expect, it } from 'vitest'
 import { band, car, fading, type Kind, look, other, SIZE, smooth, softBand } from './models3d'
-import { CAMERAS, drivenAt, inside, shapeOf } from './scene3d'
+import { CAMERAS, drivenAt, inside, shapeOf, signSize } from './scene3d'
 import { FRONT, REAR, type Seen } from './surroundings'
 
 const gray = look('#aaaaaa')
@@ -42,6 +42,13 @@ it('hides the own car only when one looks from inside of it', () => {
   const [x, y, z] = CAMERAS.driver.view.from
   expect(inside({ x: x!, y: y!, z: z! })).toBe(true)
   for (const { view: { from } } of [CAMERAS.behind, CAMERAS.side, CAMERAS.above]) expect(inside({ x: from[0]!, y: from[1]!, z: from[2]! })).toBe(false)
+})
+
+it('draws signs that are far away larger than they are, so that they can be read', () => {
+  const pixels = 1000 // 0.6 m are 60 pixels in 10 m, and 12 in 50 m
+  expect(signSize(0.6, 10, pixels)).toBe(0.6)
+  expect(signSize(0.6, 50, pixels)).toBeCloseTo(2) // 40 pixels
+  expect(signSize(0.6, 500, pixels)).toBeCloseTo(2.4) // not larger than a house
 })
 
 it('draws what the sensor that knows the type sees, in its size', () => {

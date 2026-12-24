@@ -14,7 +14,7 @@ Browser-based viewer for automotive measurement files and logs of CAN, LIN, Flex
 - **Bus health:** lost frames, live counters, checksums (CRC), invalid values, error frames, cycle times and bus load
 - **Computed signals:** ready formulas for faults and common values, or your own ones over any signals, with derivative, integral, moving mean and conditions
 - **XY plot:** one signal over another, linked to the probes
-- **Vehicle from above:** the car on the path it drives, with steering, brake lights and gear, from the signals on the CAN bus, with everything that its radars and cameras see: other road users, lanes, traffic signs and lights. It can be played like a film, and a mapping file connects it to the signals of your cars
+- **Vehicle from above:** the car on the path it drives, with steering, brake lights, turn signals, headlights and gear, from the signals on the CAN bus, with everything that its radars and cameras see: other road users, lanes, traffic signs and lights. It can be played like a film, and a mapping file connects it to the signals of your cars
 - **Comparison:** up to four recordings in one graph, moved in time until they match
 - **Bookmarks:** comments on a point in time or a time range, visible to everyone who can open the recording
 - **Pictures:** the graph as a PNG file or in the clipboard, with legend, values and probes
@@ -117,22 +117,34 @@ checksums at 75 s and an invalid state at 90 s. The CAN FD message `BatteryStatu
 For the vehicle view, attach `vehicle.dbc` to CAN 1 of `vehicle.blf`. Both are also in [`docs/example`](docs/example), so you can try it
 without the generator. They have curves, other cars, a truck, a pedestrian who makes the
 car stop hard with a wheel that locks, and parking backwards. The front radar has a list of 32 objects with one CAN FD message for
-each (`Object_01` to `Object_32`): also parked cars, a queue, people on the pavement, cyclists and posts. All 32 are there at 65 s.
+each (`Object_01` to `Object_32`): also parked cars, a queue, people on the pavement, cyclists and posts. It says their acceleration ahead and to the side, and how exact it is.
 A camera (`Cam_…`) and a corner radar that looks 50° to the left (`CrFL_…`) see the four most important of them. The camera loses the car ahead between 20 and 23 s, and is too hot from 50 to 54 s. The radar only
 predicts the car ahead at 30 s, and is blind from 86 to 92 s. There are also traffic signs, traffic lights at 65 s, the edges of the
 road and the free space. The lines of the lanes beside the own one, the width of the road, and in which lane and direction the others
 drive are there too. The signs are speed limits, a warning with a flashing light above it, no overtaking, no entry, priority road and
 a pedestrian crossing. At the crossing there is one traffic light for the own car, one with an arrow to the left and one for the
-pedestrians. Load `docs/vehicle_mapping_example.csv` in **Vehicle** to see all of it.
+pedestrians. The message `VehicleLights` has the turn signals, the hazard lights, the low and high beam and the fog lights of the car.
+Load `docs/vehicle_mapping_example.csv` in **Vehicle** to see all of it.
+
+The sensors only see what a real one could see from its place. Everything is invented, but the limits have the size that data sheets name:
+
+- **How far.** The front radar sees cars up to 120 m straight ahead, up to 70 m at 45° and up to 20 m at 60°. People reflect less, so they must
+  be closer: about 75 m straight ahead and 35 m beside that. The camera finds cars up to 80 m and people up to 55 m.
+- **What is hidden.** Cars and trucks hide what is behind them, such as people behind a parked car, or the end of a row of parked cars. A new
+  thing must be in sight with at least a third of it. The camera looks over a car, but a truck also hides signs and traffic lights.
+- **Below the car ahead.** A radar also sees the car ahead of the car ahead, because its waves go through below the first one. It then says
+  "Mostly hidden". The camera does not see it.
+- **When something appears or gets lost.** It takes three cycles until it is in the list. When it is lost, the sensor predicts for half a second where it is.
+- Buildings, guard rails and hills hide nothing in these recordings.
 
 There are three more drives in the same folder, also 120 s long each. The same `vehicle.dbc` and mapping fit to them, so they are also good to try the
 comparison and the search in many recordings:
 
 | Recording | What happens, and at which second |
 |---|---|
-| `motorway.blf` | A car in the blind spot (11), changes the lane (14) to overtake a truck, and goes back (28). Another car cuts in (37). Leaves the lane without a reason (50). Gantries with 100 and 80 (50, 59), a traffic jam (60) with a motorcycle between the lanes (70), which ends (80). Changes the lane again (94), and brakes for a truck that drives around a car that has broken down (101 to 112) |
-| `city.blf` | A stop sign with crossing traffic (0), children on a pedestrian crossing (13), a red light and then a green arrow to the left (28 to 35), a bicycle that is passed over the line (46), a child that runs onto the road (60), and give way (77). Drives around a truck that stands in the lane (95), then a parked car leaves its place just ahead (103). Both wait at a red light (113) |
-| `country_road.blf` | Wants to overtake a tractor, but goes back because a car comes (19 to 23), then overtakes it (28). Two deer (56). The sensors have faults: both start late (0), the camera is blocked (40 to 45), the radar is turned to the side (47 to 53), and has failed (60 to 66). In a sharp curve, a car comes over the line in the middle (79). The sun blinds the camera a bit (86 to 93). Overtakes three bicycles (99), and waits for a train (114) |
+| `motorway.blf` | A car in the blind spot (11), changes the lane (14) to overtake a truck, and goes back (28). Another car cuts in (37). Leaves the lane without a reason (50). Gantries with 100 and 80 (50, 59), a traffic jam (60) with a motorcycle between the lanes (70), which ends (80). Changes the lane again (94), and brakes for a truck that drives around a car that has broken down (101 to 112). It signals each change of the lane, but not at 50. Hazard lights at the traffic jam (60 to 68) |
+| `city.blf` | A stop sign with crossing traffic (0), children on a pedestrian crossing (13), a red light and then a green arrow to the left (28 to 35), a bicycle that is passed over the line (46), a child that runs onto the road (60), and give way (77). Drives around a truck that stands in the lane (95), then a parked car leaves its place just ahead (103). Both wait at a red light (113). Turn signals for the turn and for each time it drives around something |
+| `country_road.blf` | Wants to overtake a tractor, but goes back because a car comes (19 to 23), then overtakes it (28). Two deer (56). The sensors have faults: both start late (0), the camera is blocked (40 to 45), the radar is turned to the side (47 to 53), and has failed (60 to 66). In a sharp curve, a car comes over the line in the middle (79). The sun blinds the camera a bit (86 to 93). Overtakes three bicycles (99), and waits for a train (114). High beam while nobody is ahead (31 and 54), and fog lights (38 to 48) |
 
 A second corner radar looks back to the left (`CrRL_…`). It says what is in the blind spot, and how long it takes until something is there.
 
@@ -699,6 +711,16 @@ stands. The viewer measures that at every stop of at least 1 s and removes it. W
 - On a long way the car is drawn larger than it is.
 - If the path is mirrored, change **Positive yaw rate**, **Positive steering** or **Positive to the side** under **Signals**.
 
+#### Lamps of the car
+
+Under **Signals**, **Lamps of the car** has the turn signals, the hazard lights, the low and high beam and the fog lights. All of them are optional.
+
+- **Turn signals.** There is one signal for the lever, which says left or right, and one for each lamp. The lamp signal usually goes on and off
+  with the lamp, so the picture flashes as the car did. With the lever alone, the lamp is lit all the time: no flashing is invented.
+- **One signal for all beams.** When one signal says `Off`, `Parking light`, `Low beam` or `High beam`, choose it for both beams. Each one takes its own
+  texts from it. `Auto` does not say whether the light is on, so it counts as off, until you choose something else with the pencil.
+- **Not measured:** how far and how wide the light falls on the road. That is only a picture.
+
 #### Other road users and lane lines
 
 **Around the car** shows the car from close by, with the road ahead to the right: the objects of the radar or camera in their size,
@@ -723,7 +745,7 @@ the recording and does not calculate what would happen with other inputs.
 
 | What | How it is shown |
 |---|---|
-| Traffic signs | At their place, with their value. Known are speed limit, end of it, stop, give way, no overtaking, no entry and warning. Others are gray, with their text in the list |
+| Traffic signs | At their place, with their value. Known are speed limit, end of it, stop, give way, no overtaking, no entry, warning, pedestrian crossing and priority road. Others are gray, with their text in the list. In 3D, a sign that is far away is drawn up to four times larger, so that it can be read |
 | Speed limit | In the list. This is what the car takes as valid now, from the camera or the map. It is not the same as a sign that is seen |
 | Traffic lights | At their place, with the lamp that is on |
 | Lane lines | Dashed or solid, from the type. Without a type, or when its numbers have no text and nobody said what they mean, a line is drawn solid, and the list says so. Where a dash begins is not measured. The color of the line is in the list, because the picture has the color of the sensor |
@@ -821,6 +843,11 @@ axle, and `index` counts the wheels from the right to the left, as in OSI.
 | `host_vehicle_data.vehicle_brake_system.pedal_position_brake` | Brake | |
 | `host_vehicle_data.vehicle_powertrain.gear_transmission` | Gear. Less than 0 is reverse | |
 | `host_vehicle_data.vehicle_localization.geodetic_position.latitude`, `.longitude` | GPS, optional | deg |
+| `host_vehicle_data.light_state.indicator_state` | Turn signal: left, right, both or off | |
+| `host_vehicle_data.light_state.indicator_left`, `.indicator_right` | Lamp of the turn signal on each side, on or off | |
+| `host_vehicle_data.light_state.hazard_lights` | Hazard lights | |
+| `host_vehicle_data.light_state.head_light`, `.high_beam` | Low beam and high beam | |
+| `host_vehicle_data.light_state.front_fog_light`, `.rear_fog_light` | Fog lights | |
 | `sensor_data.moving_object.{n}.base.position.x`, `.y` | Distance ahead and to the side. Both are needed | m |
 | `sensor_data.moving_object.{n}.base.velocity.x`, `.y` | Speed | m/s |
 | `sensor_data.moving_object.{n}.base.dimension.length`, `.width`, `.height` | Size. The height is for 3D | m |
@@ -847,7 +874,8 @@ The templates have all of them, with a description.
 | `health` | `status`, `blind`, `failed`, `too_hot`, `misaligned`, `object_count` |
 
 The last five groups are not from OSI. OSI describes lane lines with points, but cameras send curves. `option.…`, with the sizes of the
-car and the sides of positive values, is not from OSI either. In OSI, the position of an object is always its middle. Here it is the
+car and the sides of positive values, is not from OSI either. OSI knows the lamps only of other road users, so `light_state` with its names is used
+for the own car here. In OSI, the position of an object is always its middle. Here it is the
 point that the sensor measures, because this is what the signals contain.
 
 **Lines as a polynomial.** `c0` to `c3` are for `y = c0 + c1 x + c2 x² + c3 x³`. `c2` is half of the curvature, and `c3` is a sixth of its change.

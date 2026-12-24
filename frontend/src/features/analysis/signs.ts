@@ -4,7 +4,7 @@ import type { Lamp, Light, SignKind } from './roadside'
  * Traffic signs and lights have the colors that they have on the road, because without them nobody would recognize them.
  * Everything else stays neutral, and red elsewhere is only for the brake lamps.
  */
-const [RED, INK, WHITE, GRAY] = ['#c4161c', '#15181b', '#ffffff', '#6b747c']
+const [RED, INK, WHITE, GRAY, BLUE, YELLOW] = ['#c4161c', '#15181b', '#ffffff', '#6b747c', '#0b5fae', '#ffc400']
 export const LAMPS: Record<Lamp, string> = { red: '#f0322b', yellow: '#ffc21a', green: '#1fc46a' }
 const DARK = '#22272c'
 const ORDER: Lamp[] = ['red', 'yellow', 'green'] // from above
@@ -58,6 +58,30 @@ export function drawSign(ctx: CanvasRenderingContext2D, kind: SignKind, label: s
     polygon(ctx, 3, r * 0.6, (up * Math.PI) / 2)
     fill(WHITE)
     if (kind === 'warning') text('!', INK, r * 0.72, r * 0.05)
+  } else if (kind === 'priority') {
+    polygon(ctx, 4, r, 0)
+    fill(INK)
+    polygon(ctx, 4, r * 0.95, 0)
+    fill(WHITE)
+    polygon(ctx, 4, r * 0.66, 0)
+    fill(YELLOW)
+  } else if (kind === 'crossing') {
+    ctx.beginPath()
+    ctx.roundRect(-r * 0.86, -r * 0.86, r * 1.72, r * 1.72, r * 0.14)
+    fill(BLUE)
+    ctx.beginPath()
+    for (const [x, y] of [[0, -0.72], [0.74, 0.66], [-0.74, 0.66]] as const) ctx.lineTo(x * r, y * r)
+    fill(WHITE)
+    // Somebody who walks over the stripes
+    ctx.beginPath()
+    ctx.arc(0.02 * r, -0.26 * r, 0.09 * r, 0, 7)
+    fill(INK)
+    ctx.strokeStyle = INK
+    ctx.lineCap = 'round'
+    ctx.lineWidth = r * 0.1
+    for (const way of [[[0, -0.1], [0, 0.16], [-0.17, 0.44]], [[0, 0.16], [0.17, 0.44]], [[-0.17, 0.08], [0, -0.08], [0.17, 0.06]]]) { ctx.beginPath(); for (const [x, y] of way) ctx.lineTo(x! * r, y! * r); ctx.stroke() }
+    ctx.fillStyle = INK
+    for (const x of [-0.5, -0.24, 0.02, 0.28]) ctx.fillRect(x * r, 0.51 * r, 0.16 * r, 0.09 * r)
   } else {
     ctx.beginPath()
     ctx.roundRect(-r * 0.86, -r * 0.86, r * 1.72, r * 1.72, r * 0.18)

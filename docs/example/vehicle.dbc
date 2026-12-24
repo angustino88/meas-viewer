@@ -19,6 +19,16 @@ BO_ 464 WheelSpeeds: 8 ESP
  SG_ WheelSpeedRL : 32|16@1+ (0.01,0) [0|400] "km/h" GPS
  SG_ WheelSpeedRR : 48|16@1+ (0.01,0) [0|400] "km/h" GPS
 
+BO_ 480 VehicleLights: 2 ESP
+ SG_ TurnSignal : 0|2@1+ (1,0) [0|3] "" GPS
+ SG_ TurnLampLeft : 2|1@1+ (1,0) [0|1] "" GPS
+ SG_ TurnLampRight : 3|1@1+ (1,0) [0|1] "" GPS
+ SG_ HazardLights : 4|1@1+ (1,0) [0|1] "" GPS
+ SG_ LowBeam : 5|1@1+ (1,0) [0|1] "" GPS
+ SG_ HighBeam : 6|1@1+ (1,0) [0|1] "" GPS
+ SG_ FogLightFront : 8|1@1+ (1,0) [0|1] "" GPS
+ SG_ FogLightRear : 9|1@1+ (1,0) [0|1] "" GPS
+
 BO_ 448 GPS_Position: 8 GPS
  SG_ Latitude : 0|32@1- (1E-007,0) [-90|90] "deg" ESP
  SG_ Longitude : 32|32@1- (1E-007,0) [-180|180] "deg" ESP
@@ -195,7 +205,7 @@ BO_ 1351 CrRL_Obj4: 12 REAR
  SG_ CrRL_Obj4_Zone : 64|2@1+ (1,0) [0|3] "" ESP
  SG_ CrRL_Obj4_TTM : 72|8@1+ (0.1,0) [0|25.5] "s" ESP
 
-BO_ 1409 Object_01: 24 RADAR
+BO_ 1409 Object_01: 32 RADAR
  SG_ Obj01_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj01_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj01_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -225,8 +235,11 @@ BO_ 1409 Object_01: 24 RADAR
  SG_ Obj01_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj01_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj01_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj01_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj01_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj01_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
-BO_ 1410 Object_02: 24 RADAR
+BO_ 1410 Object_02: 32 RADAR
  SG_ Obj02_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj02_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj02_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -256,8 +269,11 @@ BO_ 1410 Object_02: 24 RADAR
  SG_ Obj02_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj02_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj02_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj02_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj02_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj02_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
-BO_ 1411 Object_03: 24 RADAR
+BO_ 1411 Object_03: 32 RADAR
  SG_ Obj03_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj03_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj03_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -287,8 +303,11 @@ BO_ 1411 Object_03: 24 RADAR
  SG_ Obj03_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj03_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj03_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj03_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj03_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj03_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
-BO_ 1412 Object_04: 24 RADAR
+BO_ 1412 Object_04: 32 RADAR
  SG_ Obj04_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj04_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj04_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -318,8 +337,11 @@ BO_ 1412 Object_04: 24 RADAR
  SG_ Obj04_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj04_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj04_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj04_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj04_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj04_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
-BO_ 1413 Object_05: 24 RADAR
+BO_ 1413 Object_05: 32 RADAR
  SG_ Obj05_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj05_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj05_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -349,8 +371,11 @@ BO_ 1413 Object_05: 24 RADAR
  SG_ Obj05_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj05_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj05_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj05_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj05_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj05_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
-BO_ 1414 Object_06: 24 RADAR
+BO_ 1414 Object_06: 32 RADAR
  SG_ Obj06_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj06_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj06_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -380,8 +405,11 @@ BO_ 1414 Object_06: 24 RADAR
  SG_ Obj06_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj06_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj06_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj06_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj06_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj06_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
-BO_ 1415 Object_07: 24 RADAR
+BO_ 1415 Object_07: 32 RADAR
  SG_ Obj07_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj07_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj07_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -411,8 +439,11 @@ BO_ 1415 Object_07: 24 RADAR
  SG_ Obj07_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj07_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj07_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj07_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj07_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj07_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
-BO_ 1416 Object_08: 24 RADAR
+BO_ 1416 Object_08: 32 RADAR
  SG_ Obj08_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj08_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj08_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -442,8 +473,11 @@ BO_ 1416 Object_08: 24 RADAR
  SG_ Obj08_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj08_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj08_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj08_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj08_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj08_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
-BO_ 1417 Object_09: 24 RADAR
+BO_ 1417 Object_09: 32 RADAR
  SG_ Obj09_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj09_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj09_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -473,8 +507,11 @@ BO_ 1417 Object_09: 24 RADAR
  SG_ Obj09_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj09_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj09_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj09_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj09_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj09_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
-BO_ 1418 Object_10: 24 RADAR
+BO_ 1418 Object_10: 32 RADAR
  SG_ Obj10_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj10_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj10_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -504,8 +541,11 @@ BO_ 1418 Object_10: 24 RADAR
  SG_ Obj10_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj10_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj10_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj10_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj10_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj10_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
-BO_ 1419 Object_11: 24 RADAR
+BO_ 1419 Object_11: 32 RADAR
  SG_ Obj11_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj11_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj11_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -535,8 +575,11 @@ BO_ 1419 Object_11: 24 RADAR
  SG_ Obj11_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj11_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj11_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj11_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj11_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj11_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
-BO_ 1420 Object_12: 24 RADAR
+BO_ 1420 Object_12: 32 RADAR
  SG_ Obj12_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj12_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj12_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -566,8 +609,11 @@ BO_ 1420 Object_12: 24 RADAR
  SG_ Obj12_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj12_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj12_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj12_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj12_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj12_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
-BO_ 1421 Object_13: 24 RADAR
+BO_ 1421 Object_13: 32 RADAR
  SG_ Obj13_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj13_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj13_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -597,8 +643,11 @@ BO_ 1421 Object_13: 24 RADAR
  SG_ Obj13_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj13_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj13_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj13_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj13_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj13_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
-BO_ 1422 Object_14: 24 RADAR
+BO_ 1422 Object_14: 32 RADAR
  SG_ Obj14_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj14_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj14_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -628,8 +677,11 @@ BO_ 1422 Object_14: 24 RADAR
  SG_ Obj14_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj14_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj14_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj14_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj14_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj14_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
-BO_ 1423 Object_15: 24 RADAR
+BO_ 1423 Object_15: 32 RADAR
  SG_ Obj15_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj15_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj15_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -659,8 +711,11 @@ BO_ 1423 Object_15: 24 RADAR
  SG_ Obj15_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj15_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj15_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj15_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj15_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj15_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
-BO_ 1424 Object_16: 24 RADAR
+BO_ 1424 Object_16: 32 RADAR
  SG_ Obj16_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj16_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj16_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -690,8 +745,11 @@ BO_ 1424 Object_16: 24 RADAR
  SG_ Obj16_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj16_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj16_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj16_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj16_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj16_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
-BO_ 1425 Object_17: 24 RADAR
+BO_ 1425 Object_17: 32 RADAR
  SG_ Obj17_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj17_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj17_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -721,8 +779,11 @@ BO_ 1425 Object_17: 24 RADAR
  SG_ Obj17_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj17_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj17_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj17_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj17_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj17_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
-BO_ 1426 Object_18: 24 RADAR
+BO_ 1426 Object_18: 32 RADAR
  SG_ Obj18_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj18_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj18_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -752,8 +813,11 @@ BO_ 1426 Object_18: 24 RADAR
  SG_ Obj18_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj18_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj18_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj18_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj18_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj18_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
-BO_ 1427 Object_19: 24 RADAR
+BO_ 1427 Object_19: 32 RADAR
  SG_ Obj19_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj19_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj19_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -783,8 +847,11 @@ BO_ 1427 Object_19: 24 RADAR
  SG_ Obj19_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj19_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj19_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj19_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj19_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj19_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
-BO_ 1428 Object_20: 24 RADAR
+BO_ 1428 Object_20: 32 RADAR
  SG_ Obj20_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj20_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj20_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -814,8 +881,11 @@ BO_ 1428 Object_20: 24 RADAR
  SG_ Obj20_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj20_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj20_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj20_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj20_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj20_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
-BO_ 1429 Object_21: 24 RADAR
+BO_ 1429 Object_21: 32 RADAR
  SG_ Obj21_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj21_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj21_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -845,8 +915,11 @@ BO_ 1429 Object_21: 24 RADAR
  SG_ Obj21_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj21_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj21_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj21_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj21_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj21_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
-BO_ 1430 Object_22: 24 RADAR
+BO_ 1430 Object_22: 32 RADAR
  SG_ Obj22_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj22_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj22_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -876,8 +949,11 @@ BO_ 1430 Object_22: 24 RADAR
  SG_ Obj22_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj22_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj22_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj22_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj22_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj22_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
-BO_ 1431 Object_23: 24 RADAR
+BO_ 1431 Object_23: 32 RADAR
  SG_ Obj23_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj23_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj23_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -907,8 +983,11 @@ BO_ 1431 Object_23: 24 RADAR
  SG_ Obj23_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj23_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj23_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj23_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj23_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj23_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
-BO_ 1432 Object_24: 24 RADAR
+BO_ 1432 Object_24: 32 RADAR
  SG_ Obj24_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj24_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj24_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -938,8 +1017,11 @@ BO_ 1432 Object_24: 24 RADAR
  SG_ Obj24_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj24_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj24_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj24_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj24_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj24_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
-BO_ 1433 Object_25: 24 RADAR
+BO_ 1433 Object_25: 32 RADAR
  SG_ Obj25_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj25_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj25_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -969,8 +1051,11 @@ BO_ 1433 Object_25: 24 RADAR
  SG_ Obj25_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj25_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj25_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj25_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj25_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj25_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
-BO_ 1434 Object_26: 24 RADAR
+BO_ 1434 Object_26: 32 RADAR
  SG_ Obj26_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj26_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj26_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -1000,8 +1085,11 @@ BO_ 1434 Object_26: 24 RADAR
  SG_ Obj26_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj26_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj26_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj26_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj26_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj26_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
-BO_ 1435 Object_27: 24 RADAR
+BO_ 1435 Object_27: 32 RADAR
  SG_ Obj27_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj27_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj27_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -1031,8 +1119,11 @@ BO_ 1435 Object_27: 24 RADAR
  SG_ Obj27_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj27_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj27_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj27_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj27_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj27_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
-BO_ 1436 Object_28: 24 RADAR
+BO_ 1436 Object_28: 32 RADAR
  SG_ Obj28_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj28_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj28_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -1062,8 +1153,11 @@ BO_ 1436 Object_28: 24 RADAR
  SG_ Obj28_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj28_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj28_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj28_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj28_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj28_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
-BO_ 1437 Object_29: 24 RADAR
+BO_ 1437 Object_29: 32 RADAR
  SG_ Obj29_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj29_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj29_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -1093,8 +1187,11 @@ BO_ 1437 Object_29: 24 RADAR
  SG_ Obj29_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj29_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj29_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj29_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj29_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj29_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
-BO_ 1438 Object_30: 24 RADAR
+BO_ 1438 Object_30: 32 RADAR
  SG_ Obj30_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj30_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj30_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -1124,8 +1221,11 @@ BO_ 1438 Object_30: 24 RADAR
  SG_ Obj30_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj30_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj30_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj30_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj30_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj30_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
-BO_ 1439 Object_31: 24 RADAR
+BO_ 1439 Object_31: 32 RADAR
  SG_ Obj31_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj31_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj31_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -1155,8 +1255,11 @@ BO_ 1439 Object_31: 24 RADAR
  SG_ Obj31_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj31_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj31_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj31_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj31_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj31_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
-BO_ 1440 Object_32: 24 RADAR
+BO_ 1440 Object_32: 32 RADAR
  SG_ Obj32_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj32_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj32_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -1186,6 +1289,9 @@ BO_ 1440 Object_32: 24 RADAR
  SG_ Obj32_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj32_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj32_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj32_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj32_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj32_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
 BO_ 1360 RadarHeader: 5 RADAR
  SG_ Radar_ObjNum : 0|6@1+ (1,0) [0|32] "" ESP
@@ -1238,6 +1344,7 @@ BO_ 1364 CameraSign_1: 12 CAMERA
  SG_ Sign1_Country : 78|2@1+ (1,0) [0|3] "" ESP
  SG_ Sign1_Width : 80|5@1+ (0.05,0) [0|1.55] "m" ESP
  SG_ Sign1_Height : 88|5@1+ (0.05,0) [0|1.55] "m" ESP
+ SG_ Sign1_Unit : 93|2@1+ (1,0) [0|3] "" ESP
 
 BO_ 1365 CameraSign_2: 12 CAMERA
  SG_ Sign2_ID : 0|8@1+ (1,0) [0|255] "" ESP
@@ -1255,6 +1362,7 @@ BO_ 1365 CameraSign_2: 12 CAMERA
  SG_ Sign2_Country : 78|2@1+ (1,0) [0|3] "" ESP
  SG_ Sign2_Width : 80|5@1+ (0.05,0) [0|1.55] "m" ESP
  SG_ Sign2_Height : 88|5@1+ (0.05,0) [0|1.55] "m" ESP
+ SG_ Sign2_Unit : 93|2@1+ (1,0) [0|3] "" ESP
 
 BO_ 1380 CameraSign_3: 12 CAMERA
  SG_ Sign3_ID : 0|8@1+ (1,0) [0|255] "" ESP
@@ -1272,6 +1380,7 @@ BO_ 1380 CameraSign_3: 12 CAMERA
  SG_ Sign3_Country : 78|2@1+ (1,0) [0|3] "" ESP
  SG_ Sign3_Width : 80|5@1+ (0.05,0) [0|1.55] "m" ESP
  SG_ Sign3_Height : 88|5@1+ (0.05,0) [0|1.55] "m" ESP
+ SG_ Sign3_Unit : 93|2@1+ (1,0) [0|3] "" ESP
 
 BO_ 1381 CameraSign_4: 12 CAMERA
  SG_ Sign4_ID : 0|8@1+ (1,0) [0|255] "" ESP
@@ -1289,6 +1398,7 @@ BO_ 1381 CameraSign_4: 12 CAMERA
  SG_ Sign4_Country : 78|2@1+ (1,0) [0|3] "" ESP
  SG_ Sign4_Width : 80|5@1+ (0.05,0) [0|1.55] "m" ESP
  SG_ Sign4_Height : 88|5@1+ (0.05,0) [0|1.55] "m" ESP
+ SG_ Sign4_Unit : 93|2@1+ (1,0) [0|3] "" ESP
 
 BO_ 1367 CameraLight_1: 12 CAMERA
  SG_ TrafficLight1_ID : 0|8@1+ (1,0) [0|255] "" ESP
@@ -1440,6 +1550,12 @@ BO_ 1378 FreeSpace_3: 8 CAMERA
 
 VAL_ 432 BrakePressed 0 "Released" 1 "Pressed" ;
 VAL_ 432 GearPosition 0 "N" 1 "D" 14 "R" 15 "P" ;
+VAL_ 480 TurnSignal 0 "Off" 1 "Left" 2 "Right" ;
+VAL_ 480 HazardLights 0 "Off" 1 "On" ;
+VAL_ 480 LowBeam 0 "Off" 1 "On" ;
+VAL_ 480 HighBeam 0 "Off" 1 "On" ;
+VAL_ 480 FogLightFront 0 "Off" 1 "On" ;
+VAL_ 480 FogLightRear 0 "Off" 1 "On" ;
 VAL_ 1328 Cam_Obj1_Class 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1329 Cam_Obj2_Class 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
 VAL_ 1330 Cam_Obj3_Class 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" 5 "Motorcycle" ;
@@ -1723,21 +1839,25 @@ VAL_ 1364 Sign1_Type 1 "Speed limit" 2 "End of speed limit" 3 "Warning" 4 "No ov
 VAL_ 1364 Sign1_Value 255 "Not available" ;
 VAL_ 1364 Sign1_Supplement 0 "None" 1 "In 100 m" 2 "Children" 3 "When wet" 4 "Trucks only" 5 "Wild animals" ;
 VAL_ 1364 Sign1_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
+VAL_ 1364 Sign1_Unit 0 "None" 1 "km/h" 2 "mph" ;
 VAL_ 1364 Sign1_Country 0 "Unknown" 1 "Germany" ;
 VAL_ 1365 Sign2_Type 1 "Speed limit" 2 "End of speed limit" 3 "Warning" 4 "No overtaking" 5 "No entry" 6 "Priority road" 7 "Pedestrian crossing" 8 "Stop" 9 "Give way" 10 "End of all limits" ;
 VAL_ 1365 Sign2_Value 255 "Not available" ;
 VAL_ 1365 Sign2_Supplement 0 "None" 1 "In 100 m" 2 "Children" 3 "When wet" 4 "Trucks only" 5 "Wild animals" ;
 VAL_ 1365 Sign2_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
+VAL_ 1365 Sign2_Unit 0 "None" 1 "km/h" 2 "mph" ;
 VAL_ 1365 Sign2_Country 0 "Unknown" 1 "Germany" ;
 VAL_ 1380 Sign3_Type 1 "Speed limit" 2 "End of speed limit" 3 "Warning" 4 "No overtaking" 5 "No entry" 6 "Priority road" 7 "Pedestrian crossing" 8 "Stop" 9 "Give way" 10 "End of all limits" ;
 VAL_ 1380 Sign3_Value 255 "Not available" ;
 VAL_ 1380 Sign3_Supplement 0 "None" 1 "In 100 m" 2 "Children" 3 "When wet" 4 "Trucks only" 5 "Wild animals" ;
 VAL_ 1380 Sign3_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
+VAL_ 1380 Sign3_Unit 0 "None" 1 "km/h" 2 "mph" ;
 VAL_ 1380 Sign3_Country 0 "Unknown" 1 "Germany" ;
 VAL_ 1381 Sign4_Type 1 "Speed limit" 2 "End of speed limit" 3 "Warning" 4 "No overtaking" 5 "No entry" 6 "Priority road" 7 "Pedestrian crossing" 8 "Stop" 9 "Give way" 10 "End of all limits" ;
 VAL_ 1381 Sign4_Value 255 "Not available" ;
 VAL_ 1381 Sign4_Supplement 0 "None" 1 "In 100 m" 2 "Children" 3 "When wet" 4 "Trucks only" 5 "Wild animals" ;
 VAL_ 1381 Sign4_Lane 0 "Unknown" 1 "Own" 2 "Left" 3 "Right" 4 "Beside the road" 5 "All" ;
+VAL_ 1381 Sign4_Unit 0 "None" 1 "km/h" 2 "mph" ;
 VAL_ 1381 Sign4_Country 0 "Unknown" 1 "Germany" ;
 VAL_ 1367 TrafficLight1_Color 0 "Unknown" 1 "Red" 2 "Yellow" 3 "Green" 4 "Red and yellow" ;
 VAL_ 1367 TrafficLight1_Arrow 0 "None" 1 "Left" 2 "Straight on" 3 "Right" ;

@@ -187,6 +187,9 @@ export interface XyData { status: 'ready'; samples: number; t_ns: number[]; x: n
 /** What a signal is in the vehicle view. */
 export type Wheel = 'wheel_speed_fl' | 'wheel_speed_fr' | 'wheel_speed_rl' | 'wheel_speed_rr'
 export type VehicleRole = 'speed' | Wheel | 'yaw_rate' | 'acceleration_x' | 'acceleration_y' | 'steering' | 'brake' | 'gear' | 'latitude' | 'longitude'
+  | 'turn_signal' | 'turn_left' | 'turn_right' | 'hazard' | 'low_beam' | 'high_beam' | 'fog_front' | 'fog_rear'
+/** Lamps that the picture shows. The sides are those of the turn signal, which the hazard lights use too. */
+export type CarLamp = 'left' | 'right' | 'low_beam' | 'high_beam' | 'fog_front' | 'fog_rear'
 export type VehicleMethod = 'all' | 'gps' | 'yaw_rate' | 'wheels' | 'lateral' | 'steering' | 'straight'
 /** Where a sensor is, in metres from the middle of the rear axle and degrees to the left, and how it measures. */
 export interface SensorOptions { x: number; y: number; z: number; yaw: number; objects_right: boolean; objects_ground: boolean; objects_center: boolean; lanes_right: boolean }
@@ -263,6 +266,7 @@ export interface VehicleData {
   wheel: (number | null)[] | null
   braking: boolean[] | null
   backwards: boolean[] | null
+  lamps: Partial<Record<CarLamp, boolean[]>> // only those that a signal tells
 }
 
 /** A comment on one recording. A point in time ends where it starts. */

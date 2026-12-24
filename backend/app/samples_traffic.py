@@ -7,14 +7,14 @@ radar sees it. Then the place is free for the next one.
 
 import numpy as np
 
+from app.samples_sight import FRONT, STEP, sight
+
 # As in the DBC file. A post is "Unknown"
 CAR, TRUCK, PEDESTRIAN, BICYCLE, MOTORCYCLE, POST = 1, 2, 3, 4, 5, 0
 SIZES = {CAR: (4.4, 1.8), TRUCK: (10.0, 2.5), PEDESTRIAN: (0.5, 0.5), BICYCLE: (1.8, 0.6),
          MOTORCYCLE: (2.1, 0.8),
          POST: (0.2, 0.2)}  # fmt: skip
 FIRST_ID = 20  # the smaller ones belong to the main objects
-RANGE, HALF = 120, 60  # m, and degrees to each side
-STEP = 5  # samples of 10 ms between two messages
 
 
 class Road:
@@ -113,28 +113,23 @@ def things(road: Road, end: float) -> list[dict]:
 
 
 def into_places(
-    all_things: list[dict], own: dict, places: int, k: int = 0, sensor: dict | None = None
+    all_things: list[dict],
+    own: dict,
+    places: int,
+    k: int = 0,
+    sensor: dict = FRONT,
+    others: list[dict] = (),
 ) -> list[dict[str, np.ndarray]]:
     """The list of the radar in round `k`, or of another sensor. When there is no place for all, the
-    closest of the new things come first."""
+    closest of the new things come first. The `others` are not in the list, but can hide things."""
     n = len(own["x"])
     names = "x y heading vx vy class length width id active parked against side crosses".split()
+    names += ["hidden", "guessed"]
     found = [{k: np.zeros(n) for k in names} for _ in range(places)]
-    c, s = np.cos(own["heading"]), np.sin(own["heading"])
-    seen, far = [], []
-    for one in all_things:
-        dx, dy = one["x"] - own["x"], one["y"] - own["y"]
-        x, y = dx * c + dy * s - 3.65, dy * c - dx * s
-        distance = np.hypot(x, y)
-        ahead = x - one["size"][0] / 2
-        inside = (ahead > 0) & (distance < RANGE) & (np.abs(y) < np.tan(np.radians(HALF)) * x)
-        if sensor:
-            x, y = x + 3.65 - sensor["x"], y - sensor["y"]
-            to = np.angle(np.exp(1j * (np.arctan2(y, x) - np.radians(sensor["yaw"]))))
-            distance = np.hypot(x, y)
-            inside = (distance < sensor["range"]) & (np.abs(to) < np.radians(sensor["half"]))
-        seen.append(one["active"] & inside)
-        far.append(distance)
+    # The lists of the other sensors are short, so only for what moves
+    told = sight([*all_things, *others], own, sensor, still=sensor is FRONT)
+    seen = [x["seen"] for x in told]
+    far = [np.hypot(one["x"] - own["x"], one["y"] - own["y"]) for one in all_things]
 
     number = FIRST_ID + 118 * (k % 2)
     in_place: list[tuple[int, int, int] | None] = [None] * places  # which one, from when, its ID
@@ -148,6 +143,7 @@ def into_places(
         to["length"][part], to["width"][part] = one["size"]
         to["parked"][part], to["against"][part] = one["still"], one["against"]
         to["crosses"][part] = one["crosses"]
+        to["hidden"][part], to["guessed"][part] = told[i]["hidden"][part], told[i]["guessed"][part]
         in_place[place] = None
 
     for i in range(0, n, STEP):
@@ -167,27 +163,10 @@ def into_places(
     return found
 
 
-def hidden(objects: list[dict[str, np.ndarray]]) -> list[np.ndarray]:
-    """How much of each object is behind a closer one: 0 is nothing, 1 a part, 2 most of it."""
-    names = ("ahead", "left", "turned", "length", "width", "valid")
-    ahead, left, turned, length, width, valid = (np.array([x[k] for x in objects]) for k in names)
-    far, to = np.hypot(ahead - 3.65, left), np.arctan2(left, ahead - 3.65)
-    seen_from = np.radians(turned) - to
-    wide = np.abs(length * np.sin(seen_from)) + np.abs(width * np.cos(seen_from))
-    half = np.arctan(wide / 2 / np.maximum(far, 0.1))
-    found = []
-    for i in range(len(objects)):
-        both = np.minimum(to + half, to[i] + half[i]) - np.maximum(to - half, to[i] - half[i])
-        part = np.where((valid > 0) & (far < far[i]), both, 0).max(axis=0) / np.maximum(
-            2 * half[i], 1e-6
-        )
-        found.append(np.select([valid[i] == 0, part > 0.7, part > 0.1], [0, 2, 1], 0))
-    return found
-
-
 def packed(message, values: dict[str, np.ndarray]) -> list[bytes]:
     """The data of many frames at once. No signal crosses a limit of 8 bytes."""
-    parts = np.zeros((len(next(iter(values.values()))), 3), "<u8")
+    words = -(-message.length // 8)
+    parts = np.zeros((len(next(iter(values.values()))), words), "<u8")
     for x in message.signals:
         low, high = (-(1 << x.length - 1), (1 << x.length - 1) - 1) if x.is_signed else (
             0, (1 << x.length) - 1)  # fmt: skip
@@ -196,4 +175,4 @@ def packed(message, values: dict[str, np.ndarray]) -> list[bytes]:
         raw &= np.uint64((1 << x.length) - 1)
         parts[:, x.start // 64] |= raw << np.uint64(x.start % 64)
     data = parts.tobytes()
-    return [data[i : i + message.length] for i in range(0, len(data), 24)]
+    return [data[i : i + message.length] for i in range(0, len(data), words * 8)]

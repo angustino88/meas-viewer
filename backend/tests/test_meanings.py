@@ -31,6 +31,19 @@ from app.processing.formula import Series
      "released"),
     ("brake", "Fault|SNA|Invalid", "invalid"),
     ("brake", "Half", ""),
+    ("turn_signal", "Left|TurnLeft|Links|LEFT_ON|Ind_Left|L", "left"),
+    ("turn_signal", "Right|TurnRight|Rechts|R", "right"),
+    ("turn_signal", "Hazard|Both|Left_Right|Warnblinken|HazardWarning|All", "hazard"),
+    ("turn_signal", "Off|None|NotActive|No_Indication|Aus|Neutral|Idle", "off"),
+    ("turn_signal", "SNA|Invalid|Error", "invalid"),
+    ("turn_signal", "Not_Left|Reserved|Active", ""),
+    ("turn_left", "On|Active|Lit|Flashing|Ein", "on"),
+    ("fog_rear", "Off|NotActive|Aus|inactive", "off"),
+    ("low_beam", "On|LowBeam|Low|HighBeam|Abblendlicht", "on"),
+    ("low_beam", "Off|ParkingLight|DaytimeRunning|Standlicht", "off"),
+    ("high_beam", "On|HighBeam|High|Fernlicht|Flash", "on"),
+    ("high_beam", "Off|LowBeam|Low|ParkingLight|Abblendlicht|HighBeam_Off", "off"),
+    ("low_beam", "Auto|Reserved", ""),
     ("object.3.type", "Car|PassengerCar|OBJ_CAR|Pkw|Vehicle", "car"),
     ("object.3.type", "Truck|Heavy_Vehicle|LKW|Bus|Semi_Trailer", "truck"),
     ("object.3.type", "Motorcycle|Motor_Bike|TwoWheeler|Motorrad", "motorcycle"),
@@ -57,6 +70,9 @@ from app.processing.formula import Series
     ("sign.1.type", "Stop|STOP_SIGN", "stop"),
     ("sign.1.type", "Give way|Yield", "give way"),
     ("sign.1.type", "Warning|Gefahrstelle", "warning"),
+    ("sign.1.type", "Pedestrian crossing|Crosswalk|Fußgängerüberweg", "pedestrian crossing"),
+    ("sign.1.type", "Priority road|Vorfahrtstraße", "priority road"),
+    ("sign.1.type", "Railroad crossing|Priority", ""),
     ("sign.1.type", "City", ""),
     ("light.1.color", "Red|LIGHT_RED|Rot|rote", "red"),
     ("light.1.color", "red yellow|RedYellow|RED_AMBER|rotgelb|YellowRed", "red yellow"),
@@ -85,7 +101,14 @@ def test_what_a_text_means(key, texts, means):
 
 
 def test_every_choice_means_itself():
-    keys = ["gear", "brake", "speed", "lane.road_edge_left.type"] + [
+    keys = [
+        "gear",
+        "brake",
+        "speed",
+        "turn_signal",
+        *meanings.LAMPS,
+        "lane.road_edge_left.type",
+    ] + [
         f"{kind}.{'left.' if kind == 'lane' else '1.' if kind == 'point' else ''}{name}"
         for kind, names in meanings.vocabulary.VALUES.items()
         for name in names
@@ -106,6 +129,9 @@ def test_numbers_without_a_text():
     assert meanings.alone("health.blind", 2, False) == "yes"
     assert meanings.alone("object.1.valid", 0, True) == "no"
     assert meanings.alone("light.1.color", 1, False) == ""  # never guessed
+    assert meanings.alone("turn_signal", 1, False) == ""
+    assert meanings.alone("low_beam", 1, False) == "on"
+    assert meanings.alone("low_beam", 2, True) == ""  # such as "Auto"
 
 
 def test_a_number_that_means_valid_can_be_0():

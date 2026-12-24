@@ -21,19 +21,19 @@ from app.samples import (
     Moment,
     _measured,
     seen_by,
+    vehicle_lamps,
     vehicle_wheels,
     write_drive,
 )
+from app.samples_sight import RANGE
 from app.samples_traffic import (
     BICYCLE,
     CAR,
     MOTORCYCLE,
     PEDESTRIAN,
     POST,
-    RANGE,
     TRUCK,
     Road,
-    hidden,
     into_places,
 )
 
@@ -64,9 +64,11 @@ class Scenario:
     lights: Callable[[Trip], list[tuple]] = lambda _: []
     no_lines: Callable[[Trip], list[tuple]] = lambda _: []  # from and to, such as crossings
     faults: list[tuple[str, float, float]] = field(default_factory=list)  # which, from and to
+    lamps: dict[str, list[Time]] = field(default_factory=dict)  # which, and from and to
     seconds: float = 120
     seen: float = 60  # m, how far the camera sees signs
     reach: float = 45  # m, and lines
+    signs_are: float = 1  # times as large as in a city
 
 
 def smooth(t: np.ndarray, points: list[Time]) -> np.ndarray:
@@ -91,9 +93,11 @@ class Trip:
         self.places = Road(t, self.road, self.along, self.own)
         self.no_lines = plan.no_lines(self)
         self.camera = samples_sensors.Camera(
-            CAMERA["x"], CAMERA["z"], self.road, plan.signs(self), plan.lights(self), plan.seen
-        )
+            CAMERA["x"], CAMERA["z"], self.road, plan.signs(self), plan.lights(self), plan.seen,
+            plan.signs_are,
+        )  # fmt: skip
         self.others = [x for x in plan.others(self) if x["active"].any()]
+        self.camera.look(self.others, self.own)
         self.leaves = self._leaves()
 
     def at_time(self, when: float) -> float:
@@ -192,8 +196,8 @@ class Trip:
         return Moment(
             road=self.road,
             along=self.along[i] + BUMPER,
-            signs={} if nothing else self.camera.signs(own),
-            lights={} if nothing else self.camera.lights(own, p),
+            signs={} if nothing else self.camera.signs(own, i),
+            lights={} if nothing else self.camera.lights(own, p, i),
             lines=lines,
             edges=plan.edges if on_road else {},
             limit=[(v, source) for start, v, source in plan.limits if start <= p][-1],
@@ -228,11 +232,10 @@ class Trip:
         off_road = 4
         lines = np.array([offset for offset, _ in self.plan.lines])
         lane_of = np.searchsorted(lines, self.side)
-        for x, behind in zip(found, hidden(found), strict=True):
+        for x in found:
             lane = np.searchsorted(lines, x["side"])
             beside = (lane == 0) | (lane == len(lines))
             x |= {
-                "hidden": behind, "guessed": np.zeros(len(self.t)),
                 "lane": np.select(
                     [beside, lane == lane_of, lane > lane_of], [off_road, OWN, LEFT], RIGHT
                 ),
@@ -254,12 +257,11 @@ class Trip:
     def seen_by_others(self) -> dict[str, list[dict]]:
         """The camera and the corner radars have short lists, so only for what moves."""
         off = self.fault("blocked") | self.fault("camera starting")
-        moving = [x for x in self.others if not x["still"]]
         found = {}
         for sensor in (CAMERA, CORNER, REAR):
-            seen = moving
+            seen = self.others
             if sensor is CAMERA:
-                seen = [x | {"active": x["active"] & ~off} for x in moving]
+                seen = [x | {"active": x["active"] & ~off} for x in seen]
             places = into_places(seen, self.own, OBJECTS, sensor=sensor)
             there = _measured(self.t, self.own, places, RANGE)
             found[sensor["name"]] = [seen_by(sensor, x, self.t) for x in there]
@@ -352,8 +354,12 @@ MOTORWAY = Scenario(
     signs=_motorway_signs,
     limits=[(0, 0, 0), (36, 120, CAMERA_SAYS), (50, 100, CAMERA_SAYS), (59, 80, CAMERA_SAYS),
             (92, 0, 0)],
+    # It leaves the lane at 50 s without a signal. At the end of the traffic jam, it warns others.
+    lamps={"left": [(12, 18), (92.5, 98)], "right": [(26.5, 32)], "hazard": [(60, 68)],
+           "low": [(0, 120)]},
     seen=95,
     reach=80,
+    signs_are=samples_sensors.FASTER,
 )  # fmt: skip
 
 
@@ -485,6 +491,8 @@ CITY = Scenario(
         (trip.at_time(77) + 6, trip.at_time(77) + 20),
         (_second_light(trip) + 10, _second_light(trip) + 24),
     ],
+    lamps={"left": [(24, 43.4), (44.2, 47.5), (92.5, 98.5)], "right": [(51, 53.5), (100, 102.4)],
+           "low": [(0, 120)]},
 )  # fmt: skip
 
 
@@ -572,6 +580,13 @@ COUNTRY = Scenario(
         ("blocked", 40, 45), ("bumped", 47, 53), ("failed", 60, 66), ("radar starting", 66, 67.5),
         ("dirty", 86, 93),  # low sun
     ],
+    lamps={  # the high beam only while nobody is ahead, and a patch of fog
+        "left": [(18, 20.5), (27, 30), (98, 101)],
+        "right": [(21.1, 23.4), (35, 38.4), (104.3, 107)],
+        "low": [(0, 120)], "high": [(31.5, 34.5), (54, 57)], "fog_front": [(38, 48)],
+        "fog_rear": [(39, 47)],
+    },
+    signs_are=samples_sensors.FASTER,
 )  # fmt: skip
 
 SCENARIOS = {"motorway": MOTORWAY, "city": CITY, "country_road": COUNTRY}
@@ -579,8 +594,8 @@ SCENARIOS = {"motorway": MOTORWAY, "city": CITY, "country_road": COUNTRY}
 
 def write_scenario(path: Path, plan: Scenario) -> None:
     trip = Trip(plan)
-    wheels = vehicle_wheels(trip.t, trip.own, locks=False)
-    write_drive(path, trip.t, trip.own, wheels, trip.seen_by_others(), trip.radar(), trip)
+    own = vehicle_wheels(trip.t, trip.own, locks=False), vehicle_lamps(trip.t, plan.lamps)
+    write_drive(path, trip.t, trip.own, *own, trip.seen_by_others(), trip.radar(), trip)
 
 
 def write_all(folder: Path) -> None:
