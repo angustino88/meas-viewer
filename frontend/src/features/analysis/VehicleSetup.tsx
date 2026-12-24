@@ -48,7 +48,7 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
   const change = (draft: Partial<Draft>) => useVehicle.setState({ draft: { ...current, ...draft }, editing: true, ...(draft.signals && { path: null }) })
   const option = (options: Partial<VehicleOptions>) => change({ options: { ...current.options, ...options } })
   const [byAi, setByAi] = useState<AiVehicle | null>(null)
-  const asked = useRef(0) // an answer of the AI that comes after the draft was closed must not open it again
+  const asked = useRef(0) // an answer that comes after the draft was closed must not open it again
   useEffect(() => () => { asked.current++ }, [])
   const close = () => { asked.current++; ai.reset(); setByAi(null); useVehicle.setState({ draft: null, offered: null, editing: false, problems: [] }) }
   const offered = useVehicle((s) => s.offered) ?? firstOffered(setup)
@@ -70,7 +70,9 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
   })
   const suggest = useMutation({
     mutationFn: () => api.vehicleSetup(measurementId, true),
-    onSuccess: (found) => {
+    onMutate: () => asked.current,
+    onSuccess: (found, _, question) => {
+      if (question !== asked.current) return // closed, or another file is shown now
       setByAi(null)
       const draft = withSuggestion(current, found)
       const added = Object.fromEntries(Object.entries(draft.signals).filter(([key, id]) => current.signals[key] !== id))
@@ -165,11 +167,11 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
       {sensors.filter(Boolean).map((sensor) => <Sensor key={sensor} sensor={sensor} groups={groups} current={current} put={put} option={option} edit={edit} onRemove={() => remove(sensor)} />)}
       <NewSensor taken={sensors} onAdd={(name) => option({ sensors: { ...current.options.sensors, [name]: { ...NEW_SENSOR } } })} />
       {space && (
-        <p className="muted small">
+        <div className="muted small">
           {canEdit(space) && <>What you keep is also suggested to everyone in “{space.name}”. </>}
           <button type="button" className="link small" onClick={() => setListing(true)}>Learned signals</button>
           <LearnedDialog space={space} open={listing} onClose={() => setListing(false)} />
-        </p>
+        </div>
       )}
       <div className="vehicle-buttons">
         {(setup.known || !sameSetup(current, setup)) && <button type="button" onClick={close}>Cancel</button>}
