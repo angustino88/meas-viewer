@@ -70,7 +70,7 @@ const factsOf = (key: FunctionName, told: Told): Fact[] => {
   const yes = (value: string) => { const v = told.flag(value); return v === null ? '' : v ? 'yes' : 'no' }
   return known([
     ['State', told.text('state')], ['Warning', told.text('warning')], ['Warning left', told.text('warning_left')], ['Warning right', told.text('warning_right')],
-    ['Set speed', measured('set_speed', (v) => `${Math.round(v * 3.6)} km/h`)], ['Time gap', told.text('time_gap')], ['Distance to target', measured('distance', metres)],
+    ['Set speed', measured('set_speed', (v) => `${Math.round(v * 3.6)} km/h`)], ['Set time gap', told.text('time_gap')], ['Distance to target', measured('distance', metres)],
     // Some cars send the braking as a positive number, others as a negative one.
     BRAKES.includes(key) ? ['Wanted braking', measured('acceleration', (v) => `${Math.abs(v).toFixed(1)} m/s²`)] : ['Wanted acceleration', measured('acceleration', (v) => `${signed(v)} m/s²`)],
     ['TTC', measured('ttc', (v) => `${v.toFixed(1)} s`)], ['Is active', yes('active')], ['Driver overrides', yes('override')], ['Switched on', yes('enabled')], ['Has a fault', yes('failed')],

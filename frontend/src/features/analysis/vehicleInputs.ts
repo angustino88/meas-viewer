@@ -181,7 +181,7 @@ export const KINDS = {
       active: { name: 'active', label: 'Is active', text: 'Whether it controls the car now, if there is a signal only for that. Values: 1=yes' },
       acceleration: { name: 'requested_acceleration', label: 'Wanted acceleration', text: 'The acceleration or the braking that it asks for' },
       set_speed: { name: 'set_speed', label: 'Set speed', text: 'The speed that the driver has set. In km/h, if the signal has no unit' },
-      time_gap: { name: 'time_gap', label: 'Time gap', text: 'The distance that the driver has set to the car ahead, in s or as a level' },
+      time_gap: { name: 'time_gap', label: 'Set time gap', text: 'The distance that the driver has set to the car ahead, in s or as a level' },
       distance: { name: 'target_distance', label: 'Distance to target', text: 'Distance to the car ahead that it follows' },
       ttc: { name: 'time_to_collision', label: 'TTC', text: 'Time to collision' },
       override: { name: 'driver_override.active', label: 'Driver overrides', text: 'Whether the driver overrides it, for example with the accelerator. Values: 1=yes' },

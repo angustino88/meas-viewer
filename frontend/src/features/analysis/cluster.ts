@@ -1,4 +1,4 @@
-import type { Adjust, CarLamp, VehicleData } from '../../api/types'
+import type { Adjust, CarLamp, Instrument, Telltale, VehicleData } from '../../api/types'
 import { type Alert, alertsOf, type Does, happens, type Tone } from './functions'
 import type { Line, Scene, Seen } from './surroundings'
 import type { Pose } from './vehicle'
@@ -13,8 +13,19 @@ export interface Cluster {
   steering: number | null // degrees, to the left
   brake: boolean | null
   lamps: { name: CarLamp; on: boolean }[]
+  dial: 'engine' | 'power' | 'acceleration' // what the right one shows
+  engine: number | null // rpm
+  power: number | null // kW, less than 0 while it charges
+  store: { kind: 'fuel' | 'battery'; level: number | null; low: boolean } | null // in %
+  other: { kind: 'fuel' | 'battery'; level: number | null } | null // a plug-in hybrid has both
+  heat: { kind: 'coolant' | 'battery'; degrees: number | null; hot: boolean } | null
+  range?: number | null // km. Not there: no signal is chosen
+  outside?: number | null // degC
+  odometer?: number | null // km
+  clock: Clock | null
+  telltales: { name: Telltale; on: boolean }[]
   acc: Acc | null
-  signs: { sign: Telltale; name: string; tone: Tone }[]
+  signs: { sign: Sign; name: string; tone: Tone }[]
   message: { text: string; strong: boolean } | null // of what a function warns now
   alerts: Alert[]
   keepsLane: boolean // the lane keeping assist steers
@@ -22,11 +33,13 @@ export interface Cluster {
   lines: { points: Line['points']; dashed: boolean; own: 'left' | 'right' | null }[]
   way: number
 }
-/** ready: it waits with its set speed. paused: the driver drives faster than it wants. */
-export interface Acc { state: 'active' | 'paused' | 'ready' | 'off' | 'fault'; speed: string; gap: number | null; distance: string }
+export interface Clock { date: string; time: string }
+/** gap: how many bars. tau: the time gap that the driver has set, or its level. now: the time gap at this moment, in seconds.
+ * ready: it waits with its set speed. paused: the driver drives faster than it wants. */
+export interface Acc { state: 'active' | 'paused' | 'ready' | 'off' | 'fault'; speed: string; gap: number | null; tau: string; distance: string; now: number | null }
 /** Functions with the same symbol, as in a car. */
-export type Telltale = 'collision' | 'lane' | 'side' | 'rear' | 'steer' | 'park'
-const SIGNS: [Telltale, FunctionName[]][] = [
+export type Sign = 'collision' | 'lane' | 'side' | 'rear' | 'steer' | 'park'
+const SIGNS: [Sign, FunctionName[]][] = [
   ['collision', ['aeb', 'fcw', 'eba']], ['lane', ['lka', 'ldw']], ['side', ['bsw', 'lca', 'dow']], ['rear', ['rcta', 'rear_aeb', 'rcw']], ['steer', ['aes']], ['park', ['pdc']],
 ]
 
@@ -55,10 +68,18 @@ export function gapBars(text: string): number | null {
 }
 
 const factOf = (does: Does | undefined, name: string) => does?.facts.find(([x]) => x === name)?.[1] ?? ''
-function accOf(does: Does | undefined): Acc {
+/** The time gap that is set: "1.8 s", or "Level 3" when the car sends only a number. */
+export function tauText(text: string): string {
+  const t = text.trim()
+  if (!t || /^0([.,]0+)?(\s*s)?$/.test(t)) return ''
+  return /^\d+$/.test(t) ? `Level ${t}` : t
+}
+function accOf(does: Does | undefined, speedNow: number | null): Acc {
   const state = !does || ['Off', 'Not available', ''].includes(does.status) ? 'off' : does.tone === 'fault' ? 'fault' : does.tone === 'active' || does.tone === 'warning' || does.tone === 'strong' ? 'active' : does.status === 'Driver overrides' ? 'paused' : 'ready'
-  const speed = factOf(does, 'Set speed')
-  return { state, speed: speed.startsWith('0 ') ? '' : speed, gap: gapBars(factOf(does, 'Time gap')), distance: factOf(does, 'Distance to target') }
+  const [speed, tau, distance] = [factOf(does, 'Set speed'), tauText(factOf(does, 'Set time gap')), factOf(does, 'Distance to target')]
+  const metres = parseFloat(distance)
+  return { state, speed: speed.startsWith('0 ') ? '' : speed, gap: gapBars(tau), tau, distance,
+    now: metres > 0 && speedNow !== null && speedNow > 1 ? metres / speedNow : null } // as ISO 15622 says it: the clearance through the own speed
 }
 
 /** What stands in the red box, in the words of a car. */
@@ -115,13 +136,53 @@ function othersOf(groups: Seen[][], distance: number | null, follows: boolean): 
   return all.sort((a, b) => b.x - a.x)
 }
 
+/** When the recording was made, and P1 in it. CAN logs have the time of the PC, which is written like UTC. */
+const FORMATS = [undefined, 'UTC'].map((timeZone) => [new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone }), new Intl.DateTimeFormat('en-GB', { timeStyle: 'medium', timeZone })] as const)
+export function clockAt(start: string | null, t_ns: number, local: boolean): Clock | null {
+  if (!start) return null
+  const now = new Date(Number(BigInt(start) / 1_000_000n) + Math.floor(t_ns / 1e6))
+  const [date, time] = FORMATS[local ? 0 : 1]!
+  return { date: date.format(now), time: time.format(now) }
+}
+
+const LOW = 10 // %, from which the battery lamp is lit in the cars of Hyundai and Kia
+const HOT = 120 // degC. Coolant is under pressure, so it does not boil at 100
+const TESTED = { fuel: 25, coolant: 100 } // All lamps are lit for a moment after the start, which says nothing about a full tank or a cold engine
+const OF_AN_ENGINE = new Set<Telltale>(['check_engine', 'oil_pressure', 'coolant_hot', 'fuel_low'])
+const OF_A_BATTERY = new Set<Telltale>(['ready', 'power_limited', 'ev_system'])
+const TELLTALES: Telltale[] = ['ready', 'parking_brake', 'brake_system', 'seat_belt', 'airbag', 'door_open', 'oil_pressure', 'coolant_hot', 'charging', 'check_engine', 'abs', 'esc', 'tyre_pressure', 'fuel_low', 'power_limited', 'ev_system']
+/** Everything that has a gauge. An electric car shows its power and its battery where others show the engine speed and the fuel. */
+function gaugesOf({ instruments, telltales }: VehicleData, pose: Pose | null) {
+  const has = (name: Instrument) => !!instruments?.[name]
+  const at = (name: Instrument) => (pose && instruments?.[name]?.[pose.index]) ?? null
+  const lit = (name: Telltale) => (pose && telltales?.[name]?.[pose.index]) ?? null
+  const kinds = (has('power') ? ['battery', 'fuel'] as const : ['fuel', 'battery'] as const).filter((x) => has(`${x}_level`))
+  const [store, other] = kinds.map((kind) => {
+    const level = at(`${kind}_level`)
+    const lamp = kind === 'fuel' ? lit('fuel_low') : null
+    return { kind, level, low: lamp === null ? level !== null && level < LOW : lamp && (level ?? 0) < TESTED.fuel }
+  })
+  const heat = has('coolant_temperature') ? 'coolant' as const : has('battery_temperature') ? 'battery' as const : null
+  // Many cars send the lamps of all their versions. Those that are not in this one are left out, unless one is ever lit.
+  const [engine, electric] = [has('engine_speed') || has('fuel_level'), has('power') || has('battery_level')]
+  const inside = (x: Telltale) => !(electric && !engine && OF_AN_ENGINE.has(x)) && !(engine && !electric && OF_A_BATTERY.has(x))
+  const degrees = heat && at(`${heat}_temperature`)
+  return {
+    dial: has('power') ? 'power' as const : has('engine_speed') ? 'engine' as const : 'acceleration' as const,
+    engine: at('engine_speed'), power: at('power'), store: store ?? null, other: other ?? null,
+    heat: heat && { kind: heat, degrees, hot: heat === 'coolant' && ((!!lit('coolant_hot') && (degrees ?? HOT) > TESTED.coolant) || (degrees !== null && degrees >= HOT)) },
+    ...(has('range') && { range: at('range') }), ...(has('outside_temperature') && { outside: at('outside_temperature') }), ...(has('odometer') && { odometer: at('odometer') }),
+    telltales: TELLTALES.filter((x) => telltales?.[x] && (inside(x) || telltales[x].includes(true))).map((name) => ({ name, on: lit(name) ?? false })),
+  }
+}
+
 const LAMP_ORDER: CarLamp[] = ['low_beam', 'high_beam', 'fog_front', 'fog_rear', 'left', 'right']
 const WORST: Tone[] = ['strong', 'warning', 'fault', 'active']
 
-export function clusterOf({ data, pose, ratio, gear, acceleration = null, scene, known }: { data: VehicleData; pose: Pose | null; ratio: number; gear: string; acceleration?: number | null; scene: Scene | null; known: FunctionName[] }): Cluster {
+export function clusterOf({ data, pose, ratio, gear, acceleration = null, clock = null, scene, known }: { data: VehicleData; pose: Pose | null; ratio: number; gear: string; acceleration?: number | null; clock?: Clock | null; scene: Scene | null; known: FunctionName[] }): Cluster {
   const functions = scene?.functions ?? []
   const does = (key: FunctionName) => functions.find((x) => x.key === key)
-  const acc = scene && known.includes('acc') ? accOf(does('acc')) : null
+  const acc = scene && known.includes('acc') ? accOf(does('acc'), pose?.speed == null ? null : Math.abs(pose.speed)) : null
   const metres = parseFloat(factOf(does('acc'), 'Distance to target'))
   const alerts = alertsOf(functions)
   return {
@@ -132,6 +193,8 @@ export function clusterOf({ data, pose, ratio, gear, acceleration = null, scene,
     steering: pose && data.wheel?.[pose.index] != null ? (pose.wheel * ratio * 180) / Math.PI : null,
     brake: pose && data.braking ? pose.braking : null,
     lamps: LAMP_ORDER.filter((x) => data.lamps[x]).map((name) => ({ name, on: pose?.lamps.includes(name) ?? false })),
+    ...gaugesOf(data, pose),
+    clock,
     acc,
     signs: SIGNS.flatMap(([sign, keys]) => {
       const here = keys.filter((x) => known.includes(x))
@@ -149,10 +212,18 @@ export function clusterOf({ data, pose, ratio, gear, acceleration = null, scene,
 }
 
 const LAMP_NAMES: Record<CarLamp, string> = { low_beam: 'low beam', high_beam: 'high beam', fog_front: 'front fog light', fog_rear: 'rear fog light', left: 'left turn signal', right: 'right turn signal' }
+export const TELLTALE_NAMES: Record<Telltale, string> = {
+  ready: 'ready to drive', parking_brake: 'parking brake', brake_system: 'brake warning', seat_belt: 'seat belt not fastened', airbag: 'airbag warning', door_open: 'door open', oil_pressure: 'oil pressure warning', coolant_hot: 'coolant warning',
+  charging: '12 V battery warning', check_engine: 'engine warning', abs: 'ABS warning', esc: 'ESC warning', tyre_pressure: 'tyre pressure warning', fuel_low: 'low fuel', power_limited: 'power limited', ev_system: 'electric system warning',
+}
+/** 24 025, which is read more easily than 24025. */
+export const grouped = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, '\u2009')
 export const ACC_NAMES: Record<Acc['state'], string> = { active: 'active', paused: 'paused by the driver', ready: 'ready', off: 'off', fault: 'has a fault' }
 /** The same for those who cannot see the drawing. */
-export const clusterText = ({ speed, limit, gear, steering, brake, lamps, acc, message }: Cluster) => ['Dashboard', speed === null ? 'speed not known' : `${Math.round(speed)} km/h`, limit && `speed limit ${limit}`, gear && `gear ${gear}`,
-  acc && `ACC ${ACC_NAMES[acc.state]}${acc.speed && acc.state !== 'off' ? ` with ${acc.speed}` : ''}`, steering !== null && `steering wheel ${steeringText(steering)}`, brake && 'brake pressed', ...lamps.filter((x) => x.on).map((x) => LAMP_NAMES[x.name]), message?.text].filter(Boolean).join(', ')
+export const clusterText = ({ speed, limit, gear, steering, brake, lamps, acc, message, dial, engine, power, store, heat, range, outside, odometer, clock, telltales }: Cluster) => ['Dashboard', speed === null ? 'speed not known' : `${Math.round(speed)} km/h`, limit && `speed limit ${limit}`, gear && `gear ${gear}`,
+  acc && `ACC ${ACC_NAMES[acc.state]}${acc.speed && acc.state !== 'off' ? ` with ${acc.speed}` : ''}${acc.tau && acc.state !== 'off' ? `, set time gap ${acc.tau}` : ''}${acc.now !== null ? `, now ${acc.now.toFixed(1)} s` : ''}`, steering !== null && `steering wheel ${steeringText(steering)}`, brake && 'brake pressed', ...lamps.filter((x) => x.on).map((x) => LAMP_NAMES[x.name]), message?.text,
+  dial !== 'acceleration' && engine !== null && `engine ${Math.round(engine)} rpm`, power !== null && `motor ${Math.round(power)} kW`, store && store.level !== null && `${store.kind} ${Math.round(store.level)} %`, heat && heat.degrees !== null && `${heat.kind} ${Math.round(heat.degrees)} °C`,
+  range != null && `range ${Math.round(range)} km`, outside != null && `outside ${Math.round(outside)} °C`, odometer != null && `mileage ${Math.round(odometer)} km`, clock && `${clock.date} ${clock.time}`, ...telltales.filter((x) => x.on).map((x) => TELLTALE_NAMES[x.name])].filter(Boolean).join(', ')
 export function steeringText(degrees: number): string {
   const n = Math.round(Math.abs(degrees))
   return n ? `${n}° ${degrees > 0 ? 'left' : 'right'}` : '0°'

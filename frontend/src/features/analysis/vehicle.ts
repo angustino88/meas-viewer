@@ -13,7 +13,14 @@ export const ROLES: { role: VehicleRole; label: string }[] = [
   { role: 'gear', label: 'Gear' }, { role: 'latitude', label: 'GPS latitude' }, { role: 'longitude', label: 'GPS longitude' },
   { role: 'turn_signal', label: 'Turn signal' }, { role: 'turn_left', label: 'Left turn lamp' }, { role: 'turn_right', label: 'Right turn lamp' }, { role: 'hazard', label: 'Hazard lights' },
   { role: 'low_beam', label: 'Low beam' }, { role: 'high_beam', label: 'High beam' }, { role: 'fog_front', label: 'Front fog light' }, { role: 'fog_rear', label: 'Rear fog light' },
+  { role: 'engine_speed', label: 'Engine speed' }, { role: 'power', label: 'Power of the electric motor' }, { role: 'fuel_level', label: 'Fuel' }, { role: 'battery_level', label: 'Battery of the electric car' },
+  { role: 'range', label: 'Range' }, { role: 'odometer', label: 'Mileage' }, { role: 'outside_temperature', label: 'Outside temperature' }, { role: 'coolant_temperature', label: 'Coolant temperature' }, { role: 'battery_temperature', label: 'Battery temperature' },
+  { role: 'ready', label: 'Ready to drive' }, { role: 'check_engine', label: 'Engine warning' }, { role: 'oil_pressure', label: 'Oil pressure warning' }, { role: 'coolant_hot', label: 'Coolant warning' }, { role: 'charging', label: '12 V battery warning' },
+  { role: 'brake_system', label: 'Brake warning' }, { role: 'parking_brake', label: 'Parking brake' }, { role: 'abs', label: 'ABS warning' }, { role: 'esc', label: 'ESC warning' }, { role: 'airbag', label: 'Airbag warning' }, { role: 'seat_belt', label: 'Seat belt not fastened' },
+  { role: 'tyre_pressure', label: 'Tyre pressure warning' }, { role: 'fuel_low', label: 'Low fuel warning' }, { role: 'door_open', label: 'Door open' }, { role: 'power_limited', label: 'Power limited' }, { role: 'ev_system', label: 'Electric system warning' },
 ]
+/** Only for the dashboard. The path and the picture do not need them. */
+export const DASHBOARD_ROLES: ReadonlySet<VehicleRole> = new Set(ROLES.slice(ROLES.findIndex((x) => x.role === 'engine_speed')).map((x) => x.role))
 /** The lamps of the car, and which of them each signal switches in the picture. */
 export const LAMP_OF: Partial<Record<VehicleRole, CarLamp | null>> = {
   turn_signal: null, turn_left: 'left', turn_right: 'right', hazard: null, low_beam: 'low_beam', high_beam: 'high_beam', fog_front: 'fog_front', fog_rear: 'fog_rear',

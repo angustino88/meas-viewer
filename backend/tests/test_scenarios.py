@@ -58,7 +58,9 @@ def test_the_recordings_in_the_repository_are_the_generated_ones():
     known = {int(x.split()[1]) for x in VEHICLE_DBC.splitlines() if x.startswith("BO_ ")}
     for name in SCENARIOS:
         with can.BLFReader(FOLDER / f"{name}.blf") as log_file:
-            assert {m.arbitration_id for m in islice(log_file, 5000)} == known
+            # The motor and the battery of the electric car, or the engine of the others
+            other = 1288 if SCENARIOS[name].car.electric else 1289
+            assert {m.arbitration_id for m in islice(log_file, 5000)} == known - {other}
             assert log_file.stop_timestamp - log_file.start_timestamp == pytest.approx(120, abs=0.1)
 
 

@@ -1,0 +1,138 @@
+"""What the dashboard of the car in the sample drives gets: engine speed, temperatures, fuel, range,
+mileage and warning lamps. In the city, it is an electric car: with the power of its motor and its
+battery, and without an engine speed.
+
+Everything is invented, and so are the names of the signals.
+"""
+
+from dataclasses import dataclass, field
+
+import numpy as np
+
+LAMPS = {  # by the bit in the message
+    "EngineWarningLamp": "Off|On", "OilPressureWarning": "OK|Low", "CoolantWarning": "OK|Hot",
+    "ChargeWarningLamp": "Off|On", "BrakeWarningLamp": "Off|On",
+    "ParkingBrake": "Released|Applied", "ABS_Warning": "OK|Fault", "ESC_Warning": "OK|Fault",
+    "AirbagWarning": "OK|Fault", "SeatBeltWarning": "Fastened|Not fastened",
+    "TyrePressureWarning": "OK|Low", "FuelLow": "No|Yes", "DoorOpen": "Closed|Open",
+    "ReadyLamp": "Off|On", "PowerLimited": "No|Yes", "EV_SystemWarning": "OK|Fault",
+}  # fmt: skip
+MESSAGES = """BO_ 1288 EngineData: 4 ESP
+ SG_ EngineSpeed : 0|16@1+ (0.25,0) [0|16383.75] "rpm" GPS
+ SG_ CoolantTemp : 16|8@1+ (1,-40) [-40|215] "degC" GPS
+ SG_ FuelLevel : 24|8@1+ (0.5,0) [0|100] "%" GPS
+
+BO_ 1289 ElectricDrive: 5 ESP
+ SG_ MotorPower : 0|16@1- (0.1,0) [-3276.8|3276.7] "kW" GPS
+ SG_ BatterySoC : 16|12@1+ (0.05,0) [0|100] "%" GPS
+ SG_ BatteryTemp : 32|8@1+ (0.5,-40) [-40|87.5] "degC" GPS
+
+BO_ 1290 TripData: 6 ESP
+ SG_ Odometer : 0|24@1+ (0.1,0) [0|1677721.5] "km" GPS
+ SG_ DistanceToEmpty : 24|12@1+ (1,0) [0|4095] "km" GPS
+ SG_ OutsideTemp : 40|8@1+ (0.5,-40) [-40|87.5] "degC" GPS
+
+BO_ 1291 WarningLamps: 2 ESP
+"""
+MESSAGES += "".join(
+    f' SG_ {name} : {bit}|1@1+ (1,0) [0|1] "" GPS\n' for bit, name in enumerate(LAMPS)
+)
+MESSAGES += "\n"
+TEXTS = "".join(
+    f'VAL_ 1291 {name} 0 "{texts.split("|")[0]}" 1 "{texts.split("|")[1]}" ;\n'
+    for name, texts in LAMPS.items()
+)
+TEXTS += 'VAL_ 1290 DistanceToEmpty 4095 "Not available" ;\n'
+EVERY = {"EngineData": 2, "ElectricDrive": 2, "TripData": 50, "WarningLamps": 10}  # x 10 ms
+ONLY = {"EngineData": "engine", "ElectricDrive": "electric"}  # which cars send it
+
+IDLE, PARK = 780, 15
+CHECK = 3.0  # s, for which all warning lamps are lit after the start
+MASS = 2100  # kg
+Time = tuple[float, float]
+
+
+@dataclass
+class Car:
+    electric: bool = False
+    level: float = 60  # %, of the fuel or of the battery
+    far: float = 7.5  # km for each %
+    odometer: float = 24025  # km
+    outside: float = 12  # degC
+    engine: float = 90  # degC, of the coolant, when it starts
+    starts: float | None = None  # s, when the engine starts. None: it is running
+    lamps: dict[str, list[Time]] = field(default_factory=dict)
+
+
+VEHICLE = Car(
+    level=62, engine=38, starts=1.2, outside=3.5,
+    lamps={"DoorOpen": [(0, 1)], "SeatBeltWarning": [(0, 3.4)]},
+)  # fmt: skip
+MOTORWAY = Car(level=48, odometer=61840.6, outside=17, lamps={"TyrePressureWarning": [(70, 200)]})
+CITY = Car(electric=True, level=10.08, far=4.1, odometer=8307.2, outside=24)
+COUNTRY = Car(level=8.6, odometer=132611.9, outside=8, lamps={
+    "FuelLow": [(0, 200)], "EngineWarningLamp": [(88, 200)],
+})  # fmt: skip
+
+
+def _smooth(v: np.ndarray, samples: int) -> np.ndarray:
+    kernel = np.ones(samples) / samples
+    return np.convolve(np.pad(v, samples // 2, mode="edge"), kernel, "same")[
+        samples // 2 : samples // 2 + len(v)
+    ]
+
+
+def engine_speed(speed: np.ndarray, accel: np.ndarray) -> np.ndarray:
+    """In rpm, with an automatic transmission of 8 gears. It stays longer in a low gear while it
+    accelerates."""
+    kmh = np.abs(speed) * 3.6
+    gear = np.digitize(kmh - 9 * np.clip(accel, 0, 3), [12, 25, 38, 52, 68, 88, 110])
+    ratio = np.array([118, 74, 53, 41, 33, 26.5, 22, 18])[gear]
+    return _smooth(np.maximum(IDLE, kmh * ratio), 31)
+
+
+def motor_power(speed: np.ndarray, accel: np.ndarray) -> np.ndarray:
+    """In kW, less than 0 while the motor charges the battery."""
+    v = np.abs(speed)
+    force = MASS * accel * np.sign(speed) + (v > 0.1) * (MASS * 0.11 + 0.4 * v**2)
+    power = force * v / 1000
+    return np.where(power > 0, power / 0.9, np.maximum(power * 0.8, -75)) + 0.6
+
+
+def messages(t: np.ndarray, d: dict[str, np.ndarray], car: Car) -> dict[str, dict]:
+    """With a value for every moment."""
+    speed = d["speed"]
+    accel = _smooth(np.gradient(speed, t), 31)
+    way = np.cumsum(np.abs(speed)) * (t[1] - t[0]) / 1000  # km
+    power = motor_power(speed, accel)
+    if car.electric:
+        level = car.level - np.cumsum(power) * (t[1] - t[0]) / 3600 / 77 * 100  # of 77 kWh
+    else:
+        level = car.level - way / car.far
+    rpm = engine_speed(speed, accel) + 6 * np.sin(2 * np.pi * 1.7 * t)
+    since = t + 60 if car.starts is None else t - car.starts
+    rpm = np.where(since < 0, 0, rpm * np.interp(since, [0, 0.25, 0.7], [0, 0.35, 1]))
+    warm = 90 - (90 - car.engine) * np.exp(-np.maximum(since, 0) / 70)
+    lit = {name: np.zeros(len(t), bool) for name in LAMPS}
+    for name, windows in car.lamps.items():
+        for start, end in windows:
+            lit[name] |= (t >= start) & (t < end)
+    lit["ParkingBrake"] |= d["gear"] == PARK
+    ready = since > 0.7
+    if car.starts is not None:  # as in each car, they show that they work
+        ours = {"FuelLow"} if car.electric else {"PowerLimited", "EV_SystemWarning"}
+        for name in LAMPS.keys() - ours - {"DoorOpen", "ParkingBrake", "ReadyLamp"}:
+            lit[name] |= t < car.starts + CHECK - 1.2
+        for name in ("OilPressureWarning", "ChargeWarningLamp"):
+            lit[name] = ~ready & ~np.bool_(car.electric)
+    lit["ReadyLamp"] = ready & car.electric
+    found = {
+        "EngineData": {"EngineSpeed": rpm, "CoolantTemp": warm, "FuelLevel": level},
+        "ElectricDrive": {"MotorPower": power, "BatterySoC": level,
+                          "BatteryTemp": 27 + 2 * (1 - np.exp(-t / 90))},
+        "TripData": {"Odometer": car.odometer + way, "DistanceToEmpty": level * car.far,
+                     "OutsideTemp": np.full(len(t), car.outside)},
+        "WarningLamps": lit,
+    }  # fmt: skip
+    kind = "electric" if car.electric else "engine"
+    return {name: x for name, x in found.items() if ONLY.get(name, kind) == kind}

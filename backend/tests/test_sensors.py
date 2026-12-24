@@ -66,7 +66,8 @@ def test_the_sample_in_the_repository_is_the_generated_one():
     assert (folder / "vehicle.dbc").read_text() == VEHICLE_DBC
     known = {int(x.split()[1]) for x in VEHICLE_DBC.splitlines() if x.startswith("BO_ ")}
     with can.BLFReader(folder / "vehicle.blf") as log_file:
-        assert {m.arbitration_id for m in islice(log_file, 5000)} == known
+        # This car has an engine, and nothing of the electric one.
+        assert {m.arbitration_id for m in islice(log_file, 5000)} == known - {1289}
 
 
 def test_the_list_of_the_radar():

@@ -26,6 +26,23 @@ AGE = "age"  # in seconds, or in cycles of the sensor
 
 _FOUND = {"id": ID, "valid": THERE, "existence": SHARE, "confidence": SHARE}
 _PLACE = {"distance_x": METRES, "distance_y": METRES, "distance_z": METRES}
+# What the dashboard of the own car shows: calculated with, taken for without a unit, and its name
+INSTRUMENTS = {
+    "engine_speed": ("rpm", "rpm", "engine speed"),
+    "power": ("kW", "kW", "power"),  # of the electric motor, less than 0 while it charges
+    "coolant_temperature": ("degC", "degC", "temperature"),
+    "battery_temperature": ("degC", "degC", "temperature"),
+    "outside_temperature": ("degC", "degC", "temperature"),
+    "fuel_level": ("%", "%", "share"),
+    "battery_level": ("%", "%", "share"),
+    "range": ("km", "km", "distance"),
+    "odometer": ("km", "km", "distance"),
+}
+TELLTALES = (  # each one lights up, or not
+    "check_engine", "oil_pressure", "coolant_hot", "charging", "brake_system", "parking_brake",
+    "abs", "esc", "airbag", "seat_belt", "tyre_pressure", "fuel_low", "door_open", "ready",
+    "power_limited", "ev_system",
+)  # fmt: skip
 VALUES: dict[str, dict[str, object]] = {
     "object": {
         **_FOUND, **_PLACE,

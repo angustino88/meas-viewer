@@ -1631,6 +1631,39 @@ BO_ 1283 RearAssist: 3 ADAS
  SG_ RCTA_WarnLeft : 14|2@1+ (1,0) [0|3] "" ESP
  SG_ RCTA_WarnRight : 16|2@1+ (1,0) [0|3] "" ESP
 
+BO_ 1288 EngineData: 4 ESP
+ SG_ EngineSpeed : 0|16@1+ (0.25,0) [0|16383.75] "rpm" GPS
+ SG_ CoolantTemp : 16|8@1+ (1,-40) [-40|215] "degC" GPS
+ SG_ FuelLevel : 24|8@1+ (0.5,0) [0|100] "%" GPS
+
+BO_ 1289 ElectricDrive: 5 ESP
+ SG_ MotorPower : 0|16@1- (0.1,0) [-3276.8|3276.7] "kW" GPS
+ SG_ BatterySoC : 16|12@1+ (0.05,0) [0|100] "%" GPS
+ SG_ BatteryTemp : 32|8@1+ (0.5,-40) [-40|87.5] "degC" GPS
+
+BO_ 1290 TripData: 6 ESP
+ SG_ Odometer : 0|24@1+ (0.1,0) [0|1677721.5] "km" GPS
+ SG_ DistanceToEmpty : 24|12@1+ (1,0) [0|4095] "km" GPS
+ SG_ OutsideTemp : 40|8@1+ (0.5,-40) [-40|87.5] "degC" GPS
+
+BO_ 1291 WarningLamps: 2 ESP
+ SG_ EngineWarningLamp : 0|1@1+ (1,0) [0|1] "" GPS
+ SG_ OilPressureWarning : 1|1@1+ (1,0) [0|1] "" GPS
+ SG_ CoolantWarning : 2|1@1+ (1,0) [0|1] "" GPS
+ SG_ ChargeWarningLamp : 3|1@1+ (1,0) [0|1] "" GPS
+ SG_ BrakeWarningLamp : 4|1@1+ (1,0) [0|1] "" GPS
+ SG_ ParkingBrake : 5|1@1+ (1,0) [0|1] "" GPS
+ SG_ ABS_Warning : 6|1@1+ (1,0) [0|1] "" GPS
+ SG_ ESC_Warning : 7|1@1+ (1,0) [0|1] "" GPS
+ SG_ AirbagWarning : 8|1@1+ (1,0) [0|1] "" GPS
+ SG_ SeatBeltWarning : 9|1@1+ (1,0) [0|1] "" GPS
+ SG_ TyrePressureWarning : 10|1@1+ (1,0) [0|1] "" GPS
+ SG_ FuelLow : 11|1@1+ (1,0) [0|1] "" GPS
+ SG_ DoorOpen : 12|1@1+ (1,0) [0|1] "" GPS
+ SG_ ReadyLamp : 13|1@1+ (1,0) [0|1] "" GPS
+ SG_ PowerLimited : 14|1@1+ (1,0) [0|1] "" GPS
+ SG_ EV_SystemWarning : 15|1@1+ (1,0) [0|1] "" GPS
+
 VAL_ 432 BrakePressed 0 "Released" 1 "Pressed" ;
 VAL_ 432 GearPosition 0 "N" 1 "D" 14 "R" 15 "P" ;
 VAL_ 480 TurnSignal 0 "Off" 1 "Left" 2 "Right" ;
@@ -2007,3 +2040,20 @@ VAL_ 1283 LCA_WarnLeft 0 "No warning" 1 "Lit" 2 "Flashing" ;
 VAL_ 1283 LCA_WarnRight 0 "No warning" 1 "Lit" 2 "Flashing" ;
 VAL_ 1283 RCTA_WarnLeft 0 "No warning" 1 "Lit" 2 "Flashing" ;
 VAL_ 1283 RCTA_WarnRight 0 "No warning" 1 "Lit" 2 "Flashing" ;
+VAL_ 1291 EngineWarningLamp 0 "Off" 1 "On" ;
+VAL_ 1291 OilPressureWarning 0 "OK" 1 "Low" ;
+VAL_ 1291 CoolantWarning 0 "OK" 1 "Hot" ;
+VAL_ 1291 ChargeWarningLamp 0 "Off" 1 "On" ;
+VAL_ 1291 BrakeWarningLamp 0 "Off" 1 "On" ;
+VAL_ 1291 ParkingBrake 0 "Released" 1 "Applied" ;
+VAL_ 1291 ABS_Warning 0 "OK" 1 "Fault" ;
+VAL_ 1291 ESC_Warning 0 "OK" 1 "Fault" ;
+VAL_ 1291 AirbagWarning 0 "OK" 1 "Fault" ;
+VAL_ 1291 SeatBeltWarning 0 "Fastened" 1 "Not fastened" ;
+VAL_ 1291 TyrePressureWarning 0 "OK" 1 "Low" ;
+VAL_ 1291 FuelLow 0 "No" 1 "Yes" ;
+VAL_ 1291 DoorOpen 0 "Closed" 1 "Open" ;
+VAL_ 1291 ReadyLamp 0 "Off" 1 "On" ;
+VAL_ 1291 PowerLimited 0 "No" 1 "Yes" ;
+VAL_ 1291 EV_SystemWarning 0 "OK" 1 "Fault" ;
+VAL_ 1290 DistanceToEmpty 4095 "Not available" ;

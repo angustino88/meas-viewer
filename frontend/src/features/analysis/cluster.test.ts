@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { VehicleData } from '../../api/types'
-import { accelerationAt, type Cluster, clusterOf, clusterText, gapBars, gearOf, measured, steeringText } from './cluster'
+import { accelerationAt, clockAt, type Cluster, clusterOf, clusterText, gapBars, gearOf, measured, steeringText, tauText } from './cluster'
 import type { Does } from './functions'
 import type { Scene, Seen } from './surroundings'
 import type { Pose } from './vehicle'
@@ -29,14 +29,14 @@ it('has the instruments, but not those without a signal', () => {
 })
 
 it('shows the cruise control with its set speed, its distance and the car that it follows', () => {
-  const facts: Does['facts'] = [['Set speed', '125 km/h'], ['Time gap', '1.8 s'], ['Distance to target', '28 m']]
+  const facts: Does['facts'] = [['Set speed', '125 km/h'], ['Set time gap', '1.8 s'], ['Distance to target', '28 m']]
   const acc = (status: string, tone: Does['tone']) => does('acc', 'ACC', status, tone, facts)
   const groups = [[seen('Object', 34), seen('Truck', 34)], [seen('Car', 12, 3.5)], [seen('Pedestrian', 20)]]
   const c = at({ functions: [acc('Active', 'active')], groups })
-  expect(c.acc).toEqual({ state: 'active', speed: '125 km/h', gap: 3, distance: '28 m' })
+  expect(c.acc).toEqual({ state: 'active', speed: '125 km/h', gap: 3, tau: '1.8 s', distance: '28 m', now: 2.8 })
   expect(c.others.filter((x) => x.target).map((x) => [x.kind, x.x])).toEqual([['truck', 32]]) // the camera knows its type, the radar does not
   expect(at({ functions: [acc('Active', 'active')] }).others).toMatchObject([{ kind: 'car', target: true }]) // no sensor is chosen, but it says how far
-  expect(clusterText(c)).toContain('ACC active with 125 km/h')
+  expect(clusterText(c)).toContain('ACC active with 125 km/h, set time gap 1.8 s, now 2.8 s')
   const state = (status: string, tone: Does['tone'] = 'quiet') => at({ functions: [acc(status, tone)], groups }).acc!.state
   expect([state('Standby'), state('Driver overrides'), state('Off'), state('Not available'), state('Fault', 'fault')]).toEqual(['ready', 'paused', 'off', 'off', 'fault'])
   expect(at({ functions: [acc('Standby', 'quiet')], groups }).others.some((x) => x.target)).toBe(false)
@@ -46,6 +46,34 @@ it('shows the cruise control with its set speed, its distance and the car that i
 
 it('reads the distance of the cruise control as a level or in seconds', () => {
   expect(['1.0 s', '1.8 s', '2.2 s', '3', 'Level 4', '9', '0', '', 'Long'].map(gapBars)).toEqual([1, 3, 4, 3, 4, 5, null, null, null])
+})
+
+it('writes the time gap that is set, as the car sends it', () => {
+  expect(['1.8 s', '3', 'Level 4', 'Long', '0', '0.0 s', ''].map(tauText)).toEqual(['1.8 s', 'Level 3', 'Level 4', 'Long', '', '', ''])
+  const waits = at({ functions: [does('acc', 'ACC', 'Standby', 'quiet', [['Set time gap', '2']])], pose: { ...pose, speed: 0 } })
+  expect(waits.acc).toMatchObject({ state: 'ready', tau: 'Level 2', gap: 2, now: null })
+})
+
+it('shows the engine speed, or the power of an electric car', () => {
+  const instruments = (instruments: VehicleData['instruments'], telltales: VehicleData['telltales'] = {}) => at({ data: { ...data, instruments, telltales } })
+  const petrol = instruments({ engine_speed: [2150], fuel_level: [48], coolant_temperature: [90], range: [360], outside_temperature: [-3], odometer: [61840.6] }, { check_engine: [true], abs: [false] })
+  expect(petrol).toMatchObject({ dial: 'engine', engine: 2150, store: { kind: 'fuel', level: 48, low: false }, other: null, heat: { kind: 'coolant', degrees: 90, hot: false }, range: 360, outside: -3, odometer: 61840.6, telltales: [{ name: 'check_engine', on: true }, { name: 'abs', on: false }] })
+  expect(clusterText(petrol)).toContain('engine 2150 rpm, fuel 48 %, coolant 90 °C, range 360 km, outside -3 °C, mileage 61841 km, engine warning')
+  const electric = instruments({ power: [-42], battery_level: [9], battery_temperature: [28] })
+  expect(electric).toMatchObject({ dial: 'power', engine: null, power: -42, store: { kind: 'battery', low: true }, heat: { kind: 'battery', hot: false } })
+  expect(electric).not.toHaveProperty('odometer') // without a signal there is no room for it
+  const hybrid = instruments({ power: [20], engine_speed: [1500], fuel_level: [50], battery_level: [80] })
+  expect(hybrid).toMatchObject({ dial: 'power', engine: 1500, store: { kind: 'battery' }, other: { kind: 'fuel', level: 50 } })
+  expect(instruments({ fuel_level: [15] }, { fuel_low: [true] }).store?.low).toBe(true) // the car knows better
+  expect(instruments({ fuel_level: [60], coolant_temperature: [20] }, { fuel_low: [true], coolant_hot: [true] })).toMatchObject({ store: { low: false }, heat: { hot: false } }) // it only tests its lamps
+  expect(instruments({ power: [1] }, { ready: [true], oil_pressure: [false], abs: [false] }).telltales.map((x) => x.name)).toEqual(['ready', 'abs']) // no engine, no oil
+  expect(instruments({ coolant_temperature: [121] }).heat?.hot).toBe(true)
+  expect(at()).toMatchObject({ dial: 'acceleration', store: null, heat: null, telltales: [], clock: null })
+})
+
+it('knows the date and the time at P1', () => {
+  expect(clockAt('1766390470500000000', 600_000_000, false)).toEqual({ date: '22 Dec 2025', time: '08:01:11' })
+  expect(clockAt(null, 0, false)).toBeNull()
 })
 
 it('warns in the words of a car, of the most important thing', () => {

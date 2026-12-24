@@ -23,7 +23,7 @@ from can.io.blf import (
     CAN_MSG_STRUCT,
 )
 
-from app import samples_functions, samples_network, samples_sensors, samples_traffic
+from app import samples_car, samples_functions, samples_network, samples_sensors, samples_traffic
 from app.samples_sight import AXLE, HEIGHTS, RANGE, sight
 
 START = datetime(2026, 12, 22, 8, 0, 0, tzinfo=UTC)
@@ -537,9 +537,11 @@ VEHICLE_DBC += "".join(
     for n in range(OBJECTS)
 )
 VEHICLE_DBC = VEHICLE_DBC.replace(
-    "VAL_ ", samples_sensors.MESSAGES + samples_functions.MESSAGES + "VAL_ ", 1
+    "VAL_ ",
+    samples_sensors.MESSAGES + samples_functions.MESSAGES + samples_car.MESSAGES + "VAL_ ",
+    1,
 )
-VEHICLE_DBC += samples_sensors.TEXTS + samples_functions.TEXTS
+VEHICLE_DBC += samples_sensors.TEXTS + samples_functions.TEXTS + samples_car.TEXTS
 WHEELBASE, RATIO = 2.7, 15
 YAW_OFFSET = 0.2  # deg/s, as cheap sensors have
 TRACK = 1.55  # m between the left and the right wheels
@@ -1057,7 +1059,8 @@ def write_vehicle_log(path: Path, seconds: float) -> None:
         t, d, samples_functions.VEHICLE, lamps, radar, by_rear(more), faults={"blind": blind}
     )
     world = VehicleWorld(t, d, traffic)
-    write_drive(path, t, d, vehicle_wheels(t, d), lamps, more, radar, world, does)
+    car = samples_car.messages(t, d, samples_car.VEHICLE)
+    write_drive(path, t, d, vehicle_wheels(t, d), lamps, more, radar, world, does, car)
 
 
 def by_rear(more: dict[str, list[dict]]) -> dict[str, list[dict]]:
@@ -1075,6 +1078,7 @@ def write_drive(
     radar: list[dict],
     world,
     does: dict[str, dict[str, np.ndarray]],
+    car: dict[str, dict[str, np.ndarray]],
 ) -> None:
     """All messages of one drive: of the car itself, of its sensors, and of its functions."""
     db = cantools.database.load_string(VEHICLE_DBC, "dbc")
@@ -1102,6 +1106,10 @@ def write_drive(
                 messages.append((0.0007, "VehicleLights", {k: int(v[i]) for k, v in lamps.items()}))
                 for n, (name, values) in enumerate(does.items()):
                     messages.append((0.0038 + n * 1e-4, name,
+                                     {k: float(v[i]) for k, v in values.items()}))  # fmt: skip
+            for n, (name, values) in enumerate(car.items()):
+                if i % samples_car.EVERY[name] == n:
+                    messages.append((0.0046 + n * 1e-4, name,
                                      {k: float(v[i]) for k, v in values.items()}))  # fmt: skip
             if i % 20 == 0:
                 position = {"Latitude": lat[i], "Longitude": lon[i]}

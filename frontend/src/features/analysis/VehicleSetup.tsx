@@ -12,7 +12,7 @@ import { AiWhere } from './AiWhere'
 import { askInputs, labelOf, missedOf, signalOf, useAi, withInputs } from './ai'
 import { MeaningEditor } from './MeaningEditor'
 import { AiRecording, SignalPicker } from './SignalPicker'
-import { adjustText, canMove, chosenSignals, type Draft, firstOffered, hasWheels, knownInputs, LAMP_OF, namesOf, offeredBy, offeredNames, partOf, ROLES, sameSetup, useVehicle } from './vehicle'
+import { adjustText, canMove, chosenSignals, DASHBOARD_ROLES, type Draft, firstOffered, hasWheels, knownInputs, LAMP_OF, namesOf, offeredBy, offeredNames, partOf, ROLES, sameSetup, useVehicle } from './vehicle'
 import { FUNCTION_NAMES, FUNCTIONS, type KindName, KINDS, type Side as LineSide, SIDES, valuesOf } from './vehicleInputs'
 import {
   adjusted, inputFor, inputOf, isAround, isListed, isSensorName, keyFor, kindOf, MOST_SENSORS, newSensor, numbersOf, optionsOf, others, readKey, readMapping, sensorsOf, splitKey, without, withSuggestion, writeMapping,
@@ -103,6 +103,7 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
       onPick={(s) => put((key) => key === role, { [role]: s.id })} onClear={() => put((key) => key === role, {})} />
   )
   const lamps = ROLES.filter(({ role }) => role in LAMP_OF)
+  const instruments = ROLES.filter(({ role }) => DASHBOARD_ROLES.has(role))
   const wheels = hasWheels(chosen)
   const turns = [...chosen].some(([role, s]) => role.startsWith('wheel_') && /^(rpm|rps|1\/min|u\/min|min-1|r\/min|rev\/|rad\/s)/i.test(current.adjust[role]?.unit || s.unit))
   const failed = error ?? keep.error?.message ?? suggest.error?.message ?? ai.error?.message
@@ -146,8 +147,9 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
           <ul>{problems.slice(0, 100).map((x) => <li key={x}>{x}</li>)}</ul>
         </div>
       )}
-      {ROLES.filter(({ role }) => !(role in LAMP_OF)).map(row)}
+      {ROLES.filter(({ role }) => !(role in LAMP_OF) && !DASHBOARD_ROLES.has(role)).map(row)}
       <Fold title="Lamps of the car" note={String(lamps.filter(({ role }) => chosen.has(role)).length || 'none')}>{lamps.map(row)}</Fold>
+      <Fold title="Dashboard" note={String(instruments.filter(({ role }) => chosen.has(role)).length || 'none')}>{instruments.map(row)}</Fold>
       {wheels && chosen.has('speed') && <Choice label="Speed from" value={current.options.speed_signal} no="the wheels" yes="the speed signal" onChange={(speed_signal) => option({ speed_signal })} />}
       {wheels && <NumberField label="Track width" title="From the middle of the left wheel to the middle of the right wheel. In a curve they do not turn equally fast." value={current.options.track} min={0.5} max={3} unit="m" onChange={(track) => option({ track })} />}
       {turns && <NumberField label="Wheel radius" title="From the middle of the wheel to the road. Needed because these signals are turns, not speeds." value={current.options.wheel_radius} min={0.1} max={1} unit="m" onChange={(wheel_radius) => option({ wheel_radius })} />}

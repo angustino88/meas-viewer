@@ -155,6 +155,10 @@ comparison and the search in many recordings:
 Two corner radars look back, to the left (`CrRL_…`) and to the right (`CrRR_…`). They say what is in the blind spot, and how long it takes
 until something is there. In `vehicle.blf`, a car crosses behind while the car parks backwards (77 to 86).
 
+For the [dashboard](#dashboard), the car in `city.blf` is an **electric car** with a nearly empty battery (`ElectricDrive`), and the others have
+an engine (`EngineData`). `vehicle.blf` begins before the engine starts, so all warning lamps are lit for a moment. In `country_road.blf` the
+fuel is low, and the engine lamp comes on (88). In `motorway.blf` it is the one for the tyre pressure (70).
+
 The messages `ACC_Info`, `BrakeAssist`, `LaneAssist` and `RearAssist` have the [functions of the car](#functions-of-the-car). They fit to
 what happens: the warnings come from what the invented radars see. Good places to look at:
 
@@ -860,7 +864,7 @@ Choose them under **Signals**, **Functions of the car**. Those with usual names 
 
 | Short | Function | Where the picture shows it |
 |---|---|---|
-| ACC | Adaptive cruise control: state, set speed, time gap, distance to the car ahead, wanted acceleration | Only as text |
+| ACC | Adaptive cruise control: state, set speed, set time gap, distance to the car ahead, wanted acceleration | Only as text |
 | FCW | Forward collision warning | In front |
 | AEB | Automatic emergency braking: it brakes by itself | In front, red |
 | EBA | Emergency brake assist: it helps a driver who already brakes. Signals with `EAB` in the name are taken for it too | In front, red |
@@ -893,22 +897,42 @@ It is on at first. **Switch it on and off** with the button **Dashboard** above 
 browser remembers it.
 
 - **ACC**, at the top. While it is active: its green symbol, the bars of the chosen distance, the car ahead and the set speed. All of it is
-  gray while the driver drives faster than it wants. Otherwise it says **ready**, **off** or **fault**. On the road, the blue line marks
-  the car that it follows, with its distance. The bars come from a level, or from the time: one for 1 s, and one more for each 0.4 s.
+  gray while the driver drives faster than it wants. Otherwise it says **ready**, **off** or **fault**. Below the bars is the **time gap τ
+  that the driver has set**, such as `1.8 s`, or `Level 3` if the car sends only a number. It is the input **ACC**, **Set time gap**. The
+  bars show the same: the level, or one for 1 s and one more for each 0.4 s. On the road, the blue line marks the car that it follows, with
+  its distance and the **time gap now**, `31 m · 1.1 s`: the distance through the own speed, as ISO 15622 defines it.
 - **The road**, in the middle: your car from behind, in its lane, with the others that the sensors see. Far away everything is drawn
   closer than it is, so that it can still be seen. The brake lights, turn signals and headlights are those of the car.
 - **Warnings** stand in a red or orange box, and light up where they belong: waves in front of the car, beside it for the blind spot, the
   line that is crossed, and arrows for traffic that crosses behind. A line is green while the lane keeping assist steers.
 - **Symbols.** Left: the lamps. Right: collision (FCW, AEB, EBA), lane (LDW, LKA), blind spot (BSW, LCA, DOW) and rear (RCTA, RCW). Green
   is active, orange a warning or a fault, red a strong warning or braking.
+- **Engine speed**, on the right. An **electric car** has none, so it shows the **power** of its motor instead: blue while it drives, green
+  while it charges the battery. A hybrid shows the power, with the engine speed as a number. Without a signal for either, the dial shows
+  the acceleration: red while the car gets slower. That is the signal **Acceleration ahead** in m/s² or g, or else calculated from the
+  speed. Below it are the steering wheel and the temperature of the **coolant**, or of the battery of an electric car.
 - **Speed**, on the left, as the label at the car: calculated, so it can differ a bit from the speed signal. The dial always goes to
-  240 km/h. The sign and the red mark are the speed limit that the camera or the map says.
-- **Acceleration**, on the right: red while the car gets slower. It is the signal **Acceleration ahead** in m/s² or g, or else calculated
-  from the speed. Below it is the steering wheel.
+  240 km/h. The sign and the red mark are the speed limit that the camera or the map says. At the bottom is the **fuel**, or the
+  **battery**. It is orange below 10 %, or when the lamp for low fuel is on.
+- **Below**: range, outside temperature, date and time, and mileage. The date and the time are those of the recording at P1, so they need no
+  signal.
+- **Warning lamps**: parking brake, brakes, seat belt, airbag, doors, oil pressure, coolant, 12 V battery, engine, ABS, ESC, tyre pressure,
+  low fuel, and for an electric car: ready to drive, power limited (the turtle) and its electric system. Their symbols and colors follow
+  UN R121. Those with a signal are gray while they are off.
 - **Gear.** The text of the number, in short: `Gear_Reverse` is R. A number without a text is shown as it is.
 
-It does not look exactly like the dashboard of your car. Engine speed, fuel, temperature, mileage and the warning lamps of the engine or the
-airbag are not included.
+The signals for it are suggested by their names. Check and change them under **Signals**, **Dashboard**, or with a mapping. A few things to
+know:
+
+- The power must be positive while the motor drives the car. If your signal has it the other way round, as the power of the battery often
+  does, set its factor to -1. The power of the battery is not suggested for this reason.
+- Fuel in litres: set the unit to `%` and the factor to 100 / size of the tank.
+- A lamp with numbers but without texts: 0 is off, everything else is on. If 1 means "belt fastened", set the texts of the values.
+- A signal with a wrong unit is left out of the dashboard, and a note says so.
+- The engine speed has no red range, because it is different in each car. The red range of the coolant begins at 120 °C, which is only a
+  typical value.
+
+It does not look exactly like the dashboard of your car.
 
 #### What the numbers mean
 

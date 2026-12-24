@@ -43,6 +43,7 @@ UNITS = {  # what is calculated with, and what a signal without a unit is taken 
     "latitude": ("deg", "deg", "angle"),
     "longitude": ("deg", "deg", "angle"),
 }
+EXTRA = {*vocabulary.INSTRUMENTS, *vocabulary.TELLTALES}  # the car drives without them too
 PRESSED = 2  # bar. A pressure sensor never says exactly 0
 
 
@@ -155,6 +156,19 @@ def _lamps(
     found = {side: np.any(x, axis=0) for side, x in sides.items() if x}
     found |= {side: lit[f"turn_{side}"] for side in sides if f"turn_{side}" in lit}
     return found | {x: lit[x] for x in lit if x.startswith(("low", "high", "fog"))}
+
+
+def _instrument(role: str, x: Signal, adjust: dict, table: dict[str, str], notes: list[str]):
+    """How to read it in the unit of the dashboard. None: it cannot be shown, but the car can."""
+    if problem := event_search.problem_of(x):
+        notes.append(problem)
+        return None
+    try:
+        factor, offset = _scale(role, x, adjust, notes, vocabulary.INSTRUMENTS[role])
+    except HTTPException as error:
+        notes.append(f"{error.detail} It is not shown in the dashboard.")
+        return None
+    return lambda s: Series(s.t, surroundings.without_errors(s, table).v * factor + offset)
 
 
 PROBLEMS = {
@@ -297,18 +311,17 @@ def get_vehicle(
     by_id = {x.id: x for x in _signals(s, measurement_id, list(body.signals.values()))}
     signals = {role: by_id[i] for role, i in body.signals.items()}
     conversion.request(s, list(by_id.values()))
-    states = {i: _not_ready(x) for i, x in by_id.items()}
-    for x in signals.values():
-        if problem := event_search.problem_of(x):
+    for role, x in signals.items():
+        if role not in EXTRA and (problem := event_search.problem_of(x)):
             raise HTTPException(409, problem)
-    if any(states.values()):
+    if any((state := _not_ready(x)) and state["status"] == "pending" for x in by_id.values()):
         return _json({"status": "pending"}, 202)
 
     folder, o, notes = storage.processed_dir(measurement_id), body.options, []
     texts = {role: _texts(role, x, body.adjust) for role, x in signals.items()}
-    if sum(export.count_samples(folder / x.file, 0, 2**62) for x in signals.values()) > (
-        MOST_SAMPLES
-    ):
+    # Those of the dashboard are only read for this time range.
+    long = {role: x for role, x in signals.items() if role not in EXTRA}
+    if sum(export.count_samples(folder / x.file, 0, 2**62) for x in long.values()) > MOST_SAMPLES:
         raise HTTPException(413, "This recording has too many samples for the vehicle view.")
     scales = {
         role: (role in wheels.WHEELS and _rolling(role, x, body.adjust, o.wheel_radius))
@@ -365,11 +378,23 @@ def get_vehicle(
     part = slice(first, last, step)
     t = found.t_ns[part]
     values, wheel, braking, backwards = {}, None, None, None
+    instruments, telltales = {}, {}
     for role, x in signals.items():
         lo, hi = (int(t[0]), int(t[-1])) if len(t) else (0, 0)
+        read = None
+        if role in vocabulary.INSTRUMENTS:
+            read = _instrument(role, x, body.adjust, texts[role], notes)
+        elif role in vocabulary.TELLTALES and (problem := event_search.problem_of(x)):
+            notes.append(problem)
+        if role in EXTRA and not x.file:
+            continue
         series = read_series(folder / x.file, x.column, lo, hi, neighbours=True)
         v = values[role] = held(series, t)
-        if role == "steering":
+        if read:
+            instruments[role] = np.round(held(read(series), t), 3)
+        elif role in vocabulary.TELLTALES:
+            telltales[role] = _lit(role, texts[role], v)
+        elif role == "steering":
             wheel = v * scales[role][0] + scales[role][1]
         elif role == "brake":
             own = body.adjust.get(role) or Adjust()
@@ -408,6 +433,8 @@ def get_vehicle(
             "braking": braking,
             "backwards": backwards,
             "lamps": {name: np.ascontiguousarray(v) for name, v in lamps.items()},
+            "instruments": instruments,
+            "telltales": telltales,
         }
     )
 

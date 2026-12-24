@@ -288,12 +288,26 @@ POINTS = ["rear", "rear left", "left", "front left", "front", "front right", "ri
           "rear right", "center"]  # fmt: skip
 # Lamps of the own car that are on or off
 LAMPS = ("turn_left", "turn_right", "hazard", "low_beam", "high_beam", "fog_front", "fog_rear")
+# Lamps of the dashboard. The first one that fits counts: "Not OK" is on, and "OK" is off.
+_TELLTALE = [
+    ("on", re.compile(r"\b((not|nicht) (ok|okay|in ordnung|normal|fastened|buckled|closed|locked"
+                      r"|geschlossen|angelegt|released|geloest|gelöst)|n ?i ?o|unfastened"
+                      r"|unbuckled)\b")),
+    ("off", re.compile(r"\b(off|aus|no|not|none|nein|nicht|kein\w*|false|inactive|inaktiv|ok|okay"
+                       r"|normal|released|geloest|gelöst|closed|geschlossen|zu|fastened|buckled"
+                       r"|angelegt|idle|disabled|deactivated|passive?)\b")),
+    ("on", re.compile(r"warn|\b(on|ein|an|yes|ja|true|active|aktiv|activated|lit|fault\w*|fehler"
+                      r"|error|defe[ck]t\w*|fail\w*|malfunction|low|high|hot|overheat\w*|open|offen"
+                      r"|applied|angezogen|engaged|locked|flash\w*|blink\w*|ready|bereit|limited"
+                      r"|reduced|critical|red|yellow|amber)\b")),
+]  # fmt: skip
 WARNINGS = ("function.warning", "function.warning_left", "function.warning_right")
 _READ = {
     "gear": _gear,
     "brake": lambda t: _first(_BRAKE, t, False),
     "turn_signal": _turn,
     **dict.fromkeys(LAMPS, lambda t: _first(_LAMP, t, False)),
+    **dict.fromkeys(vocabulary.TELLTALES, lambda t: _first(_TELLTALE, t, False)),
     "low_beam": lambda t: _first(_LOW, t, False),
     "high_beam": lambda t: _first(_HIGH, t, False),
     "object.type": lambda t: _first(_TYPES, t),
@@ -309,7 +323,7 @@ _CHOICES = {
     "gear": ["reverse", "forward", "neutral", "park"],
     "brake": ["pressed", "released", INVALID],
     "turn_signal": ["left", "right", "hazard", "off", INVALID],
-    **dict.fromkeys(LAMPS, ["on", "off", INVALID]),
+    **dict.fromkeys((*LAMPS, *vocabulary.TELLTALES), ["on", "off", INVALID]),
     "object.type": ["car", "truck", "motorcycle", "bicycle", "pedestrian", "other"],
     "object.state": ["measured", "predicted", INVALID],
     "object.point": [*POINTS, INVALID],
@@ -379,7 +393,7 @@ def alone(key: str, number: float, texts: bool) -> str:
         return "pressed" if number > 0 else "released"
     if about in WARNINGS:
         return "" if texts else "warning" if number > 0 else "no warning"
-    if about in LAMPS:  # "Auto" among other texts does not say whether the lamp is on
+    if about in (*LAMPS, *vocabulary.TELLTALES):  # "Auto" does not say whether the lamp is on
         return "" if texts else "on" if number > 0 else "off"
     return (YES if number > 0 else NO) if how in (vocabulary.FLAG, vocabulary.THERE) else ""
 
@@ -414,7 +428,8 @@ def meaning(key: str, text: str) -> str:
     if about == "function.state":  # "unavailable" is a state of a function
         return _function(said(text))
     if about in _READ or how == vocabulary.TEXT:
-        if no_answer(text, faults=not about.startswith("health.")) and about != "object.type":
+        faults = not about.startswith("health.") and about not in vocabulary.TELLTALES
+        if no_answer(text, faults=faults) and about != "object.type":
             return INVALID
         return _READ[about](said(text)) if about in _READ else ""
     return INVALID if no_value(text) else ""

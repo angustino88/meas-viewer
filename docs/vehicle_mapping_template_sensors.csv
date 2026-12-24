@@ -20,6 +20,31 @@ host_vehicle_data.light_state.head_light,,,,,,,,Low beam: whether it is on. One 
 host_vehicle_data.light_state.high_beam,,,,,,,,High beam: whether it is on. Values: 0=off|1=on
 host_vehicle_data.light_state.front_fog_light,,,,,,,,Front fog light: whether it is on
 host_vehicle_data.light_state.rear_fog_light,,,,,,,,Rear fog light: whether it is on
+host_vehicle_data.vehicle_powertrain.motor.rpm,,,,,,,,"Speed of the engine, in rpm"
+host_vehicle_data.instrument_cluster.power,,,,,,,,"Power of the electric motor in kW: positive while it drives, less than 0 while it charges the battery. Otherwise use the Factor -1. Not from OSI, as all the others of the dashboard"
+host_vehicle_data.instrument_cluster.fuel_level,,,,,,,,"Fuel in the tank, in %. For litres, use the Unit % and the Factor 100 / size of the tank"
+host_vehicle_data.instrument_cluster.battery_level,,,,,,,,"State of charge of the high voltage battery, in %. The one that the driver sees, if there is one"
+host_vehicle_data.instrument_cluster.range,,,,,,,,How far the car can still drive
+host_vehicle_data.instrument_cluster.odometer,,,,,,,,Mileage: how far the car has driven in its life
+host_vehicle_data.instrument_cluster.outside_temperature,,,,,,,,Temperature of the air outside
+host_vehicle_data.instrument_cluster.coolant_temperature,,,,,,,,Temperature of the coolant of the engine
+host_vehicle_data.instrument_cluster.battery_temperature,,,,,,,,Temperature of the high voltage battery
+host_vehicle_data.instrument_cluster.ready,,,,,,,,Electric car: whether it is ready to drive. Values: 0=off|1=on
+host_vehicle_data.instrument_cluster.engine_warning,,,,,,,,Engine warning lamp (MIL): whether it is on. Values: 0=off|1=on
+host_vehicle_data.instrument_cluster.oil_pressure_warning,,,,,,,,Oil pressure warning lamp: whether it is on
+host_vehicle_data.instrument_cluster.coolant_warning,,,,,,,,Warning lamp of the coolant temperature: whether it is on
+host_vehicle_data.instrument_cluster.charging_warning,,,,,,,,Warning lamp of the 12 V battery or its charging: whether it is on
+host_vehicle_data.instrument_cluster.brake_warning,,,,,,,,Brake warning lamp: whether it is on
+host_vehicle_data.instrument_cluster.parking_brake,,,,,,,,Parking brake: whether it is applied
+host_vehicle_data.instrument_cluster.abs_warning,,,,,,,,ABS warning lamp: whether it is on. Not whether the ABS works at this moment
+host_vehicle_data.instrument_cluster.esc_warning,,,,,,,,ESC warning lamp: whether it is on
+host_vehicle_data.instrument_cluster.airbag_warning,,,,,,,,Airbag warning lamp: whether it is on
+host_vehicle_data.instrument_cluster.seat_belt_warning,,,,,,,,Seat belt warning lamp: on while it is not fastened. Values: 0=on|1=off for a signal that is 1 when it is fastened
+host_vehicle_data.instrument_cluster.tyre_pressure_warning,,,,,,,,Tyre pressure warning lamp: whether it is on
+host_vehicle_data.instrument_cluster.low_fuel_warning,,,,,,,,Low fuel warning lamp: whether it is on
+host_vehicle_data.instrument_cluster.door_open,,,,,,,,Whether a door is open
+host_vehicle_data.instrument_cluster.power_limited,,,,,,,,Electric car: whether its power is limited
+host_vehicle_data.instrument_cluster.electric_system_warning,,,,,,,,Electric car: warning lamp of its electric system
 host_vehicle_data.vehicle_automated_driving_function.adaptive_cruise_control.state,,,,,,,,ACC: Adaptive cruise control. What it does now. Values: 0=off|1=unavailable|2=standby|3=active|4=override|5=fault. Check the numbers of your car
 host_vehicle_data.vehicle_automated_driving_function.adaptive_cruise_control.warning,,,,,,,,ACC: Whether it warns. Values: 0=no warning|1=warning|2=strong warning. One signal for both sides has 1=warning left|2=warning right
 host_vehicle_data.vehicle_automated_driving_function.adaptive_cruise_control.active,,,,,,,,"ACC: Whether it controls the car now, if there is a signal only for that. Values: 1=yes"

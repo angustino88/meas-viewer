@@ -8,12 +8,12 @@ import can
 import numpy as np
 import pytest
 from conftest import API, signals_by_name, upload_ready, wait_for
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from test_auth import entra, sign_in  # noqa: F401
 
 from app.core.db import session_scope
 from app.domain.models import VehicleSetup
-from app.processing import motion, names, surroundings
+from app.processing import motion, names, surroundings, vocabulary
 from app.processing.formula import Series
 from app.samples import (
     AXLE,
@@ -458,6 +458,18 @@ def ask(client, mid, signals, status=200, path="vehicle", **body):
     return wait_for(ready)
 
 
+DASHBOARD = {  # without a motor and a battery, because this car has an engine
+    "engine_speed": "EngineSpeed", "coolant_temperature": "CoolantTemp", "fuel_level": "FuelLevel",
+    "range": "DistanceToEmpty", "odometer": "Odometer", "outside_temperature": "OutsideTemp",
+    "check_engine": "EngineWarningLamp", "oil_pressure": "OilPressureWarning",
+    "coolant_hot": "CoolantWarning", "charging": "ChargeWarningLamp",
+    "brake_system": "BrakeWarningLamp", "parking_brake": "ParkingBrake", "abs": "ABS_Warning",
+    "esc": "ESC_Warning", "airbag": "AirbagWarning", "seat_belt": "SeatBeltWarning",
+    "tyre_pressure": "TyrePressureWarning", "fuel_low": "FuelLow", "door_open": "DoorOpen",
+    "ready": "ReadyLamp", "power_limited": "PowerLimited", "ev_system": "EV_SystemWarning",
+}  # fmt: skip
+
+
 def test_the_view_of_a_can_log(client, drive):
     setup = client.get(f"{API}/measurements/{drive}/vehicle-setup").json()
     names = {x["id"]: name for (_, name), x in signals_by_name(client, drive).items()}
@@ -470,6 +482,7 @@ def test_the_view_of_a_can_log(client, drive):
         "turn_signal": "TurnSignal", "turn_left": "TurnLampLeft", "turn_right": "TurnLampRight",
         "hazard": "HazardLights", "low_beam": "LowBeam", "high_beam": "HighBeam",
         "fog_front": "FogLightFront", "fog_rear": "FogLightRear",
+        **DASHBOARD,
         **{f"wheel_speed_{x.casefold()}": f"WheelSpeed{x}" for x in ("FL", "FR", "RL", "RR")},
     }  # fmt: skip
     setup["signals"] = {k: i for k, i in setup["signals"].items() if "." not in k}
@@ -634,6 +647,59 @@ def test_a_car_without_fog_lights_is_known_too(client, drive):
     assert client.put(f"{API}/vehicle-setup", json=body).status_code == 204
     setup = client.get(f"{API}/measurements/{drive}/vehicle-setup").json()
     assert setup["known"] and set(setup["signals"]) == {"speed", "low_beam"}
+
+
+def test_the_dashboard(client, drive):
+    signals = {name: x["id"] for (_, name), x in signals_by_name(client, drive).items()}
+    chosen = {"speed": "VehicleSpeed"} | DASHBOARD
+    r = ask(client, drive, {role: signals[name] for role, name in chosen.items()})
+    t = np.array(r["t_ns"]) / NS
+    shown = {k: np.array(v, float) for k, v in r["instruments"].items()}
+    assert set(shown) == set(DASHBOARD) & set(vocabulary.INSTRUMENTS) and r["notes"] == []
+    assert np.nanmax(shown["engine_speed"][t < 1]) == 0
+    assert 700 < np.nanmin(shown["engine_speed"][t > 3]) < 800
+    assert np.nanmax(shown["odometer"]) > 24025 and np.nanmin(shown["odometer"]) == 24025
+    assert np.nanmedian(shown["outside_temperature"]) == 3.5
+    lit = {k: np.array(v) for k, v in r["telltales"].items()}
+    assert set(lit) == set(DASHBOARD) & set(vocabulary.TELLTALES)
+    checks, drives, parks = (t > 0.3) & (t < 1), (t > 6) & (t < 85), (t > 90) & (t < 99)
+    assert all(lit[x][checks].all() for x in ("abs", "airbag", "check_engine", "seat_belt"))
+    assert not any(x[drives].any() for x in lit.values()) and lit["parking_brake"][parks].all()
+
+    # Other units, and one that is wrong: the car still drives.
+    adjust = {"odometer": {"unit": "mi"}, "range": {"unit": "V"},
+              "outside_temperature": {"unit": "degF"},
+              "fuel_low": {"values": {"0": "on"}}}  # fmt: skip
+    some = ["speed", "odometer", "range", "outside_temperature", "fuel_low"]
+    r = ask(client, drive, {role: signals[chosen[role]] for role in some}, adjust=adjust)
+    assert set(r["instruments"]) == {"odometer", "outside_temperature"} and r["speed"]
+    assert r["instruments"]["odometer"][100] == pytest.approx(24025 * 1.609344, rel=1e-5)
+    assert r["instruments"]["outside_temperature"][100] == pytest.approx(-15.833, abs=1e-3)
+    assert "DistanceToEmpty has the unit V" in r["notes"][0]
+    assert all(r["telltales"]["fuel_low"][1:9])
+
+
+def test_the_dashboard_of_another_car_is_suggested(client, drive):
+    def keep(**names):
+        body = {"signals": {role: {"name": name, "group": group, "source": "CAN 1"}
+                            for role, (name, group) in names.items()}}  # fmt: skip
+        assert client.put(f"{API}/vehicle-setup", json=body).status_code == 204
+        return client.get(f"{API}/measurements/{drive}/vehicle-setup").json()
+
+    speed = ("VehicleSpeed", "VehicleStatus")
+    # Who has taken it away does not get it back.
+    setup = keep(speed=speed, odometer=("Odometer", "TripData"))
+    assert setup["known"] and set(setup["signals"]) == {"speed", "odometer"}
+    # These were chosen for an electric car, and this one has an engine.
+    setup = keep(speed=speed, power=("MotorPower", "ElectricDrive"))
+    assert setup["known"] and set(setup["signals"]) == {"speed", *DASHBOARD}
+    # Chosen before there was a dashboard
+    keep(speed=speed)
+    with session_scope() as s:
+        for x in s.scalars(select(VehicleSetup)):
+            x.options = {k: v for k, v in x.options.items() if k != "had_dashboard"}
+    setup = client.get(f"{API}/measurements/{drive}/vehicle-setup").json()
+    assert setup["known"] and "engine_speed" in setup["signals"]
 
 
 def test_brake_and_gear_with_other_texts(client, tmp_path):

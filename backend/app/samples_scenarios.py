@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from app import samples_functions, samples_sensors
+from app import samples_car, samples_functions, samples_sensors
 from app.samples import (
     BUMPER,
     CAMERA,
@@ -66,6 +66,7 @@ class Scenario:
     faults: list[tuple[str, float, float]] = field(default_factory=list)  # which, from and to
     lamps: dict[str, list[Time]] = field(default_factory=dict)  # which, and from and to
     does: samples_functions.Plan = field(default_factory=samples_functions.Plan)
+    car: samples_car.Car = field(default_factory=samples_car.Car)
     seconds: float = 120
     seen: float = 60  # m, how far the camera sees signs
     reach: float = 45  # m, and lines
@@ -374,6 +375,7 @@ MOTORWAY = Scenario(
     lamps={"left": [(12, 18), (92.5, 98)], "right": [(26.5, 32)], "hazard": [(60, 68)],
            "low": [(0, 120)]},
     does=samples_functions.MOTORWAY,
+    car=samples_car.MOTORWAY,
     seen=95,
     reach=80,
     signs_are=samples_sensors.FASTER,
@@ -511,6 +513,7 @@ CITY = Scenario(
     lamps={"left": [(24, 43.4), (44.2, 47.5), (92.5, 98.5)], "right": [(51, 53.5), (100, 102.4)],
            "low": [(0, 120)]},
     does=samples_functions.CITY,
+    car=samples_car.CITY,
 )  # fmt: skip
 
 
@@ -605,6 +608,7 @@ COUNTRY = Scenario(
         "fog_rear": [(39, 47)],
     },
     does=samples_functions.COUNTRY,
+    car=samples_car.COUNTRY,
     signs_are=samples_sensors.FASTER,
 )  # fmt: skip
 
@@ -616,7 +620,8 @@ def write_scenario(path: Path, plan: Scenario) -> None:
     wheels, lamps = vehicle_wheels(trip.t, trip.own, locks=False), vehicle_lamps(trip.t, plan.lamps)
     more, radar = trip.seen_by_others(), trip.radar()
     does = trip.functions(lamps, radar, more)
-    write_drive(path, trip.t, trip.own, wheels, lamps, more, radar, trip, does)
+    car = samples_car.messages(trip.t, trip.own, plan.car)
+    write_drive(path, trip.t, trip.own, wheels, lamps, more, radar, trip, does, car)
 
 
 def write_all(folder: Path) -> None:

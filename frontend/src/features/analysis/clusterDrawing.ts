@@ -1,5 +1,6 @@
 import type { CarLamp } from '../../api/types'
-import { type Acc, type Cluster, steeringText, type Telltale } from './cluster'
+import { type Acc, type Cluster, grouped, type Sign, steeringText } from './cluster'
+import { TELLTALE_COLORS, telltale, TELLTALE_WIDTH } from './telltales'
 import type { Tone } from './functions'
 import { drawSign, written } from './signs'
 import { dashes } from './surroundings'
@@ -17,8 +18,14 @@ const LAMP_COLORS: Record<CarLamp, string> = { low_beam: GREEN, high_beam: BLUE,
 const MIDDLE = CLUSTER.width / 2
 const DIAL = { left: 146, right: CLUSTER.width - 146, y: 146, r: 124 }
 const [FROM, SWEEP] = [(140 * Math.PI) / 180, (260 * Math.PI) / 180]
+const ROW = { lamps: 36, info: 32 } // the height of what is below the dials, if there is any
+/** Only as high as it needs to be. */
+export const sizeOf = (c: Cluster) => ({ width: CLUSTER.width, height: CLUSTER.height + (c.telltales.length ? ROW.lamps : 0) + (hasInfo(c) ? ROW.info : 0) })
+const hasInfo = (c: Cluster) => !!c.clock || c.range !== undefined || c.outside !== undefined || c.odometer !== undefined
 const MOST = 240 // km/h. The dial is always the same, so that the needle can be compared
 const HARD = 10 // m/s²
+const FAST = 8000 // rpm
+const [CHARGES, DRIVES, NOTHING] = [150, 400, 0.3] // kW, and where the scale has its 0, as in the cars of Hyundai and Kia
 
 export function drawCluster(ctx: Ctx, c: Cluster, font: string) {
   const text: Write = (t, x, y, size, color, { weight = 600, align = 'center', most } = {}) => {
@@ -27,16 +34,19 @@ export function drawCluster(ctx: Ctx, c: Cluster, font: string) {
   }
   ctx.save()
   ctx.beginPath()
-  ctx.roundRect(0, 0, CLUSTER.width, CLUSTER.height, 26)
+  const { width, height } = sizeOf(c)
+  ctx.roundRect(0, 0, width, height, 26)
   ctx.clip()
   ctx.fillStyle = background(ctx)
-  ctx.fillRect(0, 0, CLUSTER.width, CLUSTER.height)
+  ctx.fillRect(0, 0, width, height)
   road(ctx, c, text)
   top(ctx, c, text)
   speedDial(ctx, c, text)
-  powerDial(ctx, c, text)
+  rightDial(ctx, c, text)
   symbols(ctx, c, text)
   if (c.message) box(ctx, c.message, text)
+  if (c.telltales.length) warnings(ctx, c.telltales, text)
+  if (hasInfo(c)) info(ctx, c, height, text)
   ctx.restore()
 }
 function background(ctx: Ctx) {
@@ -118,30 +128,160 @@ function speedDial(ctx: Ctx, c: Cluster, text: Write) {
     if (c.speed !== null) lit(ctx, FROM, angle(c.speed), BLUE)
     text(c.speed === null ? '– –' : String(Math.round(c.speed)), 0, 17, 58, WHITE, { weight: 600 })
     text('km/h', 0, 37, 15, MUTED, { weight: 500 })
-    if (c.limit) at(ctx, 0, 84, () => drawSign(ctx, 'limit', c.limit, 21))
+    if (c.limit) at(ctx, 0, c.store ? 65 : 84, () => drawSign(ctx, 'limit', c.limit, c.store ? 18 : 21))
+    if (c.store) {
+      const { kind, level, low } = c.store
+      small100(ctx, level === null ? null : level / 100, ['E', 'F'], low ? AMBER : kind === 'battery' ? GREEN : WHITE, text)
+      beside(ctx, level === null ? '– %' : `${Math.round(level)} %`, (color) => (kind === 'fuel' ? pump(ctx, color) : battery(ctx, color)), low ? AMBER : MUTED, text)
+    }
   })
 }
 
-/** How strongly the car gets faster or slower. Cars show the power here, but no signal for it is chosen. */
-function powerDial(ctx: Ctx, c: Cluster, text: Write) {
-  const zero = FROM + SWEEP / 2
+/** The small gauge in the open part of a dial, from the left to the right. */
+function small100(ctx: Ctx, part: number | null, [low, high]: [string, string], color: string, text: Write, hot = 1) {
+  const [from, to, r] = [(125 * Math.PI) / 180, (55 * Math.PI) / 180, DIAL.r - 11]
+  const angle = (x: number) => from + (to - from) * Math.min(Math.max(x, 0), 1)
+  arc(ctx, r, 6, FAINT, from, to)
+  if (hot < 1) arc(ctx, r, 6, '#7a241f', angle(hot), to)
+  if (part !== null && part > 0.004) glow(ctx, color, 6, () => arc(ctx, r, 6, color, from, angle(part)))
+  text(low, r * Math.cos(from) - 10, r * Math.sin(from) + 1, 12, MUTED)
+  text(high, r * Math.cos(to) + 10, r * Math.sin(to) + 1, 12, MUTED)
+}
+/** Its number, with the symbol that says what it is. */
+function beside(ctx: Ctx, value: string, symbol: (color: string) => void, color: string, text: Write) {
+  at(ctx, -24, 95, () => symbol(color))
+  text(value, -11, 100, 14, color === MUTED ? WHITE : color, { align: 'left' })
+}
+function pump(ctx: Ctx, color: string) {
+  ctx.fillStyle = color
+  ctx.beginPath()
+  ctx.roundRect(-7, -7, 9, 14, 1.5)
+  ctx.fill()
+  ctx.fillStyle = DARK
+  ctx.fillRect(-5, -5, 5, 4)
+  line(ctx, 1.6, color, [2, 1], [5, 1], [5, 5], [7.5, 5], [7.5, -3], [4.5, -6])
+}
+function battery(ctx: Ctx, color: string) {
+  Object.assign(ctx, { strokeStyle: color, lineWidth: 1.8 })
+  ctx.strokeRect(-9, -5, 15, 10)
+  ctx.fillStyle = color
+  ctx.fillRect(7, -2, 2.5, 4)
+  shape(ctx, color, [0, -4], [-5, 1], [-2, 1], [-3, 4], [2, -1], [-1, -1])
+}
+function thermometer(ctx: Ctx, color: string) {
+  line(ctx, 3.4, color, [0, -7], [0, 3])
+  ctx.fillStyle = color
+  ctx.beginPath()
+  ctx.arc(0, 4, 3.8, 0, 7)
+  ctx.fill()
+  for (const y of [-6, -2.5, 1]) line(ctx, 1.4, color, [3.6, y], [6.5, y])
+}
+
+/** The engine speed. An electric car has none, so it shows its power, as real ones do. Without both it is the acceleration. */
+function rightDial(ctx: Ctx, c: Cluster, text: Write) {
   at(ctx, DIAL.right, DIAL.y, () => {
     face(ctx)
-    ticks(ctx, 20, 2, (i) => String(Math.abs(i - 10)), text, (i) => (i < 10 ? '#d98c86' : i > 10 ? '#7fc7a4' : MUTED))
-    const a = c.acceleration
-    if (a !== null) lit(ctx, zero, zero + (Math.min(Math.max(a, -HARD), HARD) / HARD) * (SWEEP / 2), a < 0 ? RED : GREEN)
-    const shown = a === null ? '–' : `${a < -0.05 ? '−' : ''}${Math.abs(a).toFixed(1)}`
-    text(shown, 0, 9, 40, WHITE)
-    text('m/s²', 0, 27, 14, MUTED, { weight: 500 })
-    if (c.brake) glow(ctx, RED, 10, () => text('BRAKE', 0, -33, 15, RED, { weight: 700 }))
-    if (c.steering === null) return
-    at(ctx, 0, 64, () => {
-      ctx.rotate((-c.steering! * Math.PI) / 180)
-      wheel(ctx, 17, WHITE)
-      arc(ctx, 17, 4, CYAN, -Math.PI / 2 - 0.22, -Math.PI / 2 + 0.22) // the top, so that a full turn can be seen
-    })
-    text(steeringText(c.steering), 0, 102, 14, WHITE, { weight: 500 })
+    if (c.dial === 'engine') engineScale(ctx, c.engine, text)
+    else if (c.dial === 'power') powerScale(ctx, c.power, text)
+    else accelerationScale(ctx, c.acceleration, text)
+    if (c.brake) glow(ctx, RED, 10, () => text('BRAKE', 0, c.dial === 'power' ? -50 : -33, 15, RED, { weight: 700 }))
+    const tight = c.dial !== 'acceleration' || !!c.heat
+    if (c.steering !== null) {
+      at(ctx, tight ? -29 : 0, tight ? 51 : 64, () => {
+        const r = tight ? 13 : 17
+        ctx.rotate((-c.steering! * Math.PI) / 180)
+        wheel(ctx, r, WHITE)
+        arc(ctx, r, 4, CYAN, -Math.PI / 2 - 0.22, -Math.PI / 2 + 0.22) // the top, so that a full turn can be seen
+      })
+      text(steeringText(c.steering), tight ? -9 : 0, tight ? 56 : 102, 14, WHITE, { weight: 500, align: tight ? 'left' : 'center' })
+    }
+    // An engine that runs in a hybrid is worth more than the acceleration, which can be seen from the speed.
+    const more = c.dial === 'power' && c.engine !== null ? `${grouped(c.engine)} rpm` : c.dial !== 'acceleration' && c.acceleration !== null ? `${signed(c.acceleration)} m/s²` : ''
+    text(more, 0, 77, 13, MUTED, { weight: 500 })
+    if (!c.heat) return
+    const { kind, degrees, hot } = c.heat
+    const [cold, warm] = kind === 'coolant' ? [50, 130] : [-20, 60]
+    small100(ctx, degrees === null ? null : (degrees - cold) / (warm - cold), ['C', 'H'], hot ? RED : kind === 'coolant' && degrees !== null && degrees < 60 ? BLUE : WHITE, text, kind === 'coolant' ? (120 - cold) / (warm - cold) : 1)
+    beside(ctx, degrees === null ? '– °C' : `${Math.round(degrees)} °C`, (color) => thermometer(ctx, color), hot ? RED : MUTED, text)
   })
+}
+const signed = (a: number) => `${a < -0.05 ? '−' : ''}${Math.abs(a).toFixed(1)}`
+
+function engineScale(ctx: Ctx, rpm: number | null, text: Write) {
+  ticks(ctx, 16, 2, (i) => String(i / 2), text)
+  if (rpm !== null) lit(ctx, FROM, FROM + (Math.min(Math.max(rpm, 0), FAST) / FAST) * SWEEP, BLUE)
+  text(rpm === null ? '– –' : grouped(rpm), 0, 9, 38, WHITE)
+  text('rpm', 0, 27, 14, MUTED, { weight: 500 })
+  text('×1000', 0, -58, 11, MUTED, { weight: 500 })
+}
+
+/** Small powers get more room, because a car needs only 20 kW most of the time. */
+function powerScale(ctx: Ctx, power: number | null, text: Write) {
+  const zero = FROM + NOTHING * SWEEP
+  const angle = (kw: number) => (kw < 0 ? zero - Math.sqrt(Math.min(-kw / CHARGES, 1)) * NOTHING * SWEEP : zero + Math.sqrt(Math.min(kw / DRIVES, 1)) * (1 - NOTHING) * SWEEP)
+  arc(ctx, DIAL.r - 7, 7, 'rgba(47, 224, 122, 0.22)', FROM, zero - 0.02)
+  arc(ctx, DIAL.r - 7, 7, 'rgba(61, 139, 255, 0.22)', zero + 0.02, FROM + SWEEP)
+  for (const kw of [-150, -100, -50, -20, 0, 20, 50, 100, 150, 200, 300, 400]) {
+    const [x, y] = [Math.cos(angle(kw)), Math.sin(angle(kw))]
+    const large = [-150, -50, 0, 50, 100, 200, 400].includes(kw)
+    const color = kw < 0 ? '#7fc7a4' : MUTED
+    line(ctx, large ? 2.4 : 1.2, large ? color : '#46535f', [x * (DIAL.r - 14), y * (DIAL.r - 14)], [x * (DIAL.r - (large ? 25 : 20)), y * (DIAL.r - (large ? 25 : 20))])
+    if (large) text(String(Math.abs(kw)), x * (DIAL.r - 41), y * (DIAL.r - 41) + 4.5, 13, color, { weight: 500 })
+  }
+  if (power !== null) lit(ctx, zero, angle(power), power < 0 ? GREEN : BLUE)
+  text(power === null ? '– –' : String(Math.abs(Math.round(power))), 0, 9, 40, WHITE)
+  text('kW', 0, 27, 14, MUTED, { weight: 500 })
+  const charges = power !== null && power <= -0.5
+  text(charges ? 'CHARGE' : 'POWER', 0, -30, 12, charges ? GREEN : MUTED, { weight: 700 })
+}
+
+/** How strongly the car gets faster or slower. */
+function accelerationScale(ctx: Ctx, a: number | null, text: Write) {
+  const zero = FROM + SWEEP / 2
+  ticks(ctx, 20, 2, (i) => String(Math.abs(i - 10)), text, (i) => (i < 10 ? '#d98c86' : i > 10 ? '#7fc7a4' : MUTED))
+  if (a !== null) lit(ctx, zero, zero + (Math.min(Math.max(a, -HARD), HARD) / HARD) * (SWEEP / 2), a < 0 ? RED : GREEN)
+  text(a === null ? '–' : signed(a), 0, 9, 40, WHITE)
+  text('m/s²', 0, 27, 14, MUTED, { weight: 500 })
+}
+
+/* ---- Below: the warning lamps, and what the car knows about its trip ---- */
+
+function warnings(ctx: Ctx, lamps: Cluster['telltales'], text: Write) {
+  const all = lamps.reduce((sum, x) => sum + TELLTALE_WIDTH(x.name), 0)
+  let x = MIDDLE - all / 2
+  for (const { name, on } of lamps) {
+    const wide = TELLTALE_WIDTH(name)
+    const color = on ? TELLTALE_COLORS[name] : '#33404c'
+    const draw = () => telltale(ctx, name, color, text)
+    at(ctx, x + wide / 2, CLUSTER.height + 15, () => (on ? glow(ctx, color, 9, draw) : draw()))
+    x += wide
+  }
+}
+
+function info(ctx: Ctx, c: Cluster, height: number, text: Write) {
+  ctx.fillStyle = 'rgba(120, 150, 180, 0.09)'
+  ctx.fillRect(0, height - ROW.info, CLUSTER.width, ROW.info)
+  const y = height - 10
+  const value = (n: number | null, unit: string) => `${n === null ? '– – –' : grouped(n)} ${unit}`
+  const symbol = c.store?.kind ?? (c.dial === 'power' ? 'battery' : 'fuel')
+  if (c.range !== undefined) {
+    at(ctx, 44, y - 5, () => (symbol === 'fuel' ? pump : battery)(ctx, MUTED))
+    text(value(c.range, 'km'), 58, y, 16, WHITE, { align: 'left' })
+    text('range', 66 + ctx.measureText(value(c.range, 'km')).width, y, 13, MUTED, { align: 'left', weight: 500 })
+  }
+  if (c.other) {
+    at(ctx, 214, y - 5, () => (c.other!.kind === 'fuel' ? pump : battery)(ctx, MUTED))
+    text(c.other.level === null ? '– %' : `${Math.round(c.other.level)} %`, 228, y, 16, WHITE, { align: 'left' })
+  }
+  if (c.outside !== undefined) text(c.outside === null ? '– °C' : `${c.outside < -0.5 ? '−' : ''}${Math.abs(Math.round(c.outside))} °C`, c.clock ? MIDDLE - 112 : MIDDLE, y, 16, WHITE, { align: c.clock ? 'right' : 'center' })
+  if (c.clock) {
+    text(c.clock.date, c.outside === undefined ? MIDDLE - 5 : MIDDLE + 15, y, 16, MUTED, { align: 'right', weight: 500 })
+    text(c.clock.time, c.outside === undefined ? MIDDLE + 11 : MIDDLE + 31, y, 16, WHITE, { align: 'left' })
+  }
+  if (c.odometer !== undefined) {
+    text(value(c.odometer, 'km'), CLUSTER.width - 34, y, 16, WHITE, { align: 'right' })
+    text('total', CLUSTER.width - 42 - ctx.measureText(value(c.odometer, 'km')).width, y, 13, MUTED, { align: 'right', weight: 500 })
+  }
 }
 function wheel(ctx: Ctx, r: number, color: string) {
   arc(ctx, r, r * 0.2, color, 0, 7)
@@ -170,24 +310,28 @@ function top(ctx: Ctx, c: Cluster, text: Write) {
   ctx.fillRect(MIDDLE - 210, 50, 420, 1.2)
 }
 
-/** The own car, the bars of the distance, the car ahead and the set speed. Without color while it does not control the car. */
-function cruise(ctx: Ctx, { state, speed, gap }: Acc, target: boolean, text: Write) {
+/** The own car, the bars of the distance with the time gap that is set, the car ahead and the set speed. Without color while it does not control the car. */
+function cruise(ctx: Ctx, { state, speed, gap, tau }: Acc, target: boolean, text: Write) {
   const on = state === 'active'
   const color = on ? WHITE : state === 'fault' ? AMBER : state === 'off' ? '#3a4652' : MUTED
   if (on || state === 'paused') {
     const sign = on ? GREEN : MUTED
     at(ctx, MIDDLE - 108, 17, () => (on ? glow(ctx, GREEN, 8, () => gauge(ctx, sign)) : gauge(ctx, sign)))
     text('ACC', MIDDLE - 108, 42, 12, sign, { weight: 700 })
-    at(ctx, MIDDLE - 66, 27, () => sideCar(ctx, color))
+    const y = tau ? 20 : 27
+    at(ctx, MIDDLE - 66, y, () => sideCar(ctx, color))
     const bars = gap ?? 0
     for (let i = 0; i < bars; i++) {
       const [x, high] = [MIDDLE - 39 + i * 9, 5 + i * 1.1]
-      shape(ctx, on ? CYAN : '#4d5a67', [x, 30 - high], [x + 6.6, 30 - high - 0.8], [x + 6.6, 31 + i * 0.4], [x, 30.6 + i * 0.3])
+      shape(ctx, on ? CYAN : '#4d5a67', [x, y + 3 - high], [x + 6.6, y + 2.2 - high], [x + 6.6, y + 4 + i * 0.4], [x, y + 3.6 + i * 0.3])
     }
-    if (target) at(ctx, MIDDLE - 39 + bars * 9 + 25, 27, () => sideCar(ctx, color))
+    if (target) at(ctx, MIDDLE - 39 + bars * 9 + 25, y, () => sideCar(ctx, color))
+    if (tau) text(tau, MIDDLE - 39 + (bars * 9 - 2) / 2, 46, 15, on ? CYAN : MUTED, { weight: 700 })
   } else {
+    const waits = state === 'ready' && !!tau
     at(ctx, MIDDLE - 72, 26, () => gauge(ctx, color))
-    text(`ACC ${state}`, MIDDLE - 52, 33, 19, color, { align: 'left' })
+    text(`ACC ${state}`, MIDDLE - 52, waits ? 26 : 33, 19, color, { align: 'left' })
+    if (waits) text(`gap ${tau}`, MIDDLE - 52, 44, 14, color, { align: 'left' })
   }
   const [value, unit] = speed.split(' ')
   const end = MIDDLE + 142
@@ -284,7 +428,7 @@ function road(ctx: Ctx, c: Cluster, text: Write) {
   }
   const [ahead, behind] = [c.others.filter((x) => x.x >= -0.9), c.others.filter((x) => x.x < -0.9)]
   for (const o of ahead) other(ctx, o)
-  if (farther && c.acc?.distance) glow(ctx, '#000000', 5, () => text(c.acc!.distance, ...farther!, 14, CYAN, { align: 'left' }))
+  if (farther && c.acc?.distance) glow(ctx, '#000000', 5, () => text([c.acc!.distance, c.acc!.now !== null && `${c.acc!.now.toFixed(1)} s`].filter(Boolean).join(' · '), ...farther!, 14, CYAN, { align: 'left' }))
   waves(ctx, c)
   const [x, y, m] = place(-0.9, 0)
   at(ctx, x, y, () => rearOf(ctx, 1.85 * m, { body: ['#ffffff', '#aeb9c4', '#5d6873'], brake: !!c.brake, reverse: c.gear === 'R', left: lights.includes('left'), right: lights.includes('right'), tail: lights.length > 0 }))
@@ -496,7 +640,7 @@ function small(ctx: Ctx, color: string, x = 0, y = 0) {
   line(ctx, 2, color, [x - 9, y - 1], [x + 9, y - 1])
   for (const s of [-6.5, 6.5]) line(ctx, 3, color, [x + s, y + 8], [x + s, y + 9])
 }
-const SYMBOLS: Record<Telltale, (ctx: Ctx, color: string) => void> = {
+const SYMBOLS: Record<Sign, (ctx: Ctx, color: string) => void> = {
   collision(ctx, color) { // two cars that touch
     at(ctx, -9, 1, () => { ctx.scale(0.62, 0.72); sideCar(ctx, color) })
     for (const [x, y, x1, y1] of [[8, -8, 6, -2], [15, -8, 13, -3], [21, -3, 16, 0], [21, 4, 16, 3], [14, 9, 12, 5]] as const) line(ctx, 2.4, color, [x, y], [x1, y1])

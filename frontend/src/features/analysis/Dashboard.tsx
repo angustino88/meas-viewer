@@ -1,27 +1,30 @@
 import { useEffect, useRef, useState } from 'react'
 import { IconButton } from '../../shared/ui'
 import { type Cluster, clusterText } from './cluster'
-import { CLUSTER, drawCluster } from './clusterDrawing'
+import { drawCluster, sizeOf } from './clusterDrawing'
 
 /** The instruments of the car at P1, below the picture. On a canvas, so that a video of the panel has them too. */
 export function Dashboard({ cluster, onClose }: { cluster: Cluster; onClose: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const [scale, setScale] = useState(0)
+  const [room, setRoom] = useState({ width: 0, height: 0 })
   useEffect(() => {
-    // Not more than half of the height, because the road matters too.
-    const observer = new ResizeObserver(([entry]) => { const { width, height } = entry!.contentRect; setScale(Math.max(Math.min((width - 16) / CLUSTER.width, (height * 0.48) / CLUSTER.height, 1.4), 0.3)) })
+    const observer = new ResizeObserver(([entry]) => { const { width, height } = entry!.contentRect; setRoom({ width, height }) })
     observer.observe(canvas.current!.closest('.vehicle-main')!)
     return () => observer.disconnect()
   }, [])
-  const [width, height] = [Math.floor(CLUSTER.width * scale), Math.floor(CLUSTER.height * scale)]
+  const size = sizeOf(cluster)
+  // Not more than half of the height, because the road matters too.
+  const scale = room.width && Math.max(Math.min((room.width - 16) / size.width, (room.height * 0.5) / size.height, 1.4), 0.3)
+  const [width, height] = [Math.floor(size.width * scale), Math.floor(size.height * scale)]
   useEffect(() => {
     if (!width) return
     const c = canvas.current!
     const [w, h] = [Math.round(width * devicePixelRatio), Math.round(height * devicePixelRatio)]
     if (c.width !== w || c.height !== h) Object.assign(c, { width: w, height: h })
     const ctx = c.getContext('2d')!
-    ctx.setTransform(w / CLUSTER.width, 0, 0, h / CLUSTER.height, 0, 0)
-    ctx.clearRect(0, 0, CLUSTER.width, CLUSTER.height)
+    const { width: all, height: high } = sizeOf(cluster)
+    ctx.setTransform(w / all, 0, 0, h / high, 0, 0)
+    ctx.clearRect(0, 0, all, high)
     drawCluster(ctx, cluster, getComputedStyle(document.body).fontFamily)
   }, [cluster, width, height])
   return (
