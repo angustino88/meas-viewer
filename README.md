@@ -886,20 +886,29 @@ Choose them under **Signals**, **Functions of the car**. Those with usual names 
 
 ![The dashboard below the car in 3D](docs/vehicle-dashboard.png)
 
-**Dashboard** shows the instruments of the car at P1, below the picture. It works in each view, while playing, and in a saved video (`Shift` `R`).
-It uses the signals that are chosen already, and what no signal tells is left out.
+The dashboard shows the instruments of the car at P1, below the picture. Its layout follows the ones of real cars. It works in each view,
+while playing, and in a saved video (`Shift` `R`). It uses the signals that are chosen already, and what no signal tells is left out.
 
-- **Speed**, as the label at the car: calculated, so it can differ a bit from the speed signal. The dial always goes to 240 km/h. The red
-  mark and the sign are the speed limit that the camera or the map says.
-- **Gear.** The text of the number, in short: `Gear_Reverse` is R. A number without a text is shown as it is, see
-  [What the numbers mean](#what-the-numbers-mean).
-- **Turn signals and lamps**, and **BRAKE** while the brake is pressed. An arrow is dark between two flashes, also with the hazard lights on.
-- **Functions of the car:** green while one is active, orange for a warning or a fault, red for a strong warning and for braking. The text in
-  the middle is the most important one of them.
-- **Steering wheel**, from the steering signal. Its white mark is at the top when the car drives straight ahead.
+It is on at first. **Switch it on and off** with the button **Dashboard** above the picture, or off with the cross in its corner. This
+browser remembers it.
 
-It is a drawing of its own, and does not look like the dashboard of your car. Engine speed, fuel, temperature, mileage and the warning lamps
-of the engine or the airbag are not included.
+- **ACC**, at the top. While it is active: its green symbol, the bars of the chosen distance, the car ahead and the set speed. All of it is
+  gray while the driver drives faster than it wants. Otherwise it says **ready**, **off** or **fault**. On the road, the blue line marks
+  the car that it follows, with its distance. The bars come from a level, or from the time: one for 1 s, and one more for each 0.4 s.
+- **The road**, in the middle: your car from behind, in its lane, with the others that the sensors see. Far away everything is drawn
+  closer than it is, so that it can still be seen. The brake lights, turn signals and headlights are those of the car.
+- **Warnings** stand in a red or orange box, and light up where they belong: waves in front of the car, beside it for the blind spot, the
+  line that is crossed, and arrows for traffic that crosses behind. A line is green while the lane keeping assist steers.
+- **Symbols.** Left: the lamps. Right: collision (FCW, AEB, EBA), lane (LDW, LKA), blind spot (BSW, LCA, DOW) and rear (RCTA, RCW). Green
+  is active, orange a warning or a fault, red a strong warning or braking.
+- **Speed**, on the left, as the label at the car: calculated, so it can differ a bit from the speed signal. The dial always goes to
+  240 km/h. The sign and the red mark are the speed limit that the camera or the map says.
+- **Acceleration**, on the right: red while the car gets slower. It is the signal **Acceleration ahead** in m/s² or g, or else calculated
+  from the speed. Below it is the steering wheel.
+- **Gear.** The text of the number, in short: `Gear_Reverse` is R. A number without a text is shown as it is.
+
+It does not look exactly like the dashboard of your car. Engine speed, fuel, temperature, mileage and the warning lamps of the engine or the
+airbag are not included.
 
 #### What the numbers mean
 

@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { CLUSTER, type Cluster, clusterText, drawCluster } from './cluster'
+import { IconButton } from '../../shared/ui'
+import { type Cluster, clusterText } from './cluster'
+import { CLUSTER, drawCluster } from './clusterDrawing'
 
 /** The instruments of the car at P1, below the picture. On a canvas, so that a video of the panel has them too. */
-export function Dashboard({ cluster }: { cluster: Cluster }) {
+export function Dashboard({ cluster, onClose }: { cluster: Cluster; onClose: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [scale, setScale] = useState(0)
   useEffect(() => {
-    // At most two fifths of the height, because the road matters too.
-    const observer = new ResizeObserver(([entry]) => { const { width, height } = entry!.contentRect; setScale(Math.max(Math.min((width - 16) / CLUSTER.width, (height * 0.4) / CLUSTER.height, 1.3), 0.3)) })
+    // Not more than half of the height, because the road matters too.
+    const observer = new ResizeObserver(([entry]) => { const { width, height } = entry!.contentRect; setScale(Math.max(Math.min((width - 16) / CLUSTER.width, (height * 0.48) / CLUSTER.height, 1.4), 0.3)) })
     observer.observe(canvas.current!.closest('.vehicle-main')!)
     return () => observer.disconnect()
   }, [])
@@ -22,5 +24,10 @@ export function Dashboard({ cluster }: { cluster: Cluster }) {
     ctx.clearRect(0, 0, CLUSTER.width, CLUSTER.height)
     drawCluster(ctx, cluster, getComputedStyle(document.body).fontFamily)
   }, [cluster, width, height])
-  return <div className="vehicle-dashboard"><canvas ref={canvas} style={{ width, height }} role="img" aria-label={clusterText(cluster)} /></div>
+  return (
+    <div className="vehicle-dashboard">
+      <canvas ref={canvas} style={{ width, height }} role="img" aria-label={clusterText(cluster)} />
+      <IconButton icon="close" label="Switch the dashboard off" onClick={onClose} />
+    </div>
+  )
 }

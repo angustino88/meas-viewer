@@ -1,0 +1,550 @@
+import type { CarLamp } from '../../api/types'
+import { type Acc, type Cluster, steeringText, type Telltale } from './cluster'
+import type { Tone } from './functions'
+import { drawSign, written } from './signs'
+import { dashes } from './surroundings'
+
+/**
+ * The dashboard, laid out as the ones of real cars: the speed on the left, what the driver assistance sees in the middle
+ * with the cruise control above it, and symbols that light up. It is dark in both themes, and a drawing of its own.
+ */
+export const CLUSTER = { width: 1000, height: 290 } // It is drawn in this size, and then made larger or smaller
+type Ctx = CanvasRenderingContext2D
+const [WHITE, MUTED, FAINT, DARK] = ['#f4f7fa', '#8c9aa8', '#2a343e', '#0a0e12']
+const [RED, AMBER, GREEN, BLUE, CYAN] = ['#ff3b30', '#ffb020', '#2fe07a', '#3d8bff', '#46c8ff']
+const TONES: Record<Tone, string> = { strong: RED, warning: AMBER, fault: AMBER, active: GREEN, quiet: FAINT }
+const LAMP_COLORS: Record<CarLamp, string> = { low_beam: GREEN, high_beam: BLUE, fog_front: GREEN, fog_rear: AMBER, left: GREEN, right: GREEN }
+const MIDDLE = CLUSTER.width / 2
+const DIAL = { left: 146, right: CLUSTER.width - 146, y: 146, r: 124 }
+const [FROM, SWEEP] = [(140 * Math.PI) / 180, (260 * Math.PI) / 180]
+const MOST = 240 // km/h. The dial is always the same, so that the needle can be compared
+const HARD = 10 // m/s²
+
+export function drawCluster(ctx: Ctx, c: Cluster, font: string) {
+  const text: Write = (t, x, y, size, color, { weight = 600, align = 'center', most } = {}) => {
+    Object.assign(ctx, { font: `${weight} ${size}px ${font}`, fillStyle: color, textAlign: align, textBaseline: 'alphabetic' })
+    ctx.fillText(t, x, y, most)
+  }
+  ctx.save()
+  ctx.beginPath()
+  ctx.roundRect(0, 0, CLUSTER.width, CLUSTER.height, 26)
+  ctx.clip()
+  ctx.fillStyle = background(ctx)
+  ctx.fillRect(0, 0, CLUSTER.width, CLUSTER.height)
+  road(ctx, c, text)
+  top(ctx, c, text)
+  speedDial(ctx, c, text)
+  powerDial(ctx, c, text)
+  symbols(ctx, c, text)
+  if (c.message) box(ctx, c.message, text)
+  ctx.restore()
+}
+function background(ctx: Ctx) {
+  const back = ctx.createLinearGradient(0, 0, 0, CLUSTER.height)
+  back.addColorStop(0, '#0b1016')
+  back.addColorStop(1, '#05070a')
+  return back
+}
+type Write = (text: string, x: number, y: number, size: number, color: string, how?: { weight?: number; align?: CanvasTextAlign; most?: number }) => void
+
+const at = (ctx: Ctx, x: number, y: number, draw: () => void) => { ctx.save(); ctx.translate(x, y); draw(); ctx.restore() }
+const glow = (ctx: Ctx, color: string, blur: number, draw: () => void) => { ctx.save(); ctx.shadowColor = color; ctx.shadowBlur = blur * ctx.getTransform().a; draw(); ctx.restore() }
+function line(ctx: Ctx, width: number, color: string | CanvasGradient, ...points: (readonly [number, number])[]) {
+  Object.assign(ctx, { lineWidth: width, strokeStyle: color, lineCap: 'round', lineJoin: 'round' })
+  ctx.beginPath()
+  points.forEach(([x, y]) => ctx.lineTo(x, y))
+  ctx.stroke()
+}
+function shape(ctx: Ctx, color: string | CanvasGradient, ...points: (readonly [number, number])[]) {
+  ctx.fillStyle = color
+  ctx.beginPath()
+  points.forEach(([x, y]) => ctx.lineTo(x, y))
+  ctx.closePath()
+  ctx.fill()
+}
+function arc(ctx: Ctx, r: number, width: number, color: string | CanvasGradient, from: number, to: number) {
+  Object.assign(ctx, { lineWidth: width, strokeStyle: color, lineCap: 'butt' })
+  ctx.beginPath()
+  ctx.arc(0, 0, r, Math.min(from, to), Math.max(from, to))
+  ctx.stroke()
+}
+
+/* ---- The two dials ---- */
+
+function face(ctx: Ctx) {
+  const { r } = DIAL
+  const inner = ctx.createRadialGradient(0, 0, 0, 0, 0, r)
+  inner.addColorStop(0, '#05080b')
+  inner.addColorStop(0.72, '#0b1118')
+  inner.addColorStop(1, '#1a242f')
+  ctx.fillStyle = inner
+  ctx.beginPath()
+  ctx.arc(0, 0, r, 0, 7)
+  ctx.fill()
+  const rim = ctx.createLinearGradient(0, -r, 0, r)
+  rim.addColorStop(0, '#76869a')
+  rim.addColorStop(0.5, '#2b3643')
+  rim.addColorStop(1, '#141b23')
+  arc(ctx, r, 2.5, rim, 0, 7)
+}
+/** Lit from one place of the scale to another, with a needle at its end. */
+function lit(ctx: Ctx, from: number, to: number, color: string) {
+  if (Math.abs(to - from) > 0.004) glow(ctx, color, 14, () => arc(ctx, DIAL.r - 7, 7, color, from, to))
+  ctx.save()
+  ctx.rotate(to)
+  const needle = ctx.createLinearGradient(58, 0, DIAL.r - 4, 0)
+  needle.addColorStop(0, 'rgba(255, 255, 255, 0)')
+  needle.addColorStop(0.5, WHITE)
+  glow(ctx, color, 8, () => shape(ctx, needle, [58, -1], [DIAL.r - 4, -2.2], [DIAL.r - 4, 2.2], [58, 1]))
+  ctx.restore()
+}
+function ticks(ctx: Ctx, count: number, every: number, name: (i: number) => string, write: Write, color = (_: number) => MUTED) {
+  for (let i = 0; i <= count; i++) {
+    const a = FROM + (i / count) * SWEEP
+    const [x, y] = [Math.cos(a), Math.sin(a)]
+    const large = i % every === 0
+    line(ctx, large ? 2.4 : 1.2, large ? color(i) : '#46535f', [x * (DIAL.r - 14), y * (DIAL.r - 14)], [x * (DIAL.r - (large ? 25 : 20)), y * (DIAL.r - (large ? 25 : 20))])
+    if (large) write(name(i), x * (DIAL.r - 39), y * (DIAL.r - 39) + 4.5, 13, color(i), { weight: 500 })
+  }
+}
+
+function speedDial(ctx: Ctx, c: Cluster, text: Write) {
+  const angle = (v: number) => FROM + (Math.min(v, MOST) / MOST) * SWEEP
+  at(ctx, DIAL.left, DIAL.y, () => {
+    face(ctx)
+    ticks(ctx, 24, 2, (i) => String(i * 10), text)
+    const most = Number(/^\d+/.exec(written(c.limit))?.[0] ?? 0)
+    if (most && !/mph/i.test(c.limit)) arc(ctx, DIAL.r - 17, 6, RED, angle(most) - 0.018, angle(most) + 0.018)
+    if (c.speed !== null) lit(ctx, FROM, angle(c.speed), BLUE)
+    text(c.speed === null ? '– –' : String(Math.round(c.speed)), 0, 17, 58, WHITE, { weight: 600 })
+    text('km/h', 0, 37, 15, MUTED, { weight: 500 })
+    if (c.limit) at(ctx, 0, 84, () => drawSign(ctx, 'limit', c.limit, 21))
+  })
+}
+
+/** How strongly the car gets faster or slower. Cars show the power here, but no signal for it is chosen. */
+function powerDial(ctx: Ctx, c: Cluster, text: Write) {
+  const zero = FROM + SWEEP / 2
+  at(ctx, DIAL.right, DIAL.y, () => {
+    face(ctx)
+    ticks(ctx, 20, 2, (i) => String(Math.abs(i - 10)), text, (i) => (i < 10 ? '#d98c86' : i > 10 ? '#7fc7a4' : MUTED))
+    const a = c.acceleration
+    if (a !== null) lit(ctx, zero, zero + (Math.min(Math.max(a, -HARD), HARD) / HARD) * (SWEEP / 2), a < 0 ? RED : GREEN)
+    const shown = a === null ? '–' : `${a < -0.05 ? '−' : ''}${Math.abs(a).toFixed(1)}`
+    text(shown, 0, 9, 40, WHITE)
+    text('m/s²', 0, 27, 14, MUTED, { weight: 500 })
+    if (c.brake) glow(ctx, RED, 10, () => text('BRAKE', 0, -33, 15, RED, { weight: 700 }))
+    if (c.steering === null) return
+    at(ctx, 0, 64, () => {
+      ctx.rotate((-c.steering! * Math.PI) / 180)
+      wheel(ctx, 17, WHITE)
+      arc(ctx, 17, 4, CYAN, -Math.PI / 2 - 0.22, -Math.PI / 2 + 0.22) // the top, so that a full turn can be seen
+    })
+    text(steeringText(c.steering), 0, 102, 14, WHITE, { weight: 500 })
+  })
+}
+function wheel(ctx: Ctx, r: number, color: string) {
+  arc(ctx, r, r * 0.2, color, 0, 7)
+  line(ctx, r * 0.18, color, [-r * 0.9, 0], [r * 0.9, 0])
+  line(ctx, r * 0.18, color, [0, 0], [0, r * 0.9])
+  ctx.fillStyle = color
+  ctx.beginPath()
+  ctx.arc(0, 0, r * 0.3, 0, 7)
+  ctx.fill()
+}
+
+/* ---- Above the road: turn signals, gear, and the cruise control ---- */
+
+function top(ctx: Ctx, c: Cluster, text: Write) {
+  for (const { name, on } of c.lamps) if (name === 'left' || name === 'right') at(ctx, MIDDLE + (name === 'left' ? -196 : 196), 26, () => {
+    if (name === 'right') ctx.scale(-1, 1)
+    const arrow = () => shape(ctx, on ? GREEN : FAINT, [-16, 0], [0, -14], [0, -6.5], [15, -6.5], [15, 6.5], [0, 6.5], [0, 14])
+    if (on) glow(ctx, GREEN, 14, arrow)
+    else arrow()
+  })
+  if (c.gear) text(c.gear, MIDDLE - 146, 36, 30, WHITE)
+  if (c.acc) cruise(ctx, c.acc, c.others.some((x) => x.target), text)
+  const across = ctx.createLinearGradient(MIDDLE - 210, 0, MIDDLE + 210, 0)
+  for (const [part, color] of [[0, 'rgba(120, 150, 180, 0)'], [0.5, 'rgba(120, 150, 180, 0.6)'], [1, 'rgba(120, 150, 180, 0)']] as const) across.addColorStop(part, color)
+  ctx.fillStyle = across
+  ctx.fillRect(MIDDLE - 210, 50, 420, 1.2)
+}
+
+/** The own car, the bars of the distance, the car ahead and the set speed. Without color while it does not control the car. */
+function cruise(ctx: Ctx, { state, speed, gap }: Acc, target: boolean, text: Write) {
+  const on = state === 'active'
+  const color = on ? WHITE : state === 'fault' ? AMBER : state === 'off' ? '#3a4652' : MUTED
+  if (on || state === 'paused') {
+    const sign = on ? GREEN : MUTED
+    at(ctx, MIDDLE - 108, 17, () => (on ? glow(ctx, GREEN, 8, () => gauge(ctx, sign)) : gauge(ctx, sign)))
+    text('ACC', MIDDLE - 108, 42, 12, sign, { weight: 700 })
+    at(ctx, MIDDLE - 66, 27, () => sideCar(ctx, color))
+    const bars = gap ?? 0
+    for (let i = 0; i < bars; i++) {
+      const [x, high] = [MIDDLE - 39 + i * 9, 5 + i * 1.1]
+      shape(ctx, on ? CYAN : '#4d5a67', [x, 30 - high], [x + 6.6, 30 - high - 0.8], [x + 6.6, 31 + i * 0.4], [x, 30.6 + i * 0.3])
+    }
+    if (target) at(ctx, MIDDLE - 39 + bars * 9 + 25, 27, () => sideCar(ctx, color))
+  } else {
+    at(ctx, MIDDLE - 72, 26, () => gauge(ctx, color))
+    text(`ACC ${state}`, MIDDLE - 52, 33, 19, color, { align: 'left' })
+  }
+  const [value, unit] = speed.split(' ')
+  const end = MIDDLE + 142
+  if (value && state !== 'off') {
+    text(unit ?? '', end, 35, 13, on ? MUTED : '#5a6773', { align: 'right', weight: 500 })
+    text(value, end - 30, 36, 29, on ? GREEN : MUTED, { align: 'right' })
+  }
+}
+/** Seen from the side, driving to the right. */
+function sideCar(ctx: Ctx, color: string) {
+  ctx.fillStyle = color
+  ctx.beginPath()
+  ctx.moveTo(-22, 5)
+  ctx.bezierCurveTo(-23, -2, -19, -3, -15, -4)
+  ctx.bezierCurveTo(-9, -11, 3, -11, 9, -4)
+  ctx.bezierCurveTo(17, -3, 22, -1, 22, 5)
+  ctx.closePath()
+  ctx.fill()
+  for (const x of [-12.5, 12.5]) {
+    ctx.beginPath()
+    ctx.arc(x, 5, 5.4, 0, 7)
+    ctx.fillStyle = DARK
+    ctx.fill()
+    ctx.beginPath()
+    ctx.arc(x, 5, 3.6, 0, 7)
+    ctx.fillStyle = color
+    ctx.fill()
+  }
+}
+/** The usual symbol of a cruise control: a speedometer with an arrow. */
+function gauge(ctx: Ctx, color: string) {
+  at(ctx, 0, 2, () => arc(ctx, 11, 2.4, color, (150 * Math.PI) / 180, (390 * Math.PI) / 180))
+  line(ctx, 2.4, color, [0, 2], [5, -4])
+  shape(ctx, color, [14, -9], [7, -8], [12, -3])
+}
+
+/* ---- The road from behind, as the driver assistance shows it ---- */
+
+const HORIZON = 72
+const ROAD = 214 // half of the width of the picture of the road
+/** Far away everything is closer than it is, so that a car at 80 m can still be seen. */
+function place(x: number, y: number, up = 0): [number, number, number] {
+  const depth = 9 + (x > 0 ? x / (1 + x / 45) : x * 0.15) // what is beside the car stays in the picture
+  const m = 400 / depth
+  return [MIDDLE - y * m, HORIZON + (4 - up) * m, m]
+}
+
+function road(ctx: Ctx, c: Cluster, text: Write) {
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(MIDDLE - ROAD, 51, 2 * ROAD, CLUSTER.height - 51)
+  ctx.clip()
+  const ground = ctx.createRadialGradient(MIDDLE, 240, 10, MIDDLE, 240, 230)
+  ground.addColorStop(0, '#22303d')
+  ground.addColorStop(1, 'rgba(10, 15, 20, 0)')
+  ctx.fillStyle = ground
+  ctx.fillRect(0, HORIZON + 22, CLUSTER.width, CLUSTER.height)
+  const lights = c.lamps.filter((x) => x.on).map((x) => x.name)
+  if (lights.includes('low_beam') || lights.includes('high_beam')) {
+    const reach = lights.includes('high_beam') ? 60 : 28
+    const [near, far] = [place(4, 0)[1], place(reach, 0)[1]]
+    const beam = ctx.createLinearGradient(0, near, 0, far)
+    beam.addColorStop(0, 'rgba(255, 236, 180, 0.13)')
+    beam.addColorStop(1, 'rgba(255, 236, 180, 0)')
+    shape(ctx, beam, ...([[4, 0.9], [reach, 4.5], [reach, -4.5], [4, -0.9]] as const).map(([x, y]) => { const [a, b] = place(x, y); return [a, b] as const }))
+  }
+
+  // The lines of the camera, or a lane in the usual width.
+  const lines: Cluster['lines'] = c.lines.some((x) => x.own) ? c.lines : [1.8, -1.8].map((y) => ({ points: [{ x: 3, y }, { x: 90, y }], dashed: false, own: y > 0 ? 'left' : 'right' }))
+  for (const { points, dashed, own } of lines) {
+    const warned = own && c.alerts.find((x) => x.where === `line_${own}`)
+    const color = warned ? (warned.strong ? RED : AMBER) : own && c.keepsLane ? GREEN : own ? '#dfe7ee' : '#7b8996'
+    const start = points[0]!
+    const whole = [...(own ? [-14, -6, 0, 3].filter((x) => x < start.x).map((x) => ({ x, y: start.y })) : []), ...points].filter((p) => p.x < 60)
+    const draw = (part: { x: number; y: number }[]) => {
+      const half = (own ? 0.1 : 0.06) * (warned ? 1.7 : 1)
+      const edge = (side: number) => part.map((p) => { const [a, b] = place(p.x, p.y + side * half); return [a, b] as const })
+      shape(ctx, color, ...edge(1), ...edge(-1).reverse())
+    }
+    ctx.globalAlpha = own ? 0.95 : 0.5
+    // The dashes of the own lane are drawn as one line: here they only say where the lane is.
+    if (warned || (own && c.keepsLane)) glow(ctx, color, 12, () => draw(whole))
+    else if (dashed && !own) dashes(points, c.way).forEach(draw)
+    else draw(whole)
+    ctx.globalAlpha = 1
+  }
+
+  const target = c.others.find((x) => x.target)
+  let farther: [number, number] | null = null // where the distance is written
+  if (target && c.acc?.state === 'active') { // where it keeps the distance
+    const [a, b] = [place(target.x - 0.6, target.y + 1.35), place(target.x - 0.6, target.y - 1.35)]
+    glow(ctx, CYAN, 8, () => line(ctx, 3, CYAN, [a[0], a[1]], [b[0], b[1]]))
+    farther = [b[0] + 8, b[1] + 5]
+  }
+  const [ahead, behind] = [c.others.filter((x) => x.x >= -0.9), c.others.filter((x) => x.x < -0.9)]
+  for (const o of ahead) other(ctx, o)
+  if (farther && c.acc?.distance) glow(ctx, '#000000', 5, () => text(c.acc!.distance, ...farther!, 14, CYAN, { align: 'left' }))
+  waves(ctx, c)
+  const [x, y, m] = place(-0.9, 0)
+  at(ctx, x, y, () => rearOf(ctx, 1.85 * m, { body: ['#ffffff', '#aeb9c4', '#5d6873'], brake: !!c.brake, reverse: c.gear === 'R', left: lights.includes('left'), right: lights.includes('right'), tail: lights.length > 0 }))
+  for (const o of behind) other(ctx, o)
+  ctx.restore()
+  // The road goes under the message and the dials softly.
+  const fade = ctx.createLinearGradient(0, 51, 0, HORIZON + 30)
+  fade.addColorStop(0, '#0a0f14')
+  fade.addColorStop(1, 'rgba(10, 15, 20, 0)')
+  ctx.fillStyle = fade
+  ctx.fillRect(MIDDLE - ROAD, 51, 2 * ROAD, HORIZON - 21)
+  // At its sides it gets lost in the background.
+  ctx.fillStyle = background(ctx)
+  for (let i = 0; i < 26; i++) {
+    ctx.globalAlpha = Math.min(1, 1.15 * (1 - i / 26))
+    for (const x of [MIDDLE - ROAD + i * 3, MIDDLE + ROAD - (i + 1) * 3]) ctx.fillRect(x, 51, 3, CLUSTER.height)
+  }
+  ctx.globalAlpha = 1
+}
+
+/** In front of the car, behind it, or beside it, for what a function warns of. */
+function waves(ctx: Ctx, { alerts }: Cluster) {
+  for (const { where, strong } of alerts) {
+    const color = strong ? RED : AMBER
+    if (where === 'front' || where === 'rear') {
+      const [x, way] = where === 'front' ? [4.4, 1] : [-1.6, -1]
+      for (let i = 0; i < 3; i++) {
+        const bow = Array.from({ length: 13 }, (_, k) => { const a = ((k - 6) / 6) * 0.95; const r = 2 + i * 0.35; const [px, py] = place(x + way * (i * 1.5 - 1 + Math.cos(a) * 1.4), Math.sin(a) * r); return [px, py] as const })
+        ctx.globalAlpha = 1 - i * 0.28
+        glow(ctx, color, 14, () => line(ctx, 7 - i * 1.6, color, ...bow))
+      }
+    } else if (where === 'left' || where === 'right') { // the blind spot
+      const s = where === 'left' ? 1 : -1
+      for (let i = 0; i < 3; i++) {
+        const bow = Array.from({ length: 9 }, (_, k) => { const a = ((k - 4) / 4) * 0.75; const r = 0.7 + i * 0.55; const [px, py] = place(0.2 + Math.sin(a) * r * 1.6, s * (0.8 + Math.cos(a) * r)); return [px, py] as const })
+        ctx.globalAlpha = 1 - i * 0.28
+        glow(ctx, color, 12, () => line(ctx, 5, color, ...bow))
+      }
+    } else if (where.startsWith('rear_')) { // somebody crosses behind: arrows to the car
+      const s = where === 'rear_left' ? 1 : -1
+      for (let i = 0; i < 3; i++) {
+        const [px, py] = place(-1.8, s * (1.75 + i * 0.6))
+        ctx.globalAlpha = 0.45 + i * 0.27
+        glow(ctx, color, 12, () => line(ctx, 6, color, [px - s * 8, py - 13], [px + s * 5, py], [px - s * 8, py + 13]))
+      }
+    }
+    ctx.globalAlpha = 1
+  }
+}
+
+function other(ctx: Ctx, o: Cluster['others'][number]) {
+  const [x, y, m] = place(o.x, o.y)
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.globalAlpha = o.pale ? 0.35 : 1
+  const w = o.width * m
+  if (o.kind === 'car') rearOf(ctx, Math.max(w, 9), { body: o.target ? ['#e8f6ff', '#8fb9d3', '#41617a'] : ['#b9c4ce', '#76838f', '#3c4751'], front: o.oncoming, tail: true })
+  else if (o.kind === 'person') {
+    const h = Math.max(o.height * m, 9)
+    line(ctx, h * 0.2, '#d5dee6', [0, -h * 0.7], [0, -h * 0.42])
+    line(ctx, h * 0.1, '#d5dee6', [-h * 0.1, 0], [0, -h * 0.42], [h * 0.1, 0])
+    ctx.fillStyle = '#d5dee6'
+    ctx.beginPath()
+    ctx.arc(0, -h * 0.9, h * 0.1, 0, 7)
+    ctx.fill()
+  } else if (o.kind === 'bike') {
+    const h = Math.max(1.75 * m, 9)
+    line(ctx, h * 0.07, '#5b6772', [0, 0], [0, -h * 0.38])
+    line(ctx, h * 0.24, '#c9d3dc', [0, -h * 0.72], [0, -h * 0.45])
+    line(ctx, h * 0.06, '#c9d3dc', [-h * 0.2, -h * 0.55], [h * 0.2, -h * 0.55])
+    ctx.fillStyle = '#c9d3dc'
+    ctx.beginPath()
+    ctx.arc(0, -h * 0.92, h * 0.1, 0, 7)
+    ctx.fill()
+  } else {
+    const h = Math.max((o.kind === 'truck' ? Math.max(o.height, 3) : o.height) * m, 7)
+    const side = ctx.createLinearGradient(0, -h, 0, 0)
+    side.addColorStop(0, '#c5cfd8')
+    side.addColorStop(1, '#56626d')
+    ctx.fillStyle = side
+    ctx.beginPath()
+    ctx.roundRect(-w / 2, -h, w, h * 0.92, Math.min(w, h) * 0.08)
+    ctx.fill()
+    if (o.kind === 'truck') {
+      line(ctx, Math.max(w * 0.012, 0.5), '#6d7984', [0, -h * 0.94], [0, -h * 0.2])
+      ctx.fillStyle = o.oncoming ? '#fff6d8' : '#c22a22'
+      for (const s of [-1, 1]) ctx.fillRect(s * w * 0.4 - w * 0.06, -h * 0.17, w * 0.12, h * 0.05)
+    }
+  }
+  ctx.restore()
+}
+
+/** A car from behind, or from the front, standing at 0 with this width. */
+function rearOf(ctx: Ctx, w: number, { body, brake, reverse, left, right, tail, front }: { body: [string, string, string]; brake?: boolean; reverse?: boolean; left?: boolean; right?: boolean; tail?: boolean; front?: boolean }) {
+  ctx.save()
+  ctx.scale(w / 100, w / 100) // the car is 100 wide and about 78 high
+  const shadow = ctx.createRadialGradient(0, 0, 8, 0, 0, 62)
+  shadow.addColorStop(0, 'rgba(0, 0, 0, 0.85)')
+  shadow.addColorStop(1, 'rgba(0, 0, 0, 0)')
+  ctx.save()
+  ctx.scale(1, 0.2)
+  ctx.fillStyle = shadow
+  ctx.fillRect(-62, -62, 124, 124)
+  ctx.restore()
+  ctx.fillStyle = '#07090b'
+  for (const s of [-1, 1]) { ctx.beginPath(); ctx.roundRect(s * 38 - 8, -17, 16, 18, 4); ctx.fill() }
+  const paint = ctx.createLinearGradient(0, -78, 0, -6)
+  paint.addColorStop(0, body[0])
+  paint.addColorStop(0.55, body[1])
+  paint.addColorStop(1, body[2])
+  // The roof
+  ctx.fillStyle = paint
+  ctx.beginPath()
+  ctx.moveTo(-41, -46)
+  ctx.bezierCurveTo(-34, -62, -29, -76, -21, -77)
+  ctx.bezierCurveTo(-8, -80, 8, -80, 21, -77)
+  ctx.bezierCurveTo(29, -76, 34, -62, 41, -46)
+  ctx.closePath()
+  ctx.fill()
+  // The window
+  const glass = ctx.createLinearGradient(0, -73, 0, -47)
+  glass.addColorStop(0, '#11171d')
+  glass.addColorStop(1, '#3a4753')
+  ctx.fillStyle = glass
+  ctx.beginPath()
+  ctx.moveTo(-34, -47)
+  ctx.bezierCurveTo(-29, -60, -25, -71, -19, -72)
+  ctx.bezierCurveTo(-7, -74, 7, -74, 19, -72)
+  ctx.bezierCurveTo(25, -71, 29, -60, 34, -47)
+  ctx.closePath()
+  ctx.fill()
+  // The body, with its mirrors
+  ctx.fillStyle = paint
+  ctx.beginPath()
+  ctx.moveTo(-42, -48)
+  ctx.bezierCurveTo(-49, -44, -50, -36, -50, -28)
+  ctx.lineTo(-48, -10)
+  ctx.quadraticCurveTo(-46, -5, -40, -5)
+  ctx.lineTo(40, -5)
+  ctx.quadraticCurveTo(46, -5, 48, -10)
+  ctx.lineTo(50, -28)
+  ctx.bezierCurveTo(50, -36, 49, -44, 42, -48)
+  ctx.closePath()
+  ctx.fill()
+  for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(s * 49, -51, 6, 3.6, s * 0.2, 0, 7); ctx.fill() }
+  // The bumper and the plate
+  ctx.fillStyle = '#161c22'
+  ctx.beginPath()
+  ctx.roundRect(-36, -14, 72, 8, 3)
+  ctx.fill()
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.75)'
+  ctx.beginPath()
+  ctx.roundRect(-13, -26, 26, 7, 1.5)
+  ctx.fill()
+  // The lamps
+  const lamp = (color: string, blur: number, draw: () => void) => { ctx.fillStyle = color; if (blur) glow(ctx, color, blur, () => { draw(); draw() }); else draw() }
+  const pair = (from: number, to: number, high: number, y: number) => { for (const s of [-1, 1]) { ctx.beginPath(); ctx.roundRect(Math.min(s * from, s * to), y, Math.abs(to - from), high, high / 2.5); ctx.fill() } }
+  if (front) lamp('#fff6d8', 5, () => pair(29, 46, 7, -40))
+  else {
+    lamp(brake ? '#ff2a1f' : tail ? '#c4211a' : '#6e1a17', brake ? 13 : 0, () => { pair(25, 48, 8, -41); ctx.beginPath(); ctx.roundRect(-26, -38.5, 52, 3, 1.5); ctx.fill() })
+    if (brake) lamp('#ff2a1f', 9, () => { ctx.beginPath(); ctx.roundRect(-10, -76.5, 20, 2.6, 1.3); ctx.fill() })
+    if (reverse) lamp('#ffffff', 6, () => pair(26, 34, 4, -31))
+  }
+  for (const [on, s] of [[left, -1], [right, 1]] as const) if (on) lamp('#ffa51e', 14, () => { ctx.beginPath(); ctx.roundRect(s * 43 - 6, -42, 12, 10, 3); ctx.fill() })
+  ctx.restore()
+}
+
+/* ---- The symbols that light up ---- */
+
+function symbols(ctx: Ctx, c: Cluster, text: Write) {
+  const lamps = c.lamps.filter(({ name }) => name !== 'left' && name !== 'right')
+  lamps.forEach(({ name, on }, i) => at(ctx, MIDDLE - 196, 262 - (lamps.length - 1 - i) * 34, () => {
+    const color = on ? LAMP_COLORS[name] : FAINT
+    const draw = () => {
+      if (name === 'fog_rear') ctx.scale(-1, 1) // the light of the rear lamp goes to the other side
+      Object.assign(ctx, { strokeStyle: color, lineWidth: 2.2 })
+      ctx.beginPath()
+      ctx.moveTo(2, -9)
+      ctx.bezierCurveTo(18, -9, 18, 9, 2, 9)
+      ctx.quadraticCurveTo(-1.5, 0, 2, -9)
+      ctx.stroke()
+      const falls = name === 'high_beam' ? 0 : 3.5
+      for (const y of name.startsWith('fog') ? [-6, 0, 6] : [-7, -2.4, 2.4, 7]) line(ctx, 2.2, color, [-4, y], [-16, y + falls])
+      if (name.startsWith('fog')) { ctx.beginPath(); ctx.moveTo(-10, -10); ctx.bezierCurveTo(-5, -5, -15, 2, -10, 12); ctx.stroke() }
+    }
+    if (on) glow(ctx, color, 9, draw)
+    else draw()
+  }))
+  c.signs.forEach(({ sign, name, tone }, i) => at(ctx, MIDDLE + 193, 252 - (c.signs.length - 1 - i) * 42, () => {
+    const color = TONES[tone]
+    if (tone === 'quiet') SYMBOLS[sign](ctx, color)
+    else glow(ctx, color, 9, () => SYMBOLS[sign](ctx, color))
+    text(name, 0, 25, 11, tone === 'quiet' ? '#4d5a67' : color)
+  }))
+}
+
+/** A small car from behind, as in the usual symbols. */
+function small(ctx: Ctx, color: string, x = 0, y = 0) {
+  Object.assign(ctx, { strokeStyle: color, lineWidth: 2, lineJoin: 'round' })
+  ctx.beginPath()
+  ctx.moveTo(x - 9, y + 6)
+  ctx.lineTo(x - 9, y - 1)
+  ctx.lineTo(x - 6, y - 7)
+  ctx.lineTo(x + 6, y - 7)
+  ctx.lineTo(x + 9, y - 1)
+  ctx.lineTo(x + 9, y + 6)
+  ctx.closePath()
+  ctx.stroke()
+  line(ctx, 2, color, [x - 9, y - 1], [x + 9, y - 1])
+  for (const s of [-6.5, 6.5]) line(ctx, 3, color, [x + s, y + 8], [x + s, y + 9])
+}
+const SYMBOLS: Record<Telltale, (ctx: Ctx, color: string) => void> = {
+  collision(ctx, color) { // two cars that touch
+    at(ctx, -9, 1, () => { ctx.scale(0.62, 0.72); sideCar(ctx, color) })
+    for (const [x, y, x1, y1] of [[8, -8, 6, -2], [15, -8, 13, -3], [21, -3, 16, 0], [21, 4, 16, 3], [14, 9, 12, 5]] as const) line(ctx, 2.4, color, [x, y], [x1, y1])
+  },
+  lane(ctx, color) {
+    ctx.save()
+    ctx.scale(0.82, 0.82)
+    small(ctx, color)
+    ctx.restore()
+    for (const s of [-1, 1]) line(ctx, 2.4, color, [s * 19, 11], [s * 13, -11])
+  },
+  side(ctx, color) {
+    ctx.save()
+    ctx.scale(0.8, 0.8)
+    small(ctx, color)
+    ctx.restore()
+    for (const s of [-1, 1]) for (const r of [12, 17]) { ctx.lineWidth = 2.2; ctx.strokeStyle = color; ctx.beginPath(); ctx.arc(0, 2, r, s > 0 ? -0.55 : Math.PI - 0.55, s > 0 ? 0.55 : Math.PI + 0.55); ctx.stroke() }
+  },
+  rear(ctx, color) {
+    ctx.save()
+    ctx.scale(0.72, 0.72)
+    small(ctx, color, 0, -6)
+    ctx.restore()
+    for (const s of [-1, 1]) { line(ctx, 2.2, color, [s * 20, 8], [s * 8, 8]); line(ctx, 2.2, color, [s * 12, 4], [s * 8, 8], [s * 12, 12]) }
+  },
+  steer: (ctx, color) => wheel(ctx, 11, color),
+  park(ctx, color) {
+    ctx.save()
+    ctx.scale(0.72, 0.72)
+    small(ctx, color, 0, -5)
+    ctx.restore()
+    for (const r of [13, 18]) { ctx.lineWidth = 2.2; ctx.strokeStyle = color; ctx.beginPath(); ctx.arc(0, -5, r, Math.PI / 2 - 0.7, Math.PI / 2 + 0.7); ctx.stroke() }
+  },
+}
+
+/** Large enough to be read at once. */
+function box(ctx: Ctx, { text: message, strong }: NonNullable<Cluster['message']>, text: Write) {
+  const color = strong ? RED : AMBER
+  const width = 262
+  ctx.beginPath()
+  ctx.roundRect(MIDDLE - width / 2, 58, width, 36, 9)
+  ctx.fillStyle = strong ? 'rgba(72, 6, 4, 0.94)' : 'rgba(56, 36, 2, 0.94)'
+  ctx.fill()
+  Object.assign(ctx, { strokeStyle: color, lineWidth: 1.8 })
+  glow(ctx, color, 10, () => ctx.stroke())
+  const x = MIDDLE - width / 2 + 24
+  line(ctx, 2.4, color, [x, 67], [x + 10.5, 84.5], [x - 10.5, 84.5], [x, 67])
+  line(ctx, 2.4, color, [x, 73.5], [x, 78])
+  line(ctx, 2.4, color, [x, 81.4], [x, 81.5])
+  text(message, MIDDLE + 14, 83, 20, WHITE, { most: width - 58 })
+}

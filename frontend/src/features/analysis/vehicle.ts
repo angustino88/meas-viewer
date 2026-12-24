@@ -45,10 +45,17 @@ interface VehicleState {
   hidden: string[] // sensors that are not drawn
   dashboard: boolean
 }
-const initial: VehicleState = { draft: null, offered: null, problems: [], editing: false, path: null, whole: false, view: null, camera: null, camera3d: null, hidden: [], dashboard: false }
+const initial: VehicleState = { draft: null, offered: null, problems: [], editing: false, path: null, whole: false, view: null, camera: null, camera3d: null, hidden: [], dashboard: true }
 
+const DASHBOARD = 'vehicle-dashboard'
+const savedDashboard = () => { try { return localStorage.getItem(DASHBOARD) !== 'off' } catch { return true /* storage not available */ } }
 /** Kept while other panels are open. */
-export const useVehicle = create<VehicleState>()(() => initial)
+export const useVehicle = create<VehicleState>()(() => ({ ...initial, dashboard: savedDashboard() }))
+/** This browser remembers it. */
+export function showDashboard(dashboard: boolean) {
+  useVehicle.setState({ dashboard })
+  try { localStorage.setItem(DASHBOARD, dashboard ? 'on' : 'off') } catch { /* storage not available */ }
+}
 /** For another recording. Who wants the dashboard wants it there too. */
 export const resetVehicle = () => useVehicle.setState(({ dashboard }) => ({ ...initial, dashboard }))
 
