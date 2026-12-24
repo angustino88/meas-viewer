@@ -23,6 +23,7 @@ Browser-based viewer for automotive measurement files and logs of CAN, LIN, Flex
 - **Bookmarks:** comments on a point in time or a time range, visible to everyone who can open the recording
 - **Pictures:** the graph as a PNG file or in the clipboard, with legend, values and probes
 - **Videos:** P1 moves through the signals, with the vehicle or the XY plot below, as an MP4 file
+- **Several files with one view:** open files as tabs and change between them, with the same signals, time range, probes and panels
 - **Displays:** save lanes, colors, scaling, filters and searches under a name and open them with any other recording. Every recording opens as you left it, on every PC
 - **Automatic checks:** every new recording is checked for bus faults and for your own searches, and the list of files shows how much was found
 - **Export:** the original samples of signals as CSV or MF4, for the visible time, P1 to P2 or everything
@@ -330,6 +331,8 @@ you like. The server unpacks them, and every MF4, MDF, BLF and ASC file in them 
 | Find the frequency of a vibration | Select the signal and press `Shift` `Q` |
 | Read the samples as a table | `Shift` `L`. Click a row to put the probe on it |
 | See the car drive | `Shift` `V` opens **Vehicle**, `Shift` `Space` plays and pauses. Click the path to put P1 there |
+| Look at the same signals in several files, one at a time | Tick the files in the list and **Open together**, or `Shift` `O`, see [Several files with one view](#several-files-with-one-view) |
+| Change to the next or previous open file | `Alt` `PageDown` and `Alt` `PageUp`, or click its tab |
 | Compare recordings | `Shift` `A` or **Compare** |
 | Write a comment | `Shift` `B` for P1 or P1 to P2. The **Bookmarks** tab lists all of them; click one to go there |
 | Take a picture of the graph | `Shift` `S` saves it, `Shift` `C` copies it |
@@ -380,6 +383,31 @@ selected in the graph, or one that you choose there, for the visible time or fro
 
 **Limits** belong to the properties of a signal, so they are kept by its name for every recording, and in displays and signal lists. Leave one empty when there is
 only the other. The curve, the values at the probes, the table, and the minimum and maximum in the statistics are red beyond them. A line can only be seen when the Y axis reaches it.
+
+## Several files with one view
+
+![Three test drives in tabs, with the same signals and time range](docs/file-tabs.png)
+
+Tick several files in the list and press **Open together**. Or open one, and add others with the **+** next to its name (`Shift` `O`).
+Every file gets a tab, and only one is shown at a time. Click a tab, or press `Alt` `PageDown` and `Alt` `PageUp`, to change to another one.
+Up to 20 files can be open. Closing a tab does not delete the file.
+
+These things go along to the next file: the signals with their lanes, colors, limits and Y axes that were scaled by hand, the time
+range, the probes, the selected signals, and the panel below with its choices. Whatever is changed in one file is changed in all of them.
+
+- Signals are found by their names, also between MF4 files and CAN logs. A CAN log needs its DBC or ARXML file for that.
+- The tabs say which signals the shown file does not have. They come back with the next file that has them.
+- Times count from the start of each recording. When a file is too short for the time range, the closest part is shown, and the
+  next file that is long enough has the old range again.
+- Y axes fit the signals of each file. For the same scale everywhere, scale them by hand, or with `R`.
+- Computed signals are created in files that do not have them, if you may change the file.
+- Recordings to compare with stay in the graph. When you change to one of them, the two change places.
+
+Every file is remembered as it was shown last, so its earlier arrangement is replaced. Save that as a display first if you still need it. Without
+the tick at **Same signals and view**, every file opens as you left it. The tabs belong to this browser window, and stay when the
+page is loaded again.
+
+To see several files in one graph, use **Compare**:
 
 ## Comparing recordings
 

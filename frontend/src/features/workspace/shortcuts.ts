@@ -7,6 +7,7 @@ import { betweenProbes, fit, fitBetweenProbes, goHome, moveCurves, roundAxes, sa
 import { togglePlay } from '../analysis/play'
 import type { Pin } from '../trace/pins'
 import { partsOf } from './data'
+import { stepFile } from './openFiles'
 import { chooseSignals } from './signalFile'
 import { type ProbeName, PROBES, useWorkspace } from './store'
 
@@ -29,15 +30,17 @@ interface Layout {
   filming: boolean
   computing: { signal: SignalInfo | null } | null // null inside: a new one
   comparing: boolean
+  opening: boolean // more files next to this one
   marking: { bookmark: Bookmark | null } | null // as above
   listed: string | null // recording whose signals are in the list, null: the open one
   notice: string | null
   toast: string | null // goes away by itself
   styling: Styling | null
+  legend: number | null // its width, when it was dragged
   pins: Pin[] // rows of the trace that stay at the top
   tracing: { messages: string[] | null; t_ns: number } | null // what the trace shall show: this time, and only these messages
 }
-const closed = { help: false, guide: null, time: false, palette: false, displays: false, exporting: false, filming: false, computing: null, comparing: false, marking: null, listed: null, notice: null, toast: null, styling: null, pins: [], tracing: null }
+const closed = { help: false, guide: null, time: false, palette: false, displays: false, exporting: false, filming: false, computing: null, comparing: false, opening: false, legend: null, marking: null, listed: null, notice: null, toast: null, styling: null, pins: [], tracing: null }
 
 /** What is open around the graph. */
 export const useLayout = create<Layout>()(() => ({ measurementId: '', canLog: false, list: true, bottom: null, ...closed }))
@@ -208,6 +211,9 @@ export const SHORTCUTS = {
     import: { label: 'Import a signal list', show: 'Shift W', keys: ['shift+w'], run: chooseSignals },
     export: { label: 'Export signals, or the list of them', show: 'W', keys: ['w'], run: (s) => s.panes.length && useLayout.setState({ exporting: true }) },
     compare: { label: 'Compare with another recording', show: 'Shift A', keys: ['shift+a'], run: () => useLayout.setState({ comparing: true }) },
+    openFiles: { label: 'Open more files with the same signals and view', show: 'Shift O', keys: ['shift+o'], run: () => useLayout.setState({ opening: true }) },
+    nextFile: { label: 'Show the next open file', show: 'Alt PageDown', keys: ['alt+pagedown'], run: () => stepFile(1) },
+    lastFile: { label: 'Show the previous open file', show: 'Alt PageUp', keys: ['alt+pageup'], run: () => stepFile(-1) },
     bookmark: { label: 'New bookmark at P1, or from P1 to P2', show: 'Shift B', keys: ['shift+b'], run: () => useLayout.setState({ marking: { bookmark: null } }) },
     image: { label: 'Save the graph as an image', show: 'Shift S', keys: ['shift+s'], run: (s) => s.panes.length && void import('../graph/image').then((x) => x.saveImage()) },
     copyImage: { label: 'Copy the graph as an image', show: 'Shift C', keys: ['shift+c'], run: (s) => s.panes.length && void import('../graph/image').then((x) => x.copyImage()) },
@@ -263,7 +269,7 @@ const COMMANDS = Object.assign({}, ...Object.values(SHORTCUTS)) as Record<Comman
 export const allCommands = () => Object.entries(COMMANDS) as [Command, Shortcut][]
 const BY_KEY = new Map(Object.values(COMMANDS).flatMap((c) => c.keys.map((k) => [k, c] as const)))
 // Before the first signal is read, the length of a recording can be unknown.
-const ALWAYS = new Set([COMMANDS.help, COMMANDS.guide, COMMANDS.import, COMMANDS.list, COMMANDS.search, COMMANDS.panel, COMMANDS.palette, COMMANDS.displays, COMMANDS.compute, COMMANDS.compare, COMMANDS.xyPlot, COMMANDS.table, COMMANDS.histogram, COMMANDS.spectrum, COMMANDS.vehicle])
+const ALWAYS = new Set([COMMANDS.help, COMMANDS.guide, COMMANDS.import, COMMANDS.list, COMMANDS.search, COMMANDS.panel, COMMANDS.palette, COMMANDS.displays, COMMANDS.compute, COMMANDS.compare, COMMANDS.openFiles, COMMANDS.nextFile, COMMANDS.lastFile, COMMANDS.xyPlot, COMMANDS.table, COMMANDS.histogram, COMMANDS.spectrum, COMMANDS.vehicle])
 
 function execute(command: Shortcut) {
   const s = useWorkspace.getState()

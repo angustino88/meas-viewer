@@ -10,6 +10,28 @@ import { addRecording, drawSame, isCanLog, realOffset } from './compare'
 import { useLayout } from './shortcuts'
 import { type Compared, LETTERS, useWorkspace } from './store'
 
+/** The other files that this person can open and that fit the search. Those of the same workspace come first. */
+export function useOtherRecordings(measurementId: string, search: string, taken: (m: Measurement) => boolean) {
+  const list = useQuery({ queryKey: ['measurements'], queryFn: () => api.measurements(also()) })
+  const spaces = useSpaces()
+  const here = spaceOf(measurementId)
+  const others = list.data?.filter((m) => m.status === 'READY' && m.id !== measurementId && !taken(m))
+    .sort((a, b) => Number(b.workspace_id === here) - Number(a.workspace_id === here))
+  const placeOf = (m: Measurement) => (m.workspace_id === here ? null : spaces.data?.find((w) => w.id === m.workspace_id)?.name ?? m.owner)
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean)
+  const found = others?.filter((m) => words.every((w) => `${m.filename} ${m.archive_path ?? ''}`.toLowerCase().includes(w)))
+  return { list, others, found, placeOf }
+}
+
+export const FileFacts = ({ m, place }: { m: Measurement; place: string | null }) => (
+  <>
+    <FormatBadge format={m.format} />
+    <span className="name" title={m.archive_path ?? m.filename}>{m.filename}{m.archive_path && <span className="muted small"> {origin(m)}</span>}{place && <span className="tag shared">{place}</span>}</span>
+    <span className="muted small">{m.start_time_ns && formatStart(m.start_time_ns, !isCanLog(m))}</span>
+    <span className="muted small length">{m.duration_ns !== null && `${formatSeconds(m.duration_ns, 1)} s`}</span>
+  </>
+)
+
 /** Chooses another recording to draw in the same graph. */
 export function CompareDialog({ measurementId }: { measurementId: string }) {
   const open = useLayout((s) => s.comparing)
@@ -22,9 +44,7 @@ function Choose({ measurementId, done }: { measurementId: string; done: () => vo
   const empty = useWorkspace((s) => !s.panes.length)
   const [search, setSearch] = useState('')
   const [same, setSame] = useState(true)
-  const list = useQuery({ queryKey: ['measurements'], queryFn: () => api.measurements(also()) })
-  const spaces = useSpaces()
-  const here = spaceOf(measurementId)
+  const { list, others, found, placeOf } = useOtherRecordings(measurementId, search, (m) => compared.some((c) => c.id === m.id))
   const add = useMutation({
     mutationFn: (m: Measurement) => addRecording(m.id),
     onSuccess: (_, m) => {
@@ -34,12 +54,6 @@ function Choose({ measurementId, done }: { measurementId: string; done: () => vo
       done()
     },
   })
-  // Those of the same workspace come first.
-  const others = list.data?.filter((m) => m.status === 'READY' && m.id !== measurementId && !compared.some((c) => c.id === m.id))
-    .sort((a, b) => Number(b.workspace_id === here) - Number(a.workspace_id === here))
-  const placeOf = (m: Measurement) => (m.workspace_id === here ? null : spaces.data?.find((w) => w.id === m.workspace_id)?.name ?? m.owner)
-  const words = search.toLowerCase().split(/\s+/).filter(Boolean)
-  const found = others?.filter((m) => words.every((w) => `${m.filename} ${m.archive_path ?? ''}`.toLowerCase().includes(w)))
 
   if (compared.length >= LETTERS.length) return <p>You can compare {LETTERS.length + 1} recordings at once. Remove one in the signal list first.</p>
   return (
@@ -52,10 +66,7 @@ function Choose({ measurementId, done }: { measurementId: string; done: () => vo
         {found?.map((m) => (
           <li key={m.id}>
             <button type="button" disabled={add.isPending} onClick={() => add.mutate(m)}>
-              <FormatBadge format={m.format} />
-              <span className="name" title={m.archive_path ?? m.filename}>{m.filename}{m.archive_path && <span className="muted small"> {origin(m)}</span>}{placeOf(m) && <span className="tag shared">{placeOf(m)}</span>}</span>
-              <span className="muted small">{m.start_time_ns && formatStart(m.start_time_ns, !isCanLog(m))}</span>
-              <span className="muted small length">{m.duration_ns !== null && `${formatSeconds(m.duration_ns, 1)} s`}</span>
+              <FileFacts m={m} place={placeOf(m)} />
             </button>
           </li>
         ))}

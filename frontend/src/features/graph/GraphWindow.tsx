@@ -8,7 +8,7 @@ import { useProbeValues } from '../workspace/data'
 import { isResting, lanesInOrder, type Pane, useWorkspace } from '../workspace/store'
 import { useAreaZoom } from './area'
 import { RIGHT } from './Chart'
-import { run } from '../workspace/shortcuts'
+import { run, useLayout } from '../workspace/shortcuts'
 import { axisWidth, legendLayout, tableWidth, textWidth } from './fit'
 import { Lane } from './Lane'
 import { DRAG_TYPE } from './LegendRow'
@@ -46,7 +46,7 @@ export function GraphWindow({ measurementId, canLog, needsDbc, mine }: { measure
   const probeCount = useWorkspace((s) => s.probeCount)
   const lanes = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
-  const [column, setColumn] = useState<number | null>(null) // as the user has dragged it
+  const column = useLayout((s) => s.legend)
   const letters = useWorkspace((s) => (s.compared.length ? 22 : 0)) // room for them
   const [target, setTarget] = useState<string | null>(null)
   const { values, current } = useProbeValues(measurementId, allPanes.flatMap((p) => p.signals))
@@ -113,7 +113,7 @@ export function GraphWindow({ measurementId, canLog, needsDbc, mine }: { measure
   function resizeLegend(e: React.PointerEvent<HTMLDivElement>) {
     const element = e.currentTarget
     element.setPointerCapture(e.pointerId)
-    const move = (m: PointerEvent) => setColumn(Math.min(Math.max(narrow + m.clientX - e.clientX, 200), Math.max(620, size.width * 0.6)))
+    const move = (m: PointerEvent) => useLayout.setState({ legend: Math.min(Math.max(narrow + m.clientX - e.clientX, 200), Math.max(620, size.width * 0.6)) })
     element.addEventListener('pointermove', move)
     element.addEventListener('pointerup', () => element.removeEventListener('pointermove', move), { once: true })
   }
