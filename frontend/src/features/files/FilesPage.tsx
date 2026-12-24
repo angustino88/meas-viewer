@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import type { BulkAction, Measurement, StorageUsage, Workspace } from '../../api/types'
+import { downloadFrom } from '../../shared/download'
 import { formatBytes, formatCount, formatSeconds, formatStart } from '../../shared/format'
 import { FormatBadge, Icon, IconButton, Notice, ThemeButton } from '../../shared/ui'
 import { CheckCell } from '../checks/CheckCell'
@@ -204,6 +205,7 @@ function FileRow({ m, space, targets, choose, chosen, select }: { m: Measurement
   const [confirming, setConfirming] = useState(false)
   const [moving, setMoving] = useState(false)
   const act = useMutation({ mutationFn: (f: () => Promise<unknown>) => f(), onSettled: refreshFiles })
+  const save = useMutation({ mutationFn: () => api.original(m.id), onSuccess: (address) => downloadFrom(address, m.filename) })
   const open = () => { location.hash = `#/m/${m.id}` }
   const moveTo = (workspace_id: string) => act.mutate(() => api.change(m.id, { workspace_id }), { onSettled: () => setMoving(false) })
   const canLog = m.format === 'blf' || m.format === 'asc'
@@ -232,6 +234,8 @@ function FileRow({ m, space, targets, choose, chosen, select }: { m: Measurement
       <td><StatusCell m={m} refresh={refreshFiles} /></td>
       <td>{m.keep ? 'Kept' : m.expires_at ? new Date(m.expires_at).toLocaleDateString('en-GB', { dateStyle: 'medium' }) : '–'}</td>
       <td className="actions">
+        {!confirming && !moving && (m.status === 'READY' || m.status === 'FAILED') &&
+          <IconButton icon="download" label={`Download ${m.filename}`} disabled={save.isPending} onClick={() => save.mutate()} />}
         {!m.mine ? null : confirming ? (
           <>
             <button type="button" className="danger" onClick={() => act.mutate(() => api.remove(m.id))}>Delete file</button>
@@ -267,7 +271,7 @@ function FileRow({ m, space, targets, choose, chosen, select }: { m: Measurement
               onClick={() => (m.status === 'READY' ? act.mutate(() => api.remove(m.id).then(() => offerRestore([m]))) : setConfirming(true))} />
           </>
         )}
-        {act.error && <div className="error-text small">{act.error.message}</div>}
+        {(act.error ?? save.error) && <div className="error-text small">{(act.error ?? save.error)!.message}</div>}
       </td>
     </tr>
   )

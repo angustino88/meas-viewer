@@ -21,6 +21,7 @@ Browser-based viewer for automotive measurement files and logs of CAN, LIN, Flex
 - **Displays:** save lanes, colors, scaling, filters and searches under a name and open them with any other recording. Every recording opens as you left it, on every PC
 - **Automatic checks:** every new recording is checked for bus faults and for your own searches, and the list of files shows how much was found
 - **Export:** the original samples of signals as CSV or MF4, for the visible time, P1 to P2 or everything
+- **Download:** the original file, as it was uploaded
 - **Signal lists:** export which signals are selected as a small file, and import it with any other recording
 - **Guide:** the most common tasks step by step, with pictures, in the viewer itself
 - **Command search:** `Ctrl` `K` finds every command and every signal
@@ -154,6 +155,7 @@ one. Click its name above the list of files to go to another one or to create on
 | Action | How |
 |---|---|
 | Share it | **Share**, then the user name of the person. They must have signed in here once |
+| Download a recording | The arrow in its row. You get the file exactly as it was uploaded, also when it could not be read. For single signals, open it and use **Export** |
 | Move a recording | The folder in its row. Bookmarks, computed signals, DBC and ARXML files go with it |
 | Change several recordings | Tick them, with `Shift` all up to the last one. Then move, keep, check or delete them together |
 | Rename or delete it | **Share**. Deleting takes all of its recordings with it. The first workspace stays |
@@ -161,7 +163,7 @@ one. Click its name above the list of files to go to another one or to create on
 
 | Who | Can |
 |---|---|
-| **Can view** | Open recordings and displays, and see the results of the checks |
+| **Can view** | Open and download recordings, open displays, and see the results of the checks |
 | **Can edit** | Also upload, change, move, delete and restore recordings, DBC and ARXML files, displays and checks |
 | **Owner** | Also share, rename, delete and restore the workspace, choose its standard display, and share a single recording with everyone |
 

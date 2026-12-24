@@ -2,6 +2,7 @@ import collections
 import hashlib
 import itertools
 from datetime import timedelta
+from urllib.parse import unquote
 
 import numpy as np
 import pytest
@@ -579,6 +580,40 @@ def test_damaged_file_fails_with_a_message_and_can_be_retried(client):
     )
     assert m["error"]
     assert client.post(f"{API}/measurements/{mid}/retry").status_code == 202
+
+
+def test_the_original_file_can_be_downloaded(client, samples):
+    data = (samples / "sample.mf4").read_bytes()
+    mid, _ = upload(client, samples / "sample.mf4", name='Prüfstand 1; "a".mf4', content=data)
+    url = f"{API}/measurements/{mid}/original"
+    r = client.get(url)
+    assert r.status_code == 200 and r.content == data
+    kind, _, name = r.headers["content-disposition"].partition("; filename*=utf-8''")
+    assert (kind, unquote(name)) == ("attachment", 'Prüfstand 1; "a".mf4')
+    assert r.headers["content-type"] == "application/octet-stream"
+
+    # A browser goes on where the connection was lost.
+    r = client.get(url, headers={"Range": f"bytes={len(data) - 10}-"})
+    assert r.status_code == 206 and r.content == data[-10:]
+
+    wait_for(lambda: client.get(f"{API}/measurements/{mid}").json()["status"] == "READY")
+    client.delete(f"{API}/measurements/{mid}")
+    assert client.get(url).status_code == 404
+
+
+def test_a_file_that_cannot_be_read_can_be_downloaded(client):
+    mid, _ = upload(client, None, name="broken.blf", content=b"LOGG" + bytes(500))
+    m = f"{API}/measurements/{mid}"
+    wait_for(lambda: client.get(m).json()["status"] == "FAILED")
+    assert client.get(f"{m}/original").content == b"LOGG" + bytes(500)
+
+
+def test_half_an_upload_cannot_be_downloaded(client):
+    body = {"filename": "half.blf", "size_bytes": 1000}
+    mid = client.post(f"{API}/measurements/uploads", json=body).json()["id"]
+    r = client.get(f"{API}/measurements/{mid}/original")
+    assert r.status_code == 409 and "not arrived" in r.json()["detail"]
+    client.delete(f"{API}/measurements/{mid}")
 
 
 def test_delete_removes_files(client, samples):

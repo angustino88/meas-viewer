@@ -170,6 +170,11 @@ export const api = {
     send<SignalInfo>(signalId ? 'PUT' : 'POST', `${m(id)}/computed${signalId ? `/${signalId}` : ''}`, signal),
   counterRange: (id: string, signalId: string) => request<CounterRange | { status: 'pending' }>(`${m(id)}/signals/${signalId}/counter`),
   removeComputed: (id: string, signalId: string) => send<void>('DELETE', `${m(id)}/computed/${signalId}`),
+  /** The address of the uploaded file. One byte is asked for first, because a link cannot say why it does not work. */
+  original: async (id: string) => {
+    await answer(`${m(id)}/original`, { headers: { Range: 'bytes=0-0' } })
+    return `${BASE}${m(id)}/original`
+  },
   exportSignals: async (id: string, body: ExportRequest) => {
     const response = await answer(`${m(id)}/export`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     const name = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? `export.${body.format}`
