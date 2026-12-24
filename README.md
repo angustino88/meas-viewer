@@ -624,6 +624,17 @@ and white lights show the reverse gear. Turn the mouse wheel to zoom, drag to mo
 **Keep these signals**: they are used for every later recording that has all of these names. Units are converted. The texts of states
 are read, so `Pressed` and `Betaetigt` both switch the brake lights on.
 
+**What is suggested around the car.** Everything that the view can show, when the names are usual ones: other road users (`Obj01_DistX`),
+lane lines and road edges (`LaneLeft_C0`, `RoadEdgeRight_C0`), traffic signs (`Sign1_Type`), traffic lights (`TrafficLight1_Color`,
+`Ampel1_Farbe`), free space (`FreeSpace1_X`), the speed limit, the road and the state of the sensor. After an update of the viewer, click
+**Suggest** once for cars whose signals you have kept before.
+
+- Of several radars and cameras, only the one with the most signals is taken for the objects and for the state of the sensor. No name says
+  where the others are on the car. Add them with [**New sensor**](#several-sensors) or a mapping file. When there are sensors with a name,
+  **Suggest** only adds what none of them tells.
+- All suggested distances start at the front bumper. A camera is often behind the windscreen: then its signs and lights are drawn about
+  2 m too far ahead, until it is a sensor with a place of its own.
+
 | Path from | Needs | What to expect |
 |---|---|---|
 | GPS and car together | GPS, a speed or wheels, and best a yaw rate | The best one. GPS knows the place, and the car knows the exact movement. In a tunnel the path goes on without GPS |
@@ -1102,6 +1113,7 @@ Rules worth knowing before changing code:
   both use `findings.fixture.json`, so change them together.
 - All buses share the columns of a CAN frame. `domain/buses.py` says what channel and ID mean for each of them, and `shared/buses.ts` does it for
   the browser, so change them together.
+- How the signals of the things around the car are found by their names is in `services/around.py`.
 - What sensors can say in the vehicle view is listed in `processing/vocabulary.py`, and its names in the mapping file in
   `features/analysis/vehicleInputs.ts`. A test compares both. After a change, write the templates in `docs` again.
 - The `jobs` table is the source of truth. Redis only carries job IDs, so a lost or repeated message does no harm.

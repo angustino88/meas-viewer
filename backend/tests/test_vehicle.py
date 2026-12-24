@@ -1,5 +1,8 @@
 """The vehicle view: the path from the signals of the car, and which signals these are."""
 
+import re
+from collections import Counter
+
 import can
 import numpy as np
 import pytest
@@ -24,8 +27,9 @@ from app.samples import (
     vehicle_wheels,
     write_vehicle_log,
 )
+from app.services.around import suggest_around
 from app.services.matching import Row
-from app.services.vehicle import ROLES, _points, suggest_around, suggest_wheels
+from app.services.vehicle import ROLES, _points, suggest_wheels
 
 NS = 1_000_000_000
 SECONDS = 100
@@ -485,7 +489,7 @@ def around(client, mid, signals, status=200, **body):
 
 def test_others_are_where_they_really_are(client, drive):
     setup = client.get(f"{API}/measurements/{drive}/vehicle-setup").json()
-    assert len([k for k in setup["signals"] if k.startswith("object.")]) == 32 * 10
+    assert len([k for k in setup["signals"] if k.startswith("object.")]) == 32 * 29
     r = around(client, drive, setup["signals"])
     truth = vehicle_radar(T, TRUE, vehicle_traffic(T, TRUE))
     t = np.array(r["t_ns"]) / NS
@@ -693,12 +697,40 @@ def test_the_mapping_of_the_own_car(client, drive):
     ("ObjVrelLong", "Obj12", ["ObjDistLong", "ObjDistLat"], "object.12.speed_x"),
     ("Track_02_dx", "", ["Track_02_dy"], "object.2.distance_x"),
     ("Objekt4_Breite", "", ["Objekt4_PosX", "Objekt4_PosY"], "object.4.width"),
-    ("Obj01_AccelX", "", ["Obj01_DistX", "Obj01_DistY"], None),
+    ("Obj01_AccelX", "", ["Obj01_DistX", "Obj01_DistY"], "object.1.acceleration_x"),
+    ("Obj01_DistXStd", "", ["Obj01_DistX", "Obj01_DistY"], "object.1.distance_x_error"),
+    ("Obj01_ExistProb", "", ["Obj01_DistX", "Obj01_DistY"], "object.1.existence"),
+    ("Obj01_DistX_Error", "", ["Obj01_DistX", "Obj01_DistY"], None),
     ("Obj01_DistX", "", [], None),  # nobody knows on which side it is
     ("LaneLeft_C0", "", [], "lane.left.offset"),
     ("C2", "Lane_Right", ["C0"], "lane.right.curvature"),
     ("NextLaneLeft_Offset", "", [], "lane.next_left.offset"),
     ("VFC_LaneHdr_AliveCtr", "", [], None),
+    ("LaneLeft_LaneWidth", "", ["LaneLeft_C0"], "lane.left.lane_width"),
+    ("LaneChangeLeft_Active", "", ["LaneLeft_C0"], None),
+    ("RoadEdgeRight_C0", "", [], "lane.road_edge_right.offset"),
+    ("TrafficLight2_Color", "", [], "light.2.color"),
+    ("TL_1_State", "", ["TL_1_DistX"], "light.1.color"),
+    ("DistX", "CameraTrafficLight_03", ["Color"], "light.3.distance_x"),
+    ("Ampel1_Farbe", "", [], "light.1.color"),
+    ("TrafficLight_Colour", "", [], "light.1.color"),
+    ("TrafficLight_Valid", "", [], None),  # without a color it says nothing
+    ("HeadLight1_State", "", ["HeadLight1_Color"], None),
+    ("TrafficSign04_Type", "", [], "sign.4.type"),
+    ("TrafficSign_Type_2", "", ["TrafficSign_Type_1"], "sign.2.type"),
+    ("TrafficSignSpeedLimit", "", [], "sign.1.value"),
+    ("Sign_Type", "SignList", ["Sign_ID"], "sign.type"),
+    ("Value", "CameraSign_1", ["Type"], "sign.1.value"),
+    ("SteeringAngleSign", "", ["YawRate_Sign_Valid"], None),
+    ("TurnSignal1_Type", "", [], None),
+    ("FreeSpace_2_X", "", ["FreeSpace_2_Y", "FreeSpace_1_X", "FreeSpace_1_Y"], "point.2.x"),
+    ("ISA_SpeedLimit", "", [], "limit.value"),
+    ("EngineSpeedLimit", "", [], None),
+    ("SpeedLimiterActive", "", [], None),
+    ("Radar_Blind", "", ["Obj1_DistX", "Obj1_DistY"], "health.blind"),
+    ("Radar_Blind", "", [], None),  # and nothing that it sees
+    ("Road_Curvature", "", ["LaneLeft_C0"], "road.curvature"),
+    ("RoadWheelAngle", "", ["LaneLeft_C0"], None),
 ])  # fmt: skip
 def test_names_of_things_around(name, group, others, key):
     rows = [Row(x, x, "", "", "numeric", None, group, "CAN 1", 9) for x in (name, *others)]
@@ -706,6 +738,28 @@ def test_names_of_things_around(name, group, others, key):
     assert [k for k, i in found.items() if i == name] == ([key] if key else [])
     if name == "C2":  # half of the curvature
         assert adjust[key].factor == 2
+
+
+def test_the_state_of_a_light_is_only_a_color_when_its_texts_say_so():
+    def state(texts):
+        return Row("1", "TrafficLight1_State", "", "", "numeric", texts, "", "CAN 1", 9)
+
+    assert suggest_around([state({"1": "Red", "2": "Green"})])[0] == {"light.1.color": "1"}
+    assert suggest_around([state({"0": "Init", "1": "Tracked"})])[0] == {}
+
+
+def test_everything_around_the_sample_is_suggested(client, drive):
+    setup = client.get(f"{API}/measurements/{drive}/vehicle-setup?suggest=true").json()
+    count = Counter(re.sub(r"\..*", "", k) for k in setup["signals"] if "." in k)
+    assert count == {"object": 32 * 29, "lane": 4 * 17 + 2 * 7, "sign": 4 * 15, "light": 3 * 14,
+                     "point": 12 * 2, "space": 2, "limit": 4, "road": 3, "health": 9}  # fmt: skip
+    r = around(client, drive, setup["signals"], adjust=setup["adjust"])
+    assert r["notes"] == []
+    at = int(np.searchsorted(np.array(r["t_ns"]) / NS, 67))
+    assert r["texts"][int(r["lights"][0]["color"][at])] == "Red"
+    assert len(r["signs"]) == 4 and len(r["spaces"][""]["points"]) == 12
+    edge = r["lanes"]["road_edge_left"]["offset"][int(np.searchsorted(r["t_ns"], 12 * NS))]
+    assert edge == pytest.approx(5.4, abs=0.02)
 
 
 def test_objects_can_be_missing_in_a_remembered_choice(client, drive):

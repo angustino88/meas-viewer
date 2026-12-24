@@ -230,6 +230,18 @@ export function without(draft: Draft, gone: (key: string) => boolean): Pick<Draf
   return { signals: keep(draft.signals), adjust: keep(draft.adjust) }
 }
 
+/**
+ * What was found by the names of the signals, next to what is chosen already. Of sensors with a name everything stays, because
+ * nobody can guess them. Only what none of them tells is added, such as the traffic signs. The state is always that of one sensor.
+ */
+export function withSuggestion(current: Draft, found: Pick<Draft, 'signals' | 'adjust'>): Draft {
+  const named = sensorsOf(current).some(Boolean)
+  const told = new Set<KindName>(['health', ...Object.keys(current.signals).filter(isAround).map((key) => readKey(key).kind)])
+  const mine = without(current, (key) => !named || !isAround(key))
+  const theirs = without({ ...found, options: current.options }, (key) => named && isAround(key) && told.has(readKey(key).kind))
+  return { signals: { ...theirs.signals, ...mine.signals }, adjust: { ...theirs.adjust, ...mine.adjust }, options: current.options }
+}
+
 /** How a value is called in the file: sensor_data.front_radar.moving_object.3.base.position.x. The groups that are not from OSI only have sensor_data when there is a sensor. */
 export function inputFor(kind: KindName, n: string, value: string, sensor = ''): string {
   const { word, own } = kindOf(kind)
