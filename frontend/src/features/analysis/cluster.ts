@@ -1,7 +1,7 @@
-import type { Adjust, CarLamp, Instrument, Telltale, VehicleData } from '../../api/types'
+import type { Adjust, CarLamp, Door, Instrument, Telltale, VehicleData } from '../../api/types'
 import { type Alert, alertsOf, type Does, happens, type Tone } from './functions'
 import type { Line, Scene, Seen } from './surroundings'
-import type { Pose } from './vehicle'
+import { DOORS, type Pose } from './vehicle'
 import { FUNCTIONS, type FunctionName } from './vehicleInputs'
 
 /** The instruments of the car at one moment. null and '' are not known, and what no signal tells is not there. */
@@ -26,7 +26,8 @@ export interface Cluster {
   telltales: { name: Telltale; on: boolean }[]
   acc: Acc | null
   signs: { sign: Sign; name: string; tone: Tone }[]
-  message: { text: string; strong: boolean } | null // of what a function warns now
+  open: Door[] // which doors, as far as single signals tell it
+  message: { text: string; strong: boolean; open?: Door[] } | null // of what a function warns now
   alerts: Alert[]
   keepsLane: boolean // the lane keeping assist steers
   others: { kind: 'car' | 'truck' | 'bike' | 'person' | 'other'; x: number; y: number; width: number; height: number; oncoming: boolean; pale: boolean; target: boolean }[] // the farthest first
@@ -94,6 +95,20 @@ function messageOf(functions: Does[]): Cluster['message'] {
   if (does.tone === 'fault') return { text: `Check ${does.short}`, strong: false }
   const side = / (left|right)$/.exec(does.status)?.[1]
   return { text: `${MESSAGES[does.key]}${side ? `, ${side}` : ''}`, strong: does.tone === 'strong' }
+}
+
+/** A door that is open while the car drives comes before all but a strong warning. */
+const worse = (warning: Cluster['message'], door: Cluster['message']) => (door?.strong && !warning?.strong ? door : warning ?? door)
+const DOOR_NAMES: Record<Door, string> = { door_fl: 'front left', door_fr: 'front right', door_rl: 'rear left', door_rr: 'rear right', trunk: 'trunk', hood: 'hood' }
+const MOVES = 3 // km/h. An open door is normal while the car stands, and dangerous while it drives
+/** What is open, in one line: "Door open, rear right", "2 doors open", "Door and trunk open". */
+export function doorMessage(open: Door[], any: boolean, moves: boolean): Cluster['message'] {
+  const doors = open.filter((x) => x.startsWith('door'))
+  if (doors.length === 1 && open.length === 1) return { text: `Door open, ${DOOR_NAMES[doors[0]!]}`, strong: moves, open }
+  const words = [doors.length > 1 ? `${doors.length} doors` : doors.length && 'door', ...open.filter((x) => !x.startsWith('door'))].filter(Boolean) as string[]
+  if (!words.length) return any ? { text: 'Door open', strong: moves, open } : null
+  const text = `${words.length > 2 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words.join(' and ')} open`
+  return { text: text[0]!.toUpperCase() + text.slice(1), strong: moves, open }
 }
 
 const UNITS: [RegExp, number][] = [[/^(m\/s\^?[2²]|m\/s\/s)$/i, 1], [/^g$/i, 9.80665]]
@@ -172,7 +187,8 @@ function gaugesOf({ instruments, telltales }: VehicleData, pose: Pose | null) {
     engine: at('engine_speed'), power: at('power'), store: store ?? null, other: other ?? null,
     heat: heat && { kind: heat, degrees, hot: heat === 'coolant' && ((!!lit('coolant_hot') && (degrees ?? HOT) > TESTED.coolant) || (degrees !== null && degrees >= HOT)) },
     ...(has('range') && { range: at('range') }), ...(has('outside_temperature') && { outside: at('outside_temperature') }), ...(has('odometer') && { odometer: at('odometer') }),
-    telltales: TELLTALES.filter((x) => telltales?.[x] && (inside(x) || telltales[x].includes(true))).map((name) => ({ name, on: lit(name) ?? false })),
+    // One lamp for all doors, also when each of them has its own signal
+    telltales: TELLTALES.filter((x) => (x === 'door_open' && DOORS.some((d) => telltales?.[d])) || (telltales?.[x] && (inside(x) || telltales[x].includes(true)))).map((name) => ({ name, on: (lit(name) ?? false) || (name === 'door_open' && !!pose?.open.length) })),
   }
 }
 
@@ -202,7 +218,8 @@ export function clusterOf({ data, pose, ratio, gear, acceleration = null, clock 
       const worst = WORST.flatMap((tone) => here.filter((x) => does(x)?.tone === tone))[0]
       return [{ sign, name: FUNCTIONS[worst ?? here[0]!].short, tone: (worst && does(worst)?.tone) || 'quiet' }]
     }),
-    message: messageOf(functions),
+    open: pose?.open ?? [],
+    message: worse(messageOf(functions), doorMessage(pose?.open ?? [], !!(pose && data.telltales?.door_open?.[pose.index]), Math.abs(pose?.speed ?? 0) * 3.6 > MOVES)),
     alerts,
     keepsLane: does('lka')?.tone === 'active',
     others: scene ? othersOf(scene.groups, metres > 0 ? metres : null, acc?.state === 'active') : [],

@@ -17,6 +17,7 @@ LAMPS = {  # by the bit in the message
     "TyrePressureWarning": "OK|Low", "FuelLow": "No|Yes", "DoorOpen": "Closed|Open",
     "ReadyLamp": "Off|On", "PowerLimited": "No|Yes", "EV_SystemWarning": "OK|Fault",
 }  # fmt: skip
+DOORS = ("DoorFL_Open", "DoorFR_Open", "DoorRL_Open", "DoorRR_Open", "TrunkOpen", "HoodOpen")
 MESSAGES = """BO_ 1288 EngineData: 4 ESP
  SG_ EngineSpeed : 0|16@1+ (0.25,0) [0|16383.75] "rpm" GPS
  SG_ CoolantTemp : 16|8@1+ (1,-40) [-40|215] "degC" GPS
@@ -37,13 +38,23 @@ BO_ 1291 WarningLamps: 2 ESP
 MESSAGES += "".join(
     f' SG_ {name} : {bit}|1@1+ (1,0) [0|1] "" GPS\n' for bit, name in enumerate(LAMPS)
 )
+MESSAGES += "\nBO_ 1292 Doors: 1 ESP\n" + "".join(
+    f' SG_ {name} : {bit}|1@1+ (1,0) [0|1] "" GPS\n' for bit, name in enumerate(DOORS)
+)
 MESSAGES += "\n"
 TEXTS = "".join(
     f'VAL_ 1291 {name} 0 "{texts.split("|")[0]}" 1 "{texts.split("|")[1]}" ;\n'
     for name, texts in LAMPS.items()
 )
+TEXTS += "".join(f'VAL_ 1292 {name} 0 "Closed" 1 "Open" ;\n' for name in DOORS)
 TEXTS += 'VAL_ 1290 DistanceToEmpty 4095 "Not available" ;\n'
-EVERY = {"EngineData": 2, "ElectricDrive": 2, "TripData": 50, "WarningLamps": 10}  # x 10 ms
+EVERY = {
+    "EngineData": 2,
+    "ElectricDrive": 2,
+    "TripData": 50,
+    "WarningLamps": 10,
+    "Doors": 10,
+}  # x 10 ms
 ONLY = {"EngineData": "engine", "ElectricDrive": "electric"}  # which cars send it
 
 IDLE, PARK = 780, 15
@@ -62,14 +73,18 @@ class Car:
     engine: float = 90  # degC, of the coolant, when it starts
     starts: float | None = None  # s, when the engine starts. None: it is running
     lamps: dict[str, list[Time]] = field(default_factory=dict)
+    doors: dict[str, list[Time]] = field(default_factory=dict)
 
 
 VEHICLE = Car(
     level=62, engine=38, starts=1.2, outside=3.5,
-    lamps={"DoorOpen": [(0, 1)], "SeatBeltWarning": [(0, 3.4)]},
+    lamps={"SeatBeltWarning": [(0, 3.4), (90, 102.8)]},
+    # The driver gets in. Later, something is taken out of the trunk and from the seat behind.
+    doors={"DoorFL_Open": [(0, 1), (90, 102)], "TrunkOpen": [(94, 99)], "DoorRL_Open": [(96, 98)]},
 )  # fmt: skip
 MOTORWAY = Car(level=48, odometer=61840.6, outside=17, lamps={"TyrePressureWarning": [(70, 200)]})
-CITY = Car(electric=True, level=10.08, far=4.1, odometer=8307.2, outside=24)
+CITY = Car(electric=True, level=10.08, far=4.1, odometer=8307.2, outside=24,
+           doors={"DoorRR_Open": [(0, 9)]})  # fmt: skip  # not closed, and the car drives
 COUNTRY = Car(level=8.6, odometer=132611.9, outside=8, lamps={
     "FuelLow": [(0, 200)], "EngineWarningLamp": [(88, 200)],
 })  # fmt: skip
@@ -117,6 +132,11 @@ def messages(t: np.ndarray, d: dict[str, np.ndarray], car: Car) -> dict[str, dic
     for name, windows in car.lamps.items():
         for start, end in windows:
             lit[name] |= (t >= start) & (t < end)
+    doors = {name: np.zeros(len(t), bool) for name in DOORS}
+    for name, windows in car.doors.items():
+        for start, end in windows:
+            doors[name] |= (t >= start) & (t < end)
+    lit["DoorOpen"] |= np.any(list(doors.values()), axis=0)
     lit["ParkingBrake"] |= d["gear"] == PARK
     ready = since > 0.7
     if car.starts is not None:  # as in each car, they show that they work
@@ -133,6 +153,7 @@ def messages(t: np.ndarray, d: dict[str, np.ndarray], car: Car) -> dict[str, dic
         "TripData": {"Odometer": car.odometer + way, "DistanceToEmpty": level * car.far,
                      "OutsideTemp": np.full(len(t), car.outside)},
         "WarningLamps": lit,
+        "Doors": doors,
     }  # fmt: skip
     kind = "electric" if car.electric else "engine"
     return {name: x for name, x in found.items() if ONLY.get(name, kind) == kind}

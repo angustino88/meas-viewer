@@ -157,7 +157,8 @@ until something is there. In `vehicle.blf`, a car crosses behind while the car p
 
 For the [dashboard](#dashboard), the car in `city.blf` is an **electric car** with a nearly empty battery (`ElectricDrive`), and the others have
 an engine (`EngineData`). `vehicle.blf` begins before the engine starts, so all warning lamps are lit for a moment. In `country_road.blf` the
-fuel is low, and the engine lamp comes on (88). In `motorway.blf` it is the one for the tyre pressure (70).
+fuel is low, and the engine lamp comes on (88). In `motorway.blf` it is the one for the tyre pressure (70). Doors are open in `vehicle.blf` (0 to 1, and with the trunk from 90 to 102), and in
+`city.blf` one is not closed while the car drives (5 to 9).
 
 The messages `ACC_Info`, `BrakeAssist`, `LaneAssist` and `RearAssist` have the [functions of the car](#functions-of-the-car). They fit to
 what happens: the warnings come from what the invented radars see. Good places to look at:
@@ -926,6 +927,9 @@ sensors see it, the numbers on the dials, the angle of the steering wheel, the a
 - **Warning lamps**: parking brake, brakes, seat belt, airbag, doors, oil pressure, coolant, 12 V battery, engine, ABS, ESC, tyre pressure,
   low fuel, and for an electric car: ready to drive, power limited (the turtle) and its electric system. Their symbols and colors follow
   UN R121. In the large one, those with a signal are gray while they are off.
+- **Doors, trunk and hood.** The lamp for the doors shows which ones are open, and a message says it: `Door open, rear right`. It is orange
+  while the car stands, and red while it drives faster than 3 km/h. Only a strong warning, such as emergency braking, comes before it. The
+  car in 2D and in 3D shows them open too. With one signal for all doors, there is only the lamp and `Door open`.
 - **Gear.** The text of the number, in short: `Gear_Reverse` is R. A number without a text is shown as it is.
 
 The signals for it are suggested by their names. Check and change them under **Signals**, **Dashboard**, or with a mapping. A few things to
@@ -935,9 +939,13 @@ know:
   does, set its factor to -1. The power of the battery is not suggested for this reason.
 - Fuel in litres: set the unit to `%` and the factor to 100 / size of the tank.
 - A lamp with numbers but without texts: 0 is off, everything else is on. If 1 means "belt fastened", set the texts of the values.
+- For a door, 1 is open. If 1 means "closed" in your car, set the texts of the values. `DriverDoor` is taken for the front left one, and
+  `PassengerDoor` for the front right one. In a car with the steering wheel on the right, swap them.
 - A signal with a wrong unit is left out of the dashboard, and a note says so.
 - The engine speed has no red range, because it is different in each car. The red range of the coolant begins at 120 °C, which is only a
   typical value.
+
+![Two doors and the trunk are open](docs/vehicle-doors.png)
 
 It does not look exactly like the dashboard of your car.
 

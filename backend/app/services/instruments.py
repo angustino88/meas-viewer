@@ -82,6 +82,29 @@ _TELLTALES = [
     (role, re.compile(rf"^(\w+ )?{text} {_WARNING}{_ACTIVE}( {_WARNING})?{_ACTIVE}$"))
     for role, text in _OF_A_LAMP.items()
 ]
+_PLACES = {  # where a door is. Who drives sits on the left in most countries
+    "door_fl": "fl|lf|vl|front left|left front|vorn links|vorne links|links vorn|links vorne"
+    "|driver|drv|drvr|fahrer",
+    "door_fr": "fr|rf|vr|front right|right front|vorn rechts|vorne rechts|rechts vorn"
+    "|rechts vorne|passenger|psgr|pass|co driver|beifahrer",
+    "door_rl": "rl|lr|hl|rear left|left rear|hinten links|links hinten",
+    "door_rr": "rr|hr|rear right|right rear|hinten rechts|rechts hinten",
+}
+_IS_OPEN = r"( (is|open|ajar|offen|status|state|stat|sts|st|sig|signal))"
+# The whole name has to fit, because a door also has a lock, a handle, a window and a lamp.
+_BODY = r"^((bcm|bdy|body|veh|vehicle|car|zv|sam) )?"
+_DOORS = [
+    (role, re.compile(text))
+    for place, where in _PLACES.items()
+    for role, text in (
+        (place, rf"{_BODY}(is )?(doors?|dr|tuer|tür){_IS_OPEN}* ({where}){_IS_OPEN}*$"),
+        (place, rf"{_BODY}(is )?({where}) (doors?|tuer|tür){_IS_OPEN}*$"),
+    )
+] + [
+    ("trunk", re.compile(rf"{_BODY}(trunk|tailgate|liftgate|tail gate|lift gate|decklid|deck lid"
+                         rf"|boot lid|kofferraum|heckklappe)( lid)?{_IS_OPEN}+$")),
+    ("hood", re.compile(rf"{_BODY}(engine )?(hood|bonnet|motorhaube){_IS_OPEN}+$")),
+]  # fmt: skip
 _OTHERS = {  # what is wanted, a limit, about the signal, or of something else
     "request", "req", "requested", "rq", "target", "tgt", "desired", "set", "setpoint", "soll",
     "min", "max", "minimum", "maximum", "limit", "lim", "valid", "invalid", "qf", "crc", "counter",
@@ -95,6 +118,7 @@ _MAYBE = re.compile(
     r"rpm|speed|spd|drehz|nmot|pow|pwr|leistung|te?mp|oat|ect|fuel|tank|kraftstoff|soc|charg|lad"
     r"|lev|lvl|range|rng|reichw|empty|dte|odo|mil|km|kilometer|dist|strecke|oil|cool|brake|brk"
     r"|bremse|epb|abs|lock|es[cp]|[dv]sc|stab|bag|srs|belt|gurt|t[iy]re|tpms|reifen|door|t(ue|ü)r"
+    r"|trunk|gate|lid|kofferraum|klappe|hood|bonnet|haube|dr"
     r"|ready|bereit|limp|derat|turtle|engine|eng|ev|hv|hybrid|alt|gen|inhalt", re.I
 )  # fmt: skip
 
@@ -104,9 +128,11 @@ def role_of(x: Row) -> str | None:
     if not _MAYBE.search(x.name):
         return None
     parts = split_words(x.name)
+    text, plain = " ".join(parts), x.unit.strip() in ("", "-", "1", "[-]")
+    if plain and (role := next((role for role, known in _DOORS if known.search(text)), None)):
+        return role
     if _OTHERS & set(parts):
         return None
-    text, plain = " ".join(parts), x.unit.strip() in ("", "-", "1", "[-]")
     unit = None if plain else kind_of(x.unit)
     if "state of charge" in text or not _NOT_A_MEASURE & set(parts):
         for role, kinds, known in _INSTRUMENTS:

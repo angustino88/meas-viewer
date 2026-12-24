@@ -467,6 +467,8 @@ DASHBOARD = {  # without a motor and a battery, because this car has an engine
     "esc": "ESC_Warning", "airbag": "AirbagWarning", "seat_belt": "SeatBeltWarning",
     "tyre_pressure": "TyrePressureWarning", "fuel_low": "FuelLow", "door_open": "DoorOpen",
     "ready": "ReadyLamp", "power_limited": "PowerLimited", "ev_system": "EV_SystemWarning",
+    "door_fl": "DoorFL_Open", "door_fr": "DoorFR_Open", "door_rl": "DoorRL_Open",
+    "door_rr": "DoorRR_Open", "trunk": "TrunkOpen", "hood": "HoodOpen",
 }  # fmt: skip
 
 
@@ -665,6 +667,8 @@ def test_the_dashboard(client, drive):
     checks, drives, parks = (t > 0.3) & (t < 1), (t > 6) & (t < 85), (t > 90) & (t < 99)
     assert all(lit[x][checks].all() for x in ("abs", "airbag", "check_engine", "seat_belt"))
     assert not any(x[drives].any() for x in lit.values()) and lit["parking_brake"][parks].all()
+    opened = {x for x in vocabulary.DOORS if lit[x][parks].any()}
+    assert opened == {"door_fl", "door_rl", "trunk"} and lit["door_open"][(t > 91) & (t < 99)].all()
 
     # Other units, and one that is wrong: the car still drives.
     adjust = {"odometer": {"unit": "mi"}, "range": {"unit": "V"},
@@ -693,6 +697,14 @@ def test_the_dashboard_of_another_car_is_suggested(client, drive):
     # These were chosen for an electric car, and this one has an engine.
     setup = keep(speed=speed, power=("MotorPower", "ElectricDrive"))
     assert setup["known"] and set(setup["signals"]) == {"speed", *DASHBOARD}
+    # Chosen before the single doors could be shown
+    keep(speed=speed, odometer=("Odometer", "TripData"))
+    with session_scope() as s:
+        for x in s.scalars(select(VehicleSetup)):
+            if set(x.signals) == {"speed", "odometer"}:
+                x.options = x.options | {"had_dashboard": True}
+    setup = client.get(f"{API}/measurements/{drive}/vehicle-setup").json()
+    assert set(setup["signals"]) == {"speed", "odometer", *vocabulary.DOORS}
     # Chosen before there was a dashboard
     keep(speed=speed)
     with session_scope() as s:

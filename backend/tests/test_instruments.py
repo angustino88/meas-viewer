@@ -33,7 +33,15 @@ def row(name, unit="", table=None):
     ("airbag", "", "AirbagWarning|SRS_WarningLamp|Airbag_Lamp"),
     ("seat_belt", "", "SeatBeltWarning|BeltUnfastened|SeatbeltReminderLamp"),
     ("tyre_pressure", "", "TyrePressureWarning|TPMS_Warning|TirePressureLow"),
-    ("fuel_low", "", "FuelLow|LowFuelWarning|FuelLowLamp"), ("door_open", "", "DoorOpen|DoorAjar"),
+    ("fuel_low", "", "FuelLow|LowFuelWarning|FuelLowLamp"),
+    ("door_open", "", "DoorOpen|DoorAjar|AnyDoorOpen"),
+    ("door_fl", "", "DoorFL_Open|DoorOpenFL|Door_FL|DoorAjarFrontLeft|DriverDoorOpen"
+                    "|BCM_DoorFL_Status|FrontLeftDoorState|Tuer_vorn_links_offen|FL_Door_Ajar"),
+    ("door_fr", "", "DoorFR_Open|PassengerDoorOpen|DoorStatusFR"),
+    ("door_rl", "", "DoorRL_Open|RearLeftDoorAjar|DoorStatRL"),
+    ("door_rr", "", "DoorRR_Open|RearRightDoorOpen|Door_Rear_Right_Sts"),
+    ("trunk", "", "TrunkOpen|TailgateStatus|Trunk_Ajar|Heckklappe_offen|TrunkLidOpen"),
+    ("hood", "", "HoodOpen|BonnetStatus|EngineHoodAjar"),
     ("ready", "", "ReadyLamp|VehicleReady|HV_Ready|Ready"),
     ("power_limited", "", "PowerLimited|LimpHome|PowerReduced"),
     ("ev_system", "", "EV_SystemWarning|HV_System_Fault"),
@@ -52,7 +60,9 @@ def test_suggested_instruments(role, unit, names):
     ("%", "ThrottlePos|SoC_Target|SoC_Min|BrakePedal|EngineLoad|Humidity"),
     ("km", "TripDistance|TripMeter|ViewRange"), ("m", "Obj1_Range|LaneLeft_Range|RangeRate"),
     ("V", "BatterySoC|FuelLevel|EngineSpeed"), ("bar", "OilPressure|TyrePressureFL"),
-    ("", "Range|MotorPower|BatteryVoltage|EngineState|DoorLock|BrakePressed|SeatBeltFastened"
+    ("", "Range|MotorPower|BatteryVoltage|EngineState|DoorLock|DoorLockFL|DoorHandleFL|DoorClosedFL"
+         "|DoorFL_Window|DoorFL_OpenRequest|DoorFL_Lamp|DoorModuleFL_Alive|Trunk|BootState"
+         "|TrunkLight|TailgateMotor|HoodSwitchFault|BrakePressed|SeatBeltFastened"
          "|ParkingBrakeRequest|ABS_Active|Airbag_CRC|FuelType|BatteryStatus|EscTorque|Door|Cruise"
          "|ParkingBrakeSwitch|ReadyRequest|PowerLimit|TyreSize|AebWarning|FcwWarning|Generator"
          "|Obj1_DoorOpen|HighBeam|Absolute|Escape|Distance"),

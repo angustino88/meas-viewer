@@ -301,6 +301,14 @@ _TELLTALE = [
                       r"|applied|angezogen|engaged|locked|flash\w*|blink\w*|ready|bereit|limited"
                       r"|reduced|critical|red|yellow|amber)\b")),
 ]  # fmt: skip
+# For a door, "Locked" is not open, but it is applied for a parking brake.
+_OPEN = [
+    ("off", re.compile(r"\b(not|nicht) (open|offen|ajar)\b")),
+    ("on", re.compile(r"\b((not|nicht) (\w+ )?(closed|shut|latched|geschlossen|zu)|unlatched"
+                      r"|ajar|open\w*|offen|auf|half|partly|partially|angelehnt)\b")),
+    ("off", re.compile(r"\b(closed|shut|zu|geschlossen|(un)?locked|latched|(ver|ent)riegelt)\b")),
+    *_TELLTALE,
+]  # fmt: skip
 WARNINGS = ("function.warning", "function.warning_left", "function.warning_right")
 _READ = {
     "gear": _gear,
@@ -308,6 +316,7 @@ _READ = {
     "turn_signal": _turn,
     **dict.fromkeys(LAMPS, lambda t: _first(_LAMP, t, False)),
     **dict.fromkeys(vocabulary.TELLTALES, lambda t: _first(_TELLTALE, t, False)),
+    **dict.fromkeys(("door_open", *vocabulary.DOORS), lambda t: _first(_OPEN, t, False)),
     "low_beam": lambda t: _first(_LOW, t, False),
     "high_beam": lambda t: _first(_HIGH, t, False),
     "object.type": lambda t: _first(_TYPES, t),

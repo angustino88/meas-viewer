@@ -541,6 +541,7 @@ VehicleRole = Literal[
     "check_engine", "oil_pressure", "coolant_hot", "charging", "brake_system", "parking_brake",
     "abs", "esc", "airbag", "seat_belt", "tyre_pressure", "fuel_low", "door_open", "ready",
     "power_limited", "ev_system",
+    "door_fl", "door_fr", "door_rl", "door_rr", "trunk", "hood",
 ]  # fmt: skip
 # object.3.distance_x is of the third object. Without a number, one message is sent for each
 # object, and object.id says which one it is. With several sensors, the name of the sensor is in

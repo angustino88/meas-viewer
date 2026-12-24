@@ -107,6 +107,9 @@ def test_what_a_text_means(key, texts, means):
     ("seat_belt", "Not fastened|Unbuckled|Nicht angelegt|Open", "on"),
     ("seat_belt", "Fastened|Buckled|Angelegt|Closed", "off"),
     ("parking_brake", "Applied|Engaged|angezogen", "on"), ("parking_brake", "Released", "off"),
+    ("door_fl", "Open|Opened|Ajar|Not closed|Not fully closed|offen|Half latched|On|1=Open", "on"),
+    ("trunk", "Closed|Locked|Unlocked|Latched|geschlossen|Not open|Off", "off"),
+    ("hood", "SNA", "invalid"),
     ("ready", "Ready", "on"), ("ready", "Not ready", "off"), ("abs", "Blue", ""),
 ])  # fmt: skip
 def test_what_the_lamps_of_the_dashboard_say(key, texts, means):

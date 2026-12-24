@@ -1,13 +1,13 @@
 import { expect, it } from 'vitest'
 import type { VehicleData } from '../../api/types'
-import { accelerationAt, clockAt, type Cluster, clusterOf, clusterText, gapBars, gearOf, measured, steeringText, tauText } from './cluster'
+import { accelerationAt, clockAt, type Cluster, clusterOf, clusterText, doorMessage, gapBars, gearOf, measured, steeringText, tauText } from './cluster'
 import { sizeOf } from './clusterDrawing'
 import type { Does } from './functions'
 import type { Scene, Seen } from './surroundings'
 import type { Pose } from './vehicle'
 
 const data = { t_ns: [0], speed: [10], wheel: [0.1], braking: [true], lamps: { left: [true], low_beam: [false] } } as unknown as VehicleData
-const pose: Pose = { x: 0, y: 0, heading: 0, wheel: 0.1, braking: true, backwards: false, slips: [], lamps: ['left'], index: 0, way: 0, speed: 10 }
+const pose: Pose = { x: 0, y: 0, heading: 0, wheel: 0.1, braking: true, backwards: false, slips: [], lamps: ['left'], open: [], index: 0, way: 0, speed: 10 }
 const does = (key: Does['key'], short: string, status: string, tone: Does['tone'], facts: Does['facts'] = []): Does => ({ key, short, title: '', status, tone, alerts: [], facts })
 const seen = (name: string, x: number, y = 0, more: Partial<Seen> = {}) => ({ name, x, y, length: 4, width: 1.8, height: 1.5, heading: 0, round: false, oncoming: false, predicted: false, ...more }) as Seen
 const at = ({ functions = [], groups = [], ...more }: { functions?: Does[]; groups?: Seen[][] } & Partial<Parameters<typeof clusterOf>[0]> = {}): Cluster =>
@@ -77,6 +77,18 @@ it('is slim, and always as high while the car drives', () => {
   expect(sizeOf(lit!, false)).toEqual(sizeOf(calm!, false))
   expect(sizeOf(lit!, true)).toEqual(sizeOf(calm!, true))
   expect(sizeOf(lit!, false).height / sizeOf(lit!, true).height).toBeLessThan(0.4)
+})
+
+it('says which door is open, and warns while the car drives', () => {
+  const text = (...open: Parameters<typeof doorMessage>[0]) => doorMessage(open, true, false)!.text
+  expect([text('door_rr'), text('door_fl', 'door_fr'), text('trunk'), text('door_fl', 'trunk'), text('door_fl', 'door_rl', 'trunk', 'hood'), text()]).toEqual(['Door open, rear right', '2 doors open', 'Trunk open', 'Door and trunk open', '2 doors, trunk and hood open', 'Door open'])
+  expect(doorMessage([], false, true)).toBeNull()
+  const doors = { ...data, telltales: { door_rr: [true], hood: [false] } }
+  const drives = at({ data: doors, pose: { ...pose, open: ['door_rr'] } })
+  expect(drives).toMatchObject({ open: ['door_rr'], telltales: [{ name: 'door_open', on: true }], message: { text: 'Door open, rear right', strong: true } }) // one lamp for all of them
+  expect(at({ data: doors, pose: { ...pose, speed: 0, open: ['door_rr'] } }).message?.strong).toBe(false)
+  const also = (status: string, tone: Does['tone']) => at({ data: doors, pose: { ...pose, open: ['door_rr'] }, functions: [does('fcw', 'FCW', status, tone)] }).message?.text
+  expect([also('Warning', 'strong'), also('Fault', 'fault')]).toEqual(['Collision warning', 'Door open, rear right'])
 })
 
 it('knows the date and the time at P1', () => {

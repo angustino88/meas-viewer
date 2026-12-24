@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Adjust, By, CarLamp, Group, SignalInfo, VehicleData, VehicleMethod, VehicleOptions, VehicleRole, VehicleSetup, Wheel } from '../../api/types'
+import type { Adjust, By, CarLamp, Door, Group, SignalInfo, VehicleData, VehicleMethod, VehicleOptions, VehicleRole, VehicleSetup, Wheel } from '../../api/types'
 import { formatValue } from '../../shared/format'
 import { signalsOf } from '../workspace/compare'
 
@@ -17,7 +17,8 @@ export const ROLES: { role: VehicleRole; label: string }[] = [
   { role: 'range', label: 'Range' }, { role: 'odometer', label: 'Mileage' }, { role: 'outside_temperature', label: 'Outside temperature' }, { role: 'coolant_temperature', label: 'Coolant temperature' }, { role: 'battery_temperature', label: 'Battery temperature' },
   { role: 'ready', label: 'Ready to drive' }, { role: 'check_engine', label: 'Engine warning' }, { role: 'oil_pressure', label: 'Oil pressure warning' }, { role: 'coolant_hot', label: 'Coolant warning' }, { role: 'charging', label: '12 V battery warning' },
   { role: 'brake_system', label: 'Brake warning' }, { role: 'parking_brake', label: 'Parking brake' }, { role: 'abs', label: 'ABS warning' }, { role: 'esc', label: 'ESC warning' }, { role: 'airbag', label: 'Airbag warning' }, { role: 'seat_belt', label: 'Seat belt not fastened' },
-  { role: 'tyre_pressure', label: 'Tyre pressure warning' }, { role: 'fuel_low', label: 'Low fuel warning' }, { role: 'door_open', label: 'Door open' }, { role: 'power_limited', label: 'Power limited' }, { role: 'ev_system', label: 'Electric system warning' },
+  { role: 'tyre_pressure', label: 'Tyre pressure warning' }, { role: 'fuel_low', label: 'Low fuel warning' }, { role: 'door_open', label: 'Any door open' }, { role: 'door_fl', label: 'Front left door open' }, { role: 'door_fr', label: 'Front right door open' },
+  { role: 'door_rl', label: 'Rear left door open' }, { role: 'door_rr', label: 'Rear right door open' }, { role: 'trunk', label: 'Trunk open' }, { role: 'hood', label: 'Hood open' }, { role: 'power_limited', label: 'Power limited' }, { role: 'ev_system', label: 'Electric system warning' },
 ]
 /** Only for the dashboard. The path and the picture do not need them. */
 export const DASHBOARD_ROLES: ReadonlySet<VehicleRole> = new Set(ROLES.slice(ROLES.findIndex((x) => x.role === 'engine_speed')).map((x) => x.role))
@@ -130,7 +131,8 @@ export function adjustText(a: Adjust | undefined): string {
 export const hasWheels = (signals: ReadonlyMap<VehicleRole, unknown>) => (['f', 'r'] as const).some((a) => signals.has(`wheel_speed_${a}l`) && signals.has(`wheel_speed_${a}r`))
 export const canMove = (signals: ReadonlyMap<VehicleRole, unknown>) => signals.has('speed') || hasWheels(signals) || (signals.has('latitude') && signals.has('longitude'))
 
-export interface Pose { x: number; y: number; heading: number; wheel: number; braking: boolean; backwards: boolean; slips: Wheel[]; lamps: CarLamp[]; index: number; way: number; speed: number | null } // way: how far it has driven, in metres. speed: in m/s, less than 0 backwards
+export interface Pose { x: number; y: number; heading: number; wheel: number; braking: boolean; backwards: boolean; slips: Wheel[]; lamps: CarLamp[]; open: Door[]; index: number; way: number; speed: number | null } // way: how far it has driven, in metres. speed: in m/s, less than 0 backwards
+export const DOORS: Door[] = ['door_fl', 'door_fr', 'door_rl', 'door_rr', 'trunk', 'hood']
 const NEAR = 1e9 // ns. Signals start a little later than the recording and end a little earlier
 
 const WAYS = new WeakMap<VehicleData, number[]>()
@@ -170,7 +172,7 @@ export function poseAt(data: VehicleData, t: number): Pose | null {
   return {
     x: known ? between(x0, x1) : x0, y: known ? between(y0, y1) : y0, heading: between(heading[low]!, heading[next]!),
     wheel: data.wheel?.[low] ?? 0, braking: data.braking?.[low] ?? false, backwards: data.backwards?.[low] ?? false,
-    slips: (Object.keys(data.slips) as Wheel[]).filter((w) => data.slips[w]![low]), lamps: (Object.keys(data.lamps) as CarLamp[]).filter((x) => data.lamps[x]![low]), index: low, way: between(wayOf(data)[low]!, wayOf(data)[next]!), speed: data.speed?.[low] ?? null,
+    slips: (Object.keys(data.slips) as Wheel[]).filter((w) => data.slips[w]![low]), lamps: (Object.keys(data.lamps) as CarLamp[]).filter((x) => data.lamps[x]![low]), open: DOORS.filter((x) => data.telltales[x]?.[low]), index: low, way: between(wayOf(data)[low]!, wayOf(data)[next]!), speed: data.speed?.[low] ?? null,
   }
 }
 

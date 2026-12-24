@@ -25,7 +25,7 @@ from app.services.instruments import suggest_instruments
 from app.services.matching import LIKELY, Row, rows_of, score, the_one, usable
 
 MOST_SETUPS = 100  # per user
-_HAD_DASHBOARD = "had_dashboard"  # kept with the options
+_HAD_DASHBOARD = "had_dashboard"  # kept with the options: 1 without the single doors, 2 with them
 
 
 @dataclass
@@ -313,12 +313,14 @@ def remembered(s: Session, measurement_id: str, owner: str) -> VehicleSetupOut |
             # What the dashboard of this car has is only suggested when it differs from the one for
             # which the user chose the signals, or when there was no dashboard at that time.
             signals = {key: x.id for key, x in there.items()}
-            if not setup.options.get(_HAD_DASHBOARD) or any(
-                key in _DASHBOARD and not x for key, x in found.items()
-            ):
+            had = int(setup.options.get(_HAD_DASHBOARD) or 0)
+            if had < 2 or any(key in _DASHBOARD and not x for key, x in found.items()):
                 used = set(signals.values())
                 rows = [x for x in rows_of(s, measurement_id) if usable(x) and x.id not in used]
-                signals = suggest_instruments(rows, set(setup.signals)) | signals
+                more = suggest_instruments(rows, set(setup.signals))
+                if had == 1 and all(x for key, x in found.items() if key in _DASHBOARD):
+                    more = {key: x for key, x in more.items() if key in vocabulary.DOORS}
+                signals = more | signals
             return VehicleSetupOut(
                 known=True,
                 signals=signals,
@@ -346,6 +348,6 @@ def remember(s: Session, owner: str, body: VehicleSetupIn) -> None:
         s.add(row)
         old = [x.id for x in setups[MOST_SETUPS - 1 :]]
         s.execute(delete(VehicleSetup).where(VehicleSetup.id.in_(old)))
-    options = body.options.model_dump() | {_HAD_DASHBOARD: True}
+    options = body.options.model_dump() | {_HAD_DASHBOARD: 2}
     row.signals, row.options, row.updated_at = signals, options, utcnow()
     s.commit()

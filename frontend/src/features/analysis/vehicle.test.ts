@@ -6,7 +6,7 @@ import { adjustText, cameraAround, canMove, chosenSignals, firstOffered, fitCame
 
 const data = (changes: Partial<VehicleData> = {}): VehicleData => ({
   status: 'ready', duration_ns: 3e9, method: 'yaw_rate', methods: ['yaw_rate'], notes: [], stops: 2, offset: 0.2, gaps: 0, t_ns: [1e9, 2e9, 3e9, 4e9], x: [0, 10, null, 20], y: [0, 0, null, 10],
-  heading: [0, 1, 1, 2], values: {}, instruments: {}, telltales: {}, speed: null, from_wheels: false, scale: null, helped: null, slips: { wheel_speed_fl: [false, true, false, false] }, wheel: [0.1, 0.2, 0.3, null], braking: [false, true, true, false], backwards: null, lamps: { left: [false, true, false, true], low_beam: [true, true, true, true] }, ...changes,
+  heading: [0, 1, 1, 2], values: {}, instruments: {}, telltales: { trunk: [true, true, false, false], hood: [false, false, true, true] }, speed: null, from_wheels: false, scale: null, helped: null, slips: { wheel_speed_fl: [false, true, false, false] }, wheel: [0.1, 0.2, 0.3, null], braking: [false, true, true, false], backwards: null, lamps: { left: [false, true, false, true], low_beam: [true, true, true, true] }, ...changes,
 })
 
 it('remembers who has suggested a signal, for the learned signals', () => {
@@ -21,7 +21,7 @@ it('remembers who has suggested a signal, for the learned signals', () => {
 })
 
 it('moves the car evenly between two points', () => {
-  expect(poseAt(data(), 1.5e9)).toEqual({ x: 5, y: 0, heading: 0.5, wheel: 0.1, braking: false, backwards: false, slips: [], lamps: ['low_beam'], way: 5, speed: null, index: 0 })
+  expect(poseAt(data(), 1.5e9)).toEqual({ x: 5, y: 0, heading: 0.5, wheel: 0.1, braking: false, backwards: false, slips: [], lamps: ['low_beam'], open: ['trunk'], way: 5, speed: null, index: 0 })
   expect(poseAt(data(), 2e9)).toMatchObject({ x: 10, y: 0, braking: true, wheel: 0.2, slips: ['wheel_speed_fl'], lamps: ['left', 'low_beam'] })
   // Next to a gap it stays, and inside nobody knows where it is.
   expect(poseAt(data(), 2.5e9)).toMatchObject({ x: 10, y: 0 })
@@ -65,7 +65,7 @@ it('zooms around the pointer', () => {
 })
 
 it('turns the picture, so that the road ahead is to the right', () => {
-  const pose = { x: 100, y: 50, heading: Math.PI / 2, wheel: 0, braking: false, backwards: false, slips: [], lamps: [], index: 0, way: 0, speed: null } // to the north
+  const pose = { x: 100, y: 50, heading: Math.PI / 2, wheel: 0, braking: false, backwards: false, slips: [], lamps: [], open: [], index: 0, way: 0, speed: null } // to the north
   const camera = cameraAround(pose, size, 10)
   const at = (x: number, y: number) => { const p = toScreen(camera, size, x, y); return [Math.round(p.left), Math.round(p.top)] }
   expect(at(100, 50)).toEqual([88, 100]) // left of the middle

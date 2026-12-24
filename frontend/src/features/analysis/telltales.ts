@@ -1,4 +1,4 @@
-import type { Telltale } from '../../api/types'
+import type { Door, Telltale } from '../../api/types'
 
 /** The usual symbols of the warning lamps, drawn around 0 and about 26 high. Their colors are those of UN R121. */
 type Ctx = CanvasRenderingContext2D
@@ -28,7 +28,21 @@ const brake = (ctx: Ctx) => {
   ring(ctx, 0, 0, 13.5, Math.PI - 0.75, Math.PI + 0.75)
 }
 
-const DRAW: Record<Telltale, (ctx: Ctx, color: string, write: Write) => void> = {
+/** The own car from above, its front at the top, about 26 high. What is open stands out. */
+export function openCar(ctx: Ctx, color: string, open: Door[]) {
+  Object.assign(ctx, { strokeStyle: color, fillStyle: color, lineWidth: 1.6, lineCap: 'round', lineJoin: 'round' })
+  ctx.beginPath()
+  ctx.roundRect(-5.5, -12, 11, 24, 4)
+  ctx.stroke()
+  stroke(ctx, [-3.8, -4.5], [3.8, -4.5])
+  stroke(ctx, [-3.8, 6.5], [3.8, 6.5])
+  ctx.lineWidth = 2.6
+  for (const [name, side, y] of [['door_fl', -1, -4], ['door_fr', 1, -4], ['door_rl', -1, 2], ['door_rr', 1, 2]] as const) if (open.includes(name)) stroke(ctx, [side * 6, y], [side * 12.5, y + 4.5])
+  if (open.includes('hood')) fill(ctx, [-3.6, -6.5], [3.6, -6.5], [3, -14.5], [-3, -14.5])
+  if (open.includes('trunk')) fill(ctx, [-3.6, 8.5], [3.6, 8.5], [3, 15], [-3, 15])
+}
+
+const DRAW: Record<Telltale, (ctx: Ctx, color: string, write: Write, open?: Door[]) => void> = {
   ready: (_, color, write) => write('READY', 0, 6, 17, color, { weight: 700 }),
   parking_brake(ctx, color, write) { brake(ctx); write('P', 0.4, 5, 14, color, { weight: 700 }) },
   brake_system(ctx) { brake(ctx); stroke(ctx, [0, -4.5], [0, 1.2]); dot(ctx, 0, 4.8, 1.4) },
@@ -49,13 +63,8 @@ const DRAW: Record<Telltale, (ctx: Ctx, color: string, write: Write) => void> = 
     ctx.lineWidth = 2
     ring(ctx, 6.5, -2.5, 5)
   },
-  door_open(ctx) { // from above
-    ctx.beginPath()
-    ctx.roundRect(-5.5, -12, 11, 24, 4)
-    ctx.stroke()
-    stroke(ctx, [-5.5, -4.5], [5.5, -4.5])
-    stroke(ctx, [-5.5, 7], [5.5, 7])
-    for (const s of [-1, 1]) stroke(ctx, [s * 5.5, -3], [s * 13, 3])
+  door_open(ctx, color, _write, open = []) { // from above, with those doors open that are
+    openCar(ctx, color, open.length ? open : ['door_fl', 'door_fr'])
   },
   oil_pressure(ctx) { // a can with a drop
     outline(ctx, [-9, -2], [3, -2], [6, 1], [13, -4], [4, 7], [-9, 7])
@@ -133,7 +142,7 @@ const DRAW: Record<Telltale, (ctx: Ctx, color: string, write: Write) => void> = 
   },
 }
 
-export function telltale(ctx: Ctx, name: Telltale, color: string, write: Write) {
+export function telltale(ctx: Ctx, name: Telltale, color: string, write: Write, open: Door[] = []) {
   Object.assign(ctx, { strokeStyle: color, fillStyle: color, lineWidth: 2, lineCap: 'round', lineJoin: 'round' })
-  DRAW[name](ctx, color, write)
+  DRAW[name](ctx, color, write, open)
 }

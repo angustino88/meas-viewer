@@ -301,6 +301,22 @@ function drawCar(ctx: CanvasRenderingContext2D, at: { left: number; top: number 
     ctx.fill()
     ctx.restore()
   }
+  // What is open: a door turns around its front edge, which is where it is in the 3D model.
+  const wide = (points: [number, number][]) => {
+    ctx.beginPath()
+    points.forEach(([x, y]) => ctx.lineTo(x * m, y * m))
+    ctx.lineWidth = Math.max(0.12 * m, 3)
+    ctx.lineCap = 'round'
+    ctx.strokeStyle = RED
+    ctx.stroke()
+  }
+  for (const name of pose.open) {
+    const side = name.endsWith('l') ? -1 : 1
+    if (name.startsWith('door')) { const x = name[5] === 'f' ? 2.1 : 1; wide([[x, side * half], [x - 0.5, side * (half + 0.86)]]) }
+    else if (name === 'hood') wide([[2.75, -0.6], [2.75, 0.6]])
+    else wide([[-0.5, -0.6], [-0.5, 0.6]])
+  }
+  ctx.lineWidth = 1.5
   ctx.fillStyle = color.muted
   ctx.globalAlpha = 0.45 // windows
   box(1.75, -0.6, 0.45, 1.2, 0.15)

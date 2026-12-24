@@ -1664,6 +1664,14 @@ BO_ 1291 WarningLamps: 2 ESP
  SG_ PowerLimited : 14|1@1+ (1,0) [0|1] "" GPS
  SG_ EV_SystemWarning : 15|1@1+ (1,0) [0|1] "" GPS
 
+BO_ 1292 Doors: 1 ESP
+ SG_ DoorFL_Open : 0|1@1+ (1,0) [0|1] "" GPS
+ SG_ DoorFR_Open : 1|1@1+ (1,0) [0|1] "" GPS
+ SG_ DoorRL_Open : 2|1@1+ (1,0) [0|1] "" GPS
+ SG_ DoorRR_Open : 3|1@1+ (1,0) [0|1] "" GPS
+ SG_ TrunkOpen : 4|1@1+ (1,0) [0|1] "" GPS
+ SG_ HoodOpen : 5|1@1+ (1,0) [0|1] "" GPS
+
 VAL_ 432 BrakePressed 0 "Released" 1 "Pressed" ;
 VAL_ 432 GearPosition 0 "N" 1 "D" 14 "R" 15 "P" ;
 VAL_ 480 TurnSignal 0 "Off" 1 "Left" 2 "Right" ;
@@ -2056,4 +2064,10 @@ VAL_ 1291 DoorOpen 0 "Closed" 1 "Open" ;
 VAL_ 1291 ReadyLamp 0 "Off" 1 "On" ;
 VAL_ 1291 PowerLimited 0 "No" 1 "Yes" ;
 VAL_ 1291 EV_SystemWarning 0 "OK" 1 "Fault" ;
+VAL_ 1292 DoorFL_Open 0 "Closed" 1 "Open" ;
+VAL_ 1292 DoorFR_Open 0 "Closed" 1 "Open" ;
+VAL_ 1292 DoorRL_Open 0 "Closed" 1 "Open" ;
+VAL_ 1292 DoorRR_Open 0 "Closed" 1 "Open" ;
+VAL_ 1292 TrunkOpen 0 "Closed" 1 "Open" ;
+VAL_ 1292 HoodOpen 0 "Closed" 1 "Open" ;
 VAL_ 1290 DistanceToEmpty 4095 "Not available" ;

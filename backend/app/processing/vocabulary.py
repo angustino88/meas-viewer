@@ -38,10 +38,11 @@ INSTRUMENTS = {
     "range": ("km", "km", "distance"),
     "odometer": ("km", "km", "distance"),
 }
+DOORS = ("door_fl", "door_fr", "door_rl", "door_rr", "trunk", "hood")  # open, or not
 TELLTALES = (  # each one lights up, or not
     "check_engine", "oil_pressure", "coolant_hot", "charging", "brake_system", "parking_brake",
     "abs", "esc", "airbag", "seat_belt", "tyre_pressure", "fuel_low", "door_open", "ready",
-    "power_limited", "ev_system",
+    "power_limited", "ev_system", *DOORS,
 )  # fmt: skip
 VALUES: dict[str, dict[str, object]] = {
     "object": {

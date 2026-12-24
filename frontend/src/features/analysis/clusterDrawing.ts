@@ -1,6 +1,6 @@
 import type { CarLamp } from '../../api/types'
 import { type Acc, type Cluster, grouped, type Sign, steeringText } from './cluster'
-import { TELLTALE_COLORS, telltale, TELLTALE_WIDTH } from './telltales'
+import { openCar, TELLTALE_COLORS, telltale, TELLTALE_WIDTH } from './telltales'
 import type { Tone } from './functions'
 import { drawSign, written } from './signs'
 import { dashes } from './surroundings'
@@ -54,7 +54,7 @@ function whole(ctx: Ctx, c: Cluster, height: number, text: Write) {
   rightDial(ctx, c, text)
   symbols(ctx, c, text)
   if (c.message) box(ctx, c.message, text)
-  if (c.telltales.length) warnings(ctx, c.telltales, text)
+  if (c.telltales.length) warnings(ctx, c, text)
   if (hasInfo(c)) info(ctx, c, height, text)
 }
 function background(ctx: Ctx) {
@@ -302,7 +302,7 @@ function slim(ctx: Ctx, c: Cluster, height: number, text: Write) {
   if (c.message) at(ctx, 0, row - 76, () => box(ctx, c.message!, text))
   const lamps = [
     ...c.lamps.filter((x) => x.on && x.name !== 'left' && x.name !== 'right').map(({ name }) => () => glow(ctx, LAMP_COLORS[name], 9, () => lampSymbol(ctx, name, LAMP_COLORS[name]))),
-    ...c.telltales.filter((x) => x.on).map(({ name }) => () => { if (name === 'ready') ctx.scale(0.7, 0.7); glow(ctx, TELLTALE_COLORS[name], 9, () => telltale(ctx, name, TELLTALE_COLORS[name], text)) }),
+    ...c.telltales.filter((x) => x.on).map(({ name }) => () => { if (name === 'ready') ctx.scale(0.7, 0.7); glow(ctx, TELLTALE_COLORS[name], 9, () => telltale(ctx, name, TELLTALE_COLORS[name], text, c.open)) }),
   ]
   const signs = c.signs.filter((x) => x.tone !== 'quiet').map(({ sign, name, tone }) => () => {
     glow(ctx, TONES[tone], 9, () => at(ctx, 0, -5, () => SYMBOLS[sign](ctx, TONES[tone])))
@@ -327,13 +327,13 @@ function level100(ctx: Ctx, x: number, y: number, symbol: (ctx: Ctx, color: stri
 
 /* ---- Below: the warning lamps, and what the car knows about its trip ---- */
 
-function warnings(ctx: Ctx, lamps: Cluster['telltales'], text: Write) {
+function warnings(ctx: Ctx, { telltales: lamps, open }: Cluster, text: Write) {
   const all = lamps.reduce((sum, x) => sum + TELLTALE_WIDTH(x.name), 0)
   let x = MIDDLE - all / 2
   for (const { name, on } of lamps) {
     const wide = TELLTALE_WIDTH(name)
     const color = on ? TELLTALE_COLORS[name] : '#33404c'
-    const draw = () => telltale(ctx, name, color, text)
+    const draw = () => telltale(ctx, name, color, text, open)
     at(ctx, x + wide / 2, CLUSTER.height + 15, () => (on ? glow(ctx, color, 9, draw) : draw()))
     x += wide
   }
@@ -764,7 +764,7 @@ const SYMBOLS: Record<Sign, (ctx: Ctx, color: string) => void> = {
 }
 
 /** Large enough to be read at once. */
-function box(ctx: Ctx, { text: message, strong }: NonNullable<Cluster['message']>, text: Write) {
+function box(ctx: Ctx, { text: message, strong, open }: NonNullable<Cluster['message']>, text: Write) {
   const color = strong ? RED : AMBER
   const width = 262
   ctx.beginPath()
@@ -774,8 +774,11 @@ function box(ctx: Ctx, { text: message, strong }: NonNullable<Cluster['message']
   Object.assign(ctx, { strokeStyle: color, lineWidth: 1.8 })
   glow(ctx, color, 10, () => ctx.stroke())
   const x = MIDDLE - width / 2 + 24
-  line(ctx, 2.4, color, [x, 67], [x + 10.5, 84.5], [x - 10.5, 84.5], [x, 67])
-  line(ctx, 2.4, color, [x, 73.5], [x, 78])
-  line(ctx, 2.4, color, [x, 81.4], [x, 81.5])
-  text(message, MIDDLE + 14, 83, 20, WHITE, { most: width - 58 })
+  if (open?.length) at(ctx, x + 1, 76, () => openCar(ctx, WHITE, open)) // which one it is
+  else {
+    line(ctx, 2.4, color, [x, 67], [x + 10.5, 84.5], [x - 10.5, 84.5], [x, 67])
+    line(ctx, 2.4, color, [x, 73.5], [x, 78])
+    line(ctx, 2.4, color, [x, 81.4], [x, 81.5])
+  }
+  text(message, MIDDLE + (open?.length ? 18 : 14), 83, 20, WHITE, { most: width - (open?.length ? 66 : 58) })
 }
