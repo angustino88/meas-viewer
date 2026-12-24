@@ -384,6 +384,32 @@ def test_names_and_memory_together(monkeypatch):
     assert names["object.3.distance_y"] == "Obj3_DistY"
 
 
+def test_memory_and_the_dashboard(monkeypatch):
+    rows = [
+        row("BrakePressure", unit="bar"), row("SteeringWheelSpeed", unit="deg/s"),
+        row("KBI_Bremse", unit="bar"), row("ACC_State", "ACC"), row("Q7", "ACC"),
+    ]  # fmt: skip
+    monkeypatch.setattr("app.services.vehicle.rows_of", lambda *_: rows)
+    known: list[Entry] = []
+    monkeypatch.setattr(learned, "inputs", lambda *_: known)
+    before = suggest(None, "m").signals
+    ids = {x.name: x.id for x in rows}
+    assert before["brake_pressure"] == ids["BrakePressure"]
+    assert before["steering_speed"] == ids["SteeringWheelSpeed"]
+    assert before["function.acc.state"] == ids["ACC_State"]
+
+    known += [
+        entry("brake_pressure", "KBI_Bremse", unit="bar"),
+        entry("steering_speed", "SteeringWheelSpeed", right=0, wrong=1, unit="deg/s"),
+        entry("function.acc.state", "Q7", "ACC"),
+    ]
+    after = suggest(None, "m")
+    assert after.signals["brake_pressure"] == ids["KBI_Bremse"], "what is confirmed comes first"
+    assert "steering_speed" not in after.signals, "it was wrong"
+    assert after.signals["function.acc.state"] == ids["Q7"]
+    assert {"brake_pressure", "function.acc.state"} <= set(after.learned)
+
+
 def test_the_examples_for_the_ai():
     where = ai_signals._Where("")
     many = [entry("speed", f"v{i}" * 40) for i in range(9)]
