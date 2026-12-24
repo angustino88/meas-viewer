@@ -220,8 +220,10 @@ def remove(s: Session, w: Workspace) -> tuple[list[Job], list[str]]:
     """
     recordings = s.scalars(select(Measurement).where(Measurement.workspace_id == w.id)).all()
     running = [cleanup.mark_deleting(s, m) for m in recordings if m.status != Status.DELETING]
-    for m in recordings:
-        m.workspace_id = None  # they are hidden already, and gone when their job has run
+    s.flush()
+    # They are hidden already, and gone when their job has run. That can be at this very moment, so
+    # this must not expect that all of them are still there.
+    s.execute(update(Measurement).where(Measurement.workspace_id == w.id).values(workspace_id=None))
     s.execute(
         delete(DatabaseAttachment).where(
             DatabaseAttachment.measurement_id.in_([m.id for m in recordings])

@@ -224,7 +224,7 @@ def _search(s: Session, m: Measurement, check: Check, storage: LocalStorage) -> 
         return {**item, "problem": e.message}
     if found is None:
         return None
-    starts, ends = found
+    starts, ends, _ = found
     return {
         **item,
         "total": len(starts),

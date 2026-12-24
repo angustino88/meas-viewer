@@ -22,6 +22,18 @@ from app.storage.local import LocalStorage
 MAX_SAMPLES = 50_000_000  # of all inputs together, about 800 MB
 
 
+def read_columns(path: Path, columns: list[str], start: int, end: int) -> dict[str, Series]:
+    """Several signals of one message in [start, end], read at once."""
+    filters = [("t_ns", ">=", start), ("t_ns", "<=", end)]
+    table = pq.read_table(path, columns=["t_ns", *columns], filters=filters)
+    t = table["t_ns"].to_numpy()
+    found = {}
+    for name in columns:
+        v = pc.cast(table[name], pa.float64(), safe=False).to_numpy()  # null becomes NaN
+        found[name] = Series(t, np.where(np.isfinite(v), v, np.nan))
+    return found
+
+
 def read_series(
     path: Path,
     column: str,

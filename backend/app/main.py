@@ -19,9 +19,11 @@ from app.api.v1 import (
     frames,
     measurements,
     personal,
+    search,
     signals,
     trash,
     uploads,
+    vehicle,
     workspaces,
 )
 from app.core.config import get_settings
@@ -87,7 +89,9 @@ for module in (
     databases,
     displays,
     personal,
+    search,
     trash,
+    vehicle,
     workspaces,
 ):
     # Required for every endpoint here, so a new one cannot be public by accident.

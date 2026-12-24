@@ -1,0 +1,460 @@
+import {
+  ACESFilmicToneMapping, BackSide, BoxGeometry, type BufferGeometry, Color, DirectionalLight, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Fog, Group, HemisphereLight, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, RingGeometry, Scene as World, Shape, SphereGeometry, type Texture, Vector3, WebGLRenderer,
+} from 'three'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
+import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
+import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import type { VehicleData } from '../../api/types'
+import { area, arrow, band, car, type CarModel, contactShadow, flat, grain, type Kind, type LightModel, lightPost, type Look, look, other, picture, RED, signPost, SIZE, wall } from './models3d'
+import type { Lamp, Light, Sign } from './roadside'
+import { drawSign, LAMPS, written } from './signs'
+import { AXLE, dashes, FRONT, metres, nameOf, REAR, type Scene, type Seen } from './surroundings'
+import type { Camera3D, Pose } from './vehicle'
+
+/** Everything is in metres from the own car: x ahead, y to the left, z up from the road below the rear axle. */
+export const CAMERAS = {
+  behind: { label: 'Behind', title: 'From behind the car', view: { from: [-9.2, 3.2, 4.7], to: [12, 0.6, 0.2] } },
+  driver: { label: 'Driver', title: 'What the driver sees', view: { from: [1.05, 0.36, 1.24], to: [26, 0.15, 0.4] } },
+  side: { label: 'Side', title: 'From the right side', view: { from: [4, -19, 6], to: [10, 0, 0] } },
+  above: { label: 'Above', title: 'From above, with the road ahead at the top', view: { from: [10.9, 0, 52], to: [11, 0, 0] } },
+} satisfies Record<string, { label: string; title: string; view: Camera3D }>
+const RINGS = [10, 25, 50, 100] // m from the front bumper
+const GRID = 10 // m
+const [SIGN_UP, LIGHT_UP] = [2.2, 2.9] // m above the road, when the sensor does not say how high they are
+const COLORS = {
+  light: { sky: '#c9d5df', haze: '#e9eef2', ground: '#b9c2ca', grid: '#98a5b0', lane: '#7f8a93', driven: '#6f7d89', coming: '#ffffff', own: '#dfe3e7', others: '#87929c', people: '#7b8894', lines: '#36424d', rings: '#7f8d99', arrow: '#36424d' },
+  dark: { sky: '#0d1217', haze: '#1c242c', ground: '#2a333c', grid: '#46535f', lane: '#4a545d', driven: '#8796a4', coming: '#c3ccd4', own: '#e4e8ec', others: '#6f7b86', people: '#8a96a1', lines: '#c3ced8', rings: '#7d8b98', arrow: '#c3ced8' },
+}
+
+const KINDS: Record<string, Kind> = { Car: 'car', Truck: 'truck', Motorcycle: 'bike', Bicycle: 'bike', Pedestrian: 'person' }
+/** What is drawn for one thing: from the first sensor that knows what it is, turned to where it drives. */
+export function shapeOf(group: Seen[]): { kind: Kind; at: Seen; heading: number; scale: [number, number, number] } {
+  const at = group.find((o) => KINDS[o.name]) ?? group[0]!
+  const kind = KINDS[at.name] ?? 'box'
+  const moves = group.find((o) => o.moves !== null)?.moves ?? 0
+  // Without a direction from the sensor, a car can only be told from the front or from behind.
+  const guessed = kind === 'person' ? moves : Math.abs(moves) > Math.PI / 2 ? Math.PI : 0
+  const [length, width, height] = SIZE[kind]
+  return { kind, at, heading: group.find((o) => o.heading !== null)?.heading ?? guessed, scale: kind === 'person' ? [1, 1, at.height / height] : [at.length / length, at.width / width, at.height / height] }
+}
+/** The number of samples of the path that are already driven at t. */
+export const drivenAt = (t_ns: number[], t: number) => { const next = t_ns.findIndex((x) => x > t); return next < 0 ? t_ns.length : next }
+/** Whether one looks from inside of the own car, which would then hide everything. */
+export const inside = ({ x, y, z }: { x: number; y: number; z: number }) => x > REAR && x < FRONT && Math.abs(y) < 0.9 && z < 1.5
+
+const edges = () => {
+  const c = (i: number) => [(i & 1 ? 1 : -1) / 2, (i & 2 ? 1 : -1) / 2, i & 4 ? 1 : 0]
+  return new LineSegmentsGeometry().setPositions([[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]].flatMap(([a, b]) => [...c(a!), ...c(b!)]))
+}
+
+/** Parts that are used again in the next picture, so that nothing is built while it plays. */
+class Pool<T extends { visible: boolean }> {
+  private used = 0
+  private readonly all: T[] = []
+  constructor(private readonly make: () => T) {}
+  next(): T {
+    const one = (this.all[this.used++] ??= this.make())
+    one.visible = true
+    return one
+  }
+  start() {
+    this.used = 0
+    for (const one of this.all) one.visible = false
+  }
+}
+
+interface Label { at: Vector3; text: string; more: string; colors: string[]; ring?: true }
+export interface Picture { path: VehicleData; pose: Pose | null; t: number | undefined; scene: Scene | null; colorOf: (sensor: string) => string | null }
+
+export class View3D {
+  private readonly renderer: WebGLRenderer
+  private readonly world = new World()
+  private readonly camera = new PerspectiveCamera(40, 1, 0.1, 900)
+  private readonly controls: OrbitControls
+  private readonly colors: (typeof COLORS)['light']
+  private readonly own: CarModel
+  private readonly looks: { others: Look; people: Look; red: Material; brake: Material }
+  private readonly lane: MeshStandardMaterial
+  private readonly arrows: MeshBasicMaterial
+  private readonly places = new Group() // of the path, which does not move with the car
+  private readonly grid = new Mesh<BufferGeometry, Material>()
+  private readonly way = new Mesh<BufferGeometry, Material[]>()
+  private readonly sky: Mesh
+  private readonly around: Texture
+  private readonly models = new Map<Kind, Pool<Group>>()
+  private readonly boxes = new Map<string, Pool<Group>>()
+  private readonly shadows: Pool<Mesh>
+  private readonly flats = new Map<string, MeshBasicMaterial>()
+  private readonly signs = new Map<string, Pool<Group>>()
+  private readonly faces: Texture[] = []
+  private readonly lights: Pool<LightModel['group']>
+  private readonly lamps: Record<Lamp, Material>
+  private readonly walls = new Map<string, MeshStandardMaterial>()
+  private readonly passing = new Group() // lines and marks, made again for each picture
+  private readonly labels: Pool<{ element: HTMLElement; visible: boolean }>
+  private texts: Label[] = []
+  private path: VehicleData | null = null
+  private zero = { x: 0, y: 0 }
+  private size = { width: 0, height: 0 }
+  private frame = 0
+  private flight: { start: number; from: Vector3[]; to: Vector3[] } | null = null
+  private told: Camera3D | null = null
+
+  /** Throws when the browser has no WebGL. */
+  constructor(private readonly host: HTMLElement, theme: 'light' | 'dark', view: Camera3D | null, private readonly onView: (view: Camera3D) => void) {
+    const c = (this.colors = COLORS[theme])
+    const dark = theme === 'dark'
+    this.renderer = new WebGLRenderer({ antialias: true })
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+    this.renderer.shadowMap.enabled = true
+    this.renderer.shadowMap.type = PCFShadowMap
+    this.renderer.toneMapping = ACESFilmicToneMapping
+    this.renderer.toneMappingExposure = dark ? 0.95 : 1
+    host.prepend(this.renderer.domElement)
+    Object.assign(this.renderer.domElement, { role: 'img', ariaLabel: 'The car and what is around it in 3D' })
+    this.renderer.domElement.addEventListener('webglcontextrestored', this.draw)
+
+    // The paint and the windows reflect this room with soft lamps.
+    const filter = new PMREMGenerator(this.renderer)
+    const room = new RoomEnvironment()
+    this.around = this.world.environment = filter.fromScene(room, 0.04).texture
+    this.world.environmentIntensity = dark ? 0.35 : 0.42
+    room.dispose()
+    filter.dispose()
+
+    this.world.fog = new Fog(c.haze, 55, 230)
+    this.sky = skyOf(c.sky, c.haze)
+    this.world.add(this.sky, new HemisphereLight('#ffffff', dark ? '#3c454e' : '#aeb8c0', dark ? 0.7 : 0.8))
+    const sun = new DirectionalLight('#fffaf2', dark ? 1.6 : 2.7)
+    sun.position.set(6, 22, 34)
+    sun.target.position.set(22, 0, 0)
+    sun.castShadow = true
+    Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, far: 90 })
+    sun.shadow.mapSize.set(4096, 4096)
+    sun.shadow.normalBias = 0.03
+    sun.shadow.radius = 3
+    const ground = new Mesh(new PlaneGeometry(1200, 1200), new MeshStandardMaterial({ color: c.ground, roughness: 1, envMapIntensity: 0.4 }))
+    ground.receiveShadow = true
+    this.lane = new MeshStandardMaterial({ color: c.lane, roughness: 0.95, side: DoubleSide, map: grain(), envMapIntensity: 0.4 })
+    this.arrows = Object.assign(flat(c.arrow), { transparent: true, opacity: 0.75 })
+    this.own = car(look(c.own))
+    this.looks = { others: look(c.others), people: look(c.people), red: flat(RED), brake: new MeshBasicMaterial({ color: '#ff2718', toneMapped: false }) }
+
+    const line = (at: number, along: boolean) => band(along ? [{ x: at, y: -200 }, { x: at, y: 200 }] : [{ x: -200, y: at }, { x: 200, y: at }], 0.045, 0.004)
+    this.grid.geometry = merged(Array.from({ length: 41 }, (_, i) => (i - 20) * GRID).flatMap((at) => [line(at, true), line(at, false)]))
+    this.grid.material = flat(c.grid)
+    this.way.material = [flat(c.driven), Object.assign(flat(c.coming), { transparent: true, opacity: dark ? 0.45 : 0.85 })]
+    this.grid.frustumCulled = this.way.frustumCulled = false
+    this.places.add(this.grid, this.way)
+    const rings = new Mesh(merged(RINGS.map((r) => new RingGeometry(r - 0.02 - r * 0.0012, r + 0.02 + r * 0.0012, 96, 1, -0.75, 1.5))), Object.assign(flat(c.rings), { transparent: true, opacity: 0.8 }))
+    rings.position.set(FRONT, 0, 0.022)
+    this.world.add(sun, sun.target, ground, this.places, rings, this.own.group, this.passing)
+    this.shadows = new Pool(() => { const one = contactShadow(); this.world.add(one); return one })
+
+    this.lamps = { red: flat(LAMPS.red), yellow: flat(LAMPS.yellow), green: flat(LAMPS.green) }
+    this.lights = new Pool(() => { const one = lightPost(this.looks.others); one.group.userData = one; this.world.add(one.group); return one.group })
+
+    this.labels = new Pool(() => {
+      const element = document.createElement('div')
+      host.append(element)
+      return { element, get visible() { return !element.hidden }, set visible(on: boolean) { element.hidden = !on } }
+    })
+    this.camera.up.set(0, 0, 1)
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement)
+    Object.assign(this.controls, { minDistance: 3, maxDistance: 170, maxPolarAngle: 1.55, screenSpacePanning: false, rotateSpeed: 0.7 })
+    this.controls.addEventListener('change', this.later)
+    this.controls.addEventListener('start', () => { this.flight = null })
+    this.controls.addEventListener('end', () => this.tell())
+    this.look(view, false)
+  }
+
+  private tell() {
+    this.told = { from: this.camera.position.toArray(), to: this.controls.target.toArray() }
+    this.onView(this.told)
+  }
+
+  /** null: from behind. The camera flies there, unless the user does not want things to move. */
+  look(view: Camera3D | null, fly = !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (view && view === this.told) return // the user turned it to there
+    const { from, to } = view ?? CAMERAS.behind.view
+    const goal = [new Vector3(...from), new Vector3(...to)]
+    this.flight = { start: fly ? performance.now() : -1e9, from: [this.camera.position.clone(), this.controls.target.clone()], to: goal }
+    this.later()
+  }
+
+  resize(width: number, height: number) {
+    if (!width || !height) return
+    this.size = { width, height }
+    this.renderer.setSize(width, height)
+    this.camera.aspect = width / height
+    this.camera.updateProjectionMatrix()
+    this.draw()
+  }
+
+  show({ path, pose, t, scene, colorOf }: Picture) {
+    if (this.path !== path) {
+      this.path = path
+      const first = path.x.findIndex((x) => x != null)
+      this.zero = first < 0 ? { x: 0, y: 0 } : { x: path.x[first]!, y: path.y[first]! } // the graphics card only has 7 digits
+      this.way.geometry.dispose()
+      this.way.geometry = band(path.x.map((x, i) => (x == null || path.y[i] == null ? null : { x: x - this.zero.x, y: path.y[i]! - this.zero.y })), 0.22, 0.026)
+    }
+    const all = Math.max(path.t_ns.length - 1, 0) * 6
+    const driven = Math.min(Math.max(drivenAt(path.t_ns, t ?? -1) - 1, 0) * 6, all)
+    this.way.geometry.clearGroups()
+    this.way.geometry.addGroup(0, driven, 0)
+    this.way.geometry.addGroup(driven, all - driven, 1)
+
+    for (const pool of [...this.models.values(), ...this.boxes.values(), ...this.signs.values(), this.lights, this.shadows]) pool.start()
+    for (const x of this.passing.children) (x as Mesh).geometry.dispose()
+    this.passing.clear()
+    this.texts = []
+    this.places.visible = !!pose
+    this.own.group.userData.there = !!pose
+    if (pose) {
+      const [x, y] = [pose.x - this.zero.x, pose.y - this.zero.y]
+      const [cos, sin] = [Math.cos(pose.heading), Math.sin(pose.heading)]
+      this.places.rotation.z = -pose.heading
+      this.places.position.set(-(x * cos + y * sin), x * sin - y * cos, 0)
+      this.grid.position.set(Math.round(pose.x / GRID) * GRID - this.zero.x, Math.round(pose.y / GRID) * GRID - this.zero.y, 0)
+      for (const wheel of this.own.front) wheel.rotation.z = pose.wheel
+      for (const { place, tyre } of this.own.wheels) recolor(tyre, pose.slips.includes(`wheel_speed_${place}`) ? this.looks.red : null)
+      for (const lamp of this.own.lamps) recolor(lamp, pose.braking ? this.looks.brake : null)
+      this.shadow((FRONT + REAR) / 2, 0, 0, FRONT - REAR, 1.8)
+    }
+    if (scene) this.others(scene, colorOf, pose)
+    for (const r of RINGS) this.texts.push({ at: new Vector3(FRONT + r * Math.cos(0.62), -r * Math.sin(0.62), 0), text: `${r} m`, more: '', colors: [], ring: true })
+    this.later()
+  }
+
+  private others({ lines, groups, mounted, spaces, signs, lights, health }: Scene, colorOf: Picture['colorOf'], pose: Pose | null) {
+    const colored = (sensor: string) => colorOf(sensor) ?? this.colors.lines
+    const lay = (geometry: BufferGeometry, material: Material) => { const mesh = new Mesh(geometry, material); this.passing.add(mesh); return mesh }
+    const pair = (start: '' | 'road_edge_') => {
+      const left = lines.find((x) => x.side === `${start}left`)
+      const right = left && lines.find((x) => x.side === `${start}right` && x.sensor === left.sensor)
+      return right && [left, right] as const
+    }
+    const surface = pair('road_edge_') ?? pair('')
+    if (surface) { // the road between its edges, or only the own lane, with a grain that stays where it is while the car drives
+      const both = Array.from({ length: Math.min(surface[0].points.length, surface[1].points.length) }, (_, i) => [surface[0].points[i]!, surface[1].points[i]!] as const)
+      const geometry = band(both.map(([a]) => a), 1, 0.012)
+      const position = geometry.getAttribute('position')
+      for (let i = 1; i < both.length; i++) [both[i - 1]![0], both[i - 1]![1], both[i]![1], both[i - 1]![0], both[i]![1], both[i]![0]].forEach((p, k) => position.setXY((i - 1) * 6 + k, p.x, p.y))
+      const [cos, sin] = [Math.cos(pose?.heading ?? 0), Math.sin(pose?.heading ?? 0)]
+      const [x0, y0] = [(pose?.x ?? 0) % 3, (pose?.y ?? 0) % 3]
+      const uv = Array.from({ length: position.count }, (_, i) => { const [x, y] = [position.getX(i), position.getY(i)]; return [(x0 + x * cos - y * sin) / 3, (y0 + x * sin + y * cos) / 3] }).flat()
+      geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2))
+      lay(geometry, this.lane).receiveShadow = true
+    }
+    for (const { points, sensor } of spaces) lay(area(points, 0.018), this.flat(colored(sensor), 0.13))
+    for (const { points, sensor, dashed, width, edge } of lines) {
+      if (edge !== null) { lay(wall(points, 0.16, edge), this.wall(colored(sensor))).castShadow = true; continue }
+      lay(band(dashed ? dashes(points, pose?.way ?? 0).flatMap((x) => [...x, null]) : points, width, 0.03), this.flat(colored(sensor)))
+    }
+    for (const x of signs) this.sign(x, colorOf)
+    for (const x of lights) this.light(x, colorOf)
+    for (const { sensor, x, y, z, yaw } of mounted) {
+      const s = new Shape()
+      s.moveTo(0, 0)
+      s.absarc(0, 0, 0.9, -0.45, 0.45)
+      s.closePath()
+      const mark = lay(new ExtrudeGeometry(s, { depth: 0.03, bevelEnabled: false, curveSegments: 10 }), this.flat(colored(sensor), health.some((h) => h.sensor === sensor && h.problems.length) ? 0.25 : 1)) // not to be trusted now
+      mark.position.set(x, y, Math.max(z + AXLE, 0.05))
+      mark.rotation.z = yaw
+      mark.userData.onCar = true
+    }
+
+    for (const group of groups) {
+      const { kind, at, heading, scale } = shapeOf(group)
+      let pool = this.models.get(kind)
+      if (!pool) this.models.set(kind, (pool = new Pool(() => { const one = other(kind, kind === 'person' || kind === 'bike' ? this.looks.people : this.looks.others); this.world.add(one); return one })))
+      const model = pool.next()
+      model.position.set(at.x, at.y, at.up)
+      model.rotation.z = heading
+      model.scale.set(...(kind === 'box' ? [at.length, at.width, at.height] as const : scale))
+      if (at.up < 0.5) this.shadow(at.x, at.y, heading, at.length, at.width)
+      for (const o of group) {
+        const frame = this.frameOf(colored(o.sensor), o.predicted ? 'guess' : o.selected ? 'selected' : '')
+        frame.position.set(o.x, o.y, o.up)
+        frame.rotation.z = o.heading ?? 0
+        frame.scale.set(o.length, o.width, o.height)
+      }
+      const drives = group.find((o) => o.moves !== null)
+      if (drives) { // to where it is in one second
+        const start = kind === 'person' ? 0.35 : Math.abs(Math.cos(drives.moves! - heading)) * (at.length / 2) + 0.2
+        const pointer = lay(arrow(Math.max(drives.pace!, 0.6)), this.arrows)
+        pointer.position.set(at.x + Math.cos(drives.moves!) * start, at.y + Math.sin(drives.moves!) * start, 0.05)
+        pointer.rotation.z = drives.moves!
+      }
+      const near = group[0]!
+      const pace = group.find((o) => o.pace !== null)?.pace
+      this.texts.push({
+        at: new Vector3(near.x, near.y, Math.max(...group.map((o) => o.up + o.height)) + 0.2), text: `${nameOf(group)} ${metres(Math.hypot(near.ahead, near.side))}`,
+        more: [pace != null && `${Math.round(pace * 3.6)} km/h`, group.every((o) => o.predicted) && 'predicted'].filter(Boolean).join(', '), colors: group.flatMap((o) => colorOf(o.sensor) ?? []),
+      })
+    }
+  }
+
+  private post(x: Sign | Light, usual: number): Vector3 | null {
+    return x.x === null || x.y === null ? null : new Vector3(x.x, x.y, x.z ?? usual)
+  }
+
+  private sign(sign: Sign, colorOf: Picture['colorOf']) {
+    const at = this.post(sign, SIGN_UP)
+    if (!at) return
+    const key = `${sign.kind}|${written(sign.label)}`
+    let pool = this.signs.get(key)
+    if (!pool) {
+      const map = picture(256, (ctx, size) => drawSign(ctx, sign.kind, sign.label, size * 0.49))
+      this.faces.push(map)
+      const face = new MeshBasicMaterial({ map, transparent: true, alphaTest: 0.4, side: DoubleSide, toneMapped: false })
+      pool = new Pool(() => { const one = signPost(face, this.looks.others); this.world.add(one); return one })
+      this.signs.set(key, pool)
+    }
+    const post = pool.next()
+    post.position.copy(at)
+    post.getObjectByName('plate')!.scale.setScalar(sign.size)
+    post.getObjectByName('pole')!.scale.z = Math.max(at.z, 0.1)
+    this.texts.push({ at: at.clone().setZ(at.z + sign.size / 2 + 0.15), text: [sign.label || sign.name, sign.ahead !== null && metres(sign.ahead)].filter(Boolean).join(' '), more: '', colors: [colorOf(sign.sensor) ?? []].flat() })
+  }
+
+  private light(light: Light, colorOf: Picture['colorOf']) {
+    const at = this.post(light, LIGHT_UP)
+    if (!at) return
+    const group = this.lights.next()
+    const { pole, lamps } = group.userData as LightModel
+    group.position.copy(at)
+    pole.scale.z = Math.max(at.z, 0.1)
+    for (const lamp of ['red', 'yellow', 'green'] as const) recolor(lamps[lamp], light.lamps.includes(lamp) ? this.lamps[lamp] : null)
+    this.texts.push({ at: at.clone().setZ(at.z + 0.65), text: [light.name, light.ahead !== null && metres(light.ahead)].filter(Boolean).join(' '), more: light.flashing ? 'flashing' : '', colors: [colorOf(light.sensor) ?? []].flat() })
+  }
+
+  private wall(color: string): MeshStandardMaterial {
+    let found = this.walls.get(color)
+    if (!found) this.walls.set(color, (found = new MeshStandardMaterial({ color, roughness: 0.8, side: DoubleSide })))
+    return found
+  }
+
+  private shadow(x: number, y: number, heading: number, length: number, width: number) {
+    const one = this.shadows.next()
+    one.position.set(x, y, 0.016)
+    one.rotation.z = heading
+    one.scale.set(length + 0.7, width + 0.7, 1)
+  }
+
+  /** The size that a sensor measured, as a box of lines in its color. What it only guesses is pale, and what a function has chosen is bold. */
+  private frameOf(color: string, how: '' | 'guess' | 'selected'): Group {
+    const key = color + how
+    let pool = this.boxes.get(key)
+    if (!pool) {
+      const line = new LineMaterial({ color, linewidth: how === 'selected' ? 3.2 : 1.5, fog: true, toneMapped: false, transparent: how === 'guess', opacity: how === 'guess' ? 0.35 : 1 })
+      const fill = new MeshBasicMaterial({ color, transparent: true, opacity: how === 'guess' ? 0.02 : how ? 0.12 : 0.06, depthWrite: false, toneMapped: false })
+      const [lines, box] = [edges(), new BoxGeometry(1, 1, 1).translate(0, 0, 0.5)]
+      pool = new Pool(() => { const one = new Group().add(new LineSegments2(lines, line), new Mesh(box, fill)); this.world.add(one); return one })
+      this.boxes.set(key, pool)
+    }
+    return pool.next()
+  }
+
+  private flat(color: string, opacity = 1): MeshBasicMaterial {
+    const key = `${color} ${opacity}`
+    let found = this.flats.get(key)
+    if (!found) this.flats.set(key, (found = Object.assign(flat(color), opacity < 1 && { transparent: true, opacity, depthWrite: false })))
+    return found
+  }
+
+  private readonly later = () => { this.frame ||= requestAnimationFrame(this.draw) }
+  private readonly draw = () => {
+    cancelAnimationFrame(this.frame)
+    this.frame = 0
+    if (this.flight) {
+      const { start, from, to } = this.flight
+      const part = Math.min((performance.now() - start) / 500, 1)
+      const even = part * part * (3 - 2 * part)
+      this.camera.position.lerpVectors(from[0]!, to[0]!, even)
+      this.controls.target.lerpVectors(from[1]!, to[1]!, even)
+      if (part === 1) this.flight = null
+      this.controls.update() // asks for the next picture, when it moved
+      if (this.flight) this.later()
+    }
+    const { width, height } = this.size
+    if (!width) return
+    const within = inside(this.camera.position)
+    this.own.group.visible = this.own.group.userData.there === true && !within
+    for (const x of this.passing.children) if (x.userData.onCar) x.visible = !within
+    this.sky.position.copy(this.camera.position).setZ(0)
+    this.renderer.render(this.world, this.camera)
+    this.write(width, height)
+  }
+
+  /** The closest ones first. A name that would cover another one is written above it. If there is no place, it is only in the list. */
+  private write(width: number, height: number) {
+    this.labels.start()
+    const taken: { left: number; top: number; width: number }[] = []
+    for (const { at, text, more, colors, ring } of this.texts) {
+      const p = at.clone().project(this.camera)
+      const [left, place] = [((p.x + 1) / 2) * width, ((1 - p.y) / 2) * height]
+      const wide = ring ? 34 : text.length * 6.6 + (more ? more.length * 6 + 8 : 0) + colors.length * 10 + 18
+      const free = (y: number) => !taken.some((x) => Math.abs(x.left - left) < (x.width + wide) / 2 && Math.abs(x.top - y) < (ring ? 14 : 24))
+      const top = (ring ? [0] : [0, 13, 26, 52]).map((up) => place - up).find(free)
+      if (p.z > 1 || top === undefined || left < wide / 2 || left > width - wide / 2 || top < 24 || top > height - 4) continue
+      taken.push({ left, top, width: wide })
+      const { element } = this.labels.next()
+      const key = [text, more, ...colors].join('|')
+      if (element.dataset.key !== key) {
+        element.dataset.key = key
+        element.className = ring ? 'vehicle-label ring' : 'vehicle-label'
+        const parts = [...colors.map((color) => { const dot = document.createElement('i'); dot.style.background = color; return dot }), document.createElement('b'), document.createElement('span')]
+        parts.at(-2)!.textContent = text
+        parts.at(-1)!.textContent = more
+        element.replaceChildren(...parts)
+      }
+      element.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px) translate(-50%, -100%)`
+    }
+  }
+
+  dispose() {
+    cancelAnimationFrame(this.frame)
+    this.controls.dispose()
+    this.world.traverse((x) => {
+      if (!(x instanceof Mesh)) return
+      x.geometry.dispose()
+      for (const m of [x.material].flat() as (Material & { map?: Texture | null })[]) { m.map?.dispose(); m.dispose() }
+    })
+    for (const x of [...Object.values(this.lamps), ...this.walls.values(), ...this.flats.values(), ...this.faces]) x.dispose()
+    this.lane.map?.dispose()
+    this.around.dispose()
+    this.host.querySelectorAll('.vehicle-label').forEach((x) => x.remove())
+    this.renderer.domElement.remove()
+    this.renderer.dispose()
+    this.renderer.forceContextLoss() // a browser only allows a few of them
+  }
+}
+
+/** From the haze at the horizon to the sky. */
+function skyOf(top: string, horizon: string): Mesh {
+  const geometry = new SphereGeometry(500, 24, 24).rotateX(Math.PI / 2)
+  const [a, b, position] = [new Color(horizon), new Color(top), geometry.getAttribute('position')]
+  const colors = Array.from({ length: position.count }, (_, i) => a.clone().lerp(b, Math.min(Math.max(position.getZ(i) / 230, 0), 1) ** 0.8).toArray()).flat()
+  geometry.setAttribute('color', new Float32BufferAttribute(colors, 3))
+  const mesh = new Mesh(geometry, new MeshBasicMaterial({ vertexColors: true, side: BackSide, fog: false, depthWrite: false, toneMapped: false }))
+  mesh.renderOrder = -1
+  return mesh
+}
+
+function merged(parts: BufferGeometry[]): BufferGeometry {
+  const all = mergeGeometries(parts)
+  parts.forEach((x) => x.dispose())
+  return all
+}
+
+/** null: as it was. */
+function recolor(mesh: Mesh, material: Material | null) {
+  mesh.userData.usual ??= mesh.material
+  mesh.material = material ?? (mesh.userData.usual as Material)
+}

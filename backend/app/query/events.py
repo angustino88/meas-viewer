@@ -47,17 +47,28 @@ def search(
     An event ends at the first sample where the conditions are no longer true, or at
     the last sample of a signal.
     """
+    starts, ends, _ = spans(conditions, match_all, least_ns)
+    return starts, ends
+
+
+def spans(
+    conditions: list[Condition], match_all: bool, least_ns: int = 0
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The same, and the first time at which each event is over.
+
+    That is its end, or 1 ns later if the last sample of a signal still belongs to it.
+    """
     tracks = [_track(c) for c in conditions]
     times = np.unique(np.concatenate([x.t for x in tracks]))
     combine = np.logical_and if match_all else np.logical_or
     state = combine.reduce([_state_at(x, times) for x in tracks])
     # Every track ends with false, so each start has an end.
     edges = np.flatnonzero(np.diff(state, prepend=False, append=False))
-    starts, ends = times[edges[::2]], times[edges[1::2]]
+    starts, stops = times[edges[::2]], times[edges[1::2]]
     # A track ends 1 ns after its last sample, so that this sample counts too.
-    ends = ends - np.isin(ends, [x.last + 1 for x in tracks])
+    ends = stops - np.isin(stops, [x.last + 1 for x in tracks])
     long_enough = ends - starts >= least_ns
-    return starts[long_enough], ends[long_enough]
+    return starts[long_enough], ends[long_enough], stops[long_enough]
 
 
 def _state_at(track: _Track, times: np.ndarray) -> np.ndarray:

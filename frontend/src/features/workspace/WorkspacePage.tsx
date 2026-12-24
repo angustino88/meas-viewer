@@ -12,7 +12,11 @@ import { BookmarksPanel } from '../analysis/BookmarksPanel'
 import { ComputedDialog } from '../analysis/ComputedDialog'
 import { resetEvents } from '../analysis/events'
 import { EventsPanel } from '../analysis/EventsPanel'
+import { SearchDialog } from '../analysis/SearchDialog'
 import { resetXy } from '../analysis/xy'
+import { stopPlay } from '../analysis/play'
+import { resetVehicle } from '../analysis/vehicle'
+import { VehiclePanel } from '../analysis/VehiclePanel'
 import { XyPanel } from '../analysis/XyPanel'
 import { UploadsButton } from '../files/UploadList'
 import { GraphWindow } from '../graph/GraphWindow'
@@ -46,7 +50,7 @@ export function WorkspacePage({ id }: { id: string }) {
   const setBottom = (bottom: BottomPanel | null) => useLayout.setState({ bottom })
 
   useEffect(() => {
-    const clear = () => { reset(); resetEvents(); resetBus(); resetXy(); resetTrace() }
+    const clear = () => { reset(); resetEvents(); resetBus(); resetXy(); resetVehicle(); stopPlay(); resetTrace() }
     clear()
     return () => { void flushSession(); clear() }
   }, [id, reset])
@@ -63,7 +67,7 @@ export function WorkspacePage({ id }: { id: string }) {
   useEffect(() => { if (list) browser.current?.expand(); else browser.current?.collapse() }, [list, browser, canLog])
   // A plot needs more height than a table.
   const bottomPanel = usePanelRef()
-  useEffect(() => { if (bottom === 'xy' && bottomPanel.current && bottomPanel.current.getSize().asPercentage < 45) bottomPanel.current.resize('45%') }, [bottom, bottomPanel, canLog])
+  useEffect(() => { if ((bottom === 'xy' || bottom === 'vehicle') && bottomPanel.current && bottomPanel.current.getSize().asPercentage < 45) bottomPanel.current.resize('45%') }, [bottom, bottomPanel, canLog])
 
   const sources = useMemo((): Source[] => [{ recording: null, letter: null, groups: channels.data ?? [] }, ...compared.map((c, i) => ({ recording: c.id, letter: c.letter, groups: others[i]?.data ?? [] }))],
     [channels.data, compared, others])
@@ -145,6 +149,7 @@ export function WorkspacePage({ id }: { id: string }) {
                       <button type="button" role="tab" aria-selected={bottom === 'events'} onClick={() => setBottom('events')}>Events</button>
                       <button type="button" role="tab" aria-selected={bottom === 'bookmarks'} onClick={() => setBottom('bookmarks')}>Bookmarks</button>
                       <button type="button" role="tab" aria-selected={bottom === 'xy'} onClick={() => setBottom('xy')}>XY plot</button>
+                      <button type="button" role="tab" aria-selected={bottom === 'vehicle'} onClick={() => setBottom('vehicle')}>Vehicle</button>
                       {canLog && <button type="button" role="tab" aria-selected={bottom === 'bus'} onClick={() => setBottom('bus')}>Bus health</button>}
                       <span className="spacer" />
                       {bottom === 'statistics' && <MethodSelect />}
@@ -155,6 +160,7 @@ export function WorkspacePage({ id }: { id: string }) {
                     {bottom === 'events' && <div className="tab-body"><EventsPanel measurementId={id} groups={channels.data} workspace={m.mine ? m.workspace_id : null} /></div>}
                     {bottom === 'bookmarks' && <div className="tab-body"><BookmarksPanel measurementId={id} mine={m.mine} /></div>}
                     {bottom === 'xy' && <div className="tab-body"><XyPanel measurementId={id} groups={groups} /></div>}
+                    {bottom === 'vehicle' && <div className="tab-body"><VehiclePanel measurementId={id} groups={groups} /></div>}
                     {canLog && bottom === 'bus' && <div className="tab-body"><BusPanel measurementId={id} filename={m.filename} groups={groups} mine={m.mine} /></div>}
                   </section>
                 </Panel>
@@ -169,6 +175,7 @@ export function WorkspacePage({ id }: { id: string }) {
       <Guide recording={{ canLog: !!canLog }} />
       <ExportDialog measurementId={id} filename={m.filename} groups={groups} />
       <CompareDialog measurementId={id} />
+      <SearchDialog measurementId={id} groups={groups} />
       <ComputedDialog measurementId={id} groups={groups} mine={m.mine} />
       <BookmarkDialog measurementId={id} mine={m.mine} />
       <Palette sources={sources} />

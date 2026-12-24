@@ -22,7 +22,7 @@ from can.io.blf import (
     CAN_MSG_STRUCT,
 )
 
-from app import samples_network
+from app import samples_network, samples_sensors, samples_traffic
 
 START = datetime(2026, 12, 22, 8, 0, 0, tzinfo=UTC)
 
@@ -398,6 +398,475 @@ def write_error(writer, message: can.Message, i: int) -> None:
         writer._add_object(CAN_ERROR_EXT, data, message.timestamp)
 
 
+VEHICLE_DBC = """VERSION ""
+
+BU_: ESP GPS RADAR CAMERA CORNER
+
+BO_ 416 VehicleDynamics: 8 ESP
+ SG_ YawRate : 0|16@1- (0.01,0) [-200|200] "deg/s" GPS
+ SG_ SteeringWheelAngle : 16|16@1- (0.1,0) [-780|780] "deg" GPS
+
+BO_ 432 VehicleStatus: 8 ESP
+ SG_ VehicleSpeed : 0|16@1+ (0.01,0) [0|400] "km/h" GPS
+ SG_ BrakePressed : 16|1@1+ (1,0) [0|1] "" GPS
+ SG_ GearPosition : 24|4@1+ (1,0) [0|15] "" GPS
+
+BO_ 464 WheelSpeeds: 8 ESP
+ SG_ WheelSpeedFL : 0|16@1+ (0.01,0) [0|400] "km/h" GPS
+ SG_ WheelSpeedFR : 16|16@1+ (0.01,0) [0|400] "km/h" GPS
+ SG_ WheelSpeedRL : 32|16@1+ (0.01,0) [0|400] "km/h" GPS
+ SG_ WheelSpeedRR : 48|16@1+ (0.01,0) [0|400] "km/h" GPS
+
+BO_ 448 GPS_Position: 8 GPS
+ SG_ Latitude : 0|32@1- (1E-007,0) [-90|90] "deg" ESP
+ SG_ Longitude : 32|32@1- (1E-007,0) [-180|180] "deg" ESP
+
+"""
+_LINE = """BO_ {id} Lane_{side}: 8 CAMERA
+ SG_ Lane{side}_Offset : 0|12@1- (0.005,0) [-10|10] "m" ESP
+ SG_ Lane{side}_Angle : 12|12@1- (0.0005,0) [-1|1] "rad" ESP
+ SG_ Lane{side}_Curvature : 24|16@1- (0.00001,0) [-0.3|0.3] "1/m" ESP
+ SG_ Lane{side}_CurvatureRate : 40|12@1- (0.00001,0) [-0.02|0.02] "1/m2" ESP
+ SG_ Lane{side}_Range : 52|7@1+ (1,0) [0|127] "m" ESP
+ SG_ Lane{side}_Valid : 59|1@1+ (1,0) [0|1] "" ESP
+
+"""
+_MORE = """BO_ {id} {name}_Obj{n}: 8 {sender}
+ SG_ {name}_Obj{n}_PosX : 0|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ {name}_Obj{n}_PosY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ {name}_Obj{n}_VelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ {name}_Obj{n}_VelY : 36|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ {name}_Obj{n}_Class : 48|3@1+ (1,0) [0|7] "" ESP
+ SG_ {name}_Obj{n}_Valid : 51|1@1+ (1,0) [0|1] "" ESP
+ SG_ {name}_Obj{n}_Height : 52|6@1+ (0.1,0) [0|6.3] "m" ESP
+ SG_ {name}_Obj{n}_PosZ : 58|6@1- (0.1,0) [-3.2|3.1] "m" ESP
+
+"""
+OBJECTS = 4  # that the camera and the corner radar have in their lists
+VEHICLE_DBC += "".join(_LINE.format(id=i, side=x) for i, x in ((1312, "Left"), (1313, "Right")))
+VEHICLE_DBC += 'VAL_ 432 BrakePressed 0 "Released" 1 "Pressed" ;\n'
+VEHICLE_DBC += 'VAL_ 432 GearPosition 0 "N" 1 "D" 14 "R" 15 "P" ;\n'
+# Two more sensors that see the same. x, y and yaw: where they are, from the rear axle, and to
+# which side they look.
+CAMERA = {
+    "name": "Cam",
+    "x": 1.9,
+    "y": 0.0,
+    "z": 0.93,
+    "yaw": 0.0,
+    "range": 80,
+    "half": 50,
+    "scale": 1.03,
+}
+CORNER = {
+    "name": "CrFL",
+    "x": 3.4,
+    "y": 0.8,
+    "z": 0.2,
+    "yaw": 50.0,
+    "range": 50,
+    "half": 75,
+    "scale": 1.0,
+}
+for _first, _sensor, _sender in ((1328, CAMERA, "CAMERA"), (1344, CORNER, "CORNER")):
+    VEHICLE_DBC = VEHICLE_DBC.replace("VAL_ ", "\0", 1).replace(
+        "\0",
+        "".join(
+            _MORE.format(id=_first + n, n=n + 1, name=_sensor["name"], sender=_sender)
+            for n in range(OBJECTS)
+        )
+        + "VAL_ ",
+    )
+VEHICLE_DBC += "".join(
+    f"VAL_ {1328 + n} Cam_Obj{n + 1}_Class "
+    + " ".join(f'{k} "{v}"' for k, v in samples_sensors.CLASSES.items())
+    + " ;\n"
+    for n in range(OBJECTS)
+)
+VEHICLE_DBC = VEHICLE_DBC.replace("VAL_ ", samples_sensors.MESSAGES + "VAL_ ", 1)
+VEHICLE_DBC += samples_sensors.TEXTS
+WHEELBASE, RATIO = 2.7, 15
+AXLE = 0.32  # m above the road
+YAW_OFFSET = 0.2  # deg/s, as cheap sensors have
+TRACK = 1.55  # m between the left and the right wheels
+TYRES = {"FL": 1.004, "FR": 0.998, "RL": 1.003, "RR": 0.999}  # they are never equally large
+
+
+def vehicle_drive(t: np.ndarray) -> dict[str, np.ndarray]:
+    """Curves, a hard stop, and reversing into a parking space, every 100 s. In SI units."""
+    p = t % 100
+    # fmt: off
+    speed = np.interp(
+        p,
+        [0, 5, 13, 24, 28, 36, 42, 58, 61, 66, 68, 71, 77, 78, 86, 87, 100],
+        [0, 0, 14, 14, 7, 7, 15, 15, 8, 8, 0, 0, 0, -1.5, -1.5, 0, 0],
+    )
+    wheels = np.radians(np.interp(
+        p,
+        [0, 27, 29, 35, 37, 43, 45, 49, 52, 55, 57, 60, 61.5, 65, 67, 76, 77.5, 81, 82, 86, 90],
+        [0, 0, 8, 8, 0, 0, 1.6, 1.6, -1.6, -1.6, 0, 0, -9, -9, 0, 0, 24, 24, -24, -24, 0],
+    ))
+    # fmt: on
+    yaw_rate = speed * np.tan(wheels) / WHEELBASE
+    accel = np.gradient(speed, t)
+    dt = np.diff(t, prepend=t[0])
+    heading = np.radians(60) + np.cumsum(yaw_rate * dt)
+    return {
+        "speed": speed,
+        "wheels": wheels,
+        "yaw_rate": yaw_rate,
+        "brake": (accel * np.sign(speed) < -0.8) | (speed == 0),
+        "gear": np.where(speed < 0, 14, np.where((p > 88) | (p < 4), 15, 1)),
+        "heading": heading,
+        "x": np.cumsum(speed * np.cos(heading) * dt),
+        "y": np.cumsum(speed * np.sin(heading) * dt),
+    }
+
+
+def vehicle_wheels(t: np.ndarray, d: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+    """How fast each wheel turns, in m/s. In the hard stop, the front left one locks twice."""
+    p, turn = t % 100, d["yaw_rate"]
+    found = {}
+    for name, tyre in TYRES.items():
+        v = d["speed"] - turn * (TRACK / 2 if name[1] == "L" else -TRACK / 2)
+        if name[0] == "F":
+            v = np.hypot(v, turn * WHEELBASE)
+        found[name] = np.abs(v) * tyre
+    found["FL"] *= 1 - np.interp(p, [66.3, 66.5, 66.7, 66.9, 67.1, 67.3], [0, 0.7, 0, 0, 0.7, 0])
+    return found
+
+
+BUMPER = 3.65  # m from the rear axle to the front, where the radar and the camera measure from
+
+
+def _road(p: np.ndarray, d: dict[str, np.ndarray]) -> tuple[np.ndarray, ...]:
+    """Its length, position and direction: where the car drives forwards, and then straight on."""
+    ahead = p <= 68
+    way = np.cumsum(d["speed"][ahead] * 0.01)
+    x, y, turn = d["x"][ahead], d["y"][ahead], d["heading"][ahead]
+    more = np.arange(1, 301)
+    return (
+        np.append(way, way[-1] + more),
+        np.append(x, x[-1] + more * np.cos(turn[-1])),
+        np.append(y, y[-1] + more * np.sin(turn[-1])),
+        np.append(turn, np.full(300, turn[-1])),
+    )
+
+
+def _line(i: int, start: float, d: dict, road: tuple, side: float) -> dict[str, float]:
+    """What a camera sends about a line of the road ahead: a curve of the third order."""
+    way, xs, ys, turn = road
+    at = np.linspace(0, 45, 24)
+    h = np.interp(start + at, way, turn)
+    at, h = (v[np.abs(h - h[0]) < 0.7] for v in (at, h))  # sees not further around a curve
+    x = np.interp(start + at, way, xs) - side * np.sin(h) - d["x"][i]
+    y = np.interp(start + at, way, ys) + side * np.cos(h) - d["y"][i]
+    c, s = np.cos(d["heading"][i]), np.sin(d["heading"][i])
+    ahead, left = x * c + y * s - BUMPER, y * c - x * s
+    c3, c2, c1, c0 = np.polyfit(ahead, left, 3)
+    return {
+        "Offset": c0, "Angle": np.arctan(c1), "Curvature": 2 * c2, "CurvatureRate": 6 * c3,
+        "Range": max(np.floor(ahead[-1]), 1),
+    }  # fmt: skip
+
+
+def vehicle_traffic(t: np.ndarray, d: dict[str, np.ndarray]) -> list[dict[str, np.ndarray]]:
+    """Others on the same road: where they are, and what the radar says about them."""
+    n = len(t)
+    there = [
+        {
+            k: np.zeros(n)
+            for k in (
+                "class",
+                "id",
+                "x",
+                "y",
+                "heading",
+                "length",
+                "width",
+                "active",
+                "parked",
+                "against",
+            )
+        }
+        for _ in range(OBJECTS)
+    ]
+    for first in range(0, int(t[-1]) + 1, 100):
+        now = (t >= first) & (t < first + 100)
+        p = t[now] - first
+        road, xs, ys, turn = _road(p, {k: v[now] for k, v in d.items()})
+        way = np.cumsum(d["speed"][now] * 0.01)
+        end = np.interp(min(68, p[-1]), p, way)
+
+        def put(slot, active, along, side, kind, size, number, against=False, parked=False):
+            h = np.interp(along, road, turn)  # noqa: B023
+            one = there[slot]
+            values = {
+                "x": np.interp(along, road, xs) - side * np.sin(h),  # noqa: B023
+                "y": np.interp(along, road, ys) + side * np.cos(h),  # noqa: B023
+                "heading": h + (np.pi if against else 0),
+                "class": kind, "length": size[0], "width": size[1], "id": number,
+                "against": against, "parked": parked,
+            }  # fmt: skip
+            for name, v in values.items():
+                one[name][now] = np.where(active, v, one[name][now])  # noqa: B023
+            one["active"][now] = np.where(active, 1, one["active"][now])  # noqa: B023
+
+        def met(when, gap, speed):  # comes towards the car, and is `gap` ahead of it at `when`
+            return np.interp(when, p, way) + gap - speed * (p - when)  # noqa: B023
+
+        car, truck = (4.5, 1.8), (10.0, 2.5)
+        # The car ahead drives on when the own car becomes slower for the traffic light
+        along = way + 14 + d["speed"][now]
+        along = np.where(p < 55, along, np.interp(55, p, along) + 15 * (p - 55))
+        put(0, (p > 5) & (p < 66), along, 0, 1, car, 11)
+        put(1, (p > 14) & (p < 30), met(14, 220, 9), 3.5, 1, (4.2, 1.75), 12, True)
+        put(1, (p > 43) & (p < 55), met(43, 200, 8), 3.5, 2, truck, 13, True)
+        put(2, (p > 58) & (p < 72), np.full(len(p), end - 4.0), -3.6, 1, car, 14, parked=True)
+        put(1, (p > 58) & (p < 86), np.full(len(p), end + 16.0), 3.5, 1, car, 16, True)
+        walked = np.clip((p - 64) * 1.2 - 4.5, -4.5, 6)
+        put(3, (p > 60) & (p < 72), np.full(len(p), end + 9.0), walked, 3, (0.5, 0.5), 15)
+
+    return _measured(t, d, there, 150)
+
+
+def vehicle_radar(
+    t: np.ndarray, d: dict[str, np.ndarray], traffic: list[dict[str, np.ndarray]]
+) -> list[dict[str, np.ndarray]]:
+    """The whole list of the radar: the others from above, and everything beside the road."""
+    parts = []
+    for k, first in enumerate(range(0, int(t[-1]) + 1, 100)):
+        now = (t >= first) & (t < first + 100)
+        p, own = t[now] - first, {name: v[now] for name, v in d.items()}
+        way = np.cumsum(own["speed"] * 0.01)
+        road = samples_traffic.Road(p, _road(p, own), way, own)
+        things = samples_traffic.things(road, float(np.interp(min(68, p[-1]), p, way)))
+        places = samples_sensors.OBJECTS - len(traffic)
+        parts.append(samples_traffic.into_places(things, own, places, k))
+    more = [
+        {k: np.concatenate([x[k] for x in one]) for k in one[0]} for one in zip(*parts, strict=True)
+    ]
+    return traffic + _measured(t, d, more, samples_traffic.RANGE)
+
+
+def _measured(t: np.ndarray, d: dict, there: list[dict], reach: float) -> list[dict]:
+    """What the radar says about the things at these places."""
+    seen = []
+    c, s = np.cos(d["heading"]), np.sin(d["heading"])
+    for one in there:
+        dx, dy = one["x"] - d["x"], one["y"] - d["y"]
+        ahead, left = dx * c + dy * s, dy * c - dx * s
+        turned = np.angle(np.exp(1j * (one["heading"] - d["heading"])))
+        # To the middle of its rear, or of its front when it comes towards the car
+        half = one["length"] / 2 * np.where(one["against"] > 0, 1, -1)
+        distance = ahead + half * np.cos(turned) - BUMPER
+        vx = one["vx"] if "vx" in one else np.gradient(one["x"], t)
+        vy = one["vy"] if "vy" in one else np.gradient(one["y"], t)
+        valid = (one["active"] > 0) & (distance > 0) & (distance < reach) & (np.abs(left) < 60)
+        seen.append(one | {
+            "valid": valid, "distance_x": distance, "distance_y": left + half * np.sin(turned),
+            "speed_x": np.clip(vx * c + vy * s - d["speed"], -100, 100),
+            "ahead": ahead, "left": left, "own": d["speed"],
+            "speed_y": np.clip(vy * c - vx * s, -50, 50),
+            "turned": np.degrees(turned),
+        })  # fmt: skip
+    return seen
+
+
+def seen_by(sensor: dict, one: dict[str, np.ndarray], t: np.ndarray) -> dict[str, np.ndarray]:
+    """The same object from another place. In the coordinates of the sensor, to its middle."""
+    a = np.radians(sensor["yaw"])
+    dx, dy = one["ahead"] - sensor["x"], one["left"] - sensor["y"]
+    x, y = dx * np.cos(a) + dy * np.sin(a), dy * np.cos(a) - dx * np.sin(a)
+    inside = (np.hypot(x, y) < sensor["range"]) & (
+        np.abs(np.degrees(np.arctan2(y, x))) < sensor["half"]
+    )
+    valid = (one["active"] > 0) & inside
+    if sensor is CAMERA:  # loses the car ahead for a moment
+        valid &= ~((one["id"] == 11) & (t % 100 > 20) & (t % 100 < 23))
+    vx, vy = one["speed_x"], one["speed_y"]
+    height = np.choose(one["class"].astype(int), [0, 1.5, 3.6, 1.8])  # car, truck, pedestrian
+    return {
+        "PosX": x * sensor["scale"], "PosY": y,
+        "VelX": vx * np.cos(a) + vy * np.sin(a), "VelY": vy * np.cos(a) - vx * np.sin(a),
+        "Class": one["class"], "Valid": valid,
+        "Height": height, "PosZ": height / 2 - AXLE - sensor["z"],
+    }  # fmt: skip
+
+
+def _seen_messages(i: int, t: float, d: dict, more: dict, roads: dict) -> list[tuple]:
+    """What the corner radar sends every 50 ms, and the camera every 40 ms."""
+    messages = []
+    for name, objects in more.items():
+        if i % (4 if name == "Cam" else 5) == 0:
+            for n, one in enumerate(objects, 1):
+                values = {k: float(x[i]) if one["Valid"][i] else 0 for k, x in one.items()}
+                messages.append((
+                    0.003 + n * 2e-4, f"{name}_Obj{n}",
+                    {f"{name}_Obj{n}_{k}": v for k, v in values.items()},
+                ))  # fmt: skip
+    if i % 4 == 0:
+        p, first = t % 100, i - round(t % 100 * 100)
+        if first not in roads:  # the same way is driven again every 100 s
+            now = slice(first, first + 10_000)
+            part = {k: v[now] for k, v in d.items()}
+            one = _road(np.arange(len(part["x"])) * 0.01, part)
+            roads[first] = one, np.cumsum(part["speed"] * 0.01)
+        road, way = roads[first]
+        for late, side, offset in ((0.002, "Left", 1.75), (0.0022, "Right", -1.75)):
+            line = "Offset Angle Curvature CurvatureRate Range".split()
+            values = dict.fromkeys(line, 0) | {"Valid": 0}
+            if p < 70:
+                start = way[i - first] + BUMPER
+                values = _line(i, start, d, road, offset) | {"Valid": 1}
+            messages.append((
+                late, f"Lane_{side}", {f"Lane{side}_{k}": float(v) for k, v in values.items()}
+            ))  # fmt: skip
+    return messages
+
+
+class _Sensors:
+    """Everything that the sensors say besides the distances. The same road comes every 100 s."""
+
+    def __init__(self, t: np.ndarray, d: dict, objects: list[dict], db) -> None:
+        self.t, self.d, self.objects = t, d, objects
+        self.count = sum((x["valid"] > 0).astype(int) for x in objects)
+        self.frames = []
+        for n, one in enumerate(objects, 1):
+            now = slice(None, None, 5)
+            about = samples_sensors.about(t, one)
+            values = {f"Obj{n:02}_{k}": np.where(one["valid"], v, 0)[now] for k, v in about.items()}
+            message = db.get_message_by_name(f"Object_{n:02}")
+            self.frames.append((message.name, samples_traffic.packed(message, values)))
+        self.cameras: dict[int, tuple] = {}
+
+    def _camera(self, first: int) -> tuple:
+        if first not in self.cameras:
+            now = slice(first, first + 10_000)
+            part = {k: v[now] for k, v in self.d.items()}
+            p, way = np.arange(len(part["x"])) * 0.01, np.cumsum(part["speed"] * 0.01)
+            road = _road(p, part)
+            camera = samples_sensors.Camera(CAMERA["x"], CAMERA["z"], road, way, p)
+            self.cameras[first] = camera, road, way
+        return self.cameras[first]
+
+    def messages(self, i: int) -> list[tuple]:
+        p, found = self.t[i] % 100, []
+        if i % 5 == 0:  # the radar
+            for n, (name, frames) in enumerate(self.frames):
+                found.append((0.001 + n * 2e-4, name, frames[i // 5]))
+        if i % 10 == 0:
+            found.append((0.0027, "RadarHeader", {
+                "Radar_ObjNum": int(self.count[i]),
+                "Radar_Blind": int(86 < p < 92), "Radar_Fail": 0,
+                "Radar_AziOutOfSpec": 0, "Radar_OrientYaw": 0.35,
+            }))  # fmt: skip
+            found.append((0.0028, "CameraStatus", {
+                "Cam_SensorState": 0 if p < 1 else 2 if 50 < p < 54 else 1,
+                "Cam_HighTemperature": int(50 < p < 54),
+            }))  # fmt: skip
+            limit = [v for start, v in samples_sensors.LIMITS if start <= p][-1]
+            found.append((0.0029, "CameraSpeedLimit", {
+                "SpeedLimit_Value": limit, "SpeedLimit_Valid": int(limit > 0),
+                "SpeedLimit_Source": 1 if limit else 0,
+            }))  # fmt: skip
+        if i % 4 == 0:
+            found += self._seen_by_camera(i, p)
+        return found
+
+    def _seen_by_camera(self, i: int, p: float) -> list[tuple]:
+        first = i - round(p * 100)
+        camera, road, way = self._camera(first)
+        own = self.d["x"][i], self.d["y"][i], self.d["heading"][i]
+        on_road = p < 70
+        found, edges = [], {}
+        signs = camera.signs(own) if on_road else {1: {}, 2: {}}
+        names = "ID Valid Type Value DistX DistY DistZ Confidence".split()
+        for n, one in signs.items():
+            values = {f"Sign{n}_{k}": one.get(k, 0) for k in names}
+            found.append((0.0024 + n * 1e-4, f"CameraSign_{n}", values))
+        light = camera.lights(own, p) if p < 76 else {}
+        names = "ID Valid Color Flashing DistX DistY DistZ Confidence Relevant".split()
+        found.append(
+            (0.0027, "CameraLight_1", {f"TrafficLight1_{k}": light.get(k, 0) for k in names})
+        )
+        for side, offset in samples_sensors.EDGES.items():
+            line = {f"Lane{side}_{k}": 0 for k in ("Type", "Color", "Confidence", "MarkingWidth")}
+            c = dict.fromkeys(("C0", "C1", "C2", "C3", "ViewRange", "Valid", "Type"), 0)
+            edges[side] = {}
+            if on_road:
+                line = {f"Lane{side}_Type": 2 if side == "Left" else 1, f"Lane{side}_Color": 1,
+                        f"Lane{side}_Confidence": 96, f"Lane{side}_MarkingWidth": 0.12}  # fmt: skip
+                one = _line(i, way[i - first] + BUMPER, self.d, road, offset)
+                c = {"C0": one["Offset"], "C1": np.tan(one["Angle"]), "C2": one["Curvature"] / 2,
+                     "C3": np.clip(one["CurvatureRate"] / 6, -0.004, 0.004),
+                     "ViewRange": one["Range"], "Valid": 1,
+                     "Type": 1 if side == "Right" else 3}  # fmt: skip
+                edges[side] = c
+            found.append((0.0023, f"LaneInfo_{side}", line))
+            values = {f"RoadEdge{side}_{k}": float(v) for k, v in c.items()}
+            found.append((0.00235, f"RoadEdge_{side}", values))
+        boxes = [
+            (one["ahead"][i] - CAMERA["x"], one["left"][i], one["length"][i], one["width"][i])
+            for one in self.objects
+            if one["active"][i] > 0 and abs(one["ahead"][i]) < 60
+        ]
+        ahead = BUMPER - CAMERA["x"]
+        rays = samples_sensors.free_space(edges, boxes, ahead) if on_road else {}
+        for n in range(samples_sensors.RAYS // 4):
+            values = {f"FreeSpace{n * 4 + k}_{axis}": rays.get(f"FreeSpace{n * 4 + k}_{axis}", 0)
+                      for k in range(1, 5) for axis in "XY"}  # fmt: skip
+            found.append((0.003 + n * 1e-4, f"FreeSpace_{n + 1}", values))
+        return found
+
+
+def write_vehicle_log(path: Path, seconds: float) -> None:
+    """For the vehicle view. The position and all others on the road are invented."""
+    db = cantools.database.load_string(VEHICLE_DBC, "dbc")
+    t = np.arange(0, seconds, 0.01)
+    d = vehicle_drive(t)
+    traffic, roads, wheels = vehicle_traffic(t, d), {}, vehicle_wheels(t, d)
+    more = {x["name"]: [seen_by(x, one, t) for one in traffic] for x in (CAMERA, CORNER)}
+    sensors = _Sensors(t, d, vehicle_radar(t, d, traffic), db)
+    rng = np.random.default_rng(3)
+    yaw = np.degrees(d["yaw_rate"]) + YAW_OFFSET + rng.normal(0, 0.05, len(t))
+    lat = 50 + np.degrees(d["y"] / 6_371_000)
+    lon = 10 + np.degrees(d["x"] / 6_371_000 / np.cos(np.radians(50)))
+    with can.Logger(path) as writer:
+        for i, x in enumerate(t):
+            messages = [
+                (0.0002, "VehicleDynamics",
+                 {"YawRate": yaw[i], "SteeringWheelAngle": np.degrees(d["wheels"][i]) * RATIO}),
+                (0.0005, "VehicleStatus",
+                 {"VehicleSpeed": abs(d["speed"][i]) * 3.6, "BrakePressed": int(d["brake"][i]),
+                  "GearPosition": int(d["gear"][i])}),
+                (0.0006, "WheelSpeeds",
+                 {f"WheelSpeed{k}": v[i] * 3.6 for k, v in wheels.items()}),
+            ]  # fmt: skip
+            if i % 20 == 0:
+                position = {"Latitude": lat[i], "Longitude": lon[i]}
+                messages.append((0.0008, "GPS_Position", position))
+            messages += _seen_messages(i, x, d, more, roads)
+            messages += sensors.messages(i)
+            messages.sort(key=lambda m: m[0])
+            for late, name, values in messages:
+                message = db.get_message_by_name(name)
+                write_frame(
+                    writer,
+                    can.Message(
+                        timestamp=START.timestamp() + x + late,
+                        arbitration_id=message.frame_id,
+                        is_extended_id=False,
+                        data=values
+                        if isinstance(values, bytes)
+                        else message.encode(values, strict=False),
+                        is_fd=message.length > 8,
+                        bitrate_switch=message.length > 8,
+                        channel=0,
+                    ),
+                )
+
+
 def write_all(folder: Path, seconds: float = 120) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "sample.dbc").write_text(DBC)
@@ -410,6 +879,8 @@ def write_all(folder: Path, seconds: float = 120) -> None:
         samples_network.write_log(folder / name, seconds, START.timestamp())
     for name in ("sample_container.blf", "sample_container.asc"):
         samples_network.write_container_log(folder / name, seconds, START.timestamp())
+    (folder / "vehicle.dbc").write_text(VEHICLE_DBC)
+    write_vehicle_log(folder / "vehicle.blf", seconds)
 
 
 if __name__ == "__main__":

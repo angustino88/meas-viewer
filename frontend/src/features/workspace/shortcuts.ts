@@ -4,12 +4,13 @@ import { api } from '../../api/client'
 import type { Bookmark, SignalInfo } from '../../api/types'
 import { stepEvent } from '../analysis/events'
 import { betweenProbes, fit, fitBetweenProbes, goHome, moveCurves, roundAxes, saveHome, stackSignals, zoom } from '../graph/scaling'
+import { togglePlay } from '../analysis/play'
 import type { Pin } from '../trace/pins'
 import { partsOf } from './data'
 import { chooseSignals } from './signalFile'
 import { type ProbeName, PROBES, useWorkspace } from './store'
 
-export type BottomPanel = 'trace' | 'statistics' | 'events' | 'bookmarks' | 'xy' | 'bus'
+export type BottomPanel = 'trace' | 'statistics' | 'events' | 'bookmarks' | 'xy' | 'vehicle' | 'bus'
 
 /** Signals whose properties are open, and the legend row next to which they are shown. */
 interface Styling { ids: string[]; x: number; top: number; bottom: number }
@@ -210,6 +211,8 @@ export const SHORTCUTS = {
     image: { label: 'Save the graph as an image', show: 'Shift S', keys: ['shift+s'], run: (s) => s.panes.length && void import('../graph/image').then((x) => x.saveImage()) },
     copyImage: { label: 'Copy the graph as an image', show: 'Shift C', keys: ['shift+c'], run: (s) => s.panes.length && void import('../graph/image').then((x) => x.copyImage()) },
     xyPlot: { label: 'XY plot', show: 'J', keys: ['j'], run: () => useLayout.setState((x) => ({ bottom: x.bottom === 'xy' ? null : 'xy' })) },
+    vehicle: { label: 'Vehicle from above', show: 'Shift V', keys: ['shift+v'], run: () => useLayout.setState((x) => ({ bottom: x.bottom === 'vehicle' ? null : 'vehicle' })) },
+    play: { label: 'Play or pause: P1 moves by itself', show: 'Shift Space', keys: ['shift+ '], run: togglePlay },
     sampleBack: { label: 'Probe to the previous sample', show: '<', keys: ['<'], run: (s) => stepSample(s, false) },
     sampleOn: { label: 'Probe to the next sample', show: '>', keys: ['>'], run: (s) => stepSample(s, true) },
     nextEvent: { label: 'Go to the next event', show: 'N', keys: ['n'], run: () => stepEvent(1) },
@@ -254,7 +257,7 @@ const COMMANDS = Object.assign({}, ...Object.values(SHORTCUTS)) as Record<Comman
 export const allCommands = () => Object.entries(COMMANDS) as [Command, Shortcut][]
 const BY_KEY = new Map(Object.values(COMMANDS).flatMap((c) => c.keys.map((k) => [k, c] as const)))
 // Before the first signal is read, the length of a recording can be unknown.
-const ALWAYS = new Set([COMMANDS.help, COMMANDS.guide, COMMANDS.import, COMMANDS.list, COMMANDS.search, COMMANDS.panel, COMMANDS.palette, COMMANDS.displays, COMMANDS.compute, COMMANDS.compare, COMMANDS.xyPlot])
+const ALWAYS = new Set([COMMANDS.help, COMMANDS.guide, COMMANDS.import, COMMANDS.list, COMMANDS.search, COMMANDS.panel, COMMANDS.palette, COMMANDS.displays, COMMANDS.compute, COMMANDS.compare, COMMANDS.xyPlot, COMMANDS.vehicle])
 
 function execute(command: Shortcut) {
   const s = useWorkspace.getState()

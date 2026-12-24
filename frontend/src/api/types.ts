@@ -182,6 +182,69 @@ export interface ExportRequest {
 /** Pairs of two signals, in the order of time. Points that cover each other are left out. */
 export interface XyData { status: 'ready'; samples: number; t_ns: number[]; x: number[]; y: number[] }
 
+/** What a signal is in the vehicle view. */
+export type Wheel = 'wheel_speed_fl' | 'wheel_speed_fr' | 'wheel_speed_rl' | 'wheel_speed_rr'
+export type VehicleRole = 'speed' | Wheel | 'yaw_rate' | 'steering' | 'brake' | 'gear' | 'latitude' | 'longitude'
+export type VehicleMethod = 'all' | 'gps' | 'yaw_rate' | 'wheels' | 'steering' | 'straight'
+/** Where a sensor is, in metres from the middle of the rear axle and degrees to the left, and how it measures. */
+export interface SensorOptions { x: number; y: number; z: number; yaw: number; objects_right: boolean; objects_ground: boolean; objects_center: boolean; lanes_right: boolean }
+export interface VehicleOptions {
+  wheelbase: number; ratio: number; yaw_right: boolean; steering_right: boolean; path: 'auto' | Exclude<VehicleMethod, 'straight'>
+  track: number; wheel_radius: number; speed_signal: boolean
+  objects_right: boolean; objects_ground: boolean; objects_center: boolean; objects_from: number; objects_from_z: number; lanes_right: boolean; lanes_from: number // of the signals without the name of a sensor
+  sensors: Record<string, SensorOptions>
+}
+/** What the DBC file does not say, or says differently: factor * value + offset, in this unit. */
+export interface Adjust { factor: number; offset: number; unit: string; values: Record<string, string> }
+/** Signals by what they are: a VehicleRole, or around the car, such as object.3.distance_x and front_camera/lane.left.offset. */
+export interface VehicleSetup { known: boolean; signals: Record<string, string>; adjust: Record<string, Adjust>; options: VehicleOptions }
+
+type Series = (number | null)[]
+/** Values over time, by the names of backend/app/processing/vocabulary.py. null: not known. States are places in `texts`. */
+export type Told = Partial<Record<string, Series>>
+/** Its key is its number, or front_radar/3 for a sensor with a name. */
+export interface Thing { key: string; [value: string]: Series | string | undefined }
+/** One object. Metres from the rear axle, or from the sensor when the key has its name: front_radar/3. null: not seen. */
+export interface RoadUser extends Thing { distance_x: Series; distance_y: Series }
+export interface SurroundingsData {
+  status: 'ready'
+  t_ns: number[]
+  objects: RoadUser[]
+  signs: Thing[]
+  lights: Thing[]
+  lanes: Record<string, Told & { offset: Series }> // left, front_camera/left
+  spaces: Record<string, { points: { x: Series; y: Series }[]; confidence?: Series }> // these and the next ones by the sensor
+  road: Record<string, Told>
+  limit: Record<string, Told>
+  health: Record<string, Told>
+  texts: string[]
+  notes: string[]
+}
+
+/** The car over time. Positions are in metres and angles in radians, to the left. null: not known. */
+export interface VehicleData {
+  status: 'ready'
+  duration_ns: number | null // of the recording. In MF4 files it is only known after the first signal is read
+  method: VehicleMethod
+  methods: VehicleMethod[]
+  notes: string[]
+  stops: number
+  offset: number | null // of the yaw rate, in degrees per second
+  gaps: number
+  t_ns: number[]
+  x: (number | null)[]
+  y: (number | null)[]
+  heading: number[]
+  values: Partial<Record<VehicleRole, (number | null)[]>>
+  speed: (number | null)[] | null // m/s, less than 0 backwards
+  from_wheels: boolean // the speed
+  scale: number | null // true speed / speed of the signals, measured with GPS
+  slips: Partial<Record<Wheel, boolean[]>>
+  wheel: (number | null)[] | null
+  braking: boolean[] | null
+  backwards: boolean[] | null
+}
+
 /** A comment on one recording. A point in time ends where it starts. */
 export interface Bookmark extends TimeRange { id: string; text: string; updated_at: string }
 
@@ -252,6 +315,41 @@ export interface EventList {
   total_ns: number
   events: TimeRange[]
 }
+
+/** A signal as it is called where the search was written. */
+export interface WantedSignal { name: string; group: string; source: string; unit: string; states: Record<string, number> }
+/** A signal of another recording: value * factor + offset has the unit of the wanted one. */
+export interface MatchedSignal {
+  id: string
+  name: string
+  group: string
+  source: string
+  unit: string
+  value_table: Record<string, string> | null
+  factor: number
+  offset: number
+  states: Record<string, { value: number | null; text: string | null }> // by the text of the wanted one
+  note: string | null
+}
+export type Match =
+  | { status: 'found'; how: 'same' | 'link'; signal: MatchedSignal }
+  | { status: 'question'; suggestions: MatchedSignal[]; likely?: boolean }
+  | { status: 'none'; reason: string }
+export interface SignalLink { id: string; name: string; group: string; source: string; other_name: string; other_group: string; other_source: string; states: Record<string, string> }
+export interface HitQuery extends EventQuery { values: string[]; most: number }
+export type HitValues = { id: string; problem: string } | {
+  id: string
+  problem?: undefined
+  value_table: Record<string, string> | null
+  min: number | null // of the whole recording
+  max: number | null
+  mean: number | null
+  at: (number | null)[] // at the start of each event
+  lows: (number | null)[] // and during it
+  highs: (number | null)[]
+}
+export interface HitList extends EventList { longest_ns: number; values: HitValues[] }
+export interface SavedSearch { id: string; name: string; updated_at: string }
 
 /** Frames with the same fault. Those close together are one entry, and the largest 100 are listed. */
 export interface Faults { frames: number; count: number; list: (TimeRange & { count: number })[] }

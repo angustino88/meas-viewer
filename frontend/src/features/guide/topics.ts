@@ -7,6 +7,7 @@ import rule from './pictures/rule.webp'
 import signals from './pictures/signals.webp'
 import timeout from './pictures/timeout.webp'
 import trace from './pictures/trace.webp'
+import vehicle from './pictures/vehicle.webp'
 
 export interface Topic {
   id: string
@@ -125,9 +126,30 @@ export const TOPICS: Topic[] = [
     ],
     tips: [
       '**Save as check** runs the search in every new recording of the workspace, and the list of files shows how often it happens.',
+      '**Search in other recordings** finds the same in as many files as you tick, also when their signals have other names or units.',
       '**Statistics P1 to P2** gives minimum, maximum and mean of this time.',
     ],
     open: { label: 'Open the events', run: panel('events') },
+  },
+  {
+    id: 'vehicle', title: 'See the car and the traffic', picture: vehicle,
+    steps: [
+      'Open **Vehicle**.',
+      'Check the suggested signals, or load the mapping file of your car. The best path comes from GPS, the four wheel speeds and the yaw rate together. At least a speed or GPS is needed.',
+      'Click **Keep these signals**. Later recordings with these names use them too.',
+      'Click the play button, or press `Shift` `Space`: P1 moves in the graph, and the car drives.',
+      '**Around the car** shows other road users, lanes, traffic signs and lights. **3D** shows the same from behind, from the seat of the driver, from the side or from above: drag to turn it. **Path** shows the whole way: click it to put P1 there. Turn the mouse wheel to zoom.',
+    ],
+    tips: [
+      '**Save mapping** gives a table for Excel with every input. Write the names of your signals in it, then use **Load mapping**. One row with `Obj{n}_DistX` is enough for all objects.',
+      'For other road users, open **Other road users** under **Signals** and choose the signals of one object. The other objects are found by their names.',
+      '**New sensor** adds one more radar or camera, with its own signals and its place on the car. **Around the car** then shows which sensors see the same thing, and how far they are apart.',
+      'Click an object in the list for everything that the sensor says about it. A note there says when a sensor is blind or too hot.',
+      'A wheel that locks or spins is red. The speed is then taken from the other wheels.',
+      'Without GPS the error of the path grows with time. It is good for single manoeuvres, not for a whole drive.',
+      'If the path is mirrored, change **Positive yaw rate** under **Signals**.',
+    ],
+    open: { label: 'Open the vehicle', run: panel('vehicle') },
   },
   {
     id: 'files', title: 'Export and import', picture: exporting,

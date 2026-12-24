@@ -105,7 +105,8 @@ def test_computed_signals_build_on_each_other(client, drive):
     r = client.delete(f"{url}/{ms}")
     assert r.status_code == 409 and "used by Fast" in r.json()["detail"]
     assert client.delete(f"{url}/{fast['id']}").status_code == 204
-    assert client.delete(f"{url}/{ms}").status_code == 204
+    # Its values can be there a moment before its calculation is marked as finished.
+    wait_for(lambda: client.delete(f"{url}/{ms}").status_code == 204)
 
 
 def test_computed_signal_errors(client, drive):

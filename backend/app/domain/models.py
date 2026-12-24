@@ -464,6 +464,50 @@ class CheckResult(Base):
     checked_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
 
 
+class SignalLink(Base):
+    """Two names of the same signal, as a user has said it for a search over recordings."""
+
+    __tablename__ = "signal_links"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    owner: Mapped[str] = mapped_column(String(32), index=True)  # user
+    name: Mapped[str] = mapped_column(String(512))
+    group_name: Mapped[str] = mapped_column(String(255))
+    source: Mapped[str] = mapped_column(String(255), default="")
+    other_name: Mapped[str] = mapped_column(String(512))
+    other_group: Mapped[str] = mapped_column(String(255))
+    # Only used when the message is on several channels
+    other_source: Mapped[str] = mapped_column(String(255), default="")
+    states: Mapped[dict] = mapped_column(JSON, default=dict)  # text -> text of the other one
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, onupdate=utcnow)
+
+
+class SavedSearch(Base):
+    """A search over recordings with what it has found, which stays when they are deleted."""
+
+    __tablename__ = "saved_searches"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    owner_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", name="fk_saved_search_owner"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(120))
+    content: Mapped[dict] = mapped_column(JSON)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, onupdate=utcnow)
+
+
+class VehicleSetup(Base):
+    """Which signals move the car in the vehicle view, for all recordings that have them."""
+
+    __tablename__ = "vehicle_setups"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    owner: Mapped[str] = mapped_column(String(32), index=True)  # user
+    signals: Mapped[dict] = mapped_column(JSON)  # role -> name, group and source
+    options: Mapped[dict] = mapped_column(JSON)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, onupdate=utcnow)
+
+
 class CheckNames(Base):
     """What was said about live counters and checksums, see processing/checks.py."""
 

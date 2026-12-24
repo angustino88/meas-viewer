@@ -1,6 +1,7 @@
 """DBC files that are attached by themselves, as in an earlier recording."""
 
 import os
+import re
 import sqlite3
 import subprocess
 import sys
@@ -10,9 +11,9 @@ from pathlib import Path
 import can
 import pytest
 from conftest import API, upload_ready
-from sqlalchemy import delete, select
+from sqlalchemy import delete, event, select
 
-from app.core.db import session_scope
+from app.core.db import get_engine, session_scope
 from app.domain.models import DatabaseChoice, Measurement
 from app.services import databases
 
@@ -92,6 +93,29 @@ def test_recordings_that_were_uploaded_before(client, tmp_path):
     with ThreadPoolExecutor(4) as pool:  # some browsers at the same time
         list(pool.map(lambda _: open_it(client, second), range(4)))
     assert attached(client, second) == [(1, "a.dbc", "one.blf")]
+
+
+def test_opening_locks_in_one_order(client, tmp_path):
+    """The recording before the workspace, with and without a new DBC. Otherwise two browsers that
+    open the same recording can wait for each other, and PostgreSQL stops one of them."""
+    first, second = (record(client, tmp_path, x, CAR_A) for x in ("one.blf", "two.blf"))
+    attach(client, first, dbc(client, "a.dbc", CAR_A))
+    changed = []
+
+    def note(_connection, _cursor, statement, *_):
+        if match := re.match(r"UPDATE (measurements|workspaces) ", statement):
+            changed.append(match[1])
+
+    engine = get_engine()
+    event.listen(engine, "before_cursor_execute", note)
+    try:
+        for _ in range(2):  # attaches it, and then there is nothing to do
+            changed.clear()
+            open_it(client, second)
+            assert changed[0] == "measurements" and changed[-1] == "workspaces"
+            assert changed.count("workspaces") == 1
+    finally:
+        event.remove(engine, "before_cursor_execute", note)
 
 
 def test_another_car_keeps_its_own_dbc(client, tmp_path):

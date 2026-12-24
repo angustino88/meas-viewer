@@ -1,10 +1,12 @@
+import math
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, FiniteFloat
+from pydantic import BaseModel, Field, FiniteFloat, field_validator
 
 from app.domain.models import CheckState, Measurement, SystemRole
 from app.processing.findings import KINDS
+from app.processing.vocabulary import AROUND
 from app.query.events import Operator
 from app.services.cleanup import expires_at
 from app.services.workspaces import Access, Role
@@ -350,6 +352,50 @@ class ChecksOut(BaseModel):
     outdated: int  # of them, never checked or not since the last change
 
 
+class HitQuery(EventQuery):
+    values: list[str] = Field(default=[], max_length=30)  # signals to measure in each event
+    most: int = Field(default=20, ge=1, le=1000)  # events that are listed
+
+
+class WantedSignal(BaseModel):
+    """A signal as it is called in the recording where the search was written."""
+
+    name: str = Field(min_length=1, max_length=512)
+    group: str = Field(max_length=255)
+    source: str = Field(default="", max_length=255)
+    unit: str = Field(default="", max_length=64)
+    # Texts it is compared with, and their numbers
+    states: dict[str, FiniteFloat] = Field(default={}, max_length=20)
+
+
+class MatchQuery(BaseModel):
+    signals: list[WantedSignal] = Field(min_length=1, max_length=40)
+
+
+class SignalLinkIn(BaseModel):
+    name: str = Field(min_length=1, max_length=512)
+    group: str = Field(max_length=255)
+    source: str = Field(default="", max_length=255)
+    other_name: str = Field(min_length=1, max_length=512)
+    other_group: str = Field(max_length=255)
+    other_source: str = Field(default="", max_length=255)
+    states: dict[str, str] = Field(default={}, max_length=200)
+
+
+class SignalLinkOut(SignalLinkIn):
+    id: str
+
+
+class SavedSearchOut(BaseModel):
+    id: str
+    name: str
+    updated_at: datetime
+
+
+class SavedSearchFull(SavedSearchOut):
+    content: dict
+
+
 class ComputedSignal(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     unit: str = Field(default="", max_length=64)
@@ -371,6 +417,113 @@ class XyQuery(BaseModel):
     y_id: str
     start_ns: int
     end_ns: int
+
+
+VehicleRole = Literal[
+    "speed", "wheel_speed_fl", "wheel_speed_fr", "wheel_speed_rl", "wheel_speed_rr",
+    "yaw_rate", "steering", "brake", "gear", "latitude", "longitude",
+]  # fmt: skip
+# object.3.distance_x is of the third object. Without a number, one message is sent for each
+# object, and object.id says which one it is. With several sensors, the name of the sensor is in
+# front of it: front_radar/object.3.distance_x.
+SensorName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,31}$")]
+Around = Annotated[str, Field(pattern=AROUND)]
+
+
+class Adjust(BaseModel):
+    """What the DBC file does not say, or says differently. factor * value + offset"""
+
+    factor: float = Field(default=1, allow_inf_nan=False)
+    offset: float = Field(default=0, allow_inf_nan=False)
+    unit: str = Field(default="", max_length=32)  # after that. Empty: as in the DBC file
+    values: dict[str, str] = Field(default={}, max_length=300)  # texts of numbers
+
+    @field_validator("values")
+    @classmethod
+    def _numbers(cls, values: dict[str, str]) -> dict[str, str]:
+        for number, text in values.items():
+            if not math.isfinite(float(number)):
+                raise ValueError("This is not a number.")
+            if len(text) > 255:
+                raise ValueError("A text is too long.")
+        return values
+
+
+class SensorOptions(BaseModel):
+    """Where a sensor is, and how it measures. Its x axis is the direction in which it looks."""
+
+    x: float = Field(default=3.65, ge=-20, le=20)  # m ahead of the rear axle
+    y: float = Field(default=0, ge=-5, le=5)  # m to the left
+    z: float = Field(default=0.2, ge=-1, le=5)  # m above the rear axle, for heights of objects
+    yaw: float = Field(default=0, ge=-180, le=180)  # degrees to the left
+    objects_right: bool = False  # positive to the right
+    objects_ground: bool = False  # speeds over ground, not relative to the car
+    objects_center: bool = False  # distances to the middle, not to the closest side
+    lanes_right: bool = False
+
+
+class VehicleOptions(BaseModel):
+    wheelbase: float = Field(default=2.7, ge=0.5, le=15)  # m
+    ratio: float = Field(default=15, ge=0.5, le=50)  # of the steering wheel to the road wheels
+    yaw_right: bool = False  # positive to the right
+    steering_right: bool = False
+    path: Literal["auto", "all", "gps", "yaw_rate", "wheels", "steering"] = "auto"
+    track: float = Field(default=1.55, ge=0.5, le=3)  # m between the left and the right wheel
+    wheel_radius: float = Field(default=0.32, ge=0.1, le=1)  # m, for wheels in rpm
+    speed_signal: bool = False  # the speed of the car from its own signal, not from the wheels
+    objects_right: bool = False
+    objects_ground: bool = False  # speeds over ground, not relative to the car
+    objects_center: bool = False  # distances to the middle, not to the closest side
+    objects_from: float = Field(default=3.65, ge=-10, le=20)  # m ahead of the rear axle
+    objects_from_z: float = Field(default=0.2, ge=-1, le=5)  # m above the rear axle
+    lanes_right: bool = False
+    lanes_from: float = Field(default=3.65, ge=-10, le=20)
+    # Those above are for the signals without the name of a sensor.
+    sensors: dict[SensorName, SensorOptions] = Field(default={}, max_length=20)
+
+
+class VehicleQuery(BaseModel):
+    signals: dict[VehicleRole, str] = Field(min_length=1)  # signal IDs
+    adjust: dict[VehicleRole, Adjust] = {}
+    options: VehicleOptions = VehicleOptions()
+    start_ns: int
+    end_ns: int
+    max_points: int = Field(default=4000, ge=2, le=10_000)
+
+
+MOST_AROUND_CAR = 20_000  # signals. A sensor can have 40 objects with 30 each
+
+
+class AroundQuery(BaseModel):
+    signals: dict[Around, str] = Field(min_length=1, max_length=MOST_AROUND_CAR)
+    adjust: dict[Around, Adjust] = {}
+    options: VehicleOptions = VehicleOptions()
+    start_ns: int = Field(ge=0, le=2**62)
+    end_ns: int = Field(ge=0, le=2**62)
+
+
+class SignalName(BaseModel):
+    name: str = Field(min_length=1, max_length=512)
+    group: str = Field(max_length=255)
+    source: str = Field(default="", max_length=255)
+
+
+class MappedSignal(SignalName):
+    adjust: Adjust | None = None
+
+
+class VehicleSetupIn(BaseModel):
+    signals: dict[VehicleRole | Around, MappedSignal] = Field(
+        min_length=1, max_length=MOST_AROUND_CAR
+    )
+    options: VehicleOptions = VehicleOptions()
+
+
+class VehicleSetupOut(BaseModel):
+    known: bool  # chosen by the user in an earlier recording, not only suggested
+    signals: dict[VehicleRole | Around, str]
+    adjust: dict[VehicleRole | Around, Adjust] = {}
+    options: VehicleOptions
 
 
 class BookmarkIn(BaseModel):

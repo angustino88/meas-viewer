@@ -10,9 +10,11 @@ Browser-based viewer for automotive measurement files and logs of CAN, LIN, Flex
 - **Sample details:** every recorded sample as a point, with its exact value, time and index
 - **One or two probes (P1, P2):** values from the original samples, difference, and min/max/mean/RMS between them. Hold a probe and point at a curve to see its value there
 - **Event search:** find every time range in which conditions on signals are true, also across different sample rates
+- **Search in many recordings:** the same search in any number of recordings, also of cars whose signals have other names, units or texts. One table shows all hits, and a click opens the recording there
 - **Bus health:** lost frames, live counters, checksums (CRC), invalid values, error frames, cycle times and bus load
 - **Computed signals:** ready formulas for faults and common values, or your own ones over any signals, with derivative, integral, moving mean and conditions
 - **XY plot:** one signal over another, linked to the probes
+- **Vehicle from above:** the car on the path it drives, with steering, brake lights and gear, from the signals on the CAN bus, with everything that its radars and cameras see: other road users, lanes, traffic signs and lights. It can be played like a film, and a mapping file connects it to the signals of your cars
 - **Comparison:** up to four recordings in one graph, moved in time until they match
 - **Bookmarks:** comments on a point in time or a time range, visible to everyone who can open the recording
 - **Pictures:** the graph as a PNG file or in the clipboard, with legend, values and probes
@@ -94,10 +96,17 @@ In each workspace, a user is **Owner**, **Can edit** or **Can view**, see [Works
 
 ## Try it without real data
 
-The sample generator writes an MF4, a BLF, an ASC and two DBC files, and other ones for the buses besides CAN. Attach `sample.dbc` to CAN 1 and
+The sample generator writes an MF4, a BLF, an ASC and DBC files, and other ones for the buses besides CAN. Attach `sample.dbc` to CAN 1 and
 `sample_j1939.dbc` to CAN 2. The CAN logs contain faults for the bus health: lost frames of `VehicleMotion` at
 63.2 s, a burst of error frames on CAN 2 at 80 s, and in `SteeringAngle` a counter that stands still at 70 s, wrong
 checksums at 75 s and an invalid state at 90 s. The CAN FD message `BatteryStatus` has wrong checksums at 100 s.
+For the vehicle view, attach `vehicle.dbc` to CAN 1 of `vehicle.blf`. Both are also in [`docs/example`](docs/example), so you can try it
+without the generator. They have curves, other cars, a truck, a pedestrian who makes the
+car stop hard with a wheel that locks, and parking backwards. The front radar has a list of 32 objects with one CAN FD message for
+each (`Object_01` to `Object_32`): also parked cars, a queue, people on the pavement, cyclists and posts. All 32 are there at 65 s.
+A camera (`Cam_…`) and a corner radar that looks 50° to the left (`CrFL_…`) see the four most important of them. The camera loses the car ahead between 20 and 23 s, and is too hot from 50 to 54 s. The radar only
+predicts the car ahead at 30 s, and is blind from 86 to 92 s. There are also speed limits, a traffic light at 65 s, the edges of the
+road and the free space. Load `docs/vehicle_mapping_example.csv` in **Vehicle** to see all of it.
 
 `sample_network.blf` and `.asc` hold LIN, FlexRay and Ethernet, with a wrong checksum and a missing response on LIN every five seconds.
 Attach `sample_network.arxml` to LIN 1, FlexRay 1 and Ethernet PDU 1.
@@ -268,6 +277,7 @@ you like. The server unpacks them, and every MF4, MDF, BLF and ASC file in them 
 | Calculate a signal | `U` or the **fx** button next to the search. Pick a quick formula, or type one with signal names |
 | Change a formula | The pencil next to the signal in the list. Or double-click the signal in the legend, then **Change formula** |
 | Plot one signal over another | Select both and press `J`. Click a point to put P1 on it |
+| See the car drive | `Shift` `V` opens **Vehicle**, `Shift` `Space` plays and pauses. Click the path to put P1 there |
 | Compare recordings | `Shift` `A` or **Compare** |
 | Write a comment | `Shift` `B` for P1 or P1 to P2. The **Bookmarks** tab lists all of them; click one to go there |
 | Take a picture of the graph | `Shift` `S` saves it, `Shift` `C` copies it |
@@ -276,6 +286,7 @@ you like. The server unpacks them, and every MF4, MDF, BLF and ASC file in them 
 | Send your selection of signals to somebody | Select them, **Export**, then **Signal list**. The other person opens the file with `Shift` `W` or **Import** |
 | Learn the viewer | **Guide** at the top right, or `Shift` `F1` |
 | Say which signals are counters or checksums | **Bus health**, then **Counter and CRC names** |
+| Find the same in other recordings | **Events**, **Search in other recordings**, tick the files, **Search**. Click a hit to open its recording there |
 | Find events | **Events** tab: choose signals and limits, then click a result to put P1 and P2 on it; `N` and `Shift` `N` go to the next and previous one |
 | Draw many signals | Search, then **Add all matches**, or **Add all** on a group (up to 500 signals) |
 | See only some of them | Select them and press `-`; press `-` again to see all. `Shift` `-` shows the others in gray |
@@ -553,6 +564,259 @@ your own recordings.
 next one, like the probes with "Last sample". An event therefore ends at the first sample that no longer matches, or at
 the last sample of a signal.
 
+### The vehicle from above
+
+![The car with other road users and lane lines, linked to the graph](docs/vehicle.png)
+
+**Vehicle** shows the car at P1 on the path it drives. When P1 moves, the car moves, and the play button moves P1 by itself at
+0.1 to 10 times the recorded speed. The front wheels turn with the steering, the brake lights are red while the brake is pressed,
+and white lights show the reverse gear. Turn the mouse wheel to zoom, drag to move the picture, and click the path to put P1 there.
+
+**Signals.** The viewer suggests which signal is the speed, the brake and so on, from names and units. Check them once and click
+**Keep these signals**: they are used for every later recording that has all of these names. Units are converted. The texts of states
+are read, so `Pressed` and `Betaetigt` both switch the brake lights on.
+
+| Path from | Needs | What to expect |
+|---|---|---|
+| GPS and car together | GPS, a speed or wheels, and best a yaw rate | The best one. GPS knows the place, and the car knows the exact movement. In a tunnel the path goes on without GPS |
+| GPS | Latitude and longitude | No growing error, but only as exact as the receiver. While the car stands or parks, its direction is rough |
+| Speed and yaw rate | Both signals | Smooth and good for single manoeuvres. The start is always upwards, because the direction to the north is not known |
+| Wheels only | Both rear wheels and the track width | Rough: the curves come from the small difference between left and right |
+| Speed and steering | Both, the steering ratio and the wheelbase | Rough. Use it when there is no yaw rate |
+
+**Speed from the wheels.** With both wheels of an axle, best all four, the speed is calculated from them and not taken from the speed
+signal. **Speed from** under **Signals** changes that.
+
+- The path belongs to the middle of the rear axle, so the average of the two rear wheels is used. In a curve the front wheels drive
+  a longer way. They are calculated back with the yaw rate and the wheelbase, and compared with the rear ones.
+- Differences between the tyres are measured while the car drives steadily, and removed.
+- When the wheels do not agree, one of them slips. While braking, the fastest wheel is right, and while speeding up the slowest one.
+  Wheels that slip are red. If all four slip in the same way, nobody can see it.
+- With GPS, the size of the tyres is measured too: the view says how much the speed is too high or too low, and corrects it.
+- Many sensors send 0 below about 3 km/h, so very slow parking is rough without GPS.
+- Wheels in rpm or rad/s work too. They need the **Wheel radius**.
+
+**How exact it is** was measured in 40 invented drives with usual errors: tyres 1 % too large or small, slip while braking, a speed signal
+that reads 0.5 to 4 % too high, a yaw rate that is wrong by 0.25 °/s, and GPS once a second with an error of about 2 m. Real cars differ.
+
+| Path from | Farthest away in 1 min | In 10 min | Error of 5 s of way | Error of the direction in 10 min |
+|---|---|---|---|---|
+| Speed signal and yaw rate | 8 m | 130 m | 2.5 m | 2.5° |
+| Wheels and yaw rate | 5 m | 106 m | 2.0 m | 2.5° |
+| Wheels only | 59 m | 1,330 m | 18 m | 30° |
+| GPS | 3 m | 4.5 m | 0.7 m | 23° |
+| GPS, speed signal and yaw rate | 2.5 m | 4 m | 0.5 m | 0.3° |
+| **GPS, wheels and yaw rate** | 2 m | 3.5 m | **0.2 m** | 0.3° |
+
+**Do not trust a whole drive without GPS.** Small errors of the sensors add up. A sensor often shows a small yaw rate while the car
+stands. The viewer measures that at every stop of at least 1 s and removes it. Without any stop the error is much larger.
+
+- Many cars send the speed without a sign. Then the viewer only knows that the car drives backwards from the text of the gear
+  (`R`, `Reverse`, `Rueckwaerts`), or from -1 when the gear has no texts.
+- Where samples are missing for more than 1 s (GPS: 5 s) the path has a gap. It is not guessed.
+- On a long way the car is drawn larger than it is.
+- If the path is mirrored, change **Positive yaw rate** or **Positive steering** under **Signals**.
+
+#### Other road users and lane lines
+
+**Around the car** shows the car from close by, with the road ahead to the right: the objects of the radar or camera in their size,
+with type, distance and speed, and the lane lines. It shows what the sensors of the car saw, not what was really there. It plays back
+the recording and does not calculate what would happen with other inputs.
+
+- **Objects.** Choose the signals of one object under **Signals**, for example `Obj01_DistX`. Those of `Obj02`, `Obj03` and so on are
+  found by themselves. Both distances are needed, everything else is optional. Without a size, a usual one for the type is drawn.
+- **One message for all objects.** Some radars send the same message again for each object, with its ID inside. Choose the ID too.
+- **Speed.** Radars usually send it relative to the car. The own speed is added, so a parked car **stands**. Without a signal for
+  the speed to the side, the viewer cannot tell standing from crossing, and says so. In curves the speed is rough.
+- **Lane lines** are drawn from the distance, angle, curvature and its change: `y = c0 + tan(angle) x + curvature/2 x² + change/6 x³`.
+- An object is gone when its signal says so, when its existence probability is 0, when its ID means "invalid", when both distances are
+  0 and there is no such signal, or when no new sample comes.
+- **Measured or predicted.** When a sensor only guesses where an object is, it is dashed, and pale in 3D. An object that a function of
+  the car has selected has a bold frame.
+- Click an object in the list for everything else that the sensor says: existence, acceleration, TTC, RCS, how exact it is, and so on.
+
+#### Signs, lights, road and free space
+
+| What | How it is shown |
+|---|---|
+| Traffic signs | At their place, with their value. Known are speed limit, end of it, stop, give way, no overtaking, no entry and warning. Others are gray, with their text in the list |
+| Speed limit | In the list. This is what the car takes as valid now, from the camera or the map. It is not the same as a sign that is seen |
+| Traffic lights | At their place, with the lamp that is on |
+| Lane lines | Dashed or solid, from the type. Where a dash begins is not measured. The color of the line is in the list, because the picture has the color of the sensor |
+| Edges of the road | As a strip: low for a curb, high for a guard rail. The height is only a picture for the type |
+| Free space | A light area from the sensor to its points |
+| State of the sensor | A note in the list when it is blind, too hot, has failed, is turned too far or is starting. Its mark on the car is then hollow |
+
+A sensor can be blind and still send old objects. So the state is shown next to them, and hides nothing. The list also compares the
+number of objects that the radar says with those that arrive.
+
+**The numbers of the states are different in each car**, so the viewer never guesses them. It reads the texts of the DBC or MF4 file. If
+there are none, write them in the column `values`, such as `1=red|2=yellow|3=green`. For the color of a light, the reference
+point of an object and measured or predicted, the signal is not used until then, and a note says so.
+
+#### Several sensors
+
+![A radar, a camera and a corner radar see the same cars](docs/vehicle-sensors.png)
+
+Radars and cameras can be shown together. Each one has a name that you choose, such as `front_radar`, its own place on the car and its
+own signals. Add them with **New sensor** under **Signals**, or in the mapping file.
+
+- **Colors.** Each sensor has a color, also for its lane lines. The small mark on the car shows where it is and where it looks. Switch
+  sensors off under **Around the car**.
+- **The same thing.** What several sensors see at the same place is listed together, with how far their places are **apart**. **One
+  sensor** means that no other one sees it. This can be right: a corner radar cannot see everything that the front radar sees.
+  Things in the next lane are never put together, but close to each other, such as in a group of pedestrians, it can be wrong.
+- **Place.** `x` is ahead of the rear axle, `y` to the left, and the angle says where the sensor looks. Many corner radars already
+  send their values in the directions of the car: then the angle is 0. If a thing is seen twice at different places, check these first.
+- **Distances** are from the own car, not from the sensor, so that they can be compared. A sensor that does not send the type or the
+  size gets it from the others that see the same thing.
+- A turned sensor needs both parts of the speed, ahead and to the side. Otherwise its speed is not shown.
+
+#### 3D
+
+![The same traffic in 3D](docs/vehicle-3d.png)
+
+**3D** shows the same as **Around the car**, with the same signals. P1, playing and switching sensors off work in the same way.
+
+- **Camera.** **Behind**, **Driver**, **Side** and **Above** are fixed places. Drag to look from another side, drag with the right
+  mouse button to move, and turn the wheel to zoom. **Fit** goes back. The camera stays with the car. The button with the four corners
+  shows everything on the full screen.
+- **What is measured:** the boxes, in the color of each sensor, the lane lines, and the path. **What is not:** the car, truck, bicycle
+  or person inside of a box is only a shape for the type. A thing without a type is a plain block.
+- **Arrows** on the road show where something is in one second at its speed. **Arcs** are 10, 25, 50 and 100 m from the front bumper.
+- **Height.** `base.dimension.height` is optional. Without it, a usual height for the type is drawn, and the list does not show one.
+  `base.position.z` is optional too, for things above the road such as a bridge. As in OSI, it is the middle of the thing above the
+  sensor, and the place of the sensor is needed for it: `mounting_position.position.z`, above the middle of the rear axle.
+  Without it, everything stands on the road.
+- **Signs and lights** without a height hang at a usual one: 2.2 m and 2.9 m.
+- The road is flat. Hills and buildings are not drawn, because no signal describes them.
+- It needs a browser with WebGL. On a computer without a graphics card it is slow: use **Around the car** there.
+
+#### The mapping file
+
+The mapping connects abstract signals with the signals of your car. Where those come from does not matter: from a bus, or from
+inside a control unit in an MF4 file. **Save mapping** gives a CSV table for Excel with all inputs, and with the signals that are
+chosen. Fill in the column `signal`, load it with **Load mapping**, check the picture, then click **Keep these signals**. Rows that do
+not fit are listed with their line number. Rows without a signal are skipped.
+There are empty ones to fill in without a recording: for [one sensor](docs/vehicle_mapping_template.csv), and for
+[several sensors](docs/vehicle_mapping_template_sensors.csv). A [filled one](docs/vehicle_mapping_example.csv) fits to the sample [`vehicle.blf`](docs/example/vehicle.blf) with
+[`vehicle.dbc`](docs/example/vehicle.dbc).
+
+The names are those of [ASAM OSI](https://www.asam.net/standards/detail/osi/) 3.7.0, the Open Simulation Interface. `axle_0` is the front
+axle, and `index` counts the wheels from the right to the left, as in OSI.
+
+| Abstract signal | What it is | Unit, if the signal has none |
+|---|---|---|
+| `host_vehicle_data.vehicle_motion.velocity.x` | Speed: the most accurate one that you have | km/h |
+| `host_vehicle_data.vehicle_motion.orientation_rate.yaw` | Yaw rate. Needed for good curves | deg/s |
+| `host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_1.rotation_rate` | Front left wheel, in rpm, rad/s or km/h | km/h |
+| `host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_0.rotation_rate` | Front right wheel | km/h |
+| `host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_1.rotation_rate` | Rear left wheel | km/h |
+| `host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_0.rotation_rate` | Rear right wheel | km/h |
+| `host_vehicle_data.vehicle_steering.vehicle_steering_wheel.angle` | Steering wheel | deg |
+| `host_vehicle_data.vehicle_brake_system.pedal_position_brake` | Brake | |
+| `host_vehicle_data.vehicle_powertrain.gear_transmission` | Gear. Less than 0 is reverse | |
+| `host_vehicle_data.vehicle_localization.geodetic_position.latitude`, `.longitude` | GPS, optional | deg |
+| `sensor_data.moving_object.{n}.base.position.x`, `.y` | Distance ahead and to the side. Both are needed | m |
+| `sensor_data.moving_object.{n}.base.velocity.x`, `.y` | Speed | m/s |
+| `sensor_data.moving_object.{n}.base.dimension.length`, `.width`, `.height` | Size. The height is for 3D | m |
+| `sensor_data.moving_object.{n}.base.position.z` | Height of its middle above the sensor, for 3D. Without it, it stands on the road | m |
+| `sensor_data.moving_object.{n}.base.orientation.yaw` | Direction | rad |
+| `sensor_data.moving_object.{n}.candidate.type` | Car, truck and so on | |
+| `sensor_data.moving_object.{n}.valid` | Whether it is there. Not from OSI | |
+| `sensor_data.moving_object.{n}.header.existence_probability` | How sure the sensor is. 0 is none | 0 to 1, or % |
+| `sensor_data.moving_object.{n}.header.tracking_id` | ID. Often `0=invalid` in `values` | |
+| `sensor_data.moving_object.{n}.header.measurement_state` | `0=measured\|1=predicted`, or the other way round in your car | |
+| `sensor_data.moving_object.{n}.reference_point` | The point to which the distances are measured, such as `0=rear\|4=front\|5=front right` | |
+
+Objects have many more optional signals, for example `base.acceleration.x`, `radar_specifics.rcs`, `time_to_collision` and `selected`.
+The templates have all of them, with a description.
+
+| Things around the car | The most important signals |
+|---|---|
+| `sensor_data.traffic_sign.{n}.…` | `main_sign.candidate.classification.type`, `….value.value`, `main_sign.base.position.x`, `.y`, `.z` |
+| `sensor_data.traffic_light.{n}.…` | `candidate.classification.color`, `base.position.x`, `.y`, `.z` |
+| `lane.left`, `.right`, `.next_left`, `.next_right`, `.road_edge_left`, `.road_edge_right` | `c0` to `c3`, or `offset`, `angle`, `curvature`, `curvature_change`. `range`, `valid`, `type`, `color`, `confidence` |
+| `free_space.{n}` | `x`, `y` |
+| `speed_limit` | `value`, `valid`, `source` |
+| `road` | `width`, `curvature`, `heading` |
+| `health` | `status`, `blind`, `failed`, `too_hot`, `misaligned`, `object_count` |
+
+The last five groups are not from OSI. OSI describes lane lines with points, but cameras send curves. `option.…`, with the sizes of the
+car and the sides of positive values, is not from OSI either. In OSI, the position of an object is always its middle. Here it is the
+point that the sensor measures, because this is what the signals contain.
+
+**Lines as a polynomial.** `c0` to `c3` are for `y = c0 + c1 x + c2 x² + c3 x³`. `c2` is half of the curvature, and `c3` is a sixth of its change.
+The viewer calculates that. If the description of your signal says curvature, use `curvature`: otherwise curves are drawn two times too tight.
+
+**Several sensors:** write the name of the sensor after `sensor_data`. For one more sensor, copy its rows and change the name.
+
+| input | signal | unit | What it is |
+|---|---|---|---|
+| `sensor_data.front_radar.moving_object.{n}.base.position.x` | `Obj{n}_DistX` | | As above, for this sensor |
+| `sensor_data.front_camera.lane.left.offset` | `LaneLeft_C0` | | A lane line |
+| `sensor_data.front_left_radar.mounting_position.position.x` | `3.4` | | Place, in m ahead of the rear axle |
+| `sensor_data.front_left_radar.mounting_position.position.y` | `0.8` | | In m to the left |
+| `sensor_data.front_left_radar.mounting_position.position.z` | `0.2` | | In m above the middle of the rear axle. Only for `base.position.z` |
+| `sensor_data.front_left_radar.mounting_position.orientation.yaw` | `50` | `deg` | Where it looks, to the left. The unit is needed |
+| `sensor_data.front_left_radar.option.objects_positive` | `left` | | `left` or `right` |
+| `sensor_data.front_left_radar.option.objects_speed` | `relative` | | `relative` or `ground` |
+| `sensor_data.front_left_radar.option.objects_distance_to` | `side` | | `side` or `center` |
+| `sensor_data.front_camera.option.lanes_positive` | `left` | | `left` or `right` |
+
+Some rows as an example:
+
+| input | signal | message | factor | unit | values |
+|---|---|---|---|---|---|
+| `host_vehicle_data.vehicle_motion.velocity.x` | `VehSpd` | | | | |
+| `host_vehicle_data.vehicle_powertrain.gear_transmission` | `GearLvr` | | | | `7=reverse` |
+| `sensor_data.moving_object.{n}.base.position.x` | `Obj{n}_DistX` | | | | |
+| `sensor_data.moving_object.{n}.base.position.y` | `DistY` | `Object_{n}` | `-1` | | |
+| `sensor_data.moving_object.{n}.candidate.type` | `Obj{n}_Class` | | | | `1=car\|2=truck\|5=pedestrian` |
+| `lane.left.curvature` | `LL_C2` | | `2` | `1/m` | |
+| `option.wheelbase` | `2.85` | | | | |
+
+- `{n}` is the number of the object, in the name of the signal, of the message or both. `Obj01` and `Obj1` both work.
+- `message` and `channel` are only needed when several messages have a signal with this name.
+- `factor`, `offset`, `unit` and `values` are for what the DBC file does not say, or says differently: factor · value + offset, in this unit.
+- `values` gives numbers a meaning. Types are `car`, `truck`, `motorcycle`, `bicycle` and `pedestrian`.
+- If all objects are in one message, leave out `{n}`: `sensor_data.moving_object.header.tracking_id` and so on.
+- Files with the names of earlier versions, such as `host.speed` and `object.{n}.distance_x`, can still be read.
+- Tables with `;`, `,` or tabs can be read, and numbers with a decimal comma. Save them in Excel as **CSV UTF-8**.
+
+### The same search in many recordings
+
+![Hits in the recordings of two cars](docs/search.png)
+
+Write the conditions in **Events**, click **Search in other recordings** and tick the files. The results have a row for each
+recording, with the number of hits, their total and longest duration and the range of the signals. Below it are the hits of
+the chosen recording. A click on one opens the recording with its signals in the graph, P1 and P2 on the hit, and the same
+search in its **Events**.
+
+- **Also show** adds signals that are not in the conditions, for example the gear or a temperature at that moment.
+- **List up to** limits the hits of each recording, so that one bad file does not fill the table. All hits are counted.
+- The table and the hits can be saved as CSV.
+
+**Other names.** A signal is taken by itself when it has the same name. Otherwise the viewer suggests one, from its name
+(abbreviations and German words are known: `VehicleSpeed` is like `VehSpd` or `v_Fzg`), its unit, its comment in the DBC and
+its texts. It never decides that alone: you confirm it once, and it is remembered for every later recording with this name.
+**Remembered names** lists what was confirmed, and forgets it again.
+
+| | In your recording | In the other one | Searched there |
+|---|---|---|---|
+| Unit | `VehicleSpeed > 80 km/h` | `VehSpd` in mph | `VehSpd > 49.7` |
+| Text | `BrakeActive = Pressed` (1) | `Bremse_St` with `Betaetigt` (2) | `Bremse_St = 2` |
+
+All values in the results have the units of your search. If two units cannot be converted, you are asked too. Use `>` and `<`
+for converted numbers, because `=` hardly ever finds exactly the same one.
+
+**Recordings that cannot be searched** stay in the table and say why, for example because no DBC file is attached or the
+signal has no samples. DBC files that you used before are attached first, as when a recording is opened.
+
+**Saved searches** keep the conditions and also the results, so they are still there when the recordings have expired. Only
+opening a hit then no longer works. A search does not count as opening: a recording still expires 14 days after it was last
+opened, unless it is pinned.
+
 ![Bus health of a CAN log](docs/bus-health.png)
 
 **Bus health** checks every frame of the recording. It reports:
@@ -739,7 +1003,7 @@ Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
 | `backend/app/processing` | indexing, conversion, decoding, formulas, bus health, display downsampling |
 | `backend/app/query` | charts, probes, statistics, events, trace and export from Parquet |
 | `backend/app/services` | uploads, unpacking of ZIP files, jobs, computed signals, automatic checks, trash and cleanup, DBC and ARXML files, roles and the numbers for the report |
-| `frontend/src/features` | file list and uploads, workspaces, checks, administration, graph window, workspace, analysis (events, bus health, formulas, XY plot), trace, guide, login |
+| `frontend/src/features` | file list and uploads, workspaces, checks, administration, graph window, workspace, analysis (events, bus health, formulas, XY plot, vehicle), trace, guide, login |
 
 ### Uploads
 
@@ -771,6 +1035,8 @@ Rules worth knowing before changing code:
   both use `findings.fixture.json`, so change them together.
 - All buses share the columns of a CAN frame. `domain/buses.py` says what channel and ID mean for each of them, and `shared/buses.ts` does it for
   the browser, so change them together.
+- What sensors can say in the vehicle view is listed in `processing/vocabulary.py`, and its names in the mapping file in
+  `features/analysis/vehicleInputs.ts`. A test compares both. After a change, write the templates in `docs` again.
 - The `jobs` table is the source of truth. Redis only carries job IDs, so a lost or repeated message does no harm.
 - `cantools` is the reference for the NumPy decoder; the tests compare both on random DBC layouts.
 
@@ -778,7 +1044,9 @@ Settings are environment variables that start with `MV_`, listed in `backend/app
 
 ## Not included yet
 
-- Event search, XY plots and formulas over signals of different recordings
+- A map in the vehicle view, lane lines that are sent as points, and an export as ASAM OSI
+- XY plots and formulas over signals of different recordings, and conditions that combine signals of several recordings
+- Searching new recordings for a curve that looks similar
 - Raw CAN frames stored inside MF4 files (these groups are skipped with a note)
 - J1939 messages longer than 8 bytes
 - LDF and FIBEX files. LIN and FlexRay need an ARXML file for their signals

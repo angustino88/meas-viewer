@@ -1,10 +1,12 @@
 import type {
   Attachment, AuthConfig, Bookmark, BulkAction, BulkResult, BusHealth, BusRule, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
-  Frame, Group, Identifier, KnownAlgorithm, Measurement, Member, Method, ProbeResult, Protected, SavedDisplay, SearchCheck, SignalInfo, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
-  Report, Trash, UploadState, User, Workspace, XyData,
+  Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Match, Measurement, Member, Method, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
+  Report, Trash, UploadState, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData,
 } from './types'
 
 const BASE = '/api/v1'
+
+export interface VehicleQuery { signals: Record<string, string>; adjust: Record<string, Adjust>; options: VehicleOptions; start_ns: number; end_ns: number }
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -160,6 +162,10 @@ export const api = {
 
   xy: (id: string, body: { x_id: string; y_id: string; start_ns: number; end_ns: number }, signal?: AbortSignal) =>
     send<XyData | { status: 'pending' }>('POST', `${m(id)}/signals/xy`, body, signal),
+  vehicle: (id: string, body: VehicleQuery, signal?: AbortSignal) => send<VehicleData | { status: 'pending' }>('POST', `${m(id)}/vehicle`, body, signal),
+  surroundings: (id: string, body: VehicleQuery, signal?: AbortSignal) => send<SurroundingsData | { status: 'pending' }>('POST', `${m(id)}/surroundings`, body, signal),
+  vehicleSetup: (id: string, suggest = false) => request<VehicleSetup>(`${m(id)}/vehicle-setup${suggest ? '?suggest=true' : ''}`),
+  saveVehicleSetup: (body: { signals: Record<string, { name: string; group: string; source: string; adjust?: Adjust }>; options: VehicleOptions }) => send<void>('PUT', '/vehicle-setup', body),
   saveComputed: (id: string, signal: ComputedSignal, signalId?: string) =>
     send<SignalInfo>(signalId ? 'PUT' : 'POST', `${m(id)}/computed${signalId ? `/${signalId}` : ''}`, signal),
   counterRange: (id: string, signalId: string) => request<CounterRange | { status: 'pending' }>(`${m(id)}/signals/${signalId}/counter`),
@@ -188,6 +194,17 @@ export const api = {
 
   events: (id: string, query: EventQuery, signal?: AbortSignal) =>
     send<EventList | { status: 'pending' }>('POST', `${m(id)}/events`, query, signal),
+  match: (id: string, signals: WantedSignal[], signal?: AbortSignal) =>
+    send<{ status: 'ready'; signals: Match[] } | { status: 'pending' }>('POST', `${m(id)}/match`, { signals }, signal),
+  hits: (id: string, query: HitQuery, signal?: AbortSignal) =>
+    send<HitList | { status: 'pending' }>('POST', `${m(id)}/hits`, query, signal),
+  signalLinks: () => request<SignalLink[]>('/signal-links'),
+  saveSignalLink: (link: Omit<SignalLink, 'id'>) => send<SignalLink>('PUT', '/signal-links', link),
+  removeSignalLink: (id: string) => send<void>('DELETE', `/signal-links/${id}`),
+  searches: () => request<SavedSearch[]>('/searches'),
+  search: (id: string) => request<SavedSearch & { content: unknown }>(`/searches/${id}`),
+  saveSearch: (name: string, content: unknown) => send<SavedSearch>('PUT', '/searches', { name, content }),
+  removeSearch: (id: string) => send<void>('DELETE', `/searches/${id}`),
   busHealth: (id: string, retry = false) =>
     request<BusHealth | { status: 'pending' } | { status: 'failed'; error: string }>(`${m(id)}/bus-health${retry ? '?retry=true' : ''}`),
 
