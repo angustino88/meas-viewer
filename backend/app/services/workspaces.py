@@ -25,6 +25,7 @@ from app.domain.models import (
     DatabaseChoice,
     Display,
     Job,
+    Learned,
     Measurement,
     Status,
     User,
@@ -93,6 +94,11 @@ class Access:
     def can_open(self, m: Measurement) -> bool:
         for_everyone = m.shared and m.workspace is not None and m.workspace.trashed_at is None
         return for_everyone or self.role(m.workspace_id) is not None
+
+    def memory(self, m: Measurement) -> str | None:
+        """The workspace whose learned signals this user can use for a recording. Not for one
+        that is only shared with everyone."""
+        return m.workspace_id if self.role(m.workspace_id) else None
 
     def visible(self):
         """Filter for lists of recordings"""
@@ -233,6 +239,7 @@ def remove(s: Session, w: Workspace) -> tuple[list[Job], list[str]]:
     for table in (DatabaseChoice, BusDatabase, Display, Check):
         s.execute(delete(table).where(table.workspace_id == w.id))
     s.execute(delete(CheckNames).where(CheckNames.workspace == w.id))
+    s.execute(delete(Learned).where(Learned.workspace_id == w.id))
     s.flush()
     s.delete(w)  # its members follow by foreign key
     s.flush()
@@ -315,7 +322,8 @@ def hand_over(s: Session, w: Workspace, username: str, by: User) -> Workspace:
         w.owner = person
         s.add(w)
         s.flush()
-        for table in (Measurement, BusDatabase, DatabaseChoice, Display, Check, WorkspaceMember):
+        whole = (Measurement, BusDatabase, DatabaseChoice, Display, Check, WorkspaceMember, Learned)
+        for table in whole:
             s.execute(update(table).where(table.workspace_id == old.id).values(workspace_id=w.id))
         s.execute(update(CheckNames).where(CheckNames.workspace == old.id).values(workspace=w.id))
         old.bus_check = None

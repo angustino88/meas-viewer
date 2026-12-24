@@ -8,7 +8,7 @@ import { Dialog, FormatBadge, Icon, IconButton, Notice, Spinner } from '../../sh
 import { also as alsoSpace, spaceOf, useSpaces } from '../spaces/spaces'
 import { isCanLog, readGroups, signalsOf } from '../workspace/compare'
 import { AiWhere } from './AiWhere'
-import { askAi, missedOf, type Said, sameSignal, useAi, withAi } from './ai'
+import { askAi, missedOf, type Said, sameSignal, suggestedBy, useAi, withAi } from './ai'
 import { useEvents } from './events'
 import {
   type Answer, answerAll, type Ask, asksOf, describe, hasPattern, hitsCsv, type Measured, notesOf, openHit, parseSaved, type Question, questionFrom, recordingsCsv, type Row, showNumber,
@@ -165,7 +165,10 @@ function Questions() {
   const [choices, setChoices] = useState<Record<string, Choice>>({})
   const client = useQueryClient()
   const use = useMutation({
-    mutationFn: () => answerAll(asks.map((ask) => ({ ask, answer: answerOf(choiceFor(ask)) }))),
+    mutationFn: () => answerAll(asks.map((ask) => {
+      const answer = answerOf(choiceFor(ask))
+      return { ask, answer: answer && { ...answer, by: suggestedBy(unaided.find((x) => x.key === ask.key), said[ask.key], answer) } }
+    })),
     onSettled: () => client.invalidateQueries({ queryKey: ['signal-links'] }),
   })
   const choiceFor = (ask: Ask): Choice => {
@@ -181,7 +184,7 @@ function Questions() {
   if (!asks.length) return <Spinner label="Searching" />
   return (
     <div className="search-questions">
-      <p>Some recordings have other names for these signals. Please check them. Your answer is remembered for the next time.</p>
+      <p>Some recordings have other names for these signals. Please check them. Your answer is remembered for the next time, and suggested to the others in the workspace of the recording if you can edit it.</p>
       {hasAi && (
         <div className="ask-ai">
           <button type="button" title="The names, messages, units, comments and states of the signals are sent to the AI of this server, but no samples" disabled={ai.isPending} onClick={() => ai.mutate()}>Ask the AI</button>
@@ -221,6 +224,7 @@ function OneQuestion({ ask, wanted, said, choice, texts, choose }: { ask: Ask; w
   }
   const byAi = (x: MatchedSignal) => said?.found.find((y) => sameSignal(x, y))
   const fromAi = choice === null ? said?.found[0] : !picking && at >= 0 ? byAi(ask.suggestions[at]!) : undefined
+  const people = !picking && at >= 0 ? ask.suggestions[at]!.people : undefined
   const several = new Set(ask.suggestions.map((x) => x.source)).size > 1
   return (
     <fieldset className="question">
@@ -234,7 +238,7 @@ function OneQuestion({ ask, wanted, said, choice, texts, choose }: { ask: Ask; w
             choose(v === 'without' ? 'without' : v === 'other' ? null : suggested(ask.suggestions[Number(v)]!))
           }}>
           <option value="" disabled>Choose a signal</option>
-          {ask.suggestions.map((x, i) => <option key={i} value={i}>{x.name}{x.unit && ` (${x.unit})`} · {x.group}{several && ` · ${x.source}`}{byAi(x) && ' · AI'}</option>)}
+          {ask.suggestions.map((x, i) => <option key={i} value={i}>{x.name}{x.unit && ` (${x.unit})`} · {x.group}{several && ` · ${x.source}`}{x.people ? ' · confirmed before' : byAi(x) && ' · AI'}</option>)}
           <option value="other">Another signal …</option>
           <option value="without">Not there, leave it out</option>
         </select>
@@ -249,7 +253,8 @@ function OneQuestion({ ask, wanted, said, choice, texts, choose }: { ask: Ask; w
           </select>
         </div>
       ))}
-      {fromAi && <p className="muted small">The AI suggests <b>{fromAi.name}</b>{fromAi.why && `: ${fromAi.why}`}</p>}
+      {people && <p className="muted small">{people === 1 ? 'Somebody' : `${people} people`} in the workspace of this recording confirmed <b>{ask.suggestions[at]!.name}</b> before.</p>}
+      {fromAi && !people && <p className="muted small">The AI suggests <b>{fromAi.name}</b>{fromAi.why && `: ${fromAi.why}`}</p>}
       {said && !said.found.length && said.of > 0 && <p className="muted small">The AI has found nothing that fits.</p>}
       {said && missedOf(said) && <p className="muted small">{missedOf(said)}</p>}
       {!picking && at >= 0 && <Conversion wanted={wanted} x={ask.suggestions[at]!} />}

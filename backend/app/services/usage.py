@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core.db import session_scope
 from app.domain.models import AiUsageDay, Base, UsageDay, Workspace, utcnow
-from app.services import workspaces
+from app.services import learned, workspaces
 
 KEEP_DAYS = 400
 
@@ -149,4 +149,5 @@ def ai(s: Session, days: int) -> dict:
         "history": history,
         "uses": _ai_sums(s, days, AiUsageDay.kind, AiUsageDay.model),
         "people": {x["user_id"]: x for x in _ai_sums(s, days, AiUsageDay.user_id)},
+        "suggestions": learned.kept(s, days),
     }

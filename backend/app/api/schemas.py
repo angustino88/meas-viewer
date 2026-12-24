@@ -1,8 +1,9 @@
 import math
+import re
 from datetime import date, datetime
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Any, Literal, Self, get_args
 
-from pydantic import BaseModel, Field, FiniteFloat, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, field_validator, model_validator
 
 from app.domain.models import CheckState, Measurement, SystemRole
 from app.processing.findings import KINDS
@@ -229,6 +230,8 @@ class AiReport(BaseModel):
     history: list[AiDay]
     uses: list[AiUse]
     people: dict[str, AiNumbers]  # by the ID of the user
+    # Suggestions for the vehicle view by names, by the memory and by the AI: kept and changed
+    suggestions: dict[Literal["name", "memory", "ai"], dict[Literal["kept", "changed"], int]]
 
 
 class Report(BaseModel):
@@ -437,6 +440,10 @@ class AiSignalsQuery(BaseModel):
 
 
 class SignalLinkIn(BaseModel):
+    # The recording with the other signal. Its workspace remembers it for everybody.
+    measurement_id: str | None = None
+    unit: str = Field(default="", max_length=64)  # of the first one
+    by: Literal["name", "memory", "ai"] | None = None  # who has suggested it
     name: str = Field(min_length=1, max_length=512)
     group: str = Field(max_length=255)
     source: str = Field(default="", max_length=255)
@@ -446,8 +453,15 @@ class SignalLinkIn(BaseModel):
     states: dict[str, str] = Field(default={}, max_length=200)
 
 
-class SignalLinkOut(SignalLinkIn):
+class SignalLinkOut(BaseModel):
     id: str
+    name: str
+    group: str
+    source: str
+    other_name: str
+    other_group: str
+    other_source: str
+    states: dict[str, str]
 
 
 class SavedSearchOut(BaseModel):
@@ -592,7 +606,17 @@ class MappedSignal(SignalName):
     adjust: Adjust | None = None
 
 
+class OfferedSignal(SignalName):
+    by: Literal["name", "memory", "ai"]
+
+
 class VehicleSetupIn(BaseModel):
+    # The recording where it was chosen. Its workspace remembers it for everybody.
+    measurement_id: str | None = None
+    # What was suggested there. What the user has replaced or removed was wrong.
+    offered: dict[VehicleRole | Around, OfferedSignal] = Field(
+        default={}, max_length=MOST_AROUND_CAR
+    )
     signals: dict[VehicleRole | Around, MappedSignal] = Field(
         min_length=1, max_length=MOST_AROUND_CAR
     )
@@ -604,6 +628,73 @@ class VehicleSetupOut(BaseModel):
     signals: dict[VehicleRole | Around, str]
     adjust: dict[VehicleRole | Around, Adjust] = {}
     options: VehicleOptions
+    # Those that are known in the workspace, and how many people have confirmed them
+    learned: dict[VehicleRole | Around, int] = {}
+
+
+class LearnedDetails(BaseModel):
+    """What the numbers of an input mean, or the texts of the other signal."""
+
+    adjust: Adjust | None = None
+    options: dict[str, FiniteFloat | bool] = Field(default={}, max_length=10)
+    states: dict[str, str] = Field(default={}, max_length=200)
+
+    @field_validator("options")
+    @classmethod
+    def _allowed(cls, options: dict) -> dict:
+        found = VehicleOptions.model_validate(options).model_dump(exclude_unset=True)
+        if any(not isinstance(x, (bool, float, int)) for x in found.values()):
+            raise ValueError("This is not a setting of a signal.")
+        if len(found) != len(options):
+            raise ValueError("This setting does not exist.")
+        return found
+
+
+class LearnedIn(BaseModel):
+    kind: Literal["input", "same"]
+    meaning: str = Field(min_length=1, max_length=512)
+    meaning_group: str = Field(default="", max_length=255)
+    meaning_unit: str = Field(default="", max_length=64)
+    name: str = Field(min_length=1, max_length=512)
+    group: str = Field(default="", max_length=255)
+    source: str = Field(default="", max_length=255)
+    unit: str = Field(default="", max_length=64)
+    right: bool = True
+    details: LearnedDetails = LearnedDetails()
+
+    @model_validator(mode="after")
+    def _input(self) -> Self:
+        """object.{n}.distance_x, but not with the name of a sensor"""
+        if self.kind == "input" and self.meaning not in get_args(VehicleRole):
+            counted = "{n}" in self.meaning
+            if "/" in self.meaning or not re.fullmatch(AROUND, self.meaning.replace("{n}", "1")):
+                raise ValueError(f"{self.meaning} is not an input of the vehicle view.")
+            if counted != ("{n}" in self.name + self.group):
+                raise ValueError(f"{self.meaning}: write {{n}} on both sides, or on none.")
+        return self
+
+
+class LearnedImport(BaseModel):
+    signals: list[LearnedIn] = Field(min_length=1, max_length=5000)
+
+
+class LearnedOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    key: str
+    kind: Literal["input", "same"]
+    meaning: str
+    meaning_group: str
+    meaning_unit: str
+    name: str
+    group: str
+    source: str
+    unit: str
+    details: dict
+    right: int  # people who say so
+    wrong: int
+    mine: bool  # the user is one of them
+    updated_at: datetime
 
 
 class AiVehicleQuery(BaseModel):

@@ -17,7 +17,7 @@ from app.api.schemas import (
 from app.api.v1.signals import _conditions, _json, _not_ready, _signals
 from app.domain.models import SavedSearch, SignalLink, User, utcnow
 from app.query import hits
-from app.services import conversion, databases, event_search, matching
+from app.services import conversion, databases, event_search, learned, matching
 from app.services.workspaces import Access
 
 router = APIRouter(tags=["search"])
@@ -38,7 +38,9 @@ def match_signals(
         s.commit()
     if m.frame_count is not None and not m.groups:
         raise HTTPException(409, "No DBC file is attached to this recording.")
-    found = matching.match(s, m.id, user.id, body.signals)
+    names = {x.name for x in body.signals}
+    shared = learned.links(s, Access(s, user).memory(m), names)
+    found = matching.match(s, m.id, user.id, body.signals, shared)
     if found is None:
         return _json({"status": "pending"}, 202)
     return _json({"status": "ready", "signals": found})
@@ -136,6 +138,10 @@ def save_link(body: SignalLinkIn, s: Db, user: CurrentUser) -> SignalLinkOut:
         s.add(row)
     row.states, row.updated_at = {**row.states, **body.states}, utcnow()
     row.source, row.other_source = body.source, body.other_source
+    if body.measurement_id:
+        m = ready_measurement(s, body.measurement_id, user)
+        if Access(s, user).can_edit(m.workspace_id):
+            learned.learn_link(s, m.workspace_id, user.id, m.id, body)
     s.commit()
     return _link(row)
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AiNumbers, PersonRow, Report, WorkspaceRow } from '../../api/types'
-import { aiTable, calendar, hints, largest, mostAi, mostUploads, peopleTable, sortSpaces, spacesTable, ticks, totalOf } from './report'
+import { aiTable, calendar, hints, largest, mostAi, mostUploads, peopleTable, sortSpaces, spacesTable, suggestionRows, ticks, totalOf } from './report'
 
 const NOW = Date.parse('2026-12-23T12:00:00Z')
 const ago = (days: number) => new Date(NOW - days * 86_400_000).toISOString()
@@ -90,12 +90,16 @@ it('writes no formulas into a CSV file', () => {
 describe('the use of the AI', () => {
   const used = (questions: number, tokens: number): AiNumbers => ({ questions, failed: 1, uncounted: 0, prompt_tokens: tokens, answer_tokens: 5, seconds: 2 })
   const people = ['ann', 'bob', 'cat'].map((id) => person({ id, name: id }))
-  const ai = { since: '2026-12-20', history: [{ day: '2026-12-20', ...used(2, 100) }, { day: '2026-12-23', ...used(0, 0) }], uses: [], people: { ann: used(1, 10), cat: used(1, 90), gone: used(9, 999) } }
+  const suggestions = { name: { kept: 0, changed: 0 }, memory: { kept: 9, changed: 0 }, ai: { kept: 2, changed: 1 } }
+  const ai = { suggestions, since: '2026-12-20', history: [{ day: '2026-12-20', ...used(2, 100) }, { day: '2026-12-23', ...used(0, 0) }], uses: [], people: { ann: used(1, 10), cat: used(1, 90), gone: used(9, 999) } }
   it('is added up, and shows who used most', () => {
     expect(totalOf(ai.history)).toMatchObject({ questions: 2, prompt_tokens: 100, answer_tokens: 10, failed: 2 })
     expect(mostAi(ai, people).map((x) => x.person.name)).toEqual(['cat', 'ann'])
     const untold = { ...ai, people: { ann: { ...used(1, 0), answer_tokens: 0 }, bob: { ...used(4, 0), answer_tokens: 0 } } }
     expect(mostAi(untold, people).map((x) => x.person.name)).toEqual(['bob', 'ann'])
+  })
+  it('says how many suggestions were kept', () => {
+    expect(suggestionRows(ai)).toEqual([{ from: 'Learned signals', kept: 9, changed: 0, share: '100 %' }, { from: 'AI', kept: 2, changed: 1, share: '67 %' }])
   })
   it('is in the tables', () => {
     expect(aiTable(ai)).toEqual([['Day', 'Questions', 'Without a useful answer', 'Tokens not known', 'Tokens of the questions', 'Tokens of the answers'], ['2026-12-20', 2, 1, 0, 100, 5]])

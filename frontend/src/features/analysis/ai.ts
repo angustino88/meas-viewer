@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { create } from 'zustand'
 import { api } from '../../api/client'
-import type { AiFound, AiInput, AiSuggestion, AiVehicle, VehicleRole } from '../../api/types'
+import type { AiFound, AiInput, AiSuggestion, AiVehicle, By, VehicleRole } from '../../api/types'
 import type { Item } from '../workspace/rows'
 import { onSetting, readSetting, saveSetting } from '../../shared/settings'
 import { type Ask, askedSignals, type Question } from './manySearch'
@@ -46,6 +46,12 @@ export function withAi(ask: Ask, said: Said | undefined): Ask {
   if (!said?.found.length) return ask
   const both = ask.likely ? [...ask.suggestions, ...said.found] : [...said.found, ...ask.suggestions]
   return { ...ask, suggestions: both.filter((x, i) => both.findIndex((y) => sameSignal(x, y)) === i) }
+}
+
+/** Who has suggested the signal that was chosen as an answer. */
+export function suggestedBy(unaided: Ask | undefined, said: Said | undefined, chosen: Named): By | null {
+  const known = unaided?.suggestions.find((x) => sameSignal(x, chosen))
+  return known ? (known.people ? 'memory' : 'name') : said?.found.some((x) => sameSignal(x, chosen)) ? 'ai' : null
 }
 
 /** Asks for the car, then for what is around it. What the first one finds is kept when the second one fails. */

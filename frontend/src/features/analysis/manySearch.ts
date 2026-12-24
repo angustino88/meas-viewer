@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { api, ApiError } from '../../api/client'
-import type { Compared, EventList, EventQuery, Group, HitList, Match, MatchedSignal, Measurement, Operator, SignalInfo, SignalLink, TimeRange, WantedSignal } from '../../api/types'
+import type { By, Compared, EventList, EventQuery, Group, HitList, Match, MatchedSignal, Measurement, Operator, SignalInfo, SignalLink, TimeRange, WantedSignal } from '../../api/types'
 import { isCanLog, signalsOf } from '../workspace/compare'
 import { drawn } from '../workspace/data'
 import { useLayout } from '../workspace/shortcuts'
@@ -245,7 +245,7 @@ export function asksOf(rows: Row[]): Ask[] {
 }
 
 /** null: these recordings do without the signal. */
-export type Answer = { name: string; group: string; source: string; states: Record<string, string> } | null
+export type Answer = { name: string; group: string; source: string; states: Record<string, string>; by?: By | null } | null
 
 export const linkFor = (wanted: Wanted, a: NonNullable<Answer>): Omit<SignalLink, 'id'> =>
   ({ name: wanted.name, group: wanted.group, source: wanted.source, other_name: a.name, other_group: a.group, other_source: a.source, states: a.states })
@@ -253,7 +253,10 @@ export const linkFor = (wanted: Wanted, a: NonNullable<Answer>): Omit<SignalLink
 /** Remembers the names that the user has chosen, and goes on with the recordings that waited for them. */
 export async function answerAll(answers: { ask: Ask; answer: Answer }[]) {
   const { question } = useSearch.getState()
-  for (const { ask, answer } of answers) if (answer) await api.saveSignalLink(linkFor(question!.signals[ask.signal]!, answer))
+  for (const { ask, answer } of answers) if (answer) {
+    const wanted = question!.signals[ask.signal]!
+    await api.saveSignalLink({ ...linkFor(wanted, answer), measurement_id: ask.rows[0]!.id, unit: wanted.unit, by: answer.by ?? null })
+  }
   const left = new Map<string, Set<number>>()
   for (const { ask, answer } of answers) if (!answer) for (const r of ask.rows) left.set(r.id, (left.get(r.id) ?? new Set()).add(ask.signal))
   useSearch.setState((s) => ({

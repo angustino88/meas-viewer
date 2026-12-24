@@ -203,7 +203,7 @@ one. Click its name above the list of files to go to another one or to create on
 | Who | Can |
 |---|---|
 | **Can view** | Open and download recordings, open displays, and see the results of the checks |
-| **Can edit** | Also upload, change, move, delete and restore recordings, DBC and ARXML files, displays and checks |
+| **Can edit** | Also upload, change, move, delete and restore recordings, DBC and ARXML files, displays and checks, and teach the [learned signals](#learned-signals) |
 | **Owner** | Also share, rename, delete and restore the workspace, choose its standard display, and share a single recording with everyone |
 
 - Files count for the limit of 100 GB of the workspace's owner, whoever has uploaded them. The limit is for all own workspaces together,
@@ -225,7 +225,8 @@ Administrators have **Administration** at the top of the list of files. It shows
 - **Numbers:** disk, recordings, workspaces and people
 - **To look at:** a disk or a person near the limit, owners who have not signed in for 90 days, and workspaces that nobody has used for 60 days
 - **Charts:** what is stored, uploads per day, the largest workspaces, and the workspaces with most uploads. Point at a day to read its value
-- **AI usage**, if the server has an [AI](#ai-suggestions): questions and tokens per day, the people with most tokens, and what the AI was used for with which model
+- **AI usage**, if the server has an [AI](#ai-suggestions): questions and tokens per day, the people with most tokens, what the AI was used for with which model, and how many
+  suggestions people kept or changed
 - **Workspaces:** **Open** shows the recordings. **Manage** renames, shares or deletes a workspace, or changes its owner. Deleted ones can be restored
 - **People and roles:** the role, what each person stores, and the last sign-in
 
@@ -1098,7 +1099,7 @@ does not have what you describe, a small model may still show something similar.
 wildcards as in the signal list: `ESP*, CAN 1` only sends these, and `-Diag*` leaves these out. The viewer keeps it for you, for all
 recordings and on every PC. It is only for what the AI is shown: the signals that you search for are always sent, because they are the question.
 
-**What is sent:** the description that you type, and names, messages, units, comments and the texts of states of the signals, and their channels
+**What is sent:** the description that you type, fitting [learned signals](#learned-signals), and names, messages, units, comments and the texts of states of the signals, and their channels
 if there are several.
 **What is not sent:** samples, names of files and users. Signals that only differ in a number, such as those of 40 objects, are sent as
 one line. If the list is still too long, the AI only gets the signals that could be meant, and the viewer says how many it has seen. It
@@ -1110,6 +1111,44 @@ fit are left out. This also works with a million signals, but then the viewer ne
 A search is one question for each recording or description, or two if the AI has to say how the names could look. **Ask the AI** in the vehicle view is two.
 Administrators see the tokens per day, person and use under [Administration](#administration). The log of the server has those of each question,
 without the person: `docker compose logs backend | grep "AI question"`.
+
+### Learned signals
+
+What people confirm in a workspace helps the others there, with or without an AI. For example: one person chooses `KBI_angez` as the speed and
+clicks **Keep these signals**. When somebody else opens a recording of that workspace with this signal, it is suggested as the speed at once.
+
+| When | What happens |
+|---|---|
+| The recording has a signal that was confirmed | **Vehicle → Signals** suggests it, says how many people have confirmed it, and also takes over what its numbers mean, such as which side is positive. A search in other recordings puts it first, marked with `confirmed before` |
+| It has none of them, such as a new car | **Ask the AI** gets fitting ones as examples, so it can read the names of your company better. This is up to 4 for each input, about 1,300 tokens in all at most |
+| Somebody replaced or removed a suggestion, then clicked **Keep these signals** | It is not suggested for this input again, not by the AI either |
+| People do not agree | It is not suggested. What more people say counts |
+
+It stays a suggestion: nobody's own choice is changed, and only what somebody keeps or answers is learned. Numbers of objects are learned once
+for all: after three objects, `Z{n}_lx` stands for the distance of every object. The signals of [sensors with a name](#several-sensors) are not
+learned, because the names are your own.
+
+**What is stored** in the database of the viewer: the names, messages, units and channels of the signals, what they are, what their numbers and
+states mean, and who said so and when. No samples and no names of files. The list only shows how many people said something, not who.
+It stays when recordings are deleted, and is deleted with the workspace. The AI gets the names, messages and units, never people,
+and nothing that **Look only in** leaves out.
+
+**Who can do what:** everybody in the workspace gets the suggestions and sees the list. Only people who can edit the workspace teach it and
+delete from it. Someone who can only open one recording, because it is shared with everyone, does not see it. Workspaces never share it.
+
+**To see, correct or move it**, click **Learned signals** under **Share** of the workspace, or in **Vehicle → Signals**. You can search it, take
+back what you said, or delete a signal for everyone. **Save as CSV** writes a file for Excel, and **Load CSV** adds one, for example
+from another workspace or a list that you already have. It needs the columns `meaning` and `signal`:
+
+```
+meaning,signal,message,unit,answer
+speed,KBI_angez,FZ_01,km/h,right
+yaw_rate,LRW_Geschw,LW_1,deg/s,wrong
+object.{n}.distance_x,Z{n}_lx,Ziel_{n},m,right
+```
+
+Under [Administration](#administration), **AI usage** also shows how many suggestions in the vehicle view were kept or changed, by the learned signals, by the
+names and by the AI. This tells you if the suggestions are good.
 
 ### End-to-end protection in an ARXML file
 

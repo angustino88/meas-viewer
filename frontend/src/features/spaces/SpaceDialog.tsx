@@ -6,6 +6,7 @@ import { formatBytes } from '../../shared/format'
 import { Dialog, IconButton, Notice, Spinner } from '../../shared/ui'
 import { offerUndo } from '../files/Trash'
 import { useMe } from '../login/Login'
+import { LearnedDialog } from './LearnedDialog'
 import { choose, useChosen } from './spaces'
 
 /** Name, people and end of a workspace. Its owner and administrators can change them, others can leave. `people` are suggested as a new owner. */
@@ -26,6 +27,7 @@ function Content({ space, done, people }: { space: Workspace; done: () => void; 
   const [username, setUsername] = useState('')
   const [edit, setEdit] = useState(false)
   const [heir, setHeir] = useState('')
+  const [listing, setListing] = useState(false)
   const members = useQuery({ queryKey: ['members', space.id], queryFn: () => api.members(space.id), staleTime: 0 })
   const refreshAll = (...kinds: string[]) => Promise.all(kinds.map((kind) => client.invalidateQueries({ queryKey: [kind] })))
   const refresh = () => refreshAll('members', 'workspaces', 'report')
@@ -110,6 +112,10 @@ function Content({ space, done, people }: { space: Workspace; done: () => void; 
           </form>
         </>
       )}
+      <div>
+        <button type="button" title="What people here have confirmed about signals, and what is suggested to everybody" onClick={() => setListing(true)}>Learned signals</button>
+        <LearnedDialog space={space} open={listing} onClose={() => setListing(false)} />
+      </div>
       {error && <Notice tone="error">{error.message}</Notice>}
       <footer>
         {mine && space.first

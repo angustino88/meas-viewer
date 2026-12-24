@@ -99,7 +99,7 @@ export interface AiNumbers { questions: number; failed: number; uncounted: numbe
 export interface AiDay extends AiNumbers { day: string }
 export interface AiUse extends AiNumbers { kind: 'search' | 'vehicle' | 'find'; model: string }
 /** `people` by the ID of the user */
-export interface AiReport { since: string | null; history: AiDay[]; uses: AiUse[]; people: Record<string, AiNumbers> }
+export interface AiReport { since: string | null; history: AiDay[]; uses: AiUse[]; people: Record<string, AiNumbers>; suggestions: Record<By, { kept: number; changed: number }> }
 export interface Report {
   days: number
   ai: AiReport | null
@@ -209,7 +209,24 @@ export interface VehicleOptions {
 /** What the DBC file does not say, or says differently: factor * value + offset, in this unit. */
 export interface Adjust { factor: number; offset: number; unit: string; values: Record<string, string> }
 /** Signals by what they are: a VehicleRole, or around the car, such as object.3.distance_x and front_camera/lane.left.offset. */
-export interface VehicleSetup { known: boolean; signals: Record<string, string>; adjust: Record<string, Adjust>; options: VehicleOptions }
+/** `learned`: what is known in the workspace, and how many people have confirmed it. */
+export interface VehicleSetup { known: boolean; signals: Record<string, string>; adjust: Record<string, Adjust>; options: VehicleOptions; learned?: Record<string, number> }
+/** Who has suggested a signal: its name, the learned signals of the workspace, or the AI. */
+export type By = 'name' | 'memory' | 'ai'
+export interface NamedSignal { name: string; group: string; source: string; adjust?: Adjust }
+/** What people of a workspace have confirmed. {n} stands for a number: Z{n}_lx is the distance of every object. */
+export interface LearnedSignal {
+  kind: 'input' | 'same' // an input of the vehicle view, or another name of the same signal
+  meaning: string
+  meaning_group: string
+  meaning_unit: string
+  name: string
+  group: string
+  source: string
+  unit: string
+  details: { adjust?: Adjust; options?: Record<string, number | boolean>; states?: Record<string, string> }
+}
+export interface Learned extends LearnedSignal { key: string; right: number; wrong: number; mine: boolean; updated_at: string }
 
 type Series = (number | null)[]
 /** Values over time, by the names of backend/app/processing/vocabulary.py. null: not known. States are places in `texts`. */
@@ -377,6 +394,7 @@ export interface MatchedSignal {
   offset: number
   states: Record<string, { value: number | null; text: string | null }> // by the text of the wanted one
   note: string | null
+  people?: number // in the workspace who have confirmed it
 }
 /** From the AI, which also says how it knows it. */
 export interface AiSuggestion extends MatchedSignal { why: string }

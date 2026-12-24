@@ -526,6 +526,33 @@ class VehicleSetup(Base):
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, onupdate=utcnow)
 
 
+class Learned(Base):
+    """What one person says about a signal, for everybody in the workspace. See
+    services/learned.py."""
+
+    __tablename__ = "learned_signals"
+
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", name="fk_learned_workspace", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    user_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    key: Mapped[str] = mapped_column(String(40), primary_key=True)  # of what is said
+    kind: Mapped[str] = mapped_column(String(8))  # input of the vehicle view, or same
+    # The input, such as object.{n}.distance_x, or the other name of the same signal
+    meaning: Mapped[str] = mapped_column(String(512))
+    meaning_group: Mapped[str] = mapped_column(String(255))
+    meaning_unit: Mapped[str] = mapped_column(String(64))
+    name: Mapped[str] = mapped_column(String(512))
+    group_name: Mapped[str] = mapped_column(String(255))
+    source: Mapped[str] = mapped_column(String(255))
+    unit: Mapped[str] = mapped_column(String(64))
+    right: Mapped[bool]
+    origin: Mapped[str] = mapped_column(String(8))  # hand, name, memory, ai or file
+    details: Mapped[dict] = mapped_column(JSON)  # what its numbers and texts mean
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
 class CheckNames(Base):
     """What was said about live counters and checksums, see processing/checks.py."""
 

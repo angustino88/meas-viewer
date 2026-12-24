@@ -1,12 +1,23 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { Group, VehicleData } from '../../api/types'
+import type { Group, VehicleData, VehicleSetup } from '../../api/types'
 import { useWorkspace } from '../workspace/store'
 import { autoStep, startPlay, stepPlay, stopPlay, usePlay } from './play'
-import { adjustText, cameraAround, canMove, chosenSignals, fitCamera, lengthText, namesOf, ownSpeed, pointAt, partOf, poseAt, readout, roundLength, toGround, toScreen, trustOf, zoomAt } from './vehicle'
+import { adjustText, cameraAround, canMove, chosenSignals, firstOffered, fitCamera, knownInputs, lengthText, namesOf, offeredNames, ownSpeed, pointAt, partOf, poseAt, readout, roundLength, toGround, toScreen, trustOf, zoomAt } from './vehicle'
 
 const data = (changes: Partial<VehicleData> = {}): VehicleData => ({
   status: 'ready', duration_ns: 3e9, method: 'yaw_rate', methods: ['yaw_rate'], notes: [], stops: 2, offset: 0.2, gaps: 0, t_ns: [1e9, 2e9, 3e9, 4e9], x: [0, 10, null, 20], y: [0, 0, null, 10],
   heading: [0, 1, 1, 2], values: {}, speed: null, from_wheels: false, scale: null, helped: null, slips: { wheel_speed_fl: [false, true, false, false] }, wheel: [0.1, 0.2, 0.3, null], braking: [false, true, true, false], backwards: null, lamps: { left: [false, true, false, true], low_beam: [true, true, true, true] }, ...changes,
+})
+
+it('remembers who has suggested a signal, for the learned signals', () => {
+  const setup = { known: false, signals: { speed: 'v', gear: 'g', 'object.1.type': 'a', 'object.2.type': 'b' }, learned: { speed: 2, 'object.1.type': 1, 'object.2.type': 1 }, adjust: {} } as unknown as VehicleSetup
+  const offered = firstOffered(setup)
+  expect(offered).toMatchObject({ speed: { id: 'v', by: 'memory', people: 2 }, gear: { id: 'g', by: 'name' } })
+  expect(firstOffered({ ...setup, known: true })).toEqual({}) // those are the own choice
+  expect(knownInputs(offered, setup.signals)).toEqual([{ input: 'speed', people: 2 }, { input: 'object.{n}.type', people: 1 }])
+  expect(knownInputs(offered, { speed: 'another', gear: 'g' })).toEqual([])
+  const groups = [{ name: 'M', source: 'CAN 1', signals: [{ id: 'v', name: 'Speed' }, { id: 'g', name: 'Gear' }] }] as unknown as Group[]
+  expect(offeredNames(offered, groups)).toMatchObject({ speed: { name: 'Speed', group: 'M', source: 'CAN 1', by: 'memory' }, gear: { name: 'Gear', by: 'name' } })
 })
 
 it('moves the car evenly between two points', () => {

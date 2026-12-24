@@ -1,4 +1,4 @@
-import type { AiNumbers, AiReport, AiUse, PersonRow, Report, ReportDay, WorkspaceRow } from '../../api/types'
+import type { AiNumbers, AiReport, AiUse, By, PersonRow, Report, ReportDay, WorkspaceRow } from '../../api/types'
 import { formatBytes } from '../../shared/format'
 
 const DAY = 86_400_000
@@ -96,6 +96,13 @@ export const isEmptyFirst = (w: WorkspaceRow) => w.first && !w.recordings && !w.
 
 export const tokensOf = (x: AiNumbers) => x.prompt_tokens + x.answer_tokens
 export const USES: Record<AiUse['kind'], string> = { search: 'Search in other recordings', vehicle: 'Signals of the vehicle view', find: 'Search in the signal list' }
+
+const FROM: Record<By, string> = { memory: 'Learned signals', name: 'Names and units', ai: 'AI' }
+/** How good the suggestions of the vehicle view were: what people have kept of them. */
+export const suggestionRows = (ai: AiReport) => (Object.keys(FROM) as By[]).flatMap((by) => {
+  const { kept, changed } = ai.suggestions[by]
+  return kept + changed ? [{ from: FROM[by], kept, changed, share: `${Math.round((100 * kept) / (kept + changed))} %` }] : []
+})
 
 export const totalOf = (rows: AiNumbers[]): AiNumbers => rows.reduce((a, b) => ({
   questions: a.questions + b.questions, failed: a.failed + b.failed, uncounted: a.uncounted + b.uncounted,

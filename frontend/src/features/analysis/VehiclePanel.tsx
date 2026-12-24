@@ -106,7 +106,7 @@ export function VehiclePanel({ measurementId, groups }: { measurementId: string;
           </select></label>
         )}
         {document.fullscreenEnabled && <IconButton icon="full" label="Full screen" onClick={(e) => { const all = e.currentTarget.closest('.vehicle')!; if (document.fullscreenElement) void document.exitFullscreen(); else void all.requestFullscreen() }} />}
-        <button type="button" className="toggle" aria-pressed={open} disabled={open && !setup.data.known} onClick={() => useVehicle.setState({ editing: !editing, draft: null, problems: [] })}>Signals</button>
+        <button type="button" className="toggle" aria-pressed={open} disabled={open && !setup.data.known} onClick={() => useVehicle.setState({ editing: !editing, draft: null, offered: null, problems: [] })}>Signals</button>
       </div>
       <div className="vehicle-body">
         <div className="vehicle-main">

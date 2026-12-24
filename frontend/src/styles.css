@@ -528,6 +528,17 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .form-row { display: grid; grid-template-columns: 64px 1fr; align-items: baseline; gap: 10px; }
 .form-row > :first-child { color: var(--text-2); }
 .form-row input { width: 130px; }
+.learned-dialog { width: 860px; }
+.learned-tools { display: flex; gap: 6px; margin: 10px 0; }
+.learned-tools input { flex: 1; min-width: 0; }
+.learned-list { max-height: 55vh; overflow: auto; border: 1px solid var(--line); border-radius: 4px; }
+.learned-list table { width: 100%; border-collapse: collapse; }
+.learned-list th { position: sticky; top: 0; text-align: left; font-weight: 600; background: var(--chrome); }
+.learned-list :is(th, td) { padding: 5px 10px; border-bottom: 1px solid var(--grid); overflow-wrap: anywhere; }
+.learned-list .off { color: var(--text-2); }
+.learned-list .off .signal { text-decoration: line-through; }
+.learned-list .buttons { width: 1%; white-space: nowrap; text-align: right; }
+.learned-list > p { margin: 6px 10px; }
 .names-dialog { width: 520px; }
 .names-dialog form { display: grid; gap: 12px; }
 .names-dialog label { display: grid; gap: 3px; }

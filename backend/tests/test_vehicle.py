@@ -950,7 +950,7 @@ def test_suggestions_for_more_names_than_are_remembered(monkeypatch):
     ]
     rows.append(Row("v", "VehicleSpeed", "km/h", "", "numeric", None, "Motion", "CAN 1", 9))
     monkeypatch.setattr("app.services.vehicle.rows_of", lambda s, measurement_id: rows)
-    assert suggest(None, "m")[0]["speed"] == "v"
+    assert suggest(None, "m").signals["speed"] == "v"
     assert small.cache_info().misses < 8 * len(rows)
 
 

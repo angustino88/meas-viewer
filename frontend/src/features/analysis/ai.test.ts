@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { api } from '../../api/client'
 import type { AiSuggestion, VehicleOptions } from '../../api/types'
-import { askAi, askInputs, itemsOf, labelOf, missedOf, type Said, setAiWhere, withAi, withInputs } from './ai'
+import { askAi, askInputs, itemsOf, labelOf, missedOf, type Said, setAiWhere, suggestedBy, withAi, withInputs } from './ai'
 import type { Item } from '../workspace/rows'
 import type { Ask, Question } from './manySearch'
 
@@ -19,6 +19,14 @@ it('puts the signals of the AI first, but not before a likely one', () => {
   const none = ask('a', 'r')
   expect(withAi(none, said())).toBe(none)
   expect(withAi(none, undefined)).toBe(none)
+})
+
+it('knows who has suggested the answer that was chosen', () => {
+  const one = ask('a', 'r', 0, ['Known', 'Alike'])
+  one.suggestions[0]!.people = 2
+  const by = (name: string) => suggestedBy(one, said('PsiPunkt', 'Alike'), signal(name))
+  expect(['Known', 'Alike', 'PsiPunkt', 'ByHand'].map(by)).toEqual(['memory', 'name', 'ai', null])
+  expect(suggestedBy(undefined, undefined, signal('x'))).toBeNull()
 })
 
 it('asks once for each recording, and keeps what is known when a later one fails', async () => {

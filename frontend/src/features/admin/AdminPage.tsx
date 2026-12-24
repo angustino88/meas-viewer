@@ -11,7 +11,7 @@ import { useMe, UserMenu } from '../login/Login'
 import { SpaceDialog } from '../spaces/SpaceDialog'
 import { choose } from '../spaces/spaces'
 import { AiBars, DayChart, SizeBars, UploadBars } from './charts'
-import { aiTable, calendar, diskPercent, formatDay, hints, inUse, isEmptyFirst, largest, mostAi, mostUploads, peopleTable, type SortBy, sortSpaces, spacesTable, tokensOf, totalOf, USES } from './report'
+import { aiTable, calendar, diskPercent, formatDay, hints, inUse, isEmptyFirst, largest, mostAi, mostUploads, peopleTable, type SortBy, sortSpaces, spacesTable, suggestionRows, tokensOf, totalOf, USES } from './report'
 import { RolesDialog } from './RolesDialog'
 
 const PERIODS = [7, 30, 90, 365]
@@ -146,6 +146,7 @@ function Tiles({ report }: { report: Report }) {
 
 function AiUsage({ ai, report }: { ai: AiReport; report: Report }) {
   const all = totalOf(ai.history)
+  const good = suggestionRows(ai)
   const known = !all.questions || tokensOf(all) > 0
   const what = known ? 'Tokens' : 'Questions'
   return (
@@ -180,6 +181,12 @@ function AiUsage({ ai, report }: { ai: AiReport; report: Report }) {
               </tr>
             ))}
           </tbody>
+        </table>
+      )}
+      {good.length > 0 && (
+        <table className="report-table ai-uses">
+          <thead><tr><th title="Each signal and input counts once for each person">Suggestions in the vehicle view by</th><th className="right">Kept</th><th className="right">Changed or removed</th><th className="right">Right</th></tr></thead>
+          <tbody>{good.map((x) => <tr key={x.from}><td>{x.from}</td><td className="right">{formatCount(x.kept)}</td><td className="right">{formatCount(x.changed)}</td><td className="right">{x.share}</td></tr>)}</tbody>
         </table>
       )}
     </section>

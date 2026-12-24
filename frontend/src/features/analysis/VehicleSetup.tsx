@@ -5,12 +5,14 @@ import { queryClient } from '../../api/queryClient'
 import type { AiVehicle, Group, SensorOptions, SignalInfo, VehicleOptions, VehicleSetup as Setup } from '../../api/types'
 import { download } from '../../shared/download'
 import { IconButton, Notice, Spinner } from '../../shared/ui'
+import { LearnedDialog } from '../spaces/LearnedDialog'
+import { canEdit, spaceOf, useSpaces } from '../spaces/spaces'
 import { signalsOf } from '../workspace/compare'
 import { AiWhere } from './AiWhere'
 import { askInputs, labelOf, missedOf, signalOf, useAi, withInputs } from './ai'
 import { MeaningEditor } from './MeaningEditor'
 import { AiRecording, SignalPicker } from './SignalPicker'
-import { adjustText, canMove, chosenSignals, type Draft, hasWheels, LAMP_OF, namesOf, partOf, ROLES, sameSetup, useVehicle } from './vehicle'
+import { adjustText, canMove, chosenSignals, type Draft, firstOffered, hasWheels, knownInputs, LAMP_OF, namesOf, offeredBy, offeredNames, partOf, ROLES, sameSetup, useVehicle } from './vehicle'
 import { type KindName, KINDS, type Side as LineSide, SIDES, valuesOf } from './vehicleInputs'
 import {
   adjusted, inputFor, inputOf, isAround, isListed, isSensorName, keyFor, kindOf, MOST_SENSORS, NEW_SENSOR, numbersOf, optionsOf, others, readKey, readMapping, sensorsOf, splitKey, without, withSuggestion, writeMapping,
@@ -31,7 +33,7 @@ function chooseMapping(groups: Group[], current: Draft, onError: (message: strin
       const text = await file.text()
       if (text.includes('\0')) throw new Error('This is not a CSV file. In Excel, save it as “CSV UTF-8”.')
       const { draft, problems } = readMapping(text, groups, current.options)
-      useVehicle.setState({ draft, problems, editing: true, path: null, camera: null })
+      useVehicle.setState({ draft, offered: {}, problems, editing: true, path: null, camera: null }) // its gaps say nothing about the suggestions
       onError(null)
     } catch (e) { onError((e as Error).message) }
   }
@@ -48,13 +50,18 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
   const [byAi, setByAi] = useState<AiVehicle | null>(null)
   const asked = useRef(0) // an answer of the AI that comes after the draft was closed must not open it again
   useEffect(() => () => { asked.current++ }, [])
-  const close = () => { asked.current++; ai.reset(); setByAi(null); useVehicle.setState({ draft: null, editing: false, problems: [] }) }
+  const close = () => { asked.current++; ai.reset(); setByAi(null); useVehicle.setState({ draft: null, offered: null, editing: false, problems: [] }) }
+  const offered = useVehicle((s) => s.offered) ?? firstOffered(setup)
+  const space = useSpaces().data?.find((w) => w.id === spaceOf(measurementId))
+  const [listing, setListing] = useState(false)
+  const known = knownInputs(offered, current.signals)
   /** Another signal for these inputs. What a mapping changed at the old one does not count for it. */
   const put = (gone: (key: string) => boolean, signals: Record<string, string>) => { const rest = without(current, gone); change({ ...rest, signals: { ...rest.signals, ...signals } }) }
   const edit = (key: string, label: string) => <MeaningEditor key={`${key} ${current.signals[key]}`} measurementId={measurementId} input={key} label={label} groups={groups} current={current} onChange={(to) => change({ adjust: adjusted(current, key, to) })} />
   const keep = useMutation({
-    mutationFn: () => api.saveVehicleSetup({ signals: namesOf(current, groups), options: current.options }),
+    mutationFn: () => api.saveVehicleSetup({ signals: namesOf(current, groups), options: current.options, measurement_id: measurementId, offered: offeredNames(offered, groups) }),
     onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['learned'] })
       queryClient.removeQueries({ predicate: ({ queryKey }) => queryKey[0] === 'vehicle-setup' && queryKey[1] !== measurementId }) // they can have these signals too
       const [car, around] = [partOf(current, groups, false), partOf(current, groups, true)]
       queryClient.setQueryData<Setup>(['vehicle-setup', measurementId], { known: true, signals: { ...car.signals, ...around.signals }, adjust: { ...car.adjust, ...around.adjust }, options: current.options })
@@ -63,7 +70,12 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
   })
   const suggest = useMutation({
     mutationFn: () => api.vehicleSetup(measurementId, true),
-    onSuccess: (found) => { setByAi(null); useVehicle.setState({ draft: withSuggestion(current, found), problems: [], editing: true, path: null }) },
+    onSuccess: (found) => {
+      setByAi(null)
+      const draft = withSuggestion(current, found)
+      const added = Object.fromEntries(Object.entries(draft.signals).filter(([key, id]) => current.signals[key] !== id))
+      useVehicle.setState({ draft, offered: { ...offered, ...offeredBy(added, found.learned) }, problems: [], editing: true, path: null })
+    },
   })
   const hasAi = useAi()
   const ai = useMutation({
@@ -71,7 +83,11 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
       if (question !== asked.current) return
       setByAi(found)
       // The user can go on choosing in the meantime.
-      if (found.found.length) useVehicle.setState(({ draft }) => ({ draft: withInputs(draft ?? current, found), editing: true, path: null }))
+      if (found.found.length) useVehicle.setState((s) => {
+        const [before, draft] = [s.draft ?? current, withInputs(s.draft ?? current, found)]
+        const added = Object.entries(found.signals).filter(([key]) => !before.signals[key]).map(([key, id]) => [key, { id, by: 'ai' as const }])
+        return { draft, offered: { ...(s.offered ?? firstOffered(setup)), ...Object.fromEntries(added) }, editing: true, path: null }
+      })
     }),
     onMutate: () => setByAi(null),
   })
@@ -94,6 +110,7 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
       <p className="muted small">
         {!sameSetup(current, setup) ? 'Changed, but not kept yet. Please check the picture, then keep them for this and other recordings.'
           : setup.known ? 'Kept for every recording that has signals with these names.'
+          : known.length ? 'Suggested by what is known in this workspace, and by name and unit. Please check them, then keep them for this and other recordings.'
           : chosen.size ? 'Suggested by name and unit. Please check them, then keep them for this and other recordings.'
           : 'No signal was recognized by its name. Choose at least the speed, or two wheels of an axle.'}
       </p>
@@ -106,6 +123,12 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
           disabled={ai.isPending} onClick={() => ai.mutate(++asked.current)}>Ask the AI</button>}
       </div>
       {hasAi && <AiWhere disabled={ai.isPending} />}
+      {known.length > 0 && (
+        <div className="mapping-problems ai-found" role="status">
+          <b>Confirmed before in this workspace</b>
+          <ul>{known.map((x) => <li key={x.input}>{labelOf(x.input)}: {x.people === 1 ? '1 person' : `${x.people} people`}</li>)}</ul>
+        </div>
+      )}
       {ai.isPending && <Spinner label="The AI looks for signals. This can take a minute" />}
       {byAi && (byAi.found.length > 0 || ai.isSuccess) && (
         <div className="mapping-problems ai-found" role="status">
@@ -141,6 +164,13 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
       )}
       {sensors.filter(Boolean).map((sensor) => <Sensor key={sensor} sensor={sensor} groups={groups} current={current} put={put} option={option} edit={edit} onRemove={() => remove(sensor)} />)}
       <NewSensor taken={sensors} onAdd={(name) => option({ sensors: { ...current.options.sensors, [name]: { ...NEW_SENSOR } } })} />
+      {space && (
+        <p className="muted small">
+          {canEdit(space) && <>What you keep is also suggested to everyone in “{space.name}”. </>}
+          <button type="button" className="link small" onClick={() => setListing(true)}>Learned signals</button>
+          <LearnedDialog space={space} open={listing} onClose={() => setListing(false)} />
+        </p>
+      )}
       <div className="vehicle-buttons">
         {(setup.known || !sameSetup(current, setup)) && <button type="button" onClick={close}>Cancel</button>}
         <button type="button" className="primary" disabled={!canMove(chosen) || keep.isPending} onClick={() => keep.mutate()}>Keep these signals</button>
