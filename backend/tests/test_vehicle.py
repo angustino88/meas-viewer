@@ -19,6 +19,7 @@ from app.samples import (
     WHEELBASE,
     seen_by,
     vehicle_drive,
+    vehicle_radar,
     vehicle_traffic,
     vehicle_wheels,
     write_vehicle_log,
@@ -484,23 +485,27 @@ def around(client, mid, signals, status=200, **body):
 
 def test_others_are_where_they_really_are(client, drive):
     setup = client.get(f"{API}/measurements/{drive}/vehicle-setup").json()
-    assert len([k for k in setup["signals"] if k.startswith("object.")]) == 4 * 8
+    assert len([k for k in setup["signals"] if k.startswith("object.")]) == 32 * 10
     r = around(client, drive, setup["signals"])
-    truth = vehicle_traffic(T, TRUE)
+    truth = vehicle_radar(T, TRUE, vehicle_traffic(T, TRUE))
     t = np.array(r["t_ns"]) / NS
-    assert [o["key"] for o in r["objects"]] == ["1", "2", "3", "4"] and r["notes"] == []
+    assert [o["key"] for o in r["objects"]] == [str(n) for n in range(1, 33)] and r["notes"] == []
     for o, true in zip(r["objects"], truth, strict=True):
         x = np.array(o["distance_x"], float)
         there = np.isfinite(x)
         valid = np.interp(t, T, true["valid"])
         assert there[valid == 1].mean() > 0.98 and not there[valid == 0][5:].all()
-        sure = there & (valid == 1)
+        # When the next thing takes this place in the list, the frame arrives a bit later.
+        changes = T[1:][np.diff(true["id"]) != 0]
+        kept = np.abs(t[:, None] - changes[None]).min(axis=1, initial=1) > 0.06
+        sure = there & (valid == 1) & kept
+        assert sure.sum() > 0.9 * (valid == 1).sum()
         middle = x[sure] - 3.65  # from the bumper, as it was sent
         assert np.abs(middle - np.interp(t[sure], T, true["distance_x"])).max() < 0.4
         side = np.array(o["distance_y"], float)[sure]
         assert np.abs(side - np.interp(t[sure], T, true["distance_y"])).max() < 0.4
     kinds = {surroundings.TYPES[int(k)] for o in r["objects"] for k in o["type"] if k is not None}
-    assert kinds == {"car", "truck", "pedestrian"}
+    assert kinds == {"car", "truck", "pedestrian", "bicycle", "unknown"}
     left, right = r["lanes"]["left"], r["lanes"]["right"]
     at = np.searchsorted(t, 20)
     assert left["offset"][at] == pytest.approx(1.75, abs=0.01)
@@ -710,7 +715,7 @@ def test_objects_can_be_missing_in_a_remembered_choice(client, drive):
         "speed": {"name": "VehicleSpeed", "group": "VehicleStatus", **source},
         "object.1.distance_x": {"name": "Obj01_DistX", "group": "Object_01", **source,
                                 "adjust": {"factor": 2}},
-        "object.9.distance_x": {"name": "Obj09_DistX", "group": "Object_09", **source},
+        "object.40.distance_x": {"name": "Obj40_DistX", "group": "Object_40", **source},
         "object.8.distance_x": {"name": "Obj01_DistX", "group": "Object_08", **source},
     }  # fmt: skip
     assert client.put(f"{API}/vehicle-setup", json={"signals": signals}).status_code == 204

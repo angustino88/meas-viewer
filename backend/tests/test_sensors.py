@@ -6,6 +6,7 @@ from itertools import islice
 from pathlib import Path
 
 import can
+import cantools
 import numpy as np
 import pytest
 from conftest import signals_by_name
@@ -23,8 +24,17 @@ from test_vehicle import (  # noqa: F401
 from app.processing import vocabulary
 from app.processing.formula import Series
 from app.processing.surroundings import Texts, flag, line, moments, share, without_these
-from app.samples import AXLE, CAMERA, VEHICLE_DBC, _road
-from app.samples_sensors import SIGNS
+from app.samples import (
+    AXLE,
+    CAMERA,
+    VEHICLE_DBC,
+    _road,
+    vehicle_drive,
+    vehicle_radar,
+    vehicle_traffic,
+)
+from app.samples_sensors import SIGNS, about
+from app.samples_traffic import packed
 
 EXAMPLE = Path(__file__).parents[2] / "docs" / "vehicle_mapping_example.csv"
 
@@ -54,6 +64,47 @@ def test_the_sample_in_the_repository_is_the_generated_one():
     known = {int(x.split()[1]) for x in VEHICLE_DBC.splitlines() if x.startswith("BO_ ")}
     with can.BLFReader(folder / "vehicle.blf") as log_file:
         assert {m.arbitration_id for m in islice(log_file, 5000)} == known
+
+
+def test_the_list_of_the_radar():
+    """32 objects with one message each, and each one keeps its place and its ID."""
+    t = np.arange(0, 120, 0.01)
+    d = vehicle_drive(t)
+    objects = vehicle_radar(t, d, vehicle_traffic(t, d))
+    there = np.array([x["valid"] > 0 for x in objects])[:, ::5]
+    ids = np.array([x["id"] for x in objects])[:, ::5]
+    assert len(objects) == VEHICLE_DBC.count(" Object_") == 32
+    assert there.sum(axis=0).max() == 32 and np.median(there.sum(axis=0)) > 25
+    assert not there[:, 86 * 20 + 1 : 92 * 20].any()  # it is blind
+    assert ids[there].min() > 0 and ids[there].max() <= 255
+    for now, one in zip(there.T, ids.T, strict=True):
+        assert len(set(one[now])) == now.sum()
+    for x in objects:  # nothing jumps while it has the same ID
+        same = (x["valid"][1:] > 0) & (x["valid"][:-1] > 0) & (np.diff(x["id"]) == 0)
+        for name in ("distance_x", "distance_y"):
+            assert np.abs(np.diff(x[name])[same]).max(initial=0) < 1
+
+    # Half a length from the point to which it measures, in the direction of the car, is its middle
+    for x in objects:
+        now, a = x["valid"] > 0, np.radians(x["turned"])
+        to = np.where(x["against"] > 0, -0.5, 0.5) * x["length"]
+        assert (
+            np.abs(x["distance_x"] + to * np.cos(a) + 3.65 - x["ahead"])[now].max(initial=0) < 0.01
+        )
+        assert np.abs(x["distance_y"] + to * np.sin(a) - x["left"])[now].max(initial=0) < 0.01
+
+    # What is in the frames is what was calculated
+    message = cantools.database.load_string(VEHICLE_DBC, "dbc").get_message_by_name("Object_07")
+    limits = [(x.start // 64, (x.start + x.length - 1) // 64) for x in message.signals]
+    assert message.length == 20 and all(a == b for a, b in limits)
+    values = {k: v[::50] for k, v in about(t, objects[6]).items()}
+    frames = packed(message, {f"Obj07_{k}": v for k, v in values.items()})
+    for i, frame in enumerate(frames):
+        if there[6][i * 10]:
+            found = message.decode(frame, decode_choices=False)
+            for x in message.signals:
+                sent = values[x.name.removeprefix("Obj07_")][i]
+                assert abs(found[x.name] - sent) <= x.scale / 2 + 1e-9, x.name
 
 
 def series(*values, step=0.05):

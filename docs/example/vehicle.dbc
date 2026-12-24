@@ -21,46 +21,6 @@ BO_ 448 GPS_Position: 8 GPS
  SG_ Latitude : 0|32@1- (1E-007,0) [-90|90] "deg" ESP
  SG_ Longitude : 32|32@1- (1E-007,0) [-180|180] "deg" ESP
 
-BO_ 1296 Object_01: 8 RADAR
- SG_ Obj01_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
- SG_ Obj01_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
- SG_ Obj01_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
- SG_ Obj01_Class : 36|3@1+ (1,0) [0|7] "" ESP
- SG_ Obj01_Valid : 39|1@1+ (1,0) [0|1] "" ESP
- SG_ Obj01_ID : 40|8@1+ (1,0) [0|255] "" ESP
- SG_ Obj01_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
- SG_ Obj01_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
-
-BO_ 1297 Object_02: 8 RADAR
- SG_ Obj02_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
- SG_ Obj02_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
- SG_ Obj02_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
- SG_ Obj02_Class : 36|3@1+ (1,0) [0|7] "" ESP
- SG_ Obj02_Valid : 39|1@1+ (1,0) [0|1] "" ESP
- SG_ Obj02_ID : 40|8@1+ (1,0) [0|255] "" ESP
- SG_ Obj02_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
- SG_ Obj02_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
-
-BO_ 1298 Object_03: 8 RADAR
- SG_ Obj03_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
- SG_ Obj03_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
- SG_ Obj03_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
- SG_ Obj03_Class : 36|3@1+ (1,0) [0|7] "" ESP
- SG_ Obj03_Valid : 39|1@1+ (1,0) [0|1] "" ESP
- SG_ Obj03_ID : 40|8@1+ (1,0) [0|255] "" ESP
- SG_ Obj03_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
- SG_ Obj03_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
-
-BO_ 1299 Object_04: 8 RADAR
- SG_ Obj04_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
- SG_ Obj04_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
- SG_ Obj04_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
- SG_ Obj04_Class : 36|3@1+ (1,0) [0|7] "" ESP
- SG_ Obj04_Valid : 39|1@1+ (1,0) [0|1] "" ESP
- SG_ Obj04_ID : 40|8@1+ (1,0) [0|255] "" ESP
- SG_ Obj04_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
- SG_ Obj04_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
-
 BO_ 1312 Lane_Left: 8 CAMERA
  SG_ LaneLeft_Offset : 0|12@1- (0.005,0) [-10|10] "m" ESP
  SG_ LaneLeft_Angle : 12|12@1- (0.0005,0) [-1|1] "rad" ESP
@@ -157,57 +117,741 @@ BO_ 1347 CrFL_Obj4: 8 CORNER
  SG_ CrFL_Obj4_Height : 52|6@1+ (0.1,0) [0|6.3] "m" ESP
  SG_ CrFL_Obj4_PosZ : 58|6@1- (0.1,0) [-3.2|3.1] "m" ESP
 
-BO_ 1352 ObjectInfo_01: 8 RADAR
- SG_ Obj01_ExistProb : 0|7@1+ (1,0) [0|100] "%" ESP
- SG_ Obj01_Predicted : 7|1@1+ (1,0) [0|1] "" ESP
- SG_ Obj01_MotionType : 8|3@1+ (1,0) [0|7] "" ESP
- SG_ Obj01_RefPoint : 11|3@1+ (1,0) [0|7] "" ESP
- SG_ Obj01_Selected : 14|1@1+ (1,0) [0|1] "" ESP
- SG_ Obj01_RCS : 16|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
- SG_ Obj01_AccelX : 24|10@1- (0.05,0) [-25|25] "m/s2" ESP
- SG_ Obj01_Age : 34|10@1+ (1,0) [0|1023] "" ESP
- SG_ Obj01_TTC : 44|8@1+ (0.1,0) [0|25.5] "s" ESP
- SG_ Obj01_DistXStd : 52|6@1+ (0.02,0) [0|1.26] "m" ESP
- SG_ Obj01_DistYStd : 58|6@1+ (0.02,0) [0|1.26] "m" ESP
+BO_ 1409 Object_01: 20 RADAR
+ SG_ Obj01_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj01_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj01_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj01_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj01_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj01_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj01_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj01_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj01_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj01_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj01_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj01_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj01_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj01_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj01_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj01_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj01_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj01_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj01_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj01_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj01_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
 
-BO_ 1353 ObjectInfo_02: 8 RADAR
- SG_ Obj02_ExistProb : 0|7@1+ (1,0) [0|100] "%" ESP
- SG_ Obj02_Predicted : 7|1@1+ (1,0) [0|1] "" ESP
- SG_ Obj02_MotionType : 8|3@1+ (1,0) [0|7] "" ESP
- SG_ Obj02_RefPoint : 11|3@1+ (1,0) [0|7] "" ESP
- SG_ Obj02_Selected : 14|1@1+ (1,0) [0|1] "" ESP
- SG_ Obj02_RCS : 16|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
- SG_ Obj02_AccelX : 24|10@1- (0.05,0) [-25|25] "m/s2" ESP
- SG_ Obj02_Age : 34|10@1+ (1,0) [0|1023] "" ESP
- SG_ Obj02_TTC : 44|8@1+ (0.1,0) [0|25.5] "s" ESP
- SG_ Obj02_DistXStd : 52|6@1+ (0.02,0) [0|1.26] "m" ESP
- SG_ Obj02_DistYStd : 58|6@1+ (0.02,0) [0|1.26] "m" ESP
+BO_ 1410 Object_02: 20 RADAR
+ SG_ Obj02_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj02_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj02_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj02_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj02_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj02_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj02_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj02_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj02_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj02_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj02_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj02_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj02_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj02_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj02_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj02_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj02_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj02_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj02_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj02_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj02_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
 
-BO_ 1354 ObjectInfo_03: 8 RADAR
- SG_ Obj03_ExistProb : 0|7@1+ (1,0) [0|100] "%" ESP
- SG_ Obj03_Predicted : 7|1@1+ (1,0) [0|1] "" ESP
- SG_ Obj03_MotionType : 8|3@1+ (1,0) [0|7] "" ESP
- SG_ Obj03_RefPoint : 11|3@1+ (1,0) [0|7] "" ESP
- SG_ Obj03_Selected : 14|1@1+ (1,0) [0|1] "" ESP
- SG_ Obj03_RCS : 16|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
- SG_ Obj03_AccelX : 24|10@1- (0.05,0) [-25|25] "m/s2" ESP
- SG_ Obj03_Age : 34|10@1+ (1,0) [0|1023] "" ESP
- SG_ Obj03_TTC : 44|8@1+ (0.1,0) [0|25.5] "s" ESP
- SG_ Obj03_DistXStd : 52|6@1+ (0.02,0) [0|1.26] "m" ESP
- SG_ Obj03_DistYStd : 58|6@1+ (0.02,0) [0|1.26] "m" ESP
+BO_ 1411 Object_03: 20 RADAR
+ SG_ Obj03_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj03_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj03_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj03_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj03_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj03_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj03_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj03_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj03_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj03_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj03_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj03_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj03_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj03_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj03_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj03_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj03_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj03_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj03_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj03_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj03_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
 
-BO_ 1355 ObjectInfo_04: 8 RADAR
- SG_ Obj04_ExistProb : 0|7@1+ (1,0) [0|100] "%" ESP
- SG_ Obj04_Predicted : 7|1@1+ (1,0) [0|1] "" ESP
- SG_ Obj04_MotionType : 8|3@1+ (1,0) [0|7] "" ESP
- SG_ Obj04_RefPoint : 11|3@1+ (1,0) [0|7] "" ESP
- SG_ Obj04_Selected : 14|1@1+ (1,0) [0|1] "" ESP
- SG_ Obj04_RCS : 16|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
- SG_ Obj04_AccelX : 24|10@1- (0.05,0) [-25|25] "m/s2" ESP
- SG_ Obj04_Age : 34|10@1+ (1,0) [0|1023] "" ESP
- SG_ Obj04_TTC : 44|8@1+ (0.1,0) [0|25.5] "s" ESP
- SG_ Obj04_DistXStd : 52|6@1+ (0.02,0) [0|1.26] "m" ESP
- SG_ Obj04_DistYStd : 58|6@1+ (0.02,0) [0|1.26] "m" ESP
+BO_ 1412 Object_04: 20 RADAR
+ SG_ Obj04_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj04_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj04_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj04_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj04_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj04_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj04_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj04_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj04_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj04_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj04_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj04_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj04_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj04_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj04_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj04_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj04_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj04_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj04_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj04_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj04_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
+
+BO_ 1413 Object_05: 20 RADAR
+ SG_ Obj05_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj05_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj05_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj05_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj05_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj05_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj05_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj05_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj05_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj05_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj05_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj05_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj05_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj05_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj05_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj05_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj05_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj05_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj05_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj05_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj05_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
+
+BO_ 1414 Object_06: 20 RADAR
+ SG_ Obj06_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj06_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj06_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj06_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj06_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj06_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj06_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj06_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj06_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj06_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj06_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj06_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj06_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj06_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj06_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj06_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj06_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj06_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj06_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj06_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj06_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
+
+BO_ 1415 Object_07: 20 RADAR
+ SG_ Obj07_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj07_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj07_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj07_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj07_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj07_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj07_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj07_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj07_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj07_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj07_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj07_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj07_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj07_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj07_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj07_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj07_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj07_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj07_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj07_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj07_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
+
+BO_ 1416 Object_08: 20 RADAR
+ SG_ Obj08_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj08_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj08_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj08_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj08_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj08_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj08_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj08_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj08_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj08_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj08_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj08_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj08_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj08_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj08_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj08_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj08_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj08_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj08_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj08_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj08_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
+
+BO_ 1417 Object_09: 20 RADAR
+ SG_ Obj09_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj09_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj09_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj09_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj09_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj09_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj09_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj09_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj09_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj09_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj09_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj09_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj09_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj09_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj09_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj09_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj09_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj09_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj09_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj09_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj09_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
+
+BO_ 1418 Object_10: 20 RADAR
+ SG_ Obj10_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj10_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj10_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj10_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj10_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj10_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj10_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj10_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj10_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj10_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj10_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj10_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj10_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj10_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj10_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj10_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj10_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj10_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj10_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj10_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj10_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
+
+BO_ 1419 Object_11: 20 RADAR
+ SG_ Obj11_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj11_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj11_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj11_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj11_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj11_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj11_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj11_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj11_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj11_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj11_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj11_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj11_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj11_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj11_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj11_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj11_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj11_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj11_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj11_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj11_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
+
+BO_ 1420 Object_12: 20 RADAR
+ SG_ Obj12_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj12_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj12_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj12_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj12_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj12_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj12_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj12_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj12_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj12_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj12_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj12_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj12_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj12_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj12_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj12_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj12_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj12_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj12_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj12_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj12_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
+
+BO_ 1421 Object_13: 20 RADAR
+ SG_ Obj13_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj13_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj13_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj13_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj13_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj13_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj13_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj13_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj13_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj13_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj13_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj13_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj13_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj13_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj13_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj13_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj13_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj13_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj13_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj13_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj13_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
+
+BO_ 1422 Object_14: 20 RADAR
+ SG_ Obj14_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj14_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj14_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj14_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj14_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj14_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj14_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj14_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj14_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj14_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj14_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj14_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj14_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj14_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj14_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj14_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj14_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj14_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj14_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj14_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj14_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
+
+BO_ 1423 Object_15: 20 RADAR
+ SG_ Obj15_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj15_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj15_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj15_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj15_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj15_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj15_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj15_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj15_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj15_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj15_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj15_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj15_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj15_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj15_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj15_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj15_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj15_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj15_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj15_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj15_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
+
+BO_ 1424 Object_16: 20 RADAR
+ SG_ Obj16_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj16_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj16_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj16_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj16_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj16_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj16_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj16_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj16_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj16_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj16_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj16_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj16_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj16_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj16_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj16_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj16_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj16_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj16_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj16_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj16_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
+
+BO_ 1425 Object_17: 20 RADAR
+ SG_ Obj17_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj17_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj17_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj17_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj17_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj17_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj17_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj17_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj17_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj17_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj17_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj17_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj17_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj17_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj17_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj17_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj17_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj17_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj17_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj17_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj17_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
+
+BO_ 1426 Object_18: 20 RADAR
+ SG_ Obj18_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj18_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj18_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj18_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj18_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj18_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj18_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj18_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj18_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj18_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj18_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj18_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj18_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj18_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj18_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj18_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj18_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj18_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj18_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj18_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj18_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
+
+BO_ 1427 Object_19: 20 RADAR
+ SG_ Obj19_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj19_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj19_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj19_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj19_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj19_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj19_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj19_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj19_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj19_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj19_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj19_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj19_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj19_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj19_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj19_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj19_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj19_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj19_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj19_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj19_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
+
+BO_ 1428 Object_20: 20 RADAR
+ SG_ Obj20_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj20_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj20_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj20_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj20_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj20_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj20_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj20_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj20_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj20_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj20_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj20_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj20_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj20_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj20_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj20_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj20_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj20_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj20_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj20_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj20_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
+
+BO_ 1429 Object_21: 20 RADAR
+ SG_ Obj21_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj21_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj21_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj21_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj21_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj21_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj21_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj21_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj21_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj21_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj21_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj21_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj21_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj21_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj21_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj21_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj21_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj21_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj21_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj21_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj21_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
+
+BO_ 1430 Object_22: 20 RADAR
+ SG_ Obj22_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj22_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj22_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj22_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj22_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj22_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj22_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj22_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj22_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj22_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj22_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj22_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj22_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj22_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj22_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj22_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj22_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj22_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj22_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj22_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj22_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
+
+BO_ 1431 Object_23: 20 RADAR
+ SG_ Obj23_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj23_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj23_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj23_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj23_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj23_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj23_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj23_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj23_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj23_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj23_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj23_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj23_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj23_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj23_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj23_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj23_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj23_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj23_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj23_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj23_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
+
+BO_ 1432 Object_24: 20 RADAR
+ SG_ Obj24_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj24_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj24_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj24_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj24_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj24_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj24_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj24_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj24_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj24_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj24_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj24_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj24_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj24_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj24_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj24_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj24_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj24_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj24_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj24_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj24_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
+
+BO_ 1433 Object_25: 20 RADAR
+ SG_ Obj25_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj25_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj25_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj25_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj25_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj25_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj25_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj25_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj25_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj25_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj25_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj25_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj25_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj25_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj25_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj25_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj25_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj25_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj25_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj25_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj25_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
+
+BO_ 1434 Object_26: 20 RADAR
+ SG_ Obj26_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj26_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj26_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj26_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj26_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj26_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj26_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj26_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj26_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj26_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj26_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj26_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj26_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj26_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj26_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj26_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj26_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj26_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj26_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj26_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj26_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
+
+BO_ 1435 Object_27: 20 RADAR
+ SG_ Obj27_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj27_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj27_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj27_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj27_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj27_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj27_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj27_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj27_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj27_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj27_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj27_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj27_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj27_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj27_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj27_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj27_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj27_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj27_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj27_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj27_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
+
+BO_ 1436 Object_28: 20 RADAR
+ SG_ Obj28_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj28_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj28_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj28_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj28_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj28_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj28_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj28_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj28_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj28_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj28_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj28_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj28_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj28_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj28_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj28_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj28_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj28_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj28_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj28_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj28_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
+
+BO_ 1437 Object_29: 20 RADAR
+ SG_ Obj29_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj29_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj29_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj29_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj29_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj29_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj29_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj29_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj29_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj29_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj29_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj29_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj29_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj29_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj29_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj29_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj29_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj29_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj29_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj29_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj29_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
+
+BO_ 1438 Object_30: 20 RADAR
+ SG_ Obj30_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj30_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj30_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj30_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj30_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj30_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj30_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj30_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj30_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj30_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj30_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj30_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj30_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj30_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj30_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj30_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj30_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj30_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj30_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj30_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj30_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
+
+BO_ 1439 Object_31: 20 RADAR
+ SG_ Obj31_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj31_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj31_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj31_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj31_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj31_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj31_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj31_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj31_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj31_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj31_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj31_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj31_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj31_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj31_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj31_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj31_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj31_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj31_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj31_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj31_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
+
+BO_ 1440 Object_32: 20 RADAR
+ SG_ Obj32_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj32_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj32_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj32_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj32_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj32_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj32_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj32_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj32_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj32_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj32_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj32_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj32_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj32_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj32_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj32_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj32_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj32_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj32_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj32_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj32_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
 
 BO_ 1360 RadarHeader: 4 RADAR
  SG_ Radar_ObjNum : 0|6@1+ (1,0) [0|32] "" ESP
@@ -318,30 +962,170 @@ BO_ 1378 FreeSpace_3: 8 CAMERA
 
 VAL_ 432 BrakePressed 0 "Released" 1 "Pressed" ;
 VAL_ 432 GearPosition 0 "N" 1 "D" 14 "R" 15 "P" ;
-VAL_ 1296 Obj01_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
-VAL_ 1297 Obj02_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
-VAL_ 1298 Obj03_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
-VAL_ 1299 Obj04_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
 VAL_ 1328 Cam_Obj1_Class 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
 VAL_ 1329 Cam_Obj2_Class 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
 VAL_ 1330 Cam_Obj3_Class 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
 VAL_ 1331 Cam_Obj4_Class 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
-VAL_ 1352 Obj01_Predicted 0 "Measured" 1 "Predicted" ;
-VAL_ 1352 Obj01_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
-VAL_ 1352 Obj01_RefPoint 0 "Rear" 4 "Front" ;
-VAL_ 1352 Obj01_TTC 255 "Not available" ;
-VAL_ 1353 Obj02_Predicted 0 "Measured" 1 "Predicted" ;
-VAL_ 1353 Obj02_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
-VAL_ 1353 Obj02_RefPoint 0 "Rear" 4 "Front" ;
-VAL_ 1353 Obj02_TTC 255 "Not available" ;
-VAL_ 1354 Obj03_Predicted 0 "Measured" 1 "Predicted" ;
-VAL_ 1354 Obj03_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
-VAL_ 1354 Obj03_RefPoint 0 "Rear" 4 "Front" ;
-VAL_ 1354 Obj03_TTC 255 "Not available" ;
-VAL_ 1355 Obj04_Predicted 0 "Measured" 1 "Predicted" ;
-VAL_ 1355 Obj04_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
-VAL_ 1355 Obj04_RefPoint 0 "Rear" 4 "Front" ;
-VAL_ 1355 Obj04_TTC 255 "Not available" ;
+VAL_ 1409 Obj01_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1409 Obj01_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1409 Obj01_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1409 Obj01_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1409 Obj01_TTC 255 "Not available" ;
+VAL_ 1410 Obj02_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1410 Obj02_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1410 Obj02_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1410 Obj02_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1410 Obj02_TTC 255 "Not available" ;
+VAL_ 1411 Obj03_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1411 Obj03_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1411 Obj03_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1411 Obj03_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1411 Obj03_TTC 255 "Not available" ;
+VAL_ 1412 Obj04_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1412 Obj04_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1412 Obj04_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1412 Obj04_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1412 Obj04_TTC 255 "Not available" ;
+VAL_ 1413 Obj05_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1413 Obj05_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1413 Obj05_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1413 Obj05_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1413 Obj05_TTC 255 "Not available" ;
+VAL_ 1414 Obj06_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1414 Obj06_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1414 Obj06_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1414 Obj06_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1414 Obj06_TTC 255 "Not available" ;
+VAL_ 1415 Obj07_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1415 Obj07_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1415 Obj07_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1415 Obj07_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1415 Obj07_TTC 255 "Not available" ;
+VAL_ 1416 Obj08_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1416 Obj08_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1416 Obj08_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1416 Obj08_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1416 Obj08_TTC 255 "Not available" ;
+VAL_ 1417 Obj09_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1417 Obj09_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1417 Obj09_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1417 Obj09_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1417 Obj09_TTC 255 "Not available" ;
+VAL_ 1418 Obj10_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1418 Obj10_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1418 Obj10_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1418 Obj10_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1418 Obj10_TTC 255 "Not available" ;
+VAL_ 1419 Obj11_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1419 Obj11_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1419 Obj11_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1419 Obj11_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1419 Obj11_TTC 255 "Not available" ;
+VAL_ 1420 Obj12_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1420 Obj12_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1420 Obj12_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1420 Obj12_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1420 Obj12_TTC 255 "Not available" ;
+VAL_ 1421 Obj13_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1421 Obj13_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1421 Obj13_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1421 Obj13_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1421 Obj13_TTC 255 "Not available" ;
+VAL_ 1422 Obj14_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1422 Obj14_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1422 Obj14_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1422 Obj14_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1422 Obj14_TTC 255 "Not available" ;
+VAL_ 1423 Obj15_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1423 Obj15_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1423 Obj15_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1423 Obj15_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1423 Obj15_TTC 255 "Not available" ;
+VAL_ 1424 Obj16_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1424 Obj16_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1424 Obj16_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1424 Obj16_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1424 Obj16_TTC 255 "Not available" ;
+VAL_ 1425 Obj17_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1425 Obj17_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1425 Obj17_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1425 Obj17_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1425 Obj17_TTC 255 "Not available" ;
+VAL_ 1426 Obj18_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1426 Obj18_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1426 Obj18_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1426 Obj18_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1426 Obj18_TTC 255 "Not available" ;
+VAL_ 1427 Obj19_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1427 Obj19_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1427 Obj19_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1427 Obj19_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1427 Obj19_TTC 255 "Not available" ;
+VAL_ 1428 Obj20_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1428 Obj20_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1428 Obj20_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1428 Obj20_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1428 Obj20_TTC 255 "Not available" ;
+VAL_ 1429 Obj21_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1429 Obj21_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1429 Obj21_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1429 Obj21_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1429 Obj21_TTC 255 "Not available" ;
+VAL_ 1430 Obj22_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1430 Obj22_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1430 Obj22_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1430 Obj22_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1430 Obj22_TTC 255 "Not available" ;
+VAL_ 1431 Obj23_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1431 Obj23_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1431 Obj23_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1431 Obj23_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1431 Obj23_TTC 255 "Not available" ;
+VAL_ 1432 Obj24_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1432 Obj24_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1432 Obj24_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1432 Obj24_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1432 Obj24_TTC 255 "Not available" ;
+VAL_ 1433 Obj25_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1433 Obj25_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1433 Obj25_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1433 Obj25_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1433 Obj25_TTC 255 "Not available" ;
+VAL_ 1434 Obj26_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1434 Obj26_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1434 Obj26_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1434 Obj26_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1434 Obj26_TTC 255 "Not available" ;
+VAL_ 1435 Obj27_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1435 Obj27_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1435 Obj27_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1435 Obj27_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1435 Obj27_TTC 255 "Not available" ;
+VAL_ 1436 Obj28_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1436 Obj28_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1436 Obj28_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1436 Obj28_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1436 Obj28_TTC 255 "Not available" ;
+VAL_ 1437 Obj29_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1437 Obj29_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1437 Obj29_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1437 Obj29_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1437 Obj29_TTC 255 "Not available" ;
+VAL_ 1438 Obj30_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1438 Obj30_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1438 Obj30_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1438 Obj30_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1438 Obj30_TTC 255 "Not available" ;
+VAL_ 1439 Obj31_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1439 Obj31_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1439 Obj31_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1439 Obj31_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1439 Obj31_TTC 255 "Not available" ;
+VAL_ 1440 Obj32_Class 0 "Unknown" 1 "Car" 2 "Truck" 3 "Pedestrian" 4 "Bicycle" ;
+VAL_ 1440 Obj32_Predicted 0 "Measured" 1 "Predicted" ;
+VAL_ 1440 Obj32_MotionType 0 "Init" 1 "Unknown" 2 "Drive" 3 "Stopped" 4 "Stand" ;
+VAL_ 1440 Obj32_RefPoint 0 "Rear" 4 "Front" ;
+VAL_ 1440 Obj32_TTC 255 "Not available" ;
 VAL_ 1361 Cam_SensorState 0 "Init" 1 "OK" 2 "Reduced" 3 "Blocked" ;
 VAL_ 1362 SpeedLimit_Source 1 "Camera" 2 "Map" ;
 VAL_ 1364 Sign1_Type 1 "Speed limit" 2 "End of speed limit" 3 "Warning" ;

@@ -185,10 +185,14 @@ def road_user(parts: dict[str, Series], t: np.ndarray) -> Moments:
     if "valid" not in parts and "existence" not in parts:
         # Radars fill a place without an object with zeros.
         x = Series(x.t, np.where((x.v == 0) & (_last(y, x.t) == 0), np.nan, x.v))
-    same = {"distance_x": _steady(x, JUMP_X), "distance_y": _steady(y, JUMP_Y)}
     if ids := parts.get("id"):
-        for name, s in (("distance_x", x), ("distance_y", y)):
-            same[name] = same[name] & (np.diff(_last(ids, s.t)) == 0)
+        # The ID says it best: in a sharp turn, what is far away moves metres between two samples.
+        same = {
+            name: np.diff(_last(ids, s.t)) == 0
+            for name, s in (("distance_x", x), ("distance_y", y))
+        }
+    else:
+        same = {"distance_x": _steady(x, JUMP_X), "distance_y": _steady(y, JUMP_Y)}
     if _one_time(x, y):
         same["distance_x"] = same["distance_y"] = same["distance_x"] & same["distance_y"]
     found = {

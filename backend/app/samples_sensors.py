@@ -6,22 +6,35 @@ Everything is invented, and so are the names of the signals.
 
 import numpy as np
 
-OBJECTS = 4
+OBJECTS = 32  # in the list of the radar
+FIRST = 1408  # the identifier of object 1 is the next one
+CLASSES = {1: "Car", 2: "Truck", 3: "Pedestrian", 4: "Bicycle"}
 RAYS = 12  # points of the free space
 EDGES = {"Left": 5.4, "Right": -5.0}  # m from the middle of the own lane
 
-_OBJECT = """BO_ {id} ObjectInfo_0{n}: 8 RADAR
- SG_ Obj0{n}_ExistProb : 0|7@1+ (1,0) [0|100] "%" ESP
- SG_ Obj0{n}_Predicted : 7|1@1+ (1,0) [0|1] "" ESP
- SG_ Obj0{n}_MotionType : 8|3@1+ (1,0) [0|7] "" ESP
- SG_ Obj0{n}_RefPoint : 11|3@1+ (1,0) [0|7] "" ESP
- SG_ Obj0{n}_Selected : 14|1@1+ (1,0) [0|1] "" ESP
- SG_ Obj0{n}_RCS : 16|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
- SG_ Obj0{n}_AccelX : 24|10@1- (0.05,0) [-25|25] "m/s2" ESP
- SG_ Obj0{n}_Age : 34|10@1+ (1,0) [0|1023] "" ESP
- SG_ Obj0{n}_TTC : 44|8@1+ (0.1,0) [0|25.5] "s" ESP
- SG_ Obj0{n}_DistXStd : 52|6@1+ (0.02,0) [0|1.26] "m" ESP
- SG_ Obj0{n}_DistYStd : 58|6@1+ (0.02,0) [0|1.26] "m" ESP
+# One CAN FD message for each object, with all that the radar says about it
+_OBJECT = """BO_ {id} Object_{n}: 20 RADAR
+ SG_ Obj{n}_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
+ SG_ Obj{n}_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
+ SG_ Obj{n}_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj{n}_Class : 36|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj{n}_Valid : 39|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj{n}_ID : 40|8@1+ (1,0) [0|255] "" ESP
+ SG_ Obj{n}_Length : 48|8@1+ (0.1,0) [0|25] "m" ESP
+ SG_ Obj{n}_Width : 56|8@1+ (0.05,0) [0|12] "m" ESP
+ SG_ Obj{n}_ExistProb : 64|7@1+ (1,0) [0|100] "%" ESP
+ SG_ Obj{n}_Predicted : 71|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj{n}_MotionType : 72|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj{n}_RefPoint : 75|3@1+ (1,0) [0|7] "" ESP
+ SG_ Obj{n}_Selected : 78|1@1+ (1,0) [0|1] "" ESP
+ SG_ Obj{n}_RCS : 80|8@1- (0.5,0) [-50|52.3] "dBsm" ESP
+ SG_ Obj{n}_AccelX : 88|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj{n}_Age : 98|10@1+ (1,0) [0|1023] "" ESP
+ SG_ Obj{n}_TTC : 108|8@1+ (0.1,0) [0|25.5] "s" ESP
+ SG_ Obj{n}_DistXStd : 116|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj{n}_DistYStd : 122|6@1+ (0.02,0) [0|1.26] "m" ESP
+ SG_ Obj{n}_RelVelY : 128|12@1- (0.05,0) [-102|102] "m/s" ESP
+ SG_ Obj{n}_Heading : 140|10@1- (0.5,0) [-180|180] "deg" ESP
 
 """
 _HEADER = """BO_ 1360 RadarHeader: 4 RADAR
@@ -100,9 +113,10 @@ def _ray_messages() -> str:
 SIGN_TYPES = {1: "Speed limit", 2: "End of speed limit", 3: "Warning"}
 _VALUES = {
     **{
-        (1351 + n, f"Obj0{n}_{name}"): texts
+        (FIRST + n, f"Obj{n:02}_{name}"): texts
         for n in range(1, OBJECTS + 1)
         for name, texts in {
+            "Class": {0: "Unknown"} | CLASSES,
             "Predicted": {0: "Measured", 1: "Predicted"},
             "MotionType": {0: "Init", 1: "Unknown", 2: "Drive", 3: "Stopped", 4: "Stand"},
             "RefPoint": {0: "Rear", 4: "Front"},
@@ -127,7 +141,7 @@ _VALUES = {
     },
 }
 MESSAGES = (
-    "".join(_OBJECT.format(id=1351 + n, n=n) for n in range(1, OBJECTS + 1))
+    "".join(_OBJECT.format(id=FIRST + n, n=f"{n:02}") for n in range(1, OBJECTS + 1))
     + _HEADER
     + "".join(_SIGN.format(id=1363 + n, n=n) for n in (1, 2))
     + _LIGHT
@@ -155,35 +169,40 @@ def light_color(p: np.ndarray) -> np.ndarray:
     return np.where(p < 65, 3, np.where(p < 66, 2, np.where(p < 74, 1, 3)))
 
 
-def besides(t: np.ndarray, seen: list[dict[str, np.ndarray]]) -> list[dict[str, np.ndarray]]:
-    """What the radar says about each object, besides its place."""
-    p, found = t % 100, []
-    for one in seen:
-        there = one["valid"] > 0
-        starts = np.flatnonzero(np.diff(one["id"] * there, prepend=0) != 0)
-        first = np.zeros(len(t), int)
-        first[starts] = starts
-        age = (np.arange(len(t)) - np.maximum.accumulate(first)) // 5
-        closer = np.maximum(-one["speed_x"], 1e-3)
-        # The car ahead is hidden for a moment, and the radar only guesses where it is.
-        guessed = (one["id"] == 11) & (p > 30) & (p < 31.5)
-        over_ground = np.abs(one["speed_x"] + one["own"])
-        still = (over_ground < 0.4) & (np.abs(one["speed_y"]) < 0.4)
-        accel = np.gradient(one["speed_x"], t)
-        found.append({
-            "ExistProb": np.where(guessed, np.clip(95 - (p - 30) * 30, 0, 100), 60 + np.minimum(age, 38)),  # noqa: E501
-            "Predicted": guessed,
-            "MotionType": np.where(one["id"] == 14, 4, np.where(still, 3, 2)),
-            "RefPoint": np.where(np.isin(one["id"], (12, 13)), 4, 0),
-            "Selected": one["id"] == 11,
-            "RCS": np.choose(one["class"].astype(int), [0, 10, 25, -5]),
-            "AccelX": np.clip(accel, -25, 25),
-            "Age": np.minimum(age, 1023),
-            "TTC": np.where(one["distance_x"] < 25 * closer, one["distance_x"] / closer, 25.5),
-            "DistXStd": 0.1 + one["distance_x"].clip(0) * 0.003,
-            "DistYStd": 0.1 + one["distance_x"].clip(0, 130) * 0.008,
-        } | {"there": there})  # fmt: skip
-    return found
+def about(t: np.ndarray, one: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+    """All that the radar says about one object of its list."""
+    p, there = t % 100, one["valid"] > 0
+    starts = np.flatnonzero(np.diff(one["id"] * there, prepend=0) != 0)
+    first = np.zeros(len(t), int)
+    first[starts] = starts
+    age = (np.arange(len(t)) - np.maximum.accumulate(first)) // 5
+    closer = np.maximum(-one["speed_x"], 1e-3)
+    # The car ahead is hidden for a moment, and the radar only guesses where it is.
+    guessed = (one["id"] == 11) & (p > 30) & (p < 31.5)
+    over_ground = np.abs(one["speed_x"] + one["own"])
+    still = (over_ground < 0.4) & (np.abs(one["speed_y"]) < 0.4)
+    accel = np.gradient(one["speed_x"], t)
+    changes = np.diff(one["id"] * there, prepend=0, append=0) != 0
+    accel[changes[1:] | changes[:-1]] = 0  # the speed of another one is no acceleration
+    # Only what is in front of the car. 25.5 means that there is no time.
+    hits = (np.abs(one["distance_y"]) < 1.8) & (one["distance_x"] < 25 * closer)
+    far = one["distance_x"].clip(0, 130)
+    likely = np.where(guessed, np.clip(95 - (p - 30) * 30, 0, 100), 60 + np.minimum(age, 38))
+    return {
+        "DistX": one["distance_x"], "DistY": one["distance_y"],
+        "RelVelX": one["speed_x"], "RelVelY": one["speed_y"], "Heading": one["turned"],
+        "Class": one["class"], "Valid": there, "ID": one["id"],
+        "Length": one["length"], "Width": one["width"],
+        "ExistProb": likely, "Predicted": guessed,
+        "MotionType": np.where(one["parked"] > 0, 4, np.where(still, 3, 2)),
+        "RefPoint": np.where(one["against"] > 0, 4, 0),
+        "Selected": one["id"] == 11,
+        "RCS": np.choose(one["class"].astype(int), [0, 10, 25, -5, 2]),
+        "AccelX": np.clip(accel, -25, 25),
+        "Age": np.minimum(age, 1023),
+        "TTC": np.where(hits, one["distance_x"] / closer, 25.5),
+        "DistXStd": 0.1 + far * 0.003, "DistYStd": 0.1 + far * 0.008,
+    }  # fmt: skip
 
 
 class Camera:
