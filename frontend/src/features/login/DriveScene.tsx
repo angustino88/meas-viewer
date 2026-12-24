@@ -10,9 +10,14 @@ const FLOW = 0.5 // m of the picture for each m of the drive
 const ROAD = 2.6 // m to each side
 const BANDS = [3, 26, 48, 85, 150, FAR] // m. The lines get thinner and paler from one to the next.
 
-const SIGNAL = { x: 9.5, height: 9, top: 112 } // m, m, km/h
+/** From the back to the front, each lower than the one behind it. `x` and `height` in m. */
+const SIGNALS: { unit: string; color: number; x: number; height: number; top: number; read: (m: Moment) => number }[] = [
+  { unit: 'km/h', color: 1, x: 12.2, height: 11.5, top: 112, read: (m) => m.speed },
+  { unit: 'rpm', color: 2, x: 8.6, height: 5.6, top: 2900, read: (m) => m.rpm },
+  { unit: 'bar', color: 8, x: 5.2, height: 1.9, top: 95, read: (m) => m.pressure },
+]
 
-/** A car that drives through its own recording: its speed stands beside the road, and P1 is where the car is. */
+/** A car that drives through its own recording: its signals stand beside the road, and P1 is where the car is. */
 export function DriveScene() {
   const canvas = useRef<HTMLCanvasElement>(null)
   const time = useRef(0)
@@ -24,7 +29,7 @@ export function DriveScene() {
     const context = element.getContext('2d')
     if (!context) return
     const style = getComputedStyle(element)
-    const color = style.getPropertyValue('--series-1').trim()
+    const colors = SIGNALS.map((s) => style.getPropertyValue(`--series-${s.color}`).trim())
     const font = style.fontFamily
     let frame = 0
     let last = 0
@@ -35,7 +40,7 @@ export function DriveScene() {
       const size = [Math.round(width * scale), Math.round(height * scale)] as const
       if (element.width !== size[0] || element.height !== size[1]) [element.width, element.height] = size
       context.setTransform(scale, 0, 0, scale, 0, 0)
-      paint(context, width, height, time.current, side, color, font)
+      paint(context, width, height, time.current, side, colors, font)
     }
     const step = (now: number) => {
       const passed = Math.min((now - (last || now)) / 1000, 0.1)
@@ -64,14 +69,13 @@ export function DriveScene() {
   )
 }
 
-function paint(c: CanvasRenderingContext2D, width: number, height: number, t: number, side: number, color: string, font: string) {
+function paint(c: CanvasRenderingContext2D, width: number, height: number, t: number, side: number, colors: string[], font: string) {
   const narrow = width < 760
   const focus = Math.min(height, width * (narrow ? 0.8 : 0.62))
   const [middle, horizon] = [width * (narrow ? 0.4 : 0.58), height * (narrow ? 0.7 : 0.6)]
   const sx = (x: number, z: number) => middle + ((x - side) * focus) / z
   const sy = (y: number, z: number) => horizon + ((CAMERA - y) * focus) / z
   const now = momentAt(t)
-  const heightOf = (m: Moment) => (m.speed / SIGNAL.top) * SIGNAL.height
   const braking = isBraking(t)
   const away = (way: number) => CAR + (way - now.way) * FLOW
   c.clearRect(0, 0, width, height)
@@ -84,7 +88,7 @@ function paint(c: CanvasRenderingContext2D, width: number, height: number, t: nu
   c.fillRect(0, horizon, width, height - horizon)
 
   // The samples in sight, from the camera to the horizon.
-  const points: { x: number; y: number; foot: number; z: number; i: number }[] = []
+  const samples: { z: number; m: Moment; i: number }[] = []
   const here = Math.floor(indexAt(t))
   let first = here
   while (away(sampleAt(first).way) > BANDS[0]!) first--
@@ -93,59 +97,62 @@ function paint(c: CanvasRenderingContext2D, width: number, height: number, t: nu
     const z = away(m.way)
     if (z > FAR) break
     if (z > 160 && i % 4) continue // closer together than the pixels
-    points.push({ x: sx(SIGNAL.x, z), y: sy(heightOf(m), z), foot: sy(0, z), z, i })
+    samples.push({ z, m, i })
   }
 
-  const [near, far] = [points[0]!, points.at(-1)!]
-  const area = (y: (p: (typeof points)[number]) => number) => {
+  const curves = SIGNALS.map((s, k) => {
+    const color = colors[k]!
+    const heightOf = (m: Moment) => (s.read(m) / s.top) * s.height
+    const points = samples.map(({ z, m, i }) => ({ x: sx(s.x, z), y: sy(heightOf(m), z), foot: sy(0, z), z, i }))
+    // The light below the curve. Everything behind it can still be seen.
+    const light = c.createLinearGradient(0, horizon - (s.height / s.x) * (width - middle), 0, horizon + (CAMERA / s.x) * (width - middle))
+    light.addColorStop(0, color)
+    light.addColorStop(1, `${color}00`)
+    c.fillStyle = light
+    c.globalAlpha = 0.36
     c.beginPath()
-    c.moveTo(near.x, near.foot)
-    smooth(c, points.map((p) => [p.x, y(p)] as const))
-    c.lineTo(far.x, far.foot)
-    c.closePath()
-  }
-  // Its reflection on the wet ground, then the light below the curve.
-  c.fillStyle = color
-  c.globalAlpha = 0.05
-  area((p) => p.foot + (p.foot - p.y) * 0.5)
-  c.fill()
-  const light = c.createLinearGradient(0, horizon - (SIGNAL.height / SIGNAL.x) * (width - middle), 0, horizon + (CAMERA / SIGNAL.x) * (width - middle))
-  light.addColorStop(0, color)
-  light.addColorStop(1, `${color}00`)
-  c.fillStyle = light
-  c.globalAlpha = 0.42
-  area((p) => p.y)
-  c.fill()
-  // One post for each second, which also shows how fast the car is.
-  for (const p of points) if (!(p.i % 25)) line(c, [[p.x, p.y], [p.x, p.foot]], color, 1, 0.5 * fade(p.z))
-  for (let b = BANDS.length - 1; b > 0; b--) {
-    const part = points.filter((p, i) => p.z <= BANDS[b]! && (points[i + 1]?.z ?? FAR) >= BANDS[b - 1]!).map((p) => [p.x, p.y] as const)
-    const strength = [1, 1, 0.75, 0.55, 0.4][b - 1]!
-    line(c, part, color, 14 * strength, 0.12)
-    line(c, part, color, 5.5 * strength, 0.28)
-    line(c, part, color, 2.4 * strength, 1)
-  }
+    c.moveTo(points[0]!.x, points[0]!.foot)
+    smooth(c, points.map((p) => [p.x, p.y] as const))
+    c.lineTo(points.at(-1)!.x, points.at(-1)!.foot)
+    c.fill()
+    // One post for each second, which also shows how fast the car is.
+    for (const p of points) if (!(p.i % 25)) line(c, [[p.x, p.y], [p.x, p.foot]], color, 1, 0.4 * fade(p.z))
+    for (let b = BANDS.length - 1; b > 0; b--) {
+      const part = points.filter((p, i) => p.z <= BANDS[b]! && (points[i + 1]?.z ?? FAR) >= BANDS[b - 1]!).map((p) => [p.x, p.y] as const)
+      const strength = [1, 1, 0.75, 0.55, 0.4][b - 1]!
+      line(c, part, color, 12 * strength, 0.1)
+      line(c, part, color, 5 * strength, 0.26)
+      line(c, part, color, 2.2 * strength, 1)
+    }
+    return { ...s, color, points, at: [sx(s.x, CAR), sy(heightOf(now), CAR)] as const }
+  })
   road(c, sx, sy, now, away)
 
   // P1: a cut through everything where the car is.
-  const [x, y, foot] = [sx(SIGNAL.x, CAR), sy(heightOf(now), CAR), sy(0, CAR)]
-  line(c, [[sx(-ROAD, CAR), foot], [x, foot]], '#fff', 1.4, 0.85)
-  line(c, [[x, foot], [x, y]], '#fff', 1.4, 0.85)
-  c.globalAlpha = 1
-  for (const [radius, fill] of [[7, '#fff'], [4.2, color]] as const) {
-    c.fillStyle = fill
-    c.beginPath()
-    c.arc(x, y, radius, 0, 7)
-    c.fill()
-  }
+  const foot = sy(0, CAR)
+  line(c, [[sx(-ROAD, CAR), foot], [curves[0]!.at[0], foot]], '#fff', 1.4, 0.8)
   c.textAlign = 'right'
-  c.fillStyle = '#fff'
-  c.font = `600 ${narrow ? 22 : 34}px ${font}`
-  const text = `${Math.round(now.speed)} km/h`
-  const left = x - 16 - c.measureText(text).width
-  // Above the curve, also where it comes down to P1.
-  const top = Math.min(y, ...points.filter((p) => p.x > left - 8 && p.x < x).map((p) => p.y))
-  c.fillText(text, x - 16, top - 14)
+  curves.forEach(({ at: [x, y], color, points, read, unit }, k) => {
+    line(c, [[x, foot], [x, y]], '#fff', 1.4, 0.8)
+    c.globalAlpha = 1
+    for (const [radius, fill] of [[6.5, '#fff'], [3.8, color]] as const) {
+      c.fillStyle = fill
+      c.beginPath()
+      c.arc(x, y, radius, 0, 7)
+      c.fill()
+    }
+    if (narrow && k) return // no space between them
+    c.font = `600 ${narrow ? 22 : Math.min(28, focus / 30)}px ${font}`
+    const text = `${Math.round(read(now))} ${unit}`
+    const left = x - 14 - c.measureText(text).width
+    // Above its curve, also where that comes down to P1.
+    const top = Math.min(y, ...points.filter((p) => p.x > left - 8 && p.x < x).map((p) => p.y)) - 13
+    c.fillStyle = '#fff'
+    c.shadowColor = '#0b1117'
+    c.shadowBlur = 16
+    for (let i = 0; i < 3; i++) c.fillText(text, x - 14, top) // the shadow gets stronger each time
+    c.shadowBlur = 0
+  })
   car(c, sx(0, CAR), sy(0, CAR), (3.1 * focus) / CAR, braking)
 }
 
