@@ -73,16 +73,17 @@ _STATES = [
 ]
 
 
-def _split(word: str) -> list[str]:
+@lru_cache(maxsize=100_000)  # many names are made of the same few words
+def _split(word: str) -> tuple[str, ...]:
     """Known words that were written together, such as "motordrehzahl"."""
     if word in _CANONICAL or len(word) < 6:
-        return [word]
+        return (word,)
     for known in _LONG:
         if word.startswith(known):
             rest = _split_all(word[len(known) :])
             if rest is not None:
-                return [known, *rest]
-    return [word]
+                return (known, *rest)
+    return (word,)
 
 
 def _split_all(text: str) -> list[str] | None:
@@ -102,12 +103,12 @@ def split_words(name: str) -> list[str]:
 @lru_cache(maxsize=200_000)
 def words(name: str) -> frozenset[str]:
     parts = [p for x in split_words(name) for p in _split(x)]
-    # "St" is a state, but "StWhl" is the steering wheel.
-    for i, following in enumerate(parts[1:]):
-        if parts[i] == "st" and _CANONICAL.get(following) == "wheel":
-            parts[i] = "steering"
+    if "st" in parts:  # a state, but "StWhl" is the steering wheel
+        for i, following in enumerate(parts[1:]):
+            if parts[i] == "st" and _CANONICAL.get(following) == "wheel":
+                parts[i] = "steering"
     useful = [p for p in parts if p not in _FILLING] or parts
-    return frozenset(_CANONICAL.get(p, p) for p in useful)
+    return frozenset([_CANONICAL.get(p, p) for p in useful])
 
 
 def _alike(a: frozenset[str], b: frozenset[str]) -> float:

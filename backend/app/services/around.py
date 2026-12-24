@@ -37,11 +37,17 @@ def _all_words(name: str) -> frozenset[str]:
     return words(name) | frozenset(split_words(name))
 
 
+@lru_cache(maxsize=1000)
+def _groups(known: str) -> tuple[frozenset[str], ...]:
+    return tuple(frozenset(group.split()) for group in known.split("|"))
+
+
 def _value(rules: Rules, a: frozenset[str]) -> str | None:
     """ "time collision|ttc" needs both words, or the last one."""
     for value, known in rules:
-        if any(set(group.split()) <= a for group in known.split("|")):
-            return value
+        for group in _groups(known):
+            if group <= a:
+                return value
     return None
 
 
