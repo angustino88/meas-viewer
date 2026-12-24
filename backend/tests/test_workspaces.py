@@ -9,8 +9,11 @@ from pathlib import Path
 
 import pytest
 from conftest import API, upload, wait_for
+from sqlalchemy import event
 from test_auth import entra, sign_in  # noqa: F401
 
+from app.core.db import get_engine, session_scope
+from app.domain.models import Measurement, Status, Workspace, utcnow
 from app.storage.local import get_storage
 
 pytestmark = pytest.mark.usefixtures("entra")
@@ -293,6 +296,29 @@ def test_only_ready_recordings_move(samples):
     mid = ann.post(f"{API}/measurements/uploads", json=body).json()["id"]
     r = ann.patch(f"{API}/measurements/{mid}", json={"workspace_id": create(ann)})
     assert r.status_code == 409
+
+
+def test_a_recording_can_be_gone_while_its_workspace_is_deleted():
+    """The job that removes an unfinished upload can end at the very same moment."""
+    ann, _ = person("Ann")
+    project = create(ann)
+    waiting = {"filename": "b.asc", "size_bytes": 10, "workspace_id": project}
+    mid = ann.post(f"{API}/measurements/uploads", json=waiting).json()["id"]
+    with session_scope() as s:
+        s.get_one(Measurement, mid).status = Status.DELETING
+        s.get_one(Workspace, project).trashed_at = utcnow()
+
+    def gone(connection, _cursor, statement, *_):
+        if statement.startswith("UPDATE measurements SET workspace_id"):
+            connection.exec_driver_sql(f"DELETE FROM measurements WHERE id = '{mid}'")
+
+    event.listen(get_engine(), "before_cursor_execute", gone)
+    try:
+        assert ann.delete(f"{API}/trash/workspaces/{project}").status_code == 202
+    finally:
+        event.remove(get_engine(), "before_cursor_execute", gone)
+    with session_scope() as s:
+        assert s.get(Workspace, project) is None and s.get(Measurement, mid) is None
 
 
 def test_deleting_removes_everything_in_it(samples):
