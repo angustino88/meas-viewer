@@ -62,8 +62,9 @@ jobs:
           POSTGRES_PASSWORD: test
           MV_AAD_TENANT_ID: 00000000-0000-0000-0000-000000000001
           MV_AAD_CLIENT_ID: 00000000-0000-0000-0000-000000000002
+          COMPOSE_FILE: docker-compose.dev.yml
         run: |
-          sed -i 's/mem_limit: .*/mem_limit: 2g/' compose.yaml
+          sed -i 's/mem_limit: .*/mem_limit: 2g/' docker-compose.dev.yml
           docker compose up --build --detach --wait --wait-timeout 300 web worker-heavy worker-light beat
           curl --fail --silent http://localhost:8080/ > /dev/null
           curl --fail http://localhost:8080/api/v1/auth/config
@@ -78,12 +79,13 @@ jobs:
           MV_AAD_TENANT_ID: 00000000-0000-0000-0000-000000000001
           MV_AAD_CLIENT_ID: 00000000-0000-0000-0000-000000000002
           CERTS_PATH: ./certs
+          COMPOSE_FILE: docker-compose.prod.yml
         run: |
           mkdir certs
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -keyout certs/server.key -out certs/server.crt
           chmod 644 certs/server.key
-          docker compose -f compose.yaml -f compose.https.yaml up --detach --wait --wait-timeout 300 web
+          docker compose up --detach --wait --wait-timeout 300 web
           test "$(curl -k -s -o /dev/null -w '%{http_code}' https://localhost/api/v1/measurements)" = 401
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost/)" = 301
       - if: failure()
-        run: docker compose logs --tail 80
+        run: docker compose -p meas-viewer logs --tail 80

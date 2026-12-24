@@ -1,3 +1,5 @@
+# Without HTTPS, for one PC:
+#   docker compose -f docker-compose.dev.yml up --build -d
 name: meas-viewer
 
 x-backend: &backend
@@ -20,8 +22,15 @@ x-backend: &backend
     MV_ADMINS: ${MV_ADMINS:-[]}
     # The backend loads Microsoft's public keys. Set this behind a company proxy.
     HTTPS_PROXY: ${HTTPS_PROXY:-}
+    MV_CA_FILE: /etc/company-ca.crt
   volumes:
     - ${DATA_PATH:-data}:/data
+    - type: bind
+      source: ${COMPANY_CA_FILE:-./infra/no-company-ca.crt} # an empty file
+      target: /etc/company-ca.crt
+      read_only: true
+      bind:
+        create_host_path: false # a wrong path is an error, not a new folder
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
 

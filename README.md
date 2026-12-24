@@ -44,6 +44,8 @@ docker compose up --build -d
 Open http://localhost:8080 and sign in with Microsoft. The two IDs come from an app registration, see below. The login
 is required: without them, the server does not start. This setup has no HTTPS, so it only listens on `127.0.0.1`.
 
+`COMPOSE_FILE` in `.env` chooses the setup: `docker-compose.dev.yml` without HTTPS, or `docker-compose.prod.yml` with it.
+
 ## Login and HTTPS
 
 1. **App registration** in the Microsoft Entra admin center:
@@ -59,12 +61,22 @@ is required: without them, the server does not start. This setup has no HTTPS, s
    MV_AAD_CLIENT_ID=<application (client) ID>
    BIND_ADDRESS=0.0.0.0
    CERTS_PATH=/srv/meas-viewer-certs
+   COMPOSE_FILE=docker-compose.prod.yml
    ```
 
-4. `docker compose -f compose.yaml -f compose.https.yaml up --build -d`
+4. `docker compose up --build -d`
 
-The browser and the backend both need to reach `login.microsoftonline.com`. Behind a company proxy, set
-`HTTPS_PROXY` for the backend.
+The browser and the backend both need to reach `login.microsoftonline.com`.
+
+### Company proxy
+
+If signing in ends with "The server cannot reach Microsoft to check the login", the reason is in `docker compose logs backend`.
+The backend does not use the proxy settings of your PC, so set them in `.env`, then run `docker compose up --build -d`:
+
+- **`HTTPS_PROXY`**: the address of the proxy, for example `http://proxy.example.com:8080`.
+- **`COMPANY_CA_FILE`**: only if the log says `CERTIFICATE_VERIFY_FAILED`. The proxy then inspects HTTPS and replaces the certificate
+  of Microsoft with one of the company. Put the **root certificate** of the company into the folder `certs`, which Git ignores, and set
+  `COMPANY_CA_FILE=./certs/company-ca.crt`. Get the file from your IT department, because the server trusts everything it signs.
 
 Who can do what:
 

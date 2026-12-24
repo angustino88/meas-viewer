@@ -27,6 +27,7 @@ from app.api.v1 import (
     workspaces,
 )
 from app.core.config import get_settings
+from app.services.auth import tls_context
 from app.services.errors import ServiceError
 from app.storage.local import get_storage
 
@@ -53,6 +54,7 @@ def _development_loop(stop: threading.Event) -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     get_settings().check_auth()
+    tls_context()  # a company certificate that cannot be used is better noticed now than at a login
     app.state.storage = get_storage()
     stop = threading.Event()
     if get_settings().job_backend == "thread":
