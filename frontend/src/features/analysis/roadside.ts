@@ -1,5 +1,6 @@
 import type { SensorOptions, SurroundingsData, VehicleOptions } from '../../api/types'
 import { type Fact, factsOfHealth, factsOfLight, factsOfRoad, factsOfSign, problemsOf, reader, type Told } from './told'
+import { type Does, functionsAt } from './functions'
 import { splitKey } from './vehicleMap'
 
 /** Signs, lights, the free space and the state of the sensors at one moment. x is ahead of the rear axle, y to the left, z up from the road. */
@@ -11,8 +12,8 @@ export interface Light extends Stands { lamps: Lamp[]; flashing: boolean; name: 
 export interface Space { sensor: string; points: { x: number; y: number }[] }
 export interface Limit { sensor: string; text: string; from: string }
 export interface Health { sensor: string; problems: string[]; facts: Fact[]; count: number | null }
-export interface Roadside { signs: Sign[]; lights: Light[]; spaces: Space[]; limits: Limit[]; health: Health[]; roads: { sensor: string; facts: Fact[] }[] }
-export const NOTHING: Roadside = { signs: [], lights: [], spaces: [], limits: [], health: [], roads: [] }
+export interface Roadside { signs: Sign[]; lights: Light[]; spaces: Space[]; limits: Limit[]; health: Health[]; roads: { sensor: string; facts: Fact[] }[]; functions: Does[] }
+export const NOTHING: Roadside = { signs: [], lights: [], spaces: [], limits: [], health: [], roads: [], functions: [] }
 
 /** What a sign looks like, from the meaning of its type. */
 const SIGN_KINDS: Record<string, SignKind> = {
@@ -71,5 +72,6 @@ export function roadsideAt(data: SurroundingsData, t: number, options: VehicleOp
       return one.problems.length || one.facts.length || one.count !== null ? [one] : []
     }),
     roads: seen(data.road).flatMap(([sensor, values]) => { const facts = factsOfRoad(at(values)); return facts.length ? [{ sensor, facts }] : [] }),
+    functions: functionsAt(data, t),
   }
 }

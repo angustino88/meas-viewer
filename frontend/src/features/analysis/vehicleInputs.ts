@@ -6,7 +6,7 @@
  * `own`, are not from OSI.
  */
 export interface Input { name: string; label: string; text: string; more?: true } // more: not needed for the picture
-export interface Kind { word: string; own?: true; title: string; how: 'numbered' | 'sides' | 'single'; values: Record<string, Input> }
+export interface Kind { word: string; own?: true; title: string; how: 'numbered' | 'sides' | 'single' | 'named'; values: Record<string, Input> }
 
 const FOUND = {
   valid: { name: 'valid', label: 'Is there', text: 'Whether there is one: 0 is none. Values: 0=invalid. Not from OSI' },
@@ -171,8 +171,57 @@ export const KINDS = {
       lanes: { name: 'lanes_status', label: 'State of the lanes', text: 'State of its lane lines', more: true },
     },
   },
+  function: { // of the car, not of a sensor
+    word: 'vehicle_automated_driving_function', title: 'Functions of the car', how: 'named',
+    values: {
+      state: { name: 'state', label: 'State', text: 'What it does now. Values: 0=off|1=unavailable|2=standby|3=active|4=override|5=fault. Check the numbers of your car' },
+      warning: { name: 'warning', label: 'Warning', text: 'Whether it warns. Values: 0=no warning|1=warning|2=strong warning. One signal for both sides has 1=warning left|2=warning right' },
+      warning_left: { name: 'warning_left', label: 'Warning left', text: 'Whether it warns of something on the left. Values: 0=no warning|1=warning|2=strong warning' },
+      warning_right: { name: 'warning_right', label: 'Warning right', text: 'Whether it warns of something on the right. Values: 0=no warning|1=warning|2=strong warning' },
+      active: { name: 'active', label: 'Is active', text: 'Whether it controls the car now, if there is a signal only for that. Values: 1=yes' },
+      acceleration: { name: 'requested_acceleration', label: 'Wanted acceleration', text: 'The acceleration or the braking that it asks for' },
+      set_speed: { name: 'set_speed', label: 'Set speed', text: 'The speed that the driver has set. In km/h, if the signal has no unit' },
+      time_gap: { name: 'time_gap', label: 'Set time gap', text: 'The distance that the driver has set to the car ahead, in s or as a level' },
+      distance: { name: 'target_distance', label: 'Distance to target', text: 'Distance to the car ahead that it follows' },
+      ttc: { name: 'time_to_collision', label: 'TTC', text: 'Time to collision' },
+      override: { name: 'driver_override.active', label: 'Driver overrides', text: 'Whether the driver overrides it, for example with the accelerator. Values: 1=yes' },
+      enabled: { name: 'enabled', label: 'Is switched on', text: 'Whether the driver has switched it on. Values: 0=no|1=yes', more: true },
+      failed: { name: 'failed', label: 'Has a fault', text: 'Whether it has a fault. Values: 1=yes', more: true },
+    },
+  },
 } satisfies Record<string, Kind>
 
 export type KindName = keyof typeof KINDS
 export const KIND_NAMES = Object.keys(KINDS) as KindName[]
-export const valuesOf = (kind: KindName) => KINDS[kind].values as Record<string, Input>
+/** What a sensor sees, and how it is. */
+export const SENSOR_KINDS = KIND_NAMES.filter((x) => x !== 'function')
+
+const WARNS = 'state enabled failed warning'
+const BOTH_SIDES = `${WARNS} warning_left warning_right`
+/** The functions, in the order in which they are listed, with those values that they have. The names are those of OSI, except the `own` ones. */
+export const FUNCTIONS = {
+  acc: { word: 'adaptive_cruise_control', short: 'ACC', title: 'Adaptive cruise control', values: 'state active enabled failed override warning set_speed time_gap distance acceleration' },
+  fcw: { word: 'forward_collision_warning', short: 'FCW', title: 'Forward collision warning', values: `${WARNS} ttc` },
+  aeb: { word: 'automatic_emergency_braking', short: 'AEB', title: 'Automatic emergency braking', values: `${WARNS} active override acceleration ttc` },
+  eba: { word: 'emergency_brake_assist', own: true, short: 'EBA', title: 'Emergency brake assist, which helps a driver who brakes', values: 'state active failed acceleration' },
+  aes: { word: 'automatic_emergency_steering', short: 'AES', title: 'Automatic emergency steering', values: 'state active failed' },
+  ldw: { word: 'lane_departure_warning', short: 'LDW', title: 'Lane departure warning', values: BOTH_SIDES },
+  lka: { word: 'lane_keeping_assist', short: 'LKA', title: 'Lane keeping assist', values: `${BOTH_SIDES} active override` },
+  bsw: { word: 'blind_spot_warning', short: 'BSW', title: 'Blind spot warning', values: BOTH_SIDES },
+  lca: { word: 'lane_change_assist', own: true, short: 'LCA', title: 'Lane change assist, for cars that come closer from behind', values: BOTH_SIDES },
+  rcta: { word: 'rear_cross_traffic_warning', short: 'RCTA', title: 'Rear cross traffic alert', values: BOTH_SIDES },
+  rcw: { word: 'rear_collision_warning', own: true, short: 'RCW', title: 'Rear collision warning', values: WARNS },
+  rear_aeb: { word: 'reverse_automatic_emergency_braking', short: 'Rear AEB', title: 'Automatic emergency braking while driving backwards', values: 'state active enabled failed acceleration' },
+  dow: { word: 'door_open_warning', own: true, short: 'DOW', title: 'Door open warning', values: BOTH_SIDES },
+  pdc: { word: 'parking_collision_warning', short: 'PDC', title: 'Parking collision warning', values: WARNS },
+} satisfies Record<string, { word: string; own?: true; short: string; title: string; values: string }>
+export type FunctionName = keyof typeof FUNCTIONS
+export const FUNCTION_NAMES = Object.keys(FUNCTIONS) as FunctionName[]
+
+/** The values of a kind. Not every function has all of them. */
+export function valuesOf(kind: KindName, n = ''): Record<string, Input> {
+  const all: Record<string, Input> = KINDS[kind].values
+  if (kind !== 'function' || !Object.hasOwn(FUNCTIONS, n)) return all
+  const own = FUNCTIONS[n as FunctionName].values.split(' ')
+  return Object.fromEntries(Object.entries(all).filter(([value]) => own.includes(value)))
+}

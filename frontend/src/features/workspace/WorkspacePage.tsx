@@ -180,7 +180,7 @@ export function WorkspacePage({ id }: { id: string }) {
                     {bottom === 'histogram' && <div className="tab-body"><HistogramPanel measurementId={id} groups={groups} /></div>}
                     {bottom === 'spectrum' && <div className="tab-body"><SpectrumPanel measurementId={id} groups={groups} /></div>}
                     {bottom === 'xy' && <div className="tab-body"><XyPanel measurementId={id} groups={groups} /></div>}
-                    {bottom === 'vehicle' && <div className="tab-body"><VehiclePanel measurementId={id} groups={groups} /></div>}
+                    {bottom === 'vehicle' && <div className="tab-body"><VehiclePanel measurementId={id} groups={groups} start={m.start_time_ns} canLog={!!canLog} /></div>}
                     {canLog && bottom === 'bus' && <div className="tab-body"><BusPanel measurementId={id} filename={m.filename} groups={groups} mine={m.mine} /></div>}
                   </section>
                 </Panel>

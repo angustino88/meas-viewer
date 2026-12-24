@@ -143,7 +143,7 @@ The sensors only see what a real one could see from its place. Everything is inv
 - **When something appears or gets lost.** It takes three cycles until it is in the list. When it is lost, the sensor predicts for half a second where it is.
 - Buildings, guard rails and hills hide nothing in these recordings.
 
-There are three more drives in the same folder, also 120 s long each. The same `vehicle.dbc` and mapping fit to them, so they are also good to try the
+There are five more drives in the same folder, also 120 s long each. The same `vehicle.dbc` and mapping fit to them, so they are also good to try the
 comparison and the search in many recordings:
 
 | Recording | What happens, and at which second |
@@ -151,8 +151,55 @@ comparison and the search in many recordings:
 | `motorway.blf` | A car in the blind spot (11), changes the lane (14) to overtake a truck, and goes back (28). Another car cuts in (37). Leaves the lane without a reason (50). Gantries with 100 and 80 (50, 59), a traffic jam (60) with a motorcycle between the lanes (70), which ends (80). Changes the lane again (94), and brakes for a truck that drives around a car that has broken down (101 to 112). It signals each change of the lane, but not at 50. Hazard lights at the traffic jam (60 to 68) |
 | `city.blf` | A stop sign with crossing traffic (0), children on a pedestrian crossing (13), a red light and then a green arrow to the left (28 to 35), a bicycle that is passed over the line (46), a child that runs onto the road (60), and give way (77). Drives around a truck that stands in the lane (95), then a parked car leaves its place just ahead (103). Both wait at a red light (113). Turn signals for the turn and for each time it drives around something |
 | `country_road.blf` | Wants to overtake a tractor, but goes back because a car comes (19 to 23), then overtakes it (28). Two deer (56). The sensors have faults: both start late (0), the camera is blocked (40 to 45), the radar is turned to the side (47 to 53), and has failed (60 to 66). In a sharp curve, a car comes over the line in the middle (79). The sun blinds the camera a bit (86 to 93). Overtakes three bicycles (99), and waits for a train (114). High beam while nobody is ahead (31 and 54), and fog lights (38 to 48) |
+| `roadworks.blf` | On a motorway: another car passes on the right (1 to 7), wants to go left but somebody is there (14 to 18), overtakes a truck (21 to 35). Yellow lines, posts and 80 (from 38). Drifts out of the lane (46), and steers around a lost box (57 to 60). The camera fails (70 to 80). The end of a traffic jam (80 to 91) with hazard lights, where a car behind brakes late (94 to 97) |
+| `parking.blf` | Drives backwards out of a parking place (4 to 22), stops for a car (8) and a bicycle, and waits for a barrier in gear N (35 to 40). The passenger gets out at the street (55 to 68). Parks backwards between two cars (68 to 93). The driver gets out (100) and opens the hood (107) |
 
-A second corner radar looks back to the left (`CrRL_…`). It says what is in the blind spot, and how long it takes until something is there.
+Two corner radars look back, to the left (`CrRL_…`) and to the right (`CrRR_…`). They say what is in the blind spot, and how long it takes
+until something is there. In `vehicle.blf`, a car crosses behind while the car parks backwards (77 to 87).
+
+For the [dashboard](#dashboard), the cars in `city.blf` and `parking.blf` are **electric cars** (`ElectricDrive`). In `city.blf` the battery is
+nearly empty. In `parking.blf` it is cold, so the power is limited, and the lamp of the electric system comes on (40). The others have
+an engine (`EngineData`). `vehicle.blf` begins before the engine starts, so all warning lamps are lit for a moment. In `country_road.blf` the
+fuel is low, and the engine lamp comes on (88). In `motorway.blf` it is the one for the tyre pressure (70). Doors are open in `vehicle.blf` (0 to 1, and with the trunk from 90 to 102), and in
+`city.blf` one is not closed while the car drives (5 to 9). `parking.blf` has the trunk (0), the front doors (61 and 100) and the hood (107).
+
+The messages `ACC_Info`, `BrakeAssist`, `LaneAssist`, `RearAssist` and `MoreAssist` have the [functions of the car](#functions-of-the-car). They fit to
+what happens: the warnings come from what the invented radars see. Good places to look at:
+
+| Function | Recording, and second |
+|---|---|
+| ACC, with other set speeds and time gaps | `motorway.blf` (from 2), `roadworks.blf` (from 10) |
+| ACC, set aside by the driver | `country_road.blf` (18 and 27), `motorway.blf` (13) |
+| FCW, then AEB, because the driver does not brake | `city.blf`: a child runs onto the road (59.1, and 59.9 to 61.8) |
+| FCW, then EBA, because the driver brakes | `vehicle.blf` (65 and 66), `country_road.blf` (53.7 and 54.3) |
+| FCW, then AES, because the driver steers. AEB does not brake then | `roadworks.blf`: a lost box (57.4, and 58.1 to 60.3) |
+| LDW and LKA | `motorway.blf` (50), `roadworks.blf` (46.7, and the driver steers against it from 47.1) |
+| BSW and LCA | `motorway.blf`, before and while it changes the lane. They flash in `roadworks.blf`, because the driver signals (1.5 to 4, 14 to 18) |
+| RCTA | `parking.blf`: a car from the right (5.5), a bicycle from the left (9 to 16). `vehicle.blf` (83) |
+| Rear AEB | `parking.blf`, for the car from the right (7.9 to 9.4) |
+| RCW | `roadworks.blf`: a car brakes late behind the end of the traffic jam (94.5 to 97.4) |
+| DOW | `parking.blf`: a bicycle, while the passenger opens the door (59 to 62), and a car, before the driver gets out (95 to 98) |
+| PDC | `parking.blf`, while it parks between two cars (86 to 93) |
+| Switched off, and on by the driver | `roadworks.blf` (0 to 7), PDC in `parking.blf` (35 to 44) |
+| Fault of the front radar: ACC, FCW, AEB, EBA and AES | `country_road.blf` (60 to 66) |
+| Fault of the camera: LDW, LKA and AES | `roadworks.blf` (70 to 80) |
+| Fault of a rear radar: BSW, RCTA, RCW, rear AEB and DOW | `country_road.blf` (68 to 74) |
+
+How the drives are made, so that the values fit together:
+
+- **Speed and steering.** The acceleration needs a moment to change, as in a real car, and nobody holds the speed or the lane exactly. The
+  wheel speeds, yaw rate, both accelerations, GPS and the steering wheel all come from the same movement, each with its own noise and offset.
+- **ACC** keeps about the time gap that is set. It is shorter for a while after another car cuts in or the lane changes.
+- **Pedal and light.** `BrakePressed` is the foot of the driver. `BrakeLight` is also on when ACC, AEB or the rear AEB brakes.
+- **Pressure.** `BrakePedalPressure` comes from the foot, `BrakePressure` is in the brakes: about 10 bar for each m/s². They differ when
+  the car brakes by itself (`city.blf` at 60: 88 and 0 bar), when the EBA helps (`country_road.blf` at 55: 61 and 36 bar), and in the
+  electric cars, whose motor slows them down first (`city.blf` at 104). In `vehicle.blf`, the ABS lets pressure out when the wheel
+  locks (67.1).
+- **Steering.** `SteeringWheelSpeed` is how fast `SteeringWheelAngle` changes: up to about 550 °/s by hand, while it parks or turns.
+- **Slippery road.** In `vehicle.blf`, it is 3.5 °C. That is why a wheel already locks at 4 m/s².
+
+Some values are in the DBC file, but in none of the recordings: signs in mph, a traffic light with an arrow to the right, a full list of
+objects, and for some functions the states "Off" or "Driver override".
 
 `sample_network.blf` and `.asc` hold LIN, FlexRay and Ethernet, with a wrong checksum and a missing response on LIN every five seconds.
 Attach `sample_network.arxml` to LIN 1, FlexRay 1 and Ethernet PDU 1.
@@ -708,7 +755,7 @@ pick **Any of the … signals that match**. Then type a state such as `Failed`, 
 
 **Vehicle** shows the car at P1 on the path it drives. When P1 moves, the car moves, and the play button moves P1 by itself at
 0.1 to 10 times the recorded speed. The two buttons beside it move P1 one step back or on. **Step** says how far: by default
-about a 50th of the time that the graph shows, so zooming in gives finer steps, or a fixed time from 0.1 to 60 s. The front wheels turn with the steering, the brake lights are red while the brake is pressed,
+about a 50th of the time that the graph shows, so zooming in gives finer steps, or a fixed time from 0.1 to 60 s. The front wheels turn with the steering, the brake lights are red while the brake is pressed, or as the signal **Brake light** says, because the car can also brake by itself,
 and white lights show the reverse gear. Turn the mouse wheel to zoom, drag to move the picture, and click the path to put P1 there.
 
 **Signals.** The viewer suggests which signal is the speed, the brake and so on, from names and units. Check them once and click
@@ -717,7 +764,8 @@ are read, so `Pressed` and `Betaetigt` both switch the brake lights on.
 
 **What is suggested around the car.** Everything that the view can show, when the names are usual ones: other road users (`Obj01_DistX`),
 lane lines and road edges (`LaneLeft_C0`, `RoadEdgeRight_C0`), traffic signs (`Sign1_Type`), traffic lights (`TrafficLight1_Color`,
-`Ampel1_Farbe`), free space (`FreeSpace1_X`), the speed limit, the road and the state of the sensor. After an update of the viewer, click
+`Ampel1_Farbe`), free space (`FreeSpace1_X`), the speed limit, the road, the state of the sensor, and the
+[functions of the car](#functions-of-the-car) (`AEB_Status`, `FcwWarning`). After an update of the viewer, click
 **Suggest** once for cars whose signals you have kept before.
 
 - Of several radars and cameras, only the one with the most signals is taken for the objects and for the state of the sensor. No name says
@@ -836,6 +884,106 @@ the recording and does not calculate what would happen with other inputs.
 A sensor can be blind and still send old objects. So the state is shown next to them, and hides nothing. The list also compares the
 number of objects that the radar says with those that arrive.
 
+#### Functions of the car
+
+![The car brakes by itself for a child](docs/vehicle-functions.png)
+
+What the car does by itself, and of what it warns. The signals come from the control unit of the function, not from a sensor.
+Choose them under **Signals**, **Functions of the car**. Those with usual names are suggested.
+
+| Short | Function | Where the picture shows it |
+|---|---|---|
+| ACC | Adaptive cruise control: state, set speed, set time gap, distance to the car ahead, wanted acceleration | Only as text |
+| FCW | Forward collision warning | In front |
+| AEB | Automatic emergency braking: it brakes by itself | In front, red |
+| EBA | Emergency brake assist: it helps a driver who already brakes. Signals with `EAB` in the name are taken for it too | In front, red |
+| AES | Automatic emergency steering | In front |
+| LDW, LKA | Lane departure warning, lane keeping assist | Beside the front wheels |
+| BSW, LCA | Blind spot warning, and lane change assist for cars that come closer from behind | Beside the rear of the car |
+| RCTA | Rear cross traffic alert, while driving backwards | At the rear corners |
+| RCW, Rear AEB | Rear collision warning, and automatic emergency braking backwards | Behind |
+| DOW | Door open warning | Beside the rear of the car |
+| PDC | Parking collision warning | Only as text, because no signal says where |
+
+- **In the picture** only what happens at P1 is written: orange for a warning, red for a strong one and for braking. In **3D** it is
+  only written, without the marks around the car. The list
+  **Functions of the car** has all of them. Click one for its values, such as the TTC and the wanted braking.
+- **State and warning.** Many cars send both. If there is a signal for the warning, only this one lights up the picture, because "active"
+  can also mean that the function is only ready.
+- **Not clear.** Makers mean different things with `Enabled` and `On`. So such a state is shown as it is written, until you choose its
+  meaning with the pencil.
+- `ACC` in a name is often an acceleration. It is only taken for the cruise control when the rest of the name fits to it.
+- It shows what the car has sent. It does not check whether a function should have braked or warned.
+
+#### Dashboard
+
+![The slim dashboard below the car in 3D](docs/vehicle-dashboard.png)
+
+The dashboard shows the instruments of the car at P1, below the picture. Its layout follows the ones of real cars. It works in each view,
+while playing, and in a saved video (`Shift` `R`). It uses the signals that are chosen already, and what no signal tells is left out.
+
+It is on at first. **Switch it on and off** with the button **Dashboard** above the picture, or off with the cross in its corner. It is
+**slim**, so that the picture has the space. The arrow in its corner, which appears with the mouse over it, makes it **larger or smaller**.
+This browser remembers both.
+
+The slim one has the same instruments and the same ACC, but only the lamps and symbols that are lit. The large one also has the road as the
+sensors see it, the numbers on the dials, the angle of the steering wheel, the acceleration, and the lamps that are off:
+
+![The large dashboard with the road](docs/vehicle-dashboard-large.png)
+
+- **ACC**, at the top. While it is active: its green symbol, the bars of the chosen distance, the car ahead and the set speed. All of it is
+  gray while the driver drives faster than it wants. Otherwise it says **ready**, **off** or **fault**. Below the bars is the **time gap τ
+  that the driver has set**, such as `1.8 s`, or `Level 3` if the car sends only a number. It is the input **ACC**, **Set time gap**. The
+  bars show the same: the level, or one for 1 s and one more for each 0.4 s. Below the car that it follows are its
+  distance and the **time gap now**, `31 m · 1.1 s`: the distance through the own speed, as ISO 15622 defines it. The large one shows them
+  on the road, with a blue line.
+- **The road**, in the middle of the large one: your car from behind, in its lane, with the others that the sensors see. Far away everything
+  is drawn closer than it is, so that it can still be seen. The brake lights, turn signals and headlights are those of the car.
+- **Warnings** stand in a red or orange box, and light up where they belong: waves in front of the car, beside it for the blind spot, the
+  line that is crossed, and arrows for traffic that crosses behind. A line is green while the lane keeping assist steers.
+- **Symbols.** Left: the lamps. Right: collision (FCW, AEB, EBA), lane (LDW, LKA), blind spot (BSW, LCA, DOW) and rear (RCTA, RCW). Green
+  is active, orange a warning or a fault, red a strong warning or braking.
+- **Engine speed**, on the right. An **electric car** has none, so it shows the **power** of its motor instead: blue while it drives, green
+  while it charges the battery. A hybrid shows the power, with the engine speed as a number. Without a signal for either, the dial shows
+  the acceleration: red while the car gets slower. That is the signal **Acceleration ahead** in m/s² or g, or else calculated from the
+  speed. Below it are the steering wheel and the temperature of the **coolant**, or of the battery of an electric car.
+- **BRAKE** is red while the car brakes. The bar below it is the **brake pressure**, from 0 to 120 bar, and the white mark is the pressure
+  **from the pedal**. So a long bar without a mark means that the car brakes by itself, and a bar that is longer than the mark means that
+  it brakes harder than the driver. In an electric car the bar can also be shorter, because the motor brakes too.
+- **Speed of the steering wheel**, below its angle in the large one, while it is turned with at least 10 °/s. The values of these
+  three signals are always in the list beside the picture.
+- **Speed**, on the left, as the label at the car: calculated, so it can differ a bit from the speed signal. The dial always goes to
+  240 km/h. The sign and the red mark are the speed limit that the camera or the map says. At the bottom is the **fuel**, or the
+  **battery**. It is orange below 10 %, or when the lamp for low fuel is on.
+- **Below**: range, outside temperature, date and time, and mileage. The date and the time are those of the recording at P1, so they need no
+  signal.
+- **Warning lamps**: parking brake, brakes, seat belt, airbag, doors, oil pressure, coolant, 12 V battery, engine, ABS, ESC, tyre pressure,
+  low fuel, and for an electric car: ready to drive, power limited (the turtle) and its electric system. Their symbols and colors follow
+  UN R121. In the large one, those with a signal are gray while they are off.
+- **Doors, trunk and hood.** The lamp for the doors shows which ones are open, and a message says it: `Door open, rear right`. It is orange
+  while the car stands, and red while it drives faster than 3 km/h. Only a strong warning, such as emergency braking, comes before it. The
+  car in 2D and in 3D shows them open too. With one signal for all doors, there is only the lamp and `Door open`.
+- **Gear.** The text of the number, in short: `Gear_Reverse` is R. A number without a text is shown as it is.
+
+The signals for it are suggested by their names. Check and change them under **Signals**, **Dashboard**, or with a mapping. A few things to
+know:
+
+- The power must be positive while the motor drives the car. If your signal has it the other way round, as the power of the battery often
+  does, set its factor to -1. The power of the battery is not suggested for this reason.
+- Fuel in litres: set the unit to `%` and the factor to 100 / size of the tank.
+- The pressure of the master cylinder (`pMC`, `Hauptbremszylinderdruck`) is taken for the one from the pedal. A pressure needs a unit, because
+  `BrakePress` can also be a switch. That of a single wheel, such as `BrakePressureFL`, is not suggested.
+- A lamp with numbers but without texts: 0 is off, everything else is on. If 1 means "belt fastened", set the texts of the values.
+- For a door, 1 is open. If 1 means "closed" in your car, set the texts of the values. `DriverDoor` is taken for the front left one, and
+  `PassengerDoor` for the front right one. In a car with the steering wheel on the right, swap them.
+- A signal with a wrong unit is left out of the dashboard, and a note says so.
+- The engine speed has no red range, because it is different in each car. The red range of the coolant begins at 120 °C, which is only a
+  typical value.
+
+![Two doors and the trunk are open](docs/vehicle-doors.png)
+
+It does not look exactly like the dashboard of your car.
+
 #### What the numbers mean
 
 A gear can be 7, 14 or -1 when the car drives backwards. This is different in each car, and the same is true for the brake, the types of
@@ -862,14 +1010,16 @@ is not used until you choose a meaning, and a note says so.
 ![A radar, a camera and a corner radar see the same cars](docs/vehicle-sensors.png)
 
 Radars and cameras can be shown together. Each one has a name that you choose, such as `front_radar`, its own place on the car and its
-own signals. Add them with **New sensor** under **Signals**, or in the mapping file.
+own signals. Add them with **New sensor** under **Signals**, or in the mapping file. The usual ones at the rear are `rear_left_radar` and
+`rear_right_radar`, for the blind spots and the traffic that crosses behind the car, `rear_radar` and `rear_camera`.
 
 - **Colors.** Each sensor has a color, also for its lane lines. The small mark on the car shows where it is and where it looks. Switch
   sensors off under **Around the car**.
 - **The same thing.** What several sensors see at the same place is listed together, with how far their places are **apart**. **One
   sensor** means that no other one sees it. This can be right: a corner radar cannot see everything that the front radar sees.
   Things in the next lane are never put together, but close to each other, such as in a group of pedestrians, it can be wrong.
-- **Place.** `x` is ahead of the rear axle, `y` to the left, and the angle says where the sensor looks. Many corner radars already
+- **Place.** `x` is ahead of the rear axle, `y` to the left, and the angle says where the sensor looks. A new sensor starts at the usual
+  place for its name: `rear_left_radar` at the left rear corner, turned by 130°. This is only a guess, so enter the real place. Many corner radars already
   send their values in the directions of the car: then the angle is 0. If a thing is seen twice at different places, check these first.
 - **Distances** are from the own car, not from the sensor, so that they can be compared. A sensor that does not send the type or the
   size gets it from the others that see the same thing, and also the direction. It is the distance to the closest side: for a truck
@@ -922,7 +1072,9 @@ axle, and `index` counts the wheels from the right to the left, as in OSI.
 | `host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_1.rotation_rate` | Rear left wheel | km/h |
 | `host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_0.rotation_rate` | Rear right wheel | km/h |
 | `host_vehicle_data.vehicle_steering.vehicle_steering_wheel.angle` | Steering wheel | deg |
+| `host_vehicle_data.vehicle_steering.vehicle_steering_wheel.angular_speed` | Speed of the steering wheel | deg/s |
 | `host_vehicle_data.vehicle_brake_system.pedal_position_brake` | Brake | |
+| `host_vehicle_data.vehicle_brake_system.brake_pressure`, `.pedal_pressure` | Pressure in the brakes, and from the pedal | bar |
 | `host_vehicle_data.vehicle_powertrain.gear_transmission` | Gear. Less than 0 is reverse | |
 | `host_vehicle_data.vehicle_localization.geodetic_position.latitude`, `.longitude` | GPS, optional | deg |
 | `host_vehicle_data.light_state.indicator_state` | Turn signal: left, right, both or off | |
@@ -930,6 +1082,9 @@ axle, and `index` counts the wheels from the right to the left, as in OSI.
 | `host_vehicle_data.light_state.hazard_lights` | Hazard lights | |
 | `host_vehicle_data.light_state.head_light`, `.high_beam` | Low beam and high beam | |
 | `host_vehicle_data.light_state.front_fog_light`, `.rear_fog_light` | Fog lights | |
+| `host_vehicle_data.vehicle_automated_driving_function.automatic_emergency_braking.state` | What a [function of the car](#functions-of-the-car) does: `0=off\|1=unavailable\|2=standby\|3=active\|4=override\|5=fault` | |
+| `….automatic_emergency_braking.requested_acceleration`, `.time_to_collision` | Values of this function | m/s², s |
+| `….blind_spot_warning.warning_left`, `.warning_right` | `0=no warning\|1=warning\|2=strong warning` | |
 | `sensor_data.moving_object.{n}.base.position.x`, `.y` | Distance ahead and to the side. Both are needed | m |
 | `sensor_data.moving_object.{n}.base.velocity.x`, `.y` | Speed | m/s |
 | `sensor_data.moving_object.{n}.base.dimension.length`, `.width`, `.height` | Size. The height is for 3D | m |
@@ -941,6 +1096,10 @@ axle, and `index` counts the wheels from the right to the left, as in OSI.
 | `sensor_data.moving_object.{n}.header.tracking_id` | ID. Often `0=invalid` in `values` | |
 | `sensor_data.moving_object.{n}.header.measurement_state` | `0=measured\|1=predicted`, or the other way round in your car | |
 | `sensor_data.moving_object.{n}.reference_point` | The point to which the distances are measured, such as `0=rear\|4=front\|5=front right` | |
+
+The other functions are `adaptive_cruise_control`, `forward_collision_warning`, `automatic_emergency_steering`, `lane_departure_warning`,
+`lane_keeping_assist`, `rear_cross_traffic_warning`, `reverse_automatic_emergency_braking` and `parking_collision_warning`, all from OSI.
+`emergency_brake_assist`, `lane_change_assist`, `rear_collision_warning` and `door_open_warning` are not from OSI. The template has all values.
 
 Objects have many more optional signals, for example `base.acceleration.x`, `radar_specifics.rcs`, `time_to_collision` and `selected`.
 The templates have all of them, with a description.
@@ -1376,6 +1535,7 @@ Settings are environment variables that start with `MV_`, listed in `backend/app
 
 ## Not included yet
 
+- Parking sensors that send one distance for each zone, such as ultrasonic ones. A warning of them can be shown
 - A map in the vehicle view, lane lines that are sent as points, and an export as ASAM OSI
 - XY plots and formulas over signals of different recordings, and conditions that combine signals of several recordings
 - Searching new recordings for a curve that looks similar

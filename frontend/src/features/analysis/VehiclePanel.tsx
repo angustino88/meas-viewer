@@ -9,15 +9,18 @@ import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { useProbeValues, useSettledView } from '../workspace/data'
 import { hint, run } from '../workspace/shortcuts'
 import { type Range, useWorkspace } from '../workspace/store'
-import { AroundList } from './AroundList'
+import { AroundList, FunctionChips, FunctionList } from './AroundList'
+import { clockAt, clusterOf, measured } from './cluster'
+import { Dashboard } from './Dashboard'
 import { autoStep, SPEEDS, STEPS, stepPlay, stopPlay, togglePlay, usePlay } from './play'
 import { type Scene as Around, sceneAt } from './surroundings'
 import {
-  adjustText, cameraAround, canMove, chosenSignals, type Camera, type Draft, fitCamera, LAMP_OF, lengthText, METHODS, partOf, pointAt, type Pose, poseAt, readout, ROLES, roundLength, toGround, toScreen, trustOf,
+  adjustText, cameraAround, canMove, chosenSignals, type Camera, DASHBOARD_ROLES, type Draft, enlargeDashboard, fitCamera, LAMP_OF, lengthText, METHODS, partOf, pointAt, type Pose, poseAt, readout, ROLES, roundLength, showDashboard, toGround, toScreen, trustOf,
   useVehicle, type View, zoomAt,
 } from './vehicle'
 import { drawScene, trueSize } from './vehicleDrawing'
-import { sensorsOf } from './vehicleMap'
+import { isFunction, sensorsOf } from './vehicleMap'
+import { FUNCTION_NAMES } from './vehicleInputs'
 import { VehicleSetup } from './VehicleSetup'
 
 const Vehicle3D = lazy(() => import('./Vehicle3D'))
@@ -33,8 +36,8 @@ const VIEWS: Record<View, { label: string; title: string }> = {
 }
 
 /** The car from above at P1, on the path it drives. */
-export function VehiclePanel({ measurementId, groups }: { measurementId: string; groups: Group[] }) {
-  const { draft, editing, path, whole, view: chosenView, camera, camera3d, hidden } = useVehicle()
+export function VehiclePanel({ measurementId, groups, start, canLog }: { measurementId: string; groups: Group[]; start: string | null; canLog: boolean }) {
+  const { draft, editing, path, whole, view: chosenView, camera, camera3d, hidden, dashboard, large } = useVehicle()
   const setup = useQuery({ queryKey: ['vehicle-setup', measurementId], queryFn: () => api.vehicleSetup(measurementId), staleTime: Infinity, retry: false })
   const current: Draft | null = draft ?? setup.data ?? null
   const signals = useMemo(() => chosenSignals(current?.signals ?? {}, groups), [current, groups])
@@ -83,7 +86,16 @@ export function VehiclePanel({ measurementId, groups }: { measurementId: string;
   const ownSpeed = pose ? close?.speed?.[pose.index] ?? null : null
   const scene = useMemo(() => (surroundings && others && p1 !== undefined ? sceneAt(surroundings, p1, others.options, ownSpeed, hidden) : null), [surroundings, others, p1, ownSpeed, hidden])
   const sensors = useMemo(() => (others ? sensorsOf(others) : []), [others])
-  const mode: View = chosenView ?? (others ? 'around' : 'path')
+  const hasFunctions = useMemo(() => !!others && Object.keys(others.signals).some(isFunction), [others])
+  const second = p1 === undefined ? null : Math.floor(p1 / 1e9)
+  const cluster = useMemo(() => {
+    if (!dashboard || !close || !current) return null
+    const gear = pose ? close.values.gear?.[pose.index] : null
+    const says = gear == null ? '' : current.adjust.gear?.values[String(gear)] ?? signals.get('gear')?.value_table?.[String(gear)] ?? String(gear)
+    const acceleration = pose && measured(close.values.acceleration_x?.[pose.index], signals.get('acceleration_x')?.unit ?? '', current.adjust.acceleration_x, pose.backwards)
+    return clusterOf({ data: close, pose, ratio: current.options.ratio, gear: says, acceleration, clock: second === null ? null : clockAt(start, second * 1e9, !canLog), scene, known: FUNCTION_NAMES.filter((x) => Object.keys(others?.signals ?? {}).some((key) => key.startsWith(`function.${x}.`))) })
+  }, [dashboard, close, current, pose, signals, scene, others, second, start, canLog])
+  const mode: View = chosenView ?? (sensors.length ? 'around' : 'path')
 
   if (setup.error) return <Notice tone="error">{setup.error.message}</Notice>
   if (!setup.data || !current) return <div className="empty"><Spinner label="Looking for the signals of the car" /></div>
@@ -106,6 +118,7 @@ export function VehiclePanel({ measurementId, groups }: { measurementId: string;
             {data.methods.map((m) => <option key={m} value={m}>{METHODS[m]}</option>)}
           </select></label>
         )}
+        <button type="button" className="toggle" aria-pressed={dashboard} title={dashboard ? 'Switch the dashboard off' : 'Switch the dashboard on: speed, ACC, gear, lamps and what the driver assistance does'} onClick={() => showDashboard(!dashboard)}>Dashboard</button>
         <IconButton icon="video" label={hint('video')} disabled={!drawn} onClick={() => run('video')} />
         {document.fullscreenEnabled && <IconButton icon="full" label="Full screen" onClick={(e) => { const all = e.currentTarget.closest('.vehicle')!; if (document.fullscreenElement) void document.exitFullscreen(); else void all.requestFullscreen() }} />}
         <button type="button" className="toggle" aria-pressed={open} disabled={open && !setup.data.known} onClick={() => useVehicle.setState({ editing: !editing, draft: null, offered: null, problems: [] })}>Signals</button>
@@ -118,6 +131,7 @@ export function VehiclePanel({ measurementId, groups }: { measurementId: string;
             : mode === '3d' ? (
               <Suspense fallback={<div className="empty"><Spinner label="Loading 3D" /></div>}><Vehicle3D data={data} pose={pose} t={p1} scene={scene} sensors={sensors} /></Suspense>
             ) : <Scene data={data} pose={pose} scene={scene} sensors={sensors} mode={mode} />}
+          {cluster && data && wanted && !query.error && <Dashboard cluster={cluster} large={large} onSize={() => enlargeDashboard(!large)} onClose={() => showDashboard(false)} />}
           {data && wanted && !query.error && (
             <p className="vehicle-trust small muted">
               {[trustOf(data), ...data.notes, data.gaps > 0 && `The signals are missing in ${data.gaps === 1 ? 'one place' : `${data.gaps} places`}. After it, the path goes on where it stopped.`].filter(Boolean).join(' ')}
@@ -127,8 +141,9 @@ export function VehiclePanel({ measurementId, groups }: { measurementId: string;
         </div>
         <aside>
           {open && <VehicleSetup measurementId={measurementId} groups={groups} setup={setup.data} current={current} />}
-          {signals.size > 0 && <Readouts measurementId={measurementId} signals={signals} adjust={current.adjust} data={close} pose={pose} />}
-          {others && <AroundList scene={scene} sensors={sensors} />}
+          {signals.size > 0 && <Readouts dashboard={dashboard} measurementId={measurementId} signals={signals} adjust={current.adjust} data={close} pose={pose} />}
+          {hasFunctions && scene && <FunctionList functions={scene.functions} />}
+          {others && sensors.length > 0 && <AroundList scene={scene} sensors={sensors} />}
         </aside>
       </div>
     </div>
@@ -157,7 +172,7 @@ function PlayButtons() {
 }
 
 /** The exact values at P1. While it moves, those next to it. */
-function Readouts({ measurementId, signals, adjust, data, pose }: { measurementId: string; signals: Map<VehicleRole, SignalInfo>; adjust: Record<string, Adjust>; data: VehicleData | null; pose: Pose | null }) {
+function Readouts({ measurementId, signals, adjust, data, pose, dashboard }: { measurementId: string; signals: Map<VehicleRole, SignalInfo>; adjust: Record<string, Adjust>; data: VehicleData | null; pose: Pose | null; dashboard: boolean }) {
   const { values, current } = useProbeValues(measurementId, [...signals.values()].map((s) => s.id))
   const dragging = useWorkspace((s) => s.dragging)
   const calculated = pose && data?.from_wheels ? data.speed?.[pose.index] : undefined
@@ -168,7 +183,7 @@ function Readouts({ measurementId, signals, adjust, data, pose }: { measurementI
       )}
       {ROLES.flatMap(({ role, label }) => {
         const signal = signals.get(role)
-        if (!signal) return []
+        if (!signal || (dashboard && DASHBOARD_ROLES.has(role))) return [] // it is in the dashboard, and the list is long
         const exact = values.get(signal.id)
         const value = current && !dragging && exact?.status === 'ready' ? exact.p1.value : pose ? data?.values[role]?.[pose.index] : undefined
         const own = adjust[role]
@@ -176,7 +191,7 @@ function Readouts({ measurementId, signals, adjust, data, pose }: { measurementI
         const state = own?.values[String(value)] ?? signal.value_table?.[String(value)]
         const text = state ?? readout(changed, null, own?.unit || signal.unit, role === 'latitude' || role === 'longitude' ? 9 : 5)
         const lamp = LAMP_OF[role]
-        return [<div key={role} title={[signal.name, adjustText(own)].filter(Boolean).join(': ')}><dt>{label}</dt><dd>{((role === 'brake' && pose?.braking) || pose?.slips.some((w) => w === role)) && <i className="brake-lamp" />}{lamp && pose?.lamps.includes(lamp) && <i className={`car-lamp ${lamp}`} />}{text}{pose?.slips.some((w) => w === role) && ', slips'}</dd></div>]
+        return [<div key={role} title={[signal.name, adjustText(own)].filter(Boolean).join(': ')}><dt>{label}</dt><dd>{((role === 'brake' && pose && data?.braking?.[pose.index]) || pose?.slips.some((w) => w === role)) && <i className="brake-lamp" />}{lamp && pose?.lamps.includes(lamp) && <i className={`car-lamp ${lamp}`} />}{text}{pose?.slips.some((w) => w === role) && ', slips'}</dd></div>]
       })}
     </dl>
   )
@@ -264,6 +279,7 @@ function Scene({ data, pose, scene, sensors, mode }: { data: VehicleData; pose: 
       {(data.method === 'gps' || data.method === 'all') && <span className="vehicle-north" title="North"><i style={{ transform: `rotate(${camera.angle ?? 0}rad)` }}><Icon name="up" /></i>N</span>}
       {!!scene?.objects.length && !outside && !trueSize(camera) && <span className="vehicle-hint">Zoom in to see the others on the road.</span>}
       {(outside || !pose) && <span className="vehicle-hint">{pose ? 'The car is outside of this picture.' : 'The position at P1 is not known.'}</span>}
+      {scene && <FunctionChips functions={scene.functions} />}
       {point && (
         <>
           <i className="xy-ring" style={point} />

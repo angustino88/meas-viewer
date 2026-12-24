@@ -8,6 +8,8 @@
 !/docs/example/motorway.blf
 !/docs/example/city.blf
 !/docs/example/country_road.blf
+!/docs/example/roadworks.blf
+!/docs/example/parking.blf
 /data/
 backend/data/
 samples/

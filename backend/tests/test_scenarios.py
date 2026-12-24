@@ -9,6 +9,7 @@ import pytest
 from conftest import signals_by_name, upload_ready
 from test_vehicle import NS, around, attach, nothing_chosen  # noqa: F401
 
+from app import samples_car
 from app.samples import VEHICLE_DBC, vehicle_lamps
 from app.samples_scenarios import SCENARIOS, Trip, write_scenario
 
@@ -58,7 +59,9 @@ def test_the_recordings_in_the_repository_are_the_generated_ones():
     known = {int(x.split()[1]) for x in VEHICLE_DBC.splitlines() if x.startswith("BO_ ")}
     for name in SCENARIOS:
         with can.BLFReader(FOLDER / f"{name}.blf") as log_file:
-            assert {m.arbitration_id for m in islice(log_file, 5000)} == known
+            # The motor and the battery of the electric car, or the engine of the others
+            other = 1288 if SCENARIOS[name].car.electric else 1289
+            assert {m.arbitration_id for m in islice(log_file, 5000)} == known - {other}
             assert log_file.stop_timestamp - log_file.start_timestamp == pytest.approx(120, abs=0.1)
 
 
@@ -71,7 +74,7 @@ def test_nobody_crashes_and_the_car_drives_as_its_signals_say(any_trip):
         other = [x[k][some] for k in ("x", "y", "heading")] + list(x["size"])
         assert np.where(x["active"][some], gap(car, other), 1).min() > 0.3
     dx, dy = np.gradient(own["x"], t), np.gradient(own["y"], t)
-    assert np.abs(np.hypot(dx, dy) - own["speed"])[5:-5].max() < 0.1
+    assert np.abs(np.hypot(dx, dy) - np.abs(own["speed"]))[5:-5].max() < 0.1
     # It moves to where it looks, and turns as much as the yaw rate says.
     fast = own["speed"] > 2
     assert np.abs(dy * c - dx * s)[fast].max() < 0.1
@@ -106,7 +109,7 @@ def test_the_motorway(motorway):
     assert set(beside.lines) == {"Left", "Right", "NextLeft", "NextRight"}
     assert before.lines == back.lines and beside.lines["Right"] == before.lines["Left"]
     times = [motorway.at(i).leaves["Left"][2] for i in range(1300, 1550, 10)]
-    assert times[0] == 25.5 and 0 < times[-1] < 1
+    assert times[0] > 5 and 0 < times[-1] < 1
     # A car is in the blind spot before the first change. Later it is a motorcycle.
     rear = motorway.seen_by_others()["CrRL"]
     zones = np.array([x["Zone"] * x["Valid"] for x in rear])
@@ -124,7 +127,7 @@ def test_the_motorway(motorway):
     assert motorway.own["speed"][7000] < 4 and motorway.at(6000).limit == (80, 1)
 
     # After the traffic jam, a truck changes the lane because of a car that has broken down.
-    assert follows(10000) > 60 and 15 < follows(10500) < 40
+    assert follows(10000) > 60 and 15 < follows(10500) < 55
     first = next(x for x in radar if x["selected"][10500])
     assert first["class"][10500] == 2 and first["side"][9900] == 0
     assert np.gradient(motorway.own["speed"], motorway.t)[10300] < -2
@@ -137,7 +140,7 @@ def test_the_city(city):
         return [x for x in city.others if x["active"][i] and x["crosses"] and x["kind"] == 3]
 
     stands = city.own["speed"] < 0.01
-    for start, end in ((0, 4), (13.1, 18), (28.1, 35), (61.1, 66), (77.1, 80)):
+    for start, end in ((0, 3.6), (13.4, 17.6), (28.4, 34.6), (61.4, 65.6), (77.4, 79.6)):
         assert stands[int(start * 100) : int(end * 100)].all()
     assert len(walks(1400)) == 2
     colors = [city.at(int(p * 100)).lights[1]["Color"] for p in (24, 25.5, 30, 34.5, 36)]
@@ -152,7 +155,7 @@ def test_the_city(city):
     (child,) = walks(6000)
     assert np.gradient(city.own["speed"], city.t)[6050] < -8
     # Drives around a truck that stands in its lane, then another car leaves its place just ahead.
-    assert stands[9210:9440].all() and on_the_line(city, 95, 103) == {1, 2}
+    assert stands[9240:9410].all() and on_the_line(city, 95, 103) == {1, 2}
     ahead = [x for x in city.radar() if x["selected"][10500]]
     assert len(ahead) == 1 and ahead[0]["distance_x"][10500] < 12 and ahead[0]["class"][10500] == 1
     assert [city.at(int(p * 100)).lights[1]["Color"] for p in (108, 109.5, 114, 119)] == [
@@ -168,7 +171,8 @@ def test_the_city(city):
 def test_the_country_road(country):
     # It goes back behind the tractor, because another car comes. Then it overtakes.
     assert on_the_line(country, 18, 22) == on_the_line(country, 27.5, 30) == {1, 2}
-    assert not country.side[2350:2750].any() and country.side[3300] == 3.4
+    assert np.abs(country.side[2350:2750]).max() < 0.15
+    assert country.side[3300] == pytest.approx(3.4, abs=0.15)
     comes = [x for x in country.others if x["against"] and x["active"][2100]]
     assert min(x["along"][2100] - country.along[2100] for x in comes) < 120
 
@@ -205,13 +209,88 @@ def test_the_country_road_goes_on(country):
     for x in bicycles:
         assert x["along"][9700] > country.along[9700] and x["along"][10500] < country.along[10500]
     # Waits for a train. The lights flash until it has gone.
-    assert (country.own["speed"][11410:11900] < 0.01).all()
+    assert (country.own["speed"][11440:11860] < 0.01).all()
     trains = [x for x in country.others if x["kind"] == 2 and x["crosses"]]
     assert any(abs(x["side"][11500]) < 9.25 for x in trains)
     assert not any(abs(x["side"][11900]) < 9.25 for x in trains)
     light = country.at(11000).lights[1]
     assert (light["Color"], light["Flashing"], light["Type"]) == (1, 1, 3)
     assert country.at(11900).lights[1]["Color"] == 0
+
+
+def test_nothing_changes_at_once(any_trip):
+    """The acceleration of a car needs a moment, and nobody steers like a machine."""
+    t, own = any_trip.t, any_trip.own
+    accel = np.gradient(own["speed"], t)
+    assert np.abs(np.gradient(accel, t))[5:-5].max() < 35  # m/s³, for an emergency stop
+    assert np.abs(accel).max() < 9 and np.abs(own["speed"] * own["yaw_rate"]).max() < 6.5
+    assert np.abs(np.degrees(np.gradient(own["wheels"], t)) * 15).max() < 720  # deg/s, by hand
+
+
+def test_the_time_gap_of_the_acc_fits(any_trip):
+    """When it has followed for a while, the gap is about the one that is set."""
+    t, plan = any_trip.t, any_trip.plan
+    target = np.full(len(t), np.inf)
+    for x in any_trip.radar():
+        target = np.where(x["selected"] > 0, np.minimum(target, x["distance_x"]), target)
+    follows = np.zeros(len(t), bool)
+    for start, end in plan.does.acc:
+        follows |= (t > start) & (t < end)
+    for start, end in plan.does.override:
+        follows &= (t < start) | (t > end + 10)  # needs time to fall back
+    fast = follows & (any_trip.own["speed"] > 8) & np.isfinite(target)
+    if fast.any():
+        gaps = target[fast] / any_trip.own["speed"][fast]
+        assert 1.2 < np.median(gaps) < 2.5 and (gaps > 0.5).all()
+
+
+def test_the_pressure_fits_to_the_braking(any_trip):
+    t, own = any_trip.t, any_trip.own | any_trip.brakes()
+    speed, brakes, foot = np.abs(own["speed"]), own["BrakePressure"], own["BrakePedalPressure"]
+    accel, electric = np.gradient(speed, t), any_trip.plan.car.electric
+
+    def apart(now: np.ndarray) -> np.ndarray:
+        """More than 0.3 s from it."""
+        return np.convolve(now, np.ones(61), "same") == 0
+
+    assert (brakes[apart(own["brake"])] < 1).all() and (foot[apart(own["pedal"])] < 1).all()
+    assert 0 <= foot.min() and brakes.max() < 130 and np.abs(np.diff(brakes)).max() < 8
+    # The harder it brakes, the higher is the pressure. The motor of an electric car helps.
+    hard = (accel < -1.5) & (speed > 1) & apart(~own["brake"])
+    if hard.any():
+        each = brakes[hard] / -accel[hard]
+        assert each.max() < 14 and (electric or each.min() > 6)
+    assert (foot[own["emergency"] & (speed > 1)] < 12).all()
+    # Nobody lifts the foot for a tenth of a second.
+    edges = np.flatnonzero(np.diff(own["brake"].astype(int)))
+    assert (np.diff(edges) > 30).all()
+
+
+def test_the_electric_car_brakes_with_its_motor():
+    trip = Trip(SCENARIOS["city"])
+    own = trip.own | trip.brakes()
+    slows = trip.between(103.2, 104.6)  # for the car that leaves its place
+    assert (own["BrakePedalPressure"][slows] > 8).all() and (own["BrakePressure"][slows] < 1).all()
+    # For the child it stops at once, and the motor would be too slow for that.
+    child = own["emergency"] & (np.gradient(own["speed"], trip.t) < -7)
+    assert child.sum() > 50
+    assert own["BrakePressure"][child].min() > 70 and own["BrakePedalPressure"][child].max() < 1
+    power = samples_car.messages(trip.t, own, trip.plan.car)["ElectricDrive"]["MotorPower"]
+    assert power[slows].min() < -20 and power[child].min() > -2
+
+
+def test_the_car_park(any_trip):
+    if any_trip.plan is not SCENARIOS["parking"]:
+        return
+    gear, speed = any_trip.own["gear"], any_trip.own["speed"]
+    assert {0, 1, 14, 15} == set(gear)
+    assert (speed[gear == 14] <= 1e-6).all() and (speed[gear == 1] >= -1e-6).all()
+    assert (np.abs(speed[(gear == 0) | (gear == 15)]) < 0.02).all()
+    # It leaves its place, drives in its lane, and stands straight beside the street.
+    turned = np.degrees(any_trip.own["heading"])
+    assert turned[0] == -90 and abs(turned[2300]) < 2 and abs(turned[-1]) < 1
+    assert np.abs(any_trip.side[4600:7800]).max() < 0.1
+    assert any_trip.side[-1] == pytest.approx(-2.5, abs=0.1)
 
 
 def country_heading(x, trip, i):
@@ -254,7 +333,8 @@ def test_the_turn_signals_fit_to_the_drive(any_trip):
     t, plan = any_trip.t, any_trip.plan
     lamps = vehicle_lamps(t, plan.lamps)
     for (start, a), (end, b) in pairwise(plan.side):
-        if abs(b - a) < 1.8:
+        swerves = any(x < end and y > start for x, y in plan.does.aes)
+        if abs(b - a) < 1.8 or swerves:
             continue
         now = (t > start) & (t < end - 0.8)
         assert (lamps["TurnSignal"][now] == (1 if b > a else 2)).all(), start

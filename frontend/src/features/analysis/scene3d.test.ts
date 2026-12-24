@@ -1,6 +1,6 @@
 import { Box3, Mesh, MeshBasicMaterial } from 'three'
 import { expect, it } from 'vitest'
-import { band, car, fading, type Kind, look, other, SIZE, smooth, softBand } from './models3d'
+import { band, car, fading, type Kind, look, openDoors, other, SIZE, smooth, softBand } from './models3d'
 import { CAMERAS, drivenAt, inside, shapeOf, signSize } from './scene3d'
 import { FRONT, REAR, type Seen } from './surroundings'
 
@@ -29,6 +29,25 @@ it('has the own car around its rear axle, with four wheels at the right places',
   expect(lamps.length).toBeGreaterThan(1)
   const at = Object.fromEntries(wheels.map(({ place, tyre }) => [place, tyre.parent!.position]))
   expect([at.fl!.x > 2, at.fl!.y > 0, at.rr!.x, at.rr!.y < 0]).toEqual([true, true, 0, true])
+})
+
+it('opens the doors outwards, and the trunk and the hood upwards', () => {
+  const own = car(gray, true)
+  const size = () => new Box3().setFromObject(own.group, true)
+  const closed = size()
+  const whole = new Box3().setFromObject(car(gray).group, true) // the same car, only in parts
+  for (const side of ['x', 'y', 'z'] as const) expect([closed.min[side], closed.max[side]]).toEqual([expect.closeTo(whole.min[side], 2), expect.closeTo(whole.max[side], 2)])
+  // The open hood is hardly higher than the roof, so it is measured on its own.
+  const top = () => new Box3().setFromObject(own.doors.hood!, true).max.z
+  const low = top()
+  const grows = (open: Parameters<typeof openDoors>[1]) => { openDoors(own, open); const now = size(); return [now.max.y - closed.max.y > 0.5, closed.min.y - now.min.y > 0.5, now.max.z - closed.max.z > 0.3 || top() - low > 0.4] }
+  expect(grows(['door_fl'])).toEqual([true, false, false])
+  expect(grows(['door_rl'])).toEqual([true, false, false])
+  expect(grows(['door_fr', 'door_rr'])).toEqual([false, true, false])
+  expect(grows(['trunk'])).toEqual([false, false, true])
+  expect(grows(['hood'])).toEqual([false, false, true])
+  expect(grows([])).toEqual([false, false, false])
+  expect(own.inside.visible).toBe(false)
 })
 
 it('has smooth curves that stay between their points', () => {

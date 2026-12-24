@@ -9,7 +9,7 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { CarLamp, VehicleData } from '../../api/types'
-import { area, arrow, band, car, type CarModel, contactShadow, fading, flat, grain, type Kind, lampsOf, type LightModel, lightPost, type Look, look, other, picture, RED, signPost, SIZE, softBand, wall } from './models3d'
+import { area, arrow, band, car, type CarModel, contactShadow, fading, flat, grain, type Kind, lampsOf, type LightModel, lightPost, type Look, look, openDoors, other, picture, RED, signPost, SIZE, softBand, wall } from './models3d'
 import type { Lamp, Light, Sign } from './roadside'
 import { drawSign, LAMPS, written } from './signs'
 import { AXLE, dashes, FRONT, metres, nameOf, REAR, type Scene, type Seen } from './surroundings'
@@ -85,7 +85,7 @@ export class View3D {
   private readonly controls: OrbitControls
   private readonly colors: (typeof COLORS)['light']
   private readonly own: CarModel
-  private readonly lit: Record<CarLamp, Group>
+  private readonly lit: ReturnType<typeof lampsOf>
   private readonly looks: { others: Look; people: Look; red: Material; brake: Material; head: Material }
   private readonly lane: MeshStandardMaterial
   private readonly arrows: MeshBasicMaterial
@@ -152,7 +152,7 @@ export class View3D {
     ground.receiveShadow = true
     this.lane = new MeshStandardMaterial({ color: c.lane, roughness: 0.95, side: DoubleSide, map: grain(), envMapIntensity: 0.4, vertexColors: true, transparent: true, depthWrite: false })
     this.arrows = Object.assign(flat(c.arrow), { transparent: true, opacity: 0.75 })
-    this.own = car(look(c.own))
+    this.own = car(look(c.own), true)
     this.lit = lampsOf()
     this.own.group.add(...Object.values(this.lit))
     this.looks = { others: look(c.others), people: look(c.people), red: flat(RED), brake: new MeshBasicMaterial({ color: '#ff2718', toneMapped: false }), head: new MeshBasicMaterial({ color: '#fffbe9', toneMapped: false }) }
@@ -239,6 +239,8 @@ export class View3D {
       for (const { place, tyre } of this.own.wheels) recolor(tyre, pose.slips.includes(`wheel_speed_${place}`) ? this.looks.red : null)
       for (const lamp of this.own.lamps) recolor(lamp, pose.braking ? this.looks.brake : null)
       for (const [name, group] of Object.entries(this.lit)) group.visible = pose.lamps.includes(name as CarLamp)
+      openDoors(this.own, pose.open)
+      for (const [side, door] of [['left', 'door_fl'], ['right', 'door_fr']] as const) this.lit[side].getObjectByName('mirror')!.visible = !pose.open.includes(door) // it went away with the door
       for (const lamp of this.own.heads) recolor(lamp, pose.lamps.some((x) => x.endsWith('_beam')) ? this.looks.head : null)
       this.shadow((FRONT + REAR) / 2, 0, 0, FRONT - REAR, 1.8)
       const speed = ownSpeed(pose)

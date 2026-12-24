@@ -43,6 +43,7 @@ UNITS = {  # what is calculated with, and what a signal without a unit is taken 
     "latitude": ("deg", "deg", "angle"),
     "longitude": ("deg", "deg", "angle"),
 }
+EXTRA = {*vocabulary.INSTRUMENTS, *vocabulary.TELLTALES}  # the car drives without them too
 PRESSED = 2  # bar. A pressure sensor never says exactly 0
 
 
@@ -136,7 +137,7 @@ def _lit(role: str, table: dict[str, str], raw: np.ndarray) -> np.ndarray:
 def _lamps(
     signals: dict[str, Signal], values: dict[str, np.ndarray], texts: dict, notes: list[str]
 ) -> dict[str, np.ndarray]:
-    """Which lamps of the car are on: left, right, low_beam, high_beam, fog_front and fog_rear."""
+    """Which lamps of the car are on: left, right, the beams, the fog and brake lights."""
     lit = {role: _lit(role, texts[role], values[role]) for role in meanings.LAMPS if role in values}
     sides = {side: [lit["hazard"]] if "hazard" in lit else [] for side in ("left", "right")}
     if "turn_signal" in values:
@@ -154,7 +155,20 @@ def _lamps(
     # The lamp itself flashes, so it says more than the lever.
     found = {side: np.any(x, axis=0) for side, x in sides.items() if x}
     found |= {side: lit[f"turn_{side}"] for side in sides if f"turn_{side}" in lit}
-    return found | {x: lit[x] for x in lit if x.startswith(("low", "high", "fog"))}
+    return found | {x: lit[x] for x in lit if x.startswith(("low", "high", "fog", "brake"))}
+
+
+def _instrument(role: str, x: Signal, adjust: dict, table: dict[str, str], notes: list[str]):
+    """How to read it in the unit of the dashboard. None: it cannot be shown, but the car can."""
+    if problem := event_search.problem_of(x):
+        notes.append(problem)
+        return None
+    try:
+        factor, offset = _scale(role, x, adjust, notes, vocabulary.INSTRUMENTS[role])
+    except HTTPException as error:
+        notes.append(f"{error.detail} It is not shown in the dashboard.")
+        return None
+    return lambda s: Series(s.t, surroundings.without_errors(s, table).v * factor + offset)
 
 
 PROBLEMS = {
@@ -297,18 +311,17 @@ def get_vehicle(
     by_id = {x.id: x for x in _signals(s, measurement_id, list(body.signals.values()))}
     signals = {role: by_id[i] for role, i in body.signals.items()}
     conversion.request(s, list(by_id.values()))
-    states = {i: _not_ready(x) for i, x in by_id.items()}
-    for x in signals.values():
-        if problem := event_search.problem_of(x):
+    for role, x in signals.items():
+        if role not in EXTRA and (problem := event_search.problem_of(x)):
             raise HTTPException(409, problem)
-    if any(states.values()):
+    if any((state := _not_ready(x)) and state["status"] == "pending" for x in by_id.values()):
         return _json({"status": "pending"}, 202)
 
     folder, o, notes = storage.processed_dir(measurement_id), body.options, []
     texts = {role: _texts(role, x, body.adjust) for role, x in signals.items()}
-    if sum(export.count_samples(folder / x.file, 0, 2**62) for x in signals.values()) > (
-        MOST_SAMPLES
-    ):
+    # Those of the dashboard are only read for this time range.
+    long = {role: x for role, x in signals.items() if role not in EXTRA}
+    if sum(export.count_samples(folder / x.file, 0, 2**62) for x in long.values()) > MOST_SAMPLES:
         raise HTTPException(413, "This recording has too many samples for the vehicle view.")
     scales = {
         role: (role in wheels.WHEELS and _rolling(role, x, body.adjust, o.wheel_radius))
@@ -365,11 +378,23 @@ def get_vehicle(
     part = slice(first, last, step)
     t = found.t_ns[part]
     values, wheel, braking, backwards = {}, None, None, None
+    instruments, telltales = {}, {}
     for role, x in signals.items():
         lo, hi = (int(t[0]), int(t[-1])) if len(t) else (0, 0)
+        read = None
+        if role in vocabulary.INSTRUMENTS:
+            read = _instrument(role, x, body.adjust, texts[role], notes)
+        elif role in vocabulary.TELLTALES and (problem := event_search.problem_of(x)):
+            notes.append(problem)
+        if role in EXTRA and not x.file:
+            continue
         series = read_series(folder / x.file, x.column, lo, hi, neighbours=True)
         v = values[role] = held(series, t)
-        if role == "steering":
+        if read:
+            instruments[role] = np.round(held(read(series), t), 3)
+        elif role in vocabulary.TELLTALES:
+            telltales[role] = _lit(role, texts[role], v)
+        elif role == "steering":
             wheel = v * scales[role][0] + scales[role][1]
         elif role == "brake":
             own = body.adjust.get(role) or Adjust()
@@ -408,6 +433,8 @@ def get_vehicle(
             "braking": braking,
             "backwards": backwards,
             "lamps": {name: np.ascontiguousarray(v) for name, v in lamps.items()},
+            "instruments": instruments,
+            "telltales": telltales,
         }
     )
 
@@ -487,7 +514,8 @@ class _Reader:
 def get_surroundings(
     measurement_id: str, body: AroundQuery, s: Db, user: CurrentUser, storage: Storage
 ) -> Response:
-    """What each sensor of the car sees around it, and how the sensor itself is.
+    """What each sensor of the car sees around it, how the sensor itself is, and what the functions
+    of the car do with it.
 
     Those of a sensor with a name are given from where it is, in the direction in which it looks.
     """
@@ -566,6 +594,7 @@ class _Seen:
         self.lists: dict[str, list[dict]] = {"object": [], "sign": [], "light": []}
         self.lanes: dict[str, dict] = {}
         self.single: dict[str, dict[str, dict]] = {"road": {}, "limit": {}, "health": {}}
+        self.functions: dict[str, dict] = {}  # of the car itself, such as aeb
         self.edges: dict[str, dict[int, dict[str, Series]]] = defaultdict(dict)
         self.spaces: dict[str, dict[str, Series]] = {}
 
@@ -598,6 +627,10 @@ class _Seen:
             self.edges[sensor][int(name)] = parts
         elif kind == "space":
             self.spaces[sensor] = parts
+        elif kind == "function":
+            seen = surroundings.without_place(parts, self.t, slow=True)
+            if not seen.empty:
+                self.functions[name] = _short(seen.values)
         else:
             seen = surroundings.without_place(parts, self.t, slow=True)
             if not seen.empty:
@@ -620,7 +653,10 @@ class _Seen:
             if len(edge) > 1:
                 spaces[sensor] = {"points": edge, **_short(space)}
         lists = {f"{kind}s": things for kind, things in self.lists.items()}
-        return {**lists, "lanes": self.lanes, "spaces": spaces, **self.single}
+        return {
+            **lists, "lanes": self.lanes, "spaces": spaces, **self.single,
+            "functions": self.functions,
+        }  # fmt: skip
 
     def mirrored(self) -> list[str]:
         notes = []

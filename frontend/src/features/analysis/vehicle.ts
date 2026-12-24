@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Adjust, By, CarLamp, Group, SignalInfo, VehicleData, VehicleMethod, VehicleOptions, VehicleRole, VehicleSetup, Wheel } from '../../api/types'
+import type { Adjust, By, CarLamp, Door, Group, SignalInfo, VehicleData, VehicleMethod, VehicleOptions, VehicleRole, VehicleSetup, Wheel } from '../../api/types'
 import { formatValue } from '../../shared/format'
 import { signalsOf } from '../workspace/compare'
 
@@ -9,14 +9,23 @@ export const ROLES: { role: VehicleRole; label: string }[] = [
   { role: 'wheel_speed_rl', label: 'Wheel rear left' }, { role: 'wheel_speed_rr', label: 'Wheel rear right' },
   { role: 'yaw_rate', label: 'Yaw rate' },
   { role: 'acceleration_x', label: 'Acceleration ahead' }, { role: 'acceleration_y', label: 'Acceleration to the side' },
-  { role: 'steering', label: 'Steering wheel' }, { role: 'brake', label: 'Brake' },
+  { role: 'steering', label: 'Steering wheel' }, { role: 'steering_speed', label: 'Speed of the steering wheel' }, { role: 'brake', label: 'Brake' },
+  { role: 'brake_pressure', label: 'Brake pressure' }, { role: 'pedal_pressure', label: 'Brake pressure from the pedal' },
   { role: 'gear', label: 'Gear' }, { role: 'latitude', label: 'GPS latitude' }, { role: 'longitude', label: 'GPS longitude' },
   { role: 'turn_signal', label: 'Turn signal' }, { role: 'turn_left', label: 'Left turn lamp' }, { role: 'turn_right', label: 'Right turn lamp' }, { role: 'hazard', label: 'Hazard lights' },
-  { role: 'low_beam', label: 'Low beam' }, { role: 'high_beam', label: 'High beam' }, { role: 'fog_front', label: 'Front fog light' }, { role: 'fog_rear', label: 'Rear fog light' },
+  { role: 'low_beam', label: 'Low beam' }, { role: 'high_beam', label: 'High beam' }, { role: 'fog_front', label: 'Front fog light' }, { role: 'fog_rear', label: 'Rear fog light' }, { role: 'brake_light', label: 'Brake light' },
+  { role: 'engine_speed', label: 'Engine speed' }, { role: 'power', label: 'Power of the electric motor' }, { role: 'fuel_level', label: 'Fuel' }, { role: 'battery_level', label: 'Battery of the electric car' },
+  { role: 'range', label: 'Range' }, { role: 'odometer', label: 'Mileage' }, { role: 'outside_temperature', label: 'Outside temperature' }, { role: 'coolant_temperature', label: 'Coolant temperature' }, { role: 'battery_temperature', label: 'Battery temperature' },
+  { role: 'ready', label: 'Ready to drive' }, { role: 'check_engine', label: 'Engine warning' }, { role: 'oil_pressure', label: 'Oil pressure warning' }, { role: 'coolant_hot', label: 'Coolant warning' }, { role: 'charging', label: '12 V battery warning' },
+  { role: 'brake_system', label: 'Brake warning' }, { role: 'parking_brake', label: 'Parking brake' }, { role: 'abs', label: 'ABS warning' }, { role: 'esc', label: 'ESC warning' }, { role: 'airbag', label: 'Airbag warning' }, { role: 'seat_belt', label: 'Seat belt not fastened' },
+  { role: 'tyre_pressure', label: 'Tyre pressure warning' }, { role: 'fuel_low', label: 'Low fuel warning' }, { role: 'door_open', label: 'Any door open' }, { role: 'door_fl', label: 'Front left door open' }, { role: 'door_fr', label: 'Front right door open' },
+  { role: 'door_rl', label: 'Rear left door open' }, { role: 'door_rr', label: 'Rear right door open' }, { role: 'trunk', label: 'Trunk open' }, { role: 'hood', label: 'Hood open' }, { role: 'power_limited', label: 'Power limited' }, { role: 'ev_system', label: 'Electric system warning' },
 ]
+/** Only for the dashboard. The path and the picture do not need them. */
+export const DASHBOARD_ROLES: ReadonlySet<VehicleRole> = new Set(ROLES.slice(ROLES.findIndex((x) => x.role === 'engine_speed')).map((x) => x.role))
 /** The lamps of the car, and which of them each signal switches in the picture. */
 export const LAMP_OF: Partial<Record<VehicleRole, CarLamp | null>> = {
-  turn_signal: null, turn_left: 'left', turn_right: 'right', hazard: null, low_beam: 'low_beam', high_beam: 'high_beam', fog_front: 'fog_front', fog_rear: 'fog_rear',
+  turn_signal: null, turn_left: 'left', turn_right: 'right', hazard: null, low_beam: 'low_beam', high_beam: 'high_beam', fog_front: 'fog_front', fog_rear: 'fog_rear', brake_light: 'brake_light',
 }
 export const METHODS: Record<VehicleMethod, string> = { all: 'GPS and car together', gps: 'GPS', yaw_rate: 'Speed and yaw rate', wheels: 'Wheels only', lateral: 'Speed and lateral acceleration', steering: 'Speed and steering', straight: 'Speed only' }
 
@@ -43,12 +52,28 @@ interface VehicleState {
   camera: Camera | null // null: everything fits
   camera3d: Camera3D | null // null: from behind the car
   hidden: string[] // sensors that are not drawn
+  dashboard: boolean
+  large: boolean // the dashboard: with its road and its large dials
 }
-const initial: VehicleState = { draft: null, offered: null, problems: [], editing: false, path: null, whole: false, view: null, camera: null, camera3d: null, hidden: [] }
+const initial: VehicleState = { draft: null, offered: null, problems: [], editing: false, path: null, whole: false, view: null, camera: null, camera3d: null, hidden: [], dashboard: true, large: false }
 
+const DASHBOARD = 'vehicle-dashboard'
+const LARGE = 'vehicle-dashboard-large'
+const savedLarge = () => { try { return localStorage.getItem(LARGE) === 'on' } catch { return false /* storage not available */ } }
+const savedDashboard = () => { try { return localStorage.getItem(DASHBOARD) !== 'off' } catch { return true /* storage not available */ } }
 /** Kept while other panels are open. */
-export const useVehicle = create<VehicleState>()(() => initial)
-export const resetVehicle = () => useVehicle.setState(initial)
+export const useVehicle = create<VehicleState>()(() => ({ ...initial, dashboard: savedDashboard(), large: savedLarge() }))
+/** This browser remembers it. */
+export function showDashboard(dashboard: boolean) {
+  useVehicle.setState({ dashboard })
+  try { localStorage.setItem(DASHBOARD, dashboard ? 'on' : 'off') } catch { /* storage not available */ }
+}
+export function enlargeDashboard(large: boolean) {
+  useVehicle.setState({ large })
+  try { localStorage.setItem(LARGE, large ? 'on' : 'off') } catch { /* storage not available */ }
+}
+/** For another recording. Who wants the dashboard wants it there too. */
+export const resetVehicle = () => useVehicle.setState(({ dashboard, large }) => ({ ...initial, dashboard, large }))
 
 /** Who has suggested these signals: the workspace, if it knows them, or their names. */
 export const offeredBy = (signals: Signals, learned: Record<string, number> = {}): Offered =>
@@ -107,7 +132,8 @@ export function adjustText(a: Adjust | undefined): string {
 export const hasWheels = (signals: ReadonlyMap<VehicleRole, unknown>) => (['f', 'r'] as const).some((a) => signals.has(`wheel_speed_${a}l`) && signals.has(`wheel_speed_${a}r`))
 export const canMove = (signals: ReadonlyMap<VehicleRole, unknown>) => signals.has('speed') || hasWheels(signals) || (signals.has('latitude') && signals.has('longitude'))
 
-export interface Pose { x: number; y: number; heading: number; wheel: number; braking: boolean; backwards: boolean; slips: Wheel[]; lamps: CarLamp[]; index: number; way: number; speed: number | null } // way: how far it has driven, in metres. speed: in m/s, less than 0 backwards
+export interface Pose { x: number; y: number; heading: number; wheel: number; braking: boolean; backwards: boolean; slips: Wheel[]; lamps: CarLamp[]; open: Door[]; index: number; way: number; speed: number | null } // way: how far it has driven, in metres. speed: in m/s, less than 0 backwards
+export const DOORS: Door[] = ['door_fl', 'door_fr', 'door_rl', 'door_rr', 'trunk', 'hood']
 const NEAR = 1e9 // ns. Signals start a little later than the recording and end a little earlier
 
 const WAYS = new WeakMap<VehicleData, number[]>()
@@ -146,8 +172,9 @@ export function poseAt(data: VehicleData, t: number): Pose | null {
   const between = (a: number, b: number) => a + (b - a) * part
   return {
     x: known ? between(x0, x1) : x0, y: known ? between(y0, y1) : y0, heading: between(heading[low]!, heading[next]!),
-    wheel: data.wheel?.[low] ?? 0, braking: data.braking?.[low] ?? false, backwards: data.backwards?.[low] ?? false,
-    slips: (Object.keys(data.slips) as Wheel[]).filter((w) => data.slips[w]![low]), lamps: (Object.keys(data.lamps) as CarLamp[]).filter((x) => data.lamps[x]![low]), index: low, way: between(wayOf(data)[low]!, wayOf(data)[next]!), speed: data.speed?.[low] ?? null,
+    wheel: data.wheel?.[low] ?? 0, braking: (data.lamps.brake_light ?? data.braking)?.[low] ?? false, // some functions brake without the pedal
+    backwards: data.backwards?.[low] ?? false,
+    slips: (Object.keys(data.slips) as Wheel[]).filter((w) => data.slips[w]![low]), lamps: (Object.keys(data.lamps) as CarLamp[]).filter((x) => data.lamps[x]![low]), open: DOORS.filter((x) => data.telltales[x]?.[low]), index: low, way: between(wayOf(data)[low]!, wayOf(data)[next]!), speed: data.speed?.[low] ?? null,
   }
 }
 

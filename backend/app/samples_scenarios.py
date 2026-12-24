@@ -1,4 +1,5 @@
-"""More drives for the vehicle view: on a motorway, in a city, and on a country road.
+"""More drives for the vehicle view: on a motorway, in a city, on a country road,
+through roadworks, and in a car park.
 
 They have the same messages as the vehicle sample, so the same DBC file and mapping fit to them.
 Everything is invented. Each drive is a list of what the car and the others do at which second.
@@ -6,21 +7,25 @@ Everything is invented. Each drive is a list of what the car and the others do a
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
 
-from app import samples_sensors
+from app import samples_car, samples_functions, samples_sensors
 from app.samples import (
     BUMPER,
     CAMERA,
-    CORNER,
+    MORE,
     OBJECTS,
-    REAR,
     WHEELBASE,
     Moment,
     _measured,
+    by_rear,
+    closest,
+    held_on,
     seen_by,
+    softly,
     vehicle_lamps,
     vehicle_wheels,
     write_drive,
@@ -32,6 +37,7 @@ from app.samples_traffic import (
     MOTORCYCLE,
     PEDESTRIAN,
     POST,
+    SIZES,
     TRUCK,
     Road,
     into_places,
@@ -65,6 +71,15 @@ class Scenario:
     no_lines: Callable[[Trip], list[tuple]] = lambda _: []  # from and to, such as crossings
     faults: list[tuple[str, float, float]] = field(default_factory=list)  # which, from and to
     lamps: dict[str, list[Time]] = field(default_factory=dict)  # which, and from and to
+    does: samples_functions.Plan = field(default_factory=samples_functions.Plan)
+    car: samples_car.Car = field(default_factory=samples_car.Car)
+    yellow: Callable[[Trip], list[tuple]] = lambda _: []  # from and to, where the lines are yellow
+    # For a car park, where no road says how the car drives: how far the front wheels are turned (in
+    # degrees), from this second on. After that it stays in its lane. It begins at this place, as
+    # metres ahead and to the left, and degrees.
+    wheels: list[Time] = field(default_factory=list)
+    starts: tuple[float, float, float] = (0, 0, 0)
+    gears: list[tuple[float, int]] = field(default_factory=lambda: [(0, 1)])
     seconds: float = 120
     seen: float = 60  # m, how far the camera sees signs
     reach: float = 45  # m, and lines
@@ -85,13 +100,20 @@ class Trip:
     def __init__(self, plan: Scenario) -> None:
         self.plan = plan
         self.t = t = np.arange(0, plan.seconds, 0.01)
-        pace = np.interp(t, *np.array(plan.speed, float).T)
+        pace = softly(np.interp(t, *np.array(plan.speed, float).T))
+        # Nobody holds the speed or the lane exactly.
+        pace = pace + 0.1 * np.clip(pace / 10 - 0.5, 0, 1) * (np.sin(t * 0.9) + np.sin(t * 0.37))
         self.along = START + np.cumsum(pace) * 0.01
         self.side = smooth(t, plan.side)
+        if plan.wheels:
+            self._park(pace)
+        else:
+            way = self.along
+            self.side = self.side + 0.06 * np.sin(way / 14) + 0.05 * np.sin(way / 9 + 1)
         self.road = self._road(plan.bends(self))
-        self.own = self._own(pace)
+        self.own = self._own_parks(pace) if plan.wheels else self._own(pace)
         self.places = Road(t, self.road, self.along, self.own)
-        self.no_lines = plan.no_lines(self)
+        self.no_lines, self.yellow = plan.no_lines(self), plan.yellow(self)
         self.camera = samples_sensors.Camera(
             CAMERA["x"], CAMERA["z"], self.road, plan.signs(self), plan.lights(self), plan.seen,
             plan.signs_are,
@@ -99,6 +121,45 @@ class Trip:
         self.others = [x for x in plan.others(self) if x["active"].any()]
         self.camera.look(self.others, self.own)
         self.leaves = self._leaves()
+
+    def _park(self, pace: np.ndarray) -> None:
+        """The way of a car that is steered by hand, on a straight road."""
+        plan, t = self.plan, self.t
+        by_hand = np.radians(np.interp(t, *np.array(plan.wheels, float).T))
+        x, y, h = START + plan.starts[0], plan.starts[1], np.radians(plan.starts[2])
+        free = [(a[0], b[0]) for a, b in pairwise(plan.wheels) if a[1] == b[1] == 0]
+        lane = np.any([(t >= a) & (t < b) & (pace > 0.5) for a, b in free], axis=0)
+        places, now = np.zeros((len(t), 4)), 0.0
+        for i, v in enumerate(pace):
+            wanted = by_hand[i]
+            if lane[i]:  # looks to a point some metres ahead in its lane
+                aim = np.arctan2(self.side[i] - y, 6) - h
+                wanted = np.clip(np.arctan(2 * WHEELBASE * np.sin(aim) / 6), -0.6, 0.6)
+            now += np.clip(wanted - now, -0.0065, 0.0065) if abs(v) > 0.02 or not lane[i] else 0
+            h += v * np.tan(now) / WHEELBASE * 0.01
+            x, y = x + v * np.cos(h) * 0.01, y + v * np.sin(h) * 0.01
+            places[i] = x, y, h, now
+        self.along, self.side, self.turned, self.steers = places.T
+
+    def _own_parks(self, pace: np.ndarray) -> dict[str, np.ndarray]:
+        plan = self.plan
+        since = np.array([when for when, _ in plan.gears])
+        gear = np.array([x for _, x in plan.gears])[np.searchsorted(since, self.t, "right") - 1]
+        accel = np.gradient(np.abs(pace), self.t)
+        return {
+            "speed": pace, "wheels": self.steers, "heading": self.turned, "off": self.turned,
+            "yaw_rate": pace * np.tan(self.steers) / WHEELBASE,
+            "brake": held_on((accel < -0.4) | (np.abs(pace) < 0.01)) & (gear != 0), "gear": gear,
+            "x": np.interp(self.along, *self.road[:2]), "y": self.side,
+        }  # fmt: skip
+
+    def brakes(self) -> dict[str, np.ndarray]:
+        """Who brakes, and with which pressure."""
+        t, does = self.t, self.plan.does
+        found = {"pedal": samples_functions.pedal(t, self.own, does),
+                 "emergency": samples_functions.emergency(t, does)}  # fmt: skip
+        helps = samples_functions.helped(t, does)
+        return found | samples_car.pressures(t, self.own | found, helps, self.plan.car.electric)
 
     def at_time(self, when: float) -> float:
         """How far the car is on the road at this second."""
@@ -135,15 +196,17 @@ class Trip:
         forward, sideways = pace * (1 - bend * self.side), np.gradient(self.side, self.t)
         speed = np.hypot(forward, sideways)
         moves = speed > 0.3
-        heading = turn + np.where(moves, np.arctan2(sideways, np.maximum(forward, 0.01)), 0)
+        # The car and its front wheels stay turned as they are while it stands.
+        first = int(np.argmax(moves))
+        last = np.maximum.accumulate(np.where(moves, np.arange(len(speed)), first))
+        heading = turn + np.arctan2(sideways, np.maximum(forward, 0.01))[last]
         yaw_rate = np.gradient(heading, self.t) * moves
-        # The front wheels stay where they are while the car stands.
-        last = np.maximum.accumulate(np.where(moves, np.arange(len(speed)), 0))
-        wheels = np.arctan(WHEELBASE * yaw_rate / np.maximum(speed, 0.3))[last]
+        yaw_rate[:3], yaw_rate[-3:] = yaw_rate[3], yaw_rate[-4]  # no change is known before that
+        wheels = softly(np.arctan(WHEELBASE * yaw_rate / np.maximum(speed, 0.3))[last], 0.15)
         accel = np.gradient(speed, self.t)
         return {
             "speed": speed, "wheels": wheels, "yaw_rate": yaw_rate, "heading": heading,
-            "brake": (accel < -0.8) | (speed < 0.01), "gear": np.ones(len(speed)),
+            "brake": held_on((accel < -0.8) | (speed < 0.01)), "gear": np.ones(len(speed)),
             "x": x - self.side * np.sin(turn), "y": y + self.side * np.cos(turn),
             "off": heading - turn,
         }  # fmt: skip
@@ -185,7 +248,8 @@ class Trip:
         p, plan = self.t[i], self.plan
         is_now = {name: True for name, start, end in plan.faults if start <= p < end}
         starting, blocked = is_now.get("camera starting", False), is_now.get("blocked", False)
-        nothing, dirty = starting or blocked, is_now.get("dirty", False)
+        failed = is_now.get("camera failed", False)
+        nothing, dirty = starting or blocked or failed, is_now.get("dirty", False)
         on_road = not any(a < self.along[i] + BUMPER < b for a, b in self.no_lines) and not nothing
         ends = [a - self.along[i] - BUMPER for a, _ in self.no_lines]  # the lines, at a crossing
         ends = [max(x, 2) for x in ends if x > 0]
@@ -209,13 +273,15 @@ class Trip:
                 "Radar_ElevOutOfSpec": int(pitch > 1.5), "Radar_OrientPitch": pitch,
             },
             camera={
-                "Cam_SensorState": 3 if blocked else state, "Cam_Blocked": int(blocked),
-                "Cam_Starting": int(starting), "Cam_ObjectStatus": 2 if blocked else state,
+                "Cam_SensorState": 3 if blocked or failed else state, "Cam_Blocked": int(blocked),
+                "Cam_Starting": int(starting), "Cam_Fail": int(failed),
+                "Cam_ObjectStatus": 2 if blocked or failed else state,
                 "Cam_LaneStatus": state if on_road or starting else 3,
             },
             weak=dirty,
             reach=min([plan.reach, *ends]),
             leaves=leaves,
+            color=2 if any(a < self.along[i] + BUMPER < b for a, b in self.yellow) else 1,
         )  # fmt: skip
 
     def _turned(self) -> np.ndarray:
@@ -240,7 +306,7 @@ class Trip:
                     [beside, lane == lane_of, lane > lane_of], [off_road, OWN, LEFT], RIGHT
                 ),
                 "leads": (x["valid"] > 0) & (lane == lane_of) & (x["class"] != POST)
-                & (x["against"] == 0) & (x["crosses"] == 0),
+                & (x["against"] == 0) & (x["crosses"] == 0) & (len(lines) > 0),
             }  # fmt: skip
             # What it takes for straight on is not where the car drives.
             for name in ("distance", "speed"):
@@ -254,18 +320,49 @@ class Trip:
             x["selected"] = x["leads"] & (x["distance_x"] == ahead)
         return found
 
+    def functions(self, lamps: dict, radar: list[dict], more: dict) -> dict[str, dict]:
+        """What the functions of the car do. They need the sensors."""
+        moves = np.gradient(self.front, self.t)
+        close = [on_it | (time < 0.3) for on_it, time in self.leaves.values()]
+        leaves = {"Left": np.any(close, axis=0) & (moves > 0.1),
+                  "Right": np.any(close, axis=0) & (moves < -0.1)}  # fmt: skip
+        faults = {
+            "blind": self.fault("blind") | self.fault("bumped") | self.fault("radar starting"),
+            "failed": self.fault("failed"),
+            "camera": self.fault("blocked") | self.fault("camera starting"),
+            "camera failed": self.fault("camera failed"), "rear": self.fault("rear"),
+        }  # fmt: skip
+        opens = {
+            side: np.any([self.between(*when) for door in doors
+                          for when in self.plan.car.doors.get(door, [(0, 0)])], axis=0)
+            for side, doors in (("Left", ("DoorFL_Open", "DoorRL_Open")),
+                                ("Right", ("DoorFR_Open", "DoorRR_Open")))
+        }  # fmt: skip
+        return samples_functions.functions(
+            self.t, self.own, self.plan.does, lamps, radar, by_rear(more), leaves, faults,
+            closest(self.t, self.own, self.others), opens,
+        )  # fmt: skip
+
     def seen_by_others(self) -> dict[str, list[dict]]:
         """The camera and the corner radars have short lists, so only for what moves."""
-        off = self.fault("blocked") | self.fault("camera starting")
+        off = self.fault("blocked") | self.fault("camera starting") | self.fault("camera failed")
         found = {}
-        for sensor in (CAMERA, CORNER, REAR):
+        for sensor in MORE:
             seen = self.others
             if sensor is CAMERA:
                 seen = [x | {"active": x["active"] & ~off} for x in seen]
+            elif sensor["name"] in ("CrRL", "CrRR"):
+                seen = [x | {"active": x["active"] & ~self.fault("rear")} for x in seen]
             places = into_places(seen, self.own, OBJECTS, sensor=sensor)
             there = _measured(self.t, self.own, places, RANGE)
             found[sensor["name"]] = [seen_by(sensor, x, self.t) for x in there]
         return found
+
+
+def followed(trip: Trip, distance: float = 3.5, seconds: float = 1.8) -> np.ndarray:
+    """The way of a car ahead that ACC follows: so many metres, and the time gap that is set."""
+    way = trip.along + BUMPER + SIZES[CAR][0] / 2 + distance
+    return np.maximum.accumulate(way + seconds * np.gradient(trip.along, trip.t))
 
 
 def beside(road: Road, kind: int, where, side: float, against: bool = False) -> list[dict]:
@@ -280,15 +377,16 @@ def _motorway_others(trip: Trip) -> list[dict]:
     road, t, side = trip.places, trip.t, 3.75
     found = []
     # The truck that the car overtakes, and the car that comes from behind before that
-    truck = trip.follow(14, 38, [(0, 22.5), (62, 22.5), (70, 3), (80, 3), (92, 20)])
+    truck = trip.follow(14, 48, [(0, 22.5), (62, 22.5), (70, 3), (80, 3), (92, 20)])
     found.append(road.thing(TRUCK, truck, 0, size=(16.0, 2.55)))
     passing = trip.follow(11, -1, [(0, 33), (20, 33), (24, 42), (75, 42)])
     found.append(road.thing(CAR, passing, smooth(t, [(0, side), (19, side), (23, 2 * side)]),
                             active=t < 50))  # fmt: skip
     # Changes into the own lane just ahead. Then it is the last one in the traffic jam
-    cuts_in = trip.follow(
-        39, 22, [(0, 28), (43, 28), (45, 31), (57, 31), (64, 3), (79.5, 3), (89, 22)]
-    )
+    cuts_in = trip.follow(39, 29, [(0, 28.5), (42, 28.5), (45, 31.2), (56, 31.2)])
+    cuts_in = np.where(t < 55.5, cuts_in, followed(trip))
+    drives_on = trip.follow(79, 0, [(0, 3), (79.5, 3), (89, 22)]) - trip.at_time(79)
+    cuts_in = np.where(t < 79, cuts_in, float(np.interp(79, t, cuts_in)) + drives_on)
     found.append(road.thing(CAR, cuts_in, smooth(t, [(0, side), (37, side), (40.5, 0)]),
                             active=t > 15))  # fmt: skip
     for when in (3, 25, 45):
@@ -296,7 +394,7 @@ def _motorway_others(trip: Trip) -> list[dict]:
         found.append(road.thing(CAR, fast, 2 * side, active=t < 57))
     late = trip.follow(109, 0, [(0, 38), (120, 38)])
     found.append(road.thing(CAR, late, 2 * side, active=t > 95))
-    slower = [x for x in trip.plan.speed if x[0] <= 80] + [(95, 20)]
+    slower = [x for x in trip.plan.speed if x[0] <= 82] + [(97, 20)]
     behind = trip.follow(75, -14, slower)
     found.append(road.thing(CAR, behind, 0, active=t > 55))
     # The traffic jam. It ends at the front first.
@@ -342,8 +440,8 @@ def _motorway_signs(trip: Trip) -> list[tuple]:
 
 MOTORWAY = Scenario(
     speed=[(0, 30.5), (5, 30.5), (9, 23), (14, 23), (20, 34), (31, 34), (38.5, 33), (41.5, 26),
-           (46, 29), (57, 29), (59, 25), (66, 3), (80, 3), (89, 22), (92, 22),
-           (97, 28), (101.5, 29), (104.5, 22), (112.5, 22), (118, 33)],
+           (46, 29), (57, 29), (59, 25), (66, 3), (81.3, 3), (90.8, 22), (92, 22),
+           (97, 28), (102.3, 29), (105.3, 22), (112.5, 22), (118, 33)],
     side=[(0, 0), (14, 0), (18.5, 3.75), (28, 3.75), (32.5, 0), (48, 0), (52, 1.5), (54, 0),
           (94, 0), (98.5, 3.75), (120, 3.75)],
     lines=[(-1.875, SOLID), (1.875, DASHED), (5.625, DASHED), (9.375, SOLID)],
@@ -357,6 +455,8 @@ MOTORWAY = Scenario(
     # It leaves the lane at 50 s without a signal. At the end of the traffic jam, it warns others.
     lamps={"left": [(12, 18), (92.5, 98)], "right": [(26.5, 32)], "hazard": [(60, 68)],
            "low": [(0, 120)]},
+    does=samples_functions.MOTORWAY,
+    car=samples_car.MOTORWAY,
     seen=95,
     reach=80,
     signs_are=samples_sensors.FASTER,
@@ -468,7 +568,7 @@ CITY = Scenario(
            (74, 8.3), (77, 0), (80, 0), (83.5, 8.3), (87.5, 11), (92, 0), (94.5, 0), (98.5, 8),
            (100, 8), (101.5, 11), (102.7, 11), (105, 6), (107, 9), (109.5, 9), (114, 0), (119.2, 0),
            (120, 1.5)],
-    side=[(0, 0), (45, 0), (47.5, 1.4), (51.5, 1.4), (54, 0), (95.2, 0), (98.9, 2.4),
+    side=[(0, 0), (45, 0), (47.5, 1.4), (51.5, 1.4), (54, 0), (95.9, 0), (99.3, 2.4),
           (100.2, 2.4), (102.6, 0), (120, 0)],
     lines=[(-3.3, SOLID), (-1.65, DASHED), (1.65, DASHED), (4.95, SOLID)],
     edges={"Left": (5.1, CURB), "Right": (-3.6, CURB)},
@@ -493,6 +593,8 @@ CITY = Scenario(
     ],
     lamps={"left": [(24, 43.4), (44.2, 47.5), (92.5, 98.5)], "right": [(51, 53.5), (100, 102.4)],
            "low": [(0, 120)]},
+    does=samples_functions.CITY,
+    car=samples_car.CITY,
 )  # fmt: skip
 
 
@@ -578,7 +680,7 @@ COUNTRY = Scenario(
     faults=[
         ("camera starting", 0, 1.5), ("radar starting", 0, 0.8), ("dirty", 38, 47),
         ("blocked", 40, 45), ("bumped", 47, 53), ("failed", 60, 66), ("radar starting", 66, 67.5),
-        ("dirty", 86, 93),  # low sun
+        ("rear", 68, 74), ("dirty", 86, 93),  # low sun
     ],
     lamps={  # the high beam only while nobody is ahead, and a patch of fog
         "left": [(18, 20.5), (27, 30), (98, 101)],
@@ -586,16 +688,193 @@ COUNTRY = Scenario(
         "low": [(0, 120)], "high": [(31.5, 34.5), (54, 57)], "fog_front": [(38, 48)],
         "fog_rear": [(39, 47)],
     },
+    does=samples_functions.COUNTRY,
+    car=samples_car.COUNTRY,
     signs_are=samples_sensors.FASTER,
 )  # fmt: skip
 
-SCENARIOS = {"motorway": MOTORWAY, "city": CITY, "country_road": COUNTRY}
+
+# Through roadworks on a motorway, to the end of a traffic jam
+
+
+def _roadworks_others(trip: Trip) -> list[dict]:
+    road, t, side = trip.places, trip.t, 3.75
+    found = []
+    # Passes on the right while the car waits to change to that lane
+    fast = trip.follow(3.2, -3, [(0, 36.5), (40, 36.5)])
+    found.append(road.thing(CAR, fast, smooth(t, [(0, 0), (9.5, 0), (12, side), (120, side)]),
+                            active=t < 30))  # fmt: skip
+    # The truck that the car overtakes, and the one that is beside it when it wants to
+    truck = trip.follow(17, 61, [(0, 23.5), (45, 23.5)])
+    found.append(road.thing(TRUCK, truck, 0, size=(16.0, 2.55), active=t < 44))
+    beside_it = trip.follow(15.5, -3, [(0, 27), (14, 28), (17, 28.5), (20.5, 38), (40, 38)])
+    found.append(road.thing(CAR, beside_it, side, active=t < 36))
+    # Beside the car in the roadworks, a bit slower and then faster
+    slow = trip.follow(45, 34, [(0, 21), (57, 21), (60, 18), (70, 21), (86, 21), (91, 0)])
+    found.append(road.thing(TRUCK, slow, side + 0.1, active=(t > 36) & (t < 57)))
+    # Something that a truck has lost
+    lost = trip.at_time(59.6) + BUMPER + 1.5
+    found.append(road.thing(POST, lost, 0.15, still=True, size=(0.6, 1.1)))
+    # The last one of the traffic jam, which the car follows, and all others ahead of it
+    ahead = followed(trip)
+    found.append(road.thing(CAR, ahead, 0, active=t > 74))
+    stands = float(np.interp(97, t, ahead))
+
+    def rolls(sooner: float) -> np.ndarray:  # it stands at 91, and moves a bit from 106 on
+        return np.maximum(np.interp(t + sooner, t, ahead) - stands, 0)
+
+    for k in range(1, 9):
+        kind = TRUCK if k in (2, 5) else CAR
+        place = stands + 7.6 * k + 6 * (k > 1) + 6 * (k > 2) + 6 * (k > 4) + 6 * (k > 5)
+        found.append(road.thing(kind, place + rolls(k), 0, active=t > 74))
+    for k in range(12):
+        kind = TRUCK if k % 5 == 3 else CAR
+        found.append(
+            road.thing(kind, stands - 14 + 14 * k + 0.7 * rolls(k / 2), side, active=t > 74)
+        )
+    # Sees the end of the traffic jam late, and just stops in time
+    behind = trip.at_time(97) - 0.85 - 2.2 - 1.6
+    late = np.interp(t, [0, 95.2, 97.9, 120], [0, 0, 1, 1])
+    way = behind - np.where(t < 95.2, 19 * (95.2 - t) + 25.65, 25.65 * (1 - late) ** 2)
+    way = way + np.interp(t, [108, 114], [0, trip.along[-1] - trip.at_time(97)])
+    found.append(road.thing(CAR, way, 0.1, active=t > 88))
+    # The other side
+    end = trip.along[-1] + 34 * trip.plan.seconds
+    for k, start in enumerate(np.arange(300, end, 110)):
+        kind = TRUCK if k % 4 == 1 else CAR
+        found.append(road.thing(kind, start - 27 * t, 15 if k % 4 == 1 else 11.5, True))
+    return found + beside(road, POST, np.arange(trip.at_time(38), trip.along[-1] + 200, 20), -2.9)
+
+
+ROADWORKS = Scenario(
+    speed=[(0, 32), (13, 32), (16, 28), (21, 28), (25.5, 33), (33, 33), (39.5, 22), (58, 22),
+           (59.3, 17.5), (61, 17.5), (66, 22), (80, 22), (91, 0), (106, 0), (108.5, 4), (112, 4),
+           (115, 0), (120, 0)],
+    side=[(0, 3.75), (6.8, 3.75), (10.8, 0), (21, 0), (25, 3.75), (31, 3.75), (35, 0),
+          (45, 0), (48, 1.15), (50, 0), (58.1, 0), (59.6, 2.3), (61.3, 2.3), (64.5, 0), (120, 0)],
+    lines=[(-1.875, SOLID), (1.875, DASHED), (5.625, SOLID)],
+    edges={"Left": (6.4, RAIL), "Right": (-3.4, RAIL)},
+    bends=lambda trip: [(START + 300, -12, 1300, 60), (trip.at_time(68), 10, 900, 50)],
+    others=_roadworks_others,
+    signs=lambda trip: [
+        (trip.at_time(12), -5.0, 1, 120, 2.4, 0, ALL),
+        (trip.at_time(31), -5.0, 3, 0, 2.4, 1, ALL),
+        (trip.at_time(35), -5.0, 1, 100, 2.4, 0, ALL),
+        (trip.at_time(39), -5.0, 1, 80, 2.4, 0, ALL),
+        (trip.at_time(43), -5.0, 4, 0, 2.4, 4, ALL),
+        (trip.at_time(66), -5.0, 1, 80, 2.4, 0, ALL),
+        (trip.at_time(76), -5.0, 3, 0, 2.4, 1, ALL),
+    ],
+    limits=[(0, 0, 0), (12, 120, CAMERA_SAYS), (35, 100, CAMERA_SAYS), (39, 80, CAMERA_SAYS),
+            (70, 80, MAP_SAYS), (82, 80, CAMERA_SAYS)],
+    yellow=lambda trip: [(trip.at_time(38), trip.along[-1] + 300)],
+    faults=[("camera failed", 70, 80), ("camera starting", 80, 82)],
+    # It waits twice until there is room. It has no time to signal before it steers around the box.
+    lamps={"right": [(1.2, 10.2), (29.5, 34.5), (60.8, 64)], "left": [(14, 24.5)],
+           "hazard": [(85, 101)], "low": [(0, 120)]},
+    does=samples_functions.ROADWORKS,
+    car=samples_car.ROADWORKS,
+    seen=85,
+    reach=70,
+    signs_are=samples_sensors.FASTER,
+)  # fmt: skip
+
+
+# In a car park, and then beside a street
+
+
+def _parking_others(trip: Trip) -> list[dict]:
+    road, t = trip.places, trip.t
+    found = []
+
+    def bay(along: float, side: float, turned: float) -> None:
+        one = road.thing(CAR, along, side, still=True)
+        found.append(one | {"heading": np.full(len(t), np.radians(turned))})
+
+    for k in range(-9, 16):
+        if k not in (0, 1, 9):
+            bay(START + 2.7 * k, -4.95 - 0.12 * (k % 3), 90 if k % 4 == 1 else -90)
+        if k not in (-4, 2, 7):
+            bay(START + 2.7 * k + 0.8, 7.4 + 0.1 * (k % 4), 90 if k % 3 else -90)
+    # Behind the car while it wants to leave: a car from its right, and a bicycle from its left
+    found.append(road.thing(CAR, START + 3.6 * (t - 9.0), 1.75, active=t < 14))
+    found.append(road.thing(BICYCLE, START - 3.6 * (t - 12.6), 3.5, True, active=t < 19))
+    # At the barrier, the next one comes from behind.
+    waits = trip.at_time(37) - 0.85 - 2.2 - 1.4
+    follows = waits - np.where(t < 38, (38 - t) ** 2 * 0.35, 0) + np.interp(t, [41.5, 46], [0, 8])
+    found.append(road.thing(CAR, follows, 0.1, active=(t > 33) & (t < 47)))
+    for k, a in enumerate(np.arange(-20, 40, 9)):
+        pace = 1.2 if k % 2 else -1.1
+        found.append(road.thing(PEDESTRIAN, START + a + pace * t, -9.2 if k % 2 else 10.6))
+    # In the street
+    stop, slot = trip.at_time(60), trip.at_time(110)
+    # Comes from behind on the right while the passenger opens the door, waits, and goes on
+    rides = trip.follow(62.3, -3.0, [(0, 5), (61.2, 5), (62.4, 0), (66.8, 0), (68.5, 4), (90, 4)])
+    found.append(road.thing(BICYCLE, rides, smooth(t, [(0, -1.75), (68, -1.75), (71.5, -5.2),
+                                                       (120, -5.2)]), active=t > 50))  # fmt: skip
+    out = np.clip(1.2 * (t - 63.6), 0, 7)  # the passenger gets out, and goes away
+    found.append(road.thing(PEDESTRIAN, stop + 1.4, -1.6 - out, active=t > 63.6))
+    passes = trip.at_time(110) + 8.5 * (t - 98.0)
+    found.append(road.thing(CAR, passes, 0.35, active=t > 90))
+    parked = [slot - 0.85 - 2.2 - 0.95, slot + BUMPER + 2.2 + 3.35]
+    parked += [parked[0] - 5.6, parked[1] + 5.7, parked[1] + 11.6, parked[1] + 17.4]
+    found += beside(road, CAR, parked, -2.7)
+    found += beside(road, CAR, np.arange(stop - 14, slot + 60, 6.1), 7.1, True)
+    for when, pace in ((49, 9), (58, 9), (66, 10), (74.5, 9), (104, 9)):
+        near = trip.at_time(when) - pace * (t - when)
+        found.append(road.thing(CAR, near, 3.6, True, active=np.abs(t - when) < 3.5))
+    # The driver gets out, goes to the front, and looks below the hood.
+    walks = np.array([(0, 1.0, -0.95), (101.8, 1.0, -0.95), (104.4, 4.4, -0.95), (105.6, 4.4, -2.5),
+                      (120, 4.4, -2.5)]).T  # fmt: skip
+    found.append(road.thing(PEDESTRIAN, slot + np.interp(t, walks[0], walks[1]),
+                            np.interp(t, walks[0], walks[2]), active=t > 101.8))  # fmt: skip
+    return found + beside(road, POST, np.arange(stop - 20, slot + 70, 24), -5.8)
+
+
+PARKING = Scenario(
+    speed=[(0, 0), (5.6, 0), (7, -1.6), (7.9, -1.6), (8.3, 0), (14, 0), (15, -1.2), (20.8, -1.2),
+           (21.6, 0), (23.4, 0), (26, 4), (31, 4), (33.5, 0), (41, 0), (43.5, 3), (46, 8), (51, 8),
+           (54.5, 0), (69.5, 0), (72, 6), (75.5, 6), (78.5, 0), (80.5, 0), (81.5, -1.1),
+           (88.62, -1.1), (89.42, 0), (91, 0), (91.6, 0.5), (92.2, 0.5), (92.8, 0), (120, 0)],
+    side=[(0, 0), (120, 0)],
+    starts=(0, -3.75, -90),
+    wheels=[(0, 0), (14.1, 0), (15.3, -34), (19.45, -34), (20.75, 0), (80.4, 0), (81.6, -34),
+            (83.25, -34), (85.15, 34), (86.58, 34), (87.88, 0), (120, 0)],
+    gears=[(0, 15), (4, 14), (22.4, 1), (34.6, 0), (40.2, 1), (55.4, 15), (68.2, 1), (79.3, 14),
+           (90.2, 1), (93.4, 15)],
+    lines=[(-1.7, SOLID), (1.7, DASHED), (5.1, SOLID)],
+    edges={"Left": (5.9, CURB), "Right": (-3.7, CURB)},
+    bends=lambda _: [],
+    others=_parking_others,
+    signs=lambda trip: [
+        (trip.at_time(33.5) + 5, -3.4, 8, 0, 2.2, 0, ALL),
+        (trip.at_time(47), -4.4, 1, 30, 2.2, 0, ALL),
+        (trip.at_time(75), -4.4, 7, 0, 2.2, 0, ALL),
+    ],
+    limits=[(0, 0, 0), (47, 30, CAMERA_SAYS)],
+    no_lines=lambda trip: [(0, trip.at_time(45))],
+    lamps={"left": [(42, 46)], "hazard": [(53, 69)], "right": [(76.5, 92)], "low": [(1, 97)]},
+    does=samples_functions.PARKING,
+    car=samples_car.PARKING,
+)  # fmt: skip
+
+SCENARIOS = {
+    "motorway": MOTORWAY,
+    "city": CITY,
+    "country_road": COUNTRY,
+    "roadworks": ROADWORKS,
+    "parking": PARKING,
+}
 
 
 def write_scenario(path: Path, plan: Scenario) -> None:
     trip = Trip(plan)
-    own = vehicle_wheels(trip.t, trip.own, locks=False), vehicle_lamps(trip.t, plan.lamps)
-    write_drive(path, trip.t, trip.own, *own, trip.seen_by_others(), trip.radar(), trip)
+    wheels, lamps = vehicle_wheels(trip.t, trip.own, locks=False), vehicle_lamps(trip.t, plan.lamps)
+    more, radar = trip.seen_by_others(), trip.radar()
+    does = trip.functions(lamps, radar, more)
+    trip.own |= trip.brakes()
+    car = samples_car.messages(trip.t, trip.own, plan.car)
+    write_drive(path, trip.t, trip.own, wheels, lamps, more, radar, trip, does, car)
 
 
 def write_all(folder: Path) -> None:

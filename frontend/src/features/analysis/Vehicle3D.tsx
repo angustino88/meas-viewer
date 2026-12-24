@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { VehicleData } from '../../api/types'
 import { cssVar, useTheme } from '../../shared/theme'
 import { Notice } from '../../shared/ui'
+import { FunctionChips } from './AroundList'
 import { CAMERAS, View3D } from './scene3d'
 import type { Scene } from './surroundings'
 import { type Camera3D, type Pose, useVehicle } from './vehicle'
@@ -44,6 +45,7 @@ export default function Vehicle3D({ data, pose, t, scene, sensors }: Props) {
           return <button key={name} type="button" title={title} aria-pressed={on} onClick={() => useVehicle.setState({ camera3d: name === 'behind' ? null : (at as Camera3D) })}>{label}</button>
         })}
       </div>
+      {scene && <FunctionChips functions={scene.functions} />}
       {!pose && <span className="vehicle-hint">The position at P1 is not known.</span>}
     </div>
   )

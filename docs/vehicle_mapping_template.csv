@@ -8,7 +8,10 @@ host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_0.rotation_rate,,,,,,,,
 host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_1.rotation_rate,,,,,,,,Rear left wheel
 host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_0.rotation_rate,,,,,,,,Rear right wheel
 host_vehicle_data.vehicle_steering.vehicle_steering_wheel.angle,,,,,,,,Angle of the steering wheel
+host_vehicle_data.vehicle_steering.vehicle_steering_wheel.angular_speed,,,,,,,,"How fast the steering wheel is turned, in deg/s"
 host_vehicle_data.vehicle_brake_system.pedal_position_brake,,,,,,,,"Brake pedal: its position, its pressure, or whether it is pressed. Values: 1=pressed"
+host_vehicle_data.vehicle_brake_system.brake_pressure,,,,,,,,"Pressure in the brakes, in bar. It also rises when ACC or AEB brakes. Not from OSI"
+host_vehicle_data.vehicle_brake_system.pedal_pressure,,,,,,,,"Brake pressure from the foot of the driver, in bar: often that of the master cylinder. Not from OSI"
 host_vehicle_data.vehicle_powertrain.gear_transmission,,,,,,,,"Gear. Less than 0 is reverse, or Values: 7=reverse"
 host_vehicle_data.vehicle_localization.geodetic_position.latitude,,,,,,,,GPS latitude
 host_vehicle_data.vehicle_localization.geodetic_position.longitude,,,,,,,,GPS longitude
@@ -20,6 +23,119 @@ host_vehicle_data.light_state.head_light,,,,,,,,Low beam: whether it is on. One 
 host_vehicle_data.light_state.high_beam,,,,,,,,High beam: whether it is on. Values: 0=off|1=on
 host_vehicle_data.light_state.front_fog_light,,,,,,,,Front fog light: whether it is on
 host_vehicle_data.light_state.rear_fog_light,,,,,,,,Rear fog light: whether it is on
+host_vehicle_data.light_state.brake_light_state,,,,,,,,"Brake light: whether it is on. It is also on when ACC or AEB brakes, and not the driver"
+host_vehicle_data.vehicle_powertrain.motor.rpm,,,,,,,,"Speed of the engine, in rpm"
+host_vehicle_data.instrument_cluster.power,,,,,,,,"Power of the electric motor in kW: positive while it drives, less than 0 while it charges the battery. Otherwise use the Factor -1. Not from OSI, as all the others of the dashboard"
+host_vehicle_data.instrument_cluster.fuel_level,,,,,,,,"Fuel in the tank, in %. For litres, use the Unit % and the Factor 100 / size of the tank"
+host_vehicle_data.instrument_cluster.battery_level,,,,,,,,"State of charge of the high voltage battery, in %. The one that the driver sees, if there is one"
+host_vehicle_data.instrument_cluster.range,,,,,,,,How far the car can still drive
+host_vehicle_data.instrument_cluster.odometer,,,,,,,,Mileage: how far the car has driven in its life
+host_vehicle_data.instrument_cluster.outside_temperature,,,,,,,,Temperature of the air outside
+host_vehicle_data.instrument_cluster.coolant_temperature,,,,,,,,Temperature of the coolant of the engine
+host_vehicle_data.instrument_cluster.battery_temperature,,,,,,,,Temperature of the high voltage battery
+host_vehicle_data.instrument_cluster.ready,,,,,,,,Electric car: whether it is ready to drive. Values: 0=off|1=on
+host_vehicle_data.instrument_cluster.engine_warning,,,,,,,,Engine warning lamp (MIL): whether it is on. Values: 0=off|1=on
+host_vehicle_data.instrument_cluster.oil_pressure_warning,,,,,,,,Oil pressure warning lamp: whether it is on
+host_vehicle_data.instrument_cluster.coolant_warning,,,,,,,,Warning lamp of the coolant temperature: whether it is on
+host_vehicle_data.instrument_cluster.charging_warning,,,,,,,,Warning lamp of the 12 V battery or its charging: whether it is on
+host_vehicle_data.instrument_cluster.brake_warning,,,,,,,,Brake warning lamp: whether it is on
+host_vehicle_data.instrument_cluster.parking_brake,,,,,,,,Parking brake: whether it is applied
+host_vehicle_data.instrument_cluster.abs_warning,,,,,,,,ABS warning lamp: whether it is on. Not whether the ABS works at this moment
+host_vehicle_data.instrument_cluster.esc_warning,,,,,,,,ESC warning lamp: whether it is on
+host_vehicle_data.instrument_cluster.airbag_warning,,,,,,,,Airbag warning lamp: whether it is on
+host_vehicle_data.instrument_cluster.seat_belt_warning,,,,,,,,Seat belt warning lamp: on while it is not fastened. Values: 0=on|1=off for a signal that is 1 when it is fastened
+host_vehicle_data.instrument_cluster.tyre_pressure_warning,,,,,,,,Tyre pressure warning lamp: whether it is on
+host_vehicle_data.instrument_cluster.low_fuel_warning,,,,,,,,Low fuel warning lamp: whether it is on
+host_vehicle_data.instrument_cluster.door_open,,,,,,,,Whether any door is open
+host_vehicle_data.instrument_cluster.door_front_left_open,,,,,,,,"Front left door: whether it is open. Values: 0=off|1=on, or 0=on|1=off for a signal that is 1 when it is closed"
+host_vehicle_data.instrument_cluster.door_front_right_open,,,,,,,,Front right door: whether it is open
+host_vehicle_data.instrument_cluster.door_rear_left_open,,,,,,,,Rear left door: whether it is open
+host_vehicle_data.instrument_cluster.door_rear_right_open,,,,,,,,Rear right door: whether it is open
+host_vehicle_data.instrument_cluster.trunk_open,,,,,,,,Trunk: whether it is open
+host_vehicle_data.instrument_cluster.hood_open,,,,,,,,Hood over the engine: whether it is open
+host_vehicle_data.instrument_cluster.power_limited,,,,,,,,Electric car: whether its power is limited
+host_vehicle_data.instrument_cluster.electric_system_warning,,,,,,,,Electric car: warning lamp of its electric system
+host_vehicle_data.vehicle_automated_driving_function.adaptive_cruise_control.state,,,,,,,,ACC: Adaptive cruise control. What it does now. Values: 0=off|1=unavailable|2=standby|3=active|4=override|5=fault. Check the numbers of your car
+host_vehicle_data.vehicle_automated_driving_function.adaptive_cruise_control.warning,,,,,,,,ACC: Whether it warns. Values: 0=no warning|1=warning|2=strong warning. One signal for both sides has 1=warning left|2=warning right
+host_vehicle_data.vehicle_automated_driving_function.adaptive_cruise_control.active,,,,,,,,"ACC: Whether it controls the car now, if there is a signal only for that. Values: 1=yes"
+host_vehicle_data.vehicle_automated_driving_function.adaptive_cruise_control.requested_acceleration,,,,,,,,ACC: The acceleration or the braking that it asks for
+host_vehicle_data.vehicle_automated_driving_function.adaptive_cruise_control.set_speed,,,,,,,,"ACC: The speed that the driver has set. In km/h, if the signal has no unit"
+host_vehicle_data.vehicle_automated_driving_function.adaptive_cruise_control.time_gap,,,,,,,,"ACC: The distance that the driver has set to the car ahead, in s or as a level"
+host_vehicle_data.vehicle_automated_driving_function.adaptive_cruise_control.target_distance,,,,,,,,ACC: Distance to the car ahead that it follows
+host_vehicle_data.vehicle_automated_driving_function.adaptive_cruise_control.driver_override.active,,,,,,,,"ACC: Whether the driver overrides it, for example with the accelerator. Values: 1=yes"
+host_vehicle_data.vehicle_automated_driving_function.adaptive_cruise_control.enabled,,,,,,,,ACC: Whether the driver has switched it on. Values: 0=no|1=yes
+host_vehicle_data.vehicle_automated_driving_function.adaptive_cruise_control.failed,,,,,,,,ACC: Whether it has a fault. Values: 1=yes
+host_vehicle_data.vehicle_automated_driving_function.forward_collision_warning.state,,,,,,,,FCW: Forward collision warning. What it does now. Values: 0=off|1=unavailable|2=standby|3=active|4=override|5=fault. Check the numbers of your car
+host_vehicle_data.vehicle_automated_driving_function.forward_collision_warning.warning,,,,,,,,FCW: Whether it warns. Values: 0=no warning|1=warning|2=strong warning. One signal for both sides has 1=warning left|2=warning right
+host_vehicle_data.vehicle_automated_driving_function.forward_collision_warning.time_to_collision,,,,,,,,FCW: Time to collision
+host_vehicle_data.vehicle_automated_driving_function.forward_collision_warning.enabled,,,,,,,,FCW: Whether the driver has switched it on. Values: 0=no|1=yes
+host_vehicle_data.vehicle_automated_driving_function.forward_collision_warning.failed,,,,,,,,FCW: Whether it has a fault. Values: 1=yes
+host_vehicle_data.vehicle_automated_driving_function.automatic_emergency_braking.state,,,,,,,,AEB: Automatic emergency braking. What it does now. Values: 0=off|1=unavailable|2=standby|3=active|4=override|5=fault. Check the numbers of your car
+host_vehicle_data.vehicle_automated_driving_function.automatic_emergency_braking.warning,,,,,,,,AEB: Whether it warns. Values: 0=no warning|1=warning|2=strong warning. One signal for both sides has 1=warning left|2=warning right
+host_vehicle_data.vehicle_automated_driving_function.automatic_emergency_braking.active,,,,,,,,"AEB: Whether it controls the car now, if there is a signal only for that. Values: 1=yes"
+host_vehicle_data.vehicle_automated_driving_function.automatic_emergency_braking.requested_acceleration,,,,,,,,AEB: The acceleration or the braking that it asks for
+host_vehicle_data.vehicle_automated_driving_function.automatic_emergency_braking.time_to_collision,,,,,,,,AEB: Time to collision
+host_vehicle_data.vehicle_automated_driving_function.automatic_emergency_braking.driver_override.active,,,,,,,,"AEB: Whether the driver overrides it, for example with the accelerator. Values: 1=yes"
+host_vehicle_data.vehicle_automated_driving_function.automatic_emergency_braking.enabled,,,,,,,,AEB: Whether the driver has switched it on. Values: 0=no|1=yes
+host_vehicle_data.vehicle_automated_driving_function.automatic_emergency_braking.failed,,,,,,,,AEB: Whether it has a fault. Values: 1=yes
+host_vehicle_data.vehicle_automated_driving_function.emergency_brake_assist.state,,,,,,,,"EBA: Emergency brake assist, which helps a driver who brakes. What it does now. Values: 0=off|1=unavailable|2=standby|3=active|4=override|5=fault. Check the numbers of your car. Not from OSI"
+host_vehicle_data.vehicle_automated_driving_function.emergency_brake_assist.active,,,,,,,,"EBA: Whether it controls the car now, if there is a signal only for that. Values: 1=yes"
+host_vehicle_data.vehicle_automated_driving_function.emergency_brake_assist.requested_acceleration,,,,,,,,EBA: The acceleration or the braking that it asks for
+host_vehicle_data.vehicle_automated_driving_function.emergency_brake_assist.failed,,,,,,,,EBA: Whether it has a fault. Values: 1=yes
+host_vehicle_data.vehicle_automated_driving_function.automatic_emergency_steering.state,,,,,,,,AES: Automatic emergency steering. What it does now. Values: 0=off|1=unavailable|2=standby|3=active|4=override|5=fault. Check the numbers of your car
+host_vehicle_data.vehicle_automated_driving_function.automatic_emergency_steering.active,,,,,,,,"AES: Whether it controls the car now, if there is a signal only for that. Values: 1=yes"
+host_vehicle_data.vehicle_automated_driving_function.automatic_emergency_steering.failed,,,,,,,,AES: Whether it has a fault. Values: 1=yes
+host_vehicle_data.vehicle_automated_driving_function.lane_departure_warning.state,,,,,,,,LDW: Lane departure warning. What it does now. Values: 0=off|1=unavailable|2=standby|3=active|4=override|5=fault. Check the numbers of your car
+host_vehicle_data.vehicle_automated_driving_function.lane_departure_warning.warning,,,,,,,,LDW: Whether it warns. Values: 0=no warning|1=warning|2=strong warning. One signal for both sides has 1=warning left|2=warning right
+host_vehicle_data.vehicle_automated_driving_function.lane_departure_warning.warning_left,,,,,,,,LDW: Whether it warns of something on the left. Values: 0=no warning|1=warning|2=strong warning
+host_vehicle_data.vehicle_automated_driving_function.lane_departure_warning.warning_right,,,,,,,,LDW: Whether it warns of something on the right. Values: 0=no warning|1=warning|2=strong warning
+host_vehicle_data.vehicle_automated_driving_function.lane_departure_warning.enabled,,,,,,,,LDW: Whether the driver has switched it on. Values: 0=no|1=yes
+host_vehicle_data.vehicle_automated_driving_function.lane_departure_warning.failed,,,,,,,,LDW: Whether it has a fault. Values: 1=yes
+host_vehicle_data.vehicle_automated_driving_function.lane_keeping_assist.state,,,,,,,,LKA: Lane keeping assist. What it does now. Values: 0=off|1=unavailable|2=standby|3=active|4=override|5=fault. Check the numbers of your car
+host_vehicle_data.vehicle_automated_driving_function.lane_keeping_assist.warning,,,,,,,,LKA: Whether it warns. Values: 0=no warning|1=warning|2=strong warning. One signal for both sides has 1=warning left|2=warning right
+host_vehicle_data.vehicle_automated_driving_function.lane_keeping_assist.warning_left,,,,,,,,LKA: Whether it warns of something on the left. Values: 0=no warning|1=warning|2=strong warning
+host_vehicle_data.vehicle_automated_driving_function.lane_keeping_assist.warning_right,,,,,,,,LKA: Whether it warns of something on the right. Values: 0=no warning|1=warning|2=strong warning
+host_vehicle_data.vehicle_automated_driving_function.lane_keeping_assist.active,,,,,,,,"LKA: Whether it controls the car now, if there is a signal only for that. Values: 1=yes"
+host_vehicle_data.vehicle_automated_driving_function.lane_keeping_assist.driver_override.active,,,,,,,,"LKA: Whether the driver overrides it, for example with the accelerator. Values: 1=yes"
+host_vehicle_data.vehicle_automated_driving_function.lane_keeping_assist.enabled,,,,,,,,LKA: Whether the driver has switched it on. Values: 0=no|1=yes
+host_vehicle_data.vehicle_automated_driving_function.lane_keeping_assist.failed,,,,,,,,LKA: Whether it has a fault. Values: 1=yes
+host_vehicle_data.vehicle_automated_driving_function.blind_spot_warning.state,,,,,,,,BSW: Blind spot warning. What it does now. Values: 0=off|1=unavailable|2=standby|3=active|4=override|5=fault. Check the numbers of your car
+host_vehicle_data.vehicle_automated_driving_function.blind_spot_warning.warning,,,,,,,,BSW: Whether it warns. Values: 0=no warning|1=warning|2=strong warning. One signal for both sides has 1=warning left|2=warning right
+host_vehicle_data.vehicle_automated_driving_function.blind_spot_warning.warning_left,,,,,,,,BSW: Whether it warns of something on the left. Values: 0=no warning|1=warning|2=strong warning
+host_vehicle_data.vehicle_automated_driving_function.blind_spot_warning.warning_right,,,,,,,,BSW: Whether it warns of something on the right. Values: 0=no warning|1=warning|2=strong warning
+host_vehicle_data.vehicle_automated_driving_function.blind_spot_warning.enabled,,,,,,,,BSW: Whether the driver has switched it on. Values: 0=no|1=yes
+host_vehicle_data.vehicle_automated_driving_function.blind_spot_warning.failed,,,,,,,,BSW: Whether it has a fault. Values: 1=yes
+host_vehicle_data.vehicle_automated_driving_function.lane_change_assist.state,,,,,,,,"LCA: Lane change assist, for cars that come closer from behind. What it does now. Values: 0=off|1=unavailable|2=standby|3=active|4=override|5=fault. Check the numbers of your car. Not from OSI"
+host_vehicle_data.vehicle_automated_driving_function.lane_change_assist.warning,,,,,,,,LCA: Whether it warns. Values: 0=no warning|1=warning|2=strong warning. One signal for both sides has 1=warning left|2=warning right
+host_vehicle_data.vehicle_automated_driving_function.lane_change_assist.warning_left,,,,,,,,LCA: Whether it warns of something on the left. Values: 0=no warning|1=warning|2=strong warning
+host_vehicle_data.vehicle_automated_driving_function.lane_change_assist.warning_right,,,,,,,,LCA: Whether it warns of something on the right. Values: 0=no warning|1=warning|2=strong warning
+host_vehicle_data.vehicle_automated_driving_function.lane_change_assist.enabled,,,,,,,,LCA: Whether the driver has switched it on. Values: 0=no|1=yes
+host_vehicle_data.vehicle_automated_driving_function.lane_change_assist.failed,,,,,,,,LCA: Whether it has a fault. Values: 1=yes
+host_vehicle_data.vehicle_automated_driving_function.rear_cross_traffic_warning.state,,,,,,,,RCTA: Rear cross traffic alert. What it does now. Values: 0=off|1=unavailable|2=standby|3=active|4=override|5=fault. Check the numbers of your car
+host_vehicle_data.vehicle_automated_driving_function.rear_cross_traffic_warning.warning,,,,,,,,RCTA: Whether it warns. Values: 0=no warning|1=warning|2=strong warning. One signal for both sides has 1=warning left|2=warning right
+host_vehicle_data.vehicle_automated_driving_function.rear_cross_traffic_warning.warning_left,,,,,,,,RCTA: Whether it warns of something on the left. Values: 0=no warning|1=warning|2=strong warning
+host_vehicle_data.vehicle_automated_driving_function.rear_cross_traffic_warning.warning_right,,,,,,,,RCTA: Whether it warns of something on the right. Values: 0=no warning|1=warning|2=strong warning
+host_vehicle_data.vehicle_automated_driving_function.rear_cross_traffic_warning.enabled,,,,,,,,RCTA: Whether the driver has switched it on. Values: 0=no|1=yes
+host_vehicle_data.vehicle_automated_driving_function.rear_cross_traffic_warning.failed,,,,,,,,RCTA: Whether it has a fault. Values: 1=yes
+host_vehicle_data.vehicle_automated_driving_function.rear_collision_warning.state,,,,,,,,RCW: Rear collision warning. What it does now. Values: 0=off|1=unavailable|2=standby|3=active|4=override|5=fault. Check the numbers of your car. Not from OSI
+host_vehicle_data.vehicle_automated_driving_function.rear_collision_warning.warning,,,,,,,,RCW: Whether it warns. Values: 0=no warning|1=warning|2=strong warning. One signal for both sides has 1=warning left|2=warning right
+host_vehicle_data.vehicle_automated_driving_function.rear_collision_warning.enabled,,,,,,,,RCW: Whether the driver has switched it on. Values: 0=no|1=yes
+host_vehicle_data.vehicle_automated_driving_function.rear_collision_warning.failed,,,,,,,,RCW: Whether it has a fault. Values: 1=yes
+host_vehicle_data.vehicle_automated_driving_function.reverse_automatic_emergency_braking.state,,,,,,,,Rear AEB: Automatic emergency braking while driving backwards. What it does now. Values: 0=off|1=unavailable|2=standby|3=active|4=override|5=fault. Check the numbers of your car
+host_vehicle_data.vehicle_automated_driving_function.reverse_automatic_emergency_braking.active,,,,,,,,"Rear AEB: Whether it controls the car now, if there is a signal only for that. Values: 1=yes"
+host_vehicle_data.vehicle_automated_driving_function.reverse_automatic_emergency_braking.requested_acceleration,,,,,,,,Rear AEB: The acceleration or the braking that it asks for
+host_vehicle_data.vehicle_automated_driving_function.reverse_automatic_emergency_braking.enabled,,,,,,,,Rear AEB: Whether the driver has switched it on. Values: 0=no|1=yes
+host_vehicle_data.vehicle_automated_driving_function.reverse_automatic_emergency_braking.failed,,,,,,,,Rear AEB: Whether it has a fault. Values: 1=yes
+host_vehicle_data.vehicle_automated_driving_function.door_open_warning.state,,,,,,,,DOW: Door open warning. What it does now. Values: 0=off|1=unavailable|2=standby|3=active|4=override|5=fault. Check the numbers of your car. Not from OSI
+host_vehicle_data.vehicle_automated_driving_function.door_open_warning.warning,,,,,,,,DOW: Whether it warns. Values: 0=no warning|1=warning|2=strong warning. One signal for both sides has 1=warning left|2=warning right
+host_vehicle_data.vehicle_automated_driving_function.door_open_warning.warning_left,,,,,,,,DOW: Whether it warns of something on the left. Values: 0=no warning|1=warning|2=strong warning
+host_vehicle_data.vehicle_automated_driving_function.door_open_warning.warning_right,,,,,,,,DOW: Whether it warns of something on the right. Values: 0=no warning|1=warning|2=strong warning
+host_vehicle_data.vehicle_automated_driving_function.door_open_warning.enabled,,,,,,,,DOW: Whether the driver has switched it on. Values: 0=no|1=yes
+host_vehicle_data.vehicle_automated_driving_function.door_open_warning.failed,,,,,,,,DOW: Whether it has a fault. Values: 1=yes
+host_vehicle_data.vehicle_automated_driving_function.parking_collision_warning.state,,,,,,,,PDC: Parking collision warning. What it does now. Values: 0=off|1=unavailable|2=standby|3=active|4=override|5=fault. Check the numbers of your car
+host_vehicle_data.vehicle_automated_driving_function.parking_collision_warning.warning,,,,,,,,PDC: Whether it warns. Values: 0=no warning|1=warning|2=strong warning. One signal for both sides has 1=warning left|2=warning right
+host_vehicle_data.vehicle_automated_driving_function.parking_collision_warning.enabled,,,,,,,,PDC: Whether the driver has switched it on. Values: 0=no|1=yes
+host_vehicle_data.vehicle_automated_driving_function.parking_collision_warning.failed,,,,,,,,PDC: Whether it has a fault. Values: 1=yes
 sensor_data.moving_object.{n}.base.position.x,,,,,,,,Distance ahead of the sensor
 sensor_data.moving_object.{n}.base.position.y,,,,,,,,Distance to the side
 sensor_data.moving_object.{n}.base.position.z,,,,,,,,Height of the middle of the object above the sensor

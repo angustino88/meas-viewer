@@ -180,6 +180,61 @@ _LIGHTS = _rules(
     green=r"green|grün|gruen|\bvert\b",
     off=r"\b(off|dark|aus)\b",
 )
+_NO_STATE = re.compile(r"\b(invalid|ungueltig|ungültig|sna|signal not available|reserv\w*)\b")
+_FAULT = r"\b(fault\w*|error|fail(ed|ure)?|defe[ck]t\w*|fehler|malfunction|stoerung|störung)\b"
+_NO_FAULT = re.compile(rf"\b(no|not|without|kein\w*|ohne) {_FAULT}|{_FAULT} (free|frei)\b")
+_DOES = (
+    r"(active|aktiv|activated|engaged|braking|brakes|controlling|regel\w*|interven\w*|eingriff"
+    r"|triggered|warning|following|steering|standstill|hold(ing)?)"
+)
+# "Enabled" and "on" can mean that it waits or that it brakes, so they are left to the user.
+_FUNCTION = _rules(
+    fault=_FAULT,
+    override=r"\bover ?rid\w*|\b(ue|ü)bersteuer\w*",
+    not_active=rf"\b(no|not|non|nicht|kein\w*) {_DOES}\b|\b(inactive|inaktiv|cancel\w*)\b",
+    unavailable=r"\b(unavailable|(not|nicht) (available|ready|verfuegbar|verfügbar|bereit)|init\w*"
+    r"|inhibit\w*|suspended|blocked)\b",
+    off=r"\b(off|aus|ausgeschaltet|disabled|deactivated|deaktiviert)\b",
+    standby=r"\b(stand ?by|ready|bereit|armed|passive?|passiv|idle|waiting|monitoring|available"
+    r"|verfuegbar|verfügbar)\b",
+    active=rf"\b{_DOES}\b",
+)
+_NO_WARNING = re.compile(
+    r"\b(no|not|none|non|(?<!hands )off|inactive|inaktiv|kein\w*|nicht|aus|false|nein|idle|normal"
+    r"|clear)\b"
+)
+_STRONG = re.compile(
+    r"\b(acute|akut\w*|strong|critical|imminent|urgent|high|flash\w*|blink\w*|eingriff|brak\w*"
+    r"|emergency|red|(level|lvl|stage|stufe) [2-9])\b"
+)
+_WARNS = re.compile(
+    r"warn|\b(wrn|alert|alarm|early|latent\w*|info|low|on|yes|ja|true|ein|an|active|aktiv|lit"
+    r"|left|right|links|rechts|both|beide|departure|crossing|detected|collision"
+    r"|(level|lvl|stage|stufe) 1)\b"
+)
+
+
+def _function(t: str) -> str:
+    """What a function of the car does now."""
+    if _NO_STATE.search(t):
+        return INVALID
+    t = _NO_FAULT.sub(" ", t)
+    means = _first(_FUNCTION, t, False)
+    if means == "fault" and re.search(r"\b(off|aus)\b", t):
+        return ""  # "off or fault"
+    return means
+
+
+def _warns(t: str) -> str:
+    """Whether it warns, how strongly, or to which side."""
+    if re.search(r"\b(not used|unused|reserv\w*)\b", t):
+        return INVALID
+    if _NO_WARNING.search(t):
+        return "no warning"
+    left, right = (bool(re.search(x, t)) for x in (r"\b(left|links)\b", r"\b(right|rechts)\b"))
+    if left != right:
+        return "warning left" if left else "warning right"
+    return "strong warning" if _STRONG.search(t) else "warning" if _WARNS.search(t) else ""
 
 
 def _gear(t: str) -> str:
@@ -232,12 +287,37 @@ def _point(t: str) -> str:
 POINTS = ["rear", "rear left", "left", "front left", "front", "front right", "right",
           "rear right", "center"]  # fmt: skip
 # Lamps of the own car that are on or off
-LAMPS = ("turn_left", "turn_right", "hazard", "low_beam", "high_beam", "fog_front", "fog_rear")
+LAMPS = ("turn_left", "turn_right", "hazard", "low_beam", "high_beam", "fog_front", "fog_rear",
+         "brake_light")  # fmt: skip
+# Lamps of the dashboard. The first one that fits counts: "Not OK" is on, and "OK" is off.
+_TELLTALE = [
+    ("on", re.compile(r"\b((not|nicht) (ok|okay|in ordnung|normal|fastened|buckled|closed|locked"
+                      r"|geschlossen|angelegt|released|geloest|gelöst)|n ?i ?o|unfastened"
+                      r"|unbuckled)\b")),
+    ("off", re.compile(r"\b(off|aus|no|not|none|nein|nicht|kein\w*|false|inactive|inaktiv|ok|okay"
+                       r"|normal|released|geloest|gelöst|closed|geschlossen|zu|fastened|buckled"
+                       r"|angelegt|idle|disabled|deactivated|passive?)\b")),
+    ("on", re.compile(r"warn|\b(on|ein|an|yes|ja|true|active|aktiv|activated|lit|fault\w*|fehler"
+                      r"|error|defe[ck]t\w*|fail\w*|malfunction|low|high|hot|overheat\w*|open|offen"
+                      r"|applied|angezogen|engaged|locked|flash\w*|blink\w*|ready|bereit|limited"
+                      r"|reduced|critical|red|yellow|amber)\b")),
+]  # fmt: skip
+# For a door, "Locked" is not open, but it is applied for a parking brake.
+_OPEN = [
+    ("off", re.compile(r"\b(not|nicht) (open|offen|ajar)\b")),
+    ("on", re.compile(r"\b((not|nicht) (\w+ )?(closed|shut|latched|geschlossen|zu)|unlatched"
+                      r"|ajar|open\w*|offen|auf|half|partly|partially|angelehnt)\b")),
+    ("off", re.compile(r"\b(closed|shut|zu|geschlossen|(un)?locked|latched|(ver|ent)riegelt)\b")),
+    *_TELLTALE,
+]  # fmt: skip
+WARNINGS = ("function.warning", "function.warning_left", "function.warning_right")
 _READ = {
     "gear": _gear,
     "brake": lambda t: _first(_BRAKE, t, False),
     "turn_signal": _turn,
     **dict.fromkeys(LAMPS, lambda t: _first(_LAMP, t, False)),
+    **dict.fromkeys(vocabulary.TELLTALES, lambda t: _first(_TELLTALE, t, False)),
+    **dict.fromkeys(("door_open", *vocabulary.DOORS), lambda t: _first(_OPEN, t, False)),
     "low_beam": lambda t: _first(_LOW, t, False),
     "high_beam": lambda t: _first(_HIGH, t, False),
     "object.type": lambda t: _first(_TYPES, t),
@@ -246,12 +326,14 @@ _READ = {
     "lane.type": lambda t: _first(_LINES, t),
     "sign.type": lambda t: _first(_SIGNS, t, False),
     "light.color": lambda t: _first(_LIGHTS, t),
+    "function.state": _function,
+    **dict.fromkeys(WARNINGS, _warns),
 }
 _CHOICES = {
     "gear": ["reverse", "forward", "neutral", "park"],
     "brake": ["pressed", "released", INVALID],
     "turn_signal": ["left", "right", "hazard", "off", INVALID],
-    **dict.fromkeys(LAMPS, ["on", "off", INVALID]),
+    **dict.fromkeys((*LAMPS, *vocabulary.TELLTALES), ["on", "off", INVALID]),
     "object.type": ["car", "truck", "motorcycle", "bicycle", "pedestrian", "other"],
     "object.state": ["measured", "predicted", INVALID],
     "object.point": [*POINTS, INVALID],
@@ -260,6 +342,11 @@ _CHOICES = {
                   "no entry", "prohibition", "warning", "pedestrian crossing", "priority road",
                   INVALID],
     "light.color": ["off", "red", "yellow", "green", "red yellow", INVALID],
+    "function.state": ["off", "unavailable", "standby", "not active", "active", "override",
+                       "fault", INVALID],
+    "function.warning": ["no warning", "warning", "strong warning", "warning left",
+                         "warning right", INVALID],
+    **dict.fromkeys(WARNINGS[1:], ["no warning", "warning", "strong warning", INVALID]),
     # These are only shown as a text, so that every other text is as good.
     "object.movement": ["moving", "stopped", "stationary", INVALID],
     "object.direction": ["oncoming", "same", "crossing", INVALID],
@@ -314,7 +401,9 @@ def alone(key: str, number: float, texts: bool) -> str:
         return "reverse" if number in (-1, -2, -3) and not texts else NOT_REVERSE
     if about == "brake":
         return "pressed" if number > 0 else "released"
-    if about in LAMPS:  # "Auto" among other texts does not say whether the lamp is on
+    if about in WARNINGS:
+        return "" if texts else "warning" if number > 0 else "no warning"
+    if about in (*LAMPS, *vocabulary.TELLTALES):  # "Auto" does not say whether the lamp is on
         return "" if texts else "on" if number > 0 else "off"
     return (YES if number > 0 else NO) if how in (vocabulary.FLAG, vocabulary.THERE) else ""
 
@@ -346,8 +435,11 @@ def meaning(key: str, text: str) -> str:
         return "" if said_ is None else YES if said_ else NO
     if how == vocabulary.ID:
         return INVALID if nothing(text) else ""
+    if about == "function.state":  # "unavailable" is a state of a function
+        return _function(said(text))
     if about in _READ or how == vocabulary.TEXT:
-        if no_answer(text, faults=not about.startswith("health.")) and about != "object.type":
+        faults = not about.startswith("health.") and about not in vocabulary.TELLTALES
+        if no_answer(text, faults=faults) and about != "object.type":
             return INVALID
         return _READ[about](said(text)) if about in _READ else ""
     return INVALID if no_value(text) else ""

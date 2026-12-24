@@ -9,7 +9,7 @@ const MEANS = ['speed limit', '', 'red yellow', 'front left', 'predicted', 'dash
 const all = (v: number | null) => [v, v, v]
 const said = (text: string) => all(TEXTS.indexOf(text))
 const scene = (more: Partial<SurroundingsData>, hidden: string[] = [], t = 0) =>
-  sceneAt({ status: 'ready', t_ns: [0, 5e7, 1e8], objects: [], lanes: {}, signs: [], lights: [], spaces: {}, road: {}, limit: {}, health: {}, texts: TEXTS, means: MEANS, notes: [], ...more }, t, options, 10, hidden)
+  sceneAt({ status: 'ready', t_ns: [0, 5e7, 1e8], objects: [], lanes: {}, signs: [], lights: [], spaces: {}, road: {}, limit: {}, health: {}, functions: {}, texts: TEXTS, means: MEANS, notes: [], ...more }, t, options, 10, hidden)
 
 it('knows signs and lamps by what the server says they mean', () => {
   const kinds = (types: string[]) => types.map((x) => scene({ signs: [{ key: '1', type: said(x) }] }).signs[0]!.kind)

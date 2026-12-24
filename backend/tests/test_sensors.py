@@ -66,7 +66,8 @@ def test_the_sample_in_the_repository_is_the_generated_one():
     assert (folder / "vehicle.dbc").read_text() == VEHICLE_DBC
     known = {int(x.split()[1]) for x in VEHICLE_DBC.splitlines() if x.startswith("BO_ ")}
     with can.BLFReader(folder / "vehicle.blf") as log_file:
-        assert {m.arbitration_id for m in islice(log_file, 5000)} == known
+        # This car has an engine, and nothing of the electric one.
+        assert {m.arbitration_id for m in islice(log_file, 5000)} == known - {1289}
 
 
 def test_the_list_of_the_radar():
@@ -146,6 +147,9 @@ def series(*values, step=0.05):
     ("object.3.existence", True), ("front_radar/object.3.ttc", True), ("light.1.color", True),
     ("sign.value", True), ("point.12.x", True), ("health.blind", True), ("limit.value", True),
     ("lane.road_edge_left.c3", True), ("space.valid", True), ("a/health.hot", True),
+    ("function.aeb.state", True), ("function.bsw.warning_left", True),
+    ("front_radar/function.aeb.state", False), ("function.state", False),
+    ("function.aeb.set_speed", False), ("function.autopilot.state", False),
     ("point.x", False), ("health.1.blind", False), ("lane.middle.offset", False),
     ("light.1.colour", False), ("A/health.hot", False), ("object.3.existence\n", False),
 ])  # fmt: skip

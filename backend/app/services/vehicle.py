@@ -15,15 +15,19 @@ from app.api.schemas import (
     WantedSignal,
 )
 from app.domain.models import Signal, VehicleSetup, utcnow
-from app.processing import meanings, wheels
+from app.processing import meanings, vocabulary, wheels
 from app.processing.names import split_words, words
 from app.processing.units import kind_of
 from app.processing.vocabulary import split
 from app.services import learned
 from app.services.around import suggest_around
+from app.services.instruments import suggest_instruments
 from app.services.matching import LIKELY, Row, rows_of, score, the_one, usable
 
 MOST_SETUPS = 100  # per user
+# Kept with the options: 1 without the single doors, 2 with them, 3 with the brake light as well,
+# 4 with the pressure of the brakes and the speed of the steering wheel
+_HAD_DASHBOARD = "had_dashboard"
 
 
 @dataclass
@@ -97,7 +101,8 @@ _SIDES = {"left": "l", "le": "l", "lt": "l", "l": "l", "ri": "r", "rt": "r", "r"
 _NOT_THE_SPEED = {"steering", "error", "invalid", "valid", "status", "direction", "acceleration"}
 
 
-_LAMP_ROLES = {"turn_signal", *meanings.LAMPS}
+_DASHBOARD = {*vocabulary.INSTRUMENTS, *vocabulary.TELLTALES}
+_NOT_IN_EACH_CAR = {"turn_signal", *meanings.LAMPS, *_DASHBOARD}
 
 
 def _corner(x: Row) -> str | None:
@@ -141,6 +146,8 @@ _LAMP_NAMES = [
     (role, re.compile(text))
     for role, text in (
         ("hazard", r"\bhazards?\b|\bwarn ?blink\w*"),
+        ("brake_light", rf"\b(brake|brk|stop|brems) ?{_LIGHT}"
+                        r"( (on|active|status|state|stat|sts|left|right|center|rear|fl|rl|rr))*$"),
         ("fog_rear", rf"\bfog\b.*\b(rear|rr|re|hinten)\b|\b(rear|rr|re)\b.*\bfog\b"
                      rf"|\bnebel ?schlu(ss|ß) ?{_LIGHT}"),
         ("fog_front", r"\bfog\b.*\b(front|frnt|frt|fr)\b|\b(front|frnt|frt|fr)\b.*\bfog\b"
@@ -264,6 +271,10 @@ def _by_names(
             found[name] = best[1].id
     taken |= set(found.values())
     found |= right(suggest_lamps([x for x in rows if x.id not in taken]))
+    taken |= set(found.values())
+    # A car without a switch at the pedal has its pressure for "brake". It is shown as well.
+    taken.discard(found.get("brake", ""))
+    found |= right(suggest_instruments([x for x in rows if x.id not in taken]))
     found |= ids
     if not {"latitude", "longitude"} <= set(found):
         found = {k: v for k, v in found.items() if k not in ("latitude", "longitude")}
@@ -284,7 +295,7 @@ def remembered(s: Session, measurement_id: str, owner: str) -> VehicleSetupOut |
     """The last choice of the user whose signals of the own car are all in this recording.
 
     Objects can be missing: another car of the same kind can have a smaller radar. So can lamps,
-    because not every car has fog lights.
+    because not every car has fog lights, and an electric car has no engine speed.
     """
     setups = _setups(s, owner)
     names = {x["name"] for setup in setups for x in setup.signals.values()}
@@ -301,13 +312,30 @@ def remembered(s: Session, measurement_id: str, owner: str) -> VehicleSetupOut |
             if "." in key:  # many messages can have a signal "DistX"
                 rows = [r for r in rows if r.group == x["group"]]
             found[key] = the_one(rows, x["group"], x["source"])
-        if all(x for key, x in found.items() if "." not in key and key not in _LAMP_ROLES):
+        if all(x for key, x in found.items() if "." not in key and key not in _NOT_IN_EACH_CAR):
             there = {key: x for key, x in found.items() if x}
             if not there:
                 continue
+            # What the dashboard of this car has is only suggested when it differs from the one for
+            # which the user chose the signals, or when there was no dashboard at that time.
+            signals = {key: x.id for key, x in there.items()}
+            had = int(setup.options.get(_HAD_DASHBOARD) or 0)
+            missing = any(key in _DASHBOARD and not x for key, x in found.items())
+            if had < 4 or missing:
+                used = set(signals.values())
+                rows = [x for x in rows_of(s, measurement_id) if usable(x) and x.id not in used]
+                more = suggest_instruments(rows, set(setup.signals))
+                if had and not missing:  # the user has taken away what else is not there
+                    new = vocabulary.FORCES + (vocabulary.DOORS if had == 1 else ())
+                    more = {key: x for key, x in more.items() if key in new}
+                signals = more | signals
+            if had < 3 and "brake" in there and "brake_light" not in found:
+                rows = [x for x in rows_of(s, measurement_id) if usable(x)]
+                lamps = suggest_lamps(rows)
+                signals |= {key: x for key, x in lamps.items() if key == "brake_light"}
             return VehicleSetupOut(
                 known=True,
-                signals={key: x.id for key, x in there.items()},
+                signals=signals,
                 adjust={k: setup.signals[k]["adjust"] for k in there if _adjusted(setup, k)},
                 options=VehicleOptions.model_validate(setup.options),
             )
@@ -332,5 +360,6 @@ def remember(s: Session, owner: str, body: VehicleSetupIn) -> None:
         s.add(row)
         old = [x.id for x in setups[MOST_SETUPS - 1 :]]
         s.execute(delete(VehicleSetup).where(VehicleSetup.id.in_(old)))
-    row.signals, row.options, row.updated_at = signals, body.options.model_dump(), utcnow()
+    options = body.options.model_dump() | {_HAD_DASHBOARD: 4}
+    row.signals, row.options, row.updated_at = signals, options, utcnow()
     s.commit()

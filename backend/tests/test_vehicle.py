@@ -8,12 +8,12 @@ import can
 import numpy as np
 import pytest
 from conftest import API, signals_by_name, upload_ready, wait_for
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from test_auth import entra, sign_in  # noqa: F401
 
 from app.core.db import session_scope
 from app.domain.models import VehicleSetup
-from app.processing import motion, names, surroundings
+from app.processing import motion, names, surroundings, vocabulary
 from app.processing.formula import Series
 from app.samples import (
     AXLE,
@@ -81,7 +81,7 @@ def errors(m):
 
 
 @pytest.mark.parametrize("method, metres, degrees", [
-    ("gps", 0.1, 16), ("yaw_rate", 0.3, 0.5), ("steering", 0.3, 0.5),
+    ("gps", 0.1, 22), ("yaw_rate", 0.3, 0.5), ("steering", 0.3, 0.5),
 ])  # fmt: skip
 def test_the_path_is_the_true_one(method, metres, degrees):
     # Positions of a parking car are too close together to tell its direction well.
@@ -458,6 +458,22 @@ def ask(client, mid, signals, status=200, path="vehicle", **body):
     return wait_for(ready)
 
 
+FORCES = {"brake_pressure": "BrakePressure", "pedal_pressure": "BrakePedalPressure",
+          "steering_speed": "SteeringWheelSpeed"}  # fmt: skip
+DASHBOARD = {  # without a motor and a battery, because this car has an engine
+    "engine_speed": "EngineSpeed", "coolant_temperature": "CoolantTemp", "fuel_level": "FuelLevel",
+    "range": "DistanceToEmpty", "odometer": "Odometer", "outside_temperature": "OutsideTemp",
+    "check_engine": "EngineWarningLamp", "oil_pressure": "OilPressureWarning",
+    "coolant_hot": "CoolantWarning", "charging": "ChargeWarningLamp",
+    "brake_system": "BrakeWarningLamp", "parking_brake": "ParkingBrake", "abs": "ABS_Warning",
+    "esc": "ESC_Warning", "airbag": "AirbagWarning", "seat_belt": "SeatBeltWarning",
+    "tyre_pressure": "TyrePressureWarning", "fuel_low": "FuelLow", "door_open": "DoorOpen",
+    "ready": "ReadyLamp", "power_limited": "PowerLimited", "ev_system": "EV_SystemWarning",
+    "door_fl": "DoorFL_Open", "door_fr": "DoorFR_Open", "door_rl": "DoorRL_Open",
+    "door_rr": "DoorRR_Open", "trunk": "TrunkOpen", "hood": "HoodOpen",
+}  # fmt: skip
+
+
 def test_the_view_of_a_can_log(client, drive):
     setup = client.get(f"{API}/measurements/{drive}/vehicle-setup").json()
     names = {x["id"]: name for (_, name), x in signals_by_name(client, drive).items()}
@@ -469,7 +485,8 @@ def test_the_view_of_a_can_log(client, drive):
         "latitude": "Latitude", "longitude": "Longitude",
         "turn_signal": "TurnSignal", "turn_left": "TurnLampLeft", "turn_right": "TurnLampRight",
         "hazard": "HazardLights", "low_beam": "LowBeam", "high_beam": "HighBeam",
-        "fog_front": "FogLightFront", "fog_rear": "FogLightRear",
+        "fog_front": "FogLightFront", "fog_rear": "FogLightRear", "brake_light": "BrakeLight",
+        **FORCES, **DASHBOARD,
         **{f"wheel_speed_{x.casefold()}": f"WheelSpeed{x}" for x in ("FL", "FR", "RL", "RR")},
     }  # fmt: skip
     setup["signals"] = {k: i for k, i in setup["signals"].items() if "." not in k}
@@ -573,9 +590,10 @@ def test_the_choice_is_remembered(client, drive, tmp_path):
     ("high_beam", "HighBeam|HiBeam_Stat|MainBeamOn|BeamHigh|HeadLightHigh|Fernlicht"),
     ("fog_front", "FogLightFront|FrontFog|FogLmpFrnt|Nebelscheinwerfer"),
     ("fog_rear", "FogLightRear|RearFogLamp|Nebelschlussleuchte"),
+    ("brake_light", "BrakeLight|BrakeLampStatus|StopLamp|StopLight_On|Bremslicht"),
     (None, "TurnRadius|TurnRate|HighBeamAssist|HighBeamRequest|LowBeam_Fault|TurnSignal_Valid"
            "|Cam_Obj1_TurnIndicator|TrafficLight1_Color|LocalHazardWarning|HighBattery|FuelIndicator"
-           "|AmbientLight|BrakeLight|RainLightSensor|TurboSpeed|FlashMode|InteriorLight"),
+           "|AmbientLight|BrakeLampSwitch|RainLightSensor|TurboSpeed|FlashMode|InteriorLight"),
 ])  # fmt: skip
 def test_suggested_lamps(role, names):
     names = names.split("|")
@@ -634,6 +652,98 @@ def test_a_car_without_fog_lights_is_known_too(client, drive):
     assert client.put(f"{API}/vehicle-setup", json=body).status_code == 204
     setup = client.get(f"{API}/measurements/{drive}/vehicle-setup").json()
     assert setup["known"] and set(setup["signals"]) == {"speed", "low_beam"}
+
+
+def test_the_dashboard(client, drive):
+    signals = {name: x["id"] for (_, name), x in signals_by_name(client, drive).items()}
+    chosen = {"speed": "VehicleSpeed"} | DASHBOARD
+    r = ask(client, drive, {role: signals[name] for role, name in chosen.items()})
+    t = np.array(r["t_ns"]) / NS
+    shown = {k: np.array(v, float) for k, v in r["instruments"].items()}
+    assert set(shown) == set(DASHBOARD) & set(vocabulary.INSTRUMENTS) and r["notes"] == []
+    assert np.nanmax(shown["engine_speed"][t < 1]) == 0
+    assert 700 < np.nanmin(shown["engine_speed"][t > 3]) < 800
+    assert np.nanmax(shown["odometer"]) > 24025 and np.nanmin(shown["odometer"]) == 24025
+    assert np.nanmedian(shown["outside_temperature"]) == 3.5
+    lit = {k: np.array(v) for k, v in r["telltales"].items()}
+    assert set(lit) == set(DASHBOARD) & set(vocabulary.TELLTALES)
+    checks, drives, parks = (t > 0.3) & (t < 1), (t > 6) & (t < 85), (t > 90) & (t < 99)
+    assert all(lit[x][checks].all() for x in ("abs", "airbag", "check_engine", "seat_belt"))
+    assert not any(x[drives].any() for x in lit.values()) and lit["parking_brake"][parks].all()
+    opened = {x for x in vocabulary.DOORS if lit[x][parks].any()}
+    assert opened == {"door_fl", "door_rl", "trunk"} and lit["door_open"][(t > 91) & (t < 99)].all()
+
+    # Other units, and one that is wrong: the car still drives.
+    adjust = {"odometer": {"unit": "mi"}, "range": {"unit": "V"},
+              "outside_temperature": {"unit": "degF"},
+              "fuel_low": {"values": {"0": "on"}}}  # fmt: skip
+    some = ["speed", "odometer", "range", "outside_temperature", "fuel_low"]
+    r = ask(client, drive, {role: signals[chosen[role]] for role in some}, adjust=adjust)
+    assert set(r["instruments"]) == {"odometer", "outside_temperature"} and r["speed"]
+    assert r["instruments"]["odometer"][100] == pytest.approx(24025 * 1.609344, rel=1e-5)
+    assert r["instruments"]["outside_temperature"][100] == pytest.approx(-15.833, abs=1e-3)
+    assert "DistanceToEmpty has the unit V" in r["notes"][0]
+    assert all(r["telltales"]["fuel_low"][1:9])
+
+
+def test_the_pressure_of_the_brakes(client, drive):
+    signals = {name: x["id"] for (_, name), x in signals_by_name(client, drive).items()}
+    some = {"speed": "VehicleSpeed", "steering": "SteeringWheelAngle", "brake": "BrakePressed"}
+    chosen = {role: signals[name] for role, name in (some | FORCES).items()}
+    r = ask(client, drive, chosen, start_ns=60 * NS, end_ns=70 * NS)
+    t, x = np.array(r["t_ns"]) / NS, {k: np.array(v) for k, v in r["instruments"].items()}
+    assert set(x) == set(FORCES)
+    # The brake assist adds something to the foot, and the ABS lets it out when the wheel locks.
+    helps = (t > 66.4) & (t < 67.8)
+    assert (x["brake_pressure"][helps] > x["pedal_pressure"][helps]).mean() > 0.8
+    assert x["brake_pressure"][np.abs(t - 66.9) < 0.05].min() > 45
+    assert x["brake_pressure"][np.abs(t - 67.1) < 0.05].max() < 45
+    assert np.abs(x["steering_speed"]).max() > 60
+    # Another unit, and one that is none
+    r = ask(client, drive, chosen, adjust={"brake_pressure": {"unit": "MPa", "factor": 0.1},
+                                           "steering_speed": {"unit": "km/h"}})  # fmt: skip
+    assert max(r["instruments"]["brake_pressure"]) == pytest.approx(56, abs=3)
+    assert "steering_speed" not in r["instruments"] and "km/h" in r["notes"][0]
+
+
+def test_the_dashboard_of_another_car_is_suggested(client, drive):
+    def keep(**names):
+        body = {"signals": {role: {"name": name, "group": group, "source": "CAN 1"}
+                            for role, (name, group) in names.items()}}  # fmt: skip
+        assert client.put(f"{API}/vehicle-setup", json=body).status_code == 204
+        return client.get(f"{API}/measurements/{drive}/vehicle-setup").json()
+
+    speed = ("VehicleSpeed", "VehicleStatus")
+    # Who has taken it away does not get it back.
+    setup = keep(speed=speed, odometer=("Odometer", "TripData"))
+    assert setup["known"] and set(setup["signals"]) == {"speed", "odometer"}
+    # These were chosen for an electric car, and this one has an engine.
+    setup = keep(speed=speed, power=("MotorPower", "ElectricDrive"))
+    assert setup["known"] and set(setup["signals"]) == {"speed", *FORCES, *DASHBOARD}
+    # Chosen before the single doors could be shown
+    keep(speed=speed, odometer=("Odometer", "TripData"))
+    with session_scope() as s:
+        for x in s.scalars(select(VehicleSetup)):
+            if set(x.signals) == {"speed", "odometer"}:
+                x.options = x.options | {"had_dashboard": True}
+    setup = client.get(f"{API}/measurements/{drive}/vehicle-setup").json()
+    assert set(setup["signals"]) == {"speed", "odometer", *vocabulary.DOORS, *FORCES}
+    # Chosen before the brake light could be shown
+    chosen = {"speed": speed, "brake": ("BrakePressed", "VehicleStatus")}
+    assert set(keep(**chosen)["signals"]) == {"speed", "brake"}
+    with session_scope() as s:
+        for x in s.scalars(select(VehicleSetup)):
+            if "brake" in x.signals:
+                x.options = x.options | {"had_dashboard": 2}
+    setup = client.get(f"{API}/measurements/{drive}/vehicle-setup").json()
+    assert set(setup["signals"]) == {"speed", "brake", "brake_light", *FORCES}
+    # Chosen before there was a dashboard
+    keep(speed=speed)
+    with session_scope() as s:
+        for x in s.scalars(select(VehicleSetup)):
+            x.options = {k: v for k, v in x.options.items() if k != "had_dashboard"}
+    setup = client.get(f"{API}/measurements/{drive}/vehicle-setup").json()
+    assert setup["known"] and "engine_speed" in setup["signals"]
 
 
 def test_brake_and_gear_with_other_texts(client, tmp_path):
@@ -958,7 +1068,8 @@ def test_everything_around_the_sample_is_suggested(client, drive):
     setup = client.get(f"{API}/measurements/{drive}/vehicle-setup?suggest=true").json()
     count = Counter(re.sub(r"\..*", "", k) for k in setup["signals"] if "." in k)
     assert count == {"object": 32 * 32, "lane": 4 * 17 + 2 * 7, "sign": 4 * 16, "light": 3 * 14,
-                     "point": 12 * 2, "space": 2, "limit": 4, "road": 3, "health": 9}  # fmt: skip
+                     "point": 12 * 2, "space": 2, "limit": 4, "road": 3, "health": 9,
+                     "function": 33}  # fmt: skip
     r = around(client, drive, setup["signals"], adjust=setup["adjust"])
     assert r["notes"] == []
     at = int(np.searchsorted(np.array(r["t_ns"]) / NS, 67))

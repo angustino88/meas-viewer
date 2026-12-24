@@ -1,10 +1,10 @@
 import {
-  BoxGeometry, BufferGeometry, CanvasTexture, CapsuleGeometry, CylinderGeometry, DataTexture, DoubleSide, Float32BufferAttribute, Group, LatheGeometry, LinearFilter, LinearMipmapLinearFilter, type Material, Mesh, MeshBasicMaterial,
+  BackSide, BoxGeometry, BufferGeometry, CanvasTexture, CapsuleGeometry, CylinderGeometry, DataTexture, DoubleSide, Float32BufferAttribute, Group, LatheGeometry, LinearFilter, LinearMipmapLinearFilter, type Material, Mesh, MeshBasicMaterial,
   MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry, RepeatWrapping, RGBAFormat, Shape, ShapeGeometry, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector2, Vector3,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import type { CarLamp } from '../../api/types'
+import type { CarLamp, Door } from '../../api/types'
 import { AXLE } from './surroundings'
 
 /** x ahead, y to the left, z up from the road, in metres. */
@@ -60,7 +60,24 @@ const [SIDE, WINDOW, OVER] = [14, 9, 8] // steps of each part
 const SEAMS = [0.13, 1.0, 2.1] // of the doors
 
 type Skin = 'body' | 'glass' | 'lamp' | 'light' | 'dark'
-function shell(): Record<Skin, BufferGeometry> {
+/** What can be opened, with its edge that stays in its place, and how far it turns. */
+const HINGES: Record<Door, { at: [number, number, number]; around: 'y' | 'z'; angle: number }> = {
+  door_fl: { at: [2.1, 0.88, 0], around: 'z', angle: -1.05 }, door_fr: { at: [2.1, -0.88, 0], around: 'z', angle: 1.05 },
+  door_rl: { at: [1.0, 0.88, 0], around: 'z', angle: -1.05 }, door_rr: { at: [1.0, -0.88, 0], around: 'z', angle: 1.05 },
+  trunk: { at: [0.12, 0, 1.33], around: 'y', angle: 1.05 }, hood: { at: [2.55, 0, 0.96], around: 'y', angle: -0.85 },
+}
+/** Of which part of the car a place in the shell is. k: how far up from the sill. */
+function doorAt(x: number, k: number, left: boolean): Door | null {
+  if (k > 0 && k < SIDE + WINDOW) {
+    if (x > 1.005 && x < 2.095) return left ? 'door_fl' : 'door_fr'
+    if (x > 0.135 && x < 0.995) return left ? 'door_rl' : 'door_rr'
+  }
+  if (x > 2.55 && x < 3.35 && k > SIDE) return 'hood'
+  return (x < 0.12 && k >= SIDE + WINDOW) || (x < -0.5 && k > SIDE) ? 'trunk' : null
+}
+type Skins = Record<Skin, BufferGeometry>
+/** whole: for the others. fixed and doors: the same in parts, for the own car. */
+function shell(): { whole: Skins; fixed: Skins; doors: Record<Door, Skins> } {
   const xs = new Set<number>()
   for (let x = BACK; x < NOSE; x += 0.03) xs.add(x)
   for (const at of [0, BASE]) for (let a = 0; a <= 180; a += 9) xs.add(at + ARCH * Math.cos((a * Math.PI) / 180))
@@ -86,7 +103,9 @@ function shell(): Record<Skin, BufferGeometry> {
   const rings = [section(BACK, 0.9, BACK), section(BACK, 0.96, BACK + 0.012), ...stations.slice(1).map((x) => section(x, 1, Math.min(Math.max(x, BACK + 0.035), NOSE - 0.035))), section(NOSE, 0.96, NOSE - 0.012), section(NOSE, 0.88, NOSE)]
   const at = [BACK, BACK, ...stations.slice(1), NOSE, NOSE]
   const count = rings[0]!.length
-  const index: Record<Skin, number[]> = { body: [], glass: [], lamp: [], light: [], dark: [] }
+  const empty = (): Record<Skin, number[]> => ({ body: [], glass: [], lamp: [], light: [], dark: [] })
+  const [index, fixed] = [empty(), empty()]
+  const doors = Object.fromEntries(Object.keys(HINGES).map((x) => [x, empty()])) as Record<Door, ReturnType<typeof empty>>
   const skin = (x: number, row: number): Skin => {
     const k = Math.min(row, count - 2 - row) // the same on both sides
     if (k < SIDE) {
@@ -103,27 +122,30 @@ function shell(): Record<Skin, BufferGeometry> {
   }
   for (let i = 1; i < rings.length; i++) for (let k = 0; k < count - 1; k++) {
     const [a, b, c, d] = [(i - 1) * count + k, i * count + k, i * count + k + 1, (i - 1) * count + k + 1]
-    index[skin((at[i - 1]! + at[i]!) / 2, k)].push(a, c, b, a, d, c)
+    const x = (at[i - 1]! + at[i]!) / 2
+    const [paint, door] = [skin(x, k), doorAt(x, Math.min(k, count - 2 - k), k < count / 2 - 1)]
+    for (const part of [index, door ? doors[door] : fixed]) part[paint].push(a, c, b, a, d, c)
   }
   const points = rings.flat()
   for (const [ring, front] of [[0, false], [rings.length - 1, true]] as const) { // closes the ends
     const middle = points.length
     points.push(new Vector3(front ? NOSE + 0.004 : BACK - 0.004, 0, 0.55))
-    for (let k = 0; k < count; k++) { const [a, b] = [ring * count + k, ring * count + ((k + 1) % count)]; index.body.push(...(front ? [a, b, middle] : [a, middle, b])) }
+    for (let k = 0; k < count; k++) { const [a, b] = [ring * count + k, ring * count + ((k + 1) % count)]; for (const part of [index, fixed]) part.body.push(...(front ? [a, b, middle] : [a, middle, b])) }
   }
   const whole = new BufferGeometry()
   whole.setAttribute('position', new Float32BufferAttribute(points.flatMap((p) => p.toArray()), 3))
   whole.setIndex(Object.values(index).flat())
   whole.computeVertexNormals() // over all parts, so that no edge is seen between them
-  return Object.fromEntries(Object.entries(index).map(([name, i]) => {
+  const parts = (index: Record<Skin, number[]>, alone = false) => Object.fromEntries(Object.entries(index).map(([name, i]) => {
     const part = new BufferGeometry()
     part.setAttribute('position', whole.getAttribute('position'))
     part.setAttribute('normal', whole.getAttribute('normal'))
     part.setIndex(i)
-    return [name, part]
-  })) as Record<Skin, BufferGeometry>
+    return [name, alone ? part.toNonIndexed() : part] // alone: only with its own points
+  })) as Skins
+  return { whole: parts(index), fixed: parts(fixed), doors: Object.fromEntries(Object.entries(doors).map(([name, i]) => [name, parts(i, true)])) as Record<Door, Skins> }
 }
-let made: Record<Skin, BufferGeometry> | null = null // the same for all cars
+let made: ReturnType<typeof shell> | null = null // the same for all cars
 
 /** A tyre with round shoulders, and a rim with ten spokes. Its axis is y. */
 function wheel(m: Look, x: number, y: number, radius = AXLE, width = 0.22) {
@@ -138,21 +160,45 @@ function wheel(m: Look, x: number, y: number, radius = AXLE, width = 0.22) {
   return group
 }
 
-export interface CarModel { group: Group; front: Group[]; wheels: { place: 'fl' | 'fr' | 'rl' | 'rr'; tyre: Mesh }[]; lamps: Mesh[]; heads: Mesh[] }
-/** A car with the middle of its rear axle at 0. */
-export function car(m: Look): CarModel {
-  made ??= shell()
-  const lamp = solid(made.lamp, m.lamp)
-  const head = solid(made.light, m.light)
+export interface CarModel { group: Group; front: Group[]; wheels: { place: 'fl' | 'fr' | 'rl' | 'rr'; tyre: Mesh }[]; lamps: Mesh[]; heads: Mesh[]; doors: Partial<Record<Door, Group>>; inside: Group }
+/** A car with the middle of its rear axle at 0. opens: with doors that can be opened, which only the own one needs. */
+export function car(m: Look, opens = false): CarModel {
+  const all = (made ??= shell())
+  const skins = opens ? all.fixed : all.whole
+  const lamp = solid(skins.lamp, m.lamp)
+  const head = solid(skins.light, m.light)
   const bar = box(0.03, 1.3, 0.035, m.lamp, BACK - 0.002, 0, 0.8, 0.012)
   const ends = [-1, 1].map((s) => box(0.03, 0.3, 0.09, m.lamp, BACK, s * 0.5, 0.795, 0.014))
   const group = new Group()
   group.add(
-    solid(made.body, m.body), solid(made.glass, m.glass), solid(made.dark, m.dark), head, lamp, bar, ...ends,
+    solid(skins.body, m.body), solid(skins.glass, m.glass), solid(skins.dark, m.dark), head, lamp, bar, ...ends,
     box(3.9, 1.32, 0.5, m.dark, 1.35, 0, 0.46), // below the body, behind the wheels
     box(0.03, 1.15, 0.13, m.dark, BACK + 0.002, 0, 0.42, 0.014), box(0.012, 0.46, 0.1, m.light, BACK - 0.008, 0, 0.6), box(0.03, 0.92, 0.12, m.dark, NOSE - 0.004, 0, 0.4, 0.014), box(0.02, 0.62, 0.02, m.light, NOSE, 0, 0.55, 0.008),
   )
-  const model: CarModel = { group, front: [], wheels: [], lamps: [lamp, bar, ...ends], heads: [head] }
+  const model: CarModel = { group, front: [], wheels: [], lamps: [lamp, bar, ...ends], heads: [head], doors: {}, inside: new Group() }
+  if (opens) {
+    const lining = new MeshStandardMaterial({ color: '#2b3036', roughness: 0.9, side: BackSide })
+    for (const [name, { at }] of Object.entries(HINGES) as [Door, (typeof HINGES)[Door]][]) {
+      const door = new Group()
+      door.position.set(...at)
+      for (const skin of ['body', 'glass'] as const) if (all.doors[name][skin].getAttribute('position').count) door.add(solid(all.doors[name][skin], m[skin], ...(at.map((v) => -v) as [number, number, number])))
+      // What one sees of an open door from its other side
+      door.add(...door.children.map((x) => { const back = new Mesh((x as Mesh).geometry, lining); back.position.copy(x.position); return back }))
+      model.doors[name] = door
+      group.add(door)
+    }
+    // Only seen through what is open: the other side of the body, and the seats
+    const seat = new MeshStandardMaterial({ color: '#59626b', roughness: 0.9 })
+    model.inside.add(...Object.values(all.fixed).filter((x) => x.index!.count).map((x) => new Mesh(x, lining)))
+    for (const [x, y, wide] of [[1.42, 0.36, 0.5], [1.42, -0.36, 0.5], [0.5, 0, 1.2]] as const) {
+      const back = box(0.13, wide, 0.56, seat, x - 0.3, y, 1.0, 0.05)
+      back.rotation.y = -0.22
+      model.inside.add(box(0.5, wide, 0.16, seat, x, y, 0.74, 0.05), back)
+    }
+    for (const x of [0, BASE]) for (const y of [-0.74, 0.74]) model.inside.add(box(0.8, 0.24, 0.02, m.dark, x, y, 0.705)) // above the wheels, so that the road is not seen there
+    model.inside.visible = false
+    group.add(model.inside)
+  }
   for (const [name, sign] of [['l', 1], ['r', -1]] as const) {
     for (const [axle, x] of [['f', BASE], ['r', 0]] as const) {
       const one = wheel(m, x, sign * 0.775)
@@ -162,18 +208,29 @@ export function car(m: Look): CarModel {
     }
     const mirror = solid(new SphereGeometry(1, 18, 12), m.body, 2.02, sign * 0.915, 0.97)
     mirror.scale.set(0.07, 0.085, 0.058)
-    group.add(mirror, ...[0.32, 1.2].map((x) => box(0.17, 0.02, 0.022, m.rim, x, sign * 0.895, 0.8, 0.009)))
+    const [front, rear] = [model.doors[`door_f${name}`], model.doors[`door_r${name}`]]
+    const [low, high] = [0.32, 1.2].map((x) => box(0.17, 0.02, 0.022, m.rim, x, sign * 0.895, 0.8, 0.009))
+    for (const [door, ...parts] of [[front, mirror, high!], [rear, low!]] as const) for (const x of parts) {
+      if (door) x.position.sub(door.position)
+      ;(door ?? group).add(x)
+    }
   }
   return model
 }
 
+/** Opens these, and closes the others. */
+export function openDoors({ doors, inside }: CarModel, open: Door[]) {
+  for (const [name, door] of Object.entries(doors) as [Door, Group][]) door.rotation[HINGES[name].around] = open.includes(name) ? HINGES[name].angle : 0
+  inside.visible = open.length > 0
+}
+
 const LIT = (color: string) => new MeshBasicMaterial({ color, toneMapped: false })
-/** Lamps of the own car that are only seen while they are on, and their light on the road. */
-export function lampsOf(): Record<CarLamp, Group> {
+/** Lamps of the own car that are only seen while they are on, and their light on the road. The brake light is always there. */
+export function lampsOf(): Record<Exclude<CarLamp, 'brake_light'>, Group> {
   const [amber, white, red] = [LIT('#ff9a0a'), LIT('#fff6d8'), LIT('#ff2718')]
   const both = (make: (sign: number) => Mesh[]) => new Group().add(...make(1), ...make(-1))
   const turn = (s: number) => new Group().add(
-    box(0.05, 0.2, 0.1, amber, BACK + 0.02, s * 0.67, 0.72, 0.02), box(0.24, 0.05, 0.07, amber, 3.38, s * 0.79, 0.62, 0.02), box(0.1, 0.035, 0.03, amber, 2.05, s * 0.985, 0.97, 0.012),
+    box(0.05, 0.2, 0.1, amber, BACK + 0.02, s * 0.67, 0.72, 0.02), box(0.24, 0.05, 0.07, amber, 3.38, s * 0.79, 0.62, 0.02), Object.assign(box(0.1, 0.035, 0.03, amber, 2.05, s * 0.985, 0.97, 0.012), { name: 'mirror' }),
   )
   return {
     left: turn(1), right: turn(-1),

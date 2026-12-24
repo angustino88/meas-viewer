@@ -100,6 +100,24 @@ def test_what_a_text_means(key, texts, means):
     )
 
 
+@pytest.mark.parametrize("key, texts, means", [
+    ("abs", "Fault|Error|Warning|Not OK|n.i.O.|On|Flashing|Lamp_On|defekt", "on"),
+    ("abs", "OK|No fault|Off|Normal|kein Fehler|Inactive", "off"),
+    ("abs", "SNA|Invalid", "invalid"),
+    ("seat_belt", "Not fastened|Unbuckled|Nicht angelegt|Open", "on"),
+    ("seat_belt", "Fastened|Buckled|Angelegt|Closed", "off"),
+    ("parking_brake", "Applied|Engaged|angezogen", "on"), ("parking_brake", "Released", "off"),
+    ("door_fl", "Open|Opened|Ajar|Not closed|Not fully closed|offen|Half latched|On|1=Open", "on"),
+    ("trunk", "Closed|Locked|Unlocked|Latched|geschlossen|Not open|Off", "off"),
+    ("hood", "SNA", "invalid"),
+    ("ready", "Ready", "on"), ("ready", "Not ready", "off"), ("abs", "Blue", ""),
+])  # fmt: skip
+def test_what_the_lamps_of_the_dashboard_say(key, texts, means):
+    assert {x: meanings.meaning(key, x) for x in texts.split("|")} == dict.fromkeys(
+        texts.split("|"), means
+    )
+
+
 def test_every_choice_means_itself():
     keys = [
         "gear",
@@ -107,6 +125,7 @@ def test_every_choice_means_itself():
         "speed",
         "turn_signal",
         *meanings.LAMPS,
+        *meanings.vocabulary.TELLTALES,
         "lane.road_edge_left.type",
     ] + [
         f"{kind}.{'left.' if kind == 'lane' else '1.' if kind == 'point' else ''}{name}"
