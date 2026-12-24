@@ -33,12 +33,14 @@ const MOVING = `${DATA}.moving_object`
 export const OBJECT = {
   distance_x: { osi: 'base.position.x', label: 'Distance ahead', text: 'Distance ahead of the sensor' },
   distance_y: { osi: 'base.position.y', label: 'Distance to the side', text: 'Distance to the side' },
+  distance_z: { osi: 'base.position.z', label: 'Height above sensor', text: 'Height of the middle of the object above the sensor. Without it, the object stands on the road' },
   speed_x: { osi: 'base.velocity.x', label: 'Speed ahead', text: 'Speed in the same direction as the distance ahead' },
   speed_y: { osi: 'base.velocity.y', label: 'Speed to the side', text: 'Speed to the side' },
   type: { osi: 'candidate.type', label: 'Type', text: 'Type. Values: 1=car|2=truck|3=motorcycle|4=bicycle|5=pedestrian' },
   valid: { osi: 'header.existence_probability', label: 'Is there', text: 'Whether there is an object: 0 is none. Values: 0=invalid' },
   length: { osi: 'base.dimension.length', label: 'Length', text: 'Length of the object' },
   width: { osi: 'base.dimension.width', label: 'Width', text: 'Width of the object' },
+  height: { osi: 'base.dimension.height', label: 'Height', text: 'Height of the object. Without it, a usual one for the type is drawn in 3D' },
   heading: { osi: 'base.orientation.yaw', label: 'Direction', text: 'Direction of the object. 0 is where the sensor looks' },
   id: { osi: 'header.tracking_id', label: 'ID', text: `ID of the object. Needed when all objects are sent in the same message, one after the other: then write ${MOVING}.header.tracking_id, ${MOVING}.base.position.x and so on, without {n}` },
 }
@@ -71,6 +73,7 @@ const OPTIONS: Option[] = [
   { name: 'option.objects_speed', key: 'objects_ground', words: ['relative', 'ground'], text: 'Speed of objects: relative to the own car, or over ground' },
   { name: 'option.objects_distance_to', key: 'objects_center', words: ['side', 'center'], text: 'Distances to the closest side of the object, or to its center' },
   { name: 'option.objects_from', key: 'objects_from', min: -10, max: 20, text: 'Where the distances start, in m ahead of the rear axle' },
+  { name: 'option.objects_from_height', key: 'objects_from_z', min: -1, max: 5, text: 'Where the heights above the sensor start, in m above the middle of the rear axle' },
   { name: 'option.lanes_positive', key: 'lanes_right', words: ['left', 'right'], text: 'Side of a positive distance to a line: left or right' },
   { name: 'option.lanes_from', key: 'lanes_from', min: -10, max: 20, text: 'Where the lines are measured from, in m ahead of the rear axle' },
 ]
@@ -79,13 +82,14 @@ type SensorOption = { name: string; key: keyof SensorOptions; text: string } & (
 const SENSOR_OPTIONS: SensorOption[] = [
   { name: 'mounting_position.position.x', key: 'x', min: -20, max: 20, text: 'Where the sensor is, in m ahead of the rear axle' },
   { name: 'mounting_position.position.y', key: 'y', min: -5, max: 5, text: 'Where the sensor is, in m to the left of the middle of the car' },
+  { name: 'mounting_position.position.z', key: 'z', min: -1, max: 5, text: 'Where the sensor is, in m above the middle of the rear axle. Only needed for heights above the sensor' },
   { name: 'mounting_position.orientation.yaw', key: 'yaw', min: -180, max: 180, text: 'Where it looks: 0 is ahead, 90 deg to the left. 0 too, if it sends its values in the directions of the car' },
   { name: 'option.objects_positive', key: 'objects_right', words: ['left', 'right'], text: 'Side of a positive distance to an object: left or right' },
   { name: 'option.objects_speed', key: 'objects_ground', words: ['relative', 'ground'], text: 'Speed of objects: relative to the own car, or over ground' },
   { name: 'option.objects_distance_to', key: 'objects_center', words: ['side', 'center'], text: 'Distances to the closest side of the object, or to its center' },
   { name: 'option.lanes_positive', key: 'lanes_right', words: ['left', 'right'], text: 'Side of a positive distance to a line: left or right' },
 ]
-export const NEW_SENSOR: SensorOptions = { x: 3.65, y: 0, yaw: 0, objects_right: false, objects_ground: false, objects_center: false, lanes_right: false }
+export const NEW_SENSOR: SensorOptions = { x: 3.65, y: 0, z: 0.2, yaw: 0, objects_right: false, objects_ground: false, objects_center: false, lanes_right: false }
 export const MOST_SENSORS = 20
 /** Names that would be mixed up with something else. */
 const TAKEN = new Set(['moving_object', 'lane', 'lane_boundary', 'mounting_position', 'option', 'constructor'])
@@ -100,7 +104,7 @@ const inFront = (sensor: string) => (sensor ? `${sensor}/` : '')
 /** How a sensor measures. Signals without the name of a sensor have options of their own. */
 export const optionsOf = (options: VehicleOptions, sensor: string): SensorOptions =>
   (sensor ? options.sensors[sensor] ?? NEW_SENSOR
-    : { x: options.objects_from, y: 0, yaw: 0, objects_right: options.objects_right, objects_ground: options.objects_ground, objects_center: options.objects_center, lanes_right: options.lanes_right })
+    : { x: options.objects_from, y: 0, z: options.objects_from_z, yaw: 0, objects_right: options.objects_right, objects_ground: options.objects_ground, objects_center: options.objects_center, lanes_right: options.lanes_right })
 /** All sensors of a mapping. '' stands for the signals without the name of a sensor. */
 export function sensorsOf({ signals, options }: Pick<Draft, 'signals' | 'options'>): string[] {
   const used = new Set(Object.keys(signals).filter(isAround).map((key) => splitKey(key).sensor))

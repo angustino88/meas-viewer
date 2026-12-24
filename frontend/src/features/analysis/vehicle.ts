@@ -16,8 +16,10 @@ export type Signals = Record<string, string>
 export interface Draft { signals: Signals; adjust: Record<string, Adjust>; options: VehicleOptions }
 /** The middle of the picture in metres, pixels per metre, and the direction that points to the right. */
 export interface Camera { x: number; y: number; scale: number; angle?: number }
-/** The whole path, or the car in the middle, or the car from close by with the road ahead to the right. */
-export type View = 'path' | 'follow' | 'around'
+/** The whole path, or the car in the middle, the car from close by with the road ahead to the right, or from behind it. */
+export type View = 'path' | 'follow' | 'around' | '3d'
+/** Where one looks from and to in 3D, in metres from the own car: ahead, to the left, up. */
+export interface Camera3D { from: [number, number, number]; to: [number, number, number] }
 
 interface VehicleState {
   draft: Draft | null // changed, but not kept yet
@@ -27,9 +29,10 @@ interface VehicleState {
   whole: boolean // the path of the whole recording, not only of the visible time
   view: View | null // null: around the car, if anything is known there
   camera: Camera | null // null: everything fits
+  camera3d: Camera3D | null // null: from behind the car
   hidden: string[] // sensors that are not drawn
 }
-const initial: VehicleState = { draft: null, problems: [], editing: false, path: null, whole: false, view: null, camera: null, hidden: [] }
+const initial: VehicleState = { draft: null, problems: [], editing: false, path: null, whole: false, view: null, camera: null, camera3d: null, hidden: [] }
 
 /** Kept while other panels are open. */
 export const useVehicle = create<VehicleState>()(() => initial)

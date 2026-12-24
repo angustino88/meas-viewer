@@ -12,6 +12,7 @@ from app.domain.models import VehicleSetup
 from app.processing import motion, surroundings
 from app.processing.formula import Series
 from app.samples import (
+    AXLE,
     CORNER,
     TRACK,
     VEHICLE_DBC,
@@ -514,7 +515,8 @@ def test_others_are_where_they_really_are(client, drive):
 def test_several_sensors(client, drive):
     by_name = {name: x["id"] for (_, name), x in signals_by_name(client, drive).items()}
     parts = {"distance_x": "PosX", "distance_y": "PosY", "speed_x": "VelX", "speed_y": "VelY",
-             "type": "Class", "valid": "Valid"}  # fmt: skip
+             "type": "Class", "valid": "Valid", "height": "Height",
+             "distance_z": "PosZ"}  # fmt: skip
     signals = {f"object.{n}.{x}": by_name[f"Obj0{n}_Dist{x[-1].upper()}"]
                for n in (1, 2, 3, 4) for x in ("distance_x", "distance_y")}  # fmt: skip
     for sensor, name in (("front_camera", "Cam"), ("left_radar", "CrFL")):
@@ -538,6 +540,9 @@ def test_several_sensors(client, drive):
     assert sure.sum() > 10
     assert np.abs(x[sure] - np.interp(t[sure], T, truth["PosX"])).max() < 1.2
     assert np.abs(y[sure] - np.interp(t[sure], T, truth["PosY"])).max() < 1.2
+    high, up = (np.array(one[k], float)[sure] for k in ("height", "distance_z"))
+    assert set(high) == {1.5, 3.6}  # a car, and later a truck
+    assert np.abs(up - (high / 2 - AXLE - CORNER["z"])).max() < 0.051
     # Each sensor has its own signs.
     sensors = {"left_radar": {"objects_right": True}, "front_camera": {"lanes_right": True}}
     turned = around(client, drive, signals, options={"sensors": sensors})
@@ -545,6 +550,7 @@ def test_several_sensors(client, drive):
     at = int(np.flatnonzero(sure)[5])
     assert other["distance_y"][at] == -one["distance_y"][at] != 0
     assert other["distance_x"][at] == one["distance_x"][at]
+    assert other["distance_z"] == one["distance_z"]  # up is always up
     assert turned["objects"][1]["distance_y"] == r["objects"][1]["distance_y"]
     assert turned["notes"] == [
         "front_camera: The left line is on the right. Change the positive side of the lanes."
@@ -555,12 +561,15 @@ def test_several_sensors(client, drive):
     names = {x["id"]: (g, name) for (g, name), x in signals_by_name(client, drive).items()}
     body = {"signals": {k: {"name": names[i][1], "group": names[i][0], "source": "CAN 1"}
                         for k, i in signals.items()},
-            "options": {"sensors": {"left_radar": {"x": 3.4, "y": 0.8, "yaw": 50}}}}  # fmt: skip
+            "options": {"sensors": {"left_radar": {"x": 3.4, "y": 0.8, "z": 0.4, "yaw": 50}}},
+            }  # fmt: skip
     body["signals"]["speed"] = {"name": "VehicleSpeed", "group": "VehicleStatus", "source": "CAN 1"}
     assert client.put(f"{API}/vehicle-setup", json=body).status_code == 204
     setup = client.get(f"{API}/measurements/{drive}/vehicle-setup").json()
     assert setup["known"] and setup["signals"].items() >= signals.items()
     assert setup["options"]["sensors"]["left_radar"]["yaw"] == 50
+    assert setup["options"]["sensors"]["left_radar"]["z"] == 0.4
+    assert setup["options"]["objects_from_z"] == 0.2  # as before there was one
 
 
 def log(client, path, dbc, frames):

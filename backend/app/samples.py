@@ -449,6 +449,8 @@ _MORE = """BO_ {id} {name}_Obj{n}: 8 {sender}
  SG_ {name}_Obj{n}_VelY : 36|12@1- (0.05,0) [-102|102] "m/s" ESP
  SG_ {name}_Obj{n}_Class : 48|3@1+ (1,0) [0|7] "" ESP
  SG_ {name}_Obj{n}_Valid : 51|1@1+ (1,0) [0|1] "" ESP
+ SG_ {name}_Obj{n}_Height : 52|6@1+ (0.1,0) [0|6.3] "m" ESP
+ SG_ {name}_Obj{n}_PosZ : 58|6@1- (0.1,0) [-3.2|3.1] "m" ESP
 
 """
 OBJECTS = 4
@@ -465,8 +467,26 @@ VEHICLE_DBC += "".join(
 )
 # Two more sensors that see the same. x, y and yaw: where they are, from the rear axle, and to
 # which side they look.
-CAMERA = {"name": "Cam", "x": 1.9, "y": 0.0, "yaw": 0.0, "range": 80, "half": 50, "scale": 1.03}
-CORNER = {"name": "CrFL", "x": 3.4, "y": 0.8, "yaw": 50.0, "range": 50, "half": 75, "scale": 1.0}
+CAMERA = {
+    "name": "Cam",
+    "x": 1.9,
+    "y": 0.0,
+    "z": 0.93,
+    "yaw": 0.0,
+    "range": 80,
+    "half": 50,
+    "scale": 1.03,
+}
+CORNER = {
+    "name": "CrFL",
+    "x": 3.4,
+    "y": 0.8,
+    "z": 0.2,
+    "yaw": 50.0,
+    "range": 50,
+    "half": 75,
+    "scale": 1.0,
+}
 for _first, _sensor, _sender in ((1328, CAMERA, "CAMERA"), (1344, CORNER, "CORNER")):
     VEHICLE_DBC = VEHICLE_DBC.replace("VAL_ ", "\0", 1).replace(
         "\0",
@@ -483,6 +503,7 @@ VEHICLE_DBC += "".join(
     for n in range(OBJECTS)
 )
 WHEELBASE, RATIO = 2.7, 15
+AXLE = 0.32  # m above the road
 YAW_OFFSET = 0.2  # deg/s, as cheap sensors have
 TRACK = 1.55  # m between the left and the right wheels
 TYRES = {"FL": 1.004, "FR": 0.998, "RL": 1.003, "RR": 0.999}  # they are never equally large
@@ -633,10 +654,12 @@ def seen_by(sensor: dict, one: dict[str, np.ndarray], t: np.ndarray) -> dict[str
     if sensor is CAMERA:  # loses the car ahead for a moment
         valid &= ~((one["id"] == 11) & (t % 100 > 20) & (t % 100 < 23))
     vx, vy = one["speed_x"], one["speed_y"]
+    height = np.choose(one["class"].astype(int), [0, 1.5, 3.6, 1.8])  # car, truck, pedestrian
     return {
         "PosX": x * sensor["scale"], "PosY": y,
         "VelX": vx * np.cos(a) + vy * np.sin(a), "VelY": vy * np.cos(a) - vx * np.sin(a),
         "Class": one["class"], "Valid": valid,
+        "Height": height, "PosZ": height / 2 - AXLE - sensor["z"],
     }  # fmt: skip
 
 

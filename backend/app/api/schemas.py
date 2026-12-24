@@ -429,8 +429,8 @@ SensorName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,31}$")]
 Around = Annotated[
     str,
     Field(
-        pattern=r"^([a-z][a-z0-9_]{0,31}/)?(object(\.\d{1,3})?\.(distance_x|distance_y|speed_x|speed_y|length|width|heading"
-        r"|type|id|valid)|lane\.(left|right|next_left|next_right)\.(offset|angle|curvature"
+        pattern=r"^([a-z][a-z0-9_]{0,31}/)?(object(\.\d{1,3})?\.(distance_x|distance_y|distance_z|speed_x|speed_y|length|width"
+        r"|height|heading|type|id|valid)|lane\.(left|right|next_left|next_right)\.(offset|angle|curvature"
         r"|curvature_change|range|valid))$"
     ),
 ]
@@ -460,6 +460,7 @@ class SensorOptions(BaseModel):
 
     x: float = Field(default=3.65, ge=-20, le=20)  # m ahead of the rear axle
     y: float = Field(default=0, ge=-5, le=5)  # m to the left
+    z: float = Field(default=0.2, ge=-1, le=5)  # m above the rear axle, for heights of objects
     yaw: float = Field(default=0, ge=-180, le=180)  # degrees to the left
     objects_right: bool = False  # positive to the right
     objects_ground: bool = False  # speeds over ground, not relative to the car
@@ -480,6 +481,7 @@ class VehicleOptions(BaseModel):
     objects_ground: bool = False  # speeds over ground, not relative to the car
     objects_center: bool = False  # distances to the middle, not to the closest side
     objects_from: float = Field(default=3.65, ge=-10, le=20)  # m ahead of the rear axle
+    objects_from_z: float = Field(default=0.2, ge=-1, le=5)  # m above the rear axle
     lanes_right: bool = False
     lanes_from: float = Field(default=3.65, ge=-10, le=20)
     # Those above are for the signals without the name of a sensor.
@@ -495,7 +497,7 @@ class VehicleQuery(BaseModel):
     max_points: int = Field(default=4000, ge=2, le=10_000)
 
 
-MOST_AROUND_CAR = 10_000  # signals. A sensor can have 40 objects with 10 each
+MOST_AROUND_CAR = 12_000  # signals. A sensor can have 40 objects with 12 each
 
 
 class AroundQuery(BaseModel):

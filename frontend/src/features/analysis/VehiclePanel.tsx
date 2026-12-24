@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { type PointerEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, type PointerEvent, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { api } from '../../api/client'
 import type { Adjust, Group, SignalInfo, SurroundingsData, VehicleData, VehicleMethod, VehicleRole } from '../../api/types'
@@ -10,7 +10,7 @@ import { useProbeValues, useSettledView } from '../workspace/data'
 import { hint } from '../workspace/shortcuts'
 import { type Range, useWorkspace } from '../workspace/store'
 import { SPEEDS, stepPlay, stopPlay, togglePlay, usePlay } from './play'
-import { type Scene as Around, metres, nameOf, placeText, sceneAt, spread } from './surroundings'
+import { type Scene as Around, heightText, metres, nameOf, placeText, sceneAt, type Seen, spread } from './surroundings'
 import {
   adjustText, cameraAround, canMove, chosenSignals, type Camera, type Draft, fitCamera, lengthText, METHODS, partOf, pointAt, type Pose, poseAt, readout, ROLES, roundLength, toGround, toScreen, trustOf,
   useVehicle, type View, zoomAt,
@@ -19,6 +19,8 @@ import { drawScene, sensorColor, trueSize } from './vehicleDrawing'
 import { sensorsOf } from './vehicleMap'
 import { VehicleSetup } from './VehicleSetup'
 
+const Vehicle3D = lazy(() => import('./Vehicle3D'))
+
 const ALL: Range = { start: 0, end: Number.MAX_SAFE_INTEGER } // while the length of the recording is not known
 const CHUNK = 60e9 // ns around P1 are read in full detail
 const FOLLOW = 12 // px per metre
@@ -26,11 +28,12 @@ const SCENE = 10e9 // ns of everything around the car. It is much more than the 
 const VIEWS: Record<View, { label: string; title: string }> = {
   path: { label: 'Path', title: 'The whole path' }, follow: { label: 'Follow the car', title: 'The car stays in the middle' },
   around: { label: 'Around the car', title: 'The car from close by, with the road ahead to the right' },
+  '3d': { label: '3D', title: 'The car and the others in 3D. Drag to look from another side, right-click and drag to move, wheel to zoom' },
 }
 
 /** The car from above at P1, on the path it drives. */
 export function VehiclePanel({ measurementId, groups }: { measurementId: string; groups: Group[] }) {
-  const { draft, editing, path, whole, view: chosenView, camera, hidden } = useVehicle()
+  const { draft, editing, path, whole, view: chosenView, camera, camera3d, hidden } = useVehicle()
   const setup = useQuery({ queryKey: ['vehicle-setup', measurementId], queryFn: () => api.vehicleSetup(measurementId), staleTime: Infinity, retry: false })
   const current: Draft | null = draft ?? setup.data ?? null
   const signals = useMemo(() => chosenSignals(current?.signals ?? {}, groups), [current, groups])
@@ -94,13 +97,14 @@ export function VehiclePanel({ measurementId, groups }: { measurementId: string;
         <div className="segmented" role="group" aria-label="View">
           {(Object.keys(VIEWS) as View[]).map((v) => <button key={v} type="button" aria-pressed={mode === v} title={VIEWS[v].title} onClick={() => useVehicle.setState({ view: v, camera: null })}>{VIEWS[v].label}</button>)}
         </div>
-        <button type="button" title="Undo zooming and moving" disabled={!camera} onClick={() => useVehicle.setState({ camera: null })}>Fit</button>
+        <button type="button" title="Undo zooming and moving" disabled={mode === '3d' ? !camera3d : !camera} onClick={() => useVehicle.setState(mode === '3d' ? { camera3d: null } : { camera: null })}>Fit</button>
         <span className="spacer" />
         {data && data.methods.length > 1 && (
           <label>Path from <select value={data.method} onChange={(e) => useVehicle.setState({ path: e.target.value as VehicleMethod, camera: null })}>
             {data.methods.map((m) => <option key={m} value={m}>{METHODS[m]}</option>)}
           </select></label>
         )}
+        {document.fullscreenEnabled && <IconButton icon="full" label="Full screen" onClick={(e) => { const all = e.currentTarget.closest('.vehicle')!; if (document.fullscreenElement) void document.exitFullscreen(); else void all.requestFullscreen() }} />}
         <button type="button" className="toggle" aria-pressed={open} disabled={open && !setup.data.known} onClick={() => useVehicle.setState({ editing: !editing, draft: null, problems: [] })}>Signals</button>
       </div>
       <div className="vehicle-body">
@@ -108,7 +112,9 @@ export function VehiclePanel({ measurementId, groups }: { measurementId: string;
           {!wanted ? <p className="empty">Choose a signal for the speed, or the two GPS signals.</p>
             : query.error ? <Notice tone="error">{query.error.message}</Notice>
             : !data ? <div className="empty"><Spinner label="Calculating the path" /></div>
-            : <Scene data={data} pose={pose} scene={scene} sensors={sensors} mode={mode} />}
+            : mode === '3d' ? (
+              <Suspense fallback={<div className="empty"><Spinner label="Loading 3D" /></div>}><Vehicle3D data={data} pose={pose} t={p1} scene={scene} sensors={sensors} /></Suspense>
+            ) : <Scene data={data} pose={pose} scene={scene} sensors={sensors} mode={mode} />}
           {data && wanted && !query.error && (
             <p className="vehicle-trust small muted">
               {[trustOf(data), ...data.notes, data.gaps > 0 && `The signals are missing in ${data.gaps === 1 ? 'one place' : `${data.gaps} places`}. After it, the path goes on where it stopped.`].filter(Boolean).join(' ')}
@@ -167,6 +173,7 @@ function Readouts({ measurementId, signals, adjust, data, pose }: { measurementI
   )
 }
 
+const about = (o: Seen) => [o.speed, heightText(o)].filter(Boolean).join(', ')
 const sensorName = (sensor: string) => sensor || 'no name'
 
 function RoadUsers({ scene, sensors }: { scene: Around | null; sensors: string[] }) {
@@ -190,14 +197,14 @@ function RoadUsers({ scene, sensors }: { scene: Around | null; sensors: string[]
         <ul>
           {scene.groups.map((group) => {
             const [o] = group as [typeof group[number]]
-            if (!several) return <li key={o.key}><b>{o.name} <span className="muted">{o.key}</span></b><span>{placeText(o)}</span><span className="muted">{o.speed}</span></li>
+            if (!several) return <li key={o.key}><b>{o.name} <span className="muted">{o.key}</span></b><span>{placeText(o)}</span><span className="muted">{about(o)}</span></li>
             return (
               <li key={`${o.sensor}/${o.key}`}>
                 <b>{nameOf(group)}</b>
                 <span className="muted" title={group.length > 1 ? 'The largest distance between the places that the sensors report' : undefined}>{group.length > 1 ? `${metres(spread(group))} apart` : 'one sensor'}</span>
                 <ul>
                   {sensors.flatMap((x) => group.filter((one) => one.sensor === x)).map((one) => (
-                    <li key={one.sensor}><span>{dot(one.sensor)}{sensorName(one.sensor)} <span className="muted">{one.key}</span></span><span>{placeText(one)}</span>{one.speed && <span className="muted">{one.speed}</span>}</li>
+                    <li key={one.sensor}><span>{dot(one.sensor)}{sensorName(one.sensor)} <span className="muted">{one.key}</span></span><span>{placeText(one)}</span>{about(one) && <span className="muted">{about(one)}</span>}</li>
                   ))}
                 </ul>
               </li>

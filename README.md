@@ -641,8 +641,28 @@ own signals. Add them with **New sensor** under **Signals**, or in the mapping f
   Things in the next lane are never put together, but close to each other, such as in a group of pedestrians, it can be wrong.
 - **Place.** `x` is ahead of the rear axle, `y` to the left, and the angle says where the sensor looks. Many corner radars already
   send their values in the directions of the car: then the angle is 0. If a thing is seen twice at different places, check these first.
-- **Distances** are from the own car, not from the sensor, so that they can be compared.
+- **Distances** are from the own car, not from the sensor, so that they can be compared. A sensor that does not send the type or the
+  size gets it from the others that see the same thing.
 - A turned sensor needs both parts of the speed, ahead and to the side. Otherwise its speed is not shown.
+
+#### 3D
+
+![The same traffic in 3D](docs/vehicle-3d.png)
+
+**3D** shows the same as **Around the car**, with the same signals. P1, playing and switching sensors off work in the same way.
+
+- **Camera.** **Behind**, **Driver**, **Side** and **Above** are fixed places. Drag to look from another side, drag with the right
+  mouse button to move, and turn the wheel to zoom. **Fit** goes back. The camera stays with the car. The button with the four corners
+  shows everything on the full screen.
+- **What is measured:** the boxes, in the color of each sensor, the lane lines, and the path. **What is not:** the car, truck, bicycle
+  or person inside of a box is only a shape for the type. A thing without a type is a plain block.
+- **Arrows** on the road show where something is in one second at its speed. **Arcs** are 10, 25, 50 and 100 m from the front bumper.
+- **Height.** `base.dimension.height` is optional. Without it, a usual height for the type is drawn, and the list does not show one.
+  `base.position.z` is optional too, for things above the road such as a bridge. As in OSI, it is the middle of the thing above the
+  sensor, and the place of the sensor is needed for it: `mounting_position.position.z`, above the middle of the rear axle.
+  Without it, everything stands on the road.
+- The road is flat. Hills, buildings and signs are not drawn, because no signal describes them.
+- It needs a browser with WebGL. On a computer without a graphics card it is slow: use **Around the car** there.
 
 #### The mapping file
 
@@ -670,7 +690,8 @@ axle, and `index` counts the wheels from the right to the left, as in OSI.
 | `host_vehicle_data.vehicle_localization.geodetic_position.latitude`, `.longitude` | GPS, optional | deg |
 | `sensor_data.moving_object.{n}.base.position.x`, `.y` | Distance ahead and to the side. Both are needed | m |
 | `sensor_data.moving_object.{n}.base.velocity.x`, `.y` | Speed | m/s |
-| `sensor_data.moving_object.{n}.base.dimension.length`, `.width` | Size | m |
+| `sensor_data.moving_object.{n}.base.dimension.length`, `.width`, `.height` | Size. The height is for 3D | m |
+| `sensor_data.moving_object.{n}.base.position.z` | Height of its middle above the sensor, for 3D. Without it, it stands on the road | m |
 | `sensor_data.moving_object.{n}.base.orientation.yaw` | Direction | rad |
 | `sensor_data.moving_object.{n}.candidate.type` | Car, truck and so on | |
 | `sensor_data.moving_object.{n}.header.existence_probability` | Whether it is there. 0 is none | |
@@ -688,6 +709,7 @@ and `valid`. And `option.…` has the sizes of the car and the sides of positive
 | `sensor_data.front_camera.lane.left.offset` | `LaneLeft_C0` | | A lane line |
 | `sensor_data.front_left_radar.mounting_position.position.x` | `3.4` | | Place, in m ahead of the rear axle |
 | `sensor_data.front_left_radar.mounting_position.position.y` | `0.8` | | In m to the left |
+| `sensor_data.front_left_radar.mounting_position.position.z` | `0.2` | | In m above the middle of the rear axle. Only for `base.position.z` |
 | `sensor_data.front_left_radar.mounting_position.orientation.yaw` | `50` | `deg` | Where it looks, to the left. The unit is needed |
 | `sensor_data.front_left_radar.option.objects_positive` | `left` | | `left` or `right` |
 | `sensor_data.front_left_radar.option.objects_speed` | `relative` | | `relative` or `ground` |

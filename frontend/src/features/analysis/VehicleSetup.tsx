@@ -135,9 +135,10 @@ function Sensor({ onRemove, ...props }: PartProps & { onRemove: () => void }) {
     <section className="vehicle-sensor" aria-label={sensor}>
       <header><b>{sensor}</b><IconButton icon="close" label={`Remove ${sensor}`} onClick={onRemove} /></header>
       <details>
-        <summary>Place on the car <span className="muted">{own.x} m, {own.y} m, {own.yaw}°</span></summary>
+        <summary>Place on the car <span className="muted">{own.x} m, {own.y} m, {own.z} m, {own.yaw}°</span></summary>
         <NumberField label="Ahead" title="From the middle of the rear axle. 3.65 is the front bumper of a usual car." value={own.x} min={-20} max={20} unit="m ahead of the rear axle" onChange={(x) => set({ x })} />
         <NumberField label="To the left" title="From the middle of the car. Less than 0 is on the right." value={own.y} min={-5} max={5} unit="m" onChange={(y) => set({ y })} />
+        <NumberField label="Up" title="From the middle of the rear axle, which is about 0.3 m above the road. Only needed for heights above the sensor." value={own.z} min={-1} max={5} unit="m above the rear axle" onChange={(z) => set({ z })} />
         <NumberField label="Looks to" title="0 is ahead, 90 to the left, -90 to the right, 180 behind. 0 too, if the sensor sends its values in the directions of the car." value={own.yaw} min={-180} max={180} unit="° to the left" onChange={(yaw) => set({ yaw })} />
       </details>
       <Objects {...props} option={option} />
@@ -191,6 +192,8 @@ function Objects(props: PartProps) {
       <Choice label="Distance" value={own.objects_center} no="to the closest side" yes="to the center" onChange={(objects_center) => set({ objects_center })} />
       {!sensor && <NumberField label="Measured from" title="Where the distances start, in metres ahead of the rear axle. 3.65 is the front bumper of a usual car." value={options.objects_from} min={-10} max={20} unit="m ahead of the rear axle"
         onChange={(objects_from) => option({ objects_from })} />}
+      {!sensor && ofObjects(signals, 'distance_z').size > 0 && <NumberField label="Height of it" title="How high the sensor is above the middle of the rear axle, which is about 0.3 m above the road" value={options.objects_from_z} min={-1} max={5} unit="m above the rear axle"
+        onChange={(objects_from_z) => option({ objects_from_z })} />}
     </details>
   )
 }

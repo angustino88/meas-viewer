@@ -610,6 +610,16 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .vehicle-scene:active { cursor: grabbing; }
 .vehicle-scene.over { cursor: pointer; }
 .vehicle-scene canvas { position: absolute; inset: 0; }
+.vehicle-label { position: absolute; top: 0; left: 0; display: flex; align-items: center; gap: 4px; padding: 1px 7px; background: color-mix(in srgb, var(--plot) 90%, transparent); border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 1px 4px rgb(0 0 0 / 14%); font-size: 13px; line-height: 18px; white-space: nowrap; pointer-events: none; }
+.vehicle-label[hidden] { display: none; }
+.vehicle-label b { font-weight: 600; }
+.vehicle-label span { color: var(--text-2); }
+.vehicle-label i { width: 7px; height: 7px; border-radius: 2px; }
+.vehicle-label.ring { padding: 0 3px; background: none; border: 0; box-shadow: none; font-size: 12px; }
+.vehicle-label.ring b { color: var(--text-2); font-weight: 500; }
+.vehicle-cameras { position: absolute; top: 8px; left: 10px; z-index: 1; cursor: default; }
+.vehicle-cameras button { height: 24px; padding: 0 9px; font-size: 13px; }
+.vehicle:fullscreen { background: var(--plot); }
 .vehicle-trust { flex: none; padding: 5px 12px; border-top: 1px solid var(--grid); }
 .vehicle-scale { position: absolute; left: 14px; bottom: 10px; border: 1.5px solid var(--text-2); border-top: 0; color: var(--text-2); font-size: 12px; line-height: 17px; text-align: center; white-space: nowrap; pointer-events: none; }
 .vehicle-north { position: absolute; top: 8px; right: 12px; display: grid; justify-items: center; color: var(--text-2); font-size: 12px; font-weight: 600; line-height: 12px; }

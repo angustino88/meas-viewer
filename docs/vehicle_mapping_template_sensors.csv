@@ -19,6 +19,7 @@ option.yaw_rate_positive,left,,,,,,,"Side of a positive yaw rate: left or right.
 option.steering_positive,left,,,,,,,"Side of a positive steering angle: left or right. Write it in the column ""signal"""
 sensor_data.front_radar.mounting_position.position.x,3.65,,,,,,,"Where the sensor is, in m ahead of the rear axle. Write it in the column ""signal"""
 sensor_data.front_radar.mounting_position.position.y,0,,,,,,,"Where the sensor is, in m to the left of the middle of the car. Write it in the column ""signal"""
+sensor_data.front_radar.mounting_position.position.z,0.2,,,,,,,"Where the sensor is, in m above the middle of the rear axle. Only needed for heights above the sensor. Write it in the column ""signal"""
 sensor_data.front_radar.mounting_position.orientation.yaw,0,,,,,deg,,"Where it looks: 0 is ahead, 90 deg to the left. 0 too, if it sends its values in the directions of the car. Write it in the column ""signal"""
 sensor_data.front_radar.option.objects_positive,left,,,,,,,"Side of a positive distance to an object: left or right. Write it in the column ""signal"""
 sensor_data.front_radar.option.objects_speed,relative,,,,,,,"Speed of objects: relative to the own car, or over ground. Write it in the column ""signal"""
@@ -26,12 +27,14 @@ sensor_data.front_radar.option.objects_distance_to,side,,,,,,,"Distances to the 
 sensor_data.front_radar.option.lanes_positive,left,,,,,,,"Side of a positive distance to a line: left or right. Write it in the column ""signal"""
 sensor_data.front_radar.moving_object.{n}.base.position.x,,,,,,,,Distance ahead of the sensor
 sensor_data.front_radar.moving_object.{n}.base.position.y,,,,,,,,Distance to the side
+sensor_data.front_radar.moving_object.{n}.base.position.z,,,,,,,,"Height of the middle of the object above the sensor. Without it, the object stands on the road"
 sensor_data.front_radar.moving_object.{n}.base.velocity.x,,,,,,,,Speed in the same direction as the distance ahead
 sensor_data.front_radar.moving_object.{n}.base.velocity.y,,,,,,,,Speed to the side
 sensor_data.front_radar.moving_object.{n}.candidate.type,,,,,,,,Type. Values: 1=car|2=truck|3=motorcycle|4=bicycle|5=pedestrian
 sensor_data.front_radar.moving_object.{n}.header.existence_probability,,,,,,,,Whether there is an object: 0 is none. Values: 0=invalid
 sensor_data.front_radar.moving_object.{n}.base.dimension.length,,,,,,,,Length of the object
 sensor_data.front_radar.moving_object.{n}.base.dimension.width,,,,,,,,Width of the object
+sensor_data.front_radar.moving_object.{n}.base.dimension.height,,,,,,,,"Height of the object. Without it, a usual one for the type is drawn in 3D"
 sensor_data.front_radar.moving_object.{n}.base.orientation.yaw,,,,,,,,Direction of the object. 0 is where the sensor looks
 sensor_data.front_radar.moving_object.{n}.header.tracking_id,,,,,,,,"ID of the object. Needed when all objects are sent in the same message, one after the other: then write sensor_data.front_radar.moving_object.header.tracking_id, sensor_data.front_radar.moving_object.base.position.x and so on, without {n}"
 sensor_data.front_radar.lane.left.offset,,,,,,,,Left: Distance to the line at the camera
@@ -60,6 +63,7 @@ sensor_data.front_radar.lane.next_right.range,,,,,,,,Next one on the right: How 
 sensor_data.front_radar.lane.next_right.valid,,,,,,,,Next one on the right: Whether there is a line. Values: 0=invalid
 sensor_data.front_camera.mounting_position.position.x,1.9,,,,,,,"Where the sensor is, in m ahead of the rear axle. Write it in the column ""signal"""
 sensor_data.front_camera.mounting_position.position.y,0,,,,,,,"Where the sensor is, in m to the left of the middle of the car. Write it in the column ""signal"""
+sensor_data.front_camera.mounting_position.position.z,0.9,,,,,,,"Where the sensor is, in m above the middle of the rear axle. Only needed for heights above the sensor. Write it in the column ""signal"""
 sensor_data.front_camera.mounting_position.orientation.yaw,0,,,,,deg,,"Where it looks: 0 is ahead, 90 deg to the left. 0 too, if it sends its values in the directions of the car. Write it in the column ""signal"""
 sensor_data.front_camera.option.objects_positive,left,,,,,,,"Side of a positive distance to an object: left or right. Write it in the column ""signal"""
 sensor_data.front_camera.option.objects_speed,relative,,,,,,,"Speed of objects: relative to the own car, or over ground. Write it in the column ""signal"""
@@ -67,12 +71,14 @@ sensor_data.front_camera.option.objects_distance_to,side,,,,,,,"Distances to the
 sensor_data.front_camera.option.lanes_positive,left,,,,,,,"Side of a positive distance to a line: left or right. Write it in the column ""signal"""
 sensor_data.front_camera.moving_object.{n}.base.position.x,,,,,,,,Distance ahead of the sensor
 sensor_data.front_camera.moving_object.{n}.base.position.y,,,,,,,,Distance to the side
+sensor_data.front_camera.moving_object.{n}.base.position.z,,,,,,,,"Height of the middle of the object above the sensor. Without it, the object stands on the road"
 sensor_data.front_camera.moving_object.{n}.base.velocity.x,,,,,,,,Speed in the same direction as the distance ahead
 sensor_data.front_camera.moving_object.{n}.base.velocity.y,,,,,,,,Speed to the side
 sensor_data.front_camera.moving_object.{n}.candidate.type,,,,,,,,Type. Values: 1=car|2=truck|3=motorcycle|4=bicycle|5=pedestrian
 sensor_data.front_camera.moving_object.{n}.header.existence_probability,,,,,,,,Whether there is an object: 0 is none. Values: 0=invalid
 sensor_data.front_camera.moving_object.{n}.base.dimension.length,,,,,,,,Length of the object
 sensor_data.front_camera.moving_object.{n}.base.dimension.width,,,,,,,,Width of the object
+sensor_data.front_camera.moving_object.{n}.base.dimension.height,,,,,,,,"Height of the object. Without it, a usual one for the type is drawn in 3D"
 sensor_data.front_camera.moving_object.{n}.base.orientation.yaw,,,,,,,,Direction of the object. 0 is where the sensor looks
 sensor_data.front_camera.moving_object.{n}.header.tracking_id,,,,,,,,"ID of the object. Needed when all objects are sent in the same message, one after the other: then write sensor_data.front_camera.moving_object.header.tracking_id, sensor_data.front_camera.moving_object.base.position.x and so on, without {n}"
 sensor_data.front_camera.lane.left.offset,,,,,,,,Left: Distance to the line at the camera
@@ -101,6 +107,7 @@ sensor_data.front_camera.lane.next_right.range,,,,,,,,Next one on the right: How
 sensor_data.front_camera.lane.next_right.valid,,,,,,,,Next one on the right: Whether there is a line. Values: 0=invalid
 sensor_data.front_left_radar.mounting_position.position.x,3.4,,,,,,,"Where the sensor is, in m ahead of the rear axle. Write it in the column ""signal"""
 sensor_data.front_left_radar.mounting_position.position.y,0.8,,,,,,,"Where the sensor is, in m to the left of the middle of the car. Write it in the column ""signal"""
+sensor_data.front_left_radar.mounting_position.position.z,0.2,,,,,,,"Where the sensor is, in m above the middle of the rear axle. Only needed for heights above the sensor. Write it in the column ""signal"""
 sensor_data.front_left_radar.mounting_position.orientation.yaw,50,,,,,deg,,"Where it looks: 0 is ahead, 90 deg to the left. 0 too, if it sends its values in the directions of the car. Write it in the column ""signal"""
 sensor_data.front_left_radar.option.objects_positive,left,,,,,,,"Side of a positive distance to an object: left or right. Write it in the column ""signal"""
 sensor_data.front_left_radar.option.objects_speed,relative,,,,,,,"Speed of objects: relative to the own car, or over ground. Write it in the column ""signal"""
@@ -108,12 +115,14 @@ sensor_data.front_left_radar.option.objects_distance_to,side,,,,,,,"Distances to
 sensor_data.front_left_radar.option.lanes_positive,left,,,,,,,"Side of a positive distance to a line: left or right. Write it in the column ""signal"""
 sensor_data.front_left_radar.moving_object.{n}.base.position.x,,,,,,,,Distance ahead of the sensor
 sensor_data.front_left_radar.moving_object.{n}.base.position.y,,,,,,,,Distance to the side
+sensor_data.front_left_radar.moving_object.{n}.base.position.z,,,,,,,,"Height of the middle of the object above the sensor. Without it, the object stands on the road"
 sensor_data.front_left_radar.moving_object.{n}.base.velocity.x,,,,,,,,Speed in the same direction as the distance ahead
 sensor_data.front_left_radar.moving_object.{n}.base.velocity.y,,,,,,,,Speed to the side
 sensor_data.front_left_radar.moving_object.{n}.candidate.type,,,,,,,,Type. Values: 1=car|2=truck|3=motorcycle|4=bicycle|5=pedestrian
 sensor_data.front_left_radar.moving_object.{n}.header.existence_probability,,,,,,,,Whether there is an object: 0 is none. Values: 0=invalid
 sensor_data.front_left_radar.moving_object.{n}.base.dimension.length,,,,,,,,Length of the object
 sensor_data.front_left_radar.moving_object.{n}.base.dimension.width,,,,,,,,Width of the object
+sensor_data.front_left_radar.moving_object.{n}.base.dimension.height,,,,,,,,"Height of the object. Without it, a usual one for the type is drawn in 3D"
 sensor_data.front_left_radar.moving_object.{n}.base.orientation.yaw,,,,,,,,Direction of the object. 0 is where the sensor looks
 sensor_data.front_left_radar.moving_object.{n}.header.tracking_id,,,,,,,,"ID of the object. Needed when all objects are sent in the same message, one after the other: then write sensor_data.front_left_radar.moving_object.header.tracking_id, sensor_data.front_left_radar.moving_object.base.position.x and so on, without {n}"
 sensor_data.front_left_radar.lane.left.offset,,,,,,,,Left: Distance to the line at the camera
@@ -142,6 +151,7 @@ sensor_data.front_left_radar.lane.next_right.range,,,,,,,,Next one on the right:
 sensor_data.front_left_radar.lane.next_right.valid,,,,,,,,Next one on the right: Whether there is a line. Values: 0=invalid
 sensor_data.front_right_radar.mounting_position.position.x,3.4,,,,,,,"Where the sensor is, in m ahead of the rear axle. Write it in the column ""signal"""
 sensor_data.front_right_radar.mounting_position.position.y,-0.8,,,,,,,"Where the sensor is, in m to the left of the middle of the car. Write it in the column ""signal"""
+sensor_data.front_right_radar.mounting_position.position.z,0.2,,,,,,,"Where the sensor is, in m above the middle of the rear axle. Only needed for heights above the sensor. Write it in the column ""signal"""
 sensor_data.front_right_radar.mounting_position.orientation.yaw,-50,,,,,deg,,"Where it looks: 0 is ahead, 90 deg to the left. 0 too, if it sends its values in the directions of the car. Write it in the column ""signal"""
 sensor_data.front_right_radar.option.objects_positive,left,,,,,,,"Side of a positive distance to an object: left or right. Write it in the column ""signal"""
 sensor_data.front_right_radar.option.objects_speed,relative,,,,,,,"Speed of objects: relative to the own car, or over ground. Write it in the column ""signal"""
@@ -149,12 +159,14 @@ sensor_data.front_right_radar.option.objects_distance_to,side,,,,,,,"Distances t
 sensor_data.front_right_radar.option.lanes_positive,left,,,,,,,"Side of a positive distance to a line: left or right. Write it in the column ""signal"""
 sensor_data.front_right_radar.moving_object.{n}.base.position.x,,,,,,,,Distance ahead of the sensor
 sensor_data.front_right_radar.moving_object.{n}.base.position.y,,,,,,,,Distance to the side
+sensor_data.front_right_radar.moving_object.{n}.base.position.z,,,,,,,,"Height of the middle of the object above the sensor. Without it, the object stands on the road"
 sensor_data.front_right_radar.moving_object.{n}.base.velocity.x,,,,,,,,Speed in the same direction as the distance ahead
 sensor_data.front_right_radar.moving_object.{n}.base.velocity.y,,,,,,,,Speed to the side
 sensor_data.front_right_radar.moving_object.{n}.candidate.type,,,,,,,,Type. Values: 1=car|2=truck|3=motorcycle|4=bicycle|5=pedestrian
 sensor_data.front_right_radar.moving_object.{n}.header.existence_probability,,,,,,,,Whether there is an object: 0 is none. Values: 0=invalid
 sensor_data.front_right_radar.moving_object.{n}.base.dimension.length,,,,,,,,Length of the object
 sensor_data.front_right_radar.moving_object.{n}.base.dimension.width,,,,,,,,Width of the object
+sensor_data.front_right_radar.moving_object.{n}.base.dimension.height,,,,,,,,"Height of the object. Without it, a usual one for the type is drawn in 3D"
 sensor_data.front_right_radar.moving_object.{n}.base.orientation.yaw,,,,,,,,Direction of the object. 0 is where the sensor looks
 sensor_data.front_right_radar.moving_object.{n}.header.tracking_id,,,,,,,,"ID of the object. Needed when all objects are sent in the same message, one after the other: then write sensor_data.front_right_radar.moving_object.header.tracking_id, sensor_data.front_right_radar.moving_object.base.position.x and so on, without {n}"
 sensor_data.front_right_radar.lane.left.offset,,,,,,,,Left: Distance to the line at the camera

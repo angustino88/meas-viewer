@@ -138,7 +138,7 @@ export const TOPICS: Topic[] = [
       'Check the suggested signals, or load the mapping file of your car. The best path comes from GPS, the four wheel speeds and the yaw rate together. At least a speed or GPS is needed.',
       'Click **Keep these signals**. Later recordings with these names use them too.',
       'Click the play button, or press `Shift` `Space`: P1 moves in the graph, and the car drives.',
-      '**Around the car** shows other road users and lane lines. **Path** shows the whole way: click it to put P1 there. Turn the mouse wheel to zoom.',
+      '**Around the car** shows other road users and lane lines. **3D** shows the same from behind, from the seat of the driver, from the side or from above: drag to turn it. **Path** shows the whole way: click it to put P1 there. Turn the mouse wheel to zoom.',
     ],
     tips: [
       '**Save mapping** gives a table for Excel with every input. Write the names of your signals in it, then use **Load mapping**. One row with `Obj{n}_DistX` is enough for all objects.',
