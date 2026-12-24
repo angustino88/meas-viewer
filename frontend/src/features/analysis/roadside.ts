@@ -4,7 +4,7 @@ import { splitKey } from './vehicleMap'
 
 /** Signs, lights, the free space and the state of the sensors at one moment. x is ahead of the rear axle, y to the left, z up from the road. */
 interface Stands { sensor: string; key: string; x: number | null; y: number | null; ahead: number | null; z: number | null; facts: Fact[] } // null: the sensor does not say it
-export type SignKind = 'limit' | 'end' | 'stop' | 'yield' | 'ban' | 'no_entry' | 'warning' | 'other'
+export type SignKind = 'limit' | 'end' | 'stop' | 'yield' | 'ban' | 'no_entry' | 'warning' | 'crossing' | 'priority' | 'other'
 export interface Sign extends Stands { kind: SignKind; name: string; label: string; size: number } // label: what is written on it
 export type Lamp = 'red' | 'yellow' | 'green'
 export interface Light extends Stands { lamps: Lamp[]; flashing: boolean; name: string }
@@ -16,7 +16,7 @@ export const NOTHING: Roadside = { signs: [], lights: [], spaces: [], limits: []
 
 /** What a sign looks like, from the meaning of its type. */
 const SIGN_KINDS: Record<string, SignKind> = {
-  'speed limit': 'limit', 'end of speed limit': 'end', stop: 'stop', 'give way': 'yield', 'no overtaking': 'ban', prohibition: 'ban', 'no entry': 'no_entry', warning: 'warning',
+  'speed limit': 'limit', 'end of speed limit': 'end', stop: 'stop', 'give way': 'yield', 'no overtaking': 'ban', prohibition: 'ban', 'no entry': 'no_entry', warning: 'warning', 'pedestrian crossing': 'crossing', 'priority road': 'priority',
 }
 const LAMPS: readonly Lamp[] = ['red', 'yellow', 'green'] // red and yellow can be on together
 

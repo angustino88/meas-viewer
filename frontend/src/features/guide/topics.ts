@@ -146,6 +146,7 @@ export const TOPICS: Topic[] = [
       'For other road users, open **Other road users** under **Signals** and choose the signals of one object. The other objects are found by their names.',
       '**New sensor** adds one more radar or camera, with its own signals and its place on the car. **Around the car** then shows which sensors see the same thing, and how far they are apart.',
       'Click an object in the list for everything that the sensor says about it. A note there says when a sensor is blind or too hot.',
+      '**Lamps of the car** under **Signals** has the turn signals, the headlights and the fog lights. They are lit in the picture when their signal says so.',
       'A wheel that locks or spins is red. The speed is then taken from the other wheels.',
       'Without GPS the error of the path grows with time. It is good for single manoeuvres, not for a whole drive.',
       'If the path is mirrored, change **Positive yaw rate** under **Signals**.',

@@ -30,7 +30,14 @@ from app.samples import (
 )
 from app.services.around import suggest_around
 from app.services.matching import Row
-from app.services.vehicle import ROLES, _points, suggest, suggest_wheels
+from app.services.vehicle import (
+    ROLES,
+    _lamp,
+    _points,
+    suggest,
+    suggest_lamps,
+    suggest_wheels,
+)
 
 NS = 1_000_000_000
 SECONDS = 100
@@ -460,6 +467,9 @@ def test_the_view_of_a_can_log(client, drive):
         "acceleration_x": "LongAccel", "acceleration_y": "LatAccel",
         "brake": "BrakePressed", "gear": "GearPosition",
         "latitude": "Latitude", "longitude": "Longitude",
+        "turn_signal": "TurnSignal", "turn_left": "TurnLampLeft", "turn_right": "TurnLampRight",
+        "hazard": "HazardLights", "low_beam": "LowBeam", "high_beam": "HighBeam",
+        "fog_front": "FogLightFront", "fog_rear": "FogLightRear",
         **{f"wheel_speed_{x.casefold()}": f"WheelSpeed{x}" for x in ("FL", "FR", "RL", "RR")},
     }  # fmt: skip
     setup["signals"] = {k: i for k, i in setup["signals"].items() if "." not in k}
@@ -553,6 +563,79 @@ def test_the_choice_is_remembered(client, drive, tmp_path):
     assert client.put(url, json=body).status_code == 422
 
 
+@pytest.mark.parametrize("role, names", [
+    ("turn_signal", "TurnSignal|TurnSigLvr_Stat|TurnIndicator|DirectionIndicator|Blinker_St"
+                    "|TurnIndLeftRight"),
+    ("turn_left", "TurnLampLeft|LeftTurnSignal|TurnSigLeft_On|BlinkerLinks|IndicatorLeft"),
+    ("turn_right", "TurnLampRight|RightTurnIndicator|TurnLightRi|BlinkerRechts"),
+    ("hazard", "HazardLights|HazardWarning_Active|Hazard_Sw|Warnblinker"),
+    ("low_beam", "LowBeam|LoBeam_On|DippedBeam|HeadLampLow|HeadlightState|Abblendlicht"),
+    ("high_beam", "HighBeam|HiBeam_Stat|MainBeamOn|BeamHigh|HeadLightHigh|Fernlicht"),
+    ("fog_front", "FogLightFront|FrontFog|FogLmpFrnt|Nebelscheinwerfer"),
+    ("fog_rear", "FogLightRear|RearFogLamp|Nebelschlussleuchte"),
+    (None, "TurnRadius|TurnRate|HighBeamAssist|HighBeamRequest|LowBeam_Fault|TurnSignal_Valid"
+           "|Cam_Obj1_TurnIndicator|TrafficLight1_Color|LocalHazardWarning|HighBattery|FuelIndicator"
+           "|AmbientLight|BrakeLight|RainLightSensor|TurboSpeed|FlashMode|InteriorLight"),
+])  # fmt: skip
+def test_suggested_lamps(role, names):
+    names = names.split("|")
+    rows = [Row(x, x, "", "", "numeric", None, "", "CAN 1", 9) for x in names]
+    assert {x.name: _lamp(x) for x in rows} == dict.fromkeys(names, role)
+    if role:
+        ((found, name),) = suggest_lamps(rows).items()
+        assert found == role and len(name) == min(map(len, names))
+    assert _lamp(Row("1", "LowBeam", "V", "", "numeric", None, "", "CAN 1", 9)) is None
+
+
+def test_the_lamps_of_the_car(client, drive):
+    signals = {name: x["id"] for (_, name), x in signals_by_name(client, drive).items()}
+    speed = {"speed": signals["VehicleSpeed"]}
+
+    def lamps(adjust=None, **chosen):
+        chosen = {role: signals[name] for role, name in chosen.items()}
+        r = ask(client, drive, speed | chosen, adjust=adjust or {}, max_points=10_000)
+        t = np.array(r["t_ns"]) / NS
+        return {k: np.array(v) for k, v in r["lamps"].items()}, t, r["notes"]
+
+    assert lamps()[0] == {}
+    # The lever says it all the time, and the lamp flashes. The hazard lights are both sides.
+    lever, t, notes = lamps(turn_signal="TurnSignal", hazard="HazardLights", low_beam="LowBeam",
+                            high_beam="HighBeam")  # fmt: skip
+    turns, parks = (t > 24.6) & (t < 34.9), (t > 75.1) & (t < 87.9)
+    assert set(lever) == {"left", "right", "low_beam", "high_beam"} and notes == []
+    assert lever["left"][turns].all() and not lever["right"][turns].any()
+    assert lever["left"][parks].all() and lever["right"][parks].all()
+    assert not lever["left"][(t > 36) & (t < 74)].any()
+    assert lever["right"][(t > 58.6) & (t < 65.9)].all()
+    assert lever["low_beam"][(t > 3) & (t < 89)].all() and not lever["low_beam"][t < 1.9].any()
+    assert lever["high_beam"].any() and lever["high_beam"].mean() < 0.02
+    both, t, _ = lamps(turn_signal="TurnSignal", turn_left="TurnLampLeft")
+    assert 0.4 < both["left"][turns].mean() < 0.6
+    assert np.diff(both["left"][turns].astype(int)).clip(0).sum() == pytest.approx(14, abs=1)
+    assert not both["right"][turns].any()
+
+    # One signal for all headlights. A number that is not clear is off, and not guessed.
+    switch = {"0": "Off", "1": "Low beam", "2": "High beam", "15": "Auto"}
+    one, t, _ = lamps({x: {"values": switch} for x in ("low_beam", "high_beam")},
+                      low_beam="GearPosition", high_beam="GearPosition")  # fmt: skip
+    drives, parked = (t > 10) & (t < 70), t < 3.9
+    assert one["low_beam"][drives].all() and not one["high_beam"].any()
+    assert not one["low_beam"][parked].any()
+    # Without texts, nobody knows which number is left.
+    unknown, _, notes = lamps(turn_signal="YawRate")
+    assert not unknown["left"].any() and "which number is left or right" in notes[0]
+
+
+def test_a_car_without_fog_lights_is_known_too(client, drive):
+    names = {"speed": ("VehicleSpeed", "VehicleStatus"), "low_beam": ("LowBeam", "VehicleLights"),
+             "fog_rear": ("OtherFogLight", "VehicleLights")}  # fmt: skip
+    body = {"signals": {role: {"name": name, "group": group, "source": "CAN 1"}
+                        for role, (name, group) in names.items()}}  # fmt: skip
+    assert client.put(f"{API}/vehicle-setup", json=body).status_code == 204
+    setup = client.get(f"{API}/measurements/{drive}/vehicle-setup").json()
+    assert setup["known"] and set(setup["signals"]) == {"speed", "low_beam"}
+
+
 def test_brake_and_gear_with_other_texts(client, tmp_path):
     path = tmp_path / "german.blf"
     with can.Logger(path) as writer:
@@ -589,21 +672,26 @@ def around(client, mid, signals, status=200, **body):
 
 def test_others_are_where_they_really_are(client, drive):
     setup = client.get(f"{API}/measurements/{drive}/vehicle-setup").json()
-    assert len([k for k in setup["signals"] if k.startswith("object.")]) == 32 * 29
+    assert len([k for k in setup["signals"] if k.startswith("object.")]) == 32 * 32
     r = around(client, drive, setup["signals"])
     truth = vehicle_radar(T, TRUE, vehicle_traffic(T, TRUE))
     t = np.array(r["t_ns"]) / NS
-    assert [o["key"] for o in r["objects"]] == [str(n) for n in range(1, 33)] and r["notes"] == []
-    for o, true in zip(r["objects"], truth, strict=True):
+    used = [n for n, x in enumerate(truth, 1) if x["valid"].any()]
+    assert [o["key"] for o in r["objects"]] == [str(n) for n in used] and r["notes"] == []
+    assert len(used) > 20
+    for o in r["objects"]:
+        true = truth[int(o["key"]) - 1]
         x = np.array(o["distance_x"], float)
         there = np.isfinite(x)
         valid = np.interp(t, T, true["valid"])
-        assert there[valid == 1].mean() > 0.98 and not there[valid == 0][5:].all()
+        begins = (np.diff(true["valid"].astype(int), prepend=0) > 0).sum()
+        # Only the first moment of something new can be missing.
+        assert (~there[valid == 1]).sum() <= begins and not there[valid == 0][5:].all()
         # When the next thing takes this place in the list, the frame arrives a bit later.
         changes = T[1:][np.diff(true["id"]) != 0]
         kept = np.abs(t[:, None] - changes[None]).min(axis=1, initial=1) > 0.06
         sure = there & (valid == 1) & kept
-        assert sure.sum() > 0.9 * (valid == 1).sum()
+        assert sure.sum() >= 0.9 * (valid == 1).sum() - 2 * begins
         middle = x[sure] - 3.65  # from the bumper, as it was sent
         assert np.abs(middle - np.interp(t[sure], T, true["distance_x"])).max() < 0.4
         side = np.array(o["distance_y"], float)[sure]
@@ -869,7 +957,7 @@ def test_suggestions_for_more_names_than_are_remembered(monkeypatch):
 def test_everything_around_the_sample_is_suggested(client, drive):
     setup = client.get(f"{API}/measurements/{drive}/vehicle-setup?suggest=true").json()
     count = Counter(re.sub(r"\..*", "", k) for k in setup["signals"] if "." in k)
-    assert count == {"object": 32 * 29, "lane": 4 * 17 + 2 * 7, "sign": 4 * 15, "light": 3 * 14,
+    assert count == {"object": 32 * 32, "lane": 4 * 17 + 2 * 7, "sign": 4 * 16, "light": 3 * 14,
                      "point": 12 * 2, "space": 2, "limit": 4, "road": 3, "health": 9}  # fmt: skip
     r = around(client, drive, setup["signals"], adjust=setup["adjust"])
     assert r["notes"] == []

@@ -13,7 +13,7 @@ import { AroundList } from './AroundList'
 import { SPEEDS, stepPlay, stopPlay, togglePlay, usePlay } from './play'
 import { type Scene as Around, sceneAt } from './surroundings'
 import {
-  adjustText, cameraAround, canMove, chosenSignals, type Camera, type Draft, fitCamera, lengthText, METHODS, partOf, pointAt, type Pose, poseAt, readout, ROLES, roundLength, toGround, toScreen, trustOf,
+  adjustText, cameraAround, canMove, chosenSignals, type Camera, type Draft, fitCamera, LAMP_OF, lengthText, METHODS, partOf, pointAt, type Pose, poseAt, readout, ROLES, roundLength, toGround, toScreen, trustOf,
   useVehicle, type View, zoomAt,
 } from './vehicle'
 import { drawScene, trueSize } from './vehicleDrawing'
@@ -168,7 +168,8 @@ function Readouts({ measurementId, signals, adjust, data, pose }: { measurementI
         const changed = own && typeof value === 'number' ? value * own.factor + own.offset : value
         const state = own?.values[String(value)] ?? signal.value_table?.[String(value)]
         const text = state ?? readout(changed, null, own?.unit || signal.unit, role === 'latitude' || role === 'longitude' ? 9 : 5)
-        return [<div key={role} title={[signal.name, adjustText(own)].filter(Boolean).join(': ')}><dt>{label}</dt><dd>{((role === 'brake' && pose?.braking) || pose?.slips.some((w) => w === role)) && <i className="brake-lamp" />}{text}{pose?.slips.some((w) => w === role) && ', slips'}</dd></div>]
+        const lamp = LAMP_OF[role]
+        return [<div key={role} title={[signal.name, adjustText(own)].filter(Boolean).join(': ')}><dt>{label}</dt><dd>{((role === 'brake' && pose?.braking) || pose?.slips.some((w) => w === role)) && <i className="brake-lamp" />}{lamp && pose?.lamps.includes(lamp) && <i className={`car-lamp ${lamp}`} />}{text}{pose?.slips.some((w) => w === role) && ', slips'}</dd></div>]
       })}
     </dl>
   )

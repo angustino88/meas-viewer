@@ -8,7 +8,7 @@ import { IconButton, Notice } from '../../shared/ui'
 import { signalsOf } from '../workspace/compare'
 import { MeaningEditor } from './MeaningEditor'
 import { SignalPicker } from './SignalPicker'
-import { adjustText, canMove, chosenSignals, type Draft, hasWheels, namesOf, partOf, ROLES, sameSetup, useVehicle } from './vehicle'
+import { adjustText, canMove, chosenSignals, type Draft, hasWheels, LAMP_OF, namesOf, partOf, ROLES, sameSetup, useVehicle } from './vehicle'
 import { type KindName, KINDS, type Side as LineSide, SIDES, valuesOf } from './vehicleInputs'
 import {
   adjusted, inputFor, inputOf, isAround, isListed, isSensorName, keyFor, kindOf, MOST_SENSORS, NEW_SENSOR, numbersOf, optionsOf, others, readKey, readMapping, sensorsOf, splitKey, without, withSuggestion, writeMapping,
@@ -65,6 +65,11 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
     const { [sensor]: _, ...rest } = current.options.sensors
     change({ ...without(current, (key) => isAround(key) && splitKey(key).sensor === sensor), options: { ...current.options, sensors: rest } })
   }
+  const row = ({ role, label }: (typeof ROLES)[number]) => (
+    <Row key={role} label={label} title={inputOf(role)} groups={groups} value={chosen.get(role) ?? null} note={adjustText(current.adjust[role])} edit={() => edit(role, label)}
+      onPick={(s) => put((key) => key === role, { [role]: s.id })} onClear={() => put((key) => key === role, {})} />
+  )
+  const lamps = ROLES.filter(({ role }) => role in LAMP_OF)
   const wheels = hasWheels(chosen)
   const turns = [...chosen].some(([role, s]) => role.startsWith('wheel_') && /^(rpm|rps|1\/min|u\/min|min-1|r\/min|rev\/|rad\/s)/i.test(current.adjust[role]?.unit || s.unit))
   const failed = error ?? keep.error?.message ?? suggest.error?.message
@@ -89,10 +94,8 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
           <ul>{problems.slice(0, 100).map((x) => <li key={x}>{x}</li>)}</ul>
         </div>
       )}
-      {ROLES.map(({ role, label }) => (
-        <Row key={role} label={label} title={inputOf(role)} groups={groups} value={chosen.get(role) ?? null} note={adjustText(current.adjust[role])} edit={() => edit(role, label)}
-          onPick={(s) => put((key) => key === role, { [role]: s.id })} onClear={() => put((key) => key === role, {})} />
-      ))}
+      {ROLES.filter(({ role }) => !(role in LAMP_OF)).map(row)}
+      <Fold title="Lamps of the car" note={String(lamps.filter(({ role }) => chosen.has(role)).length || 'none')}>{lamps.map(row)}</Fold>
       {wheels && chosen.has('speed') && <Choice label="Speed from" value={current.options.speed_signal} no="the wheels" yes="the speed signal" onChange={(speed_signal) => option({ speed_signal })} />}
       {wheels && <NumberField label="Track width" title="From the middle of the left wheel to the middle of the right wheel. In a curve they do not turn equally fast." value={current.options.track} min={0.5} max={3} unit="m" onChange={(track) => option({ track })} />}
       {turns && <NumberField label="Wheel radius" title="From the middle of the wheel to the road. Needed because these signals are turns, not speeds." value={current.options.wheel_radius} min={0.1} max={1} unit="m" onChange={(wheel_radius) => option({ wheel_radius })} />}

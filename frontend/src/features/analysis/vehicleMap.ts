@@ -29,6 +29,15 @@ const HOST: { input: string; role: VehicleRole; old: string; text: string }[] = 
   { input: 'host_vehicle_data.vehicle_powertrain.gear_transmission', role: 'gear', old: 'host.gear', text: 'Gear. Less than 0 is reverse, or Values: 7=reverse' },
   { input: 'host_vehicle_data.vehicle_localization.geodetic_position.latitude', role: 'latitude', old: 'host.latitude', text: 'GPS latitude' },
   { input: 'host_vehicle_data.vehicle_localization.geodetic_position.longitude', role: 'longitude', old: 'host.longitude', text: 'GPS longitude' },
+  // OSI has these names in LightState, but only for other vehicles. Those of the single lamps are not from OSI.
+  { input: 'host_vehicle_data.light_state.indicator_state', role: 'turn_signal', old: 'host.turn_signal', text: 'Turn signal as one state. Values: 0=off|1=left|2=right|3=hazard' },
+  { input: 'host_vehicle_data.light_state.indicator_left', role: 'turn_left', old: 'host.turn_left', text: 'Left turn lamp: whether it is on. If it flashes in the signal, it flashes in the picture. Not from OSI' },
+  { input: 'host_vehicle_data.light_state.indicator_right', role: 'turn_right', old: 'host.turn_right', text: 'Right turn lamp: whether it is on. Not from OSI' },
+  { input: 'host_vehicle_data.light_state.hazard_lights', role: 'hazard', old: 'host.hazard', text: 'Hazard lights: whether they are on. Not from OSI' },
+  { input: 'host_vehicle_data.light_state.head_light', role: 'low_beam', old: 'host.low_beam', text: 'Low beam: whether it is on. One signal for all headlights can be used for the low and the high beam. Values: 0=off|1=on' },
+  { input: 'host_vehicle_data.light_state.high_beam', role: 'high_beam', old: 'host.high_beam', text: 'High beam: whether it is on. Values: 0=off|1=on' },
+  { input: 'host_vehicle_data.light_state.front_fog_light', role: 'fog_front', old: 'host.fog_front', text: 'Front fog light: whether it is on' },
+  { input: 'host_vehicle_data.light_state.rear_fog_light', role: 'fog_rear', old: 'host.fog_rear', text: 'Rear fog light: whether it is on' },
 ]
 export const inputOf = (role: VehicleRole) => HOST.find((x) => x.role === role)!.input
 const DATA = 'sensor_data'

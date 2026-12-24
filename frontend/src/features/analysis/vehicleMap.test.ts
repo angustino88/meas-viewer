@@ -232,6 +232,15 @@ it('reads the example, and writes everything in it again', () => {
   expect(readMapping(writeMapping(draft, all), all, options)).toEqual({ draft, problems: [] })
 })
 
+it('has an example of every input', () => {
+  const there = new Set(readTable(example).slice(1).map((x) => keyOf(x[0]!)?.replace(/^\w+\//, '')))
+  const all = readTable(template).slice(1).map((x) => keyOf(x[0]!)).filter((x) => x !== null)
+  // A line is sent as distance, angle and curvature, or as c0 to c3. The example has both: lines in the first way, edges in the other one.
+  const other = /^lane\.(?!road_edge)\w+\.c[0-3]$|^lane\.road_edge_\w+\.(?!c[0-3]$|range$|valid$|type$)/
+  expect(all.length).toBeGreaterThan(150)
+  expect(all.filter((x) => !other.test(x) && !there.has(x))).toEqual([])
+})
+
 it('gives the numbers of all objects and lines a meaning at once', () => {
   const plain = { factor: 1, offset: 0, unit: '', values: {} }
   const signals = Object.fromEntries(['gear', 'a/object.1.type', 'a/object.2.type', 'b/object.1.type', 'a/lane.left.type', 'a/lane.right.type', 'a/lane.road_edge_left.type'].map((key) => [key, key]))

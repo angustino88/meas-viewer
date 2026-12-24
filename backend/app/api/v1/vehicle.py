@@ -120,6 +120,38 @@ def _is_on(unit: str, table: dict[str, str], raw: np.ndarray, own: Adjust) -> np
     return on
 
 
+def _lit(role: str, table: dict[str, str], raw: np.ndarray) -> np.ndarray:
+    """Whether a lamp is on. When the signal has texts, a number without a clear one is off."""
+    known = {float(number): meanings.meaning(role, text) for number, text in table.items()}
+    if set(known.values()) <= {"", meanings.INVALID}:  # they say nothing about the others
+        return (raw > 0) & ~np.isin(raw, [k for k, x in known.items() if x])
+    return np.isin(raw, [number for number, x in known.items() if x == "on"])
+
+
+def _lamps(
+    signals: dict[str, Signal], values: dict[str, np.ndarray], texts: dict, notes: list[str]
+) -> dict[str, np.ndarray]:
+    """Which lamps of the car are on: left, right, low_beam, high_beam, fog_front and fog_rear."""
+    lit = {role: _lit(role, texts[role], values[role]) for role in meanings.LAMPS if role in values}
+    sides = {side: [lit["hazard"]] if "hazard" in lit else [] for side in ("left", "right")}
+    if "turn_signal" in values:
+        means = {
+            float(k): meanings.meaning("turn_signal", v) for k, v in texts["turn_signal"].items()
+        }
+        for side, found in sides.items():
+            on = [number for number, x in means.items() if x in (side, "hazard")]
+            found.append(np.isin(values["turn_signal"], on))
+        if not {"left", "right"} & set(means.values()):
+            notes.append(
+                f"No text of {signals['turn_signal'].name} says which number is left or right."
+                " Click the pencil next to it under Signals."
+            )
+    # The lamp itself flashes, so it says more than the lever.
+    found = {side: np.any(x, axis=0) for side, x in sides.items() if x}
+    found |= {side: lit[f"turn_{side}"] for side in sides if f"turn_{side}" in lit}
+    return found | {x: lit[x] for x in lit if x.startswith(("low", "high", "fog"))}
+
+
 PROBLEMS = {
     ("acceleration_x", "wrong"): "{} does not fit to the changes of the speed, so it is not used."
     " Check its signal and its unit.",
@@ -339,6 +371,7 @@ def get_vehicle(
             braking = _is_on(own.unit or x.unit, texts[role], v, own)
         elif role == "gear" and back:
             backwards = np.isin(v, back)
+    lamps = _lamps(signals, values, texts, notes)
     speed, slips = None, {}
     if moving.speed is not None and len(t):
         near = np.searchsorted(moving.t_ns, t).clip(0, len(moving.t_ns) - 1)
@@ -369,6 +402,7 @@ def get_vehicle(
             "wheel": wheel,
             "braking": braking,
             "backwards": backwards,
+            "lamps": {name: np.ascontiguousarray(v) for name, v in lamps.items()},
         }
     )
 

@@ -1,5 +1,6 @@
 """Which signals of a recording move the car in the vehicle view, and which are around it."""
 
+import re
 from collections import defaultdict
 from dataclasses import dataclass
 
@@ -14,8 +15,8 @@ from app.api.schemas import (
     WantedSignal,
 )
 from app.domain.models import Signal, VehicleSetup, utcnow
-from app.processing import wheels
-from app.processing.names import words
+from app.processing import meanings, wheels
+from app.processing.names import split_words, words
 from app.processing.units import kind_of
 from app.services.around import suggest_around
 from app.services.matching import LIKELY, Row, rows_of, score, the_one, usable
@@ -94,6 +95,9 @@ _SIDES = {"left": "l", "le": "l", "lt": "l", "l": "l", "ri": "r", "rt": "r", "r"
 _NOT_THE_SPEED = {"steering", "error", "invalid", "valid", "status", "direction", "acceleration"}
 
 
+_LAMP_ROLES = {"turn_signal", *meanings.LAMPS}
+
+
 def _corner(x: Row) -> str | None:
     """Which wheel this is the speed of."""
     if x.unit.strip() and kind_of(x.unit) not in ("speed", "rotation", "turn rate"):
@@ -126,6 +130,65 @@ def suggest_wheels(rows: list[Row]) -> dict[str, str]:
     return best if wheels.usable(best) else {}
 
 
+_LEFT, _RIGHT = r"\b(left|lft|lt|le|li|links|l)\b", r"\b(right|rght|rt|ri|re|rechts|r)\b"
+_SIDE = rf"({_LEFT}|{_RIGHT})"
+_LIGHT = r"(lights?|lamps?|lmps?|lght|leuchten?|licht)"
+_HEAD = rf"\bhead ?{_LIGHT}"
+# In this order: the first one that fits counts
+_LAMP_NAMES = [
+    (role, re.compile(text))
+    for role, text in (
+        ("hazard", r"\bhazards?\b|\bwarn ?blink\w*"),
+        ("fog_rear", rf"\bfog\b.*\b(rear|rr|re|hinten)\b|\b(rear|rr|re)\b.*\bfog\b"
+                     rf"|\bnebel ?schlu(ss|ß) ?{_LIGHT}"),
+        ("fog_front", r"\bfog\b.*\b(front|frnt|frt|fr)\b|\b(front|frnt|frt|fr)\b.*\bfog\b"
+                      r"|\bnebel ?scheinwerfer"),
+        ("high_beam", rf"\b(hi|high|main) ?(beam|bm)s?\b|\bbeams? (hi|high|main)\b"
+                      rf"|{_HEAD} (hi|high)\b|\bfern ?licht"),
+        ("low_beam", rf"\b(lo|low|dipped) ?(beam|bm)s?\b|\bbeams? (lo|low)\b|{_HEAD}\b"
+                     r"|\babblend ?licht"),
+        ("turn_signal", rf"\bturn ?({_SIDE} )?(signals?|sig|sgnl|indicators?|ind|indcr|lever|lvr"
+                        rf"|{_LIGHT})\b|\bdirection indicators?\b|\bblinker|\bfahrtrichtungsanz"
+                        rf"|\bindicators? {_SIDE}|{_SIDE} indicators?\b"),
+    )
+]  # fmt: skip
+# Most names have none of these, and a recording can have 500,000 names.
+_MAYBE_A_LAMP = re.compile(
+    r"beam|bm|turn|blink|indicator|fahrtricht|fog|nebel|hazard|li(gh|ch)t|la?mp|leucht", re.I
+)
+_NOT_A_LAMP = {
+    "request", "req", "requested", "rq", "error", "err", "fault", "flt", "failure", "fail",
+    "defect", "defekt", "fehler", "invalid", "valid", "qf", "crc", "counter", "cnt", "count",
+    "available", "avail", "assist", "assistant", "enable", "enabled", "sensor", "level", "height",
+    "angle", "temperature", "temp", "voltage", "current", "obj", "object", "target", "tgt",
+    "track", "traffic", "road", "local", "sound", "volume", "trailer",
+}  # fmt: skip
+
+
+def _lamp(x: Row) -> str | None:
+    """Which lamp of the own car this is."""
+    if not _MAYBE_A_LAMP.search(x.name):
+        return None
+    parts = split_words(x.name)
+    if _NOT_A_LAMP & set(parts) or kind_of(x.unit) not in (None, "share"):
+        return None
+    text = " ".join(parts)
+    role = next((role for role, known in _LAMP_NAMES if known.search(text)), None)
+    if role != "turn_signal":
+        return role
+    left, right = bool(re.search(_LEFT, text)), bool(re.search(_RIGHT, text))
+    return role if left == right else "turn_left" if left else "turn_right"
+
+
+def suggest_lamps(rows: list[Row]) -> dict[str, str]:
+    """The shortest name of each lamp. Longer ones often say something about it."""
+    found: dict[str, str] = {}
+    for x in sorted(rows, key=lambda x: (len(x.name), x.source, x.name, x.group)):
+        if role := _lamp(x):
+            found.setdefault(role, x.id)
+    return found
+
+
 def suggest(s: Session, measurement_id: str) -> tuple[dict[str, str], dict[str, Adjust]]:
     """Signal IDs by their role. The view says that they are only suggested."""
     rows = [x for x in rows_of(s, measurement_id) if usable(x)]
@@ -145,6 +208,8 @@ def suggest(s: Session, measurement_id: str) -> tuple[dict[str, str], dict[str, 
         if scored[name]:
             best = min(scored[name], key=lambda p: (-p[0], len(p[1].name), p[1].source, p[1].name))
             found[name] = best[1].id
+    taken |= set(found.values())
+    found |= suggest_lamps([x for x in rows if x.id not in taken])
     if not {"latitude", "longitude"} <= set(found):
         found = {k: v for k, v in found.items() if k not in ("latitude", "longitude")}
     return found | around, adjust
@@ -163,7 +228,8 @@ def _setups(s: Session, owner: str) -> list[VehicleSetup]:
 def remembered(s: Session, measurement_id: str, owner: str) -> VehicleSetupOut | None:
     """The last choice of the user whose signals of the own car are all in this recording.
 
-    Objects can be missing: another car of the same kind can have a smaller radar.
+    Objects can be missing: another car of the same kind can have a smaller radar. So can lamps,
+    because not every car has fog lights.
     """
     setups = _setups(s, owner)
     names = {x["name"] for setup in setups for x in setup.signals.values()}
@@ -180,7 +246,7 @@ def remembered(s: Session, measurement_id: str, owner: str) -> VehicleSetupOut |
             if "." in key:  # many messages can have a signal "DistX"
                 rows = [r for r in rows if r.group == x["group"]]
             found[key] = the_one(rows, x["group"], x["source"])
-        if all(x for key, x in found.items() if "." not in key):
+        if all(x for key, x in found.items() if "." not in key and key not in _LAMP_ROLES):
             there = {key: x for key, x in found.items() if x}
             if not there:
                 continue

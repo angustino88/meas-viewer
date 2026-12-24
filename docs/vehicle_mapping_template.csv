@@ -12,6 +12,14 @@ host_vehicle_data.vehicle_brake_system.pedal_position_brake,,,,,,,,"Brake pedal:
 host_vehicle_data.vehicle_powertrain.gear_transmission,,,,,,,,"Gear. Less than 0 is reverse, or Values: 7=reverse"
 host_vehicle_data.vehicle_localization.geodetic_position.latitude,,,,,,,,GPS latitude
 host_vehicle_data.vehicle_localization.geodetic_position.longitude,,,,,,,,GPS longitude
+host_vehicle_data.light_state.indicator_state,,,,,,,,Turn signal as one state. Values: 0=off|1=left|2=right|3=hazard
+host_vehicle_data.light_state.indicator_left,,,,,,,,"Left turn lamp: whether it is on. If it flashes in the signal, it flashes in the picture. Not from OSI"
+host_vehicle_data.light_state.indicator_right,,,,,,,,Right turn lamp: whether it is on. Not from OSI
+host_vehicle_data.light_state.hazard_lights,,,,,,,,Hazard lights: whether they are on. Not from OSI
+host_vehicle_data.light_state.head_light,,,,,,,,Low beam: whether it is on. One signal for all headlights can be used for the low and the high beam. Values: 0=off|1=on
+host_vehicle_data.light_state.high_beam,,,,,,,,High beam: whether it is on. Values: 0=off|1=on
+host_vehicle_data.light_state.front_fog_light,,,,,,,,Front fog light: whether it is on
+host_vehicle_data.light_state.rear_fog_light,,,,,,,,Rear fog light: whether it is on
 sensor_data.moving_object.{n}.base.position.x,,,,,,,,Distance ahead of the sensor
 sensor_data.moving_object.{n}.base.position.y,,,,,,,,Distance to the side
 sensor_data.moving_object.{n}.base.position.z,,,,,,,,Height of the middle of the object above the sensor

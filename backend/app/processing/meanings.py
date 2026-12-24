@@ -122,6 +122,21 @@ _BRAKE = _rules(
     pressed=r"\b(pressed|depressed|applied|actuated|braking|on|true|yes|ja|active|activated|aktiv"
     r"|ein|an|betaetigt|betätigt|gedrueckt|gedrückt)\b",
 )
+_LAMP_OFF = (
+    r"\b(off|aus|no|not|none|nein|nicht|kein\w*|false|inactive|inaktiv|idle|neutral|released"
+    r"|deactivated|disabled)\b"
+)
+_LAMP_ON = (
+    r"\b(on|ein|an|yes|ja|true|active|aktiv|activated|enabled|pressed|lit"
+    r"|flash(es|ing|ed)?|blink(s|ing|t)?)\b"
+)
+_LOW_BEAM = r"\b(low|lo|dipped)\b|abblend"
+_HIGH_BEAM = r"\b(high|hi|main|full)\b|fern ?licht"
+# Lamps that are no beam. One signal can say all of them: off, parking light, low and high beam.
+_NO_BEAM = r"\b(parking|position|side|daytime|drl)\b|stand ?licht|tagfahr"
+_LAMP = _rules(off=_LAMP_OFF, on=_LAMP_ON)
+_LOW = _rules(off=rf"{_LAMP_OFF}|{_NO_BEAM}", on=rf"{_LOW_BEAM}|{_HIGH_BEAM}|{_LAMP_ON}")
+_HIGH = _rules(off=rf"{_LAMP_OFF}|{_NO_BEAM}|{_LOW_BEAM}", on=rf"{_HIGH_BEAM}|{_LAMP_ON}")
 _TYPES = _rules(
     pedestrian=r"\b(ped|peds|pedestrians?|persons?|people|humans?|child|children"
     r"|(fussg|fußg|fußg)\w+)\b",
@@ -154,6 +169,8 @@ _SIGNS = _rules(
     no_overtaking=r"overtak|passing|überhol|ueberhol",
     prohibition=r"prohibit|\bban\b|verbot|\bno ",
     warning=r"warn|danger|gefahr|achtung",
+    pedestrian_crossing=r"pedestrian cross|cross ?walk|zebra|(ü|ue)berweg",
+    priority_road=r"(priority|main) road|vorfahrt ?s?stra",
 )
 _RED, _YELLOW = r"\b(red|rot|rouge)", r"(yellow|amber|orange|gelb|jaune)"
 _LIGHTS = _rules(
@@ -172,6 +189,19 @@ def _gear(t: str) -> str:
     if not found and _FORWARD.search(t):
         return "forward"
     return found[0] if len(found) == 1 else ""
+
+
+def _turn(t: str) -> str:
+    """The side to which the turn signal is on."""
+    left, right = (
+        bool(re.search(words, t)) for words in (r"\b(l|left|links)\b", r"\b(r|right|rechts)\b")
+    )
+    off = bool(re.search(_LAMP_OFF, t))
+    if re.search(r"\b(hazards?|warn\w*|both|all|beide)\b", t) or left and right:
+        return "" if off else "hazard"
+    if left or right:
+        return "" if off else "left" if left else "right"
+    return "off" if off else ""
 
 
 def _first(rules: list[tuple[str, re.Pattern]], t: str, negated: bool = True) -> str:
@@ -201,9 +231,15 @@ def _point(t: str) -> str:
 
 POINTS = ["rear", "rear left", "left", "front left", "front", "front right", "right",
           "rear right", "center"]  # fmt: skip
+# Lamps of the own car that are on or off
+LAMPS = ("turn_left", "turn_right", "hazard", "low_beam", "high_beam", "fog_front", "fog_rear")
 _READ = {
     "gear": _gear,
     "brake": lambda t: _first(_BRAKE, t, False),
+    "turn_signal": _turn,
+    **dict.fromkeys(LAMPS, lambda t: _first(_LAMP, t, False)),
+    "low_beam": lambda t: _first(_LOW, t, False),
+    "high_beam": lambda t: _first(_HIGH, t, False),
     "object.type": lambda t: _first(_TYPES, t),
     "object.state": lambda t: _first(_STATES, t, False),
     "object.point": _point,
@@ -214,12 +250,15 @@ _READ = {
 _CHOICES = {
     "gear": ["reverse", "forward", "neutral", "park"],
     "brake": ["pressed", "released", INVALID],
+    "turn_signal": ["left", "right", "hazard", "off", INVALID],
+    **dict.fromkeys(LAMPS, ["on", "off", INVALID]),
     "object.type": ["car", "truck", "motorcycle", "bicycle", "pedestrian", "other"],
     "object.state": ["measured", "predicted", INVALID],
     "object.point": [*POINTS, INVALID],
     "lane.type": ["solid", "dashed", INVALID],
     "sign.type": ["speed limit", "end of speed limit", "stop", "give way", "no overtaking",
-                  "no entry", "prohibition", "warning", INVALID],
+                  "no entry", "prohibition", "warning", "pedestrian crossing", "priority road",
+                  INVALID],
     "light.color": ["off", "red", "yellow", "green", "red yellow", INVALID],
     # These are only shown as a text, so that every other text is as good.
     "object.movement": ["moving", "stopped", "stationary", INVALID],
@@ -275,6 +314,8 @@ def alone(key: str, number: float, texts: bool) -> str:
         return "reverse" if number in (-1, -2, -3) and not texts else NOT_REVERSE
     if about == "brake":
         return "pressed" if number > 0 else "released"
+    if about in LAMPS:  # "Auto" among other texts does not say whether the lamp is on
+        return "" if texts else "on" if number > 0 else "off"
     return (YES if number > 0 else NO) if how in (vocabulary.FLAG, vocabulary.THERE) else ""
 
 

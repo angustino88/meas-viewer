@@ -4,6 +4,7 @@ import {
 } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import type { CarLamp } from '../../api/types'
 import { AXLE } from './surroundings'
 
 /** x ahead, y to the left, z up from the road, in metres. */
@@ -137,20 +138,21 @@ function wheel(m: Look, x: number, y: number, radius = AXLE, width = 0.22) {
   return group
 }
 
-export interface CarModel { group: Group; front: Group[]; wheels: { place: 'fl' | 'fr' | 'rl' | 'rr'; tyre: Mesh }[]; lamps: Mesh[] }
+export interface CarModel { group: Group; front: Group[]; wheels: { place: 'fl' | 'fr' | 'rl' | 'rr'; tyre: Mesh }[]; lamps: Mesh[]; heads: Mesh[] }
 /** A car with the middle of its rear axle at 0. */
 export function car(m: Look): CarModel {
   made ??= shell()
   const lamp = solid(made.lamp, m.lamp)
+  const head = solid(made.light, m.light)
   const bar = box(0.03, 1.3, 0.035, m.lamp, BACK - 0.002, 0, 0.8, 0.012)
   const ends = [-1, 1].map((s) => box(0.03, 0.3, 0.09, m.lamp, BACK, s * 0.5, 0.795, 0.014))
   const group = new Group()
   group.add(
-    solid(made.body, m.body), solid(made.glass, m.glass), solid(made.dark, m.dark), solid(made.light, m.light), lamp, bar, ...ends,
+    solid(made.body, m.body), solid(made.glass, m.glass), solid(made.dark, m.dark), head, lamp, bar, ...ends,
     box(3.9, 1.32, 0.5, m.dark, 1.35, 0, 0.46), // below the body, behind the wheels
     box(0.03, 1.15, 0.13, m.dark, BACK + 0.002, 0, 0.42, 0.014), box(0.012, 0.46, 0.1, m.light, BACK - 0.008, 0, 0.6), box(0.03, 0.92, 0.12, m.dark, NOSE - 0.004, 0, 0.4, 0.014), box(0.02, 0.62, 0.02, m.light, NOSE, 0, 0.55, 0.008),
   )
-  const model: CarModel = { group, front: [], wheels: [], lamps: [lamp, bar, ...ends] }
+  const model: CarModel = { group, front: [], wheels: [], lamps: [lamp, bar, ...ends], heads: [head] }
   for (const [name, sign] of [['l', 1], ['r', -1]] as const) {
     for (const [axle, x] of [['f', BASE], ['r', 0]] as const) {
       const one = wheel(m, x, sign * 0.775)
@@ -163,6 +165,35 @@ export function car(m: Look): CarModel {
     group.add(mirror, ...[0.32, 1.2].map((x) => box(0.17, 0.02, 0.022, m.rim, x, sign * 0.895, 0.8, 0.009)))
   }
   return model
+}
+
+const LIT = (color: string) => new MeshBasicMaterial({ color, toneMapped: false })
+/** Lamps of the own car that are only seen while they are on, and their light on the road. */
+export function lampsOf(): Record<CarLamp, Group> {
+  const [amber, white, red] = [LIT('#ff9a0a'), LIT('#fff6d8'), LIT('#ff2718')]
+  const both = (make: (sign: number) => Mesh[]) => new Group().add(...make(1), ...make(-1))
+  const turn = (s: number) => new Group().add(
+    box(0.05, 0.2, 0.1, amber, BACK + 0.02, s * 0.67, 0.72, 0.02), box(0.24, 0.05, 0.07, amber, 3.38, s * 0.79, 0.62, 0.02), box(0.1, 0.035, 0.03, amber, 2.05, s * 0.985, 0.97, 0.012),
+  )
+  return {
+    left: turn(1), right: turn(-1),
+    low_beam: both((s) => [beam(s * 0.6, 20, 0.34, 0.5)]), high_beam: both((s) => [beam(s * 0.5, 42, 0.17, 0.5)]),
+    fog_front: both((s) => [box(0.05, 0.2, 0.09, white, NOSE - 0.02, s * 0.5, 0.36, 0.02), beam(s * 0.62, 9, 0.75, 0.4)]),
+    fog_rear: new Group().add(box(0.04, 0.2, 0.08, red, BACK - 0.01, 0, 0.42, 0.015)),
+  }
+}
+/** Light on the road, which ends softly to all sides. No signal says how far it really reaches. */
+function beam(y: number, reach: number, half: number, strength: number): Mesh {
+  const [v, colors, rows, columns]: [number[], number[], number, number] = [[], [], 10, 12]
+  const point = (i: number, k: number) => {
+    const [r, a] = [(i / rows) * reach, (k / columns) * 2 - 1]
+    v.push(NOSE + r * Math.cos(a * half), y + r * Math.sin(a * half), 0.02)
+    colors.push(1, 1, 1, strength * (1 - i / rows) ** 1.4 * (1 - a * a))
+  }
+  for (let i = 0; i < rows; i++) for (let k = 0; k < columns; k++) for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]] as const) point(i + a, k + b)
+  const geometry = onRoad(v)
+  geometry.setAttribute('color', new Float32BufferAttribute(colors, 4))
+  return new Mesh(geometry, new MeshBasicMaterial({ color: '#ffdf8a', vertexColors: true, transparent: true, depthWrite: false, toneMapped: false }))
 }
 
 function truck(m: Look): Group {

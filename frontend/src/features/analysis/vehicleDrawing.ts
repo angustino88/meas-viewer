@@ -2,10 +2,13 @@ import type { VehicleData } from '../../api/types'
 import { cssVar } from '../../shared/theme'
 import { drawLight, drawSign } from './signs'
 import { dashes, metres, nameOf, type Scene, WALKER } from './surroundings'
-import { type Camera, type Pose, roundLength, type Size, toScreen } from './vehicle'
+import { type Camera, ownSpeed, type Pose, roundLength, type Size, toScreen } from './vehicle'
 
 const CAR = { behind: 0.9, wheelbase: 2.7, ahead: 0.95, width: 1.8 } // m
 const RED = '#e5231b'
+const AMBER = '#ff9d0a'
+/** How the light falls on the road: from which place on each side, how far, how wide. Only a picture: no signal says how far it reaches. */
+const BEAMS = { fog_front: { side: 0.62, reach: 9, half: 0.75 }, low_beam: { side: 0.6, reach: 20, half: 0.34 }, high_beam: { side: 0.5, reach: 42, half: 0.17 } } as const
 /** With several sensors each one has a color, from those of the signals. Red stays for the brake lamps. */
 export const sensorColor = (sensor: string, sensors: string[]) => `--series-${(sensors.indexOf(sensor) % 7) + 1}`
 const LENGTH = CAR.behind + CAR.wheelbase + CAR.ahead
@@ -59,9 +62,31 @@ export function drawScene(ctx: CanvasRenderingContext2D, size: Size, camera: Cam
   if (!pose) return
   const near = scene && trueSize(camera) ? scene : null
   const colorOf = (sensor: string) => (sensors.length > 1 ? cssVar(sensorColor(sensor, sensors)) : null)
-  if (near) drawAround(ctx, size, camera, pose, near, { text, plot, muted }, colorOf)
+  if (near) drawBeams(ctx, at(pose.x, pose.y), camera.scale, pose.heading - (camera.angle ?? 0), pose)
+  const own = ownLabel(ctx, at(pose.x, pose.y), camera, pose)
+  if (near) drawAround(ctx, size, camera, pose, near, { text, plot, muted }, colorOf, own ? [own] : [])
   drawCar(ctx, at(pose.x, pose.y), near ? camera.scale : Math.max(camera.scale, SMALLEST / LENGTH), { ...pose, heading: pose.heading - (camera.angle ?? 0) }, { text, plot, muted })
   if (near) drawSensors(ctx, at(pose.x, pose.y), camera.scale, pose.heading - (camera.angle ?? 0), near, colorOf, muted)
+  if (own) drawName(ctx, own.text, own.left, own.top, { text, plot, muted })
+}
+
+const nameFont = () => `600 13px ${getComputedStyle(document.body).fontFamily}`
+function drawName(ctx: CanvasRenderingContext2D, text: string, left: number, top: number, color: Colors) {
+  Object.assign(ctx, { font: nameFont(), textAlign: 'center', textBaseline: 'alphabetic', lineJoin: 'round', lineWidth: 4, strokeStyle: color.plot, fillStyle: color.text })
+  ctx.strokeText(text, left, top)
+  ctx.fillText(text, left, top)
+}
+
+/** The speed of the own car, above it. */
+function ownLabel(ctx: CanvasRenderingContext2D, at: { left: number; top: number }, camera: Camera, pose: Pose) {
+  const text = ownSpeed(pose)
+  if (text === null) return null
+  const m = Math.max(camera.scale, SMALLEST / LENGTH)
+  const heading = pose.heading - (camera.angle ?? 0)
+  const middle = (LENGTH / 2 - CAR.behind) * m
+  const half = (Math.abs(Math.sin(heading)) * LENGTH + Math.abs(Math.cos(heading)) * CAR.width) * m / 2
+  ctx.font = nameFont()
+  return { text, left: at.left + middle * Math.cos(heading), top: at.top - middle * Math.sin(heading) - half - 12, width: ctx.measureText(text).width } // the marks of the sensors stick out a bit
 }
 
 /** Where the sensors are on the car, and where they look. So a wrong angle in the mapping can be seen. */
@@ -84,10 +109,34 @@ function drawSensors(ctx: CanvasRenderingContext2D, at: { left: number; top: num
   ctx.restore()
 }
 
+/** The light of the headlights and the front fog lights on the road. */
+function drawBeams(ctx: CanvasRenderingContext2D, at: { left: number; top: number }, m: number, heading: number, { lamps }: Pose) {
+  ctx.save()
+  ctx.translate(at.left, at.top)
+  ctx.rotate(-heading)
+  for (const name of ['fog_front', 'low_beam', 'high_beam'] as const) {
+    if (!lamps.includes(name)) continue
+    const { side, reach, half } = BEAMS[name]
+    for (const y of [-side, side]) {
+      const [x0, y0, r] = [(LENGTH - CAR.behind - 0.1) * m, y * m, reach * m]
+      const light = ctx.createRadialGradient(x0, y0, 0, x0, y0, r)
+      light.addColorStop(0, 'rgba(255, 214, 92, 0.42)')
+      light.addColorStop(1, 'rgba(255, 214, 92, 0)')
+      ctx.fillStyle = light
+      ctx.beginPath()
+      ctx.moveTo(x0, y0)
+      ctx.arc(x0, y0, r, -half, half)
+      ctx.closePath()
+      ctx.fill()
+    }
+  }
+  ctx.restore()
+}
+
 interface Colors { text: string; plot: string; muted: string }
 
 /** What the sensors see now: the lane lines, and the others on the road in their true size. */
-function drawAround(ctx: CanvasRenderingContext2D, size: Size, camera: Camera, pose: Pose, scene: Scene, color: Colors, colorOf: (sensor: string) => string | null) {
+function drawAround(ctx: CanvasRenderingContext2D, size: Size, camera: Camera, pose: Pose, scene: Scene, color: Colors, colorOf: (sensor: string) => string | null, taken: { left: number; top: number; width: number }[]) {
   const [cos, sin] = [Math.cos(pose.heading), Math.sin(pose.heading)]
   const at = (x: number, y: number) => toScreen(camera, size, pose.x + x * cos - y * sin, pose.y + x * sin + y * cos)
   const m = camera.scale
@@ -139,7 +188,6 @@ function drawAround(ctx: CanvasRenderingContext2D, size: Size, camera: Camera, p
     ctx.stroke()
     ctx.restore()
   }
-  const taken: { left: number; top: number; width: number }[] = []
   for (const x of scene.lights) if (x.x !== null && x.y !== null) {
     const p = at(x.x, x.y)
     ctx.save()
@@ -159,10 +207,7 @@ function drawAround(ctx: CanvasRenderingContext2D, size: Size, camera: Camera, p
     taken.push({ left: p.left, top: p.top + 5, width: 28 })
   }
   // The closest ones first. A name that would cover another one is only in the list.
-  ctx.font = `600 13px ${getComputedStyle(document.body).fontFamily}`
-  ctx.textAlign = 'center'
-  ctx.lineJoin = 'round'
-  ctx.textBaseline = 'alphabetic'
+  ctx.font = nameFont()
   for (const group of scene.groups) { // one name for what several sensors see
     const o = group[0]!
     const p = at(o.x, o.y)
@@ -172,11 +217,7 @@ function drawAround(ctx: CanvasRenderingContext2D, size: Size, camera: Camera, p
     const top = o.side < -0.5 ? p.top + half + 16 : p.top - half - 6 // away from what is on the other side
     if (p.left < 0 || p.left > size.width || taken.some((x) => Math.abs(x.left - p.left) < (x.width + width) / 2 + 6 && Math.abs(x.top - top) < 17)) continue
     taken.push({ left: p.left, top, width })
-    ctx.lineWidth = 4
-    ctx.strokeStyle = color.plot
-    ctx.strokeText(text, p.left, top)
-    ctx.fillStyle = color.text
-    ctx.fillText(text, p.left, top)
+    drawName(ctx, text, p.left, top, color)
   }
 }
 
@@ -227,17 +268,30 @@ function drawCar(ctx: CanvasRenderingContext2D, at: { left: number; top: number 
   box(-0.35, -0.55, 0.3, 1.1, 0.12)
   ctx.fill()
   ctx.globalAlpha = 1
+  const lamp = (on: boolean, light: string, glow = 12) => {
+    ctx.fillStyle = on ? light : color.muted
+    ctx.fill()
+    if (!on) return
+    ctx.shadowColor = light
+    ctx.shadowBlur = glow
+    ctx.fill()
+    ctx.shadowBlur = 0
+  }
+  const front = length - CAR.behind
+  for (const side of [-1, 1]) {
+    const beam = pose.lamps.includes('low_beam') || pose.lamps.includes('high_beam')
+    if (beam) { box(front - 0.34, side < 0 ? -half + 0.24 : half - 0.64, 0.26, 0.4, 0.08); lamp(true, '#ffe9a3') }
+    if (pose.lamps.includes('fog_front')) { box(front - 0.16, side < 0 ? -0.5 : 0.28, 0.14, 0.22, 0.05); lamp(true, '#ffe9a3', 8) }
+    if (pose.lamps.includes(side < 0 ? 'left' : 'right')) for (const x of [front - 0.62, -CAR.behind + 0.22]) {
+      box(x, side < 0 ? -half - 0.02 : half - 0.24, 0.42, 0.26, 0.08)
+      lamp(true, AMBER, 16)
+    }
+  }
+  if (pose.lamps.includes('fog_rear')) { box(-CAR.behind - 0.06, -0.11, 0.2, 0.22, 0.05); lamp(true, RED) }
   for (const side of [-1, 1]) {
     const y = side < 0 ? -half + 0.1 : half - 0.55
     box(-CAR.behind - 0.06, y, 0.26, 0.45, 0.06)
-    ctx.fillStyle = pose.braking ? RED : color.muted
-    ctx.fill()
-    if (pose.braking) {
-      ctx.shadowColor = RED
-      ctx.shadowBlur = 12
-      ctx.fill()
-      ctx.shadowBlur = 0
-    }
+    lamp(pose.braking, RED)
     if (pose.backwards) { // white lamps, next to the red ones
       box(-CAR.behind - 0.06, side < 0 ? -0.36 : 0.12, 0.26, 0.24, 0.05)
       ctx.fillStyle = '#ffffff'

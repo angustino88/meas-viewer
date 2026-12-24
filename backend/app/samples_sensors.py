@@ -6,6 +6,8 @@ Everything is invented, and so are the names of the signals.
 
 import numpy as np
 
+from app.samples_sight import RCS, in_picture
+
 OBJECTS = 32  # in the list of the radar
 FIRST = 1408  # the identifier of object 1 is the next one
 CLASSES = {1: "Car", 2: "Truck", 3: "Pedestrian", 4: "Bicycle", 5: "Motorcycle"}
@@ -16,7 +18,7 @@ EDGES = {"Left": 5.4, "Right": -5.0}  # m from the middle of the own lane
 LINES = {"Left": 1.75, "Right": -1.75, "NextLeft": 5.25, "NextRight": -4.85}
 
 # One CAN FD message for each object, with all that the radar says about it
-_OBJECT = """BO_ {id} Object_{n}: 24 RADAR
+_OBJECT = """BO_ {id} Object_{n}: 32 RADAR
  SG_ Obj{n}_DistX : 0|12@1+ (0.05,0) [0|204] "m" ESP
  SG_ Obj{n}_DistY : 12|12@1- (0.05,0) [-102|102] "m" ESP
  SG_ Obj{n}_RelVelX : 24|12@1- (0.05,0) [-102|102] "m/s" ESP
@@ -46,6 +48,9 @@ _OBJECT = """BO_ {id} Object_{n}: 24 RADAR
  SG_ Obj{n}_RelVelXStd : 171|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj{n}_RelVelYStd : 176|5@1+ (0.02,0) [0|0.62] "m/s" ESP
  SG_ Obj{n}_YawRate : 181|11@1- (0.1,0) [-102|102] "deg/s" ESP
+ SG_ Obj{n}_AccelY : 192|10@1- (0.05,0) [-25|25] "m/s2" ESP
+ SG_ Obj{n}_AccelXStd : 202|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
+ SG_ Obj{n}_AccelYStd : 207|5@1+ (0.05,0) [0|1.55] "m/s2" ESP
 
 """
 _HEADER = """BO_ 1360 RadarHeader: 5 RADAR
@@ -100,6 +105,7 @@ _SIGN = """BO_ {id} CameraSign_{n}: 12 CAMERA
  SG_ Sign{n}_Country : 78|2@1+ (1,0) [0|3] "" ESP
  SG_ Sign{n}_Width : 80|5@1+ (0.05,0) [0|1.55] "m" ESP
  SG_ Sign{n}_Height : 88|5@1+ (0.05,0) [0|1.55] "m" ESP
+ SG_ Sign{n}_Unit : 93|2@1+ (1,0) [0|3] "" ESP
 
 """
 _LIGHT = """BO_ {id} CameraLight_{n}: 12 CAMERA
@@ -205,6 +211,7 @@ _VALUES = {
                 5: "Wild animals",
             },
             "Lane": LANES,
+            "Unit": {0: "None", 1: "km/h", 2: "mph"},
             "Country": {0: "Unknown", 1: "Germany"},
         }.items()
     },
@@ -255,7 +262,10 @@ SIGNS = [
     (25, -5.5, 1, 30, 2.2, 2, 5), (39, -5.5, 2, 30, 2.2, 0, 5), (47, -5.5, 3, 0, 2.3, 1, 5),
     (52, 6.1, 5, 0, 2.2, 0, 2), (59, -5.5, 1, 30, 2.2, 0, 5), (67.5, -5.5, 7, 0, 2.2, 0, 5),
 ]  # fmt: skip
-SIGN_SIZES = {3: (0.9, 0.8)}  # m. The others are as wide as they are high
+# m, as in Germany where one drives 21 to 80 km/h. The others are as wide as they are high. They are
+# larger on faster roads, and the largest above a motorway
+SIGN_SIZES = {3: (0.9, 0.8), 8: (0.9, 0.9), 9: (0.9, 0.8)}
+FASTER, ABOVE = 1.25, 2.0  # times larger
 LIMITS = [(0, 0), (15.5, 50), (25, 30), (39, 50), (59, 30)]  # km/h from this second on
 # In m behind the place where the car stops, to the side, and up: the light for the own car, the one
 # for those who turn left, on the other side of the crossing, and the one for pedestrians
@@ -289,10 +299,10 @@ def about(t: np.ndarray, one: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
     closer = np.maximum(-one["speed_x"], 1e-3)
     over_ground = np.abs(one["speed_x"] + one["own"])
     still = (over_ground < 0.4) & (np.abs(one["speed_y"]) < 0.4)
-    accel = np.gradient(one["speed_x"], t)
+    accel, sideways = np.gradient(one["speed_x"], t), np.gradient(one["speed_y"], t)
     turns = np.gradient(np.unwrap(one["heading"]), t)
     changes = np.diff(one["id"] * there, prepend=0, append=0) != 0
-    for x in (accel, turns):
+    for x in (accel, sideways, turns):
         x[changes[1:] | changes[:-1]] = 0  # the speed of another one is no acceleration
     # Only what is in front of the car. 25.5 means that there is no time.
     hits = (np.abs(one["distance_y"]) < 1.8) & (one["distance_x"] < 25 * closer)
@@ -311,8 +321,9 @@ def about(t: np.ndarray, one: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
         "MotionType": np.where(one["parked"] > 0, 4, np.where(still, 3, 2)),
         "RefPoint": np.where(one["against"] > 0, 4, 0),
         "Selected": one["selected"],
-        "RCS": np.choose(one["class"].astype(int), [0, 10, 25, -5, 2, 5]),
-        "AccelX": np.clip(accel, -25, 25),
+        "RCS": RCS[one["class"].astype(int)],
+        "AccelX": np.clip(accel, -25, 25), "AccelY": np.clip(sideways, -25, 25),
+        "AccelXStd": 0.15 + far * 0.005, "AccelYStd": 0.2 + far * 0.008,
         "Age": np.minimum(age, 1023),
         "TTC": np.where(hits, one["distance_x"] / closer, NO_TIME),
         "DistXStd": 0.1 + far * 0.003, "DistYStd": 0.1 + far * 0.008,
@@ -345,11 +356,21 @@ class Camera:
     """Signs, the light, the edges and the free space, from a camera at this place on the car."""
 
     def __init__(
-        self, x: float, z: float, road: tuple, signs: list, lights: list, seen: float = SEEN
-    ) -> None:
-        self.x, self.z, self.seen = x, z, seen
+        self, x: float, z: float, road: tuple, signs: list, lights: list, seen: float = SEEN,
+        larger: float = 1,
+    ) -> None:  # fmt: skip
+        self.x, self.z, self.seen, self.larger = x, z, seen, larger
         self.stands, self.lamps = signs, lights
-        self.way, self.xs, self.ys, self.turn = road
+        self.way, self.xs, self.ys, self.turn = self.road = road
+        self.look([], {"x": np.zeros(1)})
+
+    def look(self, others: list[dict], own: dict) -> None:
+        """A truck can be in front of the signs and lights."""
+        place = {"name": "Cam", "x": self.x, "y": 0.0, "z": self.z}
+        lamps = [at for _, _, at, *_ in self.lamps]
+        boards = [(at, side, up) for at, side, _, _, up, *_ in self.stands] + lamps
+        free = in_picture(boards, self.road, others, own, place)
+        self.free, self.lit = free[: len(self.stands)], free[len(self.stands) :]
 
     def _place(self, at: float, side: float, own: tuple[float, float, float]):
         h = np.interp(at, self.way, self.turn)
@@ -358,28 +379,32 @@ class Camera:
         c, s = np.cos(own[2]), np.sin(own[2])
         return dx * c + dy * s - self.x, dy * c - dx * s
 
-    def signs(self, own: tuple) -> dict[int, dict[str, float]]:
+    def signs(self, own: tuple, now: int) -> dict[int, dict[str, float]]:
         """Each sign keeps its place in the list and its ID, until it is some metres behind."""
         found = {n: {} for n in range(1, len(SIGN_IDS) + 1)}
         for i, (at, side, kind, value, up, more, lane) in enumerate(self.stands):
             x, y = self._place(at, side, own)
-            in_picture = abs(y) < x < self.seen
-            if in_picture or (-8 < x < self.seen and abs(y) < 10):  # still known for a moment
-                width, height = SIGN_SIZES.get(kind, (0.6, 0.6))
+            ahead = abs(y) < x < self.seen
+            if ahead and not self.free[i][now]:
+                continue
+            if ahead or (-8 < x < self.seen and abs(y) < 10):  # still known for a moment
+                larger = ABOVE if up > 5 else self.larger
+                width, height = (v * larger for v in SIGN_SIZES.get(kind, (0.6, 0.6)))
                 found[i % len(found) + 1] = {
                     "ID": 20 + i, "Valid": 1, "Type": kind, "Value": value,
                     "DistX": x, "DistY": y, "DistZ": up - 0.32 - self.z,
-                    "Confidence": min(99, 110 - max(x, 0)), "ExistProb": 98 if in_picture else 60,
+                    "Confidence": min(99, 110 - max(x, 0)), "ExistProb": 98 if ahead else 60,
                     "Passed": x < 0, "Supplement": more, "Lane": lane, "Country": 1,
-                    "Width": width, "Height": height,
+                    "Width": width, "Height": height, "Unit": int(kind in (1, 2)),
                 }  # fmt: skip
         return found
 
-    def lights(self, own: tuple, p: float) -> dict[int, dict[str, float]]:
+    def lights(self, own: tuple, p: float, now: int) -> dict[int, dict[str, float]]:
         found = {n: {} for n in range(1, len(LIGHT_IDS) + 1)}
-        for n, number, (at, side, up), color, flashing, arrow, kind, lane, height in self.lamps:
+        for free, one in zip(self.lit, self.lamps, strict=True):
+            n, number, (at, side, up), color, flashing, arrow, kind, lane, height = one
             x, y = self._place(at, side, own)
-            if 1 < x < self.seen and abs(y) < x:
+            if 1 < x < self.seen and abs(y) < x and free[now]:
                 found[n] = {
                     "ID": number, "Valid": 1, "Color": int(color(np.array(p))),
                     "Flashing": flashing,
