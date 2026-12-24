@@ -149,8 +149,15 @@ _OF_THING: dict[str, Rules] = {
 }
 
 
+# The last word of each of them. Most names have none, and a recording can have 500,000 names.
+_ANY_THING = re.compile("|".join({known[-1] for x in _THINGS.values() for known in x}), re.I)
+
+
+@lru_cache(maxsize=200_000)
 def _thing(name: str) -> tuple[str, tuple[str, ...], list[str]] | None:
     """The kind of the thing, the words up to it, and those after it."""
+    if not _ANY_THING.search(name):
+        return None
     all_ = split_words(name)
     for kind, names in _THINGS.items():
         for known in names:
