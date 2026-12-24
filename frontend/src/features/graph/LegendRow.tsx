@@ -6,7 +6,7 @@ import { previewValue } from '../workspace/data'
 import { Letter } from '../workspace/Letter'
 import { type PlottedSignal, type ProbeName, useWorkspace } from '../workspace/store'
 import { openStyle } from '../workspace/shortcuts'
-import { colorOf, dashOf, isOutline, markerPath, writeValue } from '../workspace/style'
+import { colorOf, dashOf, isOutline, isOutside, markerPath, writeValue } from '../workspace/style'
 import { useHover } from './hover'
 import { hasPoints } from './samples'
 
@@ -86,7 +86,7 @@ function Value({ name, s, exact }: { name: ProbeName; s: PlottedSignal; exact: P
     if (exact.value === null) return <span className="legend-value muted">{NOTES[exact.quality]}</span>
     const sample = exact.sample_t_ns === null ? '' : `, sample at ${formatSeconds(exact.sample_t_ns)} s`
     return (
-      <span className="legend-value" title={`${formatValue(exact.value)}${exact.text ? ` = ${exact.text}` : ''}\n${NOTES[exact.quality]}${sample}`}>
+      <span className={`legend-value ${isOutside(s.style, exact.value) ? 'outside' : ''}`} title={`${isOutside(s.style, exact.value) ? 'Beyond the limits\n' : ''}${formatValue(exact.value)}${exact.text ? ` = ${exact.text}` : ''}\n${NOTES[exact.quality]}${sample}`}>
         {exact.text ?? writeValue(exact.value, s.style.format, short(exact.value))}
       </span>
     )
@@ -95,5 +95,5 @@ function Value({ name, s, exact }: { name: ProbeName; s: PlottedSignal; exact: P
   const v = t === undefined ? undefined : previewValue(s.id, t)
   if (v === undefined || v === null) return <span className="legend-value muted">…</span>
   const text = s.value_table?.[v] ?? writeValue(v, s.style.format, short(v))
-  return <span className="legend-value muted" title={text}>≈ {text}</span>
+  return <span className={`legend-value muted ${isOutside(s.style, v) ? 'outside' : ''}`} title={text}>≈ {text}</span>
 }

@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { IconButton } from '../../shared/ui'
+import { findValues } from '../analysis/events'
 import { useLayout } from '../workspace/shortcuts'
 import { COLORS, useWorkspace } from '../workspace/store'
 import { CONNECTIONS, FORMATS, isOutline, LINES, markerPath, MARKERS, MARKS, dashOf, type SignalStyle } from '../workspace/style'
@@ -73,11 +74,40 @@ export function StylePanel({ mine }: { mine: boolean }) {
         draw={(marker) => <path d={markerPath(marker, 5)} transform="translate(18 9)" strokeWidth="1.8" fill={isOutline(marker) ? 'none' : 'currentColor'} />} />
       <Choice label="Show points" options={MARKS} value={style.marks} pick={(marks) => set({ marks })} />
       <Choice label="Values" options={FORMATS} value={style.format} pick={(format) => set({ format })} />
+      <div className="style-limits" role="group" aria-label="Limits" title="A line for each limit, and what is beyond it in red. A line can only be seen when the Y axis reaches it">Limits
+        <span>
+          <Limit key={`low ${ids}`} label="Lowest allowed value" hint="from" value={style.low} set={(low) => set({ low })} /> to
+          <Limit key={`high ${ids}`} label="Highest allowed value" hint="to" value={style.high} set={(high) => set({ high })} />
+        </span>
+      </div>
+      {style.low !== null && style.high !== null && style.low > style.high && <p className="error-text small">The first limit is above the second one.</p>}
+      {ids.length === 1 && !first.recording && (style.low !== null || style.high !== null) && (
+        <button type="button" className="style-find" onClick={() => {
+          findValues(first, [...(style.low === null ? [] : [['<', style.low] as ['<', number]]), ...(style.high === null ? [] : [['>', style.high] as ['>', number]])], 'any')
+          useLayout.setState({ styling: null, bottom: 'events' })
+        }}>Find every time beyond the limits</button>
+      )}
       <footer>
         <span className="muted small">Kept in this browser, by signal name</span>
         <button type="button" onClick={() => setStyle(ids, null)}>Reset</button>
       </footer>
     </div>
+  )
+}
+
+/** A number that can be left out. It counts as soon as it is one. */
+function Limit({ label, hint, value, set }: { label: string; hint: string; value: number | null; set: (value: number | null) => void }) {
+  const [typed, setTyped] = useState(value === null ? '' : String(value))
+  const read = (text: string) => (text.trim() ? Number(text.replace(',', '.')) : null)
+  useEffect(() => { if (read(typed) !== value) setTyped(value === null ? '' : String(value)) }, [value]) // after a reset
+  const wrong = typed.trim() !== '' && !Number.isFinite(read(typed))
+  return (
+    <input className={wrong ? 'wrong' : ''} inputMode="decimal" aria-label={label} aria-invalid={wrong} placeholder={hint} value={typed}
+      onChange={(e) => {
+        setTyped(e.target.value)
+        const number = read(e.target.value)
+        if (number === null || Number.isFinite(number)) set(number)
+      }} />
   )
 }
 

@@ -60,3 +60,11 @@ it('writes values in the chosen format', async () => {
   expect(writeValue('Running', 'hex', 'Running')).toBe('Running')
   expect(writeValue(12, 'auto', 'twelve')).toBe('twelve')
 })
+
+it('knows what is beyond the limits, and saves only numbers as limits', async () => {
+  const { isOutside, cleanStyle, DEFAULT_STYLE } = await open()
+  expect([1, 2, 5, 9, null, 'Off'].map((v) => isOutside({ low: 2, high: 5 }, v))).toEqual([true, false, false, true, false, false])
+  expect(isOutside(DEFAULT_STYLE, 1e9)).toBe(false)
+  expect(cleanStyle({ low: 0, high: null })).toEqual({ low: 0, high: null })
+  expect(cleanStyle({ low: '3', high: NaN })).toEqual({})
+})

@@ -10,7 +10,7 @@ import { partsOf } from './data'
 import { chooseSignals } from './signalFile'
 import { type ProbeName, PROBES, useWorkspace } from './store'
 
-export type BottomPanel = 'trace' | 'statistics' | 'events' | 'bookmarks' | 'xy' | 'vehicle' | 'bus'
+export type BottomPanel = 'trace' | 'statistics' | 'events' | 'table' | 'bookmarks' | 'histogram' | 'spectrum' | 'xy' | 'vehicle' | 'bus'
 
 /** Signals whose properties are open, and the legend row next to which they are shown. */
 interface Styling { ids: string[]; x: number; top: number; bottom: number }
@@ -211,6 +211,9 @@ export const SHORTCUTS = {
     image: { label: 'Save the graph as an image', show: 'Shift S', keys: ['shift+s'], run: (s) => s.panes.length && void import('../graph/image').then((x) => x.saveImage()) },
     copyImage: { label: 'Copy the graph as an image', show: 'Shift C', keys: ['shift+c'], run: (s) => s.panes.length && void import('../graph/image').then((x) => x.copyImage()) },
     xyPlot: { label: 'XY plot', show: 'J', keys: ['j'], run: () => useLayout.setState((x) => ({ bottom: x.bottom === 'xy' ? null : 'xy' })) },
+    table: { label: 'Samples as a table', show: 'Shift L', keys: ['shift+l'], run: () => useLayout.setState((x) => ({ bottom: x.bottom === 'table' ? null : 'table' })) },
+    histogram: { label: 'Histogram: how long a signal had which values', show: 'Shift H', keys: ['shift+h'], run: () => useLayout.setState((x) => ({ bottom: x.bottom === 'histogram' ? null : 'histogram' })) },
+    spectrum: { label: 'Spectrum: the frequencies in a signal', show: 'Shift Q', keys: ['shift+q'], run: () => useLayout.setState((x) => ({ bottom: x.bottom === 'spectrum' ? null : 'spectrum' })) },
     vehicle: { label: 'Vehicle from above', show: 'Shift V', keys: ['shift+v'], run: () => useLayout.setState((x) => ({ bottom: x.bottom === 'vehicle' ? null : 'vehicle' })) },
     play: { label: 'Play or pause: P1 moves by itself', show: 'Shift Space', keys: ['shift+ '], run: togglePlay },
     sampleBack: { label: 'Probe to the previous sample', show: '<', keys: ['<'], run: (s) => stepSample(s, false) },
@@ -236,6 +239,7 @@ export const SHORTCUTS = {
     },
     remove: { label: 'Remove the selected signals', show: 'Delete', keys: ['delete'], run: (s) => s.removeSelected() },
     clear: { label: 'Remove all signals', show: 'Shift Delete', keys: ['shift+delete'], run: (s) => s.clear() },
+    restore: { label: 'Bring back the signals removed last', show: 'Ctrl Z', keys: ['ctrl+z'], run: (s) => s.restore() },
     // Ctrl T in CANape, but every browser opens a new tab with it.
     invert: { label: 'Invert the selection (Ctrl T in CANape)', show: 'Shift T', keys: ['shift+t'], run: (s) => s.invertSelection() },
     deselect: { label: 'Select nothing', show: 'Esc', keys: ['escape'], run: (s) => s.select(null) },
@@ -257,7 +261,7 @@ const COMMANDS = Object.assign({}, ...Object.values(SHORTCUTS)) as Record<Comman
 export const allCommands = () => Object.entries(COMMANDS) as [Command, Shortcut][]
 const BY_KEY = new Map(Object.values(COMMANDS).flatMap((c) => c.keys.map((k) => [k, c] as const)))
 // Before the first signal is read, the length of a recording can be unknown.
-const ALWAYS = new Set([COMMANDS.help, COMMANDS.guide, COMMANDS.import, COMMANDS.list, COMMANDS.search, COMMANDS.panel, COMMANDS.palette, COMMANDS.displays, COMMANDS.compute, COMMANDS.compare, COMMANDS.xyPlot, COMMANDS.vehicle])
+const ALWAYS = new Set([COMMANDS.help, COMMANDS.guide, COMMANDS.import, COMMANDS.list, COMMANDS.search, COMMANDS.panel, COMMANDS.palette, COMMANDS.displays, COMMANDS.compute, COMMANDS.compare, COMMANDS.xyPlot, COMMANDS.table, COMMANDS.histogram, COMMANDS.spectrum, COMMANDS.vehicle])
 
 function execute(command: Shortcut) {
   const s = useWorkspace.getState()

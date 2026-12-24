@@ -8,11 +8,15 @@ Browser-based viewer for automotive measurement files and logs of CAN, LIN, Flex
 - **Uploads:** in the background while you work, with pause, speed and time left. They continue after a lost connection, a reload or a restart, and every part is verified
 - **Graph window:** lanes on one time axis, a legend with live values, a colored Y axis per signal, and an overview of the whole recording
 - **Sample details:** every recorded sample as a point, with its exact value, time and index
-- **One or two probes (P1, P2):** values from the original samples, difference, and min/max/mean/RMS between them. Hold a probe and point at a curve to see its value there
+- **One or two probes (P1, P2):** values from the original samples, difference, and min/max/mean/RMS/standard deviation between them, to sort, copy or save as CSV. Hold a probe and point at a curve to see its value there
 - **Event search:** find every time range in which conditions on signals are true, also across different sample rates, or check all signals with a name such as `*_Status` at once
 - **Search in many recordings:** the same search in any number of recordings, also of cars whose signals have other names, units or texts. One table shows all hits, and a click opens the recording there
 - **Bus health:** lost frames, live counters, checksums (CRC), invalid values, error frames, cycle times and bus load
 - **Computed signals:** ready formulas for faults and common values, or your own ones over any signals, with derivative, integral, moving mean and conditions
+- **Table:** the recorded samples as rows, one for each sample or each change of a signal, with the values of the others at this time
+- **Histogram:** how long a signal had which values or was in which state, and a click lists every such time range
+- **Spectrum:** the frequencies in a signal, with the strongest ones, for vibrations and oscillations
+- **Limits:** two lines for a signal, its curve in red beyond them, and one click to find every such time
 - **XY plot:** one signal over another, linked to the probes
 - **Vehicle from above:** the car on the path it drives, with steering, brake lights, turn signals, headlights and gear, from the signals on the CAN bus, with everything that its radars and cameras see: other road users, lanes, traffic signs and lights. It can be played like a film, and a mapping file connects it to the signals of your cars
 - **Comparison:** up to four recordings in one graph, moved in time until they match
@@ -298,6 +302,8 @@ you like. The server unpacks them, and every MF4, MDF, BLF and ASC file in them 
 | Focus on a few of many signals | Untick the others: their lanes fold into one line below, and the ticked ones share the window. Click this line to list them and tick them again. Or select some and press `−` to show only these |
 | Read long names of states | The legend and the Y axis make room for them. Drag the right edge of the legend for more, or point at the value to see all of it |
 | Change how a signal looks | Double-click or right-click it in the legend, or `Alt` `Enter`: color, line, thickness, connection, sample points, number format. With several selected, it changes all of them |
+| Set limits for a signal | Double-click it in the legend and enter them under **Limits**, see [Values of a signal](#values-of-a-signal) |
+| Bring back removed signals | `Ctrl` `Z`, or **Undo** in the message, up to 20 steps |
 | Zoom | Draw a rectangle over the curves; over several lanes it is a time range for all of them. `Esc` while drawing gives it up. Or turn the wheel for the time only |
 | Fit, stack | `F` fits the signals, `B` stacks them so that none covers another one |
 | Fit to the probes | `Shift` `F` fits the signals to the time between P1 and P2; `I` changes only the time |
@@ -319,6 +325,9 @@ you like. The server unpacks them, and every MF4, MDF, BLF and ASC file in them 
 | Calculate a signal | `U` or the **fx** button next to the search. Pick a quick formula, or type one with signal names |
 | Change a formula | The pencil next to the signal in the list. Or double-click the signal in the legend, then **Change formula** |
 | Plot one signal over another | Select both and press `J`. Click a point to put P1 on it |
+| See how long a signal had which values | Select it and press `Shift` `H` |
+| Find the frequency of a vibration | Select the signal and press `Shift` `Q` |
+| Read the samples as a table | `Shift` `L`. Click a row to put the probe on it |
 | See the car drive | `Shift` `V` opens **Vehicle**, `Shift` `Space` plays and pauses. Click the path to put P1 there |
 | Compare recordings | `Shift` `A` or **Compare** |
 | Write a comment | `Shift` `B` for P1 or P1 to P2. The **Bookmarks** tab lists all of them; click one to go there |
@@ -346,6 +355,30 @@ function. P1 is the [measurement cursor](https://help.vector.com/CANape/24/en/He
 `Ctrl` with arrows), P2 the [difference cursor](https://help.vector.com/CANape/24/en/Help/html/index.html#1277092235) (`,`, and `Shift` with arrows).
 Press `F1` or the keyboard button at the top right for the complete list.
 
+### Values of a signal
+
+![Histogram of a signal with limits](docs/histogram.png)
+
+Three panels below the graph show the original samples of a signal in other ways. **Histogram** and **Spectrum** show the signal that is
+selected in the graph, or one that you choose there, for the visible time or from P1 to P2.
+
+| Panel | What it shows |
+|---|---|
+| **Table** | One row for each sample of one signal, or for each of its changes, with the values of all signals in the graph at this time. Gray values are from an earlier sample. It follows the active probe |
+| **Histogram** | For how much of the time the signal had which values. States have a table with their share, how many times each one came, and the longest time in one piece. Click a bar or a state to list the times in **Events** |
+| **Spectrum** | The amplitude of each frequency, in the unit of the signal: a sine of 3 V is a peak of 3 V. Zoom with the wheel or by dragging. **Averaged** shows less noise, but less exact frequencies |
+
+- A value counts from its sample until the next one, as in **Events**. So a signal that is sent more often while it changes still has the right share of the time.
+- The spectrum goes up to half of the sample rate. Faster vibrations appear at wrong frequencies in every recording, so check the sample time first.
+- Samples on a bus do not come at exactly equal distances, so the spectrum puts straight lines between them. A warning appears when more than 5% of the
+  time has no samples. States have no spectrum.
+- **Strongest** lists up to five frequencies that stand out of the noise. When it is empty, none does.
+
+![Spectrum of a vibration](docs/spectrum.png)
+
+**Limits** belong to the properties of a signal, so they are kept by its name for every recording, and in displays and signal lists. Leave one empty when there is
+only the other. The curve, the values at the probes, the table, and the minimum and maximum in the statistics are red beyond them. A line can only be seen when the Y axis reaches it.
+
 ## Comparing recordings
 
 ![The same signals of two test drives](docs/comparison.png)
@@ -362,7 +395,7 @@ can be added from the list. Click a recording above the list to see its signals 
 | Until an event matches | Put P1 on the event in A and P2 on the same event in B, then **P2 to P1** |
 
 Probes, statistics, steps from sample to sample and sample details work with all signals. All times are those of A, so they are
-negative before its start. An export writes one of the recordings, with its own times. Event search, XY plots, computed signals,
+negative before its start. An export writes one of the recordings, with its own times. Event search, the table, histogram, spectrum, XY plots, computed signals,
 bookmarks and the trace use only the open recording. A log needs its DBC or ARXML file before: open it once to attach one.
 
 ## DBC and ARXML files
@@ -575,6 +608,8 @@ A display also has the choices in the panels below the graph, so a check is made
 | Trace | Chronological or fixed position, all filters, the bytes to find, sorting, **Link to probe** and pinned rows |
 | Events | The conditions. If they were searched, the search starts by itself |
 | Bus health | The open view, search, kind, channel, **Report from** and the bit rates that you chose |
+| Table | The signal that gives the rows, samples or changes, and **Link to probe** |
+| Histogram, Spectrum | The signal if you chose one there, the time range and the other choices |
 | XY plot | Both signals and the time range |
 
 The panel that was open is opened too. Some things stay as they are: the graph when the display has no signals, **Events** and **XY plot**
@@ -1135,10 +1170,10 @@ Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
 |---|---|
 | `backend/app/parsers` | MF4/MDF and BLF/ASC reading. python-can reads CAN, and `bus_frames.py` the other buses |
 | `backend/app/decoders` | DBC and ARXML matching, J1939, fast NumPy decoder |
-| `backend/app/processing` | indexing, conversion, decoding, formulas, bus health, display downsampling |
-| `backend/app/query` | charts, probes, statistics, events, trace and export from Parquet |
+| `backend/app/processing` | indexing, conversion, decoding, formulas, histograms, spectra, bus health, display downsampling |
+| `backend/app/query` | charts, probes, statistics, events, tables of samples, trace and export from Parquet |
 | `backend/app/services` | uploads, unpacking of ZIP files, jobs, computed signals, automatic checks, trash and cleanup, DBC and ARXML files, roles and the numbers for the report |
-| `frontend/src/features` | file list and uploads, workspaces, checks, administration, graph window, workspace, analysis (events, bus health, formulas, XY plot, vehicle), trace, guide, login |
+| `frontend/src/features` | file list and uploads, workspaces, checks, administration, graph window, workspace, analysis (events, bus health, formulas, table, histogram, spectrum, XY plot, vehicle), trace, guide, login |
 
 ### Uploads
 
@@ -1162,7 +1197,7 @@ the other parts, in parallel ────────────────▶
 
 Rules worth knowing before changing code:
 
-- Charts may show reduced data. **Probes, statistics, events, computed signals and exports always read the original samples.**
+- Charts may show reduced data. **Probes, statistics, events, tables, histograms, spectra, computed signals and exports always read the original samples.**
 - An API request never opens an original file. If a signal is not converted yet, a job is queued and the API answers 202.
 - BLF times are read relative to the start. Absolute epoch seconds in a float are only accurate to about 238 ns.
 - Every API endpoint requires a login, set once in `app/main.py`. New queries must go through `find_measurement` or `editable_measurement`.

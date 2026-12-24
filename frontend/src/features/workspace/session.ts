@@ -7,6 +7,7 @@ import { addRecording } from './compare'
 import { useBus } from '../analysis/bus'
 import { setOpened } from '../analysis/manySearch'
 import { useEvents } from '../analysis/events'
+import { useHistogram, useSpectrum, useTable } from '../analysis/values'
 import { useXy } from '../analysis/xy'
 import { useTrace } from '../trace/state'
 import { apply, capture, isObject, parseDisplay, type Session } from './display'
@@ -147,7 +148,7 @@ export function useSession(id: string, groups: Group[] | undefined) {
     const start = () => {
       restoreSession(saved, latest.current!)
       if (saved && saved === copy && !saved.sent) later() // the server did not get it
-      stops = [useWorkspace, useLayout, useTrace, useEvents, useBus, useXy].map((store) => store.subscribe(later))
+      stops = [useWorkspace, useLayout, useTrace, useEvents, useBus, useXy, useHistogram, useSpectrum, useTable].map((store) => store.subscribe(later))
       setStarted(id)
     }
     if (saved?.compared?.length) restoreCompared(saved.compared, () => stopped).then(() => { if (!stopped) start() })
