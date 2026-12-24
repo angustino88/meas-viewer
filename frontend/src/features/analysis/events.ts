@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { EventList, EventQuery, Group, Operator, SignalInfo, TimeRange } from '../../api/types'
+import type { CheckedSignal, EventList, EventQuery, Group, Operator, SignalInfo, TimeRange } from '../../api/types'
 import { parseSeconds } from '../../shared/format'
 import { signalsOf } from '../workspace/compare'
 import { type Range, useWorkspace } from '../workspace/store'
@@ -7,6 +7,7 @@ import { type Range, useWorkspace } from '../workspace/store'
 export interface Condition {
   key: number
   signal: SignalInfo | null
+  pattern: string | null // instead of one signal: any signal with such a name
   operator: Operator
   value: string // as typed
 }
@@ -16,7 +17,7 @@ export interface Draft { conditions: Condition[]; match: EventQuery['match']; le
 export const OPERATORS: Record<Operator, string> = { '>': '>', '>=': '≥', '<': '<', '<=': '≤', '=': '=', '!=': '≠', invalid: 'is invalid' }
 
 let nextKey = 1
-export const newCondition = (signal: SignalInfo | null = null): Condition => ({ key: nextKey++, signal, operator: '>', value: '' })
+export const newCondition = (signal: SignalInfo | null = null): Condition => ({ key: nextKey++, signal, pattern: null, operator: '>', value: '' })
 
 interface EventState {
   draft: Draft
@@ -48,11 +49,41 @@ export function forgetMissing(groups: Group[]) {
   if (query?.conditions.some((c) => gone(c.signal_id))) useEvents.setState({ query: null, result: null, current: null })
 }
 
+export const takesText = (operator: Operator) => operator === '=' || operator === '!='
+
+/** What was typed for a pattern. Its signals can have different numbers for one state, so a text stays a text. */
+function compare(operator: Operator, typed: string): Pick<EventQuery['conditions'][number], 'operator' | 'value' | 'text'> | null {
+  if (operator === 'invalid') return { operator, value: 0 }
+  const value = typed.trim()
+  if (!value) return null
+  const number = Number(value.replace(',', '.'))
+  if (Number.isFinite(number)) return { operator, value: number }
+  return takesText(operator) ? { operator, value: 0, text: value } : null
+}
+
+/** What stands in the form for a condition of a search. */
+export const typedValue = ({ operator, value, text }: Pick<EventQuery['conditions'][number], 'operator' | 'value' | 'text'>) => (operator === 'invalid' ? '' : text ?? String(value))
+
+/** Searches for one of the signals that a pattern has found, instead of all of them. */
+export function searchOnly(checked: CheckedSignal, signal: SignalInfo) {
+  const { draft } = useEvents.getState()
+  const conditions = draft.conditions.map((c, i) => (i === checked.condition ? { ...c, signal, pattern: null, value: c.operator === 'invalid' ? '' : String(checked.value) } : c))
+  const next = { ...draft, conditions }
+  const query = toQuery(next)
+  if (typeof query !== 'string') useEvents.setState({ draft: next, query, result: null, current: null })
+}
+
 /** The search for the server, or what is still missing in the form. */
 export function toQuery({ conditions, match, least }: Draft): EventQuery | string {
   const min_duration_ns = least.trim() ? parseSeconds(least) : 0
   const list: EventQuery['conditions'] = []
-  for (const { signal, operator, value } of conditions) {
+  for (const { signal, pattern, operator, value } of conditions) {
+    if (pattern) {
+      const compared = compare(operator, value)
+      if (!compared) return `Enter a ${takesText(operator) ? 'state or a number' : 'number'} to compare ${pattern} with.`
+      list.push({ pattern, ...compared })
+      continue
+    }
     if (!signal) return 'Choose a signal for every condition.'
     const number = operator === 'invalid' ? 0 : value.trim() ? Number(value.replace(',', '.')) : NaN
     if (!Number.isFinite(number)) return `Enter a number to compare ${signal.name} with.`
@@ -60,6 +91,12 @@ export function toQuery({ conditions, match, least }: Draft): EventQuery | strin
   }
   if (min_duration_ns === null) return 'Enter the shortest duration in seconds, for example 0.5'
   return { conditions: list, match, min_duration_ns }
+}
+
+/** The signals that made an event true. The last one can say how many more there are. */
+export function namesOf({ signals = [], more = 0 }: EventList['events'][number], checked: CheckedSignal[]): string[] {
+  const names = [...new Set(signals.map((i) => checked[i]!.name))]
+  return more ? [...names, `${more} more`] : names
 }
 
 const ROOM = 1e9 // ns shown around an event without a length

@@ -34,7 +34,7 @@ export const TOPICS: Topic[] = [
     tips: [
       'Every new recording is checked by itself. The gray text below **Ready** says how much was found, and a click shows what. **Checks** above the list says what is checked.',
       'Tick several recordings to move, keep or delete them together. **Recently deleted**, in the menu with the workspaces, brings them back.',
-      'The viewer does not change your recording. Keep your original file anyway.',
+      'The arrow in the row of a recording downloads the file as it was uploaded. The viewer does not change it, but deletes it some time after it was last opened, so keep your original file.',
     ],
   },
   {
@@ -125,6 +125,7 @@ export const TOPICS: Topic[] = [
       'Click a result: P1 and P2 go there. `N` goes to the next one.',
     ],
     tips: [
+      'To check many signals at once, type a name such as `*_Status` instead of choosing a signal, and a state such as `Failed`. The result says for each signal how often it happened.',
       '**Save as check** runs the search in every new recording of the workspace, and the list of files shows how often it happens.',
       '**Search in other recordings** finds the same in as many files as you tick, also when their signals have other names or units.',
       '**Statistics P1 to P2** gives minimum, maximum and mean of this time.',

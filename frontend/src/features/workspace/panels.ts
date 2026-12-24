@@ -18,7 +18,7 @@ import { type BottomPanel, useLayout } from './shortcuts'
 export interface Panels {
   bottom?: BottomPanel | null
   trace?: TraceState & { pins: Pin[] }
-  events?: { conditions: { signal: SignalRef | null; operator: Operator; value: string }[]; match: 'all' | 'any'; least: string; searched: boolean }
+  events?: { conditions: { signal: SignalRef | null; pattern?: string | null; operator: Operator; value: string }[]; match: 'all' | 'any'; least: string; searched: boolean }
   bus?: { view: BusView; search: string; kind: Kind | null; channel: number | null; rates: Record<number, { nominal?: number; data?: number }>; limit?: number }
   xy?: { x: SignalRef | null; y: SignalRef | null; range: 'view' | 'probes' }
 }
@@ -45,8 +45,8 @@ export function capturePanels(groups: Group[]): Panels {
   }
   const { draft, query } = useEvents.getState()
   const { conditions, match, least } = draft
-  if (conditions.some((c) => c.signal)) {
-    panels.events = { conditions: conditions.map(({ signal, operator, value }) => ({ signal: ref(signal?.id), operator, value })), match, least, searched: !!query && JSON.stringify(toQuery(draft)) === JSON.stringify(query) }
+  if (conditions.some((c) => c.signal || c.pattern)) {
+    panels.events = { conditions: conditions.map(({ signal, pattern, operator, value }) => ({ signal: ref(signal?.id), pattern, operator, value })), match, least, searched: !!query && JSON.stringify(toQuery(draft)) === JSON.stringify(query) }
   }
   const { x, y, range } = useXy.getState()
   if (x || y) panels.xy = { x: ref(x), y: ref(y), range }
@@ -76,7 +76,7 @@ export function applyPanels({ bottom, trace, events, bus, xy }: Panels, groups: 
     if (limit) setLimit(limit)
   }
   if (events) {
-    const conditions = events.conditions.map(({ signal, operator, value }): Condition => ({ ...newCondition(find(signal)), operator, value }))
+    const conditions = events.conditions.map(({ signal, pattern, operator, value }): Condition => ({ ...newCondition(find(signal)), pattern: pattern ?? null, operator, value }))
     const draft = { conditions, match: events.match, least: events.least }
     const query = events.searched ? toQuery(draft) : null
     useEvents.setState({ draft, query: typeof query === 'string' ? null : query, result: null, current: null })
@@ -126,7 +126,7 @@ export function parsePanels(value: unknown): Panels {
   }
   if (isObject(events) && Array.isArray(events.conditions) && events.conditions.length && events.conditions.every(isObject)) {
     panels.events = {
-      conditions: events.conditions.slice(0, 10).map((c) => ({ signal: refOf(c.signal), operator: oneOf(c.operator, OPERATORS, '>'), value: text(c.value) })),
+      conditions: events.conditions.slice(0, 10).map((c) => ({ signal: refOf(c.signal), pattern: text(c.pattern).slice(0, 200) || undefined, operator: oneOf(c.operator, OPERATORS, '>'), value: text(c.value) })),
       match: oneOf(events.match, ['any'] as const, 'all'),
       least: text(events.least),
       searched: events.searched === true,

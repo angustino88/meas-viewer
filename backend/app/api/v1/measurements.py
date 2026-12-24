@@ -1,4 +1,5 @@
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse
 from sqlalchemy import select, update
 from sqlalchemy.orm import joinedload, selectinload
 
@@ -51,6 +52,26 @@ def list_measurements(s: Db, access: Listed) -> list[MeasurementOut]:
 @router.get("/measurements/{measurement_id}")
 def get_measurement(measurement_id: str, s: Db, user: CurrentUser) -> MeasurementOut:
     return MeasurementOut.of(find_measurement(s, measurement_id, user), Access(s, user))
+
+
+@router.get("/measurements/{measurement_id}/original")
+def download_original(
+    measurement_id: str, s: Db, user: CurrentUser, storage: Storage
+) -> FileResponse:
+    """The file as it was uploaded, also one that could not be read."""
+    m = find_measurement(s, measurement_id, user)
+    path, name = storage.original_path(m.id, m.format), m.filename
+    # A large file takes minutes, and must not keep a database connection for so long.
+    s.close()
+    if not path.is_file():
+        raise HTTPException(409, "This file has not arrived completely.")
+    return FileResponse(
+        path,
+        filename=name,
+        media_type="application/octet-stream",
+        # Without X-Accel-Buffering, nginx writes what it cannot send yet to its own disk.
+        headers={"Cache-Control": "private, no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.post("/measurements/{measurement_id}/open")

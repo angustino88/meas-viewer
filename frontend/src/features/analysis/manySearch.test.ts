@@ -67,6 +67,26 @@ it('writes the conditions in the units and numbers of the other recording', () =
   expect(translate(question, [is(mph), is(unknown), none])).toMatch('nothing that means “Pressed”')
 })
 
+it('searches with a name pattern as it is, and names the signals that were found', async () => {
+  const faults = { ...draft, conditions: [{ ...newCondition(), pattern: '*_Status', operator: '=' as const, value: 'Failed' }] }
+  const q = questionFrom(faults, groups, [], 20) as Question
+  expect(q).toMatchObject({ signals: [], conditions: [{ signal: null, pattern: '*_Status', text: 'Failed' }] })
+  expect(describe(q)).toBe('any *_Status = Failed, for at least 0.5 s')
+  const checked = [{ name: 'ABS_Status', times: 1, problem: null }, { name: 'EPS_Status', times: 0, problem: null }, { name: 'Door_Status', times: 0, problem: 'has no state “Failed”.' }]
+  vi.spyOn(api, 'match').mockResolvedValue({ status: 'ready', signals: [] })
+  const search = vi.spyOn(api, 'hits').mockResolvedValue({ ...hits, values: [], events: [{ start_ns: S, end_ns: 2 * S, signals: [0], more: 0 }], checked } as unknown as HitList)
+  await startSearch(q, [recording('x')])
+  expect(search.mock.calls[0]![1]).toMatchObject({ conditions: [{ pattern: '*_Status', operator: '=', text: 'Failed' }], values: [] })
+  const { rows } = useSearch.getState()
+  expect(rows[0]).toMatchObject({ state: 'done', failing: ['ABS_Status'], named: [['ABS_Status']], hits: [{ start_ns: S, end_ns: 2 * S }] })
+  expect(notesOf(rows[0]!)).toBe('1 of 3 signals could not be checked')
+  expect(hitsCsv(q, rows)).toMatch('ABS_Status')
+  expect(recordingsCsv(q, rows)).toMatch('ABS_Status')
+  setOpened('x', () => groups)
+  openHit(rows[0]!, 0)
+  expect(useEvents.getState().query).toEqual({ conditions: [{ pattern: '*_Status', operator: '=', value: 0, text: 'Failed' }], match: 'all', min_duration_ns: 0.5 * S })
+})
+
 it('shows the values in the units of the question', () => {
   const [v, b, g] = readHits(question, [is(mph), is(german), none], hits).values!
   expect(v!.max).toBeCloseTo(160.9344)

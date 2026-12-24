@@ -36,6 +36,18 @@ it('saves the search of the form with names, and opens it in another recording',
   expect(applyPanels(searchPanels(search), recording('2').slice(1))).toEqual(['Speed', 'Torque'])
 })
 
+it('saves a name pattern as it is, and names the signals that were found', () => {
+  const draft = { conditions: [{ ...newCondition(), pattern: '*_Status', operator: '=' as const, value: 'Failed' }], match: 'all' as const, least: '' }
+  const check = toCheck(draft, recording('1')) as SearchCheck
+  expect(check).toEqual({ conditions: [{ pattern: '*_Status', operator: '=', value: 0, text: 'Failed' }], match: 'all', min_duration_ns: 0, computed: [] })
+  expect(describeSearch(check)).toBe('any *_Status = Failed')
+  applyPanels(searchPanels({ ...check, conditions: [{ ...check.conditions[0]!, signal: null }] }), recording('2'))
+  expect(useEvents.getState().query).toEqual(toQuery(draft))
+  const item = (more: object) => ({ kind: 'search', id: '1', name: 'x', total_ns: 0, first_ns: 1e9, checked: 14, more: 0, ...more }) as CheckItem
+  expect(outcome(item({ total: 2, signals: ['ABS_Status', 'EPS_Status'], more: 3, unchecked: 0 }))).toBe('Happens 2 times, first at 1.000 s: ABS_Status, EPS_Status and 3 more')
+  expect(outcome(item({ total: 0, signals: [], unchecked: 2 }))).toBe('Never happens. 2 of 14 signals could not be checked')
+})
+
 it('says what was checked and found', () => {
   expect(describeSearch(search)).toBe('Speed ≥ 4.5 or Torque is invalid for at least 500 ms')
   const item = (more: object) => ({ kind: 'search', id: '1', name: 'x', ...more }) as CheckItem

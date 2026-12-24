@@ -167,8 +167,8 @@ def test_what_each_role_can_do(samples):
         ("DELETE", f"{WS}/{project}", {}),
     ]
     reads = [
-        (m, {}), (f"{m}/frames", {}), (f"{API}/databases", where), (f"{API}/displays", where),
-        (f"{API}/check-names", where), (f"{WS}/{project}/members", {}),
+        (m, {}), (f"{m}/original", {}), (f"{m}/frames", {}), (f"{API}/databases", where),
+        (f"{API}/displays", where), (f"{API}/check-names", where), (f"{WS}/{project}/members", {}),
     ]  # fmt: skip
 
     # Eve knows the addresses, but nothing was shared with her.
@@ -228,6 +228,7 @@ def test_a_recording_for_everyone_does_not_open_its_workspace(samples):
     ann.patch(m, json={"shared": True})
     seen = bob.get(m).json()
     assert seen["workspace_id"] is None and seen["owner"] == "Ann" and not seen["mine"]
+    assert bob.get(f"{m}/original").content == (samples / "sample.asc").read_bytes()
     assert bob.get(f"{API}/displays", params={"workspace": project}).status_code == 404
 
 

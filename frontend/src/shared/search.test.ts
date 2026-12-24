@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { createSearch, openEnds, type SearchOptions } from './search'
+import wildcards from './wildcards.fixture.json'
 
 const names = ['EngineSpeed', 'VehicleSpeed', 'Engine_Torque', 'ABS_Wheel1', 'ABS_Wheel12']
 const find = (text: string, options: Partial<SearchOptions> = {}, list = names) => {
@@ -87,4 +88,11 @@ it('can open both ends of wildcards', () => {
   expect(openEnds('*dem*all*e', 'wildcards')).toBe('*dem*all*e*')
   expect(openEnds('dem all*', 'wildcards')).toBe('*dem all*')
   expect(openEnds('core0  *dem*e', 'words')).toBe('core0 *dem*e*')
+})
+
+it('understands wildcards as the server does, for a search over all signals with such a name', () => {
+  for (const { typed, fits, not } of wildcards) {
+    const { test } = createSearch(typed, { mode: 'wildcards', matchCase: false, comments: false })
+    expect([typed, fits.filter((name) => !test({ name })), not.filter((name) => test({ name }))]).toEqual([typed, [], []])
+  }
 })

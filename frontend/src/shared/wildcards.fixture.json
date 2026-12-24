@@ -1,0 +1,11 @@
+[
+  { "typed": "*_Status", "fits": ["Door_Status", "brake_status", "_Status"], "not": ["Door_Status2", "Status", "DoorStatus"] },
+  { "typed": "Fault*", "fits": ["Fault", "FaultStatus_FL"], "not": ["NoFault", "DTC_Fault"] },
+  { "typed": "*Fault*St?", "fits": ["ABS_Fault_St1", "Fault_Sts"], "not": ["ABS_Fault_St", "St1_Fault"] },
+  { "typed": "c?c", "fits": ["cyc", "cycle"], "not": ["bicycle", "cc"] },
+  { "typed": "status", "fits": ["EngineStatus", "StatusX"], "not": ["Stat"] },
+  { "typed": " BMS * Sts ", "fits": ["BMS_Cell_Sts", "bmssts"], "not": ["BMS_Sts_2", "xBMS_Sts"] },
+  { "typed": "*[0].State", "fits": ["Wheel[0].State"], "not": ["Wheel0.State", "Wheel[0]_State"] },
+  { "typed": "*_Tür", "fits": ["Status_Tür", "status_tÜr"], "not": ["Status_Tuer"] },
+  { "typed": "*", "fits": ["", "Anything"], "not": [] }
+]

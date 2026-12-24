@@ -15,7 +15,7 @@ from app.domain.models import DatabaseChoice, SignalLink
 from app.processing.names import same_state, similarity
 from app.processing.units import convert
 from app.query import hits
-from app.query.events import Condition, spans
+from app.query.events import Condition, find
 
 CAR_A = """VERSION ""
 BU_: ECU
@@ -172,7 +172,8 @@ def test_measure_in_ranges(tmp_path):
 def test_spans_say_when_an_event_is_over(tmp_path):
     path = tmp_path / "a.parquet"
     pq.write_table(pa.table({"t_ns": [0, 10, 20, 30], "v": [5.0, 1.0, 6.0, 7.0]}), path)
-    starts, ends, stops = spans([Condition(path, "v", ">", 4)], True)
+    found = find([[Condition(path, "v", ">", 4)]], True)
+    starts, ends, stops = found.starts, found.ends, found.stops
     assert (starts.tolist(), ends.tolist(), stops.tolist()) == ([0, 20], [10, 30], [10, 31])
 
 

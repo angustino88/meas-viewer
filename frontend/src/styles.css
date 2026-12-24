@@ -29,7 +29,7 @@
   --series-1-text: #1b64b8; --series-2-text: #b54407; --series-3-text: #00755e; --series-4-text: #8a5d00;
   --series-5-text: #b83a72; --series-6-text: #007513; --series-7-text: #5a3cd0; --series-8-text: #c42a2c;
 }
-:root[data-theme='dark'] {
+:root[data-theme='dark'], .login {
   color-scheme: dark;
   --page: #0f1419;
   --chrome: #1f272f;
@@ -248,20 +248,19 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .space-menu .trash-button:hover { background: var(--raised); border-color: var(--line); }
 
 /* Login */
-.login { display: grid; justify-items: center; gap: 12px; width: min(560px, calc(100% - 32px)); margin: 0 auto; padding-top: 14vh; text-align: center; }
-.login h1 { font-size: 30px; line-height: 1.15; }
-.login p { font-size: 16px; }
-.login .primary { height: 40px; margin-top: 10px; padding: 0 26px; font-size: 16px; }
-.login .notice { text-align: left; }
-.caliper { width: 100%; margin-bottom: 14px; overflow: visible; font: 600 15px var(--font); fill: var(--text); }
-.caliper path { fill: none; stroke-linejoin: round; }
-.caliper .curve { stroke-width: 2; }
-.caliper .one { stroke: var(--series-1); }
-.caliper .two { stroke: var(--series-2); }
-.caliper .span { fill: var(--span); }
-.caliper .probe-line { stroke: var(--probe); stroke-width: 1.5; }
-.caliper .p2 { stroke-dasharray: 5 4; }
-.caliper .dim { stroke: var(--probe); stroke-width: 1.2; }
+/* One picture over the whole window, at night in both themes, and as little as possible besides it. */
+.login { position: relative; display: flex; align-items: center; min-height: 100%; padding: 40px clamp(24px, 6.5vw, 120px); overflow: hidden; color: var(--text); background: linear-gradient(#05070a, #0b1117 30%, #1d2933 60%); }
+.scene { position: absolute; inset: 0; width: 100%; height: 100%; font-family: var(--font); pointer-events: none; }
+.welcome { position: relative; display: grid; justify-items: start; gap: 14px; max-width: 420px; padding-bottom: 12vh; }
+.welcome h1 { font-size: clamp(38px, 3.6vw, 60px); line-height: 1; letter-spacing: -.01em; white-space: nowrap; }
+.welcome p { text-wrap: balance; color: var(--text-2); font-size: 18px; line-height: 1.4; }
+.welcome .primary { height: 48px; margin-top: 14px; padding: 0 28px; font-size: 17px; }
+.scene-motion { position: absolute; right: 20px; bottom: 20px; color: var(--text-2); background: none; border-color: transparent; }
+.scene-motion:hover { color: var(--text); }
+@media (max-width: 760px) {
+  .login { align-items: flex-start; min-height: max(100%, 620px); padding-top: 9vh; }
+  .welcome { padding: 0; }
+}
 
 /* Workspace */
 .workspace { display: flex; flex-direction: column; height: 100%; }

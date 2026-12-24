@@ -180,26 +180,26 @@ def find_events(
 ) -> Response:
     """Time ranges of the whole recording in which the conditions are true."""
     m = ready_measurement(s, measurement_id, user)
-    signals = {x.id: x for x in _signals(s, measurement_id, [c.signal_id for c in body.conditions])}
-    conditions = [(signals[c.signal_id], c.operator, c.value) for c in body.conditions]
     found = event_search.search(
-        s, measurement_id, storage, conditions, body.match == "all", body.min_duration_ns
+        s,
+        measurement_id,
+        storage,
+        _conditions(s, measurement_id, body),
+        body.match == "all",
+        body.min_duration_ns,
     )
     if found is None:
         return _json({"status": "pending"}, 202)
-    starts, ends, _ = found
-    return _json(
-        {
-            "status": "ready",
-            "duration_ns": m.duration_ns,
-            "total": len(starts),
-            "total_ns": int((ends - starts).sum()),
-            "events": [
-                {"start_ns": int(a), "end_ns": int(b)}
-                for a, b in zip(starts[:MAX_EVENTS], ends[:MAX_EVENTS], strict=True)
-            ],
-        }
-    )
+    return _json({"status": "ready", "duration_ns": m.duration_ns, **found.listed(MAX_EVENTS)})
+
+
+def _conditions(s, measurement_id: str, body: EventQuery) -> list[event_search.Condition]:
+    ids = [c.signal_id for c in body.conditions if c.signal_id]
+    signals = {x.id: x for x in _signals(s, measurement_id, ids)}
+    return [
+        event_search.Condition(signals.get(c.signal_id), c.operator, c.value, c.pattern, c.text)
+        for c in body.conditions
+    ]
 
 
 @router.post("/groups/{group_id}/retry", status_code=202)

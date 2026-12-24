@@ -1,17 +1,22 @@
 import { useQuery } from '@tanstack/react-query'
-import { type FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, useEffect, useId, useMemo, useState } from 'react'
 import { api } from '../../api/client'
-import type { Group, Operator } from '../../api/types'
+import type { CheckedSignal, Group, Operator } from '../../api/types'
 import { formatCount, formatLength, formatSeconds } from '../../shared/format'
+import { createSearch } from '../../shared/search'
 import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
+import { useHits } from '../../shared/useHits'
 import { SaveCheck } from '../checks/SaveCheck'
+import { signalsOf } from '../workspace/compare'
 import { drawn } from '../workspace/data'
+import { type Item, listingOf, readItem } from '../workspace/rows'
 import { hint, run } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
-import { changeCondition, changeDraft, type Condition, newCondition, OPERATORS, showEvent, toQuery, useEvents } from './events'
+import { changeCondition, changeDraft, type Condition, namesOf, newCondition, OPERATORS, searchOnly, showEvent, showRange, takesText, toQuery, useEvents } from './events'
 import { useSearch } from './manySearch'
 import { type Column, RowList } from './RowList'
 import { SignalPicker } from './SignalPicker'
+import { useSorted } from './sorting'
 
 const MOST_CONDITIONS = 10
 const COLUMNS: Column[] = [
@@ -20,12 +25,22 @@ const COLUMNS: Column[] = [
   { title: 'End (s)', width: '130px', right: true },
   { title: 'Duration', width: '110px', right: true },
 ]
+const NAMES: Column = { title: 'Signals', width: 'minmax(160px, 1fr)', hint: 'Those for which the condition was true' }
+const CHECKED: Column[] = [
+  { title: '', width: '52px' },
+  { title: 'Signal', width: 'minmax(120px, 1.2fr)' },
+  { title: 'Found', width: 'minmax(175px, 1.4fr)', hint: 'How often the condition was true for this signal' },
+  { title: 'First at (s)', width: '95px', right: true },
+  { title: 'In total', width: '60px', right: true },
+  { title: 'Message', width: 'minmax(60px, 0.8fr)' },
+]
 
 /** Finds the times at which conditions on signals are true. */
 export function EventsPanel({ measurementId, groups, workspace }: { measurementId: string; groups?: Group[]; workspace: string | null }) {
   const [saving, setSaving] = useState(false)
   const { draft, query, result, current } = useEvents()
   const [problem, setProblem] = useState<string | null>(null)
+  const [listed, setListed] = useState<'signals' | 'events'>('signals') // of a search with a pattern
   const many = useSearch()
   const search = useQuery({
     queryKey: ['events', measurementId, query],
@@ -49,7 +64,7 @@ export function EventsPanel({ measurementId, groups, workspace }: { measurementI
   useEffect(() => {
     const { signals, active } = useWorkspace.getState()
     const { conditions } = useEvents.getState().draft
-    if (active && !signals[active]!.recording && conditions.length === 1 && !conditions[0]!.signal) changeCondition(conditions[0]!.key, { signal: signals[active]! })
+    if (active && !signals[active]!.recording && conditions.length === 1 && !conditions[0]!.signal && !conditions[0]!.pattern) changeCondition(conditions[0]!.key, { signal: signals[active]! })
   }, [])
 
   function submit(e: FormEvent) {
@@ -62,6 +77,10 @@ export function EventsPanel({ measurementId, groups, workspace }: { measurementI
   }
   const { conditions, match, least } = draft
   const busy = !!query && (search.isFetching || data?.status === 'pending')
+  const checked = result?.checked
+  const showSignals = !!checked && listed === 'signals'
+  const failing = checked?.filter((x) => x.times).length ?? 0
+  const lost = checked?.filter((x) => x.problem).length ?? 0
   const stale = busy || !!search.error || JSON.stringify(toQuery(draft)) !== JSON.stringify(query)
 
   return (
@@ -74,11 +93,12 @@ export function EventsPanel({ measurementId, groups, workspace }: { measurementI
                 <option value="all">and</option><option value="any">or</option>
               </select>
             ) : <span>{match === 'all' ? 'and' : 'or'}</span>}
-            <SignalPicker groups={groups ?? []} value={c.signal} onPick={(signal) => changeCondition(c.key, { signal, value: c.signal?.id === signal.id ? c.value : '' })} />
+            <SignalPicker groups={groups ?? []} value={c.signal} onPick={(signal) => changeCondition(c.key, { signal, pattern: null, value: c.signal?.id === signal.id ? c.value : '' })}
+              pattern={c.pattern} onPattern={(pattern) => changeCondition(c.key, { signal: null, pattern, ...(c.pattern ? {} : { operator: c.operator === '>' && !c.value ? '=' : c.operator, value: '' }) })} />
             <select aria-label="Comparison" value={c.operator} onChange={(e) => changeCondition(c.key, { operator: e.target.value as Operator })}>
               {Object.entries(OPERATORS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>
-            <Value condition={c} />
+            {c.pattern ? <PatternValue condition={c} pattern={c.pattern} groups={groups ?? []} /> : <Value condition={c} />}
             {conditions.length > 1 && <IconButton icon="close" label="Remove this condition" onClick={() => changeDraft({ conditions: conditions.filter((x) => x !== c) })} />}
           </div>
         ))}
@@ -105,9 +125,16 @@ export function EventsPanel({ measurementId, groups, workspace }: { measurementI
         {search.error && <Notice tone="error">{search.error.message}</Notice>}
         <div className="results-head">
           {busy ? <Spinner label={data?.status === 'pending' ? 'Reading signals from the file' : 'Searching'} />
-            : result && <span><b>{formatCount(result.total)} event{result.total === 1 ? '' : 's'}</b>{result.total > 0 && <span className="muted">, {formatLength(result.total_ns)} in total</span>}</span>}
+            : result && <span><b>{formatCount(result.total)} event{result.total === 1 ? '' : 's'}</b>{result.total > 0 && <span className="muted">, {formatLength(result.total_ns)} in total</span>}{checked && <span className="muted">, {formatCount(failing)} of {formatCount(checked.length)} signal{checked.length === 1 ? '' : 's'}</span>}</span>}
+          {!busy && !!lost && <span className="warning-text"><Icon name="warning" /> {formatCount(lost)} could not be checked</span>}
+          {checked && (
+            <div className="segmented" role="group" aria-label="What is listed">
+              <button type="button" aria-pressed={showSignals} title="Every signal that matches, and whether the condition was ever true for it" onClick={() => setListed('signals')}>Signals</button>
+              <button type="button" aria-pressed={!showSignals} title="Every time range, with the signals that made it true" onClick={() => setListed('events')}>Events</button>
+            </div>
+          )}
           {!busy && result && stale && !search.error && <span className="muted">The conditions have changed. Search again.</span>}
-          {result && result.total > result.events.length && <span className="muted">Only the first {formatCount(result.events.length)} are listed.</span>}
+          {result && !showSignals && result.total > result.events.length && <span className="muted">Only the first {formatCount(result.events.length)} are listed.</span>}
           <span className="spacer" />
           {!!result?.total && (
             <>
@@ -117,16 +144,71 @@ export function EventsPanel({ measurementId, groups, workspace }: { measurementI
           )}
         </div>
         {!result && !busy && !search.error && <p className="empty">Every time range in which the conditions are true appears here. Click one to put P1 and P2 on it.</p>}
-        {result && result.total === 0 && !busy && <p className="empty">The conditions are never true in this recording{query?.min_duration_ns ? ' for that long' : ''}.</p>}
-        {!!result?.total && (
-          <RowList label="Events" columns={COLUMNS} count={result.events.length} selected={current} stale={stale} pick={showEvent}
+        {showSignals && <CheckedList checked={checked} groups={groups ?? []} stale={stale} />}
+        {result && result.total === 0 && !busy && !showSignals && <p className="empty">The conditions are never true in this recording{query?.min_duration_ns ? ' for that long' : ''}.</p>}
+        {!!result?.total && !showSignals && (
+          <RowList label="Events" columns={checked ? [...COLUMNS, NAMES] : COLUMNS} count={result.events.length} selected={current} stale={stale} pick={showEvent}
             cells={(i) => {
               const { start_ns, end_ns } = result.events[i]!
-              return [formatCount(i + 1), formatSeconds(start_ns, 6), formatSeconds(end_ns, 6), formatLength(end_ns - start_ns)]
+              const names = checked && namesOf(result.events[i]!, checked)
+              return [formatCount(i + 1), formatSeconds(start_ns, 6), formatSeconds(end_ns, 6), formatLength(end_ns - start_ns), ...(names ? [<span key="names" title={names.join('\n')}>{names.join(', ')}</span>] : [])]
             }} />
         )}
       </div>
     </div>
+  )
+}
+
+/** The answer for each signal of a pattern. Those that made the condition true come first, and then those that could not be checked. */
+function CheckedList({ checked, groups, stale }: { checked: CheckedSignal[]; groups: Group[]; stale: boolean }) {
+  const ordered = useMemo(() => {
+    const rank = (x: CheckedSignal) => (x.times ? 0 : x.problem ? 1 : 2)
+    return [...checked].sort((a, b) => rank(a) - rank(b))
+  }, [checked])
+  const { rows, sorting } = useSorted(ordered, [null, (x) => x.name, (x) => (x.problem ? null : x.times), (x) => x.first?.start_ns ?? null, (x) => (x.times ? x.total_ns : null), (x) => x.group])
+  const [picked, setPicked] = useState<CheckedSignal | null>(null)
+  const plotted = useWorkspace((s) => s.signals)
+  const byId = signalsOf(groups)
+  const at = picked ? rows.indexOf(picked) : -1
+  return (
+    <RowList label="Signals" columns={CHECKED} count={rows.length} selected={at < 0 ? null : at} stale={stale} sorting={sorting}
+      pick={(i) => { setPicked(rows[i]!); if (rows[i]!.first) showRange(rows[i]!.first!) }}
+      action={(i) => {
+        const x = rows[i]!
+        const there = byId.get(x.id)
+        if (!there || x.problem) return null
+        return (
+          <>
+            <IconButton icon={plotted[x.id] ? 'check' : 'plus'} label={plotted[x.id] ? `${x.name} is in the graph` : `Draw ${x.name}`} disabled={!!plotted[x.id]} onClick={() => useWorkspace.getState().addMany([there])} />
+            {!!x.times && x.value !== null && <IconButton icon="search" label={`List every time of ${x.name} alone`} onClick={() => searchOnly(x, there.signal)} />}
+          </>
+        )
+      }}
+      cells={(i) => {
+        const { name, group, source, problem, times, total_ns, first } = rows[i]!
+        return [
+          '', <span title={name}>{name}</span>,
+          problem ? <span title={`${name} ${problem}`}>Not checked: {problem.replace(/\.$/, '')}</span> : times ? <b>{formatCount(times)} time{times === 1 ? '' : 's'}</b> : 'Never',
+          first && formatSeconds(first.start_ns, 6), times ? formatLength(total_ns) : '', <span className="muted" title={source}>{group}</span>,
+        ]
+      }} />
+  )
+}
+
+/** A state or a number for all signals of a pattern. The states of an MF4 file are only known after its signals were read, so any text can be typed. */
+function PatternValue({ condition: { key, operator, value }, pattern, groups }: { condition: Condition; pattern: string; groups: Group[] }) {
+  const id = useId()
+  const query = useMemo(() => ({ search: createSearch(pattern, { mode: 'wildcards', matchCase: false, comments: false }), read: readItem, first: (x: Item) => !!x.signal.value_table, most: 500 }), [pattern])
+  const { hits } = useHits(listingOf(groups).usable, query)
+  const texts = useMemo(() => [...new Set(hits.flatMap(({ signal }) => Object.values(signal.value_table ?? drawn.get(signal.id)?.value_table ?? {})))], [hits])
+  if (operator === 'invalid') return <span className="value" />
+  const text = takesText(operator)
+  return (
+    <span className="value inline">
+      <input aria-label="Value" autoComplete="off" list={text ? id : undefined} placeholder={text ? 'State or number' : 'Value'} title={text ? 'A state such as Failed, also with wildcards such as *fail*, or a number' : undefined}
+        value={value} onChange={(e) => changeCondition(key, { value: e.target.value })} />
+      <datalist id={id}>{texts.map((x) => <option key={x} value={x} />)}</datalist>
+    </span>
   )
 }
 

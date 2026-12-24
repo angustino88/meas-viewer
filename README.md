@@ -9,7 +9,7 @@ Browser-based viewer for automotive measurement files and logs of CAN, LIN, Flex
 - **Graph window:** lanes on one time axis, a legend with live values, a colored Y axis per signal, and an overview of the whole recording
 - **Sample details:** every recorded sample as a point, with its exact value, time and index
 - **One or two probes (P1, P2):** values from the original samples, difference, and min/max/mean/RMS between them. Hold a probe and point at a curve to see its value there
-- **Event search:** find every time range in which conditions on signals are true, also across different sample rates
+- **Event search:** find every time range in which conditions on signals are true, also across different sample rates, or check all signals with a name such as `*_Status` at once
 - **Search in many recordings:** the same search in any number of recordings, also of cars whose signals have other names, units or texts. One table shows all hits, and a click opens the recording there
 - **Bus health:** lost frames, live counters, checksums (CRC), invalid values, error frames, cycle times and bus load
 - **Computed signals:** ready formulas for faults and common values, or your own ones over any signals, with derivative, integral, moving mean and conditions
@@ -21,6 +21,7 @@ Browser-based viewer for automotive measurement files and logs of CAN, LIN, Flex
 - **Displays:** save lanes, colors, scaling, filters and searches under a name and open them with any other recording. Every recording opens as you left it, on every PC
 - **Automatic checks:** every new recording is checked for bus faults and for your own searches, and the list of files shows how much was found
 - **Export:** the original samples of signals as CSV or MF4, for the visible time, P1 to P2 or everything
+- **Download:** the original file, as it was uploaded
 - **Signal lists:** export which signals are selected as a small file, and import it with any other recording
 - **Guide:** the most common tasks step by step, with pictures, in the viewer itself
 - **Command search:** `Ctrl` `K` finds every command and every signal
@@ -166,6 +167,7 @@ one. Click its name above the list of files to go to another one or to create on
 | Action | How |
 |---|---|
 | Share it | **Share**, then the user name of the person. They must have signed in here once |
+| Download a recording | The arrow in its row. You get the file exactly as it was uploaded, also when it could not be read. For single signals, open it and use **Export** |
 | Move a recording | The folder in its row. Bookmarks, computed signals, DBC and ARXML files go with it |
 | Change several recordings | Tick them, with `Shift` all up to the last one. Then move, keep, check or delete them together |
 | Rename or delete it | **Share**. Deleting takes all of its recordings with it. The first workspace stays |
@@ -173,7 +175,7 @@ one. Click its name above the list of files to go to another one or to create on
 
 | Who | Can |
 |---|---|
-| **Can view** | Open recordings and displays, and see the results of the checks |
+| **Can view** | Open and download recordings, open displays, and see the results of the checks |
 | **Can edit** | Also upload, change, move, delete and restore recordings, DBC and ARXML files, displays and checks |
 | **Owner** | Also share, rename, delete and restore the workspace, choose its standard display, and share a single recording with everyone |
 
@@ -223,6 +225,7 @@ This is information, not a verdict: nearly every recording has findings, for exa
 | Search for events | How often the conditions are true. Make one in the panel **Events** with **Save as check** |
 
 - Searches find signals by name, like displays. Computed signals that they need are created in the recording.
+- A search with a pattern such as `*_Status` looks at all signals with such a name in each recording, and the result names those that were found.
 - When a signal of a search is missing, for example because no DBC or ARXML file is attached yet, the result says so.
 - After a change of the checks, older results are marked as outdated until you click **Check all recordings again**.
 - A search looks at each signal that it needs, so an MF4 file takes a little longer until its result is there. Uploads go first.
@@ -300,6 +303,7 @@ you like. The server unpacks them, and every MF4, MDF, BLF and ASC file in them 
 | Say which signals are counters or checksums | **Bus health**, then **Counter and CRC names** |
 | Find the same in other recordings | **Events**, **Search in other recordings**, tick the files, **Search**. Click a hit to open its recording there |
 | Find events | **Events** tab: choose signals and limits, then click a result to put P1 and P2 on it; `N` and `Shift` `N` go to the next and previous one |
+| Check many signals for a fault | **Events**: type `*_Status` as the signal and `Failed` as the value, see [Many signals at once](#many-signals-at-once) |
 | Draw many signals | Search, then **Add all matches**, or **Add all** on a group (up to 500 signals) |
 | See only some of them | Select them and press `-`; press `-` again to see all. `Shift` `-` shows the others in gray |
 
@@ -575,6 +579,23 @@ your own recordings.
 `BrakeActive = Pressed` for at least 0.5 s. The events are marked in the graph. A value counts from its sample until the
 next one, like the probes with "Last sample". An event therefore ends at the first sample that no longer matches, or at
 the last sample of a signal.
+
+### Many signals at once
+
+To see which of many status signals has failed, type a name with `*` or `?` instead of choosing a signal, for example `*_Status`, and
+pick **Any of the … signals that match**. Then type a state such as `Failed`, or a number, and click **Search**.
+
+- **Signals** lists every signal that matches: how often the condition was true, when for the first time and how long in total, or **Never**.
+  A click puts P1 and P2 on the first time, the plus draws the signal, and the magnifier lists every time of this signal alone.
+- **Events** lists the time ranges in which at least one of them was true, with the names. Faults that overlap are one event.
+  **For at least** is about this event, not about each signal.
+- **Not checked** says why a signal could not be answered, for example because it has no state `Failed` or no samples. It does not mean that it was fine.
+  Messages of the DBC file that were never sent are not in the list, see **Bus health** for them.
+- The state is searched by its text, so it can have another number in every signal. Upper and lower case are the same, and `*fail*` finds
+  `Test failed` too. With `≠` and `OK` you find everything that is not OK.
+- `*_Status` ends the name, `Fault*` starts it, and `*Fault*` is anywhere in it, as in the signal list. Up to 500 signals can match.
+- Other conditions, displays, **Save as check** and **Search in other recordings** work with patterns too. In other recordings, the pattern is used as it
+  is, without asking for other names.
 
 ### The vehicle from above
 

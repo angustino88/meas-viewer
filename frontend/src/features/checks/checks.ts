@@ -1,7 +1,7 @@
-import type { CheckItem, CheckResult, EventQuery, FindingKind, Group, NamedSignal, Operator, SearchCheck } from '../../api/types'
+import type { CheckItem, CheckResult, EventQuery, FindingKind, Group, NamedSignal, SearchCheck } from '../../api/types'
 import { formatCount, formatLength, formatSeconds } from '../../shared/format'
 import { KINDS } from '../analysis/bus'
-import { type Draft, OPERATORS, toQuery } from '../analysis/events'
+import { type Draft, OPERATORS, toQuery, typedValue } from '../analysis/events'
 import { signalsOf } from '../workspace/compare'
 import { capture } from '../workspace/display'
 import type { Panels } from '../workspace/panels'
@@ -28,13 +28,18 @@ export function outcome(item: CheckItem): string {
     const found = Object.entries(item.counts).map(([kind, n]) => `${KINDS[kind as FindingKind]}: ${formatCount(n)}`)
     return found.join(', ') || 'Nothing found'
   }
-  const { total = 0, total_ns = 0, first_ns } = item
-  if (!total) return 'Never happens'
-  return `Happens ${plural(total, 'time')}${total_ns ? `, ${formatLength(total_ns)} in total` : ''}, first at ${formatSeconds(first_ns ?? 0, 3)} s`
+  const { total = 0, total_ns = 0, first_ns, signals = [], more = 0, checked = 0, unchecked = 0 } = item
+  const lost = unchecked ? `. ${formatCount(unchecked)} of ${plural(checked, 'signal')} could not be checked` : ''
+  if (!total) return `Never happens${lost}`
+  const names = signals.length ? `: ${signals.join(', ')}${more ? ` and ${formatCount(more)} more` : ''}` : ''
+  return `Happens ${plural(total, 'time')}${total_ns ? `, ${formatLength(total_ns)} in total` : ''}, first at ${formatSeconds(first_ns ?? 0, 3)} s${names}${lost}`
 }
 
 export const describeSearch = ({ conditions, match, min_duration_ns }: Pick<SearchCheck, 'conditions' | 'match' | 'min_duration_ns'>) =>
-  conditions.map(({ signal, operator, value }) => (operator === 'invalid' ? `${signal.name} is invalid` : `${signal.name} ${OPERATORS[operator]} ${value}`)).join(match === 'all' ? ' and ' : ' or ')
+  conditions.map(({ signal, pattern, operator, value, text }) => {
+    const name = pattern ? `any ${pattern}` : signal!.name
+    return operator === 'invalid' ? `${name} is invalid` : `${name} ${OPERATORS[operator]} ${text ?? value}`
+  }).join(match === 'all' ? ' and ' : ' or ')
   + (min_duration_ns ? ` for at least ${formatLength(min_duration_ns)}` : '')
 
 /** The search in the form with the names of its signals, and with the computed signals that it needs. Or what is still missing. */
@@ -43,13 +48,17 @@ export function toCheck(draft: Draft, groups: Group[]): Omit<SearchCheck, 'name'
   if (typeof query === 'string') return query
   const byId = signalsOf(groups)
   const conditions: SearchCheck['conditions'] = []
-  for (const { signal_id, operator, value } of query.conditions) {
+  for (const { signal_id, ...compared } of query.conditions) {
+    if (!signal_id) {
+      conditions.push(compared)
+      continue
+    }
     const found = byId.get(signal_id)
     if (!found) return 'A signal of this search is no longer there.'
     const signal: NamedSignal = { name: found.signal.name, group: found.group.name, source: found.group.source }
-    conditions.push({ signal, operator, value })
+    conditions.push({ signal, ...compared })
   }
-  const { computed } = capture({ ...useWorkspace.getState(), panes: [] }, groups, [], query.conditions.map((c) => c.signal_id))
+  const { computed } = capture({ ...useWorkspace.getState(), panes: [] }, groups, [], query.conditions.flatMap((c) => c.signal_id ?? []))
   return { conditions, match: query.match, min_duration_ns: query.min_duration_ns, computed }
 }
 
@@ -57,7 +66,7 @@ export function toCheck(draft: Draft, groups: Group[]): Omit<SearchCheck, 'name'
 export const searchPanels = ({ conditions, match, min_duration_ns }: SearchCheck): Panels => ({
   bottom: 'events',
   events: {
-    conditions: conditions.map(({ signal, operator, value }) => ({ signal, operator: operator as Operator, value: operator === 'invalid' ? '' : String(value) })),
+    conditions: conditions.map((c) => ({ signal: c.signal ?? null, pattern: c.pattern, operator: c.operator, value: typedValue(c) })),
     match, least: min_duration_ns ? String(min_duration_ns / 1e9) : '', searched: true,
   },
 })

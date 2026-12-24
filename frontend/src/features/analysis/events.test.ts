@@ -1,8 +1,8 @@
 import { beforeEach, expect, it } from 'vitest'
-import type { EventList, Group, SignalInfo } from '../../api/types'
+import type { CheckedSignal, EventList, Group, SignalInfo } from '../../api/types'
 import { run } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
-import { changeCondition, changeDraft, forgetMissing, newCondition, resetEvents, searchFor, showEvent, showRange, stepEvent, toBars, toQuery, useEvents, viewFor } from './events'
+import { changeCondition, changeDraft, forgetMissing, namesOf, newCondition, resetEvents, searchFor, searchOnly, showEvent, showRange, stepEvent, toBars, toQuery, useEvents, viewFor } from './events'
 
 const signal = (id: string) => ({ id, name: id.toUpperCase(), unit: '', value_table: null }) as unknown as SignalInfo
 const S = 1e9
@@ -36,6 +36,30 @@ it('builds a search from the form, or says what is missing', () => {
     conditions: [{ signal_id: 'a', operator: '<=', value: -12.5 }, { signal_id: 'b', operator: 'invalid', value: 0 }],
     match: 'any', min_duration_ns: 0.5 * S,
   })
+})
+
+it('compares any signal with a name pattern with a state or a number', () => {
+  const ask = (operator: '=' | '>' | 'invalid', value: string) => toQuery({ conditions: [{ ...newCondition(), pattern: '*_Status', operator, value }], match: 'all', least: '' })
+  const query = (more: object) => ({ conditions: [{ pattern: '*_Status', value: 0, ...more }], match: 'all', min_duration_ns: 0 })
+  expect(ask('=', ' Failed ')).toEqual(query({ operator: '=', text: 'Failed' }))
+  expect(ask('=', '2,5')).toEqual(query({ operator: '=', value: 2.5 }))
+  expect(ask('invalid', 'Failed')).toEqual(query({ operator: 'invalid' }))
+  expect(ask('=', '')).toBe('Enter a state or a number to compare *_Status with.')
+  expect(ask('>', 'Failed')).toBe('Enter a number to compare *_Status with.')
+})
+
+it('goes on with one of the signals that a pattern has found', () => {
+  changeDraft({ conditions: [newCondition(signal('a')), { ...newCondition(), pattern: '*_Status', operator: '=', value: 'Failed' }], least: '1' })
+  changeCondition(useEvents.getState().draft.conditions[0]!.key, { value: '5' })
+  searchOnly({ condition: 1, value: 3 } as CheckedSignal, signal('abs'))
+  expect(useEvents.getState().query).toEqual({
+    conditions: [{ signal_id: 'a', operator: '>', value: 5 }, { signal_id: 'abs', operator: '=', value: 3 }], match: 'all', min_duration_ns: S,
+  })
+})
+
+it('names the signals of an event', () => {
+  const checked = ['ABS', 'EPS', 'ABS'].map((name) => ({ name }) as CheckedSignal)
+  expect(namesOf({ start_ns: 0, end_ns: 1, signals: [0, 2, 1], more: 4 }, checked)).toEqual(['ABS', 'EPS', '4 more'])
 })
 
 it('forgets signals whose DBC file was detached', () => {
