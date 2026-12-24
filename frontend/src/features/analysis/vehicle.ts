@@ -51,20 +51,27 @@ interface VehicleState {
   camera3d: Camera3D | null // null: from behind the car
   hidden: string[] // sensors that are not drawn
   dashboard: boolean
+  large: boolean // the dashboard: with its road and its large dials
 }
-const initial: VehicleState = { draft: null, offered: null, problems: [], editing: false, path: null, whole: false, view: null, camera: null, camera3d: null, hidden: [], dashboard: true }
+const initial: VehicleState = { draft: null, offered: null, problems: [], editing: false, path: null, whole: false, view: null, camera: null, camera3d: null, hidden: [], dashboard: true, large: false }
 
 const DASHBOARD = 'vehicle-dashboard'
+const LARGE = 'vehicle-dashboard-large'
+const savedLarge = () => { try { return localStorage.getItem(LARGE) === 'on' } catch { return false /* storage not available */ } }
 const savedDashboard = () => { try { return localStorage.getItem(DASHBOARD) !== 'off' } catch { return true /* storage not available */ } }
 /** Kept while other panels are open. */
-export const useVehicle = create<VehicleState>()(() => ({ ...initial, dashboard: savedDashboard() }))
+export const useVehicle = create<VehicleState>()(() => ({ ...initial, dashboard: savedDashboard(), large: savedLarge() }))
 /** This browser remembers it. */
 export function showDashboard(dashboard: boolean) {
   useVehicle.setState({ dashboard })
   try { localStorage.setItem(DASHBOARD, dashboard ? 'on' : 'off') } catch { /* storage not available */ }
 }
+export function enlargeDashboard(large: boolean) {
+  useVehicle.setState({ large })
+  try { localStorage.setItem(LARGE, large ? 'on' : 'off') } catch { /* storage not available */ }
+}
 /** For another recording. Who wants the dashboard wants it there too. */
-export const resetVehicle = () => useVehicle.setState(({ dashboard }) => ({ ...initial, dashboard }))
+export const resetVehicle = () => useVehicle.setState(({ dashboard, large }) => ({ ...initial, dashboard, large }))
 
 /** Who has suggested these signals: the workspace, if it knows them, or their names. */
 export const offeredBy = (signals: Signals, learned: Record<string, number> = {}): Offered =>

@@ -163,7 +163,7 @@ export const TOPICS: Topic[] = [
       '**Save mapping** gives a table for Excel with every input. Write the names of your signals in it, then use **Load mapping**. One row with `Obj{n}_DistX` is enough for all objects.',
       'For other road users, open **Other road users** under **Signals** and choose the signals of one object. The other objects are found by their names.',
       '**Functions of the car** has ACC, AEB, FCW, blind spot warning and others. What they do at P1 is written in the picture, and a warning lights up at its side of the car.',
-      '**Dashboard** switches the instruments below the picture on or off: speed, engine speed (or the power of an electric car), fuel or battery, temperatures, mileage, date and time, ACC with its set speed and time gap, and all warning lamps. They are in a video too.',
+      '**Dashboard** switches the instruments below the picture on or off: speed, engine speed (or the power of an electric car), fuel or battery, temperatures, mileage, date and time, ACC with its set speed and time gap, and all warning lamps. The arrow in its corner makes it larger, with the road, or slim again. It is in a video too.',
       '**New sensor** adds one more radar or camera, with its own signals and its place on the car. **Around the car** then shows which sensors see the same thing, and how far they are apart.',
       'Click an object in the list for everything that the sensor says about it. A note there says when a sensor is blind or too hot.',
       '**Lamps of the car** under **Signals** has the turn signals, the headlights and the fog lights. They are lit in the picture when their signal says so.',

@@ -888,21 +888,28 @@ Choose them under **Signals**, **Functions of the car**. Those with usual names 
 
 #### Dashboard
 
-![The dashboard below the car in 3D](docs/vehicle-dashboard.png)
+![The slim dashboard below the car in 3D](docs/vehicle-dashboard.png)
 
 The dashboard shows the instruments of the car at P1, below the picture. Its layout follows the ones of real cars. It works in each view,
 while playing, and in a saved video (`Shift` `R`). It uses the signals that are chosen already, and what no signal tells is left out.
 
-It is on at first. **Switch it on and off** with the button **Dashboard** above the picture, or off with the cross in its corner. This
-browser remembers it.
+It is on at first. **Switch it on and off** with the button **Dashboard** above the picture, or off with the cross in its corner. It is
+**slim**, so that the picture has the space. The arrow in its corner, which appears with the mouse over it, makes it **larger or smaller**.
+This browser remembers both.
+
+The slim one has the same instruments and the same ACC, but only the lamps and symbols that are lit. The large one also has the road as the
+sensors see it, the numbers on the dials, the angle of the steering wheel, the acceleration, and the lamps that are off:
+
+![The large dashboard with the road](docs/vehicle-dashboard-large.png)
 
 - **ACC**, at the top. While it is active: its green symbol, the bars of the chosen distance, the car ahead and the set speed. All of it is
   gray while the driver drives faster than it wants. Otherwise it says **ready**, **off** or **fault**. Below the bars is the **time gap τ
   that the driver has set**, such as `1.8 s`, or `Level 3` if the car sends only a number. It is the input **ACC**, **Set time gap**. The
-  bars show the same: the level, or one for 1 s and one more for each 0.4 s. On the road, the blue line marks the car that it follows, with
-  its distance and the **time gap now**, `31 m · 1.1 s`: the distance through the own speed, as ISO 15622 defines it.
-- **The road**, in the middle: your car from behind, in its lane, with the others that the sensors see. Far away everything is drawn
-  closer than it is, so that it can still be seen. The brake lights, turn signals and headlights are those of the car.
+  bars show the same: the level, or one for 1 s and one more for each 0.4 s. Below the car that it follows are its
+  distance and the **time gap now**, `31 m · 1.1 s`: the distance through the own speed, as ISO 15622 defines it. The large one shows them
+  on the road, with a blue line.
+- **The road**, in the middle of the large one: your car from behind, in its lane, with the others that the sensors see. Far away everything
+  is drawn closer than it is, so that it can still be seen. The brake lights, turn signals and headlights are those of the car.
 - **Warnings** stand in a red or orange box, and light up where they belong: waves in front of the car, beside it for the blind spot, the
   line that is crossed, and arrows for traffic that crosses behind. A line is green while the lane keeping assist steers.
 - **Symbols.** Left: the lamps. Right: collision (FCW, AEB, EBA), lane (LDW, LKA), blind spot (BSW, LCA, DOW) and rear (RCTA, RCW). Green
@@ -918,7 +925,7 @@ browser remembers it.
   signal.
 - **Warning lamps**: parking brake, brakes, seat belt, airbag, doors, oil pressure, coolant, 12 V battery, engine, ABS, ESC, tyre pressure,
   low fuel, and for an electric car: ready to drive, power limited (the turtle) and its electric system. Their symbols and colors follow
-  UN R121. Those with a signal are gray while they are off.
+  UN R121. In the large one, those with a signal are gray while they are off.
 - **Gear.** The text of the number, in short: `Gear_Reverse` is R. A number without a text is shown as it is.
 
 The signals for it are suggested by their names. Check and change them under **Signals**, **Dashboard**, or with a mapping. A few things to

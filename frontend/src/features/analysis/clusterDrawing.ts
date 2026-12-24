@@ -20,25 +20,34 @@ const DIAL = { left: 146, right: CLUSTER.width - 146, y: 146, r: 124 }
 const [FROM, SWEEP] = [(140 * Math.PI) / 180, (260 * Math.PI) / 180]
 const ROW = { lamps: 36, info: 32 } // the height of what is below the dials, if there is any
 /** Only as high as it needs to be. */
-export const sizeOf = (c: Cluster) => ({ width: CLUSTER.width, height: CLUSTER.height + (c.telltales.length ? ROW.lamps : 0) + (hasInfo(c) ? ROW.info : 0) })
+export const sizeOf = (c: Cluster, large: boolean) => (!large ? { width: CLUSTER.width, height: hasInfo(c) ? SLIM.height : SLIM.info } : { width: CLUSTER.width, height: CLUSTER.height + (c.telltales.length ? ROW.lamps : 0) + (hasInfo(c) ? ROW.info : 0) })
+/** Without the road, which the picture above shows too: a third of the height, and only the lamps that are lit. */
+const SLIM = { height: 126, info: 98, r: 51, left: 64, y: 61 }
 const hasInfo = (c: Cluster) => !!c.clock || c.range !== undefined || c.outside !== undefined || c.odometer !== undefined
 const MOST = 240 // km/h. The dial is always the same, so that the needle can be compared
 const HARD = 10 // m/s²
 const FAST = 8000 // rpm
+const HEAT = { coolant: [50, 130], battery: [-20, 60] } as const // degC, from C to H
+const WARM = 60 // degC. Below it the engine is cold
 const [CHARGES, DRIVES, NOTHING] = [150, 400, 0.3] // kW, and where the scale has its 0, as in the cars of Hyundai and Kia
 
-export function drawCluster(ctx: Ctx, c: Cluster, font: string) {
+export function drawCluster(ctx: Ctx, c: Cluster, large: boolean, font: string) {
   const text: Write = (t, x, y, size, color, { weight = 600, align = 'center', most } = {}) => {
     Object.assign(ctx, { font: `${weight} ${size}px ${font}`, fillStyle: color, textAlign: align, textBaseline: 'alphabetic' })
     ctx.fillText(t, x, y, most)
   }
   ctx.save()
   ctx.beginPath()
-  const { width, height } = sizeOf(c)
-  ctx.roundRect(0, 0, width, height, 26)
+  const { width, height } = sizeOf(c, large)
+  ctx.roundRect(0, 0, width, height, large ? 26 : 16)
   ctx.clip()
   ctx.fillStyle = background(ctx)
   ctx.fillRect(0, 0, width, height)
+  if (large) whole(ctx, c, height, text)
+  else slim(ctx, c, height, text)
+  ctx.restore()
+}
+function whole(ctx: Ctx, c: Cluster, height: number, text: Write) {
   road(ctx, c, text)
   top(ctx, c, text)
   speedDial(ctx, c, text)
@@ -47,7 +56,6 @@ export function drawCluster(ctx: Ctx, c: Cluster, font: string) {
   if (c.message) box(ctx, c.message, text)
   if (c.telltales.length) warnings(ctx, c.telltales, text)
   if (hasInfo(c)) info(ctx, c, height, text)
-  ctx.restore()
 }
 function background(ctx: Ctx) {
   const back = ctx.createLinearGradient(0, 0, 0, CLUSTER.height)
@@ -200,8 +208,8 @@ function rightDial(ctx: Ctx, c: Cluster, text: Write) {
     text(more, 0, 77, 13, MUTED, { weight: 500 })
     if (!c.heat) return
     const { kind, degrees, hot } = c.heat
-    const [cold, warm] = kind === 'coolant' ? [50, 130] : [-20, 60]
-    small100(ctx, degrees === null ? null : (degrees - cold) / (warm - cold), ['C', 'H'], hot ? RED : kind === 'coolant' && degrees !== null && degrees < 60 ? BLUE : WHITE, text, kind === 'coolant' ? (120 - cold) / (warm - cold) : 1)
+    const [cold, warm] = HEAT[kind]
+    small100(ctx, degrees === null ? null : (degrees - cold) / (warm - cold), ['C', 'H'], hot ? RED : kind === 'coolant' && degrees !== null && degrees < WARM ? BLUE : WHITE, text, kind === 'coolant' ? (120 - cold) / (warm - cold) : 1)
     beside(ctx, degrees === null ? '– °C' : `${Math.round(degrees)} °C`, (color) => thermometer(ctx, color), hot ? RED : MUTED, text)
   })
 }
@@ -216,9 +224,10 @@ function engineScale(ctx: Ctx, rpm: number | null, text: Write) {
 }
 
 /** Small powers get more room, because a car needs only 20 kW most of the time. */
+const powerPart = (kw: number) => NOTHING + (kw < 0 ? -Math.sqrt(Math.min(-kw / CHARGES, 1)) * NOTHING : Math.sqrt(Math.min(kw / DRIVES, 1)) * (1 - NOTHING))
 function powerScale(ctx: Ctx, power: number | null, text: Write) {
   const zero = FROM + NOTHING * SWEEP
-  const angle = (kw: number) => (kw < 0 ? zero - Math.sqrt(Math.min(-kw / CHARGES, 1)) * NOTHING * SWEEP : zero + Math.sqrt(Math.min(kw / DRIVES, 1)) * (1 - NOTHING) * SWEEP)
+  const angle = (kw: number) => FROM + powerPart(kw) * SWEEP
   arc(ctx, DIAL.r - 7, 7, 'rgba(47, 224, 122, 0.22)', FROM, zero - 0.02)
   arc(ctx, DIAL.r - 7, 7, 'rgba(61, 139, 255, 0.22)', zero + 0.02, FROM + SWEEP)
   for (const kw of [-150, -100, -50, -20, 0, 20, 50, 100, 150, 200, 300, 400]) {
@@ -244,6 +253,78 @@ function accelerationScale(ctx: Ctx, a: number | null, text: Write) {
   text('m/s²', 0, 27, 14, MUTED, { weight: 500 })
 }
 
+/* ---- The slim one ---- */
+
+function slim(ctx: Ctx, c: Cluster, height: number, text: Write) {
+  const { r, left, y } = SLIM
+  const right = CLUSTER.width - left
+  const angle = (part: number) => FROM + Math.min(Math.max(part, 0), 1) * SWEEP
+  /** Only a scale that is lit, because its numbers would be too small to be read. */
+  const dial = (x: number, from: number, to: number | null, color: string, value: string, unit: string, below?: () => unknown) => at(ctx, x, y, () => {
+    arc(ctx, r, 6, FAINT, FROM, FROM + SWEEP)
+    if (to !== null && Math.abs(angle(to) - angle(from)) > 0.004) glow(ctx, color, 8, () => arc(ctx, r, 6, color, angle(from), angle(to)))
+    if (from) line(ctx, 2, MUTED, [Math.cos(angle(from)) * (r - 5), Math.sin(angle(from)) * (r - 5)], [Math.cos(angle(from)) * (r + 4), Math.sin(angle(from)) * (r + 4)])
+    text(value, 0, 10, value.length > 4 ? 29 : 35, WHITE, { most: 2 * r - 16 })
+    text(unit, 0, 25, 12, MUTED, { weight: 500 })
+    below?.()
+  })
+  dial(left, 0, c.speed === null ? null : c.speed / MOST, BLUE, c.speed === null ? '– –' : String(Math.round(c.speed)), 'km/h', () => c.brake && glow(ctx, RED, 8, () => text('BRAKE', 0, -23, 12, RED, { weight: 700 })))
+  if (c.dial === 'engine') dial(right, 0, c.engine === null ? null : c.engine / FAST, BLUE, c.engine === null ? '– –' : grouped(c.engine), 'rpm')
+  else if (c.dial === 'power') {
+    const charges = c.power !== null && c.power <= -0.5
+    dial(right, NOTHING, c.power === null ? null : powerPart(c.power), charges ? GREEN : BLUE, c.power === null ? '– –' : String(Math.abs(Math.round(c.power))), 'kW', () => text(c.engine !== null ? `${grouped(c.engine)} rpm` : charges ? 'CHARGE' : 'POWER', 0, 37, 10, charges ? GREEN : MUTED, { weight: 700 }))
+  } else dial(right, 0.5, c.acceleration === null ? null : 0.5 + c.acceleration / HARD / 2, (c.acceleration ?? 0) < 0 ? RED : GREEN, c.acceleration === null ? '–' : signed(c.acceleration), 'm/s²')
+
+  // Beside the dials: what belongs to them.
+  if (c.limit) at(ctx, 146, 27, () => drawSign(ctx, 'limit', c.limit, 18))
+  if (c.store) {
+    const { kind, level, low } = c.store
+    level100(ctx, 178, 12, kind === 'fuel' ? pump : battery, level === null ? '– %' : `${Math.round(level)} %`, level === null ? null : level / 100, low ? AMBER : kind === 'battery' ? GREEN : WHITE, low ? AMBER : WHITE, text)
+  }
+  if (c.heat) {
+    const { kind, degrees, hot } = c.heat
+    const [cold, warm] = HEAT[kind]
+    level100(ctx, 754, 12, thermometer, degrees === null ? '– °C' : `${Math.round(degrees)} °C`, degrees === null ? null : (degrees - cold) / (warm - cold), hot ? RED : kind === 'coolant' && degrees !== null && degrees < WARM ? BLUE : WHITE, hot ? RED : WHITE, text)
+  }
+  if (c.steering !== null) at(ctx, 856, 25, () => {
+    ctx.rotate((-c.steering! * Math.PI) / 180)
+    wheel(ctx, 13, WHITE)
+    arc(ctx, 13, 4, CYAN, -Math.PI / 2 - 0.22, -Math.PI / 2 + 0.22)
+  })
+
+  // The top is the one of the large dashboard, with a bit more room.
+  turnArrows(ctx, c, 226)
+  if (c.gear) text(c.gear, MIDDLE - 174, 36, 30, WHITE)
+  if (c.acc) at(ctx, -26, 0, () => cruise(ctx, c.acc!, c.others.some((x) => x.target), text, true))
+
+  // Then one row: what is lit, with the message in its middle.
+  const row = 73
+  if (c.message) at(ctx, 0, row - 76, () => box(ctx, c.message!, text))
+  const lamps = [
+    ...c.lamps.filter((x) => x.on && x.name !== 'left' && x.name !== 'right').map(({ name }) => () => glow(ctx, LAMP_COLORS[name], 9, () => lampSymbol(ctx, name, LAMP_COLORS[name]))),
+    ...c.telltales.filter((x) => x.on).map(({ name }) => () => { if (name === 'ready') ctx.scale(0.7, 0.7); glow(ctx, TELLTALE_COLORS[name], 9, () => telltale(ctx, name, TELLTALE_COLORS[name], text)) }),
+  ]
+  const signs = c.signs.filter((x) => x.tone !== 'quiet').map(({ sign, name, tone }) => () => {
+    glow(ctx, TONES[tone], 9, () => at(ctx, 0, -5, () => SYMBOLS[sign](ctx, TONES[tone])))
+    text(name, 0, 20, 12, TONES[tone])
+  })
+  const [step, first] = [36, 146]
+  const places = 6 // on each side of the message
+  const over = lamps.splice(places) // Right after the start all of them are lit. Then nothing is on the right.
+  const draw = (all: (() => void)[], x: (i: number) => number) => all.forEach((one, i) => at(ctx, x(i), row, () => { ctx.scale(0.88, 0.88); one() }))
+  draw(lamps, (i) => first + i * step)
+  const others = [...signs, ...over]
+  draw(others, (i) => CLUSTER.width - first - i * Math.min(step, (c.message ? 212 : 480) / others.length)) // up to the message
+  if (hasInfo(c)) info(ctx, c, height, text, 24)
+}
+/** A number with its symbol, and a bar below it. */
+function level100(ctx: Ctx, x: number, y: number, symbol: (ctx: Ctx, color: string) => void, value: string, part: number | null, bar: string, color: string, text: Write) {
+  at(ctx, x + 9, y + 9, () => symbol(ctx, color === WHITE ? MUTED : color))
+  text(value, x + 22, y + 14, 15, color, { align: 'left' })
+  line(ctx, 4, FAINT, [x + 2, y + 25], [x + 66, y + 25])
+  if (part !== null) line(ctx, 4, bar, [x + 2, y + 25], [x + 2 + 64 * Math.min(Math.max(part, 0), 1), y + 25])
+}
+
 /* ---- Below: the warning lamps, and what the car knows about its trip ---- */
 
 function warnings(ctx: Ctx, lamps: Cluster['telltales'], text: Write) {
@@ -258,10 +339,10 @@ function warnings(ctx: Ctx, lamps: Cluster['telltales'], text: Write) {
   }
 }
 
-function info(ctx: Ctx, c: Cluster, height: number, text: Write) {
+function info(ctx: Ctx, c: Cluster, height: number, text: Write, high = ROW.info) {
   ctx.fillStyle = 'rgba(120, 150, 180, 0.09)'
-  ctx.fillRect(0, height - ROW.info, CLUSTER.width, ROW.info)
-  const y = height - 10
+  ctx.fillRect(0, height - high, CLUSTER.width, high)
+  const y = height - (high - 12) / 2
   const value = (n: number | null, unit: string) => `${n === null ? '– – –' : grouped(n)} ${unit}`
   const symbol = c.store?.kind ?? (c.dial === 'power' ? 'battery' : 'fuel')
   if (c.range !== undefined) {
@@ -295,13 +376,16 @@ function wheel(ctx: Ctx, r: number, color: string) {
 
 /* ---- Above the road: turn signals, gear, and the cruise control ---- */
 
-function top(ctx: Ctx, c: Cluster, text: Write) {
-  for (const { name, on } of c.lamps) if (name === 'left' || name === 'right') at(ctx, MIDDLE + (name === 'left' ? -196 : 196), 26, () => {
+function turnArrows(ctx: Ctx, c: Cluster, away: number) {
+  for (const { name, on } of c.lamps) if (name === 'left' || name === 'right') at(ctx, MIDDLE + (name === 'left' ? -away : away), 26, () => {
     if (name === 'right') ctx.scale(-1, 1)
     const arrow = () => shape(ctx, on ? GREEN : FAINT, [-16, 0], [0, -14], [0, -6.5], [15, -6.5], [15, 6.5], [0, 6.5], [0, 14])
     if (on) glow(ctx, GREEN, 14, arrow)
     else arrow()
   })
+}
+function top(ctx: Ctx, c: Cluster, text: Write) {
+  turnArrows(ctx, c, 196)
   if (c.gear) text(c.gear, MIDDLE - 146, 36, 30, WHITE)
   if (c.acc) cruise(ctx, c.acc, c.others.some((x) => x.target), text)
   const across = ctx.createLinearGradient(MIDDLE - 210, 0, MIDDLE + 210, 0)
@@ -311,14 +395,14 @@ function top(ctx: Ctx, c: Cluster, text: Write) {
 }
 
 /** The own car, the bars of the distance with the time gap that is set, the car ahead and the set speed. Without color while it does not control the car. */
-function cruise(ctx: Ctx, { state, speed, gap, tau }: Acc, target: boolean, text: Write) {
+function cruise(ctx: Ctx, { state, speed, gap, tau, distance, now }: Acc, target: boolean, text: Write, wide = false) {
   const on = state === 'active'
   const color = on ? WHITE : state === 'fault' ? AMBER : state === 'off' ? '#3a4652' : MUTED
   if (on || state === 'paused') {
     const sign = on ? GREEN : MUTED
     at(ctx, MIDDLE - 108, 17, () => (on ? glow(ctx, GREEN, 8, () => gauge(ctx, sign)) : gauge(ctx, sign)))
     text('ACC', MIDDLE - 108, 42, 12, sign, { weight: 700 })
-    const y = tau ? 20 : 27
+    const y = tau || (wide && target) ? 20 : 27
     at(ctx, MIDDLE - 66, y, () => sideCar(ctx, color))
     const bars = gap ?? 0
     for (let i = 0; i < bars; i++) {
@@ -326,6 +410,7 @@ function cruise(ctx: Ctx, { state, speed, gap, tau }: Acc, target: boolean, text
       shape(ctx, on ? CYAN : '#4d5a67', [x, y + 3 - high], [x + 6.6, y + 2.2 - high], [x + 6.6, y + 4 + i * 0.4], [x, y + 3.6 + i * 0.3])
     }
     if (target) at(ctx, MIDDLE - 39 + bars * 9 + 25, y, () => sideCar(ctx, color))
+    if (wide && target && on) text(gapNow(distance, now), MIDDLE - 16 + bars * 9, 46, 15, WHITE, { align: 'left' }) // there is no road for it
     if (tau) text(tau, MIDDLE - 39 + (bars * 9 - 2) / 2, 46, 15, on ? CYAN : MUTED, { weight: 700 })
   } else {
     const waits = state === 'ready' && !!tau
@@ -334,12 +419,13 @@ function cruise(ctx: Ctx, { state, speed, gap, tau }: Acc, target: boolean, text
     if (waits) text(`gap ${tau}`, MIDDLE - 52, 44, 14, color, { align: 'left' })
   }
   const [value, unit] = speed.split(' ')
-  const end = MIDDLE + 142
+  const end = MIDDLE + (wide ? 222 : 142)
   if (value && state !== 'off') {
     text(unit ?? '', end, 35, 13, on ? MUTED : '#5a6773', { align: 'right', weight: 500 })
     text(value, end - 30, 36, 29, on ? GREEN : MUTED, { align: 'right' })
   }
 }
+const gapNow = (distance: string, now: number | null) => [distance, now !== null && `${now.toFixed(1)} s`].filter(Boolean).join(' · ')
 /** Seen from the side, driving to the right. */
 function sideCar(ctx: Ctx, color: string) {
   ctx.fillStyle = color
@@ -428,7 +514,7 @@ function road(ctx: Ctx, c: Cluster, text: Write) {
   }
   const [ahead, behind] = [c.others.filter((x) => x.x >= -0.9), c.others.filter((x) => x.x < -0.9)]
   for (const o of ahead) other(ctx, o)
-  if (farther && c.acc?.distance) glow(ctx, '#000000', 5, () => text([c.acc!.distance, c.acc!.now !== null && `${c.acc!.now.toFixed(1)} s`].filter(Boolean).join(' · '), ...farther!, 14, CYAN, { align: 'left' }))
+  if (farther && c.acc?.distance) glow(ctx, '#000000', 5, () => text(gapNow(c.acc!.distance, c.acc!.now), ...farther!, 14, CYAN, { align: 'left' }))
   waves(ctx, c)
   const [x, y, m] = place(-0.9, 0)
   at(ctx, x, y, () => rearOf(ctx, 1.85 * m, { body: ['#ffffff', '#aeb9c4', '#5d6873'], brake: !!c.brake, reverse: c.gear === 'R', left: lights.includes('left'), right: lights.includes('right'), tail: lights.length > 0 }))
@@ -602,20 +688,8 @@ function symbols(ctx: Ctx, c: Cluster, text: Write) {
   const lamps = c.lamps.filter(({ name }) => name !== 'left' && name !== 'right')
   lamps.forEach(({ name, on }, i) => at(ctx, MIDDLE - 196, 262 - (lamps.length - 1 - i) * 34, () => {
     const color = on ? LAMP_COLORS[name] : FAINT
-    const draw = () => {
-      if (name === 'fog_rear') ctx.scale(-1, 1) // the light of the rear lamp goes to the other side
-      Object.assign(ctx, { strokeStyle: color, lineWidth: 2.2 })
-      ctx.beginPath()
-      ctx.moveTo(2, -9)
-      ctx.bezierCurveTo(18, -9, 18, 9, 2, 9)
-      ctx.quadraticCurveTo(-1.5, 0, 2, -9)
-      ctx.stroke()
-      const falls = name === 'high_beam' ? 0 : 3.5
-      for (const y of name.startsWith('fog') ? [-6, 0, 6] : [-7, -2.4, 2.4, 7]) line(ctx, 2.2, color, [-4, y], [-16, y + falls])
-      if (name.startsWith('fog')) { ctx.beginPath(); ctx.moveTo(-10, -10); ctx.bezierCurveTo(-5, -5, -15, 2, -10, 12); ctx.stroke() }
-    }
-    if (on) glow(ctx, color, 9, draw)
-    else draw()
+    if (on) glow(ctx, color, 9, () => lampSymbol(ctx, name, color))
+    else lampSymbol(ctx, name, color)
   }))
   c.signs.forEach(({ sign, name, tone }, i) => at(ctx, MIDDLE + 193, 252 - (c.signs.length - 1 - i) * 42, () => {
     const color = TONES[tone]
@@ -623,6 +697,19 @@ function symbols(ctx: Ctx, c: Cluster, text: Write) {
     else glow(ctx, color, 9, () => SYMBOLS[sign](ctx, color))
     text(name, 0, 25, 11, tone === 'quiet' ? '#4d5a67' : color)
   }))
+}
+
+function lampSymbol(ctx: Ctx, name: CarLamp, color: string) {
+  if (name === 'fog_rear') ctx.scale(-1, 1) // the light of the rear lamp goes to the other side
+  Object.assign(ctx, { strokeStyle: color, lineWidth: 2.2 })
+  ctx.beginPath()
+  ctx.moveTo(2, -9)
+  ctx.bezierCurveTo(18, -9, 18, 9, 2, 9)
+  ctx.quadraticCurveTo(-1.5, 0, 2, -9)
+  ctx.stroke()
+  const falls = name === 'high_beam' ? 0 : 3.5
+  for (const y of name.startsWith('fog') ? [-6, 0, 6] : [-7, -2.4, 2.4, 7]) line(ctx, 2.2, color, [-4, y], [-16, y + falls])
+  if (name.startsWith('fog')) { ctx.beginPath(); ctx.moveTo(-10, -10); ctx.bezierCurveTo(-5, -5, -15, 2, -10, 12); ctx.stroke() }
 }
 
 /** A small car from behind, as in the usual symbols. */

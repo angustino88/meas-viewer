@@ -15,7 +15,7 @@ import { Dashboard } from './Dashboard'
 import { autoStep, SPEEDS, STEPS, stepPlay, stopPlay, togglePlay, usePlay } from './play'
 import { type Scene as Around, sceneAt } from './surroundings'
 import {
-  adjustText, cameraAround, canMove, chosenSignals, type Camera, DASHBOARD_ROLES, type Draft, fitCamera, LAMP_OF, lengthText, METHODS, partOf, pointAt, type Pose, poseAt, readout, ROLES, roundLength, showDashboard, toGround, toScreen, trustOf,
+  adjustText, cameraAround, canMove, chosenSignals, type Camera, DASHBOARD_ROLES, type Draft, enlargeDashboard, fitCamera, LAMP_OF, lengthText, METHODS, partOf, pointAt, type Pose, poseAt, readout, ROLES, roundLength, showDashboard, toGround, toScreen, trustOf,
   useVehicle, type View, zoomAt,
 } from './vehicle'
 import { drawScene, trueSize } from './vehicleDrawing'
@@ -37,7 +37,7 @@ const VIEWS: Record<View, { label: string; title: string }> = {
 
 /** The car from above at P1, on the path it drives. */
 export function VehiclePanel({ measurementId, groups, start, canLog }: { measurementId: string; groups: Group[]; start: string | null; canLog: boolean }) {
-  const { draft, editing, path, whole, view: chosenView, camera, camera3d, hidden, dashboard } = useVehicle()
+  const { draft, editing, path, whole, view: chosenView, camera, camera3d, hidden, dashboard, large } = useVehicle()
   const setup = useQuery({ queryKey: ['vehicle-setup', measurementId], queryFn: () => api.vehicleSetup(measurementId), staleTime: Infinity, retry: false })
   const current: Draft | null = draft ?? setup.data ?? null
   const signals = useMemo(() => chosenSignals(current?.signals ?? {}, groups), [current, groups])
@@ -131,7 +131,7 @@ export function VehiclePanel({ measurementId, groups, start, canLog }: { measure
             : mode === '3d' ? (
               <Suspense fallback={<div className="empty"><Spinner label="Loading 3D" /></div>}><Vehicle3D data={data} pose={pose} t={p1} scene={scene} sensors={sensors} /></Suspense>
             ) : <Scene data={data} pose={pose} scene={scene} sensors={sensors} mode={mode} />}
-          {cluster && data && wanted && !query.error && <Dashboard cluster={cluster} onClose={() => showDashboard(false)} />}
+          {cluster && data && wanted && !query.error && <Dashboard cluster={cluster} large={large} onSize={() => enlargeDashboard(!large)} onClose={() => showDashboard(false)} />}
           {data && wanted && !query.error && (
             <p className="vehicle-trust small muted">
               {[trustOf(data), ...data.notes, data.gaps > 0 && `The signals are missing in ${data.gaps === 1 ? 'one place' : `${data.gaps} places`}. After it, the path goes on where it stopped.`].filter(Boolean).join(' ')}

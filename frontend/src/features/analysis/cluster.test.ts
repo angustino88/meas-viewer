@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { VehicleData } from '../../api/types'
 import { accelerationAt, clockAt, type Cluster, clusterOf, clusterText, gapBars, gearOf, measured, steeringText, tauText } from './cluster'
+import { sizeOf } from './clusterDrawing'
 import type { Does } from './functions'
 import type { Scene, Seen } from './surroundings'
 import type { Pose } from './vehicle'
@@ -69,6 +70,13 @@ it('shows the engine speed, or the power of an electric car', () => {
   expect(instruments({ power: [1] }, { ready: [true], oil_pressure: [false], abs: [false] }).telltales.map((x) => x.name)).toEqual(['ready', 'abs']) // no engine, no oil
   expect(instruments({ coolant_temperature: [121] }).heat?.hot).toBe(true)
   expect(at()).toMatchObject({ dial: 'acceleration', store: null, heat: null, telltales: [], clock: null })
+})
+
+it('is slim, and always as high while the car drives', () => {
+  const [calm, lit] = [false, true].map((on) => at({ clock: { date: '', time: '' }, data: { ...data, instruments: {}, telltales: { abs: [on] } } }))
+  expect(sizeOf(lit!, false)).toEqual(sizeOf(calm!, false))
+  expect(sizeOf(lit!, true)).toEqual(sizeOf(calm!, true))
+  expect(sizeOf(lit!, false).height / sizeOf(lit!, true).height).toBeLessThan(0.4)
 })
 
 it('knows the date and the time at P1', () => {
