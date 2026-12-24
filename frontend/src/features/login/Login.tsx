@@ -57,15 +57,14 @@ function LoginPage({ config, error }: { config: AuthConfig; error?: string }) {
   const [failure, setFailure] = useState(error)
   return (
     <main className="login">
-      <h1>Measurement<br />Viewer</h1>
       <DriveScene />
       <div className="welcome">
-        <p>Open MF4, MDF, BLF and ASC recordings in the browser. Draw their signals, measure between two points and find faults.</p>
+        <h1>Measurement Viewer</h1>
+        <p>Open MF4, MDF, BLF and ASC recordings in the browser.</p>
         {failure && <Notice tone="error">{failure}</Notice>}
         <button type="button" className="primary" onClick={() => startLogin(config).catch((e: Error) => setFailure(e.message))}>
           Sign in with Microsoft
         </button>
-        <p className="muted">Your recordings are private until you share them. Administrators can open all of them.</p>
       </div>
     </main>
   )
