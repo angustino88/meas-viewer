@@ -63,8 +63,17 @@ is required: without them, the server does not start. This setup has no HTTPS, s
 
 4. `docker compose -f compose.yaml -f compose.https.yaml up --build -d`
 
-The browser and the backend both need to reach `login.microsoftonline.com`. Behind a company proxy, set
-`HTTPS_PROXY` for the backend.
+The browser and the backend both need to reach `login.microsoftonline.com`.
+
+### Company proxy
+
+If signing in ends with "The server cannot reach Microsoft to check the login", the reason is in `docker compose logs backend`.
+The backend does not use the proxy settings of your PC, so set them in `.env`, then run `docker compose up --build -d`:
+
+- **`HTTPS_PROXY`**: the address of the proxy, for example `http://proxy.example.com:8080`.
+- **`COMPANY_CA_FILE`**: only if the log says `CERTIFICATE_VERIFY_FAILED`. The proxy then inspects HTTPS and replaces the certificate
+  of Microsoft with one of the company. Put the **root certificate** of the company into the folder `certs`, which Git ignores, and set
+  `COMPANY_CA_FILE=./certs/company-ca.crt`. Get the file from your IT department, because the server trusts everything it signs.
 
 Who can do what:
 

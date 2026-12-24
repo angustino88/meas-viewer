@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     aad_tenant_id: str = ""
     aad_client_id: str = ""
     aad_authority: str = "https://login.microsoftonline.com"
+    # Root certificate of a company proxy that inspects HTTPS. No file or an empty one: only the
+    # usual public certificates are trusted.
+    ca_file: Path | None = None
     # Optional: only these user name domains may sign in, e.g. '["example.com"]'.
     aad_allowed_domains: list[str] = []
     # User names or object IDs of people who are always administrators, e.g. '["ann@example.com"]'.
