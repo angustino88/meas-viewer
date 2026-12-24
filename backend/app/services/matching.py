@@ -221,7 +221,9 @@ def match(s: Session, measurement_id: str, owner: str, wanted: list[WantedSignal
             everything = [y for y in rows_of(s, measurement_id) if usable(y)]
         scored = [(score(w, y), y) for y in everything]
         scored = [p for p in scored if p[0] >= WORTH_SHOWING]
-        scored.sort(key=lambda p: (-p[0], p[1].source != w.source, p[1].name, p[1].group))
+        scored.sort(
+            key=lambda p: (-p[0], p[1].source != w.source, p[1].name, p[1].group, p[1].source)
+        )
         suggestions = []
         for points, y in scored[:MOST_SUGGESTED]:
             answer = describe(w, y, {}, False)

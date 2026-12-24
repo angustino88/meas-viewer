@@ -68,6 +68,7 @@ def open_measurement(
         if before and not m.auto_dbc:
             check = auto_checks.request(s, m)
     m.last_opened_at = utcnow()
+    s.flush()  # always the recording before the workspace, or two requests wait for each other
     if access.takes_part(m.workspace_id):  # somebody who only looks after it does not use it
         m.workspace.last_used_at = utcnow()
     s.commit()
