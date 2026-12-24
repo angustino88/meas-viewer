@@ -35,7 +35,7 @@ export function AdminPage() {
     <div className="files admin">
       <header className="appbar">
         <Icon name="wave" size={20} />
-        <h1>Measurement Viewer</h1>
+        <h1>Meadas</h1>
         <span className="spacer" />
         <ThemeButton />
         <UserMenu />

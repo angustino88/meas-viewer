@@ -92,7 +92,7 @@ export function FilesPage() {
       onDrop={(e) => { e.preventDefault(); setOver(false); start(droppedFiles(e.dataTransfer)) }}>
       <header className="appbar">
         <Icon name="wave" size={20} />
-        <h1>Measurement Viewer</h1>
+        <h1>Meadas</h1>
         <span className="spacer" />
         {admin && <button type="button" title="The report about all workspaces and people, and their roles" onClick={() => { location.hash = '#/admin' }}><Icon name="chart" /> Administration</button>}
         <button type="button" onClick={() => useLayout.setState({ guide: 'start' })}><Icon name="guide" /> Guide</button>
