@@ -28,11 +28,24 @@ class Role:
     names: list[str]  # what such a signal is often called
     needs: set[str]  # one of these words must be in the name or the message
     unit: str = ""  # of the same kind, or none
+    also: frozenset[str] = frozenset()  # and one of these, in the name
 
 
 ROLES = {
     "speed": Role(["VehicleSpeed"], {"speed"}, "km/h"),
     "yaw_rate": Role(["YawRate", "VehicleYawRate"], {"yaw"}, "deg/s"),
+    "acceleration_x": Role(
+        ["LongitudinalAcceleration", "AccelerationX", "Ax"],
+        {"acceleration", "ax"},
+        "m/s2",
+        frozenset({"longitudinal", "x", "ax"}),
+    ),
+    "acceleration_y": Role(
+        ["LateralAcceleration", "AccelerationY", "Ay"],
+        {"acceleration", "ay"},
+        "m/s2",
+        frozenset({"lateral", "y", "ay"}),
+    ),
     "steering": Role(
         ["SteeringWheelAngle", "SteeringAngle", "SteeringWheelPosition"], {"steering"}, "deg"
     ),
@@ -47,12 +60,20 @@ ROLES = {
         ["Longitude", "GPS_Long", "GPS_Longitude"], {"longitude", "longitudinal"}, "deg"
     ),
 }
+# What a function wants, or about the signal. Not what is measured
+_NOT_MEASURED = {
+    "request", "req", "requested", "target", "tgt", "desired", "set", "setpoint", "min", "max",
+    "limit", "cruise", "error", "invalid", "valid", "state", "offset", "wheel", "pedal", "obj",
+    "object",
+}  # fmt: skip
 _NOT_A_BRAKE = {"temperature", "torque", "current", "voltage", "angle"}
 
 
 def _points(role: Role, x: Row) -> float:
     a, unit = words(x.name), kind_of(x.unit)
     if not role.needs & (a | words(x.group)):
+        return 0.0
+    if role.also and (not role.also & a or a & _NOT_MEASURED):
         return 0.0
     if role.unit:
         if unit != kind_of(role.unit) and x.unit.strip():

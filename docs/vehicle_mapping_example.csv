@@ -2,6 +2,8 @@ input,signal,unit,values,description
 # Fits to vehicle.dbc and all recordings in docs/example,,,,
 host_vehicle_data.vehicle_motion.velocity.x,VehicleSpeed,,,Own car
 host_vehicle_data.vehicle_motion.orientation_rate.yaw,YawRate,,,
+host_vehicle_data.vehicle_motion.acceleration.x,LongAccel,,,
+host_vehicle_data.vehicle_motion.acceleration.y,LatAccel,,,
 host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_1.rotation_rate,WheelSpeedFL,,,
 host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_0.rotation_rate,WheelSpeedFR,,,
 host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_1.rotation_rate,WheelSpeedRL,,,

@@ -10,7 +10,7 @@ import { KIND_NAMES, KINDS, SIDES, valuesOf } from './vehicleInputs'
 import { adjusted, inputFor, keyFor, keyOf, NEW_SENSOR, numbersOf, others, readMapping, readTable, resolve, sensorsOf, without, withSuggestion, writeMapping } from './vehicleMap'
 
 const options: VehicleOptions = {
-  wheelbase: 2.7, ratio: 15, yaw_right: false, steering_right: false, path: 'auto', track: 1.55, wheel_radius: 0.32, speed_signal: false, objects_right: false, objects_ground: false, objects_center: false, objects_from: 3.65, objects_from_z: 0.2, lanes_right: false, lanes_from: 3.65, sensors: {},
+  wheelbase: 2.7, ratio: 15, yaw_right: false, steering_right: false, acceleration_right: false, path: 'auto', track: 1.55, wheel_radius: 0.32, speed_signal: false, objects_right: false, objects_ground: false, objects_center: false, objects_from: 3.65, objects_from_z: 0.2, lanes_right: false, lanes_from: 3.65, sensors: {},
 }
 const group = (name: string, signals: string[], source = 'CAN 1') => ({ name, source, sample_count: 5, signals: signals.map((x) => ({ id: `${source}/${name}/${x}`, name: x, kind: 'numeric' })) }) as unknown as Group
 const car = [

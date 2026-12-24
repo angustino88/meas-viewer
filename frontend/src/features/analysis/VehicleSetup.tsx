@@ -97,6 +97,7 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
       {wheels && <NumberField label="Track width" title="From the middle of the left wheel to the middle of the right wheel. In a curve they do not turn equally fast." value={current.options.track} min={0.5} max={3} unit="m" onChange={(track) => option({ track })} />}
       {turns && <NumberField label="Wheel radius" title="From the middle of the wheel to the road. Needed because these signals are turns, not speeds." value={current.options.wheel_radius} min={0.1} max={1} unit="m" onChange={(wheel_radius) => option({ wheel_radius })} />}
       {chosen.has('yaw_rate') && <Side label="Positive yaw rate" right={current.options.yaw_right} onChange={(yaw_right) => option({ yaw_right })} />}
+      {chosen.has('acceleration_y') && <Side label="Positive to the side" right={current.options.acceleration_right} onChange={(acceleration_right) => option({ acceleration_right })} />}
       {chosen.has('steering') && (
         <>
           <Side label="Positive steering" right={current.options.steering_right} onChange={(steering_right) => option({ steering_right })} />

@@ -1,6 +1,8 @@
 ﻿input,signal,message,channel,factor,offset,unit,values,description
 host_vehicle_data.vehicle_motion.velocity.x,,,,,,,,"Speed of the own car. The most accurate one that there is, from a bus or from a control unit"
 host_vehicle_data.vehicle_motion.orientation_rate.yaw,,,,,,,,Yaw rate
+host_vehicle_data.vehicle_motion.acceleration.x,,,,,,,,"Longitudinal acceleration, positive when the car speeds up. For the speed while all wheels slip"
+host_vehicle_data.vehicle_motion.acceleration.y,,,,,,,,"Lateral acceleration. For the curves, when there is no yaw rate"
 host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_1.rotation_rate,,,,,,,,"Front left wheel, as rotation or as speed. Two wheels of an axle are needed, all four are best"
 host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_0.rotation_rate,,,,,,,,Front right wheel
 host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_1.rotation_rate,,,,,,,,Rear left wheel
@@ -233,6 +235,7 @@ option.speed_from,wheels,,,,,,,"Speed of the own car, when both are there: wheel
 option.steering_ratio,15,,,,,,,"How far the steering wheel turns for 1° at the front wheels. Write it in the column ""signal"""
 option.yaw_rate_positive,left,,,,,,,"Side of a positive yaw rate: left or right. Write it in the column ""signal"""
 option.steering_positive,left,,,,,,,"Side of a positive steering angle: left or right. Write it in the column ""signal"""
+option.lateral_acceleration_positive,left,,,,,,,"Side of a positive lateral acceleration: left or right. In a curve to the left, it is to the left. Write it in the column ""signal"""
 option.objects_positive,left,,,,,,,"Side of a positive distance to an object, sign, light or point of the free space: left or right. Write it in the column ""signal"""
 option.objects_speed,relative,,,,,,,"Speed of objects: relative to the own car, or over ground. Write it in the column ""signal"""
 option.objects_distance_to,side,,,,,,,"Distances to the closest side of the object, or to its center. The reference_point says it better, if there is one. Write it in the column ""signal"""

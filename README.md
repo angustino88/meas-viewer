@@ -641,6 +641,7 @@ lane lines and road edges (`LaneLeft_C0`, `RoadEdgeRight_C0`), traffic signs (`S
 | GPS | Latitude and longitude | No growing error, but only as exact as the receiver. While the car stands or parks, its direction is rough |
 | Speed and yaw rate | Both signals | Smooth and good for single manoeuvres. The start is always upwards, because the direction to the north is not known |
 | Wheels only | Both rear wheels and the track width | Rough: the curves come from the small difference between left and right |
+| Speed and lateral acceleration | Both. Best with a steering signal too, for parking | Rough, but it needs no steering ratio. A road that is lower on one side looks like a curve |
 | Speed and steering | Both, the steering ratio and the wheelbase | Rough. Use it when there is no yaw rate |
 
 **Speed from the wheels.** With both wheels of an axle, best all four, the speed is calculated from them and not taken from the speed
@@ -650,12 +651,33 @@ signal. **Speed from** under **Signals** changes that.
   a longer way. They are calculated back with the yaw rate and the wheelbase, and compared with the rear ones.
 - Differences between the tyres are measured while the car drives steadily, and removed.
 - When the wheels do not agree, one of them slips. While braking, the fastest wheel is right, and while speeding up the slowest one.
-  Wheels that slip are red. If all four slip in the same way, nobody can see it.
+  Wheels that slip are red. If all four slip in the same way, only the [acceleration](#the-acceleration-of-the-car) can tell.
 - With GPS, the size of the tyres is measured too: the view says how much the speed is too high or too low, and corrects it.
-- Many sensors send 0 below about 3 km/h, so very slow parking is rough without GPS.
+- Many sensors send 0 below about 3 km/h, so very slow parking is rough without an acceleration or GPS.
 - Wheels in rpm or rad/s work too. They need the **Wheel radius**.
 
-**How exact it is** was measured in 40 invented drives with usual errors: tyres 1 % too large or small, slip while braking, a speed signal
+##### The acceleration of the car
+
+Both signals are optional, and are suggested by their names, such as `LongAccel`, `ax` or `Querbeschleunigung`.
+
+- **Ahead** (longitudinal) gives the speed while the wheels or the speed signal cannot: when all four wheels slip or lock, and when they send 0
+  although the car still rolls. The line below the picture says for how long. While the wheels grip, they are more exact, so nothing changes.
+- **To the side** (lateral) gives the curves when there is no yaw rate. It does not make the speed better, so it is not used for it. With a yaw
+  rate, it only checks that both have the same positive side.
+- Hills and the error of the sensor are measured before and after such a moment, and removed. A moment of more than 12 s is not corrected.
+- A sensor that does not fit to the changes of the speed is not used, for example with a wrong unit. A note says so. One that is positive
+  while the car brakes is turned round by itself.
+
+Measured in an invented drive, with a hill, a car that dives while it brakes, and usual noise. Real cars differ.
+
+| Largest error of the speed in a hard stop | Wheels | Wheels and acceleration |
+|---|---|---|
+| The wheels grip | 0.05 m/s | 0.05 m/s |
+| All four slip by 15 % | 0.98 m/s | 0.09 m/s |
+| All four slip by 40 % | 2.6 m/s | 0.12 m/s |
+| All four lock | 6.4 m/s | 0.11 m/s |
+
+**How exact the path is** was measured in 40 invented drives with usual errors: tyres 1 % too large or small, slip while braking, a speed signal
 that reads 0.5 to 4 % too high, a yaw rate that is wrong by 0.25 °/s, and GPS once a second with an error of about 2 m. Real cars differ.
 
 | Path from | Farthest away in 1 min | In 10 min | Error of 5 s of way | Error of the direction in 10 min |
@@ -675,7 +697,7 @@ stands. The viewer measures that at every stop of at least 1 s and removes it. W
   [What the numbers mean](#what-the-numbers-mean).
 - Where samples are missing for more than 1 s (GPS: 5 s) the path has a gap. It is not guessed.
 - On a long way the car is drawn larger than it is.
-- If the path is mirrored, change **Positive yaw rate** or **Positive steering** under **Signals**.
+- If the path is mirrored, change **Positive yaw rate**, **Positive steering** or **Positive to the side** under **Signals**.
 
 #### Other road users and lane lines
 
@@ -787,6 +809,8 @@ axle, and `index` counts the wheels from the right to the left, as in OSI.
 |---|---|---|
 | `host_vehicle_data.vehicle_motion.velocity.x` | Speed: the most accurate one that you have | km/h |
 | `host_vehicle_data.vehicle_motion.orientation_rate.yaw` | Yaw rate. Needed for good curves | deg/s |
+| `host_vehicle_data.vehicle_motion.acceleration.x` | Longitudinal acceleration, for the speed while all wheels slip | m/s² |
+| `host_vehicle_data.vehicle_motion.acceleration.y` | Lateral acceleration, for the curves without a yaw rate | m/s² |
 | `host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_1.rotation_rate` | Front left wheel, in rpm, rad/s or km/h | km/h |
 | `host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_0.rotation_rate` | Front right wheel | km/h |
 | `host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_1.rotation_rate` | Rear left wheel | km/h |

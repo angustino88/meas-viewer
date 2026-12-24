@@ -18,6 +18,8 @@ import { type Kind, KIND_NAMES, type KindName, KINDS, type Side, SIDES, valuesOf
 const HOST: { input: string; role: VehicleRole; old: string; text: string }[] = [
   { input: 'host_vehicle_data.vehicle_motion.velocity.x', role: 'speed', old: 'host.speed', text: 'Speed of the own car. The most accurate one that there is, from a bus or from a control unit' },
   { input: 'host_vehicle_data.vehicle_motion.orientation_rate.yaw', role: 'yaw_rate', old: 'host.yaw_rate', text: 'Yaw rate' },
+  { input: 'host_vehicle_data.vehicle_motion.acceleration.x', role: 'acceleration_x', old: 'host.acceleration_x', text: 'Longitudinal acceleration, positive when the car speeds up. For the speed while all wheels slip' },
+  { input: 'host_vehicle_data.vehicle_motion.acceleration.y', role: 'acceleration_y', old: 'host.acceleration_y', text: 'Lateral acceleration. For the curves, when there is no yaw rate' },
   { input: 'host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_1.rotation_rate', role: 'wheel_speed_fl', old: 'host.wheel_speed_fl', text: 'Front left wheel, as rotation or as speed. Two wheels of an axle are needed, all four are best' },
   { input: 'host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_0.rotation_rate', role: 'wheel_speed_fr', old: 'host.wheel_speed_fr', text: 'Front right wheel' },
   { input: 'host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_1.rotation_rate', role: 'wheel_speed_rl', old: 'host.wheel_speed_rl', text: 'Rear left wheel' },
@@ -42,6 +44,7 @@ const OPTIONS: Option[] = [
   { name: 'option.steering_ratio', key: 'ratio', min: 0.5, max: 50, text: 'How far the steering wheel turns for 1° at the front wheels' },
   { name: 'option.yaw_rate_positive', key: 'yaw_right', words: ['left', 'right'], text: 'Side of a positive yaw rate: left or right' },
   { name: 'option.steering_positive', key: 'steering_right', words: ['left', 'right'], text: 'Side of a positive steering angle: left or right' },
+  { name: 'option.lateral_acceleration_positive', key: 'acceleration_right', words: ['left', 'right'], text: 'Side of a positive lateral acceleration: left or right. In a curve to the left, it is to the left' },
   { name: 'option.objects_positive', key: 'objects_right', words: ['left', 'right'], text: 'Side of a positive distance to an object, sign, light or point of the free space: left or right' },
   { name: 'option.objects_speed', key: 'objects_ground', words: ['relative', 'ground'], text: 'Speed of objects: relative to the own car, or over ground' },
   { name: 'option.objects_distance_to', key: 'objects_center', words: ['side', 'center'], text: 'Distances to the closest side of the object, or to its center. The reference_point says it better, if there is one' },

@@ -21,6 +21,7 @@ SMOOTH = 0.2  # s, for the acceleration
 class Wheels:
     speed: np.ndarray
     slips: dict[str, np.ndarray]  # whether this wheel turns faster or slower than the car drives
+    each: dict[str, np.ndarray]  # the speed that each wheel alone says
 
 
 def usable(there) -> bool:
@@ -70,9 +71,12 @@ def combine(
     apart = fastest - slowest > np.maximum(SLIP, SLIP_PART * fastest)
     # A braked wheel turns too slowly, and a driven one too fast. So the other end is right.
     speed = np.where(apart, np.where(_braking(apart, speed, step), fastest, slowest), speed)
-    limit = np.maximum(SLIP, SLIP_PART * speed)
-    slips = {x: apart & (speed > 1) & (np.abs(each[x] - speed) > limit) for x in names}
-    return Wheels(np.maximum(speed, 0.0), slips)
+    slips = {x: apart & slipping(each[x], speed) for x in names}
+    return Wheels(np.maximum(speed, 0.0), slips, each)
+
+
+def slipping(wheel: np.ndarray, speed: np.ndarray) -> np.ndarray:
+    return (speed > 1) & (np.abs(wheel - speed) > np.maximum(SLIP, SLIP_PART * speed))
 
 
 def _braking(apart: np.ndarray, speed: np.ndarray, step: float) -> np.ndarray:

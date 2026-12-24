@@ -5,6 +5,8 @@ BU_: ESP GPS RADAR CAMERA CORNER REAR
 BO_ 416 VehicleDynamics: 8 ESP
  SG_ YawRate : 0|16@1- (0.01,0) [-200|200] "deg/s" GPS
  SG_ SteeringWheelAngle : 16|16@1- (0.1,0) [-780|780] "deg" GPS
+ SG_ LongAccel : 32|16@1- (0.001,0) [-32|32] "m/s2" GPS
+ SG_ LatAccel : 48|16@1- (0.001,0) [-32|32] "m/s2" GPS
 
 BO_ 432 VehicleStatus: 8 ESP
  SG_ VehicleSpeed : 0|16@1+ (0.01,0) [0|400] "km/h" GPS

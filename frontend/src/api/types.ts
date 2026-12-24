@@ -186,12 +186,12 @@ export interface XyData { status: 'ready'; samples: number; t_ns: number[]; x: n
 
 /** What a signal is in the vehicle view. */
 export type Wheel = 'wheel_speed_fl' | 'wheel_speed_fr' | 'wheel_speed_rl' | 'wheel_speed_rr'
-export type VehicleRole = 'speed' | Wheel | 'yaw_rate' | 'steering' | 'brake' | 'gear' | 'latitude' | 'longitude'
-export type VehicleMethod = 'all' | 'gps' | 'yaw_rate' | 'wheels' | 'steering' | 'straight'
+export type VehicleRole = 'speed' | Wheel | 'yaw_rate' | 'acceleration_x' | 'acceleration_y' | 'steering' | 'brake' | 'gear' | 'latitude' | 'longitude'
+export type VehicleMethod = 'all' | 'gps' | 'yaw_rate' | 'wheels' | 'lateral' | 'steering' | 'straight'
 /** Where a sensor is, in metres from the middle of the rear axle and degrees to the left, and how it measures. */
 export interface SensorOptions { x: number; y: number; z: number; yaw: number; objects_right: boolean; objects_ground: boolean; objects_center: boolean; lanes_right: boolean }
 export interface VehicleOptions {
-  wheelbase: number; ratio: number; yaw_right: boolean; steering_right: boolean; path: 'auto' | Exclude<VehicleMethod, 'straight'>
+  wheelbase: number; ratio: number; yaw_right: boolean; steering_right: boolean; acceleration_right: boolean; path: 'auto' | Exclude<VehicleMethod, 'straight'>
   track: number; wheel_radius: number; speed_signal: boolean
   objects_right: boolean; objects_ground: boolean; objects_center: boolean; objects_from: number; objects_from_z: number; lanes_right: boolean; lanes_from: number // of the signals without the name of a sensor
   sensors: Record<string, SensorOptions>
@@ -258,6 +258,7 @@ export interface VehicleData {
   speed: (number | null)[] | null // m/s, less than 0 backwards
   from_wheels: boolean // the speed
   scale: number | null // true speed / speed of the signals, measured with GPS
+  helped: number | null // seconds in which the speed is from the acceleration. null: without one
   slips: Partial<Record<Wheel, boolean[]>>
   wheel: (number | null)[] | null
   braking: boolean[] | null
