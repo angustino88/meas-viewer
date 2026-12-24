@@ -1,4 +1,4 @@
-"""Computed signals, the XY plot and exports."""
+"""Computed signals, the XY plot, histogram, spectrum, table of samples, and exports."""
 
 import re
 from pathlib import Path
@@ -16,14 +16,26 @@ from app.api.deps import (
     ready_measurement,
     require_ready,
 )
-from app.api.schemas import ComputedSignal, ExportRequest, SignalOut, XyQuery
+from app.api.schemas import (
+    ComputedSignal,
+    ExportRequest,
+    HistogramQuery,
+    SignalOut,
+    SpectrumQuery,
+    TableQuery,
+    TableRows,
+    TableSeek,
+    XyQuery,
+)
 from app.api.v1.signals import _json, _not_ready, _signals
 from app.decoders import containers
 from app.domain.models import DatabaseAttachment, Signal, new_id
 from app.processing.checks import counter_range
 from app.processing.compute import read_series
-from app.processing.formula import align
-from app.query import export
+from app.processing.distribution import distribution
+from app.processing.formula import Series, align
+from app.processing.spectrum import SpectrumError, spectrum
+from app.query import export, table
 from app.services import computed, conversion, databases
 
 router = APIRouter(prefix="/measurements/{measurement_id}", tags=["analysis"])
@@ -158,6 +170,128 @@ def _distinct(a: np.ndarray, b: np.ndarray) -> np.ndarray:
         cells(a, XY_GRID[0]) * (XY_GRID[1] + 1) + cells(b, XY_GRID[1]), return_index=True
     )
     return np.sort(first)
+
+
+def _samples(m_id: str, x: Signal, start: int, end: int, storage, neighbours=True) -> Series:
+    path = storage.processed_dir(m_id) / x.file
+    if export.count_samples(path, start, end) > XY_SAMPLES:
+        raise HTTPException(413, "This time range has too many samples. Zoom in first.")
+    return read_series(path, x.column, start, end, neighbours=neighbours)
+
+
+@router.post("/signals/{signal_id}/histogram")
+def histogram(
+    measurement_id: str,
+    signal_id: str,
+    body: HistogramQuery,
+    s: Db,
+    user: CurrentUser,
+    storage: Storage,
+) -> Response:
+    """How long the signal had which values. States have one bar each."""
+    ready_measurement(s, measurement_id, user)
+    x = _signals(s, measurement_id, [signal_id])[0]
+    conversion.request(s, [x])
+    _loaded(x)
+    if x.file is None:
+        return _json({"status": "pending"}, 202)
+    start, end = sorted((body.start_ns, body.end_ns))
+    samples = _samples(measurement_id, x, start, end, storage)
+    states = bool(x.value_table) or x.discrete
+    return _json({"status": "ready", **distribution(samples, start, end, body.bars, states)})
+
+
+@router.post("/signals/{signal_id}/spectrum")
+def frequencies(
+    measurement_id: str,
+    signal_id: str,
+    body: SpectrumQuery,
+    s: Db,
+    user: CurrentUser,
+    storage: Storage,
+) -> Response:
+    """The amplitude of each frequency in the signal."""
+    ready_measurement(s, measurement_id, user)
+    x = _signals(s, measurement_id, [signal_id])[0]
+    conversion.request(s, [x])
+    _loaded(x)
+    if x.file is None:
+        return _json({"status": "pending"}, 202)
+    if x.value_table:
+        raise HTTPException(409, f"{x.name} has states, which have no frequencies.")
+    start, end = sorted((body.start_ns, body.end_ns))
+    samples = _samples(measurement_id, x, start, end, storage, neighbours=False)
+    try:
+        result = spectrum(samples, body.smooth, body.low_hz, body.high_hz)
+    except SpectrumError as exc:
+        raise HTTPException(409, str(exc)) from None
+    return _json({"status": "ready", **result})
+
+
+def _row_source(s, measurement_id: str, body: TableRows) -> Signal:
+    x = _signals(s, measurement_id, [body.rows_of])[0]
+    conversion.request(s, [x])
+    _loaded(x)
+    return x
+
+
+NO_CHANGES = "This signal has too many samples to look for changes. Show all of them."
+
+
+@router.post("/signals/table")
+def table_rows(
+    measurement_id: str, body: TableQuery, s: Db, user: CurrentUser, storage: Storage
+) -> Response:
+    """Some rows of the table of samples. Signals without a sample at the time hold their value."""
+    ready_measurement(s, measurement_id, user)
+    source = _row_source(s, measurement_id, body)
+    signals = _signals(s, measurement_id, body.signal_ids)
+    conversion.request(s, signals)
+    if source.file is None:
+        return _json({"status": "pending"}, 202)
+    folder = storage.processed_dir(measurement_id)
+    states = {x.id: _not_ready(x) for x in signals}
+    ready = [x for x in signals if not states[x.id] and x.file and x.kind == "numeric"]
+    try:
+        t, columns = table.page(
+            folder / source.file,
+            source.column,
+            body.changes,
+            [(folder / x.file, x.column) for x in ready],
+            body.offset,
+            body.limit,
+        )
+        total = table.count(folder / source.file, source.column, body.changes)
+    except table.TooLong:
+        raise HTTPException(413, NO_CHANGES) from None
+    found = {
+        x.id: {"id": x.id, "status": "ready", "values": c.values, "fresh": c.fresh}
+        for x, c in zip(ready, columns, strict=True)
+    }
+    listed = [
+        found.get(x.id) or states[x.id] or {"id": x.id, "status": "unsupported"} for x in signals
+    ]
+    pending = any(x["status"] == "pending" for x in listed)
+    return _json(
+        {"status": "ready", "total": total, "t_ns": t, "columns": listed}, 202 if pending else 200
+    )
+
+
+@router.post("/signals/table/seek")
+def seek_row(
+    measurement_id: str, body: TableSeek, s: Db, user: CurrentUser, storage: Storage
+) -> Response:
+    """The row at a time, or the last one before it."""
+    ready_measurement(s, measurement_id, user)
+    x = _row_source(s, measurement_id, body)
+    if x.file is None:
+        return _json({"status": "pending"}, 202)
+    path = storage.processed_dir(measurement_id) / x.file
+    try:
+        offset = table.seek(path, x.column, body.changes, body.t_ns)
+    except table.TooLong:
+        raise HTTPException(413, NO_CHANGES) from None
+    return _json({"status": "ready", "offset": offset})
 
 
 @router.post("/export")

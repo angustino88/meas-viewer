@@ -7,6 +7,7 @@ import rule from './pictures/rule.webp'
 import signals from './pictures/signals.webp'
 import timeout from './pictures/timeout.webp'
 import trace from './pictures/trace.webp'
+import values from './pictures/values.webp'
 import vehicle from './pictures/vehicle.webp'
 
 export interface Topic {
@@ -47,7 +48,7 @@ export const TOPICS: Topic[] = [
       'Drag **P1** and **P2**. The columns show the values at both and the difference.',
       'The wheel zooms the time, dragging zooms to a rectangle, and a double-click shows everything again.',
     ],
-    tips: ['Names are cut? Drag the line between the names and the curves.', '`F` fits the curves into their lanes, `Backspace` goes back one zoom, and `F1` shows all keys.'],
+    tips: ['The **+** next to the file name opens more files. The tabs, or `Alt` `PageDown`, change the file, and the signals and the time stay the same.', 'Removed too much? `Ctrl` `Z` brings signals back.', '`Shift` `S` saves the graph as a picture, `Shift` `R` as a video in which P1 moves.', 'Names are cut? Drag the line between the names and the curves.', '`F` fits the curves into their lanes, `Backspace` goes back one zoom, and `F1` shows all keys.'],
     open: { label: 'Search signals', run: command('search') },
   },
   {
@@ -133,6 +134,23 @@ export const TOPICS: Topic[] = [
     open: { label: 'Open the events', run: panel('events') },
   },
   {
+    id: 'values', title: 'Look at the values of a signal', picture: values,
+    steps: [
+      'Select a signal and open **Histogram**. It shows how long the signal had which values, or was in which state.',
+      '**P1 to P2** counts only the time between the probes, **Samples** counts the samples instead of the time.',
+      'Click a bar: **Events** lists every time with these values.',
+      '**Spectrum** shows which frequencies are in the signal, for example of a vibration.',
+      '**Table** lists the recorded samples as rows. Click one to put P1 there.',
+    ],
+    tips: [
+      'Double-click a signal in the legend and enter **Limits**: a line shows each of them, and the curve is red beyond. **Find every time beyond the limits** lists them in **Events**.',
+      'In **Table**, one row for each **change** of a state shows at once what the other signals were then. Gray values are from an earlier sample.',
+      '**Statistics P1 to P2** has minimum, maximum, mean, RMS and standard deviation. Click the name of a column to sort, or copy all of it for a report.',
+      'A signal that is only sent when it changes is not suitable for a spectrum. The viewer warns when much of the time has no samples.',
+    ],
+    open: { label: 'Open the histogram', run: panel('histogram') },
+  },
+  {
     id: 'vehicle', title: 'See the car and the traffic', picture: vehicle,
     steps: [
       'Open **Vehicle**.',
@@ -163,7 +181,7 @@ export const TOPICS: Topic[] = [
     ],
     tips: [
       'Import also reads a text file with one signal name in every line, for example from Excel. Write `Message.Signal` when several messages have the same signal name.',
-      '**Displays** saves the graph under a name for the workspace, with the filter of the trace, the search in **Events**, and the choices in **Bus health** and **XY plot**. A signal list is a file that you can send to others.',
+      '**Displays** saves the graph under a name for the workspace, with the filter of the trace, the search in **Events**, and the choices in the other panels, such as **Bus health** and **XY plot**. A signal list is a file that you can send to others.',
       'The star next to a display lets it open by itself with every new recording, for everyone in the workspace. Only the owner can choose it.',
     ],
     open: { label: 'Import a signal list', run: command('import') },

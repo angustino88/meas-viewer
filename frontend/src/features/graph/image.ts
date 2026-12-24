@@ -8,7 +8,7 @@ import { PROBES, useWorkspace } from '../workspace/store'
 import { useHover } from './hover'
 
 /** What helps to work with the graph, but does not belong in a picture of it. */
-const TOOLS = '.dense, .lane-tools, .folded, .lane-resize, .legend-resize, .legend-actions, .axis-grip, .sample-ring, .probe-level, .probe-rise, .y-hover, .time-hover, .u-cursor-x, .u-cursor-y, .zoom-area, input'
+const TOOLS = '.vehicle-setup, .vehicle-cameras, .xy-ring, .xy-tip, button.link, select, .dense, .lane-tools, .folded, .lane-resize, .legend-resize, .legend-actions, .axis-grip, .sample-ring, .probe-level, .probe-rise, .y-hover, .time-hover, .u-cursor-x, .u-cursor-y, .zoom-area, input'
 const MARGIN = 10
 const LINE = 20
 
@@ -17,20 +17,39 @@ const LINE = 20
  * again on a canvas, element by element, because browsers cannot take a picture of it.
  */
 async function graphImage(): Promise<Blob> {
-  const stage = document.querySelector<HTMLElement>('.graph-stage')!
+  const parts = [graphStage()]
   useHover.setState({ at: null, id: null }) // the curve under the pointer is drawn thicker
   await new Promise((done) => requestAnimationFrame(() => setTimeout(done, 30)))
-  const lines = heading()
-  const { left, top, width, height } = stage.getBoundingClientRect()
+  const { width, height } = pictureSize(parts)
   const ratio = Math.max(devicePixelRatio, 1)
-  const head = MARGIN * 2 + lines.length * LINE
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(width * ratio)
-  canvas.height = Math.round((height + head) * ratio)
+  canvas.height = Math.round(height * ratio)
+  drawPicture(canvas, parts)
+  return new Promise((done, fail) => canvas.toBlob((blob) => (blob ? done(blob) : fail(new Error('The image is too large.'))), 'image/png'))
+}
+
+export const graphStage = () => document.querySelector<HTMLElement>('.graph-stage')!
+
+const headHeight = (lines: number) => MARGIN * 2 + lines * LINE
+
+/** Size of a picture with the heading and these parts of the page below each other. */
+export function pictureSize(parts: Element[]) {
+  const boxes = parts.map((part) => part.getBoundingClientRect())
+  return { width: Math.max(...boxes.map((b) => b.width)), height: headHeight(heading().length) + boxes.reduce((sum, b) => sum + b.height, 0) }
+}
+
+/** Fills the canvas. The page can have another size than when the canvas was made, for example in the middle of a video. */
+export function drawPicture(canvas: HTMLCanvasElement, parts: Element[]) {
+  const lines = heading()
+  const head = headHeight(lines.length)
+  const { width, height } = pictureSize(parts)
   const ctx = canvas.getContext('2d')!
-  ctx.scale(ratio, ratio)
+  const ratio = Math.min(canvas.width / width, canvas.height / height)
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.fillStyle = cssVar('--plot')
-  ctx.fillRect(0, 0, width, height + head)
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.scale(ratio, ratio)
   ctx.textBaseline = 'middle'
   lines.forEach(([strong, rest], i) => {
     const y = MARGIN + (i + 0.5) * LINE
@@ -44,12 +63,22 @@ async function graphImage(): Promise<Blob> {
   })
   ctx.fillStyle = cssVar('--line')
   ctx.fillRect(0, head - 1, width, 1)
-  ctx.translate(-left, head - top)
-  paint(ctx, stage)
-  return new Promise((done, fail) => canvas.toBlob((blob) => (blob ? done(blob) : fail(new Error('The image is too large.'))), 'image/png'))
+  let y = head
+  for (const part of parts) {
+    const box = part.getBoundingClientRect()
+    ctx.save()
+    ctx.translate(-box.left, y - box.top)
+    paint(ctx, part)
+    ctx.restore()
+    y += box.height
+    if (part !== parts.at(-1)) {
+      ctx.fillStyle = cssVar('--line')
+      ctx.fillRect(0, y - 1, width, 1)
+    }
+  }
 }
 
-const openFile = () => queryClient.getQueryData<Measurement>(['measurement', useLayout.getState().measurementId])?.filename ?? 'Measurement'
+export const openFile = () => queryClient.getQueryData<Measurement>(['measurement', useLayout.getState().measurementId])?.filename ?? 'Measurement'
 
 function heading(): [string, string][] {
   const { view, probes, probeCount, compared } = useWorkspace.getState()
@@ -172,6 +201,7 @@ function paintText(ctx: CanvasRenderingContext2D, node: Text, style: CSSStyleDec
   range.selectNodeContents(node)
   const box = range.getBoundingClientRect()
   if (!box.width) return
+  if (box.height > parseFloat(style.fontSize) * 2.2) return paintLines(ctx, node, style)
   ctx.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
   ctx.fillStyle = style.color
   ctx.textBaseline = 'alphabetic'
@@ -184,6 +214,21 @@ function paintText(ctx: CanvasRenderingContext2D, node: Text, style: CSSStyleDec
   } else {
     ctx.textAlign = 'center' // digits can be a little narrower on a canvas than on the page
     ctx.fillText(text, box.left + box.width / 2, y)
+  }
+}
+
+/** Text that goes over several lines, broken where the page breaks it. */
+function paintLines(ctx: CanvasRenderingContext2D, node: Text, style: CSSStyleDeclaration) {
+  ctx.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+  ctx.fillStyle = style.color
+  ctx.textBaseline = 'alphabetic'
+  ctx.textAlign = 'left'
+  const range = document.createRange()
+  for (const { 0: word, index } of node.data.matchAll(/\S+/g)) {
+    range.setStart(node, index)
+    range.setEnd(node, index + word.length)
+    const { left, top } = range.getBoundingClientRect()
+    ctx.fillText(word, left, top + ctx.measureText(word).fontBoundingBoxAscent)
   }
 }
 

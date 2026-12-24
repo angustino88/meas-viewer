@@ -172,6 +172,21 @@ it('does not jump after the tab was hidden, and stops at the end', () => {
   expect(p1()).toBe(0)
 })
 
+it('plays only to the end of a video, and turns the page there', () => {
+  useWorkspace.setState({ view: { start: 2e9, end: 3e9 } })
+  startPlay(3.3e9)
+  draw(200)
+  draw(400)
+  usePlay.setState({ speed: 5 })
+  draw(550)
+  expect(p1()).toBe(3.15e9)
+  const { view } = useWorkspace.getState()
+  expect([view!.start, view!.end].map((t) => t / 1e9)).toEqual([expect.closeTo(3.05), expect.closeTo(4.05)])
+  draw(800)
+  expect(p1()).toBe(3.3e9)
+  expect(usePlay.getState().playing).toBe(false)
+})
+
 it('leaves P1 to the user', () => {
   startPlay()
   draw(100)

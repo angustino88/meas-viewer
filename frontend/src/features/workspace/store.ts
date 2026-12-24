@@ -23,6 +23,8 @@ export interface Compared {
   duration: number | null
   offset: number // time in the graph = time in this recording + offset
 }
+/** Signals that were removed from the graph together, and what they stood in. */
+export interface Removed { signals: PlottedSignal[]; panes: Pane[]; yRanges: Scaling['yRanges']; bands: Scaling['bands'] }
 export type ProbeName = 'p1' | 'p2'
 /** How many probes are switched on: none, P1, or P1 and P2. */
 export type ProbeCount = 0 | 1 | 2
@@ -59,6 +61,7 @@ interface WorkspaceState extends Scaling {
   yAxis: boolean
   history: Scaling[] // for "back"
   home: Scaling | null
+  removed: Removed[] // for `restore`
   samples: boolean // show sample points and their details
 
   reset: () => void
@@ -86,7 +89,8 @@ interface WorkspaceState extends Scaling {
   setMethod: (method: Method) => void
   add: (signal: SignalInfo, group: Group, paneId?: string, recording?: string | null) => void
   addMany: (items: { signal: SignalInfo; group: Group; recording?: string | null }[], paneId?: string) => void
-  remove: (id: string) => void
+  remove: (...ids: string[]) => void // together, for one step back
+  restore: () => void
   clear: () => void
   removeSelected: () => void
   reorder: (by: -1 | 1) => void
@@ -115,7 +119,7 @@ const withoutEmpty = (panes: Pane[]) => panes.filter((p) => p.signals.length)
 const initial = {
   signals: {}, panes: [], duration: null, compared: [], full: null, view: null, probes: null,
   probeCount: 2 as const, activeProbe: 'p1' as const, dragging: false, method: 'previous' as const,
-  active: null, selected: [], yRanges: {}, bands: {}, history: [], home: null, samples: true,
+  active: null, selected: [], yRanges: {}, bands: {}, history: [], home: null, removed: [], samples: true,
   axisMode: 'xy' as const, single: false, show: 'all' as const, grid: true, yAxis: true,
 }
 
@@ -189,6 +193,39 @@ function without(s: WorkspaceState, gone: (id: string) => boolean): Partial<Work
     panes: withoutEmpty(s.panes.map((p) => ({ ...p, signals: p.signals.filter((id) => !gone(id)) }))),
     selected,
     active: s.active && gone(s.active) ? selected.at(-1) ?? null : s.active,
+  }
+}
+
+/** The same for a command of the user, who can bring them back. */
+function removing(s: WorkspaceState, ids: string[]): Partial<WorkspaceState> {
+  const signals = ids.flatMap((id) => s.signals[id] ?? [])
+  if (!signals.length) return s
+  const { panes, yRanges, bands } = s
+  return { ...without(s, (id) => ids.includes(id)), removed: [...s.removed.slice(-19), { signals, panes, yRanges, bands }] }
+}
+
+/** Puts signals back where they stood, as far as the lanes are still there. */
+function restored(s: WorkspaceState): Partial<WorkspaceState> {
+  const last = s.removed.at(-1)
+  if (!last) return s
+  const removed = s.removed.slice(0, -1)
+  const room = MOST_SIGNALS - Object.keys(s.signals).length
+  const back = last.signals.filter((x) => !s.signals[x.id] && (!x.recording || s.compared.some((c) => c.id === x.recording))).slice(0, room)
+  if (!back.length) return { removed }
+  const ids = new Set(back.map((x) => x.id))
+  const panes = [...s.panes]
+  last.panes.forEach((old, place) => {
+    if (!old.signals.some((id) => ids.has(id))) return
+    const at = panes.findIndex((p) => p.id === old.id)
+    if (at < 0) return void panes.splice(Math.min(place, panes.length), 0, { ...old, signals: old.signals.filter((id) => ids.has(id)) })
+    const signals = [...panes[at]!.signals]
+    old.signals.forEach((id, i) => { if (ids.has(id)) signals.splice(Math.min(i, signals.length), 0, id) })
+    panes[at] = { ...panes[at]!, signals }
+  })
+  return {
+    removed, panes,
+    signals: { ...s.signals, ...Object.fromEntries(back.map((x) => [x.id, x])) },
+    yRanges: { ...last.yRanges, ...s.yRanges }, bands: { ...last.bands, ...s.bands },
   }
 }
 
@@ -315,8 +352,8 @@ export const useWorkspace = create<WorkspaceState>()((set) => ({
         : [...s.panes, newPane(ids, 2)]
       return { signals, panes }
     }),
-  clear: () => set({ signals: {}, panes: [], active: null, selected: [], yRanges: {}, bands: {}, history: [], home: null }),
-  removeSelected: () => set((s) => without(s, (id) => s.selected.includes(id))),
+  clear: () => set((s) => ({ ...removing(s, Object.keys(s.signals)), signals: {}, panes: [], active: null, selected: [], yRanges: {}, bands: {}, history: [], home: null })),
+  removeSelected: () => set((s) => removing(s, s.selected)),
   reorder: (by) =>
     set((s) => ({
       panes: s.panes.map((p) => {
@@ -341,11 +378,16 @@ export const useWorkspace = create<WorkspaceState>()((set) => ({
       const shift = (s.view.end - s.view.start) * part
       return change(s, { view: clampRange({ start: s.view.start + shift, end: s.view.end + shift }, s.full) })
     }),
-  remove: (id) => set((s) => without(s, (x) => x === id)),
+  remove: (...ids) => set((s) => removing(s, ids)),
+  restore: () => set(restored),
+  // They no longer exist, so they cannot come back either.
   removeGroups: (existing) =>
     set((s) => {
       const gone = (id: string) => !s.signals[id]!.recording && !existing.has(s.signals[id]!.groupId)
-      return Object.keys(s.signals).some(gone) ? without(s, gone) : s
+      const lost = (x: PlottedSignal) => !x.recording && !existing.has(x.groupId)
+      const removed = s.removed.some((r) => r.signals.some(lost)) ? s.removed.map((r) => ({ ...r, signals: r.signals.filter((x) => !lost(x)) })).filter((r) => r.signals.length) : s.removed
+      if (Object.keys(s.signals).some(gone)) return { ...without(s, gone), removed }
+      return removed === s.removed ? s : { removed }
     }),
   // A computed signal can get another name, unit or kind while it is in the graph.
   refresh: (groups) =>
@@ -355,7 +397,9 @@ export const useWorkspace = create<WorkspaceState>()((set) => ({
         const old = signals[signal.id]
         if (old) signals[signal.id] = { ...old, ...signal, group: group.name }
       }
-      return { signals }
+      if (!s.removed.length) return { signals }
+      const now = new Map(groups.flatMap((g) => g.signals.map((x) => [x.id, { ...x, group: g.name }])))
+      return { signals, removed: s.removed.map((r) => ({ ...r, signals: r.signals.map((x) => ({ ...x, ...now.get(x.id) })) })) }
     }),
   setVisible: (ids, visible) =>
     set((s) => ({ signals: { ...s.signals, ...Object.fromEntries(ids.map((id) => [id, { ...s.signals[id]!, visible }])) } })),

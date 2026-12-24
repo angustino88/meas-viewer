@@ -17,13 +17,13 @@ interface SavedSignal extends SignalRef {
   style: SignalStyle
   visible: boolean
 }
-interface SavedPane {
+export interface SavedPane {
   weight: number
   signals: SavedSignal[]
   stacked: number[] // positions in `signals`
   y: Record<string, [number, number]> // axes scaled by hand, see `portable`
 }
-interface SavedComputed { name: string; unit: string; formula: string; inputs: Record<string, SignalRef> }
+export interface SavedComputed { name: string; unit: string; formula: string; inputs: Record<string, SignalRef> }
 export interface Display {
   version: 1
   panes: SavedPane[]
@@ -163,7 +163,7 @@ export function apply(display: Display, groups: Group[], others = comparedSource
     return missing
   }
   const { axisMode, single, grid, yAxis, samples, method } = display
-  useWorkspace.setState({ signals, panes, yRanges, bands, axisMode, single, grid, yAxis, samples, method, active: null, selected: [], show: 'all', history: [], home: null })
+  useWorkspace.setState({ signals, panes, yRanges, bands, axisMode, single, grid, yAxis, samples, method, active: null, selected: [], show: 'all', history: [], home: null, removed: [] })
   return missing
 }
 

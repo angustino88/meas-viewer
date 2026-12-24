@@ -5,14 +5,14 @@ from datetime import timedelta
 
 import pytest
 from conftest import API, wait_for
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from test_auth import entra, sign_in  # noqa: F401
 from test_trash import bulk
 from test_workspaces import WS, add, create, dbc, listed, me, person, share
 
 from app.core.config import get_settings
 from app.core.db import session_scope
-from app.domain.models import AiUsageDay, UsageDay, User, Workspace, utcnow
+from app.domain.models import AiUsageDay, Job, JobState, UsageDay, User, Workspace, utcnow
 from app.main import app
 from app.services import usage
 from app.services.cleanup import cleanup
@@ -45,6 +45,13 @@ def report(b, **params):
 
 def row(b, workspace, **params):
     return next(w for w in report(b, **params)["workspaces"] if w["id"] == workspace)
+
+
+def finished(url):
+    """No job of this recording is waiting or running."""
+    with session_scope() as s:
+        jobs = select(Job.id).where(Job.measurement_id == url.rsplit("/", 1)[-1])
+        return not s.scalar(jobs.where(Job.state.in_([JobState.QUEUED, JobState.RUNNING])))
 
 
 def test_nothing_here_is_for_users(root):
@@ -203,6 +210,7 @@ def test_the_report_counts(root, samples):
     project = create(ann)
     m = add(ann, samples, project)
     wait_for(lambda: ann.get(m).json()["checks"]["state"] == "DONE")
+    wait_for(lambda: finished(m))  # the size is only noted after the checks are shown
     w = row(root, project)
     assert w["recordings"] == w["uploads"] == 1
     assert w["owner"] == "Ann" and w["owner_id"] == me(ann)

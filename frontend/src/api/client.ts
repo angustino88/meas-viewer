@@ -1,7 +1,7 @@
 import type {
   AiFoundList, AiSignals, AiVehicle, Attachment, AuthConfig, Bookmark, BulkAction, BulkResult, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
   Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, Match, Meanings, Measurement, Member, Method, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
-  NamedSignal, Report, Trash, UploadState, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData,
+  NamedSignal, Report, Trash, UploadState, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows,
 } from './types'
 
 const BASE = '/api/v1'
@@ -162,6 +162,13 @@ export const api = {
 
   xy: (id: string, body: { x_id: string; y_id: string; start_ns: number; end_ns: number }, signal?: AbortSignal) =>
     send<XyData | { status: 'pending' }>('POST', `${m(id)}/signals/xy`, body, signal),
+  histogram: (id: string, signal: string, body: { start_ns: number; end_ns: number; bars: number }, abort?: AbortSignal) =>
+    send<HistogramData | { status: 'pending' }>('POST', `${m(id)}/signals/${signal}/histogram`, body, abort),
+  spectrum: (id: string, signal: string, body: { start_ns: number; end_ns: number; smooth: boolean; low_hz?: number; high_hz?: number }, abort?: AbortSignal) =>
+    send<SpectrumData | { status: 'pending' }>('POST', `${m(id)}/signals/${signal}/spectrum`, body, abort),
+  table: (id: string, body: TableRows & { signal_ids: string[]; offset: number; limit: number }, abort?: AbortSignal) =>
+    send<TablePage | { status: 'pending' }>('POST', `${m(id)}/signals/table`, body, abort),
+  tableSeek: (id: string, body: TableRows & { t_ns: number }) => send<{ status: 'ready'; offset: number } | { status: 'pending' }>('POST', `${m(id)}/signals/table/seek`, body),
   vehicle: (id: string, body: VehicleQuery, signal?: AbortSignal) => send<VehicleData | { status: 'pending' }>('POST', `${m(id)}/vehicle`, body, signal),
   surroundings: (id: string, body: VehicleQuery, signal?: AbortSignal) => send<SurroundingsData | { status: 'pending' }>('POST', `${m(id)}/surroundings`, body, signal),
   meanings: (id: string, body: { input: string; ids: string[]; values: Record<string, string>; signals: Record<string, string>; adjust: Record<string, Adjust> }, signal?: AbortSignal) =>

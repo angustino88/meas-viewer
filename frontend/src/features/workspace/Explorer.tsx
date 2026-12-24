@@ -181,7 +181,7 @@ function DrawAll({ items, recording, label }: { items: Item[]; recording: string
   }, [items])
   const missing = useMemo(() => possible.filter(({ signal }) => !signals[signal.id]), [possible, signals])
   if (!possible.length) return null
-  if (!missing.length) return <button type="button" className="draw-all" onClick={() => possible.forEach(({ signal }) => useWorkspace.getState().remove(signal.id))}>Remove</button>
+  if (!missing.length) return <button type="button" className="draw-all" onClick={() => useWorkspace.getState().remove(...possible.map(({ signal }) => signal.id))}>Remove</button>
   const room = MOST_SIGNALS - Object.keys(signals).length
   return (
     <button type="button" className="draw-all" disabled={missing.length > room} onClick={() => useWorkspace.getState().addMany(missing.map((x) => ({ ...x, recording })))}

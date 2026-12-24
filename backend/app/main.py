@@ -67,7 +67,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="Measurement Viewer API",
+    title="Meadas API",
     version="0.1.0",
     lifespan=lifespan,
     docs_url="/api/docs",

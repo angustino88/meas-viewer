@@ -201,6 +201,7 @@ function createCurves(signals: PlottedSignal[], keyOf: (s: PlottedSignal) => str
   // The colored ones on top of the gray ones.
   const order = signals.map((_s, i) => i).sort((a, b) => Number(gray.has(signals[b]!.id)) - Number(gray.has(signals[a]!.id)))
   const background = cssVar('--plot')
+  const critical = cssVar('--critical')
   let inside = false
 
   const frameOf = (u: uPlot, i: number): Frame => {
@@ -232,16 +233,42 @@ function createCurves(signals: PlottedSignal[], keyOf: (s: PlottedSignal) => str
   function draw(u: uPlot, ctx: CanvasRenderingContext2D, i: number, strong = false) {
     const data = read().data[i]
     if (!data) return
+    const { style } = signals[i]!
+    const frame = frameOf(u, i)
+    paint(ctx, i, data, frame, colors[i]!, strong ? 1 : 0)
+    // The same curve once more in another color, but only where it is beyond a limit.
+    for (const [limit, above] of [[style.high, true], [style.low, false]] as const) {
+      if (limit === null) continue
+      const { y } = place(frame.view.start, limit, frame)
+      if (above ? y > 0 : y < frame.height) {
+        ctx.save()
+        ctx.beginPath()
+        ctx.rect(0, above ? 0 : y, frame.width, above ? y : frame.height - y)
+        ctx.clip()
+        paint(ctx, i, data, frame, critical, 1)
+        ctx.restore()
+      }
+      if (y < 0 || y > frame.height) continue
+      ctx.strokeStyle = colors[i]!
+      ctx.lineWidth = 1
+      ctx.setLineDash([7, 4])
+      ctx.beginPath()
+      ctx.moveTo(0, Math.round(y) + 0.5)
+      ctx.lineTo(frame.width, Math.round(y) + 0.5)
+      ctx.stroke()
+      ctx.setLineDash([])
+    }
+  }
+
+  function paint(ctx: CanvasRenderingContext2D, i: number, data: SeriesData, frame: Frame, color: string, wider: number) {
     const signal = signals[i]!
     const { style } = signal
-    const color = colors[i]!
-    const frame = frameOf(u, i)
     const pointsOnly = style.connect === 'points'
     ctx.strokeStyle = ctx.fillStyle = color
     if (!pointsOnly) {
       const path = new Path2D()
       trace(path, data, stepped(signal), frame)
-      ctx.lineWidth = style.width + (strong ? 1 : 0)
+      ctx.lineWidth = style.width + wider
       ctx.setLineDash(dashOf(style))
       ctx.stroke(path)
       ctx.setLineDash([])

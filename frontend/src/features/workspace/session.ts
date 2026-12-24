@@ -7,8 +7,10 @@ import { addRecording } from './compare'
 import { useBus } from '../analysis/bus'
 import { setOpened } from '../analysis/manySearch'
 import { useEvents } from '../analysis/events'
+import { useHistogram, useSpectrum, useTable } from '../analysis/values'
 import { useXy } from '../analysis/xy'
 import { useTrace } from '../trace/state'
+import { arrive, arriving, bringBack, leave, prepare } from './carry'
 import { apply, capture, isObject, parseDisplay, type Session } from './display'
 import { openStandard } from './openDisplay'
 import { applyPanels, capturePanels, parsePanels } from './panels'
@@ -28,14 +30,18 @@ const ageOf = (key: string) => { try { return Number(JSON.parse(localStorage.get
 const me = () => queryClient.getQueryData<{ user: User }>(['me'])?.user.id
 
 let begun = false // see `Session`
-export function saveSession(id: string, groups: Group[]) {
+function sessionNow(groups: Group[]): Session {
   const s = useWorkspace.getState()
   begun ||= s.panes.length > 0
   const panels = capturePanels(groups)
   delete panels.bus?.limit // remembered for all recordings
   const compared = s.compared.map(({ id, letter, filename, offset }) => ({ id, letter, filename, offset }))
   const full = s.duration === null ? null : { start: 0, end: s.duration }
-  const session: Session = { ...capture(s, groups), at: Date.now(), full, compared, view: s.view, probes: s.probes, probeCount: s.probeCount, panels, begun, user: me() }
+  return { ...capture(s, groups), at: Date.now(), full, compared, view: s.view, probes: s.probes, probeCount: s.probeCount, panels, begun, user: me() }
+}
+
+export function saveSession(id: string, groups: Group[]) {
+  const session = sessionNow(groups)
   unsent = { id, session }
   sending ??= setTimeout(sendSession, SEND)
   try {
@@ -117,6 +123,14 @@ export function flushSession(closing: unknown = false) {
 }
 const closed = () => void flushSession(true)
 
+let shown: string | null = null // its state is in the graph
+/** When another file is shown. To be called before the graph is emptied. */
+export function leaveSession(id: string) {
+  const groups = queryClient.getQueryData<Group[]>(['channels', id])
+  if (shown === id && groups) leave(id, sessionNow(groups))
+  return flushSession()
+}
+
 let wanted: { id: string; show: (groups: Group[]) => void } | null = null
 /** Opens a recording and shows something in it, such as what a check has found. */
 export function openWith(id: string, show: (groups: Group[]) => void) {
@@ -137,24 +151,34 @@ export function useSession(id: string, groups: Group[] | undefined) {
     if (!ready) return
     const content = server.current?.content
     const copy = readSession(id)
-    const saved = choose(copy, isObject(content) ? content : null, me())
-    begun = !!saved?.begun || !!saved?.panes?.length
+    const own = choose(copy, isObject(content) ? content : null, me())
+    const carried = arriving(id)
+    const saved = carried?.session ?? own
+    const drawn = (x: Partial<Session> | null) => !!x?.panes?.length
+    begun = drawn(saved) || drawn(own) || !!own?.begun
     let timer = 0
     let stopped = false
-    let stops: (() => void)[] = []
+    const stops: (() => void)[] = []
     const save = () => { clearTimeout(timer); timer = 0; pending = null; saveSession(id, latest.current!) }
     const later = () => { timer ||= window.setTimeout(save, 800); pending = save }
-    const start = () => {
-      restoreSession(saved, latest.current!)
+    const start = (groups = latest.current!) => {
+      if (carried) { stops.push(arrive(carried, id, groups, own)); later() }
+      else restoreSession(saved, groups)
+      shown = id
       if (saved && saved === copy && !saved.sent) later() // the server did not get it
-      stops = [useWorkspace, useLayout, useTrace, useEvents, useBus, useXy].map((store) => store.subscribe(later))
+      stops.push(...[useWorkspace, useLayout, useTrace, useEvents, useBus, useXy, useHistogram, useSpectrum, useTable].map((store) => store.subscribe(later)))
       setStarted(id)
     }
-    if (saved?.compared?.length) restoreCompared(saved.compared, () => stopped).then(() => { if (!stopped) start() })
+    if (carried) {
+      const mine = queryClient.getQueryData<Measurement>(['measurement', id])?.mine ?? false
+      void restoreCompared(saved?.compared, () => stopped).then(() => (stopped ? [] : prepare(carried, id, latest.current!, mine))).then((groups) => { if (!stopped) start(groups) })
+    } else if (saved?.compared?.length) restoreCompared(saved.compared, () => stopped).then(() => { if (!stopped) start() })
     else start()
     addEventListener('pagehide', closed)
-    return () => { stopped = true; setOpened(null); stops.forEach((stop) => stop()); clearTimeout(timer); pending = null; removeEventListener('pagehide', closed); setStarted('') }
+    return () => { stopped = true; shown = null; setOpened(null); stops.forEach((stop) => stop()); clearTimeout(timer); pending = null; removeEventListener('pagehide', closed); setStarted('') }
   }, [id, ready])
+
+  useEffect(() => { if (started === id && groups) bringBack(id, groups) }, [id, started, groups])
 
   // The graph is as it was left. A CAN log has no signals before its DBC is attached.
   const some = !!groups?.length

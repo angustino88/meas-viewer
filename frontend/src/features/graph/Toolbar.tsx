@@ -52,6 +52,7 @@ export function Toolbar() {
         <Tool icon="stepOn" command="sampleOn" disabled={empty || !probeCount} />
         <Tool icon="bookmark" command="bookmark" />
         <Tool icon="camera" command="image" disabled={empty} />
+        <Tool icon="video" command="video" disabled={empty} />
       </div>
       <span className="spacer" />
       {probes && probeCount > 0 && (

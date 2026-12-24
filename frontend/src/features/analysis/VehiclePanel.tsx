@@ -7,7 +7,7 @@ import { formatSeconds } from '../../shared/format'
 import { useTheme } from '../../shared/theme'
 import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { useProbeValues, useSettledView } from '../workspace/data'
-import { hint } from '../workspace/shortcuts'
+import { hint, run } from '../workspace/shortcuts'
 import { type Range, useWorkspace } from '../workspace/store'
 import { AroundList } from './AroundList'
 import { autoStep, SPEEDS, STEPS, stepPlay, stopPlay, togglePlay, usePlay } from './play'
@@ -39,6 +39,7 @@ export function VehiclePanel({ measurementId, groups }: { measurementId: string;
   const current: Draft | null = draft ?? setup.data ?? null
   const signals = useMemo(() => chosenSignals(current?.signals ?? {}, groups), [current, groups])
   const { full, p1 } = useWorkspace(useShallow((s) => ({ full: s.full, p1: s.probes?.p1 })))
+  const drawn = useWorkspace((s) => s.panes.length > 0)
   const view = useSettledView()
   const playing = usePlay((s) => s.playing)
   useEffect(() => stopPlay, [])
@@ -105,6 +106,7 @@ export function VehiclePanel({ measurementId, groups }: { measurementId: string;
             {data.methods.map((m) => <option key={m} value={m}>{METHODS[m]}</option>)}
           </select></label>
         )}
+        <IconButton icon="video" label={hint('video')} disabled={!drawn} onClick={() => run('video')} />
         {document.fullscreenEnabled && <IconButton icon="full" label="Full screen" onClick={(e) => { const all = e.currentTarget.closest('.vehicle')!; if (document.fullscreenElement) void document.exitFullscreen(); else void all.requestFullscreen() }} />}
         <button type="button" className="toggle" aria-pressed={open} disabled={open && !setup.data.known} onClick={() => useVehicle.setState({ editing: !editing, draft: null, offered: null, problems: [] })}>Signals</button>
       </div>

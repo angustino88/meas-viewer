@@ -191,6 +191,25 @@ export interface ExportRequest {
 /** Pairs of two signals, in the order of time. Points that cover each other are left out. */
 export interface XyData { status: 'ready'; samples: number; t_ns: number[]; x: number[]; y: number[] }
 
+/** One bar: values from `low` to below `high`, or one state. `count` and `longest_ns` are only known for states. */
+export interface HistogramBar { low: number; high: number; time_ns: number; samples: number; count?: number; longest_ns?: number }
+/** How long a signal had which values. A value counts from its sample until the next one. */
+export interface HistogramData {
+  status: 'ready'; kind: 'states' | 'values'; bars: HistogramBar[]
+  samples: number; invalid: number; time_ns: number; invalid_ns: number
+  min: number | null; max: number | null; mean: number | null; p5: number | null; median: number | null; p95: number | null // weighted with the time
+}
+/** The amplitude of each frequency. */
+export interface SpectrumData {
+  status: 'ready'; hz: number[]; amplitude: number[]; peaks: { hz: number; amplitude: number }[]
+  samples: number; interval_ns: number; resolution_hz: number; highest_hz: number
+  parts: number // that were averaged
+  bridged: number // part of the time without samples
+}
+export interface TableRows { rows_of: string; changes: boolean }
+export type TableColumn = { id: string; status: 'ready'; values: (number | string | null)[]; fresh: boolean[] } | { id: string; status: 'pending' | 'failed' | 'unsupported' | 'empty' }
+export interface TablePage { status: 'ready'; total: number; t_ns: number[]; columns: TableColumn[] }
+
 /** What a signal is in the vehicle view. */
 export type Wheel = 'wheel_speed_fl' | 'wheel_speed_fr' | 'wheel_speed_rl' | 'wheel_speed_rr'
 export type VehicleRole = 'speed' | Wheel | 'yaw_rate' | 'acceleration_x' | 'acceleration_y' | 'steering' | 'brake' | 'gear' | 'latitude' | 'longitude'
@@ -346,6 +365,7 @@ export type StatisticsResult =
       max: number | null
       mean: number | null
       rms: number | null
+      deviation: number | null
     }
   | NotReady
 
