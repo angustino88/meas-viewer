@@ -6,4 +6,16 @@ services:
       - "${BIND_ADDRESS:-127.0.0.1}:${NGINX_HTTPS_PORT:-443}:443"
     volumes:
       - ./infra/nginx/https.conf:/etc/nginx/conf.d/default.conf:ro
-      - ${CERTS_PATH:?Set CERTS_PATH in .env to the folder with server.crt and server.key}:/etc/nginx/certs:ro
+      # nginx always sees the same two names. A file that is missing is an error, not a new folder.
+      - type: bind
+        source: ${CERTS_PATH:?Set CERTS_PATH in .env to the folder with the certificate and its key}/${CERT_FILE:-server.crt}
+        target: /etc/nginx/certs/server.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${CERTS_PATH}/${CERT_KEY_FILE:-server.key}
+        target: /etc/nginx/certs/server.key
+        read_only: true
+        bind:
+          create_host_path: false
