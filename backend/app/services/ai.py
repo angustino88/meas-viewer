@@ -65,7 +65,8 @@ def available() -> bool:
     return bool(get_settings().ai_base_url)
 
 
-def ask[T: Answer](instructions: str, question: str, answer: type[T], asker: Asker) -> T:
+def ask[T: Answer](instructions: str, question: str, answer: type[T], asker: Asker | None) -> T:
+    """Without an asker it is not counted, see check_ai.py."""
     if not available():
         raise ServiceError(404, "No AI is set up on this server.")
     schema = answer.model_json_schema()
@@ -147,7 +148,7 @@ def _answer_to(body: dict) -> bytes:
 MOST_TOKENS = 100_000_000  # of one question. More is a mistake of the endpoint
 
 
-def _count(said: bytes, failed: bool, seconds: float, name: str, asker: Asker) -> None:
+def _count(said: bytes, failed: bool, seconds: float, name: str, asker: Asker | None) -> None:
     """The tokens of each question, to see what it costs. An answer that cannot be read has cost
     some too. The log does not say who asked, and nothing says what was asked."""
     asked = answered = uncounted = 0
@@ -162,6 +163,8 @@ def _count(said: bytes, failed: bool, seconds: float, name: str, asker: Asker) -
         uncounted = int(bool(said))
         tokens = "the endpoint does not say the tokens" if said else "no answer"
     log.info("AI question %s: %s, %.1f s%s", name, tokens, seconds, ", failed" * failed)
+    if asker is None:
+        return
     try:
         usage.count_ai(
             asker.user_id,

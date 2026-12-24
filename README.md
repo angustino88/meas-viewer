@@ -1046,7 +1046,7 @@ OpenAI (`POST …/v1/chat/completions`), as vLLM, Ollama, LiteLLM and most gatew
 
 | In `.env` | |
 |---|---|
-| `MV_AI_BASE_URL` | Address up to `/v1`, for example `http://ai.example.com:8000/v1`. Empty: no AI, and the buttons are not there |
+| `MV_AI_BASE_URL` | Address without `/chat/completions`, for example `http://ai.example.com:8000/v1`. It is the `base_url` of the OpenAI SDK. Empty: no AI, and the buttons are not there |
 | `MV_AI_MODEL` | Name of the model, as the endpoint calls it |
 | `MV_AI_API_KEY` | Only if the endpoint wants one. It stays on the server and is never sent to a browser |
 | `MV_AI_LIST_CHARS` | Length of the list of signals in one question. 40,000 characters are about 15,000 tokens. Use less for a model with a small context |
@@ -1055,6 +1055,28 @@ OpenAI (`POST …/v1/chat/completions`), as vLLM, Ollama, LiteLLM and most gatew
 
 Then run `docker compose up -d`. `localhost` is the container itself there: for a server on the same PC, use the name of the PC, or
 `host.docker.internal` with Docker Desktop. A certificate of the company is trusted with [`COMPANY_CA_FILE`](#company-proxy).
+
+**A model router of the company** works too. If it is only reached through the proxy, and needs the certificate of the company:
+
+```
+HTTPS_PROXY=http://proxy.example.com:8080
+COMPANY_CA_FILE=./certs/company-ca.crt
+MV_AI_BASE_URL=https://router.example.com/api/v3
+MV_AI_MODEL=name-of-the-model
+MV_AI_API_KEY=the token
+MV_AI_MAX_TOKENS=16000
+```
+
+- The viewer runs in a container, so it does not see the certificates of Windows. It needs the file.
+- Models that think before they answer need more than 4,000 tokens, because the thinking counts too.
+- All users share the token on the server. Ask for one that belongs to the service: a personal one is charged to that person, and ends with it.
+- A router can pass the names of the signals on to a provider outside of the company. Check that this is allowed, and use **Look only in** for what must stay inside.
+
+**To check it**, run this on the server. It asks two questions with made-up signals, a short one and one of full length:
+
+```bash
+docker compose exec backend python -m app.check_ai
+```
 
 **Ask the AI** is in two places. It only suggests, and you decide:
 

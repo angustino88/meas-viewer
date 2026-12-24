@@ -10,6 +10,7 @@ from conftest import API, signals_by_name, upload_ready, wait_for
 from pydantic import SecretStr
 from sqlalchemy.exc import OperationalError
 
+from app import check_ai
 from app.core.config import Settings, get_settings
 from app.core.db import session_scope
 from app.services import ai, ai_signals, usage
@@ -559,3 +560,28 @@ def test_an_answer_counts_more_than_its_number(client, drive, endpoint, monkeypa
     endpoint.says(lambda: same(endpoint.line("PsiPunkt")))
     assert signals(client, drive, YAW)["suggestions"][0]
     assert "was not counted" in caplog.text
+
+
+def test_the_check_of_the_settings(endpoint, monkeypatch, capsys):
+    counted = []
+    monkeypatch.setattr(usage, "count_ai", lambda *a, **k: counted.append(a))
+    monkeypatch.setattr(get_settings(), "ai_api_key", SecretStr("very-secret"))
+    endpoint.says(*[lambda: same(endpoint.line("PsiPunkt"))] * 2)
+    assert check_ai.main() == 0
+    said = capsys.readouterr().out
+    assert said.count("the answer is right") == 2 and "11 characters" in said
+    assert "very-secret" not in said and not counted
+    assert len(endpoint.question()) > 0.9 * get_settings().ai_list_chars > len(endpoint.question(0))
+    endpoint.says(same(), 401)
+    assert check_ai.main() == 1
+    said = capsys.readouterr().out
+    assert "is WRONG" in said and "FAILED: The AI refused the key" in said
+    # A model that thinks can use up all of its tokens before it says anything.
+    nothing = {"choices": [{"message": {"content": None}, "finish_reason": "length"}]}
+    with monkeypatch.context() as m:
+        m.setattr(ai, "_post", lambda _: json.dumps(nothing).encode())
+        assert check_ai.main() == 1
+    assert "MV_AI_MAX_TOKENS higher" in capsys.readouterr().out
+    monkeypatch.setattr(get_settings(), "ai_base_url", "")
+    monkeypatch.setattr(get_settings(), "ai_model", "")
+    assert check_ai.main() == 1

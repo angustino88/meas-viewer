@@ -65,7 +65,7 @@ class Settings(BaseSettings):
     # An own AI endpoint that suggests signals, see "AI suggestions" in README.md. It has to
     # understand the chat completions of OpenAI, as vLLM, Ollama and LiteLLM do. Without an
     # address there is no AI, and nothing is sent anywhere.
-    ai_base_url: str = ""  # up to /v1, e.g. "http://ai.example.com:8000/v1"
+    ai_base_url: str = ""  # without /chat/completions, e.g. "http://ai.example.com:8000/v1"
     ai_api_key: SecretStr = SecretStr("")
     ai_model: str = ""
     ai_timeout: float = 90  # seconds for a question. nginx waits 240 s, because there can be two
