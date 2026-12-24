@@ -10,6 +10,8 @@ import { useProbeValues, useSettledView } from '../workspace/data'
 import { hint, run } from '../workspace/shortcuts'
 import { type Range, useWorkspace } from '../workspace/store'
 import { AroundList, FunctionChips, FunctionList } from './AroundList'
+import { clusterOf } from './cluster'
+import { Dashboard } from './Dashboard'
 import { autoStep, SPEEDS, STEPS, stepPlay, stopPlay, togglePlay, usePlay } from './play'
 import { type Scene as Around, sceneAt } from './surroundings'
 import {
@@ -18,6 +20,7 @@ import {
 } from './vehicle'
 import { drawScene, trueSize } from './vehicleDrawing'
 import { isFunction, sensorsOf } from './vehicleMap'
+import { FUNCTION_NAMES } from './vehicleInputs'
 import { VehicleSetup } from './VehicleSetup'
 
 const Vehicle3D = lazy(() => import('./Vehicle3D'))
@@ -34,7 +37,7 @@ const VIEWS: Record<View, { label: string; title: string }> = {
 
 /** The car from above at P1, on the path it drives. */
 export function VehiclePanel({ measurementId, groups }: { measurementId: string; groups: Group[] }) {
-  const { draft, editing, path, whole, view: chosenView, camera, camera3d, hidden } = useVehicle()
+  const { draft, editing, path, whole, view: chosenView, camera, camera3d, hidden, dashboard } = useVehicle()
   const setup = useQuery({ queryKey: ['vehicle-setup', measurementId], queryFn: () => api.vehicleSetup(measurementId), staleTime: Infinity, retry: false })
   const current: Draft | null = draft ?? setup.data ?? null
   const signals = useMemo(() => chosenSignals(current?.signals ?? {}, groups), [current, groups])
@@ -84,6 +87,12 @@ export function VehiclePanel({ measurementId, groups }: { measurementId: string;
   const scene = useMemo(() => (surroundings && others && p1 !== undefined ? sceneAt(surroundings, p1, others.options, ownSpeed, hidden) : null), [surroundings, others, p1, ownSpeed, hidden])
   const sensors = useMemo(() => (others ? sensorsOf(others) : []), [others])
   const hasFunctions = useMemo(() => !!others && Object.keys(others.signals).some(isFunction), [others])
+  const cluster = useMemo(() => {
+    if (!dashboard || !close || !current) return null
+    const gear = pose ? close.values.gear?.[pose.index] : null
+    const says = gear == null ? '' : current.adjust.gear?.values[String(gear)] ?? signals.get('gear')?.value_table?.[String(gear)] ?? String(gear)
+    return clusterOf({ data: close, pose, ratio: current.options.ratio, gear: says, limits: scene?.limits ?? [], functions: scene?.functions ?? [], known: FUNCTION_NAMES.filter((x) => Object.keys(others?.signals ?? {}).some((key) => key.startsWith(`function.${x}.`))) })
+  }, [dashboard, close, current, pose, signals, scene, others])
   const mode: View = chosenView ?? (sensors.length ? 'around' : 'path')
 
   if (setup.error) return <Notice tone="error">{setup.error.message}</Notice>
@@ -107,6 +116,7 @@ export function VehiclePanel({ measurementId, groups }: { measurementId: string;
             {data.methods.map((m) => <option key={m} value={m}>{METHODS[m]}</option>)}
           </select></label>
         )}
+        <button type="button" className="toggle" aria-pressed={dashboard} title="The instruments of the car at P1: speed, gear, lamps, steering wheel and functions" onClick={() => useVehicle.setState({ dashboard: !dashboard })}>Dashboard</button>
         <IconButton icon="video" label={hint('video')} disabled={!drawn} onClick={() => run('video')} />
         {document.fullscreenEnabled && <IconButton icon="full" label="Full screen" onClick={(e) => { const all = e.currentTarget.closest('.vehicle')!; if (document.fullscreenElement) void document.exitFullscreen(); else void all.requestFullscreen() }} />}
         <button type="button" className="toggle" aria-pressed={open} disabled={open && !setup.data.known} onClick={() => useVehicle.setState({ editing: !editing, draft: null, offered: null, problems: [] })}>Signals</button>
@@ -119,6 +129,7 @@ export function VehiclePanel({ measurementId, groups }: { measurementId: string;
             : mode === '3d' ? (
               <Suspense fallback={<div className="empty"><Spinner label="Loading 3D" /></div>}><Vehicle3D data={data} pose={pose} t={p1} scene={scene} sensors={sensors} /></Suspense>
             ) : <Scene data={data} pose={pose} scene={scene} sensors={sensors} mode={mode} />}
+          {cluster && data && wanted && !query.error && <Dashboard cluster={cluster} />}
           {data && wanted && !query.error && (
             <p className="vehicle-trust small muted">
               {[trustOf(data), ...data.notes, data.gaps > 0 && `The signals are missing in ${data.gaps === 1 ? 'one place' : `${data.gaps} places`}. After it, the path goes on where it stopped.`].filter(Boolean).join(' ')}

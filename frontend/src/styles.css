@@ -722,6 +722,8 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .vehicle-cameras { position: absolute; top: 8px; left: 10px; z-index: 1; cursor: default; }
 .vehicle-cameras button { height: 24px; padding: 0 9px; font-size: 14px; }
 .vehicle:fullscreen { background: var(--plot); }
+.vehicle-main:has(.vehicle-dashboard) .vehicle-functions { display: none; } /* the dashboard says it too */
+.vehicle-dashboard { display: flex; justify-content: center; flex: none; padding: 6px 8px; border-top: 1px solid var(--grid); }
 .vehicle-trust { flex: none; padding: 5px 12px; border-top: 1px solid var(--grid); }
 .vehicle-scale { position: absolute; left: 14px; bottom: 10px; border: 1.5px solid var(--text-2); border-top: 0; color: var(--text-2); font-size: 12px; line-height: 17px; text-align: center; white-space: nowrap; pointer-events: none; }
 .vehicle-north { position: absolute; top: 8px; right: 12px; display: grid; justify-items: center; color: var(--text-2); font-size: 12px; font-weight: 600; line-height: 12px; }

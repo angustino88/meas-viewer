@@ -882,6 +882,25 @@ Choose them under **Signals**, **Functions of the car**. Those with usual names 
 - `ACC` in a name is often an acceleration. It is only taken for the cruise control when the rest of the name fits to it.
 - It shows what the car has sent. It does not check whether a function should have braked or warned.
 
+#### Dashboard
+
+![The dashboard below the car in 3D](docs/vehicle-dashboard.png)
+
+**Dashboard** shows the instruments of the car at P1, below the picture. It works in each view, while playing, and in a saved video (`Shift` `R`).
+It uses the signals that are chosen already, and what no signal tells is left out.
+
+- **Speed**, as the label at the car: calculated, so it can differ a bit from the speed signal. The dial always goes to 240 km/h. The red
+  mark and the sign are the speed limit that the camera or the map says.
+- **Gear.** The text of the number, in short: `Gear_Reverse` is R. A number without a text is shown as it is, see
+  [What the numbers mean](#what-the-numbers-mean).
+- **Turn signals and lamps**, and **BRAKE** while the brake is pressed. An arrow is dark between two flashes, also with the hazard lights on.
+- **Functions of the car:** green while one is active, orange for a warning or a fault, red for a strong warning and for braking. The text in
+  the middle is the most important one of them.
+- **Steering wheel**, from the steering signal. Its white mark is at the top when the car drives straight ahead.
+
+It is a drawing of its own, and does not look like the dashboard of your car. Engine speed, fuel, temperature, mileage and the warning lamps
+of the engine or the airbag are not included.
+
 #### What the numbers mean
 
 A gear can be 7, 14 or -1 when the car drives backwards. This is different in each car, and the same is true for the brake, the types of

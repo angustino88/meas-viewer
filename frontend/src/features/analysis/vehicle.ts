@@ -43,12 +43,14 @@ interface VehicleState {
   camera: Camera | null // null: everything fits
   camera3d: Camera3D | null // null: from behind the car
   hidden: string[] // sensors that are not drawn
+  dashboard: boolean
 }
-const initial: VehicleState = { draft: null, offered: null, problems: [], editing: false, path: null, whole: false, view: null, camera: null, camera3d: null, hidden: [] }
+const initial: VehicleState = { draft: null, offered: null, problems: [], editing: false, path: null, whole: false, view: null, camera: null, camera3d: null, hidden: [], dashboard: false }
 
 /** Kept while other panels are open. */
 export const useVehicle = create<VehicleState>()(() => initial)
-export const resetVehicle = () => useVehicle.setState(initial)
+/** For another recording. Who wants the dashboard wants it there too. */
+export const resetVehicle = () => useVehicle.setState(({ dashboard }) => ({ ...initial, dashboard }))
 
 /** Who has suggested these signals: the workspace, if it knows them, or their names. */
 export const offeredBy = (signals: Signals, learned: Record<string, number> = {}): Offered =>
