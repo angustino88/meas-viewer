@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Group, VehicleData } from '../../api/types'
 import { useWorkspace } from '../workspace/store'
-import { startPlay, stopPlay, usePlay } from './play'
+import { autoStep, startPlay, stepPlay, stopPlay, usePlay } from './play'
 import { adjustText, cameraAround, canMove, chosenSignals, fitCamera, lengthText, namesOf, ownSpeed, pointAt, partOf, poseAt, readout, roundLength, toGround, toScreen, trustOf, zoomAt } from './vehicle'
 
 const data = (changes: Partial<VehicleData> = {}): VehicleData => ({
@@ -126,7 +126,7 @@ beforeEach(() => {
   vi.stubGlobal('cancelAnimationFrame', () => { next = null })
   vi.spyOn(performance, 'now').mockReturnValue(0)
   stopPlay()
-  usePlay.setState({ speed: 1 })
+  usePlay.setState({ speed: 1, step: null })
   useWorkspace.getState().reset()
   useWorkspace.getState().setDuration(10e9)
   useWorkspace.getState().setProbe('p1', 2e9)
@@ -168,4 +168,16 @@ it('leaves P1 to the user', () => {
   draw(200)
   expect(p1()).toBe(7e9)
   expect(usePlay.getState().playing).toBe(false)
+})
+
+it('steps by a part of the visible time, or by the chosen step', () => {
+  expect([1, 10, 70, 300, 3600].map((s) => autoStep({ start: 0, end: s * 1e9 }))).toEqual([0.02, 0.2, 1, 5, 50])
+  stepPlay(1) // all 10 s are visible
+  expect(p1()).toBe(2.2e9)
+  usePlay.setState({ step: 5 })
+  stepPlay(1)
+  expect(p1()).toBe(7.2e9)
+  stepPlay(-1)
+  stepPlay(-1) // not before the start
+  expect(p1()).toBe(0)
 })

@@ -10,7 +10,7 @@ import { useProbeValues, useSettledView } from '../workspace/data'
 import { hint } from '../workspace/shortcuts'
 import { type Range, useWorkspace } from '../workspace/store'
 import { AroundList } from './AroundList'
-import { SPEEDS, stepPlay, stopPlay, togglePlay, usePlay } from './play'
+import { autoStep, SPEEDS, STEPS, stepPlay, stopPlay, togglePlay, usePlay } from './play'
 import { type Scene as Around, sceneAt } from './surroundings'
 import {
   adjustText, cameraAround, canMove, chosenSignals, type Camera, type Draft, fitCamera, LAMP_OF, lengthText, METHODS, partOf, pointAt, type Pose, poseAt, readout, ROLES, roundLength, toGround, toScreen, trustOf,
@@ -134,13 +134,18 @@ export function VehiclePanel({ measurementId, groups }: { measurementId: string;
 }
 
 function PlayButtons() {
-  const { playing, speed } = usePlay()
+  const { playing, speed, step } = usePlay()
   const t = useWorkspace((s) => s.probes?.p1)
+  const auto = useWorkspace((s) => autoStep(s.view))
   return (
     <>
-      <IconButton icon="stepBack" label="P1 0.1 s back" onClick={() => stepPlay(-0.1)} />
+      <IconButton icon="stepBack" label={`P1 ${step ?? auto} s back`} onClick={() => stepPlay(-1)} />
       <IconButton icon={playing ? 'pause' : 'play'} className="on" label={hint('play')} aria-pressed={playing} onClick={togglePlay} />
-      <IconButton icon="stepOn" label="P1 0.1 s on" onClick={() => stepPlay(0.1)} />
+      <IconButton icon="stepOn" label={`P1 ${step ?? auto} s on`} onClick={() => stepPlay(1)} />
+      <select aria-label="Step of the two buttons" title="How far the two step buttons move P1. Auto follows the zoom of the graph." value={step ?? ''} onChange={(e) => usePlay.setState({ step: Number(e.target.value) || null })}>
+        <option value="">Step: auto ({auto} s)</option>
+        {STEPS.map((s) => <option key={s} value={s}>Step: {s} s</option>)}
+      </select>
       <select aria-label="Speed of playing" value={speed} onChange={(e) => usePlay.setState({ speed: Number(e.target.value) })}>
         {SPEEDS.map((s) => <option key={s} value={s}>{s}×</option>)}
       </select>

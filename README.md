@@ -629,7 +629,8 @@ pick **Any of the … signals that match**. Then type a state such as `Failed`, 
 ![The car with other road users and lane lines, linked to the graph](docs/vehicle.png)
 
 **Vehicle** shows the car at P1 on the path it drives. When P1 moves, the car moves, and the play button moves P1 by itself at
-0.1 to 10 times the recorded speed. The front wheels turn with the steering, the brake lights are red while the brake is pressed,
+0.1 to 10 times the recorded speed. The two buttons beside it move P1 one step back or on. **Step** says how far: by default
+about a 50th of the time that the graph shows, so zooming in gives finer steps, or a fixed time from 0.1 to 60 s. The front wheels turn with the steering, the brake lights are red while the brake is pressed,
 and white lights show the reverse gear. Turn the mouse wheel to zoom, drag to move the picture, and click the path to put P1 there.
 
 **Signals.** The viewer suggests which signal is the speed, the brake and so on, from names and units. Check them once and click

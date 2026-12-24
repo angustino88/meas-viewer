@@ -1,11 +1,12 @@
 import { create } from 'zustand'
-import { useWorkspace } from '../workspace/store'
+import { type Range, useWorkspace } from '../workspace/store'
 
 export const SPEEDS = [0.1, 0.25, 0.5, 1, 2, 5, 10]
+export const STEPS = [0.1, 0.5, 1, 2, 5, 10, 30, 60] // s
 const LONGEST = 250 // ms. In a hidden tab no pictures are drawn, and P1 must not jump afterwards
 
 /** P1 moves by itself, as fast as it was recorded or at another speed. */
-export const usePlay = create<{ playing: boolean; speed: number }>()(() => ({ playing: false, speed: 1 }))
+export const usePlay = create<{ playing: boolean; speed: number; step: number | null }>()(() => ({ playing: false, speed: 1, step: null }))
 
 let frame = 0
 let last = 0
@@ -46,11 +47,22 @@ export function startPlay() {
 
 export const togglePlay = () => (usePlay.getState().playing ? stopPlay() : startPlay())
 
-/** Moves P1 by a short time, to look at a moment in detail. */
-export function stepPlay(seconds: number) {
+/**
+ * The step in seconds when none is chosen: about a 50th of the visible time, as 1, 2 or 5 times a power of ten.
+ * So zooming in gives finer steps.
+ */
+export function autoStep(view: Range | null): number {
+  const wanted = Math.max(view ? (view.end - view.start) / 50e9 : 1, 0.01)
+  const power = 10 ** Math.floor(Math.log10(wanted))
+  const digit = [5, 2, 1].find((d) => d * power <= wanted) ?? 1
+  return Number((digit * power).toPrecision(1))
+}
+
+/** Moves P1 one step back or on. */
+export function stepPlay(direction: -1 | 1) {
   stopPlay()
   const s = useWorkspace.getState()
   if (!s.probes) return
-  s.setProbe('p1', s.probes.p1 + seconds * 1e9)
+  s.setProbe('p1', s.probes.p1 + direction * (usePlay.getState().step ?? autoStep(s.view)) * 1e9)
   useWorkspace.getState().showProbe()
 }
