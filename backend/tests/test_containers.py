@@ -341,10 +341,14 @@ def test_containers_on_flexray():
 # The whole way
 
 
+def detach_all(client, url):
+    for old in client.get(f"{url}/databases").json():
+        assert client.delete(f"{url}/databases/{old['id']}").status_code == 204
+
+
 def attach(client, url, database):
     """Also when it was already attached by itself, because an earlier recording had it."""
-    for old in client.get(f"{url}/databases").json():
-        client.delete(f"{url}/databases/{old['id']}")
+    detach_all(client, url)
     a = client.post(f"{url}/databases", json={"database_id": database, "can_channel": 1})
     assert a.status_code == 201, a.text
     return a.json()
@@ -526,8 +530,7 @@ def test_containers_on_other_buses(client, samples, bus):
     channel = next(
         c["channel"] for c in client.get(f"{url}/can-channels").json() if c["name"] == name
     )
-    for old in client.get(f"{url}/databases").json():
-        client.delete(f"{url}/databases/{old['id']}")
+    detach_all(client, url)
     a = client.post(f"{url}/databases", json={"database_id": r["id"], "can_channel": channel})
     assert a.status_code == 201, a.text
     rows = client.get(f"{url}/frames", params={"channel": channel, "limit": 200}).json()
@@ -542,3 +545,4 @@ def test_containers_on_other_buses(client, samples, bus):
         [seat, *_] = x["pdus"]
         raw = bytes.fromhex(x["data"])[seat["first"] :][:4]
         assert value == pytest.approx(int.from_bytes(raw[:2], "little") * 0.1)
+    detach_all(client, url)  # or the recordings of other tests get this file by themselves
