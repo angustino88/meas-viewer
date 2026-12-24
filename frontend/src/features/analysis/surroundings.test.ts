@@ -1,12 +1,13 @@
 import { expect, it } from 'vitest'
 import type { RoadUser, SurroundingsData, VehicleOptions } from '../../api/types'
+import { NOTHING } from './roadside'
 import { aheadText, heightText, nameOf, placeText, sceneAt, type Seen, sideText, speedText, spread, together } from './surroundings'
 import { NEW_SENSOR } from './vehicleMap'
 
 const options: VehicleOptions = {
   wheelbase: 2.7, ratio: 15, yaw_right: false, steering_right: false, path: 'auto', track: 1.55, wheel_radius: 0.32, speed_signal: false, objects_right: false, objects_ground: false, objects_center: false, objects_from: 3.65, objects_from_z: 0.2, lanes_right: false, lanes_from: 3.65, sensors: {},
 }
-const data = (objects: RoadUser[], lanes: SurroundingsData['lanes'] = {}): SurroundingsData => ({ status: 'ready', t_ns: [0, 5e7, 1e8], objects, lanes, notes: [] })
+const data = (objects: RoadUser[], lanes: SurroundingsData['lanes'] = {}): SurroundingsData => ({ status: 'ready', t_ns: [0, 5e7, 1e8], objects, lanes, signs: [], lights: [], spaces: {}, road: {}, limit: {}, health: {}, texts: [], notes: [] })
 const user = (x: (number | null)[], more: Partial<RoadUser> = {}): RoadUser => ({ key: '1', distance_x: x, distance_y: [2, 2, 2], ...more })
 
 it('puts a car where it is, behind its closest side', () => {
@@ -23,7 +24,7 @@ it('puts a car where it is, behind its closest side', () => {
 it('does not fly from one object to the next, and forgets those that are gone', () => {
   expect(sceneAt(data([user([20, 60, null])]), 2.5e7, { ...options, objects_center: true }, 0).objects[0]!.x).toBe(20)
   expect(sceneAt(data([user([20, 20, null])]), 1e8, options, 0).objects).toEqual([])
-  expect(sceneAt(data([user([20, 20, 20])]), 5e9, options, 0)).toEqual({ objects: [], lines: [], groups: [], mounted: [] })
+  expect(sceneAt(data([user([20, 20, 20])]), 5e9, options, 0)).toEqual({ objects: [], lines: [], groups: [], mounted: [], ...NOTHING })
   const near = sceneAt(data([user([50, 50, 50], { key: '1' }), user([10, 10, 10], { key: '2' })]), 0, options, 0).objects
   expect(near.map((o) => o.key)).toEqual(['2', '1'])
 })
@@ -74,7 +75,7 @@ it('puts what a turned sensor sees at its place around the car', () => {
 })
 
 it('knows what several sensors see as the same thing', () => {
-  const seen = (sensor: string, x: number, y: number, more: Partial<Seen> = {}): Seen => ({ sensor, key: '1', name: 'Car', round: false, x, y, length: 4, width: 1.8, height: 1.5, measured: {}, up: 0, middle: null, near: null, moves: null, pace: null, heading: null, ahead: x - 5.65, side: y, speed: '', ...more })
+  const seen = (sensor: string, x: number, y: number, more: Partial<Seen> = {}): Seen => ({ sensor, key: '1', name: 'Car', round: false, x, y, length: 4, width: 1.8, height: 1.5, measured: {}, up: 0, middle: null, from: null, slot: '1', predicted: false, selected: false, ttc: null, facts: [], moves: null, pace: null, heading: null, ahead: x - 5.65, side: y, speed: '', ...more })
   const [a, b, c] = [seen('radar', 30, 0), seen('camera', 31.5, 0.5), seen('corner', 30.5, 0.2)]
   expect(together([a, b, c])).toHaveLength(1)
   expect(spread([a, b, c])).toBeCloseTo(Math.hypot(1.5, 0.5))

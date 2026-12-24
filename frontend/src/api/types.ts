@@ -200,15 +200,24 @@ export interface Adjust { factor: number; offset: number; unit: string; values: 
 export interface VehicleSetup { known: boolean; signals: Record<string, string>; adjust: Record<string, Adjust>; options: VehicleOptions }
 
 type Series = (number | null)[]
+/** Values over time, by the names of backend/app/processing/vocabulary.py. null: not known. States are places in `texts`. */
+export type Told = Partial<Record<string, Series>>
+/** Its key is its number, or front_radar/3 for a sensor with a name. */
+export interface Thing { key: string; [value: string]: Series | string | undefined }
 /** One object. Metres from the rear axle, or from the sensor when the key has its name: front_radar/3. null: not seen. */
-export interface RoadUser {
-  key: string; distance_x: Series; distance_y: Series; distance_z?: Series; speed_x?: Series; speed_y?: Series; length?: Series; width?: Series; height?: Series; heading?: Series; type?: Series; id?: Series
-}
+export interface RoadUser extends Thing { distance_x: Series; distance_y: Series }
 export interface SurroundingsData {
   status: 'ready'
   t_ns: number[]
   objects: RoadUser[]
-  lanes: Record<string, { offset: Series; angle?: Series; curvature?: Series; curvature_change?: Series; range?: Series }> // left, front_camera/left
+  signs: Thing[]
+  lights: Thing[]
+  lanes: Record<string, Told & { offset: Series }> // left, front_camera/left
+  spaces: Record<string, { points: { x: Series; y: Series }[]; confidence?: Series }> // these and the next ones by the sensor
+  road: Record<string, Told>
+  limit: Record<string, Told>
+  health: Record<string, Told>
+  texts: string[]
   notes: string[]
 }
 

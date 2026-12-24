@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, FiniteFloat, field_validator
 
 from app.domain.models import CheckState, Measurement, SystemRole
 from app.processing.findings import KINDS
+from app.processing.vocabulary import AROUND
 from app.query.events import Operator
 from app.services.cleanup import expires_at
 from app.services.workspaces import Access, Role
@@ -426,14 +427,7 @@ VehicleRole = Literal[
 # object, and object.id says which one it is. With several sensors, the name of the sensor is in
 # front of it: front_radar/object.3.distance_x.
 SensorName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,31}$")]
-Around = Annotated[
-    str,
-    Field(
-        pattern=r"^([a-z][a-z0-9_]{0,31}/)?(object(\.\d{1,3})?\.(distance_x|distance_y|distance_z|speed_x|speed_y|length|width"
-        r"|height|heading|type|id|valid)|lane\.(left|right|next_left|next_right)\.(offset|angle|curvature"
-        r"|curvature_change|range|valid))$"
-    ),
-]
+Around = Annotated[str, Field(pattern=AROUND)]
 
 
 class Adjust(BaseModel):
@@ -497,7 +491,7 @@ class VehicleQuery(BaseModel):
     max_points: int = Field(default=4000, ge=2, le=10_000)
 
 
-MOST_AROUND_CAR = 12_000  # signals. A sensor can have 40 objects with 12 each
+MOST_AROUND_CAR = 20_000  # signals. A sensor can have 40 objects with 30 each
 
 
 class AroundQuery(BaseModel):

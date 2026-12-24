@@ -10,7 +10,7 @@ const data = (changes: Partial<VehicleData> = {}): VehicleData => ({
 })
 
 it('moves the car evenly between two points', () => {
-  expect(poseAt(data(), 1.5e9)).toEqual({ x: 5, y: 0, heading: 0.5, wheel: 0.1, braking: false, backwards: false, slips: [], index: 0 })
+  expect(poseAt(data(), 1.5e9)).toEqual({ x: 5, y: 0, heading: 0.5, wheel: 0.1, braking: false, backwards: false, slips: [], way: 5, index: 0 })
   expect(poseAt(data(), 2e9)).toMatchObject({ x: 10, y: 0, braking: true, wheel: 0.2, slips: ['wheel_speed_fl'] })
   // Next to a gap it stays, and inside nobody knows where it is.
   expect(poseAt(data(), 2.5e9)).toMatchObject({ x: 10, y: 0 })
@@ -47,7 +47,7 @@ it('zooms around the pointer', () => {
 })
 
 it('turns the picture, so that the road ahead is to the right', () => {
-  const pose = { x: 100, y: 50, heading: Math.PI / 2, wheel: 0, braking: false, backwards: false, slips: [], index: 0 } // to the north
+  const pose = { x: 100, y: 50, heading: Math.PI / 2, wheel: 0, braking: false, backwards: false, slips: [], index: 0, way: 0 } // to the north
   const camera = cameraAround(pose, size, 10)
   const at = (x: number, y: number) => { const p = toScreen(camera, size, x, y); return [Math.round(p.left), Math.round(p.top)] }
   expect(at(100, 50)).toEqual([88, 100]) // left of the middle

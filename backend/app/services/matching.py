@@ -103,7 +103,7 @@ def _states(wanted: WantedSignal, x: Row, saved: dict[str, str]) -> dict[str, di
             continue
         said = saved.get(text)
         other = said if said in x.value_table.values() else same_state(text, x.value_table)
-        value = next((int(k) for k, v in x.value_table.items() if v == other), None)
+        value = next((float(k) for k, v in x.value_table.items() if v == other), None)
         equal = other is not None and other.strip().casefold() == text.strip().casefold()
         result[text] = {"value": value, "text": other, "sure": other is not None and
                         (equal or other == said)}  # fmt: skip

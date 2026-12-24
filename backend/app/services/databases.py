@@ -6,6 +6,7 @@ from collections import defaultdict
 from datetime import timedelta
 
 from cantools.database.can import Message
+from cantools.database.can import Signal as CanSignal
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
@@ -216,10 +217,16 @@ def _signals(message: Message) -> list[Signal]:
             unit=x.unit or "",
             comment=x.comment or "",
             discrete=bool(x.choices) or x.length == 1,
-            value_table={str(k): str(v) for k, v in x.choices.items()} if x.choices else None,
+            value_table={_drawn(k, x): str(v) for k, v in x.choices.items()} if x.choices else None,
         )
         for i, x in enumerate(message.signals)
     ]
+
+
+def _drawn(raw: int, x: CanSignal) -> str:
+    """The number that is drawn. In the file the texts belong to the number on the bus."""
+    value = raw * float(x.scale) + float(x.offset)
+    return str(int(value)) if value.is_integer() else repr(value)
 
 
 def _not_decoded(found: pdus.Contents, matcher: MessageMatcher) -> list[str]:

@@ -14,7 +14,7 @@ Browser-based viewer for automotive measurement files and logs of CAN, LIN, Flex
 - **Bus health:** lost frames, live counters, checksums (CRC), invalid values, error frames, cycle times and bus load
 - **Computed signals:** ready formulas for faults and common values, or your own ones over any signals, with derivative, integral, moving mean and conditions
 - **XY plot:** one signal over another, linked to the probes
-- **Vehicle from above:** the car on the path it drives, with steering, brake lights and gear, from the signals on the CAN bus, with the other road users and the lane lines that its sensors see. It can be played like a film, and a mapping file connects it to the signals of your cars
+- **Vehicle from above:** the car on the path it drives, with steering, brake lights and gear, from the signals on the CAN bus, with everything that its radars and cameras see: other road users, lanes, traffic signs and lights. It can be played like a film, and a mapping file connects it to the signals of your cars
 - **Comparison:** up to four recordings in one graph, moved in time until they match
 - **Bookmarks:** comments on a point in time or a time range, visible to everyone who can open the recording
 - **Pictures:** the graph as a PNG file or in the clipboard, with legend, values and probes
@@ -102,7 +102,9 @@ The sample generator writes an MF4, a BLF, an ASC and DBC files, and other ones 
 checksums at 75 s and an invalid state at 90 s. The CAN FD message `BatteryStatus` has wrong checksums at 100 s.
 For the vehicle view, attach `vehicle.dbc` to CAN 1 of `vehicle.blf`: curves, other cars, a truck, a pedestrian who makes the
 car stop hard with a wheel that locks, and parking backwards. A camera (`Cam_…`) and a corner radar that looks 50° to the left
-(`CrFL_…`) see the same objects. The camera loses the car ahead between 20 and 23 s.
+(`CrFL_…`) see the same objects. The camera loses the car ahead between 20 and 23 s, and is too hot from 50 to 54 s. The radar only
+predicts the car ahead at 30 s, and is blind from 86 to 92 s. There are also speed limits, a traffic light at 65 s, the edges of the
+road and the free space. Load `docs/vehicle_mapping_example.csv` in **Vehicle** to see all of it.
 
 `sample_network.blf` and `.asc` hold LIN, FlexRay and Ethernet, with a wrong checksum and a missing response on LIN every five seconds.
 Attach `sample_network.arxml` to LIN 1, FlexRay 1 and Ethernet PDU 1.
@@ -625,7 +627,30 @@ the recording and does not calculate what would happen with other inputs.
 - **Speed.** Radars usually send it relative to the car. The own speed is added, so a parked car **stands**. Without a signal for
   the speed to the side, the viewer cannot tell standing from crossing, and says so. In curves the speed is rough.
 - **Lane lines** are drawn from the distance, angle, curvature and its change: `y = c0 + tan(angle) x + curvature/2 x² + change/6 x³`.
-- An object is gone when its signal says so, when both distances are 0 and there is no such signal, or when no new sample comes.
+- An object is gone when its signal says so, when its existence probability is 0, when its ID means "invalid", when both distances are
+  0 and there is no such signal, or when no new sample comes.
+- **Measured or predicted.** When a sensor only guesses where an object is, it is dashed, and pale in 3D. An object that a function of
+  the car has selected has a bold frame.
+- Click an object in the list for everything else that the sensor says: existence, acceleration, TTC, RCS, how exact it is, and so on.
+
+#### Signs, lights, road and free space
+
+| What | How it is shown |
+|---|---|
+| Traffic signs | At their place, with their value. Known are speed limit, end of it, stop, give way, no overtaking, no entry and warning. Others are gray, with their text in the list |
+| Speed limit | In the list. This is what the car takes as valid now, from the camera or the map. It is not the same as a sign that is seen |
+| Traffic lights | At their place, with the lamp that is on |
+| Lane lines | Dashed or solid, from the type. Where a dash begins is not measured. The color of the line is in the list, because the picture has the color of the sensor |
+| Edges of the road | As a strip: low for a curb, high for a guard rail. The height is only a picture for the type |
+| Free space | A light area from the sensor to its points |
+| State of the sensor | A note in the list when it is blind, too hot, has failed, is turned too far or is starting. Its mark on the car is then hollow |
+
+A sensor can be blind and still send old objects. So the state is shown next to them, and hides nothing. The list also compares the
+number of objects that the radar says with those that arrive.
+
+**The numbers of the states are different in each car**, so the viewer never guesses them. It reads the texts of the DBC or MF4 file. If
+there are none, write them in the column `values`, such as `1=red|2=yellow|3=green`. For the color of a light, the reference
+point of an object and measured or predicted, the signal is not used until then, and a note says so.
 
 #### Several sensors
 
@@ -661,7 +686,8 @@ own signals. Add them with **New sensor** under **Signals**, or in the mapping f
   `base.position.z` is optional too, for things above the road such as a bridge. As in OSI, it is the middle of the thing above the
   sensor, and the place of the sensor is needed for it: `mounting_position.position.z`, above the middle of the rear axle.
   Without it, everything stands on the road.
-- The road is flat. Hills, buildings and signs are not drawn, because no signal describes them.
+- **Signs and lights** without a height hang at a usual one: 2.2 m and 2.9 m.
+- The road is flat. Hills and buildings are not drawn, because no signal describes them.
 - It needs a browser with WebGL. On a computer without a graphics card it is slow: use **Around the car** there.
 
 #### The mapping file
@@ -671,7 +697,7 @@ inside a control unit in an MF4 file. **Save mapping** gives a CSV table for Exc
 chosen. Fill in the column `signal`, load it with **Load mapping**, check the picture, then click **Keep these signals**. Rows that do
 not fit are listed with their line number. Rows without a signal are skipped.
 There are empty ones to fill in without a recording: for [one sensor](docs/vehicle_mapping_template.csv), and for
-[several sensors](docs/vehicle_mapping_template_sensors.csv).
+[several sensors](docs/vehicle_mapping_template_sensors.csv). A [filled one](docs/vehicle_mapping_example.csv) fits to the sample `vehicle.blf`.
 
 The names are those of [ASAM OSI](https://www.asam.net/standards/detail/osi/) 3.7.0, the Open Simulation Interface. `axle_0` is the front
 axle, and `index` counts the wheels from the right to the left, as in OSI.
@@ -694,12 +720,31 @@ axle, and `index` counts the wheels from the right to the left, as in OSI.
 | `sensor_data.moving_object.{n}.base.position.z` | Height of its middle above the sensor, for 3D. Without it, it stands on the road | m |
 | `sensor_data.moving_object.{n}.base.orientation.yaw` | Direction | rad |
 | `sensor_data.moving_object.{n}.candidate.type` | Car, truck and so on | |
-| `sensor_data.moving_object.{n}.header.existence_probability` | Whether it is there. 0 is none | |
-| `sensor_data.moving_object.{n}.header.tracking_id` | ID | |
+| `sensor_data.moving_object.{n}.valid` | Whether it is there. Not from OSI | |
+| `sensor_data.moving_object.{n}.header.existence_probability` | How sure the sensor is. 0 is none | 0 to 1, or % |
+| `sensor_data.moving_object.{n}.header.tracking_id` | ID. Often `0=invalid` in `values` | |
+| `sensor_data.moving_object.{n}.header.measurement_state` | `0=measured\|1=predicted`, or the other way round in your car | |
+| `sensor_data.moving_object.{n}.reference_point` | The point to which the distances are measured, such as `0=rear\|4=front\|5=front right` | |
 
-Two groups are not from OSI. OSI describes lane lines with points, but cameras send curves: `lane.left`, `lane.right`,
-`lane.next_left` and `lane.next_right`, each with `offset` (m), `angle` (rad), `curvature` (1/m), `curvature_change` (1/m²), `range` (m)
-and `valid`. And `option.…` has the sizes of the car and the sides of positive values.
+Objects have many more optional signals, for example `base.acceleration.x`, `radar_specifics.rcs`, `time_to_collision` and `selected`.
+The templates have all of them, with a description.
+
+| Things around the car | The most important signals |
+|---|---|
+| `sensor_data.traffic_sign.{n}.…` | `main_sign.candidate.classification.type`, `….value.value`, `main_sign.base.position.x`, `.y`, `.z` |
+| `sensor_data.traffic_light.{n}.…` | `candidate.classification.color`, `base.position.x`, `.y`, `.z` |
+| `lane.left`, `.right`, `.next_left`, `.next_right`, `.road_edge_left`, `.road_edge_right` | `c0` to `c3`, or `offset`, `angle`, `curvature`, `curvature_change`. `range`, `valid`, `type`, `color`, `confidence` |
+| `free_space.{n}` | `x`, `y` |
+| `speed_limit` | `value`, `valid`, `source` |
+| `road` | `width`, `curvature`, `heading` |
+| `health` | `status`, `blind`, `failed`, `too_hot`, `misaligned`, `object_count` |
+
+The last five groups are not from OSI. OSI describes lane lines with points, but cameras send curves. `option.…`, with the sizes of the
+car and the sides of positive values, is not from OSI either. In OSI, the position of an object is always its middle. Here it is the
+point that the sensor measures, because this is what the signals contain.
+
+**Lines as a polynomial.** `c0` to `c3` are for `y = c0 + c1 x + c2 x² + c3 x³`. `c2` is half of the curvature, and `c3` is a sixth of its change.
+The viewer calculates that. If the description of your signal says curvature, use `curvature`: otherwise curves are drawn two times too tight.
 
 **Several sensors:** write the name of the sensor after `sensor_data`. For one more sensor, copy its rows and change the name.
 
@@ -987,6 +1032,8 @@ Rules worth knowing before changing code:
   both use `findings.fixture.json`, so change them together.
 - All buses share the columns of a CAN frame. `domain/buses.py` says what channel and ID mean for each of them, and `shared/buses.ts` does it for
   the browser, so change them together.
+- What sensors can say in the vehicle view is listed in `processing/vocabulary.py`, and its names in the mapping file in
+  `features/analysis/vehicleInputs.ts`. A test compares both. After a change, write the templates in `docs` again.
 - The `jobs` table is the source of truth. Redis only carries job IDs, so a lost or repeated message does no harm.
 - `cantools` is the reference for the NumPy decoder; the tests compare both on random DBC layouts.
 
@@ -994,7 +1041,7 @@ Settings are environment variables that start with `MV_`, listed in `backend/app
 
 ## Not included yet
 
-- A 3D scene, a map and traffic signs in the vehicle view, and an export as ASAM OSI
+- A map in the vehicle view, lane lines that are sent as points, and an export as ASAM OSI
 - XY plots and formulas over signals of different recordings, and conditions that combine signals of several recordings
 - Searching new recordings for a curve that looks similar
 - Raw CAN frames stored inside MF4 files (these groups are skipped with a note)

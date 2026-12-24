@@ -2,6 +2,7 @@ import type { Adjust, Group, SensorOptions, VehicleOptions, VehicleRole } from '
 import { type Found, signalsOf, usable } from '../workspace/compare'
 import { csvText } from './busTable'
 import type { Draft } from './vehicle'
+import { type Kind, KIND_NAMES, type KindName, KINDS, type Side, SIDES, valuesOf } from './vehicleInputs'
 
 /**
  * The mapping: abstract signals on the one side, the signals of a car on the other. It does not matter whether those come
@@ -9,7 +10,7 @@ import type { Draft } from './vehicle'
  * the number of an object, so one row is enough for all of them.
  *
  * The names are those of ASAM OSI 3.7.0 (Open Simulation Interface), the messages HostVehicleData and SensorData.
- * OSI describes lane lines with points, but cameras send curves: these have names of their own.
+ * OSI describes lane lines with points, but cameras send curves: these have names of their own. All of them are in vehicleInputs.ts.
  *
  * With several sensors, the name of the sensor comes first: sensor_data.front_radar.moving_object. Inside of the viewer it
  * is front_radar/object.
@@ -29,36 +30,8 @@ const HOST: { input: string; role: VehicleRole; old: string; text: string }[] = 
 ]
 export const inputOf = (role: VehicleRole) => HOST.find((x) => x.role === role)!.input
 const DATA = 'sensor_data'
-const MOVING = `${DATA}.moving_object`
-export const OBJECT = {
-  distance_x: { osi: 'base.position.x', label: 'Distance ahead', text: 'Distance ahead of the sensor' },
-  distance_y: { osi: 'base.position.y', label: 'Distance to the side', text: 'Distance to the side' },
-  distance_z: { osi: 'base.position.z', label: 'Height above sensor', text: 'Height of the middle of the object above the sensor. Without it, the object stands on the road' },
-  speed_x: { osi: 'base.velocity.x', label: 'Speed ahead', text: 'Speed in the same direction as the distance ahead' },
-  speed_y: { osi: 'base.velocity.y', label: 'Speed to the side', text: 'Speed to the side' },
-  type: { osi: 'candidate.type', label: 'Type', text: 'Type. Values: 1=car|2=truck|3=motorcycle|4=bicycle|5=pedestrian' },
-  valid: { osi: 'header.existence_probability', label: 'Is there', text: 'Whether there is an object: 0 is none. Values: 0=invalid' },
-  length: { osi: 'base.dimension.length', label: 'Length', text: 'Length of the object' },
-  width: { osi: 'base.dimension.width', label: 'Width', text: 'Width of the object' },
-  height: { osi: 'base.dimension.height', label: 'Height', text: 'Height of the object. Without it, a usual one for the type is drawn in 3D' },
-  heading: { osi: 'base.orientation.yaw', label: 'Direction', text: 'Direction of the object. 0 is where the sensor looks' },
-  id: { osi: 'header.tracking_id', label: 'ID', text: `ID of the object. Needed when all objects are sent in the same message, one after the other: then write ${MOVING}.header.tracking_id, ${MOVING}.base.position.x and so on, without {n}` },
-}
-export const LINE = {
-  offset: { label: 'Distance (c0)', text: 'Distance to the line at the camera' },
-  angle: { label: 'Angle (c1)', text: 'Angle to the line' },
-  curvature: { label: 'Curvature', text: 'Curvature. If the signal is c2 of c0 + c1 x + c2 x² + c3 x³, the factor is 2' },
-  curvature_change: { label: 'Change of it', text: 'Change of the curvature. For c3 the factor is 6' },
-  range: { label: 'Seen up to', text: 'How far the line is seen' },
-  valid: { label: 'Is there', text: 'Whether there is a line. Values: 0=invalid' },
-}
-export const LINES = { left: 'Left', right: 'Right', next_left: 'Next one on the left', next_right: 'Next one on the right' }
-export type ObjectValue = keyof typeof OBJECT
-export type LineValue = keyof typeof LINE
-export type Side = keyof typeof LINES
-const OBJECT_VALUES = Object.keys(OBJECT) as ObjectValue[]
-const LINE_VALUES = Object.keys(LINE) as LineValue[]
-const SIDES = Object.keys(LINES) as Side[]
+const SIDE_NAMES = Object.keys(SIDES) as Side[]
+export const kindOf = (kind: KindName): Kind => KINDS[kind]
 
 type Option = { name: string; key: keyof VehicleOptions; text: string } & ({ words: [string, string] } | { min: number; max: number })
 const OPTIONS: Option[] = [
@@ -69,9 +42,9 @@ const OPTIONS: Option[] = [
   { name: 'option.steering_ratio', key: 'ratio', min: 0.5, max: 50, text: 'How far the steering wheel turns for 1° at the front wheels' },
   { name: 'option.yaw_rate_positive', key: 'yaw_right', words: ['left', 'right'], text: 'Side of a positive yaw rate: left or right' },
   { name: 'option.steering_positive', key: 'steering_right', words: ['left', 'right'], text: 'Side of a positive steering angle: left or right' },
-  { name: 'option.objects_positive', key: 'objects_right', words: ['left', 'right'], text: 'Side of a positive distance to an object: left or right' },
+  { name: 'option.objects_positive', key: 'objects_right', words: ['left', 'right'], text: 'Side of a positive distance to an object, sign, light or point of the free space: left or right' },
   { name: 'option.objects_speed', key: 'objects_ground', words: ['relative', 'ground'], text: 'Speed of objects: relative to the own car, or over ground' },
-  { name: 'option.objects_distance_to', key: 'objects_center', words: ['side', 'center'], text: 'Distances to the closest side of the object, or to its center' },
+  { name: 'option.objects_distance_to', key: 'objects_center', words: ['side', 'center'], text: 'Distances to the closest side of the object, or to its center. The reference_point says it better, if there is one' },
   { name: 'option.objects_from', key: 'objects_from', min: -10, max: 20, text: 'Where the distances start, in m ahead of the rear axle' },
   { name: 'option.objects_from_height', key: 'objects_from_z', min: -1, max: 5, text: 'Where the heights above the sensor start, in m above the middle of the rear axle' },
   { name: 'option.lanes_positive', key: 'lanes_right', words: ['left', 'right'], text: 'Side of a positive distance to a line: left or right' },
@@ -84,15 +57,15 @@ const SENSOR_OPTIONS: SensorOption[] = [
   { name: 'mounting_position.position.y', key: 'y', min: -5, max: 5, text: 'Where the sensor is, in m to the left of the middle of the car' },
   { name: 'mounting_position.position.z', key: 'z', min: -1, max: 5, text: 'Where the sensor is, in m above the middle of the rear axle. Only needed for heights above the sensor' },
   { name: 'mounting_position.orientation.yaw', key: 'yaw', min: -180, max: 180, text: 'Where it looks: 0 is ahead, 90 deg to the left. 0 too, if it sends its values in the directions of the car' },
-  { name: 'option.objects_positive', key: 'objects_right', words: ['left', 'right'], text: 'Side of a positive distance to an object: left or right' },
+  { name: 'option.objects_positive', key: 'objects_right', words: ['left', 'right'], text: 'Side of a positive distance to an object, sign, light or point of the free space: left or right' },
   { name: 'option.objects_speed', key: 'objects_ground', words: ['relative', 'ground'], text: 'Speed of objects: relative to the own car, or over ground' },
-  { name: 'option.objects_distance_to', key: 'objects_center', words: ['side', 'center'], text: 'Distances to the closest side of the object, or to its center' },
+  { name: 'option.objects_distance_to', key: 'objects_center', words: ['side', 'center'], text: 'Distances to the closest side of the object, or to its center. The reference_point says it better, if there is one' },
   { name: 'option.lanes_positive', key: 'lanes_right', words: ['left', 'right'], text: 'Side of a positive distance to a line: left or right' },
 ]
 export const NEW_SENSOR: SensorOptions = { x: 3.65, y: 0, z: 0.2, yaw: 0, objects_right: false, objects_ground: false, objects_center: false, lanes_right: false }
 export const MOST_SENSORS = 20
 /** Names that would be mixed up with something else. */
-const TAKEN = new Set(['moving_object', 'lane', 'lane_boundary', 'mounting_position', 'option', 'constructor'])
+const TAKEN = new Set([...KIND_NAMES.map((x) => kindOf(x).word), 'lane_boundary', 'mounting_position', 'option', 'constructor'])
 export const isSensorName = (name: string) => /^[a-z][a-z0-9_]{0,31}$/.test(name) && !TAKEN.has(name)
 
 /** front_radar/object.3.distance_x: the sensor, and what it sees. */
@@ -193,21 +166,38 @@ export function others(chosen: Found, groups: Group[], listed = false): Map<stri
     if (found.size > best.size && [...found.values()].some((x) => x.signal.id === chosen.signal.id)) best = found
   }
   if (best.size > 1) return best
-  const own = /(?:obj|object|target|tgt|track|trk)[a-z]*[ _]?(\d{1,3})/i.exec(chosen.signal.name)
+  const own = /(?:obj|object|target|tgt|track|trk|sign|light|point|space)[a-z]*[ _]?(\d{1,3})/i.exec(chosen.signal.name)
   return new Map([[own ? String(Number(own[1])) : '', chosen]])
 }
 
-/** The signals of the objects of a sensor, by their number: object.3.distance_x is in '3'. */
-export function ofObjects(signals: Record<string, string>, value: ObjectValue, sensor = ''): Map<string, string> {
-  const found = new Map<string, string>()
-  for (const [key, id] of Object.entries(signals)) {
-    const parts = key.split('.')
-    if (parts[0] === `${inFront(sensor)}object` && parts.at(-1) === value) found.set(parts.length === 3 ? parts[1]! : '', id)
-  }
-  return new Map([...found].sort(([a], [b]) => Number(a) - Number(b)))
+/** object.3.distance_x of a sensor. n is empty for things that have no number, or that are all sent in one message. */
+export const keyFor = (kind: KindName, n: string, value: string, sensor = '') => `${inFront(sensor)}${kind}.${n && `${n}.`}${value}`
+/** The parts of such a key. */
+export function readKey(key: string): { sensor: string; kind: KindName; n: string; value: string } {
+  const { sensor, rest } = splitKey(key)
+  const parts = rest.split('.')
+  return { sensor, kind: parts[0] as KindName, n: parts.length === 3 ? parts[1]! : '', value: parts.at(-1)! }
 }
-export const objectKey = (n: string, value: ObjectValue, sensor = '') => `${inFront(sensor)}object.${n && `${n}.`}${value}`
-export const laneKey = (side: Side, value: LineValue, sensor = '') => `${inFront(sensor)}lane.${side}.${value}`
+const NUMBERS = new WeakMap<Record<string, string>, Map<string, Map<string, string>>>()
+/** The signals of the objects of a sensor, by their number: object.3.distance_x is in '3'. There can be thousands, so they are only sorted once. */
+export function numbersOf(signals: Record<string, string>, kind: KindName, value: string, sensor = ''): Map<string, string> {
+  let all = NUMBERS.get(signals)
+  if (!all) {
+    all = new Map()
+    for (const key of Object.keys(signals).filter(isAround).sort((a, b) => Number(readKey(a).n) - Number(readKey(b).n))) {
+      const one = readKey(key)
+      const name = keyFor(one.kind, '', one.value, one.sensor)
+      const list = all.get(name)
+      if (list) list.set(one.n, signals[key]!)
+      else all.set(name, new Map([[one.n, signals[key]!]]))
+    }
+    NUMBERS.set(signals, all)
+  }
+  return all.get(keyFor(kind, '', value, sensor)) ?? new Map()
+}
+/** Whether all objects are sent in the same message, one after the other. */
+export const isListed = (signals: Record<string, string>, kind: KindName, sensor = '') =>
+  kindOf(kind).how === 'numbered' && Object.keys(valuesOf(kind)).some((value) => numbersOf(signals, kind, value, sensor).has(''))
 export const isAround = (key: string) => key.includes('.')
 
 /** Without the signals of these inputs. */
@@ -216,15 +206,19 @@ export function without(draft: Draft, gone: (key: string) => boolean): Pick<Draf
   return { signals: keep(draft.signals), adjust: keep(draft.adjust) }
 }
 
-/** How the values of objects and lines are called in the file. */
-export const objectInput = (n: string, value: ObjectValue, sensor = '') => `${sensor ? `${DATA}.${sensor}.moving_object` : MOVING}${n && `.${n}`}.${OBJECT[value].osi}`
-export const laneInput = (side: Side, value: LineValue, sensor = '') => `${sensor && `${DATA}.${sensor}.`}lane.${side}.${value}`
+/** How a value is called in the file: sensor_data.front_radar.moving_object.3.base.position.x. The groups that are not from OSI only have sensor_data when there is a sensor. */
+export function inputFor(kind: KindName, n: string, value: string, sensor = ''): string {
+  const { word, own } = kindOf(kind)
+  return [sensor || !own ? DATA : '', sensor, word, n, valuesOf(kind)[value]!.name].filter(Boolean).join('.')
+}
 
-const SENSOR = /^sensor_data\.([^.]+)\.((?:moving_object|lane|mounting_position|option)\..+)$/
+const WORDS = [...new Set(KIND_NAMES.map((x) => kindOf(x).word))].join('|')
+const SENSOR = new RegExp(`^sensor_data\\.([^.]+)\\.((?:${WORDS}|mounting_position|option)\\..+)$`)
+const THING = new RegExp(`^(?:sensor_data\\.)?(${WORDS})(?:\\.(\\{n\\}|\\d{1,3}|${SIDE_NAMES.join('|')}))?\\.(.+)$`)
 /** The sensor whose name is in this input, and the rest of it. */
 function sensorIn(input: string): { sensor: string; rest: string } {
   const [, sensor, rest] = SENSOR.exec(input) ?? []
-  return sensor ? { sensor, rest: rest!.startsWith('moving_object') ? `${DATA}.${rest}` : rest! } : { sensor: '', rest: input }
+  return sensor ? { sensor, rest: rest! } : { sensor: '', rest: input }
 }
 
 /** The key of an input: speed, object.{n}.distance_x, lane.left.offset. The names of earlier versions are known too. */
@@ -233,11 +227,19 @@ export function keyOf(input: string): string | null {
   if (sensor && !isSensorName(sensor)) return null
   const host = HOST.find((x) => x.input === input || x.old === input)
   if (host) return host.role
-  const [, n = '', name] = /^sensor_data\.moving_object(?:\.(\{n\}|\d{1,3}))?\.(.+)$/.exec(rest) ?? []
-  const value = name && OBJECT_VALUES.find((v) => OBJECT[v].osi === name)
-  if (value) return objectKey(n, value, sensor)
-  const [, group, last] = /^(object(?:\.(?:\{n\}|\d{1,3}))?|lane\.(?:left|right|next_left|next_right))\.(\w+)$/.exec(rest) ?? []
-  return group && Object.hasOwn(group.startsWith('lane') ? LINE : OBJECT, last!) ? inFront(sensor) + rest : null
+  const [, old = '', name] = /^object(?:\.(\{n\}|\d{1,3}))?\.(\w+)$/.exec(rest) ?? []
+  if (name) return Object.hasOwn(KINDS.object.values, name) ? keyFor('object', old, name, sensor) : null
+  const [, word, n = '', last] = THING.exec(rest) ?? []
+  const numbered = n === N || /^\d/.test(n)
+  for (const kind of KIND_NAMES) {
+    const { how, values, word: own } = kindOf(kind)
+    if (own !== word) continue
+    if (how === 'sides' ? !Object.hasOwn(SIDES, n) : how === 'single' ? n : n && !numbered) continue
+    if (kind === 'point' && !n) continue // a point alone is no edge
+    const value = Object.keys(values).find((v) => values[v]!.name === last)
+    if (value) return keyFor(kind, n, value, sensor)
+  }
+  return null
 }
 
 const HEAD = ['input', 'signal', 'message', 'channel', 'factor', 'offset', 'unit', 'values', 'description']
@@ -257,18 +259,26 @@ export function writeMapping(draft: Draft, groups: Group[]): string {
   const note = 'Write it in the column "signal"'
   const optionRow = (name: string, o: Option | SensorOption, value: unknown) =>
     row(name, `${o.text}. ${note}`, 'words' in o ? o.words[value ? 1 : 0] : String(value), '', '', o.key === 'yaw' ? { factor: 1, offset: 0, unit: 'deg', values: {} } : undefined)
-  const seenBy = (sensor: string) => {
-    const listed = OBJECT_VALUES.some((v) => ofObjects(draft.signals, v, sensor).has(''))
-    for (const value of OBJECT_VALUES) {
-      const text = OBJECT[value].text.replaceAll(MOVING, sensor ? `${DATA}.${sensor}.moving_object` : MOVING)
-      const all = [...ofObjects(draft.signals, value, sensor)].flatMap(([n, id]) => { const x = index.get(id); return x ? [[n, x] as const] : [] })
-      const adjusts = new Set(all.map(([n]) => JSON.stringify(draft.adjust[objectKey(n, value, sensor)] ?? null)))
+  const numbered = (kind: KindName, sensor: string) => {
+    const listed = isListed(draft.signals, kind, sensor)
+    for (const [value, { text }] of Object.entries(valuesOf(kind))) {
+      const all = [...numbersOf(draft.signals, kind, value, sensor)].flatMap(([n, id]) => { const x = index.get(id); return x ? [[n, x] as const] : [] })
+      const adjusts = new Set(all.map(([n]) => JSON.stringify(draft.adjust[keyFor(kind, n, value, sensor)] ?? null)))
       const pattern = all.length > 1 && all.every(([n]) => n) && adjusts.size === 1 && patternOf(all, groups)
-      if (pattern) rows.push(row(objectInput(N, value, sensor), text, pattern[0], pattern[1], all[0]![1].group.source, draft.adjust[objectKey(all[0]![0], value, sensor)]))
-      else if (all.length) rows.push(...all.map(([n]) => one(objectInput(n, value, sensor), objectKey(n, value, sensor), text)))
-      else rows.push(row(objectInput(listed ? '' : N, value, sensor), text))
+      if (pattern) rows.push(row(inputFor(kind, N, value, sensor), text, pattern[0], pattern[1], all[0]![1].group.source, draft.adjust[keyFor(kind, all[0]![0], value, sensor)]))
+      else if (all.length) rows.push(...all.map(([n]) => one(inputFor(kind, n, value, sensor), keyFor(kind, n, value, sensor), text)))
+      else rows.push(row(inputFor(kind, listed ? '' : N, value, sensor), text))
     }
-    for (const side of SIDES) for (const value of LINE_VALUES) rows.push(one(laneInput(side, value, sensor), laneKey(side, value, sensor), `${LINES[side]}: ${LINE[value].text}`))
+  }
+  const seenBy = (sensor: string) => {
+    for (const kind of KIND_NAMES) {
+      const { how, title } = kindOf(kind)
+      if (how === 'numbered') { numbered(kind, sensor); continue }
+      for (const side of how === 'sides' ? SIDE_NAMES : ['']) for (const [value, { text }] of Object.entries(valuesOf(kind))) {
+        const about = side ? SIDES[side as Side] : title
+        rows.push(one(inputFor(kind, side, value, sensor), keyFor(kind, side, value, sensor), text.toLowerCase().includes(about.toLowerCase()) ? text : `${about}: ${text}`))
+      }
+    }
   }
   const sensors = sensorsOf(draft)
   const unnamed = !sensors.length || sensors.includes('') // otherwise its rows would only be in the way
@@ -357,9 +367,9 @@ export function readMapping(text: string, groups: Group[], options: VehicleOptio
     const name = keyOf(input)
     if (!name) return problem('this input is not known.')
     if (sensor && !draft.options.sensors[sensor] && Object.keys(draft.options.sensors).length >= MOST_SENSORS) return problem(`there can be ${MOST_SENSORS} sensors at most.`)
-    const object = /^object(?:\.(\{n\}|\d{1,3}))?\.(\w+)$/.exec(splitKey(name).rest)
+    const thing = isAround(name) && kindOf(readKey(name).kind).how === 'numbered' ? readKey(name) : null
     const [message, channel] = [cell('message'), cell('channel')]
-    const many = object?.[1] === N
+    const many = thing?.n === N
     const uses = signal.includes(N) || message.includes(N)
     if (many !== uses) return problem(many ? 'the signal or the message needs {n} too, for the number of the object.' : 'only an input with {n} can have signals with {n}.')
 
@@ -378,7 +388,7 @@ export function readMapping(text: string, groups: Group[], options: VehicleOptio
     if (!found.size) return problem(unclear.length ? `${signal} is in several messages. Fill in the message or the channel.` : `${signal}${message && ` in ${message}`} is not in this recording.`)
     if (unclear.length) problem(`${unclear.map((x) => x.signal.name).slice(0, 3).join(', ')} is in several messages and was left out.`)
     for (const [n, x] of found) {
-      const key = object ? objectKey(many ? n : object[1] ? String(Number(object[1])) : '', object[2] as ObjectValue, sensor) : name
+      const key = thing ? keyFor(thing.kind, many ? n : thing.n && String(Number(thing.n)), thing.value, sensor) : name
       draft.signals[key] = x.signal.id
       if (adjusted) draft.adjust[key] = adjust
     }

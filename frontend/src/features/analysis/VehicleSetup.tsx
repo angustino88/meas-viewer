@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { api } from '../../api/client'
 import { queryClient } from '../../api/queryClient'
 import type { Group, SensorOptions, SignalInfo, VehicleOptions, VehicleSetup as Setup } from '../../api/types'
@@ -8,9 +8,9 @@ import { IconButton, Notice } from '../../shared/ui'
 import { signalsOf } from '../workspace/compare'
 import { SignalPicker } from './SignalPicker'
 import { adjustText, canMove, chosenSignals, type Draft, hasWheels, namesOf, partOf, ROLES, sameSetup, useVehicle } from './vehicle'
+import { type KindName, KINDS, type Side as LineSide, SIDES, valuesOf } from './vehicleInputs'
 import {
-  inputOf, isAround, isSensorName, laneInput, laneKey, LINE, LINES, type LineValue, MOST_SENSORS, NEW_SENSOR, OBJECT, objectInput, objectKey, type ObjectValue, ofObjects, optionsOf, others, readMapping, sensorsOf,
-  type Side as LineSide, splitKey, without, writeMapping,
+  inputFor, inputOf, isAround, isListed, isSensorName, keyFor, kindOf, MOST_SENSORS, NEW_SENSOR, numbersOf, optionsOf, others, readKey, readMapping, sensorsOf, splitKey, without, writeMapping,
 } from './vehicleMap'
 
 const MOST_BYTES = 2e6
@@ -109,10 +109,7 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
       )}
       {(wheels || chosen.has('steering')) && <NumberField label="Wheelbase" title="From the front axle to the rear axle" value={current.options.wheelbase} min={0.5} max={15} unit="m" onChange={(wheelbase) => option({ wheelbase })} />}
       {(!sensors.length || sensors.includes('')) && (
-        <>
-          <Objects sensor="" groups={groups} current={current} put={put} option={option} />
-          <Lines sensor="" groups={groups} current={current} put={put} option={option} />
-        </>
+        <Around sensor="" groups={groups} current={current} put={put} option={option} />
       )}
       {sensors.filter(Boolean).map((sensor) => <Sensor key={sensor} sensor={sensor} groups={groups} current={current} put={put} option={option} onRemove={() => remove(sensor)} />)}
       <NewSensor taken={sensors} onAdd={(name) => option({ sensors: { ...current.options.sensors, [name]: { ...NEW_SENSOR } } })} />
@@ -141,8 +138,7 @@ function Sensor({ onRemove, ...props }: PartProps & { onRemove: () => void }) {
         <NumberField label="Up" title="From the middle of the rear axle, which is about 0.3 m above the road. Only needed for heights above the sensor." value={own.z} min={-1} max={5} unit="m above the rear axle" onChange={(z) => set({ z })} />
         <NumberField label="Looks to" title="0 is ahead, 90 to the left, -90 to the right, 180 behind. 0 too, if the sensor sends its values in the directions of the car." value={own.yaw} min={-180} max={180} unit="° to the left" onChange={(yaw) => set({ yaw })} />
       </details>
-      <Objects {...props} option={option} />
-      <Lines {...props} option={option} />
+      <Around {...props} option={option} />
     </section>
   )
 }
@@ -164,65 +160,111 @@ function NewSensor({ taken, onAdd }: { taken: string[]; onAdd: (name: string) =>
 const sensorOption = ({ sensor, current: { options }, option }: PartProps) => (change: Partial<SensorOptions>) =>
   option(sensor ? { sensors: { ...options.sensors, [sensor]: { ...optionsOf(options, sensor), ...change } } } : change)
 
+/** Everything that this sensor can tell. */
+const Around = (props: PartProps) => (
+  <>
+    <Objects {...props} />
+    <Lines {...props} />
+    <Things {...props} kind="sign" example="Sign1_DistX" />
+    <Things {...props} kind="light" example="TrafficLight1_Color" />
+    <Things {...props} kind="point" example="FreeSpace1_X"><Values {...props} kind="space" /></Things>
+    {(['limit', 'road', 'health'] as const).map((kind) => (
+      <Fold key={kind} title={KINDS[kind].title} note={countText(props, kind)}><Values {...props} kind={kind} /></Fold>
+    ))}
+  </>
+)
+
+/** Its content is only made when it is open. A recording can have several sensors with a hundred inputs each. */
+function Fold({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <details onToggle={(e) => { if (e.target === e.currentTarget) setOpen(e.currentTarget.open) }}>
+      <summary>{title} {note && <span className="muted">{note}</span>}</summary>
+      {open && children}
+    </details>
+  )
+}
+
+const chosenOf = ({ current, sensor }: PartProps, kind: KindName, n = '') => Object.keys(valuesOf(kind)).filter((value) => (n ? current.signals[keyFor(kind, n, value, sensor)] : numbersOf(current.signals, kind, value, sensor).size))
+const countText = (props: PartProps, kind: KindName) => { const n = chosenOf(props, kind).length; return n ? `${n} signals`.replace(/^1 signals/, '1 signal') : 'none' }
+
+/** One row for each value of a thing. Those that the picture does not need are below “More”. */
+function Values({ kind, n = '', ...props }: PartProps & { kind: KindName; n?: string }) {
+  const { sensor, groups, current: { signals, adjust }, put } = props
+  const byId = signalsOf(groups)
+  const numbered = kindOf(kind).how === 'numbered'
+  const listed = isListed(signals, kind, sensor)
+  const values = Object.entries(valuesOf(kind))
+  const row = ([value, { label, text }]: (typeof values)[number]) => {
+    const all = numbered ? numbersOf(signals, kind, value, sensor) : new Map([[n, signals[keyFor(kind, n, value, sensor)] ?? '']])
+    const [first] = all
+    const key = keyFor(kind, first?.[0] ?? n, value, sensor)
+    // Of an object, a signal is chosen once for all of them.
+    const mine = (x: string) => (numbered ? isAround(x) && splitKey(x).sensor === sensor && readKey(x).kind === kind && readKey(x).value === value : x === key)
+    const pick = (s: SignalInfo) => put(mine, numbered ? Object.fromEntries([...others(byId.get(s.id)!, groups, listed)].map(([i, x]) => [keyFor(kind, i, value, sensor), x.signal.id])) : { [key]: s.id })
+    const note = [all.size > 1 && `${all.size} of them`, first && adjustText(adjust[key])].filter(Boolean).join(', ')
+    return (
+      <Row key={key} label={label} title={`${text}\n${inputFor(kind, numbered && !listed ? '{n}' : n, value, sensor)}`} groups={groups} value={byId.get(first?.[1] ?? '')?.signal ?? null} note={note} onPick={pick} onClear={() => put(mine, {})} />
+    )
+  }
+  const more = values.filter(([, x]) => x.more)
+  const [main, rest] = more.length < values.length ? [values.filter(([, x]) => !x.more), more] : [values, []]
+  const used = rest.filter(([value]) => chosenOf(props, kind, n).includes(value)).length
+  return <>{main.map(row)}{rest.length > 0 && <Fold title="More" note={used ? `${used} chosen` : ''}>{rest.map(row)}</Fold>}</>
+}
+
+/** One signal is chosen for one sign, light or point. Those of the others are found by their names. */
+function Things({ kind, example, children, ...props }: PartProps & { kind: 'sign' | 'light' | 'point'; example: string; children?: ReactNode }) {
+  const { current: { signals }, sensor } = props
+  const count = Math.max(...Object.keys(valuesOf(kind)).map((value) => numbersOf(signals, kind, value, sensor).size))
+  return (
+    <Fold title={KINDS[kind].title} note={isListed(signals, kind, sensor) ? 'one message for all' : count ? `${count}${kind === 'point' ? ' points' : ''}` : 'none'}>
+      <p className="muted small">Choose the signals of the first one, for example {example}. The others are found by their names. Sides and places are those of the other road users.</p>
+      <Values {...props} kind={kind} />
+      {children}
+    </Fold>
+  )
+}
+
 /** One signal is chosen for one object. Those of the other objects are found by their names. */
 function Objects(props: PartProps) {
-  const { sensor, groups, current, put, option } = props
+  const { sensor, current, option } = props
   const own = optionsOf(current.options, sensor)
   const set = sensorOption(props)
-  const byId = signalsOf(groups)
-  const { signals, adjust, options } = current
-  const count = ofObjects(signals, 'distance_x', sensor).size
-  const listed = (Object.keys(OBJECT) as ObjectValue[]).some((x) => ofObjects(signals, x, sensor).has(''))
+  const { signals, options } = current
+  const count = numbersOf(signals, 'object', 'distance_x', sensor).size
   return (
-    <details>
-      <summary>Other road users <span className="muted">{listed ? 'one message for all' : count || 'none'}</span></summary>
+    <Fold title={KINDS.object.title} note={isListed(signals, 'object', sensor) ? 'one message for all' : String(count || 'none')}>
       <p className="muted small">Choose the signals of one object, for example Obj01_DistX. The other objects are found by their names.</p>
-      {(Object.keys(OBJECT) as ObjectValue[]).map((value) => {
-        const all = ofObjects(signals, value, sensor)
-        const [first] = all
-        const mine = (key: string) => splitKey(key).sensor === sensor && splitKey(key).rest.startsWith('object.') && key.endsWith(`.${value}`)
-        const note = [all.size > 1 && `${all.size} objects`, first && adjustText(adjust[objectKey(first[0], value, sensor)])].filter(Boolean).join(', ')
-        return (
-          <Row key={value} label={OBJECT[value].label} title={`${OBJECT[value].text}\n${objectInput('{n}', value, sensor)}`} groups={groups} value={byId.get(first?.[1] ?? '')?.signal ?? null} note={note}
-            onPick={(s) => put(mine, Object.fromEntries([...others(byId.get(s.id)!, groups, listed)].map(([n, x]) => [objectKey(n, value, sensor), x.signal.id])))} onClear={() => put(mine, {})} />
-        )
-      })}
+      <Values {...props} kind="object" />
       <Side label="Positive side" right={own.objects_right} onChange={(objects_right) => set({ objects_right })} />
       <Choice label="Speed" value={own.objects_ground} no="relative to the own car" yes="over ground" onChange={(objects_ground) => set({ objects_ground })} />
       <Choice label="Distance" value={own.objects_center} no="to the closest side" yes="to the center" onChange={(objects_center) => set({ objects_center })} />
       {!sensor && <NumberField label="Measured from" title="Where the distances start, in metres ahead of the rear axle. 3.65 is the front bumper of a usual car." value={options.objects_from} min={-10} max={20} unit="m ahead of the rear axle"
         onChange={(objects_from) => option({ objects_from })} />}
-      {!sensor && ofObjects(signals, 'distance_z').size > 0 && <NumberField label="Height of it" title="How high the sensor is above the middle of the rear axle, which is about 0.3 m above the road" value={options.objects_from_z} min={-1} max={5} unit="m above the rear axle"
+      {!sensor && (['object', 'sign', 'light'] as const).some((kind) => numbersOf(signals, kind, 'distance_z').size) && <NumberField label="Height of it" title="How high the sensor is above the middle of the rear axle, which is about 0.3 m above the road" value={options.objects_from_z} min={-1} max={5} unit="m above the rear axle"
         onChange={(objects_from_z) => option({ objects_from_z })} />}
-    </details>
+    </Fold>
   )
 }
 
 function Lines(props: PartProps) {
-  const { sensor, groups, current, put, option } = props
+  const { sensor, current, option } = props
   const own = optionsOf(current.options, sensor)
   const set = sensorOption(props)
   const [side, setSide] = useState<LineSide>('left')
-  const byId = signalsOf(groups)
-  const { signals, adjust, options } = current
-  const count = (Object.keys(LINES) as LineSide[]).filter((x) => signals[laneKey(x, 'offset', sensor)]).length
+  const { signals, options } = current
+  const count = (Object.keys(SIDES) as LineSide[]).filter((x) => signals[keyFor('lane', x, 'offset', sensor)] || signals[keyFor('lane', x, 'c0', sensor)]).length
   return (
-    <details>
-      <summary>Lane lines <span className="muted">{count || 'none'}</span></summary>
+    <Fold title={KINDS.lane.title} note={String(count || 'none')}>
       <label className="vehicle-role">
         <span>Line</span>
-        <select value={side} onChange={(e) => setSide(e.target.value as LineSide)}>{Object.entries(LINES).map(([x, label]) => <option key={x} value={x}>{label}</option>)}</select>
+        <select value={side} onChange={(e) => setSide(e.target.value as LineSide)}>{Object.entries(SIDES).map(([x, label]) => <option key={x} value={x}>{label}</option>)}</select>
       </label>
-      {(Object.keys(LINE) as LineValue[]).map((value) => {
-        const key = laneKey(side, value, sensor)
-        return (
-          <Row key={key} label={LINE[value].label} title={`${LINE[value].text}\n${laneInput(side, value, sensor)}`} groups={groups} value={byId.get(signals[key] ?? '')?.signal ?? null} note={adjustText(adjust[key])}
-            onPick={(s) => put((x) => x === key, { [key]: s.id })} onClear={() => put((x) => x === key, {})} />
-        )
-      })}
+      <Values {...props} kind="lane" n={side} />
       <Side label="Positive side" right={own.lanes_right} onChange={(lanes_right) => set({ lanes_right })} />
       {!sensor && <NumberField label="Measured from" title="Where the lines are measured from, in metres ahead of the rear axle" value={options.lanes_from} min={-10} max={20} unit="m ahead of the rear axle" onChange={(lanes_from) => option({ lanes_from })} />}
-    </details>
+    </Fold>
   )
 }
 

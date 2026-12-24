@@ -12,40 +12,220 @@ host_vehicle_data.vehicle_localization.geodetic_position.latitude,,,,,,,,GPS lat
 host_vehicle_data.vehicle_localization.geodetic_position.longitude,,,,,,,,GPS longitude
 sensor_data.moving_object.{n}.base.position.x,,,,,,,,Distance ahead of the sensor
 sensor_data.moving_object.{n}.base.position.y,,,,,,,,Distance to the side
-sensor_data.moving_object.{n}.base.position.z,,,,,,,,"Height of the middle of the object above the sensor. Without it, the object stands on the road"
+sensor_data.moving_object.{n}.base.position.z,,,,,,,,Height of the middle of the object above the sensor
 sensor_data.moving_object.{n}.base.velocity.x,,,,,,,,Speed in the same direction as the distance ahead
 sensor_data.moving_object.{n}.base.velocity.y,,,,,,,,Speed to the side
 sensor_data.moving_object.{n}.candidate.type,,,,,,,,Type. Values: 1=car|2=truck|3=motorcycle|4=bicycle|5=pedestrian
-sensor_data.moving_object.{n}.header.existence_probability,,,,,,,,Whether there is an object: 0 is none. Values: 0=invalid
+sensor_data.moving_object.{n}.valid,,,,,,,,Whether there is one: 0 is none. Values: 0=invalid. Not from OSI
+sensor_data.moving_object.{n}.header.tracking_id,,,,,,,,"ID. If one of them means that there is nothing, Values: 0=invalid. Needed when all objects are sent in the same message, one after the other: then leave out {n} everywhere, as in moving_object.base.position.x"
+sensor_data.moving_object.{n}.header.existence_probability,,,,,,,,"How sure the sensor is that it exists, 0 to 1 or in %. 0 is none"
 sensor_data.moving_object.{n}.base.dimension.length,,,,,,,,Length of the object
 sensor_data.moving_object.{n}.base.dimension.width,,,,,,,,Width of the object
 sensor_data.moving_object.{n}.base.dimension.height,,,,,,,,"Height of the object. Without it, a usual one for the type is drawn in 3D"
 sensor_data.moving_object.{n}.base.orientation.yaw,,,,,,,,Direction of the object. 0 is where the sensor looks
-sensor_data.moving_object.{n}.header.tracking_id,,,,,,,,"ID of the object. Needed when all objects are sent in the same message, one after the other: then write sensor_data.moving_object.header.tracking_id, sensor_data.moving_object.base.position.x and so on, without {n}"
+sensor_data.moving_object.{n}.reference_point,,,,,,,,The point of the object to which the distances are measured. Values: 0=rear|1=rear left|2=left|3=front left|4=front|5=front right|6=right|7=rear right|8=center. Check the numbers of your sensor
+sensor_data.moving_object.{n}.header.measurement_state,,,,,,,,"Measured now, or only predicted. Values: 0=measured|1=predicted. Check the numbers of your sensor"
+sensor_data.moving_object.{n}.movement_state,,,,,,,,"Moving, stopped or stationary. Values: 2=moving|3=stopped|4=stationary"
+sensor_data.moving_object.{n}.movement_direction,,,,,,,,"The same way as the own car, towards it, or crossing. Values: 1=oncoming|2=same|3=crossing. Not from OSI"
+sensor_data.moving_object.{n}.base.acceleration.x,,,,,,,,Acceleration ahead
+sensor_data.moving_object.{n}.base.acceleration.y,,,,,,,,Acceleration to the side
+sensor_data.moving_object.{n}.base.orientation_rate.yaw,,,,,,,,How fast the object turns
+sensor_data.moving_object.{n}.candidate.probability,,,,,,,,"How sure the sensor is about the type, 0 to 1 or in %"
+sensor_data.moving_object.{n}.obstacle_probability,,,,,,,,"How sure the sensor is that the car cannot drive over it, 0 to 1 or in %. Not from OSI"
+sensor_data.moving_object.{n}.header.age,,,,,,,,"How long the object is known. For a number of cycles, write how long one is in the column ""factor"", such as 0.05, and s as the unit"
+sensor_data.moving_object.{n}.radar_specifics.rcs,,,,,,,,"Radar cross section, in dBsm"
+sensor_data.moving_object.{n}.time_to_collision,,,,,,,,Time to collision. Not from OSI
+sensor_data.moving_object.{n}.time_to_maneuver,,,,,,,,"The second time that some functions send, TTM. Not from OSI"
+sensor_data.moving_object.{n}.target_zone,,,,,,,,"The zone of a function in which the target is, such as the blind spot. Not from OSI"
+sensor_data.moving_object.{n}.assigned_lane,,,,,,,,The lane in which the object drives. Not from OSI
+sensor_data.moving_object.{n}.occlusion,,,,,,,,How much of it is hidden. Not from OSI
+sensor_data.moving_object.{n}.selected,,,,,,,,"Whether a function has chosen this object, such as the car that the own one follows. Not from OSI"
+sensor_data.moving_object.{n}.base_rmse.position.x,,,,,,,,Standard deviation of the distance ahead
+sensor_data.moving_object.{n}.base_rmse.position.y,,,,,,,,Standard deviation of the distance to the side
+sensor_data.moving_object.{n}.base_rmse.velocity.x,,,,,,,,Standard deviation of the speed ahead
+sensor_data.moving_object.{n}.base_rmse.velocity.y,,,,,,,,Standard deviation of the speed to the side
+sensor_data.moving_object.{n}.base_rmse.acceleration.x,,,,,,,,Standard deviation of the acceleration ahead
+sensor_data.moving_object.{n}.base_rmse.acceleration.y,,,,,,,,Standard deviation of the acceleration to the side
 lane.left.offset,,,,,,,,Left: Distance to the line at the camera
-lane.left.angle,,,,,,,,Left: Angle to the line
-lane.left.curvature,,,,,,,,"Left: Curvature. If the signal is c2 of c0 + c1 x + c2 x² + c3 x³, the factor is 2"
-lane.left.curvature_change,,,,,,,,Left: Change of the curvature. For c3 the factor is 6
+lane.left.angle,,,,,,,,"Left: Angle to the line. If the signal is c1, use c1"
+lane.left.curvature,,,,,,,,"Left: Curvature. If the signal is c2, use c2: it is half of the curvature"
+lane.left.curvature_change,,,,,,,,"Left: Change of the curvature. If the signal is c3, use c3: it is a sixth of it"
+lane.left.c0,,,,,,,,"Left: The line as y = c0 + c1 x + c2 x² + c3 x³, instead of the four above"
+lane.left.c1,,,,,,,,Left: c1 of it
+lane.left.c2,,,,,,,,Left: c2 of it
+lane.left.c3,,,,,,,,Left: c3 of it
 lane.left.range,,,,,,,,Left: How far the line is seen
+lane.left.range_start,,,,,,,,Left: Where the seen part of the line begins
 lane.left.valid,,,,,,,,Left: Whether there is a line. Values: 0=invalid
+lane.left.type,,,,,,,,Left: Type of a line. Values: 1=solid|2=dashed. Of an edge of the road: 1=curb|2=guard rail|3=grass
+lane.left.color,,,,,,,,Left: Color. Values: 1=white|2=yellow
+lane.left.confidence,,,,,,,,"Left: How sure the camera is, 0 to 1 or in %"
+lane.left.quality,,,,,,,,Left: Quality as a state
+lane.left.marking_width,,,,,,,,Left: Width of the painted line
+lane.left.lane_width,,,,,,,,Left: Width of the lane
+lane.left.crossing,,,,,,,,Left: Whether the car drives over the line
+lane.left.departure_side,,,,,,,,Left: The side to which the car leaves the lane
+lane.left.time_to_line_crossing,,,,,,,,Left: Time until the car crosses the line
+lane.left.id,,,,,,,,Left: ID of the line
 lane.right.offset,,,,,,,,Right: Distance to the line at the camera
-lane.right.angle,,,,,,,,Right: Angle to the line
-lane.right.curvature,,,,,,,,"Right: Curvature. If the signal is c2 of c0 + c1 x + c2 x² + c3 x³, the factor is 2"
-lane.right.curvature_change,,,,,,,,Right: Change of the curvature. For c3 the factor is 6
+lane.right.angle,,,,,,,,"Right: Angle to the line. If the signal is c1, use c1"
+lane.right.curvature,,,,,,,,"Right: Curvature. If the signal is c2, use c2: it is half of the curvature"
+lane.right.curvature_change,,,,,,,,"Right: Change of the curvature. If the signal is c3, use c3: it is a sixth of it"
+lane.right.c0,,,,,,,,"Right: The line as y = c0 + c1 x + c2 x² + c3 x³, instead of the four above"
+lane.right.c1,,,,,,,,Right: c1 of it
+lane.right.c2,,,,,,,,Right: c2 of it
+lane.right.c3,,,,,,,,Right: c3 of it
 lane.right.range,,,,,,,,Right: How far the line is seen
+lane.right.range_start,,,,,,,,Right: Where the seen part of the line begins
 lane.right.valid,,,,,,,,Right: Whether there is a line. Values: 0=invalid
+lane.right.type,,,,,,,,Right: Type of a line. Values: 1=solid|2=dashed. Of an edge of the road: 1=curb|2=guard rail|3=grass
+lane.right.color,,,,,,,,Right: Color. Values: 1=white|2=yellow
+lane.right.confidence,,,,,,,,"Right: How sure the camera is, 0 to 1 or in %"
+lane.right.quality,,,,,,,,Right: Quality as a state
+lane.right.marking_width,,,,,,,,Right: Width of the painted line
+lane.right.lane_width,,,,,,,,Right: Width of the lane
+lane.right.crossing,,,,,,,,Right: Whether the car drives over the line
+lane.right.departure_side,,,,,,,,Right: The side to which the car leaves the lane
+lane.right.time_to_line_crossing,,,,,,,,Right: Time until the car crosses the line
+lane.right.id,,,,,,,,Right: ID of the line
 lane.next_left.offset,,,,,,,,Next one on the left: Distance to the line at the camera
-lane.next_left.angle,,,,,,,,Next one on the left: Angle to the line
-lane.next_left.curvature,,,,,,,,"Next one on the left: Curvature. If the signal is c2 of c0 + c1 x + c2 x² + c3 x³, the factor is 2"
-lane.next_left.curvature_change,,,,,,,,Next one on the left: Change of the curvature. For c3 the factor is 6
+lane.next_left.angle,,,,,,,,"Next one on the left: Angle to the line. If the signal is c1, use c1"
+lane.next_left.curvature,,,,,,,,"Next one on the left: Curvature. If the signal is c2, use c2: it is half of the curvature"
+lane.next_left.curvature_change,,,,,,,,"Next one on the left: Change of the curvature. If the signal is c3, use c3: it is a sixth of it"
+lane.next_left.c0,,,,,,,,"Next one on the left: The line as y = c0 + c1 x + c2 x² + c3 x³, instead of the four above"
+lane.next_left.c1,,,,,,,,Next one on the left: c1 of it
+lane.next_left.c2,,,,,,,,Next one on the left: c2 of it
+lane.next_left.c3,,,,,,,,Next one on the left: c3 of it
 lane.next_left.range,,,,,,,,Next one on the left: How far the line is seen
+lane.next_left.range_start,,,,,,,,Next one on the left: Where the seen part of the line begins
 lane.next_left.valid,,,,,,,,Next one on the left: Whether there is a line. Values: 0=invalid
+lane.next_left.type,,,,,,,,Next one on the left: Type of a line. Values: 1=solid|2=dashed. Of an edge of the road: 1=curb|2=guard rail|3=grass
+lane.next_left.color,,,,,,,,Next one on the left: Color. Values: 1=white|2=yellow
+lane.next_left.confidence,,,,,,,,"Next one on the left: How sure the camera is, 0 to 1 or in %"
+lane.next_left.quality,,,,,,,,Next one on the left: Quality as a state
+lane.next_left.marking_width,,,,,,,,Next one on the left: Width of the painted line
+lane.next_left.lane_width,,,,,,,,Next one on the left: Width of the lane
+lane.next_left.crossing,,,,,,,,Next one on the left: Whether the car drives over the line
+lane.next_left.departure_side,,,,,,,,Next one on the left: The side to which the car leaves the lane
+lane.next_left.time_to_line_crossing,,,,,,,,Next one on the left: Time until the car crosses the line
+lane.next_left.id,,,,,,,,Next one on the left: ID of the line
 lane.next_right.offset,,,,,,,,Next one on the right: Distance to the line at the camera
-lane.next_right.angle,,,,,,,,Next one on the right: Angle to the line
-lane.next_right.curvature,,,,,,,,"Next one on the right: Curvature. If the signal is c2 of c0 + c1 x + c2 x² + c3 x³, the factor is 2"
-lane.next_right.curvature_change,,,,,,,,Next one on the right: Change of the curvature. For c3 the factor is 6
+lane.next_right.angle,,,,,,,,"Next one on the right: Angle to the line. If the signal is c1, use c1"
+lane.next_right.curvature,,,,,,,,"Next one on the right: Curvature. If the signal is c2, use c2: it is half of the curvature"
+lane.next_right.curvature_change,,,,,,,,"Next one on the right: Change of the curvature. If the signal is c3, use c3: it is a sixth of it"
+lane.next_right.c0,,,,,,,,"Next one on the right: The line as y = c0 + c1 x + c2 x² + c3 x³, instead of the four above"
+lane.next_right.c1,,,,,,,,Next one on the right: c1 of it
+lane.next_right.c2,,,,,,,,Next one on the right: c2 of it
+lane.next_right.c3,,,,,,,,Next one on the right: c3 of it
 lane.next_right.range,,,,,,,,Next one on the right: How far the line is seen
+lane.next_right.range_start,,,,,,,,Next one on the right: Where the seen part of the line begins
 lane.next_right.valid,,,,,,,,Next one on the right: Whether there is a line. Values: 0=invalid
+lane.next_right.type,,,,,,,,Next one on the right: Type of a line. Values: 1=solid|2=dashed. Of an edge of the road: 1=curb|2=guard rail|3=grass
+lane.next_right.color,,,,,,,,Next one on the right: Color. Values: 1=white|2=yellow
+lane.next_right.confidence,,,,,,,,"Next one on the right: How sure the camera is, 0 to 1 or in %"
+lane.next_right.quality,,,,,,,,Next one on the right: Quality as a state
+lane.next_right.marking_width,,,,,,,,Next one on the right: Width of the painted line
+lane.next_right.lane_width,,,,,,,,Next one on the right: Width of the lane
+lane.next_right.crossing,,,,,,,,Next one on the right: Whether the car drives over the line
+lane.next_right.departure_side,,,,,,,,Next one on the right: The side to which the car leaves the lane
+lane.next_right.time_to_line_crossing,,,,,,,,Next one on the right: Time until the car crosses the line
+lane.next_right.id,,,,,,,,Next one on the right: ID of the line
+lane.road_edge_left.offset,,,,,,,,Edge of the road on the left: Distance to the line at the camera
+lane.road_edge_left.angle,,,,,,,,"Edge of the road on the left: Angle to the line. If the signal is c1, use c1"
+lane.road_edge_left.curvature,,,,,,,,"Edge of the road on the left: Curvature. If the signal is c2, use c2: it is half of the curvature"
+lane.road_edge_left.curvature_change,,,,,,,,"Edge of the road on the left: Change of the curvature. If the signal is c3, use c3: it is a sixth of it"
+lane.road_edge_left.c0,,,,,,,,"Edge of the road on the left: The line as y = c0 + c1 x + c2 x² + c3 x³, instead of the four above"
+lane.road_edge_left.c1,,,,,,,,Edge of the road on the left: c1 of it
+lane.road_edge_left.c2,,,,,,,,Edge of the road on the left: c2 of it
+lane.road_edge_left.c3,,,,,,,,Edge of the road on the left: c3 of it
+lane.road_edge_left.range,,,,,,,,Edge of the road on the left: How far the line is seen
+lane.road_edge_left.range_start,,,,,,,,Edge of the road on the left: Where the seen part of the line begins
+lane.road_edge_left.valid,,,,,,,,Edge of the road on the left: Whether there is a line. Values: 0=invalid
+lane.road_edge_left.type,,,,,,,,Edge of the road on the left: Type of a line. Values: 1=solid|2=dashed. Of an edge of the road: 1=curb|2=guard rail|3=grass
+lane.road_edge_left.color,,,,,,,,Edge of the road on the left: Color. Values: 1=white|2=yellow
+lane.road_edge_left.confidence,,,,,,,,"Edge of the road on the left: How sure the camera is, 0 to 1 or in %"
+lane.road_edge_left.quality,,,,,,,,Edge of the road on the left: Quality as a state
+lane.road_edge_left.marking_width,,,,,,,,Edge of the road on the left: Width of the painted line
+lane.road_edge_left.lane_width,,,,,,,,Edge of the road on the left: Width of the lane
+lane.road_edge_left.crossing,,,,,,,,Edge of the road on the left: Whether the car drives over the line
+lane.road_edge_left.departure_side,,,,,,,,Edge of the road on the left: The side to which the car leaves the lane
+lane.road_edge_left.time_to_line_crossing,,,,,,,,Edge of the road on the left: Time until the car crosses the line
+lane.road_edge_left.id,,,,,,,,Edge of the road on the left: ID of the line
+lane.road_edge_right.offset,,,,,,,,Edge of the road on the right: Distance to the line at the camera
+lane.road_edge_right.angle,,,,,,,,"Edge of the road on the right: Angle to the line. If the signal is c1, use c1"
+lane.road_edge_right.curvature,,,,,,,,"Edge of the road on the right: Curvature. If the signal is c2, use c2: it is half of the curvature"
+lane.road_edge_right.curvature_change,,,,,,,,"Edge of the road on the right: Change of the curvature. If the signal is c3, use c3: it is a sixth of it"
+lane.road_edge_right.c0,,,,,,,,"Edge of the road on the right: The line as y = c0 + c1 x + c2 x² + c3 x³, instead of the four above"
+lane.road_edge_right.c1,,,,,,,,Edge of the road on the right: c1 of it
+lane.road_edge_right.c2,,,,,,,,Edge of the road on the right: c2 of it
+lane.road_edge_right.c3,,,,,,,,Edge of the road on the right: c3 of it
+lane.road_edge_right.range,,,,,,,,Edge of the road on the right: How far the line is seen
+lane.road_edge_right.range_start,,,,,,,,Edge of the road on the right: Where the seen part of the line begins
+lane.road_edge_right.valid,,,,,,,,Edge of the road on the right: Whether there is a line. Values: 0=invalid
+lane.road_edge_right.type,,,,,,,,Edge of the road on the right: Type of a line. Values: 1=solid|2=dashed. Of an edge of the road: 1=curb|2=guard rail|3=grass
+lane.road_edge_right.color,,,,,,,,Edge of the road on the right: Color. Values: 1=white|2=yellow
+lane.road_edge_right.confidence,,,,,,,,"Edge of the road on the right: How sure the camera is, 0 to 1 or in %"
+lane.road_edge_right.quality,,,,,,,,Edge of the road on the right: Quality as a state
+lane.road_edge_right.marking_width,,,,,,,,Edge of the road on the right: Width of the painted line
+lane.road_edge_right.lane_width,,,,,,,,Edge of the road on the right: Width of the lane
+lane.road_edge_right.crossing,,,,,,,,Edge of the road on the right: Whether the car drives over the line
+lane.road_edge_right.departure_side,,,,,,,,Edge of the road on the right: The side to which the car leaves the lane
+lane.road_edge_right.time_to_line_crossing,,,,,,,,Edge of the road on the right: Time until the car crosses the line
+lane.road_edge_right.id,,,,,,,,Edge of the road on the right: ID of the line
+sensor_data.traffic_sign.{n}.main_sign.base.position.x,,,,,,,,Distance ahead of the sensor
+sensor_data.traffic_sign.{n}.main_sign.base.position.y,,,,,,,,Distance to the side
+sensor_data.traffic_sign.{n}.main_sign.base.position.z,,,,,,,,Height of the middle of the sign above the sensor
+sensor_data.traffic_sign.{n}.main_sign.candidate.classification.type,,,,,,,,Type. Values: 1=speed limit|2=end of speed limit|3=stop|4=give way|5=no overtaking|6=no entry|7=warning. Others are shown with their text
+sensor_data.traffic_sign.{n}.main_sign.candidate.classification.value.value,,,,,,,,"Value, such as the speed. For classes, Values: 1=30|2=50"
+sensor_data.traffic_sign.{n}.valid,,,,,,,,Whether there is one: 0 is none. Values: 0=invalid. Not from OSI
+sensor_data.traffic_sign.{n}.header.tracking_id,,,,,,,,"ID. If one of them means that there is nothing, Values: 0=invalid"
+sensor_data.traffic_sign.{n}.header.existence_probability,,,,,,,,"How sure the sensor is that it exists, 0 to 1 or in %. 0 is none"
+sensor_data.traffic_sign.{n}.main_sign.candidate.classification.value.value_unit,,,,,,,,Unit of the value. Values: 1=km/h|2=mph
+sensor_data.traffic_sign.{n}.main_sign.base.dimension.width,,,,,,,,Width of the sign
+sensor_data.traffic_sign.{n}.main_sign.base.dimension.height,,,,,,,,Height of the sign itself. How high it hangs is position.z
+sensor_data.traffic_sign.{n}.main_sign.candidate.probability,,,,,,,,"How sure the camera is about the type, 0 to 1 or in %"
+sensor_data.traffic_sign.{n}.supplementary_sign.candidate.classification.type,,,,,,,,The small sign below it
+sensor_data.traffic_sign.{n}.main_sign.candidate.classification.assigned_lane_id,,,,,,,,The lane for which it is
+sensor_data.traffic_sign.{n}.main_sign.candidate.classification.country,,,,,,,,Country
+sensor_data.traffic_sign.{n}.passed,,,,,,,,Whether the car is already behind the sign. Not from OSI
+sensor_data.traffic_light.{n}.base.position.x,,,,,,,,Distance ahead of the sensor
+sensor_data.traffic_light.{n}.base.position.y,,,,,,,,Distance to the side
+sensor_data.traffic_light.{n}.base.position.z,,,,,,,,Height of the middle of the light above the sensor
+sensor_data.traffic_light.{n}.candidate.classification.color,,,,,,,,The lamp that is on. Values: 0=off|1=red|2=yellow|3=green|4=red yellow. Check the numbers of your sensor
+sensor_data.traffic_light.{n}.valid,,,,,,,,Whether there is one: 0 is none. Values: 0=invalid. Not from OSI
+sensor_data.traffic_light.{n}.header.tracking_id,,,,,,,,"ID. If one of them means that there is nothing, Values: 0=invalid"
+sensor_data.traffic_light.{n}.header.existence_probability,,,,,,,,"How sure the sensor is that it exists, 0 to 1 or in %. 0 is none"
+sensor_data.traffic_light.{n}.candidate.classification.mode,,,,,,,,Whether it flashes. Values: 0=constant|1=flashing
+sensor_data.traffic_light.{n}.candidate.classification.icon,,,,,,,,The arrow or picture in the lamp. Values: 1=left|2=straight on|3=right
+sensor_data.traffic_light.{n}.type,,,,,,,,"Type, such as for cars or for pedestrians. Not from OSI"
+sensor_data.traffic_light.{n}.base.dimension.height,,,,,,,,Height of the light itself. How high it hangs is position.z
+sensor_data.traffic_light.{n}.candidate.probability,,,,,,,,"How sure the camera is, 0 to 1 or in %"
+sensor_data.traffic_light.{n}.candidate.classification.assigned_lane_id,,,,,,,,The lane for which it is
+sensor_data.traffic_light.{n}.relevant,,,,,,,,Whether it is the one for the own car. Not from OSI
+free_space.{n}.x,,,,,,,,"Edge of the free space as points, in the order of their numbers: distance ahead of the sensor"
+free_space.{n}.y,,,,,,,,Distance to the side of the same point
+free_space.valid,,,,,,,,Whether the free space is known. Values: 0=invalid
+free_space.confidence,,,,,,,,"Free space: How sure the camera is, 0 to 1 or in %"
+speed_limit.value,,,,,,,,"The speed limit for the car now, which is not the same as a sign that is seen. In km/h, if the signal has no unit. For classes, Values: 1=30|2=50"
+speed_limit.valid,,,,,,,,Speed limit: Whether it is known. Values: 0=invalid
+speed_limit.source,,,,,,,,Speed limit: Values: 1=camera|2=map
+speed_limit.confidence,,,,,,,,Speed limit: 0 to 1 or in %
+road.width,,,,,,,,Width of the road
+road.curvature,,,,,,,,Curvature of the road
+road.heading,,,,,,,,"Direction of the road, from where the sensor looks"
+health.status,,,,,,,,State of the sensor. Values: 0=init|1=ok|2=reduced
+health.blind,,,,,,,,"State of the sensor: Whether it is blind, for example because of dirt or snow. Values: 1=blind"
+health.failed,,,,,,,,State of the sensor: Whether it has failed. Values: 1=fault
+health.too_hot,,,,,,,,State of the sensor: Whether it is too hot. Values: 1=too hot
+health.misaligned,,,,,,,,State of the sensor: Whether it looks too far to the side. Values: 1=out of range
+health.misaligned_up,,,,,,,,State of the sensor: Whether it looks too far up or down. Values: 1=out of range
+health.measured_yaw,,,,,,,,State of the sensor: How far it is turned to the side from where it should look
+health.measured_pitch,,,,,,,,State of the sensor: How far it is tilted up or down
+health.starting,,,,,,,,State of the sensor: Whether it is not ready yet. Values: 1=init
+health.object_count,,,,,,,,State of the sensor: How many objects it says that it sends. It is compared with those that arrive
+health.object_list_full,,,,,,,,State of the sensor: Whether it sees more objects than it can send
+health.objects_status,,,,,,,,State of the sensor: State of its list of objects
+health.lanes_status,,,,,,,,State of the sensor: State of its lane lines
 option.wheelbase,2.7,,,,,,,"From the front axle to the rear axle, in m. Write it in the column ""signal"""
 option.track_width,1.55,,,,,,,"From the left wheel to the right wheel, in m. Write it in the column ""signal"""
 option.wheel_radius,0.32,,,,,,,"In m. Only for wheels in rpm or rad/s. Write it in the column ""signal"""
@@ -53,9 +233,9 @@ option.speed_from,wheels,,,,,,,"Speed of the own car, when both are there: wheel
 option.steering_ratio,15,,,,,,,"How far the steering wheel turns for 1° at the front wheels. Write it in the column ""signal"""
 option.yaw_rate_positive,left,,,,,,,"Side of a positive yaw rate: left or right. Write it in the column ""signal"""
 option.steering_positive,left,,,,,,,"Side of a positive steering angle: left or right. Write it in the column ""signal"""
-option.objects_positive,left,,,,,,,"Side of a positive distance to an object: left or right. Write it in the column ""signal"""
+option.objects_positive,left,,,,,,,"Side of a positive distance to an object, sign, light or point of the free space: left or right. Write it in the column ""signal"""
 option.objects_speed,relative,,,,,,,"Speed of objects: relative to the own car, or over ground. Write it in the column ""signal"""
-option.objects_distance_to,side,,,,,,,"Distances to the closest side of the object, or to its center. Write it in the column ""signal"""
+option.objects_distance_to,side,,,,,,,"Distances to the closest side of the object, or to its center. The reference_point says it better, if there is one. Write it in the column ""signal"""
 option.objects_from,3.65,,,,,,,"Where the distances start, in m ahead of the rear axle. Write it in the column ""signal"""
 option.objects_from_height,0.2,,,,,,,"Where the heights above the sensor start, in m above the middle of the rear axle. Write it in the column ""signal"""
 option.lanes_positive,left,,,,,,,"Side of a positive distance to a line: left or right. Write it in the column ""signal"""

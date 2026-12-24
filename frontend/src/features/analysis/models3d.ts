@@ -1,6 +1,6 @@
 import {
-  BoxGeometry, BufferGeometry, CapsuleGeometry, CylinderGeometry, DataTexture, DoubleSide, Float32BufferAttribute, Group, LatheGeometry, LinearFilter, LinearMipmapLinearFilter, type Material, Mesh, MeshBasicMaterial,
-  MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry, RepeatWrapping, RGBAFormat, SphereGeometry, TorusGeometry, Vector2, Vector3,
+  BoxGeometry, BufferGeometry, CanvasTexture, CapsuleGeometry, CylinderGeometry, DataTexture, DoubleSide, Float32BufferAttribute, Group, LatheGeometry, LinearFilter, LinearMipmapLinearFilter, type Material, Mesh, MeshBasicMaterial,
+  MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry, RepeatWrapping, RGBAFormat, Shape, ShapeGeometry, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector2, Vector3,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -259,6 +259,69 @@ function onRoad(v: number[]) {
   geometry.setAttribute('normal', new Float32BufferAttribute(v.map((_, i) => (i % 3 === 2 ? 1 : 0)), 3))
   return geometry
 }
+/** A low wall along these points, for the edge of a road. */
+export function wall(points: { x: number; y: number }[], width: number, height: number): BufferGeometry {
+  const v: number[] = []
+  const sides = points.map((p, i) => {
+    const [a, b] = [points[i - 1] ?? p, points[i + 1] ?? p]
+    const length = Math.hypot(b.x - a.x, b.y - a.y) || 1
+    const [nx, ny] = [((a.y - b.y) / length) * (width / 2), ((b.x - a.x) / length) * (width / 2)]
+    return [[p.x + nx, p.y + ny], [p.x - nx, p.y - ny]] as const
+  })
+  for (let i = 1; i < points.length; i++) {
+    const [[a, b], [c, d]] = [sides[i - 1]!, sides[i]!]
+    const face = (p: readonly number[], pz: number, q: readonly number[], qz: number, r: readonly number[], rz: number, s: readonly number[], sz: number) =>
+      v.push(p[0]!, p[1]!, pz, q[0]!, q[1]!, qz, r[0]!, r[1]!, rz, p[0]!, p[1]!, pz, r[0]!, r[1]!, rz, s[0]!, s[1]!, sz)
+    face(b, height, d, height, c, height, a, height)
+    face(a, 0, a, height, c, height, c, 0)
+    face(b, 0, d, 0, d, height, b, height)
+  }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(v, 3))
+  geometry.computeVertexNormals()
+  return geometry
+}
+/** The area between these points, on the road. */
+export function area(points: { x: number; y: number }[], z: number): BufferGeometry {
+  return new ShapeGeometry(new Shape(points.map((p) => new Vector2(p.x, p.y)))).translate(0, 0, z)
+}
+
+/** A pole with a sign that looks back to the car. Its middle is at 0, and the pole goes down from it. */
+export function signPost(face: Material, m: Look): Group {
+  const plate = new Mesh(new PlaneGeometry(1, 1).rotateX(Math.PI / 2).rotateZ(-Math.PI / 2), face)
+  plate.position.x = -0.045
+  plate.name = 'plate'
+  const pole = solid(new CylinderGeometry(0.03, 0.03, 1, 10).rotateX(Math.PI / 2).translate(0, 0, -0.5), m.rim)
+  pole.name = 'pole'
+  return new Group().add(plate, pole)
+}
+/** What is drawn on a sign or a lamp. */
+export function picture(size: number, draw: (ctx: CanvasRenderingContext2D, size: number) => void): CanvasTexture {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = size
+  const ctx = canvas.getContext('2d')!
+  ctx.translate(size / 2, size / 2)
+  draw(ctx, size)
+  const made = new CanvasTexture(canvas)
+  made.colorSpace = SRGBColorSpace
+  made.anisotropy = 8
+  return made
+}
+export interface LightModel { group: Group; pole: Mesh; lamps: Record<'red' | 'yellow' | 'green', Mesh> }
+/** A traffic light with its middle at 0, 0.9 m high, that looks back to the car. */
+export function lightPost(m: Look): LightModel {
+  const pole = solid(new CylinderGeometry(0.05, 0.05, 1, 12).rotateX(Math.PI / 2).translate(0, 0, -0.5), m.rim)
+  const group = new Group().add(box(0.2, 0.34, 0.94, m.dark, 0, 0, 0, 0.05), pole)
+  const lamp = (z: number) => {
+    const one = new Mesh(new CylinderGeometry(0.105, 0.105, 0.02, 28).rotateZ(Math.PI / 2), m.tyre)
+    one.position.set(-0.105, 0, z)
+    const hood = solid(new CylinderGeometry(0.125, 0.125, 0.14, 24, 1, true, 0, Math.PI).rotateZ(Math.PI / 2), m.dark, -0.16, 0, z)
+    group.add(one, hood)
+    return one
+  }
+  return { group, pole, lamps: { red: lamp(0.29), yellow: lamp(0), green: lamp(-0.29) } }
+}
+
 /** From 0 along x, with its point at `length`. */
 export function arrow(length: number): BufferGeometry {
   const tip = Math.min(length, 1.1)

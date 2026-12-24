@@ -1,6 +1,7 @@
 import type { VehicleData } from '../../api/types'
 import { cssVar } from '../../shared/theme'
-import { metres, nameOf, type Scene, WALKER } from './surroundings'
+import { drawLight, drawSign } from './signs'
+import { dashes, metres, nameOf, type Scene, WALKER } from './surroundings'
 import { type Camera, type Pose, roundLength, type Size, toScreen } from './vehicle'
 
 const CAR = { behind: 0.9, wheelbase: 2.7, ahead: 0.95, width: 1.8 } // m
@@ -64,7 +65,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, size: Size, camera: Cam
 }
 
 /** Where the sensors are on the car, and where they look. So a wrong angle in the mapping can be seen. */
-function drawSensors(ctx: CanvasRenderingContext2D, at: { left: number; top: number }, m: number, heading: number, { mounted }: Scene, colorOf: (sensor: string) => string | null, other: string) {
+function drawSensors(ctx: CanvasRenderingContext2D, at: { left: number; top: number }, m: number, heading: number, { mounted, health }: Scene, colorOf: (sensor: string) => string | null, other: string) {
   ctx.save()
   ctx.translate(at.left, at.top)
   ctx.rotate(-heading)
@@ -74,7 +75,11 @@ function drawSensors(ctx: CanvasRenderingContext2D, at: { left: number; top: num
     ctx.moveTo(x * m, -y * m)
     ctx.arc(x * m, -y * m, Math.max(0.7 * m, 7), -yaw - 0.45, -yaw + 0.45)
     ctx.closePath()
-    ctx.fill()
+    if (health.some((h) => h.sensor === sensor && h.problems.length)) { // not to be trusted now
+      ctx.strokeStyle = ctx.fillStyle
+      ctx.lineWidth = 1.5
+      ctx.stroke()
+    } else ctx.fill()
   }
   ctx.restore()
 }
@@ -85,15 +90,29 @@ interface Colors { text: string; plot: string; muted: string }
 function drawAround(ctx: CanvasRenderingContext2D, size: Size, camera: Camera, pose: Pose, scene: Scene, color: Colors, colorOf: (sensor: string) => string | null) {
   const [cos, sin] = [Math.cos(pose.heading), Math.sin(pose.heading)]
   const at = (x: number, y: number) => toScreen(camera, size, pose.x + x * cos - y * sin, pose.y + x * sin + y * cos)
-  ctx.lineWidth = Math.max(0.15 * camera.scale, 1.5)
-  for (const { points, sensor } of scene.lines) {
-    ctx.strokeStyle = colorOf(sensor) ?? color.text
+  const m = camera.scale
+  const draw = (points: { x: number; y: number }[]) => {
     ctx.beginPath()
     points.forEach((p, i) => { const { left, top } = at(p.x, p.y); if (i) ctx.lineTo(left, top); else ctx.moveTo(left, top) })
-    ctx.stroke()
+  }
+  for (const { points, sensor } of scene.spaces) {
+    draw(points)
+    ctx.closePath()
+    ctx.globalAlpha = 0.12
+    ctx.fillStyle = colorOf(sensor) ?? color.muted
+    ctx.fill()
+    ctx.globalAlpha = 1
+  }
+  for (const { points, sensor, dashed, width, edge } of scene.lines) {
+    ctx.strokeStyle = colorOf(sensor) ?? color.text
+    // An edge of the road is wider than any line on it.
+    ctx.lineWidth = edge === null ? Math.max(width * m, 1.5) : Math.max(0.3 * m, 3.5)
+    ctx.globalAlpha = edge === null ? 1 : 0.55
+    ctx.lineCap = dashed || edge !== null ? 'butt' : 'round'
+    for (const part of dashed ? dashes(points, pose.way) : [points]) { draw(part); ctx.stroke() }
+    ctx.globalAlpha = 1
   }
   ctx.lineWidth = 1.5
-  const m = camera.scale
   for (const o of scene.objects) {
     const own = colorOf(o.sensor)
     const p = at(o.x, o.y)
@@ -111,19 +130,39 @@ function drawAround(ctx: CanvasRenderingContext2D, size: Size, camera: Camera, p
       ctx.fill()
     }
     ctx.strokeStyle = own ?? color.text
-    ctx.lineWidth = own ? 2 : 1.5
+    ctx.lineWidth = (own ? 2 : 1.5) + (o.selected ? 1.75 : 0)
     ctx.fillStyle = own ?? color.muted
-    ctx.globalAlpha = own ? 0.18 : o.round ? 1 : 0.35
+    ctx.globalAlpha = (own ? 0.18 : o.round ? 1 : 0.35) * (o.predicted ? 0.3 : 1)
     ctx.fill()
     ctx.globalAlpha = 1
+    if (o.predicted) { ctx.setLineDash([5, 4]); ctx.lineCap = 'butt' } // it is not seen now
     ctx.stroke()
     ctx.restore()
+  }
+  const taken: { left: number; top: number; width: number }[] = []
+  for (const x of scene.lights) if (x.x !== null && x.y !== null) {
+    const p = at(x.x, x.y)
+    ctx.save()
+    ctx.translate(p.left, p.top)
+    drawLight(ctx, x, 30, colorOf(x.sensor) ?? color.text)
+    ctx.restore()
+    taken.push({ left: p.left, top: p.top + 5, width: 16 })
+  }
+  for (const x of scene.signs) if (x.x !== null && x.y !== null) {
+    const p = at(x.x, x.y)
+    ctx.save()
+    ctx.translate(p.left, p.top)
+    const own = colorOf(x.sensor)
+    if (own) { ctx.beginPath(); ctx.arc(0, 0, 15.5, 0, 7); ctx.strokeStyle = own; ctx.lineWidth = 2; ctx.stroke() }
+    drawSign(ctx, x.kind, x.label, 13)
+    ctx.restore()
+    taken.push({ left: p.left, top: p.top + 5, width: 28 })
   }
   // The closest ones first. A name that would cover another one is only in the list.
   ctx.font = `600 13px ${getComputedStyle(document.body).fontFamily}`
   ctx.textAlign = 'center'
   ctx.lineJoin = 'round'
-  const taken: { left: number; top: number; width: number }[] = []
+  ctx.textBaseline = 'alphabetic'
   for (const group of scene.groups) { // one name for what several sensors see
     const o = group[0]!
     const p = at(o.x, o.y)

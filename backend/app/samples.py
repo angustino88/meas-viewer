@@ -22,7 +22,7 @@ from can.io.blf import (
     CAN_MSG_STRUCT,
 )
 
-from app import samples_network
+from app import samples_network, samples_sensors
 
 START = datetime(2026, 12, 22, 8, 0, 0, tzinfo=UTC)
 
@@ -502,6 +502,8 @@ VEHICLE_DBC += "".join(
     + " ;\n"
     for n in range(OBJECTS)
 )
+VEHICLE_DBC = VEHICLE_DBC.replace("VAL_ ", samples_sensors.MESSAGES + "VAL_ ", 1)
+VEHICLE_DBC += samples_sensors.TEXTS
 WHEELBASE, RATIO = 2.7, 15
 AXLE = 0.32  # m above the road
 YAW_OFFSET = 0.2  # deg/s, as cheap sensors have
@@ -636,7 +638,7 @@ def vehicle_traffic(t: np.ndarray, d: dict[str, np.ndarray]) -> list[dict[str, n
         seen.append(one | {
             "valid": valid, "distance_x": distance, "distance_y": left,
             "speed_x": np.clip(moves - d["speed"], -100, 100),
-            "ahead": ahead, "left": left,
+            "ahead": ahead, "left": left, "own": d["speed"],
             "speed_y": np.clip(np.gradient(one["y"], t) * c - np.gradient(one["x"], t) * s, -9, 9),
         })  # fmt: skip
     return seen
@@ -708,6 +710,96 @@ def _seen_messages(
     return messages
 
 
+class _Sensors:
+    """Everything that the sensors say besides the distances. The same road comes every 100 s."""
+
+    def __init__(self, t: np.ndarray, d: dict, traffic: list[dict]) -> None:
+        self.t, self.d, self.traffic = t, d, traffic
+        self.about = samples_sensors.besides(t, traffic)
+        self.cameras: dict[int, tuple] = {}
+
+    def _camera(self, first: int) -> tuple:
+        if first not in self.cameras:
+            now = slice(first, first + 10_000)
+            part = {k: v[now] for k, v in self.d.items()}
+            p, way = np.arange(len(part["x"])) * 0.01, np.cumsum(part["speed"] * 0.01)
+            road = _road(p, part)
+            camera = samples_sensors.Camera(CAMERA["x"], CAMERA["z"], road, way, p)
+            self.cameras[first] = camera, road, way
+        return self.cameras[first]
+
+    def messages(self, i: int) -> list[tuple]:
+        p, found = self.t[i] % 100, []
+        if i % 5 == 0:  # the radar
+            for n, one in enumerate(self.about, 1):
+                values = {f"Obj0{n}_{k}": float(v[i]) if one["there"][i] else 0
+                          for k, v in one.items() if k != "there"}  # fmt: skip
+                found.append((0.0015 + n * 2e-4, f"ObjectInfo_0{n}", values))
+        if i % 10 == 0:
+            found.append((0.0027, "RadarHeader", {
+                "Radar_ObjNum": sum(int(one["there"][i]) for one in self.about),
+                "Radar_Blind": int(86 < p < 92), "Radar_Fail": 0,
+                "Radar_AziOutOfSpec": 0, "Radar_OrientYaw": 0.35,
+            }))  # fmt: skip
+            found.append((0.0028, "CameraStatus", {
+                "Cam_SensorState": 0 if p < 1 else 2 if 50 < p < 54 else 1,
+                "Cam_HighTemperature": int(50 < p < 54),
+            }))  # fmt: skip
+            limit = [v for start, v in samples_sensors.LIMITS if start <= p][-1]
+            found.append((0.0029, "CameraSpeedLimit", {
+                "SpeedLimit_Value": limit, "SpeedLimit_Valid": int(limit > 0),
+                "SpeedLimit_Source": 1 if limit else 0,
+            }))  # fmt: skip
+        if i % 4 == 0:
+            found += self._seen_by_camera(i, p)
+        return found
+
+    def _seen_by_camera(self, i: int, p: float) -> list[tuple]:
+        first = i - round(p * 100)
+        camera, road, way = self._camera(first)
+        own = self.d["x"][i], self.d["y"][i], self.d["heading"][i]
+        on_road = p < 70
+        found, edges = [], {}
+        signs = camera.signs(own) if on_road else {1: {}, 2: {}}
+        names = "ID Valid Type Value DistX DistY DistZ Confidence".split()
+        for n, one in signs.items():
+            values = {f"Sign{n}_{k}": one.get(k, 0) for k in names}
+            found.append((0.0024 + n * 1e-4, f"CameraSign_{n}", values))
+        light = camera.lights(own, p) if p < 76 else {}
+        names = "ID Valid Color Flashing DistX DistY DistZ Confidence Relevant".split()
+        found.append(
+            (0.0027, "CameraLight_1", {f"TrafficLight1_{k}": light.get(k, 0) for k in names})
+        )
+        for side, offset in samples_sensors.EDGES.items():
+            line = {f"Lane{side}_{k}": 0 for k in ("Type", "Color", "Confidence", "MarkingWidth")}
+            c = dict.fromkeys(("C0", "C1", "C2", "C3", "ViewRange", "Valid", "Type"), 0)
+            edges[side] = {}
+            if on_road:
+                line = {f"Lane{side}_Type": 2 if side == "Left" else 1, f"Lane{side}_Color": 1,
+                        f"Lane{side}_Confidence": 96, f"Lane{side}_MarkingWidth": 0.12}  # fmt: skip
+                one = _line(i, way[i - first] + BUMPER, self.d, road, offset)
+                c = {"C0": one["Offset"], "C1": np.tan(one["Angle"]), "C2": one["Curvature"] / 2,
+                     "C3": np.clip(one["CurvatureRate"] / 6, -0.004, 0.004),
+                     "ViewRange": one["Range"], "Valid": 1,
+                     "Type": 1 if side == "Right" else 3}  # fmt: skip
+                edges[side] = c
+            found.append((0.0023, f"LaneInfo_{side}", line))
+            values = {f"RoadEdge{side}_{k}": float(v) for k, v in c.items()}
+            found.append((0.00235, f"RoadEdge_{side}", values))
+        boxes = [
+            (one["ahead"][i] - CAMERA["x"], one["left"][i], one["length"][i], one["width"][i])
+            for one in self.traffic
+            if one["active"][i] > 0
+        ]
+        ahead = BUMPER - CAMERA["x"]
+        rays = samples_sensors.free_space(edges, boxes, ahead) if on_road else {}
+        for n in range(samples_sensors.RAYS // 4):
+            values = {f"FreeSpace{n * 4 + k}_{axis}": rays.get(f"FreeSpace{n * 4 + k}_{axis}", 0)
+                      for k in range(1, 5) for axis in "XY"}  # fmt: skip
+            found.append((0.003 + n * 1e-4, f"FreeSpace_{n + 1}", values))
+        return found
+
+
 def write_vehicle_log(path: Path, seconds: float) -> None:
     """For the vehicle view. The position and all others on the road are invented."""
     db = cantools.database.load_string(VEHICLE_DBC, "dbc")
@@ -715,6 +807,7 @@ def write_vehicle_log(path: Path, seconds: float) -> None:
     d = vehicle_drive(t)
     traffic, roads, wheels = vehicle_traffic(t, d), {}, vehicle_wheels(t, d)
     more = {x["name"]: [seen_by(x, one, t) for one in traffic] for x in (CAMERA, CORNER)}
+    sensors = _Sensors(t, d, traffic)
     rng = np.random.default_rng(3)
     yaw = np.degrees(d["yaw_rate"]) + YAW_OFFSET + rng.normal(0, 0.05, len(t))
     lat = 50 + np.degrees(d["y"] / 6_371_000)
@@ -734,6 +827,8 @@ def write_vehicle_log(path: Path, seconds: float) -> None:
                 position = {"Latitude": lat[i], "Longitude": lon[i]}
                 messages.append((0.0008, "GPS_Position", position))
             messages += _seen_messages(i, x, d, traffic, more, roads)
+            messages += sensors.messages(i)
+            messages.sort(key=lambda m: m[0])
             for late, name, values in messages:
                 message = db.get_message_by_name(name)
                 write_frame(

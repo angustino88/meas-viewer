@@ -9,8 +9,10 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { VehicleData } from '../../api/types'
-import { arrow, band, car, type CarModel, contactShadow, flat, grain, type Kind, type Look, look, other, RED, SIZE } from './models3d'
-import { AXLE, FRONT, metres, nameOf, REAR, type Scene, type Seen } from './surroundings'
+import { area, arrow, band, car, type CarModel, contactShadow, flat, grain, type Kind, type LightModel, lightPost, type Look, look, other, picture, RED, signPost, SIZE, wall } from './models3d'
+import type { Lamp, Light, Sign } from './roadside'
+import { drawSign, LAMPS, written } from './signs'
+import { AXLE, dashes, FRONT, metres, nameOf, REAR, type Scene, type Seen } from './surroundings'
 import type { Camera3D, Pose } from './vehicle'
 
 /** Everything is in metres from the own car: x ahead, y to the left, z up from the road below the rear axle. */
@@ -22,6 +24,7 @@ export const CAMERAS = {
 } satisfies Record<string, { label: string; title: string; view: Camera3D }>
 const RINGS = [10, 25, 50, 100] // m from the front bumper
 const GRID = 10 // m
+const [SIGN_UP, LIGHT_UP] = [2.2, 2.9] // m above the road, when the sensor does not say how high they are
 const COLORS = {
   light: { sky: '#c9d5df', haze: '#e9eef2', ground: '#b9c2ca', grid: '#98a5b0', lane: '#7f8a93', driven: '#6f7d89', coming: '#ffffff', own: '#dfe3e7', others: '#87929c', people: '#7b8894', lines: '#36424d', rings: '#7f8d99', arrow: '#36424d' },
   dark: { sky: '#0d1217', haze: '#1c242c', ground: '#2a333c', grid: '#46535f', lane: '#4a545d', driven: '#8796a4', coming: '#c3ccd4', own: '#e4e8ec', others: '#6f7b86', people: '#8a96a1', lines: '#c3ced8', rings: '#7d8b98', arrow: '#c3ced8' },
@@ -86,6 +89,11 @@ export class View3D {
   private readonly boxes = new Map<string, Pool<Group>>()
   private readonly shadows: Pool<Mesh>
   private readonly flats = new Map<string, MeshBasicMaterial>()
+  private readonly signs = new Map<string, Pool<Group>>()
+  private readonly faces: Texture[] = []
+  private readonly lights: Pool<LightModel['group']>
+  private readonly lamps: Record<Lamp, Material>
+  private readonly walls = new Map<string, MeshStandardMaterial>()
   private readonly passing = new Group() // lines and marks, made again for each picture
   private readonly labels: Pool<{ element: HTMLElement; visible: boolean }>
   private texts: Label[] = []
@@ -147,6 +155,9 @@ export class View3D {
     this.world.add(sun, sun.target, ground, this.places, rings, this.own.group, this.passing)
     this.shadows = new Pool(() => { const one = contactShadow(); this.world.add(one); return one })
 
+    this.lamps = { red: flat(LAMPS.red), yellow: flat(LAMPS.yellow), green: flat(LAMPS.green) }
+    this.lights = new Pool(() => { const one = lightPost(this.looks.others); one.group.userData = one; this.world.add(one.group); return one.group })
+
     this.labels = new Pool(() => {
       const element = document.createElement('div')
       host.append(element)
@@ -198,7 +209,7 @@ export class View3D {
     this.way.geometry.addGroup(0, driven, 0)
     this.way.geometry.addGroup(driven, all - driven, 1)
 
-    for (const pool of [...this.models.values(), ...this.boxes.values(), this.shadows]) pool.start()
+    for (const pool of [...this.models.values(), ...this.boxes.values(), ...this.signs.values(), this.lights, this.shadows]) pool.start()
     for (const x of this.passing.children) (x as Mesh).geometry.dispose()
     this.passing.clear()
     this.texts = []
@@ -220,13 +231,17 @@ export class View3D {
     this.later()
   }
 
-  private others({ lines, groups, mounted }: Scene, colorOf: Picture['colorOf'], pose: Pose | null) {
+  private others({ lines, groups, mounted, spaces, signs, lights, health }: Scene, colorOf: Picture['colorOf'], pose: Pose | null) {
     const colored = (sensor: string) => colorOf(sensor) ?? this.colors.lines
     const lay = (geometry: BufferGeometry, material: Material) => { const mesh = new Mesh(geometry, material); this.passing.add(mesh); return mesh }
-    const left = lines.find((x) => x.side === 'left')
-    const right = left && lines.find((x) => x.side === 'right' && x.sensor === left.sensor)
-    if (right) { // the own lane, with a grain that stays where it is while the car drives
-      const both = Array.from({ length: Math.min(left.points.length, right.points.length) }, (_, i) => [left.points[i]!, right.points[i]!] as const)
+    const pair = (start: '' | 'road_edge_') => {
+      const left = lines.find((x) => x.side === `${start}left`)
+      const right = left && lines.find((x) => x.side === `${start}right` && x.sensor === left.sensor)
+      return right && [left, right] as const
+    }
+    const surface = pair('road_edge_') ?? pair('')
+    if (surface) { // the road between its edges, or only the own lane, with a grain that stays where it is while the car drives
+      const both = Array.from({ length: Math.min(surface[0].points.length, surface[1].points.length) }, (_, i) => [surface[0].points[i]!, surface[1].points[i]!] as const)
       const geometry = band(both.map(([a]) => a), 1, 0.012)
       const position = geometry.getAttribute('position')
       for (let i = 1; i < both.length; i++) [both[i - 1]![0], both[i - 1]![1], both[i]![1], both[i - 1]![0], both[i]![1], both[i]![0]].forEach((p, k) => position.setXY((i - 1) * 6 + k, p.x, p.y))
@@ -236,13 +251,19 @@ export class View3D {
       geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2))
       lay(geometry, this.lane).receiveShadow = true
     }
-    for (const { points, sensor } of lines) lay(band(points, 0.14, 0.03), this.flat(colored(sensor)))
+    for (const { points, sensor } of spaces) lay(area(points, 0.018), this.flat(colored(sensor), 0.13))
+    for (const { points, sensor, dashed, width, edge } of lines) {
+      if (edge !== null) { lay(wall(points, 0.16, edge), this.wall(colored(sensor))).castShadow = true; continue }
+      lay(band(dashed ? dashes(points, pose?.way ?? 0).flatMap((x) => [...x, null]) : points, width, 0.03), this.flat(colored(sensor)))
+    }
+    for (const x of signs) this.sign(x, colorOf)
+    for (const x of lights) this.light(x, colorOf)
     for (const { sensor, x, y, z, yaw } of mounted) {
       const s = new Shape()
       s.moveTo(0, 0)
       s.absarc(0, 0, 0.9, -0.45, 0.45)
       s.closePath()
-      const mark = lay(new ExtrudeGeometry(s, { depth: 0.03, bevelEnabled: false, curveSegments: 10 }), this.flat(colored(sensor)))
+      const mark = lay(new ExtrudeGeometry(s, { depth: 0.03, bevelEnabled: false, curveSegments: 10 }), this.flat(colored(sensor), health.some((h) => h.sensor === sensor && h.problems.length) ? 0.25 : 1)) // not to be trusted now
       mark.position.set(x, y, Math.max(z + AXLE, 0.05))
       mark.rotation.z = yaw
       mark.userData.onCar = true
@@ -258,7 +279,7 @@ export class View3D {
       model.scale.set(...(kind === 'box' ? [at.length, at.width, at.height] as const : scale))
       if (at.up < 0.5) this.shadow(at.x, at.y, heading, at.length, at.width)
       for (const o of group) {
-        const frame = this.frameOf(colored(o.sensor))
+        const frame = this.frameOf(colored(o.sensor), o.predicted ? 'guess' : o.selected ? 'selected' : '')
         frame.position.set(o.x, o.y, o.up)
         frame.rotation.z = o.heading ?? 0
         frame.scale.set(o.length, o.width, o.height)
@@ -274,9 +295,49 @@ export class View3D {
       const pace = group.find((o) => o.pace !== null)?.pace
       this.texts.push({
         at: new Vector3(near.x, near.y, Math.max(...group.map((o) => o.up + o.height)) + 0.2), text: `${nameOf(group)} ${metres(Math.hypot(near.ahead, near.side))}`,
-        more: pace == null ? '' : `${Math.round(pace * 3.6)} km/h`, colors: group.flatMap((o) => colorOf(o.sensor) ?? []),
+        more: [pace != null && `${Math.round(pace * 3.6)} km/h`, group.every((o) => o.predicted) && 'predicted'].filter(Boolean).join(', '), colors: group.flatMap((o) => colorOf(o.sensor) ?? []),
       })
     }
+  }
+
+  private post(x: Sign | Light, usual: number): Vector3 | null {
+    return x.x === null || x.y === null ? null : new Vector3(x.x, x.y, x.z ?? usual)
+  }
+
+  private sign(sign: Sign, colorOf: Picture['colorOf']) {
+    const at = this.post(sign, SIGN_UP)
+    if (!at) return
+    const key = `${sign.kind}|${written(sign.label)}`
+    let pool = this.signs.get(key)
+    if (!pool) {
+      const map = picture(256, (ctx, size) => drawSign(ctx, sign.kind, sign.label, size * 0.49))
+      this.faces.push(map)
+      const face = new MeshBasicMaterial({ map, transparent: true, alphaTest: 0.4, side: DoubleSide, toneMapped: false })
+      pool = new Pool(() => { const one = signPost(face, this.looks.others); this.world.add(one); return one })
+      this.signs.set(key, pool)
+    }
+    const post = pool.next()
+    post.position.copy(at)
+    post.getObjectByName('plate')!.scale.setScalar(sign.size)
+    post.getObjectByName('pole')!.scale.z = Math.max(at.z, 0.1)
+    this.texts.push({ at: at.clone().setZ(at.z + sign.size / 2 + 0.15), text: [sign.label || sign.name, sign.ahead !== null && metres(sign.ahead)].filter(Boolean).join(' '), more: '', colors: [colorOf(sign.sensor) ?? []].flat() })
+  }
+
+  private light(light: Light, colorOf: Picture['colorOf']) {
+    const at = this.post(light, LIGHT_UP)
+    if (!at) return
+    const group = this.lights.next()
+    const { pole, lamps } = group.userData as LightModel
+    group.position.copy(at)
+    pole.scale.z = Math.max(at.z, 0.1)
+    for (const lamp of ['red', 'yellow', 'green'] as const) recolor(lamps[lamp], light.lamps.includes(lamp) ? this.lamps[lamp] : null)
+    this.texts.push({ at: at.clone().setZ(at.z + 0.65), text: [light.name, light.ahead !== null && metres(light.ahead)].filter(Boolean).join(' '), more: light.flashing ? 'flashing' : '', colors: [colorOf(light.sensor) ?? []].flat() })
+  }
+
+  private wall(color: string): MeshStandardMaterial {
+    let found = this.walls.get(color)
+    if (!found) this.walls.set(color, (found = new MeshStandardMaterial({ color, roughness: 0.8, side: DoubleSide })))
+    return found
   }
 
   private shadow(x: number, y: number, heading: number, length: number, width: number) {
@@ -286,22 +347,24 @@ export class View3D {
     one.scale.set(length + 0.7, width + 0.7, 1)
   }
 
-  /** The size that a sensor measured, as a box of lines in its color. */
-  private frameOf(color: string): Group {
-    let pool = this.boxes.get(color)
+  /** The size that a sensor measured, as a box of lines in its color. What it only guesses is pale, and what a function has chosen is bold. */
+  private frameOf(color: string, how: '' | 'guess' | 'selected'): Group {
+    const key = color + how
+    let pool = this.boxes.get(key)
     if (!pool) {
-      const line = new LineMaterial({ color, linewidth: 1.5, fog: true, toneMapped: false })
-      const fill = new MeshBasicMaterial({ color, transparent: true, opacity: 0.06, depthWrite: false, toneMapped: false })
+      const line = new LineMaterial({ color, linewidth: how === 'selected' ? 3.2 : 1.5, fog: true, toneMapped: false, transparent: how === 'guess', opacity: how === 'guess' ? 0.35 : 1 })
+      const fill = new MeshBasicMaterial({ color, transparent: true, opacity: how === 'guess' ? 0.02 : how ? 0.12 : 0.06, depthWrite: false, toneMapped: false })
       const [lines, box] = [edges(), new BoxGeometry(1, 1, 1).translate(0, 0, 0.5)]
       pool = new Pool(() => { const one = new Group().add(new LineSegments2(lines, line), new Mesh(box, fill)); this.world.add(one); return one })
-      this.boxes.set(color, pool)
+      this.boxes.set(key, pool)
     }
     return pool.next()
   }
 
-  private flat(color: string): MeshBasicMaterial {
-    let found = this.flats.get(color)
-    if (!found) this.flats.set(color, (found = flat(color)))
+  private flat(color: string, opacity = 1): MeshBasicMaterial {
+    const key = `${color} ${opacity}`
+    let found = this.flats.get(key)
+    if (!found) this.flats.set(key, (found = Object.assign(flat(color), opacity < 1 && { transparent: true, opacity, depthWrite: false })))
     return found
   }
 
@@ -363,6 +426,7 @@ export class View3D {
       x.geometry.dispose()
       for (const m of [x.material].flat() as (Material & { map?: Texture | null })[]) { m.map?.dispose(); m.dispose() }
     })
+    for (const x of [...Object.values(this.lamps), ...this.walls.values(), ...this.flats.values(), ...this.faces]) x.dispose()
     this.lane.map?.dispose()
     this.around.dispose()
     this.host.querySelectorAll('.vehicle-label').forEach((x) => x.remove())

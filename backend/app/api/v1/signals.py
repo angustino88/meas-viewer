@@ -99,8 +99,8 @@ def query_signals(
 
 def _probe_out(p: series.Probe, x: Signal) -> dict:
     value, text = p.value, None
-    if x.value_table and isinstance(value, (int, float)) and float(value).is_integer():
-        text = x.value_table.get(str(int(value)))
+    if x.value_table and isinstance(value, (int, float)):
+        text = x.value_table.get(str(int(value)) if float(value).is_integer() else repr(value))
     if isinstance(value, int) and abs(value) > series.JS_SAFE_INT:
         value = str(value)  # a JS number would silently round it
     return {

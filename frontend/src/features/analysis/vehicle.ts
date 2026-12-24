@@ -73,8 +73,25 @@ export function adjustText(a: Adjust | undefined): string {
 export const hasWheels = (signals: ReadonlyMap<VehicleRole, unknown>) => (['f', 'r'] as const).some((a) => signals.has(`wheel_speed_${a}l`) && signals.has(`wheel_speed_${a}r`))
 export const canMove = (signals: ReadonlyMap<VehicleRole, unknown>) => signals.has('speed') || hasWheels(signals) || (signals.has('latitude') && signals.has('longitude'))
 
-export interface Pose { x: number; y: number; heading: number; wheel: number; braking: boolean; backwards: boolean; slips: Wheel[]; index: number }
+export interface Pose { x: number; y: number; heading: number; wheel: number; braking: boolean; backwards: boolean; slips: Wheel[]; index: number; way: number } // way: how far it has driven, in metres
 const NEAR = 1e9 // ns. Signals start a little later than the recording and end a little earlier
+
+const WAYS = new WeakMap<VehicleData, number[]>()
+/** How far the car has driven until each sample. */
+function wayOf(data: VehicleData): number[] {
+  let way = WAYS.get(data)
+  if (!way) {
+    way = []
+    let sum = 0
+    data.x.forEach((x, i) => {
+      const [x0, y0, y] = [data.x[i - 1], data.y[i - 1], data.y[i]]
+      if (x != null && y != null && x0 != null && y0 != null) sum += (data.backwards?.[i] ? -1 : 1) * Math.hypot(x - x0, y - y0)
+      way!.push(sum)
+    })
+    WAYS.set(data, way)
+  }
+  return way
+}
 
 /** Where the car is at this time. Between two points it moves on evenly. */
 export function poseAt(data: VehicleData, t: number): Pose | null {
@@ -96,7 +113,7 @@ export function poseAt(data: VehicleData, t: number): Pose | null {
   return {
     x: known ? between(x0, x1) : x0, y: known ? between(y0, y1) : y0, heading: between(heading[low]!, heading[next]!),
     wheel: data.wheel?.[low] ?? 0, braking: data.braking?.[low] ?? false, backwards: data.backwards?.[low] ?? false,
-    slips: (Object.keys(data.slips) as Wheel[]).filter((w) => data.slips[w]![low]), index: low,
+    slips: (Object.keys(data.slips) as Wheel[]).filter((w) => data.slips[w]![low]), index: low, way: between(wayOf(data)[low]!, wayOf(data)[next]!),
   }
 }
 

@@ -332,7 +332,9 @@ def drive(client, tmp_path_factory):
 def attach(client, mid, text):
     r = client.post(f"{API}/databases", files={"file": ("vehicle.dbc", text.encode())})
     body = {"database_id": r.json()["id"], "can_channel": 1}
-    assert client.post(f"{API}/measurements/{mid}/databases", json=body).status_code == 201
+    r = client.post(f"{API}/measurements/{mid}/databases", json=body)
+    # Another test can have used the same file. Then it is attached already.
+    assert r.status_code == 201 or (r.status_code == 409 and text == VEHICLE_DBC), r.text
 
 
 @pytest.fixture(autouse=True)

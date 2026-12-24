@@ -9,13 +9,14 @@ import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { useProbeValues, useSettledView } from '../workspace/data'
 import { hint } from '../workspace/shortcuts'
 import { type Range, useWorkspace } from '../workspace/store'
+import { AroundList } from './AroundList'
 import { SPEEDS, stepPlay, stopPlay, togglePlay, usePlay } from './play'
-import { type Scene as Around, heightText, metres, nameOf, placeText, sceneAt, type Seen, spread } from './surroundings'
+import { type Scene as Around, sceneAt } from './surroundings'
 import {
   adjustText, cameraAround, canMove, chosenSignals, type Camera, type Draft, fitCamera, lengthText, METHODS, partOf, pointAt, type Pose, poseAt, readout, ROLES, roundLength, toGround, toScreen, trustOf,
   useVehicle, type View, zoomAt,
 } from './vehicle'
-import { drawScene, sensorColor, trueSize } from './vehicleDrawing'
+import { drawScene, trueSize } from './vehicleDrawing'
 import { sensorsOf } from './vehicleMap'
 import { VehicleSetup } from './VehicleSetup'
 
@@ -125,7 +126,7 @@ export function VehiclePanel({ measurementId, groups }: { measurementId: string;
         <aside>
           {open && <VehicleSetup measurementId={measurementId} groups={groups} setup={setup.data} current={current} />}
           {signals.size > 0 && <Readouts measurementId={measurementId} signals={signals} adjust={current.adjust} data={close} pose={pose} />}
-          {others && <RoadUsers scene={scene} sensors={sensors} />}
+          {others && <AroundList scene={scene} sensors={sensors} />}
         </aside>
       </div>
     </div>
@@ -170,49 +171,6 @@ function Readouts({ measurementId, signals, adjust, data, pose }: { measurementI
         return [<div key={role} title={[signal.name, adjustText(own)].filter(Boolean).join(': ')}><dt>{label}</dt><dd>{((role === 'brake' && pose?.braking) || pose?.slips.some((w) => w === role)) && <i className="brake-lamp" />}{text}{pose?.slips.some((w) => w === role) && ', slips'}</dd></div>]
       })}
     </dl>
-  )
-}
-
-const about = (o: Seen) => [o.speed, heightText(o)].filter(Boolean).join(', ')
-const sensorName = (sensor: string) => sensor || 'no name'
-
-function RoadUsers({ scene, sensors }: { scene: Around | null; sensors: string[] }) {
-  const hidden = useVehicle((s) => s.hidden)
-  const several = sensors.length > 1
-  const dot = (sensor: string) => <i className="sensor-dot" style={{ background: `var(${sensorColor(sensor, sensors)})` }} />
-  return (
-    <section className="road-users" aria-label="Around the car">
-      <h3>Around the car</h3>
-      {several && (
-        <div className="sensors" role="group" aria-label="Sensors that are shown">
-          {sensors.map((x) => (
-            <label key={x}>
-              <input type="checkbox" checked={!hidden.includes(x)} onChange={(e) => useVehicle.setState({ hidden: e.target.checked ? hidden.filter((h) => h !== x) : [...hidden, x] })} />
-              {dot(x)}{sensorName(x)}
-            </label>
-          ))}
-        </div>
-      )}
-      {!scene ? <Spinner label="Reading" /> : !scene.objects.length ? <p className="muted">Nothing is seen at P1.</p> : (
-        <ul>
-          {scene.groups.map((group) => {
-            const [o] = group as [typeof group[number]]
-            if (!several) return <li key={o.key}><b>{o.name} <span className="muted">{o.key}</span></b><span>{placeText(o)}</span><span className="muted">{about(o)}</span></li>
-            return (
-              <li key={`${o.sensor}/${o.key}`}>
-                <b>{nameOf(group)}</b>
-                <span className="muted" title={group.length > 1 ? 'The largest distance between the places that the sensors report' : undefined}>{group.length > 1 ? `${metres(spread(group))} apart` : 'one sensor'}</span>
-                <ul>
-                  {sensors.flatMap((x) => group.filter((one) => one.sensor === x)).map((one) => (
-                    <li key={one.sensor}><span>{dot(one.sensor)}{sensorName(one.sensor)} <span className="muted">{one.key}</span></span><span>{placeText(one)}</span>{about(one) && <span className="muted">{about(one)}</span>}</li>
-                  ))}
-                </ul>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-    </section>
   )
 }
 

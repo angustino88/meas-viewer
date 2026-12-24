@@ -1,10 +1,13 @@
 import { expect, it } from 'vitest'
 import sensorTemplate from '../../../../docs/vehicle_mapping_template_sensors.csv?raw'
+import example from '../../../../docs/vehicle_mapping_example.csv?raw'
+import vocabulary from '../../../../backend/app/processing/vocabulary.py?raw'
 import template from '../../../../docs/vehicle_mapping_template.csv?raw'
 import type { Group, VehicleOptions } from '../../api/types'
 import { signalsOf } from '../workspace/compare'
 import type { Draft } from './vehicle'
-import { keyOf, objectKey, ofObjects, NEW_SENSOR, others, readMapping, readTable, resolve, sensorsOf, without, writeMapping } from './vehicleMap'
+import { KIND_NAMES, KINDS, SIDES, valuesOf } from './vehicleInputs'
+import { inputFor, keyFor, keyOf, NEW_SENSOR, numbersOf, others, readMapping, readTable, resolve, sensorsOf, without, writeMapping } from './vehicleMap'
 
 const options: VehicleOptions = {
   wheelbase: 2.7, ratio: 15, yaw_right: false, steering_right: false, path: 'auto', track: 1.55, wheel_radius: 0.32, speed_signal: false, objects_right: false, objects_ground: false, objects_center: false, objects_from: 3.65, objects_from_z: 0.2, lanes_right: false, lanes_from: 3.65, sensors: {},
@@ -120,10 +123,13 @@ it('says what is wrong with the name of a sensor', () => {
   expect(keyOf('sensor_data.front_radar.host.speed')).toBe(null)
 })
 
+/** Radars see no signs and no lines, so these rows would only be in the way. */
+const usual = (text: string) => text.split('\r\n').filter((x) => !/^sensor_data\.\w*radar\.(lane|traffic_sign|traffic_light|free_space|speed_limit|road)\./.test(x)).join('\r\n')
+
 it('has an empty template for several sensors', () => {
   const place = (x: number, y = 0, yaw = 0, z = 0.2) => ({ ...NEW_SENSOR, x, y, z, yaw })
   const empty = { signals: {}, adjust: {}, options: { ...options, sensors: { front_radar: place(3.65), front_camera: place(1.9, 0, 0, 0.9), front_left_radar: place(3.4, 0.8, 50), front_right_radar: place(3.4, -0.8, -50) } } }
-  expect(sensorTemplate.replace(/^\uFEFF/, '')).toBe(writeMapping(empty, []).replace(/^\uFEFF/, ''))
+  expect(sensorTemplate.replace(/^\uFEFF/, '')).toBe(usual(writeMapping(empty, [])).replace(/^\uFEFF/, ''))
   expect(readMapping(sensorTemplate, car, options)).toEqual({ draft: { signals: {}, adjust: {}, options }, problems: [] })
 })
 
@@ -147,9 +153,9 @@ it('says in which line something is wrong', () => {
 
 it('writes a file that means the same again', () => {
   const signals: Record<string, string> = { speed: 'CAN 1/Status/Speed', 'lane.left.offset': 'CAN 1/Lane/LL_c0' }
-  for (const [n, x] of others(pick('CAN 1/Object_02/Obj02_DistX'), car)) signals[objectKey(n, 'distance_x')] = x.signal.id
-  for (const [n, x] of others(pick('CAN 1/Object_01/Class'), car)) signals[objectKey(n, 'type')] = x.signal.id
-  expect(ofObjects(signals, 'type').size).toBe(3)
+  for (const [n, x] of others(pick('CAN 1/Object_02/Obj02_DistX'), car)) signals[keyFor('object', n, 'distance_x')] = x.signal.id
+  for (const [n, x] of others(pick('CAN 1/Object_01/Class'), car)) signals[keyFor('object', n, 'type')] = x.signal.id
+  expect(numbersOf(signals, 'object', 'type').size).toBe(3)
   const type = { factor: 1, offset: 0, unit: '', values: { 1: 'car', 2: 'truck, "big"' } }
   const draft: Draft = {
     signals: { ...signals, 'object.2.distance_y': 'CAN 1/Object_02/Obj02_DistY' }, options: { ...options, wheelbase: 3.1, lanes_right: true, objects_ground: true },
@@ -194,4 +200,34 @@ it('reads tables with any separator', () => {
 it('forgets what a mapping changed at a signal that was replaced', () => {
   const draft: Draft = { signals: { speed: 'a', gear: 'b' }, adjust: { speed: { factor: 2, offset: 0, unit: '', values: {} } }, options }
   expect(without(draft, (key) => key === 'speed')).toEqual({ signals: { gear: 'b' }, adjust: {} })
+})
+
+it('has a name for every value that the server knows, and no other', () => {
+  const table = vocabulary.slice(vocabulary.indexOf('VALUES: dict'), vocabulary.indexOf('SIDES = ')).replace(/#.*/g, '').replace(/ +$/gm, '')
+  const shared = (name: string) => [...new RegExp(`^${name} = \\{(.*)\\}`, 'm').exec(vocabulary)![1]!.matchAll(/"(\w+)":/g)].map((x) => x[1]!)
+  const server = Object.fromEntries([...table.matchAll(/^ {4}"(\w+)": \{([\s\S]*?)\},?$/gm)].map(([, kind, body]) => [kind,
+    [...(body!.includes('**_FOUND') ? shared('_FOUND') : []), ...(body!.includes('**_PLACE') ? shared('_PLACE') : []), ...[...body!.matchAll(/"(\w+)":/g)].map((x) => x[1]!)].sort()]))
+  expect(server).toEqual(Object.fromEntries(KIND_NAMES.map((x) => [x, Object.keys(KINDS[x].values).sort()])))
+  expect(vocabulary).toContain(`SIDES = (${Object.keys(SIDES).map((x) => `"${x}"`).join(', ')})`)
+})
+
+it('finds every input again by its name in the file', () => {
+  for (const kind of KIND_NAMES) for (const value of Object.keys(valuesOf(kind))) for (const sensor of ['', 'front_camera']) {
+    const { how } = KINDS[kind]
+    const n = how === 'numbered' ? '7' : how === 'sides' ? 'road_edge_left' : ''
+    expect(keyOf(inputFor(kind, n, value, sensor))).toBe(keyFor(kind, n, value, sensor))
+    if (how === 'numbered') expect(keyOf(inputFor(kind, '{n}', value, sensor))).toBe(keyFor(kind, '{n}', value, sensor))
+  }
+  expect(keyOf('sensor_data.front_camera.traffic_light.{n}.candidate.classification.color')).toBe('front_camera/light.{n}.color')
+  expect(['health.blind', 'free_space.{n}.x', 'free_space.valid', 'free_space.x', 'lane.x.c0', 'health.3.blind'].map(keyOf)).toEqual(['health.blind', 'point.{n}.x', 'space.valid', null, null, null])
+})
+
+it('reads the example, and writes everything in it again', () => {
+  const names = readTable(example).slice(1).map((x) => x[1]!).filter((x) => /^[A-Z]/.test(x))
+  const all = [group('All', names.flatMap((x) => (x.includes('{n}') ? [1, 2].map((n) => x.replace('{n}', String(n))) : [x])))]
+  const { draft, problems } = readMapping(example, all, options)
+  expect(problems).toEqual([])
+  expect(sensorsOf(draft)).toEqual(['front_radar', 'front_camera', 'front_left_radar'])
+  expect(draft.adjust['front_radar/object.2.state']!.values).toEqual({ 0: 'measured', 1: 'predicted' })
+  expect(readMapping(writeMapping(draft, all), all, options)).toEqual({ draft, problems: [] })
 })

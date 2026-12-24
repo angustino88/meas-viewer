@@ -21,7 +21,7 @@ from app.api.schemas import (
 )
 from app.api.v1.signals import _json, _not_ready, _signals
 from app.domain.models import Signal
-from app.processing import motion, surroundings, wheels
+from app.processing import motion, surroundings, vocabulary, wheels
 from app.processing.compute import read_columns, read_series
 from app.processing.formula import Series, held
 from app.processing.names import same_state
@@ -39,20 +39,6 @@ UNITS = {  # what is calculated with, and what a signal without a unit is taken 
     "steering": ("rad", "deg", "angle"),
     "latitude": ("deg", "deg", "angle"),
     "longitude": ("deg", "deg", "angle"),
-    "distance_x": ("m", "m", "length"),
-    "distance_y": ("m", "m", "length"),
-    "distance_z": ("m", "m", "length"),
-    "speed_x": ("m/s", "m/s", "speed"),
-    "speed_y": ("m/s", "m/s", "speed"),
-    "length": ("m", "m", "length"),
-    "width": ("m", "m", "length"),
-    "height": ("m", "m", "length"),
-    "heading": ("rad", "rad", "angle"),
-    "offset": ("m", "m", "length"),
-    "angle": ("rad", "rad", "angle"),
-    "curvature": ("1/m", "1/m", "curvature"),
-    "curvature_change": ("1/m2", "1/m2", "change of a curvature"),
-    "range": ("m", "m", "length"),
 }
 REVERSE = {"r", "rev", "reverse", "reversing", "rueckwaerts", "rückwärts", "rueckwaertsgang"}
 PRESSED = 2  # bar. A pressure sensor never says exactly 0
@@ -75,10 +61,19 @@ def save_setup(body: VehicleSetupIn, s: Db, user: CurrentUser) -> None:
     vehicle.remember(s, user.id, body)
 
 
-def _scale(role: str, x: Signal, adjust: dict, notes: list[str]) -> tuple[float, float]:
-    wanted, usual, what = UNITS[role.rpartition(".")[2]]
+def _unit(role: str, x: Signal, adjust: dict) -> str:
+    """Some files write "-" when there is no unit."""
     own = adjust.get(role) or Adjust()
     unit = own.unit.strip() or x.unit.strip()
+    return "" if unit in ("-", "1", "[-]") else unit
+
+
+def _scale(
+    role: str, x: Signal, adjust: dict, notes: list[str], units: tuple | None = None
+) -> tuple[float, float]:
+    wanted, usual, what = units or UNITS[role]
+    own = adjust.get(role) or Adjust()
+    unit = _unit(role, x, adjust)
     if not unit and usual != wanted:
         notes.append(f"{x.name} has no unit, so {usual} is used.")
     scale = convert(unit or usual, wanted)
@@ -271,11 +266,79 @@ def get_vehicle(
 MOST_AROUND = 120_000_000_000  # ns in one request
 
 
+class _Reader:
+    """Makes values with a meaning from the numbers of a signal."""
+
+    def __init__(self, signals: dict[str, Signal], adjust: dict) -> None:
+        self.signals, self.adjust = signals, adjust
+        self.texts = surroundings.Texts()
+        self.notes: dict[str, None] = {}  # each one once, in this order
+
+    def read(self, key: str, series: Series) -> dict[str, Series]:
+        """Usually one value with the name of the key. None, when it cannot be used."""
+        x, table = self.signals[key], _texts(key, self.signals[key], self.adjust)
+        sensor, kind, _, name = vocabulary.split(key)
+        meaning = vocabulary.VALUES[kind][name]
+        own, unit = self.adjust.get(key) or Adjust(), _unit(key, x, self.adjust)
+        if meaning == vocabulary.THERE:
+            return {name: surroundings.is_there(series, table)}
+        if meaning == vocabulary.ID:
+            return {name: surroundings.without_these(series, table)}
+        if meaning == vocabulary.TYPE:
+            v = np.zeros(len(series.v))
+            for number, text in table.items():
+                v[series.v == float(number)] = surroundings.type_of(text)
+            return {name: Series(series.t, v)}
+        if meaning == vocabulary.FLAG:
+            return {name: surroundings.flag(series, table, name == "starting")}
+        if meaning == vocabulary.TEXT:
+            if not table and (kind, name) in vocabulary.NEEDS_TEXTS:
+                about = f"{sensor}: " if sensor else ""
+                self.notes[
+                    f"{about}Say what the numbers of {x.name} mean, in the column “values” of the"
+                    " mapping. It is not used."
+                ] = None
+                return {}
+            if name == "value" and f"{key.rpartition('.')[0]}.unit" in self.signals:
+                unit = ""
+            elif kind == "limit" and name == "value":
+                unit = unit or "km/h"
+            try:
+                return {name: self.texts.read(series, table, own.factor, own.offset, unit)}
+            except ValueError as error:
+                self.notes[f"{x.name} {error}"] = None
+                return {}
+        if meaning == vocabulary.SHARE:
+            states = [x for x in table.values() if x.strip().casefold() not in surroundings.NOTHING]
+            if states:  # classes such as "high" are no number
+                return (
+                    {"valid": surroundings.is_there(series, table)} if name == "existence" else {}
+                )
+            series = surroundings.without_errors(series, table)
+            if name == "existence":  # without a number it is not there
+                there = surroundings.is_there(series, table)
+                series = Series(series.t, np.where(there.v == 1, series.v, 0))
+            series = Series(series.t, series.v * own.factor + own.offset)
+            return {name: surroundings.share(series, unit)}
+        series = surroundings.without_errors(series, table)
+        if meaning == vocabulary.PLAIN or (meaning == vocabulary.AGE and not convert(unit, "s")):
+            # Without a unit of time it is a number of cycles, and nobody knows how long they are.
+            series = Series(series.t, series.v * own.factor + own.offset)
+            return {"cycles" if meaning == vocabulary.AGE else name: series}
+        units = vocabulary.SECONDS if meaning == vocabulary.AGE else meaning
+        try:
+            scale = _scale(key, x, self.adjust, [], units)
+        except HTTPException as error:
+            self.notes[f"{error.detail} It is not used."] = None
+            return {}
+        return {name: Series(series.t, series.v * scale[0] + scale[1])}
+
+
 @router.post("/measurements/{measurement_id}/surroundings")
 def get_surroundings(
     measurement_id: str, body: AroundQuery, s: Db, user: CurrentUser, storage: Storage
 ) -> Response:
-    """Other road users and lane lines, as each sensor of the car sees them.
+    """What each sensor of the car sees around it, and how the sensor itself is.
 
     Those of a sensor with a name are given from where it is, in the direction in which it looks.
     """
@@ -291,86 +354,137 @@ def get_surroundings(
     if any((state := _not_ready(x)) and state["status"] == "pending" for x in everything):
         return _json({"status": "pending"}, 202)
 
-    notes: list[str] = []
     folder = storage.processed_dir(measurement_id)
-    lo, hi = start - int(surroundings.LONGEST), end + int(surroundings.LONGEST)
-    columns: dict[str, set[str]] = defaultdict(set)
-    for x in everything:
+    columns: dict[tuple[str, bool], set[str]] = defaultdict(set)
+    for key, x in [*signals.items(), *ids.items()]:
         if x.file:
-            columns[x.file].add(x.column)
+            columns[x.file, vocabulary.split(key)[1] in vocabulary.SLOW].add(x.column)
     raw = {
-        (file, name): series
-        for file, names in columns.items()
-        for name, series in read_columns(folder / file, sorted(names), lo, hi).items()
+        (file, name, slow): series
+        for (file, slow), names in columns.items()
+        for name, series in read_columns(
+            folder / file,
+            sorted(names),
+            start - int(surroundings.SLOWEST if slow else surroundings.LONGEST),
+            end + int(surroundings.LONGEST),
+        ).items()
     }
 
+    reader = _Reader(signals, body.adjust)
     found: dict[str, dict[str, Series]] = defaultdict(dict)  # "radar/object.3" -> signals
     for key, x in signals.items():
         if x.file is None:  # no samples, or no numbers. The others can still be shown
             continue
+        slow = vocabulary.split(key)[1] in vocabulary.SLOW
         thing, _, name = key.rpartition(".")
-        series, table = raw[x.file, x.column], _texts(key, x, body.adjust)
-        if name == "valid":
-            found[thing][name] = surroundings.is_there(series, table)
-        elif name == "id":
-            found[thing][name] = series
-        elif name == "type":
-            types = {float(k): surroundings.type_of(v) for k, v in table.items()}
-            v = np.zeros(len(series.v))
-            for number, meaning in types.items():
-                v[series.v == number] = meaning
-            found[thing][name] = Series(series.t, v)
-        else:
-            try:
-                scale = _scale(key, x, body.adjust, [])
-            except HTTPException as error:
-                notes.append(f"{error.detail} It is not used.")
-                continue
-            series = surroundings.without_errors(series, table)
-            found[thing][name] = Series(series.t, series.v * scale[0] + scale[1])
+        for meaning, series in reader.read(key, raw[x.file, x.column, slow]).items():
+            if meaning == name:
+                found[thing][name] = series
+            else:  # an existence read as "valid" does not replace a signal for that
+                found[thing].setdefault(meaning, series)
 
     for listed in dict.fromkeys(key.rpartition(".")[0] for key in ids):  # one for each such sensor
         parts = found.pop(listed, {})
         own = {
-            key.rpartition(".")[2]: raw[x.file, x.column]
+            key.rpartition(".")[2]: raw[x.file, x.column, False]
             for key, x in ids.items()
             if x.file and key.rpartition(".")[0] == listed
         }
+        if "existence" in own:  # can also be read as "valid"
+            own.setdefault("valid", own["existence"])
+        if "age" in own:
+            own["cycles"] = own["age"]
         values = {name: (own[name], v) for name, v in parts.items() if name in own}
         if "id" in values:
             for number, one in surroundings.by_id(parts["id"], values).items():
                 found[f"{listed}.{number}"] = one
 
     t, o = surroundings.moments(start, end), body.options
-    objects, lanes = [], {}
+    seen = _Seen(t, o)
     for thing, parts in found.items():
-        sensor, _, rest = thing.rpartition("/")
-        kind, _, name = rest.partition(".")
+        seen.add(thing, parts)
+    notes = [*reader.notes, *seen.mirrored()]
+    return _json({"status": "ready", "t_ns": t, **seen.answer(), "texts": reader.texts.all,
+                  "notes": notes})  # fmt: skip
+
+
+class _Seen:
+    """Everything that the sensors tell, by its kind."""
+
+    def __init__(self, t: np.ndarray, options: VehicleOptions) -> None:
+        self.t, self.options = t, options
+        self.lists: dict[str, list[dict]] = {"object": [], "sign": [], "light": []}
+        self.lanes: dict[str, dict] = {}
+        self.single: dict[str, dict[str, dict]] = {"road": {}, "limit": {}, "health": {}}
+        self.edges: dict[str, dict[int, dict[str, Series]]] = defaultdict(dict)
+        self.spaces: dict[str, dict[str, Series]] = {}
+
+    def add(self, thing: str, parts: dict[str, Series]) -> None:
+        sensor, kind, name, _ = vocabulary.split(f"{thing}.")
         # A sensor with a name has its own options, and its place is taken into account later.
-        own_options = o.sensors.get(sensor, SensorOptions()) if sensor else o
+        own = self._own(sensor)
         key = f"{sensor}/{name or 1}" if sensor else name or "1"
-        if kind == "object" and {"distance_x", "distance_y"} <= set(parts):
-            seen = surroundings.road_user(parts, t)
+        if kind in self.lists:
+            if {"distance_x", "distance_y"} <= set(parts):
+                seen = surroundings.road_user(parts, self.t)
+            elif kind == "object":
+                return
+            else:
+                seen = surroundings.without_place(parts, self.t)
             if not seen.empty:
-                values = _placed(
-                    seen.values, 0 if sensor else o.objects_from, own_options.objects_right
-                )
-                objects.append({"key": key, **_short(values)})
-        elif kind == "lane" and "offset" in parts:
-            seen = surroundings.line(parts, t)
+                values = {  # without those that are never sent
+                    k: v
+                    for k, v in seen.values.items()
+                    if k.startswith("distance") or np.isfinite(v).any()
+                }
+                values = _placed(values, self._ahead(sensor), own.objects_right)
+                self.lists[kind].append({"key": key, **_short(values)})
+        elif kind == "lane":
+            if "offset" in parts or "c0" in parts:
+                seen = surroundings.line(parts, self.t)
+                if not seen.empty:
+                    self.lanes[key] = _short(_placed(seen.values, 0, own.lanes_right), 7)
+        elif kind == "point":
+            self.edges[sensor][int(name)] = parts
+        elif kind == "space":
+            self.spaces[sensor] = parts
+        else:
+            seen = surroundings.without_place(parts, self.t, slow=True)
             if not seen.empty:
-                values = _placed(seen.values, 0, own_options.lanes_right)
-                lanes[key] = _short(values, 7)
-    for sensor in sorted({key.rpartition("/")[0] for key in lanes}):
-        both = [lanes.get(f"{sensor}/{x}" if sensor else x) for x in ("left", "right")]
-        if all(both):
-            left, right = (np.nanmedian(np.array(x["offset"])) for x in both)
-            if left < right:
-                about = f"{sensor}: " if sensor else ""
-                notes.append(
-                    f"{about}The left line is on the right. Change the positive side of the lanes."
-                )
-    return _json({"status": "ready", "t_ns": t, "objects": objects, "lanes": lanes, "notes": notes})
+                values = _placed(seen.values, 0, own.lanes_right) if kind == "road" else seen.values
+                self.single[kind][sensor] = _short(values, 7)
+
+    def _own(self, sensor: str) -> SensorOptions | VehicleOptions:
+        return self.options.sensors.get(sensor, SensorOptions()) if sensor else self.options
+
+    def _ahead(self, sensor: str) -> float:
+        return 0 if sensor else self.options.objects_from
+
+    def answer(self) -> dict:
+        spaces = {}
+        for sensor, points in self.edges.items():
+            in_order = [points[n] for n in sorted(points)]
+            space = surroundings.free_space(in_order, self.spaces.get(sensor, {}), self.t)
+            right = self._own(sensor).objects_right
+            edge = [_short(_placed(p, self._ahead(sensor), right)) for p in space.pop("points")]
+            if len(edge) > 1:
+                spaces[sensor] = {"points": edge, **_short(space)}
+        lists = {f"{kind}s": things for kind, things in self.lists.items()}
+        return {**lists, "lanes": self.lanes, "spaces": spaces, **self.single}
+
+    def mirrored(self) -> list[str]:
+        notes = []
+        for sensor in sorted({key.rpartition("/")[0] for key in self.lanes}):
+            both = [self.lanes.get(f"{sensor}/{x}" if sensor else x) for x in ("left", "right")]
+            if all(both):
+                left, right = (np.nanmedian(np.array(x["offset"])) for x in both)
+                if left < right:
+                    about = f"{sensor}: " if sensor else ""
+                    notes.append(
+                        f"{about}The left line is on the right. Change the positive side of the"
+                        " lanes."
+                    )
+        return notes
 
 
 def _own_ids(s: Db, signals: dict[str, Signal]) -> dict[str, Signal]:
@@ -381,7 +495,7 @@ def _own_ids(s: Db, signals: dict[str, Signal]) -> dict[str, Signal]:
     found = {}
     for id_key, chosen in signals.items():
         thing, _, name = id_key.rpartition(".")
-        if name != "id" or thing.rpartition("/")[2] != "object":
+        if name != "id" or thing.rpartition("/")[2] not in vocabulary.LISTED:
             continue
         parts = {key: x for key, x in signals.items() if key.rpartition(".")[0] == thing}
         groups = {x.group_id for x in parts.values()}
@@ -393,14 +507,18 @@ def _own_ids(s: Db, signals: dict[str, Signal]) -> dict[str, Signal]:
     return found
 
 
-TURNS = {"distance_y", "speed_y", "heading", "offset", "angle", "curvature", "curvature_change"}
+TURNS = {
+    "distance_y", "speed_y", "acceleration_y", "yaw_rate", "heading", "offset", "angle",
+    "curvature", "curvature_change", "y",
+}  # fmt: skip
 
 
 def _placed(values: dict, ahead: float, right: bool) -> dict:
     """From the rear axle, with the left side positive."""
     placed = {k: -v if right and k in TURNS else v for k, v in values.items()}
-    if "distance_x" in placed:
-        placed["distance_x"] = placed["distance_x"] + ahead
+    for x in ("distance_x", "x"):
+        if x in placed:
+            placed[x] = placed[x] + ahead
     return placed
 
 
