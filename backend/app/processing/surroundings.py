@@ -12,11 +12,16 @@ import numpy as np
 from app.processing import meanings
 from app.processing.formula import Series
 
+# What makes a lane line, and how much it can change from sample to sample: m, rad, 1/m, 1/m2, m
+SHAPE = {
+    "offset": 1.0,  # more is the next line: the car changes the lane
+    "angle": 0.1, "curvature": 0.01, "curvature_change": 0.01, "range": 10.0,
+}  # fmt: skip
 STEP = 50_000_000  # ns between two calculated moments. Radars and cameras send about as often
 SHORTEST, LONGEST = 0.5e9, 2e9  # ns. Without a new sample for so long, nothing is there any more
 SLOWEST = 10e9  # ns. The same for the state of a sensor, which can be sent rarely
 JUMP_X, JUMP_Y = 5.0, 2.0  # m. More from one sample to the next is another object
-JUMP_LINE = 1.0  # m. The left line becomes the right one when the car changes the lane
+CALM = 0.2e9  # ns to both sides, over which lane lines are smoothed
 
 TYPES = ["unknown", "car", "truck", "motorcycle", "bicycle", "pedestrian"]
 
@@ -228,12 +233,17 @@ def line(parts: dict[str, Series], t: np.ndarray) -> Moments:
     """One lane line at the moments."""
     parts = _from_polynomial(parts)
     offset = parts["offset"]
-    steady = _steady(offset, JUMP_LINE)
+    if there := parts.get("valid"):  # what is sent without a line is not a part of it
+        offset = Series(offset.t, np.where(_last(there, offset.t) == 1, offset.v, np.nan))
+    # Every value can come in its own message, so the time says to which line it belongs.
+    jumps = offset.t[1:][~_steady(offset, SHAPE["offset"])]
     found = {}
-    for name in ("offset", "angle", "curvature", "curvature_change"):
+    for name, most in SHAPE.items():
         if s := parts.get(name):
-            same = steady if _one_time(s, offset) else np.zeros(max(len(s.t) - 1, 0), bool)
-            found[name] = _between(s, t, same)
+            s = offset if name == "offset" else s
+            which = np.searchsorted(jumps, s.t, side="right")
+            same = (np.diff(which) == 0) & _steady(s, most) & (np.diff(s.t) <= _limit(s.t))
+            found[name] = _between(_calm(s, same), t, same)
     more = {k: s for k, s in parts.items() if k != "id"}
     seen = _others(more, t, found, ~np.isfinite(found["offset"]))
     if number := parts.get("id"):
@@ -241,6 +251,30 @@ def line(parts: dict[str, Series], t: np.ndarray) -> Moments:
             np.isfinite(seen.values["offset"]), _last(number, t, _limit(number.t)), np.nan
         )
     return seen
+
+
+def _calm(s: Series, same: np.ndarray) -> Series:
+    """Without the noise of the camera: 0.1 degrees in the angle are 9 cm at 50 m.
+
+    The mean of as many samples before as after, so nothing is late, and what moves evenly stays as
+    it is. Never over the end of the `same` line.
+    """
+    if len(s.t) < 3:
+        return s
+    at = np.arange(len(s.t))
+    ends = np.flatnonzero(np.append(~same, True)) + 1  # the first sample of each next line
+    part = np.searchsorted(ends, at, side="right")
+    first, last = np.append(0, ends)[part], ends[part] - 1
+    period = max(float(np.median(np.diff(s.t))), 1.0)
+    # Twice the mean over half of the time is smoother than once over all of it.
+    wide = np.minimum(np.minimum(at - first, last - at), round(CALM / 2 / period))
+    v = s.v
+    for _ in range(2):
+        known = np.isfinite(v)
+        total = np.concatenate([[0.0], np.cumsum(np.where(known, v, 0.0))])
+        mean = (total[at + wide + 1] - total[at - wide]) / (2 * wide + 1)
+        v = np.where(known & (wide > 0), mean, v)
+    return Series(s.t, v)
 
 
 def _from_polynomial(parts: dict[str, Series]) -> dict[str, Series]:

@@ -710,7 +710,9 @@ the recording and does not calculate what would happen with other inputs.
 - **One message for all objects.** Some radars send the same message again for each object, with its ID inside. Choose the ID too.
 - **Speed.** Radars usually send it relative to the car. The own speed is added, so a parked car **stands**. Without a signal for
   the speed to the side, the viewer cannot tell standing from crossing, and says so. In curves the speed is rough.
-- **Lane lines** are drawn from the distance, angle, curvature and its change: `y = c0 + tan(angle) x + curvature/2 x² + change/6 x³`.
+- **Lane lines** are drawn from the distance, angle, curvature and its change: `y = c0 + tan(angle) x + curvature/2 x² + change/6 x³`. The noise of the camera is
+  smoothed over 0.2 s to both sides, so nothing is late, and never from one line to the next. In 3D, the lines fade out at their ends. The exact values
+  are in the graph and the table.
 - An object is gone when its signal says so, when its existence probability is 0, when its ID means "invalid", when both distances are
   0 and there is no such signal, or when no new sample comes.
 - **Measured or predicted.** When a sensor only guesses where an object is, it is dashed, and pale in 3D. An object that a function of

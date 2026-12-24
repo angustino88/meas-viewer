@@ -161,7 +161,7 @@ export function sceneAt(data: SurroundingsData, t: number, options: VehicleOptio
     const offset = told.number('offset', 1)
     if (offset === null) return []
     const [angle, curvature, change] = [told.number('angle', 0.1) ?? 0, told.number('curvature', 0.01) ?? 0, told.number('curvature_change', 0.01) ?? 0]
-    const range = Math.min(told.number('range') || LINE_LENGTH, 200)
+    const range = Math.min(told.number('range', 10) || LINE_LENGTH, 200)
     const [type, points, side] = [told.means('type'), [], rest as Side] as [string, Line['points'], Side]
     for (let x = Math.max(told.number('range_start') ?? 0, 0); x <= range; x += 1) {
       const y = offset + Math.tan(angle) * x + (curvature / 2) * x ** 2 + (change / 6) * x ** 3
@@ -169,6 +169,11 @@ export function sceneAt(data: SurroundingsData, t: number, options: VehicleOptio
       points.push({ x: px, y: py })
     }
     if (points.length < 2) return []
+    const over = (range - Math.max(told.number('range_start') ?? 0, 0)) % 1
+    if (over > 0.01) { // to the exact end, so that it does not jump by a metre
+      const [a, b] = [points.at(-2)!, points.at(-1)!]
+      points.push({ x: b.x + (b.x - a.x) * over, y: b.y + (b.y - a.y) * over })
+    }
     const edge = side.startsWith('road_edge') ? edgeHeight(type) : null
     return [{ sensor, side, points, dashed: edge === null && type === 'dashed', width: Math.min(told.number('marking_width') || 0.14, 0.6), edge, facts: factsOfLine(told) }]
   })

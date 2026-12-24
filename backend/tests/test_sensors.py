@@ -404,3 +404,47 @@ VAL_ 1311 Sign_Type 1 "Speed limit" 2 "Stop" ;
         and r["texts"][int(one["value"][20])] == "80"
     )
     assert r["texts"][int(two["type"][20])] == "Stop"
+
+
+@pytest.mark.parametrize("late", [0, 0.013])
+def test_lane_lines_do_not_tremble(late):
+    """Also when the angle and the curvature come in their own messages."""
+    rng, t = np.random.default_rng(0), np.arange(0, 20, 0.04)
+
+    def sent(after, value, noise):
+        at = t + after
+        return Series((at * 1e9).astype("int64"), value(at) + rng.normal(0, noise, len(t)))
+
+    def offset(at):  # at 10 s, the car changes the lane
+        return 1.75 + 0.05 * at - 3.5 * (at >= 10)
+
+    def angle(at):
+        return 0.03 * np.sin(at / 2)
+
+    parts = {"offset": sent(0, offset, 0.01), "angle": sent(late, angle, 0.0015),
+             "curvature": sent(2 * late, lambda at: 0 * at, 0.00008)}  # fmt: skip
+    m = moments(int(1e9), int(19e9))
+    seen = line(parts, m).values
+
+    def ahead(x):  # 40 m
+        return x["offset"] + 40 * x["angle"] + 800 * x["curvature"]
+
+    at = m / 1e9
+    wrong = ahead(seen) - ahead({"offset": offset(at), "angle": angle(at), "curvature": 0})
+    calm = np.abs(at - 10) > 0.05
+    assert wrong[calm].std() < 0.045  # the camera itself: 0.09
+    assert np.abs(np.diff(wrong[calm])).mean() < 0.02
+    # The two lines are not mixed, and an even movement is not late.
+    assert np.abs(seen["offset"] - offset(at))[calm].max() < 0.03
+
+
+def test_lane_lines_only_from_what_is_sent_with_a_line():
+    t = np.arange(0, 4, 0.04)
+    there = (t < 2).astype("float64")
+    sent = {"offset": 0.4 * there, "angle": 0.02 * there, "valid": there}
+    s = {k: Series((t * 1e9).astype("int64"), v) for k, v in sent.items()}
+    m = moments(0, int(3e9))
+    seen = line(s, m).values
+    on = m < 1.96e9
+    assert seen["offset"][on] == pytest.approx(0.4) and seen["angle"][on] == pytest.approx(0.02)
+    assert np.isnan(seen["offset"][m > 2.01e9]).all()

@@ -9,7 +9,7 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { VehicleData } from '../../api/types'
-import { area, arrow, band, car, type CarModel, contactShadow, flat, grain, type Kind, type LightModel, lightPost, type Look, look, other, picture, RED, signPost, SIZE, wall } from './models3d'
+import { area, arrow, band, car, type CarModel, contactShadow, fading, flat, grain, type Kind, type LightModel, lightPost, type Look, look, other, picture, RED, signPost, SIZE, softBand, wall } from './models3d'
 import type { Lamp, Light, Sign } from './roadside'
 import { drawSign, LAMPS, written } from './signs'
 import { AXLE, dashes, FRONT, metres, nameOf, REAR, type Scene, type Seen } from './surroundings'
@@ -89,6 +89,7 @@ export class View3D {
   private readonly boxes = new Map<string, Pool<Group>>()
   private readonly shadows: Pool<Mesh>
   private readonly flats = new Map<string, MeshBasicMaterial>()
+  private readonly softs = new Map<string, MeshBasicMaterial>() // for lines that end softly
   private readonly signs = new Map<string, Pool<Group>>()
   private readonly faces: Texture[] = []
   private readonly lights: Pool<LightModel['group']>
@@ -139,7 +140,7 @@ export class View3D {
     sun.shadow.radius = 3
     const ground = new Mesh(new PlaneGeometry(1200, 1200), new MeshStandardMaterial({ color: c.ground, roughness: 1, envMapIntensity: 0.4 }))
     ground.receiveShadow = true
-    this.lane = new MeshStandardMaterial({ color: c.lane, roughness: 0.95, side: DoubleSide, map: grain(), envMapIntensity: 0.4 })
+    this.lane = new MeshStandardMaterial({ color: c.lane, roughness: 0.95, side: DoubleSide, map: grain(), envMapIntensity: 0.4, vertexColors: true, transparent: true, depthWrite: false })
     this.arrows = Object.assign(flat(c.arrow), { transparent: true, opacity: 0.75 })
     this.own = car(look(c.own))
     this.looks = { others: look(c.others), people: look(c.people), red: flat(RED), brake: new MeshBasicMaterial({ color: '#ff2718', toneMapped: false }) }
@@ -249,12 +250,18 @@ export class View3D {
       const [x0, y0] = [(pose?.x ?? 0) % 3, (pose?.y ?? 0) % 3]
       const uv = Array.from({ length: position.count }, (_, i) => { const [x, y] = [position.getX(i), position.getY(i)]; return [(x0 + x * cos - y * sin) / 3, (y0 + x * sin + y * cos) / 3] }).flat()
       geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2))
-      lay(geometry, this.lane).receiveShadow = true
+      const [left, right] = [fading(surface[0].points), fading(surface[1].points)]
+      const seen = both.map(([a, b]) => Math.min(left(a), right(b)))
+      const colors = both.slice(1).flatMap((_, i) => [i, i, i + 1, i, i + 1, i + 1].flatMap((k) => [1, 1, 1, seen[k]!]))
+      geometry.setAttribute('color', new Float32BufferAttribute(colors, 4))
+      const road = lay(geometry, this.lane)
+      road.receiveShadow = true
+      road.renderOrder = -1 // below the shadows and the lines
     }
     for (const { points, sensor } of spaces) lay(area(points, 0.018), this.flat(colored(sensor), 0.13))
     for (const { points, sensor, dashed, width, edge } of lines) {
       if (edge !== null) { lay(wall(points, 0.16, edge), this.wall(colored(sensor))).castShadow = true; continue }
-      lay(band(dashed ? dashes(points, pose?.way ?? 0).flatMap((x) => [...x, null]) : points, width, 0.03), this.flat(colored(sensor)))
+      lay(softBand(dashed ? dashes(points, pose?.way ?? 0).flatMap((x) => [...x, null]) : points, width, 0.03, fading(points)), this.soft(colored(sensor))).renderOrder = 1
     }
     for (const x of signs) this.sign(x, colorOf)
     for (const x of lights) this.light(x, colorOf)
@@ -368,6 +375,12 @@ export class View3D {
     return found
   }
 
+  private soft(color: string): MeshBasicMaterial {
+    let found = this.softs.get(color)
+    if (!found) this.softs.set(color, (found = Object.assign(flat(color), { vertexColors: true, transparent: true, depthWrite: false })))
+    return found
+  }
+
   private readonly later = () => { this.frame ||= requestAnimationFrame(this.draw) }
   private readonly draw = () => {
     cancelAnimationFrame(this.frame)
@@ -426,7 +439,7 @@ export class View3D {
       x.geometry.dispose()
       for (const m of [x.material].flat() as (Material & { map?: Texture | null })[]) { m.map?.dispose(); m.dispose() }
     })
-    for (const x of [...Object.values(this.lamps), ...this.walls.values(), ...this.flats.values(), ...this.faces]) x.dispose()
+    for (const x of [...Object.values(this.lamps), ...this.walls.values(), ...this.flats.values(), ...this.softs.values(), ...this.faces]) x.dispose()
     this.lane.map?.dispose()
     this.around.dispose()
     this.host.querySelectorAll('.vehicle-label').forEach((x) => x.remove())
