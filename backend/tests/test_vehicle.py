@@ -2,6 +2,7 @@
 
 import re
 from collections import Counter
+from functools import lru_cache
 
 import can
 import numpy as np
@@ -12,7 +13,7 @@ from test_auth import entra, sign_in  # noqa: F401
 
 from app.core.db import session_scope
 from app.domain.models import VehicleSetup
-from app.processing import motion, surroundings
+from app.processing import motion, names, surroundings
 from app.processing.formula import Series
 from app.samples import (
     AXLE,
@@ -29,7 +30,7 @@ from app.samples import (
 )
 from app.services.around import suggest_around
 from app.services.matching import Row
-from app.services.vehicle import ROLES, _points, suggest_wheels
+from app.services.vehicle import ROLES, _points, suggest, suggest_wheels
 
 NS = 1_000_000_000
 SECONDS = 100
@@ -848,6 +849,21 @@ def test_the_state_of_a_light_is_only_a_color_when_its_texts_say_so():
 
     assert suggest_around([state({"1": "Red", "2": "Green"})])[0] == {"light.1.color": "1"}
     assert suggest_around([state({"0": "Init", "1": "Tracked"})])[0] == {}
+
+
+def test_suggestions_for_more_names_than_are_remembered(monkeypatch):
+    """Each role once split all names again, which took minutes with 500,000 signals."""
+    small = lru_cache(maxsize=50)(names.words.__wrapped__)
+    monkeypatch.setattr("app.services.vehicle.words", small)
+    monkeypatch.setattr("app.services.around.words", small)
+    rows = [
+        Row(str(i), f"BrakeValue{i}", "", "", "numeric", None, f"Msg{i}", "CAN 1", 9)
+        for i in range(1000)
+    ]
+    rows.append(Row("v", "VehicleSpeed", "km/h", "", "numeric", None, "Motion", "CAN 1", 9))
+    monkeypatch.setattr("app.services.vehicle.rows_of", lambda s, measurement_id: rows)
+    assert suggest(None, "m")[0]["speed"] == "v"
+    assert small.cache_info().misses < 8 * len(rows)
 
 
 def test_everything_around_the_sample_is_suggested(client, drive):

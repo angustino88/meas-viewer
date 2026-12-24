@@ -60,6 +60,7 @@ ROLES = {
         ["Longitude", "GPS_Long", "GPS_Longitude"], {"longitude", "longitudinal"}, "deg"
     ),
 }
+_ANY_ROLE = frozenset().union(*(role.needs for role in ROLES.values()))
 # What a function wants, or about the signal. Not what is measured
 _NOT_MEASURED = {
     "request", "req", "requested", "target", "tgt", "desired", "set", "setpoint", "min", "max",
@@ -95,9 +96,10 @@ _NOT_THE_SPEED = {"steering", "error", "invalid", "valid", "status", "direction"
 
 def _corner(x: Row) -> str | None:
     """Which wheel this is the speed of."""
+    if x.unit.strip() and kind_of(x.unit) not in ("speed", "rotation", "turn rate"):
+        return None
     a = words(x.name)
-    kind = kind_of(x.unit)
-    if a & _NOT_THE_SPEED or (x.unit.strip() and kind not in ("speed", "rotation", "turn rate")):
+    if a & _NOT_THE_SPEED:
         return None
     if not a & {"speed", "rotation"} or not (a | words(x.group)) & {"wheel"}:
         return None
@@ -130,11 +132,19 @@ def suggest(s: Session, measurement_id: str) -> tuple[dict[str, str], dict[str, 
     around, adjust = suggest_around(rows)
     found = suggest_wheels(rows)
     taken = {*around.values(), *found.values()}
-    for name, role in ROLES.items():
-        scored = [(p, x) for x in rows if x.id not in taken and (p := _points(role, x)) >= LIKELY]
-        if scored:
-            scored.sort(key=lambda p: (-p[0], len(p[1].name), p[1].source, p[1].name))
-            found[name] = scored[0][1].id
+    scored: dict[str, list[tuple[float, Row]]] = defaultdict(list)
+    # Signal by signal, not role by role: a recording can have more names than words() remembers,
+    # and then every role would split all of them again.
+    for x in rows:
+        if x.id in taken or not _ANY_ROLE & (words(x.name) | words(x.group)):
+            continue
+        for name, role in ROLES.items():
+            if (p := _points(role, x)) >= LIKELY:
+                scored[name].append((p, x))
+    for name in ROLES:
+        if scored[name]:
+            best = min(scored[name], key=lambda p: (-p[0], len(p[1].name), p[1].source, p[1].name))
+            found[name] = best[1].id
     if not {"latitude", "longitude"} <= set(found):
         found = {k: v for k, v in found.items() if k not in ("latitude", "longitude")}
     return found | around, adjust
