@@ -334,6 +334,8 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .signal-row.chosen { background: var(--select); }
 .chosen-bar { display: flex; justify-content: space-between; align-items: center; flex: none; padding: 6px 8px 6px 10px; border-top: 1px solid var(--line); }
 .signal-name:focus-visible, .group-name:focus-visible { outline-offset: -2px; }
+/* A long file name in a list does not make the columns wider than the panel. */
+.databases, .attach-form, .attach-form label { grid-template-columns: minmax(0, 1fr); }
 .databases { display: grid; gap: 6px; padding: 8px 6px 8px 10px; border-bottom: 1px solid var(--line); }
 .databases-head { display: flex; align-items: center; justify-content: space-between; min-height: 28px; padding-right: 2px; }
 .databases h2 { font-size: 14px; }
