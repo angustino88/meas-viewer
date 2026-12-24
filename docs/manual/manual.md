@@ -1,0 +1,798 @@
+---
+title: Meadas
+subtitle: Measurement Data Analysis System
+kind: User manual
+---
+
+# About this manual {#about}
+
+**Meadas** shows and checks recordings of vehicles in the browser: MF4 measurements, and logs of CAN, LIN, FlexRay and Ethernet. You see the signals as curves and the frames as a trace. You can search for events in one recording or in hundreds of them, let the tool look for faults on the bus, and watch the car drive with everything that its sensors saw.
+
+You need a current browser, such as Edge, Chrome or Firefox, and your company account. Nothing has to be installed.
+
+**How this manual is made up**
+
+| If you want to | Read |
+|---|---|
+| See your first curves in five minutes | [First steps](#first-steps) |
+| Upload, sort and share recordings | [Recordings and workspaces](#recordings) |
+| Zoom, measure and compare signals | [The graph](#graph), [Values of a signal](#values), [Several recordings](#several) |
+| Find something | [Computed signals](#computed), [Events](#events) |
+| Keep a view, or give results to others | [Keep and share your work](#keep) |
+| Look at frames and check a bus | [Bus logs and trace](#trace), [Bus health](#bus-health) |
+| See the car, the traffic and the driver assistance | [The vehicle view](#vehicle) |
+| Let an AI find signals | [AI suggestions](#ai) |
+| Manage people and storage | [Administration](#administration) |
+| Look something up | [Keys](#keys), [Limits](#limits), [Questions and answers](#faq) |
+
+Words in **bold** are written like this on the screen. Keys look like `Ctrl` `K`.
+
+::: note
+All recordings, people and numbers in the pictures are invented. You can try everything with the same [sample recordings](#samples).
+:::
+
+## What you can open {#formats}
+
+A recording can have up to 10 GB, and a **ZIP** file can hold several of these files. Meadas never changes the file that you upload, and you can download it again as it was.
+
+| File | What it is | Signals |
+|---|---|---|
+| **MF4, MDF** | Measurement, for example from CANape or INCA | Are in the file |
+| **BLF, ASC** | Log of a bus: CAN, CAN FD, LIN, FlexRay, Ethernet, for example from CANoe or CANalyzer | Need a DBC or ARXML file |
+| **DBC, ARXML** | Describe the messages and signals: DBC of one CAN bus, ARXML of many buses of all kinds | |
+
+# First steps {#first-steps}
+
+## Sign in {#sign-in}
+
+1. Open the address of Meadas in your browser. You get it from the person who runs the tool in your company.
+2. Click **Sign in with Microsoft** and use your company account.
+
+![The start page](login.png)
+
+You stay signed in for 12 hours. Your recordings are private until you share them. Only administrators can also open them.
+
+## Your first curves in five minutes {#tour}
+
+1. **Upload.** Drop a recording anywhere on the page, or click **Upload**. The list shows how far it is.
+2. **Open.** When the status is **Ready**, click the name of the file.
+3. **Only for BLF and ASC:** click **Attach file** above the list of signals and choose the DBC or ARXML file for the channel. Later recordings with the same messages get the same file by themselves.
+4. **Draw.** Double-click a signal in the list on the left. Double-click some more: each one gets its own lane.
+5. **Zoom.** Turn the mouse wheel over the curves to change the time, or draw a rectangle around what you want to see. `F` fits everything again.
+6. **Measure.** Click **2 probes** and drag the lines **P1** and **P2**. The legend shows the values at both, and the difference.
+7. **Go back** with the arrow at the top left. When you open the recording again, on any PC, it looks as you left it.
+
+![A recording with four signals, two probes and the statistics between them](graph.png)
+
+| Part of the window | What it is for |
+|---|---|
+| Left | All signals of the recording. Search, then double-click one to draw it |
+| Top | **Find**, **Compare**, **Displays**, **Export**, **Import** and **Guide** |
+| Toolbar | Zoom, lanes, probes, bookmark, picture and video |
+| Middle | The legend with the values at the probes, the curves, and the overview of the whole recording |
+| Below | Panels, one at a time: **Trace** and **Bus health** (only for logs), **Statistics**, **Events**, **Table**, **Histogram**, **Spectrum**, **XY plot**, **Vehicle** and **Bookmarks** |
+
+## Help in the tool {#help}
+
+- **Guide**, at the top right or with `Shift` `F1`, explains the most common tasks step by step, with pictures.
+- `Ctrl` `K` finds every command and every signal by its name.
+- `F1` lists all keys. When you point at a button, you see its name and its key.
+
+![The guide in the tool](guide.png)
+
+# Recordings and workspaces {#recordings}
+
+![The recordings of a workspace](files.png)
+
+The list shows for each recording when it was recorded and uploaded, its length and size, what the [automatic checks](#checks) have found, and when it will be deleted. Click the name of a column to sort. **Search files** also finds the name of the person who uploaded a file, and the ZIP file that it came from.
+
+## Upload {#upload}
+
+Click **Upload** and choose one or more files, or drop files and whole folders on the page. Two files are sent at the same time, and the others wait. You can work with other recordings meanwhile: the button at the top of every page shows the progress.
+
+![Recordings on their way to the server](upload.png)
+
+| What happens | What to do |
+|---|---|
+| The connection is lost | Nothing. Meadas waits and goes on by itself |
+| You closed the page, or the PC restarted | Press **Continue** in the list and choose the same file again. Only the missing parts are sent. An unfinished upload is kept for 24 hours |
+| The same file is there already | Meadas tells you before anything is sent. Choose **Open it** or **Upload anyway** |
+| The format is wrong | The file is refused after the first part, not at the end |
+
+::: tip
+Put large recordings into a **ZIP file** first. They are often much smaller and upload faster. Each recording in the ZIP becomes a recording of its own, and DBC and ARXML files in it go to the library of the workspace. A ZIP inside of a ZIP, 7z and RAR files are not unpacked.
+:::
+
+## How long recordings stay {#expiry}
+
+Meadas is not an archive, so **keep your original files**.
+
+- A recording is deleted when nobody has opened it for **14 days**. The column **Deleted on** says when.
+- The **pin** in its row keeps it.
+- What you delete yourself can be brought back for **7 days**: with **Undo** right away, or later with **Recently deleted** in the menu with the workspaces.
+- Each person has **100 GB** for all own workspaces together. The bar at the top right shows how much is used.
+
+![Recently deleted recordings can be restored](deleted-files.png)
+
+Your administrator can set other times and sizes.
+
+## Work with several recordings {#select}
+
+Tick the recordings in the list. With `Shift`, all up to the last one are ticked. Then you can:
+
+- **Open together:** look at them one after the other with the same signals, see [Files as tabs](#tabs)
+- **Move to** another workspace. Bookmarks, computed signals and DBC files go with them
+- **Keep** them, **Check again**, or **Delete** them
+
+![Three recordings are ticked](select-files.png)
+
+The symbols at the end of a row do the same for one recording. They can also download the original file, and share this one recording with everyone who can sign in, to view only.
+
+## Workspaces {#workspaces}
+
+A workspace holds recordings together with their DBC and ARXML files, displays, checks, and the names of counters and checksums. Make one for each project or vehicle.
+
+![The menu with the workspaces](workspaces.png)
+
+1. Click the name of the workspace above the list.
+2. Choose another one, or type a name and click **Create**.
+
+## Share a workspace {#share}
+
+1. Click **Share** above the list. If the workspace is shared already, the button says with how many people.
+2. Enter the user name of the person, choose **Can view** or **Can edit**, and click **Share**. The person must have signed in to Meadas once.
+
+![Who can open a workspace](share.png)
+
+| Role | Can |
+|---|---|
+| **Can view** | Open and download recordings, open displays, see the results of the checks |
+| **Can edit** | Also upload, change, move, delete and restore recordings, DBC and ARXML files, displays and checks |
+| **Owner** | Also share, rename and delete the workspace, choose its standard display, and share a single recording with everyone |
+
+Files count for the storage of the owner of the workspace, whoever has uploaded them.
+
+## Automatic checks {#checks}
+
+Every new recording is checked after the upload. The list shows how much was found, for example **10 findings, 2 events**. Click it to see what, then click **Show** to open the recording at this place.
+
+![What the checks have found in a recording](checks.png)
+
+Click **Checks** above the list to choose what is checked in this workspace:
+
+- **Bus health of logs:** which kinds of findings count, and from how many missing frames in a row.
+- **Searches for events:** your own rules, for example a speed above 95 km/h. Make one in the panel **Events** with **Save as check**, see [Events](#events).
+
+![The checks of a workspace](checks-dialog.png)
+
+After you have changed the checks, older results are marked as **outdated** until you click **Check all recordings again**.
+
+::: note
+The numbers are information, not a verdict. Nearly every recording has some findings, for example from messages that nobody uses.
+:::
+
+# The graph {#graph}
+
+## Find and draw signals {#find}
+
+Type words in any order into the search above the list. They can also be in the name of the message or group. The button **Ab** switches to other ways to search:
+
+| You type | Mode | Finds |
+|---|---|---|
+| `wheel speed` | Words | Every signal with both words |
+| `*Dem*` | Works in every mode | Every name with “Dem” in it |
+| `Eng*`, `c?c` | Wildcards | `*` is any text, `?` is one character |
+| `^Engine.*(Speed|Torque)$` | Regular expression | For experts |
+
+![The words “wheel speed” find five signals](find-signals.png)
+
+- **Double-click** a signal to draw it in a new lane, or select several with `Ctrl` or `Shift` and drag them into the graph.
+- Drag a signal **onto a lane** to draw it together with the others there. Drop it on the time axis for a new lane.
+- **Add all matches** draws everything that the search has found, up to 500 signals.
+- The arrow in the heading of the list, or `Ctrl` `Enter`, collapses the list, so that the graph has more space.
+- Removed too much? `Ctrl` `Z` brings signals back.
+
+## Zoom and move {#zoom}
+
+![The toolbar above the graph](toolbar.png)
+
+| You want to | Do this |
+|---|---|
+| Zoom in time | Turn the wheel over the curves |
+| Zoom to a part | Draw a rectangle with the left mouse button |
+| Go back one zoom | `Backspace` |
+| See everything | `F` fits the signals |
+| Move the view | Hold the right mouse button and drag |
+| Move only in time | `Shift` and the wheel, or drag the window in the overview |
+| Scale one axis | Turn the wheel over the axis, drag it to move it, double-click it to fit it |
+| Fit to the time between P1 and P2 | `Shift` `F`. `I` changes only the time |
+| Change only the time or only the axes | **X**, **Y** or **XY** in the toolbar |
+| Change only the selected signals | **Selected** in the toolbar. **All** changes every signal again |
+
+**Lanes** gives each signal its own lane, and **One lane** draws them over each other. `B` stacks the signals of a lane, so that none covers another one:
+
+![Four wheel speeds and the yaw rate in one lane, stacked with B](stacked.png)
+
+## Measure with probes {#probes}
+
+1. Click **1 probe** or **2 probes** in the toolbar, or press `.` or `,`. The same key again switches them off.
+2. Drag a probe, move it with the arrow keys and `Ctrl` (P1) or `Shift` (P2), or type the time into the toolbar.
+3. Read the values in the legend: at P1, at P2, and the difference.
+
+![A hard stop: P1 at the first touch of the pedal, P2 when the car stands](probes.png)
+
+- The values are always those of the **original samples**, also when the curve is drawn from fewer points.
+- Hold a probe and move the mouse up or down: the signal next to the pointer shows its value.
+- To move both probes together, hold one with the left button and press the middle button too, or use `Ctrl` `Shift` and the arrow keys.
+- A probe between two samples shows the last sample. In the panel **Statistics**, **Probe between samples** changes this.
+
+**Go from sample to sample:** select a signal, then press `<` and `>`. When you zoom in far enough, every sample of the selected signals is a point. Point at one to see its value, time and number:
+
+![Each recorded sample is a point](samples.png)
+
+## Change how a signal looks {#style}
+
+Double-click a signal in the legend, or press `Alt` `Enter`. With several signals selected, you change all of them.
+
+![Properties of a signal: color, line, number format and limits](signal-properties.png)
+
+**Limits** are two lines for the lowest and the highest allowed value. Beyond them the curve and its values are red, and **Find every time beyond the limits** lists each time in **Events**. Meadas remembers the look and the limits by the name of the signal, for all recordings.
+
+## Many signals at once {#many}
+
+![The distances of 32 objects in one lane. Only the one at the pointer is highlighted](many-signals.png)
+
+- **Point at a curve** or at its row in the legend: only this signal is highlighted, with its value.
+- **Untick** signals in the legend to hide them. Their lanes fold into one line.
+- Select some signals and press `−` to see only these, and again to see all. `Shift` `−` shows the others in gray.
+
+# Values of a signal {#values}
+
+The panels below the graph show the original samples in other ways. **Histogram** and **Spectrum** show the selected signal, for the visible time or from P1 to P2.
+
+## Statistics {#statistics}
+
+Set P1 and P2. The panel **Statistics P1 to P2** shows the minimum, maximum, mean, RMS and standard deviation of every signal between them, and the number of samples. Click the name of a column to sort. The symbols at the right copy the table or save it as CSV.
+
+![Statistics between the probes](statistics.png)
+
+## Table {#table}
+
+One row for each sample of a signal, or for each of its **changes**, with the values of all other signals at this time. Gray values are from an earlier sample. Click a row to put the probe there.
+
+![The samples of EngineSpeed with the other signals at the same time](table.png)
+
+## Histogram {#histogram}
+
+How long the signal had which values, or was in which state. Click a bar to list all these times in **Events**.
+
+![For how long the engine ran at which speed](histogram.png)
+
+## Spectrum {#spectrum}
+
+Which frequencies are in the signal, for example of a vibration. The height is the amplitude in the unit of the signal: a sine of 3 V is a peak of 3 V. **Strongest** lists up to five frequencies that stand out of the noise.
+
+![The frequencies in the speed of an engine](spectrum.png)
+
+The spectrum ends at half of the sample rate. Faster vibrations appear at wrong frequencies in every recording, so check the sample time first.
+
+## XY plot {#xy}
+
+One signal over another one. Select both and press `J`. Click a point to put P1 on it.
+
+![Engine speed over vehicle speed: each line is a gear](xy-plot.png)
+
+# Computed signals {#computed}
+
+A computed signal is a formula over other signals. It behaves like all others: you can draw it, measure it, search in it and export it.
+
+## Quick formulas {#quick}
+
+1. Select a signal in the graph and press `U`, or click **fx** next to the search.
+2. Pick a quick formula and fill in the fields.
+3. Click **Add signal**, or **Add and find**: this also lists every time at which the result is 1 in **Events**.
+
+![A new signal that is 1 while the speed is above 95 km/h](quick-formulas.png)
+
+| Find: 1 where something is wrong | Calculate |
+|---|---|
+| **Counter wrong:** does not go up by one | **Change per second**, **Smooth**, **Difference** |
+| **Timeout:** too long since the previous sample | **How often** a signal changed to a value |
+| **Value stands still**, **Too long at a value** | **Acceleration** and **Distance** from a speed |
+| **Outside limits**, **Jump**, **Two signals differ** | **Engine power** from rpm and Nm, **Electrical power** from V and A |
+
+## Write your own formula {#formula}
+
+![The power of the engine, calculated from its speed and torque](computed-signal.png)
+
+| Part of a formula | Meaning |
+|---|---|
+| `+ - * / % **`, `< <= == != >= >`, `and or not` | Comparisons give 1 or 0 |
+| `derivative(x)`, `integral(x)`, `delta(x)` | Change per second, area in seconds, difference to the previous sample |
+| `mean(x, 0.5)` | Moving mean over 0.5 s, without delay |
+| `cycle_time(x)` | Seconds since the previous sample |
+| `true_for(condition)` | For how many seconds the condition has been true |
+| `count_true(condition)` | How many times the condition has become true |
+| `where(condition, a, b)` | `a` where the condition is true, otherwise `b` |
+| `min max abs sqrt exp log log10 floor ceil round sign` | As usual |
+| `sin cos tan asin acos atan atan2`, `pi e` | Angles in radians |
+
+For example, `where(BrakePressed == 1, VehicleSpeed, 0)` is the speed while the driver brakes.
+
+- Signals with different sample times are combined at every time at which one of them has a sample.
+- Characters that a formula cannot contain become `_`, so `n[rpm]` is `n_rpm`.
+- To change a formula later, click the pencil next to the signal in the list.
+
+# Events {#events}
+
+**Events** lists every time range in which something is true, for example “the car brakes harder than 3 m/s² while it is faster than 10 km/h”.
+
+1. Open the panel **Events**.
+2. Choose a signal, a comparison and a value. For a state, choose its text, such as **Pressed**.
+3. **Add condition** adds more. Choose whether all of them must be true, or any.
+4. Enter how long it must last at least, or leave 0.
+5. Click **Search**, then click a result. P1 and P2 go to its start and end. `N` goes to the next one, `Shift` `N` to the one before.
+
+![Hard braking in the city](events.png)
+
+## Check many signals at once {#pattern}
+
+To see which of many signals shows a fault, type a pattern instead of choosing a signal, for example `*_Status`, and pick **Any of the … signals that match**. Then type a text such as `Fault`, or a number.
+
+![Which states of the driver assistance had a fault, and when](events-many.png)
+
+- **Signals** lists every signal that matches: how often it happened, when for the first time and how long in total, or **Never**.
+- **Events** lists the times, with the names of the signals.
+- **Not checked** says why a signal could not be answered. It does not mean that it was fine.
+- `*fail*` also finds `Test failed`. With `≠` and `OK` you find everything that is not OK.
+
+## Search in other recordings {#many-recordings}
+
+The same search works in any number of recordings, also of cars whose signals have other names or units.
+
+1. Write the conditions in **Events** and click **Search in other recordings**.
+2. Tick the recordings. **Also show** adds signals whose values you want to see in the results.
+3. Click **Search**. One table shows the hits of all recordings.
+4. Click a hit: its recording opens with the signals in the graph and P1 and P2 at this place.
+
+![Hard braking in six recordings](search.png)
+
+When a signal has another name in a recording, Meadas suggests those that fit by their name, unit and comment, and asks you once:
+
+![The other car calls its speed differently. Here, the AI has suggested which signal it is](search-names.png)
+
+It never decides that alone, and it remembers your answer. Units are converted: `> 80 km/h` becomes `> 49.7` in a recording with mph.
+
+**Save** keeps the search with its results. They stay after the recordings were deleted. The tables can be saved as CSV.
+
+## Let Meadas search by itself {#save-check}
+
+**Save as check** runs the search in every new recording of the workspace. The list of files then shows how often it was true, see [Automatic checks](#checks).
+
+# Several recordings {#several}
+
+## Files as tabs {#tabs}
+
+Tick several files in the list and click **Open together**, or click the **+** next to the name of an open file. Every file is a tab. When you change the tab, the signals, the time range, the probes and the panel stay the same.
+
+![Three test drives as tabs, with the same signals](file-tabs.png)
+
+- `Alt` `PageDown` and `Alt` `PageUp` go to the next and the previous file.
+- What you change in one file is changed in all of them. Without the tick at **Same signals and view**, every file opens as you left it.
+- Up to 20 files can be open. Closing a tab does not delete the file.
+
+## Compare in one graph {#compare}
+
+**Compare**, or `Shift` `A`, draws the signals of up to three other recordings into the same lanes. The open recording is A, the others are B, C and D. MF4 files and bus logs can be mixed.
+
+![The speed and acceleration of two drives in the same lanes](comparison.png)
+
+Click a recording above the list of signals to move it in time:
+
+| Move B | How |
+|---|---|
+| By some seconds | Type the number, or use the arrow keys in the field |
+| To the same start | **Same start** |
+| To where it was in reality | **Real time**, from the start times in the files |
+| Until an event matches | Put P1 on the event in A and P2 on the same event in B, then click **P2 to P1** |
+
+Events, table, histogram, spectrum, XY plot and trace always show only the open recording.
+
+# Keep and share your work {#keep}
+
+## Displays {#displays}
+
+A **display** keeps the arrangement of the graph under a name: signals, lanes, colors, scaling, limits, computed signals, and the choices in the panels below. It finds signals by their names, so it works with every recording that has them.
+
+1. Arrange the graph as you like.
+2. Click **Displays**, or press `S`. Enter a name and click **Save**.
+3. In another recording, click **Displays** and choose it.
+
+![The displays of a workspace](displays.png)
+
+The **star** makes a display the standard of the workspace. It opens by itself in every recording that somebody opens for the first time. Only the owner of the workspace can choose it.
+
+## Bookmarks {#bookmarks}
+
+`Shift` `B` writes a comment at P1, or for the time from P1 to P2. Everybody who can open the recording sees it. The panel **Bookmarks** lists all of them. Click one to go there.
+
+![Comments in the graph and in the list](bookmark.png)
+
+## Export signals {#export}
+
+1. Select signals in the graph, or nothing for all of them.
+2. Click **Export**, or press `W`.
+3. Choose the format, the signals and the time, and click **Download**.
+
+![Export the original samples](export.png)
+
+| Format | What you get |
+|---|---|
+| **CSV** | A table with one row for every recorded time, or one for each step of a **raster** |
+| **MF4** | The signals with their own sample times, units and texts, for other measurement tools |
+| **Signal list** | No samples, only which signals they are, with their lanes, colors and formulas. Send it to a colleague, who opens it with **Import** |
+
+**Import** also reads a text file with one signal name in every line, for example from Excel. An export always has the original samples, up to 10 million values.
+
+## Pictures and videos {#pictures}
+
+- `Shift` `S` saves the graph as a picture, `Shift` `C` copies it, for example for a presentation.
+- `Shift` `R` saves a video in which P1 moves through the signals. When **Vehicle** or **XY plot** is open, it is below the graph in the video too.
+
+![A video of the time between the probes](video.png)
+
+The browser makes the video while it plays, so it takes a bit longer than the video itself. Leave the tab in front until it is ready.
+
+# Bus logs and trace {#trace}
+
+This chapter is about BLF and ASC files. MF4 files have no trace.
+
+## Attach a DBC or ARXML file {#attach}
+
+Without such a file you see only raw frames. To get the names and values:
+
+1. Click **Attach file** above the list of signals.
+2. Choose the channel and the file, or one that is in the library of the workspace already.
+
+![A log without a DBC file](databases.png)
+
+You do this once: later recordings with the same messages get the same files on the same channels by themselves. For a new version of a file, detach the old one and attach the new one.
+
+| Bus | File | Attach it to |
+|---|---|---|
+| CAN, CAN FD | DBC or ARXML | **CAN 1**, **CAN 2** … |
+| LIN | ARXML | **LIN 1** … |
+| FlexRay | ARXML | **FlexRay 1** … |
+| Ethernet | ARXML | **Ethernet PDU 1** …, because the signals are in the PDUs inside the frames |
+
+## Read the trace {#read-trace}
+
+![The trace below the graph. One frame is open and shows its signals](trace.png)
+
+- **Chronological** shows every frame in the order of the recording.
+- **Fixed position** shows one row for each ID, with its last frame at the probe. Bytes that have just changed are bold.
+- The small arrow opens a frame with all bytes and signals. Click a signal there to see its place in the data. **Draw** adds it to the graph.
+- With **Link to probe**, the trace follows P1, and a click on a row moves P1.
+
+![The same log in fixed position](trace-fixed.png)
+
+| Column | Meaning |
+|---|---|
+| **Δt** | Time since the frame before, of any ID |
+| **Δt ID** | Time since the frame before with the same ID: the cycle time. Click the name of the column to see the longest gaps first |
+| **Ch** | The channel: `1` is CAN 1, `L1` LIN, `F1` FlexRay, `E1` Ethernet and `P1` the PDUs in it |
+| **DLC**, **Len** | The code in the frame, and the number of bytes |
+
+Shift+click a second row to measure the time between two frames. The symbol at the left end of the header chooses more columns, such as **Send node**, **Date and time** and **Data as text**.
+
+## Filter and find {#filter}
+
+| You want to | Do this |
+|---|---|
+| See only some messages | Type IDs or names, several with a comma: `0x100, Vehicle*`. Or click **Messages** and tick them |
+| Hide a message | Right-click a row, then **Hide this message** |
+| See only changes | Choose **Changed only** in the list with **All frames**, or **Changed, except counters and CRCs** |
+| Find bytes | Type them into **Bytes**: `8B 30`, `8B ?? 30` for any byte between, `2: 8B` only at byte 2. `Enter` goes to the next frame |
+| Go to the next frame of this message | `Alt` `↓`, and `Alt` `↑` for the one before |
+| Keep a row in sight | The pin in front of a row in **Fixed position** |
+
+![Every message of the recording can be ticked](messages.png)
+
+A right-click on a row offers more: draw all signals of the message, compare the frame with the selected one, or write a comment there.
+
+![The menu of a row](trace-menu.png)
+
+## LIN, FlexRay, Ethernet and container PDUs {#buses}
+
+All buses of a log are in one trace:
+
+![LIN, FlexRay and Ethernet in one trace](buses.png)
+
+- **LIN:** checksum errors and missing responses are error frames.
+- **FlexRay:** the ID is the slot, the channels A and B, and the cycle, such as `23 A+B [5]`.
+- **Ethernet:** the ID is the protocol with the port, such as `UDP 30490`. The PDUs and SOME/IP messages in the frames have rows of their own.
+
+A **container PDU** is a long frame that carries several PDUs. With an ARXML file, Meadas splits it, and each PDU can be used like a message:
+
+![A container and its PDUs in fixed position](containers.png)
+
+# Bus health {#bus-health}
+
+The panel **Bus health** checks every frame of a log by itself. It needs a DBC or ARXML file to check counters, checksums and values.
+
+## Findings {#findings}
+
+![What was found on the bus](bus-health.png)
+
+| Kind | What was found |
+|---|---|
+| **Timing** | Frames are missing, a message starts late or stops early, or the whole channel is silent |
+| **Live counter** | The counter stands still, jumps, or never changes |
+| **Checksum** | The checksum does not fit the data |
+| **Invalid value** | The value is outside of its range, or marked as not available or as an error |
+| **Error frame** | Error frames on the bus, with their type if the log has it |
+| **Controller** | The CAN controller of the logger was error passive or off the bus |
+| **Unlike database** | Another cycle time or length than the file says, a message that was never sent, or an ID that no file has |
+
+1. Click a row. P1 and P2 go to the start and the end.
+2. **Trace** shows the frames of this message at this time. **Draw** adds the signal to the graph.
+3. **Report from** says how many frames in a row must be missing until it counts.
+4. The arrow above the list saves it as CSV, for Excel or a report.
+
+## Counters and CRCs {#counters}
+
+**Counters and CRCs** lists every counter and checksum with its result: OK, wrong, or why it cannot be checked.
+
+![Each counter and checksum with its result](bus-counters.png)
+
+Meadas finds them by their names, such as `AliveCounter` or `CRC`. If one is missing in the list, enter a part of its name in **Counter and CRC names**.
+
+It also finds out by itself how a checksum is calculated: it tries the usual kinds, among them the AUTOSAR E2E profiles. An ARXML file can say it exactly. If neither fits, click **Algorithm** in the row. There you can choose a standard and enter its Data ID, or write your own algorithm. While you type, it is tried with frames of the recording:
+
+![How a checksum is calculated, tried with frames of the recording](checksum.png)
+
+## Messages and bus load {#load}
+
+**Messages** shows the cycle time, the longest gap and the checks of every message, next to what the file says. Click **Findings** or **Longest** to see the worst ones first.
+
+![All messages with their cycle times](bus-messages.png)
+
+**Bus load** shows how busy each CAN channel was. If the log does not have the bit rate, choose it there.
+
+![The load of the CAN channels](bus-load.png)
+
+# The vehicle view {#vehicle}
+
+The panel **Vehicle** (`Shift` `V`) draws the car at P1, from the signals in the recording. It shows its path, its lamps and doors, and everything that its radars and cameras saw. When P1 moves, the car moves.
+
+![Around the car: what the front radar, the camera and the corner radars see](vehicle-around.png)
+
+::: note
+The picture shows what the sensors have **sent**, not what was really there. It plays back the recording and does not calculate what would happen with other inputs.
+:::
+
+## Choose the signals of the car {#vehicle-signals}
+
+You do this once for each kind of car.
+
+1. Open **Vehicle**, then **Signals**. Meadas has already suggested signals with usual names.
+2. Check them, and choose those that are missing. At least a speed, the wheel speeds or GPS is needed.
+3. Click **Keep these signals**. Every later recording with these names uses them.
+
+![The signals of the car, and the picture that they give](vehicle-signals.png)
+
+- **Pencil:** what the numbers mean, for example that gear 7 is reverse. Factor, offset and unit are there too.
+- **Other road users:** choose the signals of one object, such as `Obj01_DistX`. The other objects are found by themselves.
+- **New sensor:** one more radar or camera with its own signals and its place on the car.
+- **Save mapping** writes all inputs into a table for Excel. Fill in the names of your signals, and read it with **Load mapping**. This is the quickest way for a car with many signals. There are empty tables for it, see [Sample recordings](#samples).
+- If curves are mirrored, change **Positive yaw rate**.
+
+## Play it {#play}
+
+- The play button, or `Shift` `Space`, moves P1 by itself, from slow motion to ten times the recorded speed.
+- The buttons beside it go one step back or on. **Step** says how far.
+- Click the path or the graph to put P1 there.
+- `Shift` `R` saves it as a video.
+
+## Four views {#views}
+
+**Path** shows the whole way that the car drove, and **Follow the car** the way close to it.
+
+![The path of a whole recording](vehicle-path.png)
+
+The best path comes from GPS, the four wheel speeds and the yaw rate together. Without GPS, small errors add up: it is good for single manoeuvres, but not for a whole drive. The line below the picture says what the path is made from.
+
+**Around the car** shows the car from above with the road to the right. Turn the wheel to zoom. Click an object in the list for everything that the sensor says about it.
+
+**3D** shows the same from **Behind**, **Driver**, **Side** or **Above**. Drag to look from another side.
+
+![The same kind of scene in 3D: another car cuts in](vehicle-3d.png)
+
+| In the picture | Meaning |
+|---|---|
+| Color of a box | The sensor that sees it. The same thing can be seen by several sensors |
+| Dashed or pale | The sensor only predicts where it is |
+| Bold frame | A function of the car has selected this object, for example to follow it |
+| Arrow | Where it is in one second, at its speed |
+| Dashed and solid lines | The lane lines, as the camera says |
+
+Boxes, lines and the path are measured. The shape of a car or a person inside of a box is only a picture for its type.
+
+## Driver assistance {#functions}
+
+What the car does by itself is written in the picture: orange for a warning, red for a strong warning and for braking. The list **Functions of the car** has all of them, with their values.
+
+![A child runs onto the road, and the car brakes by itself](vehicle-functions.png)
+
+| Short | Function |
+|---|---|
+| ACC | Adaptive cruise control |
+| FCW, AEB, EBA, AES | Collision warning, automatic braking, brake assist, automatic steering |
+| LDW, LKA | Lane departure warning, lane keeping assist |
+| BSW, LCA | Blind spot warning, lane change assist |
+| RCTA, RCW, Rear AEB | Cross traffic behind, collision from behind, automatic braking backwards |
+| DOW, PDC | Door open warning, parking collision warning |
+
+Meadas shows what the car has sent. It does not say whether a function should have braked or warned.
+
+## Dashboard {#dashboard}
+
+**Dashboard** above the picture shows the instruments of the car at P1: speed, engine speed or electric power, gear, brake pressure, cruise control and all warning lamps. It is slim at first, and shows only the lamps that are lit:
+
+![The slim dashboard below the 3D view](vehicle-dashboard.png)
+
+The arrow in its corner, which appears when you point at it, makes it larger. Then it also has the road as the sensors see it, the numbers on the dials, the angle of the steering wheel, and the lamps that are off:
+
+![The large dashboard while the car brakes for a child](vehicle-dashboard-large.png)
+
+- **ACC**, at the top: the set speed, the chosen time gap and the distance to the car ahead. It is gray while the driver drives faster.
+- **BRAKE:** the bar is the pressure in the brakes, and the white mark the pressure from the pedal. A bar without a mark means that the car brakes by itself.
+- **Electric cars** show the power of the motor instead of the engine speed: blue while it drives, green while it charges the battery.
+- **Doors:** the car in the picture shows which ones are open, and a message says it.
+
+![Doors and the trunk are open](vehicle-doors.png)
+
+A part without a signal is left out. Check the signals under **Signals**, **Dashboard**.
+
+# AI suggestions {#ai}
+
+If your administrator has connected an AI, it helps to find signals whose names are hard to guess. The buttons **Ask the AI** are only there in this case. It only suggests, and you decide.
+
+## Describe what you look for {#ai-find}
+
+1. Type into the search of the signal list what you look for, in your own words and language.
+2. Click **Ask the AI**.
+3. Check the answer. **+** adds a signal to the graph.
+
+![An example: the AI has found three signals for a description. What it answers depends on the AI that is connected](ai-find.png)
+
+It finds signals, not events. For “when did the driver brake”, use [Events](#events).
+
+## Two more places {#ai-more}
+
+- **Search in other recordings:** when Meadas asks which signals are the same, **Ask the AI** adds suggestions, marked with `AI`, and says why.
+- **Vehicle → Signals:** **Ask the AI** fills in the inputs that have no signal yet.
+
+::: note
+The AI can be wrong and still give a good reason. Check its suggestions, above all the unit and the message.
+:::
+
+**What is sent to the AI:** your description, and the names, messages, units, comments and states of signals. **Never** samples, file names or people. With **Look only in** you limit which messages it may see: `ESP*, CAN 1` only sends these, and `-Diag*` leaves these out.
+
+## Learned signals {#learned}
+
+What people confirm with **Keep these signals** or in a search is remembered in the workspace and suggested to everybody there, also without an AI. You find the list under **Share**, **Learned signals**. You can take back what you said, and save or load the list as CSV.
+
+![What people in this workspace have confirmed](learned-signals.png)
+
+# Administration {#administration}
+
+Administrators have **Administration** at the top of the list of files. It shows the disk, recordings, workspaces and people for the last 7 to 365 days, and what needs a look.
+
+![The report for administrators](report.png)
+
+- **To look at:** a disk or a person near the limit, owners who have not signed in for 90 days, and workspaces that nobody uses.
+- **AI usage:** questions and tokens per day, person and use, and how many suggestions people kept. It never says what was asked.
+- **Workspaces:** open, rename, share or delete each one, or give it a new owner.
+- **People and roles:** make somebody an administrator, and see who stores how much.
+- **Print or save as PDF**, or save the lists as CSV.
+
+![Workspaces and people](report-lists.png)
+
+The installation, the login and all settings of the server are described in the file `README.md` of the project.
+
+# Keys {#keys}
+
+`F1` shows all keys in the tool. Most of them are the same as in the Graphic Window of CANape.
+
+| Key | What it does |
+|---|---|
+| `Ctrl` `K` | Find a command or a signal |
+| `/` | Search signals |
+| `F` / `Backspace` | Fit the signals / go back one zoom |
+| `E` / `D` | Zoom in / out |
+| `X`, `Y`, `Z` | Zoom only the time, only the axes, or both |
+| `O` / `A` | Zoom only the selected signals / all |
+| `K` / `H` | Save this scaling as home / go back to it |
+| `B` / `L` | Stack the signals / separate lanes or one lane |
+| `.` / `,` | One probe / two probes |
+| `Ctrl` `←` `→` / `Shift` `←` `→` | Move P1 / move P2. With `Alt`, ten steps |
+| `<` / `>` | Previous / next sample |
+| `C` / `I` | Center the view on the probe / zoom to P1 to P2 |
+| `N` / `Shift` `N` | Next / previous event |
+| `M` / `G` | Sample points / grid on or off |
+| `−` / `Shift` `−` | Only the selected signals / the others in gray |
+| `Alt` `Enter` | Properties of the selected signals |
+| `Delete` / `Ctrl` `Z` | Remove the selected signals / bring them back |
+| `U` | New computed signal |
+| `J`, `Shift` `H`, `Shift` `Q`, `Shift` `L` | XY plot, histogram, spectrum, table |
+| `Shift` `V` / `Shift` `Space` | Vehicle / play and pause |
+| `S` | Displays |
+| `Shift` `B` | New bookmark |
+| `W` / `Shift` `W` | Export / import a signal list |
+| `Shift` `S`, `Shift` `C`, `Shift` `R` | Save a picture, copy it, save a video |
+| `Shift` `A` / `Shift` `O` | Compare / open more files as tabs |
+| `Alt` `PageDown` / `Alt` `PageUp` | Next / previous file |
+| `P` / `Ctrl` `Enter` | Lower panel / signal list on or off |
+| `F1` / `Shift` `F1` | All keys / guide |
+
+# Limits {#limits}
+
+| What | Limit |
+|---|---|
+| Size of a recording, and of each file in a ZIP | 10 GB |
+| Files in a ZIP | 500 |
+| Storage of a person | 100 GB, unless your administrator has set another limit |
+| Recordings that nobody opens | Deleted after 14 days, unless they have a pin |
+| Signals in the graph | 500 |
+| Files as tabs | 20 |
+| Recordings in one graph | 4 |
+| Signals of one pattern in **Events** | 5,000 |
+| Values in one export | 10 million |
+| Stay signed in | 12 hours |
+
+Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and K-Line, raw CAN frames inside MF4 files, and J1939 messages longer than 8 bytes.
+
+# Questions and answers {#faq}
+
+**I see no signals in my BLF or ASC file.**
+: Attach a DBC or ARXML file, see [Attach a DBC or ARXML file](#attach). A log does not have the names of signals.
+
+**The wrong DBC file was attached by itself.**
+: Detach it. It does not come back in this recording, and new recordings do not get it on this channel until you attach it by hand again.
+
+**My recording is gone.**
+: It was probably deleted because nobody had opened it for 14 days. Upload it again, and set the pin. If somebody deleted it by hand, look into **Recently deleted**.
+
+**A curve looks different from my other tool.**
+: Zoomed out, a curve is drawn from fewer points, with the highest and lowest values kept. Zoom in to see each sample. Probes, statistics, events and exports always use the original samples.
+
+**The counter or checksum of my message is not checked.**
+: Look into **Bus health**, **Counters and CRCs**. If the signal is not in the list, add its name in **Counter and CRC names**. If the result is unknown, choose the algorithm.
+
+**A bus off is shown as “Unknown state”.**
+: BLF files only hold a code for it that is not publicly described. Save the log as ASC to see its name.
+
+**The path of the car is mirrored, or the car drives forwards when it should go backwards.**
+: Under **Vehicle**, **Signals**, change **Positive yaw rate**, or click the pencil next to the gear and choose which number is reverse.
+
+**3D is slow.**
+: It needs a graphics card. Use **Around the car** instead.
+
+**Copying a picture does not work.**
+: Browsers allow it only on pages with HTTPS. Save the picture instead.
+
+# Sample recordings {#samples}
+
+These recordings are invented, so you can use them for training and demonstrations. They are in the project, in the folder `docs/example`. Attach `vehicle.dbc` to **CAN 1**, open **Vehicle**, **Signals**, and load `docs/vehicle_mapping_example.csv`.
+
+| Recording | Good places to look at, in seconds |
+|---|---|
+| `vehicle.blf` | Hard stop for a pedestrian, and a wheel locks (65 to 68). Parking backwards, while a car crosses behind (77 to 87) |
+| `city.blf` | A child runs onto the road, and the car brakes by itself (59 to 62). Red light and green arrow (28 to 35). Electric car |
+| `motorway.blf` | A car cuts in (37). A car in the blind spot (11). End of a traffic jam (60) |
+| `country_road.blf` | Overtaking (28). Deer on the road (54). Faults of the camera and the radar (40 to 66) |
+| `roadworks.blf` | The car steers around a lost box (57 to 60). Leaves the lane (46). A car behind brakes late (94) |
+| `parking.blf` | Leaves a parking place (4 to 22). A door opens in front of a bicycle (59 to 62). Electric car |
+
+For your own cars, there are empty mapping tables: `docs/vehicle_mapping_template.csv` for one sensor, and `docs/vehicle_mapping_template_sensors.csv` for several.

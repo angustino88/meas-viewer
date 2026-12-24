@@ -1,0 +1,15 @@
+{
+  "name": "meadas-manual",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "pictures": "node pictures.mjs",
+    "documents": "node documents.mjs",
+    "build": "node pictures.mjs && node documents.mjs",
+    "check": "node check.mjs"
+  },
+  "dependencies": {
+    "pdfjs-dist": "6.5.438",
+    "playwright": "1.63.0"
+  }
+}

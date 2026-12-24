@@ -28,3 +28,6 @@ celerybeat-schedule*
 /certs/
 *.key
 *.pem
+
+# Made by docs/manual
+/docs/manual/build/
