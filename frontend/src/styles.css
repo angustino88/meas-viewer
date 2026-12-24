@@ -248,20 +248,51 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .space-menu .trash-button:hover { background: var(--raised); border-color: var(--line); }
 
 /* Login */
-.login { display: grid; justify-items: center; gap: 12px; width: min(560px, calc(100% - 32px)); margin: 0 auto; padding-top: 14vh; text-align: center; }
-.login h1 { font-size: 30px; line-height: 1.15; }
-.login p { font-size: 16px; }
-.login .primary { height: 40px; margin-top: 10px; padding: 0 26px; font-size: 16px; }
-.login .notice { text-align: left; }
-.caliper { width: 100%; margin-bottom: 14px; overflow: visible; font: 600 15px var(--font); fill: var(--text); }
-.caliper path { fill: none; stroke-linejoin: round; }
-.caliper .curve { stroke-width: 2; }
-.caliper .one { stroke: var(--series-1); }
-.caliper .two { stroke: var(--series-2); }
-.caliper .span { fill: var(--span); }
-.caliper .probe-line { stroke: var(--probe); stroke-width: 1.5; }
-.caliper .p2 { stroke-dasharray: 5 4; }
-.caliper .dim { stroke: var(--probe); stroke-width: 1.2; }
+.login { display: grid; grid-template-columns: minmax(400px, 5fr) 8fr; height: 100%; background: var(--chrome); }
+.welcome { display: grid; align-content: center; justify-items: start; gap: 16px; min-width: 0; padding: 32px clamp(24px, 4.5vw, 88px); }
+.welcome h1 { font-size: clamp(34px, 3.6vw, 52px); line-height: 1.05; }
+.welcome p { max-width: 40ch; font-size: 18px; line-height: 1.45; }
+.welcome p.muted { font-size: 15px; }
+.welcome .primary { height: 48px; margin: 12px 0 4px; padding: 0 28px; font-size: 17px; }
+/* The picture reaches three edges of the window. Colors belong to the signals here too. */
+.drive { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--plot); border-left: 1px solid var(--line); cursor: ew-resize; touch-action: pan-y; user-select: none; }
+.drive svg { position: absolute; inset: 0; display: block; font: 600 14px var(--font); fill: var(--text); }
+.drive .grid { stroke: var(--grid); }
+.drive .lane-end { stroke: var(--line); }
+.drive .time { fill: var(--text-2); font-weight: 400; }
+.drive .area { fill: var(--curve); opacity: .1; }
+.drive .curve { fill: none; stroke: var(--curve); stroke-width: 2.5; stroke-linejoin: round; }
+.drive .name { font-size: 15px; font-weight: 500; paint-order: stroke; stroke: var(--plot); stroke-width: 4; stroke-linejoin: round; }
+.drive .number { font-weight: 600; }
+.drive .between { fill: var(--span); }
+.drive .probe { stroke: var(--probe); stroke-width: 1.5; }
+.drive .probe.p2 { stroke-dasharray: 5 4; }
+.drive .dot { stroke: var(--plot); stroke-width: 2; }
+.drive .length path { fill: none; stroke: var(--probe); stroke-width: 1.2; }
+.drive .length text { paint-order: stroke; stroke: var(--plot); stroke-width: 12; }
+.drive .flag-p1 rect { fill: var(--strong); }
+.drive .flag-p1 text { fill: var(--on-strong); }
+.drive .flag-p2 rect { fill: var(--plot); stroke: var(--probe); }
+.drive .verge { fill: #cbd2d8; }
+.drive .asphalt { fill: #46515c; }
+.drive .border { stroke: #e9eef2; stroke-width: 2.5; }
+.drive .marks { stroke: #e9eef2; stroke-width: 2.5; stroke-dasharray: 32 40; }
+.drive .shadow { fill: rgb(10 15 20 / 35%); }
+.drive .body, .drive .trailer { fill: #f4f7f9; stroke: #1c2630; }
+.drive .trailer { fill: #c3ccd4; }
+.drive .glass { fill: #1c2630; }
+.drive .crease, .drive .rib { fill: none; stroke: #8d99a4; }
+.drive .lamp { fill: #fff; stroke: #8d99a4; stroke-width: .6; }
+.drive .stop { fill: #8f2b27; }
+.drive .stop.on { fill: #ff3b30; }
+[data-theme='dark'] .drive .verge { fill: #1b232a; }
+[data-theme='dark'] .drive .asphalt { fill: #2b353f; }
+[data-theme='dark'] .drive :is(.border, .marks) { stroke: #a9b4be; }
+@media (max-width: 860px) {
+  .login { grid-template: minmax(250px, 1fr) auto / minmax(0, 1fr); min-height: 100%; height: auto; }
+  .drive { grid-row: 1; border: 0; border-bottom: 1px solid var(--line); }
+  .welcome { gap: 12px; padding-block: 28px; }
+}
 
 /* Workspace */
 .workspace { display: flex; flex-direction: column; height: 100%; }
