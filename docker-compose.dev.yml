@@ -1,3 +1,5 @@
+# Without HTTPS, for one PC:
+#   docker compose -f docker-compose.dev.yml up --build -d
 name: meas-viewer
 
 x-backend: &backend

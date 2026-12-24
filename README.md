@@ -44,6 +44,8 @@ docker compose up --build -d
 Open http://localhost:8080 and sign in with Microsoft. The two IDs come from an app registration, see below. The login
 is required: without them, the server does not start. This setup has no HTTPS, so it only listens on `127.0.0.1`.
 
+`COMPOSE_FILE` in `.env` chooses the setup: `docker-compose.dev.yml` without HTTPS, or `docker-compose.prod.yml` with it.
+
 ## Login and HTTPS
 
 1. **App registration** in the Microsoft Entra admin center:
@@ -59,9 +61,10 @@ is required: without them, the server does not start. This setup has no HTTPS, s
    MV_AAD_CLIENT_ID=<application (client) ID>
    BIND_ADDRESS=0.0.0.0
    CERTS_PATH=/srv/meas-viewer-certs
+   COMPOSE_FILE=docker-compose.prod.yml
    ```
 
-4. `docker compose -f compose.yaml -f compose.https.yaml up --build -d`
+4. `docker compose up --build -d`
 
 The browser and the backend both need to reach `login.microsoftonline.com`.
 

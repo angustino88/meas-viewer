@@ -1,0 +1,8 @@
+# With HTTPS, for a team. Works on its own:
+#   docker compose -f docker-compose.prod.yml up --build -d
+name: meas-viewer
+
+include:
+  - path:
+      - docker-compose.dev.yml
+      - infra/https.yml # what is different with HTTPS
