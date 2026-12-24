@@ -67,7 +67,13 @@ export function WorkspacePage({ id }: { id: string }) {
   useEffect(() => { if (list) browser.current?.expand(); else browser.current?.collapse() }, [list, browser, canLog])
   // A plot needs more height than a table.
   const bottomPanel = usePanelRef()
-  useEffect(() => { if ((bottom === 'xy' || bottom === 'vehicle') && bottomPanel.current && bottomPanel.current.getSize().asPercentage < 45) bottomPanel.current.resize('45%') }, [bottom, bottomPanel, canLog])
+  const plot = bottom === 'xy' || bottom === 'vehicle'
+  useEffect(() => {
+    if (!plot) return
+    // A panel that has just opened has no size yet, and asking for it would be an error.
+    const frame = requestAnimationFrame(() => { if (bottomPanel.current && bottomPanel.current.getSize().asPercentage < 45) bottomPanel.current.resize('45%') })
+    return () => cancelAnimationFrame(frame)
+  }, [plot, bottomPanel, canLog])
 
   const sources = useMemo((): Source[] => [{ recording: null, letter: null, groups: channels.data ?? [] }, ...compared.map((c, i) => ({ recording: c.id, letter: c.letter, groups: others[i]?.data ?? [] }))],
     [channels.data, compared, others])
@@ -141,7 +147,7 @@ export function WorkspacePage({ id }: { id: string }) {
             {bottom && (
               <>
                 <Separator className="separator horizontal" />
-                <Panel id="bottom" panelRef={bottomPanel} defaultSize={canLog ? '40%' : '24%'} minSize={90}>
+                <Panel id="bottom" panelRef={bottomPanel} defaultSize={plot ? '45%' : canLog ? '40%' : '24%'} minSize={90}>
                   <section className="bottom">
                     <div className="tabs" role="tablist">
                       {canLog && <button type="button" role="tab" aria-selected={bottom === 'trace'} onClick={() => setBottom('trace')}>Trace</button>}

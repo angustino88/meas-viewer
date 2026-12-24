@@ -4,11 +4,11 @@ x is to the right, y is up, both in metres. Angles are in radians and grow to th
 ISO 8855. All inputs are original samples in SI units.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
-from app.processing import fusion, wheels
+from app.processing import acceleration, fusion, wheels
 from app.processing.formula import Series, held
 
 NS = 1e9
@@ -31,6 +31,8 @@ class Inputs:
     latitude: Series | None = None
     longitude: Series | None = None
     reverse: Series | None = None  # 1 while driving backwards
+    acceleration_x: Series | None = None  # ahead, less than 0 while braking forwards
+    acceleration_y: Series | None = None  # to the left
     wheels: dict[str, Series] = field(default_factory=dict)  # by the names in wheels.WHEELS
     from_wheels: bool = True  # the speed, if there are wheels
     wheelbase: float = 2.7
@@ -39,7 +41,7 @@ class Inputs:
 
 @dataclass
 class Motion:
-    method: str  # all | gps | yaw_rate | wheels | steering | straight
+    method: str  # all | gps | yaw_rate | wheels | lateral | steering | straight
     t_ns: np.ndarray
     x: np.ndarray  # NaN where the movement is not known
     y: np.ndarray
@@ -50,6 +52,8 @@ class Motion:
     slips: dict[str, np.ndarray] = field(default_factory=dict)
     scale: float | None = None  # true speed / speed of the signals, measured with GPS
     mirrored: bool = False  # GPS says that the yaw rate has the other sign
+    helped: float | None = None  # s in which the speed is from the acceleration. None: not used
+    problems: dict[str, str] = field(default_factory=dict)  # of the accelerations, by their name
 
 
 def methods(i: Inputs) -> list[str]:
@@ -64,7 +68,10 @@ def methods(i: Inputs) -> list[str]:
 
 def _turns(i: Inputs) -> list[str]:
     rear = {"wheel_speed_rl", "wheel_speed_rr"} <= set(i.wheels)
-    there = {"yaw_rate": i.yaw_rate, "wheels": rear, "steering": i.steering}
+    there = {
+        "yaw_rate": i.yaw_rate, "wheels": rear, "lateral": i.acceleration_y,
+        "steering": i.steering,
+    }  # fmt: skip
     return [name for name, x in there.items() if x]
 
 
@@ -73,9 +80,10 @@ def calculate(i: Inputs, method: str) -> Motion:
         return _from_gps(i)
     turns = _turns(i)
     by = method if method in turns else turns[0] if turns else "straight"
-    t, v, turn, known, sure, offsets, slips = _own(i, by)
+    t, v, turn, known, sure, offsets, slips, about = _own(i, by)
     if method == "all":
-        return _from_all(i, t, v, turn, known & sure, offsets, slips)
+        found = _from_all(i, t, v, turn, known & sure, offsets, slips)
+        return replace(found, **about)
     if method == "straight":
         turn = np.zeros(len(t))
     else:
@@ -87,7 +95,7 @@ def calculate(i: Inputs, method: str) -> Motion:
     x, y = _sum(way * np.cos(middle)), _sum(way * np.sin(middle))
     found = _motion(method, t, x, y, heading, known, offsets if method == "yaw_rate" else [])
     found.speed, found.slips = np.where(known, v, np.nan), slips
-    return found
+    return replace(found, **about)
 
 
 def _own(i: Inputs, by: str) -> tuple:
@@ -120,18 +128,59 @@ def _own(i: Inputs, by: str) -> tuple:
         sure = there["wheel_speed_rl"] & there["wheel_speed_rr"]
         turn = np.nan_to_num(wheels.turning(rolled, i.track)) * np.where(back, -1.0, 1.0)
     elif by == "steering":
-        angle, sure = _at(i.steering, t, GAP)
-        bend = np.tan(np.clip(angle, -1.2, 1.2)) / i.wheelbase
+        bend, sure = _bend(i, t)
         turn = v * sign * bend
-    slips = {}
+    elif by == "lateral":
+        turn, sure = _from_the_side(i, t, v * sign)
+    slips, each = {}, {}
     if from_wheels:
         found = wheels.combine(
             rolled, np.where(sure, turn, 0.0) * sign, i.wheelbase, i.track, _step(t)
         )
-        v, slips = np.nan_to_num(found.speed), found.slips
-        if by == "steering":
-            turn = v * sign * bend
-    return t, v * sign, turn, known, sure, offsets, slips
+        v, slips, each = np.nan_to_num(found.speed), found.slips, found.each
+    v, about = _with_acceleration(i, t, v * sign, known, slips, each)
+    if by == "steering":
+        turn = v * bend
+    elif by == "lateral":
+        turn, _ = _from_the_side(i, t, v)
+    if by == "yaw_rate" and i.acceleration_y:
+        side, there_too = _at(i.acceleration_y, t, GAP)
+        size = acceleration.fit(v * turn, side, _step(t), known & sure & there_too)
+        if size is not None and size < 0:
+            about["problems"]["acceleration_y"] = "turned"
+    return t, v, turn, known, sure, offsets, slips, about
+
+
+def _from_the_side(i: Inputs, t: np.ndarray, v: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The yaw rate from the acceleration to the side."""
+    side, sure = _at(i.acceleration_y, t, GAP)
+    turn = acceleration.turning(v, side, _step(t))
+    if i.steering:  # while parking, the force to the side is too small to be measured
+        bend, there = _bend(i, t)
+        turn = np.where(there & (np.abs(v) <= acceleration.SLOWEST), v * bend, turn)
+    return turn, sure
+
+
+def _bend(i: Inputs, t: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """1 / radius of the curve, from the steering."""
+    angle, sure = _at(i.steering, t, GAP)
+    return np.tan(np.clip(angle, -1.2, 1.2)) / i.wheelbase, sure
+
+
+def _with_acceleration(i: Inputs, t, v, known, slips: dict, each: dict) -> tuple[np.ndarray, dict]:
+    """The speed, where the wheels or the signal cannot say it. Marks the wheels that slip then."""
+    about = {"helped": None, "problems": {}}
+    if not i.acceleration_x:
+        return v, about
+    a, there = _at(i.acceleration_x, t, GAP)
+    found = acceleration.correct(v, known, a, there, _step(t))
+    if found.problem:
+        about["problems"]["acceleration_x"] = found.problem
+    if found.problem != "wrong":
+        about["helped"] = float(found.used.sum() * _step(t))
+    for name, wheel in each.items():
+        slips[name] = np.where(found.used, wheels.slipping(wheel, np.abs(found.speed)), slips[name])
+    return found.speed, about
 
 
 def _step(t: np.ndarray) -> float:

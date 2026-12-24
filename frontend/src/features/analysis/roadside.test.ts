@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { SurroundingsData, VehicleOptions } from '../../api/types'
-import { dashes, edgeHeight, pointOf, sceneAt } from './surroundings'
+import { dashes, edgeHeight, lineText, pointOf, sceneAt } from './surroundings'
 import { NEW_SENSOR } from './vehicleMap'
 
 const options = { objects_from: 3.65, objects_from_z: 0.2, lanes_from: 3.65, sensors: { cam: { ...NEW_SENSOR, x: 2, z: 1 }, radar: { ...NEW_SENSOR, x: 3.65 } } } as unknown as VehicleOptions
@@ -71,8 +71,15 @@ it('draws lines by their type, and the edges of the road', () => {
   } })
   expect(lines[0]).toMatchObject({ side: 'left', dashed: true, width: 0.12, edge: null })
   expect([lines[0]!.points[0]!.x, lines[0]!.points.at(-1)!.x]).toEqual([7, 32])
-  expect(lines[1]).toMatchObject({ dashed: false, edge: 0.75 })
+  expect(lines[1]).toMatchObject({ dashed: false, guessed: false, edge: 0.75 })
   expect(['curb', 'guard rail', 'grass'].map(edgeHeight)).toEqual([0.12, 0.75, 0.04])
+})
+
+it('says when nobody knows whether a line is dashed', () => {
+  const offset = all(1.75)
+  const { lines } = scene({ lanes: { 'cam/left': { offset, type: said('Dashed') }, 'cam/right': { offset }, 'cam/next_left': { offset, type: said('Map'), color: said('Predicted') } } })
+  expect(lines.map((x) => [x.dashed, x.guessed])).toEqual([[true, false], [false, true], [false, true]])
+  expect(lines.map(lineText)).toEqual(['dashed', 'type unknown', 'type map unknown, predicted'])
 })
 
 it('keeps the dashes where they are on the road', () => {

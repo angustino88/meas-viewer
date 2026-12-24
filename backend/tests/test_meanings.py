@@ -45,6 +45,7 @@ from app.processing.formula import Series
     ("object.3.point", "Center|Mitte", "center"),
     ("object.3.point", "Unknown|front or rear", ""),
     ("lane.left.type", "Dashed|Broken_Line|gestrichelt", "dashed"),
+    ("lane.left.type", "Segmented|Discontinuous|Skip_Line|Leitlinie", "dashed"),
     ("lane.left.type", "Solid|DoubleSolid|Solid_Dashed|durchgezogen", "solid"),
     ("lane.road_edge_left.type", "Kerb|Curbstone|Bordstein", "curb"),
     ("lane.road_edge_left.type", "Guardrail|Guard_Rail|Barrier|Leitplanke", "guard rail"),

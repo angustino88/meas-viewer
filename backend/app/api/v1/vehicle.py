@@ -36,6 +36,8 @@ UNITS = {  # what is calculated with, and what a signal without a unit is taken 
     "speed": ("m/s", "km/h", "speed"),
     **dict.fromkeys(wheels.WHEELS, ("m/s", "km/h", "speed")),
     "yaw_rate": ("rad/s", "deg/s", "yaw rate"),
+    "acceleration_x": ("m/s2", "m/s2", "acceleration"),
+    "acceleration_y": ("m/s2", "m/s2", "acceleration"),
     "steering": ("rad", "deg", "angle"),
     "latitude": ("deg", "deg", "angle"),
     "longitude": ("deg", "deg", "angle"),
@@ -118,6 +120,14 @@ def _is_on(unit: str, table: dict[str, str], raw: np.ndarray, own: Adjust) -> np
     return on
 
 
+PROBLEMS = {
+    ("acceleration_x", "wrong"): "{} does not fit to the changes of the speed, so it is not used."
+    " Check its signal and its unit.",
+    ("acceleration_x", "turned"): "{} is positive while the car brakes. It is used the other way"
+    " round.",
+    ("acceleration_y", "turned"): "{} and the yaw rate have different sides. Change the side of the"
+    " positive lateral acceleration, or of the yaw rate.",
+}
 MOST_STATES = 100  # numbers of a signal. With more, it is no state
 
 
@@ -271,6 +281,8 @@ def get_vehicle(
     }
     if "yaw_rate" in scales:
         scales["yaw_rate"] = _turned(scales["yaw_rate"], o.yaw_right)
+    if "acceleration_y" in scales:
+        scales["acceleration_y"] = _turned(scales["acceleration_y"], o.acceleration_right)
     if "steering" in scales:
         scales["steering"] = _turned(scales["steering"], o.steering_right, o.ratio)
 
@@ -306,6 +318,8 @@ def get_vehicle(
         raise HTTPException(409, str(error)) from None
     if found.mirrored:
         notes.append("GPS turns to the other side. Change the side of the positive yaw rate.")
+    for role, problem in moving.problems.items():
+        notes.append(PROBLEMS[role, problem].format(signals[role].name))
 
     start, end = sorted((body.start_ns, body.end_ns))
     first, last = np.searchsorted(found.t_ns, start), np.searchsorted(found.t_ns, end, "right")
@@ -343,6 +357,7 @@ def get_vehicle(
             "gaps": found.gaps,
             "from_wheels": from_wheels,
             "scale": found.scale,
+            "helped": moving.helped,
             "slips": slips,
             "t_ns": np.ascontiguousarray(t),
             "x": np.round(found.x[part], 3),

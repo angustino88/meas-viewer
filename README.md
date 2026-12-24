@@ -624,12 +624,24 @@ and white lights show the reverse gear. Turn the mouse wheel to zoom, drag to mo
 **Keep these signals**: they are used for every later recording that has all of these names. Units are converted. The texts of states
 are read, so `Pressed` and `Betaetigt` both switch the brake lights on.
 
+**What is suggested around the car.** Everything that the view can show, when the names are usual ones: other road users (`Obj01_DistX`),
+lane lines and road edges (`LaneLeft_C0`, `RoadEdgeRight_C0`), traffic signs (`Sign1_Type`), traffic lights (`TrafficLight1_Color`,
+`Ampel1_Farbe`), free space (`FreeSpace1_X`), the speed limit, the road and the state of the sensor. After an update of the viewer, click
+**Suggest** once for cars whose signals you have kept before.
+
+- Of several radars and cameras, only the one with the most signals is taken for the objects and for the state of the sensor. No name says
+  where the others are on the car. Add them with [**New sensor**](#several-sensors) or a mapping file. When there are sensors with a name,
+  **Suggest** only adds what none of them tells.
+- All suggested distances start at the front bumper. A camera is often behind the windscreen: then its signs and lights are drawn about
+  2 m too far ahead, until it is a sensor with a place of its own.
+
 | Path from | Needs | What to expect |
 |---|---|---|
 | GPS and car together | GPS, a speed or wheels, and best a yaw rate | The best one. GPS knows the place, and the car knows the exact movement. In a tunnel the path goes on without GPS |
 | GPS | Latitude and longitude | No growing error, but only as exact as the receiver. While the car stands or parks, its direction is rough |
 | Speed and yaw rate | Both signals | Smooth and good for single manoeuvres. The start is always upwards, because the direction to the north is not known |
 | Wheels only | Both rear wheels and the track width | Rough: the curves come from the small difference between left and right |
+| Speed and lateral acceleration | Both. Best with a steering signal too, for parking | Rough, but it needs no steering ratio. A road that is lower on one side looks like a curve |
 | Speed and steering | Both, the steering ratio and the wheelbase | Rough. Use it when there is no yaw rate |
 
 **Speed from the wheels.** With both wheels of an axle, best all four, the speed is calculated from them and not taken from the speed
@@ -639,12 +651,33 @@ signal. **Speed from** under **Signals** changes that.
   a longer way. They are calculated back with the yaw rate and the wheelbase, and compared with the rear ones.
 - Differences between the tyres are measured while the car drives steadily, and removed.
 - When the wheels do not agree, one of them slips. While braking, the fastest wheel is right, and while speeding up the slowest one.
-  Wheels that slip are red. If all four slip in the same way, nobody can see it.
+  Wheels that slip are red. If all four slip in the same way, only the [acceleration](#the-acceleration-of-the-car) can tell.
 - With GPS, the size of the tyres is measured too: the view says how much the speed is too high or too low, and corrects it.
-- Many sensors send 0 below about 3 km/h, so very slow parking is rough without GPS.
+- Many sensors send 0 below about 3 km/h, so very slow parking is rough without an acceleration or GPS.
 - Wheels in rpm or rad/s work too. They need the **Wheel radius**.
 
-**How exact it is** was measured in 40 invented drives with usual errors: tyres 1 % too large or small, slip while braking, a speed signal
+##### The acceleration of the car
+
+Both signals are optional, and are suggested by their names, such as `LongAccel`, `ax` or `Querbeschleunigung`.
+
+- **Ahead** (longitudinal) gives the speed while the wheels or the speed signal cannot: when all four wheels slip or lock, and when they send 0
+  although the car still rolls. The line below the picture says for how long. While the wheels grip, they are more exact, so nothing changes.
+- **To the side** (lateral) gives the curves when there is no yaw rate. It does not make the speed better, so it is not used for it. With a yaw
+  rate, it only checks that both have the same positive side.
+- Hills and the error of the sensor are measured before and after such a moment, and removed. A moment of more than 12 s is not corrected.
+- A sensor that does not fit to the changes of the speed is not used, for example with a wrong unit. A note says so. One that is positive
+  while the car brakes is turned round by itself.
+
+Measured in an invented drive, with a hill, a car that dives while it brakes, and usual noise. Real cars differ.
+
+| Largest error of the speed in a hard stop | Wheels | Wheels and acceleration |
+|---|---|---|
+| The wheels grip | 0.05 m/s | 0.05 m/s |
+| All four slip by 15 % | 0.98 m/s | 0.09 m/s |
+| All four slip by 40 % | 2.6 m/s | 0.12 m/s |
+| All four lock | 6.4 m/s | 0.11 m/s |
+
+**How exact the path is** was measured in 40 invented drives with usual errors: tyres 1 % too large or small, slip while braking, a speed signal
 that reads 0.5 to 4 % too high, a yaw rate that is wrong by 0.25 °/s, and GPS once a second with an error of about 2 m. Real cars differ.
 
 | Path from | Farthest away in 1 min | In 10 min | Error of 5 s of way | Error of the direction in 10 min |
@@ -664,7 +697,7 @@ stands. The viewer measures that at every stop of at least 1 s and removes it. W
   [What the numbers mean](#what-the-numbers-mean).
 - Where samples are missing for more than 1 s (GPS: 5 s) the path has a gap. It is not guessed.
 - On a long way the car is drawn larger than it is.
-- If the path is mirrored, change **Positive yaw rate** or **Positive steering** under **Signals**.
+- If the path is mirrored, change **Positive yaw rate**, **Positive steering** or **Positive to the side** under **Signals**.
 
 #### Other road users and lane lines
 
@@ -677,7 +710,9 @@ the recording and does not calculate what would happen with other inputs.
 - **One message for all objects.** Some radars send the same message again for each object, with its ID inside. Choose the ID too.
 - **Speed.** Radars usually send it relative to the car. The own speed is added, so a parked car **stands**. Without a signal for
   the speed to the side, the viewer cannot tell standing from crossing, and says so. In curves the speed is rough.
-- **Lane lines** are drawn from the distance, angle, curvature and its change: `y = c0 + tan(angle) x + curvature/2 x² + change/6 x³`.
+- **Lane lines** are drawn from the distance, angle, curvature and its change: `y = c0 + tan(angle) x + curvature/2 x² + change/6 x³`. The noise of the camera is
+  smoothed over 0.2 s to both sides, so nothing is late, and never from one line to the next. In 3D, the lines fade out at their ends. The exact values
+  are in the graph and the table.
 - An object is gone when its signal says so, when its existence probability is 0, when its ID means "invalid", when both distances are
   0 and there is no such signal, or when no new sample comes.
 - **Measured or predicted.** When a sensor only guesses where an object is, it is dashed, and pale in 3D. An object that a function of
@@ -691,7 +726,7 @@ the recording and does not calculate what would happen with other inputs.
 | Traffic signs | At their place, with their value. Known are speed limit, end of it, stop, give way, no overtaking, no entry and warning. Others are gray, with their text in the list |
 | Speed limit | In the list. This is what the car takes as valid now, from the camera or the map. It is not the same as a sign that is seen |
 | Traffic lights | At their place, with the lamp that is on |
-| Lane lines | Dashed or solid, from the type. Where a dash begins is not measured. The color of the line is in the list, because the picture has the color of the sensor |
+| Lane lines | Dashed or solid, from the type. Without a type, or when its numbers have no text and nobody said what they mean, a line is drawn solid, and the list says so. Where a dash begins is not measured. The color of the line is in the list, because the picture has the color of the sensor |
 | Edges of the road | As a strip: low for a curb, high for a guard rail. The height is only a picture for the type |
 | Free space | A light area from the sensor to its points |
 | State of the sensor | A note in the list when it is blind, too hot, has failed, is turned too far or is starting. Its mark on the car is then hollow |
@@ -776,6 +811,8 @@ axle, and `index` counts the wheels from the right to the left, as in OSI.
 |---|---|---|
 | `host_vehicle_data.vehicle_motion.velocity.x` | Speed: the most accurate one that you have | km/h |
 | `host_vehicle_data.vehicle_motion.orientation_rate.yaw` | Yaw rate. Needed for good curves | deg/s |
+| `host_vehicle_data.vehicle_motion.acceleration.x` | Longitudinal acceleration, for the speed while all wheels slip | m/s² |
+| `host_vehicle_data.vehicle_motion.acceleration.y` | Lateral acceleration, for the curves without a yaw rate | m/s² |
 | `host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_1.rotation_rate` | Front left wheel, in rpm, rad/s or km/h | km/h |
 | `host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_0.rotation_rate` | Front right wheel | km/h |
 | `host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_1.rotation_rate` | Rear left wheel | km/h |
@@ -1102,6 +1139,7 @@ Rules worth knowing before changing code:
   both use `findings.fixture.json`, so change them together.
 - All buses share the columns of a CAN frame. `domain/buses.py` says what channel and ID mean for each of them, and `shared/buses.ts` does it for
   the browser, so change them together.
+- How the signals of the things around the car are found by their names is in `services/around.py`.
 - What sensors can say in the vehicle view is listed in `processing/vocabulary.py`, and its names in the mapping file in
   `features/analysis/vehicleInputs.ts`. A test compares both. After a change, write the templates in `docs` again.
 - The `jobs` table is the source of truth. Redis only carries job IDs, so a lost or repeated message does no harm.

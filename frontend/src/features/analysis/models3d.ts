@@ -253,6 +253,35 @@ export function band(points: Point[], width: number, z: number): BufferGeometry 
   }
   return onRoad(v)
 }
+const even = (v: number) => { const x = Math.min(Math.max(v, 0), 1); return x * x * (3 - 2 * x) }
+/** How well a line can be seen at each place: it begins and ends softly, because a camera does not see it end there. */
+export function fading(points: { x: number; y: number }[]): (p: { x: number; y: number }) => number {
+  const [first, last] = [points[0]!, points.at(-1)!]
+  const length = Math.hypot(last.x - first.x, last.y - first.y) || 1
+  const [begins, ends] = [Math.min(1.5, length * 0.1), Math.min(15, length * 0.35)]
+  return (p) => even(Math.hypot(p.x - first.x, p.y - first.y) / begins) * even(Math.hypot(p.x - last.x, p.y - last.y) / ends)
+}
+const SOFT = 0.35 // of the width, to each side, over which it goes over into the road
+/** A band whose sides are soft, for a material with the opacity of each point. */
+export function softBand(points: Point[], width: number, z: number, opacity: (p: { x: number; y: number }) => number): BufferGeometry {
+  const [v, colors]: [number[], number[]] = [[], []]
+  const rows = points.map((p, i) => {
+    if (!p) return null
+    const [a, b] = [points[i - 1] ?? p, points[i + 1] ?? p]
+    const length = Math.hypot(b.x - a.x, b.y - a.y) || 1
+    const [nx, ny] = [((a.y - b.y) / length) * width, ((b.x - a.x) / length) * width]
+    const seen = opacity(p)
+    return [[0.5 + SOFT, 0], [0.5 - SOFT / 2, seen], [SOFT / 2 - 0.5, seen], [-0.5 - SOFT, 0]].map(([side, o]) => [p.x + nx * side!, p.y + ny * side!, o!] as const)
+  })
+  for (let i = 1; i < rows.length; i++) {
+    const [a, b] = [rows[i - 1], rows[i]]
+    if (!a || !b) continue
+    for (let k = 0; k < 3; k++) for (const [x, y, o] of [a[k]!, a[k + 1]!, b[k + 1]!, a[k]!, b[k + 1]!, b[k]!]) { v.push(x, y, z); colors.push(1, 1, 1, o) }
+  }
+  const geometry = onRoad(v)
+  geometry.setAttribute('color', new Float32BufferAttribute(colors, 4))
+  return geometry
+}
 function onRoad(v: number[]) {
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new Float32BufferAttribute(v, 3))

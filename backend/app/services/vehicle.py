@@ -1,6 +1,5 @@
 """Which signals of a recording move the car in the vehicle view, and which are around it."""
 
-import re
 from collections import defaultdict
 from dataclasses import dataclass
 
@@ -18,6 +17,7 @@ from app.domain.models import Signal, VehicleSetup, utcnow
 from app.processing import wheels
 from app.processing.names import words
 from app.processing.units import kind_of
+from app.services.around import suggest_around
 from app.services.matching import LIKELY, Row, rows_of, score, the_one, usable
 
 MOST_SETUPS = 100  # per user
@@ -28,11 +28,24 @@ class Role:
     names: list[str]  # what such a signal is often called
     needs: set[str]  # one of these words must be in the name or the message
     unit: str = ""  # of the same kind, or none
+    also: frozenset[str] = frozenset()  # and one of these, in the name
 
 
 ROLES = {
     "speed": Role(["VehicleSpeed"], {"speed"}, "km/h"),
     "yaw_rate": Role(["YawRate", "VehicleYawRate"], {"yaw"}, "deg/s"),
+    "acceleration_x": Role(
+        ["LongitudinalAcceleration", "AccelerationX", "Ax"],
+        {"acceleration", "ax"},
+        "m/s2",
+        frozenset({"longitudinal", "x", "ax"}),
+    ),
+    "acceleration_y": Role(
+        ["LateralAcceleration", "AccelerationY", "Ay"],
+        {"acceleration", "ay"},
+        "m/s2",
+        frozenset({"lateral", "y", "ay"}),
+    ),
     "steering": Role(
         ["SteeringWheelAngle", "SteeringAngle", "SteeringWheelPosition"], {"steering"}, "deg"
     ),
@@ -47,12 +60,20 @@ ROLES = {
         ["Longitude", "GPS_Long", "GPS_Longitude"], {"longitude", "longitudinal"}, "deg"
     ),
 }
+# What a function wants, or about the signal. Not what is measured
+_NOT_MEASURED = {
+    "request", "req", "requested", "target", "tgt", "desired", "set", "setpoint", "min", "max",
+    "limit", "cruise", "error", "invalid", "valid", "state", "offset", "wheel", "pedal", "obj",
+    "object",
+}  # fmt: skip
 _NOT_A_BRAKE = {"temperature", "torque", "current", "voltage", "angle"}
 
 
 def _points(role: Role, x: Row) -> float:
     a, unit = words(x.name), kind_of(x.unit)
     if not role.needs & (a | words(x.group)):
+        return 0.0
+    if role.also and (not role.also & a or a & _NOT_MEASURED):
         return 0.0
     if role.unit:
         if unit != kind_of(role.unit) and x.unit.strip():
@@ -117,108 +138,6 @@ def suggest(s: Session, measurement_id: str) -> tuple[dict[str, str], dict[str, 
     if not {"latitude", "longitude"} <= set(found):
         found = {k: v for k, v in found.items() if k not in ("latitude", "longitude")}
     return found | around, adjust
-
-
-_OBJECT = re.compile(r"(?:object|objekt|obj|target|tgt|track|trk)[a-z]{0,6}?[ _]?(\d{1,3})?", re.I)
-_COEFFICIENT = re.compile(r"(?<![A-Za-z])[cC]_?([0-3])(?!\d)|(?<=[a-z\d_])C_?([0-3])(?!\d)")
-_AHEAD = {"x", "longitudinal", "dx", "vx"}
-_SIDE = {"y", "lateral", "dy", "vy"}
-
-
-def _of_object(a: frozenset[str]) -> str | None:
-    """Which value of an object this is, from the words of its name."""
-    if a & {"acceleration", "ax", "ay", "std", "rms", "variance", "quality", "error"}:
-        return None
-    ahead, side = bool(a & _AHEAD), bool(a & _SIDE)
-    if a & {"speed", "vrel", "vabs", "vx", "vy"}:
-        return "speed_x" if ahead and not side else "speed_y" if side and not ahead else None
-    if a & {"distance", "position", "dx", "dy"} and ahead != side:
-        return "distance_x" if ahead else "distance_y"
-    for name, known in (
-        ("length", {"length", "laenge", "länge"}),
-        ("width", {"width", "breite"}),
-        ("type", {"type", "class", "classification", "klasse", "typ"}),
-        ("id", {"id"}),
-        ("valid", {"valid", "validity", "exist", "exists", "existence", "detected"}),
-        ("heading", {"heading", "orientation"}),
-    ):
-        if a & known:
-            return name
-    return None
-
-
-def _of_line(name: str, a: frozenset[str]) -> tuple[str, float] | None:
-    """Which value of a lane line this is, and its factor.
-
-    A line is often sent as c0 + c1 x + c2 x^2 + c3 x^3, where c2 is half of the curvature.
-    """
-    if found := _COEFFICIENT.search(name):
-        n = int(found[1] or found[2])
-        return [("offset", 1), ("angle", 1), ("curvature", 2), ("curvature_change", 6)][n]
-    if a & {"curvature", "curv", "curve", "kruemmung", "krümmung"}:
-        change = a & {"rate", "change", "derivative", "deriv", "aenderung"}
-        return ("curvature_change" if change else "curvature"), 1
-    for value, known in (
-        ("valid", {"valid", "validity", "quality", "detected"}),
-        ("range", {"range"}),
-        ("angle", {"angle", "heading"}),
-        ("offset", {"offset", "distance", "position"}),
-    ):
-        if a & known:
-            return value, 1
-    return None
-
-
-def suggest_around(rows: list[Row]) -> tuple[dict[str, str], dict[str, Adjust]]:
-    """Other road users and lane lines with common names, such as Obj01_DistX."""
-    families: dict[tuple, dict[str, dict[str, Row]]] = defaultdict(lambda: defaultdict(dict))
-    lines: dict[str, dict[str, tuple[Row, float]]] = defaultdict(dict)
-    for x in sorted(rows, key=lambda x: (len(x.name), x.name, x.source, x.group)):
-        a = words(x.name)
-        inside, outside = _OBJECT.search(x.name), _OBJECT.search(x.group)
-        if (inside or outside) and (value := _of_object(a)):
-            # The number is in the name of the signal, or only in the name of the message.
-            hit, where = (inside, x.name) if inside and inside[1] else (outside, x.group)
-            number = str(int(hit[1])) if hit and hit[1] else ""
-            start = where[: hit.start(1)] if number else ""
-            families[x.source, start, hit is inside][number].setdefault(value, x)
-            continue
-        b = a | words(x.group)
-        if b & {"lane", "line", "lanes", "lines", "spur", "linie"} and len(b & {"left", "right"}):
-            # The name of the signal says it better than that of the message.
-            side = a & {"left", "right"} or b & {"left", "right"}
-            if len(side) != 1 or not (known := _of_line(x.name, a)):
-                continue
-            more = "next_" if b & {"next", "adjacent", "neighbour", "neighbor", "outer"} else ""
-            lines[more + min(side)].setdefault(known[0], (x, known[1]))
-
-    found, adjust = {}, {}
-    complete = []
-    for (_, _, in_name), family in families.items():
-        # "Obj_1_General" and "Obj_3_Extended" are two messages about every object, not two objects.
-        if not in_name and sum(_is_object(n, p) for n, p in family.items()) == 1:
-            merged = {k: x for n in sorted(family, reverse=True) for k, x in family[n].items()}
-            if "id" in merged:
-                family = {"": merged}
-        complete.append({n: parts for n, parts in family.items() if _is_object(n, parts)})
-    if best := max(complete, key=lambda f: sum(map(len, f.values())), default=None):
-        # Numbers and no numbers do not go together.
-        numbered = {n: p for n, p in best.items() if n} or best
-        for number, parts in numbered.items():
-            thing = f"object.{number}" if number else "object"
-            found |= {f"{thing}.{value}": x.id for value, x in parts.items()}
-    for side, parts in lines.items():
-        if "offset" not in parts:
-            continue
-        for value, (x, factor) in parts.items():
-            found[f"lane.{side}.{value}"] = x.id
-            if factor != 1:
-                adjust[f"lane.{side}.{value}"] = Adjust(factor=factor)
-    return found, adjust
-
-
-def _is_object(number: str, parts: dict[str, Row]) -> bool:
-    return {"distance_x", "distance_y"} <= set(parts) and bool(number or "id" in parts)
 
 
 def _setups(s: Session, owner: str) -> list[VehicleSetup]:

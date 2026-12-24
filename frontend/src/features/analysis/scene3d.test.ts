@@ -1,6 +1,6 @@
 import { Box3, Mesh, MeshBasicMaterial } from 'three'
 import { expect, it } from 'vitest'
-import { band, car, type Kind, look, other, SIZE, smooth } from './models3d'
+import { band, car, fading, type Kind, look, other, SIZE, smooth, softBand } from './models3d'
 import { CAMERAS, drivenAt, inside, shapeOf } from './scene3d'
 import { FRONT, REAR, type Seen } from './surroundings'
 
@@ -52,6 +52,18 @@ it('draws what the sensor that knows the type sees, in its size', () => {
   expect(shapeOf([seen({ moves: 0.4 })]).heading).toBe(0)
   expect(shapeOf([seen({ moves: 3, heading: 0.2 })]).heading).toBe(0.2) // the sensor knows it better
   expect(shapeOf([seen({ name: 'Pedestrian', moves: 1.5 })]).heading).toBe(1.5)
+})
+
+it('lets lines begin, end and go over into the road softly', () => {
+  const points = Array.from({ length: 51 }, (_, x) => ({ x, y: 0 }))
+  const seen = fading(points)
+  expect([0, 25, 50].map((x) => seen({ x, y: 0 }))).toEqual([0, 1, 0])
+  expect(seen({ x: 40, y: 0 })).toBeGreaterThan(seen({ x: 45, y: 0 }))
+  const geometry = softBand([...points.slice(0, 11), null, ...points.slice(20)], 0.2, 0.03, seen)
+  const [place, color] = [geometry.getAttribute('position'), geometry.getAttribute('color')]
+  expect([place.count, color.itemSize, color.count]).toEqual([(10 + 30) * 18, 4, (10 + 30) * 18])
+  const at25 = Array.from({ length: place.count }, (_, i) => i).filter((i) => place.getX(i) === 25)
+  for (const i of at25) expect(color.getW(i)).toBe(Math.abs(place.getY(i)) > 0.1 ? 0 : 1)
 })
 
 it('makes bands on the road, with gaps', () => {

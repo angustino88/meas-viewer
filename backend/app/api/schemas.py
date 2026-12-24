@@ -445,7 +445,8 @@ class XyQuery(BaseModel):
 
 VehicleRole = Literal[
     "speed", "wheel_speed_fl", "wheel_speed_fr", "wheel_speed_rl", "wheel_speed_rr",
-    "yaw_rate", "steering", "brake", "gear", "latitude", "longitude",
+    "yaw_rate", "acceleration_x", "acceleration_y", "steering", "brake", "gear",
+    "latitude", "longitude",
 ]  # fmt: skip
 # object.3.distance_x is of the third object. Without a number, one message is sent for each
 # object, and object.id says which one it is. With several sensors, the name of the sensor is in
@@ -491,7 +492,8 @@ class VehicleOptions(BaseModel):
     ratio: float = Field(default=15, ge=0.5, le=50)  # of the steering wheel to the road wheels
     yaw_right: bool = False  # positive to the right
     steering_right: bool = False
-    path: Literal["auto", "all", "gps", "yaw_rate", "wheels", "steering"] = "auto"
+    acceleration_right: bool = False  # the one to the side
+    path: Literal["auto", "all", "gps", "yaw_rate", "wheels", "lateral", "steering"] = "auto"
     track: float = Field(default=1.55, ge=0.5, le=3)  # m between the left and the right wheel
     wheel_radius: float = Field(default=0.32, ge=0.1, le=1)  # m, for wheels in rpm
     speed_signal: bool = False  # the speed of the car from its own signal, not from the wheels

@@ -1,5 +1,8 @@
 """The vehicle view: the path from the signals of the car, and which signals these are."""
 
+import re
+from collections import Counter
+
 import can
 import numpy as np
 import pytest
@@ -24,8 +27,9 @@ from app.samples import (
     vehicle_wheels,
     write_vehicle_log,
 )
+from app.services.around import suggest_around
 from app.services.matching import Row
-from app.services.vehicle import ROLES, _points, suggest_around, suggest_wheels
+from app.services.vehicle import ROLES, _points, suggest_wheels
 
 NS = 1_000_000_000
 SECONDS = 100
@@ -131,6 +135,84 @@ def test_wheels_that_slip():
     start = (m.t_ns > 5 * NS) & (m.t_ns < 10 * NS)
     assert np.abs(m.speed - true_speed(m))[start].max() < 0.3
     assert m.slips["wheel_speed_rl"][start].any() and not m.slips["wheel_speed_fr"][start].any()
+
+
+HILLS = np.interp(T, [0, 40, 100], [0, 0.4, -0.3])
+AHEAD = 1.04 * np.gradient(TRUE["speed"], T) + HILLS + 0.1  # the car dives while it brakes
+SIDE = TRUE["speed"] * TRUE["yaw_rate"] - 0.2  # the road is lower on the right
+
+
+def slides(most):
+    """All four wheels in the hard stop."""
+    healthy = vehicle_wheels(T, TRUE, locks=False)
+    slip = 1 - np.interp(T, [66.1, 66.4, 67.6, 67.9], [0, most, most, 0])
+    return rolled(**{k: v * slip for k, v in healthy.items()})
+
+
+@pytest.mark.parametrize("most", [0.15, 0.4, 1])
+@pytest.mark.parametrize("turned", [1, -1])
+def test_the_acceleration_knows_the_speed_while_all_wheels_slip(most, turned):
+    i = by_wheels(wheels=slides(most))
+    alone = motion.calculate(i, "yaw_rate")
+    assert np.abs(alone.speed - true_speed(alone)).max() > 0.9 and alone.helped is None
+    i.acceleration_x = series(AHEAD * turned)
+    m = motion.calculate(i, "yaw_rate")
+    assert np.abs(m.speed - true_speed(m)).max() < 0.15
+    assert 1 < m.helped < 5
+    assert m.problems == ({} if turned == 1 else {"acceleration_x": "turned"})
+    # Now it is seen that they slip, only then, and all of them.
+    t = m.t_ns / NS
+    for slips in m.slips.values():
+        assert slips[(t > 66.6) & (t < 67.4)].all() and not slips[(t < 65.5) | (t > 69)].any()
+
+
+def test_the_acceleration_changes_nothing_while_the_wheels_grip():
+    i = by_wheels(wheels=slides(0))
+    before = motion.calculate(i, "yaw_rate").speed
+    i.acceleration_x = series(AHEAD)
+    m = motion.calculate(i, "yaw_rate")
+    assert m.helped == 0 and np.array_equal(m.speed, before)
+    # A sensor that says something else, or whose unit is wrong, is not used.
+    for wrong in (AHEAD / 9.81, np.sin(T)):
+        i.wheels, i.acceleration_x = slides(0.4), series(wrong)
+        m = motion.calculate(i, "yaw_rate")
+        assert m.problems == {"acceleration_x": "wrong"} and m.helped is None
+    # And neither is one that is missing in the moment that matters.
+    some = (T < 66) | (T > 69)
+    i.acceleration_x = Series(series(AHEAD).t[some], AHEAD[some])
+    assert np.isfinite(motion.calculate(i, "yaw_rate").speed).all()
+
+
+def test_wheels_that_say_0_while_the_car_rolls_slowly():
+    cut = {k: Series(s.t, np.where(s.v < 0.83, 0, s.v)) for k, s in slides(0).items()}
+    rolls = (np.abs(TRUE["speed"]) > 0.1) & (np.abs(TRUE["speed"]) < 0.8)
+    for signals, best, worst in (({}, 0.7, 0.9), ({"acceleration_x": series(AHEAD)}, 0, 0.2)):
+        m = motion.calculate(by_wheels(wheels=cut, **signals), "yaw_rate")
+        wrong = np.abs(np.interp(T, m.t_ns / NS, m.speed) - TRUE["speed"])[rolls]
+        assert best <= wrong.max() < worst
+    # It stands when the car stands.
+    assert not m.speed[(m.t_ns > 72 * NS) & (m.t_ns < 76 * NS)].any()
+
+
+def test_the_speed_signal_and_a_short_recording_of_one_stop():
+    short = (T > 60) & (T < 72)
+    slip = 1 - np.interp(T, [66.1, 66.4, 67.6, 67.9], [0, 0.3, 0.3, 0])
+    t = (T[short] * NS).astype("int64")
+    i = motion.Inputs(speed=Series(t, np.abs(TRUE["speed"] * slip)[short]),
+                      acceleration_x=Series(t, AHEAD[short]))  # fmt: skip
+    m = motion.calculate(i, "straight")
+    assert np.abs(m.speed - true_speed(m)).max() < 0.15 and m.helped > 1
+
+
+def test_curves_from_the_acceleration_to_the_side():
+    i = by_wheels(yaw_rate=None, latitude=None, acceleration_y=series(SIDE))
+    assert motion.methods(i) == ["wheels", "lateral", "steering", "straight"]
+    way, turned = errors(motion.calculate(i, "lateral"))
+    assert way < 1.5 and turned < 1  # parking is from the steering
+    i = by_wheels(acceleration_y=series(-SIDE))
+    assert motion.calculate(i, "yaw_rate").problems == {"acceleration_y": "turned"}
+    i.acceleration_y = series(SIDE)
+    assert motion.calculate(i, "yaw_rate").problems == {}
 
 
 def test_a_wheel_without_samples_does_not_stop_the_car():
@@ -314,6 +396,16 @@ def test_repeated_and_invalid_positions():
     ("latitude", "GPS_Lat", "deg", "", True),
     ("latitude", "LateralAccel", "m/s2", "", False),
     ("latitude", "Lat", "", "", False),
+    ("acceleration_x", "LongAccel", "m/s2", "", True),
+    ("acceleration_x", "Laengsbeschleunigung", "m/s^2", "", True),
+    ("acceleration_x", "ax", "g", "", True),
+    ("acceleration_x", "LatAccel", "m/s2", "", False),
+    ("acceleration_x", "ACC_LongAccelReq", "m/s2", "", False),
+    ("acceleration_x", "AccelPedalPosition", "%", "", False),
+    ("acceleration_y", "LateralAcceleration", "", "", True),
+    ("acceleration_y", "AccelerationY", "m/s2", "", True),
+    ("acceleration_y", "Querbeschleunigung", "m/s2", "", True),
+    ("acceleration_y", "AccelerationX", "m/s2", "", False),
     ("longitude", "Longitude", "", "", True),
 ])  # fmt: skip
 def test_suggestions(role, name, unit, group, good):
@@ -364,6 +456,7 @@ def test_the_view_of_a_can_log(client, drive):
     assert setup["known"] is False
     assert {k: names[i] for k, i in setup["signals"].items() if "." not in k} == {
         "speed": "VehicleSpeed", "yaw_rate": "YawRate", "steering": "SteeringWheelAngle",
+        "acceleration_x": "LongAccel", "acceleration_y": "LatAccel",
         "brake": "BrakePressed", "gear": "GearPosition",
         "latitude": "Latitude", "longitude": "Longitude",
         **{f"wheel_speed_{x.casefold()}": f"WheelSpeed{x}" for x in ("FL", "FR", "RL", "RR")},
@@ -371,7 +464,7 @@ def test_the_view_of_a_can_log(client, drive):
     setup["signals"] = {k: i for k, i in setup["signals"].items() if "." not in k}
     r = ask(client, drive, setup["signals"], max_points=500)
     assert r["method"] == "all" and r["notes"] == [] and r["from_wheels"]
-    assert r["methods"] == ["all", "gps", "yaw_rate", "wheels", "steering"]
+    assert r["methods"] == ["all", "gps", "yaw_rate", "wheels", "lateral", "steering"]
     assert r["scale"] == pytest.approx(1 / 1.001, abs=0.002)
     whole = ask(client, drive, setup["signals"], max_points=10_000)
     slips = {role: np.array(v) for role, v in whole["slips"].items()}
@@ -384,6 +477,16 @@ def test_the_view_of_a_can_log(client, drive):
     assert r["braking"][np.searchsorted(r["t_ns"], 67 * NS)]
     assert r["value_tables"]["gear"]["14"] == "R"
     assert r["speed"][at] == pytest.approx(-1.5, abs=0.01)
+
+    assert r["helped"] is not None and gps["helped"] is not None
+    lateral = ask(client, drive, setup["signals"], options={"path": "lateral"})
+    assert lateral["method"] == "lateral" and lateral["notes"] == []
+    mirrored = ask(client, drive, setup["signals"],
+                   options={"path": "yaw_rate", "acceleration_right": True})  # fmt: skip
+    assert "LatAccel and the yaw rate have different sides" in mirrored["notes"][0]
+    adjust = {"acceleration_x": {"factor": 0.1}, "acceleration_y": {"unit": "g"}}
+    wrong = ask(client, drive, setup["signals"], adjust=adjust)
+    assert "LongAccel does not fit" in wrong["notes"][0] and wrong["helped"] is None
 
     r = ask(client, drive, setup["signals"], options={"path": "yaw_rate"})
     assert r["stops"] == 3 and r["offset"] == pytest.approx(0.2, abs=0.02)
@@ -485,7 +588,7 @@ def around(client, mid, signals, status=200, **body):
 
 def test_others_are_where_they_really_are(client, drive):
     setup = client.get(f"{API}/measurements/{drive}/vehicle-setup").json()
-    assert len([k for k in setup["signals"] if k.startswith("object.")]) == 32 * 10
+    assert len([k for k in setup["signals"] if k.startswith("object.")]) == 32 * 29
     r = around(client, drive, setup["signals"])
     truth = vehicle_radar(T, TRUE, vehicle_traffic(T, TRUE))
     t = np.array(r["t_ns"]) / NS
@@ -693,12 +796,43 @@ def test_the_mapping_of_the_own_car(client, drive):
     ("ObjVrelLong", "Obj12", ["ObjDistLong", "ObjDistLat"], "object.12.speed_x"),
     ("Track_02_dx", "", ["Track_02_dy"], "object.2.distance_x"),
     ("Objekt4_Breite", "", ["Objekt4_PosX", "Objekt4_PosY"], "object.4.width"),
-    ("Obj01_AccelX", "", ["Obj01_DistX", "Obj01_DistY"], None),
+    ("Obj01_AccelX", "", ["Obj01_DistX", "Obj01_DistY"], "object.1.acceleration_x"),
+    ("Obj01_DistXStd", "", ["Obj01_DistX", "Obj01_DistY"], "object.1.distance_x_error"),
+    ("Obj01_ExistProb", "", ["Obj01_DistX", "Obj01_DistY"], "object.1.existence"),
+    ("Obj01_DistX_Error", "", ["Obj01_DistX", "Obj01_DistY"], None),
     ("Obj01_DistX", "", [], None),  # nobody knows on which side it is
     ("LaneLeft_C0", "", [], "lane.left.offset"),
     ("C2", "Lane_Right", ["C0"], "lane.right.curvature"),
     ("NextLaneLeft_Offset", "", [], "lane.next_left.offset"),
     ("VFC_LaneHdr_AliveCtr", "", [], None),
+    ("LaneLeft_LaneWidth", "", ["LaneLeft_C0"], "lane.left.lane_width"),
+    ("LaneLeft_MarkingType", "", ["LaneLeft_C0"], "lane.left.type"),
+    ("LaneLeft_Classification", "", ["LaneLeft_C0"], "lane.left.type"),
+    ("LeftLinePattern", "", ["LaneLeft_C0"], "lane.left.type"),
+    ("LaneChangeLeft_Active", "", ["LaneLeft_C0"], None),
+    ("RoadEdgeRight_C0", "", [], "lane.road_edge_right.offset"),
+    ("TrafficLight2_Color", "", [], "light.2.color"),
+    ("TL_1_State", "", ["TL_1_DistX"], "light.1.color"),
+    ("DistX", "CameraTrafficLight_03", ["Color"], "light.3.distance_x"),
+    ("Ampel1_Farbe", "", [], "light.1.color"),
+    ("TrafficLight_Colour", "", [], "light.1.color"),
+    ("TrafficLight_Valid", "", [], None),  # without a color it says nothing
+    ("HeadLight1_State", "", ["HeadLight1_Color"], None),
+    ("TrafficSign04_Type", "", [], "sign.4.type"),
+    ("TrafficSign_Type_2", "", ["TrafficSign_Type_1"], "sign.2.type"),
+    ("TrafficSignSpeedLimit", "", [], "sign.1.value"),
+    ("Sign_Type", "SignList", ["Sign_ID"], "sign.type"),
+    ("Value", "CameraSign_1", ["Type"], "sign.1.value"),
+    ("SteeringAngleSign", "", ["YawRate_Sign_Valid"], None),
+    ("TurnSignal1_Type", "", [], None),
+    ("FreeSpace_2_X", "", ["FreeSpace_2_Y", "FreeSpace_1_X", "FreeSpace_1_Y"], "point.2.x"),
+    ("ISA_SpeedLimit", "", [], "limit.value"),
+    ("EngineSpeedLimit", "", [], None),
+    ("SpeedLimiterActive", "", [], None),
+    ("Radar_Blind", "", ["Obj1_DistX", "Obj1_DistY"], "health.blind"),
+    ("Radar_Blind", "", [], None),  # and nothing that it sees
+    ("Road_Curvature", "", ["LaneLeft_C0"], "road.curvature"),
+    ("RoadWheelAngle", "", ["LaneLeft_C0"], None),
 ])  # fmt: skip
 def test_names_of_things_around(name, group, others, key):
     rows = [Row(x, x, "", "", "numeric", None, group, "CAN 1", 9) for x in (name, *others)]
@@ -706,6 +840,28 @@ def test_names_of_things_around(name, group, others, key):
     assert [k for k, i in found.items() if i == name] == ([key] if key else [])
     if name == "C2":  # half of the curvature
         assert adjust[key].factor == 2
+
+
+def test_the_state_of_a_light_is_only_a_color_when_its_texts_say_so():
+    def state(texts):
+        return Row("1", "TrafficLight1_State", "", "", "numeric", texts, "", "CAN 1", 9)
+
+    assert suggest_around([state({"1": "Red", "2": "Green"})])[0] == {"light.1.color": "1"}
+    assert suggest_around([state({"0": "Init", "1": "Tracked"})])[0] == {}
+
+
+def test_everything_around_the_sample_is_suggested(client, drive):
+    setup = client.get(f"{API}/measurements/{drive}/vehicle-setup?suggest=true").json()
+    count = Counter(re.sub(r"\..*", "", k) for k in setup["signals"] if "." in k)
+    assert count == {"object": 32 * 29, "lane": 4 * 17 + 2 * 7, "sign": 4 * 15, "light": 3 * 14,
+                     "point": 12 * 2, "space": 2, "limit": 4, "road": 3, "health": 9}  # fmt: skip
+    r = around(client, drive, setup["signals"], adjust=setup["adjust"])
+    assert r["notes"] == []
+    at = int(np.searchsorted(np.array(r["t_ns"]) / NS, 67))
+    assert r["texts"][int(r["lights"][0]["color"][at])] == "Red"
+    assert len(r["signs"]) == 4 and len(r["spaces"][""]["points"]) == 12
+    edge = r["lanes"]["road_edge_left"]["offset"][int(np.searchsorted(r["t_ns"], 12 * NS))]
+    assert edge == pytest.approx(5.4, abs=0.02)
 
 
 def test_objects_can_be_missing_in_a_remembered_choice(client, drive):

@@ -11,7 +11,7 @@ import { SignalPicker } from './SignalPicker'
 import { adjustText, canMove, chosenSignals, type Draft, hasWheels, namesOf, partOf, ROLES, sameSetup, useVehicle } from './vehicle'
 import { type KindName, KINDS, type Side as LineSide, SIDES, valuesOf } from './vehicleInputs'
 import {
-  adjusted, inputFor, inputOf, isAround, isListed, isSensorName, keyFor, kindOf, MOST_SENSORS, NEW_SENSOR, numbersOf, optionsOf, others, readKey, readMapping, sensorsOf, splitKey, without, writeMapping,
+  adjusted, inputFor, inputOf, isAround, isListed, isSensorName, keyFor, kindOf, MOST_SENSORS, NEW_SENSOR, numbersOf, optionsOf, others, readKey, readMapping, sensorsOf, splitKey, without, withSuggestion, writeMapping,
 } from './vehicleMap'
 
 const MOST_BYTES = 2e6
@@ -58,12 +58,7 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
   })
   const suggest = useMutation({
     mutationFn: () => api.vehicleSetup(measurementId, true),
-    onSuccess: (found) => {
-      // Nobody can guess the sensors with names. They stay as they are, without a second one from the suggestion.
-      const named = sensorsOf(current).some(Boolean)
-      const [mine, theirs] = [without(current, (key) => !named || !isAround(key)), without({ ...current, ...found }, (key) => named && isAround(key))]
-      useVehicle.setState({ draft: { signals: { ...theirs.signals, ...mine.signals }, adjust: { ...theirs.adjust, ...mine.adjust }, options: current.options }, problems: [], editing: true, path: null })
-    },
+    onSuccess: (found) => useVehicle.setState({ draft: withSuggestion(current, found), problems: [], editing: true, path: null }),
   })
   const sensors = sensorsOf(current)
   const remove = (sensor: string) => {
@@ -85,7 +80,7 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
         <button type="button" title="Fill all fields from a mapping file" onClick={() => chooseMapping(groups, current, setError)}>Load mapping</button>
         <button type="button" title="A table for Excel with all inputs, and the signals that are chosen here"
           onClick={() => download(new Blob([writeMapping(current, groups)], { type: 'text/csv' }), 'vehicle_mapping.csv')}>Save mapping</button>
-        <button type="button" title="Look for the signals by their names again" disabled={suggest.isPending} onClick={() => suggest.mutate()}>Suggest</button>
+        <button type="button" title="Look for the signals by their names again: of the own car, and of everything around it" disabled={suggest.isPending} onClick={() => suggest.mutate()}>Suggest</button>
       </div>
       {failed && <Notice tone="error">{failed}</Notice>}
       {problems.length > 0 && (
@@ -102,6 +97,7 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
       {wheels && <NumberField label="Track width" title="From the middle of the left wheel to the middle of the right wheel. In a curve they do not turn equally fast." value={current.options.track} min={0.5} max={3} unit="m" onChange={(track) => option({ track })} />}
       {turns && <NumberField label="Wheel radius" title="From the middle of the wheel to the road. Needed because these signals are turns, not speeds." value={current.options.wheel_radius} min={0.1} max={1} unit="m" onChange={(wheel_radius) => option({ wheel_radius })} />}
       {chosen.has('yaw_rate') && <Side label="Positive yaw rate" right={current.options.yaw_right} onChange={(yaw_right) => option({ yaw_right })} />}
+      {chosen.has('acceleration_y') && <Side label="Positive to the side" right={current.options.acceleration_right} onChange={(acceleration_right) => option({ acceleration_right })} />}
       {chosen.has('steering') && (
         <>
           <Side label="Positive steering" right={current.options.steering_right} onChange={(steering_right) => option({ steering_right })} />

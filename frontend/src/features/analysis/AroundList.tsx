@@ -3,7 +3,7 @@ import { useTheme } from '../../shared/theme'
 import { Spinner } from '../../shared/ui'
 import type { Light, Sign } from './roadside'
 import { drawLight, drawSign } from './signs'
-import { heightText, type Line, metres, nameOf, paceText, placeText, type Scene, type Seen, sideText, spread } from './surroundings'
+import { heightText, lineText, metres, nameOf, paceText, placeText, type Scene, type Seen, sideText, spread } from './surroundings'
 import type { Fact } from './told'
 import { useVehicle } from './vehicle'
 import { sensorColor } from './vehicleDrawing'
@@ -20,7 +20,7 @@ export function AroundList({ scene, sensors }: { scene: Scene | null; sensors: s
   const dot = (sensor: string) => several && <i className="sensor-dot" title={sensorName(sensor)} style={{ background: `var(${sensorColor(sensor, sensors)})` }} />
   if (!scene) return <section className="road-users" aria-label="Around the car"><h3>Around the car</h3><Spinner label="Reading" /></section>
   const { groups, signs, lights, limits, health, roads } = scene
-  const lines = scene.lines.filter((x) => x.facts.length)
+  const lines = scene.lines.filter((x) => x.facts.length || x.guessed)
   const seenBy = (sensor: string) => scene.objects.filter((o) => o.sensor === sensor).length
   return (
     <section className="road-users" aria-label="Around the car">
@@ -71,11 +71,13 @@ export function AroundList({ scene, sensors }: { scene: Scene | null; sensors: s
       <Part title="Traffic lights" all={lights}>{(x) => <Item facts={x.facts}><b className="with-icon"><Icon lamps={x} />{dot(x.sensor)}{x.name}{x.flashing && ', flashing'}</b><span>{whereText(x)}</span></Item>}</Part>
       <Part title="Traffic signs" all={signs}>{(x) => <Item facts={x.facts}><b className="with-icon"><Icon kind={x.kind} label={x.label} />{dot(x.sensor)}{x.name}{x.label && ` ${x.label}`}</b><span>{whereText(x)}</span></Item>}</Part>
       <Part title="Lines" all={lines}>{(x) => <Item facts={x.facts}><b>{dot(x.sensor)}{SIDES[x.side]}</b><span>{lineText(x)}</span></Item>}</Part>
+      {lines.some((x) => x.guessed) && (
+        <p className="muted small">Lines with an unknown type are drawn solid, also when they are dashed. If the camera sends the type, choose it under <b>Signals</b>, Lane lines, <b>Type</b>. The pencil next to it says which number is dashed.</p>
+      )}
       <Part title="Road" all={roads}>{(x) => <><b>{dot(x.sensor)}Road</b><Facts facts={x.facts} /></>}</Part>
     </section>
   )
 }
-const lineText = ({ facts }: Line) => facts.filter(([name]) => name === 'Type' || name === 'Color').map(([, text]) => text.toLowerCase()).join(', ')
 
 function Part<T extends { sensor: string; key?: string; side?: string }>({ title, all, children }: { title: string; all: T[]; children: (one: T) => ReactNode }) {
   if (!all.length) return null

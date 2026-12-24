@@ -7,10 +7,12 @@ export const ROLES: { role: VehicleRole; label: string }[] = [
   { role: 'speed', label: 'Speed' },
   { role: 'wheel_speed_fl', label: 'Wheel front left' }, { role: 'wheel_speed_fr', label: 'Wheel front right' },
   { role: 'wheel_speed_rl', label: 'Wheel rear left' }, { role: 'wheel_speed_rr', label: 'Wheel rear right' },
-  { role: 'yaw_rate', label: 'Yaw rate' }, { role: 'steering', label: 'Steering wheel' }, { role: 'brake', label: 'Brake' },
+  { role: 'yaw_rate', label: 'Yaw rate' },
+  { role: 'acceleration_x', label: 'Acceleration ahead' }, { role: 'acceleration_y', label: 'Acceleration to the side' },
+  { role: 'steering', label: 'Steering wheel' }, { role: 'brake', label: 'Brake' },
   { role: 'gear', label: 'Gear' }, { role: 'latitude', label: 'GPS latitude' }, { role: 'longitude', label: 'GPS longitude' },
 ]
-export const METHODS: Record<VehicleMethod, string> = { all: 'GPS and car together', gps: 'GPS', yaw_rate: 'Speed and yaw rate', wheels: 'Wheels only', steering: 'Speed and steering', straight: 'Speed only' }
+export const METHODS: Record<VehicleMethod, string> = { all: 'GPS and car together', gps: 'GPS', yaw_rate: 'Speed and yaw rate', wheels: 'Wheels only', lateral: 'Speed and lateral acceleration', steering: 'Speed and steering', straight: 'Speed only' }
 
 export type Signals = Record<string, string>
 export interface Draft { signals: Signals; adjust: Record<string, Adjust>; options: VehicleOptions }
@@ -194,6 +196,11 @@ export function readout(value: number | string | null | undefined, table: Record
 
 /** How the path came about, and how far it can be trusted. */
 export function trustOf(data: VehicleData): string {
+  const helped = data.helped && data.helped >= 0.1 ? ` For ${data.helped < 10 ? data.helped.toFixed(1) : Math.round(data.helped)} s, the speed is from the acceleration, because ${data.from_wheels ? 'the wheels' : 'the speed signal'} could not say it.` : ''
+  return pathFrom(data) + helped
+}
+
+function pathFrom(data: VehicleData): string {
   if (data.method === 'all') {
     const speed = data.from_wheels ? 'the wheels' : 'the speed signal'
     const wrong = data.scale === null ? 0 : (1 / data.scale - 1) * 100
@@ -204,6 +211,7 @@ export function trustOf(data: VehicleData): string {
   const from = data.from_wheels ? 'the wheels' : 'speed'
   const drift = 'Good for single manoeuvres, not for a whole drive: the error grows with time.'
   if (data.method === 'wheels') return `Only from the wheels: the curves come from the difference between left and right. This is rough. ${drift}`
+  if (data.method === 'lateral') return `From ${from} and the acceleration to the side. This is rougher than a yaw rate, and slow curves are only known with a steering signal. ${drift}`
   if (data.method === 'steering') return `From ${from} and steering. This is rougher than a yaw rate. ${drift}`
   return data.offset === null
     ? `From ${from} and yaw rate. The car does not stand still in this recording, so the error of the sensor is not removed. ${drift}`

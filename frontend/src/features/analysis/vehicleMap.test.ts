@@ -7,10 +7,10 @@ import type { Group, VehicleOptions } from '../../api/types'
 import { signalsOf } from '../workspace/compare'
 import type { Draft } from './vehicle'
 import { KIND_NAMES, KINDS, SIDES, valuesOf } from './vehicleInputs'
-import { adjusted, inputFor, keyFor, keyOf, NEW_SENSOR, numbersOf, others, readMapping, readTable, resolve, sensorsOf, without, writeMapping } from './vehicleMap'
+import { adjusted, inputFor, keyFor, keyOf, NEW_SENSOR, numbersOf, others, readMapping, readTable, resolve, sensorsOf, without, withSuggestion, writeMapping } from './vehicleMap'
 
 const options: VehicleOptions = {
-  wheelbase: 2.7, ratio: 15, yaw_right: false, steering_right: false, path: 'auto', track: 1.55, wheel_radius: 0.32, speed_signal: false, objects_right: false, objects_ground: false, objects_center: false, objects_from: 3.65, objects_from_z: 0.2, lanes_right: false, lanes_from: 3.65, sensors: {},
+  wheelbase: 2.7, ratio: 15, yaw_right: false, steering_right: false, acceleration_right: false, path: 'auto', track: 1.55, wheel_radius: 0.32, speed_signal: false, objects_right: false, objects_ground: false, objects_center: false, objects_from: 3.65, objects_from_z: 0.2, lanes_right: false, lanes_from: 3.65, sensors: {},
 }
 const group = (name: string, signals: string[], source = 'CAN 1') => ({ name, source, sample_count: 5, signals: signals.map((x) => ({ id: `${source}/${name}/${x}`, name: x, kind: 'numeric' })) }) as unknown as Group
 const car = [
@@ -244,4 +244,16 @@ it('gives the numbers of all objects and lines a meaning at once', () => {
   expect(adjusted({ signals, adjust: { 'a/lane.right.type': right } }, 'a/lane.left.type', { ...to, factor: 2 })).toEqual({ 'a/lane.left.type': { ...to, factor: 2 }, 'a/lane.right.type': { ...right, values: to.values } })
   const other = { ...plain, values: { 1: 'car' } }
   expect(adjusted({ signals, adjust: { 'a/object.2.type': other } }, 'a/object.1.type', to)).toEqual({ 'a/object.1.type': to, 'a/object.2.type': other })
+})
+
+it('adds what no sensor tells yet from a suggestion', () => {
+  const found = { signals: { speed: 'v', 'object.1.distance_x': 'x', 'sign.1.type': 's', 'light.1.color': 'c', 'health.blind': 'b', 'lane.left.curvature': 'l' }, adjust: { 'lane.left.curvature': { factor: 2, offset: 0, unit: '', values: {} } } }
+  // Without named sensors, everything is new.
+  expect(withSuggestion({ signals: { speed: 'old', 'object.9.distance_x': 'old' }, adjust: {}, options }, found)).toEqual({ ...found, options })
+  // Those with a name keep all that they have. A second list of the same objects would only double them.
+  const mine = { signals: { 'front_radar/object.1.distance_x': 'mine', 'front_radar/lane.left.offset': 'mine' }, adjust: {}, options: { ...options, sensors: { front_radar: NEW_SENSOR } } }
+  const both = withSuggestion(mine, found)
+  expect(both.signals).toEqual({ ...mine.signals, speed: 'v', 'sign.1.type': 's', 'light.1.color': 'c' })
+  expect(both.adjust).toEqual({})
+  expect(both.options).toBe(mine.options)
 })

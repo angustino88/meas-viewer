@@ -406,6 +406,8 @@ BU_: ESP GPS RADAR CAMERA CORNER REAR
 BO_ 416 VehicleDynamics: 8 ESP
  SG_ YawRate : 0|16@1- (0.01,0) [-200|200] "deg/s" GPS
  SG_ SteeringWheelAngle : 16|16@1- (0.1,0) [-780|780] "deg" GPS
+ SG_ LongAccel : 32|16@1- (0.001,0) [-32|32] "m/s2" GPS
+ SG_ LatAccel : 48|16@1- (0.001,0) [-32|32] "m/s2" GPS
 
 BO_ 432 VehicleStatus: 8 ESP
  SG_ VehicleSpeed : 0|16@1+ (0.01,0) [0|400] "km/h" GPS
@@ -973,13 +975,17 @@ def write_drive(path: Path, t, d: dict, wheels: dict, more: dict, radar: list[di
     sensors = Sensors(t, d, radar, db, world)
     rng = np.random.default_rng(3)
     yaw = np.degrees(d["yaw_rate"]) + YAW_OFFSET + rng.normal(0, 0.05, len(t))
+    # On a small hill, and the car dives a bit while it brakes
+    ahead = 1.03 * np.gradient(d["speed"], t) + 0.15 + rng.normal(0, 0.05, len(t))
+    side = d["speed"] * d["yaw_rate"] - 0.1 + rng.normal(0, 0.05, len(t))
     lat = 50 + np.degrees(d["y"] / 6_371_000)
     lon = 10 + np.degrees(d["x"] / 6_371_000 / np.cos(np.radians(50)))
     with can.Logger(path) as writer:
         for i, x in enumerate(t):
             messages = [
                 (0.0002, "VehicleDynamics",
-                 {"YawRate": yaw[i], "SteeringWheelAngle": np.degrees(d["wheels"][i]) * RATIO}),
+                 {"YawRate": yaw[i], "SteeringWheelAngle": np.degrees(d["wheels"][i]) * RATIO,
+                  "LongAccel": ahead[i], "LatAccel": side[i]}),
                 (0.0005, "VehicleStatus",
                  {"VehicleSpeed": abs(d["speed"][i]) * 3.6, "BrakePressed": int(d["brake"][i]),
                   "GearPosition": int(d["gear"][i])}),
