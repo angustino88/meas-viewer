@@ -1,16 +1,25 @@
+import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { Method } from '../../api/types'
+import { copyText } from '../../shared/clipboard'
+import { download } from '../../shared/download'
 import { formatCount, formatValue } from '../../shared/format'
-import { useStatistics } from '../workspace/data'
+import { Icon, IconButton } from '../../shared/ui'
+import { csvText } from '../analysis/busTable'
+import { useSorted } from '../analysis/sorting'
+import { drawn, useStatistics } from '../workspace/data'
 import { Letter } from '../workspace/Letter'
+import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
-import { colorOf } from '../workspace/style'
+import { colorOf, isOutside } from '../workspace/style'
+import { NUMBERS, numbersOf, type Row, statisticsTable, TITLES } from './statistics'
+
 
 const METHODS: Record<Method, string> = {
   previous: 'Last sample', nearest: 'Nearest sample', linear: 'Linear interpolation', exact: 'Exact samples only',
 }
 
-export function MethodSelect() {
+function MethodSelect() {
   const method = useWorkspace((s) => s.method)
   return (
     <label className="inline" title="Which value a probe shows when it stands between two samples">Probe between samples
@@ -21,31 +30,67 @@ export function MethodSelect() {
   )
 }
 
+function useRows(measurementId: string) {
+  const { signals, panes, two } = useWorkspace(useShallow(({ signals, panes, probeCount }) => ({ signals, panes, two: probeCount === 2 })))
+  const ids = useMemo(() => (two ? panes.flatMap((p) => p.signals) : []), [two, panes])
+  const { values, current } = useStatistics(measurementId, ids)
+  const rows = ids.map((id): Row => {
+    const r = values.get(id)
+    return { signal: signals[id]!, result: r?.status === 'ready' ? r : null, states: signals[id]!.value_table ?? drawn.get(id)?.value_table ?? null }
+  })
+  return { rows, current, two }
+}
+
+/** What belongs to the statistics in the row of the tabs. */
+export function StatisticsTools({ measurementId, filename }: { measurementId: string; filename: string }) {
+  const { rows, current } = useRows(measurementId)
+  const ready = current && rows.some((r) => r.result)
+  const copy = () => copyText(statisticsTable(rows).map((row) => row.map((v) => v ?? '').join('\t')).join('\n'))
+    .then((done) => useLayout.setState({ toast: done ? 'Statistics copied. Paste them into a spreadsheet or a document.' : 'The browser did not allow to copy' }))
+  return (
+    <>
+      <MethodSelect />
+      <IconButton icon="copy" label="Copy the statistics" disabled={!ready} onClick={copy} />
+      <IconButton icon="download" label="Save the statistics as CSV" disabled={!ready} onClick={() => download(new Blob([csvText(statisticsTable(rows))], { type: 'text/csv' }), `${filename.replace(/\.[^.]*$/, '')}_statistics.csv`)} />
+    </>
+  )
+}
+
 /** Statistics between P1 and P2. */
 export function StatisticsTable({ measurementId }: { measurementId: string }) {
-  const { signals, panes, selected, probeCount } = useWorkspace(useShallow(({ signals, panes, selected, probeCount }) => ({ signals, panes, selected, probeCount })))
+  const { rows: all, current, two } = useRows(measurementId)
+  const selected = useWorkspace((s) => s.selected)
   const { select, setProbeCount } = useWorkspace.getState()
-  const two = probeCount === 2
-  const ids = two ? panes.flatMap((p) => p.signals) : []
-  const { values, current } = useStatistics(measurementId, ids)
-  if (!two) return <div className="empty"><p>Minimum, maximum, mean and RMS are calculated between two probes.</p><button type="button" onClick={() => setProbeCount(2)}>Use two probes</button></div>
-  if (!ids.length) return <p className="empty">Minimum, maximum, mean and RMS between P1 and P2 appear here when a signal is drawn.</p>
+  const { rows, sorting } = useSorted(all, [
+    (r) => r.signal.name, (r) => r.signal.unit || null, ...NUMBERS.map((_, i) => (r: Row) => numbersOf(r)[i]!), (r) => r.result?.count ?? null, (r) => r.result?.invalid ?? null,
+  ])
+  if (!two) return <div className="empty"><p>Minimum, maximum, mean, RMS and standard deviation are calculated between two probes.</p><button type="button" onClick={() => setProbeCount(2)}>Use two probes</button></div>
+  if (!all.length) return <p className="empty">Minimum, maximum, mean, RMS and standard deviation between P1 and P2 appear here when a signal is drawn.</p>
   return (
     <div className="table-scroll">
       <table className={`data-table ${current ? '' : 'stale'}`}>
-        <thead><tr><th>Signal</th><th>Unit</th><th className="right">Min</th><th className="right">Max</th><th className="right">Mean</th><th className="right">RMS</th><th className="right">Samples</th><th className="right">Invalid</th></tr></thead>
+        <thead>
+          <tr>
+            {TITLES.map((title, i) => {
+              const on = sorting.by?.by === i ? sorting.by : null
+              return (
+                <th key={title} className={i > 1 ? 'right' : ''} aria-sort={on ? (on.down ? 'descending' : 'ascending') : undefined}>
+                  <button type="button" className="sort" title={title === 'Std dev' ? 'Standard deviation: how far the samples are from the mean.\nClick to sort' : 'Click to sort'} onClick={() => sorting.click(i)}>{title}{on && <Icon name={on.down ? 'down' : 'up'} size={11} />}</button>
+                </th>
+              )
+            })}
+          </tr>
+        </thead>
         <tbody>
-          {ids.map((id) => {
-            const s = signals[id]!
-            const r = values.get(id)
-            const v = r?.status === 'ready' ? r : null
+          {rows.map((row) => {
+            const { signal: s, result: v, states } = row
             return (
-              <tr key={id} className={selected.includes(id) ? 'active' : ''} onClick={(e) => select(id, e.ctrlKey || e.metaKey)}>
+              <tr key={s.id} className={selected.includes(s.id) ? 'active' : ''} onClick={(e) => select(s.id, e.ctrlKey || e.metaKey)}>
                 <td><i className="swatch" style={{ background: colorOf(s) }} /><Letter recording={s.recording} />{s.name}</td>
                 <td className="muted">{s.unit}</td>
-                {(['min', 'max', 'mean', 'rms'] as const).map((k) => <td key={k} className="right">{v ? formatValue(v[k], 6) : '–'}</td>)}
+                {numbersOf(row).map((n, i) => <td key={i} className={`right ${i < 2 && isOutside(s.style, n) ? 'outside' : ''}`}>{(n !== null && states?.[n]) || formatValue(n, 6)}</td>)}
                 <td className="right">{v ? formatCount(v.count) : '–'}</td>
-                <td className="right">{v ? (v.invalid ? formatCount(v.invalid) : '–') : '–'}</td>
+                <td className="right">{v?.invalid ? formatCount(v.invalid) : '–'}</td>
               </tr>
             )
           })}

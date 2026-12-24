@@ -212,18 +212,20 @@ function FileRow({ m, space, targets, choose, chosen, select }: { m: Measurement
   return (
     <tr className={`${m.status === 'READY' ? 'ready' : ''} ${chosen ? 'chosen' : ''}`}>
       <td>
-        {m.mine && <input type="checkbox" aria-label={`Select ${m.filename}`} checked={chosen} onChange={(e) => select(m.id, e.target.checked, (e.nativeEvent as MouseEvent).shiftKey)} />}
-        <FormatBadge format={m.format} />
-        <div>
-        {m.status === 'READY'
-          ? <button type="button" className="link" onClick={open}>{m.filename}</button>
-          : <span>{m.filename}</span>}
-        {space && m.shared && <span className="tag shared">Shared with everyone</span>}
-        {(m.frame_count !== null || m.archive_path) && (
-          <div className="muted small">
-            {[m.frame_count !== null && `${formatCount(m.frame_count)} frames`, m.archive_path && `from ${origin(m)}`].filter(Boolean).join(', ')}
+        <div className="file-name">
+          {m.mine && <input type="checkbox" aria-label={`Select ${m.filename}`} checked={chosen} onChange={(e) => select(m.id, e.target.checked, (e.nativeEvent as MouseEvent).shiftKey)} />}
+          <FormatBadge format={m.format} />
+          <div>
+          {m.status === 'READY'
+            ? <button type="button" className="link" onClick={open}>{m.filename}</button>
+            : <span>{m.filename}</span>}
+          {space && m.shared && <span className="tag shared">Shared with everyone</span>}
+          {(m.frame_count !== null || m.archive_path) && (
+            <div className="muted small">
+              {[m.frame_count !== null && `${formatCount(m.frame_count)} frames`, m.archive_path && `from ${origin(m)}`].filter(Boolean).join(', ')}
+            </div>
+          )}
           </div>
-        )}
         </div>
       </td>
       {!space && <td>{m.owner}</td>}

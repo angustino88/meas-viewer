@@ -443,6 +443,38 @@ class XyQuery(BaseModel):
     end_ns: int
 
 
+class HistogramQuery(BaseModel):
+    start_ns: int
+    end_ns: int
+    bars: int = Field(default=40, ge=2, le=200)  # about as many, because their limits are round
+
+
+class SpectrumQuery(BaseModel):
+    start_ns: int
+    end_ns: int
+    smooth: bool = False
+    # Only these frequencies, so that they are sent in more detail.
+    low_hz: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    high_hz: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+
+
+class TableRows(BaseModel):
+    """Every row is a sample of this signal, or only those in which its value changes."""
+
+    rows_of: str
+    changes: bool = False
+
+
+class TableQuery(TableRows):
+    signal_ids: list[str] = Field(min_length=1, max_length=100)
+    offset: int = Field(default=0, ge=0)
+    limit: int = Field(default=200, ge=1, le=500)
+
+
+class TableSeek(TableRows):
+    t_ns: int
+
+
 VehicleRole = Literal[
     "speed", "wheel_speed_fl", "wheel_speed_fr", "wheel_speed_rl", "wheel_speed_rr",
     "yaw_rate", "acceleration_x", "acceleration_y", "steering", "brake", "gear",

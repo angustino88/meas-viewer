@@ -164,7 +164,7 @@ def statistics(path: Path, columns: list[str], start: int, end: int) -> list[dic
         ok = f"FILTER (isfinite({v}))"
         parts.append(
             f"count({v}) {ok}, min({v}) {ok}, max({v}) {ok}, avg({v}) {ok}, "
-            f"sqrt(avg({v} * {v}) {ok})"
+            f"sqrt(avg({v} * {v}) {ok}), stddev_pop({v}) {ok}"
         )
     row = (
         cursor()
@@ -176,8 +176,8 @@ def statistics(path: Path, columns: list[str], start: int, end: int) -> list[dic
         .fetchone()
     )
     total, result = row[0], []
-    for i in range(1, len(row), 5):
-        valid, low, high, mean, rms = row[i : i + 5]
+    for i in range(1, len(row), 6):
+        valid, low, high, mean, rms, deviation = row[i : i + 6]
         result.append(
             {
                 "count": valid,
@@ -186,6 +186,7 @@ def statistics(path: Path, columns: list[str], start: int, end: int) -> list[dic
                 "max": high,
                 "mean": mean,
                 "rms": rms,
+                "deviation": deviation,
             }
         )
     return result

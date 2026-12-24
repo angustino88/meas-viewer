@@ -4,7 +4,7 @@ import type { Group } from '../../api/types'
 import { forgetMissing } from '../analysis/events'
 import { useWorkspace } from './store'
 
-const RESULTS = new Set(['series', 'overview', 'probes', 'statistics', 'events', 'xy', 'vehicle'])
+const RESULTS = new Set(['series', 'overview', 'probes', 'statistics', 'events', 'xy', 'histogram', 'spectrum', 'table', 'vehicle'])
 
 /** Reads the signal list again after signals were created, changed or deleted. */
 export async function reloadGroups(measurementId: string): Promise<Group[]> {

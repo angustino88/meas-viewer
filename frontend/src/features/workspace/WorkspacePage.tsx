@@ -1,5 +1,5 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Group as PanelGroup, Panel, Separator, usePanelRef } from 'react-resizable-panels'
 import { api } from '../../api/client'
 import type { Measurement } from '../../api/types'
@@ -12,7 +12,11 @@ import { BookmarksPanel } from '../analysis/BookmarksPanel'
 import { ComputedDialog } from '../analysis/ComputedDialog'
 import { resetEvents } from '../analysis/events'
 import { EventsPanel } from '../analysis/EventsPanel'
+import { HistogramPanel } from '../analysis/HistogramPanel'
 import { SearchDialog } from '../analysis/SearchDialog'
+import { SpectrumPanel } from '../analysis/SpectrumPanel'
+import { TablePanel } from '../analysis/TablePanel'
+import { resetValues } from '../analysis/values'
 import { resetXy } from '../analysis/xy'
 import { stopPlay } from '../analysis/play'
 import { resetVehicle } from '../analysis/vehicle'
@@ -20,7 +24,8 @@ import { VehiclePanel } from '../analysis/VehiclePanel'
 import { XyPanel } from '../analysis/XyPanel'
 import { UploadsButton } from '../files/UploadList'
 import { GraphWindow } from '../graph/GraphWindow'
-import { MethodSelect, StatisticsTable } from '../graph/StatisticsTable'
+import { VideoDialog } from '../graph/VideoDialog'
+import { StatisticsTable, StatisticsTools } from '../graph/StatisticsTable'
 import { Guide } from '../guide/Guide'
 import { UserMenu } from '../login/Login'
 import { choose } from '../spaces/spaces'
@@ -36,7 +41,14 @@ import { ShortcutHelp } from './ShortcutHelp'
 import { TimeDialog } from './TimeDialog'
 import { flushSession, useSession } from './session'
 import { type BottomPanel, hint, openRecording, run, useLayout, useShortcuts } from './shortcuts'
-import { useWorkspace } from './store'
+import { type Removed, useWorkspace } from './store'
+
+const TALL = new Set<BottomPanel>(['table', 'histogram', 'spectrum', 'xy', 'vehicle'])
+const TABS: { panel: BottomPanel; name: string; can?: true }[] = [ // `can`: only for CAN logs
+  { panel: 'trace', name: 'Trace', can: true }, { panel: 'statistics', name: 'Statistics P1 to P2' }, { panel: 'events', name: 'Events' },
+  { panel: 'table', name: 'Table' }, { panel: 'histogram', name: 'Histogram' }, { panel: 'spectrum', name: 'Spectrum' }, { panel: 'xy', name: 'XY plot' },
+  { panel: 'vehicle', name: 'Vehicle' }, { panel: 'bookmarks', name: 'Bookmarks' }, { panel: 'bus', name: 'Bus health', can: true },
+]
 
 export function WorkspacePage({ id }: { id: string }) {
   const { reset, setDuration } = useWorkspace.getState()
@@ -50,7 +62,7 @@ export function WorkspacePage({ id }: { id: string }) {
   const setBottom = (bottom: BottomPanel | null) => useLayout.setState({ bottom })
 
   useEffect(() => {
-    const clear = () => { reset(); resetEvents(); resetBus(); resetXy(); resetVehicle(); stopPlay(); resetTrace() }
+    const clear = () => { reset(); resetEvents(); resetBus(); resetXy(); resetValues(); resetVehicle(); stopPlay(); resetTrace() }
     clear()
     return () => { void flushSession(); clear() }
   }, [id, reset])
@@ -65,15 +77,15 @@ export function WorkspacePage({ id }: { id: string }) {
   // The list can be collapsed with a command, and by dragging its edge.
   const browser = usePanelRef()
   useEffect(() => { if (list) browser.current?.expand(); else browser.current?.collapse() }, [list, browser, canLog])
-  // A plot needs more height than a table.
+  // These need more height than a short list.
   const bottomPanel = usePanelRef()
-  const plot = bottom === 'xy' || bottom === 'vehicle'
+  const tall = bottom !== null && TALL.has(bottom)
   useEffect(() => {
-    if (!plot) return
+    if (!tall) return
     // A panel that has just opened has no size yet, and asking for it would be an error.
     const frame = requestAnimationFrame(() => { if (bottomPanel.current && bottomPanel.current.getSize().asPercentage < 45) bottomPanel.current.resize('45%') })
     return () => cancelAnimationFrame(frame)
-  }, [plot, bottomPanel, canLog])
+  }, [tall, bottomPanel, canLog])
 
   const sources = useMemo((): Source[] => [{ recording: null, letter: null, groups: channels.data ?? [] }, ...compared.map((c, i) => ({ recording: c.id, letter: c.letter, groups: others[i]?.data ?? [] }))],
     [channels.data, compared, others])
@@ -147,24 +159,20 @@ export function WorkspacePage({ id }: { id: string }) {
             {bottom && (
               <>
                 <Separator className="separator horizontal" />
-                <Panel id="bottom" panelRef={bottomPanel} defaultSize={plot ? '45%' : canLog ? '40%' : '24%'} minSize={90}>
+                <Panel id="bottom" panelRef={bottomPanel} defaultSize={tall ? '45%' : canLog ? '40%' : '24%'} minSize={90}>
                   <section className="bottom">
-                    <div className="tabs" role="tablist">
-                      {canLog && <button type="button" role="tab" aria-selected={bottom === 'trace'} onClick={() => setBottom('trace')}>Trace</button>}
-                      <button type="button" role="tab" aria-selected={bottom === 'statistics'} onClick={() => setBottom('statistics')}>Statistics P1 to P2</button>
-                      <button type="button" role="tab" aria-selected={bottom === 'events'} onClick={() => setBottom('events')}>Events</button>
-                      <button type="button" role="tab" aria-selected={bottom === 'bookmarks'} onClick={() => setBottom('bookmarks')}>Bookmarks</button>
-                      <button type="button" role="tab" aria-selected={bottom === 'xy'} onClick={() => setBottom('xy')}>XY plot</button>
-                      <button type="button" role="tab" aria-selected={bottom === 'vehicle'} onClick={() => setBottom('vehicle')}>Vehicle</button>
-                      {canLog && <button type="button" role="tab" aria-selected={bottom === 'bus'} onClick={() => setBottom('bus')}>Bus health</button>}
-                      <span className="spacer" />
-                      {bottom === 'statistics' && <MethodSelect />}
+                    <div className="tabs">
+                      <Tabs canLog={!!canLog} open={bottom} />
+                      {bottom === 'statistics' && <StatisticsTools measurementId={id} filename={m.filename} />}
                       <IconButton icon="close" label="Close panel" onClick={() => setBottom(null)} />
                     </div>
                     {canLog && <div className="tab-body" hidden={bottom !== 'trace'}><TracePanel m={m} groups={groups} shown={bottom === 'trace'} /></div>}
                     {bottom === 'statistics' && <div className="tab-body"><StatisticsTable measurementId={id} /></div>}
                     {bottom === 'events' && <div className="tab-body"><EventsPanel measurementId={id} groups={channels.data} workspace={m.mine ? m.workspace_id : null} /></div>}
                     {bottom === 'bookmarks' && <div className="tab-body"><BookmarksPanel measurementId={id} mine={m.mine} /></div>}
+                    {bottom === 'table' && <div className="tab-body"><TablePanel measurementId={id} groups={groups} /></div>}
+                    {bottom === 'histogram' && <div className="tab-body"><HistogramPanel measurementId={id} groups={groups} /></div>}
+                    {bottom === 'spectrum' && <div className="tab-body"><SpectrumPanel measurementId={id} groups={groups} /></div>}
                     {bottom === 'xy' && <div className="tab-body"><XyPanel measurementId={id} groups={groups} /></div>}
                     {bottom === 'vehicle' && <div className="tab-body"><VehiclePanel measurementId={id} groups={groups} /></div>}
                     {canLog && bottom === 'bus' && <div className="tab-body"><BusPanel measurementId={id} filename={m.filename} groups={groups} mine={m.mine} /></div>}
@@ -180,6 +188,7 @@ export function WorkspacePage({ id }: { id: string }) {
       <TimeDialog />
       <Guide recording={{ canLog: !!canLog }} />
       <ExportDialog measurementId={id} filename={m.filename} groups={groups} />
+      <VideoDialog />
       <CompareDialog measurementId={id} />
       <SearchDialog measurementId={id} groups={groups} />
       <ComputedDialog measurementId={id} groups={groups} mine={m.mine} />
@@ -189,15 +198,46 @@ export function WorkspacePage({ id }: { id: string }) {
   )
 }
 
-/** Tells that something worked that cannot be seen. */
+/** The panels. In a narrow window they scroll, and the open one is always in sight. */
+function Tabs({ canLog, open }: { canLog: boolean; open: BottomPanel }) {
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => { void list.current!.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [open])
+  return (
+    <div className="tab-list" role="tablist" ref={list} onWheel={(e) => { if (!e.deltaX) list.current!.scrollLeft += e.deltaY }}>
+      {TABS.filter((t) => canLog || !t.can).map(({ panel, name }) => (
+        <button key={panel} type="button" role="tab" aria-selected={open === panel} onClick={() => useLayout.setState({ bottom: panel })}>{name}</button>
+      ))}
+    </div>
+  )
+}
+
+/** Tells that something worked that cannot be seen, or that signals are gone and how to get them back. */
 function Toast() {
   const toast = useLayout((s) => s.toast)
+  const [removed, setRemoved] = useState<Removed | null>(null)
+  useEffect(() => useWorkspace.subscribe((s, old) => {
+    if (s.removed === old.removed) return
+    const last = s.removed.at(-1)
+    setRemoved(last?.signals.some((x) => old.signals[x.id] && !s.signals[x.id]) ? last : null)
+  }), [])
   useEffect(() => {
     if (!toast) return
+    setRemoved(null)
     const timer = setTimeout(() => useLayout.setState({ toast: null }), 3000)
     return () => clearTimeout(timer)
   }, [toast])
-  return <div className="toast" role="status">{toast && <span>{toast}</span>}</div>
+  useEffect(() => {
+    if (!removed) return
+    useLayout.setState({ toast: null })
+    const timer = setTimeout(() => setRemoved(null), 6000)
+    return () => clearTimeout(timer)
+  }, [removed])
+  return (
+    <div className="toast" role="status">
+      {removed ? <span>{removed.signals.length === 1 ? removed.signals[0]!.name : `${removed.signals.length} signals`} removed <button type="button" title={hint('restore')} onClick={() => run('restore')}>Undo</button></span>
+        : toast && <span>{toast}</span>}
+    </div>
+  )
 }
 
 const factsOf = (m: Measurement, canLog: boolean, duration: number | null) => ([

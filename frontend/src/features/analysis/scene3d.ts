@@ -119,7 +119,7 @@ export class View3D {
   constructor(private readonly host: HTMLElement, theme: 'light' | 'dark', view: Camera3D | null, private readonly onView: (view: Camera3D) => void) {
     const c = (this.colors = COLORS[theme])
     const dark = theme === 'dark'
-    this.renderer = new WebGLRenderer({ antialias: true })
+    this.renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }) // kept for a video, which reads it later
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = PCFShadowMap

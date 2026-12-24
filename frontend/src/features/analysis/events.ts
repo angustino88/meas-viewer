@@ -36,7 +36,12 @@ export const changeCondition = (key: number, change: Partial<Condition>) =>
 
 /** Searches at once for every time at which a signal that says 1 or 0 is 1. */
 export function searchFor(signal: SignalInfo) {
-  const draft: Draft = { conditions: [{ ...newCondition(signal), operator: '=', value: '1' }], match: 'all', least: '' }
+  findValues(signal, [['=', 1]])
+}
+
+/** Searches at once for every time at which a signal has such values. */
+export function findValues(signal: SignalInfo, wanted: [Operator, number][], match: Draft['match'] = 'all') {
+  const draft: Draft = { conditions: wanted.map(([operator, value]) => ({ ...newCondition(signal), operator, value: String(value) })), match, least: '' }
   useEvents.setState({ draft, query: toQuery(draft) as EventQuery, result: null, current: null })
 }
 

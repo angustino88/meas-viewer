@@ -1,6 +1,7 @@
 import type { Group, Operator, TraceSort } from '../../api/types'
 import { type BusView, KINDS, type Kind, LIMITS, setLimit, useBus } from '../analysis/bus'
 import { type Condition, newCondition, toQuery, useEvents } from '../analysis/events'
+import { type RangeKind, useHistogram, useSpectrum, useTable } from '../analysis/values'
 import { useXy } from '../analysis/xy'
 import { useColumns } from '../trace/columns'
 import { isPins, KEY, type Pin } from '../trace/pins'
@@ -9,6 +10,7 @@ import { changeSorting, NO_FILTER, type TraceState, useTrace } from '../trace/st
 import { findSignal, type SignalRef, signalsOf } from './compare'
 import { isObject, isRef } from './display'
 import { type BottomPanel, useLayout } from './shortcuts'
+import { useWorkspace } from './store'
 
 /**
  * What the user has chosen in the panels below the graph, as a part of a display and of the last state of a
@@ -20,15 +22,18 @@ export interface Panels {
   trace?: TraceState & { pins: Pin[] }
   events?: { conditions: { signal: SignalRef | null; pattern?: string | null; operator: Operator; value: string }[]; match: 'all' | 'any'; least: string; searched: boolean }
   bus?: { view: BusView; search: string; kind: Kind | null; channel: number | null; rates: Record<number, { nominal?: number; data?: number }>; limit?: number }
-  xy?: { x: SignalRef | null; y: SignalRef | null; range: 'view' | 'probes' }
+  xy?: { x: SignalRef | null; y: SignalRef | null; range: RangeKind }
+  histogram?: { signal: SignalRef | null; range: RangeKind; measure: 'time' | 'samples' }
+  spectrum?: { signal: SignalRef | null; range: RangeKind; smooth: boolean; log: boolean }
+  table?: { rowsOf: SignalRef | null; changes: boolean; follow: boolean }
 }
 
 /** The signals that the panels use. */
 export function panelSignals(): string[] {
   const { x, y } = useXy.getState()
-  return [...useEvents.getState().draft.conditions.map((c) => c.signal?.id), x, y].filter((id) => typeof id === 'string')
+  return [...useEvents.getState().draft.conditions.map((c) => c.signal?.id), x, y, useHistogram.getState().signal, useSpectrum.getState().signal].filter((id) => typeof id === 'string')
 }
-export const refsOf = ({ events, xy }: Panels) => [...(events?.conditions.map((c) => c.signal) ?? []), xy?.x, xy?.y].filter((ref) => !!ref)
+export const refsOf = ({ events, xy, histogram, spectrum }: Panels) => [...(events?.conditions.map((c) => c.signal) ?? []), xy?.x, xy?.y, histogram?.signal, spectrum?.signal].filter((ref) => !!ref)
 
 export function capturePanels(groups: Group[]): Panels {
   const byId = signalsOf(groups)
@@ -50,11 +55,18 @@ export function capturePanels(groups: Group[]): Panels {
   }
   const { x, y, range } = useXy.getState()
   if (x || y) panels.xy = { x: ref(x), y: ref(y), range }
+  // Those that are not open are saved only with something chosen in them.
+  const { signal, range: counted, measure } = useHistogram.getState()
+  if (signal || bottom === 'histogram') panels.histogram = { signal: ref(signal), range: counted, measure }
+  const spectrum = useSpectrum.getState()
+  if (spectrum.signal || bottom === 'spectrum') panels.spectrum = { signal: ref(spectrum.signal), range: spectrum.range, smooth: spectrum.smooth, log: spectrum.log }
+  const { rowsOf, changes, follow } = useTable.getState()
+  if (rowsOf || bottom === 'table') panels.table = { rowsOf: ref(rowsOf), changes, follow }
   return panels
 }
 
 /** Returns the names of signals that the recording does not have. */
-export function applyPanels({ bottom, trace, events, bus, xy }: Panels, groups: Group[]): string[] {
+export function applyPanels({ bottom, trace, events, bus, xy, histogram, spectrum, table }: Panels, groups: Group[]): string[] {
   const missing: string[] = []
   const find = (ref: SignalRef | null) => {
     const found = ref && findSignal(ref, groups)
@@ -82,11 +94,16 @@ export function applyPanels({ bottom, trace, events, bus, xy }: Panels, groups: 
     useEvents.setState({ draft, query: typeof query === 'string' ? null : query, result: null, current: null })
   }
   if (xy) useXy.setState({ x: find(xy.x)?.id ?? null, y: find(xy.y)?.id ?? null, range: xy.range })
+  // What was chosen by hand counts until another signal is selected.
+  const during = useWorkspace.getState().active
+  if (histogram) useHistogram.setState({ ...histogram, signal: find(histogram.signal)?.id ?? null, during })
+  if (spectrum) useSpectrum.setState({ ...spectrum, signal: find(spectrum.signal)?.id ?? null, during })
+  if (table) useTable.setState({ ...table, rowsOf: find(table.rowsOf)?.id ?? null })
   if (bottom !== undefined && (canLog || (bottom !== 'trace' && bottom !== 'bus'))) useLayout.setState({ bottom })
   return missing
 }
 
-const PANELS: BottomPanel[] = ['trace', 'statistics', 'events', 'bookmarks', 'xy', 'vehicle', 'bus']
+const PANELS: BottomPanel[] = ['trace', 'statistics', 'events', 'table', 'bookmarks', 'histogram', 'spectrum', 'xy', 'vehicle', 'bus']
 const OPERATORS: Operator[] = ['<', '<=', '=', '!=', '>=', '>', 'invalid']
 const VIEWS: BusView[] = ['findings', 'checks', 'messages', 'load']
 
@@ -94,13 +111,14 @@ const text = (v: unknown) => (typeof v === 'string' ? v.slice(0, 2000) : '')
 const oneOf = <T, U>(v: unknown, all: readonly T[], usual: U): T | U => (all.includes(v as T) ? (v as T) : usual)
 const channelOf = (v: unknown) => (Number.isInteger(v) && (v as number) > 0 ? (v as number) : null)
 const refOf = (v: unknown) => (isRef(v) ? (v as SignalRef) : null)
+const rangeOf = (v: unknown): RangeKind => oneOf(v, ['probes'] as const, 'view')
 const sortOf = (v: unknown): TraceSort => (isObject(v) && canSort(v.by) ? { by: v.by, down: v.down === true } : null)
 
 /** What this version understands. It may be damaged or from another version. */
 export function parsePanels(value: unknown): Panels {
   if (!isObject(value)) return {}
   const panels: Panels = {}
-  const { bottom, trace, events, bus, xy } = value
+  const { bottom, trace, events, bus, xy, histogram, spectrum, table } = value
   if (bottom === null || PANELS.includes(bottom as BottomPanel)) panels.bottom = bottom as BottomPanel | null
   if (isObject(trace)) {
     const filter = isObject(trace.filter) ? trace.filter : {}
@@ -143,6 +161,9 @@ export function parsePanels(value: unknown): Panels {
       rates: Object.fromEntries(rates), limit: oneOf(bus.limit, LIMITS, undefined),
     }
   }
-  if (isObject(xy)) panels.xy = { x: refOf(xy.x), y: refOf(xy.y), range: oneOf(xy.range, ['probes'] as const, 'view') }
+  if (isObject(xy)) panels.xy = { x: refOf(xy.x), y: refOf(xy.y), range: rangeOf(xy.range) }
+  if (isObject(histogram)) panels.histogram = { signal: refOf(histogram.signal), range: rangeOf(histogram.range), measure: oneOf(histogram.measure, ['samples'] as const, 'time') }
+  if (isObject(spectrum)) panels.spectrum = { signal: refOf(spectrum.signal), range: rangeOf(spectrum.range), smooth: spectrum.smooth === true, log: spectrum.log === true }
+  if (isObject(table)) panels.table = { rowsOf: refOf(table.rowsOf), changes: table.changes === true, follow: table.follow !== false }
   return panels
 }

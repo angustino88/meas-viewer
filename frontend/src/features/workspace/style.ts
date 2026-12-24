@@ -9,10 +9,12 @@ export interface SignalStyle {
   connect: 'auto' | 'line' | 'steps' | 'points' // auto: steps for states, lines for the rest
   marker: 'circle' | 'ring' | 'square' | 'diamond' | 'triangle' | 'cross'
   marks: 'selected' | 'always' | 'never' // when the sample points are shown
+  low: number | null // limits: what is drawn beyond them is marked
+  high: number | null
   format: 'auto' | '0' | '1' | '2' | '3' | '4' | '6' | 'hex' | 'bin' // decimals, or number base
 }
 
-export const DEFAULT_STYLE: SignalStyle = { custom: null, line: 'solid', width: 1.5, connect: 'auto', marker: 'circle', marks: 'selected', format: 'auto' }
+export const DEFAULT_STYLE: SignalStyle = { custom: null, line: 'solid', width: 1.5, connect: 'auto', marker: 'circle', marks: 'selected', low: null, high: null, format: 'auto' }
 
 export const LINES: Record<SignalStyle['line'], string> = { solid: 'Line', dash: 'Dash', dot: 'Dots', dashdot: 'Dash dot', dashdotdot: 'Dash dot dot' }
 export const CONNECTIONS: Record<SignalStyle['connect'], string> = { auto: 'Automatic', line: 'Straight lines', steps: 'Steps', points: 'Points only' }
@@ -21,6 +23,10 @@ export const MARKS: Record<SignalStyle['marks'], string> = { selected: 'When sel
 export const FORMATS: Record<SignalStyle['format'], string> = {
   auto: 'Automatic', 0: 'No decimals', 1: '1 decimal', 2: '2 decimals', 3: '3 decimals', 4: '4 decimals', 6: '6 decimals', hex: 'Hexadecimal', bin: 'Binary',
 }
+
+/** Whether a value is beyond the limits of its signal. */
+export const isOutside = ({ low, high }: Pick<SignalStyle, 'low' | 'high'>, v: number | string | null | undefined) =>
+  typeof v === 'number' && ((low !== null && v < low) || (high !== null && v > high))
 
 /** For elements of the page. */
 export const colorOf = (s: { color: number; style: SignalStyle }) => s.style.custom ?? `var(--series-${s.color + 1})`
@@ -77,6 +83,8 @@ const CHECKS: { [K in keyof Required<SavedStyle>]: (v: unknown) => boolean } = {
   connect: (v) => Object.hasOwn(CONNECTIONS, String(v)),
   marker: (v) => Object.hasOwn(MARKERS, String(v)),
   marks: (v) => Object.hasOwn(MARKS, String(v)),
+  low: (v) => v === null || Number.isFinite(v),
+  high: (v) => v === null || Number.isFinite(v),
   format: (v) => Object.hasOwn(FORMATS, String(v)),
 }
 
