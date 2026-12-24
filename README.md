@@ -647,6 +647,7 @@ lane lines and road edges (`LaneLeft_C0`, `RoadEdgeRight_C0`), traffic signs (`S
   **Suggest** only adds what none of them tells.
 - All suggested distances start at the front bumper. A camera is often behind the windscreen: then its signs and lights are drawn about
   2 m too far ahead, until it is a sensor with a place of its own.
+- For signals with other names there is [**Ask the AI**](#ai-suggestions).
 
 | Path from | Needs | What to expect |
 |---|---|---|
@@ -935,7 +936,8 @@ search in its **Events**.
 **Other names.** A signal is taken by itself when it has the same name. Otherwise the viewer suggests one, from its name
 (abbreviations and German words are known: `VehicleSpeed` is like `VehSpd` or `v_Fzg`), its unit, its comment in the DBC and
 its texts. It never decides that alone: you confirm it once, and it is remembered for every later recording with this name.
-**Remembered names** lists what was confirmed, and forgets it again.
+**Remembered names** lists what was confirmed, and forgets it again. For names that have nothing in common, there is
+[**Ask the AI**](#ai-suggestions).
 
 | | In your recording | In the other one | Searched there |
 |---|---|---|---|
@@ -1031,6 +1033,39 @@ file has. Point at a cell to see the signal, its place and the kind of checksum.
 | CRC-32 | 0xF4ACFB13, 0x04C11DB7, 0x1EDC6F41 | 4, 8 and 44 (0xF4ACFB13) |
 | CRC-64 | 0x42F0E1EBA9EA3693 | 7 |
 | Sum, inverted sum or XOR of all bytes | | |
+
+### AI suggestions
+
+The viewer can ask an AI for signals whose names its own rules do not know, such as `PsiPunkt` for the yaw rate. This is off until
+an administrator of the server enters the address of an **own AI endpoint** in `.env`. It has to understand the chat completions of
+OpenAI (`POST …/v1/chat/completions`), as vLLM, Ollama, LiteLLM and most gateways of companies do.
+
+| In `.env` | |
+|---|---|
+| `MV_AI_BASE_URL` | Address up to `/v1`, for example `http://ai.example.com:8000/v1`. Empty: no AI, and the buttons are not there |
+| `MV_AI_MODEL` | Name of the model, as the endpoint calls it |
+| `MV_AI_API_KEY` | Only if the endpoint wants one. It stays on the server and is never sent to a browser |
+| `MV_AI_LIST_CHARS` | Length of the list of signals in one question. 40,000 characters are about 15,000 tokens. Use less for a model with a small context |
+| `NO_PROXY` | Host of the endpoint, if it is inside of the company but `HTTPS_PROXY` is set |
+
+Then run `docker compose up -d`. `localhost` is the container itself there: for a server on the same PC, use the name of the PC, or
+`host.docker.internal` with Docker Desktop. A certificate of the company is trusted with [`COMPANY_CA_FILE`](#company-proxy).
+
+**Ask the AI** is in two places. It only suggests, and you decide:
+
+- **Search in other recordings**, when it asks which signals are the same. The suggestions are marked with `AI` and say why. None is chosen
+  by itself: choose it if it is right, then click **Use and go on**. After that it is remembered.
+- **Vehicle → Signals**, for the car and for what is around it. Only inputs without a signal are filled, and a list says what was
+  added. Check it, then click **Keep these signals**. The AI does not set what the numbers mean, for example which side is positive.
+  Sensors with a name are left to you too, because no name says where they are on the car.
+
+The AI can be wrong and still give a good reason, small models more often than large ones. It can only choose signals that are in the
+recording, and signals whose unit does not fit are left out. A question waits up to 90 s for its answer, so the model should run on a GPU.
+
+**What is sent:** names, messages, units, comments and the texts of states of the signals, and their channels if there are several.
+**What is not sent:** samples, names of files and users. Signals that only differ in a number, such as those of 40 objects, are sent as
+one line. If the list is still too long, the AI first says how the names could look, and only gets the signals that are like this. The
+viewer then says how many it has seen.
 
 ### End-to-end protection in an ARXML file
 
@@ -1165,6 +1200,7 @@ Rules worth knowing before changing code:
 - Charts may show reduced data. **Probes, statistics, events, computed signals and exports always read the original samples.**
 - An API request never opens an original file. If a signal is not converted yet, a job is queued and the API answers 202.
 - BLF times are read relative to the start. Absolute epoch seconds in a float are only accurate to about 238 ns.
+- What the AI answers is only a suggestion. It chooses from a numbered list, `ai_signals.py` checks every choice, and nothing is saved before the user confirms it.
 - Every API endpoint requires a login, set once in `app/main.py`. New queries must go through `find_measurement` or `editable_measurement`.
 - Bus findings are counted in the backend (`processing/findings.py`) and listed in the browser (`features/analysis/bus.ts`). The tests of
   both use `findings.fixture.json`, so change them together.

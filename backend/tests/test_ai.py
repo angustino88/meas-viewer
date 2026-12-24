@@ -1,0 +1,392 @@
+"""The AI endpoint is a small server here, which answers what the test tells it to."""
+
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import can
+import pytest
+from conftest import API, signals_by_name, upload_ready, wait_for
+from pydantic import SecretStr
+
+from app.core.config import Settings, get_settings
+from app.services import ai, ai_signals
+from app.services.errors import ServiceError
+from app.services.matching import Row
+
+TARGETS = range(1, 7)
+DBC = """VERSION ""
+BU_: ECU
+BO_ 100 FZ_01: 8 ECU
+ SG_ KBI_angez : 0|16@1+ (0.01,0) [0|655] "km/h" ECU
+ SG_ PsiPunkt : 16|16@1- (0.01,0) [-300|300] "deg/s" ECU
+ SG_ tmot : 32|8@1+ (1,-40) [-40|215] "degC" ECU
+ SG_ Fahrstufe : 40|4@1+ (1,0) [0|15] "" ECU
+ SG_ LG_Breite : 44|10@1+ (0.0001,0) [0|1] "deg" ECU
+
+""" + "\n".join(
+    f"BO_ {200 + n} Ziel_{n:02}: 8 ECU\n"
+    f' SG_ Z{n:02}_lx : 0|16@1+ (0.01,0) [0|655] "m" ECU\n'
+    f' SG_ Z{n:02}_ly : 16|16@1- (0.01,0) [-300|300] "m" ECU\n'
+    f' SG_ Z{n:02}_Kl : 32|4@1+ (1,0) [0|15] "" ECU\n'
+    for n in TARGETS
+)  # fmt: skip
+DBC += """
+CM_ SG_ 100 PsiPunkt "Drehrate | um die Hochachse";
+VAL_ 100 Fahrstufe 0 "P" 1 "R" 2 "N" 3 "D" ;
+"""
+YAW = {"name": "YawRate", "group": "Motion", "source": "CAN 1", "unit": "rad/s"}
+SPEED = {"name": "VehicleSpeed", "group": "Motion", "source": "CAN 1", "unit": "mph"}
+
+
+@pytest.fixture(scope="module")
+def drive(client, tmp_path_factory):
+    path = tmp_path_factory.mktemp("ai") / "odd names.blf"
+    with can.Logger(path) as writer:
+        for i in range(200):
+            for can_id in (100, *(200 + n for n in TARGETS)):
+                data = bytes([i % 200, 1, 2, 0, 90, 3, 0, 0])
+                writer(can.Message(1000 + i / 50, can_id, False, data=data, channel=0))
+    mid = upload_ready(client, path)["id"]
+    r = client.post(f"{API}/databases", files={"file": ("odd.dbc", DBC.encode())})
+    body = {"database_id": r.json()["id"], "can_channel": 1}
+    assert client.post(f"{API}/measurements/{mid}/databases", json=body).status_code == 201
+    wait_for(lambda: ("FZ_01", "tmot") in signals_by_name(client, mid))
+    return mid
+
+
+class Endpoint:
+    """`answers` are the JSON objects, texts or HTTP errors that come next."""
+
+    def __init__(self):
+        self.answers, self.asked, self.headers, self.paths = [], [], [], []
+
+    def says(self, *answers):
+        self.answers += answers
+
+    def question(self, i=-1):
+        return self.asked[i]["messages"][1]["content"]
+
+    def line(self, name):
+        """Name and number of the line with this signal in the list."""
+        listed = self.question().split("Signals of the recording:")[1].splitlines()
+        number = next(int(x.split("|")[0]) for x in listed if f"|{name}" in x)
+        return {"signal": name, "number": number}
+
+
+@pytest.fixture
+def endpoint(monkeypatch):
+    it = Endpoint()
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            it.asked.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            it.headers.append(dict(self.headers))
+            it.paths.append(self.path)
+            answer = it.answers.pop(0)
+            answer = answer() if callable(answer) else answer
+            if isinstance(answer, int):
+                self.send_response(answer)
+                self.send_header("Location", "/elsewhere")
+                self.end_headers()
+                return
+            text = answer if isinstance(answer, str) else json.dumps(answer)
+            body = {"choices": [{"message": {"content": text}, "finish_reason": "stop"}]}
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(json.dumps(body).encode())
+
+        def log_message(self, *_args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    for name in ("NO_PROXY", "no_proxy"):
+        monkeypatch.setenv(name, "127.0.0.1")
+    s = get_settings()
+    monkeypatch.setattr(s, "ai_base_url", f"http://127.0.0.1:{server.server_port}/v1/")
+    monkeypatch.setattr(s, "ai_model", "own-model")
+    monkeypatch.setattr(s, "ai_api_key", SecretStr("secret"))
+    yield it
+    server.shutdown()
+    server.server_close()
+
+
+def same(*found, wanted=1):
+    return {"answers": [{"wanted": wanted, "found": list(found)}]}
+
+
+def signals(client, mid, *wanted, status=200):
+    r = client.post(f"{API}/measurements/{mid}/ai/signals", json={"signals": list(wanted)})
+    assert r.status_code == status, r.text
+    return r.json()
+
+
+def vehicle(client, mid, part, chosen=None, status=200):
+    body = {"part": part, "signals": chosen or {}}
+    r = client.post(f"{API}/measurements/{mid}/ai/vehicle", json=body)
+    assert r.status_code == status, r.text
+    return r.json()
+
+
+def test_nothing_is_offered_without_an_endpoint(client, drive):
+    assert client.get(f"{API}/ai").json() == {"available": False}
+    assert "No AI" in signals(client, drive, YAW, status=404)["detail"]
+
+
+@pytest.mark.parametrize(
+    "url, model, good",
+    [
+        ("", "", True), ("http://ai:8000/v1", "m", True), ("https://ai.example.com/v1", "m", True),
+        ("http://ai:8000/v1", "", False), ("", "m", False), ("ai:8000/v1", "m", False),
+        ("file:///etc/passwd", "m", False),
+    ],
+)  # fmt: skip
+def test_settings(url, model, good):
+    s = Settings(ai_base_url=url, ai_model=model, _env_file=None)
+    if good:
+        s.check_ai()
+    else:
+        with pytest.raises(RuntimeError, match="MV_AI_BASE_URL"):
+            s.check_ai()
+
+
+def test_a_signal_with_another_name(client, drive, endpoint):
+    assert client.get(f"{API}/ai").json() == {"available": True}
+
+    def answer():
+        found = {**endpoint.line("PsiPunkt"), "n": "", "why": "Psi with a dot is the yaw rate"}
+        # Lines and wanted signals that do not exist, and the same one again, are left out.
+        lost = {"signal": "Psi", "number": 999, "n": "", "why": ""}
+        a = same(lost, found, found)
+        a["answers"].append({"wanted": 7, "found": [found]})
+        return a
+
+    endpoint.says(answer)
+    r = signals(client, drive, YAW, SPEED)
+    ((yaw,), speed) = r["suggestions"]
+    assert speed == [] and r["listed"] == r["of"] == 5 + 3 * len(TARGETS)
+    assert yaw["name"] == "PsiPunkt" and yaw["group"] == "FZ_01"
+    assert yaw["factor"] == pytest.approx(0.0174533) and "Psi" in yaw["why"]
+    assert endpoint.paths == ["/v1/chat/completions"]
+    assert endpoint.headers[0]["Authorization"] == "Bearer secret"
+    assert endpoint.asked[0]["model"] == "own-model"
+    schema = endpoint.asked[0]["response_format"]["json_schema"]["schema"]
+    assert schema["additionalProperties"] is False and schema["required"] == ["answers"]
+
+
+def test_a_small_model_that_mixes_up_numbers(client, drive, endpoint):
+    """Seen with a model of 3 billion parameters: it knows the name, but not the number."""
+    empty = {"signal": "PsiPunkt", "number": "", "why": None, "more": 1}
+    wrong = {"signal": "1|kbi_angez|FZ_01", "number": 4}
+    endpoint.says({"answers": [{"wanted": "1", "found": [empty]}, {"wanted": 2, "found": [wrong]}]})
+    r = signals(client, drive, YAW, SPEED)["suggestions"]
+    assert [[x["name"] for x in found] for found in r] == [["PsiPunkt"], ["KBI_angez"]]
+
+
+def test_a_small_model_that_writes_numbers_for_all(client, drive, endpoint):
+    """Seen with a model of 7 billion parameters: the first objects one by one, not {n}."""
+    ids = {name: x["id"] for (_, name), x in signals_by_name(client, drive).items()}
+    line = lambda n: {**endpoint.line("Z{n}_lx"), "signal": f"Z{n}_lx"}  # noqa: E731
+    endpoint.says(
+        lambda: {"found": [{"input": f"object.{n}.distance_x", **line(n)} for n in (1, 2)]}
+    )
+    r = vehicle(client, drive, "around")
+    assert r["signals"] == {f"object.{n}.distance_x": ids[f"Z{n:02}_lx"] for n in TARGETS}
+    assert r["found"] == [{"input": "object.{n}.distance_x", "name": "Z{n}_lx", "count": 6}]
+    endpoint.says(lambda: same({**line(3), "signal": "Z03_lx", "n": ""}))
+    wanted = {"name": "Obj3_DistX", "group": "Objects", "unit": "m"}
+    assert [x["name"] for x in signals(client, drive, wanted)["suggestions"][0]] == ["Z03_lx"]
+
+
+def test_what_is_sent(client, drive, endpoint):
+    endpoint.says({"answers": []})
+    signals(client, drive, {**YAW, "states": {}})
+    text = json.dumps(endpoint.asked)
+    assert "odd names" not in text and "test@example.com" not in text and drive not in text
+    lines = endpoint.question().splitlines()
+    # A comment cannot add a column, and the objects are one line each.
+    assert any("PsiPunkt|FZ_01|deg/s|Drehrate / um die Hochachse" in x for x in lines)
+    assert any("Fahrstufe|FZ_01|||0=P, 1=R, 2=N, 3=D" in x for x in lines)
+    assert sum("_lx" in x for x in lines) == 1
+    assert any("Z{n}_lx ({n} is 1 to 6)|Ziel_{n}|m" in x for x in lines)
+
+
+def test_one_of_many_alike(client, drive, endpoint):
+    wanted = {"name": "Obj3_DistX", "group": "Objects", "unit": "m"}
+    line = lambda n: {**endpoint.line("Z{n}_lx"), "n": n, "why": ""}  # noqa: E731
+    endpoint.says(lambda: same(line("3"), line("77"), line("")))
+    assert [x["name"] for x in signals(client, drive, wanted)["suggestions"][0]] == ["Z03_lx"]
+
+
+def test_inputs_of_the_vehicle(client, drive, endpoint):
+    ids = {name: x["id"] for (_, name), x in signals_by_name(client, drive).items()}
+
+    def of_car():
+        at = endpoint.line
+        return {"found": [
+            {"input": "speed", **at("KBI_angez")},
+            {"input": "yaw_rate", **at("PsiPunkt")},
+            {"input": "steering", **at("tmot")},  # an angle in degC
+            {"input": "gear", **at("PsiPunkt")},  # is used already
+            {"input": "longitude", **at("LG_Breite")},  # no place without the latitude
+            {"input": "wheel_speed_fl", **at("Fahrstufe")},  # nothing without the right one
+            {"input": "object.{n}.distance_x", **at("Z{n}_lx")},  # was not asked
+        ]}  # fmt: skip
+
+    def around():
+        at = endpoint.line
+        return {"found": [
+            {"input": "object.{n}.distance_x", **at("Z{n}_lx")},
+            {"input": "object.{n}.distance_y: in m", **at("Z{n}_ly")},
+            {"input": "object.{n}.weight", **at("Z{n}_Kl")},
+            {"input": "object.{n}.speed_x", **at("Z{n}_Kl")},
+            {"input": "radar/object.{n}.type", **at("Z{n}_Kl")},
+        ]}  # fmt: skip
+
+    endpoint.says(of_car, around)
+    car = vehicle(client, drive, "car")
+    assert car["signals"] == {"speed": ids["KBI_angez"], "yaw_rate": ids["PsiPunkt"]}
+    assert "object" not in endpoint.question().split("Signals of the recording:")[0]
+    r = vehicle(client, drive, "around", car["signals"])
+    assert "how fast the car turns" not in endpoint.question()
+    objects = {f"object.{n}.distance_{a}": ids[f"Z{n:02}_l{a}"] for n in TARGETS for a in "xy"}
+    objects |= {f"object.{n}.speed_x": ids[f"Z{n:02}_Kl"] for n in TARGETS}
+    assert r["signals"] == objects
+    assert [(x["input"], x["count"]) for x in r["found"]] == [
+        ("object.{n}.distance_x", 6), ("object.{n}.distance_y", 6), ("object.{n}.speed_x", 6),
+    ]  # fmt: skip
+    assert r["found"][0]["name"] == "Z{n}_lx"
+    # What it found can be shown.
+    url, body = f"{API}/measurements/{drive}/vehicle", {"start_ns": 0, "end_ns": 10**9}
+    wait_for(lambda: client.post(url, json={**body, "signals": car["signals"]}).status_code == 200)
+
+
+def test_what_is_chosen_stays(client, drive, endpoint):
+    ids = {name: x["id"] for (_, name), x in signals_by_name(client, drive).items()}
+    chosen = {"speed": ids["KBI_angez"]}
+    chosen |= {f"object.{n}.distance_x": ids[f"Z{n:02}_lx"] for n in (1, 2)}
+    endpoint.says(
+        lambda: {"found": [
+            {"input": "speed", **endpoint.line("PsiPunkt")},
+            {"input": "object.{n}.type", **endpoint.line("Z{n}_Kl")},
+        ]}
+    )  # fmt: skip
+    r = vehicle(client, drive, "around", chosen)
+    # Only the objects that are there already get something more.
+    assert r["signals"] == {f"object.{n}.type": ids[f"Z{n:02}_Kl"] for n in (1, 2)}
+    asked = endpoint.question()
+    inputs, rest = asked.split("Signals of the recording:")
+    assert "object.{n}.type" in inputs
+    listed, already = rest.split("Chosen already")
+    assert "KBI_angez" not in listed and "speed|KBI_angez|FZ_01" in already
+
+
+def test_nothing_is_asked_when_all_is_chosen(client, drive, endpoint):
+    (speed, *_) = (x["id"] for x in signals_by_name(client, drive).values())
+    r = vehicle(client, drive, "car", dict.fromkeys(ai_signals._CAR, speed))
+    assert r["found"] == [] and not endpoint.asked
+
+
+def test_a_sensor_with_a_name_is_left_to_the_user(client, drive, endpoint):
+    ids = {name: x["id"] for (_, name), x in signals_by_name(client, drive).items()}
+    endpoint.says(lambda: {"found": [{"input": "object.{n}.type", **endpoint.line("Z{n}_Kl")}]})
+    r = vehicle(client, drive, "around", {"radar/object.1.distance_x": ids["Z01_lx"]})
+    assert r["signals"] == {} and r["found"] == []
+    assert "object.{n}" not in endpoint.question() and "lane.{n}" in endpoint.question()
+
+
+@pytest.mark.parametrize(
+    "answers, status, text",
+    [
+        ([401], 502, "refused the key"), ([404], 502, "address or model"), ([503], 502, "(503)"),
+        ([500, 500], 502, "(500)"),
+        ([302], 502, "(302)"), (["I do not know"], 502, "cannot be read"),
+        (['{"answers": 5}'], 502, "cannot be read"), ([400, 400], 502, "too long"),
+    ],
+)  # fmt: skip
+def test_problems_are_explained(client, drive, endpoint, answers, status, text):
+    endpoint.says(*answers)
+    assert text in signals(client, drive, YAW, status=status)["detail"]
+    assert len(endpoint.asked) == len(answers)  # also no request to another address
+    assert "secret" not in text
+
+
+@pytest.mark.parametrize("refusal", [400, 422, 500])
+def test_a_server_without_schemas(client, drive, endpoint, refusal):
+    """Many own servers do not know them, or their model writes something around the answer."""
+    text = '<think>{"answers": 1}?</think>Here:\n```json\n{"answers": []}\n```'
+    endpoint.says(refusal, text)
+    assert signals(client, drive, YAW)["suggestions"] == [[]]
+    assert "response_format" not in endpoint.asked[1]
+    assert "JSON of this schema" in endpoint.asked[1]["messages"][0]["content"]
+
+
+def test_unreachable_slow_and_busy(client, drive, endpoint, monkeypatch):
+    s = get_settings()
+    wait = threading.Event()
+    monkeypatch.setattr(s, "ai_timeout", 0.2)
+    endpoint.says(lambda: wait.wait(5) and {"answers": []})
+    assert "too long to answer" in signals(client, drive, YAW, status=504)["detail"]
+    wait.set()
+    monkeypatch.setattr(s, "ai_base_url", "http://127.0.0.1:9/v1")
+    assert "cannot be reached" in signals(client, drive, YAW, status=502)["detail"]
+    monkeypatch.setattr(ai, "_free", threading.BoundedSemaphore(1))
+    with ai._free:
+        assert "busy" in signals(client, drive, YAW, status=503)["detail"]
+
+
+def test_only_for_those_who_can_open_the_recording(client, endpoint):
+    signals(client, "unknown", YAW, status=404)
+    vehicle(client, "unknown", "car", status=404)
+    assert not endpoint.asked
+
+
+def row(i, name, group="M", unit="", comment="", source="CAN 1"):
+    return Row(str(i), name, unit, comment, "numeric", None, group, source, 9)
+
+
+def lines(*names):
+    found = ai_signals.lines_of([row(i, n) for i, n in enumerate(names)])
+    return {x.name: len(x.rows) for x in found}
+
+
+def test_signals_that_only_differ_in_a_number():
+    many = [f"Obj{n:02}_c{k}" for n in range(1, 9) for k in range(4)]
+    # The number of the object, not that of the coefficient, which says what it is.
+    assert lines(*many) == {f"Obj{{n}}_c{k}": 8 for k in range(4)}
+    assert lines("LL_c0", "LL_c1", "LL_c2", "LL_c3") == dict.fromkeys(
+        ["LL_c0", "LL_c1", "LL_c2", "LL_c3"], 1
+    )
+    # Also the second one, whose number is there twice
+    assert lines(*[f"R2_Obj{n}_X" for n in range(1, 21)]) == {"R2_Obj{n}_X": 20}
+    rows = [row(n, f"Obj{n:02}_X", f"Object_{n:02}") for n in range(1, 21)]
+    ((x),) = ai_signals.lines_of(rows)
+    assert (x.name, x.group, x.one("7").name) == ("Obj{n}_X", "Object_{n}", "Obj07_X")
+
+
+def test_a_recording_with_too_many_signals(monkeypatch, endpoint):
+    monkeypatch.setattr(get_settings(), "ai_list_chars", 3000)
+    rows = [row(i, f"Status_{chr(97 + i % 26)}{chr(97 + i // 26 % 26)}_x") for i in range(600)]
+    rows += [row("psi", "PsiPunkt"), row("ay", "ESP_ay"), row("relay", "Relay_K")]
+    endpoint.says({"parts": ["Psi", "status", "ay", ""]})
+    shown = ai_signals.listing(rows, "YawRate")
+    assert "YawRate" in endpoint.question()
+    # What only few names have comes first.
+    assert [x.name for x in shown.lines[:2]] == ["PsiPunkt", "ESP_ay"]
+    assert "Relay_K" not in shown.text
+    assert len(shown.text) <= 3000 + 100 and 2 < shown.listed < shown.of == 603
+
+
+def test_things_of_two_sensors_are_not_mixed():
+    fits = ai_signals._Fits({}, set())
+    assert fits("object.1.distance_x", row(1, "A", unit="m"))
+    assert not fits("object.1.distance_y", row(2, "B", unit="m", source="CAN 2"))
+    assert fits("object.7.distance_y", row(3, "C", unit="m"))
+    assert fits("lane.left.offset", row(4, "D", unit="m", source="CAN 2"))
+
+
+def test_an_answer_that_was_cut_off(endpoint):
+    endpoint.says('{"parts": ["a"]')
+    with pytest.raises(ServiceError, match="cannot be read"):
+        ai.ask("", "", ai_signals._Parts)

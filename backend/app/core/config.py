@@ -1,7 +1,9 @@
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 GB = 1_000_000_000
@@ -59,6 +61,26 @@ class Settings(BaseSettings):
     max_points_total: int = 120_000  # for all signals of one chart request
     max_frames_per_page: int = 1000
     max_database_bytes: int = 50_000_000
+
+    # An own AI endpoint that suggests signals, see "AI suggestions" in README.md. It has to
+    # understand the chat completions of OpenAI, as vLLM, Ollama and LiteLLM do. Without an
+    # address there is no AI, and nothing is sent anywhere.
+    ai_base_url: str = ""  # up to /v1, e.g. "http://ai.example.com:8000/v1"
+    ai_api_key: SecretStr = SecretStr("")
+    ai_model: str = ""
+    ai_timeout: float = 90  # seconds for a question. nginx waits 200 s, because there can be two
+    # The list of signals in one question. 40,000 characters are about 15,000 tokens.
+    ai_list_chars: int = Field(default=40_000, ge=2_000)
+
+    def check_ai(self) -> None:
+        if not (self.ai_base_url or self.ai_model):
+            return
+        address = urlsplit(self.ai_base_url)
+        if address.scheme not in ("http", "https") or not address.hostname or not self.ai_model:
+            raise RuntimeError(
+                "Set both MV_AI_BASE_URL, such as http://ai.example.com:8000/v1, and MV_AI_MODEL, "
+                "or none of them. See “AI suggestions” in README.md."
+            )
 
     def check_auth(self) -> None:
         if not (self.aad_tenant_id and self.aad_client_id):

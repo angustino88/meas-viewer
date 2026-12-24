@@ -396,6 +396,10 @@ class MatchQuery(BaseModel):
     signals: list[WantedSignal] = Field(max_length=40)
 
 
+class AiSignalsQuery(BaseModel):
+    signals: list[WantedSignal] = Field(min_length=1, max_length=40)
+
+
 class SignalLinkIn(BaseModel):
     name: str = Field(min_length=1, max_length=512)
     group: str = Field(max_length=255)
@@ -564,6 +568,12 @@ class VehicleSetupOut(BaseModel):
     signals: dict[VehicleRole | Around, str]
     adjust: dict[VehicleRole | Around, Adjust] = {}
     options: VehicleOptions
+
+
+class AiVehicleQuery(BaseModel):
+    part: Literal["car", "around"]
+    # Those that are chosen already. They stay, and the AI is only asked for the others.
+    signals: dict[VehicleRole | Around, str] = Field(default={}, max_length=MOST_AROUND_CAR)
 
 
 class BookmarkIn(BaseModel):

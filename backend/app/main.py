@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from app.api.deps import current_user, same_origin
 from app.api.v1 import (
     admin,
+    ai,
     analysis,
     auth,
     bookmarks,
@@ -54,6 +55,7 @@ def _development_loop(stop: threading.Event) -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     get_settings().check_auth()
+    get_settings().check_ai()
     tls_context()  # a company certificate that cannot be used is better noticed now than at a login
     app.state.storage = get_storage()
     stop = threading.Event()
@@ -79,6 +81,7 @@ def service_error(_request: Request, error: ServiceError) -> JSONResponse:
 
 for module in (
     admin,
+    ai,
     uploads,
     measurements,
     signals,

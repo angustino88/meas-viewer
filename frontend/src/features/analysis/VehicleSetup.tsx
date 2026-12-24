@@ -1,11 +1,12 @@
 import { useMutation } from '@tanstack/react-query'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import { queryClient } from '../../api/queryClient'
-import type { Group, SensorOptions, SignalInfo, VehicleOptions, VehicleSetup as Setup } from '../../api/types'
+import type { AiVehicle, Group, SensorOptions, SignalInfo, VehicleOptions, VehicleSetup as Setup } from '../../api/types'
 import { download } from '../../shared/download'
-import { IconButton, Notice } from '../../shared/ui'
+import { IconButton, Notice, Spinner } from '../../shared/ui'
 import { signalsOf } from '../workspace/compare'
+import { askInputs, labelOf, missedOf, signalOf, useAi, withInputs } from './ai'
 import { MeaningEditor } from './MeaningEditor'
 import { SignalPicker } from './SignalPicker'
 import { adjustText, canMove, chosenSignals, type Draft, hasWheels, LAMP_OF, namesOf, partOf, ROLES, sameSetup, useVehicle } from './vehicle'
@@ -43,7 +44,10 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
   const [error, setError] = useState<string | null>(null)
   const change = (draft: Partial<Draft>) => useVehicle.setState({ draft: { ...current, ...draft }, editing: true, ...(draft.signals && { path: null }) })
   const option = (options: Partial<VehicleOptions>) => change({ options: { ...current.options, ...options } })
-  const close = () => useVehicle.setState({ draft: null, editing: false, problems: [] })
+  const [byAi, setByAi] = useState<AiVehicle | null>(null)
+  const asked = useRef(0) // an answer of the AI that comes after the draft was closed must not open it again
+  useEffect(() => () => { asked.current++ }, [])
+  const close = () => { asked.current++; ai.reset(); setByAi(null); useVehicle.setState({ draft: null, editing: false, problems: [] }) }
   /** Another signal for these inputs. What a mapping changed at the old one does not count for it. */
   const put = (gone: (key: string) => boolean, signals: Record<string, string>) => { const rest = without(current, gone); change({ ...rest, signals: { ...rest.signals, ...signals } }) }
   const edit = (key: string, label: string) => <MeaningEditor key={`${key} ${current.signals[key]}`} measurementId={measurementId} input={key} label={label} groups={groups} current={current} onChange={(to) => change({ adjust: adjusted(current, key, to) })} />
@@ -58,7 +62,17 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
   })
   const suggest = useMutation({
     mutationFn: () => api.vehicleSetup(measurementId, true),
-    onSuccess: (found) => useVehicle.setState({ draft: withSuggestion(current, found), problems: [], editing: true, path: null }),
+    onSuccess: (found) => { setByAi(null); useVehicle.setState({ draft: withSuggestion(current, found), problems: [], editing: true, path: null }) },
+  })
+  const hasAi = useAi()
+  const ai = useMutation({
+    mutationFn: (question: number) => askInputs(measurementId, current.signals, (found) => {
+      if (question !== asked.current) return
+      setByAi(found)
+      // The user can go on choosing in the meantime.
+      if (found.found.length) useVehicle.setState(({ draft }) => ({ draft: withInputs(draft ?? current, found), editing: true, path: null }))
+    }),
+    onMutate: () => setByAi(null),
   })
   const sensors = sensorsOf(current)
   const remove = (sensor: string) => {
@@ -72,7 +86,7 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
   const lamps = ROLES.filter(({ role }) => role in LAMP_OF)
   const wheels = hasWheels(chosen)
   const turns = [...chosen].some(([role, s]) => role.startsWith('wheel_') && /^(rpm|rps|1\/min|u\/min|min-1|r\/min|rev\/|rad\/s)/i.test(current.adjust[role]?.unit || s.unit))
-  const failed = error ?? keep.error?.message ?? suggest.error?.message
+  const failed = error ?? keep.error?.message ?? suggest.error?.message ?? ai.error?.message
   return (
     <div className="vehicle-setup">
       <p className="muted small">
@@ -86,7 +100,17 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
         <button type="button" title="A table for Excel with all inputs, and the signals that are chosen here"
           onClick={() => download(new Blob([writeMapping(current, groups)], { type: 'text/csv' }), 'vehicle_mapping.csv')}>Save mapping</button>
         <button type="button" title="Look for the signals by their names again: of the own car, and of everything around it" disabled={suggest.isPending} onClick={() => suggest.mutate()}>Suggest</button>
+        {hasAi && <button type="button" title="Let the AI look for signals for the inputs that have none. The names, messages, units, comments and states of the signals are sent to the AI of this server, but no samples"
+          disabled={ai.isPending} onClick={() => ai.mutate(++asked.current)}>Ask the AI</button>}
       </div>
+      {ai.isPending && <Spinner label="The AI looks for signals. This can take a minute" />}
+      {byAi && (byAi.found.length > 0 || ai.isSuccess) && (
+        <div className="mapping-problems ai-found" role="status">
+          <b>{byAi.found.length ? 'The AI has added these signals. It can be wrong, so please check each one' : 'The AI has found no more signals'}</b>
+          <ul>{byAi.found.map((x) => <li key={x.input}>{labelOf(x.input)} is {signalOf(x)}</li>)}</ul>
+          {missedOf(byAi) && <p className="muted small">{missedOf(byAi)}</p>}
+        </div>
+      )}
       {failed && <Notice tone="error">{failed}</Notice>}
       {problems.length > 0 && (
         <div className="mapping-problems">

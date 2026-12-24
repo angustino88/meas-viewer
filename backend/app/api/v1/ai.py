@@ -1,0 +1,28 @@
+"""Suggestions of the AI endpoint of the company. Without one, the browser does not offer them."""
+
+from fastapi import APIRouter
+
+from app.api.deps import CurrentUser, Db, ready_measurement
+from app.api.schemas import AiSignalsQuery, AiVehicleQuery
+from app.services import ai, ai_signals
+
+router = APIRouter(tags=["ai"])
+
+
+@router.get("/ai")
+def state() -> dict:
+    return {"available": ai.available()}
+
+
+@router.post("/measurements/{measurement_id}/ai/signals")
+def find_signals(measurement_id: str, body: AiSignalsQuery, s: Db, user: CurrentUser) -> dict:
+    """What the signals of another recording could be called in this one."""
+    m = ready_measurement(s, measurement_id, user)
+    return ai_signals.find(s, m.id, body.signals)
+
+
+@router.post("/measurements/{measurement_id}/ai/vehicle")
+def find_inputs(measurement_id: str, body: AiVehicleQuery, s: Db, user: CurrentUser) -> dict:
+    """Signals for the inputs of the vehicle view that have none yet."""
+    m = ready_measurement(s, measurement_id, user)
+    return ai_signals.find_inputs(s, m.id, body.part, body.signals)

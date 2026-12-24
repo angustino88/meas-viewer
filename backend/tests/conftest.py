@@ -12,6 +12,7 @@ os.environ.setdefault("MV_DATABASE_URL", f"sqlite:///{_dir}/test.db")
 os.environ["MV_JOB_BACKEND"] = "thread"
 os.environ["MV_CHUNK_BYTES"] = "100000"
 os.environ["MV_DISK_BLOCK_PERCENT"] = "100"
+os.environ["MV_AI_BASE_URL"] = os.environ["MV_AI_MODEL"] = ""  # never asks a real AI
 os.environ["MV_AAD_TENANT_ID"], os.environ["MV_AAD_CLIENT_ID"] = str(uuid.uuid4()), "tests"
 
 import pytest  # noqa: E402

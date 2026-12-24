@@ -657,7 +657,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .meaning > select, .meaning > input { width: 100%; min-width: 0; }
 .meaning > select.unknown { border-color: var(--critical); }
 .meaning.away > span { color: var(--text-2); }
-.vehicle-files { display: flex; gap: 6px; }
+.vehicle-files { display: flex; flex-wrap: wrap; gap: 6px; }
 .vehicle-files button { flex: 1; padding: 0 6px; }
 .vehicle-setup details { padding-top: 6px; border-top: 1px solid var(--grid); }
 .vehicle-setup details > * + * { margin: 6px 0 0; }
@@ -665,6 +665,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .vehicle-setup summary span { font-weight: 400; }
 .mapping-problems { padding: 6px 8px; border: 1px solid var(--critical); border-radius: 4px; }
 .mapping-problems ul { max-height: 150px; margin: 4px 0 0; padding-left: 16px; overflow: auto; overflow-wrap: anywhere; }
+.mapping-problems.ai-found { border-color: var(--line); }
 .road-users { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--grid); }
 .road-users h3 { margin: 0 0 4px; font-size: 14px; }
 .road-users ul { margin: 0; padding: 0; list-style: none; }
@@ -847,6 +848,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .search-setup details ul { max-height: 20vh; margin: 4px 0 0; padding: 0; overflow: auto; list-style: none; }
 .search-setup details li { display: flex; align-items: center; gap: 10px; min-height: 28px; }
 .search-setup summary { cursor: pointer; }
+.ask-ai { display: flex; align-items: center; gap: 10px; min-height: 28px; margin-top: 8px; }
 .question-list { max-height: 55vh; overflow: auto; }
 .question { display: grid; gap: 6px; margin: 12px 0 0; padding: 8px 12px 10px; border: 1px solid var(--line); border-radius: 5px; }
 .question legend { padding: 0 4px; }

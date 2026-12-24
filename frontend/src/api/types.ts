@@ -371,6 +371,13 @@ export interface MatchedSignal {
   states: Record<string, { value: number | null; text: string | null }> // by the text of the wanted one
   note: string | null
 }
+/** From the AI, which also says how it knows it. */
+export interface AiSuggestion extends MatchedSignal { why: string }
+/** `listed` of all signals were shown to the AI. */
+export interface AiSignals { suggestions: AiSuggestion[][]; listed: number; of: number }
+/** object.{n}.distance_x is one input for `count` objects. */
+export interface AiInput { input: string; name: string; count: number }
+export interface AiVehicle { signals: Record<string, string>; found: AiInput[]; listed: number; of: number }
 export type Match =
   | { status: 'found'; how: 'same' | 'link'; signal: MatchedSignal }
   | { status: 'question'; suggestions: MatchedSignal[]; likely?: boolean }

@@ -1,0 +1,66 @@
+import { useQuery } from '@tanstack/react-query'
+import { api } from '../../api/client'
+import type { AiInput, AiSuggestion, AiVehicle, VehicleRole } from '../../api/types'
+import { type Ask, askedSignals, type Question } from './manySearch'
+import { type Draft, ROLES } from './vehicle'
+import { KIND_NAMES, type KindName, KINDS, SIDES, valuesOf } from './vehicleInputs'
+
+/** Suggestions of an AI, which only some servers have. All of them are drafts that the user has to check. */
+export const useAi = () => !!useQuery({ queryKey: ['ai'], queryFn: api.ai, staleTime: Infinity }).data?.available
+
+/** What the AI says about a question. An empty list: it has found nothing. */
+export interface Said { found: AiSuggestion[]; listed: number; of: number }
+
+/** Asks once for each recording, with all of its questions. What is known is kept when a later one fails. */
+export async function askAi(asks: Ask[], question: Question, onSaid: (said: Record<string, Said>) => void) {
+  const wanted = askedSignals(question)
+  const byRecording = new Map<string, Ask[]>()
+  for (const ask of asks) byRecording.set(ask.rows[0]!.id, [...(byRecording.get(ask.rows[0]!.id) ?? []), ask])
+  for (const [id, mine] of byRecording) {
+    const { suggestions, listed, of } = await api.aiSignals(id, mine.map((ask) => wanted[ask.signal]!))
+    onSaid(Object.fromEntries(mine.map((ask, i) => [ask.key, { found: suggestions[i] ?? [], listed, of }])))
+  }
+}
+
+type Named = { name: string; group: string; source: string }
+export const sameSignal = (a: Named, b: Named) => a.name === b.name && a.group === b.group && a.source === b.source
+
+/**
+ * The suggestions by name and those of the AI together. A likely one stays the first. Those of the AI are never chosen by
+ * themselves: they can be wrong and still sound right, and what is confirmed is remembered for later recordings.
+ */
+export function withAi(ask: Ask, said: Said | undefined): Ask {
+  if (!said?.found.length) return ask
+  const both = ask.likely ? [...ask.suggestions, ...said.found] : [...said.found, ...ask.suggestions]
+  return { ...ask, suggestions: both.filter((x, i) => both.findIndex((y) => sameSignal(x, y)) === i) }
+}
+
+/** Asks for the car, then for what is around it. What the first one finds is kept when the second one fails. */
+export async function askInputs(measurementId: string, chosen: Record<string, string>, onFound: (found: AiVehicle) => void) {
+  const car = await api.aiVehicle(measurementId, 'car', chosen)
+  onFound(car)
+  const around = await api.aiVehicle(measurementId, 'around', { ...car.signals, ...chosen })
+  // Those that were chosen for the car are not in the second list, so the two numbers only fit together in pairs.
+  const { listed, of } = car.of - car.listed > around.of - around.listed ? car : around
+  onFound({ signals: { ...car.signals, ...around.signals }, found: [...car.found, ...around.found], listed, of })
+}
+
+/** What was chosen before always stays. */
+export const withInputs = (current: Draft, found: AiVehicle): Draft => ({ ...current, signals: { ...found.signals, ...current.signals } })
+
+/** object.{n}.distance_x as "Other road users: Distance ahead". */
+export function labelOf(input: string): string {
+  const role = ROLES.find((x) => x.role === (input as VehicleRole))
+  if (role) return role.label
+  const parts = input.split('.')
+  const kind = parts[0] as KindName
+  const label = KIND_NAMES.includes(kind) && valuesOf(kind)[parts.at(-1)!]?.label
+  if (!label) return input
+  const which = parts.length < 3 || parts[1] === '{n}' ? '' : ` ${SIDES[parts[1] as keyof typeof SIDES] ?? parts[1]}`
+  return `${KINDS[kind].title}${which && `,${which.toLowerCase()}`}: ${label}`
+}
+export const signalOf = ({ name, count }: AiInput) => (count > 1 ? `${name}, ${count} signals` : name)
+
+/** Of a recording with very many signals, the AI is only shown those that could be meant. */
+export const missedOf = ({ listed, of }: { listed: number; of: number }) =>
+  (listed < of ? `The recording has too many signals for one question. The AI has seen ${listed.toLocaleString('en')} of ${of.toLocaleString('en')}.` : null)
