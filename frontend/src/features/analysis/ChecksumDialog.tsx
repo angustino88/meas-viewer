@@ -65,7 +65,8 @@ function Form({ of, names, workspace, measurementId, groups, mine, done }: Props
   const protect = found || (chosen === AUTOMATIC && !mine) ? { first: of.first, last: of.last } : { first: readByte(first), last: readByte(last) }
 
   const { channel, can_id, extended } = of
-  const [tried, typing] = useTried({ channel, can_id, extended, signal: of.signal, formula, ...(found ? { values: {}, first: null, last: null } : { values, ...protect }) })
+  const pdu = of.pdu ? of.message : null
+  const [tried, typing] = useTried({ channel, can_id, extended, pdu, signal: of.signal, formula, ...(found && !of.from_file ? { values: {}, first: null, last: null } : { values: found ? of.values : values, ...protect }) })
   const result = useQuery({
     queryKey: ['checksum', measurementId, tried],
     queryFn: () => api.tryChecksum(measurementId, tried),
@@ -75,7 +76,7 @@ function Form({ of, names, workspace, measurementId, groups, mine, done }: Props
   })
   const waiting = typing || result.isPlaceholderData || result.isFetching
   const data = formula.trim() ? result.data : undefined
-  const needs = found || !formula.trim() ? [] : (data?.needs ?? [])
+  const needs = found && !of.from_file || !formula.trim() ? [] : (data?.needs ?? [])
 
   const save = useMutation({
     mutationFn: () => {
@@ -105,7 +106,7 @@ function Form({ of, names, workspace, measurementId, groups, mine, done }: Props
   }
   const others = own ? names.uses.filter((u) => u.algorithm === own.name && u !== old) : []
   const signals = chosenBy({ message, signal }, groups)
-  const about = found ? (of.formula ? 'The viewer has found this by itself. Its constant stands for the start value, the final XOR and the Data ID together.' : 'The viewer does not know how this checksum is calculated. Choose an algorithm, or add the one of your customer.')
+  const about = found ? (of.from_file ? 'The ARXML file says how this checksum is calculated: its end-to-end protection has the profile, the Data ID and the protected bytes.' : of.formula ? 'The viewer has found this by itself. Its constant stands for the start value, the final XOR and the Data ID together.' : 'The viewer does not know how this checksum is calculated. Choose an algorithm, or add the one of your customer.')
     : known ? known.about : chosen === NEW ? 'Write down how the checksum is calculated. With a name, you can use it for all messages of this customer.'
       : others.length ? `Also used for ${others.slice(0, 3).map(placeOf).join(', ')}${others.length > 3 ? ` and ${formatCount(others.length - 3)} more` : ''}. A change holds for all of them.` : null
 
@@ -115,7 +116,7 @@ function Form({ of, names, workspace, measurementId, groups, mine, done }: Props
         {mine ? (
           <label>Algorithm
             <select value={chosen} onChange={(e) => change(setChosen)(e.target.value)}>
-              <option value={AUTOMATIC}>Automatic{!of.given && of.formula ? `: ${of.algorithm}` : ''}</option>
+              <option value={AUTOMATIC}>Automatic{!of.given && of.formula ? `: ${of.algorithm}${of.from_file ? ' from the ARXML file' : ''}` : ''}</option>
               <option value={NEW}>New algorithm …</option>
               {names.algorithms.length > 0 && <optgroup label="My algorithms">{names.algorithms.map((a) => <option key={a.name}>{a.name}</option>)}</optgroup>}
               {[...new Set(names.known.map((k) => k.group))].map((group) => <optgroup key={group} label={group}>{names.known.filter((k) => k.group === group).map((k) => <option key={k.name}>{k.name}</option>)}</optgroup>)}
@@ -125,7 +126,7 @@ function Form({ of, names, workspace, measurementId, groups, mine, done }: Props
         {editable && <label>Name<input value={name} maxLength={100} placeholder="Customer A, CRC-8" onChange={(e) => write({ name: e.target.value })} /></label>}
         {mine && !editable && formula && <button type="button" onClick={() => copy()}>Change a copy</button>}
       </div>
-      <p className="muted small">{channelName(channel)}, ID {idText(of)}. {mine ? about : 'You can only view this recording, so you cannot change how it is checked.'}{restoring && `The viewer looks for the algorithm by itself after saving${old && chosenBy(old, groups).length > 1 ? `, for all signals of ${placeOf(old)}` : ''}.`}</p>
+      <p className="muted small">{channelName(channel)}, {of.pdu ? 'in container ' : 'ID '}{idText(of)}. {mine ? about : 'You can only view this recording, so you cannot change how it is checked.'}{restoring && `The viewer looks for the algorithm by itself after saving${old && chosenBy(old, groups).length > 1 ? `, for all signals of ${placeOf(old)}` : ''}.`}</p>
       {editable ? (
         <>
           <label>How it is calculated
@@ -137,16 +138,16 @@ function Form({ of, names, workspace, measurementId, groups, mine, done }: Props
         </>
       ) : formula && <pre className="checksum-formula">{formula}</pre>}
       {needs.length > 0 && (
-        <fieldset className="quick" disabled={!mine}>
-          <legend>Values for this message</legend>
+        <fieldset className="quick" disabled={!mine || found}>
+          <legend>{found ? 'Values from the ARXML file' : 'Values for this message'}</legend>
           <div className="checksum-values">
             {needs.map((n) => (
               <label key={n.name}>{n.name}
-                <textarea aria-label={n.name} rows={Math.min(6, (values[n.name] ?? '').split('\n').length)} spellCheck={false} value={values[n.name] ?? ''} placeholder={n.signal ? `Signal ${n.signal}` : n.name === 'DataIDList' ? '0x12, 0x34, … (16 numbers)' : '0x1234'} onChange={(e) => change(setValues)({ ...values, [n.name]: e.target.value })} />
+                <textarea aria-label={n.name} rows={Math.min(6, ((found ? of.values : values)[n.name] ?? '').split('\n').length)} spellCheck={false} value={(found ? of.values : values)[n.name] ?? ''} placeholder={n.signal ? `Signal ${n.signal}` : n.name === 'DataIDList' ? '0x12, 0x34, … (16 numbers)' : '0x1234'} onChange={(e) => change(setValues)({ ...values, [n.name]: e.target.value })} />
               </label>
             ))}
           </div>
-          <p className="muted small">A number, several numbers, or the name of a signal. For many messages, paste two columns of a spreadsheet: message and number, one message per line.</p>
+          {!found && <p className="muted small">A number, several numbers, or the name of a signal. For many messages, paste two columns of a spreadsheet: message and number, one message per line.</p>}
         </fieldset>
       )}
       <div className={`checksum-result ${waiting ? 'stale' : ''}`} role="status">
@@ -171,7 +172,7 @@ function Form({ of, names, workspace, measurementId, groups, mine, done }: Props
           <div className="checksum-for">
             <label>Use it for message<input value={message} maxLength={200} placeholder="All messages" onChange={(e) => change(setMessage)(e.target.value)} /></label>
             <label>and signal<input value={signal} maxLength={200} onChange={(e) => change(setSignal)(e.target.value)} /></label>
-            <label title="Only these bytes go into “data”. The first one is byte 0">Protected bytes<span><input value={first} inputMode="numeric" maxLength={2} placeholder="0" aria-label="First protected byte" onChange={(e) => change(setFirst)(e.target.value)} /> to <input value={last} inputMode="numeric" maxLength={2} placeholder="end" aria-label="Last protected byte" onChange={(e) => change(setLast)(e.target.value)} /></span></label>
+            <label title="Only these bytes go into “data”. The first one is byte 0">Protected bytes<span><input value={first} inputMode="numeric" maxLength={3} placeholder="0" aria-label="First protected byte" onChange={(e) => change(setFirst)(e.target.value)} /> to <input value={last} inputMode="numeric" maxLength={3} placeholder="end" aria-label="Last protected byte" onChange={(e) => change(setLast)(e.target.value)} /></span></label>
           </div>
           <p className="small names-found" title={signals.join('\n')}>
             {signals.length ? <><b>{formatCount(signals.length)} signal{signals.length > 1 ? 's' : ''} in this recording:</b> {signals.slice(0, 4).join(', ')}{signals.length > 4 && ' …'}</> : 'No signal in this recording has this name.'}

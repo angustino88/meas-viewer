@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api.deps import CurrentUser, Db, Storage, ready_measurement
 from app.core.config import get_settings
-from app.decoders import containers
+from app.decoders import containers, e2e
 from app.query import data_pattern, frames, layout, pdus, trace_order
 from app.services import bus_health
 
@@ -54,10 +54,14 @@ class Trace:
         compared = changed and "data"
         if changed == "values":
             names = bus_health.names_for(s, measurement_id)
+            protected = {
+                (m.name, x.name) for _, m in messages for p in e2e.of(m) for x in (p.crc, p.counter)
+            }
             compared = layout.content_sql(
                 messages,
                 lambda message, name: (
                     bool(names.use(message, name))
+                    or (message, name) in protected
                     or "sure" in (names.counter(name), names.checksum(name))
                 ),
             )

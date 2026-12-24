@@ -192,7 +192,7 @@ export const api = {
     request<BusHealth | { status: 'pending' } | { status: 'failed'; error: string }>(`${m(id)}/bus-health${retry ? '?retry=true' : ''}`),
 
   checkNames: (workspace: string | null) => request<CheckNames & { known: KnownAlgorithm[] }>(at('/check-names', workspace)),
-  tryChecksum: (id: string, body: { channel: number; can_id: number; extended: boolean; signal: string; formula: string } & Protected) => send<ChecksumTry>('POST', `/measurements/${id}/checksum-formula`, body),
+  tryChecksum: (id: string, body: { channel: number; can_id: number; extended: boolean; pdu: string | null; signal: string; formula: string } & Protected) => send<ChecksumTry>('POST', `/measurements/${id}/checksum-formula`, body),
   saveCheckNames: (workspace: string | null, names: CheckNames) => send<CheckNames>('PUT', at('/check-names', workspace), names),
 
   frames: (id: string, filter: TraceFilter, sort: TraceSort, offset: number, limit: number, signal?: AbortSignal) =>

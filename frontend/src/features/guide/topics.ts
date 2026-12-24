@@ -77,7 +77,7 @@ export const TOPICS: Topic[] = [
     id: 'bus', title: 'Check counters and CRCs', picture: busHealth, canLogOnly: true,
     steps: [
       'Open **Bus health**. The whole recording is checked by itself, with the attached DBC and ARXML files.',
-      '**Counters and CRCs** lists every counter and checksum with its result.',
+      '**Counters and CRCs** lists every counter and checksum with its result, also those of the PDUs in containers. **(ARXML)** marks a checksum whose profile and Data ID are from the ARXML file.',
       'Click a row to go to its first fault. **Draw** adds the signal to the graph too, **Trace** shows the frames of the message there.',
       'A counter is not in the list? Enter its name in **Counter and CRC names**. `*AliveCtr` stands for all names with this end.',
     ],

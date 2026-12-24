@@ -285,9 +285,30 @@ export interface BusChannel {
   states: { count: number; list: ControllerState[] }
   never_sent: (Cycle & { can_id: number; extended: boolean; name: string })[] | null // in the DBC, but not in the recording. null: no DBC
 }
+/** What is checked in the frames of a message, or in a PDU. */
+export interface Checked {
+  counters: { signal: string; byte: number; bit: number; length: number; low: number; high: number; per: string | null; unchecked: number; stuck: Faults; jumps: Faults; lost: Faults; gaps: Faults }[] // all of them are signals of the DBC. lost: it skips the frames that are missing. gaps: after a gap in time it goes on at another value
+  checksums: ({ signal: string; byte: number; size: number; name: string; formula: string | null; given: boolean; from_file: boolean; per: string | null; unchecked: number; checked: number; wrong: Faults } & Protected)[] // formula: how it is calculated, null when each value of the multiplexer has another one. given: by the user. from_file: by the end-to-end protection in an ARXML file. checked: frames. per: the multiplexer, when each of its values is checked on its own. unchecked: how many of them cannot be
+  dead_counters: string[] // counters of the DBC that never change
+  unknown_counters: { signal: string; reason: 'type' | 'short' | 'few' }[] // in the DBC, but they cannot be checked
+  unknown_checksums: string[]
+  bad_formulas: { signal: string; reason: string; from_file: boolean }[] // given by the user or the file, but they do not fit the message
+  misfits: { signal: string; algorithm: string; values: Record<string, string> }[] // what the file says about a checksum, when only something else fits the frames
+  invalid: InvalidSignal[]
+}
+/** A PDU in containers, checked with its frames in all of them. */
+export interface BusPdu extends Checked {
+  channel: number
+  name: string
+  containers: { can_id: number; extended: boolean }[]
+  count: number
+  first_ns: number
+  last_ns: number
+  cycle_ns: number | null
+}
 /** From the DBC. fixed: the message is always sent in this cycle. fast_ns: some are sent faster while something is active. */
 interface Cycle { cycle_ns: number | null; fast_ns: number | null; fixed: boolean }
-export interface BusMessage {
+export interface BusMessage extends Checked {
   channel: number
   can_id: number
   extended: boolean
@@ -305,13 +326,6 @@ export interface BusMessage {
   gaps: (TimeRange & { missing: number })[] // the longest 100
   starts_late: boolean
   stops_early: boolean
-  counters: { signal: string; byte: number; bit: number; length: number; low: number; high: number; per: string | null; unchecked: number; stuck: Faults; jumps: Faults; lost: Faults; gaps: Faults }[] // all of them are signals of the DBC. lost: it skips the frames that are missing. gaps: after a gap in time it goes on at another value
-  checksums: ({ signal: string; byte: number; size: number; name: string; formula: string | null; given: boolean; per: string | null; unchecked: number; checked: number; wrong: Faults } & Protected)[] // formula: how it is calculated, null when each value of the multiplexer has another one. given: by the user. checked: frames. per: the multiplexer, when each of its values is checked on its own. unchecked: how many of them cannot be
-  dead_counters: string[] // counters of the DBC that never change
-  unknown_counters: { signal: string; reason: 'type' | 'short' | 'few' }[] // in the DBC, but they cannot be checked
-  unknown_checksums: string[]
-  bad_formulas: { signal: string; reason: string }[] // given by the user, but they do not fit the message
-  invalid: InvalidSignal[]
 }
 export interface InvalidSignal {
   signal: string
@@ -332,6 +346,7 @@ export interface BusHealth {
   limits: number[] // missing frames in a row that can be chosen as the limit
   channels: BusChannel[]
   messages: BusMessage[]
+  pdus: BusPdu[]
 }
 
 export interface Frame {

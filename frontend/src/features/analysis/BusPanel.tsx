@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import type { BitTiming, BusChannel, BusHealth, BusMessage, Group, TimeRange } from '../../api/types'
+import type { BitTiming, BusChannel, BusHealth, BusMessage, BusPdu, Group, TimeRange } from '../../api/types'
 import { download } from '../../shared/download'
 import { busOf, CAN, channelName, channelShort, ETHERNET } from '../../shared/buses'
 import { formatCount, formatLength, formatSeconds } from '../../shared/format'
@@ -144,10 +144,10 @@ function Findings({ all, groups }: { all: Finding[]; groups: Group[] }) {
 }
 
 /** Buttons that show what the row is about in the trace, and draw its signal if it is about one. Both go to the fault. */
-function showing(about: (row: number) => { channel: number; message: string; signal?: string; messages: string[] | null; at: TimeRange | null }, groups: Group[], drawn: Record<string, unknown>, pick: (row: number) => void, more?: (row: number) => ReactNode) {
+function showing(about: (row: number) => { channel: number; message: string; pdu?: boolean; signal?: string; messages: string[] | null; at: TimeRange | null }, groups: Group[], drawn: Record<string, unknown>, pick: (row: number) => void, more?: (row: number) => ReactNode) {
   const find = (row: number) => {
-    const { channel, message, signal } = about(row)
-    return signal ? signalOf(channel, message, signal, groups) : null
+    const { channel, message, signal, pdu } = about(row)
+    return signal ? signalOf(channel, message, signal, groups, pdu) : null
   }
   function open(row: number) {
     const found = find(row)
@@ -246,7 +246,7 @@ const noName = (what: string) => `No signal of this message is known as a ${what
 
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0)
 
-function counterCell({ channel, name, counters, dead_counters: dead, unknown_counters }: BusMessage) {
+function counterCell({ channel, name, counters, dead_counters: dead, unknown_counters }: BusMessage | BusPdu) {
   if (name === null) return <NoDbc of={channel} />
   if (dead.length) return <b className="error-text" title={`${dead.join(', ')} never changes`}>dead</b>
   if (!counters.length) return <NotChecked names={unknown_counters.map((c) => c.signal)} why={`cannot be checked, because ${[...new Set(unknown_counters.map((c) => UNKNOWN_COUNTER[c.reason]))].join('; ')}`} none={noName('live counter')} />
@@ -256,11 +256,11 @@ function counterCell({ channel, name, counters, dead_counters: dead, unknown_cou
   if (!wrong && lost) return <b className="error-text" title={`${title}\nFrames are missing at ${lost} place${lost > 1 ? 's' : ''}`}>{formatCount(lost)} lost</b>
   return <Errors count={wrong} title={title} />
 }
-function checksumCell({ channel, name, checksums, unknown_checksums, bad_formulas }: BusMessage) {
+function checksumCell({ channel, name, checksums, unknown_checksums, bad_formulas }: BusMessage | BusPdu) {
   if (name === null) return <NoDbc of={channel} />
   if (!checksums.length && bad_formulas.length) return <b className="error-text" title={bad_formulas.map((f) => `${f.signal}: ${f.reason}`).join('\n')}>formula</b>
   if (!checksums.length) return <NotChecked names={unknown_checksums} why={UNKNOWN_CHECKSUM} none={noName('checksum')} />
-  const title = checksums.map((c) => `${c.signal}: ${c.name}, byte ${c.byte}${c.size > 1 ? ` to ${c.byte + c.size - 1}` : ''}`).join('\n')
+  const title = checksums.map((c) => `${c.signal}: ${c.name}${c.from_file ? ' (ARXML)' : ''}, byte ${c.byte}${c.size > 1 ? ` to ${c.byte + c.size - 1}` : ''}`).join('\n')
   return <Errors count={sum(checksums.map((c) => c.wrong.frames))} title={title} />
 }
 
@@ -270,32 +270,40 @@ function Messages({ bus, findings }: { bus: BusHealth; findings: Finding[] }) {
   const [picked, setPicked] = useState<number | null>(null)
   const all = useMemo(() => messagesOf(bus, findings), [bus, findings])
   const { rows, sorting } = useSorted(useMemo(() => chosenMessages(all, filter), [all, filter]), [
-    null, null, (r) => r.id, (r) => r.name, (r) => r.findings, (r) => r.m?.count ?? 0, (r) => r.m?.cycle_ns ?? null, (r) => r.cycle_ns, (r) => r.m?.jitter_ns ?? null,
-    (r) => r.m?.shortest_ns ?? null, (r) => (r.m?.longest ? r.m.longest.end_ns - r.m.longest.start_ns : null), (r) => r.m && gapCount(r.m, bus, limit), null, null, (r) => r.m && r.m.invalid.length,
+    null, null, (r) => r.id, (r) => r.name, (r) => r.findings, (r) => (r.m ?? r.pdu)?.count ?? 0, (r) => (r.m ?? r.pdu)?.cycle_ns ?? null, (r) => r.cycle_ns, (r) => r.m?.jitter_ns ?? null,
+    (r) => r.m?.shortest_ns ?? null, (r) => (r.m?.longest ? r.m.longest.end_ns - r.m.longest.start_ns : null), (r) => r.m && gapCount(r.m, bus, limit), null, null, (r) => (r.m ?? r.pdu)?.invalid.length ?? null,
   ])
   useEffect(() => setPicked(null), [rows])
   if (!rows.length) return <p className="empty">No message matches this filter.</p>
   const length = (ns: number | null) => (ns === null ? '–' : formatLength(ns))
-  const never = rows.filter((r) => !r.m).length
+  const inside = rows.filter((r) => r.pdu).length
+  const never = rows.filter((r) => !r.m).length - inside
   const unknown = rows.filter((r) => r.m && r.name === null && describable(r.channel)).length
   return (
     <>
       <p className="checks-sum small" role="status">
-        <b>{formatCount(rows.length - never)} recorded</b>
+        <b>{formatCount(rows.length - never - inside)} recorded</b>
+        {inside > 0 && <>, <b>{formatCount(inside)} PDU{inside > 1 && 's'} in containers</b></>}
         {bus.channels.some((c) => c.never_sent) && <>, <b>{formatCount(unknown)} of them not in a database</b>, <b>{formatCount(never)} only in the database</b></>}
       </p>
       <RowList label="Messages" columns={MESSAGES} sorting={sorting} count={rows.length} selected={picked} pick={(i) => { setPicked(i); const longest = rows[i]!.m?.longest; if (longest) showRange(longest) }}
         action={(i) => { const { name, id, messages } = rows[i]!; return <TraceButton name={name ?? id} messages={messages} at={null} pick={() => setPicked(i)} /> }}
         cells={(i) => {
-          const { m, channel, id, name, cycle_ns, findings: count } = rows[i]!
+          const { m, pdu, channel, id, name, cycle_ns, findings: count } = rows[i]!
+          const found = count ? <b className="error-text">{formatCount(count)}</b> : '–'
+          const invalid = (list: BusMessage['invalid']) => (list.length ? <b className="error-text" title={list.map((s) => s.signal).join(', ')}>{list.length}</b> : '–')
+          if (pdu) {
+            const cycle = pdu.cycle_ns === null ? <span className="muted" title="Not sent in a fixed cycle">not cyclic</span> : length(pdu.cycle_ns)
+            return ['', <Channel of={channel} />, <span title={id}>{id}</span>, <b title="A PDU in a container. The other columns are about whole frames">{name}</b>, found, formatCount(pdu.count), cycle, ...Array<string>(5).fill('–'), counterCell(pdu), checksumCell(pdu), invalid(pdu.invalid)]
+          }
           const wanted = cycle_ns === null ? '–' : length(cycle_ns)
           if (!m) return ['', <Channel of={channel} />, id, <span className="muted" title="In the database, but not in this recording">{name}</span>, '–', <span className="muted">never</span>, '–', wanted, ...Array<string>(7).fill('–')]
           const gaps = gapCount(m, bus, limit)
           return [
-            '', <Channel of={channel} />, id, <b>{name}</b>, count ? <b className="error-text">{formatCount(count)}</b> : '–', formatCount(m.count),
+            '', <Channel of={channel} />, id, <b>{name}</b>, found, formatCount(m.count),
             m.cycle_ns === null ? <span className="muted" title="Not sent in a fixed cycle">not cyclic</span> : hasOtherCycle(m) ? <b className="error-text">{length(m.cycle_ns)}</b> : length(m.cycle_ns), wanted, length(m.jitter_ns),
             length(m.shortest_ns), length(m.longest && m.longest.end_ns - m.longest.start_ns), gaps ? <b className="error-text">{formatCount(gaps)}</b> : '–',
-            counterCell(m), checksumCell(m), m.invalid.length ? <b className="error-text" title={m.invalid.map((s) => s.signal).join(', ')}>{m.invalid.length}</b> : '–',
+            counterCell(m), checksumCell(m), invalid(m.invalid),
           ]
         }} />
     </>

@@ -9,7 +9,7 @@ import pytest
 from conftest import API, query, signals_by_name, upload_ready, wait_for
 
 from app import samples_network
-from app.decoders import containers
+from app.decoders import containers, e2e
 from app.decoders.bulk import decode_matrix, payload_matrix
 from app.decoders.containers import LONG, SHORT, Container, Pdu
 from app.decoders.dbc import parse
@@ -238,6 +238,10 @@ def test_secured_pdus(header, size):
     assert c.pdus[0].name == "SecuredMotorPdu"
     speed = next(x for x in c.pdus[0].message.signals if x.name == "RotorSpeed")
     assert speed.start == 8 * size
+    # The header does not belong to what is protected end to end.
+    [p] = e2e.of(c.pdus[0].message)
+    assert (p.crc.name, p.first, p.last) == ("MotorCheck", size, size + 7)
+    assert (p.crc.start, p.counter.start) == (8 * size + 32, 8 * size + 40)
 
 
 def test_freshness_and_authenticator_of_a_pdu():
@@ -375,7 +379,7 @@ def test_every_pdu_is_a_group(client, log):
     found = client.get(f"{log['url']}/channels").json()
     seconds = round(log["duration_ns"] / SECOND)
     assert {(g["name"], g["source"]): g["sample_count"] for g in found} == {
-        ("MotorPdu", "CAN 1 container"): 100 * seconds,
+        ("MotorPdu", "CAN 1 container"): 100 * seconds - 1,  # one is lost
         ("CellPdu", "CAN 1 container"): 10 * seconds,
         ("LampPdu", "CAN 1 container"): seconds,
         ("SeatPdu", "CAN 1 container"): 20 * seconds,
@@ -414,6 +418,8 @@ def test_a_container_in_the_trace(client, log):
         (0, "LampState"),
         (1, "RotorSpeed"),
         (1, "RotorTorque"),
+        (1, "MotorCheck"),
+        (1, "MotorSequence"),
         (2, "CellVoltage"),
         (2, "CellTemperature"),
     ]
@@ -423,7 +429,7 @@ def test_a_container_in_the_trace(client, log):
     assert (low, high) == ([10, 0, 8], [11, 0, 8])
     assert speed["value"] == (data[10] | data[11] << 8) * 0.5
     # As if the PDU was a frame
-    [_, _] = alone = frames(client, log, f"/{rows[50]['frame']}/signals", first=10)
+    [_, _, _, _] = alone = frames(client, log, f"/{rows[50]['frame']}/signals", first=10)
     assert alone[0]["place"] == [[0, 0, 8], [1, 0, 8]] and alone[0]["value"] == speed["value"]
 
 

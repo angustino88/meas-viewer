@@ -56,4 +56,6 @@ def try_checksum_formula(
         raise HTTPException(409, "This file has no CAN frames.")
     key = body.channel, body.can_id, body.extended
     use = Use("", body.signal, "", tuple(body.values.items()), body.first, body.last)
-    return bus_health_service.try_formula(s, measurement_id, storage, key, body.formula, use)
+    return bus_health_service.try_formula(
+        s, measurement_id, storage, key, body.formula, use, body.pdu
+    )

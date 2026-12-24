@@ -102,6 +102,7 @@ checksums at 75 s and an invalid state at 90 s. The CAN FD message `BatteryStatu
 `sample_network.blf` and `.asc` hold LIN, FlexRay and Ethernet, with a wrong checksum and a missing response on LIN every five seconds.
 Attach `sample_network.arxml` to LIN 1, FlexRay 1 and Ethernet PDU 1.
 `sample_container.blf` and `.asc` hold CAN FD frames with several PDUs in each. Attach the same ARXML file to CAN 1, see [Container PDUs](#container-pdus).
+In it, `MotorPdu` has wrong checksums at 3.0 s and is missing once at 7.0 s.
 
 ```bash
 cd backend && python -m app.samples ../samples
@@ -328,7 +329,8 @@ that you uploaded before get them when you open them. The list of files says fro
   expired.
 
 From an ARXML file the viewer reads frames, PDUs, signals with their scaling, units and names of values, cycle times, senders and
-multiplexers, and [container PDUs](#container-pdus). It does not read signals longer than 64 bits and end-to-end protection.
+multiplexers, [container PDUs](#container-pdus), and the end-to-end protection that [Bus health](#end-to-end-protection-in-an-arxml-file) uses.
+It does not read signals longer than 64 bits.
 Attaching says when a frame of the file could not be read.
 
 ### Container PDUs
@@ -351,7 +353,8 @@ splits it, on CAN, FlexRay and in the PDUs of Ethernet, so that each PDU can be 
 - **PDUs at fixed places:** a PDU with an update bit only counts when the bit is set.
 - **An ID that the file does not know** is shown as `0xA07` with its bytes, and a warning appears when you attach the file.
 - **Secured PDUs** are read without checking the authenticator. A container inside another container is not split.
-- **Bus health** checks the containers like other messages, but not their length, and no counters, checksums and invalid values of the PDUs inside.
+- **Bus health** checks the containers like other messages, but not their length. The counters, checksums and invalid values of each PDU
+  are checked over all containers that carry it. It does not look for PDUs that are sent too rarely or never; a live counter shows lost ones.
 - ARXML files that were attached with an older version have no entries for these PDUs. Detach such a file and attach it again.
 
 ## LIN, FlexRay and Ethernet
@@ -562,7 +565,7 @@ the last sample of a signal.
 | Live counter | The counter stands still, jumps, or never changes. Where frames are missing: it skips as many values ("frames were lost"), or goes on at another value |
 | Checksum | The checksum does not fit the rest of the frame |
 | Invalid value | The DBC names the value as invalid, not available or error, or it is outside the limits of the signal. In J1939 also the reserved highest values |
-| Unlike database | The message is sent in another cycle than the DBC or ARXML file says (more than 10% away), in no fixed cycle, or with another length. A message of the file with a cycle was never sent. An ID is in no file |
+| Unlike database | The message is sent in another cycle than the DBC or ARXML file says (more than 10% away), in no fixed cycle, or with another length. A checksum is calculated in another way than the ARXML file says. A message of the file with a cycle was never sent. An ID is in no file |
 | Error frames | Grouped, like wrong counters and checksums, when they are less than 1 s apart. With the type and ID, if they were recorded |
 | Controller | The CAN controller of the logger was in error warning, error passive or bus off, or in an unknown state |
 
@@ -587,7 +590,8 @@ save the log as ASC to see its name.
 
 Files that were uploaded before error types and controller states were added lack them until they are uploaded again.
 
-Counters, checksums and invalid values need a DBC or ARXML file. **Only its signals are checked**, at the place that it gives:
+Counters, checksums and invalid values need a DBC or ARXML file. **Only its signals are checked**, at the place that it gives. An ARXML file
+can also say how, see [below](#end-to-end-protection-in-an-arxml-file). Without that, the names decide:
 
 | Signal | How it is found | What it is compared with |
 |---|---|---|
@@ -625,11 +629,30 @@ file has. Point at a cell to see the signal, its place and the kind of checksum.
 |---|---|---|
 | CRC-8 | All. 0x1D, 0x2F, 0x07 and 0x31 are tried first | 1 and 11 (0x1D), 2 and 22 (0x2F) |
 | CRC-16 | 0x1021, 0x8005, 0x3D65, 0x8BB7, 0xC867 | 5 and 6 (0x1021) |
-| CRC-32 | 0xF4ACFB13, 0x04C11DB7, 0x1EDC6F41 | 4 (0xF4ACFB13) |
+| CRC-32 | 0xF4ACFB13, 0x04C11DB7, 0x1EDC6F41 | 4, 8 and 44 (0xF4ACFB13) |
 | CRC-64 | 0x42F0E1EBA9EA3693 | 7 |
 | Sum, inverted sum or XOR of all bytes | | |
 
-**Algorithms:** **Algorithm**, in the row of a checksum in **Counters and CRCs**, shows how it is calculated, and takes another
+### End-to-end protection in an ARXML file
+
+An ARXML file can say how a message or PDU is protected: the E2E profile, the Data ID or the list of 16 IDs, the protected bytes, and where the
+checksum and the counter are. The viewer reads this from the settings of the E2E transformer and from the older end-to-end protection sets,
+for profiles 1, 2, 4, 5, 6, 7, 8, 11, 22 and 44, and for the variants 4m, 7m, 8m and 44m. Then nothing is guessed: names do not matter, and also a Data ID
+that is wrong in every frame is noticed. **(ARXML)** behind the algorithm in **Counters and CRCs** marks these checksums.
+
+![Counters and checksums of the PDUs in containers, with the profile from the ARXML file](docs/container-checks.png)
+
+- **What counts first:** the algorithm that you chose for a signal, then the ARXML file, then the names and the search for a usual kind.
+- **When the file does not fit:** if the settings fit less than 80% of the frames, but a usual kind does fit, that kind is used and
+  **Unlike database** reports "is not calculated as the ARXML file says". When nothing fits, the frames are wrong.
+- **When the file says too little**, for example no Data ID, the checksum is searched as usual, at the place that the file gives.
+- **No signals for the checksum and the counter:** they are read at their place all the same, and are named `…_E2E_CRC` and `…_E2E_Counter`.
+- Profiles of a manufacturer are not known. The length and Data ID that some profiles send in the frame are part of the checksum, but are not
+  compared with the file.
+
+### Algorithms for checksums
+
+**Algorithm**, in the row of a checksum in **Counters and CRCs**, shows how it is calculated, and takes another
 algorithm. While you type, it is tried with up to 2,000 frames of the open recording: you see what stands in the frame and what the
 algorithm gives. There are three kinds:
 
@@ -758,7 +781,6 @@ Settings are environment variables that start with `MV_`, listed in `backend/app
 - Event search, XY plots and formulas over signals of different recordings
 - Raw CAN frames stored inside MF4 files (these groups are skipped with a note)
 - J1939 messages longer than 8 bytes
-- Counters, checksums and invalid values inside container PDUs in **Bus health**
 - LDF and FIBEX files. LIN and FlexRay need an ARXML file for their signals
 - Raw Ethernet recordings (PCAP), and the parts of Ethernet that are listed [above](#lin-flexray-and-ethernet)
 - MOST and K-Line, and the events of LIN and FlexRay that are no frames, such as wake-up and sleep

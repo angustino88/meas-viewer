@@ -27,6 +27,7 @@ class Field(NamedTuple):
     texts: tuple[str, ...] = ()
 
 
+_SEAT = [Field("SeatPosition", 0, 16, 0.1, 0, "%")]
 PDUS: dict[str, tuple[int, float, list[Field]]] = {  # length, cycle in s and signals
     "SteeringPdu": (
         8,
@@ -70,6 +71,8 @@ PDUS: dict[str, tuple[int, float, list[Field]]] = {  # length, cycle in s and si
         [
             Field("RotorSpeed", 0, 16, 0.5, 0, "rpm"),
             Field("RotorTorque", 23, 16, 0.1, -1000, "Nm", True),
+            Field("MotorCheck", 32, 8),
+            Field("MotorSequence", 40, 4),
         ],
     ),
     "CellPdu": (
@@ -81,7 +84,7 @@ PDUS: dict[str, tuple[int, float, list[Field]]] = {  # length, cycle in s and si
         ],
     ),
     "LampPdu": (2, 1, [Field("LampState", 0, 2, texts=("Off", "On", "Blinking"))]),
-    "SeatPdu": (4, 0.05, [Field("SeatPosition", 0, 16, 0.1, 0, "%")]),
+    "SeatPdu": (4, 0.05, [*_SEAT, Field("SeatCRC", 16, 8), Field("SeatCounter", 24, 4)]),
     "MirrorPdu": (4, 0.05, [Field("MirrorAngle", 0, 16, 0.1, -90, "deg")]),
 }
 # The properties of a PDU in a container: its header ID, or its first byte and its update bit
@@ -96,6 +99,26 @@ CONTAINERS = {  # length, type of the header, and the PDUs
     "PowertrainContainer": (32, "SHORT-HEADER", ("MotorPdu", "CellPdu", "LampPdu")),
     "BodyContainer": (12, "NO-HEADER", ("SeatPdu", "MirrorPdu")),
 }
+
+
+class Protection(NamedTuple):
+    """End-to-end protection of AUTOSAR, for all bytes of a PDU. The counter is in 4 bits."""
+
+    profile: str
+    ids: tuple[int, ...]  # one, or one for each value of the counter
+    checksum: int  # byte
+    counter: int
+    highest: int  # value of the counter
+
+
+# The names of the first two signals do not tell what they are. Only the ARXML file does. It has
+# one of these as a transformer, and the other in the older way, as a protection set.
+MOTOR = Protection("PROFILE_01", (0x0A17,), 4, 5, 14)
+SEAT = Protection("PROFILE_02", tuple(0x51 + 7 * i for i in range(16)), 2, 3, 15)
+PROTECTED = {"MotorPdu": MOTOR, "SeatPdu": SEAT}
+WRONG_AT, LOST_AT = (300, 301, 302), 700  # cycles with a wrong checksum, and without the MotorPdu
+
+
 # Frame: length, and the PDUs with the byte where they begin
 FRAMES = {
     "SteeringFrame": (8, [("SteeringPdu", 0)]),
@@ -117,7 +140,7 @@ def _encode(pdu: str, values: dict[str, float]) -> bytes:
     length, _, fields = PDUS[pdu]
     data = 0
     for f in fields:
-        raw = round((values[f.name] - f.offset) / f.factor) & ((1 << f.bits) - 1)
+        raw = round((values.get(f.name, 0) - f.offset) / f.factor) & ((1 << f.bits) - 1)
         for i in range(f.bits):
             if f.big_endian:  # from the most significant bit on, downwards in every byte
                 place = 8 * (f.start // 8) + 7 - f.start % 8 + i
@@ -126,6 +149,28 @@ def _encode(pdu: str, values: dict[str, float]) -> bytes:
                 bit, at = raw >> i & 1, f.start + i
             data |= bit << at
     return data.to_bytes(length, "little")
+
+
+def _crc8(polynomial: int, start: int, data: bytes) -> int:
+    crc = start
+    for byte in data:
+        crc ^= byte
+        for _ in range(8):
+            crc = ((crc << 1) ^ polynomial if crc & 0x80 else crc << 1) & 0xFF
+    return crc
+
+
+def protected(name: str, data: bytes, count: int) -> bytes:
+    """With the counter and the checksum, for the PDU that is sent after `count` others."""
+    p = PROTECTED[name]
+    result, count = bytearray(data), count % (p.highest + 1)
+    result[p.counter] = result[p.counter] & 0xF0 | count
+    others = bytes(result[: p.checksum] + result[p.checksum + 1 :])
+    if p.profile == "PROFILE_01":
+        result[p.checksum] = _crc8(0x1D, 0, p.ids[0].to_bytes(2, "little") + others)
+    else:
+        result[p.checksum] = _crc8(0x2F, 0xFF, others + bytes([p.ids[count]])) ^ 0xFF
+    return bytes(result)
 
 
 def values_at(t: float) -> dict[str, float]:
@@ -274,10 +319,18 @@ def container_messages(seconds: float) -> list[can.Message]:
         names = ["MotorPdu"]
         names += ["CellPdu"] if i % 10 == 0 else []
         names = ["LampPdu", *names] if i % 100 == 50 else names
-        parts = (contained(CONTAINED[p][0], _encode(p, v)) for p in names)
+        data = {p: _encode(p, v) for p in names}
+        motor = protected("MotorPdu", data["MotorPdu"], i)
+        if i in WRONG_AT:
+            motor = motor[:4] + bytes([motor[4] ^ 0x10]) + motor[5:]
+        data["MotorPdu"] = motor
+        if i == LOST_AT:
+            del data["MotorPdu"]
+        parts = (contained(CONTAINED[p][0], x) for p, x in data.items())
         send(t, DYNAMIC, b"".join(parts))
         if i % 5 == 0:
-            data = bytearray(_encode("SeatPdu", v) + _encode("MirrorPdu", v) + bytes(4))
+            seat = protected("SeatPdu", _encode("SeatPdu", v), i // 5)
+            data = bytearray(seat + _encode("MirrorPdu", v) + bytes(4))
             data[8] = 1 if i % 20 else 3  # the mirror is only new in every fourth frame
             send(t + 0.002, FIXED, bytes(data))
     return result
@@ -344,6 +397,106 @@ def _i_signal(f: Field) -> str:
     return _tag("I-SIGNAL", _short(f.name), _tag("LENGTH", str(f.bits)), reference)
 
 
+def _system_group(pdu: str) -> str:
+    references = [
+        _tag("SYSTEM-SIGNAL-REF", f"/Signals/{f.name}", dest="SYSTEM-SIGNAL") for f in PDUS[pdu][2]
+    ]
+    return _tag(
+        "SYSTEM-SIGNAL-GROUP", _short(f"{pdu}Group"), _tag("SYSTEM-SIGNAL-REFS", *references)
+    )
+
+
+def _group(pdu: str) -> str:
+    """The signals that are protected together."""
+    chain, props = "", ""
+    if pdu == "MotorPdu":
+        reference = "/Protection/Transformers/MotorChain"
+        reference = _tag("DATA-TRANSFORMATION-REF", reference, dest="DATA-TRANSFORMATION")
+        reference = _tag("DATA-TRANSFORMATION-REF-CONDITIONAL", reference)
+        chain = _tag("COM-BASED-SIGNAL-GROUP-TRANSFORMATIONS", reference)
+        tag = "END-TO-END-TRANSFORMATION-I-SIGNAL-PROPS"
+        transformer = "/Protection/Transformers/MotorE2E"
+        content = _tag(
+            f"{tag}-CONDITIONAL",
+            _tag("TRANSFORMER-REF", transformer, dest="TRANSFORMATION-TECHNOLOGY"),
+            _data_ids(MOTOR),
+            _tag("DATA-LENGTH", str(8 * PDUS[pdu][0])),
+        )
+        props = _tag("TRANSFORMATION-I-SIGNAL-PROPSS", _tag(tag, _tag(f"{tag}-VARIANTS", content)))
+    references = [
+        _tag("I-SIGNAL-REF", f"/ISignals/{f.name}", dest="I-SIGNAL") for f in PDUS[pdu][2]
+    ]
+    system = _tag("SYSTEM-SIGNAL-GROUP-REF", f"/Signals/{pdu}Group", dest="SYSTEM-SIGNAL-GROUP")
+    name = _short(f"{pdu}Group")
+    return _tag("I-SIGNAL-GROUP", name, chain, _tag("I-SIGNAL-REFS", *references), system, props)
+
+
+def _data_ids(p: Protection) -> str:
+    return _tag("DATA-IDS", *(_tag("DATA-ID", str(x)) for x in p.ids))
+
+
+def _transformers() -> str:
+    """The end-to-end protection as a transformer, as it is described since AUTOSAR 4.2."""
+    technology = "/Protection/Transformers/MotorE2E"
+    reference = _tag("TRANSFORMER-REF", technology, dest="TRANSFORMATION-TECHNOLOGY")
+    chain = _tag(
+        "DATA-TRANSFORMATION",
+        _short("MotorChain"),
+        _tag("EXECUTE-DESPITE-DATA-UNAVAILABILITY", "true"),
+        _tag(
+            "TRANSFORMER-CHAIN-REFS", reference.replace("TRANSFORMER-REF", "TRANSFORMER-CHAIN-REF")
+        ),
+    )
+    about = _tag(
+        "END-TO-END-TRANSFORMATION-DESCRIPTION",
+        _tag("COUNTER-OFFSET", str(8 * MOTOR.counter)),
+        _tag("CRC-OFFSET", str(8 * MOTOR.checksum)),
+        _tag("DATA-ID-MODE", "ALL-16-BIT"),
+        _tag("MAX-DELTA-COUNTER", "1"),
+        _tag("PROFILE-NAME", MOTOR.profile),
+    )
+    transformer = _tag(
+        "TRANSFORMATION-TECHNOLOGY",
+        _short("MotorE2E"),
+        _tag("NEEDS-ORIGINAL-DATA", "false"),
+        _tag("PROTOCOL", "E2E"),
+        _tag("TRANSFORMATION-DESCRIPTIONS", about),
+        _tag("TRANSFORMER-CLASS", "SAFETY"),
+        _tag("VERSION", "1.0.0"),
+    )
+    return _tag(
+        "DATA-TRANSFORMATION-SET",
+        _short("Transformers"),
+        _tag("DATA-TRANSFORMATIONS", chain),
+        _tag("TRANSFORMATION-TECHNOLOGYS", transformer),
+    )
+
+
+def _protection_set() -> str:
+    """The same as it was described before."""
+    profile = _tag(
+        "END-TO-END-PROFILE",
+        _tag("CATEGORY", SEAT.profile),
+        _data_ids(SEAT),
+        _tag("DATA-LENGTH", str(8 * PDUS["SeatPdu"][0])),
+        _tag("CRC-OFFSET", str(8 * SEAT.checksum)),
+        _tag("COUNTER-OFFSET", str(8 * SEAT.counter)),
+    )
+    place = _tag(
+        "END-TO-END-PROTECTION-I-SIGNAL-I-PDU",
+        _tag("DATA-OFFSET", "0"),
+        _tag("I-SIGNAL-GROUP-REF", "/ISignals/SeatPduGroup", dest="I-SIGNAL-GROUP"),
+        _tag("I-SIGNAL-I-PDU-REF", "/Pdus/SeatPdu", dest="I-SIGNAL-I-PDU"),
+    )
+    places = _tag("END-TO-END-PROTECTION-I-SIGNAL-I-PDUS", place)
+    protection = _tag("END-TO-END-PROTECTION", _short("SeatProtection"), profile, places)
+    return _tag(
+        "END-TO-END-PROTECTION-SET",
+        _short("Protections"),
+        _tag("END-TO-END-PROTECTIONS", protection),
+    )
+
+
 def _pdu(name: str) -> str:
     length, cycle, fields = PDUS[name]
     period = _tag("CYCLIC-TIMING", _tag("TIME-PERIOD", _tag("VALUE", str(cycle))))
@@ -362,6 +515,9 @@ def _pdu(name: str) -> str:
         )
         for f in fields
     ]
+    if name in PROTECTED:
+        reference = _tag("I-SIGNAL-GROUP-REF", f"/ISignals/{name}Group", dest="I-SIGNAL-GROUP")
+        mappings.append(_tag("I-SIGNAL-TO-I-PDU-MAPPING", _short(f"{name}Group"), reference))
     signals = _tag("I-SIGNAL-TO-PDU-MAPPINGS", *mappings)
     size = _tag("LENGTH", str(length))
     props = _contained_props(*CONTAINED[name]) if name in CONTAINED else ""
@@ -500,8 +656,9 @@ def arxml() -> str:
     packages = [
         _elements("Units", *units),
         _elements("Compu", *map(_compu, fields)),
-        _elements("Signals", *map(_system_signal, fields)),
-        _elements("ISignals", *map(_i_signal, fields)),
+        _elements("Signals", *map(_system_signal, fields), *map(_system_group, PROTECTED)),
+        _elements("ISignals", *map(_i_signal, fields), *map(_group, PROTECTED)),
+        _elements("Protection", _transformers(), _protection_set()),
         _elements("Pdus", *map(_pdu, PDUS), *map(_container, CONTAINERS)),
         _elements(
             "Frames",

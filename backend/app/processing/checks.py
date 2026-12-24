@@ -2,7 +2,9 @@
 
 Only the DBC says which signals are counters and checksums, and where they are. What a DBC
 does not contain is the kind of a checksum, so that is found by trying the known ones at
-its place.
+its place. An ARXML file can say all of this, see decoders/e2e.py.
+
+A PDU in a container is checked like a message, with its frames in all containers of the channel.
 """
 
 import re
@@ -11,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
-from typing import Literal
+from typing import Literal, NamedTuple
 
 import numpy as np
 import pyarrow as pa
@@ -19,6 +21,7 @@ import pyarrow.parquet as pq
 from cantools.database.can import Message
 from cantools.database.can import Signal as DbcSignal
 
+from app.decoders import containers, e2e
 from app.decoders.bulk import (
     Decoded,
     binary,
@@ -44,6 +47,7 @@ MOST_BYTES = 254  # in the longest frame of FlexRay. Longer PDUs of Ethernet are
 # The kind of a checksum is learned from a sample that is spread over the recording.
 SAMPLE_BATCHES = 20
 SAMPLE_FRAMES = 2000  # of each message
+CYCLE_FRAMES = 20_000  # of a PDU, for its usual cycle
 PIECE = 100  # in a row, to see how a counter goes on
 LEAST_FRAMES = 32
 SCREEN = 40  # pairs of frames for a first, quick look at every possible checksum
@@ -140,6 +144,14 @@ class Names:
         if CHECKSUM_NAME.search(name):
             return "sure"
         return "maybe" if MAYBE_CHECKSUM.search(name) else None
+
+
+def signals_of(message: Message) -> dict[str, DbcSignal]:
+    """By name, with those of the end-to-end protection as the profile says that they are read."""
+    result = {x.name: x for x in message.signals}
+    for p in e2e.of(message):
+        result |= {x.name: x for x in (p.crc, p.counter)}
+    return result
 
 
 INVALID_TEXT = re.compile(
@@ -613,6 +625,7 @@ class _Frames:
 
     def __init__(self, message: Message, data: np.ndarray, sizes: np.ndarray) -> None:
         self.message, self.data, self.sizes = message, data, sizes
+        self._names = {s.name for s in message.signals}
         self._raw = {
             s.name: raw_values(s, data, sizes) for s in message.signals if s.is_multiplexer
         }
@@ -622,6 +635,8 @@ class _Frames:
         return raw_values(signal, self.data, self.sizes)
 
     def carry(self, signal: DbcSignal) -> np.ndarray:
+        if signal.name not in self._names:  # the protection of an ARXML file without a signal
+            return np.ones(len(self.data), bool)
         return self._carry(signal.name)
 
     @cached_property
@@ -781,6 +796,7 @@ class _ChecksumCheck:
             "by_counter": any(c.counter is not None for c in kinds),
             "formula": formulas.pop() if len(formulas) == 1 else None,
             "given": False,
+            "from_file": False,
             "values": {},
             "first": kinds[0].start or None,
             "last": min(ends) if ends else None,
@@ -792,18 +808,28 @@ class _ChecksumCheck:
 
 
 class OwnChecksum:
-    """A checksum with an algorithm that the user has chosen or written."""
+    """A checksum with an algorithm that the user has chosen or written, or that is in the file.
+    `can_id` is None for a PDU in a container."""
 
     def __init__(
-        self, message: Message, signal: DbcSignal, can_id: int, text: str, use: Use, names: Names
+        self,
+        message: Message,
+        signal: DbcSignal,
+        can_id: int | None,
+        text: str,
+        use: Use,
+        names: Names,
     ) -> None:
         if signal.is_float or signal.length > 64:
             raise FormulaError("The signal is not a whole number.")
         self.message, self.signal, self.can_id, self.use = message, signal, can_id, use
         self.formula = FrameFormula(text)
-        self.others = {s.name: s for s in message.signals if s.name != signal.name}
+        self.others = {k: x for k, x in signals_of(message).items() if k != signal.name}
+        # The settings of an ARXML file give the last byte of the longest frame.
+        self.shorter = any(p.shorter and p.crc.name == signal.name for p in e2e.of(message))
         self.given = {name: text for name, text in use.values if text.strip()}
-        self.counter = names.counter_of(message, signal.name)
+        protected = [p.counter.name for p in e2e.of(message) if p.crc.name == signal.name]
+        self.counter = protected[0] if protected else names.counter_of(message, signal.name)
         self.places = segments(signal)
         self.last = max(byte for byte, *_ in self.places)
 
@@ -823,6 +849,8 @@ class OwnChecksum:
             raise FormulaError("The frames are too short for this signal.")
         first = self.use.first or 0
         last = length - 1 if self.use.last is None else self.use.last
+        if self.shorter:
+            last = min(last, length - 1)
         if max(first, last) >= length:
             raise FormulaError(f"The frames only have {length} bytes, up to byte {length - 1}.")
         sizes = np.full(len(data), length)
@@ -864,10 +892,17 @@ class OwnChecksum:
 
 
 class _OwnCheck:
-    def __init__(self, own: OwnChecksum, distance: float) -> None:
+    def __init__(self, own: OwnChecksum, distance: float, from_file: bool = False) -> None:
         self.own, self.wrong = own, Bursts(distance)
+        self.from_file = from_file  # otherwise the user has chosen it
         self.checked = 0
         self.problem: str | None = None  # why some frames could not be checked
+
+    def share(self, frames: _Frames) -> float | None:
+        """How many frames fit. None when it cannot be calculated."""
+        trial = _OwnCheck(self.own, 0)
+        trial.check(frames, np.arange(len(frames.data)))
+        return 1 - trial.wrong.frames / trial.checked if trial.checked else None
 
     def check(self, frames: _Frames, t: np.ndarray) -> None:
         carry = frames.carry(self.own.signal)
@@ -893,7 +928,8 @@ class _OwnCheck:
             "name": self.own.use.algorithm,
             "by_counter": False,
             "formula": self.own.formula.text,
-            "given": True,
+            "given": not self.from_file,
+            "from_file": self.from_file,
             "values": self.own.given,
             "first": self.own.use.first,
             "last": self.own.use.last,
@@ -904,10 +940,29 @@ class _OwnCheck:
         }
 
 
+class _Rows(NamedTuple):
+    """Some frames of one message, or one PDU of them, in the order of time."""
+
+    t: np.ndarray
+    content: np.ndarray  # see `bulk.binary`
+    starts: np.ndarray
+    sizes: np.ndarray
+
+    def of(self, chosen: np.ndarray) -> _Rows:
+        return _Rows(self.t[chosen], self.content, self.starts[chosen], self.sizes[chosen])
+
+    def payloads(self, length: int) -> tuple[np.ndarray, np.ndarray]:
+        """The same as `payload_matrix`, straight from the memory of the table."""
+        return gather(self.content, self.starts, self.sizes, length), self.sizes
+
+
 @dataclass
 class _Message:
+    """`find` is None when no file describes it, or when its frames are too long."""
+
     find: Match | None
-    can_id: int = 0
+    can_id: int | None = None  # None: a PDU in containers
+    containers: list[containers.Container] = field(default_factory=list)
     samples: list[np.ndarray] = field(default_factory=list)
     sizes: list[np.ndarray] = field(default_factory=list)
     follows: list[np.ndarray] = field(default_factory=list)
@@ -919,6 +974,7 @@ class _Message:
     own: list[_OwnCheck] = field(default_factory=list)
     # With the reason, which is for the user
     bad_formulas: list[dict] = field(default_factory=list)
+    misfits: list[dict] = field(default_factory=list)  # settings of the file that are not right
     dead: list[str] = field(default_factory=list)  # counters that never change
     # Signals of the DBC that cannot be checked.
     unknown_counters: list[dict] = field(default_factory=list)  # with the reason
@@ -928,6 +984,18 @@ class _Message:
     cycle: float | None = None
     signals: list[_Signal] = field(default_factory=list)
 
+    # Of a PDU only. processing/bus.py knows them for the frames.
+    count: int = 0
+    first: int = 0
+    last: int = 0
+    distances: list[np.ndarray] = field(default_factory=list)  # in time
+    inside: set[int] = field(default_factory=set)  # the keys of the containers
+
+
+class Result(NamedTuple):
+    messages: list[dict]
+    pdus: list[dict]  # in containers
+
 
 def analyze(
     path: Path,
@@ -935,105 +1003,201 @@ def analyze(
     find: Find = lambda *_: None,
     report: Report = lambda _: None,
     names: Names = Names(),
-) -> list[dict]:
+) -> Result:
     """`cycles` holds every message of the recording, with its usual cycle in ns."""
-
-    def find_short(*key) -> Match | None:
-        found = find(*key)
-        return found if found and found.message.length <= MOST_BYTES else None
-
     file = pq.ParquetFile(path, memory_map=True)
     messages: dict[int, _Message] = {}
+    pdus: dict[tuple[int, str], _Message] = {}  # by channel and name
+
+    def rows_of(table: pa.Table) -> list[tuple[_Message, _Rows, int, bool]]:
+        """With the key, and whether it is new. The PDUs come last."""
+        every = _Rows(table["t_ns"].to_numpy(), *binary(_data(table)))
+        result, inside = [], {}
+        for key, chosen in split(table, keys(table)):
+            if new := key not in messages:
+                messages[key] = _message(find(*key_parts(key)), key_parts(key)[1])
+            rows = every.of(chosen)
+            result.append((messages[key], rows, key, new))
+            for c in messages[key].containers:
+                _open(c, rows, key, inside)
+        for (channel, name), (message, parts) in inside.items():
+            if new := (channel, name) not in pdus:
+                pdus[channel, name] = _message(Match("", message, None), None)
+            m = pdus[channel, name]
+            m.inside.update(key for key, _ in parts)
+            result.append((m, _joined([rows for _, rows in parts]), 0, new))
+        return result
+
     total = file.metadata.num_row_groups
     chosen = np.unique(np.linspace(0, total - 1, min(total, SAMPLE_BATCHES)).astype(int)).tolist()
     for table in batches(file, [*BASE, "data"], report, chosen):
-        for key, rows in split(table, keys(table)):
-            if key not in messages:
-                messages[key] = _Message(find_short(*key_parts(key)), key_parts(key)[1])
-            if messages[key].find:
-                _sample(messages[key], table, rows, SAMPLE_FRAMES // len(chosen))
+        for m, rows, _, _ in rows_of(table):
+            if m.find:
+                _sample(m, rows, SAMPLE_FRAMES // len(chosen))
     for key, m in messages.items():
         report(None)
         _learn(m, cycles.get(key_parts(key)), names)
+    for m in pdus.values():
+        report(None)
+        _learn(m, None, names)
 
     for table in batches(file, [*BASE, "data"], report):
-        t = table["t_ns"].to_numpy()
-        for key, rows in split(table, keys(table)):
-            if key not in messages:  # too rare to be in the sample
-                messages[key] = _Message(find_short(*key_parts(key)), key_parts(key)[1])
-                _learn(messages[key], cycles.get(key_parts(key)), names)
-            _check(messages[key], table, rows, t[rows])
-    return [_out(key, m) for key, m in sorted(messages.items())]
+        for m, rows, key, new in rows_of(table):
+            if new:  # too rare to be in the sample
+                _learn(m, None if m.can_id is None else cycles.get(key_parts(key)), names)
+            _check(m, rows)
+    return Result(
+        [_out(key, m) for key, m in sorted(messages.items())],
+        [_out_pdu(*key, m) for key, m in sorted(pdus.items())],
+    )
 
 
-def _payloads(table: pa.Table, rows: np.ndarray, length: int) -> tuple[np.ndarray, np.ndarray]:
-    """The same as `payload_matrix`, straight from the memory of the table."""
-    content, starts, sizes = binary(table["data"].combine_chunks())
-    return gather(content, starts[rows], sizes[rows], length), sizes[rows]
+def _data(table: pa.Table) -> pa.Array:
+    return table["data"].combine_chunks()
 
 
-def _sample(m: _Message, table: pa.Table, rows: np.ndarray, most: int) -> None:
-    n = len(rows)
+def _message(found: Match | None, can_id: int | None) -> _Message:
+    short = found and found.message.length <= MOST_BYTES
+    inside = containers.of(found.message) if found else []
+    return _Message(found if short else None, can_id, inside)
+
+
+def _open(c: containers.Container, rows: _Rows, key: int, result: dict) -> None:
+    """Adds the PDUs in the frames of one container, by channel and name."""
+    channel = key_parts(key)[0]
+    parts = containers.split(c, rows.content, rows.starts, rows.sizes)
+    for i in np.unique(parts.pdu).tolist():
+        if i == containers.UNKNOWN:
+            continue
+        chosen = parts.pdu == i
+        row = parts.row[chosen]
+        inside = _Rows(
+            rows.t[row], rows.content, rows.starts[row] + parts.first[chosen], parts.length[chosen]
+        )
+        message = c.pdus[i].message
+        result.setdefault((channel, message.name), (message, []))[1].append((key, inside))
+
+
+def _joined(parts: list[_Rows]) -> _Rows:
+    """The same PDU from several containers, of the same table."""
+    if len(parts) == 1:
+        return parts[0]
+    t, starts, sizes = (
+        np.concatenate(x) for x in zip(*((r.t, r.starts, r.sizes) for r in parts), strict=True)
+    )
+    return _Rows(t, parts[0].content, starts, sizes).of(np.argsort(t, kind="stable"))
+
+
+def _sample(m: _Message, rows: _Rows, most: int) -> None:
+    n = len(rows.t)
     if n > most:
         starts = np.linspace(0, n - PIECE, max(most // PIECE, 1)).astype(int)
         chosen = np.unique((starts[:, None] + np.arange(PIECE)).ravel())
     else:
         chosen = np.arange(n)
-    length = m.find.message.length if m.find else 0
-    data, sizes = _payloads(table, rows[chosen], max(CAN_BYTES, length))
+    rows = rows.of(chosen)
+    data, sizes = rows.payloads(max(CAN_BYTES, m.find.message.length))
     m.samples.append(data)
     m.sizes.append(sizes)
     m.follows.append(np.r_[False, np.diff(chosen) == 1])
-    m.times.append(table["t_ns"].to_numpy()[rows[chosen]])
+    m.times.append(rows.t)
 
 
 def _learn(m: _Message, cycle: float | None, names: Names) -> None:
+    if not m.find:
+        return
+    message, frames = m.find.message, None
+    if m.samples:
+        frames = _Frames(message, np.concatenate(m.samples), np.concatenate(m.sizes))
+        piece = np.cumsum(~np.concatenate(m.follows))
+        t = np.concatenate(m.times)
+        m.samples = m.sizes = m.follows = m.times = []
+        if m.can_id is None:
+            distance = np.diff(t)[piece[1:] == piece[:-1]]
+            cycle = _cycles(np.zeros(len(distance), int), distance).get(0)
     m.cycle = cycle
     if cycle:
         m.quiet = QUIET * cycle
-    if not m.find:
-        return
     j1939 = m.find.source_address is not None
-    signals = [_Signal(x, j1939) for x in m.find.message.signals]
+    signals = [_Signal(x, j1939) for x in message.signals]
     m.signals = [x for x in signals if x.useful]
     distance = max(BURST_NS, m.quiet) if cycle else BURST_NS
+
+    signals = signals_of(message)
+    protected = e2e.of(message)
+    counters = {p.counter.name: Counter(p.counter, 0, p.highest) for p in protected}
+    settings = {p.crc.name: p for p in protected}
     given = set()
-    for x in m.find.message.signals:
-        if use := names.use(m.find.message.name, x.name):
+    for x in signals.values():
+        if use := names.use(message.name, x.name):
             given.add(x.name)
-            try:
-                text = names.formula(use.algorithm)
-                own = OwnChecksum(m.find.message, x, m.can_id, text, use, names)
-                m.own.append(_OwnCheck(own, distance))
-                m.length = max(CAN_BYTES, m.find.message.length)
-            except FormulaError as e:
-                m.bad_formulas.append({"signal": x.name, "reason": str(e)})
-    others = [x for x in m.find.message.signals if x.name not in given]
-    if not m.samples:
-        for x in others:
-            if names.counter(x.name) == "sure":
-                m.unknown_counters.append({"signal": x.name, "reason": "few"})
-            if names.checksum(x.name) == "sure":
-                m.unknown_checksums.append(x.name)
-        return
-    data, sizes = np.concatenate(m.samples), np.concatenate(m.sizes)
-    piece = np.cumsum(~np.concatenate(m.follows))
-    t = np.concatenate(m.times)
-    m.samples = m.sizes = m.follows = m.times = []
-    frames = _Frames(m.find.message, data, sizes)
-    for signal in others:
-        if kind := names.counter(signal.name):
-            _learn_counter(m, signal, kind == "sure", frames, piece, t, names)
-    for signal in others:
-        if kind := names.checksum(signal.name):
-            counters = [c.counter for c in m.counters]
-            if parts := _learn_checksum(frames, signal, counters, kind == "sure"):
-                name = _multiplexer(m.find.message, signal)
-                m.checksums.append(_ChecksumCheck(signal, parts, distance, name))
-            elif kind == "sure":
-                m.unknown_checksums.append(signal.name)
+            _use(m, x, use, names, distance, False)
+    counting = {
+        x.name: "sure" if x.name in counters else names.counter(x.name)
+        for x in signals.values()
+        if x.name not in given
+    }
+    checking = {
+        x.name: "sure" if x.name in settings else names.checksum(x.name)
+        for x in signals.values()
+        if x.name not in given and x.name not in counters
+    }
+    if frames is None:
+        few = [name for name, kind in counting.items() if kind == "sure"]
+        m.unknown_counters += [{"signal": name, "reason": "few"} for name in few]
+    for name, kind in counting.items() if frames else ():
+        if kind and name not in settings:
+            sure, known = kind == "sure", counters.get(name)
+            _learn_counter(m, signals[name], sure, frames, piece, t, names, known)
+    for name, kind in checking.items():
+        if not kind:
+            continue
+        p = settings.get(name)
+        own = p and p.algorithm and _use(m, signals[name], _use_of(p, message), names, distance)
+        if own and (frames is None or (own.share(frames) or 0) >= SHARE):
+            continue
+        known = [c.counter for c in m.counters]
+        parts = frames and _learn_checksum(frames, signals[name], known, kind == "sure")
+        if parts:
+            multiplexer = _multiplexer(message, signals[name])
+            m.checksums.append(_ChecksumCheck(signals[name], parts, distance, multiplexer))
+            if own:  # A wrong setting would hide the frames that are really wrong.
+                m.own.remove(own)
+                about = {"algorithm": p.algorithm, "values": own.own.given}
+                m.misfits.append({"signal": name, **about})
+        elif kind == "sure" and not (p and p.algorithm):
+            m.unknown_checksums.append(name)
     lengths = [p.length for c in m.checksums for p in c.parts.values()]
-    m.length = max(m.find.message.length, *lengths, m.length)
+    m.length = max(message.length, *lengths, m.length)
+
+
+def _use_of(p: e2e.Protection, message: Message) -> Use:
+    whole_message = p.first == 0 and p.last >= message.length - 1 and p.shorter
+    last = None if whole_message else p.last
+    return Use(message.name, p.crc.name, p.algorithm, p.values, p.first or None, last)
+
+
+def _use(
+    m: _Message,
+    signal: DbcSignal,
+    use: Use,
+    names: Names,
+    distance: float,
+    from_file: bool = True,
+) -> _OwnCheck | None:
+    """Checks a signal with an algorithm that is known, or tells why this is not possible."""
+    message = m.find.message
+    try:
+        text = names.formula(use.algorithm)
+        own = _OwnCheck(OwnChecksum(message, signal, m.can_id, text, use, names), distance)
+    except FormulaError as e:
+        problem = {"signal": signal.name, "reason": str(e), "from_file": from_file}
+        m.bad_formulas.append(problem)
+        return None
+    own.from_file = from_file
+    m.own.append(own)
+    m.length = max(CAN_BYTES, message.length)
+    return own
 
 
 def _multiplexer(message: Message, signal: DbcSignal) -> str | None:
@@ -1050,7 +1214,9 @@ def _learn_counter(
     piece: np.ndarray,
     t: np.ndarray,
     names: Names,
+    known: Counter | None = None,
 ) -> None:
+    """`known`: with the range that an ARXML file gives it."""
     raw, carry = frames.read(signal), frames.carry(signal)
     values = raw.values[raw.valid & carry]
     reason = _cannot_count(signal)
@@ -1087,7 +1253,9 @@ def _learn_counter(
         if not len(pair) and (len(ways) > 1 or signal.multiplexer_ids):
             continue
         before, now = x[pair], x[pair + 1]
-        counter = counter_of(signal, before, now)
+        counter = known
+        if not known or (len(pair) and known.share(before, now) < SHARE):
+            counter = counter_of(signal, before, now)
         share = counter.share(before, now) if len(pair) else 0.0
         if best is None or share > best[0]:
             agrees = len(pair) >= LEAST_FRAMES and share >= SHARE
@@ -1159,40 +1327,68 @@ def _learn_checksum(
     return parts or ({None: whole} if whole else None)
 
 
-def _check(m: _Message, table: pa.Table, rows: np.ndarray, t: np.ndarray) -> None:
+def _check(m: _Message, rows: _Rows) -> None:
+    if m.can_id is None:
+        if not m.count:
+            m.first = m.last = int(rows.t[0])
+        if sum(map(len, m.distances)) < CYCLE_FRAMES:
+            m.distances.append(np.diff(rows.t, prepend=m.last)[0 if m.count else 1 :])
+        m.last = int(rows.t[-1])
+        m.count += len(rows.t)
     if m.counters or m.checksums or m.own:
-        frames = _Frames(m.find.message, *_payloads(table, rows, m.length))
+        frames = _Frames(m.find.message, *rows.payloads(m.length))
         for c in (*m.counters, *m.checksums, *m.own):
-            c.check(frames, t)
+            c.check(frames, rows.t)
     if m.signals:
-        data, sizes = _payloads(table, rows, m.find.message.length)
-        decoded = decode_matrix(m.find.message, data, sizes)
+        decoded = decode_matrix(m.find.message, *rows.payloads(m.find.message.length))
         for signal in m.signals:
             d = decoded[signal.signal.name]
-            signal.check(t[d.valid], d.values[d.valid], d.raw[d.valid])
+            signal.check(rows.t[d.valid], d.values[d.valid], d.raw[d.valid])
 
 
 def _out(key: int, m: _Message) -> dict:
     channel, can_id, extended = key_parts(key)
+    return {"channel": channel, "can_id": can_id, "extended": extended, **_checked(m)}
+
+
+def _out_pdu(channel: int, name: str, m: _Message) -> dict:
+    distance = np.concatenate(m.distances)
+    cycle = _cycles(np.zeros(len(distance), int), distance).get(0)
+    inside = [key_parts(key)[1:] for key in sorted(m.inside)]
+    return {
+        "channel": channel,
+        "name": name,
+        "containers": [{"can_id": x, "extended": extended} for x, extended in inside],
+        "count": m.count,
+        "first_ns": m.first,
+        "last_ns": m.last,
+        "cycle_ns": cycle and round(cycle),
+        **_checked(m),
+    }
+
+
+def _checked(m: _Message) -> dict:
     # Without two frames to compare, nothing can be said.
     judged = [c for c in m.counters if c.judged]
     rare = [{"signal": c.counter.signal.name, "reason": "few"} for c in m.counters if not c.judged]
     checked = [c for c in m.own if c.checked]
     bad = [
-        {"signal": c.own.signal.name, "reason": c.problem or "No frame has this signal."}
+        {
+            "signal": c.own.signal.name,
+            "reason": c.problem or "No frame has this signal.",
+            "from_file": c.from_file,
+        }
         for c in m.own
         if not c.checked
     ]
     return {
-        "channel": channel,
-        "can_id": can_id,
-        "extended": extended,
         "counters": [c.result() for c in judged],
         "checksums": [c.result() for c in (*m.checksums, *checked)],
         "dead_counters": m.dead,
         "unknown_counters": m.unknown_counters + rare,
         "unknown_checksums": m.unknown_checksums,
         "bad_formulas": m.bad_formulas + bad,
+        "misfits": m.misfits,
         "invalid": [r for x in m.signals if (r := x.result())],
     }
 
@@ -1204,19 +1400,11 @@ MOST_READ = 200  # parts of the file, when the message is rare
 SHOWN = 5
 
 
-def try_formula(path: Path, key: tuple[int, int, bool], own: OwnChecksum, message: Message) -> dict:
-    """How many frames of the recording fit, with some of them as an example."""
-    file = pq.ParquetFile(path, memory_map=True)
-    total = file.metadata.num_row_groups
-    spread = np.unique(np.linspace(0, total - 1, min(total, SAMPLE_BATCHES)).astype(int)).tolist()
-    order = [*spread, *(i for i in range(total) if i not in set(spread))][:MOST_READ]
+def frames_of(key: tuple[int, int, bool]) -> Callable[[pa.Table, _Rows], _Rows | None]:
+    """Finds the frames of one message."""
     channel, can_id, extended = key
-    rows: list[tuple[int, bytes, int, int]] = []
-    right = left = 0
-    problem = None
-    for n, table in enumerate(batches(file, [*BASE, "data"], lambda _: None, order)):
-        if left >= TRIED or (n >= len(spread) and left >= LEAST_FRAMES):
-            break
+
+    def find(table: pa.Table, every: _Rows) -> _Rows:
         same = (
             (table["channel"].to_numpy() == channel)
             & (table["can_id"].to_numpy() == can_id)
@@ -1224,11 +1412,50 @@ def try_formula(path: Path, key: tuple[int, int, bool], own: OwnChecksum, messag
             & ~table["error"].to_numpy()
             & ~table["remote"].to_numpy()
         )
-        found = np.flatnonzero(same)[: TRIED // len(spread) if n < len(spread) else TRIED]
-        if not len(found):
+        return every.of(np.flatnonzero(same))
+
+    return find
+
+
+def pdus_of(channel: int, name: str, find: Find) -> Callable[[pa.Table, _Rows], _Rows | None]:
+    """The same for a PDU, from every container that has it."""
+
+    def rows_of(table: pa.Table, every: _Rows) -> _Rows | None:
+        inside: dict = {}
+        for key, chosen in split(table, keys(table)):
+            if key_parts(key)[0] == channel and (match := find(*key_parts(key))):
+                for c in containers.of(match.message):
+                    _open(c, every.of(chosen), key, inside)
+        _, parts = inside.get((channel, name), (None, []))
+        return _joined([rows for _, rows in parts]) if parts else None
+
+    return rows_of
+
+
+def try_formula(
+    path: Path,
+    choose: Callable[[pa.Table, _Rows], _Rows | None],
+    own: OwnChecksum,
+    message: Message,
+) -> dict:
+    """How many frames of the recording fit, with some of them as an example."""
+    file = pq.ParquetFile(path, memory_map=True)
+    total = file.metadata.num_row_groups
+    spread = np.unique(np.linspace(0, total - 1, min(total, SAMPLE_BATCHES)).astype(int)).tolist()
+    order = [*spread, *(i for i in range(total) if i not in set(spread))][:MOST_READ]
+    rows: list[tuple[int, bytes, int, int]] = []
+    right = left = 0
+    problem = None
+    for n, table in enumerate(batches(file, [*BASE, "data"], lambda _: None, order)):
+        if left >= TRIED or (n >= len(spread) and left >= LEAST_FRAMES):
+            break
+        chosen = choose(table, _Rows(table["t_ns"].to_numpy(), *binary(_data(table))))
+        if chosen is None or not len(chosen.t):
             continue
-        t = table["t_ns"].to_numpy()[found]
-        data, sizes = _payloads(table, found, max(CAN_BYTES, message.length))
+        most = TRIED // len(spread) if n < len(spread) else TRIED
+        chosen = chosen.of(np.arange(min(len(chosen.t), most)))
+        t = chosen.t
+        data, sizes = chosen.payloads(max(CAN_BYTES, message.length))
         carry = _Frames(message, data, sizes).carry(own.signal)
         for size in np.unique(sizes[carry]).tolist():
             chosen = np.flatnonzero(carry & (sizes == size))

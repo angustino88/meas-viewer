@@ -15,7 +15,8 @@ from cantools.database.can.formats.arxml.message_specifics import AutosarMessage
 from cantools.database.can.formats.arxml.system_loader import SystemLoader
 from cantools.database.can.formats.arxml.utils import parse_number_string
 
-from app.decoders import containers
+from app.decoders import containers, e2e
+from app.decoders.bulk import signal_bits
 from app.decoders.containers import Container, Pdu
 from app.domain import buses
 
@@ -72,7 +73,10 @@ class _Loader(SystemLoader):
             for c in self._all(root, "CONTAINER-I-PDU")
             if self._text(c, "RX-ACCEPT-CONTAINED-I-PDU") == "ACCEPT-ALL"
         ]
-        self._found: list[Container] = []  # in the PDU that is being read
+        # In the PDU that is being read
+        self._found: list[Container] = []
+        self._protected: list[e2e.Found] = []
+        self._wrapped = self._protections()
         self._start_cluster(root)
 
     def _start_cluster(self, element: ElementTree.Element) -> None:
@@ -147,9 +151,10 @@ class _Loader(SystemLoader):
         cluster = Cluster(name, buses.CAN, [])
 
         def read(triggering: ElementTree.Element) -> None:
-            self._found = []
+            self._found, self._protected = [], []
             message = self._load_message(name, triggering)
             message.containers = self._found
+            message.protections = _settled(self._protected, message)
             cluster.messages.append(message)
 
         self._each(cluster, self._all(element, "CAN-FRAME-TRIGGERING"), read)
@@ -257,9 +262,10 @@ class _Loader(SystemLoader):
         """`pdus` with the byte where each begins."""
         signals, cycles, selector, end, paths = [], [], 1, 0, []
         inside: list[Container] = []
+        protected: list[e2e.Found] = []
         specifics = AutosarMessageSpecifics()
         for pdu, first in pdus:
-            self._found = []
+            self._found, self._protected = [], []
             selector, size, found, cycle, inner, _ = self._load_pdu(pdu, name, selector)
             if self._kind(pdu) == "SECURED-I-PDU":
                 self._load_secured_properties(self._name(pdu), pdu, found, specifics)
@@ -267,6 +273,7 @@ class _Loader(SystemLoader):
                 signal.start += 8 * first
             last = first + size if size and len(pdus) > 1 else None  # otherwise to the end
             inside += [replace(c, start=c.start + first, end=last) for c in self._found]
+            protected += [x.moved(first) for x in self._protected]
             signals += found
             cycles += [cycle] if cycle else []
             end = max(end, first + (size or 0))
@@ -286,6 +293,7 @@ class _Loader(SystemLoader):
         )
         message.frame_id = identifier
         message.containers = inside
+        message.protections = _settled(protected, message)
         return message
 
     # Containers
@@ -294,25 +302,30 @@ class _Loader(SystemLoader):
         """cantools knows only containers with short headers and a list of their PDUs."""
         kind = self._kind(pdu)
         if kind == "CONTAINER-I-PDU":
-            found = self._found
+            found, protected = self._found, self._protected
             container = self._container(pdu)
-            self._found = [*found, container]
+            self._found, self._protected = [*found, container], protected
             size = self._number(pdu, "LENGTH")
             return next_selector_idx, size, [], None, self._paths[id(pdu)], None
         if kind != "SECURED-I-PDU":
-            return super()._load_pdu(pdu, frame_name, next_selector_idx)
-        before = len(self._found)
+            result = super()._load_pdu(pdu, frame_name, next_selector_idx)
+            if kind == "I-SIGNAL-I-PDU":
+                self._protect(pdu, result[2])
+            return result
+        before, protected = len(self._found), len(self._protected)
         selector, _, signals, cycle, paths, _ = super()._load_pdu(
             pdu, frame_name, next_selector_idx
         )
         size = self._number(pdu, "LENGTH")  # with freshness and authenticator
         if self._text(pdu, "USE-AS-CRYPTOGRAPHIC-I-PDU") in ("true", "1"):
-            del self._found[before:]  # it only proves the content of another message
+            # It only proves the content of another message.
+            del self._found[before:], self._protected[protected:]
             return selector, size, [], None, [], None
         first = self._secured_header(pdu)
         for signal in signals:
             signal.start += 8 * first
         self._found[before:] = [replace(c, start=c.start + first) for c in self._found[before:]]
+        self._protected[protected:] = [x.moved(first) for x in self._protected[protected:]]
         return selector, size, signals, cycle, paths, None
 
     def _kind(self, element: ElementTree.Element) -> str:
@@ -423,6 +436,141 @@ class _Loader(SystemLoader):
         if (message := self._contained[id(element)]) is None:
             raise ValueError(f"{self._name(element)} cannot be read")
         return message
+
+    # End-to-end protection
+
+    def _protections(self) -> dict[int, list[tuple]]:
+        """Those that refer to a PDU, by its element: profile, group and first bit."""
+        result: dict[int, list[tuple]] = {}
+        for entry in self._all(self._root, "END-TO-END-PROTECTION"):
+            for place in self._all(entry, "END-TO-END-PROTECTION-I-SIGNAL-I-PDU"):
+                try:
+                    profile = self._get_unique_arxml_child(entry, "END-TO-END-PROFILE")
+                    pdu = self._get_unique_arxml_child(place, "&I-SIGNAL-I-PDU")
+                    group = self._get_unique_arxml_child(place, "&I-SIGNAL-GROUP")
+                    offset = self._number(place, "DATA-OFFSET") or 0
+                    if profile is not None and pdu is not None:
+                        result.setdefault(id(pdu), []).append((profile, group, offset))
+                except Exception as exc:
+                    log.info("Skipped a protection: %s: %s", type(exc).__name__, exc)
+        return result
+
+    def _protect(self, pdu: ElementTree.Element, signals: list) -> None:
+        """Finds how the signals of a PDU are protected. They can also be read without this."""
+        try:
+            found = [*self._transformed(pdu, signals), *self._wrapped_in(pdu, signals)]
+        except Exception as exc:
+            log.info("Skipped the protection of a PDU: %s: %s", type(exc).__name__, exc)
+            return
+        known = {x.crc_at for x in self._protected}
+        for x in found:
+            if x.crc_at not in known:  # otherwise the file says it twice
+                known.add(x.crc_at)
+                self._protected.append(x)
+
+    def _wrapped_in(self, pdu: ElementTree.Element, signals: list) -> Iterator[e2e.Found]:
+        for settings, group, first in self._wrapped.get(id(pdu), []):
+            profile = e2e.profile_of(self._text(settings, "CATEGORY"))
+            if not profile:
+                continue
+            name = self._name(pdu if group is None else group)
+            length = self._number(settings, "DATA-LENGTH")
+            yield self._found_protection(
+                pdu, name, signals, profile, settings, settings, first // 8, length, length, 0
+            )
+
+    def _transformed(self, pdu: ElementTree.Element, signals: list) -> Iterator[e2e.Found]:
+        mappings = self._get_arxml_children(
+            pdu, ["I-SIGNAL-TO-PDU-MAPPINGS", "*I-SIGNAL-TO-I-PDU-MAPPING"]
+        )
+        for mapping in mappings:
+            owner = self._get_unique_arxml_child(mapping, "&I-SIGNAL-GROUP")
+            members = "I-SIGNAL-REFS", "*&I-SIGNAL"
+            if owner is None:
+                owner, members = self._get_unique_arxml_child(mapping, "&I-SIGNAL"), ()
+            if owner is None:
+                continue
+            tag = "END-TO-END-TRANSFORMATION-I-SIGNAL-PROPS"
+            for props in self._get_arxml_children(
+                owner,
+                [
+                    "TRANSFORMATION-I-SIGNAL-PROPSS",
+                    f"*{tag}",
+                    f"{tag}-VARIANTS",
+                    f"*{tag}-CONDITIONAL",
+                ],
+            ):
+                about = self._get_unique_arxml_child(
+                    props,
+                    [
+                        "&TRANSFORMER",
+                        "TRANSFORMATION-DESCRIPTIONS",
+                        "END-TO-END-TRANSFORMATION-DESCRIPTION",
+                    ],
+                )
+                profile = about is not None and e2e.profile_of(self._text(about, "PROFILE-NAME"))
+                if not profile:
+                    continue
+                inside = self._get_arxml_children(owner, list(members)) if members else [owner]
+                names = {self._load_signal_name(x) for x in inside}
+                bits = [
+                    bit for x in signals if x.name in names and x.length for bit in signal_bits(x)
+                ]
+                same = self._number(props, "DATA-LENGTH")
+                least = same or self._number(props, "MIN-DATA-LENGTH")
+                most = same or self._number(props, "MAX-DATA-LENGTH")
+                first = min(bits, default=0) // 8
+                size = self._number(pdu, "LENGTH")
+                if most and size:  # the group can begin with bytes that are not used
+                    first = max(0, min(first, size - most // 8))
+                yield self._found_protection(
+                    pdu,
+                    self._name(owner),
+                    signals,
+                    profile,
+                    about,
+                    props,
+                    first,
+                    least,
+                    most,
+                    self._number(about, "OFFSET") or 0,
+                )
+
+    def _found_protection(
+        self, pdu, name, signals, profile, settings, props, first, least, most, offset
+    ) -> e2e.Found:
+        """All places in the settings are bits from the first protected byte on."""
+        values = self._get_arxml_children(props, ["DATA-IDS", "*DATA-ID"])
+        ids = tuple(parse_number_string(x.text) for x in values)
+        if profile.ids:
+            ids = ids[: profile.ids]
+        crc_at, counter_at = offset + profile.crc_at, offset + profile.counter_at
+        if profile.crc_bits == 8:  # only these can have places of their own
+            crc_at = _or(self._number(settings, "CRC-OFFSET"), crc_at)
+            counter_at = _or(self._number(settings, "COUNTER-OFFSET"), counter_at)
+        size = self._number(pdu, "LENGTH") or 0
+        end = first + most // 8 if most else size
+        mode = self._text(settings, "DATA-ID-MODE") or "0"
+        return e2e.Found(
+            profile,
+            e2e.algorithm_of(profile, mode, ids),
+            name,
+            ids if profile.ids else (),
+            8 * first + crc_at,
+            8 * first + counter_at,
+            first,
+            max(min(end, size or end), first + 1) - 1,
+            least != most or self._text(pdu, "HAS-DYNAMIC-LENGTH") in ("true", "1"),
+            signals,
+        )
+
+
+def _or(number: int | None, usual: int) -> int:
+    return usual if number is None else number
+
+
+def _settled(found: list[e2e.Found], message: Message) -> list[e2e.Protection]:
+    return [p for x in found if (p := x.settled(message))]
 
 
 def _make_unique(signals: list) -> None:

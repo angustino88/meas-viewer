@@ -387,7 +387,7 @@ class BookmarkOut(BookmarkIn):
 Names = Annotated[list[Annotated[str, Field(max_length=200)]], Field(max_length=100)]
 
 
-ByteNumber = Annotated[int, Field(ge=0, le=63)]
+ByteNumber = Annotated[int, Field(ge=0, le=253)]  # of a FlexRay frame
 Formula = Annotated[str, Field(max_length=10_000)]
 # A table with one line for each message can be long.
 AlgorithmValues = Annotated[
@@ -430,6 +430,7 @@ class ChecksumTry(BaseModel):
     channel: int
     can_id: int
     extended: bool
+    pdu: str | None = Field(None, max_length=200)  # the name of a PDU in this container
     signal: str = Field(max_length=200)
     formula: Formula
     values: AlgorithmValues = {}

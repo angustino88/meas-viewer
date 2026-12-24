@@ -20,7 +20,7 @@ export const checksTable = (rows: Check[]): Cell[][] => [
 
 export const messagesTable = (rows: MessageRow[], bus: BusHealth, { limit }: Pick<BusState, 'limit'>): Cell[][] => [
   ['Channel', 'ID', 'Message', 'Findings', 'Frames', 'Cycle (ms)', 'Cycle of the database (ms)', 'Jitter (ms)', 'Shortest (ms)', 'Longest (ms)', `Gaps of ${limit} or more frames`],
-  ...rows.map(({ m, ...r }) => [channelCell(r.channel), r.id, r.name, r.findings, m?.count ?? 0, ms(m?.cycle_ns), ms(r.cycle_ns), ms(m?.jitter_ns), ms(m?.shortest_ns), length(m?.longest), m && gapCount(m, bus, limit)]),
+  ...rows.map(({ m, pdu, ...r }) => [channelCell(r.channel), r.id, r.name, r.findings, (m ?? pdu)?.count ?? 0, ms((m ?? pdu)?.cycle_ns), ms(r.cycle_ns), ms(m?.jitter_ns), ms(m?.shortest_ns), length(m?.longest), m && gapCount(m, bus, limit)]),
 ]
 
 /** With a mark at the start, so that Excel reads all letters. */

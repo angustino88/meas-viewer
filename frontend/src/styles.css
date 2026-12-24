@@ -532,6 +532,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .checksum-choice > button { justify-self: start; }
 .checksum-formula { max-height: 190px; margin: 0; padding: 7px 9px; overflow: auto; font-family: var(--mono); font-size: 13px; white-space: pre-wrap; background: var(--raised); border-radius: 5px; }
 .checksum-values { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 10px; }
+.checksum-values textarea:disabled { background: transparent; color: var(--text); resize: none; }
 .checksum-dialog footer .error-text { flex: 1; }
 .checksum-result { min-height: 170px; }
 .checksum-result.stale { opacity: 0.6; }

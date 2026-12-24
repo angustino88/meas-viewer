@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.db import session_scope
+from app.decoders import containers
 from app.domain import buses
 from app.domain.models import CheckNames, DatabaseAttachment, Measurement, new_id
 from app.processing import bus, checks
@@ -28,7 +29,7 @@ from app.services.errors import ServiceError
 from app.storage.local import LocalStorage
 
 BUS = "bus-7.json"
-CHECKS = "checks-8"
+CHECKS = "checks-9"
 
 
 def names_of(s: Session, workspace_id: str | None) -> checks.Names:
@@ -110,17 +111,26 @@ def try_formula(
     key: tuple[int, int, bool],
     text: str,
     use: Use,
+    pdu: str | None = None,
 ) -> dict:
-    """What a formula gives for the frames of one message, before it is saved."""
-    match = TraceDecoder(s, measurement_id, storage).find(*key)
+    """What a formula gives for the frames of one message, or for one PDU of a container, before
+    it is saved. `key` is one of the containers then."""
+    decoder = TraceDecoder(s, measurement_id, storage)
+    match = decoder.find(*key)
     message = match and match.message
-    found = message and next((x for x in message.signals if x.name == use.signal), None)
+    choose = checks.frames_of(key)
+    if pdu is not None:
+        inside = containers.pdus_of(message) if message else []
+        message = next((p.message for p in inside if p.name == pdu), None)
+        choose = checks.pdus_of(key[0], pdu, decoder.find)
+    found = message and checks.signals_of(message).get(use.signal)
     if not found:
-        raise ServiceError(404, "The DBC files have no such signal.")
+        raise ServiceError(404, "The attached files have no such signal.")
     try:
         names = names_for(s, measurement_id)
-        own = checks.OwnChecksum(message, found, key[1], text, use, names)
-        return checks.try_formula(storage.frames_path(measurement_id), key, own, message)
+        can_id = key[1] if pdu is None else None
+        own = checks.OwnChecksum(message, found, can_id, text, use, names)
+        return checks.try_formula(storage.frames_path(measurement_id), choose, own, message)
     except FormulaError as e:
         raise ServiceError(400, str(e)) from e
 
@@ -164,7 +174,7 @@ def run(measurement_id: str, storage: LocalStorage, report: Report) -> None:
         messages = json.loads((folder / BUS).read_text())["messages"]
         cycles = {(m["channel"], m["can_id"], m["extended"]): m["cycle_ns"] for m in messages}
         result = checks.analyze(frames, cycles, decoder.find, report, names)
-        _save(result, measurement_id, checks_name, storage, report)
+        _save(result._asdict(), measurement_id, checks_name, storage, report)
         for old in folder.glob("checks-*.json"):
             if old.name != checks_name:
                 old.unlink(missing_ok=True)
@@ -188,7 +198,8 @@ def load(s: Session, measurement_id: str, storage: LocalStorage) -> dict | None:
         found = json.loads((folder / _checks_name(s, measurement_id)).read_text())
     except FileNotFoundError:
         return None
-    by_message = {(m["channel"], m["can_id"], m["extended"]): m for m in found}
+    by_message = {(m["channel"], m["can_id"], m["extended"]): m for m in found["messages"]}
+    result["pdus"] = found["pdus"]
     decoder = TraceDecoder(s, measurement_id, storage)
 
     def name(*key) -> str | None:
