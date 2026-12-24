@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useState } from 'react'
 import { api } from '../../api/client'
-import type { PersonRow, Report, WorkspaceRow } from '../../api/types'
+import type { AiReport, PersonRow, Report, WorkspaceRow } from '../../api/types'
 import { download } from '../../shared/download'
 import { formatBytes, formatCount } from '../../shared/format'
 import { Icon, Notice, Spinner, ThemeButton } from '../../shared/ui'
@@ -10,8 +10,8 @@ import { refreshFiles, UndoBar, useUndo } from '../files/Trash'
 import { useMe, UserMenu } from '../login/Login'
 import { SpaceDialog } from '../spaces/SpaceDialog'
 import { choose } from '../spaces/spaces'
-import { DayChart, SizeBars, UploadBars } from './charts'
-import { calendar, diskPercent, formatDay, hints, inUse, isEmptyFirst, largest, mostUploads, peopleTable, type SortBy, sortSpaces, spacesTable } from './report'
+import { AiBars, DayChart, SizeBars, UploadBars } from './charts'
+import { aiTable, calendar, diskPercent, formatDay, hints, inUse, isEmptyFirst, largest, mostAi, mostUploads, peopleTable, type SortBy, sortSpaces, spacesTable, tokensOf, totalOf, USES } from './report'
 import { RolesDialog } from './RolesDialog'
 
 const PERIODS = [7, 30, 90, 365]
@@ -114,6 +114,7 @@ function Content({ report }: { report: Report }) {
           </tbody>
         </table>
       </details>
+      {report.ai && <AiUsage ai={report.ai} report={report} />}
       <Spaces report={report} manage={manage} />
       <People report={report} />
       {space && <SpaceDialog space={space} open onClose={() => setManaged(null)} people={report.people} />}
@@ -140,6 +141,48 @@ function Tiles({ report }: { report: Report }) {
       <Tile label="Workspaces" value={formatCount(spaces.length)} about={`${formatCount(spaces.filter((w) => w.members).length)} shared`} />
       <Tile label="People" value={formatCount(report.people.length)} about={`${formatCount(recent)} signed in within ${report.days} days`} />
     </div>
+  )
+}
+
+function AiUsage({ ai, report }: { ai: AiReport; report: Report }) {
+  const all = totalOf(ai.history)
+  const known = !all.questions || tokensOf(all) > 0
+  const what = known ? 'Tokens' : 'Questions'
+  return (
+    <section>
+      <div className="files-head">
+        <h3>AI usage</h3>
+        <span className="muted">{formatCount(all.questions)} questions, {formatCount(all.prompt_tokens)} tokens sent and {formatCount(all.answer_tokens)} received{all.failed > 0 && `. ${formatCount(all.failed)} without a useful answer`}</span>
+        <span className="spacer" />
+        <button type="button" onClick={() => save('ai_usage', aiTable(ai))}><Icon name="download" /> Save as CSV</button>
+      </div>
+      {all.uncounted > 0 && <p className="muted small">The AI endpoint has not said the tokens of {formatCount(all.uncounted)} questions, so {known ? 'more were used than these numbers say' : 'only the questions are shown'}.</p>}
+      <div className="cards">
+        <section className="card">
+          <h3>{what} per day</h3>
+          <p className="muted small">Of the questions and the answers.{ai.since && ` Counted since ${formatDay(ai.since)}.`}</p>
+          <DayChart points={calendar({ days: report.days, ...ai })} kind="columns" label={`${what} of the AI per day`} value={(p) => (p.row ? (known ? tokensOf(p.row) : p.row.questions) : 0)}
+            about={(p) => (known ? `tokens in ${formatCount(p.row?.questions ?? 0)} questions` : 'questions')} />
+        </section>
+        <section className="card">
+          <h3>Most {what.toLowerCase()}, last {report.days} days</h3>
+          <AiBars rows={mostAi(ai, report.people)} />
+        </section>
+      </div>
+      {ai.uses.length > 0 && (
+        <table className="report-table ai-uses">
+          <thead><tr><th>Used for</th><th>Model</th><th className="right">Questions</th><th className="right">Without a useful answer</th><th className="right">Tokens sent</th><th className="right">Tokens received</th><th className="right">Average time</th></tr></thead>
+          <tbody>
+            {ai.uses.map((x) => (
+              <tr key={`${x.kind} ${x.model}`}>
+                <td>{USES[x.kind]}</td><td>{x.model}</td><td className="right">{formatCount(x.questions)}</td><td className="right">{formatCount(x.failed)}</td>
+                <td className="right">{formatCount(x.prompt_tokens)}</td><td className="right">{formatCount(x.answer_tokens)}</td><td className="right">{(x.seconds / x.questions).toFixed(1)} s</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
   )
 }
 

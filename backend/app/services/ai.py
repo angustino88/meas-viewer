@@ -13,10 +13,14 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from dataclasses import dataclass
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import get_settings
+from app.services import usage
 from app.services.auth import tls_context
 from app.services.errors import ServiceError
 
@@ -49,11 +53,19 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+@dataclass(frozen=True)
+class Asker:
+    """For the report of the administrators."""
+
+    user_id: str
+    kind: Literal["search", "vehicle"]
+
+
 def available() -> bool:
     return bool(get_settings().ai_base_url)
 
 
-def ask[T: Answer](instructions: str, question: str, answer: type[T]) -> T:
+def ask[T: Answer](instructions: str, question: str, answer: type[T], asker: Asker) -> T:
     if not available():
         raise ServiceError(404, "No AI is set up on this server.")
     schema = answer.model_json_schema()
@@ -75,8 +87,20 @@ def ask[T: Answer](instructions: str, question: str, answer: type[T]) -> T:
         body["max_tokens"] = most
     if not _free.acquire(blocking=False):
         raise ServiceError(503, "The AI is busy with other questions. Try again in a moment.")
+    start, said, failed = time.monotonic(), b"", True
     try:
-        said = _answer_to(body, answer.__name__.strip("_"))
+        said = _asked(body)
+        result = _read(said, answer)
+        failed = False
+        return result
+    finally:
+        _free.release()
+        _count(said, failed, time.monotonic() - start, answer.__name__.strip("_"), asker)
+
+
+def _asked(body: dict) -> bytes:
+    try:
+        return _answer_to(body)
     except _Refused as e:
         log.warning("The AI endpoint answered %s: %r", e.code, e.text)
         raise ServiceError(
@@ -89,9 +113,6 @@ def ask[T: Answer](instructions: str, question: str, answer: type[T]) -> T:
         if isinstance(getattr(e, "reason", None), TimeoutError):
             raise ServiceError(504, "The AI took too long to answer.") from e
         raise ServiceError(502, "The AI cannot be reached.") from e
-    finally:
-        _free.release()
-    return _read(said, answer)
 
 
 _REASONS = {
@@ -104,12 +125,11 @@ _REASONS = {
 }
 
 
-def _answer_to(body: dict, kind: str) -> bytes:
+def _answer_to(body: dict) -> bytes:
     """Not every server knows all settings, so the question is asked again without them."""
     while True:
-        start = time.monotonic()
         try:
-            said = _post(body)
+            return _post(body)
         except _Refused as e:
             # Which one means "I do not know response_format" depends on the server.
             if e.code not in (400, 422, 500, 501):
@@ -122,20 +142,39 @@ def _answer_to(body: dict, kind: str) -> bytes:
                 body = {k: v for k, v in body.items() if k != "response_format"}
             else:
                 raise
-            continue
-        _count(said, kind, time.monotonic() - start)
-        return said
 
 
-def _count(said: bytes, kind: str, seconds: float) -> None:
-    """The tokens of each question, to see what it costs. Not who asked, or for what."""
+MOST_TOKENS = 100_000_000  # of one question. More is a mistake of the endpoint
+
+
+def _count(said: bytes, failed: bool, seconds: float, name: str, asker: Asker) -> None:
+    """The tokens of each question, to see what it costs. An answer that cannot be read has cost
+    some too. The log does not say who asked, and nothing says what was asked."""
+    asked = answered = uncounted = 0
     try:
         used = json.loads(said)["usage"]
-        asked, answered = int(used["prompt_tokens"]), int(used["completion_tokens"])
-    except ValueError, KeyError, TypeError:
-        log.info("AI question %s: %.1f s, the endpoint does not say the tokens", kind, seconds)
-        return
-    log.info("AI question %s: %s + %s tokens, %.1f s", kind, asked, answered, seconds)
+        both = int(used["prompt_tokens"]), int(used["completion_tokens"])
+        if not all(0 <= n <= MOST_TOKENS for n in both):
+            raise ValueError
+        asked, answered = both
+        tokens = f"{asked} + {answered} tokens"
+    except ValueError, KeyError, TypeError, OverflowError:
+        uncounted = int(bool(said))
+        tokens = "the endpoint does not say the tokens" if said else "no answer"
+    log.info("AI question %s: %s, %.1f s%s", name, tokens, seconds, ", failed" * failed)
+    try:
+        usage.count_ai(
+            asker.user_id,
+            asker.kind,
+            get_settings().ai_model,
+            failed=int(failed),
+            uncounted=uncounted,
+            prompt_tokens=asked,
+            answer_tokens=answered,
+            seconds=seconds,
+        )
+    except SQLAlchemyError:
+        log.exception("A question to the AI was not counted")  # but it is answered
 
 
 class _Refused(Exception):

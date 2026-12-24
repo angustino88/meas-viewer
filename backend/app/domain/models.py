@@ -161,6 +161,24 @@ class UsageDay(Base):
     size_bytes: Mapped[int | None] = mapped_column(BigInteger)
 
 
+class AiUsageDay(Base):
+    """What one person has asked the AI on one day, for the report. Only numbers: not what was
+    asked, and not about which recording."""
+
+    __tablename__ = "ai_usage_days"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16), primary_key=True)  # see ai.Asker
+    model: Mapped[str] = mapped_column(String(200), primary_key=True)
+    questions: Mapped[int] = mapped_column(Integer)
+    failed: Mapped[int] = mapped_column(Integer)  # of these questions. They can cost tokens too
+    uncounted: Mapped[int] = mapped_column(Integer)  # answers without a number of tokens
+    prompt_tokens: Mapped[int] = mapped_column(BigInteger)
+    answer_tokens: Mapped[int] = mapped_column(BigInteger)
+    seconds: Mapped[float] = mapped_column(Float)
+
+
 class UserSession(Base):
     __tablename__ = "user_sessions"
 

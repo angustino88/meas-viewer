@@ -71,6 +71,8 @@ export function formatCanId(id: number, extended: boolean): string {
 }
 
 export const formatCount = (n: number) => n.toLocaleString('en-US')
+/** 1.2M, for where there is little space */
+export const formatShort = (n: number) => (n < 100_000 ? formatCount(n) : n.toLocaleString('en-US', { notation: 'compact', maximumFractionDigits: 1 }))
 
 /** CAN logs carry local time without a zone, so it is shown as written in the file. */
 export function formatStart(ns: string, local: boolean): string {

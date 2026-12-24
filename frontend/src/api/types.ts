@@ -94,8 +94,15 @@ export interface WorkspaceRow extends Workspace {
 }
 export interface PersonRow { id: string; name: string; username: string; role: User['role']; fixed: boolean; active: boolean; workspaces: number; used_bytes: number; last_login_at: string }
 export interface ReportDay { day: string; uploads: number; recordings: number | null; size_bytes: number | null }
+/** `failed` of the questions had no useful answer. For `uncounted` ones the endpoint has not said the tokens. */
+export interface AiNumbers { questions: number; failed: number; uncounted: number; prompt_tokens: number; answer_tokens: number; seconds: number }
+export interface AiDay extends AiNumbers { day: string }
+export interface AiUse extends AiNumbers { kind: 'search' | 'vehicle'; model: string }
+/** `people` by the ID of the user */
+export interface AiReport { since: string | null; history: AiDay[]; uses: AiUse[]; people: Record<string, AiNumbers> }
 export interface Report {
   days: number
+  ai: AiReport | null
   since: string | null
   history: ReportDay[]
   disk_total: number

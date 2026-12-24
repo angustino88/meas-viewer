@@ -225,14 +225,18 @@ Administrators have **Administration** at the top of the list of files. It shows
 - **Numbers:** disk, recordings, workspaces and people
 - **To look at:** a disk or a person near the limit, owners who have not signed in for 90 days, and workspaces that nobody has used for 60 days
 - **Charts:** what is stored, uploads per day, the largest workspaces, and the workspaces with most uploads. Point at a day to read its value
+- **AI usage**, if the server has an [AI](#ai-suggestions): questions and tokens per day, the people with most tokens, and what the AI was used for with which model
 - **Workspaces:** **Open** shows the recordings. **Manage** renames, shares or deletes a workspace, or changes its owner. Deleted ones can be restored
 - **People and roles:** the role, what each person stores, and the last sign-in
 
-Both lists can be saved as CSV, and the whole report can be printed or saved as PDF.
+Both lists and the AI usage can be saved as CSV, and the whole report can be printed or saved as PDF.
 
 - Recordings expire, so the past cannot be counted later. The charts over time begin on the day of the update to this version.
 - After **Make owner**, the owner until then can still edit the workspace. It counts for the storage limit of the new owner.
 - The first workspace of a person always stays. When it gets a new owner, its content goes to a new workspace of that person.
+- **AI usage** is kept for 400 days. For each day and person it has the number of questions, tokens and seconds, the use and the model, but not
+  what was asked or for which recording. All administrators see it, so tell the people who use the AI. Questions without a useful answer count too,
+  because they can cost tokens. When there was no answer at all, the tokens are not known and count as 0.
 - **Last used** is when somebody of the workspace uploaded or opened a recording. Administrators who only look do not count.
 
 ### Automatic checks
@@ -1075,8 +1079,9 @@ them, for other signals it asks the AI first. Every wanted signal gets the same 
 fit are left out. This also works with a million signals, but then the viewer needs some seconds to look through them.
 
 **What it costs:** with the 40,000 characters, a question has at most about 15,000 tokens, however many signals the recording has.
-A search is one question for each recording, or two if the AI has to say how the names could look. **Ask the AI** in the vehicle view is two. The log of the
-server has the tokens of each question: `docker compose logs backend | grep "AI question"`.
+A search is one question for each recording, or two if the AI has to say how the names could look. **Ask the AI** in the vehicle view is two.
+Administrators see the tokens per day, person and use under [Administration](#administration). The log of the server has those of each question,
+without the person: `docker compose logs backend | grep "AI question"`.
 
 ### End-to-end protection in an ARXML file
 

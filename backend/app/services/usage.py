@@ -2,17 +2,18 @@
 
 Recordings expire, so the past cannot be counted later. Each upload is counted when it is
 complete, and the size of every workspace is noted once an hour. The last note of a day stays.
+Each question to the AI is counted for the person who asked.
 """
 
 from collections.abc import Iterable
 from datetime import date, timedelta
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, inspect, select
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.orm import Session
 
 from app.core.db import session_scope
-from app.domain.models import UsageDay, Workspace, utcnow
+from app.domain.models import AiUsageDay, Base, UsageDay, Workspace, utcnow
 from app.services import workspaces
 
 KEEP_DAYS = 400
@@ -22,12 +23,12 @@ def today() -> date:
     return utcnow().date()
 
 
-def _save(s: Session, rows: list[dict], change) -> None:
+def _save(s: Session, rows: list[dict], change, table: type[Base] = UsageDay) -> None:
     """Several processes can add the row of a day at the same time."""
     if rows:
         dialect = postgresql if s.get_bind().dialect.name == "postgresql" else sqlite
-        insert = dialect.insert(UsageDay).values(rows)
-        key = ["day", "workspace_id"]
+        insert = dialect.insert(table).values(rows)
+        key = [x.name for x in inspect(table).primary_key]
         s.execute(insert.on_conflict_do_update(index_elements=key, set_=change(insert)))
 
 
@@ -60,7 +61,8 @@ def note_sizes() -> None:
                     "size_bytes": new.excluded.size_bytes,
                 },
             )
-        s.execute(delete(UsageDay).where(UsageDay.day < day - timedelta(days=KEEP_DAYS)))
+        for table in (UsageDay, AiUsageDay):
+            s.execute(delete(table).where(table.day < day - timedelta(days=KEEP_DAYS)))
 
 
 def history(s: Session, days: int, now: Iterable[tuple[int, int]]) -> list[dict]:
@@ -105,3 +107,46 @@ def uploads(s: Session, days: int) -> dict[str, int]:
 def since(s: Session) -> date | None:
     """The first day that is known"""
     return s.scalar(select(func.min(UsageDay.day)))
+
+
+_AI = ("questions", "failed", "uncounted", "prompt_tokens", "answer_tokens", "seconds")
+
+
+def count_ai(user_id: str, kind: str, model: str, **numbers: float) -> None:
+    """One question. In an own session, because one that failed counts too."""
+    row = {"day": today(), "user_id": user_id, "kind": kind, "model": model[:200]}
+    row |= {"questions": 1, **numbers}
+    with session_scope() as s:
+        _save(
+            s,
+            [row],
+            lambda new: {x: getattr(AiUsageDay, x) + new.excluded[x] for x in _AI},
+            AiUsageDay,
+        )
+
+
+def _ai_sums(s: Session, days: int, *by) -> list[dict]:
+    rows = s.execute(
+        select(*by, *(func.sum(getattr(AiUsageDay, x)).label(x) for x in _AI))
+        .where(AiUsageDay.day > today() - timedelta(days=days))
+        .group_by(*by)
+        .order_by(*by)
+    )
+    # The sum of whole numbers is a Decimal in PostgreSQL.
+    return [
+        {k: int(v) if k in _AI and k != "seconds" else v for k, v in x.items()}
+        for x in rows.mappings()
+    ]
+
+
+def ai(s: Session, days: int) -> dict:
+    """What the AI was asked: on each day, for each use, and by each person."""
+    history = _ai_sums(s, days, AiUsageDay.day)
+    if not history or history[-1]["day"] != today():
+        history.append({"day": today(), **dict.fromkeys(_AI, 0)})
+    return {
+        "since": s.scalar(select(func.min(AiUsageDay.day))),
+        "history": history,
+        "uses": _ai_sums(s, days, AiUsageDay.kind, AiUsageDay.model),
+        "people": {x["user_id"]: x for x in _ai_sums(s, days, AiUsageDay.user_id)},
+    }

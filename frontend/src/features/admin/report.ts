@@ -1,4 +1,4 @@
-import type { Report, ReportDay, WorkspaceRow } from '../../api/types'
+import type { AiNumbers, AiReport, AiUse, PersonRow, Report, ReportDay, WorkspaceRow } from '../../api/types'
 import { formatBytes } from '../../shared/format'
 
 const DAY = 86_400_000
@@ -48,15 +48,15 @@ export function largest(rows: WorkspaceRow[], n = 8): { rows: WorkspaceRow[]; ot
 export const mostUploads = (rows: WorkspaceRow[], n = 8) => rows.filter((w) => w.uploads > 0).sort((a, b) => b.uploads - a.uploads).slice(0, n)
 
 const utc = (day: string) => Date.parse(`${day}T00:00:00Z`)
-export interface Point { day: string; row: ReportDay | null }
+export interface Point<T = ReportDay> { day: string; row: T | null }
 
 /** All days of the chart. It begins when the counting began, but is at least a week wide. A day without a row had no upload, or the server was off. */
-export function calendar(report: Pick<Report, 'days' | 'since' | 'history'>): Point[] {
+export function calendar<T extends { day: string } = ReportDay>(report: { days: number; since: string | null; history: T[] }): Point<T>[] {
   const { history, days, since } = report
   const last = utc(history.at(-1)!.day)
   const first = Math.max(last - (days - 1) * DAY, Math.min(utc(since ?? history[0]!.day), last - 6 * DAY))
   const rows = new Map(history.map((x) => [x.day, x]))
-  const result: Point[] = []
+  const result: Point<T>[] = []
   for (let t = first; t <= last; t += DAY) {
     const day = new Date(t).toISOString().slice(0, 10)
     result.push({ day, row: rows.get(day) ?? null })
@@ -94,9 +94,30 @@ export function sortSpaces(rows: WorkspaceRow[], by: SortBy, down: boolean): Wor
 /** Everybody has a first workspace, also those who never use it. */
 export const isEmptyFirst = (w: WorkspaceRow) => w.first && !w.recordings && !w.members
 
+export const tokensOf = (x: AiNumbers) => x.prompt_tokens + x.answer_tokens
+export const USES: Record<AiUse['kind'], string> = { search: 'Search in other recordings', vehicle: 'Signals of the vehicle view' }
+
+export const totalOf = (rows: AiNumbers[]): AiNumbers => rows.reduce((a, b) => ({
+  questions: a.questions + b.questions, failed: a.failed + b.failed, uncounted: a.uncounted + b.uncounted,
+  prompt_tokens: a.prompt_tokens + b.prompt_tokens, answer_tokens: a.answer_tokens + b.answer_tokens, seconds: a.seconds + b.seconds,
+}), { questions: 0, failed: 0, uncounted: 0, prompt_tokens: 0, answer_tokens: 0, seconds: 0 })
+
+/** Who has used the AI most. Without tokens, because the endpoint does not say them, the questions count. */
+export const mostAi = (ai: AiReport, people: PersonRow[], n = 8) => people.flatMap((person) => (ai.people[person.id] ? [{ person, ...ai.people[person.id]! }] : []))
+  .sort((a, b) => tokensOf(b) - tokensOf(a) || b.questions - a.questions).slice(0, n)
+
 type Cell = string | number | null
 /** People choose these names, and a spreadsheet would run a text that begins like a formula. */
 const safe = (rows: Cell[][]): Cell[][] => rows.map((row) => row.map((cell) => (typeof cell === 'string' && /^[=+\-@\t\r]/.test(cell) ? `'${cell}` : cell)))
+
+const AI_HEAD = ['questions', 'without a useful answer', 'tokens not known', 'tokens of the questions', 'tokens of the answers']
+const aiCells = (x: AiNumbers): Cell[] => [x.questions, x.failed, x.uncounted, x.prompt_tokens, x.answer_tokens]
+
+/** Days without a question are left out. */
+export const aiTable = (ai: AiReport): Cell[][] => [
+  ['Day', ...AI_HEAD.map((x) => x[0]!.toUpperCase() + x.slice(1))],
+  ...ai.history.filter((x) => x.questions).map((x) => [x.day, ...aiCells(x)]),
+]
 
 export const spacesTable = (report: Report): Cell[][] => safe([
   ['Workspace', 'Owner', 'User name of the owner', 'People', 'Recordings', 'Size (bytes)', `Uploads in ${report.days} days`, 'Created', 'Last used', 'Deleted'],
@@ -104,6 +125,6 @@ export const spacesTable = (report: Report): Cell[][] => safe([
 ])
 
 export const peopleTable = (report: Report): Cell[][] => safe([
-  ['Name', 'User name', 'Role', 'Own workspaces', 'Used (bytes)', 'Limit (bytes)', 'Last sign-in'],
-  ...report.people.map((p) => [p.name, p.username, p.role === 'admin' ? 'Administrator' : 'User', p.workspaces, p.used_bytes, report.quota_bytes, p.last_login_at]),
+  ['Name', 'User name', 'Role', 'Own workspaces', 'Used (bytes)', 'Limit (bytes)', 'Last sign-in', ...(report.ai ? AI_HEAD.map((x) => `AI in ${report.days} days: ${x}`) : [])],
+  ...report.people.map((p) => [p.name, p.username, p.role === 'admin' ? 'Administrator' : 'User', p.workspaces, p.used_bytes, report.quota_bytes, p.last_login_at, ...(report.ai ? aiCells(report.ai.people[p.id] ?? totalOf([])) : [])]),
 ])

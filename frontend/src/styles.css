@@ -1020,6 +1020,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .bars .end { text-align: right; font-weight: 500; white-space: nowrap; }
 .day-table summary { width: fit-content; cursor: pointer; }
 .day-table .report-table { width: auto; min-width: 460px; margin-top: 10px; }
+.ai-uses { margin-top: 14px; }
 .report-table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--plot); border: 1px solid var(--line); border-radius: 6px; }
 .report-table th, .report-table td { height: 42px; padding: 4px 12px; border-bottom: 1px solid var(--grid); text-align: left; }
 .report-table th { height: 34px; font-weight: 600; font-size: 13px; color: var(--text-2); border-bottom-color: var(--line); white-space: nowrap; }

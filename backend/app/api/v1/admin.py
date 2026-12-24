@@ -25,7 +25,7 @@ from app.domain.models import (
     Workspace,
     WorkspaceMember,
 )
-from app.services import cleanup, roles, usage, workspaces
+from app.services import ai, cleanup, roles, usage, workspaces
 from app.services.errors import ServiceError
 from app.services.workspaces import Role
 
@@ -50,6 +50,7 @@ def report(
     }
     uploads = usage.uploads(s, days)
     trash = timedelta(days=settings.trash_days)
+    asked = usage.ai(s, days)
 
     rows, used, owned = [], {}, {}
     for w in spaces:
@@ -88,6 +89,7 @@ def report(
     people = s.scalars(select(User).order_by(func.lower(User.display_name), User.id))
     return Report(
         days=days,
+        ai=asked if asked["since"] or ai.available() else None,
         since=usage.since(s),
         disk_total=total,
         disk_free=free,

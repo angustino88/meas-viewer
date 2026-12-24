@@ -1,15 +1,18 @@
 """Roles in the whole system, and the report for administrators."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
 import pytest
 from conftest import API, wait_for
+from sqlalchemy import delete
 from test_auth import entra, sign_in  # noqa: F401
 from test_trash import bulk
 from test_workspaces import WS, add, create, dbc, listed, me, person, share
 
+from app.core.config import get_settings
 from app.core.db import session_scope
-from app.domain.models import UsageDay, User, Workspace, utcnow
+from app.domain.models import AiUsageDay, UsageDay, User, Workspace, utcnow
 from app.main import app
 from app.services import usage
 from app.services.cleanup import cleanup
@@ -234,6 +237,48 @@ def test_the_report_counts(root, samples):
     assert len(report(root, days=90)["history"]) == len(known) + 1
     assert report(root)["since"] == str(day - timedelta(days=40))
     assert root.get(f"{ADMIN}/report", params={"days": 0}).status_code == 422
+
+
+def test_the_report_counts_the_ai(root, monkeypatch):
+    with session_scope() as s:
+        s.execute(delete(AiUsageDay))
+    assert report(root)["ai"] is None, "this server has none"
+    monkeypatch.setattr(get_settings(), "ai_base_url", "http://ai.example.com/v1")
+    empty = report(root)["ai"]
+    assert empty["since"] is None and empty["uses"] == [] and empty["people"] == {}
+    assert [x["questions"] for x in empty["history"]] == [0]
+    monkeypatch.setattr(get_settings(), "ai_base_url", "")
+
+    ann, bob = (me(person(x)[0]) for x in ("Ann", "Bob"))
+    one = {"failed": 0, "uncounted": 0, "prompt_tokens": 1000, "answer_tokens": 50, "seconds": 2.5}
+    usage.count_ai(ann, "search", "m1", **one)
+    usage.count_ai(ann, "search", "m1", **one)
+    usage.count_ai(ann, "vehicle", "m1", **one)
+    usage.count_ai(bob, "search", "x" * 300, **one | {"failed": 1, "prompt_tokens": 0})
+    day = usage.today()
+    with session_scope() as s:
+        for ago in (10, 40, 500):
+            past = day - timedelta(days=ago)
+            s.add(AiUsageDay(day=past, user_id=bob, kind="search", model="m0", questions=1, **one))
+    cleanup()
+    r = report(root, days=30)["ai"]  # also without an endpoint: the past is still known
+    assert r["since"] == str(day - timedelta(days=40))
+    assert [(x["day"], x["questions"], x["prompt_tokens"]) for x in r["history"]] == [
+        (str(day - timedelta(days=10)), 1, 1000), (str(day), 4, 3000),
+    ]  # fmt: skip
+    assert [(x["kind"], x["model"][:5], x["questions"], x["seconds"]) for x in r["uses"]] == [
+        ("search", "m0", 1, 2.5), ("search", "m1", 2, 5), ("search", "xxxxx", 1, 2.5),
+        ("vehicle", "m1", 1, 2.5),
+    ]  # fmt: skip
+    assert {k: (x["questions"], x["failed"]) for k, x in r["people"].items()} == {
+        ann: (3, 0),
+        bob: (2, 1),
+    }
+    # Two of a server at the same time do not lose a question.
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(lambda _: usage.count_ai(ann, "search", "m2", **one), range(40)))
+    uses = report(root)["ai"]["uses"]
+    assert next(x for x in uses if x["model"] == "m2")["answer_tokens"] == 40 * 50
 
 
 def test_a_restored_workspace_keeps_to_the_limits_of_its_owner(root):

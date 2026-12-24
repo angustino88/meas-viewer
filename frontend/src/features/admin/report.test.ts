@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { PersonRow, Report, WorkspaceRow } from '../../api/types'
-import { calendar, hints, largest, mostUploads, peopleTable, sortSpaces, spacesTable, ticks } from './report'
+import type { AiNumbers, PersonRow, Report, WorkspaceRow } from '../../api/types'
+import { aiTable, calendar, hints, largest, mostAi, mostUploads, peopleTable, sortSpaces, spacesTable, ticks, totalOf } from './report'
 
 const NOW = Date.parse('2026-12-23T12:00:00Z')
 const ago = (days: number) => new Date(NOW - days * 86_400_000).toISOString()
@@ -10,7 +10,7 @@ const space = (x: Partial<WorkspaceRow>): WorkspaceRow => ({
 })
 const person = (x: Partial<PersonRow>): PersonRow => ({ id: 'ann', name: 'Ann', username: 'ann@example.com', role: 'user', fixed: false, active: true, workspaces: 1, used_bytes: 0, last_login_at: ago(1), ...x })
 const report = (x: Partial<Report>): Report => ({
-  days: 30, since: '2026-12-01', history: [], disk_total: 100, disk_free: 50, disk_warn_percent: 80, disk_block_percent: 90,
+  days: 30, ai: null, since: '2026-12-01', history: [], disk_total: 100, disk_free: 50, disk_warn_percent: 80, disk_block_percent: 90,
   trash_bytes: 0, quota_bytes: 1000, nobody_recordings: 0, nobody_bytes: 0, workspaces: [], people: [person({})], ...x,
 })
 const texts = (x: Partial<Report>) => hints(report(x), NOW).map((h) => h.text)
@@ -85,4 +85,23 @@ it('writes no formulas into a CSV file', () => {
   const r = report({ workspaces: [space({ name: '=HYPERLINK("x")', size_bytes: 5 })], people: [person({ name: '@Ann', role: 'admin' })] })
   expect(spacesTable(r)[1]!.slice(0, 6)).toEqual(['\'=HYPERLINK("x")', 'Ann', 'ann@example.com', 1, 1, 5])
   expect(peopleTable(r)[1]!.slice(0, 3)).toEqual(["'@Ann", 'ann@example.com', 'Administrator'])
+})
+
+describe('the use of the AI', () => {
+  const used = (questions: number, tokens: number): AiNumbers => ({ questions, failed: 1, uncounted: 0, prompt_tokens: tokens, answer_tokens: 5, seconds: 2 })
+  const people = ['ann', 'bob', 'cat'].map((id) => person({ id, name: id }))
+  const ai = { since: '2026-12-20', history: [{ day: '2026-12-20', ...used(2, 100) }, { day: '2026-12-23', ...used(0, 0) }], uses: [], people: { ann: used(1, 10), cat: used(1, 90), gone: used(9, 999) } }
+  it('is added up, and shows who used most', () => {
+    expect(totalOf(ai.history)).toMatchObject({ questions: 2, prompt_tokens: 100, answer_tokens: 10, failed: 2 })
+    expect(mostAi(ai, people).map((x) => x.person.name)).toEqual(['cat', 'ann'])
+    const untold = { ...ai, people: { ann: { ...used(1, 0), answer_tokens: 0 }, bob: { ...used(4, 0), answer_tokens: 0 } } }
+    expect(mostAi(untold, people).map((x) => x.person.name)).toEqual(['bob', 'ann'])
+  })
+  it('is in the tables', () => {
+    expect(aiTable(ai)).toEqual([['Day', 'Questions', 'Without a useful answer', 'Tokens not known', 'Tokens of the questions', 'Tokens of the answers'], ['2026-12-20', 2, 1, 0, 100, 5]])
+    const table = peopleTable(report({ ai, people }))
+    expect(table.map((row) => row.length)).toEqual([12, 12, 12, 12])
+    expect(table[2]!.slice(7)).toEqual([0, 0, 0, 0, 0])
+    expect(peopleTable(report({ people }))[0]).toHaveLength(7) // no AI on this server
+  })
 })

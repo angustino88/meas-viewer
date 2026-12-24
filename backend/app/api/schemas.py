@@ -206,8 +206,34 @@ class ReportDay(BaseModel):
     size_bytes: int | None
 
 
+class AiNumbers(BaseModel):
+    questions: int
+    failed: int
+    uncounted: int  # answers for which the endpoint has not said the tokens
+    prompt_tokens: int
+    answer_tokens: int
+    seconds: float
+
+
+class AiDay(AiNumbers):
+    day: date
+
+
+class AiUse(AiNumbers):
+    kind: Literal["search", "vehicle"]
+    model: str
+
+
+class AiReport(BaseModel):
+    since: date | None  # the first day with a question
+    history: list[AiDay]
+    uses: list[AiUse]
+    people: dict[str, AiNumbers]  # by the ID of the user
+
+
 class Report(BaseModel):
     days: int
+    ai: AiReport | None  # None: this server has no AI, and never had one
     since: date | None  # the first day that is known
     history: list[ReportDay]
     disk_total: int

@@ -8,9 +8,11 @@ import can
 import pytest
 from conftest import API, signals_by_name, upload_ready, wait_for
 from pydantic import SecretStr
+from sqlalchemy.exc import OperationalError
 
 from app.core.config import Settings, get_settings
-from app.services import ai, ai_signals
+from app.core.db import session_scope
+from app.services import ai, ai_signals, usage
 from app.services.errors import ServiceError
 from app.services.matching import Row
 
@@ -53,6 +55,9 @@ def drive(client, tmp_path_factory):
     assert client.post(f"{API}/measurements/{mid}/databases", json=body).status_code == 201
     wait_for(lambda: ("FZ_01", "tmot") in signals_by_name(client, mid))
     return mid
+
+
+SOMEBODY = ai.Asker("somebody", "search")
 
 
 class Endpoint:
@@ -393,7 +398,7 @@ def test_a_recording_with_too_many_signals(monkeypatch, endpoint):
     many = [f"Status_{chr(97 + i % 26)}{chr(97 + i // 26 % 26)}_x" for i in range(600)]
     rows = [row(i, name) for i, name in enumerate([*many, "PsiPunkt", "ESP_ay", "Relay_K"])]
     endpoint.says(parts(["Psi", "status", "ay", "", None, "7"]))
-    shown = ai_signals.listing(Signals(rows), [topic("YawRate")])
+    shown = ai_signals.listing(Signals(rows), [topic("YawRate")], SOMEBODY)
     assert "1|YawRate" in endpoint.question()
     # What only few names have comes first.
     assert {x.name for x in shown.lines[:2]} == {"PsiPunkt", "ESP_ay"}
@@ -413,7 +418,7 @@ def test_each_wanted_signal_gets_its_share(monkeypatch, endpoint):
         row("s", "VehLongName_x", "", "km/h"),
     ]
     endpoint.says(parts(["veh"], ["psi"]))
-    shown = ai_signals.listing(Signals(rows), [topic("Speed", "speed"), topic("YawRate")])
+    shown = ai_signals.listing(Signals(rows), [topic("Speed", "speed"), topic("YawRate")], SOMEBODY)
     listed = [x.name for x in shown.lines]
     assert {"VehV_v", "VehLongName_x"} <= set(listed[:6])
     assert "VehT" not in listed  # a temperature is no speed
@@ -427,7 +432,7 @@ def test_the_own_words_are_enough_when_the_ai_forgets_a_signal(monkeypatch, endp
     rows = [row(i, f"Door{x}_long_name") for i, x in enumerate(two)]
     rows.append(row("g", "Gierrate"))
     endpoint.says({"answers": []})
-    shown = ai_signals.listing(Signals(rows), [topic("YawRate")])
+    shown = ai_signals.listing(Signals(rows), [topic("YawRate")], SOMEBODY)
     assert [x.name for x in shown.lines] == ["Gierrate"]
 
 
@@ -511,4 +516,46 @@ def test_things_of_two_sensors_are_not_mixed():
 def test_an_answer_that_was_cut_off(endpoint):
     endpoint.says('{"parts": ["a"]')
     with pytest.raises(ServiceError, match="cannot be read"):
-        ai.ask("", "", ai_signals._PartsAnswer)
+        ai.ask("", "", ai_signals._PartsAnswer, SOMEBODY)
+
+
+def test_the_use_is_counted_for_the_report(client, drive, endpoint, monkeypatch):
+    def used(kind):
+        with session_scope() as s:
+            uses = [x for x in usage.ai(s, 1)["uses"] if x["kind"] == kind]
+        return {k: sum(x[k] for x in uses) for k in usage._AI if k != "seconds"}
+
+    def added(kind, *answers, status=200):
+        before = used(kind)
+        endpoint.says(*answers)
+        if kind == "search":
+            signals(client, drive, YAW, status=status)
+        else:
+            vehicle(client, drive, "car", status=status)
+        return tuple(n - before[k] for k, n in used(kind).items())
+
+    # questions, failed, without a number of tokens, tokens of the questions, of the answers
+    assert added("search", {"answers": []}) == (1, 0, 0, 1234, 56)
+    assert added("vehicle", {"found": []}) == (1, 0, 0, 1234, 56)
+    # It was asked again without the schema, but this is still one question.
+    assert added("search", 400, {"answers": []}) == (1, 0, 0, 1234, 56)
+    # An answer that is of no use has cost something too.
+    assert added("search", "I do not know", status=502) == (1, 1, 0, 1234, 56)
+    assert added("search", 401, status=502) == (1, 1, 0, 0, 0)
+    post = ai._post
+    for wrong in ({}, None, {"prompt_tokens": 1}, {"prompt_tokens": -1, "completion_tokens": 5},
+                  {"prompt_tokens": 10**30, "completion_tokens": 5}):  # fmt: skip
+        monkeypatch.setattr(
+            ai, "_post", lambda body, x=wrong: json.dumps(json.loads(post(body)) | {"usage": x})
+        )
+        assert added("search", {"answers": []}) == (1, 0, 1, 0, 0), wrong
+
+
+def test_an_answer_counts_more_than_its_number(client, drive, endpoint, monkeypatch, caplog):
+    def broken(*_args, **_numbers):
+        raise OperationalError("insert", {}, Exception("the disk is full"))
+
+    monkeypatch.setattr(usage, "count_ai", broken)
+    endpoint.says(lambda: same(endpoint.line("PsiPunkt")))
+    assert signals(client, drive, YAW)["suggestions"][0]
+    assert "was not counted" in caplog.text
