@@ -35,15 +35,18 @@ import { type Source } from './compare'
 import { DisplayMenu } from './DisplayMenu'
 import { Explorer } from './Explorer'
 import { ExportDialog } from './ExportDialog'
+import { filesWith, useOpenFiles } from './openFiles'
 import { Palette } from './Palette'
 import { CompareDialog, Recordings } from './Recordings'
 import { ShortcutHelp } from './ShortcutHelp'
 import { TimeDialog } from './TimeDialog'
-import { flushSession, useSession } from './session'
+import { OpenFilesDialog } from './FileTabs'
+import { leaveSession, useSession } from './session'
 import { type BottomPanel, hint, openRecording, run, useLayout, useShortcuts } from './shortcuts'
 import { type Removed, useWorkspace } from './store'
 
 const TALL = new Set<BottomPanel>(['table', 'histogram', 'spectrum', 'xy', 'vehicle'])
+const sizes = { list: 264, tall: 45 } // px and %. As they were in the file before
 const TABS: { panel: BottomPanel; name: string; can?: true }[] = [ // `can`: only for CAN logs
   { panel: 'trace', name: 'Trace', can: true }, { panel: 'statistics', name: 'Statistics P1 to P2' }, { panel: 'events', name: 'Events' },
   { panel: 'table', name: 'Table' }, { panel: 'histogram', name: 'Histogram' }, { panel: 'spectrum', name: 'Spectrum' }, { panel: 'xy', name: 'XY plot' },
@@ -58,13 +61,14 @@ export function WorkspacePage({ id }: { id: string }) {
   const others = useQueries({ queries: compared.map((c) => ({ queryKey: ['channels', c.id], queryFn: () => api.channels(c.id), staleTime: Infinity })) })
   const length = useWorkspace((s) => s.duration)
   const empty = useWorkspace((s) => !s.panes.length)
+  const together = useOpenFiles((s) => filesWith(id, s).length > 0) // then the button is next to the tabs
   const { list, bottom, notice, listed } = useLayout()
   const setBottom = (bottom: BottomPanel | null) => useLayout.setState({ bottom })
 
   useEffect(() => {
     const clear = () => { reset(); resetEvents(); resetBus(); resetXy(); resetValues(); resetVehicle(); stopPlay(); resetTrace() }
     clear()
-    return () => { void flushSession(); clear() }
+    return () => { void leaveSession(id); clear() }
   }, [id, reset])
   const duration = measurement.data?.duration_ns
   useEffect(() => { if (duration) setDuration(duration) }, [duration, setDuration])
@@ -83,7 +87,7 @@ export function WorkspacePage({ id }: { id: string }) {
   useEffect(() => {
     if (!tall) return
     // A panel that has just opened has no size yet, and asking for it would be an error.
-    const frame = requestAnimationFrame(() => { if (bottomPanel.current && bottomPanel.current.getSize().asPercentage < 45) bottomPanel.current.resize('45%') })
+    const frame = requestAnimationFrame(() => { if (bottomPanel.current && bottomPanel.current.getSize().asPercentage < 45) bottomPanel.current.resize(`${sizes.tall}%`) })
     return () => cancelAnimationFrame(frame)
   }, [tall, bottomPanel, canLog])
 
@@ -111,6 +115,7 @@ export function WorkspacePage({ id }: { id: string }) {
         <IconButton icon="back" label="All files" onClick={() => { location.hash = '#/' }} />
         <FormatBadge format={m.format} />
         <h1 title={[m.archive_path ?? m.filename, ...factsOf(m, !!canLog, length ?? m.duration_ns).map(([name, value]) => `${name}: ${value}`)].join('\n')}>{m.filename}</h1>
+        {!together && <IconButton icon="plus" label={hint('openFiles')} onClick={() => run('openFiles')} />}
         <Facts m={m} canLog={!!canLog} duration={length ?? m.duration_ns} />
         <span className="spacer" />
         <button type="button" className="find" title={hint('palette')} onClick={() => run('palette')}><Icon name="search" /> Find <kbd>Ctrl K</kbd></button>
@@ -134,8 +139,8 @@ export function WorkspacePage({ id }: { id: string }) {
         </div>
       )}
       <PanelGroup orientation="horizontal" className="body">
-        <Panel id="browser" panelRef={browser} defaultSize={264} minSize={190} maxSize="45%" collapsible collapsedSize={30}
-          onResize={(_size, _id, before) => { if (before) useLayout.setState({ list: !browser.current!.isCollapsed() }) }}>
+        <Panel id="browser" panelRef={browser} defaultSize={sizes.list} minSize={190} maxSize="45%" collapsible collapsedSize={30}
+          onResize={(size, _id, before) => { if (!before) return; const list = !browser.current!.isCollapsed(); if (list) sizes.list = size.inPixels; useLayout.setState({ list }) }}>
           {!list && (
             <button type="button" className="browser-strip" aria-expanded={false} title={hint('list')} onClick={() => run('list')}>
               <Icon name="right" /><span>Signals</span>
@@ -159,7 +164,8 @@ export function WorkspacePage({ id }: { id: string }) {
             {bottom && (
               <>
                 <Separator className="separator horizontal" />
-                <Panel id="bottom" panelRef={bottomPanel} defaultSize={tall ? '45%' : canLog ? '40%' : '24%'} minSize={90}>
+                <Panel id="bottom" panelRef={bottomPanel} defaultSize={tall ? `${sizes.tall}%` : canLog ? '40%' : '24%'} minSize={90}
+                  onResize={({ asPercentage }) => { if (tall) sizes.tall = asPercentage }}>
                   <section className="bottom">
                     <div className="tabs">
                       <Tabs canLog={!!canLog} open={bottom} />
@@ -190,6 +196,7 @@ export function WorkspacePage({ id }: { id: string }) {
       <ExportDialog measurementId={id} filename={m.filename} groups={groups} />
       <VideoDialog />
       <CompareDialog measurementId={id} />
+      <OpenFilesDialog shown={m} />
       <SearchDialog measurementId={id} groups={groups} />
       <ComputedDialog measurementId={id} groups={groups} mine={m.mine} />
       <BookmarkDialog measurementId={id} mine={m.mine} />

@@ -17,13 +17,13 @@ interface SavedSignal extends SignalRef {
   style: SignalStyle
   visible: boolean
 }
-interface SavedPane {
+export interface SavedPane {
   weight: number
   signals: SavedSignal[]
   stacked: number[] // positions in `signals`
   y: Record<string, [number, number]> // axes scaled by hand, see `portable`
 }
-interface SavedComputed { name: string; unit: string; formula: string; inputs: Record<string, SignalRef> }
+export interface SavedComputed { name: string; unit: string; formula: string; inputs: Record<string, SignalRef> }
 export interface Display {
   version: 1
   panes: SavedPane[]

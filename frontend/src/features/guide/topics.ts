@@ -48,7 +48,7 @@ export const TOPICS: Topic[] = [
       'Drag **P1** and **P2**. The columns show the values at both and the difference.',
       'The wheel zooms the time, dragging zooms to a rectangle, and a double-click shows everything again.',
     ],
-    tips: ['Removed too much? `Ctrl` `Z` brings signals back.', '`Shift` `S` saves the graph as a picture, `Shift` `R` as a video in which P1 moves.', 'Names are cut? Drag the line between the names and the curves.', '`F` fits the curves into their lanes, `Backspace` goes back one zoom, and `F1` shows all keys.'],
+    tips: ['The **+** next to the file name opens more files. The tabs, or `Alt` `PageDown`, change the file, and the signals and the time stay the same.', 'Removed too much? `Ctrl` `Z` brings signals back.', '`Shift` `S` saves the graph as a picture, `Shift` `R` as a video in which P1 moves.', 'Names are cut? Drag the line between the names and the curves.', '`F` fits the curves into their lanes, `Backspace` goes back one zoom, and `F1` shows all keys.'],
     open: { label: 'Search signals', run: command('search') },
   },
   {

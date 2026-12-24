@@ -1,15 +1,18 @@
 import type { BulkAction, Measurement, Workspace } from '../../api/types'
 import { formatBytes } from '../../shared/format'
 import { Icon } from '../../shared/ui'
+import { openTogether } from '../workspace/openFiles'
 import { recordings } from './Trash'
 
 /** What can be done with several files at once. */
 export function SelectionBar({ files, targets, busy, act, clear }: { files: Measurement[]; targets: Workspace[]; busy: boolean; act: (action: BulkAction, workspace?: Workspace) => void; clear: () => void }) {
-  const ready = files.filter((m) => m.status === 'READY').length
+  const all = files.filter((m) => m.status === 'READY')
+  const ready = all.length
   return (
     <div className="selection" role="toolbar" aria-label="Selected files">
       <b>{recordings(files.length)} selected</b><span className="muted">{formatBytes(files.reduce((sum, m) => sum + m.size_bytes, 0))}</span>
       <span className="spacer" />
+      {ready > 1 && <button type="button" className="primary" title="One is shown at a time, all with the same signals and view" onClick={() => openTogether(all)}><Icon name="layers" /> Open together</button>}
       {targets.length > 0 && (
         <select aria-label="Move the selected files to" value="" disabled={busy || !ready} onChange={(e) => act('move', targets.find((w) => w.id === e.target.value))}>
           <option value="" disabled>Move to</option>
