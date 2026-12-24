@@ -47,8 +47,8 @@ export interface Seen {
 }
 /** Where it is, and which point of the thing it is: half a length and half a width from its middle, in its own direction. closest: the side to the own car, whichever it is. */
 interface Point { x: number; y: number; along: number; aside: number; turned: number; closest?: boolean }
-/** edge: how high the edge of the road is drawn, in metres. null: a line on the road */
-export interface Line { sensor: string; side: Side; points: { x: number; y: number }[]; dashed: boolean; width: number; edge: number | null; facts: Fact[] }
+/** guessed: nobody knows whether it is dashed, so it is drawn as a solid one. edge: how high the edge of the road is drawn, in metres. null: a line on the road */
+export interface Line { sensor: string; side: Side; points: { x: number; y: number }[]; dashed: boolean; guessed: boolean; width: number; edge: number | null; facts: Fact[] }
 export interface Scene extends Roadside {
   objects: Seen[]
   lines: Line[]
@@ -175,7 +175,7 @@ export function sceneAt(data: SurroundingsData, t: number, options: VehicleOptio
       points.push({ x: b.x + (b.x - a.x) * over, y: b.y + (b.y - a.y) * over })
     }
     const edge = side.startsWith('road_edge') ? edgeHeight(type) : null
-    return [{ sensor, side, points, dashed: edge === null && type === 'dashed', width: Math.min(told.number('marking_width') || 0.14, 0.6), edge, facts: factsOfLine(told) }]
+    return [{ sensor, side, points, dashed: edge === null && type === 'dashed', guessed: edge === null && type !== 'dashed' && type !== 'solid', width: Math.min(told.number('marking_width') || 0.14, 0.6), edge, facts: factsOfLine(told) }]
   })
   objects.sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))
   const places = Object.entries(options.sensors).flatMap(([sensor, { x, y, z, yaw }]) => (hidden.includes(sensor) ? [] : [{ sensor, x, y, z, yaw: (yaw * Math.PI) / 180 }]))
@@ -243,6 +243,12 @@ export const aheadText = (m: number) => `${metres(Math.abs(m))} ${m < 0 ? 'behin
 export const heightText = (o: Seen) => [o.measured.height && `${o.height.toFixed(1)} m high`, o.up > 0.3 && `${o.up.toFixed(1)} m above the road`].filter(Boolean).join(', ')
 export const placeText = (o: Seen) => [o.sensor && !o.ahead ? 'beside' : aheadText(o.ahead), sideText(o.side)].filter(Boolean).join(', ')
 export const sideText = (m: number) => (Math.abs(m) < 0.05 ? '' : `${metres(Math.abs(m))} ${m > 0 ? 'left' : 'right'}`)
+/** Its type and color. */
+export const lineText = ({ facts, guessed }: Pick<Line, 'facts' | 'guessed'>) => {
+  const [type, color] = ['Type', 'Color'].map((name) => facts.find(([x]) => x === name)?.[1].toLowerCase())
+  const known = guessed && (!type || /unknown|unbekannt/.test(type)) ? 'type unknown' : guessed ? `type ${type} unknown` : type
+  return [known, color].filter(Boolean).join(', ')
+}
 
 const [DASH, STEP] = [3, 9] // m, a usual line in a city. Where a dash begins is not measured
 /** The painted parts of a line. `way` is how far the car has driven, so that they stay where they are on the road. */

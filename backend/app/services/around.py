@@ -195,7 +195,7 @@ _OF_LINE: Rules = [
     ("departure", "departure"),
     ("range_start", "range start|range begin|range min"),
     ("range", "range"),
-    ("type", "type|class|typ"),
+    ("type", "type|class|classification|style|pattern|typ|klasse|art"),
     ("color", "color|colour|farbe"),
     ("quality", "quality"),
     ("valid", "valid|validity|detected"),

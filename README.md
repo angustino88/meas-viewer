@@ -726,7 +726,7 @@ the recording and does not calculate what would happen with other inputs.
 | Traffic signs | At their place, with their value. Known are speed limit, end of it, stop, give way, no overtaking, no entry and warning. Others are gray, with their text in the list |
 | Speed limit | In the list. This is what the car takes as valid now, from the camera or the map. It is not the same as a sign that is seen |
 | Traffic lights | At their place, with the lamp that is on |
-| Lane lines | Dashed or solid, from the type. Where a dash begins is not measured. The color of the line is in the list, because the picture has the color of the sensor |
+| Lane lines | Dashed or solid, from the type. Without a type, or when its numbers have no text and nobody said what they mean, a line is drawn solid, and the list says so. Where a dash begins is not measured. The color of the line is in the list, because the picture has the color of the sensor |
 | Edges of the road | As a strip: low for a curb, high for a guard rail. The height is only a picture for the type |
 | Free space | A light area from the sensor to its points |
 | State of the sensor | A note in the list when it is blind, too hot, has failed, is turned too far or is starting. Its mark on the car is then hollow |

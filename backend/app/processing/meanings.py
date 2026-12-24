@@ -138,8 +138,9 @@ _STATES = _rules(
     measured=r"\b(measured|updated|gemessen|detected|seen)\b",
 )
 _LINES = _rules(
-    solid=r"solid|durchgezogen|continuous",
-    dashed=r"dash|broken|gestrichelt|unterbrochen|dotted|\bdots\b",
+    solid=r"solid|durchgezogen|(?<!dis)continuous",
+    dashed=r"dash|broken|gestrichelt|unterbrochen|dotted|\bdots\b|segmented|interrupted"
+    r"|intermittent|discontinuous|\bskip\b|strichlinie|leitlinie",
     curb=r"curb|kerb|bord",
     guard_rail=r"barrier|guard|\brail|planke|wall|mauer|structure",
     grass=r"grass|gras\b|gravel|soil|banquet|bankett",
