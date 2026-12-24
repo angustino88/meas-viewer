@@ -317,6 +317,17 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .explorer { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--chrome); }
 .explorer-tools { display: flex; gap: 4px; flex: none; margin: 8px; }
 .explorer-tools .search { flex: 1; min-width: 0; }
+.ai-find { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; flex: none; margin: 0 8px 8px; }
+.ai-find .link { max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-find .ai-where { flex: 1 1 100%; }
+.ai-answer { flex: none; max-height: 45%; overflow: auto; margin: 0 8px 8px; padding: 6px 4px 6px 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--plot); }
+.ai-answer > div:first-child { display: flex; align-items: center; justify-content: space-between; min-height: 26px; }
+.ai-answer b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-answer p { margin: 4px 0; }
+.ai-answer ul { margin: 0; padding: 0; list-style: none; }
+.ai-answer li { display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 4px 0; border-top: 1px solid var(--grid); }
+.ai-answer .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-answer .why { grid-column: 1 / -1; }
 .explorer > .spinner { padding: 0 12px; }
 .signal-list { flex: 1; overflow: auto; }
 .letter { flex: none; display: inline-block; min-width: 16px; margin-right: 5px; padding: 0 4px; border: 1px solid var(--text-2); border-radius: 3px; color: var(--text); font-size: 11px; font-weight: 600; line-height: 14px; text-align: center; }
@@ -559,6 +570,17 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .form-row > :first-child { color: var(--text-2); }
 .form-row input { width: 130px; }
 .form-row input[type='checkbox'] { width: auto; }
+.learned-dialog { width: 860px; }
+.learned-tools { display: flex; gap: 6px; margin: 10px 0; }
+.learned-tools input { flex: 1; min-width: 0; }
+.learned-list { max-height: 55vh; overflow: auto; border: 1px solid var(--line); border-radius: 4px; }
+.learned-list table { width: 100%; border-collapse: collapse; }
+.learned-list th { position: sticky; top: 0; text-align: left; font-weight: 600; background: var(--chrome); }
+.learned-list :is(th, td) { padding: 5px 10px; border-bottom: 1px solid var(--grid); overflow-wrap: anywhere; }
+.learned-list .off { color: var(--text-2); }
+.learned-list .off .signal { text-decoration: line-through; }
+.learned-list .buttons { width: 1%; white-space: nowrap; text-align: right; }
+.learned-list > p { margin: 6px 10px; }
 .names-dialog { width: 520px; }
 .names-dialog form { display: grid; gap: 12px; }
 .names-dialog label { display: grid; gap: 3px; }
@@ -734,7 +756,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .meaning > select, .meaning > input { width: 100%; min-width: 0; }
 .meaning > select.unknown { border-color: var(--critical); }
 .meaning.away > span { color: var(--text-2); }
-.vehicle-files { display: flex; gap: 6px; }
+.vehicle-files { display: flex; flex-wrap: wrap; gap: 6px; }
 .vehicle-files button { flex: 1; padding: 0 6px; }
 .vehicle-setup details { padding-top: 6px; border-top: 1px solid var(--grid); }
 .vehicle-setup details > * + * { margin: 6px 0 0; }
@@ -742,6 +764,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .vehicle-setup summary span { font-weight: 400; }
 .mapping-problems { padding: 6px 8px; border: 1px solid var(--critical); border-radius: 4px; }
 .mapping-problems ul { max-height: 150px; margin: 4px 0 0; padding-left: 16px; overflow: auto; overflow-wrap: anywhere; }
+.mapping-problems.ai-found { border-color: var(--line); }
 .road-users { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--grid); }
 .road-users h3 { margin: 0 0 4px; font-size: 14px; }
 .road-users ul { margin: 0; padding: 0; list-style: none; }
@@ -860,6 +883,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .picker-list [role='option'] { position: absolute; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 3px 10px; cursor: pointer; white-space: nowrap; }
 .picker-list [role='option'] span { overflow: hidden; text-overflow: ellipsis; }
 .picker-list [role='option'] span + span { flex: 0 1 auto; max-width: 45%; }
+.picker-list [role='option'] span.why { max-width: 72%; }
 .picker-list [role='option']:hover { background: var(--raised); }
 .picker-list [aria-selected='true'] { background: var(--select); }
 .picker-list p { padding: 7px 10px; }
@@ -926,6 +950,10 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .search-setup details ul { max-height: 20vh; margin: 4px 0 0; padding: 0; overflow: auto; list-style: none; }
 .search-setup details li { display: flex; align-items: center; gap: 10px; min-height: 28px; }
 .search-setup summary { cursor: pointer; }
+.ai-where { display: flex; align-items: center; gap: 8px; margin: 6px 0; white-space: nowrap; }
+.ai-where input { flex: 1; min-width: 0; max-width: 320px; }
+.ask-ai .ai-where { flex: 0 1 380px; margin: 0; }
+.ask-ai { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 28px; margin-top: 8px; }
 .question-list { max-height: 55vh; overflow: auto; }
 .question { display: grid; gap: 6px; margin: 12px 0 0; padding: 8px 12px 10px; border: 1px solid var(--line); border-radius: 5px; }
 .question legend { padding: 0 4px; }
@@ -1096,6 +1124,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .bars .end { text-align: right; font-weight: 500; white-space: nowrap; }
 .day-table summary { width: fit-content; cursor: pointer; }
 .day-table .report-table { width: auto; min-width: 460px; margin-top: 10px; }
+.ai-uses { margin-top: 14px; }
 .report-table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--plot); border: 1px solid var(--line); border-radius: 6px; }
 .report-table th, .report-table td { height: 42px; padding: 4px 12px; border-bottom: 1px solid var(--grid); text-align: left; }
 .report-table th { height: 34px; font-weight: 600; font-size: 13px; color: var(--text-2); border-bottom-color: var(--line); white-space: nowrap; }

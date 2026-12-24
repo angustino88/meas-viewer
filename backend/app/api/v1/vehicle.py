@@ -27,7 +27,8 @@ from app.processing.compute import read_columns, read_series
 from app.processing.formula import Series, held
 from app.processing.units import convert
 from app.query import export
-from app.services import conversion, event_search, vehicle
+from app.services import conversion, event_search, learned, vehicle
+from app.services.workspaces import Access
 
 router = APIRouter(tags=["vehicle"])
 
@@ -52,13 +53,17 @@ def get_setup(
     m = ready_measurement(s, measurement_id, user)
     if not suggest and (known := vehicle.remembered(s, m.id, user.id)):
         return known
-    signals, adjust = vehicle.suggest(s, m.id)
-    return VehicleSetupOut(known=False, signals=signals, adjust=adjust, options=VehicleOptions())
+    return vehicle.suggest(s, m.id, Access(s, user).memory(m))
 
 
 @router.put("/vehicle-setup", status_code=204)
 def save_setup(body: VehicleSetupIn, s: Db, user: CurrentUser) -> None:
-    """Remembered for every recording that has signals with these names."""
+    """Remembered for every recording that has signals with these names. Who can edit the workspace
+    also confirms them for the others there."""
+    if body.measurement_id:
+        m = ready_measurement(s, body.measurement_id, user)
+        if Access(s, user).can_edit(m.workspace_id):
+            learned.learn_setup(s, m.workspace_id, user.id, m.id, body)
     vehicle.remember(s, user.id, body)
 
 

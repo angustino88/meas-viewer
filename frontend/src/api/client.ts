@@ -1,7 +1,7 @@
 import type {
-  Attachment, AuthConfig, Bookmark, BulkAction, BulkResult, BusHealth, BusRule, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
-  Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Match, Meanings, Measurement, Member, Method, ProbeResult, Protected, SavedDisplay, SavedSearch, HistogramData, SearchCheck, SpectrumData, TablePage, TableRows, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
-  Report, Trash, UploadState, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData,
+  AiFoundList, AiSignals, AiVehicle, Attachment, AuthConfig, Bookmark, BulkAction, BulkResult, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
+  Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, Match, Meanings, Measurement, Member, Method, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
+  NamedSignal, Report, Trash, UploadState, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows,
 } from './types'
 
 const BASE = '/api/v1'
@@ -174,7 +174,7 @@ export const api = {
   meanings: (id: string, body: { input: string; ids: string[]; values: Record<string, string>; signals: Record<string, string>; adjust: Record<string, Adjust> }, signal?: AbortSignal) =>
     send<Meanings | { status: 'pending' }>('POST', `${m(id)}/meanings`, body, signal),
   vehicleSetup: (id: string, suggest = false) => request<VehicleSetup>(`${m(id)}/vehicle-setup${suggest ? '?suggest=true' : ''}`),
-  saveVehicleSetup: (body: { signals: Record<string, { name: string; group: string; source: string; adjust?: Adjust }>; options: VehicleOptions }) => send<void>('PUT', '/vehicle-setup', body),
+  saveVehicleSetup: (body: { signals: Record<string, NamedSignal>; options: VehicleOptions; measurement_id: string; offered: Record<string, NamedSignal & { by: By }> }) => send<void>('PUT', '/vehicle-setup', body),
   saveComputed: (id: string, signal: ComputedSignal, signalId?: string) =>
     send<SignalInfo>(signalId ? 'PUT' : 'POST', `${m(id)}/computed${signalId ? `/${signalId}` : ''}`, signal),
   counterRange: (id: string, signalId: string) => request<CounterRange | { status: 'pending' }>(`${m(id)}/signals/${signalId}/counter`),
@@ -210,10 +210,17 @@ export const api = {
     send<EventList | { status: 'pending' }>('POST', `${m(id)}/events`, query, signal),
   match: (id: string, signals: WantedSignal[], signal?: AbortSignal) =>
     send<{ status: 'ready'; signals: Match[] } | { status: 'pending' }>('POST', `${m(id)}/match`, { signals }, signal),
+  ai: () => request<{ available: boolean }>('/ai'),
+  aiSignals: (id: string, signals: WantedSignal[], where: string) => send<AiSignals>('POST', `${m(id)}/ai/signals`, { signals, where }),
+  aiFind: (id: string, text: string, where: string) => send<AiFoundList>('POST', `${m(id)}/ai/find`, { text, where }),
+  aiVehicle: (id: string, part: 'car' | 'around', signals: Record<string, string>, where: string) => send<AiVehicle>('POST', `${m(id)}/ai/vehicle`, { part, signals, where }),
   hits: (id: string, query: HitQuery, signal?: AbortSignal) =>
     send<HitList | { status: 'pending' }>('POST', `${m(id)}/hits`, query, signal),
+  learned: (workspace: string) => request<Learned[]>(`/learned?workspace=${workspace}`),
+  importLearned: (workspace: string, signals: (LearnedSignal & { right: boolean })[]) => send<void>('POST', `/learned?workspace=${workspace}`, { signals }),
+  forgetLearned: (workspace: string, key: string, mine: boolean) => send<void>('DELETE', `/learned/${key}?workspace=${workspace}&mine=${mine}`),
   signalLinks: () => request<SignalLink[]>('/signal-links'),
-  saveSignalLink: (link: Omit<SignalLink, 'id'>) => send<SignalLink>('PUT', '/signal-links', link),
+  saveSignalLink: (link: Omit<SignalLink, 'id'> & { measurement_id: string; unit: string; by: By | null }) => send<SignalLink>('PUT', '/signal-links', link),
   removeSignalLink: (id: string) => send<void>('DELETE', `/signal-links/${id}`),
   searches: () => request<SavedSearch[]>('/searches'),
   search: (id: string) => request<SavedSearch & { content: unknown }>(`/searches/${id}`),

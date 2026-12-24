@@ -264,5 +264,14 @@ it('adds what no sensor tells yet from a suggestion', () => {
   const both = withSuggestion(mine, found)
   expect(both.signals).toEqual({ ...mine.signals, speed: 'v', 'sign.1.type': 's', 'light.1.color': 'c' })
   expect(both.adjust).toEqual({})
-  expect(both.options).toBe(mine.options)
+  expect(both.options).toEqual(mine.options)
+})
+
+it('takes what the numbers of a learned signal mean, but not of one that is only alike', () => {
+  const theirs = { ...options, yaw_right: true, objects_right: true, wheelbase: 9 }
+  const found = { signals: { yaw_rate: 'y', 'object.1.distance_y': 'd' }, adjust: {}, options: theirs, learned: { yaw_rate: 1 } }
+  const nothing = { signals: {}, adjust: {}, options }
+  expect(withSuggestion(nothing, found).options).toEqual({ ...options, yaw_right: true })
+  expect(withSuggestion(nothing, { ...found, learned: { 'object.1.distance_y': 3 } }).options).toEqual({ ...options, objects_right: true })
+  expect(withSuggestion(nothing, { ...found, learned: {} }).options).toEqual(options)
 })

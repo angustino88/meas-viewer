@@ -209,7 +209,7 @@ one. Click its name above the list of files to go to another one or to create on
 | Who | Can |
 |---|---|
 | **Can view** | Open and download recordings, open displays, and see the results of the checks |
-| **Can edit** | Also upload, change, move, delete and restore recordings, DBC and ARXML files, displays and checks |
+| **Can edit** | Also upload, change, move, delete and restore recordings, DBC and ARXML files, displays and checks, and teach the [learned signals](#learned-signals) |
 | **Owner** | Also share, rename, delete and restore the workspace, choose its standard display, and share a single recording with everyone |
 
 - Files count for the limit of 100 GB of the workspace's owner, whoever has uploaded them. The limit is for all own workspaces together,
@@ -231,14 +231,19 @@ Administrators have **Administration** at the top of the list of files. It shows
 - **Numbers:** disk, recordings, workspaces and people
 - **To look at:** a disk or a person near the limit, owners who have not signed in for 90 days, and workspaces that nobody has used for 60 days
 - **Charts:** what is stored, uploads per day, the largest workspaces, and the workspaces with most uploads. Point at a day to read its value
+- **AI usage**, if the server has an [AI](#ai-suggestions): questions and tokens per day, the people with most tokens, what the AI was used for with which model, and how many
+  suggestions people kept or changed
 - **Workspaces:** **Open** shows the recordings. **Manage** renames, shares or deletes a workspace, or changes its owner. Deleted ones can be restored
 - **People and roles:** the role, what each person stores, and the last sign-in
 
-Both lists can be saved as CSV, and the whole report can be printed or saved as PDF.
+Both lists and the AI usage can be saved as CSV, and the whole report can be printed or saved as PDF.
 
 - Recordings expire, so the past cannot be counted later. The charts over time begin on the day of the update to this version.
 - After **Make owner**, the owner until then can still edit the workspace. It counts for the storage limit of the new owner.
 - The first workspace of a person always stays. When it gets a new owner, its content goes to a new workspace of that person.
+- **AI usage** is kept for 400 days. For each day and person it has the number of questions, tokens and seconds, the use and the model, but not
+  what was asked or for which recording. All administrators see it, so tell the people who use the AI. Questions without a useful answer count too,
+  because they can cost tokens. When there was no answer at all, the tokens are not known and count as 0.
 - **Last used** is when somebody of the workspace uploaded or opened a recording. Administrators who only look do not count.
 
 ### Automatic checks
@@ -720,6 +725,7 @@ lane lines and road edges (`LaneLeft_C0`, `RoadEdgeRight_C0`), traffic signs (`S
   **Suggest** only adds what none of them tells.
 - All suggested distances start at the front bumper. A camera is often behind the windscreen: then its signs and lights are drawn about
   2 m too far ahead, until it is a sensor with a place of its own.
+- For signals with other names there is [**Ask the AI**](#ai-suggestions).
 
 | Path from | Needs | What to expect |
 |---|---|---|
@@ -1008,7 +1014,8 @@ search in its **Events**.
 **Other names.** A signal is taken by itself when it has the same name. Otherwise the viewer suggests one, from its name
 (abbreviations and German words are known: `VehicleSpeed` is like `VehSpd` or `v_Fzg`), its unit, its comment in the DBC and
 its texts. It never decides that alone: you confirm it once, and it is remembered for every later recording with this name.
-**Remembered names** lists what was confirmed, and forgets it again.
+**Remembered names** lists what was confirmed, and forgets it again. For names that have nothing in common, there is
+[**Ask the AI**](#ai-suggestions).
 
 | | In your recording | In the other one | Searched there |
 |---|---|---|---|
@@ -1104,6 +1111,121 @@ file has. Point at a cell to see the signal, its place and the kind of checksum.
 | CRC-32 | 0xF4ACFB13, 0x04C11DB7, 0x1EDC6F41 | 4, 8 and 44 (0xF4ACFB13) |
 | CRC-64 | 0x42F0E1EBA9EA3693 | 7 |
 | Sum, inverted sum or XOR of all bytes | | |
+
+### AI suggestions
+
+The viewer can ask an AI for signals whose names its own rules do not know, such as `PsiPunkt` for the yaw rate. This is off until
+an administrator of the server enters the address of an **own AI endpoint** in `.env`. It has to understand the chat completions of
+OpenAI (`POST …/v1/chat/completions`), as vLLM, Ollama, LiteLLM and most gateways of companies do.
+
+| In `.env` | |
+|---|---|
+| `MV_AI_BASE_URL` | Address without `/chat/completions`, for example `http://ai.example.com:8000/v1`. It is the `base_url` of the OpenAI SDK. Empty: no AI, and the buttons are not there |
+| `MV_AI_MODEL` | Name of the model, as the endpoint calls it |
+| `MV_AI_API_KEY` | Only if the endpoint wants one. It stays on the server and is never sent to a browser |
+| `MV_AI_LIST_CHARS` | Length of the list of signals in one question. 40,000 characters are about 15,000 tokens. Use less for a model with a small context |
+| `MV_AI_MAX_TOKENS` | Most tokens of one answer, 4,000 if not set. More for a model that thinks before it answers. 0: no limit |
+| `NO_PROXY` | Host of the endpoint, if it is inside of the company but `HTTPS_PROXY` is set |
+
+Then run `docker compose up -d`. `localhost` is the container itself there: for a server on the same PC, use the name of the PC, or
+`host.docker.internal` with Docker Desktop. A certificate of the company is trusted with [`COMPANY_CA_FILE`](#company-proxy).
+
+**A model router of the company** works too. If it is only reached through the proxy, and needs the certificate of the company:
+
+```
+HTTPS_PROXY=http://proxy.example.com:8080
+COMPANY_CA_FILE=./certs/company-ca.crt
+MV_AI_BASE_URL=https://router.example.com/api/v3
+MV_AI_MODEL=name-of-the-model
+MV_AI_API_KEY=the token
+MV_AI_MAX_TOKENS=16000
+```
+
+- The viewer runs in a container, so it does not see the certificates of Windows. It needs the file.
+- Models that think before they answer need more than 4,000 tokens, because the thinking counts too.
+- All users share the token on the server. Ask for one that belongs to the service: a personal one is charged to that person, and ends with it.
+- A router can pass the names of the signals on to a provider outside of the company. Check that this is allowed, and use **Look only in** for what must stay inside.
+
+**To check it**, run this on the server. It asks two questions with made-up signals, a short one and one of full length:
+
+```bash
+docker compose exec backend python -m app.check_ai
+```
+
+**Ask the AI** is in three places. It only suggests, and you decide:
+
+- **Search in other recordings**, when it asks which signals are the same. The suggestions are marked with `AI` and say why. None is chosen
+  by itself: choose it if it is right, then click **Use and go on**. After that it is remembered.
+- **Signal list:** describe what you look for in your own words, in any language that the model knows, such as `how hard the driver brakes`, then click
+  **Ask the AI**. It shows up to 5 signals of this recording and what they measure. **+** adds one to the graph. The search by name works as before,
+  and the AI is only asked when you click. It finds signals, not events: for "when did the driver brake", use **Events**. In the fields under
+  **Vehicle → Signals** it works too: type a description, then choose **Ask the AI for …** at the end of the list.
+- **Vehicle → Signals**, for the car and for what is around it. Only inputs without a signal are filled, and a list says what was
+  added. Check it, then click **Keep these signals**. The AI does not set what the numbers mean, for example which side is positive.
+  Sensors with a name are left to you too, because no name says where they are on the car.
+
+The AI can be wrong and still give a good reason, small models more often than large ones. It can only choose signals that are in the
+recording, and signals whose unit does not fit are left out. A description has no unit, so there you check this yourself: if the recording
+does not have what you describe, a small model may still show something similar. A question waits up to 90 s for its answer, so the model should run on a GPU.
+
+**Look only in** limits which signals the AI gets, by their message or channel. Write names with commas between them, with the same
+wildcards as in the signal list: `ESP*, CAN 1` only sends these, and `-Diag*` leaves these out. The viewer keeps it for you, for all
+recordings and on every PC. It is only for what the AI is shown: the signals that you search for are always sent, because they are the question.
+
+**What is sent:** the description that you type, fitting [learned signals](#learned-signals), and names, messages, units, comments and the texts of states of the signals, and their channels
+if there are several.
+**What is not sent:** samples, names of files and users. Signals that only differ in a number, such as those of 40 objects, are sent as
+one line. If the list is still too long, the AI only gets the signals that could be meant, and the viewer says how many it has seen. It
+looks for typical parts of names, such as `yaw`, `gier` and `psi`, in the names, messages and comments. For an input of the vehicle view it knows
+them, for other signals it asks the AI first. Every wanted signal gets the same share of the list, and signals whose unit does not
+fit are left out. This also works with a million signals, but then the viewer needs some seconds to look through them.
+
+**What it costs:** with the 40,000 characters, a question has at most about 15,000 tokens, however many signals the recording has.
+A search is one question for each recording or description, or two if the AI has to say how the names could look. **Ask the AI** in the vehicle view is two.
+Administrators see the tokens per day, person and use under [Administration](#administration). The log of the server has those of each question,
+without the person: `docker compose logs backend | grep "AI question"`.
+
+### Learned signals
+
+What people confirm in a workspace helps the others there, with or without an AI. For example: one person chooses `KBI_angez` as the speed and
+clicks **Keep these signals**. When somebody else opens a recording of that workspace with this signal, it is suggested as the speed at once.
+
+| When | What happens |
+|---|---|
+| The recording has a signal that was confirmed | **Vehicle → Signals** suggests it, says how many people have confirmed it, and also takes over what its numbers mean, such as which side is positive. A search in other recordings puts it first, marked with `confirmed before` |
+| It has none of them, such as a new car | **Ask the AI** gets fitting ones as examples, so it can read the names of your company better. This is up to 4 for each input, about 1,300 tokens in all at most |
+| Somebody replaced or removed a suggestion, then clicked **Keep these signals** | It is not suggested for this input again, not by the AI either |
+| People do not agree | It is not suggested. What more people say counts |
+
+An example fits if a signal of the recording has a similar name or message and such a unit. When less than 3 inputs have one, the AI gets
+none: names of another maker lead it to wrong signals. So a memory with cars of several makers does no harm, but it helps most
+for cars whose names are alike.
+
+It stays a suggestion: nobody's own choice is changed, and only what somebody keeps or answers is learned. Numbers of objects are learned once
+for all: after three objects, `Z{n}_lx` stands for the distance of every object. The signals of [sensors with a name](#several-sensors) are not
+learned, because the names are your own.
+
+**What is stored** in the database of the viewer: the names, messages, units and channels of the signals, what they are, what their numbers and
+states mean, and who said so and when. No samples and no names of files. The list only shows how many people said something, not who.
+It stays when recordings are deleted, and is deleted with the workspace. The AI gets the names, messages and units, never people,
+and nothing that **Look only in** leaves out.
+
+**Who can do what:** everybody in the workspace gets the suggestions and sees the list. Only people who can edit the workspace teach it and
+delete from it. Someone who can only open one recording, because it is shared with everyone, does not see it. Workspaces never share it.
+
+**To see, correct or move it**, click **Learned signals** under **Share** of the workspace, or in **Vehicle → Signals**. You can search it, take
+back what you said, or delete a signal for everyone. **Save as CSV** writes a file for Excel, and **Load CSV** adds one, for example
+from another workspace or a list that you already have. It needs the columns `meaning` and `signal`:
+
+```
+meaning,signal,message,unit,answer
+speed,KBI_angez,FZ_01,km/h,right
+yaw_rate,LRW_Geschw,LW_1,deg/s,wrong
+object.{n}.distance_x,Z{n}_lx,Ziel_{n},m,right
+```
+
+Under [Administration](#administration), **AI usage** also shows how many suggestions in the vehicle view were kept or changed, by the learned signals, by the
+names and by the AI. This tells you if the suggestions are good.
 
 ### End-to-end protection in an ARXML file
 
@@ -1238,6 +1360,7 @@ Rules worth knowing before changing code:
 - Charts may show reduced data. **Probes, statistics, events, tables, histograms, spectra, computed signals and exports always read the original samples.**
 - An API request never opens an original file. If a signal is not converted yet, a job is queued and the API answers 202.
 - BLF times are read relative to the start. Absolute epoch seconds in a float are only accurate to about 238 ns.
+- What the AI answers is only a suggestion. It chooses from a numbered list, `ai_signals.py` checks every choice, and nothing is saved before the user confirms it.
 - Every API endpoint requires a login, set once in `app/main.py`. New queries must go through `find_measurement` or `editable_measurement`.
 - Bus findings are counted in the backend (`processing/findings.py`) and listed in the browser (`features/analysis/bus.ts`). The tests of
   both use `findings.fixture.json`, so change them together.

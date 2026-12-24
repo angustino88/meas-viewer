@@ -14,7 +14,7 @@ from app.domain.models import RecordingView, UserSetting, utcnow
 router = APIRouter(tags=["personal"])
 
 MOST_BYTES = 1_000_000
-Key = Literal["signal-styles", "trace-columns", "bus-missing-frames", "search"]
+Key = Literal["signal-styles", "trace-columns", "bus-missing-frames", "search", "ai-where"]
 
 
 def _check_size(value) -> None:

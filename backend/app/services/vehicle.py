@@ -18,6 +18,8 @@ from app.domain.models import Signal, VehicleSetup, utcnow
 from app.processing import meanings, wheels
 from app.processing.names import split_words, words
 from app.processing.units import kind_of
+from app.processing.vocabulary import split
+from app.services import learned
 from app.services.around import suggest_around
 from app.services.matching import LIKELY, Row, rows_of, score, the_one, usable
 
@@ -189,11 +191,63 @@ def suggest_lamps(rows: list[Row]) -> dict[str, str]:
     return found
 
 
-def suggest(s: Session, measurement_id: str) -> tuple[dict[str, str], dict[str, Adjust]]:
-    """Signal IDs by their role. The view says that they are only suggested."""
+def suggest(s: Session, measurement_id: str, memory: str | None = None) -> VehicleSetupOut:
+    """Signal IDs by their role. The view says that they are only suggested. What people have
+    confirmed in the workspace `memory` comes first."""
     rows = [x for x in rows_of(s, measurement_id) if usable(x)]
-    around, adjust = suggest_around(rows)
-    found = suggest_wheels(rows)
+    known = learned.inputs(s, memory)
+    told = learned.recall(rows, known)
+    signals, adjust = _by_names(rows, told, learned.Wrong(known))
+    own, options = learned.settings_of({k: x for k, x in told.items() if k in signals})
+    return VehicleSetupOut(
+        known=False,
+        signals=signals,
+        adjust=adjust | own,
+        options=options,
+        learned={k: e.right for k, (_, e) in told.items() if k in signals},
+    )
+
+
+def _with_known(
+    around: dict[str, str], told: dict[str, Row], by_id: dict[str, Row]
+) -> dict[str, str]:
+    """Things of a kind that is known stay as they are known. Only other values of the same things
+    are added, from the same messages, because another sensor numbers its things differently."""
+    kinds: dict[str, set] = defaultdict(set)
+    for key, x in told.items():
+        if "." in key:
+            _, kind, which, _ = split(key)
+            kinds[kind].add((which, x.group, x.source))
+    result = {}
+    for key, i in around.items():
+        _, kind, which, _ = split(key)
+        x = by_id[i]
+        if kind not in kinds or (which, x.group, x.source) in kinds[kind]:
+            result[key] = i
+    return result
+
+
+def _by_names(
+    all_rows: list[Row], told: dict[str, tuple[Row, learned.Entry]], wrong: learned.Wrong
+) -> tuple[dict[str, str], dict[str, Adjust]]:
+    known = {key: x for key, (x, _) in told.items()}
+    mine = {x.id for x in known.values()}
+    rows = [x for x in all_rows if x.id not in mine] if mine else all_rows
+    by_id = {x.id: x for x in all_rows}
+
+    def right(found: dict[str, str]) -> dict[str, str]:
+        free = {k: i for k, i in found.items() if k not in known and i not in mine}
+        return {k: i for k, i in free.items() if not wrong(k, by_id[i])}
+
+    around, adjust = suggest_around(all_rows)  # an object is only one with its distance
+    around = right(_with_known(around, known, by_id))
+    adjust = {k: x for k, x in adjust.items() if k in around}
+    ids = {key: x.id for key, x in known.items()}
+    found = right(suggest_wheels(rows))
+    whole = found | {k: i for k, i in ids.items() if k in wheels.WHEELS}
+    # Wheels from two buses do not fit together.
+    if any(k in ids for k in wheels.WHEELS) or not wheels.usable(whole):
+        found = {}
     taken = {*around.values(), *found.values()}
     scored: dict[str, list[tuple[float, Row]]] = defaultdict(list)
     # Signal by signal, not role by role: a recording can have more names than words() remembers,
@@ -202,14 +256,15 @@ def suggest(s: Session, measurement_id: str) -> tuple[dict[str, str], dict[str, 
         if x.id in taken or not _ANY_ROLE & (words(x.name) | words(x.group)):
             continue
         for name, role in ROLES.items():
-            if (p := _points(role, x)) >= LIKELY:
+            if (p := _points(role, x)) >= LIKELY and name not in known and not wrong(name, x):
                 scored[name].append((p, x))
     for name in ROLES:
         if scored[name]:
             best = min(scored[name], key=lambda p: (-p[0], len(p[1].name), p[1].source, p[1].name))
             found[name] = best[1].id
     taken |= set(found.values())
-    found |= suggest_lamps([x for x in rows if x.id not in taken])
+    found |= right(suggest_lamps([x for x in rows if x.id not in taken]))
+    found |= ids
     if not {"latitude", "longitude"} <= set(found):
         found = {k: v for k, v in found.items() if k not in ("latitude", "longitude")}
     return found | around, adjust

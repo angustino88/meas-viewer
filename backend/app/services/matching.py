@@ -5,6 +5,7 @@ the answer of the user is kept as a link for all recordings that follow.
 """
 
 from collections import defaultdict
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from sqlalchemy import or_, select
@@ -72,15 +73,21 @@ def links_of(s: Session, owner: str, wanted: list[WantedSignal]) -> Known:
 
 
 def rows_of(s: Session, measurement_id: str, *where) -> list[Row]:
+    return list(each_row(s, measurement_id, *where))
+
+
+def each_row(s: Session, measurement_id: str, *where, portion: int | None = None) -> Iterator[Row]:
+    """With a portion, only so many are in the memory at a time."""
     rows = s.execute(
         select(
             Signal.id, Signal.name, Signal.unit, Signal.comment, Signal.kind, Signal.value_table,
             ChannelGroup.name, ChannelGroup.source, ChannelGroup.sample_count,
         )
         .join(ChannelGroup)
-        .where(ChannelGroup.measurement_id == measurement_id, *where)
+        .where(ChannelGroup.measurement_id == measurement_id, *where),
+        execution_options={"yield_per": portion} if portion else {},
     )  # fmt: skip
-    return [Row(*x) for x in rows]
+    return (Row(*x) for x in rows)
 
 
 def the_one(rows: list[Row], group: str, source: str) -> Row | None:
@@ -168,12 +175,42 @@ def _unread(s: Session, measurement_id: str, ids: list[str]) -> bool:
     )
 
 
-def match(s: Session, measurement_id: str, owner: str, wanted: list[WantedSignal]) -> list | None:
-    """For each signal the one of this recording, a question, or nothing. None: ask again."""
+@dataclass
+class _Shared:
+    """What others in the workspace have confirmed. Only a suggestion, unlike the own links."""
+
+    name: str
+    group: str
+    source: str
+    states: dict[str, str]
+    people: int
+
+
+def _shared_of(w: WantedSignal, entries: list) -> list[_Shared]:
+    found = []
+    for e in entries:
+        if e.known <= 0:
+            continue
+        states = e.details.get("states", {})
+        if (e.meaning, e.meaning_group) == (w.name, w.group):
+            found.append(_Shared(e.name, e.group, e.source, states, e.right))
+        elif (e.name, e.group) == (w.name, w.group):
+            back = {text: own for own, text in states.items()}
+            found.append(_Shared(e.meaning, e.meaning_group, "", back, e.right))
+    return found
+
+
+def match(
+    s: Session, measurement_id: str, owner: str, wanted: list[WantedSignal], shared: list = ()
+) -> list | None:
+    """For each signal the one of this recording, a question, or nothing. None: ask again.
+    `shared`: entries of services/learned.py"""
     known = links_of(s, owner, wanted)
     names = {w.name for w in wanted} | {
         name for w in wanted for name, _ in known.names[w.name, w.group]
     }
+    others = [_shared_of(w, shared) for w in wanted]
+    names |= {x.name for some in others for x in some}
     by_name: dict[str, list[Row]] = defaultdict(list)
     for x in rows_of(s, measurement_id, Signal.name.in_(names)):
         by_name[x.name].append(x)
@@ -199,8 +236,23 @@ def match(s: Session, measurement_id: str, owner: str, wanted: list[WantedSignal
         fresh = {x.id: x for x in rows_of(s, measurement_id, Signal.id.in_(ids))}
         found = [(x and fresh.get(x.id, x), said) for x, said in found]
 
+    told: list[list[tuple[_Shared, Row]]] = []
+    for w, (x, _), some in zip(wanted, found, others, strict=True):
+        there = []
+        for o in some if x is None else []:
+            near = [y for y in by_name[o.name] if usable(y) and y.group == o.group]
+            if y := the_one(near, o.group, o.source or w.source):
+                there.append((o, y))
+        told.append(there[:MOST_SUGGESTED])
+    ids = [y.id for w, some in zip(wanted, told, strict=True) if w.states for _, y in some]
+    if ids:
+        if _unread(s, measurement_id, ids):
+            return None
+        fresh = {x.id: x for x in rows_of(s, measurement_id, Signal.id.in_(ids))}
+        told = [[(o, fresh.get(y.id, y)) for o, y in some] for some in told]
+
     result = []
-    for w, (x, said) in zip(wanted, found, strict=True):
+    for w, (x, said), confirmed in zip(wanted, found, told, strict=True):
         me = (w.name, w.group)
         if x:
             saved = known.states.get((me, (x.name, x.group)), {})
@@ -212,7 +264,7 @@ def match(s: Session, measurement_id: str, owner: str, wanted: list[WantedSignal
             else:
                 result.append({"status": status, "suggestions": [{**answer, "score": 1.0}]})
             continue
-        if by_name[w.name] and not any(usable(y) for y in by_name[w.name]):
+        if not confirmed and by_name[w.name] and not any(usable(y) for y in by_name[w.name]):
             empty = any(not y.samples for y in by_name[w.name])
             why = "has no samples in this recording" if empty else "has no numbers"
             result.append({"status": "none", "reason": f"{w.name} {why}."})
@@ -225,7 +277,13 @@ def match(s: Session, measurement_id: str, owner: str, wanted: list[WantedSignal
             key=lambda p: (-p[0], p[1].source != w.source, p[1].name, p[1].group, p[1].source)
         )
         suggestions = []
-        for points, y in scored[:MOST_SUGGESTED]:
+        for o, y in confirmed:
+            answer = describe(w, y, o.states, False)
+            answer.pop("sure")
+            suggestions.append({**answer, "score": 1.0, "people": o.people})
+        listed = {x["id"] for x in suggestions}
+        scored = [p for p in scored if p[1].id not in listed]
+        for points, y in scored[: MOST_SUGGESTED - len(listed)]:
             answer = describe(w, y, {}, False)
             answer.pop("sure")
             suggestions.append({**answer, "score": points})

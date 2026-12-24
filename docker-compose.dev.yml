@@ -22,7 +22,14 @@ x-backend: &backend
     MV_ADMINS: ${MV_ADMINS:-[]}
     # The backend loads Microsoft's public keys. Set this behind a company proxy.
     HTTPS_PROXY: ${HTTPS_PROXY:-}
+    NO_PROXY: ${NO_PROXY:-}
     MV_CA_FILE: /etc/company-ca.crt
+    # Without an address there is no AI. See "AI suggestions" in README.md.
+    MV_AI_BASE_URL: ${MV_AI_BASE_URL:-}
+    MV_AI_MODEL: ${MV_AI_MODEL:-}
+    MV_AI_API_KEY: ${MV_AI_API_KEY:-}
+    MV_AI_LIST_CHARS: ${MV_AI_LIST_CHARS:-40000}
+    MV_AI_MAX_TOKENS: ${MV_AI_MAX_TOKENS:-4000}
   volumes:
     - ${DATA_PATH:-data}:/data
     - type: bind

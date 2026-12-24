@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Adjust, CarLamp, Group, SignalInfo, VehicleData, VehicleMethod, VehicleOptions, VehicleRole, VehicleSetup, Wheel } from '../../api/types'
+import type { Adjust, By, CarLamp, Group, SignalInfo, VehicleData, VehicleMethod, VehicleOptions, VehicleRole, VehicleSetup, Wheel } from '../../api/types'
 import { formatValue } from '../../shared/format'
 import { signalsOf } from '../workspace/compare'
 
@@ -29,8 +29,12 @@ export type View = 'path' | 'follow' | 'around' | '3d'
 /** Where one looks from and to in 3D, in metres from the own car: ahead, to the left, up. */
 export interface Camera3D { from: [number, number, number]; to: [number, number, number] }
 
+/** Which signal was suggested for an input, by whom, and how many people have confirmed it. */
+export type Offered = Record<string, { id: string; by: By; people?: number }>
+
 interface VehicleState {
   draft: Draft | null // changed, but not kept yet
+  offered: Offered | null // what was suggested for it. null: only what the server has suggested at first
   problems: string[] // of the mapping file that was loaded
   editing: boolean
   path: VehicleMethod | null // null: as in the options
@@ -40,11 +44,29 @@ interface VehicleState {
   camera3d: Camera3D | null // null: from behind the car
   hidden: string[] // sensors that are not drawn
 }
-const initial: VehicleState = { draft: null, problems: [], editing: false, path: null, whole: false, view: null, camera: null, camera3d: null, hidden: [] }
+const initial: VehicleState = { draft: null, offered: null, problems: [], editing: false, path: null, whole: false, view: null, camera: null, camera3d: null, hidden: [] }
 
 /** Kept while other panels are open. */
 export const useVehicle = create<VehicleState>()(() => initial)
 export const resetVehicle = () => useVehicle.setState(initial)
+
+/** Who has suggested these signals: the workspace, if it knows them, or their names. */
+export const offeredBy = (signals: Signals, learned: Record<string, number> = {}): Offered =>
+  Object.fromEntries(Object.entries(signals).map(([key, id]) => [key, learned[key] ? { id, by: 'memory' as const, people: learned[key] } : { id, by: 'name' as const }]))
+export const firstOffered = (setup: VehicleSetup): Offered => (setup.known ? {} : offeredBy(setup.signals, setup.learned))
+
+/** What the server needs to learn from it: what was suggested, by its name. */
+export function offeredNames(offered: Offered, groups: Group[]) {
+  const names = namesOf({ signals: Object.fromEntries(Object.entries(offered).map(([key, x]) => [key, x.id])), adjust: {} }, groups)
+  return Object.fromEntries(Object.entries(names).map(([key, x]) => [key, { ...x, by: offered[key]!.by }]))
+}
+
+/** The inputs that are still as the workspace knows them. Those of all objects are one. */
+export function knownInputs(offered: Offered, signals: Signals): { input: string; people: number }[] {
+  const found = new Map<string, number>()
+  for (const [key, x] of Object.entries(offered)) if (x.by === 'memory' && signals[key] === x.id) found.set(key.replace(/\.\d+\./, '.{n}.'), x.people ?? 1)
+  return [...found].map(([input, people]) => ({ input, people }))
+}
 
 /** The signals that exist. After another DBC file was attached, some can be gone. */
 export function chosenSignals(signals: Signals, groups: Group[]): Map<VehicleRole, SignalInfo> {

@@ -1,7 +1,7 @@
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useRef, useState } from 'react'
-import type { WorkspaceRow } from '../../api/types'
-import { formatBytes, formatCount } from '../../shared/format'
-import { formatDay, type Point, ticks } from './report'
+import type { AiNumbers, PersonRow, WorkspaceRow } from '../../api/types'
+import { formatBytes, formatCount, formatShort } from '../../shared/format'
+import { formatDay, type Point, ticks, tokensOf } from './report'
 
 const HEIGHT = 190
 const EDGE = { left: 58, right: 14, top: 22, bottom: 24 }
@@ -20,7 +20,7 @@ function useWidth() {
 const axisBytes = (n: number) => formatBytes(n).replace('.0 ', ' ')
 
 /** One value for each day, as columns for what happened on that day, or as a line for a state at its end. */
-export function DayChart({ points, value, kind, label, about }: { points: Point[]; value: (p: Point) => number | null; kind: 'line' | 'columns'; label: string; about: (p: Point) => ReactNode }) {
+export function DayChart<T>({ points, value, kind, label, about }: { points: Point<T>[]; value: (p: Point<T>) => number | null; kind: 'line' | 'columns'; label: string; about: (p: Point<T>) => ReactNode }) {
   const [box, width] = useWidth()
   const [at, setAt] = useState<number | null>(null)
   const format = kind === 'line' ? formatBytes : formatCount
@@ -60,7 +60,7 @@ export function DayChart({ points, value, kind, label, about }: { points: Point[
           {marks.map((v) => (
             <g key={v}>
               <line className="grid" x1={EDGE.left} x2={width - EDGE.right} y1={y(v)} y2={y(v)} />
-              <text x={EDGE.left - 8} y={y(v) + 4} textAnchor="end">{kind === 'line' ? axisBytes(v) : formatCount(v)}</text>
+              <text x={EDGE.left - 8} y={y(v) + 4} textAnchor="end">{kind === 'line' ? axisBytes(v) : formatShort(v)}</text>
             </g>
           ))}
           {points.map((p, i) => (points.length - 1 - i) % every === 0 && <text key={p.day} x={x(i)} y={HEIGHT - 6} textAnchor={i === points.length - 1 && slot < 44 ? 'end' : 'middle'}>{formatDay(p.day, false)}</text>)}
@@ -120,6 +120,24 @@ export function UploadBars({ rows, open }: { rows: WorkspaceRow[]; open: (w: Wor
   return (
     <ul className="bars">
       {rows.map((w) => <Row key={w.id} w={w} open={open} end={formatCount(w.uploads)}><i className="size" style={{ width: `${(w.uploads / rows[0]!.uploads) * 100}%` }} /></Row>)}
+    </ul>
+  )
+}
+
+/** Tokens, or questions if the endpoint does not say the tokens */
+export function AiBars({ rows }: { rows: ({ person: PersonRow } & AiNumbers)[] }) {
+  if (!rows.length) return <p className="empty">Nobody has asked the AI in this time.</p>
+  const tokens = rows.some((x) => tokensOf(x) > 0)
+  const of = (x: AiNumbers) => (tokens ? tokensOf(x) : x.questions)
+  return (
+    <ul className="bars">
+      {rows.map((x) => (
+        <li key={x.person.id}>
+          <div title={`${x.person.username}\n${formatCount(x.questions)} questions, ${formatCount(tokensOf(x))} tokens`}>
+            <span className="name">{x.person.name}</span><span className="track"><i className="size" style={{ width: `${(of(x) / of(rows[0]!)) * 100}%` }} /></span><span className="end">{formatShort(of(x))}</span>
+          </div>
+        </li>
+      ))}
     </ul>
   )
 }

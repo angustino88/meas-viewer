@@ -246,12 +246,21 @@ export function without(draft: Draft, gone: (key: string) => boolean): Pick<Draf
  * What was found by the names of the signals, next to what is chosen already. Of sensors with a name everything stays, because
  * nobody can guess them. Only what none of them tells is added, such as the traffic signs. The state is always that of one sensor.
  */
-export function withSuggestion(current: Draft, found: Pick<Draft, 'signals' | 'adjust'>): Draft {
+export function withSuggestion(current: Draft, found: Pick<Draft, 'signals' | 'adjust'> & { options?: VehicleOptions; learned?: Record<string, number> }): Draft {
   const named = sensorsOf(current).some(Boolean)
   const told = new Set<KindName>(['health', ...Object.keys(current.signals).filter(isAround).map((key) => readKey(key).kind)])
   const mine = without(current, (key) => !named || !isAround(key))
   const theirs = without({ ...found, options: current.options }, (key) => named && isAround(key) && told.has(readKey(key).kind))
-  return { signals: { ...theirs.signals, ...mine.signals }, adjust: { ...theirs.adjust, ...mine.adjust }, options: current.options }
+  // What its numbers mean is known together with a learned signal.
+  const learned = new Set(Object.keys(theirs.signals).filter((key) => found.learned?.[key]).map((key) => key.split('.')[0]!))
+  const names = [...learned].flatMap((kind) => MEANT[kind] ?? [])
+  const meant = found.options ? Object.fromEntries(names.map((x) => [x, found.options![x]])) : {}
+  return { signals: { ...theirs.signals, ...mine.signals }, adjust: { ...theirs.adjust, ...mine.adjust }, options: { ...current.options, ...meant } }
+}
+/** The same as OPTIONS in services/learned.py */
+const MEANT: Record<string, (keyof VehicleOptions)[]> = {
+  yaw_rate: ['yaw_right'], acceleration_y: ['acceleration_right'], steering: ['steering_right', 'ratio'],
+  object: ['objects_right', 'objects_ground', 'objects_center', 'objects_from', 'objects_from_z'], lane: ['lanes_right', 'lanes_from'],
 }
 
 /** How a value is called in the file: sensor_data.front_radar.moving_object.3.base.position.x. The groups that are not from OSI only have sensor_data when there is a sensor. */

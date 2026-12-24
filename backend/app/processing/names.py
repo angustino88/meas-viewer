@@ -111,6 +111,12 @@ def words(name: str) -> frozenset[str]:
     return frozenset([_CANONICAL.get(p, p) for p in useful])
 
 
+def spellings(name: str) -> set[str]:
+    """How the words of a name are written in other names too: yaw, gier and rate for YawRate."""
+    found = words(name)
+    return {w for w, word in _CANONICAL.items() if word in found} | found
+
+
 def _alike(a: frozenset[str], b: frozenset[str]) -> float:
     """1 if both have the same words, 0 if they have none in common."""
     if not a or not b:

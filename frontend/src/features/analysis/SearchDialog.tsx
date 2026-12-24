@@ -7,6 +7,8 @@ import { formatCount, formatLength, formatSeconds, formatStart } from '../../sha
 import { Dialog, FormatBadge, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { also as alsoSpace, spaceOf, useSpaces } from '../spaces/spaces'
 import { isCanLog, readGroups, signalsOf } from '../workspace/compare'
+import { AiWhere } from './AiWhere'
+import { askAi, missedOf, type Said, sameSignal, suggestedBy, useAi, withAi } from './ai'
 import { useEvents } from './events'
 import {
   type Answer, answerAll, type Ask, asksOf, describe, hasPattern, hitsCsv, type Measured, notesOf, openHit, parseSaved, type Question, questionFrom, recordingsCsv, type Row, showNumber,
@@ -155,11 +157,18 @@ const suggested = (x: MatchedSignal): Choice => ({ signal: x, states: Object.fro
 
 function Questions() {
   const { rows, question } = useSearch()
-  const asks = useMemo(() => asksOf(rows), [rows])
+  const unaided = useMemo(() => asksOf(rows), [rows])
+  const [said, setSaid] = useState<Record<string, Said>>({})
+  const asks = useMemo(() => unaided.map((ask) => withAi(ask, said[ask.key])), [unaided, said])
+  const hasAi = useAi()
+  const ai = useMutation({ mutationFn: () => askAi(unaided, question!, (more) => setSaid((s) => ({ ...s, ...more }))) })
   const [choices, setChoices] = useState<Record<string, Choice>>({})
   const client = useQueryClient()
   const use = useMutation({
-    mutationFn: () => answerAll(asks.map((ask) => ({ ask, answer: answerOf(choiceFor(ask)) }))),
+    mutationFn: () => answerAll(asks.map((ask) => {
+      const answer = answerOf(choiceFor(ask))
+      return { ask, answer: answer && { ...answer, by: suggestedBy(unaided.find((x) => x.key === ask.key), said[ask.key], answer) } }
+    })),
     onSettled: () => client.invalidateQueries({ queryKey: ['signal-links'] }),
   })
   const choiceFor = (ask: Ask): Choice => {
@@ -175,11 +184,18 @@ function Questions() {
   if (!asks.length) return <Spinner label="Searching" />
   return (
     <div className="search-questions">
-      <p>Some recordings have other names for these signals. Please check them. Your answer is remembered for the next time.</p>
+      <p>Some recordings have other names for these signals. Please check them. Your answer is remembered for the next time, and suggested to the others in the workspace of the recording if you can edit it.</p>
+      {hasAi && (
+        <div className="ask-ai">
+          <button type="button" title="The names, messages, units, comments and states of the signals are sent to the AI of this server, but no samples" disabled={ai.isPending} onClick={() => ai.mutate()}>Ask the AI</button>
+          <AiWhere disabled={ai.isPending} />
+          {ai.isPending ? <Spinner label="The AI looks for these signals. This can take a minute" /> : ai.error ? <span className="error-text" role="alert">{ai.error.message}</span> : <span className="muted small">It can also find names that have nothing in common, and it can be wrong.</span>}
+        </div>
+      )}
       <div className="question-list">
         {asks.map((ask) => {
           const c = choiceFor(ask)
-          return <OneQuestion key={ask.key} ask={ask} wanted={question!.signals[ask.signal]!} choice={c} texts={needed(ask, c)} choose={(to) => setChoices({ ...choices, [ask.key]: to })} />
+          return <OneQuestion key={ask.key} ask={ask} wanted={question!.signals[ask.signal]!} said={said[ask.key]} choice={c} texts={needed(ask, c)} choose={(to) => setChoices({ ...choices, [ask.key]: to })} />
         })}
       </div>
       {use.error && <p className="error-text" role="alert">{use.error.message}</p>}
@@ -194,17 +210,21 @@ function Questions() {
 
 const textsOf = (q: Question, signal: number) => [...new Set(q.conditions.flatMap((c) => (c.signal === signal && (c.operator === '=' || c.operator === '!=') ? q.signals[signal]!.texts?.[String(c.value)] ?? [] : [])))]
 
-function OneQuestion({ ask, wanted, choice, texts, choose }: { ask: Ask; wanted: Wanted; choice: Choice; texts: string[]; choose: (to: Choice) => void }) {
-  const [picking, setPicking] = useState(!ask.suggestions.length && choice === null)
+function OneQuestion({ ask, wanted, said, choice, texts, choose }: { ask: Ask; wanted: Wanted; said?: Said; choice: Choice; texts: string[]; choose: (to: Choice) => void }) {
+  const [wantsOther, setWantsOther] = useState<boolean | null>(null) // null: nothing was chosen here yet
+  const picking = wantsOther ?? (!ask.suggestions.length && choice === null)
   const first = ask.rows[0]!
   const groups = useQuery({ queryKey: ['channels', first.id], queryFn: () => readGroups(first.id), enabled: picking, staleTime: Infinity })
   const chosen = choice === null || choice === 'without' ? null : choice
-  const at = chosen ? ask.suggestions.findIndex((x) => x.name === chosen.signal.name && x.group === chosen.signal.group && x.source === chosen.signal.source) : -1
+  const at = chosen ? ask.suggestions.findIndex((x) => sameSignal(x, chosen.signal)) : -1
   const files = ask.rows.slice(0, 3).map((r) => r.filename).join(', ') + (ask.rows.length > 3 ? ` and ${ask.rows.length - 3} more` : '')
   function pick(signal: SignalInfo) {
     const group = signalsOf(groups.data ?? []).get(signal.id)?.group
     choose({ signal: { ...signal, group: group?.name ?? '', source: group?.source ?? '' }, states: {} })
   }
+  const byAi = (x: MatchedSignal) => said?.found.find((y) => sameSignal(x, y))
+  const fromAi = choice === null ? said?.found[0] : !picking && at >= 0 ? byAi(ask.suggestions[at]!) : undefined
+  const people = !picking && at >= 0 ? ask.suggestions[at]!.people : undefined
   const several = new Set(ask.suggestions.map((x) => x.source)).size > 1
   return (
     <fieldset className="question">
@@ -214,11 +234,11 @@ function OneQuestion({ ask, wanted, choice, texts, choose }: { ask: Ask; wanted:
         <select aria-label={`${wanted.name} in ${files}`} value={picking ? 'other' : choice === 'without' ? 'without' : at < 0 ? '' : at}
           onChange={(e) => {
             const v = e.target.value
-            setPicking(v === 'other')
+            setWantsOther(v === 'other')
             choose(v === 'without' ? 'without' : v === 'other' ? null : suggested(ask.suggestions[Number(v)]!))
           }}>
           <option value="" disabled>Choose a signal</option>
-          {ask.suggestions.map((x, i) => <option key={i} value={i}>{x.name}{x.unit && ` (${x.unit})`} · {x.group}{several && ` · ${x.source}`}</option>)}
+          {ask.suggestions.map((x, i) => <option key={i} value={i}>{x.name}{x.unit && ` (${x.unit})`} · {x.group}{several && ` · ${x.source}`}{x.people ? ' · confirmed before' : byAi(x) && ' · AI'}</option>)}
           <option value="other">Another signal …</option>
           <option value="without">Not there, leave it out</option>
         </select>
@@ -233,6 +253,10 @@ function OneQuestion({ ask, wanted, choice, texts, choose }: { ask: Ask; wanted:
           </select>
         </div>
       ))}
+      {people && <p className="muted small">{people === 1 ? 'Somebody' : `${people} people`} in the workspace of this recording confirmed <b>{ask.suggestions[at]!.name}</b> before.</p>}
+      {fromAi && !people && <p className="muted small">The AI suggests <b>{fromAi.name}</b>{fromAi.why && `: ${fromAi.why}`}</p>}
+      {said && !said.found.length && said.of > 0 && <p className="muted small">The AI has found nothing that fits.</p>}
+      {said && missedOf(said) && <p className="muted small">{missedOf(said)}</p>}
       {!picking && at >= 0 && <Conversion wanted={wanted} x={ask.suggestions[at]!} />}
     </fieldset>
   )
