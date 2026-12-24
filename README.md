@@ -53,7 +53,8 @@ is required: without them, the server does not start. This setup has no HTTPS, s
    - Platform: **Single-page application**, redirect URI `https://<your-server>/` (with the slash at the end), and
      `http://localhost:8080/` to try it on your own PC
    - No client secret and no API permissions beyond `openid` and `profile`
-2. **Certificate**, for a team: put `server.crt` (with its chain) and `server.key` into one folder.
+2. **Certificate**, for a team: put `server.crt` (with its chain) and `server.key` into one folder. For other names, set
+   `CERT_FILE` and `CERT_KEY_FILE`. After a renewal, run `docker compose restart web`.
 3. **`.env`:**
 
    ```bash
