@@ -1,12 +1,12 @@
 import { create } from 'zustand'
 import { api, ApiError } from '../../api/client'
-import type { EventQuery, Group, HitList, Match, MatchedSignal, Measurement, Operator, SignalInfo, SignalLink, TimeRange, WantedSignal } from '../../api/types'
+import type { Compared, EventList, EventQuery, Group, HitList, Match, MatchedSignal, Measurement, Operator, SignalInfo, SignalLink, TimeRange, WantedSignal } from '../../api/types'
 import { isCanLog, signalsOf } from '../workspace/compare'
 import { drawn } from '../workspace/data'
 import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
 import { csvText } from './busTable'
-import { type Draft, newCondition, showRange, toQuery, useEvents } from './events'
+import { type Draft, namesOf, newCondition, showRange, toQuery, typedValue, useEvents } from './events'
 
 /** The same search in many recordings, one after the other. It goes on when its window is closed. */
 
@@ -14,7 +14,7 @@ import { type Draft, newCondition, showRange, toQuery, useEvents } from './event
 export interface Wanted { name: string; group: string; source: string; unit: string; texts: Record<string, string> | null }
 export interface Question {
   signals: Wanted[] // each one once
-  conditions: { signal: number; operator: Operator; value: number }[] // `signal` is a position in `signals`, as below
+  conditions: (Compared & { signal: number | null })[] // `signal` is a position in `signals`, as below. null: a pattern, which needs no name
   match: EventQuery['match']
   least_ns: number
   also: number[] // signals to show with each hit
@@ -44,6 +44,9 @@ export interface Row {
   longest_ns: number
   duration_ns: number | null
   hits: TimeRange[]
+  named?: string[][] // with a pattern: the signals that made each hit true
+  failing?: string[] // and those of the whole recording
+  unchecked?: string // that some of them could not be checked
   values: (Measured | null)[] // by the position in `signals`
   query?: EventQuery // the same search with the signals of this recording
   matches?: (Match | null)[] // null: the user has left this signal out
@@ -75,7 +78,7 @@ export function questionFrom(draft: Draft, groups: Group[], also: Wanted[], most
     const at = signals.findIndex((x) => x.name === w.name && x.group === w.group && x.source === w.source)
     return at < 0 ? signals.push(w) - 1 : at
   }
-  const conditions = draft.conditions.map((c, i) => ({ signal: place(wantedOf(c.signal!, groups)), operator: c.operator, value: query.conditions[i]!.value }))
+  const conditions = query.conditions.map(({ signal_id: _, ...compared }, i) => ({ ...compared, signal: compared.pattern ? null : place(wantedOf(draft.conditions[i]!.signal!, groups)) }))
   return { signals, conditions, match: query.match, least_ns: query.min_duration_ns, also: [...new Set(also.map(place))], most }
 }
 
@@ -85,7 +88,7 @@ export function wantedOf(signal: SignalInfo, groups: Group[]): Wanted {
 }
 
 const isState = (operator: Operator) => operator === '=' || operator === '!='
-const textOf = (q: Question, c: Question['conditions'][number]) => (isState(c.operator) ? q.signals[c.signal]!.texts?.[String(c.value)] : undefined)
+const textOf = (q: Question, c: Question['conditions'][number]) => (c.signal !== null && isState(c.operator) ? q.signals[c.signal]!.texts?.[String(c.value)] : undefined)
 
 /** The signals as the server wants them, with the texts that the conditions compare with. */
 export const askedSignals = (q: Question): WantedSignal[] => q.signals.map(({ name, group, source, unit }, i) => ({
@@ -96,8 +99,8 @@ export const askedSignals = (q: Question): WantedSignal[] => q.signals.map(({ na
 export const showNumber = (value: number, digits = 6) => String(Number(value.toPrecision(digits)))
 const SIGNS: Record<Operator, string> = { '>': '>', '>=': '≥', '<': '<', '<=': '≤', '=': '=', '!=': '≠', invalid: 'is invalid' }
 export const describe = (q: Question) => q.conditions.map((c) => {
-  const { name, unit } = q.signals[c.signal]!
-  return [name, SIGNS[c.operator], c.operator !== 'invalid' && (textOf(q, c) ?? `${showNumber(c.value)} ${unit}`.trim())].filter(Boolean).join(' ')
+  const { name, unit } = c.signal === null ? { name: `any ${c.pattern}`, unit: '' } : q.signals[c.signal]!
+  return [name, SIGNS[c.operator], c.operator !== 'invalid' && (c.text ?? textOf(q, c) ?? `${showNumber(c.value)} ${unit}`.trim())].filter(Boolean).join(' ')
 }).join(q.match === 'all' ? ' and ' : ' or ') + (q.least_ns ? `, for at least ${q.least_ns / 1e9} s` : '')
 
 const found = (m: Match | null | undefined): MatchedSignal | null => (m?.status === 'found' ? m.signal : null)
@@ -105,11 +108,15 @@ const found = (m: Match | null | undefined): MatchedSignal | null => (m?.status 
 /** The conditions in the units and numbers of another recording, or why that is not possible. */
 export function translate(q: Question, matches: (Match | null)[]): EventQuery | string {
   const conditions: EventQuery['conditions'] = []
-  for (const c of q.conditions) {
-    const match = matches[c.signal]
+  for (const { signal: at, ...c } of q.conditions) {
+    if (at === null) {
+      conditions.push(c)
+      continue
+    }
+    const match = matches[at]
     const signal = found(match)
-    if (!signal) return match?.status === 'none' ? match.reason : `No signal was chosen for ${q.signals[c.signal]!.name}.`
-    const text = textOf(q, c)
+    if (!signal) return match?.status === 'none' ? match.reason : `No signal was chosen for ${q.signals[at]!.name}.`
+    const text = textOf(q, { ...c, signal: at })
     const value = text === undefined ? (c.value - signal.offset) / signal.factor : signal.states[text]?.value
     if (value == null) return `${signal.name} has nothing that means “${text}”.`
     conditions.push({ signal_id: signal.id, operator: c.operator, value })
@@ -135,7 +142,20 @@ export function readHits(q: Question, matches: (Match | null)[], r: HitList): Pa
     // A speed can have a text too, for the number that means "not available".
     return { as, states: text(v.min) !== undefined && text(v.max) !== undefined, min: number(v.min), max: number(v.max), mean: number(v.mean), at: v.at.map(read), lows: v.lows.map(number), highs: v.highs.map(number) }
   })
-  return { state: 'done', total: r.total, total_ns: r.total_ns, longest_ns: r.longest_ns, duration_ns: r.duration_ns, hits: r.events, values }
+  return { state: 'done', total: r.total, total_ns: r.total_ns, longest_ns: r.longest_ns, duration_ns: r.duration_ns, hits: r.events.map(({ start_ns, end_ns }) => ({ start_ns, end_ns })), ...namesIn(r), values }
+}
+
+export const hasPattern = (q: Question) => q.conditions.some((c) => c.pattern)
+
+/** The signals of patterns, by their names, because the results are kept longer than the recording is open. */
+function namesIn({ checked, events }: EventList): Pick<Row, 'named' | 'failing' | 'unchecked'> {
+  if (!checked) return {}
+  const lost = checked.filter((x) => x.problem).length
+  return {
+    named: events.map((e) => namesOf(e, checked)),
+    failing: [...new Set(checked.filter((x) => x.times).map((x) => x.name))],
+    unchecked: lost ? `${lost} of ${checked.length} signals could not be checked` : undefined,
+  }
 }
 
 let run = 0 // an older search stops as soon as there is a newer one
@@ -158,7 +178,7 @@ async function searchOne(row: Row, q: Question, signal: AbortSignal) {
   // What the user has left out stays out.
   const matches = answer.signals.map((m, i) => (row.matches?.[i] === null ? null : m))
   // Nothing has to be asked for a recording in which a condition cannot be searched at all.
-  const lost = q.conditions.some((c) => !matches[c.signal] || matches[c.signal]!.status === 'none') ? translate(q, matches) : null
+  const lost = q.conditions.some(({ signal: at }) => at !== null && (!matches[at] || matches[at]!.status === 'none')) ? translate(q, matches) : null
   if (typeof lost === 'string') return change(row.id, { matches, state: 'problem', problem: lost })
   if (matches.some((m) => m?.status === 'question')) return change(row.id, { matches, state: 'asking' })
   const query = translate(q, matches)
@@ -276,8 +296,8 @@ export function arrive(id: string, groups: Group[]) {
   }
   const { query } = t.row
   if (query) {
-    const conditions = query.conditions.map((c) => ({ ...newCondition(signals.get(c.signal_id)?.signal ?? null), operator: c.operator, value: c.operator === 'invalid' ? '' : String(Number(c.value.toPrecision(12))) }))
-    if (conditions.every((c) => c.signal)) {
+    const conditions = query.conditions.map((c) => ({ ...newCondition(signals.get(c.signal_id ?? '')?.signal ?? null), pattern: c.pattern ?? null, operator: c.operator, value: typedValue({ ...c, value: Number(c.value.toPrecision(12)) }) }))
+    if (conditions.every((c) => c.signal || c.pattern)) {
       const draft: Draft = { conditions, match: query.match, least: query.min_duration_ns ? String(query.min_duration_ns / 1e9) : '' }
       const same = toQuery(draft)
       if (typeof same !== 'string') useEvents.setState({ draft, query: same, result: null, current: null })
@@ -306,16 +326,17 @@ const plain = (x: number | string | null | undefined) => (typeof x === 'number' 
 const titleOf = ({ name, unit }: Wanted) => (unit ? `${name} (${unit})` : name)
 const recorded = (r: Row) => r.start_time_ns && new Date(Number(BigInt(r.start_time_ns) / 1_000_000n)).toISOString().slice(0, 19).replace('T', ' ')
 /** Everything that a reader has to know about the values of a recording. */
-export const notesOf = (r: Row) => [r.problem, ...r.values.flatMap((v) => (v ? [v.problem, v.as] : []))].filter(Boolean).map((x) => String(x).replace(/\.$/, '')).join('. ')
+export const notesOf = (r: Row) => [r.problem, r.unchecked, ...r.values.flatMap((v) => (v ? [v.problem, v.as] : []))].filter(Boolean).map((x) => String(x).replace(/\.$/, '')).join('. ')
 
 /** A row for each recording. Also those that could not be searched. */
 export function recordingsCsv(q: Question, rows: Row[]): string {
   const numbers = q.signals.map((_, i) => i).filter((i) => !rows.some((r) => r.values[i]?.states))
+  const named = hasPattern(q)
   return csvText([
-    ['Recording', 'Recorded', 'Length (s)', 'Hits', 'In total (s)', 'Longest (s)', ...numbers.flatMap((i) => ['min', 'mean', 'max'].map((x) => `${titleOf(q.signals[i]!)} ${x}`)), 'Note'],
+    ['Recording', 'Recorded', 'Length (s)', 'Hits', 'In total (s)', 'Longest (s)', ...(named ? ['Signals'] : []), ...numbers.flatMap((i) => ['min', 'mean', 'max'].map((x) => `${titleOf(q.signals[i]!)} ${x}`)), 'Note'],
     ...rows.map((r) => {
       const done = r.state === 'done'
-      return [r.filename, recorded(r), r.duration_ns === null ? null : seconds(r.duration_ns), done ? r.total : null, done ? seconds(r.total_ns) : null, done ? seconds(r.longest_ns) : null,
+      return [r.filename, recorded(r), r.duration_ns === null ? null : seconds(r.duration_ns), done ? r.total : null, done ? seconds(r.total_ns) : null, done ? seconds(r.longest_ns) : null, ...(named ? [r.failing?.join(', ') ?? null] : []),
         ...numbers.flatMap((i) => { const v = r.values[i]; return [v?.min, v?.mean, v?.max].map(plain) }), notesOf(r)]
     }),
   ])
@@ -323,9 +344,10 @@ export function recordingsCsv(q: Question, rows: Row[]): string {
 
 /** A row for each listed hit. */
 export function hitsCsv(q: Question, rows: Row[]): string {
+  const named = hasPattern(q)
   return csvText([
-    ['Recording', 'Hit', 'Start (s)', 'End (s)', 'Duration (s)', ...q.signals.flatMap((w) => [`${titleOf(w)} at the start`, `${titleOf(w)} min`, `${titleOf(w)} max`])],
-    ...rows.flatMap((r) => r.hits.map((h, k) => [r.filename, k + 1, seconds(h.start_ns), seconds(h.end_ns), seconds(h.end_ns - h.start_ns),
+    ['Recording', 'Hit', 'Start (s)', 'End (s)', 'Duration (s)', ...(named ? ['Signals'] : []), ...q.signals.flatMap((w) => [`${titleOf(w)} at the start`, `${titleOf(w)} min`, `${titleOf(w)} max`])],
+    ...rows.flatMap((r) => r.hits.map((h, k) => [r.filename, k + 1, seconds(h.start_ns), seconds(h.end_ns), seconds(h.end_ns - h.start_ns), ...(named ? [r.named?.[k]?.join(', ') ?? null] : []),
       ...q.signals.flatMap((_, i) => { const v = r.values[i]; return [v?.at[k], v?.states ? null : v?.lows[k], v?.states ? null : v?.highs[k]].map(plain) })])),
   ])
 }

@@ -32,6 +32,7 @@ from app.services.errors import ServiceError
 from app.storage.local import LocalStorage
 
 MOST = 50  # searches in a workspace
+MOST_NAMES = 20  # signals that are listed for a search with a pattern
 LIMITS = (1, 2, 3, 5, 10)  # missing frames, as in the bus health
 # Not values that are not available, nor a DBC that is not up to date: there are too many of them.
 USUAL = {
@@ -207,15 +208,11 @@ def _search(s: Session, m: Measurement, check: Check, storage: LocalStorage) -> 
     content = check.content
     item = {"kind": "search", "id": check.id, "name": check.name}
     try:
-        signals = _signals(s, m, content, storage)
         found = event_search.search(
             s,
             m.id,
             storage,
-            [
-                (x, c["operator"], c["value"])
-                for x, c in zip(signals, content["conditions"], strict=True)
-            ],
+            _conditions(s, m, content, storage),
             content["match"] == "all",
             content["min_duration_ns"],
         )
@@ -224,20 +221,33 @@ def _search(s: Session, m: Measurement, check: Check, storage: LocalStorage) -> 
         return {**item, "problem": e.message}
     if found is None:
         return None
-    starts, ends, _ = found
-    return {
+    starts, ends = found.starts, found.ends
+    result = {
         **item,
         "total": len(starts),
         "total_ns": int((ends - starts).sum()),
         "first_ns": int(starts[0]) if len(starts) else None,
+    }
+    if not found.patterns:
+        return result
+    names = dict.fromkeys(x.signal.name for x in found.checked if x.part and x.part.times)
+    return {
+        **result,
+        "signals": list(names)[:MOST_NAMES],
+        "more": max(len(names) - MOST_NAMES, 0),
+        "checked": len(found.checked),
+        "unchecked": sum(x.problem is not None for x in found.checked),
     }
 
 
 # ---------------------------------------------------------------- signals by their names
 
 
-def _signals(s: Session, m: Measurement, content: dict, storage: LocalStorage) -> list[Signal]:
-    wanted = [c["signal"] for c in content["conditions"]]
+def _conditions(
+    s: Session, m: Measurement, content: dict, storage: LocalStorage
+) -> list[event_search.Condition]:
+    # Searches that were saved by an older version have no patterns.
+    wanted = [c["signal"] for c in content["conditions"] if not c.get("pattern")]
     found = [_find(s, m.id, ref) for ref in wanted]
     if not all(found) and content.get("computed"):
         _create_computed(s, m, content["computed"], storage)
@@ -245,7 +255,17 @@ def _signals(s: Session, m: Measurement, content: dict, storage: LocalStorage) -
     for ref, x in zip(wanted, found, strict=True):
         if x is None:
             raise ServiceError(404, f"This recording has no signal {ref['name']}.")
-    return found
+    rest = iter(found)
+    return [
+        event_search.Condition(
+            None if c.get("pattern") else next(rest),
+            c["operator"],
+            c["value"],
+            c.get("pattern"),
+            c.get("text"),
+        )
+        for c in content["conditions"]
+    ]
 
 
 def _find(s: Session, measurement_id: str, ref: dict) -> Signal | None:

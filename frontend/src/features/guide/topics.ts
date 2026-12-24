@@ -125,6 +125,7 @@ export const TOPICS: Topic[] = [
       'Click a result: P1 and P2 go there. `N` goes to the next one.',
     ],
     tips: [
+      'To check many signals at once, type a name such as `*_Status` instead of choosing a signal, and a state such as `Failed`. The result says for each signal how often it happened.',
       '**Save as check** runs the search in every new recording of the workspace, and the list of files shows how often it happens.',
       '**Search in other recordings** finds the same in as many files as you tick, also when their signals have other names or units.',
       '**Statistics P1 to P2** gives minimum, maximum and mean of this time.',

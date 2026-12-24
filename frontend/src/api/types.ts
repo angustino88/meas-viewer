@@ -40,16 +40,18 @@ export interface CheckResult {
 /** `problem`: why it could not be checked */
 export type CheckItem = { name: string; problem?: string } & (
   | { kind: 'bus'; counts: Partial<Record<FindingKind, number>>; limit: number }
-  | { kind: 'search'; id: string; total?: number; total_ns?: number; first_ns?: number | null }
+  | ({ kind: 'search'; id: string; total?: number; total_ns?: number; first_ns?: number | null } & Partial<PatternResult>)
   | { kind: 'job' }
 )
+/** What a search with a name pattern has found: the signals that made it true, and how many were looked at. */
+interface PatternResult { signals: string[]; more: number; checked: number; unchecked: number }
 export type FindingKind = 'timing' | 'counter' | 'checksum' | 'invalid' | 'error' | 'state' | 'dbc'
 export interface BusRule { on: boolean; kinds: FindingKind[]; limit: number }
 export interface NamedSignal { name: string; group: string; source: string }
 /** A search for events that belongs to the workspace. Signals have names, because every recording has other IDs. */
 export interface SearchCheck {
   name: string
-  conditions: { signal: NamedSignal; operator: Operator; value: number }[]
+  conditions: (Compared & { signal?: NamedSignal | null })[]
   match: 'all' | 'any'
   min_duration_ns: number
   computed: { name: string; unit: string; formula: string; inputs: Record<string, NamedSignal> }[]
@@ -302,8 +304,10 @@ export type StatisticsResult =
   | NotReady
 
 export type Operator = '<' | '<=' | '=' | '!=' | '>=' | '>' | 'invalid'
+/** What signals are compared with. With `pattern`, it is any signal with such a name, and `text` is a state instead of the value. */
+export interface Compared { operator: Operator; value: number; pattern?: string | null; text?: string | null }
 export interface EventQuery {
-  conditions: { signal_id: string; operator: Operator; value: number }[]
+  conditions: (Compared & { signal_id?: string })[]
   match: 'all' | 'any'
   min_duration_ns: number
 }
@@ -313,7 +317,21 @@ export interface EventList {
   duration_ns: number | null
   total: number // `events` holds only the first 5,000
   total_ns: number
-  events: TimeRange[]
+  events: (TimeRange & { signals?: number[]; more?: number })[] // positions in `checked` of those that made it true, and how many more
+  checked?: CheckedSignal[] // only when a condition has a pattern
+}
+/** A signal that was found with a pattern, and when it was true during the events. */
+export interface CheckedSignal {
+  id: string
+  name: string
+  group: string
+  source: string
+  condition: number // position of the condition
+  value: number | null // it was compared with. null: a text that several numbers have
+  problem: string | null // why it was not checked
+  times: number
+  total_ns: number
+  first: TimeRange | null
 }
 
 /** A signal as it is called where the search was written. */

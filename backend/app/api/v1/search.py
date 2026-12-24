@@ -14,7 +14,7 @@ from app.api.schemas import (
     SignalLinkIn,
     SignalLinkOut,
 )
-from app.api.v1.signals import _json, _not_ready, _signals
+from app.api.v1.signals import _conditions, _json, _not_ready, _signals
 from app.domain.models import SavedSearch, SignalLink, User, utcnow
 from app.query import hits
 from app.services import conversion, databases, event_search, matching
@@ -50,14 +50,14 @@ def find_hits(
 ) -> Response:
     """The first events of a recording, and what the signals do in them."""
     m = ready_measurement(s, measurement_id, user)
-    needed = [c.signal_id for c in body.conditions]
-    signals = {x.id: x for x in _signals(s, measurement_id, [*needed, *body.values])}
+    conditions = _conditions(s, measurement_id, body)
+    signals = {x.id: x for x in _signals(s, measurement_id, body.values)}
     conversion.request(s, list(signals.values()))
     found = event_search.search(
         s,
         measurement_id,
         storage,
-        [(signals[c.signal_id], c.operator, c.value) for c in body.conditions],
+        conditions,
         body.match == "all",
         body.min_duration_ns,
     )
@@ -68,8 +68,7 @@ def find_hits(
         return _json({"status": "pending"}, 202)
 
     folder = storage.processed_dir(measurement_id)
-    starts, ends, stops = found
-    lengths = ends - starts
+    lengths = found.ends - found.starts
     listed = slice(body.most)
     values = []
     for i in dict.fromkeys(body.values):
@@ -77,7 +76,7 @@ def find_hits(
         if problems[i]:
             values.append({"id": i, "problem": problems[i]})
             continue
-        v = hits.measure(folder / x.file, x.column, starts[listed], stops[listed])
+        v = hits.measure(folder / x.file, x.column, found.starts[listed], found.stops[listed])
         values.append(
             {
                 "id": i, "value_table": x.value_table,
@@ -89,13 +88,8 @@ def find_hits(
         {
             "status": "ready",
             "duration_ns": m.duration_ns,
-            "total": len(starts),
-            "total_ns": int(lengths.sum()),
             "longest_ns": int(lengths.max()) if len(lengths) else 0,
-            "events": [
-                {"start_ns": int(a), "end_ns": int(b)}
-                for a, b in zip(starts[listed], ends[listed], strict=True)
-            ],
+            **found.listed(body.most),
             "values": values,
         }
     )

@@ -9,7 +9,7 @@ import { also as alsoSpace, spaceOf, useSpaces } from '../spaces/spaces'
 import { isCanLog, readGroups, signalsOf } from '../workspace/compare'
 import { useEvents } from './events'
 import {
-  type Answer, answerAll, type Ask, asksOf, describe, hitsCsv, type Measured, notesOf, openHit, parseSaved, type Question, questionFrom, recordingsCsv, type Row, showNumber,
+  type Answer, answerAll, type Ask, asksOf, describe, hasPattern, hitsCsv, type Measured, notesOf, openHit, parseSaved, type Question, questionFrom, recordingsCsv, type Row, showNumber,
   startSearch, stopSearch, toSaved, useSearch, type Wanted, wantedOf,
 } from './manySearch'
 import { type Column, RowList } from './RowList'
@@ -253,17 +253,20 @@ function Results() {
   const list = useQuery({ queryKey: ['measurements'], queryFn: () => api.measurements(alsoSpace()) })
   const there = useMemo(() => list.data && new Set(list.data.map((m) => m.id)), [list.data])
   const signals = q!.signals
+  const named = hasPattern(q!)
   const numbers = signals.map((_, i) => i).filter((i) => rows.some((r) => range(r.values[i])))
   const columns: Column[] = [
     { title: 'Recording', width: 'minmax(220px, 1fr)' },
     { title: 'Hits', width: '70px', right: true },
     { title: 'In total', width: '90px', right: true },
     { title: 'Longest', width: '90px', right: true },
+    ...(named ? [{ title: 'Signals', width: 'minmax(200px, 1fr)', hint: 'Those for which the condition was true' }] : []),
     { title: 'Note', width: 'minmax(260px, 1.2fr)' },
     ...numbers.map((i) => ({ title: titleOf(signals[i]!), width: `${width(titleOf(signals[i]!))}px`, right: true, hint: 'Lowest and highest value in the whole recording' })),
   ]
   const { rows: sorted, sorting } = useSorted(rows, [
     (r) => r.filename, (r) => (r.state === 'done' ? r.total : null), (r) => (r.state === 'done' ? r.total_ns : null), (r) => (r.state === 'done' ? r.longest_ns : null),
+    ...(named ? [(r: Row) => r.failing?.join(', ') || null] : []),
     (r) => notesOf(r) || null, ...numbers.map((i) => (r: Row) => r.values[i]?.max ?? null),
   ])
   const done = rows.filter((r) => r.state === 'done')
@@ -290,6 +293,7 @@ function Results() {
           const r = sorted[i]!
           const ready = r.state === 'done'
           return [r.filename, ready ? formatCount(r.total) : '–', ready && r.total ? formatLength(r.total_ns) : '', ready && r.total ? formatLength(r.longest_ns) : '',
+            ...(named ? [<span key="named" title={r.failing?.join('\n')}>{r.failing?.join(', ')}</span>] : []),
             <span key="note" title={notesOf(r)} className={r.state === 'problem' ? '' : 'muted'}>{r.state === 'waiting' ? 'Waiting' : r.state === 'reading' ? 'Reading' : r.state === 'asking' ? 'Which signals are the same?' : notesOf(r)}</span>,
             ...numbers.map((k) => range(r.values[k]))]
         }} />
@@ -308,8 +312,10 @@ function Results() {
 function Hits({ q, row, gone }: { q: Question; row: Row | null; gone: boolean }) {
   if (!row) return <p className="empty hits">Click a recording to see its hits.</p>
   if (!row.total) return <p className="empty hits">{row.state === 'done' ? 'The conditions are never true in this recording.' : row.problem ?? 'Not searched yet.'}</p>
+  const named = hasPattern(q)
   const columns: Column[] = [
     { title: 'No.', width: '56px', right: true }, { title: 'Start (s)', width: '120px', right: true }, { title: 'End (s)', width: '120px', right: true }, { title: 'Duration', width: '100px', right: true },
+    ...(named ? [{ title: 'Signals', width: 'minmax(200px, 1fr)', hint: 'Those for which the condition was true' }] : []),
     ...q.signals.map((w) => ({ title: titleOf(w), width: `minmax(${Math.max(width(titleOf(w)), 190)}px, 1fr)`, right: true, hint: 'At the start of the hit, and in brackets the lowest and highest value during it' })),
   ]
   const cell = (v: Measured | null | undefined, k: number) => {
@@ -325,7 +331,8 @@ function Hits({ q, row, gone }: { q: Question; row: Row | null; gone: boolean })
       <RowList label="Hits" columns={columns} count={row.hits.length} pick={(k) => { if (!gone) openHit(row, k) }}
         cells={(k) => {
           const { start_ns, end_ns } = row.hits[k]!
-          return [formatCount(k + 1), formatSeconds(start_ns, 6), formatSeconds(end_ns, 6), formatLength(end_ns - start_ns), ...q.signals.map((_, i) => cell(row.values[i], k))]
+          return [formatCount(k + 1), formatSeconds(start_ns, 6), formatSeconds(end_ns, 6), formatLength(end_ns - start_ns),
+            ...(named ? [<span key="named" title={row.named?.[k]?.join('\n')}>{row.named?.[k]?.join(', ')}</span>] : []), ...q.signals.map((_, i) => cell(row.values[i], k))]
         }} />
     </div>
   )

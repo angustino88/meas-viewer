@@ -53,6 +53,15 @@ it('opens the panels with another recording', () => {
   expect(useLayout.getState()).toMatchObject({ bottom: 'events', pins })
 })
 
+it('keeps a name pattern, which fits other recordings too', () => {
+  const draft = { conditions: [{ ...newCondition(), pattern: '*_Status', operator: '=' as const, value: 'Failed' }], match: 'all' as const, least: '' }
+  useEvents.setState({ draft, query: toQuery(draft) as never })
+  const saved = parsePanels(stored(capturePanels(recording('a'))))
+  clear()
+  expect(applyPanels(saved, recording('b'))).toEqual([])
+  expect(useEvents.getState().query?.conditions).toEqual([{ pattern: '*_Status', operator: '=', value: 0, text: 'Failed' }])
+})
+
 it('names missing signals, and does not search without them', () => {
   choose(recording('a'))
   const saved = capturePanels(recording('a'))

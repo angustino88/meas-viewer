@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from conftest import API, wait_for
 from test_auth import entra  # noqa: F401
+from test_events import FAULTS, write_faults
 from test_workspaces import add, create, dbc, person, share
 
 from app.core.db import session_scope
@@ -113,6 +114,27 @@ def test_searches_find_signals_by_name(samples):
     r = ann.post(f"{m}/events", json={"conditions": [condition]}).json()
     assert r["total"] == found["Too fast"]["total"] > 0
     assert r["events"][0]["start_ns"] == found["Too fast"]["first_ns"]
+
+
+def test_a_search_with_a_pattern_names_the_signals(samples, tmp_path):
+    ann, _ = person("Ann")
+    project = create(ann)
+    bus(ann, project, on=False)
+    failed = {"pattern": "*_Status", "operator": "=", "text": "Failed"}
+    save(ann, project, {"name": "Faults", "conditions": [failed]})
+    save(ann, project, {"name": "Lost", "conditions": [{**failed, "pattern": "*_Lost"}]})
+    write_faults(tmp_path / "sample.asc")
+    m = add(ann, tmp_path, project)
+    assert "no signal that matches" in items(ann, m)["Faults"]["problem"], "there is no DBC yet"
+    (tmp_path / "sample.dbc").write_text(FAULTS)
+    database = dbc(ann, tmp_path, project)
+    ann.post(f"{m}/databases", json={"database_id": database, "can_channel": 1})
+    wait_for(lambda: "total" in items(ann, m)["Faults"])
+    found = items(ann, m)
+    assert found["Faults"]["total"] == 2 and found["Faults"]["first_ns"] == 2_000_000_000
+    assert found["Faults"]["signals"] == ["ABS_Status", "EPS_Status"]
+    assert (found["Faults"]["checked"], found["Faults"]["unchecked"]) == (4, 1)
+    assert "problem" in found["Lost"]
 
 
 def test_mf4_files_are_checked_when_there_are_searches(samples):

@@ -1,8 +1,8 @@
 import math
 from datetime import date, datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, Field, FiniteFloat, field_validator
+from pydantic import BaseModel, Field, FiniteFloat, field_validator, model_validator
 
 from app.domain.models import CheckState, Measurement, SystemRole
 from app.processing.findings import KINDS
@@ -292,10 +292,29 @@ class StatisticsQuery(BaseModel):
     end_ns: int
 
 
-class EventCondition(BaseModel):
-    signal_id: str
+class AnyCondition(BaseModel):
     operator: Operator
     value: FiniteFloat = 0.0  # not used by "invalid"
+    # Instead of one signal: any signal with such a name, see app/query/wildcards.py
+    pattern: str | None = Field(default=None, min_length=1, max_length=200)
+    # Instead of the value: a state. Its number can be another one in every signal.
+    text: str | None = Field(default=None, min_length=1, max_length=200)
+
+    @model_validator(mode="after")
+    def _text_of_a_pattern(self) -> Self:
+        if self.text is not None and (self.pattern is None or self.operator not in ("=", "!=")):
+            raise ValueError('A text needs a pattern, and "=" or "!=".')
+        return self
+
+
+class EventCondition(AnyCondition):
+    signal_id: str | None = None
+
+    @model_validator(mode="after")
+    def _one_of_them(self) -> Self:
+        if (self.signal_id is None) == (self.pattern is None):
+            raise ValueError("A condition needs either a signal or a pattern.")
+        return self
 
 
 class EventQuery(BaseModel):
@@ -312,10 +331,14 @@ class SignalRef(BaseModel):
     source: str = Field(max_length=255)
 
 
-class NamedCondition(BaseModel):
-    signal: SignalRef
-    operator: Operator
-    value: FiniteFloat = 0.0
+class NamedCondition(AnyCondition):
+    signal: SignalRef | None = None
+
+    @model_validator(mode="after")
+    def _one_of_them(self) -> Self:
+        if (self.signal is None) == (self.pattern is None):
+            raise ValueError("A condition needs either a signal or a pattern.")
+        return self
 
 
 class NamedComputed(BaseModel):
@@ -369,7 +392,8 @@ class WantedSignal(BaseModel):
 
 
 class MatchQuery(BaseModel):
-    signals: list[WantedSignal] = Field(min_length=1, max_length=40)
+    # None when all conditions are on patterns, which need no names
+    signals: list[WantedSignal] = Field(max_length=40)
 
 
 class SignalLinkIn(BaseModel):
