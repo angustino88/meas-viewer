@@ -56,12 +56,10 @@ def gap(a, b):
 def test_the_recordings_in_the_repository_are_the_generated_ones():
     """After a change: python -m app.samples, then copy the files to docs/example."""
     known = {int(x.split()[1]) for x in VEHICLE_DBC.splitlines() if x.startswith("BO_ ")}
-    for name, plan in SCENARIOS.items():
+    for name in SCENARIOS:
         with can.BLFReader(FOLDER / f"{name}.blf") as log_file:
             assert {m.arbitration_id for m in islice(log_file, 5000)} == known
-            assert log_file.stop_timestamp - log_file.start_timestamp == pytest.approx(
-                plan.seconds, abs=0.1
-            )
+            assert log_file.stop_timestamp - log_file.start_timestamp == pytest.approx(120, abs=0.1)
 
 
 def test_nobody_crashes_and_the_car_drives_as_its_signals_say(any_trip):
@@ -125,6 +123,14 @@ def test_the_motorway(motorway):
     assert follows(3700) > 50 and follows(4000) < 25
     assert motorway.own["speed"][7000] < 4 and motorway.at(6000).limit == (80, 1)
 
+    # After the traffic jam, a truck changes the lane because of a car that has broken down.
+    assert follows(10000) > 60 and 15 < follows(10500) < 40
+    first = next(x for x in radar if x["selected"][10500])
+    assert first["class"][10500] == 2 and first["side"][9900] == 0
+    assert np.gradient(motorway.own["speed"], motorway.t)[10300] < -2
+    stands = [x for x in motorway.others if x["kind"] == 1 and x["side"][0] == -3.15]
+    assert len(stands) == 1 and np.ptp(stands[0]["along"]) == 0
+
 
 def test_the_city(city):
     def walks(i):
@@ -145,6 +151,16 @@ def test_the_city(city):
     # A child runs in front of the car.
     (child,) = walks(6000)
     assert np.gradient(city.own["speed"], city.t)[6050] < -8
+    # Drives around a truck that stands in its lane, then another car leaves its place just ahead.
+    assert stands[9210:9440].all() and on_the_line(city, 95, 103) == {1, 2}
+    ahead = [x for x in city.radar() if x["selected"][10500]]
+    assert len(ahead) == 1 and ahead[0]["distance_x"][10500] < 12 and ahead[0]["class"][10500] == 1
+    assert [city.at(int(p * 100)).lights[1]["Color"] for p in (108, 109.5, 114, 119)] == [
+        3,
+        2,
+        1,
+        3,
+    ]
     types = {kind for _, _, kind, *_ in city.camera.stands}
     assert {7, 8, 9} <= types  # pedestrian crossing, stop, give way
 
@@ -159,7 +175,8 @@ def test_the_country_road(country):
     # The sensors fail one after the other, and say so.
     radar = country.radar()
     count = sum((x["valid"] > 0).astype(int) for x in radar)
-    assert not count[6000:].any() and count[5900] > 5
+    assert not count[6000:6750].any() and count[5900] > 5 and count[7000] > 5
+    assert country.at(6700).radar["Radar_Starting"]
     assert country.at(6100).radar["Radar_Fail"] and not country.at(5900).radar["Radar_Fail"]
     blocked = country.at(4200)
     assert blocked.camera["Cam_SensorState"] == 3 and not blocked.lines and not blocked.signs
@@ -176,6 +193,25 @@ def test_the_country_road(country):
                 x["ahead"][5000] + half * np.cos(country_heading(x, country, 5000)) - 3.65,
             )
             assert np.degrees(turned) == pytest.approx(-2.6, abs=0.01)
+
+
+def test_the_country_road_goes_on(country):
+    # Gives way to a car that comes over the line in a curve, then overtakes three bicycles
+    assert on_the_line(country, 77, 82) == {2}
+    assert country.at(9000).camera["Cam_SensorState"] == 2  # the sun
+    assert on_the_line(country, 98.5, 107) == {1, 2}
+    bicycles = [x for x in country.others if x["kind"] == 4]
+    assert len(bicycles) == 3
+    for x in bicycles:
+        assert x["along"][9700] > country.along[9700] and x["along"][10500] < country.along[10500]
+    # Waits for a train. The lights flash until it has gone.
+    assert (country.own["speed"][11410:11900] < 0.01).all()
+    trains = [x for x in country.others if x["kind"] == 2 and x["crosses"]]
+    assert any(abs(x["side"][11500]) < 9.25 for x in trains)
+    assert not any(abs(x["side"][11900]) < 9.25 for x in trains)
+    light = country.at(11000).lights[1]
+    assert (light["Color"], light["Flashing"], light["Type"]) == (1, 1, 3)
+    assert country.at(11900).lights[1]["Color"] == 0
 
 
 def country_heading(x, trip, i):
