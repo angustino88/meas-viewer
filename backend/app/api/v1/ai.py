@@ -18,11 +18,11 @@ def state() -> dict:
 def find_signals(measurement_id: str, body: AiSignalsQuery, s: Db, user: CurrentUser) -> dict:
     """What the signals of another recording could be called in this one."""
     m = ready_measurement(s, measurement_id, user)
-    return ai_signals.find(s, m.id, body.signals)
+    return ai_signals.find(s, m.id, body.signals, body.where)
 
 
 @router.post("/measurements/{measurement_id}/ai/vehicle")
 def find_inputs(measurement_id: str, body: AiVehicleQuery, s: Db, user: CurrentUser) -> dict:
     """Signals for the inputs of the vehicle view that have none yet."""
     m = ready_measurement(s, measurement_id, user)
-    return ai_signals.find_inputs(s, m.id, body.part, body.signals)
+    return ai_signals.find_inputs(s, m.id, body.part, body.signals, body.where)

@@ -1046,6 +1046,7 @@ OpenAI (`POST …/v1/chat/completions`), as vLLM, Ollama, LiteLLM and most gatew
 | `MV_AI_MODEL` | Name of the model, as the endpoint calls it |
 | `MV_AI_API_KEY` | Only if the endpoint wants one. It stays on the server and is never sent to a browser |
 | `MV_AI_LIST_CHARS` | Length of the list of signals in one question. 40,000 characters are about 15,000 tokens. Use less for a model with a small context |
+| `MV_AI_MAX_TOKENS` | Most tokens of one answer, 4,000 if not set. More for a model that thinks before it answers. 0: no limit |
 | `NO_PROXY` | Host of the endpoint, if it is inside of the company but `HTTPS_PROXY` is set |
 
 Then run `docker compose up -d`. `localhost` is the container itself there: for a server on the same PC, use the name of the PC, or
@@ -1062,10 +1063,20 @@ Then run `docker compose up -d`. `localhost` is the container itself there: for 
 The AI can be wrong and still give a good reason, small models more often than large ones. It can only choose signals that are in the
 recording, and signals whose unit does not fit are left out. A question waits up to 90 s for its answer, so the model should run on a GPU.
 
+**Look only in** limits which signals the AI gets, by their message or channel. Write names with commas between them, with the same
+wildcards as in the signal list: `ESP*, CAN 1` only sends these, and `-Diag*` leaves these out. The viewer keeps it for you, for all
+recordings and on every PC. It is only for what the AI is shown: the signals that you search for are always sent, because they are the question.
+
 **What is sent:** names, messages, units, comments and the texts of states of the signals, and their channels if there are several.
 **What is not sent:** samples, names of files and users. Signals that only differ in a number, such as those of 40 objects, are sent as
-one line. If the list is still too long, the AI first says how the names could look, and only gets the signals that are like this. The
-viewer then says how many it has seen.
+one line. If the list is still too long, the AI only gets the signals that could be meant, and the viewer says how many it has seen. It
+looks for typical parts of names, such as `yaw`, `gier` and `psi`, in the names, messages and comments. For an input of the vehicle view it knows
+them, for other signals it asks the AI first. Every wanted signal gets the same share of the list, and signals whose unit does not
+fit are left out. This also works with a million signals, but then the viewer needs some seconds to look through them.
+
+**What it costs:** with the 40,000 characters, a question has at most about 15,000 tokens, however many signals the recording has.
+A search is one question for each recording, or two if the AI has to say how the names could look. **Ask the AI** in the vehicle view is two. The log of the
+server has the tokens of each question: `docker compose logs backend | grep "AI question"`.
 
 ### End-to-end protection in an ARXML file
 

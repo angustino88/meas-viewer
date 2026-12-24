@@ -396,7 +396,12 @@ class MatchQuery(BaseModel):
     signals: list[WantedSignal] = Field(max_length=40)
 
 
+# Messages and channels that the AI gets, such as "ESP*, CAN 1, -Diag*". Empty: all of them
+AiWhere = Annotated[str, Field(max_length=500)]
+
+
 class AiSignalsQuery(BaseModel):
+    where: AiWhere = ""
     signals: list[WantedSignal] = Field(min_length=1, max_length=40)
 
 
@@ -571,6 +576,7 @@ class VehicleSetupOut(BaseModel):
 
 
 class AiVehicleQuery(BaseModel):
+    where: AiWhere = ""
     part: Literal["car", "around"]
     # Those that are chosen already. They stay, and the AI is only asked for the others.
     signals: dict[VehicleRole | Around, str] = Field(default={}, max_length=MOST_AROUND_CAR)

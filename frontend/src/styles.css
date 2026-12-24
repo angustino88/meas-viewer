@@ -848,7 +848,10 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .search-setup details ul { max-height: 20vh; margin: 4px 0 0; padding: 0; overflow: auto; list-style: none; }
 .search-setup details li { display: flex; align-items: center; gap: 10px; min-height: 28px; }
 .search-setup summary { cursor: pointer; }
-.ask-ai { display: flex; align-items: center; gap: 10px; min-height: 28px; margin-top: 8px; }
+.ai-where { display: flex; align-items: center; gap: 8px; margin: 6px 0; white-space: nowrap; }
+.ai-where input { flex: 1; min-width: 0; max-width: 320px; }
+.ask-ai .ai-where { flex: 0 1 380px; margin: 0; }
+.ask-ai { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 28px; margin-top: 8px; }
 .question-list { max-height: 55vh; overflow: auto; }
 .question { display: grid; gap: 6px; margin: 12px 0 0; padding: 8px 12px 10px; border: 1px solid var(--line); border-radius: 5px; }
 .question legend { padding: 0 4px; }

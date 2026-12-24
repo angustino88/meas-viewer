@@ -6,6 +6,7 @@ import type { AiVehicle, Group, SensorOptions, SignalInfo, VehicleOptions, Vehic
 import { download } from '../../shared/download'
 import { IconButton, Notice, Spinner } from '../../shared/ui'
 import { signalsOf } from '../workspace/compare'
+import { AiWhere } from './AiWhere'
 import { askInputs, labelOf, missedOf, signalOf, useAi, withInputs } from './ai'
 import { MeaningEditor } from './MeaningEditor'
 import { SignalPicker } from './SignalPicker'
@@ -103,10 +104,11 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
         {hasAi && <button type="button" title="Let the AI look for signals for the inputs that have none. The names, messages, units, comments and states of the signals are sent to the AI of this server, but no samples"
           disabled={ai.isPending} onClick={() => ai.mutate(++asked.current)}>Ask the AI</button>}
       </div>
+      {hasAi && <AiWhere disabled={ai.isPending} />}
       {ai.isPending && <Spinner label="The AI looks for signals. This can take a minute" />}
       {byAi && (byAi.found.length > 0 || ai.isSuccess) && (
         <div className="mapping-problems ai-found" role="status">
-          <b>{byAi.found.length ? 'The AI has added these signals. It can be wrong, so please check each one' : 'The AI has found no more signals'}</b>
+          {(byAi.found.length > 0 || byAi.of > 0) && <b>{byAi.found.length ? 'The AI has added these signals. It can be wrong, so please check each one' : 'The AI has found no more signals'}</b>}
           <ul>{byAi.found.map((x) => <li key={x.input}>{labelOf(x.input)} is {signalOf(x)}</li>)}</ul>
           {missedOf(byAi) && <p className="muted small">{missedOf(byAi)}</p>}
         </div>

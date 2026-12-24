@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
+import { create } from 'zustand'
 import { api } from '../../api/client'
 import type { AiInput, AiSuggestion, AiVehicle, VehicleRole } from '../../api/types'
+import { onSetting, readSetting, saveSetting } from '../../shared/settings'
 import { type Ask, askedSignals, type Question } from './manySearch'
 import { type Draft, ROLES } from './vehicle'
 import { KIND_NAMES, type KindName, KINDS, SIDES, valuesOf } from './vehicleInputs'
@@ -8,16 +10,26 @@ import { KIND_NAMES, type KindName, KINDS, SIDES, valuesOf } from './vehicleInpu
 /** Suggestions of an AI, which only some servers have. All of them are drafts that the user has to check. */
 export const useAi = () => !!useQuery({ queryKey: ['ai'], queryFn: api.ai, staleTime: Infinity }).data?.available
 
+/** The messages and channels that the AI may see, such as "ESP*, CAN 1, -Diag*". Kept, so that a confidential one stays out. */
+const saved = () => { const x = readSetting('ai-where'); return { where: typeof x === 'string' ? x : '' } }
+export const useAiWhere = create(saved)
+onSetting('ai-where', () => useAiWhere.setState(saved()))
+export function setAiWhere(where: string) {
+  useAiWhere.setState({ where })
+  saveSetting('ai-where', where)
+}
+
 /** What the AI says about a question. An empty list: it has found nothing. */
 export interface Said { found: AiSuggestion[]; listed: number; of: number }
 
 /** Asks once for each recording, with all of its questions. What is known is kept when a later one fails. */
 export async function askAi(asks: Ask[], question: Question, onSaid: (said: Record<string, Said>) => void) {
   const wanted = askedSignals(question)
+  const { where } = useAiWhere.getState()
   const byRecording = new Map<string, Ask[]>()
   for (const ask of asks) byRecording.set(ask.rows[0]!.id, [...(byRecording.get(ask.rows[0]!.id) ?? []), ask])
   for (const [id, mine] of byRecording) {
-    const { suggestions, listed, of } = await api.aiSignals(id, mine.map((ask) => wanted[ask.signal]!))
+    const { suggestions, listed, of } = await api.aiSignals(id, mine.map((ask) => wanted[ask.signal]!), where)
     onSaid(Object.fromEntries(mine.map((ask, i) => [ask.key, { found: suggestions[i] ?? [], listed, of }])))
   }
 }
@@ -37,9 +49,10 @@ export function withAi(ask: Ask, said: Said | undefined): Ask {
 
 /** Asks for the car, then for what is around it. What the first one finds is kept when the second one fails. */
 export async function askInputs(measurementId: string, chosen: Record<string, string>, onFound: (found: AiVehicle) => void) {
-  const car = await api.aiVehicle(measurementId, 'car', chosen)
+  const { where } = useAiWhere.getState()
+  const car = await api.aiVehicle(measurementId, 'car', chosen, where)
   onFound(car)
-  const around = await api.aiVehicle(measurementId, 'around', { ...car.signals, ...chosen })
+  const around = await api.aiVehicle(measurementId, 'around', { ...car.signals, ...chosen }, where)
   // Those that were chosen for the car are not in the second list, so the two numbers only fit together in pairs.
   const { listed, of } = car.of - car.listed > around.of - around.listed ? car : around
   onFound({ signals: { ...car.signals, ...around.signals }, found: [...car.found, ...around.found], listed, of })
@@ -63,4 +76,4 @@ export const signalOf = ({ name, count }: AiInput) => (count > 1 ? `${name}, ${c
 
 /** Of a recording with very many signals, the AI is only shown those that could be meant. */
 export const missedOf = ({ listed, of }: { listed: number; of: number }) =>
-  (listed < of ? `The recording has too many signals for one question. The AI has seen ${listed.toLocaleString('en')} of ${of.toLocaleString('en')}.` : null)
+  (!of ? 'The AI was not asked, because there is no signal that it may see. Check “Look only in”.' : listed < of ? `The recording has too many signals for one question. The AI has seen ${listed.toLocaleString('en')} of ${of.toLocaleString('en')}.` : null)

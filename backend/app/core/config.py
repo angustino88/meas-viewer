@@ -68,9 +68,11 @@ class Settings(BaseSettings):
     ai_base_url: str = ""  # up to /v1, e.g. "http://ai.example.com:8000/v1"
     ai_api_key: SecretStr = SecretStr("")
     ai_model: str = ""
-    ai_timeout: float = 90  # seconds for a question. nginx waits 200 s, because there can be two
+    ai_timeout: float = 90  # seconds for a question. nginx waits 240 s, because there can be two
     # The list of signals in one question. 40,000 characters are about 15,000 tokens.
     ai_list_chars: int = Field(default=40_000, ge=2_000)
+    # Tokens of one answer, with what the model thinks before it. 0: no limit is sent.
+    ai_max_tokens: int = Field(default=4_000, ge=0)
 
     def check_ai(self) -> None:
         if not (self.ai_base_url or self.ai_model):

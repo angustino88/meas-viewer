@@ -1,9 +1,15 @@
 """What each user has set, and the standard display."""
 
+import re
+from pathlib import Path
+from typing import get_args
+
 import pytest
 from conftest import API
 from test_auth import entra  # noqa: F401
 from test_workspaces import add, create, person, share
+
+from app.api.v1 import personal
 
 pytestmark = pytest.mark.usefixtures("entra")
 
@@ -16,6 +22,10 @@ def test_settings_belong_to_one_user():
         assert ann.put(f"{url}/signal-styles", json={"value": value}).status_code == 204
     ann.put(f"{url}/bus-missing-frames", json={"value": 5})
     assert ann.get(url).json() == {"signal-styles": value, "bus-missing-frames": 5}
+    # The server and the browser know the same ones. Those of others are refused.
+    ts = (Path(__file__).parents[2] / "frontend/src/shared/settings.ts").read_text("utf-8")
+    keys = re.findall(r"'([\w-]+)'", ts.split("const KEYS")[1].split("\n")[0])
+    assert set(keys) == set(get_args(personal.Key)) and "ai-where" in keys
     assert bob.get(url).json() == {}
     assert ann.put(f"{url}/anything", json={"value": 1}).status_code == 422
     assert ann.put(f"{url}/search", json={"value": "x" * 1_000_001}).status_code == 413

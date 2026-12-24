@@ -85,13 +85,16 @@ def endpoint(monkeypatch):
             it.paths.append(self.path)
             answer = it.answers.pop(0)
             answer = answer() if callable(answer) else answer
-            if isinstance(answer, int):
-                self.send_response(answer)
+            if isinstance(answer, (int, tuple)):
+                code, text = answer if isinstance(answer, tuple) else (answer, "")
+                self.send_response(code)
                 self.send_header("Location", "/elsewhere")
                 self.end_headers()
+                self.wfile.write(text.encode())
                 return
             text = answer if isinstance(answer, str) else json.dumps(answer)
             body = {"choices": [{"message": {"content": text}, "finish_reason": "stop"}]}
+            body["usage"] = {"prompt_tokens": 1234, "completion_tokens": 56}
             self.send_response(200)
             self.end_headers()
             self.wfile.write(json.dumps(body).encode())
@@ -116,14 +119,15 @@ def same(*found, wanted=1):
     return {"answers": [{"wanted": wanted, "found": list(found)}]}
 
 
-def signals(client, mid, *wanted, status=200):
-    r = client.post(f"{API}/measurements/{mid}/ai/signals", json={"signals": list(wanted)})
+def signals(client, mid, *wanted, status=200, where=""):
+    body = {"signals": list(wanted), "where": where}
+    r = client.post(f"{API}/measurements/{mid}/ai/signals", json=body)
     assert r.status_code == status, r.text
     return r.json()
 
 
-def vehicle(client, mid, part, chosen=None, status=200):
-    body = {"part": part, "signals": chosen or {}}
+def vehicle(client, mid, part, chosen=None, status=200, where=""):
+    body = {"part": part, "signals": chosen or {}, "where": where}
     r = client.post(f"{API}/measurements/{mid}/ai/vehicle", json=body)
     assert r.status_code == status, r.text
     return r.json()
@@ -273,6 +277,7 @@ def test_what_is_chosen_stays(client, drive, endpoint):
         ]}
     )  # fmt: skip
     r = vehicle(client, drive, "around", chosen)
+    assert r["listed"] == r["of"] == 5 + 3 * len(TARGETS) - len(chosen)
     # Only the objects that are there already get something more.
     assert r["signals"] == {f"object.{n}.type": ids[f"Z{n:02}_Kl"] for n in (1, 2)}
     asked = endpoint.question()
@@ -365,17 +370,134 @@ def test_signals_that_only_differ_in_a_number():
     assert (x.name, x.group, x.one("7").name) == ("Obj{n}_X", "Object_{n}", "Obj07_X")
 
 
+class Signals:
+    """Stands in for those in the database."""
+
+    def __init__(self, rows):
+        self.rows, self.count, self.sources = rows, len(rows), False
+
+    def each(self):
+        return iter(self.rows)
+
+
+def topic(name, *units):
+    return ai_signals._Topic(name, ai_signals.spellings(name), units=units)
+
+
+def parts(*pieces):
+    return {"answers": [{"wanted": i, "parts": p} for i, p in enumerate(pieces, 1)]}
+
+
 def test_a_recording_with_too_many_signals(monkeypatch, endpoint):
     monkeypatch.setattr(get_settings(), "ai_list_chars", 3000)
-    rows = [row(i, f"Status_{chr(97 + i % 26)}{chr(97 + i // 26 % 26)}_x") for i in range(600)]
-    rows += [row("psi", "PsiPunkt"), row("ay", "ESP_ay"), row("relay", "Relay_K")]
-    endpoint.says({"parts": ["Psi", "status", "ay", ""]})
-    shown = ai_signals.listing(rows, "YawRate")
-    assert "YawRate" in endpoint.question()
+    many = [f"Status_{chr(97 + i % 26)}{chr(97 + i // 26 % 26)}_x" for i in range(600)]
+    rows = [row(i, name) for i, name in enumerate([*many, "PsiPunkt", "ESP_ay", "Relay_K"])]
+    endpoint.says(parts(["Psi", "status", "ay", "", None, "7"]))
+    shown = ai_signals.listing(Signals(rows), [topic("YawRate")])
+    assert "1|YawRate" in endpoint.question()
     # What only few names have comes first.
-    assert [x.name for x in shown.lines[:2]] == ["PsiPunkt", "ESP_ay"]
+    assert {x.name for x in shown.lines[:2]} == {"PsiPunkt", "ESP_ay"}
     assert "Relay_K" not in shown.text
     assert len(shown.text) <= 3000 + 100 and 2 < shown.listed < shown.of == 603
+
+
+def test_each_wanted_signal_gets_its_share(monkeypatch, endpoint):
+    """Many names have "Veh", and more have "Psi" than the list has room for."""
+    monkeypatch.setattr(get_settings(), "ai_list_chars", 2000)
+    two = [f"{chr(97 + i % 26)}{chr(97 + i // 26)}" for i in range(400)]
+    names = [f"VehDoorLockTimer{x}" for x in two] + [f"Psi{x}" for x in two]
+    rows = [row(i, name) for i, name in enumerate(names)]
+    rows += [
+        row("v", "VehV_v"),
+        row("t", "VehT", unit="degC"),
+        row("s", "VehLongName_x", "", "km/h"),
+    ]
+    endpoint.says(parts(["veh"], ["psi"]))
+    shown = ai_signals.listing(Signals(rows), [topic("Speed", "speed"), topic("YawRate")])
+    listed = [x.name for x in shown.lines]
+    assert {"VehV_v", "VehLongName_x"} <= set(listed[:6])
+    assert "VehT" not in listed  # a temperature is no speed
+    veh = sum(x.startswith("Veh") for x in listed)
+    assert abs(veh - len(listed) / 2) <= 1
+
+
+def test_the_own_words_are_enough_when_the_ai_forgets_a_signal(monkeypatch, endpoint):
+    monkeypatch.setattr(get_settings(), "ai_list_chars", 2000)
+    two = [f"{chr(97 + i % 26)}{chr(97 + i // 26)}" for i in range(400)]
+    rows = [row(i, f"Door{x}_long_name") for i, x in enumerate(two)]
+    rows.append(row("g", "Gierrate"))
+    endpoint.says({"answers": []})
+    shown = ai_signals.listing(Signals(rows), [topic("YawRate")])
+    assert [x.name for x in shown.lines] == ["Gierrate"]
+
+
+def test_a_recording_with_very_many_signals(client, drive, endpoint, monkeypatch):
+    """They are read in portions, and only what could be meant is kept."""
+    monkeypatch.setattr(ai_signals, "MOST_LOADED", 10)
+    monkeypatch.setattr(ai_signals, "PORTION", 7)
+    # What the names of a yaw rate look like is known without the AI.
+    endpoint.says(lambda: same(endpoint.line("PsiPunkt")))
+    r = signals(client, drive, YAW)
+    assert [x["name"] for x in r["suggestions"][0]] == ["PsiPunkt"]
+    assert len(endpoint.asked) == 1 and "Z01_lx" not in endpoint.question()
+    assert r["listed"] < r["of"] == 5 + 3 * len(TARGETS)
+    # The name of a message counts too, and "ly" is a word in Z01_ly, but "ps" none in PsiPunkt.
+    endpoint.says(parts(["ziel_03", "ly", "ps"]), {"answers": []})
+    r = signals(client, drive, {"name": "Qqq", "group": "", "unit": ""})
+    text = endpoint.question()
+    assert "_ly" in text and "PsiPunkt" not in text and "KBI_angez" not in text
+
+
+def test_the_pieces_of_all_inputs_can_be_found():
+    for name, pieces in ai_signals.PIECES.items():
+        assert pieces and pieces == {p.casefold() for p in pieces}, name
+        assert all(2 <= len(p) and p.replace("_", "").isalpha() for p in pieces), name
+    assert {*ai_signals._CAR, *ai_signals._THINGS} <= set(ai_signals.PIECES)
+    known = ai_signals._known
+    assert known("VehSpd") == ai_signals.PIECES["speed"]
+    assert not known("OilTemperature") and not known("EngineSpeed")
+
+
+def test_only_the_messages_and_channels_that_the_user_wants(client, drive, endpoint):
+    ids = {name: x["id"] for (_, name), x in signals_by_name(client, drive).items()}
+    endpoint.says(*[{"answers": []}] * 4)
+    for where, some, none in (
+        ("FZ*", "PsiPunkt", "Ziel"), ("-fz_01", "Ziel", "PsiPunkt"),
+        ("CAN 1, -Ziel_*", "PsiPunkt", "Ziel"), ("Ziel_02, FZ_01, -FZ*", "Z02_lx", "Ziel_01"),
+    ):  # fmt: skip
+        r = signals(client, drive, YAW, where=where)
+        text = endpoint.question()
+        assert some in text and none not in text, where
+        assert r["listed"] == r["of"] < 5 + 3 * len(TARGETS)
+    asked = len(endpoint.asked)
+    # Of many recordings, one can have none of them. The others are still asked.
+    r = signals(client, drive, YAW, where=" ABC ")
+    assert r == {"suggestions": [[]], "listed": 0, "of": 0}
+    assert vehicle(client, drive, "car", where="ABC") == {
+        "signals": {}, "found": [], "listed": 0, "of": 0,
+    }  # fmt: skip
+    assert len(endpoint.asked) == asked
+    # Also not the names of what is chosen already.
+    endpoint.says({"found": []})
+    r = vehicle(client, drive, "car", {"speed": ids["KBI_angez"]}, where="-FZ_01")
+    assert "KBI_angez" not in endpoint.question()
+    assert r["listed"] == r["of"] == 3 * len(TARGETS)
+
+
+def test_tokens_are_limited_and_counted(client, drive, endpoint, monkeypatch, caplog):
+    caplog.set_level("INFO")
+    # Some servers only know the newer name of the setting.
+    endpoint.says((400, "Use 'max_completion_tokens' instead of 'max_tokens'"), {"answers": []})
+    signals(client, drive, YAW)
+    first, second = endpoint.asked
+    assert first["max_tokens"] == second["max_completion_tokens"] == 4000
+    assert "max_tokens" not in second and "response_format" in second
+    line = next(x.message for x in caplog.records if x.message.startswith("AI question"))
+    assert line.startswith("AI question SameAnswer: 1234 + 56 tokens")
+    monkeypatch.setattr(get_settings(), "ai_max_tokens", 0)
+    endpoint.says({"answers": []})
+    signals(client, drive, YAW)
+    assert "max_tokens" not in endpoint.asked[-1]
 
 
 def test_things_of_two_sensors_are_not_mixed():
@@ -389,4 +511,4 @@ def test_things_of_two_sensors_are_not_mixed():
 def test_an_answer_that_was_cut_off(endpoint):
     endpoint.says('{"parts": ["a"]')
     with pytest.raises(ServiceError, match="cannot be read"):
-        ai.ask("", "", ai_signals._Parts)
+        ai.ask("", "", ai_signals._PartsAnswer)

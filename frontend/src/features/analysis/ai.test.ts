@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { api } from '../../api/client'
 import type { AiSuggestion, VehicleOptions } from '../../api/types'
-import { askAi, askInputs, labelOf, missedOf, type Said, withAi, withInputs } from './ai'
+import { askAi, askInputs, labelOf, missedOf, type Said, setAiWhere, withAi, withInputs } from './ai'
 import type { Ask, Question } from './manySearch'
 
 const signal = (name: string): AiSuggestion => ({ id: name, name, group: 'M', source: 'CAN 1', unit: '', value_table: null, factor: 1, offset: 0, states: {}, note: null, why: `because ${name}` })
@@ -25,8 +25,9 @@ it('asks once for each recording, and keeps what is known when a later one fails
   const question = { signals: [wanted('YawRate'), wanted('Speed')], conditions: [], match: 'all', least_ns: 0, also: [], most: 20 } as Question
   const call = vi.spyOn(api, 'aiSignals').mockResolvedValueOnce({ suggestions: [[signal('v')], []], listed: 9, of: 9 }).mockRejectedValueOnce(new Error('The AI cannot be reached.'))
   const known: Record<string, Said> = {}
+  setAiWhere('-Diag*')
   await expect(askAi([ask('a', 'r1', 1), ask('b', 'r2', 0), ask('c', 'r1', 0)], question, (x) => Object.assign(known, x))).rejects.toThrow('reached')
-  expect(call.mock.calls.map(([id, signals]) => [id, signals.map((x) => x.name)])).toEqual([['r1', ['Speed', 'YawRate']], ['r2', ['YawRate']]])
+  expect(call.mock.calls.map(([id, signals, where]) => [id, signals.map((x) => x.name), where])).toEqual([['r1', ['Speed', 'YawRate'], '-Diag*'], ['r2', ['YawRate'], '-Diag*']])
   expect(Object.keys(known)).toEqual(['a', 'c'])
   expect(known.a!.found[0]!.name).toBe('v')
 })
@@ -35,8 +36,9 @@ it('keeps the inputs of the car when the second question fails', async () => {
   const found = { signals: { speed: 'v' }, found: [{ input: 'speed', name: 'V', count: 1 }], listed: 4, of: 4 }
   const call = vi.spyOn(api, 'aiVehicle').mockResolvedValueOnce(found).mockRejectedValueOnce(new Error('too long'))
   const onFound = vi.fn()
+  setAiWhere('ESP*')
   await expect(askInputs('m', { gear: 'g' }, onFound)).rejects.toThrow('too long')
-  expect(call.mock.calls).toEqual([['m', 'car', { gear: 'g' }], ['m', 'around', { gear: 'g', speed: 'v' }]])
+  expect(call.mock.calls).toEqual([['m', 'car', { gear: 'g' }, 'ESP*'], ['m', 'around', { gear: 'g', speed: 'v' }, 'ESP*']])
   expect(onFound.mock.calls).toEqual([[found]])
 })
 
@@ -64,5 +66,6 @@ it('says what was found as in the list', () => {
   expect(labelOf('lane.left.c0')).toBe('Lane lines and road edges, left: c0')
   expect(labelOf('limit.value')).toBe('Speed limit: Speed limit')
   expect(missedOf({ listed: 5, of: 5 })).toBeNull()
+  expect(missedOf({ listed: 0, of: 0 })).toContain('Look only in')
   expect(missedOf({ listed: 900, of: 45000 })).toContain('900 of 45,000')
 })

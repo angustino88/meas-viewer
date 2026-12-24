@@ -10,6 +10,7 @@ import json
 import logging
 import re
 import threading
+import time
 import urllib.error
 import urllib.request
 
@@ -58,30 +59,26 @@ def ask[T: Answer](instructions: str, question: str, answer: type[T]) -> T:
     schema = answer.model_json_schema()
     # The schema is in the text too: some servers do not enforce it, and all models do better.
     rules = f"{instructions}\n\nAnswer only with JSON of this schema:\n{json.dumps(schema)}"
+    enforced = {
+        "type": "json_schema",
+        "json_schema": {"name": "answer", "strict": True, "schema": schema},
+    }
     body = {
         "model": get_settings().ai_model,
+        "response_format": enforced,
         "messages": [
             {"role": "system", "content": rules},
             {"role": "user", "content": question},
         ],
     }
-    enforced = {
-        "type": "json_schema",
-        "json_schema": {"name": "answer", "strict": True, "schema": schema},
-    }
+    if most := get_settings().ai_max_tokens:
+        body["max_tokens"] = most
     if not _free.acquire(blocking=False):
         raise ServiceError(503, "The AI is busy with other questions. Try again in a moment.")
     try:
-        try:
-            said = _post({**body, "response_format": enforced})
-        except urllib.error.HTTPError as e:
-            # Which one means "I do not know response_format" depends on the server.
-            if e.code not in (400, 422, 500, 501):
-                raise
-            log.info("The AI refused the question with a schema, so it is asked without one")
-            said = _post(body)
-    except urllib.error.HTTPError as e:
-        log.warning("The AI endpoint answered %s: %s", e.code, _start_of(e))
+        said = _answer_to(body, answer.__name__.strip("_"))
+    except _Refused as e:
+        log.warning("The AI endpoint answered %s: %r", e.code, e.text)
         raise ServiceError(
             502, _REASONS.get(e.code, f"The AI reported an error ({e.code}).")
         ) from e
@@ -107,6 +104,50 @@ _REASONS = {
 }
 
 
+def _answer_to(body: dict, kind: str) -> bytes:
+    """Not every server knows all settings, so the question is asked again without them."""
+    while True:
+        start = time.monotonic()
+        try:
+            said = _post(body)
+        except _Refused as e:
+            # Which one means "I do not know response_format" depends on the server.
+            if e.code not in (400, 422, 500, 501):
+                raise
+            if "max_tokens" in body and "max_completion_tokens" in e.text:
+                body = {**body, "max_completion_tokens": body["max_tokens"]}
+                del body["max_tokens"]
+            elif "response_format" in body:
+                log.info("The AI refused the question with a schema, so it is asked without one")
+                body = {k: v for k, v in body.items() if k != "response_format"}
+            else:
+                raise
+            continue
+        _count(said, kind, time.monotonic() - start)
+        return said
+
+
+def _count(said: bytes, kind: str, seconds: float) -> None:
+    """The tokens of each question, to see what it costs. Not who asked, or for what."""
+    try:
+        used = json.loads(said)["usage"]
+        asked, answered = int(used["prompt_tokens"]), int(used["completion_tokens"])
+    except ValueError, KeyError, TypeError:
+        log.info("AI question %s: %.1f s, the endpoint does not say the tokens", kind, seconds)
+        return
+    log.info("AI question %s: %s + %s tokens, %.1f s", kind, asked, answered, seconds)
+
+
+class _Refused(Exception):
+    def __init__(self, e: urllib.error.HTTPError):
+        self.code = e.code
+        try:
+            self.text = e.read(1000).decode("utf-8", "replace")
+        except OSError:
+            self.text = ""
+        super().__init__(e.code)
+
+
 def _post(body: dict) -> bytes:
     s = get_settings()
     headers = {"Content-Type": "application/json", "Accept": "application/json"}
@@ -119,15 +160,11 @@ def _post(body: dict) -> bytes:
     opener = urllib.request.build_opener(
         _NoRedirect, urllib.request.HTTPSHandler(context=tls_context())
     )
-    with opener.open(request, timeout=s.ai_timeout) as response:
-        return response.read(MOST_BYTES)
-
-
-def _start_of(e: urllib.error.HTTPError) -> str:
     try:
-        return repr(e.read(300))
-    except OSError:
-        return "(no text)"
+        with opener.open(request, timeout=s.ai_timeout) as response:
+            return response.read(MOST_BYTES)
+    except urllib.error.HTTPError as e:
+        raise _Refused(e) from e
 
 
 def _read[T: Answer](said: bytes, answer: type[T]) -> T:
@@ -142,7 +179,7 @@ def _read[T: Answer](said: bytes, answer: type[T]) -> T:
         log.warning("The answer of the AI cannot be read (%s, cut off: %s)", kind, cut)
         raise ServiceError(
             502,
-            "The answer of the AI was cut off, because it was too long."
+            "The answer of the AI was cut off, because it was too long. Tell an administrator."
             if cut
             else "The AI gave an answer that cannot be read. Try again.",
         ) from e

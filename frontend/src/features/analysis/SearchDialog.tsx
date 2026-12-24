@@ -7,6 +7,7 @@ import { formatCount, formatLength, formatSeconds, formatStart } from '../../sha
 import { Dialog, FormatBadge, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { also as alsoSpace, spaceOf, useSpaces } from '../spaces/spaces'
 import { isCanLog, readGroups, signalsOf } from '../workspace/compare'
+import { AiWhere } from './AiWhere'
 import { askAi, missedOf, type Said, sameSignal, useAi, withAi } from './ai'
 import { useEvents } from './events'
 import {
@@ -182,10 +183,11 @@ function Questions() {
     <div className="search-questions">
       <p>Some recordings have other names for these signals. Please check them. Your answer is remembered for the next time.</p>
       {hasAi && (
-        <p className="ask-ai">
+        <div className="ask-ai">
           <button type="button" title="The names, messages, units, comments and states of the signals are sent to the AI of this server, but no samples" disabled={ai.isPending} onClick={() => ai.mutate()}>Ask the AI</button>
+          <AiWhere disabled={ai.isPending} />
           {ai.isPending ? <Spinner label="The AI looks for these signals. This can take a minute" /> : ai.error ? <span className="error-text" role="alert">{ai.error.message}</span> : <span className="muted small">It can also find names that have nothing in common, and it can be wrong.</span>}
-        </p>
+        </div>
       )}
       <div className="question-list">
         {asks.map((ask) => {
@@ -248,7 +250,7 @@ function OneQuestion({ ask, wanted, said, choice, texts, choose }: { ask: Ask; w
         </div>
       ))}
       {fromAi && <p className="muted small">The AI suggests <b>{fromAi.name}</b>{fromAi.why && `: ${fromAi.why}`}</p>}
-      {said && !said.found.length && <p className="muted small">The AI has found nothing that fits.</p>}
+      {said && !said.found.length && said.of > 0 && <p className="muted small">The AI has found nothing that fits.</p>}
       {said && missedOf(said) && <p className="muted small">{missedOf(said)}</p>}
       {!picking && at >= 0 && <Conversion wanted={wanted} x={ask.suggestions[at]!} />}
     </fieldset>

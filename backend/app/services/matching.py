@@ -5,6 +5,7 @@ the answer of the user is kept as a link for all recordings that follow.
 """
 
 from collections import defaultdict
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from sqlalchemy import or_, select
@@ -72,15 +73,21 @@ def links_of(s: Session, owner: str, wanted: list[WantedSignal]) -> Known:
 
 
 def rows_of(s: Session, measurement_id: str, *where) -> list[Row]:
+    return list(each_row(s, measurement_id, *where))
+
+
+def each_row(s: Session, measurement_id: str, *where, portion: int | None = None) -> Iterator[Row]:
+    """With a portion, only so many are in the memory at a time."""
     rows = s.execute(
         select(
             Signal.id, Signal.name, Signal.unit, Signal.comment, Signal.kind, Signal.value_table,
             ChannelGroup.name, ChannelGroup.source, ChannelGroup.sample_count,
         )
         .join(ChannelGroup)
-        .where(ChannelGroup.measurement_id == measurement_id, *where)
+        .where(ChannelGroup.measurement_id == measurement_id, *where),
+        execution_options={"yield_per": portion} if portion else {},
     )  # fmt: skip
-    return [Row(*x) for x in rows]
+    return (Row(*x) for x in rows)
 
 
 def the_one(rows: list[Row], group: str, source: str) -> Row | None:

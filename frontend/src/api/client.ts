@@ -204,8 +204,8 @@ export const api = {
   match: (id: string, signals: WantedSignal[], signal?: AbortSignal) =>
     send<{ status: 'ready'; signals: Match[] } | { status: 'pending' }>('POST', `${m(id)}/match`, { signals }, signal),
   ai: () => request<{ available: boolean }>('/ai'),
-  aiSignals: (id: string, signals: WantedSignal[]) => send<AiSignals>('POST', `${m(id)}/ai/signals`, { signals }),
-  aiVehicle: (id: string, part: 'car' | 'around', signals: Record<string, string>) => send<AiVehicle>('POST', `${m(id)}/ai/vehicle`, { part, signals }),
+  aiSignals: (id: string, signals: WantedSignal[], where: string) => send<AiSignals>('POST', `${m(id)}/ai/signals`, { signals, where }),
+  aiVehicle: (id: string, part: 'car' | 'around', signals: Record<string, string>, where: string) => send<AiVehicle>('POST', `${m(id)}/ai/vehicle`, { part, signals, where }),
   hits: (id: string, query: HitQuery, signal?: AbortSignal) =>
     send<HitList | { status: 'pending' }>('POST', `${m(id)}/hits`, query, signal),
   signalLinks: () => request<SignalLink[]>('/signal-links'),
