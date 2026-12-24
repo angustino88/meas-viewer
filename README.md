@@ -22,6 +22,7 @@ Browser-based viewer for automotive measurement files and logs of CAN, LIN, Flex
 - **Comparison:** up to four recordings in one graph, moved in time until they match
 - **Bookmarks:** comments on a point in time or a time range, visible to everyone who can open the recording
 - **Pictures:** the graph as a PNG file or in the clipboard, with legend, values and probes
+- **Videos:** P1 moves through the signals, with the vehicle or the XY plot below, as an MP4 file
 - **Displays:** save lanes, colors, scaling, filters and searches under a name and open them with any other recording. Every recording opens as you left it, on every PC
 - **Automatic checks:** every new recording is checked for bus faults and for your own searches, and the list of files shows how much was found
 - **Export:** the original samples of signals as CSV or MF4, for the visible time, P1 to P2 or everything
@@ -332,6 +333,7 @@ you like. The server unpacks them, and every MF4, MDF, BLF and ASC file in them 
 | Compare recordings | `Shift` `A` or **Compare** |
 | Write a comment | `Shift` `B` for P1 or P1 to P2. The **Bookmarks** tab lists all of them; click one to go there |
 | Take a picture of the graph | `Shift` `S` saves it, `Shift` `C` copies it |
+| Save a video | `Shift` `R`, or the video button in the toolbar or in **Vehicle** |
 | Save the arrangement | `S` or **Displays**, then enter a name |
 | Write signals to a file | `W` or **Export** |
 | Send your selection of signals to somebody | Select them, **Export**, then **Signal list**. The other person opens the file with `Shift` `W` or **Import** |
@@ -621,6 +623,14 @@ with these choices as you left it.
 
 **Pictures** show the graph as it stands on the screen, in light or dark colors and with the resolution of the screen. Copying
 needs a page with HTTPS, or `localhost`.
+
+**Videos** (`Shift` `R`) show the graph while P1 moves through the visible time, from P1 to P2, or through the whole recording.
+When **Vehicle** or **XY plot** is open, it can be below the graph. The speed goes from slow motion, for ranges of milliseconds,
+to a fast run through a long recording, and the window says how long the video gets. The browser makes it while it plays, so it
+takes a bit longer than the video itself. It waits while signals are read or another tab is in front, and the video does not
+show that. **Stop and save** keeps what there is so far, **Cancel** or `Esc` keeps nothing. Afterwards P1 and the view are where they were. The
+file is an MP4, or WebM in browsers that cannot write MP4. How smooth it is depends on the computer, mostly with **3D**. It has no
+sound, and works without HTTPS.
 
 **Export** always writes the original samples. A CSV file has one row for every recorded time, or with a raster one row for
 every step with the last value. An MF4 file keeps the sample times, units and state names. One export can hold up to 10

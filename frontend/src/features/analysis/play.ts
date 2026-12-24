@@ -8,6 +8,8 @@ const LONGEST = 250 // ms. In a hidden tab no pictures are drawn, and P1 must no
 /** P1 moves by itself, as fast as it was recorded or at another speed. */
 export const usePlay = create<{ playing: boolean; speed: number; step: number | null }>()(() => ({ playing: false, speed: 1, step: null }))
 
+let until: number | null = null // null: to the end of the recording
+
 let frame = 0
 let last = 0
 let mine = NaN // where P1 was put. Elsewhere: someone else has moved it
@@ -23,22 +25,30 @@ export function stopPlay() {
 function put(t: number) {
   useWorkspace.getState().setProbe('p1', Math.round(t), true)
   const s = useWorkspace.getState()
-  s.showProbe()
+  if (until === null) s.showProbe()
+  else if (s.view && s.probes!.p1 > s.view.end) { // in a video, a new page is easier to follow than many small moves
+    const span = s.view.end - s.view.start
+    const end = Math.min(s.probes!.p1 + span * 0.9, s.full!.end)
+    useWorkspace.setState({ view: { start: end - span, end } })
+  }
   mine = s.probes!.p1
 }
 
 function step(now: number) {
   const { probes, full, probeCount } = useWorkspace.getState()
   if (!full || !probeCount || probes?.p1 !== mine) return stopPlay()
-  put(mine + Math.min(now - last, LONGEST) * 1e6 * usePlay.getState().speed)
+  const end = until ?? full.end
+  put(Math.min(mine + Math.min(now - last, LONGEST) * 1e6 * usePlay.getState().speed, end))
   last = now
-  if (mine >= full.end) return stopPlay()
+  if (mine >= end) return stopPlay()
   frame = requestAnimationFrame(step)
 }
 
-export function startPlay() {
+/** With `end` only up to there, otherwise to the end of the recording. */
+export function startPlay(end: number | null = null) {
   const { probes, full } = useWorkspace.getState()
   if (!full || usePlay.getState().playing) return
+  until = end
   put(probes && probes.p1 < full.end ? probes.p1 : full.start)
   usePlay.setState({ playing: true })
   last = performance.now()

@@ -525,10 +525,18 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .display-menu input { flex: 1; min-width: 0; }
 .dialog footer { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 4px; }
 .export-dialog { width: 480px; }
+.video-dialog { width: 520px; }
+.video-dialog form { display: grid; gap: 12px; }
+.filming { position: fixed; inset: 6px 0 auto; margin: 0 auto; padding: 8px 14px; background: var(--chrome); color: var(--text); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 14px rgb(0 0 0 / 25%); }
+.filming::backdrop { background: none; }
+.filming > div { display: flex; align-items: center; gap: 12px; }
+.filming progress { width: 180px; }
+.filming output { min-width: 190px; font-variant-numeric: tabular-nums; }
 .export-dialog form, .computed-dialog form { display: grid; gap: 12px; }
 .form-row { display: grid; grid-template-columns: 64px 1fr; align-items: baseline; gap: 10px; }
 .form-row > :first-child { color: var(--text-2); }
 .form-row input { width: 130px; }
+.form-row input[type='checkbox'] { width: auto; }
 .names-dialog { width: 520px; }
 .names-dialog form { display: grid; gap: 12px; }
 .names-dialog label { display: grid; gap: 3px; }

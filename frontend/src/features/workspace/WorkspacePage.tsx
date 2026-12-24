@@ -24,6 +24,7 @@ import { VehiclePanel } from '../analysis/VehiclePanel'
 import { XyPanel } from '../analysis/XyPanel'
 import { UploadsButton } from '../files/UploadList'
 import { GraphWindow } from '../graph/GraphWindow'
+import { VideoDialog } from '../graph/VideoDialog'
 import { StatisticsTable, StatisticsTools } from '../graph/StatisticsTable'
 import { Guide } from '../guide/Guide'
 import { UserMenu } from '../login/Login'
@@ -187,6 +188,7 @@ export function WorkspacePage({ id }: { id: string }) {
       <TimeDialog />
       <Guide recording={{ canLog: !!canLog }} />
       <ExportDialog measurementId={id} filename={m.filename} groups={groups} />
+      <VideoDialog />
       <CompareDialog measurementId={id} />
       <SearchDialog measurementId={id} groups={groups} />
       <ComputedDialog measurementId={id} groups={groups} mine={m.mine} />

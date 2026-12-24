@@ -26,6 +26,7 @@ interface Layout {
   palette: boolean
   displays: boolean
   exporting: boolean
+  filming: boolean
   computing: { signal: SignalInfo | null } | null // null inside: a new one
   comparing: boolean
   marking: { bookmark: Bookmark | null } | null // as above
@@ -36,7 +37,7 @@ interface Layout {
   pins: Pin[] // rows of the trace that stay at the top
   tracing: { messages: string[] | null; t_ns: number } | null // what the trace shall show: this time, and only these messages
 }
-const closed = { help: false, guide: null, time: false, palette: false, displays: false, exporting: false, computing: null, comparing: false, marking: null, listed: null, notice: null, toast: null, styling: null, pins: [], tracing: null }
+const closed = { help: false, guide: null, time: false, palette: false, displays: false, exporting: false, filming: false, computing: null, comparing: false, marking: null, listed: null, notice: null, toast: null, styling: null, pins: [], tracing: null }
 
 /** What is open around the graph. */
 export const useLayout = create<Layout>()(() => ({ measurementId: '', canLog: false, list: true, bottom: null, ...closed }))
@@ -210,6 +211,7 @@ export const SHORTCUTS = {
     bookmark: { label: 'New bookmark at P1, or from P1 to P2', show: 'Shift B', keys: ['shift+b'], run: () => useLayout.setState({ marking: { bookmark: null } }) },
     image: { label: 'Save the graph as an image', show: 'Shift S', keys: ['shift+s'], run: (s) => s.panes.length && void import('../graph/image').then((x) => x.saveImage()) },
     copyImage: { label: 'Copy the graph as an image', show: 'Shift C', keys: ['shift+c'], run: (s) => s.panes.length && void import('../graph/image').then((x) => x.copyImage()) },
+    video: { label: 'Save a video: P1 moves through the signals', show: 'Shift R', keys: ['shift+r'], run: (s) => s.panes.length && useLayout.setState({ filming: true }) },
     xyPlot: { label: 'XY plot', show: 'J', keys: ['j'], run: () => useLayout.setState((x) => ({ bottom: x.bottom === 'xy' ? null : 'xy' })) },
     table: { label: 'Samples as a table', show: 'Shift L', keys: ['shift+l'], run: () => useLayout.setState((x) => ({ bottom: x.bottom === 'table' ? null : 'table' })) },
     histogram: { label: 'Histogram: how long a signal had which values', show: 'Shift H', keys: ['shift+h'], run: () => useLayout.setState((x) => ({ bottom: x.bottom === 'histogram' ? null : 'histogram' })) },
