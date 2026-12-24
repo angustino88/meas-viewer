@@ -133,7 +133,8 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 /* Files */
 .files { position: relative; height: 100%; overflow: auto; background: var(--chrome); }
 .files .appbar { position: sticky; top: 0; z-index: 3; padding: 0 20px; }
-.files .appbar > h1 { font-size: 25px; }
+.files .appbar > h1, .welcome h1 { font-family: Michroma, var(--font); font-weight: 400; letter-spacing: .1em; text-transform: uppercase; } /* the name of the tool */
+.files .appbar > h1 { font-size: 19px; }
 .files .appbar > svg { width: 27px; height: 27px; }
 .files main { display: grid; gap: 14px; max-width: 1240px; margin: 0 auto; padding: 26px 20px; }
 .files-head { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
@@ -257,15 +258,16 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .login { position: relative; display: flex; align-items: center; min-height: 100%; padding: 40px clamp(24px, 6.5vw, 120px); overflow: hidden; color: var(--text); background: linear-gradient(#05070a, #0b1117 30%, #1d2933 60%); }
 .scene { position: absolute; inset: 0; width: 100%; height: 100%; font-family: var(--font); pointer-events: none; }
 .welcome { position: relative; display: grid; justify-items: start; gap: 14px; max-width: 420px; padding-bottom: 12vh; }
-.welcome h1 { margin-left: -.045em; font-size: clamp(68px, 7.2vw, 128px); line-height: 1; letter-spacing: -.02em; white-space: nowrap; }
+.welcome h1 { margin-left: -.05em; font-size: clamp(56px, 4.8vw, 88px); line-height: 1.1; white-space: nowrap; }
 .welcome p { text-wrap: balance; color: var(--text-2); font-size: 18px; line-height: 1.4; }
-.welcome .tagline { margin-top: -4px; color: var(--text); font-size: 23px; }
+.welcome .tagline { margin-top: 0; color: var(--text); font-size: 23px; }
 .welcome .primary { height: 48px; margin-top: 14px; padding: 0 28px; font-size: 17px; }
 .scene-motion { position: absolute; right: 20px; bottom: 20px; color: var(--text-2); background: none; border-color: transparent; }
 .scene-motion:hover { color: var(--text); }
 @media (max-width: 760px) {
   .login { align-items: flex-start; min-height: max(100%, 620px); padding-top: 9vh; }
   .welcome { padding: 0; }
+  .welcome h1 { font-size: min(11.5vw, 60px); }
 }
 
 /* Workspace */
