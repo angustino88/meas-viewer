@@ -534,7 +534,7 @@ VehicleRole = Literal[
     "yaw_rate", "acceleration_x", "acceleration_y", "steering", "brake", "gear",
     "latitude", "longitude",
     "turn_signal", "turn_left", "turn_right", "hazard",
-    "low_beam", "high_beam", "fog_front", "fog_rear",
+    "low_beam", "high_beam", "fog_front", "fog_rear", "brake_light",
     # Of the dashboard, as in processing/vocabulary.py
     "engine_speed", "power", "coolant_temperature", "battery_temperature", "outside_temperature",
     "fuel_level", "battery_level", "range", "odometer",

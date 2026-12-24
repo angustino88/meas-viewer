@@ -137,7 +137,7 @@ def _lit(role: str, table: dict[str, str], raw: np.ndarray) -> np.ndarray:
 def _lamps(
     signals: dict[str, Signal], values: dict[str, np.ndarray], texts: dict, notes: list[str]
 ) -> dict[str, np.ndarray]:
-    """Which lamps of the car are on: left, right, low_beam, high_beam, fog_front and fog_rear."""
+    """Which lamps of the car are on: left, right, the beams, the fog and brake lights."""
     lit = {role: _lit(role, texts[role], values[role]) for role in meanings.LAMPS if role in values}
     sides = {side: [lit["hazard"]] if "hazard" in lit else [] for side in ("left", "right")}
     if "turn_signal" in values:
@@ -155,7 +155,7 @@ def _lamps(
     # The lamp itself flashes, so it says more than the lever.
     found = {side: np.any(x, axis=0) for side, x in sides.items() if x}
     found |= {side: lit[f"turn_{side}"] for side in sides if f"turn_{side}" in lit}
-    return found | {x: lit[x] for x in lit if x.startswith(("low", "high", "fog"))}
+    return found | {x: lit[x] for x in lit if x.startswith(("low", "high", "fog", "brake"))}
 
 
 def _instrument(role: str, x: Signal, adjust: dict, table: dict[str, str], notes: list[str]):

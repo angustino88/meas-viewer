@@ -287,7 +287,8 @@ def _point(t: str) -> str:
 POINTS = ["rear", "rear left", "left", "front left", "front", "front right", "right",
           "rear right", "center"]  # fmt: skip
 # Lamps of the own car that are on or off
-LAMPS = ("turn_left", "turn_right", "hazard", "low_beam", "high_beam", "fog_front", "fog_rear")
+LAMPS = ("turn_left", "turn_right", "hazard", "low_beam", "high_beam", "fog_front", "fog_rear",
+         "brake_light")  # fmt: skip
 # Lamps of the dashboard. The first one that fits counts: "Not OK" is on, and "OK" is off.
 _TELLTALE = [
     ("on", re.compile(r"\b((not|nicht) (ok|okay|in ordnung|normal|fastened|buckled|closed|locked"

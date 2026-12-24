@@ -207,7 +207,7 @@ export function clusterOf({ data, pose, ratio, gear, acceleration = null, clock 
     limit: scene?.limits[0]?.text ?? '',
     gear: pose ? gearOf(gear, pose.backwards) : '',
     steering: pose && data.wheel?.[pose.index] != null ? (pose.wheel * ratio * 180) / Math.PI : null,
-    brake: pose && data.braking ? pose.braking : null,
+    brake: pose && (data.braking || data.lamps.brake_light) ? pose.braking : null,
     lamps: LAMP_ORDER.filter((x) => data.lamps[x]).map((name) => ({ name, on: pose?.lamps.includes(name) ?? false })),
     ...gaugesOf(data, pose),
     clock,
@@ -228,7 +228,7 @@ export function clusterOf({ data, pose, ratio, gear, acceleration = null, clock 
   }
 }
 
-const LAMP_NAMES: Record<CarLamp, string> = { low_beam: 'low beam', high_beam: 'high beam', fog_front: 'front fog light', fog_rear: 'rear fog light', left: 'left turn signal', right: 'right turn signal' }
+const LAMP_NAMES: Record<CarLamp, string> = { low_beam: 'low beam', high_beam: 'high beam', fog_front: 'front fog light', fog_rear: 'rear fog light', brake_light: 'brake light', left: 'left turn signal', right: 'right turn signal' }
 export const TELLTALE_NAMES: Record<Telltale, string> = {
   ready: 'ready to drive', parking_brake: 'parking brake', brake_system: 'brake warning', seat_belt: 'seat belt not fastened', airbag: 'airbag warning', door_open: 'door open', oil_pressure: 'oil pressure warning', coolant_hot: 'coolant warning',
   charging: '12 V battery warning', check_engine: 'engine warning', abs: 'ABS warning', esc: 'ESC warning', tyre_pressure: 'tyre pressure warning', fuel_low: 'low fuel', power_limited: 'power limited', ev_system: 'electric system warning',

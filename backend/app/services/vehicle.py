@@ -25,7 +25,8 @@ from app.services.instruments import suggest_instruments
 from app.services.matching import LIKELY, Row, rows_of, score, the_one, usable
 
 MOST_SETUPS = 100  # per user
-_HAD_DASHBOARD = "had_dashboard"  # kept with the options: 1 without the single doors, 2 with them
+# Kept with the options: 1 without the single doors, 2 with them, 3 with the brake light as well
+_HAD_DASHBOARD = "had_dashboard"
 
 
 @dataclass
@@ -144,6 +145,8 @@ _LAMP_NAMES = [
     (role, re.compile(text))
     for role, text in (
         ("hazard", r"\bhazards?\b|\bwarn ?blink\w*"),
+        ("brake_light", rf"\b(brake|brk|stop|brems) ?{_LIGHT}"
+                        r"( (on|active|status|state|stat|sts|left|right|center|rear|fl|rl|rr))*$"),
         ("fog_rear", rf"\bfog\b.*\b(rear|rr|re|hinten)\b|\b(rear|rr|re)\b.*\bfog\b"
                      rf"|\bnebel ?schlu(ss|ß) ?{_LIGHT}"),
         ("fog_front", r"\bfog\b.*\b(front|frnt|frt|fr)\b|\b(front|frnt|frt|fr)\b.*\bfog\b"
@@ -321,6 +324,10 @@ def remembered(s: Session, measurement_id: str, owner: str) -> VehicleSetupOut |
                 if had == 1 and all(x for key, x in found.items() if key in _DASHBOARD):
                     more = {key: x for key, x in more.items() if key in vocabulary.DOORS}
                 signals = more | signals
+            if had < 3 and "brake" in there and "brake_light" not in found:
+                rows = [x for x in rows_of(s, measurement_id) if usable(x)]
+                lamps = suggest_lamps(rows)
+                signals |= {key: x for key, x in lamps.items() if key == "brake_light"}
             return VehicleSetupOut(
                 known=True,
                 signals=signals,
@@ -348,6 +355,6 @@ def remember(s: Session, owner: str, body: VehicleSetupIn) -> None:
         s.add(row)
         old = [x.id for x in setups[MOST_SETUPS - 1 :]]
         s.execute(delete(VehicleSetup).where(VehicleSetup.id.in_(old)))
-    options = body.options.model_dump() | {_HAD_DASHBOARD: 2}
+    options = body.options.model_dump() | {_HAD_DASHBOARD: 3}
     row.signals, row.options, row.updated_at = signals, options, utcnow()
     s.commit()

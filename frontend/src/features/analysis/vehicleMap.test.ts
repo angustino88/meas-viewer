@@ -271,7 +271,7 @@ it('has an example of every input', () => {
   expect(all.filter((x) => !isFunction(x) && !other.test(x) && !there.has(x))).toEqual([])
   // Nobody has all functions with all their values.
   const functions = [...there].filter((x) => x && isFunction(x)).map((x) => x!.split('.')[1])
-  expect([...new Set(functions)]).toEqual(['acc', 'fcw', 'aeb', 'eba', 'ldw', 'lka', 'bsw', 'lca', 'rcta'])
+  expect([...new Set(functions)]).toEqual(['acc', 'fcw', 'aeb', 'eba', 'ldw', 'lka', 'bsw', 'lca', 'rcta', 'aes', 'rcw', 'rear_aeb', 'dow', 'pdc'])
 })
 
 it('gives the numbers of all objects and lines a meaning at once', () => {

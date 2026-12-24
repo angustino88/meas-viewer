@@ -19,6 +19,7 @@ host_vehicle_data.light_state.head_light,LowBeam,,,
 host_vehicle_data.light_state.high_beam,HighBeam,,,
 host_vehicle_data.light_state.front_fog_light,FogLightFront,,,
 host_vehicle_data.light_state.rear_fog_light,FogLightRear,,,
+host_vehicle_data.light_state.brake_light_state,BrakeLight,,,On as well when ACC or AEB brakes
 host_vehicle_data.vehicle_powertrain.motor.rpm,EngineSpeed,,,Dashboard. The electric car in city.blf has no engine speed
 host_vehicle_data.instrument_cluster.power,MotorPower,,,
 host_vehicle_data.instrument_cluster.fuel_level,FuelLevel,,,
@@ -75,6 +76,16 @@ host_vehicle_data.vehicle_automated_driving_function.lane_change_assist.warning_
 host_vehicle_data.vehicle_automated_driving_function.rear_cross_traffic_warning.state,RCTA_Status,,,While the car drives backwards
 host_vehicle_data.vehicle_automated_driving_function.rear_cross_traffic_warning.warning_left,RCTA_WarnLeft,,,
 host_vehicle_data.vehicle_automated_driving_function.rear_cross_traffic_warning.warning_right,RCTA_WarnRight,,,
+host_vehicle_data.vehicle_automated_driving_function.automatic_emergency_steering.state,AES_Status,,,Helps the driver who steers around something
+host_vehicle_data.vehicle_automated_driving_function.rear_collision_warning.state,RCW_Status,,,Somebody comes too fast from behind
+host_vehicle_data.vehicle_automated_driving_function.rear_collision_warning.warning,RCW_Warning,,,
+host_vehicle_data.vehicle_automated_driving_function.reverse_automatic_emergency_braking.state,RearAEB_Status,,,
+host_vehicle_data.vehicle_automated_driving_function.reverse_automatic_emergency_braking.requested_acceleration,RearAEB_DecelRequest,,,Positive because the car drives backwards
+host_vehicle_data.vehicle_automated_driving_function.door_open_warning.state,DOW_Status,,,While the car stands
+host_vehicle_data.vehicle_automated_driving_function.door_open_warning.warning_left,DOW_WarnLeft,,,
+host_vehicle_data.vehicle_automated_driving_function.door_open_warning.warning_right,DOW_WarnRight,,,
+host_vehicle_data.vehicle_automated_driving_function.parking_collision_warning.state,PDC_Status,,,While the car drives slowly
+host_vehicle_data.vehicle_automated_driving_function.parking_collision_warning.warning,PDC_Warning,,,
 sensor_data.front_radar.mounting_position.position.x,3.65,,,Radar: place
 sensor_data.front_radar.moving_object.{n}.base.position.x,Obj{n}_DistX,,,Radar: objects
 sensor_data.front_radar.moving_object.{n}.base.position.y,Obj{n}_DistY,,,

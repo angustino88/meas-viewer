@@ -191,7 +191,7 @@ function Readouts({ measurementId, signals, adjust, data, pose, dashboard }: { m
         const state = own?.values[String(value)] ?? signal.value_table?.[String(value)]
         const text = state ?? readout(changed, null, own?.unit || signal.unit, role === 'latitude' || role === 'longitude' ? 9 : 5)
         const lamp = LAMP_OF[role]
-        return [<div key={role} title={[signal.name, adjustText(own)].filter(Boolean).join(': ')}><dt>{label}</dt><dd>{((role === 'brake' && pose?.braking) || pose?.slips.some((w) => w === role)) && <i className="brake-lamp" />}{lamp && pose?.lamps.includes(lamp) && <i className={`car-lamp ${lamp}`} />}{text}{pose?.slips.some((w) => w === role) && ', slips'}</dd></div>]
+        return [<div key={role} title={[signal.name, adjustText(own)].filter(Boolean).join(': ')}><dt>{label}</dt><dd>{((role === 'brake' && pose && data?.braking?.[pose.index]) || pose?.slips.some((w) => w === role)) && <i className="brake-lamp" />}{lamp && pose?.lamps.includes(lamp) && <i className={`car-lamp ${lamp}`} />}{text}{pose?.slips.some((w) => w === role) && ', slips'}</dd></div>]
       })}
     </dl>
   )

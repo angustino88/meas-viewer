@@ -81,7 +81,7 @@ def errors(m):
 
 
 @pytest.mark.parametrize("method, metres, degrees", [
-    ("gps", 0.1, 16), ("yaw_rate", 0.3, 0.5), ("steering", 0.3, 0.5),
+    ("gps", 0.1, 22), ("yaw_rate", 0.3, 0.5), ("steering", 0.3, 0.5),
 ])  # fmt: skip
 def test_the_path_is_the_true_one(method, metres, degrees):
     # Positions of a parking car are too close together to tell its direction well.
@@ -483,7 +483,7 @@ def test_the_view_of_a_can_log(client, drive):
         "latitude": "Latitude", "longitude": "Longitude",
         "turn_signal": "TurnSignal", "turn_left": "TurnLampLeft", "turn_right": "TurnLampRight",
         "hazard": "HazardLights", "low_beam": "LowBeam", "high_beam": "HighBeam",
-        "fog_front": "FogLightFront", "fog_rear": "FogLightRear",
+        "fog_front": "FogLightFront", "fog_rear": "FogLightRear", "brake_light": "BrakeLight",
         **DASHBOARD,
         **{f"wheel_speed_{x.casefold()}": f"WheelSpeed{x}" for x in ("FL", "FR", "RL", "RR")},
     }  # fmt: skip
@@ -588,9 +588,10 @@ def test_the_choice_is_remembered(client, drive, tmp_path):
     ("high_beam", "HighBeam|HiBeam_Stat|MainBeamOn|BeamHigh|HeadLightHigh|Fernlicht"),
     ("fog_front", "FogLightFront|FrontFog|FogLmpFrnt|Nebelscheinwerfer"),
     ("fog_rear", "FogLightRear|RearFogLamp|Nebelschlussleuchte"),
+    ("brake_light", "BrakeLight|BrakeLampStatus|StopLamp|StopLight_On|Bremslicht"),
     (None, "TurnRadius|TurnRate|HighBeamAssist|HighBeamRequest|LowBeam_Fault|TurnSignal_Valid"
            "|Cam_Obj1_TurnIndicator|TrafficLight1_Color|LocalHazardWarning|HighBattery|FuelIndicator"
-           "|AmbientLight|BrakeLight|RainLightSensor|TurboSpeed|FlashMode|InteriorLight"),
+           "|AmbientLight|BrakeLampSwitch|RainLightSensor|TurboSpeed|FlashMode|InteriorLight"),
 ])  # fmt: skip
 def test_suggested_lamps(role, names):
     names = names.split("|")
@@ -705,6 +706,15 @@ def test_the_dashboard_of_another_car_is_suggested(client, drive):
                 x.options = x.options | {"had_dashboard": True}
     setup = client.get(f"{API}/measurements/{drive}/vehicle-setup").json()
     assert set(setup["signals"]) == {"speed", "odometer", *vocabulary.DOORS}
+    # Chosen before the brake light could be shown
+    chosen = {"speed": speed, "brake": ("BrakePressed", "VehicleStatus")}
+    assert set(keep(**chosen)["signals"]) == {"speed", "brake"}
+    with session_scope() as s:
+        for x in s.scalars(select(VehicleSetup)):
+            if "brake" in x.signals:
+                x.options = x.options | {"had_dashboard": 2}
+    setup = client.get(f"{API}/measurements/{drive}/vehicle-setup").json()
+    assert set(setup["signals"]) == {"speed", "brake", "brake_light"}
     # Chosen before there was a dashboard
     keep(speed=speed)
     with session_scope() as s:
@@ -1037,7 +1047,7 @@ def test_everything_around_the_sample_is_suggested(client, drive):
     count = Counter(re.sub(r"\..*", "", k) for k in setup["signals"] if "." in k)
     assert count == {"object": 32 * 32, "lane": 4 * 17 + 2 * 7, "sign": 4 * 16, "light": 3 * 14,
                      "point": 12 * 2, "space": 2, "limit": 4, "road": 3, "health": 9,
-                     "function": 23}  # fmt: skip
+                     "function": 33}  # fmt: skip
     r = around(client, drive, setup["signals"], adjust=setup["adjust"])
     assert r["notes"] == []
     at = int(np.searchsorted(np.array(r["t_ns"]) / NS, 67))

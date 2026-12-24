@@ -225,8 +225,8 @@ export function openDoors({ doors, inside }: CarModel, open: Door[]) {
 }
 
 const LIT = (color: string) => new MeshBasicMaterial({ color, toneMapped: false })
-/** Lamps of the own car that are only seen while they are on, and their light on the road. */
-export function lampsOf(): Record<CarLamp, Group> {
+/** Lamps of the own car that are only seen while they are on, and their light on the road. The brake light is always there. */
+export function lampsOf(): Record<Exclude<CarLamp, 'brake_light'>, Group> {
   const [amber, white, red] = [LIT('#ff9a0a'), LIT('#fff6d8'), LIT('#ff2718')]
   const both = (make: (sign: number) => Mesh[]) => new Group().add(...make(1), ...make(-1))
   const turn = (s: number) => new Group().add(

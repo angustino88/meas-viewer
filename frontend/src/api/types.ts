@@ -213,7 +213,7 @@ export interface TablePage { status: 'ready'; total: number; t_ns: number[]; col
 /** What a signal is in the vehicle view. */
 export type Wheel = 'wheel_speed_fl' | 'wheel_speed_fr' | 'wheel_speed_rl' | 'wheel_speed_rr'
 export type VehicleRole = 'speed' | Wheel | 'yaw_rate' | 'acceleration_x' | 'acceleration_y' | 'steering' | 'brake' | 'gear' | 'latitude' | 'longitude'
-  | 'turn_signal' | 'turn_left' | 'turn_right' | 'hazard' | 'low_beam' | 'high_beam' | 'fog_front' | 'fog_rear' | Instrument | Telltale | Door
+  | 'turn_signal' | 'turn_left' | 'turn_right' | 'hazard' | 'low_beam' | 'high_beam' | 'fog_front' | 'fog_rear' | 'brake_light' | Instrument | Telltale | Door
 /** What the dashboard shows as a number: in rpm, kW (less than 0 while it charges), degC, % and km. */
 export type Instrument = 'engine_speed' | 'power' | 'coolant_temperature' | 'battery_temperature' | 'outside_temperature' | 'fuel_level' | 'battery_level' | 'range' | 'odometer'
 /** Lamps of the dashboard. */
@@ -222,7 +222,7 @@ export type Telltale = 'check_engine' | 'oil_pressure' | 'coolant_hot' | 'chargi
 /** What can be open: the doors by their place, the trunk and the hood. */
 export type Door = 'door_fl' | 'door_fr' | 'door_rl' | 'door_rr' | 'trunk' | 'hood'
 /** Lamps that the picture shows. The sides are those of the turn signal, which the hazard lights use too. */
-export type CarLamp = 'left' | 'right' | 'low_beam' | 'high_beam' | 'fog_front' | 'fog_rear'
+export type CarLamp = 'left' | 'right' | 'low_beam' | 'high_beam' | 'fog_front' | 'fog_rear' | 'brake_light'
 export type VehicleMethod = 'all' | 'gps' | 'yaw_rate' | 'wheels' | 'lateral' | 'steering' | 'straight'
 /** Where a sensor is, in metres from the middle of the rear axle and degrees to the left, and how it measures. */
 export interface SensorOptions { x: number; y: number; z: number; yaw: number; objects_right: boolean; objects_ground: boolean; objects_center: boolean; lanes_right: boolean }

@@ -12,7 +12,7 @@ export const ROLES: { role: VehicleRole; label: string }[] = [
   { role: 'steering', label: 'Steering wheel' }, { role: 'brake', label: 'Brake' },
   { role: 'gear', label: 'Gear' }, { role: 'latitude', label: 'GPS latitude' }, { role: 'longitude', label: 'GPS longitude' },
   { role: 'turn_signal', label: 'Turn signal' }, { role: 'turn_left', label: 'Left turn lamp' }, { role: 'turn_right', label: 'Right turn lamp' }, { role: 'hazard', label: 'Hazard lights' },
-  { role: 'low_beam', label: 'Low beam' }, { role: 'high_beam', label: 'High beam' }, { role: 'fog_front', label: 'Front fog light' }, { role: 'fog_rear', label: 'Rear fog light' },
+  { role: 'low_beam', label: 'Low beam' }, { role: 'high_beam', label: 'High beam' }, { role: 'fog_front', label: 'Front fog light' }, { role: 'fog_rear', label: 'Rear fog light' }, { role: 'brake_light', label: 'Brake light' },
   { role: 'engine_speed', label: 'Engine speed' }, { role: 'power', label: 'Power of the electric motor' }, { role: 'fuel_level', label: 'Fuel' }, { role: 'battery_level', label: 'Battery of the electric car' },
   { role: 'range', label: 'Range' }, { role: 'odometer', label: 'Mileage' }, { role: 'outside_temperature', label: 'Outside temperature' }, { role: 'coolant_temperature', label: 'Coolant temperature' }, { role: 'battery_temperature', label: 'Battery temperature' },
   { role: 'ready', label: 'Ready to drive' }, { role: 'check_engine', label: 'Engine warning' }, { role: 'oil_pressure', label: 'Oil pressure warning' }, { role: 'coolant_hot', label: 'Coolant warning' }, { role: 'charging', label: '12 V battery warning' },
@@ -24,7 +24,7 @@ export const ROLES: { role: VehicleRole; label: string }[] = [
 export const DASHBOARD_ROLES: ReadonlySet<VehicleRole> = new Set(ROLES.slice(ROLES.findIndex((x) => x.role === 'engine_speed')).map((x) => x.role))
 /** The lamps of the car, and which of them each signal switches in the picture. */
 export const LAMP_OF: Partial<Record<VehicleRole, CarLamp | null>> = {
-  turn_signal: null, turn_left: 'left', turn_right: 'right', hazard: null, low_beam: 'low_beam', high_beam: 'high_beam', fog_front: 'fog_front', fog_rear: 'fog_rear',
+  turn_signal: null, turn_left: 'left', turn_right: 'right', hazard: null, low_beam: 'low_beam', high_beam: 'high_beam', fog_front: 'fog_front', fog_rear: 'fog_rear', brake_light: 'brake_light',
 }
 export const METHODS: Record<VehicleMethod, string> = { all: 'GPS and car together', gps: 'GPS', yaw_rate: 'Speed and yaw rate', wheels: 'Wheels only', lateral: 'Speed and lateral acceleration', steering: 'Speed and steering', straight: 'Speed only' }
 
@@ -171,7 +171,8 @@ export function poseAt(data: VehicleData, t: number): Pose | null {
   const between = (a: number, b: number) => a + (b - a) * part
   return {
     x: known ? between(x0, x1) : x0, y: known ? between(y0, y1) : y0, heading: between(heading[low]!, heading[next]!),
-    wheel: data.wheel?.[low] ?? 0, braking: data.braking?.[low] ?? false, backwards: data.backwards?.[low] ?? false,
+    wheel: data.wheel?.[low] ?? 0, braking: (data.lamps.brake_light ?? data.braking)?.[low] ?? false, // some functions brake without the pedal
+    backwards: data.backwards?.[low] ?? false,
     slips: (Object.keys(data.slips) as Wheel[]).filter((w) => data.slips[w]![low]), lamps: (Object.keys(data.lamps) as CarLamp[]).filter((x) => data.lamps[x]![low]), open: DOORS.filter((x) => data.telltales[x]?.[low]), index: low, way: between(wayOf(data)[low]!, wayOf(data)[next]!), speed: data.speed?.[low] ?? null,
   }
 }

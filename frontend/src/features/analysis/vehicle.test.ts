@@ -26,6 +26,9 @@ it('moves the car evenly between two points', () => {
   // Next to a gap it stays, and inside nobody knows where it is.
   expect(poseAt(data(), 2.5e9)).toMatchObject({ x: 10, y: 0 })
   expect(poseAt(data(), 3.5e9)).toBeNull()
+  // The car can brake without the pedal, and only the lamp says so.
+  expect(poseAt(data({ lamps: { brake_light: [true, false, false, false] } }), 1.5e9)).toMatchObject({ braking: true })
+  expect(poseAt(data({ lamps: { brake_light: [true, false, false, false] } }), 2e9)).toMatchObject({ braking: false })
   expect(poseAt(data(), 4e9)).toMatchObject({ x: 20, y: 10, wheel: 0 })
 })
 

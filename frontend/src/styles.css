@@ -741,6 +741,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .car-lamp.left, .car-lamp.right { background: #ff9d0a; box-shadow: none; }
 .car-lamp.high_beam { background: #4c8dff; box-shadow: none; }
 .car-lamp.fog_rear { background: #e5231b; box-shadow: none; }
+.car-lamp.brake_light { background: #e5231b; }
 .brake-lamp { display: inline-block; width: 9px; height: 9px; margin-right: 6px; background: #e5231b; border-radius: 50%; }
 .vehicle-setup { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .vehicle-setup + .vehicle-values { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--grid); }

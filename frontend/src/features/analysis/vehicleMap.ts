@@ -38,6 +38,7 @@ const HOST: { input: string; role: VehicleRole; old: string; text: string }[] = 
   { input: 'host_vehicle_data.light_state.high_beam', role: 'high_beam', old: 'host.high_beam', text: 'High beam: whether it is on. Values: 0=off|1=on' },
   { input: 'host_vehicle_data.light_state.front_fog_light', role: 'fog_front', old: 'host.fog_front', text: 'Front fog light: whether it is on' },
   { input: 'host_vehicle_data.light_state.rear_fog_light', role: 'fog_rear', old: 'host.fog_rear', text: 'Rear fog light: whether it is on' },
+  { input: 'host_vehicle_data.light_state.brake_light_state', role: 'brake_light', old: 'host.brake_light', text: 'Brake light: whether it is on. It is also on when ACC or AEB brakes, and not the driver' },
   { input: 'host_vehicle_data.vehicle_powertrain.motor.rpm', role: 'engine_speed', old: 'host.engine_speed', text: 'Speed of the engine, in rpm' },
   { input: 'host_vehicle_data.instrument_cluster.power', role: 'power', old: 'host.power', text: 'Power of the electric motor in kW: positive while it drives, less than 0 while it charges the battery. Otherwise use the Factor -1. Not from OSI, as all the others of the dashboard' },
   { input: 'host_vehicle_data.instrument_cluster.fuel_level', role: 'fuel_level', old: 'host.fuel_level', text: 'Fuel in the tank, in %. For litres, use the Unit % and the Factor 100 / size of the tank' },

@@ -85,7 +85,7 @@ export class View3D {
   private readonly controls: OrbitControls
   private readonly colors: (typeof COLORS)['light']
   private readonly own: CarModel
-  private readonly lit: Record<CarLamp, Group>
+  private readonly lit: ReturnType<typeof lampsOf>
   private readonly looks: { others: Look; people: Look; red: Material; brake: Material; head: Material }
   private readonly lane: MeshStandardMaterial
   private readonly arrows: MeshBasicMaterial

@@ -22,7 +22,7 @@ _NAMES = {
     "|autonomous emergency braking|autonomous emergency brake|collision mitigation",
     # "EAB" is no usual name, but it is written for this one.
     "eba": "eba|eab|brake assist|emergency brake assist",
-    "aes": "automatic emergency steering|evasive steering|evasive steering assist",
+    "aes": "aes|automatic emergency steering|evasive steering|evasive steering assist",
     "ldw": "ldw|ldws|lane departure|lane departure warning",
     "lka": "lka|lkas|lks|lane keep|lane keeping|lane keep assist|lane keeping assist",
     "bsw": "bsw|bsd|bsm|blind spot|blindspot|blind spot warning|blind spot detection",
@@ -41,7 +41,7 @@ _BY_WORDS = {
 _LONGEST = max(map(len, _BY_WORDS))
 # Most names have none of these, and a recording can have 500,000 names.
 _MAYBE = re.compile(
-    "acc|scc|fca|awv|cmbb|eba|eab|aeb|fcw|lka|lks|ldw|bs[dmw]|lc[aw]|rct|rcca|cta|rcw|dow|sew|pdc"
+    "acc|scc|aes|fca|awv|cmbb|eba|eab|aeb|fcw|lka|lks|ldw|bs[dmw]|lc[aw]|rct|rcca|cta|rcw|dow|sew|pdc"
     "|cruise|collision|emergency|assist|evasive|lane|blind|cross|door|exit|park",
     re.I,
 )
