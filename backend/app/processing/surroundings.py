@@ -4,13 +4,13 @@ Sensors measure from the car. Here everything stays that way: x is ahead of the 
 to the left, in metres, as in ISO 8855. The view puts it next to the car on its path.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import numpy as np
 
+from app.processing import meanings
 from app.processing.formula import Series
-from app.processing.names import words
-from app.processing.vocabulary import yes_or_no
 
 STEP = 50_000_000  # ns between two calculated moments. Radars and cameras send about as often
 SHORTEST, LONGEST = 0.5e9, 2e9  # ns. Without a new sample for so long, nothing is there any more
@@ -19,20 +19,6 @@ JUMP_X, JUMP_Y = 5.0, 2.0  # m. More from one sample to the next is another obje
 JUMP_LINE = 1.0  # m. The left line becomes the right one when the car changes the lane
 
 TYPES = ["unknown", "car", "truck", "motorcycle", "bicycle", "pedestrian"]
-_TYPE_WORDS = {
-    "pedestrian": "pedestrian ped pedal person human child fussgaenger fußgänger",
-    "bicycle": "bicycle bike cyclist bicyclist fahrrad radfahrer",
-    "motorcycle": "motorcycle motorbike motorcyclist motorrad kraftrad twowheeler",
-    "truck": "truck lorry bus van trailer lkw commercial",
-    "car": "car vehicle passenger pkw auto fourwheeler",
-}
-_NOTHING = (
-    "invalid|not valid|ungueltig|ungültig|sna|signal not available|not available|n/a|na|init"
-    "|error|fault|fehler|no object|no target|no line|no lane|none|empty|not detected|undetected"
-    "|not present|off|false|no|nein|aus"
-)
-NOTHING = set(_NOTHING.split("|"))
-NO_NUMBER = NOTHING - {"none", "empty", "off", "false", "no", "nein", "aus"}
 
 
 @dataclass
@@ -51,35 +37,37 @@ def moments(start: int, end: int) -> np.ndarray:
 
 
 def type_of(text: str) -> int:
-    a = words(text) | set(text.casefold().split())
-    for name, known in _TYPE_WORDS.items():
-        if a & set(known.split()):
-            return TYPES.index(name)
-    return 0
+    name = meanings.meaning("object.type", text)
+    return TYPES.index(name) if name in TYPES else 0
+
+
+def _those(table: dict[str, str], what: Callable[[str], bool]) -> list[float]:
+    """The numbers whose text says this."""
+    return [float(k) for k, text in table.items() if what(text)]
 
 
 def without_errors(s: Series, table: dict[str, str]) -> Series:
     """Numbers that only mean "not available" are no measured distance."""
-    bad = [float(k) for k, text in table.items() if text.strip().casefold() in NO_NUMBER]
+    bad = _those(table, meanings.no_value)
     return Series(s.t, np.where(np.isin(s.v, bad), np.nan, s.v)) if bad else s
 
 
 def is_there(s: Series, table: dict[str, str]) -> Series:
     """1 while something is seen: from the texts, otherwise from any number above 0."""
-    bad = [float(k) for k, text in table.items() if text.strip().casefold() in NOTHING]
-    return Series(s.t, ((s.v > 0) & ~np.isin(s.v, bad)).astype("float64"))
+    v = s.v > 0
+    for number, text in table.items():
+        if (said := meanings.there(text)) is not None:
+            v = np.where(s.v == float(number), said, v)
+    return Series(s.t, v.astype("float64"))
 
 
-def flag(s: Series, table: dict[str, str], starting: bool = False) -> Series:
+def flag(s: Series, table: dict[str, str], key: str) -> Series:
     """1 for yes and 0 for no: from the texts, otherwise from any number above 0."""
     v = np.where(np.isfinite(s.v), s.v > 0, np.nan)
+    means = {meanings.YES: 1.0, meanings.NO: 0.0, meanings.INVALID: np.nan}
     for number, text in table.items():
-        word = text.strip().casefold()
-        said = True if starting and word.startswith("init") else yes_or_no(text)
-        if word in NO_NUMBER - {"error", "fault", "fehler", "init" if starting else ""}:
-            v[s.v == float(number)] = np.nan
-        elif said is not None:
-            v[s.v == float(number)] = said
+        if said := meanings.meaning(key, text):
+            v[s.v == float(number)] = means[said]
     return Series(s.t, v)
 
 
@@ -91,22 +79,24 @@ def share(s: Series, unit: str) -> Series:
 
 
 class Texts:
-    """The texts of all states. The values are the places in this list."""
+    """The texts of all states, and what they mean. The values are the places in these lists."""
 
     MOST = 300  # of one signal. With more, it is no state
 
     def __init__(self) -> None:
         self.all: list[str] = []
-        self._at: dict[str, int] = {}
+        self.means: list[str] = []  # "" when it is not known
+        self._at: dict[tuple[str, str], int] = {}
 
-    def _place(self, text: str) -> int:
-        if text not in self._at:
-            self._at[text] = len(self.all)
+    def _place(self, text: str, means: str) -> int:
+        if (text, means) not in self._at:
+            self._at[text, means] = len(self.all)
             self.all.append(text)
-        return self._at[text]
+            self.means.append(means)
+        return self._at[text, means]
 
     def read(
-        self, s: Series, table: dict[str, str], factor: float, offset: float, unit: str
+        self, key: str, s: Series, table: dict[str, str], factor: float, offset: float, unit: str
     ) -> Series:
         """A number without a text is a text too: "80 km/h"."""
         numbers = np.unique(s.v[np.isfinite(s.v)])
@@ -115,15 +105,17 @@ class Texts:
         known = {float(k): text.strip() for k, text in table.items()}
         v = np.full(len(s.v), np.nan)
         for number in numbers:
-            text = known.get(float(number)) or f"{number * factor + offset:.10g} {unit}".strip()
-            if text.casefold() not in NO_NUMBER:
-                v[s.v == number] = self._place(text)
+            text = known.get(float(number), "")
+            means = meanings.meaning(key, text) if text else ""
+            text = text or f"{number * factor + offset:.10g} {unit}".strip()
+            if means != meanings.INVALID:
+                v[s.v == number] = self._place(text, means)
         return Series(s.t, v)
 
 
 def without_these(s: Series, table: dict[str, str]) -> Series:
     """IDs without those that mean that there is nothing, such as 0=invalid."""
-    bad = [float(k) for k, text in table.items() if text.strip().casefold() in NOTHING]
+    bad = _those(table, meanings.nothing)
     return Series(s.t, np.where(np.isin(s.v, bad), np.nan, s.v)) if bad else s
 
 

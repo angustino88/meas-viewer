@@ -6,11 +6,12 @@ import type { Group, SensorOptions, SignalInfo, VehicleOptions, VehicleSetup as 
 import { download } from '../../shared/download'
 import { IconButton, Notice } from '../../shared/ui'
 import { signalsOf } from '../workspace/compare'
+import { MeaningEditor } from './MeaningEditor'
 import { SignalPicker } from './SignalPicker'
 import { adjustText, canMove, chosenSignals, type Draft, hasWheels, namesOf, partOf, ROLES, sameSetup, useVehicle } from './vehicle'
 import { type KindName, KINDS, type Side as LineSide, SIDES, valuesOf } from './vehicleInputs'
 import {
-  inputFor, inputOf, isAround, isListed, isSensorName, keyFor, kindOf, MOST_SENSORS, NEW_SENSOR, numbersOf, optionsOf, others, readKey, readMapping, sensorsOf, splitKey, without, writeMapping,
+  adjusted, inputFor, inputOf, isAround, isListed, isSensorName, keyFor, kindOf, MOST_SENSORS, NEW_SENSOR, numbersOf, optionsOf, others, readKey, readMapping, sensorsOf, splitKey, without, writeMapping,
 } from './vehicleMap'
 
 const MOST_BYTES = 2e6
@@ -45,6 +46,7 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
   const close = () => useVehicle.setState({ draft: null, editing: false, problems: [] })
   /** Another signal for these inputs. What a mapping changed at the old one does not count for it. */
   const put = (gone: (key: string) => boolean, signals: Record<string, string>) => { const rest = without(current, gone); change({ ...rest, signals: { ...rest.signals, ...signals } }) }
+  const edit = (key: string, label: string) => <MeaningEditor key={`${key} ${current.signals[key]}`} measurementId={measurementId} input={key} label={label} groups={groups} current={current} onChange={(to) => change({ adjust: adjusted(current, key, to) })} />
   const keep = useMutation({
     mutationFn: () => api.saveVehicleSetup({ signals: namesOf(current, groups), options: current.options }),
     onSuccess: () => {
@@ -93,7 +95,7 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
         </div>
       )}
       {ROLES.map(({ role, label }) => (
-        <Row key={role} label={label} title={inputOf(role)} groups={groups} value={chosen.get(role) ?? null} note={adjustText(current.adjust[role])}
+        <Row key={role} label={label} title={inputOf(role)} groups={groups} value={chosen.get(role) ?? null} note={adjustText(current.adjust[role])} edit={() => edit(role, label)}
           onPick={(s) => put((key) => key === role, { [role]: s.id })} onClear={() => put((key) => key === role, {})} />
       ))}
       {wheels && chosen.has('speed') && <Choice label="Speed from" value={current.options.speed_signal} no="the wheels" yes="the speed signal" onChange={(speed_signal) => option({ speed_signal })} />}
@@ -109,9 +111,9 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
       )}
       {(wheels || chosen.has('steering')) && <NumberField label="Wheelbase" title="From the front axle to the rear axle" value={current.options.wheelbase} min={0.5} max={15} unit="m" onChange={(wheelbase) => option({ wheelbase })} />}
       {(!sensors.length || sensors.includes('')) && (
-        <Around sensor="" groups={groups} current={current} put={put} option={option} />
+        <Around sensor="" groups={groups} current={current} put={put} option={option} edit={edit} />
       )}
-      {sensors.filter(Boolean).map((sensor) => <Sensor key={sensor} sensor={sensor} groups={groups} current={current} put={put} option={option} onRemove={() => remove(sensor)} />)}
+      {sensors.filter(Boolean).map((sensor) => <Sensor key={sensor} sensor={sensor} groups={groups} current={current} put={put} option={option} edit={edit} onRemove={() => remove(sensor)} />)}
       <NewSensor taken={sensors} onAdd={(name) => option({ sensors: { ...current.options.sensors, [name]: { ...NEW_SENSOR } } })} />
       <div className="vehicle-buttons">
         {(setup.known || !sameSetup(current, setup)) && <button type="button" onClick={close}>Cancel</button>}
@@ -121,7 +123,7 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
   )
 }
 
-interface PartProps { sensor: string; groups: Group[]; current: Draft; put: (gone: (key: string) => boolean, signals: Record<string, string>) => void; option: (options: Partial<VehicleOptions>) => void }
+interface PartProps { sensor: string; groups: Group[]; current: Draft; put: (gone: (key: string) => boolean, signals: Record<string, string>) => void; option: (options: Partial<VehicleOptions>) => void; edit: (key: string, label: string) => ReactNode }
 
 /** One of several sensors: where it is, and what it sees. */
 function Sensor({ onRemove, ...props }: PartProps & { onRemove: () => void }) {
@@ -190,7 +192,7 @@ const countText = (props: PartProps, kind: KindName) => { const n = chosenOf(pro
 
 /** One row for each value of a thing. Those that the picture does not need are below “More”. */
 function Values({ kind, n = '', ...props }: PartProps & { kind: KindName; n?: string }) {
-  const { sensor, groups, current: { signals, adjust }, put } = props
+  const { sensor, groups, current: { signals, adjust }, put, edit } = props
   const byId = signalsOf(groups)
   const numbered = kindOf(kind).how === 'numbered'
   const listed = isListed(signals, kind, sensor)
@@ -204,7 +206,7 @@ function Values({ kind, n = '', ...props }: PartProps & { kind: KindName; n?: st
     const pick = (s: SignalInfo) => put(mine, numbered ? Object.fromEntries([...others(byId.get(s.id)!, groups, listed)].map(([i, x]) => [keyFor(kind, i, value, sensor), x.signal.id])) : { [key]: s.id })
     const note = [all.size > 1 && `${all.size} of them`, first && adjustText(adjust[key])].filter(Boolean).join(', ')
     return (
-      <Row key={key} label={label} title={`${text}\n${inputFor(kind, numbered && !listed ? '{n}' : n, value, sensor)}`} groups={groups} value={byId.get(first?.[1] ?? '')?.signal ?? null} note={note} onPick={pick} onClear={() => put(mine, {})} />
+      <Row key={key} label={label} title={`${text}\n${inputFor(kind, numbered && !listed ? '{n}' : n, value, sensor)}`} groups={groups} value={byId.get(first?.[1] ?? '')?.signal ?? null} note={note} edit={() => edit(key, label)} onPick={pick} onClear={() => put(mine, {})} />
     )
   }
   const more = values.filter(([, x]) => x.more)
@@ -268,14 +270,21 @@ function Lines(props: PartProps) {
   )
 }
 
-const Row = ({ label, title, groups, value, note, onPick, onClear }: { label: string; title?: string; groups: Group[]; value: SignalInfo | null; note?: string; onPick: (signal: SignalInfo) => void; onClear: () => void }) => (
-  <div className="vehicle-role" title={title}>
-    <span>{label}</span>
-    <SignalPicker groups={groups} value={value} onPick={onPick} />
-    <IconButton icon="close" label={`No signal for ${label}`} disabled={!value} onClick={onClear} />
-    {value && note && <small className="muted">{note}</small>}
-  </div>
-)
+function Row({ label, title, groups, value, note, edit, onPick, onClear }: { label: string; title?: string; groups: Group[]; value: SignalInfo | null; note?: string; edit: () => ReactNode; onPick: (signal: SignalInfo) => void; onClear: () => void }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <div className="vehicle-role" title={title}>
+        <span>{label}</span>
+        <SignalPicker groups={groups} value={value} onPick={onPick} />
+        <IconButton icon="edit" label={`What the numbers of ${label} mean`} aria-expanded={open && !!value} disabled={!value} onClick={() => setOpen(!open)} />
+        <IconButton icon="close" label={`No signal for ${label}`} disabled={!value} onClick={onClear} />
+        {value && note && <small className="muted">{note}</small>}
+      </div>
+      {open && value && edit()}
+    </>
+  )
+}
 
 const Choice = ({ label, value, no, yes, onChange }: { label: string; value: boolean; no: string; yes: string; onChange: (value: boolean) => void }) => (
   <label className="vehicle-role">

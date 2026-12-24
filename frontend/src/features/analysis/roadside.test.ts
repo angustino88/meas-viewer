@@ -1,20 +1,21 @@
 import { expect, it } from 'vitest'
 import type { SurroundingsData, VehicleOptions } from '../../api/types'
-import { lampsOf, signKind } from './roadside'
-import { dashes, edgeHeight, isPredicted, pointOf, sceneAt } from './surroundings'
+import { dashes, edgeHeight, pointOf, sceneAt } from './surroundings'
 import { NEW_SENSOR } from './vehicleMap'
 
 const options = { objects_from: 3.65, objects_from_z: 0.2, lanes_from: 3.65, sensors: { cam: { ...NEW_SENSOR, x: 2, z: 1 }, radar: { ...NEW_SENSOR, x: 3.65 } } } as unknown as VehicleOptions
-const TEXTS = ['Speed limit', '50 km/h', 'red yellow', 'front left', 'Predicted', 'Dashed', 'Guard rail', '0', 'Map', 'Give way']
+const TEXTS = ['Speed limit', '50 km/h', 'red yellow', 'front left', 'Predicted', 'Dashed', 'Guard rail', '0', 'Map', 'Give way', 'AMBER']
+const MEANS = ['speed limit', '', 'red yellow', 'front left', 'predicted', 'dashed', 'guard rail', '', 'map', 'give way', 'yellow']
 const all = (v: number | null) => [v, v, v]
 const said = (text: string) => all(TEXTS.indexOf(text))
 const scene = (more: Partial<SurroundingsData>, hidden: string[] = [], t = 0) =>
-  sceneAt({ status: 'ready', t_ns: [0, 5e7, 1e8], objects: [], lanes: {}, signs: [], lights: [], spaces: {}, road: {}, limit: {}, health: {}, texts: TEXTS, notes: [], ...more }, t, options, 10, hidden)
+  sceneAt({ status: 'ready', t_ns: [0, 5e7, 1e8], objects: [], lanes: {}, signs: [], lights: [], spaces: {}, road: {}, limit: {}, health: {}, texts: TEXTS, means: MEANS, notes: [], ...more }, t, options, 10, hidden)
 
-it('knows signs and lamps by the words of their types', () => {
-  expect(['SPEED_LIMIT_50', 'End of speed limit', 'Stop', 'Give way', 'No overtaking', 'No entry', 'Warning', 'City'].map(signKind))
-    .toEqual(['limit', 'end', 'stop', 'yield', 'ban', 'no_entry', 'warning', 'other'])
-  expect(['Red', 'red yellow', 'AMBER', 'Green', 'Off', 'Unknown'].map(lampsOf)).toEqual([['red'], ['red', 'yellow'], ['yellow'], ['green'], [], []])
+it('knows signs and lamps by what the server says they mean', () => {
+  const kinds = (types: string[]) => types.map((x) => scene({ signs: [{ key: '1', type: said(x) }] }).signs[0]!.kind)
+  expect(kinds(['Speed limit', 'Give way', 'Predicted'])).toEqual(['limit', 'yield', 'other'])
+  const lamps = (color: string) => scene({ lights: [{ key: '1', color: said(color) }] }).lights[0]!.lamps
+  expect([lamps('red yellow'), lamps('AMBER'), lamps('0')]).toEqual([['red', 'yellow'], ['yellow'], []])
 })
 
 it('puts signs and lights at their places', () => {
@@ -48,7 +49,7 @@ it('draws the free space from the sensor on', () => {
 })
 
 it('knows to which point of an object the sensor measures', () => {
-  expect(['front', 'rear left', 'Right', 'Center', 'Unknown'].map(pointOf)).toEqual([{ along: 0.5, aside: 0 }, { along: -0.5, aside: 0.5 }, { along: 0, aside: -0.5 }, { along: 0, aside: 0 }, null])
+  expect(['front', 'rear left', 'right', 'center', ''].map(pointOf)).toEqual([{ along: 0.5, aside: 0 }, { along: -0.5, aside: 0.5 }, { along: 0, aside: -0.5 }, { along: 0, aside: 0 }, null])
   const car = { key: 'radar/1', id: all(12), distance_x: all(20), distance_y: all(3), length: all(4), width: all(2), point: said('front left'), type: all(1) }
   const [one] = scene({ objects: [car] }).objects
   expect([one!.x, one!.y, one!.key, one!.slot]).toEqual([expect.closeTo(21.65), expect.closeTo(2), '12', '1']) // the rest of it is closer to us, and further to the right
@@ -58,7 +59,6 @@ it('knows to which point of an object the sensor measures', () => {
 })
 
 it('shows what a sensor only guesses', () => {
-  expect(['Predicted', 'measured', 'not measured', 'Coasted'].map(isPredicted)).toEqual([true, false, true, true])
   const [one] = scene({ objects: [{ key: 'radar/1', distance_x: all(20), distance_y: all(0), state: said('Predicted'), selected: all(1), ttc: all(2.5), existence: all(0.7), acceleration_x: all(-1.5), cycles: all(12) }] }).objects
   expect(one).toMatchObject({ predicted: true, selected: true, ttc: 2.5 })
   expect(one!.facts).toEqual(expect.arrayContaining([['Existence', '70 %'], ['Acceleration', '−1.5 m/s² ahead'], ['Known for', '12 cycles'], ['TTC', '2.5 s']]))
@@ -72,7 +72,7 @@ it('draws lines by their type, and the edges of the road', () => {
   expect(lines[0]).toMatchObject({ side: 'left', dashed: true, width: 0.12, edge: null })
   expect([lines[0]!.points[0]!.x, lines[0]!.points.at(-1)!.x]).toEqual([7, 32])
   expect(lines[1]).toMatchObject({ dashed: false, edge: 0.75 })
-  expect(['curb', 'Barrier', 'grass'].map(edgeHeight)).toEqual([0.12, 0.75, 0.04])
+  expect(['curb', 'guard rail', 'grass'].map(edgeHeight)).toEqual([0.12, 0.75, 0.04])
 })
 
 it('keeps the dashes where they are on the road', () => {

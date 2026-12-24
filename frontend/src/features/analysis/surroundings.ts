@@ -65,16 +65,14 @@ const middleOf = ({ x, y, along, aside, turned, closest }: Point, length: number
   const [a, b] = [along * length, aside * width]
   return [x - a * Math.cos(turned) + b * Math.sin(turned), y - a * Math.sin(turned) - b * Math.cos(turned)]
 }
-/** The point of an object to which its distances are measured, from the words for it. null: not known. */
-export function pointOf(text: string): { along: number; aside: number } | null {
-  const t = text.toLowerCase()
-  const [front, rear, left, right] = [/front|vorn/, /rear|back|hinten|heck/, /left|links/, /right|rechts/].map((x) => x.test(t))
-  if (!front && !rear && !left && !right) return /cent|middle|mitte/.test(t) ? { along: 0, aside: 0 } : null
-  return { along: front ? 0.5 : rear ? -0.5 : 0, aside: left ? 0.5 : right ? -0.5 : 0 }
+/** The point of an object to which its distances are measured: "front left". null: not known. */
+export function pointOf(name: string): { along: number; aside: number } | null {
+  if (!name) return null
+  const is = (x: string) => name.split(' ').includes(x)
+  return { along: is('front') ? 0.5 : is('rear') ? -0.5 : 0, aside: is('left') ? 0.5 : is('right') ? -0.5 : 0 }
 }
-export const isPredicted = (state: string) => /predict|extrapol|coast|guess|not.?measured|unmeasured|geschätzt|prädiziert/i.test(state)
 /** How high the edge of a road is drawn. Only its type is known, not its height. */
-export const edgeHeight = (type: string) => (/curb|kerb|bord/i.test(type) ? 0.12 : /barrier|guard|rail|planke|wall|mauer|structure/i.test(type) ? 0.75 : 0.04)
+export const edgeHeight = (type: string) => ({ curb: 0.12, 'guard rail': 0.75 }[type] ?? 0.04)
 
 const kmh = (v: number) => `${Math.round(Math.abs(v) * 3.6)} km/h`
 
@@ -140,7 +138,7 @@ export function sceneAt(data: SurroundingsData, t: number, options: VehicleOptio
     const sent = told.number('heading', 0.5)
     const heading = sent === null ? null : sent + (sensor ? (how.yaw * Math.PI) / 180 : 0)
     const moves = moving(vx, vy, own, how.objects_ground)
-    const point = pointOf(told.text('point'))
+    const point = pointOf(told.means('point'))
     // The sensor says to which point it measures, or it sees the closest side. The rest of a car behind us is still further behind.
     const from = point ? { x: px, y: py, ...point, turned: heading ?? (Math.abs(moves.moves ?? 0) > Math.PI / 2 ? Math.PI : 0) }
       : how.objects_center ? null : { x: px, y: py, along: px < 0 ? 0.5 : -0.5, aside: 0, turned: number === PEDESTRIAN ? 0 : heading ?? 0, closest: true }
@@ -152,7 +150,7 @@ export function sceneAt(data: SurroundingsData, t: number, options: VehicleOptio
       measured: Object.fromEntries(sizes.flatMap(([x, v]) => (v ? [[x, true]] : []))),
       middle, up: above(middle, height), from, ...moves, heading,
       ahead: sensor ? gap(x, reachOf({ length, width, heading, round })) : dx - options.objects_from, side: y, speed: speedText(vx, vy, own, how.objects_ground), oncoming: isOncoming(vx, vy, own, how.objects_ground),
-      predicted: isPredicted(told.text('state')), selected: told.flag('selected') ?? false, ttc: told.number('ttc'), facts: factsOfObject(told),
+      predicted: told.means('state') === 'predicted', selected: told.flag('selected') ?? false, ttc: told.number('ttc'), facts: factsOfObject(told),
     }]
   })
   const lines = Object.entries(data.lanes).flatMap(([lane, values]): Line[] => {
@@ -164,7 +162,7 @@ export function sceneAt(data: SurroundingsData, t: number, options: VehicleOptio
     if (offset === null) return []
     const [angle, curvature, change] = [told.number('angle', 0.1) ?? 0, told.number('curvature', 0.01) ?? 0, told.number('curvature_change', 0.01) ?? 0]
     const range = Math.min(told.number('range') || LINE_LENGTH, 200)
-    const [type, points, side] = [told.text('type'), [], rest as Side] as [string, Line['points'], Side]
+    const [type, points, side] = [told.means('type'), [], rest as Side] as [string, Line['points'], Side]
     for (let x = Math.max(told.number('range_start') ?? 0, 0); x <= range; x += 1) {
       const y = offset + Math.tan(angle) * x + (curvature / 2) * x ** 2 + (change / 6) * x ** 3
       const [px, py] = sensor ? place(x, y) : [x + options.lanes_from, y]
@@ -172,7 +170,7 @@ export function sceneAt(data: SurroundingsData, t: number, options: VehicleOptio
     }
     if (points.length < 2) return []
     const edge = side.startsWith('road_edge') ? edgeHeight(type) : null
-    return [{ sensor, side, points, dashed: edge === null && /dash|broken|gestrichelt|unterbrochen|dotted/i.test(type) && !/solid|durchgezogen/i.test(type), width: Math.min(told.number('marking_width') || 0.14, 0.6), edge, facts: factsOfLine(told) }]
+    return [{ sensor, side, points, dashed: edge === null && type === 'dashed', width: Math.min(told.number('marking_width') || 0.14, 0.6), edge, facts: factsOfLine(told) }]
   })
   objects.sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))
   const places = Object.entries(options.sensors).flatMap(([sensor, { x, y, z, yaw }]) => (hidden.includes(sensor) ? [] : [{ sensor, x, y, z, yaw: (yaw * Math.PI) / 180 }]))

@@ -7,6 +7,8 @@ export interface Told {
   number: (value: string, jump?: number) => number | null
   /** One of its states. '' is not known. */
   text: (value: string) => string
+  /** What this text means, as the server knows it: "Kerbstone" is "curb". '' is not known. */
+  means: (value: string) => string
   /** null: not known */
   flag: (value: string) => boolean | null
 }
@@ -36,6 +38,7 @@ export function reader(data: SurroundingsData, t: number) {
     }
     return {
       number, text: (value) => { const n = number(value); return n === null ? '' : data.texts[n] ?? '' },
+      means: (value) => { const n = number(value); return n === null ? '' : data.means[n] ?? '' },
       flag: (value) => { const n = number(value); return n === null ? null : n > 0 },
     }
   }

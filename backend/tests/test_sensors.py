@@ -21,7 +21,7 @@ from test_vehicle import (  # noqa: F401
     nothing_chosen,
 )
 
-from app.processing import vocabulary
+from app.processing import meanings, vocabulary
 from app.processing.formula import Series
 from app.processing.surroundings import Texts, flag, line, moments, share, without_these
 from app.samples import (
@@ -163,15 +163,17 @@ def test_keys(key, good):
     ("Level 3", None), ("Notice", None),
 ])  # fmt: skip
 def test_yes_or_no(text, said):
-    assert vocabulary.yes_or_no(text) is said
+    assert meanings.yes_or_no(text) is said
 
 
 def test_flags_and_shares():
-    assert flag(series(0, 1, 2), {}).v.tolist() == [0, 1, 1]
+    assert flag(series(0, 1, 2), {}, "health.blind").v.tolist() == [0, 1, 1]
     # The texts win over the numbers.
-    turned = flag(series(0, 1, 7), {"0": "Blind", "1": "Not blind", "7": "Not available"}).v
+    turned = flag(
+        series(0, 1, 7), {"0": "Blind", "1": "Not blind", "7": "Not available"}, "health.blind"
+    ).v
     assert turned[:2].tolist() == [1, 0] and np.isnan(turned[2])
-    assert flag(series(0, 1), {"0": "Init", "1": "Running"}, starting=True).v[0] == 1
+    assert flag(series(0, 1), {"0": "Init", "1": "Running"}, "health.starting").v[0] == 1
     assert share(series(0.2, 1), "").v.tolist() == [0.2, 1]
     assert share(series(20, 100), "").v.tolist() == [0.2, 1]
     assert share(series(0.5, 1), "%").v.tolist() == [0.005, 0.01]
@@ -179,14 +181,14 @@ def test_flags_and_shares():
 
 
 def test_texts():
-    texts = Texts()
+    texts, key = Texts(), "light.color"
     table = {"1": "Red", "2": "Green", "7": "SNA"}
-    assert texts.read(series(1, 2, 7, 9), table, 1, 0, "").v[[0, 1, 3]].tolist() == [0, 1, 2]
-    assert texts.all == ["Red", "Green", "9"]
-    assert texts.read(series(50, 80), {}, 1, 0, "km/h").v.tolist() == [3, 4]
+    assert texts.read(key, series(1, 2, 7, 9), table, 1, 0, "").v[[0, 1, 3]].tolist() == [0, 1, 2]
+    assert texts.all == ["Red", "Green", "9"] and texts.means == ["red", "green", ""]
+    assert texts.read(key, series(50, 80), {}, 1, 0, "km/h").v.tolist() == [3, 4]
     assert texts.all[3:] == ["50 km/h", "80 km/h"]
     with pytest.raises(ValueError, match="too many"):
-        texts.read(series(*range(400)), {}, 1, 0, "")
+        texts.read(key, series(*range(400)), {}, 1, 0, "")
 
 
 def test_a_line_as_a_polynomial():

@@ -63,6 +63,10 @@ export function partOf({ signals, adjust }: Pick<Draft, 'signals' | 'adjust'>, g
   return { signals: Object.fromEntries(keys.map((key) => [key, signals[key]!])), adjust: Object.fromEntries(keys.flatMap((key) => (adjust[key] ? [[key, adjust[key]]] : []))) }
 }
 
+/** Everything as the file says it. */
+export const NO_ADJUST: Adjust = { factor: 1, offset: 0, unit: '', values: {} }
+export const isAdjusted = (a: Adjust) => a.factor !== 1 || a.offset !== 0 || !!a.unit || Object.keys(a.values).length > 0
+
 /** The changes of a mapping in short, such as "× 2, in m". */
 export function adjustText(a: Adjust | undefined): string {
   if (!a) return ''

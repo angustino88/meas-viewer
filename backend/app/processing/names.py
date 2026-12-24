@@ -94,9 +94,14 @@ def _split_all(text: str) -> list[str] | None:
     return None
 
 
+def split_words(name: str) -> list[str]:
+    """ "Gear_NotReverse" and "GearNotReverse": gear, not, reverse."""
+    return [x.casefold() for x in _PARTS.findall(name)]
+
+
 @lru_cache(maxsize=200_000)
 def words(name: str) -> frozenset[str]:
-    parts = [p for x in _PARTS.findall(name) for p in _split(x.casefold())]
+    parts = [p for x in split_words(name) for p in _split(x)]
     # "St" is a state, but "StWhl" is the steering wheel.
     for i, following in enumerate(parts[1:]):
         if parts[i] == "st" and _CANONICAL.get(following) == "wheel":

@@ -5,8 +5,6 @@ lane.left.offset, health.blind. With several sensors the name of the sensor come
 front_radar/object.3.distance_x.
 """
 
-import re
-
 # What a number is calculated with, what it is taken for when it has no unit, and what it measures
 METRES = ("m", "m", "length")
 SPEED = ("m/s", "m/s", "speed")
@@ -96,20 +94,3 @@ def split(key: str) -> tuple[str, str, str, str]:
     kind, _, rest = rest.partition(".")
     which, _, value = rest.rpartition(".")
     return sensor, kind, which, value
-
-
-# What the texts of a yes-or-no signal say. "Not blind" is no, and so is "OK".
-_NO = re.compile(
-    r"^(no|not|non|none|off|false|ok|okay|normal|inactive|clear|constant|free|good|valid|nein|aus"
-    r"|inaktiv|nicht|kein\w*|i\.? ?o\.?)\b"
-)
-_YES = re.compile(
-    r"^((yes|on|true|active|ja|an|ein|aktiv|high|hot|too|over|out)\b"
-    r"|blind|block|fail|fault|error|defe[ck]t|misaligned|flash|blink|overheat|fehler)"
-)
-
-
-def yes_or_no(text: str) -> bool | None:
-    """None: the number says it."""
-    text = text.strip().casefold().replace("_", " ")
-    return False if _NO.match(text) else True if _YES.match(text) else None

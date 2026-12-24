@@ -1,0 +1,319 @@
+"""What the texts of states mean: that "Gear_Rear", "R-Gang" and "REVERSE" are all the reverse gear.
+
+Every maker writes these texts differently. Here they become one of a few known words, which the
+calculation and the picture use. Only what is clear is recognized. Everything else stays "", so that
+the view can ask the user for it. A number without a text is never guessed.
+"""
+
+import re
+
+from app.processing import vocabulary
+from app.processing.names import split_words
+
+INVALID = "invalid"  # the signal says nothing at this moment
+YES, NO = "yes", "no"
+NOT_REVERSE = "not reverse"  # of a gear, nothing else matters
+
+
+def said(text: str) -> str:
+    """ "Gear_NotReverse" as "gear not reverse"."""
+    return " ".join(split_words(text))
+
+
+def _rules(**known: str) -> list[tuple[str, re.Pattern]]:
+    """The underscore in a name stands for a space. The first one that fits counts."""
+    return [(name.replace("_", " "), re.compile(words)) for name, words in known.items()]
+
+
+_NOTHING = (
+    "invalid|not valid|ungueltig|ungültig|sna|signal not available|not available|n a|na|init"
+    "|error|fault|fehler|no object|no target|no line|no lane|none|empty|not detected|undetected"
+    "|not present|off|false|no|nein|aus"
+)
+_NOTHING_ALONE = set(_NOTHING.split("|"))
+_NO_ANSWER_ALONE = _NOTHING_ALONE - {"none", "empty", "off", "false", "no", "nein", "aus"}
+_FAULTS = {"error", "fault", "fehler", "init"}
+_NO_ANSWER = re.compile(
+    r"\b(invalid|ungueltig|ungültig|sna|unavailable"
+    r"|(not|nicht) (available|valid|verfuegbar|verfügbar|gueltig|gültig))\b"
+)
+_NO_VALUE = re.compile(
+    r"\b(undefined|not defined|unknown|unbekannt|reserved|reserviert"
+    r"|(?<!no )(?<!not )(error|fault|fehler)(?! (free|frei)))\b"
+)
+_NOTHING_THERE = re.compile(
+    r"\b((no|kein\w*) (object|objekt|target|ziel|track|line|linie|lane|sign|light|marking)"
+    r"|not (detected|present|seen|tracked|existing|active)|undetected|inactive|empty)\b"
+)
+_THERE = re.compile(
+    r"\b(yes|ja|on|true|valid|gueltig|gültig|present|detected|exists?|available|confirmed|tracked"
+    r"|active|aktiv)\b"
+)
+
+
+def no_answer(text: str, faults: bool = True) -> bool:
+    """Whether it only says that there is no state now. With `faults`, "Error" does too."""
+    t = said(text)
+    return t in (_NO_ANSWER_ALONE if faults else _NO_ANSWER_ALONE - _FAULTS) or bool(
+        _NO_ANSWER.search(t)
+    )
+
+
+def no_value(text: str) -> bool:
+    """The same for the text of a number that is measured, such as 4095="Undefined"."""
+    return no_answer(text) or bool(_NO_VALUE.search(said(text)))
+
+
+def nothing(text: str) -> bool:
+    """Whether it says that there is no such thing, such as no object."""
+    return (
+        said(text) in _NOTHING_ALONE or no_answer(text) or bool(_NOTHING_THERE.search(said(text)))
+    )
+
+
+def there(text: str) -> bool | None:
+    """None: the number says it."""
+    return False if nothing(text) else True if _THERE.search(said(text)) else None
+
+
+_NOT = re.compile(r"\b(no|not|non|un|nicht|kein\w*)\b")
+# What the texts of a yes-or-no signal say. "Not blind" is no, and so is "OK".
+_BAD = re.compile(r"\b((not|nicht|non) (ok|okay|in ordnung)|n ?i ?o)\b")
+_NO = re.compile(
+    r"^(no|not|non|none|off|false|ok|okay|normal|inactive|clear|constant|free|good|valid|nein|aus"
+    r"|inaktiv|nicht|kein\w*|i ?o)\b|\b(error|fault|fehler) (free|frei)\b"
+)
+_YES = re.compile(
+    r"^((yes|on|true|active|ja|an|ein|aktiv|high|hot|too|over|out)\b"
+    r"|blind|block|fail|fault|error|defe[ck]t|misaligned|flash|blink|overheat|fehler)"
+)
+_NO_INSIDE = re.compile(r"\b(no|not|non|nicht|kein\w*|off|inactive|inaktiv|false|ok|normal)\b")
+_YES_INSIDE = re.compile(
+    r"\b(yes|on|true|active|aktiv|detected|blind\w*|block(ed|age)|fail(ed|ure)|fault|error|defe[ck]t"
+    r"|misaligned|flashing|blinking|overheat\w*|dirty|selected|passed|relevant|crossed)\b"
+)
+
+
+def yes_or_no(text: str) -> bool | None:
+    """None: the number says it."""
+    t = said(text)
+    if _BAD.search(t):
+        return True
+    for no, yes in ((_NO, _YES), (_NO_INSIDE, _YES_INSIDE)):
+        if no.search(t):
+            return False
+        if yes.search(t):
+            return True
+    return None
+
+
+# More than one of these in a text is no gear, such as "Between_R_and_N".
+_GEARS = _rules(
+    reverse=r"\b(r|rg|rw|rev|rear|(revers|backward|rueckw|rückw)\w*)\b",
+    neutral=r"\b(n|neutral\w*|leerlauf)\b",
+    park=r"\b(p|park|parking|parken|parkstellung|parksperre)\b",
+    forward=r"\b(d|s|m|drive|sport|manual|forwards?|(vorwaerts|vorwärts)\w*)\b",
+)
+_FORWARD = re.compile(r"\b([1-9]\d?(st|nd|rd|th)?|first|second|third|fourth|fifth|sixth)\b")
+_BRAKE = _rules(
+    released=r"\b(released|unpressed|off|false|inactive|inaktiv|aus|unbetaetigt|unbetätigt"
+    r"|(no|not|nicht) (\w+ )?(pressed|applied|actuated|active|braking|aktiv|betaetigt|betätigt"
+    r"|gedrueckt|gedrückt)|no|nein|no brak\w*)\b",
+    pressed=r"\b(pressed|depressed|applied|actuated|braking|on|true|yes|ja|active|activated|aktiv"
+    r"|ein|an|betaetigt|betätigt|gedrueckt|gedrückt)\b",
+)
+_TYPES = _rules(
+    pedestrian=r"\b(ped|peds|pedestrians?|persons?|people|humans?|child|children"
+    r"|(fussg|fußg|fußg)\w+)\b",
+    motorcycle=r"\b(motor ?(cycl|bik)\w*|motorr\w+|kraftr\w+|moped|ptw|two ?wheelers?)\b",
+    bicycle=r"\b(bicycles?|bikes?|cyclists?|bicyclists?|fahrrad|radfahrer)\b",
+    truck=r"\b(trucks?|lorry|bus|buses|vans?|trailers?|lkw|hgv|commercial|heavy vehicle"
+    r"|semi ?trailer)\b",
+    car=r"\b(cars?|vehicles?|veh|vhcl|passenger|pkw|autos?|four ?wheelers?|suv|fzg|fahrzeug)\b",
+    other=r"\b(unknown|other|unbekannt|sonstige\w*|unclassified)\b",
+)
+_STATES = _rules(
+    predicted=r"predict|extrapol|coast|guess|(not|nicht) (measured|updated|gemessen)|unmeasured"
+    r"|geschätzt|geschaetzt|prädiziert|praediziert",
+    measured=r"\b(measured|updated|gemessen|detected|seen)\b",
+)
+_LINES = _rules(
+    solid=r"solid|durchgezogen|continuous",
+    dashed=r"dash|broken|gestrichelt|unterbrochen|dotted|\bdots\b",
+    curb=r"curb|kerb|bord",
+    guard_rail=r"barrier|guard|\brail|planke|wall|mauer|structure",
+    grass=r"grass|gras\b|gravel|soil|banquet|bankett",
+)
+_SIGNS = _rules(
+    end_of_speed_limit=r"\bend\b|\bende\b|aufhebung|cancel|derestrict",
+    speed_limit=r"speed|\blimit|tempo|geschw|zul.*höchst",
+    stop=r"\bstop\b",
+    give_way=r"give ?way|yield|vorfahrt ge",
+    no_entry=r"no entry|do not enter|einfahrt",
+    no_overtaking=r"overtak|passing|überhol|ueberhol",
+    prohibition=r"prohibit|\bban\b|verbot|\bno ",
+    warning=r"warn|danger|gefahr|achtung",
+)
+_RED, _YELLOW = r"\b(red|rot|rouge)", r"(yellow|amber|orange|gelb|jaune)"
+_LIGHTS = _rules(
+    red_yellow=rf"{_RED}.*{_YELLOW}|{_YELLOW}.*{_RED}",
+    red=rf"{_RED}(e|es|er)?\b",
+    yellow=_YELLOW,
+    green=r"green|grün|gruen|\bvert\b",
+    off=r"\b(off|dark|aus)\b",
+)
+
+
+def _gear(t: str) -> str:
+    if _NOT.search(t):
+        return ""
+    found = [name for name, words in _GEARS if words.search(t)]
+    if not found and _FORWARD.search(t):
+        return "forward"
+    return found[0] if len(found) == 1 else ""
+
+
+def _first(rules: list[tuple[str, re.Pattern]], t: str, negated: bool = True) -> str:
+    """With `negated`, "no car" is not a car."""
+    if negated and _NOT.search(t):
+        return ""
+    return next((name for name, words in rules if words.search(t)), "")
+
+
+def _point(t: str) -> str:
+    """The point of an object to which its distances are measured."""
+    front, rear, left, right = (
+        bool(re.search(words, t))
+        for words in (
+            r"front|vorn|\bf[lr]\b", r"rear|back|hinten|heck|\br[lr]\b",
+            r"left|links|\b[fr]l\b", r"right|rechts|\b[fr]r\b",
+        )
+    )  # fmt: skip
+    if front and rear or left and right:
+        return ""
+    if name := " ".join(
+        x for x, on in (("front", front), ("rear", rear), ("left", left), ("right", right)) if on
+    ):
+        return name
+    return "center" if re.search(r"cent|middle|mitte", t) else ""
+
+
+POINTS = ["rear", "rear left", "left", "front left", "front", "front right", "right",
+          "rear right", "center"]  # fmt: skip
+_READ = {
+    "gear": _gear,
+    "brake": lambda t: _first(_BRAKE, t, False),
+    "object.type": lambda t: _first(_TYPES, t),
+    "object.state": lambda t: _first(_STATES, t, False),
+    "object.point": _point,
+    "lane.type": lambda t: _first(_LINES, t),
+    "sign.type": lambda t: _first(_SIGNS, t, False),
+    "light.color": lambda t: _first(_LIGHTS, t),
+}
+_CHOICES = {
+    "gear": ["reverse", "forward", "neutral", "park"],
+    "brake": ["pressed", "released", INVALID],
+    "object.type": ["car", "truck", "motorcycle", "bicycle", "pedestrian", "other"],
+    "object.state": ["measured", "predicted", INVALID],
+    "object.point": [*POINTS, INVALID],
+    "lane.type": ["solid", "dashed", INVALID],
+    "sign.type": ["speed limit", "end of speed limit", "stop", "give way", "no overtaking",
+                  "no entry", "prohibition", "warning", INVALID],
+    "light.color": ["off", "red", "yellow", "green", "red yellow", INVALID],
+    # These are only shown as a text, so that every other text is as good.
+    "object.movement": ["moving", "stopped", "stationary", INVALID],
+    "object.direction": ["oncoming", "same", "crossing", INVALID],
+    "lane.color": ["white", "yellow", "blue", INVALID],
+    "sign.unit": ["km/h", "mph", INVALID],
+    "light.arrow": ["left", "straight on", "right", INVALID],
+    "limit.source": ["camera", "map", INVALID],
+    "health.status": ["init", "ok", "reduced", "fault", INVALID],
+}  # fmt: skip
+_EDGES = ["curb", "guard rail", "grass", INVALID]
+
+
+def _about(key: str) -> tuple[str, object]:
+    """gear, or object.type for front_radar/object.3.type, and how its numbers are read."""
+    if "." not in key:
+        return key, None
+    _, kind, _, name = vocabulary.split(key)
+    return f"{kind}.{name}", vocabulary.VALUES[kind][name]
+
+
+def understood(key: str) -> bool:
+    """Whether the meaning is used, and not only shown as it is written."""
+    about, how = _about(key)
+    return about in _READ or how != vocabulary.TEXT
+
+
+def is_state(key: str) -> bool:
+    """Whether its numbers stand for something. Otherwise they are measured."""
+    about, how = _about(key)
+    return about in _READ or how in (
+        vocabulary.TEXT, vocabulary.FLAG, vocabulary.THERE, vocabulary.TYPE,
+    )  # fmt: skip
+
+
+def is_free(key: str) -> bool:
+    """Whether any other text is shown too."""
+    return _about(key)[1] == vocabulary.TEXT
+
+
+def is_scaled(key: str) -> bool:
+    """Whether a factor, an offset and a unit can matter."""
+    about, how = _about(key)
+    return about in ("sign.value", "limit.value", "brake") or not (
+        is_state(key) or how == vocabulary.ID
+    )
+
+
+def alone(key: str, number: float, texts: bool) -> str:
+    """How a number is read that has no known meaning. `texts`: other numbers of it have one."""
+    about, how = _about(key)
+    if about == "gear":
+        return "reverse" if number in (-1, -2, -3) and not texts else NOT_REVERSE
+    if about == "brake":
+        return "pressed" if number > 0 else "released"
+    return (YES if number > 0 else NO) if how in (vocabulary.FLAG, vocabulary.THERE) else ""
+
+
+def choices(key: str) -> list[str]:
+    about, how = _about(key)
+    if about == "lane.type" and vocabulary.split(key)[2].startswith("road_edge"):
+        return _EDGES
+    if how == vocabulary.THERE:
+        return [YES, NO]
+    if how == vocabulary.FLAG:
+        return [YES, NO, INVALID]
+    return _CHOICES.get(about, [INVALID])
+
+
+def meaning(key: str, text: str) -> str:
+    """One of the known words for this input, or "" when it is not clear."""
+    about, how = _about(key)
+    plain = text.strip().casefold()
+    if plain in choices(key):
+        return plain
+    if how == vocabulary.THERE:
+        said_ = there(text)
+        return "" if said_ is None else YES if said_ else NO
+    if how == vocabulary.FLAG:
+        if no_answer(text, faults=False):
+            return INVALID
+        said_ = starts(text) if about == "health.starting" else yes_or_no(text)
+        return "" if said_ is None else YES if said_ else NO
+    if how == vocabulary.ID:
+        return INVALID if nothing(text) else ""
+    if about in _READ or how == vocabulary.TEXT:
+        if no_answer(text, faults=not about.startswith("health.")) and about != "object.type":
+            return INVALID
+        return _READ[about](said(text)) if about in _READ else ""
+    return INVALID if no_value(text) else ""
+
+
+def starts(text: str) -> bool | None:
+    """Whether a sensor is not ready yet: "Init", but not "Initialized"."""
+    t = said(text)
+    if re.search(r"^init(?!iali[sz]ed)|\bnot (ready|initiali[sz]ed)\b|\bstart(ing|up)\b", t):
+        return True
+    return yes_or_no(text)

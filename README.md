@@ -659,8 +659,9 @@ that reads 0.5 to 4 % too high, a yaw rate that is wrong by 0.25 °/s, and GPS o
 **Do not trust a whole drive without GPS.** Small errors of the sensors add up. A sensor often shows a small yaw rate while the car
 stands. The viewer measures that at every stop of at least 1 s and removes it. Without any stop the error is much larger.
 
-- Many cars send the speed without a sign. Then the viewer only knows that the car drives backwards from the text of the gear
-  (`R`, `Reverse`, `Rueckwaerts`), or from -1 when the gear has no texts.
+- Many cars send the speed without a sign. Then the viewer only knows that the car drives backwards from the text of the gear, such as
+  `R`, `Gear_Rear` or `Rueckwaertsgang`, or from -1 when the gear has no texts. Otherwise choose the number: see
+  [What the numbers mean](#what-the-numbers-mean).
 - Where samples are missing for more than 1 s (GPS: 5 s) the path has a gap. It is not guessed.
 - On a long way the car is drawn larger than it is.
 - If the path is mirrored, change **Positive yaw rate** or **Positive steering** under **Signals**.
@@ -698,9 +699,26 @@ the recording and does not calculate what would happen with other inputs.
 A sensor can be blind and still send old objects. So the state is shown next to them, and hides nothing. The list also compares the
 number of objects that the radar says with those that arrive.
 
-**The numbers of the states are different in each car**, so the viewer never guesses them. It reads the texts of the DBC or MF4 file. If
-there are none, write them in the column `values`, such as `1=red|2=yellow|3=green`. For the color of a light, the reference
-point of an object and measured or predicted, the signal is not used until then, and a note says so.
+#### What the numbers mean
+
+A gear can be 7, 14 or -1 when the car drives backwards. This is different in each car, and the same is true for the brake, the types of
+objects, signs and lines, the color of a light, and every other state.
+
+1. **By itself.** The viewer reads the texts of the DBC or MF4 file, however they are written: `Gear_Rear`, `R-Gang` and `REVERSE` are all
+   the reverse gear, `OBJ_HGV` and `Lkw` are a truck, and `Dist_SNA` is no distance. A text that is not clear, such as
+   `Between_R_and_N`, is not used.
+2. **By you.** Click the pencil next to a signal under **Signals**. It lists the numbers in this recording, with their text and what the
+   viewer understands. Choose another meaning where it is wrong or **Not known**. What you choose always wins.
+
+- For all objects of a sensor, and for all its lines, you choose it once.
+- **Another text…** is for states that are only shown, such as a zone.
+- Signals that are measured have a **factor**, an **offset** and a **unit** there, and numbers that are **invalid**, such as 4095.
+- **The reverse gear without a text.** With a yaw rate and a steering wheel, the viewer looks for the gear in which the car turns against
+  its steering wheel, and suggests it. It needs at least 2 s of turning backwards. It is only used after you click it.
+- **Keep these signals** remembers it for other recordings, and **Save mapping** writes it in the column `values`.
+
+A number without a text is never guessed. For the color of a light, the reference point of an object and measured or predicted, the signal
+is not used until you choose a meaning, and a note says so.
 
 #### Several sensors
 
@@ -828,7 +846,7 @@ Some rows as an example:
 - `{n}` is the number of the object, in the name of the signal, of the message or both. `Obj01` and `Obj1` both work.
 - `message` and `channel` are only needed when several messages have a signal with this name.
 - `factor`, `offset`, `unit` and `values` are for what the DBC file does not say, or says differently: factor · value + offset, in this unit.
-- `values` gives numbers a meaning. Types are `car`, `truck`, `motorcycle`, `bicycle` and `pedestrian`.
+- `values` gives numbers a meaning, as [the pencil](#what-the-numbers-mean) does. Types are `car`, `truck`, `motorcycle`, `bicycle` and `pedestrian`.
 - If all objects are in one message, leave out `{n}`: `sensor_data.moving_object.header.tracking_id` and so on.
 - Files with the names of earlier versions, such as `host.speed` and `object.{n}.distance_x`, can still be read.
 - Tables with `;`, `,` or tabs can be read, and numbers with a decimal comma. Save them in Excel as **CSV UTF-8**.

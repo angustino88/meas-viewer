@@ -14,24 +14,11 @@ export interface Health { sensor: string; problems: string[]; facts: Fact[]; cou
 export interface Roadside { signs: Sign[]; lights: Light[]; spaces: Space[]; limits: Limit[]; health: Health[]; roads: { sensor: string; facts: Fact[] }[] }
 export const NOTHING: Roadside = { signs: [], lights: [], spaces: [], limits: [], health: [], roads: [] }
 
-const has = (text: string, ...words: RegExp[]) => words.some((x) => x.test(text))
-/** What a sign looks like, from the words in its type. The numbers of the types are different in each car, so only words count. */
-export function signKind(type: string): SignKind {
-  const text = type.toLowerCase().replaceAll('_', ' ')
-  if (has(text, /\bend\b|\bende\b|aufhebung|cancel|derestrict/)) return 'end'
-  if (has(text, /speed|\blimit|tempo|geschw|zul.*höchst/)) return 'limit'
-  if (has(text, /\bstop\b/)) return 'stop'
-  if (has(text, /give way|yield|vorfahrt ge/)) return 'yield'
-  if (has(text, /no entry|do not enter|einfahrt/)) return 'no_entry'
-  if (has(text, /overtak|passing|überhol|ueberhol|prohibit|ban\b|verbot|\bno /)) return 'ban'
-  if (has(text, /warn|danger|gefahr|achtung/)) return 'warning'
-  return 'other'
+/** What a sign looks like, from the meaning of its type. */
+const SIGN_KINDS: Record<string, SignKind> = {
+  'speed limit': 'limit', 'end of speed limit': 'end', stop: 'stop', 'give way': 'yield', 'no overtaking': 'ban', prohibition: 'ban', 'no entry': 'no_entry', warning: 'warning',
 }
-/** Red and yellow can be on together. */
-export function lampsOf(color: string): Lamp[] {
-  const text = color.toLowerCase()
-  return [has(text, /\bred|\brot|\brouge|_red/) && 'red', has(text, /yellow|amber|orange|gelb|jaune/) && 'yellow', has(text, /green|grün|gruen|vert/) && 'green'].filter((x) => !!x) as Lamp[]
-}
+const LAMPS: readonly Lamp[] = ['red', 'yellow', 'green'] // red and yellow can be on together
 
 const capital = (text: string) => text && text[0]!.toUpperCase() + text.slice(1)
 type Mounted = (sensor: string) => { how: SensorOptions; place: (x: number, y: number) => [number, number] }
@@ -52,13 +39,13 @@ export function roadsideAt(data: SurroundingsData, t: number, options: VehicleOp
     signs: near(things(data.signs).flatMap(({ key, told }): Sign[] => {
       const [name, value, unit] = [told.text('type'), told.text('value'), told.text('unit')]
       if (!name && !value) return []
-      const kind = signKind(name)
+      const kind = SIGN_KINDS[told.means('type')] ?? 'other'
       const shown = kind === 'limit' || kind === 'end' || !['0', ''].includes(value.replace(/ .*/, '')) // a stop sign has no speed, but its value is still sent
       return [{ ...stands(key, told, factsOfSign(told)), kind, name: capital(name) || 'Sign', label: shown && kind !== 'warning' && kind !== 'stop' ? `${value} ${unit}`.trim() : '', size: told.number('width') || 0.65 }]
     })),
     lights: near(things(data.lights).flatMap(({ key, told }): Light[] => {
       const [name, x] = [told.text('color'), told.number('distance_x', 5)]
-      return name || x !== null ? [{ ...stands(key, told, factsOfLight(told)), lamps: lampsOf(name), name: capital(name) || 'Color not known', flashing: told.flag('flashing') ?? false }] : []
+      return name || x !== null ? [{ ...stands(key, told, factsOfLight(told)), lamps: LAMPS.filter((x) => told.means('color').split(' ').includes(x)), name: capital(name) || 'Color not known', flashing: told.flag('flashing') ?? false }] : []
     })),
     spaces: seen(data.spaces).flatMap(([sensor, { points }]) => {
       const { place } = mounted(sensor)
