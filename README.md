@@ -608,7 +608,7 @@ pick **Any of the … signals that match**. Then type a state such as `Failed`, 
   Messages of the DBC file that were never sent are not in the list, see **Bus health** for them.
 - The state is searched by its text, so it can have another number in every signal. Upper and lower case are the same, and `*fail*` finds
   `Test failed` too. With `≠` and `OK` you find everything that is not OK.
-- `*_Status` ends the name, `Fault*` starts it, and `*Fault*` is anywhere in it, as in the signal list. Up to 500 signals can match.
+- `*_Status` ends the name, `Fault*` starts it, and `*Fault*` is anywhere in it, as in the signal list. Up to 5,000 signals can match.
 - Other conditions, displays, **Save as check** and **Search in other recordings** work with patterns too. In other recordings, the pattern is used as it
   is, without asking for other names.
 

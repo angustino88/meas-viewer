@@ -198,7 +198,7 @@ function CheckedList({ checked, groups, stale }: { checked: CheckedSignal[]; gro
 /** A state or a number for all signals of a pattern. The states of an MF4 file are only known after its signals were read, so any text can be typed. */
 function PatternValue({ condition: { key, operator, value }, pattern, groups }: { condition: Condition; pattern: string; groups: Group[] }) {
   const id = useId()
-  const query = useMemo(() => ({ search: createSearch(pattern, { mode: 'wildcards', matchCase: false, comments: false }), read: readItem, first: (x: Item) => !!x.signal.value_table, most: 500 }), [pattern])
+  const query = useMemo(() => ({ search: createSearch(pattern, { mode: 'wildcards', matchCase: false, comments: false }), read: readItem, first: (x: Item) => !!x.signal.value_table, most: 5000 }), [pattern])
   const { hits } = useHits(listingOf(groups).usable, query)
   const texts = useMemo(() => [...new Set(hits.flatMap(({ signal }) => Object.values(signal.value_table ?? drawn.get(signal.id)?.value_table ?? {})))], [hits])
   if (operator === 'invalid') return <span className="value" />
