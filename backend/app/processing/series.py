@@ -56,14 +56,15 @@ def convert_group(
     report: Report,
 ) -> None:
     """MF4/MDF channel group to Parquet. Signals the user selected come first."""
+    first = set(first_signals)  # a pattern can select thousands
     with session_scope() as s:
         group = s.get_one(ChannelGroup, group_id)
         todo = [x for x in group.signals if x.file is None and x.kind != "unsupported"]
-        todo.sort(key=lambda x: x.id not in first_signals)
+        todo.sort(key=lambda x: x.id not in first)
         source_index, samples = group.source_index, group.sample_count
     by_channel = {x.source_index: x.id for x in todo}
-    wanted = [x.source_index for x in todo if x.id in first_signals]
-    rest = [x.source_index for x in todo if x.id not in first_signals]
+    wanted = [x.source_index for x in todo if x.id in first]
+    rest = [x.source_index for x in todo if x.id not in first]
 
     reader = MdfReader(storage.original_path(measurement_id, fmt), storage.tmp)
     try:

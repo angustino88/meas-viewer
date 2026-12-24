@@ -117,6 +117,7 @@ it('sends each file to the workspace that was open when it was added', async () 
   await addFiles([file('a.mf4')], 'one') // is on its way already
   await addFiles([file('a.mf4')], 'two')
   await settle()
-  expect(vi.mocked(api.startUpload).mock.calls.map(([body]) => body.workspace_id)).toEqual(['one', 'two'])
+  // Both are read at the same time, so either can be the first to start.
+  expect(vi.mocked(api.startUpload).mock.calls.map(([body]) => body.workspace_id).sort()).toEqual(['one', 'two'])
   expect(api.uploadDatabase).toHaveBeenCalledWith('one', expect.objectContaining({ name: 'x.dbc' }))
 })

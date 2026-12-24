@@ -13,7 +13,7 @@ from app.services import conversion
 from app.services.errors import ServiceError
 from app.storage.local import LocalStorage
 
-MOST_SIGNALS = 500  # of one pattern
+MOST_SIGNALS = 5000  # of one pattern. With 100,000 samples each, they take about 4 s
 MOST_NAMES = 10  # signals that are named with each event
 
 

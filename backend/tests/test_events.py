@@ -293,6 +293,22 @@ def test_a_pattern_with_other_conditions(client, faults):
     assert "checked" not in ask(client, faults, conditions=[late])
 
 
+def test_a_pattern_can_match_more_than_a_thousand_signals(client, tmp_path):
+    t = np.arange(10) / 10
+    quiet, failed = np.zeros(10, "uint8"), np.array([0] * 5 + [1] * 5, "uint8")
+    many = 1366
+    with MDF(version="4.10") as mdf:
+        names = [f"_Dem_AllEventsState._{i}_._state" for i in range(many)]
+        signals = [Signal(failed if i == 1200 else quiet, t, name=n) for i, n in enumerate(names)]
+        mdf.append(signals, comment="Dem")
+        path = mdf.save(tmp_path / "dem.mf4")
+    mid = upload_ready(client, path)["id"]
+    condition = {"pattern": "_Dem_AllEventsState._*_._state", "operator": "=", "value": 1}
+    r = ask(client, mid, conditions=[condition])
+    assert len(r["checked"]) == many and not any(x["problem"] for x in r["checked"])
+    assert [x["name"] for x in r["checked"] if x["times"]] == [names[1200]]
+
+
 def test_a_pattern_that_finds_nothing_says_so(client, faults, monkeypatch):
     url = f"{API}/measurements/{faults}/events"
 
