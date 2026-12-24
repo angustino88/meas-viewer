@@ -1,6 +1,6 @@
-# Measurement Viewer
+# Meadas
 
-Browser-based viewer for automotive measurement files and logs of CAN, LIN, FlexRay and Ethernet. Read-only: recordings are never changed.
+**Meadas** is the **Mea**surement **D**ata **A**nalysis **S**ystem: a browser-based viewer for automotive measurement files and logs of CAN, LIN, FlexRay and Ethernet. Read-only: recordings are never changed.
 
 ![CAN log with DBC decoding, charts and trace](docs/can-trace.png)
 

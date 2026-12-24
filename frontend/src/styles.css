@@ -257,6 +257,7 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .welcome { position: relative; display: grid; justify-items: start; gap: 14px; max-width: 420px; padding-bottom: 12vh; }
 .welcome h1 { font-size: clamp(38px, 3.6vw, 60px); line-height: 1; letter-spacing: -.01em; white-space: nowrap; }
 .welcome p { text-wrap: balance; color: var(--text-2); font-size: 18px; line-height: 1.4; }
+.welcome .tagline { margin-top: -6px; color: var(--text); font-size: 20px; }
 .welcome .primary { height: 48px; margin-top: 14px; padding: 0 28px; font-size: 17px; }
 .scene-motion { position: absolute; right: 20px; bottom: 20px; color: var(--text-2); background: none; border-color: transparent; }
 .scene-motion:hover { color: var(--text); }
