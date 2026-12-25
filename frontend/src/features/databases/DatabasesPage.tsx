@@ -112,7 +112,7 @@ export function DatabasesPage({ query }: { query: string }) {
     const find = (id: string, cluster: string) => choices.find((c) => c.id === id && c.cluster === cluster) ?? null
     show({ first: find(first!.id, before), second: find(second!.id, after) })
   }
-  const askRemove = (f: Database) => { if (confirm(`Delete “${f.filename}” from the library of “${space!.name}”?`)) { open.reset(); remove.mutate(f.id) } }
+  const askRemove = (f: Database) => { if (confirm(`Delete “${f.filename}” from the library of “${space!.name}”? Reviews and comments of its comparisons are deleted too.`)) { open.reset(); remove.mutate(f.id) } }
 
   const slot = (name: Slot, title: string, value: BusChoice | null, usable: BusChoice[], pick: (to: BusChoice | null) => void, none: string) => {
     const at = usable.findIndex((c) => sameBus(c, value))

@@ -50,11 +50,11 @@ describe('differences of two files', () => {
   })
 
   it('can be saved as a table', () => {
-    const rows = differencesTable([{ ...moved, alike: 0.816 }, difference({ status: 'removed', after: null, level: 'breaks', notes: ['Its ID now belongs to Door.'] })], 0)
-    expect(rows[1]).toEqual(['0x101', 'Motion', 'Changed', 'Breaks decoding', null, 'ID', '0x100', '0x101', null, '82%'])
-    expect(rows[4]).toEqual(['0x101', 'Motion', 'Probably renamed', 'Breaks decoding', 'YawRate', 'Byte order', 'Intel', 'Motorola', 'The old file reads other bits.', '82%'])
-    expect(rows.at(-1)).toEqual(['0x100', 'Motion', 'Removed', 'Breaks decoding', null, 'Removed message', 'Motion', '–', 'Its ID now belongs to Door.', null])
-    expect(new Set(rows.map((r) => r.length))).toEqual(new Set([10]))
+    const rows = differencesTable([{ ...moved, alike: 0.816 }, difference({ status: 'removed', after: null, level: 'breaks', notes: ['Its ID now belongs to Door.'] })], 0, [], (r) => ({ by: r.d?.status === 'removed' ? 'Ann' : null, comments: null }))
+    expect(rows[1]).toEqual(['0x101', 'Motion', 'Changed', 'Breaks decoding', null, 'ID', '0x100', '0x101', null, '82%', null, null])
+    expect(rows[4]).toEqual(['0x101', 'Motion', 'Probably renamed', 'Breaks decoding', 'YawRate', 'Byte order', 'Intel', 'Motorola', 'The old file reads other bits.', '82%', null, null])
+    expect(rows.at(-1)).toEqual(['0x100', 'Motion', 'Removed', 'Breaks decoding', null, 'Removed message', 'Motion', '–', 'Its ID now belongs to Door.', null, 'Ann', null])
+    expect(new Set(rows.map((r) => r.length))).toEqual(new Set([12]))
   })
 })
 

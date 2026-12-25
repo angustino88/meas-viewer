@@ -694,6 +694,11 @@ export type MessageDifference = Difference<DatabaseMessageHead> & { signals: Sig
 }
 /** A message of the other file. `partner` is the one that it is compared with now, and `current` says that it is the one that was asked for. */
 export interface SimilarMessage extends DatabaseMessageHead { alike: number | null; shared: number; partner: string | null; current: boolean }
+/** Who has looked at a difference, and what people say about it. The frontend chooses the keys. */
+export interface ReviewMark { key: string; by: string; at: string }
+export interface ReviewComment extends ReviewMark { id: string; text: string; can_delete: boolean }
+export interface ComparisonReview { marks: ReviewMark[]; comments: ReviewComment[] }
+export interface ReviewedFiles { before: string; after: string; before_cluster: string; after_cluster: string; node: string }
 /** Pairs of message numbers, as text: 3-5.8-9 */
 export interface PairsByHand { joined: string; apart: string }
 export interface DatabaseComparison { unread_before: number; unread_after: number; same: number; differences: MessageDifference[]; nodes: DatabaseNode[] }

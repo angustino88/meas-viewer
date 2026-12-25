@@ -32,8 +32,6 @@ export interface Step {
   before: DatabaseMessageHead
   after: DatabaseMessageHead
   alone: ReadonlySet<string> // what only one file had before
-  key: string
-  reviewed: boolean
   chosen: string | null
 }
 export const isAlone = (d: MessageDifference) => d.status !== 'changed'

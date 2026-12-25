@@ -557,7 +557,7 @@ class Adjust(BaseModel):
     factor: float = Field(default=1, allow_inf_nan=False)
     offset: float = Field(default=0, allow_inf_nan=False)
     unit: str = Field(default="", max_length=32)  # after that. Empty: as in the DBC file
-    values: dict[str, str] = Field(default={}, max_length=300)  # texts of numbers
+    values: dict[str, str] = Field(default={}, max_length=200)  # texts of numbers
 
     @field_validator("values")
     @classmethod
@@ -629,7 +629,7 @@ class MeaningsQuery(BaseModel):
 
     input: VehicleRole | Around
     ids: list[str] = Field(min_length=1, max_length=1000)
-    values: dict[str, str] = Field(default={}, max_length=300)  # as the user has written them
+    values: dict[str, str] = Field(default={}, max_length=200)  # as the user has written them
     signals: dict[VehicleRole, str] = {}  # of the own car, to find the reverse gear
     adjust: dict[VehicleRole, Adjust] = {}
 
@@ -964,6 +964,46 @@ class DatabasesCompared(BaseModel):
     # Messages that somebody has put together or separated, with their numbers: 3-5.8-9
     joined: str = ""
     apart: str = ""
+
+
+class ReviewMark(BaseModel):
+    key: str
+    by: str
+    at: datetime
+
+
+class ReviewComment(BaseModel):
+    id: str
+    key: str
+    text: str
+    by: str
+    at: datetime
+    can_delete: bool
+
+
+class ComparisonReview(BaseModel):
+    """What people have looked at, and what they say about it."""
+
+    marks: list[ReviewMark]  # of the chosen node only
+    comments: list[ReviewComment]  # the oldest first
+
+
+class ReviewedFiles(BaseModel):
+    before: str
+    after: str
+    before_cluster: str = Field("", max_length=255)
+    after_cluster: str = Field("", max_length=255)
+    node: str = Field("", max_length=200)  # and what it does. Empty: all of them
+
+
+class ReviewMarkIn(ReviewedFiles):
+    key: str = Field(min_length=1, max_length=200)
+    reviewed: bool
+
+
+class ReviewCommentIn(ReviewedFiles):
+    key: str = Field(min_length=1, max_length=200)
+    text: str = Field(max_length=2000)
 
 
 class BusComparison(BaseModel):

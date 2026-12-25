@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import type { DatabaseMessageHead, Importance, LostSignal, MessageDifference, PairsByHand } from '../../api/types'
+import type { DatabaseMessageHead, Importance, LostSignal, MessageDifference, PairsByHand, ReviewMark } from '../../api/types'
 import { download } from '../../shared/download'
 import { formatCount } from '../../shared/format'
 import { Popup } from '../../shared/Popup'
@@ -9,7 +9,8 @@ import { csvText } from '../analysis/busTable'
 import { RowList } from '../analysis/RowList'
 import type { BusChoice } from '../trace/databases'
 import { BitLayouts } from './BitLayout'
-import { countLevels, differencesTable, EFFECT, keyOf, LEVEL, LEVELS, linesOf, listRows, type ListRow, messageId, nameOf, partnerNames, type Repeated, repeatedText, STATUS, type Status, summary, withLevels } from './compare'
+import { Comments } from './Comments'
+import { countLevels, differencesTable, EFFECT, keyOf, LEVEL, LEVELS, linesOf, listRows, messagesIn, type ListRow, messageId, nameOf, partnerNames, type Repeated, repeatedText, type ReviewText, STATUS, type Status, summary, withLevels } from './compare'
 import { FitDialog } from './FitDialog'
 import { Alike, Dot, Level, Mark, Probably } from './marks'
 import { countPairs, isAlone, join, newlyAlone, NO_PAIRS, separate, type Step } from './matching'
@@ -18,17 +19,16 @@ import { currentNode, messagesOf, type NodeFilter, nodeText, ofNode } from './no
 import { comparisonQuery, messageQuery, similarQuery } from './queries'
 import type { Recording } from './RecordingChoice'
 import { Report } from './Report'
-import { useReviewed } from './reviewed'
+import { dateOf, messageKey, perPerson, reviewKey } from './review'
 import { SideBySide } from './SideBySide'
 import { Similar } from './Similar'
 import { Tabs } from './Tabs'
 import { lostQuery, placesText, UsageDialog } from './UsageDialog'
+import { useReview } from './useReview'
 import { Values } from './Values'
 
 const main = (d: MessageDifference) => (d.after ?? d.before)!
 const base = (name: string) => name.replace(/\.\w+$/, '')
-/** Who looks at another node looks at other changes, so everything has to be reviewed again. */
-const comparisonKey = (first: BusChoice, second: BusChoice, node: NodeFilter | null) => [...[first, second].map((x) => `${x.id}/${x.cluster}`), ...(node ? [node.role, node.name] : [])].join(' ')
 
 interface Props { first: BusChoice; second: BusChoice; names: [string, string]; space: string; editable: boolean; node: NodeFilter | null; pairs: PairsByHand; setPairs: (to: PairsByHand) => void }
 const NONE: MessageDifference[] = []
@@ -50,12 +50,14 @@ export function Differences({ first, second, names, space, editable, node: asked
   const [member, setMember] = useState<string | null>(null) // one message of a repeated change
   const [last, setLast] = useState<Step | null>(null)
   const view = useRef<HTMLDivElement>(null)
+  const drafts = useRef(new Map<string, string>()) // comments that are not sent yet
   const toList = useRef(false) // the button that had the focus is gone, so the list gets it
   const [tab, setTab] = useState<Tab>('changes')
   const [recording, setRecording] = useState<Recording>({ id: '', channel: null })
   const [dialog, setDialog] = useState<'usage' | 'fit' | 'export' | null>(null)
   const [printing, setPrinting] = useState(false)
-  const { reviewed, setReviewed } = useReviewed(comparisonKey(first, second, node))
+  const review = useReview(first, second, node)
+  const [talked, setTalked] = useState(false) // only what has comments
   const { bus } = first
   const everything = found.data?.differences ?? NONE
   // There can be thousands of messages, so this is not done again for each click.
@@ -83,7 +85,7 @@ export function Differences({ first, second, names, space, editable, node: asked
   const byHand = countPairs(pairs)
   // Another step, or the back button, can have changed the pairs since then.
   const step = last && last.to.joined === pairs.joined && last.to.apart === pairs.apart ? last : null
-  const undoStep = () => { if (!step) return; setReviewed(step.key, step.reviewed); setChosen(step.chosen); setMember(null); toList.current = true; setPairs(step.from) }
+  const undoStep = () => { if (!step) return; setChosen(step.chosen); setMember(null); toList.current = true; setPairs(step.from) }
   const notes = (
     <>
       <Unread count={found.data.unread_before} file={names[0]} /><Unread count={found.data.unread_after} file={names[1]} />
@@ -93,40 +95,59 @@ export function Differences({ first, second, names, space, editable, node: asked
   )
   if (!differences.length) return <>{notes}<div className="all-same"><Icon name="check" size={28} /><strong>No differences{node && ` for ${nodeText(found.data.nodes, node.name)}`}</strong><span>{node && !same ? NOTHING[node.role] : `Both files say the same about all ${formatCount(same)} message${same === 1 ? '' : 's'}${node ? ` that it ${ROLE_TEXT[node.role]}` : ''}.`}</span></div></>
 
-  const rows = open ? all.filter((r) => !reviewed.has(r.key)) : all
+  const markOf = (r: ListRow) => review.markOf(reviewKey(r))
+  const ownRow = new Set(all.map((r) => r.key))
+  /** Messages that are only in this repeated change, and have comments of their own. */
+  const inGroup = (r: ListRow) => (r.group && review.commented ? messagesIn(r.group).filter((m) => !ownRow.has(keyOf(m)) && review.commentsOf(messageKey(m)).length) : [])
+  const countComments = (r: ListRow) => review.commentsOf(reviewKey(r)).length + inGroup(r).reduce((n, m) => n + review.commentsOf(messageKey(m)).length, 0)
+  const onlyTalked = talked && review.commented // the last comment can be deleted
+  const rows = all.filter((r) => !(open && markOf(r)) && (!onlyTalked || countComments(r)))
   const at = Math.max(rows.findIndex((r) => r.key === chosen), 0)
   const shown = rows[at]
   const inside = member && shown?.group?.members.some((x) => keyOf(x.message) === member) ? full.get(member) : undefined
-  const done = all.filter((r) => reviewed.has(r.key)).length
+  const marks = all.flatMap((r) => markOf(r) ?? []), done = marks.length
   const repeats = combined ? all.flatMap((r) => r.group ?? []) : []
 
   const toggle = (level: Importance) => setLevels(new Set(LEVELS.filter((x) => levels.has(x) !== (x === level))))
   const go = (to: number) => { const row = rows[to]; if (row) { setChosen(row.key); setMember(null) } }
   /** When only the rest is listed, the next one takes the place of a reviewed one. */
-  const review = (row: ListRow, on: boolean) => { if (open && on) setChosen((rows[at + 1] ?? rows[at - 1])?.key ?? null); setReviewed(row.key, on) }
+  const tick = (row: ListRow, on: boolean) => { if (open && on) setChosen((rows[at + 1] ?? rows[at - 1])?.key ?? null); review.mark(reviewKey(row), on) }
   /** The number of a message of the old file, and of one of the new file. */
   const change = (to: PairsByHand, joined: boolean, before: DatabaseMessageHead, after: DatabaseMessageHead) => {
     const key = keyOf({ before: null, after })
-    setLast({ from: pairs, to, joined, before, after, alone: new Set(everything.filter(isAlone).map(keyOf)), key, reviewed: reviewed.has(key), chosen: shown?.key ?? null })
-    setReviewed(key, false) // there is something else to look at now
+    setLast({ from: pairs, to, joined, before, after, alone: new Set(everything.filter(isAlone).map(keyOf)), chosen: shown?.key ?? null })
     setChosen(key); setMember(null); toList.current = true; setPairs(to)
   }
   const joinIt = (before: DatabaseMessageHead, after: DatabaseMessageHead) => { setTab('changes'); change(join(pairs, [before.number, after.number]), true, before, after) }
   const takeApart = (before: DatabaseMessageHead, after: DatabaseMessageHead) => change(separate(pairs, [before.number, after.number]), false, before, after)
   const similar = { first, second, names, pairs, join: joinIt, separate: takeApart }
   const usedIn = (message: string | undefined, signal: string | null) => lost.data?.find((x) => x.message === message && x.signal === signal)?.places
-  const save = () => { setDialog(null); download(new Blob([csvText(differencesTable(listed, bus))], { type: 'text/csv' }), `${base(names[0])}_and_${base(names[1])}${node ? `_${node.name}` : ''}.csv`) }
+  const reviewOf: ReviewText = (r) => {
+    const mark = markOf(r)
+    return { by: mark ? `${mark.by}, ${dateOf(mark.at)}` : null, comments: review.commentsOf(reviewKey(r)).map((x) => `${x.by}, ${dateOf(x.at)}: ${x.text}`).join('\n') || null }
+  }
+  /** On paper, the messages of a repeated change have no place of their own. */
+  const reviewInReport: ReviewText = (r) => {
+    const { by, comments } = reviewOf(r)
+    const more = inGroup(r).flatMap((m) => review.commentsOf(messageKey(m)).map((x) => `${(m.after ?? m.before)!.name}: ${x.by}, ${dateOf(x.at)}: ${x.text}`))
+    return { by, comments: [...(comments ? [comments] : []), ...more].join('\n') || null }
+  }
+  const save = () => { setDialog(null); download(new Blob([csvText(differencesTable(listed, bus, repeats, reviewOf))], { type: 'text/csv' }), `${base(names[0])}_and_${base(names[1])}${node ? `_${node.name}` : ''}.csv`) }
 
+  const seen = shown && markOf(shown)
   const controls = shown && (
     <>
-      <label className="inline" title="This browser remembers what you have looked at"><input type="checkbox" checked={reviewed.has(shown.key)} onChange={(e) => review(shown, e.target.checked)} /> Reviewed</label>
+      <label className="inline" title={editable ? 'Everybody who can open this workspace sees it, with your name' : 'You can only view this workspace'}><input type="checkbox" checked={!!seen} disabled={!editable || !review.ready} onChange={(e) => tick(shown, e.target.checked)} /> Reviewed</label>
+      {seen && <span className="muted" title={dateOf(seen.at)}>by {seen.by}</span>}
       <IconButton icon="up" label="The one above" disabled={at === 0} onClick={() => go(at - 1)} />
       <IconButton icon="down" label="The one below" disabled={at >= rows.length - 1} onClick={() => go(at + 1)} />
     </>
   )
+  const comments = (of: string) => <Comments key={of} of={of} review={review} editable={editable} drafts={drafts.current} />
   return (
     <>
       {notes}
+      {review.error && <Notice tone="error">{review.error.message}</Notice>}
       <div className="database-summary">
         <div role="group" aria-label="How important">
           {LEVELS.map((level) => (
@@ -160,29 +181,30 @@ export function Differences({ first, second, names, space, editable, node: asked
         <div className="database-list">
           {rows.length ? (
             <RowList label="Differences" count={rows.length} selected={at} pick={go}
-              columns={[{ title: 'ID', width: '112px' }, { title: 'Message', width: '1fr' }, { title: 'Difference', width: '1fr' }, { title: '', width: '16px' }]}
-              cells={(i) => { const r = rows[i]!; return [...(r.group ? groupCells(r.group) : cells(r.d, bus)).map((x, k) => (reviewed.has(r.key) ? <span key={k} className="reviewed">{x}</span> : x)), reviewed.has(r.key) && <span title="Reviewed" className="reviewed"><Icon name="check" size={14} /><span className="sr-only">Reviewed</span></span>] }} />
-          ) : <p className="empty">{all.length ? 'Everything is reviewed.' : 'No difference matches.'}</p>}
+              columns={[{ title: 'ID', width: '112px' }, { title: 'Message', width: '1fr' }, { title: 'Difference', width: '1fr' }, { title: '', width: '46px', right: true }]}
+              cells={(i) => { const r = rows[i]!; return [...(r.group ? groupCells(r.group) : cells(r.d, bus)).map((x, k) => (markOf(r) ? <span key={k} className="reviewed">{x}</span> : x)), <Signs key="signs" mark={markOf(r)} comments={countComments(r)} />] }} />
+          ) : <p className="empty">{all.length ? open && done === all.length ? 'Everything is reviewed.' : 'Nothing that is left has a comment.' : 'No difference matches.'}</p>}
           <footer>
             <div className="progress" role="img" aria-label={`${done} of ${all.length} reviewed`}><i style={{ width: `${all.length ? (100 * done) / all.length : 0}%` }} /></div>
-            <span className="muted" role="status">{formatCount(done)} of {formatCount(all.length)} reviewed</span>
+            <span className="muted" role="status" title={perPerson(marks)}>{formatCount(done)} of {formatCount(all.length)} reviewed</span>
+            {review.commented && <label className="inline" title="List only what has comments"><input type="checkbox" checked={talked} onChange={(e) => setTalked(e.target.checked)} /> With comments</label>}
           </footer>
         </div>
         {shown?.group ? (inside ? (
-            <Changes key={member} d={inside} full={inside} first={first} second={second} names={names} usedIn={usedIn} space={space} tab={tab} setTab={setTab} similar={similar} recording={recording} setRecording={setRecording} repeated={false}
+            <Changes key={member} d={inside} full={inside} first={first} second={second} names={names} usedIn={usedIn} space={space} tab={tab} setTab={setTab} similar={similar} recording={recording} setRecording={setRecording} repeated={false} below={comments(messageKey(inside))}
               controls={<button type="button" autoFocus onClick={() => { toList.current = true; setMember(null) }}><Icon name="back" /> The {formatCount(shown.group.messages)} messages</button>} />
-          ) : <Members of={shown.group} bus={bus} names={names} controls={controls} open={(d) => setMember(keyOf(d))} />)
+          ) : <Members commentsOf={(d) => review.commentsOf(messageKey(d)).length} below={comments(reviewKey(shown))} of={shown.group} bus={bus} names={names} controls={controls} open={(d) => setMember(keyOf(d))} />)
           : shown?.d && (shown.d.status === 'changed' ? (
-            <Changes key={shown.key} d={shown.d} full={full.get(shown.key)!} first={first} second={second} names={names} usedIn={usedIn} space={space} controls={controls} tab={tab} setTab={setTab} similar={similar} recording={recording} setRecording={setRecording}
+            <Changes key={shown.key} d={shown.d} full={full.get(shown.key)!} first={first} second={second} names={names} usedIn={usedIn} space={space} controls={controls} tab={tab} setTab={setTab} similar={similar} recording={recording} setRecording={setRecording} below={comments(reviewKey(shown))}
               repeated={repeats.some((x) => x.members.some((m) => keyOf(m.message) === shown.key))} />
           ) : (
-            <Alone key={`${shown.key}/${shown.d.status}`} d={shown.d} similar={similar} head={controls} open={tab === 'similar'} setOpen={(on) => setTab(on ? 'similar' : 'changes')}
+            <Alone key={`${shown.key}/${shown.d.status}`} below={comments(reviewKey(shown))} d={shown.d} similar={similar} head={controls} open={tab === 'similar'} setOpen={(on) => setTab(on ? 'similar' : 'changes')}
               note={<p><Mark status={shown.d.status} /> Only in <b>{names[shown.d.after ? 1 : 0]}</b>. {shown.d.notes.join(' ')}</p>} />
           ))}
       </div>
       <UsageDialog open={dialog === 'usage'} onClose={() => setDialog(null)} first={first} second={second} pairs={pairs} names={names} editable={editable} />
       <FitDialog open={dialog === 'fit'} onClose={() => setDialog(null)} first={first} second={second} names={names} space={space} recording={recording} setRecording={setRecording} />
-      {printing && <Report rows={all} bus={bus} names={names} files={[first.label, second.label]} same={same} counts={counts} done={() => setPrinting(false)}
+      {printing && <Report rows={all} bus={bus} names={names} files={[first.label, second.label]} same={same} counts={counts} reviewOf={reviewInReport} done={() => setPrinting(false)}
         limits={[...(node ? [`what ${nodeText(found.data.nodes, node.name)} ${ROLE_TEXT[node.role]}`] : []), ...LEVELS.filter((x) => levels.has(x)).map((x) => LEVEL[x].name), ...(status ? [STATUS[status]] : []), ...(wanted.empty ? [] : [`“${text.trim()}”`])]} />}
     </>
   )
@@ -210,6 +232,17 @@ function Usage({ lost, show }: { lost: LostSignal[] | undefined; show: () => voi
   )
 }
 
+const CommentCount = ({ n }: { n: number }) => (n > 0 ? <span className="comment-count" title={`${n} comment${n === 1 ? '' : 's'}`}><Icon name="comment" size={14} />{n}<span className="sr-only"> comments</span></span> : null)
+
+function Signs({ mark, comments }: { mark: ReviewMark | undefined; comments: number }) {
+  return (
+    <span className="signs">
+      <CommentCount n={comments} />
+      {mark && <span title={`Reviewed by ${mark.by}, ${dateOf(mark.at)}`}><Icon name="check" size={14} /><span className="sr-only">Reviewed</span></span>}
+    </span>
+  )
+}
+
 function cells(d: MessageDifference, bus: number): ReactNode[] {
   const m = main(d)
   return [
@@ -229,6 +262,7 @@ interface ChangesProps extends Omit<Props, 'editable' | 'node' | 'pairs' | 'setP
   d: MessageDifference // what the list has of it
   full: MessageDifference
   repeated: boolean
+  below: ReactNode
   controls: ReactNode
   tab: Tab
   setTab: (to: Tab) => void
@@ -238,7 +272,7 @@ interface ChangesProps extends Omit<Props, 'editable' | 'node' | 'pairs' | 'setP
   usedIn: (message: string | undefined, signal: string | null) => { kind: string; name: string }[] | undefined
 }
 
-function Changes({ d: listed, full, repeated, first, second, names, space, controls, tab, setTab, similar, recording, setRecording, usedIn }: ChangesProps) {
+function Changes({ d: listed, full, repeated, below, first, second, names, space, controls, tab, setTab, similar, recording, setRecording, usedIn }: ChangesProps) {
   const [every, setEvery] = useState(false)
   const d = every ? full : listed
   const lines = linesOf(d, first.bus)
@@ -259,6 +293,7 @@ function Changes({ d: listed, full, repeated, first, second, names, space, contr
       ) : at === 'values' ? <Values first={first} second={second} numbers={{ before: full.before!.number, after: full.after!.number }} names={names} space={space} recording={recording} setRecording={setRecording} />
         : at === 'similar' ? <SimilarTo d={full} {...similar} />
         : <Both d={full} first={first} second={second} names={names} view={at} />}
+      {below}
     </section>
   )
 }
@@ -274,10 +309,10 @@ function SimilarTo({ d, join, separate, ...rest }: { d: MessageDifference } & Ch
 }
 
 /** A message that only one of the files has. How many others are like it stands on the tab, because it can be one of them. */
-function Alone({ d, similar, head, note, open, setOpen }: { d: MessageDifference; similar: Choosing; head: ReactNode; note: ReactNode; open: boolean; setOpen: (open: boolean) => void }) {
+function Alone({ d, similar, head, note, below, open, setOpen }: { d: MessageDifference; similar: Choosing; head: ReactNode; note: ReactNode; below: ReactNode; open: boolean; setOpen: (open: boolean) => void }) {
   const { first, second, pairs } = similar
   const found = useQuery(similarQuery(first, second, pairs, d.after ? 'after' : 'before', main(d).number))
-  return <Details of={d.after ? second : first} number={main(d).number} head={head} note={note}
+  return <Details of={d.after ? second : first} number={main(d).number} head={head} note={note} below={below}
     more={{ name: `Similar messages${found.data ? ` (${found.data.length})` : ''}`, open, show: setOpen, content: <SimilarTo d={d} {...similar} /> }} />
 }
 
@@ -321,7 +356,7 @@ function Both({ d, first, second, names, view }: { d: MessageDifference; first: 
 }
 
 /** Everything that has the same change. */
-function Members({ of, bus, names, controls, open }: { of: Repeated; bus: number; names: string[]; controls: ReactNode; open: (d: MessageDifference) => void }) {
+function Members({ of, bus, names, controls, below, commentsOf, open }: { of: Repeated; bus: number; names: string[]; controls: ReactNode; below: ReactNode; commentsOf: (d: MessageDifference) => number; open: (d: MessageDifference) => void }) {
   return (
     <section className="database-details">
       <div className="detail-head"><h3>{repeatedText(of)}</h3><span className="spacer" />{controls}</div>
@@ -329,9 +364,10 @@ function Members({ of, bus, names, controls, open }: { of: Repeated; bus: number
       <div className="table-scroll">
         <table className="data-table changes">
           <thead><tr><th>ID</th><th>Message</th>{of.ofSignals && <th>Signal</th>}</tr></thead>
-          <tbody>{of.members.map(({ message, signal }, i) => <tr key={i}><td>{messageId(bus, main(message))}</td><td><button type="button" className="link" title="Show everything that is different in this message" onClick={() => open(message)}>{main(message).name}</button></td>{of.ofSignals && <td>{signal}</td>}</tr>)}</tbody>
+          <tbody>{of.members.map(({ message, signal }, i) => <tr key={i}><td>{messageId(bus, main(message))}</td><td><button type="button" className="link" title="Show everything that is different in this message" onClick={() => open(message)}>{main(message).name}</button><CommentCount n={commentsOf(message)} /></td>{of.ofSignals && <td>{signal}</td>}</tr>)}</tbody>
         </table>
       </div>
+      {below}
     </section>
   )
 }

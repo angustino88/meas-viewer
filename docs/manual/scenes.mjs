@@ -81,6 +81,26 @@ async function changed(t, tab) {
   if (tab) await t.page.getByRole('tab', { name: tab }).click()
 }
 
+/**
+ * What two people have reviewed in these files: who has looked at a message, and [message, who, time, text] of the
+ * comments. Only for the picture, because the others are taken from the same files at the same time.
+ */
+async function reviewed({ page }, marks, comments = []) {
+  await page.route('**/databases/compare/review?*', async (route) => {
+    const url = new URL(route.request().url())
+    const files = new URLSearchParams(['before', 'after'].map((x) => [x, url.searchParams.get(x)]))
+    const { differences } = await (await page.request.get(`${url.origin}/api/v1/databases/compare?${files}`)).json()
+    const key = (name) => {
+      const { before, after } = differences.find((d) => (d.after ?? d.before).name === name)
+      return `${before?.number ?? ''}-${after?.number ?? ''}`
+    }
+    await route.fulfill({ json: {
+      marks: Object.entries(marks).map(([name, by]) => ({ key: key(name), by, at: '2026-03-12T10:20:00' })),
+      comments: comments.map(([name, by, at, text], i) => ({ id: String(i), key: key(name), by, at, text, can_delete: true })),
+    } })
+  })
+}
+
 export const SCENES = {
   // ------------------------------------------------------------------ first steps
   login: (t) => signedOut(t, 1240, 700),
@@ -327,11 +347,18 @@ export const SCENES = {
     await t.page.getByRole('row', { name: /VehicleStatus/ }).click()
   },
   'database-compare': async (t) => {
+    await reviewed(t, { SteeringSensor: 'Ann Example' })
     await changed(t)
-    // Something is reviewed already. Then the message of the picture again.
-    await t.page.getByRole('row', { name: /SteeringSensor/ }).click()
-    await t.page.getByRole('checkbox', { name: 'Reviewed', exact: true }).check()
-    await t.page.getByRole('row', { name: /VehicleStatus/ }).click()
+    await t.page.waitForSelector('.signs svg')
+  },
+  'database-review': async (t) => {
+    await reviewed(t, { SteeringSensor: 'Ann Example', VehicleStatus: 'Bob Example', VehicleDynamics: 'Bob Example' }, [
+      ['VehicleStatus', 'Bob Example', '2026-03-12T10:20:00', 'The supplier has confirmed the new factor of BrakePressure.'],
+      ['VehicleStatus', 'Ann Example', '2026-03-12T11:05:00', 'Thanks. I change our displays.'],
+      ['TirePressure', 'Bob Example', '2026-03-12T11:30:00', 'Do we need this message?'],
+    ])
+    await changed(t)
+    await t.page.waitForSelector('.review-comments li')
   },
   'database-library': async (t) => {
     await t.size(1240, 340)

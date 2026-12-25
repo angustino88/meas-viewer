@@ -2,7 +2,6 @@ import { expect, it } from 'vitest'
 import type { Database } from '../../api/types'
 import { addressOf, findBus, readAddress } from './address'
 import { bitsOf, onPage, pagesOf, rowsOf } from './layout'
-import { withReviewed } from './reviewed'
 
 const signal = (name: string, start: number, length: number, more: { byte_order?: string; multiplexer?: string | null } = {}) => ({ name, start, length, byte_order: 'little_endian', multiplexer: null, ...more })
 
@@ -54,10 +53,4 @@ it('finds the bus of an address, or one that fits', () => {
   expect(findBus(files, { id: 'a', cluster: 'Can' }, lin)).toBeNull() // another kind of bus, and the only other one is itself
   expect(findBus(files, { id: 'b', cluster: '' }, lin)?.cluster).toBe('Other')
   expect(findBus(files, { id: 'c', cluster: '' })).toBeNull()
-})
-
-it('remembers what was reviewed, the last comparison first', () => {
-  expect(withReviewed([['x', ['1']], ['y', ['2']]], 'y', new Set(['2', '3']))).toEqual([['y', ['2', '3']], ['x', ['1']]])
-  expect(withReviewed([['x', ['1']]], 'x', new Set())).toEqual([])
-  expect(withReviewed(Array.from({ length: 60 }, (_, i) => [String(i), ['1']]), 'new', new Set(['1']))).toHaveLength(40)
 })

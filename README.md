@@ -540,7 +540,10 @@ recording. A file has up to 50 MB (`MV_MAX_DATABASE_BYTES`). What is open is in 
   ID. Half of a signal counts for its name, a quarter for its place, and a quarter for length, type, factor, offset and unit. Names that many messages have, such as
   `Counter`, count less. The name of the message does not count. **Compare** and **Separate** choose the pairs by hand. They are in the address of the page as numbers of
   messages, and the browser remembers them for the last 40 comparisons. A message that was separated is not matched with another one by itself. **All buses** does not use them.
-- **Reviewed** is kept in the browser, for the last 40 comparisons. Each node has its own.
+- **Reviewed** and comments are on the server, for the two files (and buses) in this order, with the name of the person and the time. Whoever can open both files sees them, and whoever
+  can edit the workspace of the first file can add some. Each node has its own marks, but the comments are the same for all. The first one who ticks a message stays. Comments are
+  deleted by their author or an owner of the workspace. Marks and comments mean exactly these two messages, so another pair chosen by hand starts without them. The page asks for news
+  every 15 seconds. Two buses can have 1,000 comments of up to 2,000 characters. They go when one of the two files is deleted.
 - **Bit layout** has bit 7 on the left. Three and more bytes without a signal are one row. Multiplexed signals are drawn for one number of the multiplexer.
 - **Values** reads the same frames with both files, also when only one of them knows their ID. It has minimum, maximum and mean, and up to 160 points of a curve
   for up to 40 signals. Of more than 100,000 frames, only each second, third, … is read. Values in another unit are converted into that of the old file, and count

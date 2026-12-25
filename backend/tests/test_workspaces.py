@@ -153,6 +153,16 @@ def test_what_each_role_can_do(samples):
     changes = [
         ("POST", f"{API}/measurements/uploads", {"json": upload_body}),
         ("POST", f"{API}/databases/compare/usage", {"json": both}),
+        (
+            "PUT",
+            f"{API}/databases/compare/review",
+            {"json": both | {"key": "0-0", "reviewed": True}},
+        ),
+        (
+            "POST",
+            f"{API}/databases/compare/review/comments",
+            {"json": both | {"key": "0-0", "text": "x"}},
+        ),
         ("POST", f"{m}/bookmarks", {"json": bookmark}),
         ("POST", f"{m}/databases", {"json": {"database_id": database, "can_channel": 1}}),
         ("PATCH", m, {"json": {"keep": True}}),
@@ -176,6 +186,7 @@ def test_what_each_role_can_do(samples):
         (f"{API}/databases/compare", {"before": database, "after": database}),
         (f"{API}/databases/compare/buses", {"before": database, "after": database}),
         (f"{API}/databases/compare/usage", {"before": database, "after": database}),
+        (f"{API}/databases/compare/review", {"before": database, "after": database}),
         (
             f"{API}/databases/compare/similar",
             {"before": database, "after": database, "side": "after", "number": 0},
@@ -199,7 +210,7 @@ def test_what_each_role_can_do(samples):
         assert eve.request(method, url, **options).status_code == 404, (method, url)
     # One of the two files is hers.
     pair = {"before": dbc(eve, samples), "after": database}
-    for what in ("", "/buses", "/usage"):
+    for what in ("", "/buses", "/usage", "/review"):
         assert eve.get(f"{API}/databases/compare{what}", params=pair).status_code == 404
     one = pair | {"side": "before", "number": 0}
     assert eve.get(f"{API}/databases/compare/similar", params=one).status_code == 404

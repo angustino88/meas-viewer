@@ -548,7 +548,7 @@ This shows what is new in the next version of a file, before you use it.
 2. The numbers at the top say how many messages are different, and how much that matters. Click **Breaks decoding** to see only these messages, and click it again to see all.
 3. The list on the left has every message that is not the same, the most important ones first. Click one to see what has changed.
 4. **What it means** says what the change does, for example that values read too high with the old file.
-5. Tick **Reviewed** when you have looked at a message. The line below the list shows how far you are. **Hide reviewed** leaves only the rest.
+5. Tick **Reviewed** when you have looked at a message. The line below the list shows how far you are. **Hide reviewed** leaves only the rest. Others see it too, see [Review together](#database-review).
 
 ![What is different in the new version of a DBC file](database-compare.png)
 
@@ -565,8 +565,26 @@ A message with several changes counts for each of them.
 - **Different kinds of files** can be compared too, for example a DBC file with one bus of an ARXML file. Both must describe the same kind of bus.
 - **Show it to others:** the address of the page has both files. Copy it for a colleague who can open the workspace. **Export** saves the list as a CSV file for Excel, or prints a report. In the print window you can also save it as a PDF, for example for the supplier of the file.
 
+## Review together {#database-review}
+
+Several people can share the work on one comparison. Everyone who can open the workspace of the files sees the same review.
+
+1. Copy the address of the page, and send it to your colleagues.
+2. Tick **Reviewed** at each message that you have looked at. Your name is next to it, and the others see it after a few seconds. In the list, reviewed messages have a check mark. Point at it to see who it was, and when.
+3. Write what the others should know into **Write a comment**, below the changes, and click **Comment**. Your name and the time are added.
+4. The list shows how many comments a message has. Tick **With comments** below the list to see only these messages.
+
+![Who has looked at a message, and what they say about it](database-review.png)
+
+- Point at the number of reviewed messages below the list to see how many each person has done.
+- You can comment on a repeated change too, and on each of its messages.
+- The trash can deletes your own comment. The owner of the workspace can delete all comments.
+- **Export** has the names and the comments too, in the CSV file and in the report. Look at them before you send it to somebody outside.
+- People who can only view the workspace see everything, but cannot tick or comment.
+- When you join or separate two messages by hand, there is something else to look at. So the new pair is not reviewed, and has no comments. They come back when you undo it.
+
 ::: note
-What you have **Reviewed** is remembered in this browser only. Others do not see it.
+A review belongs to these two files, in this order. The next version of a file starts with a new one. When one of the files is deleted from the workspace, its reviews and comments are deleted too.
 :::
 
 ## Only one node {#database-node}
@@ -581,7 +599,7 @@ A database has the messages of all nodes, which are the ECUs on the bus. Often o
 - Of a message that the node only receives, you see changes of the message, and of the signals that this node reads. A change in another signal does not matter to it, so it is not in the list.
 - The numbers at the top, the list and **Export** are only about this node then. **Used in this workspace** still counts all nodes.
 - **A node with a new name** is one node in the list, for example **GNSS (was GPS)**. It is found because it still sends and receives the same. Check it yourself when the list says **probably was**.
-- **Reviewed** is separate for each node, because each has other changes.
+- **Reviewed** is separate for each node, because each has other changes. Comments are the same for all.
 - **Node** is also there when only one file is open. Then the list has only the messages of the node.
 
 ::: note

@@ -1,6 +1,6 @@
 import type {
   AiFoundList, AiSignals, AiVehicle, Attachment, AuthConfig, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
-  Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, LostSignal, PairsByHand, SimilarMessage, Match, Meanings, Measurement, Member, Method, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
+  Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ReviewedFiles, Match, Meanings, Measurement, Member, Method, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   NamedSignal, Report, Trash, UploadState, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows,
 } from './types'
 
@@ -262,6 +262,10 @@ export const api = {
   compareDatabases: (before: DatabaseBus, after: DatabaseBus, pairs: PairsByHand) => request<DatabaseComparison>(`/databases/compare?${both(before, after)}&${new URLSearchParams({ ...pairs })}`),
   similarMessages: (before: DatabaseBus, after: DatabaseBus, pairs: PairsByHand, side: 'before' | 'after', number: number, text: string) =>
     request<SimilarMessage[]>(`/databases/compare/similar?${both(before, after)}&${new URLSearchParams({ ...pairs, side, number: String(number), text })}`),
+  comparisonReview: (files: ReviewedFiles) => request<ComparisonReview>(`/databases/compare/review?${new URLSearchParams({ ...files })}`),
+  markReviewed: (body: ReviewedFiles & { key: string; reviewed: boolean }) => send<ComparisonReview>('PUT', '/databases/compare/review', body),
+  addReviewComment: (body: ReviewedFiles & { key: string; text: string }) => send<ComparisonReview>('POST', '/databases/compare/review/comments', body),
+  removeReviewComment: (id: string) => send<void>('DELETE', `/databases/compare/review/comments/${id}`),
   compareBuses: (before: string, after: string) => request<BusComparison[]>(`/databases/compare/buses?${new URLSearchParams({ before, after })}`),
   lostSignals: (before: DatabaseBus, after: DatabaseBus, pairs: PairsByHand) => request<LostSignal[]>(`/databases/compare/usage?${both(before, after)}&${new URLSearchParams({ ...pairs })}`),
   renameSignals: (before: DatabaseBus, after: DatabaseBus, pairs: PairsByHand, signals: { message: string; signal: string }[]) =>

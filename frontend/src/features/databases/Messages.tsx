@@ -64,7 +64,7 @@ const TABS: { id: Tab; name: string }[] = [{ id: 'signals', name: 'Signals' }, {
 export interface MoreTab { name: string; open: boolean; show: (open: boolean) => void; content: ReactNode }
 
 /** Everything that the file says about one message. `head` is on the right of its name, and `note` below. */
-export function Details({ of, number, found, head, note, more }: { of: BusChoice; number: number; found?: Search; head?: ReactNode; note?: ReactNode; more?: MoreTab }) {
+export function Details({ of, number, found, head, note, more, below }: { of: BusChoice; number: number; found?: Search; head?: ReactNode; note?: ReactNode; more?: MoreTab; below?: ReactNode }) {
   const message = useQuery(messageQuery(of, number))
   const [tab, setTab] = useState<Tab>('signals')
   if (message.error) return <Notice tone="error">{message.error.message}</Notice>
@@ -79,6 +79,7 @@ export function Details({ of, number, found, head, note, more }: { of: BusChoice
       <Facts m={m} />
       {tabs.length > 0 && <Tabs label="Details" tabs={tabs} chosen={at} choose={(to) => { more?.show(to === 'more'); if (to !== 'more') setTab(to) }} />}
       {at === 'more' ? more!.content : !m.signals.length ? <p className="muted">This message has no signals of its own.</p> : (tab === 'signals' ? <SignalTable signals={m.signals} found={found} /> : <BitLayouts sides={[{ message: m }]} />)}
+      {below}
     </section>
   )
 }

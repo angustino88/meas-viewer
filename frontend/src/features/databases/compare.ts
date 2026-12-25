@@ -77,6 +77,8 @@ export interface Repeated {
   members: { message: MessageDifference; signal: string | null }[]
   messages: number
 }
+/** Each message of a repeated change once. */
+export const messagesIn = ({ members }: Repeated) => [...new Map(members.map(({ message }) => [keyOf(message), message])).values()]
 /** So many messages must have it. Fewer are easier to read one by one. */
 export const LEAST_REPEATED = 5
 /** These are different in every message, and one has to look at each of them. */
@@ -174,15 +176,23 @@ export const summary = ({ changes, signals }: MessageDifference) =>
 
 export const PROBABLY = 'Probably renamed'
 
-/** All differences as a table for another program, for example for the supplier of the file. */
-export const differencesTable = (differences: MessageDifference[], bus: number) => [
-  ['ID', 'Message', 'Difference', 'Effect', 'Signal', 'What', 'Before', 'After', 'Note', 'Alike'],
+/** Who has looked at something, and what people say about it, as text for a table. */
+export type ReviewText = (row: ListRow) => { by: string | null; comments: string | null }
+
+/** All differences as a table for another program, for example for the supplier of the file. What was reviewed as a repeated change comes last. */
+export const differencesTable = (differences: MessageDifference[], bus: number, repeated: Repeated[], reviewOf: ReviewText) => [
+  ['ID', 'Message', 'Difference', 'Effect', 'Signal', 'What', 'Before', 'After', 'Note', 'Alike', 'Reviewed by', 'Comments'],
   ...differences.flatMap((d) => {
     const m = (d.after ?? d.before)!
     const start = [messageId(bus, m), m.name]
+    const { by, comments } = reviewOf({ key: keyOf(d), level: d.level, d })
     return d.status === 'changed'
-      ? linesOf(d, bus).map((x) => [...start, x.sure ? STATUS[x.status] : PROBABLY, LEVEL[x.level].name, x.signal, x.what, x.before, x.after, x.note, d.alike === null ? null : alikeText(d.alike)])
-      : [[...start, STATUS[d.status], LEVEL[d.level].name, null, `${STATUS[d.status]} message`, d.before?.name ?? '–', d.after?.name ?? '–', d.notes.join(' ') || null, null]]
+      ? linesOf(d, bus).map((x) => [...start, x.sure ? STATUS[x.status] : PROBABLY, LEVEL[x.level].name, x.signal, x.what, x.before, x.after, x.note, d.alike === null ? null : alikeText(d.alike), by, comments])
+      : [[...start, STATUS[d.status], LEVEL[d.level].name, null, `${STATUS[d.status]} message`, d.before?.name ?? '–', d.after?.name ?? '–', d.notes.join(' ') || null, null, by, comments]]
+  }),
+  ...repeated.flatMap((group) => {
+    const { by, comments } = reviewOf({ key: group.key, level: group.level, group })
+    return by || comments ? [[null, `${group.messages} messages`, STATUS.changed, LEVEL[group.level].name, null, nameOf(group.what, group.ofSignals), group.before, group.after, group.note, null, by, comments]] : []
   }),
 ]
 

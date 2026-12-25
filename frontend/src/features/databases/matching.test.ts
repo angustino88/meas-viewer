@@ -25,7 +25,7 @@ describe('pairs of messages by hand', () => {
     const head = (name: string, number: number): DatabaseMessageHead => ({ name, number, id: number, extended: false, containers: [] })
     const only = (before: DatabaseMessageHead | null, after: DatabaseMessageHead | null) => ({ status: before ? 'removed' : 'added', before, after }) as MessageDifference
     const gone = only(head('Next', 3), null), right = only(head('Right', 1), null), other = only(null, head('Right', 1))
-    const step = { from: NO_PAIRS, to: NO_PAIRS, alone: new Set([keyOf(gone)]), key: '', reviewed: false, chosen: null }
+    const step = { from: NO_PAIRS, to: NO_PAIRS, alone: new Set([keyOf(gone)]), chosen: null }
     // Next takes the partner of Right.
     expect(newlyAlone([right, { status: 'changed', before: head('Next', 3), after: head('Right', 1) } as MessageDifference], { ...step, joined: true, before: head('Next', 3), after: head('Right', 1) })).toEqual([right])
     // The two that were separated are alone on purpose, and Next was before.
