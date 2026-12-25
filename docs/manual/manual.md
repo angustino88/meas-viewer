@@ -19,6 +19,7 @@ You need a current browser, such as Edge, Chrome or Firefox, and your company ac
 | Zoom, measure and compare signals | [The graph](#graph), [Values of a signal](#values), [Several recordings](#several) |
 | Find something | [Computed signals](#computed), [Events](#events) |
 | Keep a view, or give results to others | [Keep and share your work](#keep) |
+| Look for a problem together with others | [Look at a recording together](#live) |
 | Look at frames and check a bus | [Bus logs and trace](#trace), [Bus health](#bus-health) |
 | See the car, the traffic and the driver assistance | [The vehicle view](#vehicle) |
 | Let an AI find signals | [AI suggestions](#ai) |
@@ -421,6 +422,32 @@ The **star** makes a display the standard of the workspace. It opens by itself i
 
 ![Comments in the graph and in the list](bookmark.png)
 
+## Look at a recording together {#live}
+
+In a **live session**, several people look at one recording at the same time, each on their own computer. One person has control. The others see the same: signals, time, probes, and the panels below.
+
+1. Open the recording. The others must be able to open it too, see [Share a workspace](#share).
+2. Click **Live**, or press `Shift` `J`. Then click **Start live session**. You have control.
+3. Click **Copy link** and send the link to the others. Or they click **Live** next to the file in the list, or **Live** and **Join** in the open recording.
+
+![Bob sees what Ann does, and where Ann points](live.png)
+
+A dotted line with a name shows where somebody else points in the graph. The bar at the top shows who is there.
+
+| If you want to | Do this |
+|---|---|
+| Show something yourself | **Take control**. The others now see what you do |
+| Look at something else for a moment | Just do it: zoom, move a probe, or open another panel. The others do not see it |
+| See the same as the others again | **Follow** and the name of the person who has control |
+| Go back to your own view | **Leave** |
+| Leave, but keep what you see now | **Leave with this view** |
+
+Everybody who can open the recording can join and take control. New bookmarks, computed signals, DBC and ARXML files appear for all by themselves.
+
+::: note
+A live session has no sound. Use it together with a call. It ends when the last person leaves.
+:::
+
 ## Export signals {#export}
 
 1. Select signals in the graph, or nothing for all of them.
@@ -735,6 +762,7 @@ The installation, the login and all settings of the server are described in the 
 | `W` / `Shift` `W` | Export / import a signal list |
 | `Shift` `S`, `Shift` `C`, `Shift` `R` | Save a picture, copy it, save a video |
 | `Shift` `A` / `Shift` `O` | Compare / open more files as tabs |
+| `Shift` `J` | Live session |
 | `Alt` `PageDown` / `Alt` `PageUp` | Next / previous file |
 | `P` / `Ctrl` `Enter` | Lower panel / signal list on or off |
 | `F1` / `Shift` `F1` | All keys / guide |
@@ -751,6 +779,7 @@ The installation, the login and all settings of the server are described in the 
 | Files as tabs | 20 |
 | Recordings in one graph | 4 |
 | Signals of one pattern in **Events** | 5,000 |
+| Windows in one live session | 50 |
 | Values in one export | 10 million |
 | Stay signed in | 12 hours |
 
@@ -766,6 +795,12 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 
 **My recording is gone.**
 : It was probably deleted because nobody had opened it for 14 days. Upload it again, and set the pin. If somebody deleted it by hand, look into **Recently deleted**.
+
+**Nobody can join my live session.**
+: The others must be able to open the recording. Share its workspace with them, see [Share a workspace](#share). **Can view** is enough.
+
+**In a live session, I do not see what the others see any more.**
+: You have changed something yourself, so you are looking around alone. Click **Follow** in the bar at the top.
 
 **A curve looks different from my other tool.**
 : Zoomed out, a curve is drawn from fewer points, with the highest and lowest values kept. Zoom in to see each sample. Probes, statistics, events and exports always use the original samples.

@@ -43,7 +43,12 @@ export function filesWith(id: string | null, { files, user }: OpenFiles = useOpe
   return files.length > 1 && user === me() && files.some((f) => f.id === id) ? files : []
 }
 
-export const shownFile = () => /^#\/m\/([0-9a-f]{32})$/.exec(location.hash)?.[1] ?? null
+/** `#/m/<recording>`, and with `/live` behind it in the live session of this recording, see features/live. */
+export function readAddress(hash: string): { id: string; live: boolean } | null {
+  const [, id, live] = /^#\/m\/([0-9a-f]{32})(\/live)?$/.exec(hash) ?? []
+  return id ? { id, live: !!live } : null
+}
+export const shownFile = () => readAddress(location.hash)?.id ?? null
 const show = (id: string) => { location.hash = `#/m/${id}` }
 
 const plain = ({ id, filename, format }: OpenFile): OpenFile => ({ id, filename, format })

@@ -183,6 +183,7 @@ export const TOPICS: Topic[] = [
       '**Import** opens a signal list with any other recording and adds its signals to the graph.',
     ],
     tips: [
+      '**Live** shows the recording to others while you look at it. They see your signals, probes and panels, and where you point. **Copy link** in the bar at the top is for those who can open the recording.',
       'Import also reads a text file with one signal name in every line, for example from Excel. Write `Message.Signal` when several messages have the same signal name.',
       '**Displays** saves the graph under a name for the workspace, with the filter of the trace, the search in **Events**, and the choices in the other panels, such as **Bus health** and **XY plot**. A signal list is a file that you can send to others.',
       'The star next to a display lets it open by itself with every new recording, for everyone in the workspace. Only the owner can choose it.',

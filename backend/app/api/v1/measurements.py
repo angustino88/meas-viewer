@@ -24,7 +24,7 @@ from app.api.schemas import (
 )
 from app.core.config import get_settings
 from app.domain.models import ChannelGroup, Job, JobState, Measurement, Status, Workspace, utcnow
-from app.services import auto_checks, cleanup, databases, jobs, trash, workspaces
+from app.services import auto_checks, cleanup, databases, jobs, live, trash, workspaces
 from app.services.errors import ServiceError
 from app.services.workspaces import Access, Role
 
@@ -46,7 +46,8 @@ def list_measurements(s: Db, access: Listed) -> list[MeasurementOut]:
         )
         .order_by(Measurement.created_at.desc())
     )
-    return [MeasurementOut.of(m, access) for m in rows]
+    together = live.names(s)
+    return [MeasurementOut.of(m, access, together) for m in rows]
 
 
 @router.get("/measurements/{measurement_id}")

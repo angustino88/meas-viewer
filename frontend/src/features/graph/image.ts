@@ -8,7 +8,7 @@ import { PROBES, useWorkspace } from '../workspace/store'
 import { useHover } from './hover'
 
 /** What helps to work with the graph, but does not belong in a picture of it. */
-const TOOLS = '.vehicle-setup, .vehicle-cameras, .xy-ring, .xy-tip, button.link, select, .dense, .lane-tools, .folded, .lane-resize, .legend-resize, .legend-actions, .axis-grip, .sample-ring, .probe-level, .probe-rise, .y-hover, .time-hover, .u-cursor-x, .u-cursor-y, .zoom-area, input'
+const TOOLS = '.pointer-layer, .vehicle-setup, .vehicle-cameras, .xy-ring, .xy-tip, button.link, select, .dense, .lane-tools, .folded, .lane-resize, .legend-resize, .legend-actions, .axis-grip, .sample-ring, .probe-level, .probe-rise, .y-hover, .time-hover, .u-cursor-x, .u-cursor-y, .zoom-area, input'
 const MARGIN = 10
 const LINE = 20
 

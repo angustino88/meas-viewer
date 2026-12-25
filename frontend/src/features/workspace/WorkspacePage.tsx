@@ -27,6 +27,10 @@ import { GraphWindow } from '../graph/GraphWindow'
 import { VideoDialog } from '../graph/VideoDialog'
 import { StatisticsTable, StatisticsTools } from '../graph/StatisticsTable'
 import { Guide } from '../guide/Guide'
+import { LiveBar } from '../live/LiveBar'
+import { LiveMenu } from '../live/LiveMenu'
+import { useLiveSession } from '../live/live'
+import { resetLive } from '../live/state'
 import { UserMenu } from '../login/Login'
 import { choose } from '../spaces/spaces'
 import { resetTrace } from '../trace/state'
@@ -53,7 +57,7 @@ const TABS: { panel: BottomPanel; name: string; can?: true }[] = [ // `can`: onl
   { panel: 'vehicle', name: 'Vehicle' }, { panel: 'bookmarks', name: 'Bookmarks' }, { panel: 'bus', name: 'Bus health', can: true },
 ]
 
-export function WorkspacePage({ id }: { id: string }) {
+export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
   const { reset, setDuration } = useWorkspace.getState()
   const measurement = useQuery({ queryKey: ['measurement', id], queryFn: () => api.open(id), staleTime: Infinity })
   const channels = useQuery({ queryKey: ['channels', id], queryFn: () => api.channels(id), staleTime: Infinity, enabled: measurement.isSuccess })
@@ -66,7 +70,7 @@ export function WorkspacePage({ id }: { id: string }) {
   const setBottom = (bottom: BottomPanel | null) => useLayout.setState({ bottom })
 
   useEffect(() => {
-    const clear = () => { reset(); resetEvents(); resetBus(); resetXy(); resetValues(); resetVehicle(); stopPlay(); resetTrace() }
+    const clear = () => { reset(); resetEvents(); resetBus(); resetXy(); resetValues(); resetVehicle(); stopPlay(); resetTrace(); resetLive() }
     clear()
     return () => { void leaveSession(id); clear() }
   }, [id, reset])
@@ -76,7 +80,8 @@ export function WorkspacePage({ id }: { id: string }) {
   useEffect(() => { if (space) choose(space) }, [space]) // for the way back to all files
   const canLog = measurement.data ? measurement.data.frame_count !== null : null
   useEffect(() => { if (canLog !== null) openRecording(id, canLog) }, [id, canLog])
-  useSession(id, channels.data) // after the effects above, which empty the graph
+  const restored = useSession(id, channels.data) // after the effects above, which empty the graph
+  useLiveSession(id, restored, live)
   useShortcuts()
   // The list can be collapsed with a command, and by dragging its edge.
   const browser = usePanelRef()
@@ -120,6 +125,7 @@ export function WorkspacePage({ id }: { id: string }) {
         <span className="spacer" />
         <button type="button" className="find" title={hint('palette')} onClick={() => run('palette')}><Icon name="search" /> Find <kbd>Ctrl K</kbd></button>
         <button type="button" title={hint('compare')} onClick={() => run('compare')}><Icon name="compare" /> Compare</button>
+        {!live && <LiveMenu m={m} />}
         <DisplayMenu measurementId={id} groups={groups} mine={m.mine} />
         <button type="button" title={hint('export')} disabled={empty} onClick={() => run('export')}><Icon name="download" /> Export</button>
         <button type="button" title={hint('import')} onClick={() => run('import')}><Icon name="upload" /> Import</button>
@@ -131,6 +137,7 @@ export function WorkspacePage({ id }: { id: string }) {
         <ThemeButton />
         <UserMenu />
       </header>
+      {live && <LiveBar />}
       {m.warnings.length > 0 && <Notice tone="warning">{m.warnings.join(' ')}</Notice>}
       {notice && (
         <div className="notice warning" role="status">

@@ -11,6 +11,7 @@ import { AdminPage } from './features/admin/AdminPage'
 import { FilesPage } from './features/files/FilesPage'
 import { LoginGate } from './features/login/Login'
 import { FileTabs } from './features/workspace/FileTabs'
+import { readAddress } from './features/workspace/openFiles'
 import { WorkspacePage } from './features/workspace/WorkspacePage'
 import { ErrorBoundary } from './shared/ErrorBoundary'
 import { Spinner } from './shared/ui'
@@ -30,11 +31,11 @@ function useHash() {
 
 function App() {
   const hash = useHash()
-  const id = /^#\/m\/([0-9a-f]{32})$/.exec(hash)?.[1]
+  const { id, live } = readAddress(hash) ?? { live: false }
   const admin = hash === '#/admin'
   const manual = /^#\/manual(?:\/([\w-]+))?$/.exec(hash)
   if (manual) return <ErrorBoundary key="manual"><Suspense fallback={<div className="center"><Spinner label="Loading" /></div>}><ManualPage section={manual[1]} /></Suspense></ErrorBoundary>
-  const page = <ErrorBoundary key={id ?? String(admin)}>{id ? <WorkspacePage id={id} /> : admin ? <AdminPage /> : <FilesPage />}</ErrorBoundary>
+  const page = <ErrorBoundary key={id ?? String(admin)}>{id ? <WorkspacePage id={id} live={live} /> : admin ? <AdminPage /> : <FilesPage />}</ErrorBoundary>
   return id ? <div className="with-files"><FileTabs shown={id} /><div>{page}</div></div> : page
 }
 

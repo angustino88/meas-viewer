@@ -28,6 +28,24 @@ export interface Measurement {
   created_at: string
   last_opened_at: string
   expires_at: string | null
+  live: string[] // names of the people who look at it together now. Only in the list of recordings
+}
+
+/** One browser window in a live session. */
+export interface LivePerson {
+  client: string
+  name: string
+  following: boolean // sees what the one with control does
+  pointer_ns: number | null
+}
+
+export interface LiveAnswer {
+  leader: string | null // client of the one with control. null: this person has left
+  seq: number
+  state: unknown // null: still the one with the number that was sent
+  people: LivePerson[]
+  bookmarks: string // another text when they have changed
+  signals: string // the same for DBC files and computed signals
 }
 
 /** What the automatic checks have found in a recording. */

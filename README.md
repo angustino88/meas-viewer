@@ -21,6 +21,7 @@
 - **Vehicle from above:** the car on the path it drives, with steering, brake lights, turn signals, headlights and gear, from the signals on the CAN bus, with everything that its radars and cameras see: other road users, lanes, traffic signs and lights. It can be played like a film, and a mapping file connects it to the signals of your cars
 - **Comparison:** up to four recordings in one graph, moved in time until they match
 - **Bookmarks:** comments on a point in time or a time range, visible to everyone who can open the recording
+- **Live sessions:** look at a recording together, each on an own PC. Everyone sees the same signals, time, probes and panels, and where the others point
 - **Pictures:** the graph as a PNG file or in the clipboard, with legend, values and probes
 - **Videos:** P1 moves through the signals, with the vehicle or the XY plot below, as an MP4 file
 - **Several files with one view:** open files as tabs and change between them, with the same signals, time range, probes and panels
@@ -397,6 +398,7 @@ you like. The server unpacks them, and every MF4, MDF, BLF and ASC file in them 
 | Change to the next or previous open file | `Alt` `PageDown` and `Alt` `PageUp`, or click its tab |
 | Compare recordings | `Shift` `A` or **Compare** |
 | Write a comment | `Shift` `B` for P1 or P1 to P2. The **Bookmarks** tab lists all of them; click one to go there |
+| Look at the recording together with others | `Shift` `J` or **Live**, see [Live sessions](#live-sessions) |
 | Take a picture of the graph | `Shift` `S` saves it, `Shift` `C` copies it |
 | Save a video | `Shift` `R`, or the video button in the toolbar or in **Vehicle** |
 | Save the arrangement | `S` or **Displays**, then enter a name |
@@ -489,6 +491,33 @@ can be added from the list. Click a recording above the list to see its signals 
 Probes, statistics, steps from sample to sample and sample details work with all signals. All times are those of A, so they are
 negative before its start. An export writes one of the recordings, with its own times. Event search, the table, histogram, spectrum, XY plots, computed signals,
 bookmarks and the trace use only the open recording. A log needs its DBC or ARXML file before: open it once to attach one.
+
+## Live sessions
+
+![What one person sees while another one shows something](docs/manual/pictures/live.webp)
+
+**Live** (`Shift` `J`) starts a live session of the open recording. Everyone who can open the recording can join it: with the link from
+**Copy link**, with the **Live** tag next to the file in the list, or with **Live** in the open recording. One person has control, and
+the others see the same.
+
+| Seen by all | Own for each person |
+|---|---|
+| Signals, lanes, colors, limits and Y axes | Dark mode and the size of the panels |
+| Time range, probes and selected signals | How far the trace and the lists are scrolled |
+| The open panel and the choices in it | Dialogs, exports and videos |
+| Recordings to compare with | Columns of the trace |
+| Where each person points in the graph | |
+
+- Everyone can **Take control**, also with the role **Can view**. The rights to change something stay as they are.
+- Who changes something without control looks around alone, until they click **Follow**. Nothing of that reaches the others.
+- When the person with control leaves, nobody has it, and the view stays until somebody takes it.
+- Bookmarks, computed signals, DBC and ARXML files that somebody adds appear for all.
+- Your own view of the recording is not replaced. It comes back with **Leave**, unless you choose **Leave with this view**.
+- A recording to compare with is only shown to those who can open it too. The others get a message.
+- There is one live session for each recording, with up to 50 browser windows. It belongs to its address, `#/m/<recording>/live`, so loading
+  the page again joins again. Opening another file leaves it.
+- Changes arrive after about half a second. When the connection is lost, the bar at the top says so, and it goes on by itself. A window that
+  has crashed is gone from the list after 90 seconds.
 
 ## DBC and ARXML files
 
@@ -1501,8 +1530,8 @@ Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
 | `backend/app/decoders` | DBC and ARXML matching, J1939, fast NumPy decoder |
 | `backend/app/processing` | indexing, conversion, decoding, formulas, histograms, spectra, bus health, display downsampling |
 | `backend/app/query` | charts, probes, statistics, events, tables of samples, trace and export from Parquet |
-| `backend/app/services` | uploads, unpacking of ZIP files, jobs, computed signals, automatic checks, trash and cleanup, DBC and ARXML files, roles and the numbers for the report |
-| `frontend/src/features` | file list and uploads, workspaces, checks, administration, graph window, workspace, analysis (events, bus health, formulas, table, histogram, spectrum, XY plot, vehicle), trace, guide, user manual, login |
+| `backend/app/services` | uploads, unpacking of ZIP files, jobs, computed signals, automatic checks, live sessions, trash and cleanup, DBC and ARXML files, roles and the numbers for the report |
+| `frontend/src/features` | file list and uploads, workspaces, checks, administration, graph window, workspace, analysis (events, bus health, formulas, table, histogram, spectrum, XY plot, vehicle), trace, live sessions, guide, user manual, login |
 
 ### Uploads
 
@@ -1540,6 +1569,10 @@ Rules worth knowing before changing code:
   `features/analysis/vehicleInputs.ts`. A test compares both. After a change, write the templates in `docs` again.
 - The `jobs` table is the source of truth. Redis only carries job IDs, so a lost or repeated message does no harm.
 - `cantools` is the reference for the NumPy decoder; the tests compare both on random DBC layouts.
+
+- A live session is two tables, `live_sessions` and `live_people`, because the API runs in several processes. Every window asks twice a second
+  (`features/live/live.ts`), and each request checks the access again. What is shown is described in `features/live/look.ts` by the names of the
+  signals, as in a display. The server does not look into it, so another choice that all should see is only added there.
 
 Settings are environment variables that start with `MV_`, listed in `backend/app/core/config.py`.
 

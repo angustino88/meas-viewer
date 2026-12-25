@@ -9,6 +9,7 @@ import { setOpened } from '../analysis/manySearch'
 import { useEvents } from '../analysis/events'
 import { useHistogram, useSpectrum, useTable } from '../analysis/values'
 import { useXy } from '../analysis/xy'
+import { isGuest } from '../live/state'
 import { useTrace } from '../trace/state'
 import { arrive, arriving, bringBack, leave, prepare } from './carry'
 import { apply, capture, isObject, parseDisplay, type Session } from './display'
@@ -114,6 +115,9 @@ export function restoreSession(saved: Partial<Session> | null, groups: Group[]) 
 }
 
 let pending: (() => void) | null = null
+let remember: (() => void) | null = null
+/** Remembers what is shown now, also when nothing changes any more. */
+export const keepSession = () => remember?.()
 
 /** Saves what has changed in the last moment. To be called before the graph is emptied. */
 export function flushSession(closing: unknown = false) {
@@ -138,8 +142,8 @@ export function openWith(id: string, show: (groups: Group[]) => void) {
   location.hash = `#/m/${id}`
 }
 
-/** Restores the session as soon as the signals are known, and saves it after every change. */
-export function useSession(id: string, groups: Group[] | undefined) {
+/** Restores the session as soon as the signals are known, and saves it after every change. True when nothing more is opened by itself. */
+export function useSession(id: string, groups: Group[] | undefined): boolean {
   const latest = useRef(groups)
   latest.current = groups
   const view = useQuery({ queryKey: ['view', id], queryFn: () => api.view(id), staleTime: Infinity, gcTime: 0, retry: 1 })
@@ -160,11 +164,16 @@ export function useSession(id: string, groups: Group[] | undefined) {
     let stopped = false
     const stops: (() => void)[] = []
     const save = () => { clearTimeout(timer); timer = 0; pending = null; saveSession(id, latest.current!) }
-    const later = () => { timer ||= window.setTimeout(save, 800); pending = save }
+    const later = () => {
+      if (isGuest()) return // it is the view of somebody else
+      timer ||= window.setTimeout(save, 800)
+      pending = save
+    }
     const start = (groups = latest.current!) => {
       if (carried) { stops.push(arrive(carried, id, groups, own)); later() }
       else restoreSession(saved, groups)
       shown = id
+      remember = later
       if (saved && saved === copy && !saved.sent) later() // the server did not get it
       stops.push(...[useWorkspace, useLayout, useTrace, useEvents, useBus, useXy, useHistogram, useSpectrum, useTable].map((store) => store.subscribe(later)))
       setStarted(id)
@@ -175,11 +184,12 @@ export function useSession(id: string, groups: Group[] | undefined) {
     } else if (saved?.compared?.length) restoreCompared(saved.compared, () => stopped).then(() => { if (!stopped) start() })
     else start()
     addEventListener('pagehide', closed)
-    return () => { stopped = true; shown = null; setOpened(null); stops.forEach((stop) => stop()); clearTimeout(timer); pending = null; removeEventListener('pagehide', closed); setStarted('') }
+    return () => { stopped = true; shown = remember = null; setOpened(null); stops.forEach((stop) => stop()); clearTimeout(timer); pending = null; removeEventListener('pagehide', closed); setStarted('') }
   }, [id, ready])
 
   useEffect(() => { if (started === id && groups) bringBack(id, groups) }, [id, started, groups])
 
+  const [complete, setComplete] = useState<string | null>(null)
   // The graph is as it was left. A CAN log has no signals before its DBC is attached.
   const some = !!groups?.length
   useEffect(() => {
@@ -193,6 +203,7 @@ export function useSession(id: string, groups: Group[] | undefined) {
         if (!gone() && await openStandard(displays, id, latest.current!, m.mine, gone).catch(() => false)) begun = true
       }
       if (stopped) return
+      setComplete(id)
       setOpened(id, () => latest.current!) // shows a hit of a search in many recordings
       if (wanted?.id !== id) return
       wanted.show(latest.current!)
@@ -201,4 +212,5 @@ export function useSession(id: string, groups: Group[] | undefined) {
     void begin()
     return () => { stopped = true }
   }, [id, started, some])
+  return complete === id
 }

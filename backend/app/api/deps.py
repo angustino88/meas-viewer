@@ -1,6 +1,7 @@
 from typing import Annotated
 from urllib.parse import urlsplit
 
+import orjson
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
@@ -64,6 +65,15 @@ def same_origin(request: Request) -> None:
         and urlsplit(origin).netloc != request.headers.get("host")
     ):
         raise HTTPException(403, "This request came from another website.")
+
+
+MOST_BYTES = 1_000_000
+
+
+def check_size(value) -> None:
+    """For what belongs to the frontend, and is only kept here."""
+    if len(orjson.dumps(value)) > MOST_BYTES:
+        raise HTTPException(413, "This is too large to be saved.")
 
 
 def find_measurement(s: Session, measurement_id: str, user: User) -> Measurement:
