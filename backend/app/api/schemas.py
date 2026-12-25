@@ -11,7 +11,7 @@ from app.processing.findings import KINDS
 from app.processing.vocabulary import AROUND
 from app.query.events import Operator
 from app.services.cleanup import expires_at
-from app.services.workspaces import Access, Role
+from app.services.workspaces import Access, FolderColor, Role
 
 
 class UploadRequest(BaseModel):
@@ -21,6 +21,7 @@ class UploadRequest(BaseModel):
     fingerprint: str | None = Field(default=None, pattern="^[0-9a-f]{64}$")
     allow_duplicate: bool = False
     workspace_id: str | None = None  # None: the first one of the user
+    folder_id: str | None = None  # in this workspace
 
 
 class ChunkOut(BaseModel):
@@ -61,6 +62,7 @@ class MeasurementOut(BaseModel):
     mine: bool  # the user may change and delete it
     # None: the user cannot open the workspace, only this recording, which is shared with everyone
     workspace_id: str | None
+    folder_id: str | None  # also None when the user cannot open the workspace
     owner: str | None  # of the workspace
     uploaded_by: str | None  # None: not known, or the user cannot open the workspace
     checks: CheckResultOut | None  # None: nothing is checked
@@ -69,7 +71,7 @@ class MeasurementOut(BaseModel):
     created_at: datetime
     last_opened_at: datetime
     expires_at: datetime | None
-    live: list[str] = []  # names of the people in a live session, only in the list of recordings
+    live: list[str] = []  # names of the people in a session, only in the list of recordings
 
     @classmethod
     def of(
@@ -85,6 +87,7 @@ class MeasurementOut(BaseModel):
                 "expires_at": expires_at(m),
                 "mine": access.can_edit(m.workspace_id),
                 "workspace_id": m.workspace_id if inside else None,
+                "folder_id": m.folder_id if inside else None,
                 "owner": m.workspace.owner.display_name if m.workspace else None,
                 "uploaded_by": m.uploaded_by.display_name if inside and m.uploaded_by else None,
                 "checks": CheckResultOut.model_validate(m.check, from_attributes=True)
@@ -106,14 +109,35 @@ class MeasurementPatch(BaseModel):
     keep: bool | None = None
     shared: bool | None = None
     workspace_id: str | None = None  # move it there
+    folder_id: str | None = None  # put it there. Empty: into no folder
 
 
 class Bulk(BaseModel):
     """One change for several recordings."""
 
     ids: list[str] = Field(min_length=1, max_length=2000)
-    action: Literal["move", "keep", "release", "check", "delete", "restore", "remove"]
+    action: Literal["move", "folder", "keep", "release", "check", "delete", "restore", "remove"]
     workspace_id: str | None = None  # for "move"
+    folder_id: str | None = None  # for "folder", and for "move" one of the other workspace
+
+
+class FolderIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    color: FolderColor = "grey"
+    tags: list[str] = Field(default=[], max_length=50)
+
+
+class FolderPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    color: FolderColor | None = None
+    tags: list[str] | None = Field(default=None, max_length=50)
+
+
+class FolderOut(BaseModel):
+    id: str
+    name: str
+    color: FolderColor
+    tags: list[str]
 
 
 class BulkProblem(BaseModel):
@@ -175,12 +199,14 @@ class LiveJoin(BaseModel):
 
 
 class LivePointer(BaseModel):
-    """A place in the graph. Every window has other sizes, so it is said by what is there."""
+    """A place that somebody points at. Every window has other sizes, so it is said by what is
+    there: something in the graph, or a row in the comparison of two databases."""
 
     t: int | None = Field(default=None, ge=-(2**62), le=2**62)  # ns. None: in the legend
     y: float | None = Field(default=None, ge=0, le=1)  # in the lane, from the top
     lane: str | None = Field(default=None, max_length=64)  # ID of a signal in it
     signal: str | None = Field(default=None, max_length=64)  # ID of the curve
+    row: str | None = Field(default=None, max_length=200)  # ReviewMark.key
 
 
 class LiveSync(BaseModel):
@@ -198,6 +224,19 @@ class LivePersonOut(BaseModel):
     following: bool
     pointer: LivePointer | None
     mark: LivePointer | None
+    asks: bool  # for control
+    may_take: bool  # has got no answer to that
+
+
+class LiveAsk(BaseModel):
+    client: LiveClient
+
+
+class LiveAnswer(LiveAsk):
+    """From the one with control, also to somebody who has not asked"""
+
+    to: LiveClient
+    give: bool
 
 
 class LiveOut(BaseModel):
@@ -205,8 +244,9 @@ class LiveOut(BaseModel):
     seq: int
     state: dict | None  # None: still the one that the browser knows
     people: list[LivePersonOut]
-    bookmarks: str  # another text when somebody has changed them
-    signals: str  # the same for DBC files and computed signals
+    called: int  # another number each time when all are asked to look. 0: not yet
+    # For each part of what is saved: another text when somebody has changed it
+    changes: dict[str, str]
 
 
 class WorkspaceIn(BaseModel):
@@ -223,6 +263,39 @@ class WorkspaceOut(BaseModel):
     recordings: int
     size_bytes: int  # with the converted data
     members: int  # besides the owner
+    is_new: bool = False  # shared with the user, who has not opened it yet
+    link_key: str | None = None  # only for owners. None: there is no link
+    link_edit: bool = False  # what people can do who come by the link
+
+
+class LinkIn(BaseModel):
+    access: Literal["off", "view", "edit"]
+
+
+class JoinIn(BaseModel):
+    key: str = Field(min_length=1, max_length=64)
+
+
+class PersonOut(BaseModel):
+    name: str
+    username: str
+
+
+class AccessRequestIn(BaseModel):
+    """Something that the link of the user points to"""
+
+    workspace_id: str | None = Field(default=None, max_length=64)
+    measurement_id: str | None = Field(default=None, max_length=64)
+
+
+class AccessRequestOut(BaseModel):
+    workspace_id: str
+    workspace: str
+    user_id: str
+    name: str
+    username: str
+    filename: str | None  # of the recording in the link
+    at: datetime
 
 
 class WorkspaceRow(WorkspaceOut):
@@ -1085,11 +1158,29 @@ class ReviewedFiles(BaseModel):
 class ReviewMarkIn(ReviewedFiles):
     key: str = Field(min_length=1, max_length=200)
     reviewed: bool
+    joined: str | None = None  # as in DatabasesCompared. None: as they are
+    apart: str | None = None
 
 
 class ReviewCommentIn(ReviewedFiles):
     key: str = Field(min_length=1, max_length=200)
     text: str = Field(max_length=2000)
+    joined: str | None = None
+    apart: str | None = None
+
+
+class KeptComparisonOut(DatabasesCompared):
+    """Two files that people work through together"""
+
+    id: str
+    before_name: str
+    after_name: str
+    reviewed: int  # for all nodes together
+    comments: int
+    updated_by: str
+    updated_at: datetime
+    live: list[str]  # names of the people in a session
+    can_delete: bool
 
 
 class BusComparison(BaseModel):

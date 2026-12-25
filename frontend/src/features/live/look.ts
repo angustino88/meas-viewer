@@ -10,7 +10,7 @@ import { applyPanels, capturePanels, type Panels, parsePanels } from '../workspa
 import { clampRange, LETTERS, type Pane, type ProbeCount, type ProbeName, type Range, useWorkspace } from '../workspace/store'
 
 /**
- * Everything that one window shows of a recording, for the others in a live session. It is in parts, so that only what has
+ * Everything that one window shows of a recording, for the others in a session. It is in parts, so that only what has
  * changed is changed there too: moving a probe must not draw all lanes again.
  */
 export interface Look {

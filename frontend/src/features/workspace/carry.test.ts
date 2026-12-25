@@ -3,7 +3,7 @@ import { queryClient } from '../../api/queryClient'
 import type { Group, SignalInfo } from '../../api/types'
 import { arrive, arriving, bringBack, leave, prepare, rebase } from './carry'
 import { capture, type Session } from './display'
-import { addFiles, closeFile, filesWith, openTogether, stepFile, useOpenFiles } from './openFiles'
+import { addFiles, closeDeleted, closeFile, filesWith, keepOpen, openedFiles, openFile, openTogether, stepFile, useOpenFiles } from './openFiles'
 import { openRecording, useLayout } from './shortcuts'
 import { useWorkspace } from './store'
 
@@ -186,4 +186,34 @@ it('steps through the open files, adds and closes them', () => {
   expect(location.hash).toBe(`#/m/${C}`)
   queryClient.setQueryData(['me'], { user: { id: 'bob' } })
   expect(filesWith(C)).toEqual([])
+})
+
+it('gives every opened file a tab, without the view of another one', () => {
+  useOpenFiles.setState({ files: [], linked: true }) // left over from files that were open together
+  openFile(file(A))
+  expect(location.hash).toBe(`#/m/${A}`)
+  openFile(file(B))
+  openFile(file(A)) // is there already
+  expect(openedFiles().map((f) => f.id)).toEqual([A, B])
+  expect(useOpenFiles.getState().linked).toBe(false)
+  draw(A, ...ALL)
+  expect(change(A, B)).toBeNull()
+
+  // Files that are linked stay so, and another one joins them.
+  openTogether([A, B].map(file))
+  keepOpen(file(C))
+  expect(useOpenFiles.getState()).toMatchObject({ linked: true, files: [{ id: A }, { id: B }, { id: C }] })
+  closeDeleted(A, C)
+  expect(openedFiles().map((f) => f.id)).toEqual([B])
+
+  for (let i = 0; i < 25; i++) keepOpen(file(`${i}`))
+  expect(openedFiles()).toHaveLength(20)
+  expect(openedFiles().at(-1)!.id).toBe('24')
+})
+
+it('goes to all files when the last tab is closed', () => {
+  useOpenFiles.setState({ files: [] })
+  openFile(file(A))
+  closeFile(A)
+  expect(location.hash).toBe('#/')
 })

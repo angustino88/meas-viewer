@@ -37,10 +37,10 @@ it('shows what is sent together with a multiplexer', () => {
 })
 
 it('keeps the comparison in the address', () => {
-  const shown = { space: 's1', first: { id: 'a', cluster: 'Bus 1&2' }, second: { id: 'b', cluster: '' }, overview: true, node: { name: 'ESP & Co', role: 'receives' as const }, pairs: { joined: '3-5.8-9', apart: '1-1' } }
+  const shown = { space: 's1', first: { id: 'a', cluster: 'Bus 1&2' }, second: { id: 'b', cluster: '' }, overview: true, node: { name: 'ESP & Co', role: 'receives' as const }, pairs: { joined: '3-5.8-9', apart: '1-1' }, session: null }
   expect(readAddress(addressOf(shown).split('?')[1]!)).toEqual(shown)
   expect(addressOf({ ...shown, first: null })).toBe('#/databases')
-  expect(readAddress('')).toEqual({ space: null, first: null, second: null, overview: false, node: null, pairs: null })
+  expect(readAddress('')).toEqual({ space: null, first: null, second: null, overview: false, node: null, pairs: null, session: null })
   expect(readAddress('with=b').second).toBeNull() // nothing to compare it with
 })
 

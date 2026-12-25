@@ -100,9 +100,17 @@ Turns raw data into gold
 
 ![](ai-find.png)
 
+# Work on it together
+
+- Everybody sees the same signals, time and panels, each on their own computer
+- One person has control, and the others ask for it
+- Also for the differences between two versions of a DBC or ARXML file
+
+![](live.png)
+
 # Made for teams
 
-- A workspace for each project, private until it is shared
+- A workspace for each project, with colored folders, private until it is shared with people or by a link
 - The same views, checks, comments and DBC files for all
 - Sign in with the company account
 

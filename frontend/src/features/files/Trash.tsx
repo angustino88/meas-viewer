@@ -11,7 +11,7 @@ import { also } from '../spaces/spaces'
 export const useUndo = create<{ text: string; undo: (() => Promise<unknown>) | null }>()(() => ({ text: '', undo: null }))
 export const offerUndo = (text: string, undo: () => Promise<unknown>) => useUndo.setState({ text, undo })
 
-export const refreshFiles = () => Promise.all(['measurements', 'usage', 'workspaces', 'trash', 'report'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })))
+export const refreshFiles = () => Promise.all(['measurements', 'folders', 'usage', 'workspaces', 'trash', 'report'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })))
 export const recordings = (n: number) => `${n} recording${n === 1 ? '' : 's'}`
 
 /** Restores recordings. Those that cannot be restored are named in the error. */

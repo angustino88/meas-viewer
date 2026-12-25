@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Measurement, Workspace } from '../../api/types'
-import { canEdit, currentOf, EVERYONE, inSpace } from './spaces'
+import { canEdit, choose, currentOf, EVERYONE, inSpace, joinAddress, placeAddress, readPlace, useChosen } from './spaces'
 
 const space = (id: string, role: Workspace['role'] = 'owner') => ({ id, role, name: id }) as Workspace
 const recording = (workspace_id: string | null) => ({ workspace_id }) as Measurement
@@ -24,4 +24,21 @@ it('keeps the recordings of the workspaces apart', () => {
 
 it('knows who can change something', () => {
   expect([space('a'), space('a', 'edit'), space('a', 'view')].map(canEdit)).toEqual([true, true, false])
+})
+
+it('reads and writes the address of a workspace, a folder and a link for others', () => {
+  const id = 'a'.repeat(32), other = 'b'.repeat(32)
+  expect(readPlace(placeAddress(id))).toEqual({ space: id, folder: null, join: null })
+  expect(readPlace(placeAddress(id, other))).toEqual({ space: id, folder: other, join: null })
+  expect(readPlace(joinAddress({ id, link_key: other } as Workspace))).toEqual({ space: id, folder: null, join: other })
+  expect(readPlace(placeAddress(EVERYONE))?.space).toBe(EVERYONE)
+  for (const hash of ['', '#/', '#/w/', '#/w/x', `#/w/${id}/x/${other}`, `#/m/${id}`]) expect(readPlace(hash)).toBeNull()
+})
+
+it('remembers the open folder while the workspace stays the same', () => {
+  choose('one', 'folder')
+  choose('one') // a recording of it was opened
+  expect(useChosen.getState()).toEqual({ id: 'one', folder: 'folder' })
+  choose('two')
+  expect(useChosen.getState()).toEqual({ id: 'two', folder: null })
 })

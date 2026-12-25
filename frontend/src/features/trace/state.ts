@@ -17,7 +17,7 @@ const initial: TraceState = { fixed: false, filter: NO_FILTER, typed: '', onlyFo
 export const useTrace = create<TraceState>()(() => initial)
 export const resetTrace = () => { useTrace.setState(initial); useTracePlace.setState({ place: NOWHERE, wanted: null }) }
 
-/** Where the user is in the trace. It is not saved, but people in a live session see the same rows. */
+/** Where the user is in the trace. It is not saved, but people in a session see the same rows. */
 export interface TracePlace {
   middle: number | null // the row to show in the middle: the one that was clicked, or that was scrolled there. The panel has another height in every window
   selected: { row: number; frame: number } | null

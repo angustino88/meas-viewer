@@ -6,7 +6,7 @@ const NOW = Date.parse('2026-12-23T12:00:00Z')
 const ago = (days: number) => new Date(NOW - days * 86_400_000).toISOString()
 const space = (x: Partial<WorkspaceRow>): WorkspaceRow => ({
   id: x.name ?? 'w', name: 'W', role: 'owner', mine: false, owner: 'Ann', owner_id: 'ann', owner_username: 'ann@example.com', first: false,
-  recordings: 1, size_bytes: 10, members: 0, uploads: 0, created_at: ago(200), last_used_at: ago(1), trashed_at: null, gone_at: null, ...x,
+  recordings: 1, size_bytes: 10, members: 0, uploads: 0, created_at: ago(200), last_used_at: ago(1), trashed_at: null, gone_at: null, is_new: false, link_key: null, link_edit: false, ...x,
 })
 const person = (x: Partial<PersonRow>): PersonRow => ({ id: 'ann', name: 'Ann', username: 'ann@example.com', role: 'user', fixed: false, active: true, workspaces: 1, used_bytes: 0, last_login_at: ago(1), ...x })
 const report = (x: Partial<Report>): Report => ({

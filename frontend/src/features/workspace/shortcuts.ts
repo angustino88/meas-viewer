@@ -26,7 +26,7 @@ interface Layout {
   time: boolean
   palette: boolean
   displays: boolean
-  live: boolean // the menu to start or join a live session
+  live: boolean // the menu to work together with others
   exporting: boolean
   filming: boolean
   computing: { signal: SignalInfo | null } | null // null inside: a new one
@@ -208,13 +208,13 @@ export const SHORTCUTS = {
   'Only in this viewer': {
     palette: { label: 'Find a command or a signal', show: 'Ctrl K', keys: ['ctrl+k'], run: () => useLayout.setState({ palette: true }) },
     displays: { label: 'Save or open a display', show: 'S', keys: ['s'], run: () => useLayout.setState((x) => ({ displays: !x.displays })) },
-    live: { label: 'Live session: look at this recording together', show: 'Shift J', keys: ['shift+j'], run: () => useLayout.setState((x) => ({ live: !x.live })) },
+    live: { label: 'Collaborate: work on this recording together', show: 'Shift J', keys: ['shift+j'], run: () => useLayout.setState((x) => ({ live: !x.live })) },
     compute: { label: 'New computed signal', show: 'U', keys: ['u'], run: () => useLayout.setState({ computing: { signal: null } }) },
     guide: { label: 'Guide: how to use this viewer', show: 'Shift F1', keys: ['shift+f1'], run: () => useLayout.setState({ guide: 'start' }) },
     import: { label: 'Import a signal list', show: 'Shift W', keys: ['shift+w'], run: chooseSignals },
     export: { label: 'Export signals, or the list of them', show: 'W', keys: ['w'], run: (s) => s.panes.length && useLayout.setState({ exporting: true }) },
     compare: { label: 'Compare with another recording', show: 'Shift A', keys: ['shift+a'], run: () => useLayout.setState({ comparing: true }) },
-    openFiles: { label: 'Open more files with the same signals and view', show: 'Shift O', keys: ['shift+o'], run: () => useLayout.setState({ opening: true }) },
+    openFiles: { label: 'Open more files next to this one', show: 'Shift O', keys: ['shift+o'], run: () => useLayout.setState({ opening: true }) },
     nextFile: { label: 'Show the next open file', show: 'Alt PageDown', keys: ['alt+pagedown'], run: () => stepFile(1) },
     lastFile: { label: 'Show the previous open file', show: 'Alt PageUp', keys: ['alt+pageup'], run: () => stepFile(-1) },
     bookmark: { label: 'New bookmark at P1, or from P1 to P2', show: 'Shift B', keys: ['shift+b'], run: () => useLayout.setState({ marking: { bookmark: null } }) },

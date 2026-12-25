@@ -19,7 +19,7 @@ You need a current browser, such as Edge, Chrome or Firefox, and your company ac
 | Zoom, measure and compare signals | [The graph](#graph), [Values of a signal](#values), [Several recordings](#several) |
 | Find something | [Computed signals](#computed), [Events](#events) |
 | Keep a view, or give results to others | [Keep and share your work](#keep) |
-| Look for a problem together with others | [Look at a recording together](#live) |
+| Look for a problem together with others | [Work on a recording together](#live), [Go through a comparison together](#database-together) |
 | Look at frames and check a bus | [Bus logs and trace](#trace), [Bus health](#bus-health) |
 | See trouble codes (DTCs), and read other diagnostics of a tester | [Diagnostics](#diagnostics) |
 | See the car, the traffic and the driver assistance | [The vehicle view](#vehicle) |
@@ -72,7 +72,7 @@ You stay signed in for 12 hours. Your recordings are private until you share the
 | Part of the window | What it is for |
 |---|---|
 | Left | All signals of the recording. Search, then double-click one to draw it |
-| Top | **Find**, **Compare**, **Displays**, **Export**, **Import** and **Guide** |
+| Top | The tabs with your open files. Below them **Find**, **Compare**, **Collaborate**, **Displays**, **Export**, **Import** and **Guide** |
 | Toolbar | Zoom, lanes, probes, bookmark, picture and video |
 | Middle | The legend with the values at the probes, the curves, and the overview of the whole recording |
 | Below | Panels, one at a time: **Trace** and **Bus health** (only for logs), **Statistics**, **Events**, **Table**, **Histogram**, **Spectrum**, **XY plot**, **Vehicle** and **Bookmarks** |
@@ -94,17 +94,18 @@ You stay signed in for 12 hours. Your recordings are private until you share the
 |---|---|---|
 | **Teal** | Switched on, chosen, or on its way | **Lanes** or **One lane** in the toolbar, the pin of a recording that is kept, the bar of an upload |
 | **Green** | Ready, or without a problem | **Ready**, **OK** in **Bus health** |
-| **Amber** | Look at this | A note about a recording, **You are looking around alone** |
+| **Amber** | Look at this | A note about a recording, **You are working alone** |
 | **Red** | A problem, or something is deleted | **Wrong in 4 frames**, **Delete** |
-| **Red**, with the word **Live** | Others look at this recording now. This is no problem | **Live** next to a file |
+| **Red**, with the word **Collaborate** or **Collaborating** | Others work on this now. This is no problem, and you can join | **Collaborating** and a name next to a file |
+| Any color of a **folder** | Only what your team has chosen for it | A folder in the list of files |
 
-Each curve has its own color, and so has each person in a [live session](#live). Buttons without a color only do something when you click them. A color never stands alone: a text or a symbol always says the same.
+Each curve has its own color, and so has each person who [works together](#live) with you. Buttons without a color only do something when you click them. A color never stands alone: a text or a symbol always says the same.
 
 # Recordings and workspaces {#recordings}
 
-![The recordings of a workspace](files.png)
+![The folders and recordings of a workspace](files.png)
 
-The list shows for each recording when it was recorded and uploaded, its length and size, what the [automatic checks](#checks) have found, and when it will be deleted. Click the name of a column to sort. **Search files** also finds the name of the person who uploaded a file, and the ZIP file that it came from.
+The list shows for each recording when it was recorded and uploaded, its length and size, what the [automatic checks](#checks) have found, and when it will be deleted. Click the name of a column to sort. The search field above the list also finds the name of the person who uploaded a file, the ZIP file that it came from, and its folder.
 
 ## Upload {#upload}
 
@@ -150,12 +151,30 @@ Your administrator can set other times and sizes.
 Tick the recordings in the list. With `Shift`, all up to the last one are ticked. Then you can:
 
 - **Open together:** look at them one after the other with the same signals, see [Files as tabs](#tabs)
-- **Move to** another workspace. Bookmarks, computed signals, DBC files and names of the diagnostics go with them
+- **Move to** a [folder](#folders), or another workspace. Bookmarks, computed signals, DBC files and names of the diagnostics go with them
 - **Keep** them, **Check again**, or **Delete** them
 
 ![Three recordings are ticked](select-files.png)
 
 The symbols at the end of a row do the same for one recording. They can also download the original file, and share this one recording with everyone who can sign in, to view only.
+
+## Folders {#folders}
+
+Folders bring order into a workspace, for example one for each test, vehicle or week. Everybody who can open the workspace sees the same folders.
+
+1. Click **New folder** above the list.
+2. Enter a **Name**, choose a **Color**, and write **Tags** if you like, with commas between them. Click **Create**.
+3. Drag recordings from the list onto the folder. Or tick them, and choose the folder in **Move to**.
+
+![A new folder with a color and two tags](folder.png)
+
+- Click a folder to open it. What you upload now goes into this folder. **All folders** goes back. Drop a recording on this line to take it out of the folder.
+- Click a **tag** above the folders to see only the folders and recordings that belong to it. Click it again to see all.
+- The search always looks in all folders. It also finds the names and tags of folders. The row of a recording then says in which folder it is.
+- The pencil changes the name, the color and the tags. **Delete folder** is there too. The recordings of the folder stay in the workspace.
+- When a folder is open, the symbol with the two sheets copies a link to it for your colleagues.
+
+Folders cannot be in other folders. People who can only view the workspace see the folders, but cannot change them.
 
 ## Workspaces {#workspaces}
 
@@ -166,17 +185,34 @@ A workspace holds recordings together with their DBC and ARXML files, displays, 
 1. Click the name of the workspace above the list.
 2. Choose another one, or type a name and click **Create**.
 
+**New** marks a workspace that somebody has shared with you, until you open it. The name above the list also says how many are new.
+
 ## Share a workspace {#share}
 
 1. Click **Share** above the list. If the workspace is shared already, the button says with how many people.
-2. Enter the user name of the person, choose **Can view** or **Can edit**, and click **Share**. The person must have signed in to Meadas once.
+2. Choose **Can view** or **Can edit**.
+3. Type a part of the name of the person, and click the person in the list. The person must have signed in to Meadas once.
 
 ![Who can open a workspace](share.png)
+
+**With a link.** **Copy link** in the same window gives you the address of the workspace. Under **Link**, you choose what it does:
+
+| Choice | What happens when somebody opens the link |
+|---|---|
+| **Only the people above can open it** | Others see **Ask for access** |
+| **Everybody who signs in with it can view** | The person can view the workspace from now on, and is in the list of people |
+| **Everybody who signs in with it can edit** | The same, but the person can also change things |
+
+When you choose the first one again, the old link never works again. The people who have used it stay, until you remove them.
+
+**When somebody asks.** Who opens a link to something that is not shared can click **Ask for access**. This also works with a link to a recording or a comparison. The owner of the workspace then sees the question above the list of files, and clicks **Can view**, **Can edit** or **No**. The page of the other person opens by itself.
+
+![Somebody asks to open a recording](access.png)
 
 | Role | Can |
 |---|---|
 | **Can view** | Open and download recordings, open displays, see the results of the checks |
-| **Can edit** | Also upload, change, move, delete and restore recordings, DBC and ARXML files, displays and checks |
+| **Can edit** | Also upload, change, move, delete and restore recordings, folders, DBC and ARXML files, displays and checks |
 | **Owner** | Also share, rename and delete the workspace, choose its standard display, and share a single recording with everyone |
 
 Files count for the storage of the owner of the workspace, whoever has uploaded them.
@@ -408,13 +444,19 @@ It never decides that alone, and it remembers your answer. Units are converted: 
 
 ## Files as tabs {#tabs}
 
-Tick several files in the list and click **Open together**, or click the **+** next to the name of an open file. Every file is a tab. When you change the tab, the signals, the time range, the probes and the panel stay the same.
+Every recording that you open gets a tab at the top of the window. Click a tab to change to this file. **All files** goes back to the list, and your tabs stay.
 
 ![Three test drives as tabs, with the same signals](file-tabs.png)
 
+1. Click a file in the list. It opens in a tab.
+2. Click **All files**, and open the next one. Or click the **+** next to the tabs, and tick more files.
+3. The cross closes a tab. The file is not deleted.
+
+**The same signals in all files.** Tick **Same signals and view** at the right end of the tabs. Then the signals, the time range, the probes and the panel stay the same when you change the tab, and what you change in one file is changed in all of them. Without the tick, every file opens as you left it. When you tick several files in the list and click **Open together**, this is on from the start.
+
 - `Alt` `PageDown` and `Alt` `PageUp` go to the next and the previous file.
-- What you change in one file is changed in all of them. Without the tick at **Same signals and view**, every file opens as you left it.
-- Up to 20 files can be open. Closing a tab does not delete the file.
+- Up to 20 files can be open. When you open one more, the oldest tab closes.
+- Each window of the browser has its own tabs.
 
 ## Compare in one graph {#compare}
 
@@ -453,32 +495,44 @@ The **star** makes a display the standard of the workspace. It opens by itself i
 
 ![Comments in the graph and in the list](bookmark.png)
 
-## Look at a recording together {#live}
+## Work on a recording together {#live}
 
-In a **live session**, several people look at one recording at the same time, each on their own computer. One person has control. The others see the same: signals, time, probes, and the panels below, with the same rows of the trace.
+With **Collaborate**, several people work on one recording at the same time, each on their own computer. One person has control. The others see the same: signals, time, probes, and the panels below, with the same rows of the trace.
 
 1. Open the recording. The others must be able to open it too, see [Share a workspace](#share).
-2. Click **Live**, or press `Shift` `J`. Then click **Start live session**. You have control.
-3. Click **Copy link** and send the link to the others. Or they click the red **Live** next to the file in the list, or **Live** and **Join** in the open recording. **Live** is red there too while somebody is in the session.
+2. Click **Collaborate**, or press `Shift` `J`. Then click **Start**. You have control.
+3. Click **Copy link** and send the link to the others. Or they click the red **Collaborating** next to the file in the list, or **Collaborate** and **Join** in the open recording.
 
 ![Bob sees what Ann does, and where Ann points](live.png)
 
-The bar at the top shows who is there. Each person has a color, which is the same for everybody. The person with control has a frame around the name. When somebody points at the graph, the others see a dot in this color at the same place, with the name of the person and of the signal. Pointing at a signal in the legend works too.
+The bar at the top shows who is there, who has control, and who works alone. Each person has a color, which is the same for everybody.
 
-To say “look here”, hold `Alt` and click in the graph. The others see a large ring there for a few seconds.
+**Control goes from one person to the next.** Nobody can take it away by accident:
+
+1. Click **Ask for control**. The bar then says that you wait.
+2. The person with control sees your question, and clicks **Give control** or **Not now**.
+3. When there is no answer for 15 seconds, for example because the person is not at the desk, you can click **Take control**.
+
+![Bob asks Ann for control](live-control.png)
 
 | If you want to | Do this |
 |---|---|
-| Show something yourself | **Take control**. The others now see what you do |
-| Look at something else for a moment | Just do it: zoom, move a probe, scroll the trace, or open another panel. The others do not see it |
+| Show something yourself | **Ask for control**. When nobody has control, click **Take control** |
+| Let somebody else show something | **Give control**, and choose the person |
+| Look at something else for a moment | Just do it: zoom, move a probe, scroll the trace, or open another panel. You then work alone, and the others do not see it |
 | See the same as the others again | **Follow** and the name of the person who has control |
+| Get everybody back to what you show | **Call everybody**. Who works alone sees your call, and clicks **Follow** or **Go on alone** |
 | Go back to your own view | **Leave** |
 | Leave, but keep what you see now | **Leave with this view** |
 
-Everybody who can open the recording can join and take control. New bookmarks, computed signals, DBC and ARXML files appear for all by themselves.
+**Point at something.** When the person with control, or somebody who sees the same, points at the graph, the others see a dot in the color of this person, with the name of the signal. Pointing at a signal in the legend works too. The eye in the bar hides these dots for you.
+
+To say “look here”, hold `Alt` and click in the graph. The others see a large ring there for a few seconds, also when they have hidden the dots.
+
+Everybody who can open the recording can join and ask for control. New bookmarks, computed signals, DBC and ARXML files appear for all by themselves.
 
 ::: note
-A live session has no sound. Use it together with a call. It ends when the last person leaves.
+Meadas does not send any sound. Use it together with a call. The session ends when the last person leaves.
 :::
 
 ## Export signals {#export}
@@ -623,19 +677,20 @@ A message with several changes counts for each of them.
 - **New names are found:** a message or signal with a new name is one that has changed, not a removed and an added one. **Probably renamed** means that the name and also the ID or the place are new, but nearly everything else is the same. Check these yourself, see [Messages with a new name](#database-similar).
 - **The same change in many messages** is one row, for example a new name of a node. Click it to see the messages, and click one of them to see everything that is different in it. Without the tick at **Combine repeated changes**, each message has its own row.
 - **Different kinds of files** can be compared too, for example a DBC file with one bus of an ARXML file. Both must describe the same kind of bus.
-- **Show it to others:** the address of the page has both files. Copy it for a colleague who can open the workspace. **Export** saves the list as a CSV file for Excel, or prints a report. In the print window you can also save it as a PDF, for example for the supplier of the file.
+- **Show it to others:** click **Copy link** and send the link. It opens the same comparison. To go through it at the same time, see [Go through a comparison together](#database-together). **Export** saves the list as a CSV file for Excel, or prints a report. In the print window you can also save it as a PDF, for example for the supplier of the file.
 
 ## Review together {#database-review}
 
 Several people can share the work on one comparison. Everyone who can open the workspace of the files sees the same review.
 
-1. Copy the address of the page, and send it to your colleagues.
+1. Click **Copy link**, and send the link to your colleagues. They also find the comparison under **Comparisons**, at the top of the page **Databases**.
 2. Tick **Reviewed** at each message that you have looked at. Your name is next to it, and the others see it after a few seconds. In the list, reviewed messages have a check mark. Point at it to see who it was, and when.
 3. Write what the others should know into **Write a comment**, below the changes, and click **Comment**. Your name and the time are added.
 4. The list shows how many comments a message has. Tick **With comments** below the list to see only these messages.
 
 ![Who has looked at a message, and what they say about it](database-review.png)
 
+- **Comparisons** lists every comparison that somebody has reviewed, commented or worked on together. It says how many messages are reviewed, how many comments there are, and who changed something last. The trash can deletes a comparison with its review. People who can edit the workspace can do this. When others have written comments, only the owner of the workspace can.
 - Point at the number of reviewed messages below the list to see how many each person has done.
 - You can comment on a repeated change too, and on each of its messages.
 - The trash can deletes your own comment. The owner of the workspace can delete all comments.
@@ -646,6 +701,21 @@ Several people can share the work on one comparison. Everyone who can open the w
 ::: note
 A review belongs to these two files, in this order. The next version of a file starts with a new one. When one of the files is deleted from the workspace, its reviews and comments are deleted too.
 :::
+
+## Go through a comparison together {#database-together}
+
+In a call, you can look at the same difference at the same time. This works as for [a recording](#live).
+
+1. Open the comparison, click **Collaborate**, and then **Start**. You have control.
+2. Click **Copy link** and send the link to the others. Or they click the red **Collaborating** under **Comparisons**.
+3. Go through the list. The others see the same message, tab, filters, node, and pairs that were chosen by hand.
+
+![Bob sees the message that Ann looks at](database-together.png)
+
+- The initials in the list show where the person with control is, and those who work alone.
+- When somebody ticks **Reviewed** or writes a comment, all others see it at once.
+- **Ask for control**, **Give control**, **Call everybody** and **Follow** work as in a recording.
+- After **Leave**, the comparison stays open. It is still in the list under **Comparisons**.
 
 ## Only one node {#database-node}
 
@@ -1153,8 +1223,8 @@ The installation, the login and all settings of the server are described in the 
 | `W` / `Shift` `W` | Export / import a signal list |
 | `Shift` `S`, `Shift` `C`, `Shift` `R` | Save a picture, copy it, save a video |
 | `Shift` `A` / `Shift` `O` | Compare / open more files as tabs |
-| `Shift` `J` | Live session |
-| `Alt` and a click in the graph | In a live session: show the others a place |
+| `Shift` `J` | Collaborate: work on the recording together |
+| `Alt` and a click in the graph | When you work together: show the others a place |
 | `Alt` `PageDown` / `Alt` `PageUp` | Next / previous file |
 | `P` / `Ctrl` `Enter` | Lower panel / signal list on or off |
 | `F1` / `Shift` `F1` | All keys / guide |
@@ -1169,9 +1239,10 @@ The installation, the login and all settings of the server are described in the 
 | Recordings that nobody opens | Deleted after 14 days, unless they have a pin |
 | Signals in the graph | 500 |
 | Files as tabs | 20 |
+| Folders of a workspace | 500, each with up to 10 tags |
 | Recordings in one graph | 4 |
 | Signals of one pattern in **Events** | 5,000 |
-| Windows in one live session | 50 |
+| Windows that work together | 50 |
 | Values in one export | 10 million |
 | Messages in **Diagnostics** | The first 100,000 |
 | Stay signed in | 12 hours |
@@ -1198,11 +1269,14 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 **My recording is gone.**
 : It was probably deleted because nobody had opened it for 14 days. Upload it again, and set the pin. If somebody deleted it by hand, look into **Recently deleted**.
 
-**Nobody can join my live session.**
-: The others must be able to open the recording. Share its workspace with them, see [Share a workspace](#share). **Can view** is enough.
+**Nobody can join when I collaborate.**
+: The others must be able to open the recording. Share its workspace with them, see [Share a workspace](#share). **Can view** is enough. They can also open your link and click **Ask for access**. You see the question on the page with all files.
 
-**In a live session, I do not see what the others see any more.**
-: You have changed something yourself, so the bar at the top says **You are looking around alone**. Click **Follow** there.
+**I do not see what the others see any more.**
+: You have changed something yourself, so the bar at the top says **You are working alone**. Click **Follow** there.
+
+**I cannot find a recording.**
+: It can be in a [folder](#folders) or in another [workspace](#workspaces). The search looks in all folders of the workspace that is open.
 
 **A curve looks different from my other tool.**
 : Zoomed out, a curve is drawn from fewer points, with the highest and lowest values kept. Zoom in to see each sample. Probes, statistics, events and exports always use the original samples.

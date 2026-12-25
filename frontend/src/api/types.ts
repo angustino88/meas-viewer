@@ -20,6 +20,7 @@ export interface Measurement {
   shared: boolean
   mine: boolean // the user may change and delete it
   workspace_id: string | null // null: only this recording is shared, not its workspace
+  folder_id: string | null
   owner: string | null // of the workspace
   uploaded_by: string | null
   checks: CheckResult | null // null: nothing is checked
@@ -37,24 +38,30 @@ export interface LivePointer {
   y: number | null // in the lane, from 0 at the top to 1
   lane: string | null // ID of a signal in it
   signal: string | null // ID of the curve
+  row: string | null // in the comparison of two databases
 }
 
-/** One browser window in a live session. */
+/** One browser window in a session. */
 export interface LivePerson {
   client: string
   name: string
   following: boolean // sees what the one with control does
   pointer: LivePointer | null
   mark: LivePointer | null // “look here”, for some seconds
+  asks: boolean // for control
+  may_take: boolean // has got no answer to that
 }
+
+/** What people can work on together: the part of the address in the API. */
+export type Room = `measurements/${string}` | `comparisons/${string}`
 
 export interface LiveAnswer {
   leader: string | null // client of the one with control. null: this person has left
   seq: number
   state: unknown // null: still the one with the number that was sent
   people: LivePerson[]
-  bookmarks: string // another text when they have changed
-  signals: string // the same for DBC files and computed signals
+  called: number // another one each time when all are asked to look
+  changes: Record<string, string> // for each part of what is saved: another text when it has changed
 }
 
 /** What the automatic checks have found in a recording. */
@@ -85,7 +92,7 @@ export interface SearchCheck {
 }
 export interface Checks { bus: BusRule; searches: (SearchCheck & { id: string })[]; recordings: number; outdated: number }
 
-export type BulkAction = 'move' | 'keep' | 'release' | 'check' | 'delete' | 'restore' | 'remove'
+export type BulkAction = 'move' | 'folder' | 'keep' | 'release' | 'check' | 'delete' | 'restore' | 'remove'
 export interface BulkResult { done: string[]; problems: { id: string; filename: string | null; detail: string }[] }
 interface Trashed { id: string; size_bytes: number; trashed_at: string; gone_at: string }
 export interface Trash {
@@ -108,7 +115,17 @@ export interface Workspace {
   recordings: number
   size_bytes: number
   members: number // besides the owner
+  is_new: boolean // shared with me, and I have not opened it yet
+  link_key: string | null // only for owners. null: there is no link
+  link_edit: boolean // what people can do who come by the link
 }
+export type LinkAccess = 'off' | 'view' | 'edit'
+export interface FoundPerson { name: string; username: string }
+/** Somebody has a link to one of my workspaces, but no access. */
+export interface AccessRequest { workspace_id: string; workspace: string; user_id: string; name: string; username: string; filename: string | null; at: string }
+
+export type FolderColor = 'grey' | 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple' | 'pink'
+export interface Folder { id: string; name: string; color: FolderColor; tags: string[] }
 /** Of the report for administrators. Days are those of UTC. */
 export interface WorkspaceRow extends Workspace {
   owner_id: string
@@ -806,6 +823,19 @@ export interface ComparisonReview { marks: ReviewMark[]; comments: ReviewComment
 export interface ReviewedFiles { before: string; after: string; before_cluster: string; after_cluster: string; node: string }
 /** Pairs of message numbers, as text: 3-5.8-9 */
 export interface PairsByHand { joined: string; apart: string }
+export type ComparedFiles = Omit<ReviewedFiles, 'node'> & PairsByHand
+/** Two files that people work through together. */
+export interface KeptComparison extends ComparedFiles {
+  id: string
+  before_name: string
+  after_name: string
+  reviewed: number // for all nodes together
+  comments: number
+  updated_by: string
+  updated_at: string
+  live: string[] // names of the people in a session
+  can_delete: boolean
+}
 export interface DatabaseComparison { unread_before: number; unread_after: number; same: number; differences: MessageDifference[]; nodes: DatabaseNode[] }
 /** How many messages of both files a node has: all, those that it sends, and those that it receives.
  * `before` is its name in the old file, when that was another one. */

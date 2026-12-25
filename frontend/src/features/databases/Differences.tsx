@@ -10,8 +10,11 @@ import { RowList } from '../analysis/RowList'
 import type { BusChoice } from '../trace/databases'
 import { BitLayouts } from './BitLayout'
 import { Comments } from './Comments'
-import { countLevels, differencesTable, EFFECT, keyOf, LEVEL, LEVELS, linesOf, listRows, messagesIn, type ListRow, messageId, nameOf, partnerNames, type Repeated, repeatedText, type ReviewText, STATUS, type Status, summary, withLevels } from './compare'
+import { countLevels, differencesTable, EFFECT, keyOf, LEVEL, LEVELS, linesOf, listRows, messagesIn, type ListRow, messageId, nameOf, partnerNames, type Repeated, repeatedText, type ReviewText, STATUS, summary, withLevels } from './compare'
 import { FitDialog } from './FitDialog'
+import { Avatar } from '../live/Person'
+import { personColors } from '../live/people'
+import { useLive, usePointers } from '../live/state'
 import { Alike, Dot, Level, Mark, Probably } from './marks'
 import { countPairs, isAlone, join, newlyAlone, NO_PAIRS, separate, type Step } from './matching'
 import { Details, search, SearchField, Unread } from './Messages'
@@ -21,6 +24,7 @@ import type { Recording } from './RecordingChoice'
 import { Report } from './Report'
 import { dateOf, messageKey, perPerson, reviewKey } from './review'
 import { SideBySide } from './SideBySide'
+import { type Tab, usePlace, useShown } from './together'
 import { Similar } from './Similar'
 import { Tabs } from './Tabs'
 import { lostQuery, placesText, UsageDialog } from './UsageDialog'
@@ -34,30 +38,27 @@ interface Props { first: BusChoice; second: BusChoice; names: [string, string]; 
 const NONE: MessageDifference[] = []
 const ROLE_TEXT = { any: 'sends or receives', sends: 'sends', receives: 'receives' }
 const NOTHING = { any: 'It has no messages in these files.', sends: 'It sends nothing in these files.', receives: 'It receives nothing in these files.' }
-type Tab = 'changes' | 'bits' | 'all' | 'values' | 'similar'
 
 /** What is different between two files. The first one counts as the old one. */
 export function Differences({ first, second, names, space, editable, node: asked, pairs, setPairs }: Props) {
   const found = useQuery(comparisonQuery(first, second, pairs))
   const node = currentNode(found.data?.nodes ?? [], asked)
   const lost = useQuery(lostQuery(first, second, pairs))
-  const [text, setText] = useState('')
-  const [status, setStatus] = useState<Status | null>(null)
-  const [levels, setLevels] = useState<ReadonlySet<Importance>>(new Set()) // none: all of them
-  const [combined, setCombined] = useState(true)
-  const [open, setOpen] = useState(false) // only what nobody has reviewed yet
-  const [chosen, setChosen] = useState<string | null>(null)
-  const [member, setMember] = useState<string | null>(null) // one message of a repeated change
+  const { text, status, levels: onlyLevels, combined, open, talked, chosen, member, tab } = useShown()
+  const levels = useMemo(() => new Set<Importance>(onlyLevels), [onlyLevels])
+  const set = useShown.setState
+  const setChosen = (chosen: string | null) => set({ chosen })
+  const setMember = (member: string | null) => set({ member })
+  const setTab = (tab: Tab) => set({ tab })
   const [last, setLast] = useState<Step | null>(null)
   const view = useRef<HTMLDivElement>(null)
   const drafts = useRef(new Map<string, string>()) // comments that are not sent yet
   const toList = useRef(false) // the button that had the focus is gone, so the list gets it
-  const [tab, setTab] = useState<Tab>('changes')
   const [recording, setRecording] = useState<Recording>({ id: '', channel: null })
   const [dialog, setDialog] = useState<'usage' | 'fit' | 'export' | null>(null)
   const [printing, setPrinting] = useState(false)
-  const review = useReview(first, second, node)
-  const [talked, setTalked] = useState(false) // only what has comments
+  const review = useReview(first, second, node, pairs)
+  const { people, client, leader } = useLive()
   const { bus } = first
   const everything = found.data?.differences ?? NONE
   // There can be thousands of messages, so this is not done again for each click.
@@ -72,6 +73,10 @@ export function Differences({ first, second, names, space, editable, node: asked
   const listed = useMemo(() => inLevels.filter((d) => !status || d.status === status), [inLevels, status])
   const all = useMemo(() => listRows(listed, combined), [listed, combined])
   const settled = !found.isPlaceholderData
+  const pointers = usePointers((s) => s.shown)
+  const colors = useMemo(() => personColors(people.map((p) => p.name)), [people])
+  /** Others in the session: the one with control, and who looks at something else. The rest is where the one with control is. */
+  const peopleAt = (r: ListRow) => (!pointers ? [] : people.filter((p) => p.client !== client && (p.client === leader || !p.following) && p.pointer?.row === reviewKey(r)).map(({ name }) => ({ name, color: colors.get(name) })))
   useEffect(() => {
     if (!toList.current || !settled) return
     toList.current = false
@@ -108,7 +113,7 @@ export function Differences({ first, second, names, space, editable, node: asked
   const marks = all.flatMap((r) => markOf(r) ?? []), done = marks.length
   const repeats = combined ? all.flatMap((r) => r.group ?? []) : []
 
-  const toggle = (level: Importance) => setLevels(new Set(LEVELS.filter((x) => levels.has(x) !== (x === level))))
+  const toggle = (level: Importance) => set({ levels: LEVELS.filter((x) => levels.has(x) !== (x === level)) })
   const go = (to: number) => { const row = rows[to]; if (row) { setChosen(row.key); setMember(null) } }
   /** When only the rest is listed, the next one takes the place of a reviewed one. */
   const tick = (row: ListRow, on: boolean) => { if (open && on) setChosen((rows[at + 1] ?? rows[at - 1])?.key ?? null); review.mark(reviewKey(row), on) }
@@ -147,6 +152,7 @@ export function Differences({ first, second, names, space, editable, node: asked
   return (
     <>
       {notes}
+      {shown && <Here row={reviewKey(shown)} />}
       {review.error && <Notice tone="error">{review.error.message}</Notice>}
       <div className="database-summary">
         <div role="group" aria-label="How important">
@@ -160,13 +166,13 @@ export function Differences({ first, second, names, space, editable, node: asked
         <Usage lost={lost.data} show={() => setDialog('usage')} />
       </div>
       <div className="database-tools">
-        <SearchField text={text} set={setText} />
+        <SearchField text={text} set={(text) => set({ text })} />
         <div className="segmented" role="group" aria-label="Which differences">
-          <button type="button" aria-pressed={!status} onClick={() => setStatus(null)}>All {formatCount(inLevels.length)}</button>
-          {(['changed', 'added', 'removed'] as const).map((s) => <button key={s} type="button" aria-pressed={status === s} onClick={() => setStatus(s)}>{STATUS[s]} {formatCount(inLevels.filter((d) => d.status === s).length)}</button>)}
+          <button type="button" aria-pressed={!status} onClick={() => set({ status: null })}>All {formatCount(inLevels.length)}</button>
+          {(['changed', 'added', 'removed'] as const).map((s) => <button key={s} type="button" aria-pressed={status === s} onClick={() => set({ status: s })}>{STATUS[s]} {formatCount(inLevels.filter((d) => d.status === s).length)}</button>)}
         </div>
-        <label className="inline" title="The same change in many messages is one row"><input type="checkbox" checked={combined} onChange={(e) => setCombined(e.target.checked)} /> Combine repeated changes</label>
-        <label className="inline"><input type="checkbox" checked={open} onChange={(e) => setOpen(e.target.checked)} /> Hide reviewed</label>
+        <label className="inline" title="The same change in many messages is one row"><input type="checkbox" checked={combined} onChange={(e) => set({ combined: e.target.checked })} /> Combine repeated changes</label>
+        <label className="inline"><input type="checkbox" checked={open} onChange={(e) => set({ open: e.target.checked })} /> Hide reviewed</label>
         <span className="spacer" />
         <button type="button" title="Which of the two files describes a recording better" onClick={() => setDialog('fit')}><Icon name="checks" /> Check with a recording</button>
         <Popup open={dialog === 'export'} onClose={() => setDialog(null)} width={270}
@@ -181,13 +187,13 @@ export function Differences({ first, second, names, space, editable, node: asked
         <div className="database-list">
           {rows.length ? (
             <RowList label="Differences" count={rows.length} selected={at} pick={go}
-              columns={[{ title: 'ID', width: '112px' }, { title: 'Message', width: '1fr' }, { title: 'Difference', width: '1fr' }, { title: '', width: '46px', right: true }]}
-              cells={(i) => { const r = rows[i]!; return [...(r.group ? groupCells(r.group) : cells(r.d, bus)).map((x, k) => (markOf(r) ? <span key={k} className="reviewed">{x}</span> : x)), <Signs key="signs" mark={markOf(r)} comments={countComments(r)} />] }} />
+              columns={[{ title: 'ID', width: '112px' }, { title: 'Message', width: '1fr' }, { title: 'Difference', width: '1fr' }, { title: '', width: people.length > 1 ? '92px' : '46px', right: true }]}
+              cells={(i) => { const r = rows[i]!; return [...(r.group ? groupCells(r.group) : cells(r.d, bus)).map((x, k) => (markOf(r) ? <span key={k} className="reviewed">{x}</span> : x)), <Signs key="signs" mark={markOf(r)} comments={countComments(r)} people={peopleAt(r)} />] }} />
           ) : <p className="empty">{all.length ? open && done === all.length ? 'Everything is reviewed.' : 'Nothing that is left has a comment.' : 'No difference matches.'}</p>}
           <footer>
             <div className="progress" role="img" aria-label={`${done} of ${all.length} reviewed`}><i style={{ width: `${all.length ? (100 * done) / all.length : 0}%` }} /></div>
             <span className="muted" role="status" title={perPerson(marks)}>{formatCount(done)} of {formatCount(all.length)} reviewed</span>
-            {review.commented && <label className="inline" title="List only what has comments"><input type="checkbox" checked={talked} onChange={(e) => setTalked(e.target.checked)} /> With comments</label>}
+            {review.commented && <label className="inline" title="List only what has comments"><input type="checkbox" checked={talked} onChange={(e) => set({ talked: e.target.checked })} /> With comments</label>}
           </footer>
         </div>
         {shown?.group ? (inside ? (
@@ -208,6 +214,12 @@ export function Differences({ first, second, names, space, editable, node: asked
         limits={[...(node ? [`what ${nodeText(found.data.nodes, node.name)} ${ROLE_TEXT[node.role]}`] : []), ...LEVELS.filter((x) => levels.has(x)).map((x) => LEVEL[x].name), ...(status ? [STATUS[status]] : []), ...(wanted.empty ? [] : [`“${text.trim()}”`])]} />}
     </>
   )
+}
+
+/** Tells the others in the session on which row this person is. */
+function Here({ row }: { row: string }) {
+  useEffect(() => { usePlace.setState({ row }); return () => usePlace.setState({ row: null }) }, [row])
+  return null
 }
 
 /** What came of the last step. It can take the partner of another message away. */
@@ -234,9 +246,10 @@ function Usage({ lost, show }: { lost: LostSignal[] | undefined; show: () => voi
 
 const CommentCount = ({ n }: { n: number }) => (n > 0 ? <span className="comment-count" title={`${n} comment${n === 1 ? '' : 's'}`}><Icon name="comment" size={14} />{n}<span className="sr-only"> comments</span></span> : null)
 
-function Signs({ mark, comments }: { mark: ReviewMark | undefined; comments: number }) {
+function Signs({ mark, comments, people }: { mark: ReviewMark | undefined; comments: number; people: { name: string; color: string | undefined }[] }) {
   return (
     <span className="signs">
+      {people.map(({ name, color }) => <span key={name} title={`${name} is here`}><Avatar name={name} color={color} /><span className="sr-only">{name} is here</span></span>)}
       <CommentCount n={comments} />
       {mark && <span className="good" title={`Reviewed by ${mark.by}, ${dateOf(mark.at)}`}><Icon name="check" size={14} /><span className="sr-only">Reviewed</span></span>}
     </span>

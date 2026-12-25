@@ -21,6 +21,7 @@ const contrast = (a: string, b: string) => {
 
 const SERIES = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `series-${n}`)
 const PEOPLE = [1, 2, 3, 4, 5, 6].map((n) => `person-${n}`)
+const FOLDERS = ['grey', 'red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink'].map((x) => `folder-${x}`)
 /** [color, on what] */
 const TEXT: [string, string][] = [
   ...['text', 'text-2'].flatMap((x) => ['plot', 'chrome', 'raised', 'page', 'select'].map((on): [string, string] => [x, on])),
@@ -32,7 +33,7 @@ const TEXT: [string, string][] = [
 ]
 const SHAPES: [string, string][] = [
   ...['on', 'edge', 'focus'].flatMap((x) => ['plot', 'chrome'].map((on): [string, string] => [x, on])),
-  ['live', 'page'], ['live', 'chrome'], ...[...PEOPLE, ...SERIES].map((x): [string, string] => [x, 'plot']),
+  ['live', 'page'], ['live', 'chrome'], ...[...PEOPLE, ...SERIES, ...FOLDERS].map((x): [string, string] => [x, 'plot']), ...FOLDERS.map((x): [string, string] => [x, 'chrome']),
 ]
 
 it.each(Object.entries(themes))('has colors that can be read in the %s theme', (_, colors) => {

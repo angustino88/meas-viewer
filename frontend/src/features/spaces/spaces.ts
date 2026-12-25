@@ -10,13 +10,27 @@ const KEY = 'workspace'
 
 const saved = () => { try { return localStorage.getItem(KEY) } catch { return null /* storage not available */ } }
 
-/** The one that the page with all files shows. */
-export const useChosen = create<{ id: string | null }>()(() => ({ id: saved() }))
+/** The workspace that the page with all files shows, and the open folder in it. */
+export const useChosen = create<{ id: string | null; folder: string | null }>()(() => ({ id: saved(), folder: null }))
 
-export function choose(id: string) {
-  useChosen.setState({ id })
+/** Without a folder, the open one stays as long as the workspace is the same. */
+export function choose(id: string, folder?: string | null) {
+  useChosen.setState((now) => ({ id, folder: folder === undefined && id === now.id ? now.folder : folder ?? null }))
   try { localStorage.setItem(KEY, id) } catch { /* storage not available */ }
 }
+
+/** What the page with all files shows. `join` is the key of a link that lets people in. */
+export interface Place { space: string; folder: string | null; join: string | null }
+
+/** `#/w/<workspace>`, with `/f/<folder>` behind it, or with `/join/<key>` in a link for others. */
+export function readPlace(hash: string): Place | null {
+  const [, space, kind, id] = /^#\/w\/([0-9a-f]{32}|everyone)(?:\/(f|join)\/([0-9a-f]{32}))?$/.exec(hash) ?? []
+  return space ? { space, folder: kind === 'f' ? id! : null, join: kind === 'join' ? id! : null } : null
+}
+export const placeAddress = (space: string, folder: string | null = null) => `#/w/${space}${folder ? `/f/${folder}` : ''}`
+export const joinAddress = ({ id, link_key }: Workspace) => `#/w/${id}/join/${link_key}`
+/** An address of this page for others. */
+export const linkTo = (hash: string) => `${location.origin}${location.pathname}${hash}`
 
 /** What the lists shall have in addition: the chosen workspace, which an administrator can open without taking part in it. */
 export const also = () => { const { id } = useChosen.getState(); return id === EVERYONE ? null : id }

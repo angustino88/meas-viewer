@@ -22,10 +22,10 @@
 - **Vehicle from above:** the car on the path it drives, with steering, brake lights, turn signals, headlights and gear, from the signals on the CAN bus, with everything that its radars and cameras see: other road users, lanes, traffic signs and lights. It can be played like a film, and a mapping file connects it to the signals of your cars
 - **Comparison:** up to four recordings in one graph, moved in time until they match
 - **Bookmarks:** comments on a point in time or a time range, visible to everyone who can open the recording
-- **Live sessions:** look at a recording together, each on an own PC. Everyone sees the same signals, time, probes and panels, and where the others point
+- **Collaborate:** work on a recording, or on the comparison of two databases, together, each on an own PC. Everyone sees the same, and where the others are. One person has control, and the others ask for it
 - **Pictures:** the graph as a PNG file or in the clipboard, with legend, values and probes
 - **Videos:** P1 moves through the signals, with the vehicle or the XY plot below, as an MP4 file
-- **Several files with one view:** open files as tabs and change between them, with the same signals, time range, probes and panels
+- **Several files in one window:** every open file is a tab. On request, all of them have the same signals, time range, probes and panels
 - **Displays:** save lanes, colors, scaling, filters and searches under a name and open them with any other recording. Every recording opens as you left it, on every PC
 - **Automatic checks:** every new recording is checked for bus faults and for your own searches, and the list of files shows how much was found
 - **Export:** the original samples of signals as CSV or MF4, for the visible time, P1 to P2 or everything
@@ -37,12 +37,13 @@
 - **Buses:** CAN, CAN FD, LIN, FlexRay and Ethernet from BLF and ASC, in one trace, with the PDUs and SOME/IP messages in Ethernet frames, see [LIN, FlexRay and Ethernet](#lin-flexray-and-ethernet)
 - **Trace:** every frame with ID, flags and all of its data, and error frames with their type, with or without a DBC or ARXML file. **Fixed position** shows one row per ID as at the probe, with its changed bytes
 - **DBC and ARXML decoding:** attach files per channel, also with [container PDUs](#container-pdus), later recordings with the same messages get them automatically, expand a frame to see its signals, draw any signal
-- **Databases:** look into DBC, ARXML, KCD and SYM files without a recording, and [compare two of them](#reading-and-comparing-them): new, removed, renamed and changed messages and signals, what that does to the values, and which displays and checks need the new names
+- **Databases:** look into DBC, ARXML, KCD and SYM files without a recording, and [compare two of them](#reading-and-comparing-them): new, removed, renamed and changed messages and signals, what that does to the values, and which displays and checks need the new names. Reviewed messages and comments are kept for the team
 - **J1939:** messages are matched by PGN, and each source address has its own signals
 - **Time:** whole nanoseconds everywhere
 - **Login and roles:** everyone signs in with Microsoft Entra ID (Azure AD), as a user or an administrator. Files are private until their owner shares them; administrators can open everything
 - **Administration:** a report with charts about the disk, uploads, workspaces and people. Administrators manage workspaces, their owners and the roles there
-- **Workspaces:** several for each user, for example one per project, with their own recordings, DBC and ARXML files and displays. Share one with chosen people, to view or to edit
+- **Workspaces:** several for each user, for example one per project, with their own recordings, DBC and ARXML files and displays. Share one with chosen people or with a link, to view or to edit. Who has no access can ask for it
+- **Folders:** in a workspace, with a color and tags to filter by
 - **Cleanup:** files are deleted 14 days after they were last opened, unless you pin them; 100 GB per user. What you delete yourself can be restored for 7 days
 
 ## Start with Docker
@@ -94,7 +95,7 @@ Who can do what:
 
 - Every member of the organization can sign in; guests cannot. `MV_AAD_ALLOWED_DOMAINS` limits it further.
 - What somebody can do then depends on the [role](#roles).
-- Recordings, DBC and ARXML files are private, except for administrators. The owner can share a workspace with chosen people, see [Workspaces](#workspaces), or a single
+- Recordings, DBC and ARXML files are private, except for administrators. The owner can share a workspace with chosen people or with a link, see [Workspaces](#workspaces), or a single
   recording with everyone who can sign in, view only.
 - A session lasts 12 hours. An account that is disabled in Entra ID loses access when its session ends.
 - Files uploaded to an older version without login (`MV_AUTH=none`) belong to nobody. They are hidden and expire normally, except
@@ -255,16 +256,18 @@ Whoever changes what users see or can do changes the manual too. The check **Man
 
 ## Workspaces
 
-![The workspaces of a user](docs/workspaces.png)
+![The workspaces of a user](docs/manual/pictures/workspaces.webp)
 
 A workspace holds recordings with their DBC and ARXML files, displays, and names of counters and checksum algorithms. Everyone starts with
 one. Click its name above the list of files to go to another one or to create one, for example for each project or vehicle.
 
 | Action | How |
 |---|---|
-| Share it | **Share**, then the user name of the person. They must have signed in here once |
+| Share it | **Share**, then a part of the name of the person. They must have signed in here once |
+| Share it with a link | **Share**, **Link**. Choose if the link only leads there, or also lets everybody in who signs in, to view or to edit |
+| Put recordings into a folder | **New folder**, then drag them there, or tick them and use **Move to** |
 | Download a recording | The arrow in its row. You get the file exactly as it was uploaded, also when it could not be read. For single signals, open it and use **Export** |
-| Move a recording | The folder in its row. Bookmarks, computed signals, DBC and ARXML files go with it |
+| Move a recording to another workspace | The folder in its row. Bookmarks, computed signals, DBC and ARXML files go with it |
 | Change several recordings | Tick them, with `Shift` all up to the last one. Then move, keep, check or delete them together |
 | Rename or delete it | **Share**. Deleting takes all of its recordings with it. The first workspace stays |
 | Restore what was deleted | **Undo**, or later **Recently deleted** in the menu with the workspaces |
@@ -272,11 +275,19 @@ one. Click its name above the list of files to go to another one or to create on
 | Who | Can |
 |---|---|
 | **Can view** | Open and download recordings, open displays, and see the results of the checks |
-| **Can edit** | Also upload, change, move, delete and restore recordings, DBC and ARXML files, displays and checks, and teach the [learned signals](#learned-signals) |
+| **Can edit** | Also upload, change, move, delete and restore recordings, folders, DBC and ARXML files, displays and checks, and teach the [learned signals](#learned-signals) |
 | **Owner** | Also share, rename, delete and restore the workspace, choose its standard display, and share a single recording with everyone |
 
 - Files count for the limit of 100 GB of the workspace's owner, whoever has uploaded them. The limit is for all own workspaces together,
   and the menu shows the size of each one.
+- **Finding people:** from two letters on, up to 8 people are suggested whose name or user name has them. Only the owner of a workspace and administrators share it.
+- **Link:** `#/w/<workspace>`, and `/f/<folder>` behind it for a folder. A link that lets people in also has a random key. Whoever opens it is added to the
+  people of the workspace. It never takes away a right that somebody has already. When it is switched off, the key is deleted, and a new link gets another one.
+- **Asking for access:** who opens a workspace, recording or comparison that is not shared can ask. The answer to the person does not say if it exists. The owner
+  sees the question on the page with all files, and answers with **Can view**, **Can edit** or **No**. It is forgotten after 30 days.
+- **New** marks a workspace of somebody else until it is opened once.
+- **Folders** belong to the workspace, so everybody there sees the same. There is one level of them. A workspace has up to 500, and each has a name of up to 80 characters, one of 8 colors, and up to
+  10 tags of up to 30 characters. Deleting a folder keeps its recordings. A recording that goes to another workspace leaves its folder. The search goes through all folders, also by their names and tags.
 - A new workspace starts with a copy of the counter names and checksum algorithms of your first one.
 - Recordings that others share with everyone are in the menu under **Shared with everyone**.
 - In a shared workspace, the name below the upload date says who has uploaded a recording.
@@ -430,11 +441,11 @@ recording shows it at the top. The cross hides it for this recording, in this br
 | Find the frequency of a vibration | Select the signal and press `Shift` `Q` |
 | Read the samples as a table | `Shift` `L`. Click a row to put the probe on it |
 | See the car drive | `Shift` `V` opens **Vehicle**, `Shift` `Space` plays and pauses. Click the path to put P1 there |
-| Look at the same signals in several files, one at a time | Tick the files in the list and **Open together**, or `Shift` `O`, see [Several files with one view](#several-files-with-one-view) |
+| Look at the same signals in several files, one at a time | Tick the files in the list and **Open together**, or `Shift` `O`, see [Several files in one window](#several-files-in-one-window) |
 | Change to the next or previous open file | `Alt` `PageDown` and `Alt` `PageUp`, or click its tab |
 | Compare recordings | `Shift` `A` or **Compare** |
 | Write a comment | `Shift` `B` for P1 or P1 to P2. The **Bookmarks** tab lists all of them; click one to go there |
-| Look at the recording together with others | `Shift` `J` or **Live**, see [Live sessions](#live-sessions) |
+| Work on the recording together with others | `Shift` `J` or **Collaborate**, see [Working together](#working-together) |
 | Take a picture of the graph | `Shift` `S` saves it, `Shift` `C` copies it |
 | Save a video | `Shift` `R`, or the video button in the toolbar or in **Vehicle** |
 | Save the arrangement | `S` or **Displays**, then enter a name |
@@ -484,15 +495,16 @@ selected in the graph, or one that you choose there, for the visible time or fro
 **Limits** belong to the properties of a signal, so they are kept by its name for every recording, and in displays and signal lists. Leave one empty when there is
 only the other. The curve, the values at the probes, the table, and the minimum and maximum in the statistics are red beyond them. A line can only be seen when the Y axis reaches it.
 
-## Several files with one view
+## Several files in one window
 
-![Three test drives in tabs, with the same signals and time range](docs/file-tabs.png)
+![Three test drives in tabs, with the same signals and time range](docs/manual/pictures/file-tabs.webp)
 
-Tick several files in the list and press **Open together**. Or open one, and add others with the **+** next to its name (`Shift` `O`).
-Every file gets a tab, and only one is shown at a time. Click a tab, or press `Alt` `PageDown` and `Alt` `PageUp`, to change to another one.
-Up to 20 files can be open. Closing a tab does not delete the file.
+Every recording that you open gets a tab, and only one is shown at a time. **All files** is the first tab: it goes back to the list, and the others stay.
+Click a tab, or press `Alt` `PageDown` and `Alt` `PageUp`, to change to another one. The **+** next to the tabs (`Shift` `O`) opens more files.
+Up to 20 files can be open. One more closes the oldest tab. Closing a tab does not delete the file.
 
-These things go along to the next file: the signals with their lanes, colors, limits and Y axes that were scaled by hand, the time
+Without the tick at **Same signals and view**, every file opens as you left it. With it, all files have one view. **Open together**, for files
+that are ticked in the list, switches it on, and so does the **+** when only one file is open. These things then go along to the next file: the signals with their lanes, colors, limits and Y axes that were scaled by hand, the time
 range, the probes, the selected signals, and the panel below with its choices. Whatever is changed in one file is changed in all of them.
 
 - Signals are found by their names, also between MF4 files and CAN logs. A CAN log needs its DBC or ARXML file for that.
@@ -503,8 +515,8 @@ range, the probes, the selected signals, and the panel below with its choices. W
 - Computed signals are created in files that do not have them, if you may change the file.
 - Recordings to compare with stay in the graph. When you change to one of them, the two change places.
 
-Every file is remembered as it was shown last, so its earlier arrangement is replaced. Save that as a display first if you still need it. Without
-the tick at **Same signals and view**, every file opens as you left it. The tabs belong to this browser window, and stay when the
+Every file is remembered as it was shown last, so with the same view its earlier arrangement is replaced. Save that as a display first if you still need it.
+The tabs belong to this browser window, and stay when the
 page is loaded again.
 
 To see several files in one graph, use **Compare**:
@@ -528,13 +540,13 @@ Probes, statistics, steps from sample to sample and sample details work with all
 negative before its start. An export writes one of the recordings, with its own times. Event search, the table, histogram, spectrum, XY plots, computed signals,
 bookmarks and the trace use only the open recording. A log needs its DBC or ARXML file before: open it once to attach one.
 
-## Live sessions
+## Working together
 
 ![What one person sees while another one shows something](docs/manual/pictures/live.webp)
 
-**Live** (`Shift` `J`) starts a live session of the open recording. Everyone who can open the recording can join it: with the link from
-**Copy link**, with the **Live** tag next to the file in the list, or with **Live** in the open recording. One person has control, and
-the others see the same.
+**Collaborate** (`Shift` `J`) starts a session on the open recording. Everyone who can open the recording can join it: with the link from
+**Copy link**, with the **Collaborating** tag next to the file in the list, or with **Collaborate** in the open recording. One person has control, and
+the others see the same. The [comparison of two databases](#reading-and-comparing-them) has the same button.
 
 | Seen by all | Own for each person |
 |---|---|
@@ -543,25 +555,29 @@ the others see the same.
 | The open panel and the choices in it | Dialogs, exports and videos |
 | Recordings to compare with | Columns of the trace |
 | Rows of the trace: where it is scrolled, the selected frame, and the frames that show their signals | |
-| Where each person points in the graph and its legend, with the name of the signal | |
+| Where the one with control, and those who follow, point in the graph and its legend, with the name of the signal | If these pointers are shown: the eye in the bar |
 
 - Each person has a color, for the initials in the bar, the pointer and the ring. It comes from the name, so it is the same in every window and
   in the next session. There are 6: when two people would get the same, the one who joined later gets the next free one.
-- **Live** is red in the bar, in the open recording and in the list of files while somebody is in the session. When the connection is lost, the
+- **Control** goes from one to the other in order. **Ask for control** asks the one who has it, who answers with **Give control** or **Not now**. Without an answer
+  within 15 seconds, the one who asks can take it. When nobody has control, it comes at once. **Give control** in the bar hands it to anybody without a question.
+- **Call everybody** asks those who work alone to look. They choose **Follow** or **Go on alone**.
+- A short message says who has joined or left, and who has control now.
+- **Collaborate** is red in the bar, in the open recording and in the list of files while somebody is in the session. When the connection is lost, the
   whole bar is amber.
-- `Alt` and a click in the graph or its legend shows a place to all for 6 seconds. It selects and moves nothing. Who looks around alone gets a
+- `Alt` and a click in the graph or its legend shows a place to all for 6 seconds, also to those who have hidden the pointers. It selects and moves nothing. Who works alone gets a
   message with the signal and the time instead.
-- A pointer is a dot at the same height of the lane, because windows have different sizes. When one of the two looks around alone, their
+- A pointer is a dot at the same height of the lane, because windows have different sizes. The pointers of people who work alone are only shown when they have control. When one of the two works alone, their
   scales can be different, so only the time, the lane and the name of the signal are shown.
 - The trace shows the row in the middle that was clicked last, or that is in the middle for the one with control. **Link to probe** does
   not move the trace of the others by itself.
-- Everyone can **Take control**, also with the role **Can view**. The rights to change something stay as they are.
-- Who changes something without control looks around alone, until they click **Follow**. Nothing of that reaches the others.
+- Everyone can ask for control, also with the role **Can view**. The rights to change something stay as they are.
+- Who changes something without control works alone, until they click **Follow**. Nothing of that reaches the others.
 - When the person with control leaves, nobody has it, and the view stays until somebody takes it.
 - Bookmarks, computed signals, DBC and ARXML files that somebody adds appear for all.
 - Your own view of the recording is not replaced. It comes back with **Leave**, unless you choose **Leave with this view**.
 - A recording to compare with is only shown to those who can open it too. The others get a message.
-- There is one live session for each recording, with up to 50 browser windows. It belongs to its address, `#/m/<recording>/live`, so loading
+- There is one session for each recording, with up to 50 browser windows. It belongs to its address, `#/m/<recording>/live`, so loading
   the page again joins again. Opening another file leaves it.
 - Changes arrive after about half a second. When the connection is lost, the bar at the top says so, and it goes on by itself. A window that
   has crashed is gone from the list after 90 seconds.
@@ -618,7 +634,11 @@ recording. A file has up to 50 MB (`MV_MAX_DATABASE_BYTES`). What is open is in 
 - **Reviewed** and comments are on the server, for the two files (and buses) in this order, with the name of the person and the time. Whoever can open both files sees them, and whoever
   can edit the workspace of the first file can add some. Each node has its own marks, but the comments are the same for all. The first one who ticks a message stays. Comments are
   deleted by their author or an owner of the workspace. Marks and comments mean exactly these two messages, so another pair chosen by hand starts without them. The page asks for news
-  every 15 seconds. Two buses can have 1,000 comments of up to 2,000 characters. They go when one of the two files is deleted.
+  every 15 seconds, and in a session at once. Two buses can have 1,000 comments of up to 2,000 characters. They go when one of the two files is deleted.
+- **Comparisons** on the page **Databases** lists what somebody has reviewed, commented or worked on together, for everyone in the workspace of the first file, with the numbers of reviewed messages and
+  comments, and the last change. It keeps the pairs that were chosen by hand by those who can edit the workspace. Whoever can edit the workspace can delete it, with the review. When others have written comments, only the owner of the workspace can.
+- **Copy link** gives a link to the same comparison, node and pairs. **Collaborate** starts a [session](#working-together) on it: all see the same message, tab, search, filters, node, pairs and page
+  **All buses**. The initials in the list show on which row the one with control is, and who works alone. After **Leave**, the page stays as it is.
 - **Bit layout** has bit 7 on the left. Three and more bytes without a signal are one row. Multiplexed signals are drawn for one number of the multiplexer.
 - **Values** reads the same frames with both files, also when only one of them knows their ID. It has minimum, maximum and mean, and up to 160 points of a curve
   for up to 40 signals. Of more than 100,000 frames, only each second, third, … is read. Values in another unit are converted into that of the old file, and count
@@ -1781,8 +1801,8 @@ Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
 | `backend/app/decoders` | DBC, ARXML, KCD and SYM files, matching and comparing them, J1939, fast NumPy decoder |
 | `backend/app/processing` | indexing, conversion, decoding, formulas, histograms, spectra, bus health, display downsampling |
 | `backend/app/query` | charts, probes, statistics, events, tables of samples, trace and export from Parquet |
-| `backend/app/services` | uploads, unpacking of ZIP files, jobs, computed signals, automatic checks, live sessions, trash and cleanup, DBC and ARXML files, roles and the numbers for the report |
-| `frontend/src/features` | file list and uploads, workspaces, databases, checks, administration, graph window, workspace, analysis (events, bus health, formulas, table, histogram, spectrum, XY plot, vehicle), trace, live sessions, guide, user manual, login |
+| `backend/app/services` | uploads, unpacking of ZIP files, jobs, computed signals, automatic checks, folders, sessions of people who work together, trash and cleanup, DBC and ARXML files, roles and the numbers for the report |
+| `frontend/src/features` | file list and uploads, workspaces, databases, checks, administration, graph window, workspace, analysis (events, bus health, formulas, table, histogram, spectrum, XY plot, vehicle), trace, working together, guide, user manual, login |
 
 ### Uploads
 
@@ -1808,7 +1828,7 @@ Rules worth knowing before changing code:
 
 - Charts may show reduced data. **Probes, statistics, events, tables, histograms, spectra, computed signals and exports always read the original samples.**
 - Every color in the interface says something; the list is at the top of `frontend/src/styles.css`. The series colors are only for signals, and those
-  of people only for who takes part in a live session. A button that only does something has no color, and no color stands without a text or symbol.
+  of people only for who works together in a session. Those of folders are chosen by people, and only on the page with all files. A button that only does something has no color, and no color stands without a text or symbol.
   Text has a contrast of 4.5:1 or more, and curves, icons, fields and filled buttons 3:1, as in WCAG 2.2. `frontend/src/colors.test.ts` measures it in both themes.
 - An API request never opens an original file. If a signal is not converted yet, a job is queued and the API answers 202.
 - BLF times are read relative to the start. Absolute epoch seconds in a float are only accurate to about 238 ns.
@@ -1824,8 +1844,9 @@ Rules worth knowing before changing code:
 - The `jobs` table is the source of truth. Redis only carries job IDs, so a lost or repeated message does no harm.
 - `cantools` is the reference for the NumPy decoder; the tests compare both on random DBC layouts.
 
-- A live session is two tables, `live_sessions` and `live_people`, because the API runs in several processes. Every window asks twice a second
-  (`features/live/live.ts`), and each request checks the access again. What is shown is described in `features/live/look.ts` by the names of the
+- A session of people who work together is two tables, `live_sessions` and `live_people`, because the API runs in several processes. Every window asks twice a second
+  (`features/live/engine.ts`), and each request checks the access again. The engine does not know what people work on: `features/live/live.ts` describes it for a recording,
+  and `features/databases/together.ts` for a comparison. What a recording shows is in `features/live/look.ts`, by the names of the
   signals, as in a display. The server does not look into it, so another choice that all should see is only added there. A pointer is a
   part of its lane and the IDs of the signals (`features/live/pointer.ts`), because no two windows have the same size.
 
