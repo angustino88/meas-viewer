@@ -1,10 +1,12 @@
 import { type DragEvent, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import type { ProbeResult } from '../../api/types'
+import { formatSeconds } from '../../shared/format'
 import { IconButton, Spinner } from '../../shared/ui'
-import { useSeries } from '../workspace/data'
+import { useSeries, useSettledView } from '../workspace/data'
 import { LanePointers } from '../live/PointerLayer'
 import { type Pane, useWorkspace } from '../workspace/store'
+import { around, isOutOfSight, spanOf } from '../workspace/where'
 import { Chart } from './Chart'
 import { LegendRow } from './LegendRow'
 import { hasPoints, pointRadius } from './samples'
@@ -49,6 +51,12 @@ export function Lane({ measurementId, pane, height, legend, plot, axes, axis, ab
   const chosen = ready.filter((r) => selected.includes(r.signal.id) && r.data.samples > 0)
   const dense = samples && chosen.length > 0 && chosen.every((r) => r.signal.style.connect !== 'points' && hasPoints(r.signal, selected) && !pointRadius(r.data, plot))
   const waiting = near && visible.some((s) => !results.has(s.id) || results.get(s.id)?.status === 'pending')
+  // Where the data is, when nothing of it can be seen: the selected signal, or the first one.
+  const view = useSettledView()
+  const spans = ready.flatMap(({ signal: { id }, data }) => { const span = spanOf(data); return span ? [{ id, span }] : [] })
+  const { setSpans, rescale } = useWorkspace.getState()
+  useEffect(() => setSpans(Object.fromEntries(spans.map(({ id, span }) => [id, span]))), [query.data]) // after the length of the recording, which `useSeries` sets
+  const away = view && spans.length > 0 && spans.every(({ span }) => isOutOfSight(span, view)) ? (spans.find(({ id }) => id === active) ?? spans[0]!).span : null
   const failed = visible.flatMap((s) => {
     const r = results.get(s.id)
     return r?.status === 'failed' ? [{ signal: s, error: r.error }] : []
@@ -89,6 +97,7 @@ export function Lane({ measurementId, pane, height, legend, plot, axes, axis, ab
             </span>
           ))}
           {ready.filter((r) => !r.data.t_ns.length).map((r) => <span key={r.signal.id} className="muted">{r.signal.name} has no samples in this recording</span>)}
+          {away && <button type="button" title={`${formatSeconds(away.start)} s to ${formatSeconds(away.end)} s`} onClick={() => rescale({ view: around(away) })}>Go to the data at {formatSeconds(away.start, 1)} s</button>}
           {note && <span className="muted">Not shown. Tick a signal in the legend to show it.</span>}
         </div>
       </div>

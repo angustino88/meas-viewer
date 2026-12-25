@@ -52,6 +52,7 @@ def _empty(x: Signal) -> dict:
         "discrete": x.discrete,
         "value_table": x.value_table,
         **{"t_ns": [], "values": [], "index": [], "samples": 0, "reduced": False},
+        **{"first_ns": None, "last_ns": None},
     }
 
 
@@ -83,6 +84,7 @@ def query_signals(
     result = {x.id: _not_ready(x) or _empty(x) for x in signals}
     for file, members in _by_file(signals):
         views = series.view(folder / file, [x.column for x in members], start, end, limit)
+        first, last = series.extent(folder / file) or (None, None)
         for x, v in zip(members, views, strict=True):
             values = np.where(np.isfinite(v.values), v.values, np.nan)
             result[x.id] |= {
@@ -91,6 +93,8 @@ def query_signals(
                 "index": np.ascontiguousarray(v.index),
                 "samples": v.samples_in_range,
                 "reduced": v.reduced,
+                "first_ns": first,
+                "last_ns": last,
             }
     result = list(result.values())
     pending = any(r["status"] == "pending" for r in result)

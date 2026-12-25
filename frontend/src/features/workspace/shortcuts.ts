@@ -3,7 +3,7 @@ import { create } from 'zustand'
 import { api } from '../../api/client'
 import type { Bookmark, SignalInfo } from '../../api/types'
 import { stepEvent } from '../analysis/events'
-import { betweenProbes, fit, fitBetweenProbes, goHome, moveCurves, roundAxes, saveHome, stackSignals, zoom } from '../graph/scaling'
+import { betweenProbes, fit, fitBetweenProbes, goHome, goToData, moveCurves, roundAxes, saveHome, stackSignals, zoom } from '../graph/scaling'
 import { togglePlay } from '../analysis/play'
 import type { Pin } from '../trace/pins'
 import { partsOf } from './data'
@@ -141,6 +141,7 @@ export const SHORTCUTS = {
   Scaling: {
     fit: { label: 'Fit signals', show: 'F', keys: ['f'], run: fit },
     fitBetween: { label: 'Fit to the time between P1 and P2', show: 'Shift F', keys: ['shift+f'], run: fitBetweenProbes },
+    data: { label: 'Go to the data of the selected signals, or of all', show: 'Shift G', keys: ['shift+g'], run: goToData },
     stack: { label: 'Stack signals on top of each other', show: 'B', keys: ['b'], run: stackSignals },
     zoomIn: { label: 'Zoom in', show: 'E', keys: ['e'], run: () => zoom(0.5) },
     zoomOut: { label: 'Zoom out', show: 'D', keys: ['d'], run: () => zoom(2) },

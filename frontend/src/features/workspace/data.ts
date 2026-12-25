@@ -97,7 +97,7 @@ export async function readSeries(parts: Part[], range: Range | null, max_points:
   const signals = await askAll(parts, async ({ id, offset, ids }) => {
     const answer = await api.signals(id, { signal_ids: ids, start_ns: range && range.start - offset, end_ns: range && range.end - offset, max_points }, abort)
     durations[id] = answer.duration_ns
-    return offset ? answer.signals.map((s) => (s.status === 'ready' ? { ...s, t_ns: s.t_ns.map((t) => t + offset) } : s)) : answer.signals
+    return offset ? answer.signals.map((s) => (s.status === 'ready' ? { ...s, t_ns: s.t_ns.map((t) => t + offset), first_ns: later(s.first_ns, offset), last_ns: later(s.last_ns, offset) } : s)) : answer.signals
   })
   return { durations, signals }
 }

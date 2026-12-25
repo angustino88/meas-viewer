@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { Group, Method, SignalInfo } from '../../api/types'
 import { DEFAULT_STYLE, savedStyle, type SavedStyle, saveStyles, type SignalStyle } from './style'
+import { onlyPart } from './where'
 
 export interface PlottedSignal extends SignalInfo {
   group: string
@@ -61,6 +62,8 @@ interface WorkspaceState extends Scaling {
   yAxis: boolean
   history: Scaling[] // for "back"
   home: Scaling | null
+  spans: Record<string, Range> // where the drawn signals have data
+  seeking: boolean // the view goes to the data by itself, until somebody changes it
   removed: Removed[] // for `restore`
   samples: boolean // show sample points and their details
 
@@ -70,6 +73,7 @@ interface WorkspaceState extends Scaling {
   shift: (recording: string, offset: number) => void
   uncompare: (recording: string) => void
   setView: (view: Range) => void
+  setSpans: (spans: Record<string, Range>) => void
   fit: () => void
   back: () => void
   select: (id: string | null, add?: boolean) => void
@@ -119,7 +123,7 @@ const withoutEmpty = (panes: Pane[]) => panes.filter((p) => p.signals.length)
 const initial = {
   signals: {}, panes: [], duration: null, compared: [], full: null, view: null, probes: null,
   probeCount: 2 as const, activeProbe: 'p1' as const, dragging: false, method: 'previous' as const,
-  active: null, selected: [], yRanges: {}, bands: {}, history: [], home: null, removed: [], samples: true,
+  active: null, selected: [], yRanges: {}, bands: {}, history: [], home: null, spans: {}, seeking: true, removed: [], samples: true,
   axisMode: 'xy' as const, single: false, show: 'all' as const, grid: true, yAxis: true,
 }
 
@@ -160,12 +164,11 @@ function lay(s: WorkspaceState, change: Partial<Pick<WorkspaceState, 'duration' 
   if (!spans.length) return change
   const full = { start: Math.min(...spans.map((x) => x.start)), end: Math.max(...spans.map((x) => x.end)) }
   const wholeShown = !s.view || same(s.view, s.full)
-  const length = full.end - full.start
   return {
     ...change, full,
     view: wholeShown ? full : clampRange(s.view!, full),
     probes: s.probes ? { p1: clamp(s.probes.p1, full), p2: clamp(s.probes.p2, full) }
-      : { p1: Math.round(full.start + length * 0.25), p2: Math.round(full.start + length * 0.75) },
+      : usualProbes(full),
   }
 }
 
@@ -177,12 +180,30 @@ let lastChange = 0
 const same = (a: Range | null, b: Range | null) => a === b || (!!a && !!b && a.start === b.start && a.end === b.end)
 
 /** Changes the scaling and remembers the old one. One wheel or drag gesture is one step back. */
-function change(s: WorkspaceState, to: Partial<Scaling>): Partial<WorkspaceState> {
+function change(s: WorkspaceState, to: Partial<Scaling & { seeking: boolean }>): Partial<WorkspaceState> {
   if ('view' in to && same(to.view!, s.view) && !to.yRanges && !to.bands) return {}
   const now = Date.now()
   const remember = s.view && now - lastChange > GESTURE
   lastChange = now
+  if ('view' in to) to = { ...to, seeking: false }
   return remember ? { ...to, history: [...s.history.slice(-49), { view: s.view, yRanges: s.yRanges, bands: s.bands }] } : to
+}
+
+const usualProbes = ({ start, end }: Range) => ({ p1: Math.round(start + (end - start) * 0.25), p2: Math.round(start + (end - start) * 0.75) })
+
+/** Shows the part of the recording with data, when it is so short that nobody would find it. One step back shows everything. */
+function seek(s: WorkspaceState): Partial<WorkspaceState> {
+  if (!s.seeking || !s.full || !s.view) return {}
+  const part = onlyPart(Object.keys(s.signals).flatMap((id) => s.spans[id] ?? []), s.full)
+  if (!part) return {}
+  const view = clampRange(part, s.full)
+  const [old, usual] = [s.probes, usualProbes(s.view)]
+  return {
+    view,
+    // Probes that nobody has moved come along.
+    ...(old?.p1 === usual.p1 && old.p2 === usual.p2 && { probes: usualProbes(view) }),
+    ...(same(s.view, s.full) && { history: [...s.history, { view: s.view, yRanges: s.yRanges, bands: s.bands }] }),
+  }
 }
 
 /** The part of the state that knows signals, after some of them are gone. */
@@ -253,13 +274,19 @@ export const useWorkspace = create<WorkspaceState>()((set) => ({
   uncompare: (recording) =>
     set((s) => ({ ...lay(s, { compared: s.compared.filter((c) => c.id !== recording) }), ...without(s, (id) => s.signals[id]!.recording === recording) })),
   setView: (view) => set((s) => (s.full ? change(s, { view: clampRange(view, s.full) }) : s)),
+  setSpans: (spans) =>
+    set((s) => {
+      if (Object.entries(spans).every(([id, x]) => same(x, s.spans[id] ?? null))) return s
+      const now = { ...s, spans: { ...s.spans, ...spans } }
+      return { spans: now.spans, ...seek(now) }
+    }),
   fit: () => set((s) => (s.full ? change(s, { view: s.full }) : s)),
   back: () =>
     set((s) => {
       lastChange = 0
       const last = s.history.at(-1)
       // The whole time can be shorter now than it was then.
-      return last ? { ...last, view: last.view && s.full && clampRange(last.view, s.full), history: s.history.slice(0, -1) } : s
+      return last ? { ...last, view: last.view && s.full && clampRange(last.view, s.full), history: s.history.slice(0, -1), seeking: false } : s
     }),
   rescale: (to) =>
     set((s) => {
@@ -324,7 +351,7 @@ export const useWorkspace = create<WorkspaceState>()((set) => ({
       const span = s.view.end - s.view.start
       if (t >= s.view.start && t <= s.view.end) return s
       const start = t < s.view.start ? t - span * 0.1 : t - span * 0.9
-      return { view: clampRange({ start, end: start + span }, s.full) }
+      return { view: clampRange({ start, end: start + span }, s.full), seeking: false }
     }),
   setMethod: (method) => set({ method }),
   add: (signal, group, paneId, recording) =>

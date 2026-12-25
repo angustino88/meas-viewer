@@ -39,6 +39,7 @@ import { type Source } from './compare'
 import { DisplayMenu } from './DisplayMenu'
 import { Explorer } from './Explorer'
 import { ExportDialog } from './ExportDialog'
+import { useHiddenNotes } from './notes'
 import { filesWith, useOpenFiles } from './openFiles'
 import { Palette } from './Palette'
 import { CompareDialog, Recordings } from './Recordings'
@@ -78,6 +79,8 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
   useEffect(() => { if (duration) setDuration(duration) }, [duration, setDuration])
   const space = measurement.data?.workspace_id
   useEffect(() => { if (space) choose(space) }, [space]) // for the way back to all files
+  const notes = measurement.data?.warnings ?? []
+  const [quiet, setQuiet] = useHiddenNotes(id, notes)
   const canLog = measurement.data ? measurement.data.frame_count !== null : null
   useEffect(() => { if (canLog !== null) openRecording(id, canLog) }, [id, canLog])
   const restored = useSession(id, channels.data) // after the effects above, which empty the graph
@@ -95,6 +98,10 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
     const frame = requestAnimationFrame(() => { if (bottomPanel.current && bottomPanel.current.getSize().asPercentage < 45) bottomPanel.current.resize(`${sizes.tall}%`) })
     return () => cancelAnimationFrame(frame)
   }, [tall, bottomPanel, canLog])
+
+  // Only read when a panel appears: a panel whose default changes is registered again, which would end the drag that has changed it.
+  const width = useMemo(() => sizes.list, [id])
+  const height = useMemo(() => (tall ? `${sizes.tall}%` : canLog ? '40%' : '24%'), [id, tall, canLog, bottom === null])
 
   const sources = useMemo((): Source[] => [{ recording: null, letter: null, groups: channels.data ?? [] }, ...compared.map((c, i) => ({ recording: c.id, letter: c.letter, groups: others[i]?.data ?? [] }))],
     [channels.data, compared, others])
@@ -120,6 +127,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
         <IconButton icon="back" label="All files" onClick={() => { location.hash = '#/' }} />
         <FormatBadge format={m.format} />
         <h1 title={[m.archive_path ?? m.filename, ...factsOf(m, !!canLog, length ?? m.duration_ns).map(([name, value]) => `${name}: ${value}`)].join('\n')}>{m.filename}</h1>
+        {quiet && notes.length > 0 && <IconButton icon="warning" className="notes" label={`Show the ${notes.length > 1 ? `${notes.length} notes` : 'note'} about this recording`} onClick={() => setQuiet(false)} />}
         {!together && <IconButton icon="plus" label={hint('openFiles')} onClick={() => run('openFiles')} />}
         <Facts m={m} canLog={!!canLog} duration={length ?? m.duration_ns} />
         <span className="spacer" />
@@ -138,7 +146,12 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
         <UserMenu />
       </header>
       {live && <LiveBar />}
-      {m.warnings.length > 0 && <Notice tone="warning">{m.warnings.join(' ')}</Notice>}
+      {!quiet && notes.length > 0 && (
+        <div className="notice warning" role="status">
+          <Icon name="warning" /><div>{notes.join(' ')}</div>
+          <IconButton icon="close" label="Hide this note" onClick={() => setQuiet(true)} />
+        </div>
+      )}
       {notice && (
         <div className="notice warning" role="status">
           <Icon name="warning" /><div>{notice}</div>
@@ -146,7 +159,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
         </div>
       )}
       <PanelGroup orientation="horizontal" className="body">
-        <Panel id="browser" panelRef={browser} defaultSize={sizes.list} minSize={190} maxSize="45%" collapsible collapsedSize={30}
+        <Panel id="browser" panelRef={browser} defaultSize={width} minSize={190} maxSize="80%" collapsible collapsedSize={30}
           onResize={(size, _id, before) => { if (!before) return; const list = !browser.current!.isCollapsed(); if (list) sizes.list = size.inPixels; useLayout.setState({ list }) }}>
           {!list && (
             <button type="button" className="browser-strip" aria-expanded={false} title={hint('list')} onClick={() => run('list')}>
@@ -171,7 +184,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
             {bottom && (
               <>
                 <Separator className="separator horizontal" />
-                <Panel id="bottom" panelRef={bottomPanel} defaultSize={tall ? `${sizes.tall}%` : canLog ? '40%' : '24%'} minSize={90}
+                <Panel id="bottom" panelRef={bottomPanel} defaultSize={height} minSize={90}
                   onResize={({ asPercentage }) => { if (tall) sizes.tall = asPercentage }}>
                   <section className="bottom">
                     <div className="tabs">

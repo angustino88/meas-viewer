@@ -43,7 +43,7 @@ A recording can have up to 10 GB, and a **ZIP** file can hold several of these f
 | **BLF, ASC** | Log of a bus: CAN, CAN FD, LIN, FlexRay, Ethernet, for example from CANoe or CANalyzer | Need a DBC or ARXML file |
 | **DBC, ARXML, KCD, SYM** | Describe the messages and signals: ARXML of many buses of all kinds, the others of CAN. You can also [read and compare](#databases) them | |
 
-In a ByteSoup file, each interface is a group in the list of signals, and each number in its data is a signal. The name says where it is, for example `position.lat` or `sensors[0]`. States have numbers without texts, and no signal has a unit, because Meadas does not get them from the file. Arrays with more than 64 values, such as camera pictures, are not shown.
+In a ByteSoup file, each interface is a group in the list of signals, and each number in its data is a signal. The name says where it is, for example `position.lat` or `sensors[0]`. If a part repeats, `m_rest×12` stands for 12 times `m_rest`, and names of more than 512 characters have a `…` in the middle. Point at such a signal to see its whole name. States have numbers without texts, and no signal has a unit, because Meadas does not get them from the file. Arrays with more than 64 values, such as camera pictures, are not shown.
 
 # First steps {#first-steps}
 
@@ -109,6 +109,15 @@ Click **Upload** and choose one or more files, or drop files and whole folders o
 ::: tip
 Put large recordings into a **ZIP file** first. They are often much smaller and upload faster. Each recording in the ZIP becomes a recording of its own, and DBC, ARXML, KCD and SYM files in it go to the library of the workspace. A ZIP inside of a ZIP, 7z and RAR files are not unpacked.
 :::
+
+## Notes about a recording {#notes}
+
+When something in a file could not be read, the list says for example **Ready, 1 note**. The open recording shows the note in a yellow line at the top: for example, that the file is cut off, or which data is not shown.
+
+![A note about a recording](notes.png)
+
+- The cross at the end of the line hides it. This browser remembers it for this recording.
+- A yellow sign next to the name of the file is then still there. Click it to see the note again.
 
 ## How long recordings stay {#expiry}
 
@@ -196,6 +205,7 @@ Type words in any order into the search above the list. They can also be in the 
 - **Double-click** a signal to draw it in a new lane, or select several with `Ctrl` or `Shift` and drag them into the graph.
 - Drag a signal **onto a lane** to draw it together with the others there. Drop it on the time axis for a new lane.
 - **Add all matches** draws everything that the search has found, up to 500 signals.
+- **Long names:** drag the right edge of the list to make it wider. When a name still does not fit, scroll to the side with the bar below the list, or with `Shift` and the mouse wheel.
 - The arrow in the heading of the list, or `Ctrl` `Enter`, collapses the list, so that the graph has more space.
 - Removed too much? `Ctrl` `Z` brings signals back.
 
@@ -209,12 +219,17 @@ Type words in any order into the search above the list. They can also be in the 
 | Zoom to a part | Draw a rectangle with the left mouse button |
 | Go back one zoom | `Backspace` |
 | See everything | `F` fits the signals |
+| Go to the time with data | The target in the toolbar, or `Shift` `G`. It goes to the data of the selected signals, or of all when none is selected |
 | Move the view | Hold the right mouse button and drag |
 | Move only in time | `Shift` and the wheel, or drag the window in the overview |
 | Scale one axis | Turn the wheel over the axis, drag it to move it, double-click it to fit it |
 | Fit to the time between P1 and P2 | `Shift` `F`. `I` changes only the time |
 | Change only the time or only the axes | **X**, **Y** or **XY** in the toolbar |
 | Change only the selected signals | **Selected** in the toolbar. **All** changes every signal again |
+
+**Where is the data?** Some signals have data only in a short part of a long recording. When you draw them, Meadas goes to this part by itself. `Backspace` or `F` shows the whole recording again. When you see an empty lane, click **Go to the data at …** in it, or the target in the toolbar:
+
+![KnockSensor has data only at the end of this recording](go-to-data.png)
 
 **Lanes** gives each signal its own lane, and **One lane** draws them over each other. `B` stacks the signals of a lane, so that none covers another one:
 
@@ -959,6 +974,9 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 
 **My ByteSoup file cannot be read.**
 : If it ends with `.bytesoup_lz4`, unpack it first with `unlz4 name.bytesoup_lz4 name.bytesoup`. If Meadas says that ClassInfo is missing, the file was recorded without the description of its data: record it again with it. If the server cannot read ByteSoup files, ask the person who runs Meadas in your company.
+
+**My ByteSoup recording is much too long, and I see no curves in it.**
+: Some of its samples have a wrong time, so the curves are very narrow, at the start or end of the graph. When it is only a few samples, Meadas moves them to the start or end of the recording, and a [note](#notes) names their interfaces. When there are many, the note says where nothing was recorded. Click **Go to the data at …** in the lane of a signal to see its curve.
 
 **The wrong DBC file was attached by itself.**
 : Detach it. It does not come back in this recording, and new recordings do not get it on this channel until you attach it by hand again.

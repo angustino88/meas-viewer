@@ -66,6 +66,7 @@ def convert_group(
         source_index, samples = group.source_index, group.sample_count
         interface, names = group.name, {x.source_index: x.name for x in todo}
         start_ns = group.measurement.start_time_ns
+        duration_ns = group.measurement.duration_ns or 0
     by_channel = {x.source_index: x.id for x in todo}
     wanted = [x.source_index for x in todo if x.id in first]
     rest = [x.source_index for x in todo if x.id not in first]
@@ -74,7 +75,9 @@ def convert_group(
 
     path = storage.original_path(measurement_id, fmt)
     if is_bytesoup(fmt):
-        batches = _bytesoup_batches(path, interface, start_ns, names, parts, samples, report)
+        batches = _bytesoup_batches(
+            path, interface, start_ns, duration_ns, names, parts, samples, report
+        )
     else:
         batches = _mdf_batches(path, storage.tmp, source_index, parts, samples)
     with closing(batches):
@@ -102,6 +105,7 @@ def _bytesoup_batches(
     path: Path,
     interface: str,
     start_ns: int | None,
+    duration_ns: int,
     names: dict[int, str],
     parts: list[list[int]],
     samples: int,
@@ -109,11 +113,11 @@ def _bytesoup_batches(
 ):
     reader = ByteSoupReader(path)
     if start_ns is None:  # the clock of the recorder did not know the date
-        start_ns = reader.first_ns(report)
+        start_ns = reader.first_ns(duration_ns, report)
     for part in parts:
         channels = [(i, names[i]) for i in part]
         budget = get_settings().convert_batch_bytes
-        yield from reader.read(interface, channels, samples, start_ns, budget, report)
+        yield from reader.read(interface, channels, samples, start_ns, duration_ns, budget, report)
 
 
 def _publish_channels(measurement_id, by_channel, channels, file, t_ns) -> None:

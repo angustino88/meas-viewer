@@ -366,12 +366,24 @@ they are uploaded, and everything else works. To develop without Docker, install
 - Each interface with samples becomes a group, and each number in its structure a signal, such as `position.lat` or `sensors[0]`. Pointers
   are left out, and so are the interfaces of the recorder itself, such as its log.
 - Arrays with more than 64 values are not shown, because they are pictures or other raw data. The recording has a note with their names.
+- Names of nested C++ types can be very long. A part that repeats three times or more is shortened: `m_rest×12.m_value`. A name that is
+  still longer than 512 characters keeps its start and end. The comment of the signal has the whole name.
 - Enums are numbers without texts, and there are no units: the reader does not give them.
 - The recording starts with its first sample. If the clock of the recorder did not know the date (before 1980), no start time is shown.
+- A few samples can have a time far away from all others, for example settings that were sent long before, or 0 from a clock that was not set.
+  The recording begins and ends without them, and they are shown at its start or end, with a note that names their interfaces. This is so
+  when at most 10 % of the samples come before or after a gap of more than 10 times the length of the others, and at least a minute.
+- If more samples than that are on both sides of such a gap, for example because interfaces use different clocks, no time is changed and a
+  note says where nothing was recorded.
 - A file that is cut off shows what comes before that place, with a note. A file without ClassInfo cannot be read.
 - The signals of an interface are read from the file when somebody draws the first one of them. This reads the whole file, so it takes longer
   than with MF4.
 - `.bytesoup_lz4` files are not supported. Unpack them first: `unlz4 drive.bytesoup_lz4 drive.bytesoup`.
+
+### Notes about a recording
+
+What could not be read or is not shown, for example the end of a file that is cut off, is a note: the list says **Ready, 1 note**, and the open
+recording shows it at the top. The cross hides it for this recording, in this browser only. A sign next to the file name brings it back.
 
 ## Working with the graph
 
@@ -382,12 +394,14 @@ they are uploaded, and everything else works. To develop without Docker, install
 | Make room for the graph | Collapse the signal list with the arrow in its heading, `Ctrl` `Enter`, or by dragging its edge to the left. Click the strip that remains to open it; the search is kept |
 | Show or hide a signal | Tick box in the legend; the one in the heading is for all signals |
 | Focus on a few of many signals | Untick the others: their lanes fold into one line below, and the ticked ones share the window. Click this line to list them and tick them again. Or select some and press `−` to show only these |
+| Read long names of signals | Drag the right edge of the signal list, up to 80 % of the window. When a name is still longer, the list scrolls to the side: with the bar below it, or `Shift` and the wheel. Units and buttons stay in sight |
 | Read long names of states | The legend and the Y axis make room for them. Drag the right edge of the legend for more, or point at the value to see all of it |
 | Change how a signal looks | Double-click or right-click it in the legend, or `Alt` `Enter`: color, line, thickness, connection, sample points, number format. With several selected, it changes all of them |
 | Set limits for a signal | Double-click it in the legend and enter them under **Limits**, see [Values of a signal](#values-of-a-signal) |
 | Bring back removed signals | `Ctrl` `Z`, or **Undo** in the message, up to 20 steps |
 | Zoom | Draw a rectangle over the curves; over several lanes it is a time range for all of them. `Esc` while drawing gives it up. Or turn the wheel for the time only |
 | Fit, stack | `F` fits the signals, `B` stacks them so that none covers another one |
+| Find the data | When all drawn signals have data only in a short part of the recording (less than 2 % of it), the graph goes there by itself, until you change the time range. `Backspace` or `F` shows the whole recording. A lane whose data cannot be seen, because it is elsewhere or too narrow, has a button **Go to the data**. `Shift` `G` or the target in the toolbar goes to the data of the selected signals, or of all when none is selected |
 | Fit to the probes | `Shift` `F` fits the signals to the time between P1 and P2; `I` changes only the time |
 | Choose what zoom and fit change | `X` time, `Y` Y axes, `Z` both; `O` only the selected signals, `A` all |
 | Select signals | Click a curve or a legend row; Ctrl adds one, Shift selects a range. `Ctrl` `A` selects all, `Shift` `T` inverts the selection (`Ctrl` `T` in CANape, but browsers open a tab with it) |

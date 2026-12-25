@@ -49,6 +49,22 @@ it('has the keys of the Graphic Window in CANape', () => {
   for (const [keys, label] of Object.entries(expected)) expect(press(keys), keys).toBe(label)
 })
 
+it('goes to the data of the selected signals, or of all', () => {
+  const second = 10 ** 9
+  state().setDuration(6000 * second)
+  state().setSpans({ s0: { start: 0, end: 100 * second }, s1: { start: 5000 * second, end: 5100 * second } })
+  state().select('s1')
+  press('shift+G')
+  expect(state().view).toEqual({ start: 4998 * second, end: 5102 * second })
+  state().select(null)
+  press('shift+G')
+  const both = { start: 0, end: 5304 * second } // with all the room at the end, because nothing is before the start
+  expect(state().view).toEqual(both)
+  state().select('s2') // not read yet
+  press('shift+G')
+  expect(state().view).toEqual(both)
+})
+
 it('opens the signal properties with the key of CANape', () => {
   expect(commandFor({ key: 'Enter', ctrlKey: false, altKey: true, shiftKey: false })?.label).toBe('Properties of the selected signals')
 })

@@ -144,6 +144,17 @@ export const SCENES = {
     await page.locator('.uploads progress, .uploads .bar, .uploads li').first().waitFor()
     await page.waitForTimeout(6000)
   },
+  notes: async ({ open, page, ids, size }) => {
+    await size(1240, 420)
+    // The samples have nothing that cannot be read, so the note is added on its way to the page.
+    await page.route(`**/measurements/${ids.mf4}/open`, async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: { ...await response.json(), warnings: ["Group 'Crank angle' is not recorded over time and is not shown."] } })
+    })
+    await open('mf4', { lanes: ['EngineSpeed'] })
+    await page.unroute(`**/measurements/${ids.mf4}/open`)
+    return { clip: { x: 0, y: 0, width: 1240, height: 240 } }
+  },
   workspaces: async ({ files, size, page }) => {
     await size(1240, 760)
     await files('drives')
@@ -207,6 +218,25 @@ export const SCENES = {
   samples: async ({ open, size, around, page }) => {
     await size(1240, 460)
     await open('mf4', { lanes: [['VehicleSpeed'], ['LongAccel']], view: [23.9, 24.15], p1: 24.02, list: false, select: ['VehicleSpeed', 'LongAccel'] })
+    return around('.graph', 0)
+  },
+  'go-to-data': async ({ open, page, size, around }) => {
+    await size(1240, 460)
+    // All signals of the samples have data from start to end, so one is made shorter on its way to the page.
+    const [from, to] = [117e9, 119e9]
+    await page.route('**/signals/query', async (route) => {
+      const response = await route.fetch()
+      const answer = await response.json()
+      for (const s of answer.signals) {
+        if (s.discrete || !s.t_ns?.length || Math.max(...s.values) > 20) continue
+        const kept = s.t_ns.flatMap((t, i) => (t >= from && t <= to ? [i] : []))
+        for (const key of ['t_ns', 'values', 'index']) s[key] = kept.map((i) => s[key][i])
+        Object.assign(s, { first_ns: from, last_ns: to })
+      }
+      await route.fulfill({ response, json: answer })
+    })
+    await open('mf4', { lanes: ['EngineSpeed', 'KnockSensor'], list: false })
+    await page.waitForSelector('.lane-state button')
     return around('.graph', 0)
   },
   stacked: async ({ open, size, around }) => {

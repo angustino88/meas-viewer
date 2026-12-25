@@ -1,5 +1,6 @@
 import { drawn } from '../workspace/data'
 import { clampRange, type Range, type Scaling, useWorkspace, yKey } from '../workspace/store'
+import { around, together } from '../workspace/where'
 import { currentY, scaleKey } from './scales'
 
 /**
@@ -52,6 +53,20 @@ export function zoom(factor: number) {
 export function fit() {
   const s = useWorkspace.getState()
   s.rescale({ ...(usesX(s) && { view: s.full }), ...(usesY(s) && automatic(s)) })
+}
+
+/** The time with data of the selected signals, or of all when none is selected. null: they have none, or it is not read yet. */
+export function dataTime(s: Pick<State, 'panes' | 'signals' | 'selected' | 'show' | 'spans'>): Range | null {
+  const ids = s.panes.flatMap((p) => drawnIn(s, p.signals))
+  const chosen = ids.filter((id) => s.selected.includes(id))
+  return together((chosen.length ? chosen : ids).flatMap((id) => s.spans[id] ?? []))
+}
+
+/** Shift+G: to the part of the recording where these signals have data. */
+export function goToData() {
+  const s = useWorkspace.getState()
+  const time = dataTime(s)
+  if (time) s.rescale({ view: around(time) })
 }
 
 /** The time between the probes, with a little room so that both stay visible. null: they are not both on, or at one place. */

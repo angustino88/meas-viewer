@@ -93,11 +93,13 @@ def test_signals_of_a_recording(client, recording, name):
 
 def test_small_batches_give_the_same(recording, monkeypatch):
     soup = ByteSoupReader(recording())
-    channels = [(0, "frameId"), (1, "speed"), (2, "isValid")]
+    channels, duration = [(0, "frameId"), (1, "speed"), (2, "isValid")], 9 * 20_000_001
 
     def read(budget):
         found = {}
-        for t_ns, converted in soup.read(STATE, channels, 10, START, budget, lambda _: None):
+        for t_ns, converted in soup.read(
+            STATE, channels, 10, START, duration, budget, lambda _: None
+        ):
             np.testing.assert_array_equal(t_ns, np.arange(10) * 20_000_001)
             found |= {c.index: (c.values.type, c.values.to_pylist()) for c in converted}
         return found
@@ -113,6 +115,62 @@ def test_a_clock_without_a_date(client, recording):
     assert m["start_time_ns"] is None
     x = signals_by_name(client, m["id"])[STATE, "speed"]
     assert query(client, m["id"], [x["id"]])["signals"][0]["t_ns"][0] == 0
+
+
+@pytest.mark.parametrize("start", [START, 6_266 * 10**9])  # with and without a date
+def test_a_few_samples_with_a_time_far_away(client, recording, start):
+    """They made a recording of seconds hours long, so that the curves could not be found."""
+    late = start + 10**13
+    samples = [[STATE, 0, {"speed": -1}], [IMU, 12_000_000, {"ax": 0.5}]]
+    samples += [[STATE, start + i * 10**8, {"speed": i}] for i in range(50)]
+    samples += [[IMU, late, {"ax": 1.5}], [IMU, 2**64 - 1, {"ax": 2.5}]]
+    m = upload_ready(client, recording(samples=samples))
+    assert m["duration_ns"] == 49 * 10**8
+    assert m["start_time_ns"] == (str(START) if start == START else None)
+    assert m["warnings"] == [
+        "4 samples have times far away from all others, for example of a clock that was not set. "
+        "Shown at the start or end of the recording: /Sensors/ImuData, /Telemetry/VehicleState."
+    ]
+    signals = signals_by_name(client, m["id"])
+    ids = [signals[x]["id"] for x in [(STATE, "speed"), (IMU, "ax")]]
+    speed, ax = query(client, m["id"], ids)["signals"]
+    assert speed["samples"] == 51 and speed["t_ns"][-1] == 49 * 10**8 and speed["values"][-1] == 49
+    assert ax["t_ns"] == [0, 49 * 10**8, 49 * 10**8] and ax["values"] == [0.5, 1.5, 2.5]
+
+
+def test_two_clocks_are_not_changed_but_said(client, recording):
+    samples = [[STATE, i * 10**8, {"speed": i}] for i in range(20)]
+    samples += [[IMU, 6_266 * 10**9 + i * 10**8, {"ax": i}] for i in range(20)]
+    m = upload_ready(client, recording(samples=samples))
+    assert m["duration_ns"] == 6_266 * 10**9 + 19 * 10**8
+    signals = signals_by_name(client, m["id"])
+    ids = [signals[x]["id"] for x in [(STATE, "speed"), (IMU, "ax")]]
+    body = {"signal_ids": ids, "start_ns": 10**12, "end_ns": 2 * 10**12}  # where nothing is
+    query(client, m["id"], ids)  # waits until they are read
+    answer = client.post(f"{API}/measurements/{m['id']}/signals/query", json=body).json()
+    assert [(x["samples"], x["first_ns"], x["last_ns"]) for x in answer["signals"]] == [
+        (0, 0, 19 * 10**8),
+        (0, 6_266 * 10**9, m["duration_ns"]),
+    ]
+    assert "Nothing was recorded between 1.9 s and 6,266.0 s." in m["warnings"][0]
+
+
+def test_where_a_recording_begins():
+    second = 10**9
+    steady = np.arange(100) * second
+    assert bytesoup.span(steady) == (0, 99 * second)
+    assert bytesoup.span(np.array([5])) == (5, 5)
+    pause = np.r_[steady, 500 * second]  # not far compared with the recording
+    assert bytesoup.span(pause) == (0, 500 * second)
+    several = np.r_[0, 5_000 * second, steady + 9_000 * second]
+    assert bytesoup.span(several) == (9_000 * second, 9_099 * second)
+
+
+def test_recordings_from_before_that_keep_their_start(recording):
+    samples = [[IMU, 0, {"ax": 0}]] + [[STATE, 10**13 + i, {"speed": i}] for i in range(20)]
+    soup = ByteSoupReader(recording(samples=samples))
+    assert soup.first_ns(10**13 + 19, lambda _: None) == 0
+    assert soup.first_ns(19, lambda _: None) == 10**13
 
 
 def test_a_file_that_is_cut_off_shows_what_is_there(client, recording):
@@ -169,6 +227,47 @@ def test_in_a_zip(client):
     found = client.get(f"{API}/measurements").json()
     m = next(x for x in found if x["archive_path"] == "soup.zip/a.bs")
     assert m["format"] == "bs"
+
+
+def nested(name, depth, value):
+    for _ in range(depth):
+        value = {name: value}
+    return value
+
+
+def test_long_names_of_nested_types(client, recording):
+    """A tuple in C++ holds the rest of itself: m_rest.m_rest.m_rest"""
+    long = "m_" + "x" * 300
+    interface = "/Planner/" + "i" * 300
+    data = {
+        "tuple": nested("m_rest", 100, {"m_first": 1.5, "m_second": 2}),
+        "other": nested("m_rest", 99, {"m_first": 3.5}),
+        "twice": nested("m_value", 2, 4),
+        long: {long: {"a": 5, "b": 6}},
+    }
+    samples = [[interface, START + i, data] for i in range(3)]
+    m = upload_ready(client, recording(interfaces=[interface], samples=samples))
+    groups = client.get(f"{API}/measurements/{m['id']}/channels").json()
+    assert len(groups) == 1 and len(groups[0]["name"]) == 255
+    signals = {x["name"]: x for x in groups[0]["signals"]}
+    first, second, other, twice, a, b = signals
+    assert first == "tuple.m_rest×100.m_first" and second == "tuple.m_rest×100.m_second"
+    assert other == "other.m_rest×99.m_first" and twice == "twice.m_value.m_value"
+    assert len(a) == len(b) == 512 and a.endswith(".a") and b.endswith(".b")
+    assert signals[a]["comment"] == f"{long}.{long}.a" and not signals[twice]["comment"]
+    result = query(client, m["id"], [x["id"] for x in signals.values()])["signals"]
+    assert [x["values"][0] for x in result] == [1.5, 2, 3.5, 4, 5, 6]
+
+
+def test_recordings_with_the_full_names_of_the_first_version(recording):
+    path = recording(samples=[[STATE, START, nested("m_rest", 5, 7)]])
+    full = ".".join(["m_rest"] * 5)
+    soup = ByteSoupReader(path)
+    for name in (full, "m_rest×5"):
+        ((_, (x,)),) = soup.read(STATE, [(0, name)], 1, START, 0, 10**9, lambda _: None)
+        assert x.values.to_pylist() == [7]
+    with pytest.raises(ValueError, match="not in this file"):
+        list(soup.read(STATE, [(0, "gone")], 1, START, 0, 10**9, lambda _: None))
 
 
 def test_many_channels_stay_within_the_budget(client, recording, monkeypatch):
