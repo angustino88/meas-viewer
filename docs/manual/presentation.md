@@ -8,7 +8,7 @@ Turns raw data into gold
 
 # All recordings in the browser
 
-- MF4, MDF, BLF and ASC up to 10 GB
+- MF4, MDF, BLF, ASC and ByteSoup up to 10 GB
 - Signals, frames and the car in one window
 - Nothing to install, and the original file is never changed
 

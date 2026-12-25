@@ -19,6 +19,7 @@ from app.domain.models import (
     Signal,
     new_id,
 )
+from app.parsers.bytesoup import ByteSoupReader, is_bytesoup
 from app.parsers.can_log import FRAME_SCHEMA, CanLogReader
 from app.parsers.mdf import MdfReader
 from app.storage.local import LocalStorage
@@ -36,15 +37,20 @@ def ingest(measurement_id: str, fmt: str, storage: LocalStorage, report: Report)
     if is_bus_log(fmt):
         _index_frames(measurement_id, path, fmt, storage, report)
     else:
-        _read_catalog(measurement_id, path, storage, report)
+        _read_catalog(measurement_id, path, fmt, storage, report)
 
 
-def _read_catalog(measurement_id: str, path: Path, storage: LocalStorage, report: Report) -> None:
-    reader = MdfReader(path, storage.tmp)
-    try:
-        catalog = reader.catalog()
-    finally:
-        reader.close()
+def _read_catalog(
+    measurement_id: str, path: Path, fmt: str, storage: LocalStorage, report: Report
+) -> None:
+    if is_bytesoup(fmt):
+        catalog = ByteSoupReader(path).catalog(report)
+    else:
+        reader = MdfReader(path, storage.tmp)
+        try:
+            catalog = reader.catalog()
+        finally:
+            reader.close()
     report(0.9)
     with session_scope() as s:
         # A retry must not leave the groups of the earlier attempt behind.
@@ -65,6 +71,7 @@ def _read_catalog(measurement_id: str, path: Path, storage: LocalStorage, report
             s.add(group)
         m = s.get_one(Measurement, measurement_id)
         m.start_time_ns = catalog.start_time_ns
+        m.duration_ns = catalog.duration_ns
         m.warnings = catalog.warnings
 
 

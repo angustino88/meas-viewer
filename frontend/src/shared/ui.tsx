@@ -97,7 +97,7 @@ export function ThemeButton() {
 export const FormatBadge = ({ format }: { format: string }) => (
   <span className="format" title={format === 'zip' ? 'ZIP with recordings' : format === 'blf' || format === 'asc' ? 'Bus log' : 'Measurement file'}>
     <Icon name={format === 'zip' ? 'box' : format === 'blf' || format === 'asc' ? 'frames' : 'wave'} size={15} />
-    {format.toUpperCase()}
+    {format === 'bytesoup' ? 'BS' : format.toUpperCase()}
   </span>
 )
 

@@ -27,13 +27,15 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.domain.models import Job, Measurement, Status, UploadChunk, User, Workspace, utcnow
+from app.parsers import bytesoup
 from app.services import jobs
 from app.services.cleanup import empty_trash, trash_bytes, used_by
 from app.services.errors import ServiceError
 from app.storage.local import LocalStorage
 
-RECORDINGS = {"mf4", "mdf", "blf", "asc"}
+RECORDINGS = {"mf4", "mdf", "blf", "asc"} | bytesoup.FORMATS
 FORMATS = RECORDINGS | {"zip"}  # a ZIP becomes recordings, see services/archives.py
+NO_BYTESOUP = "This server cannot read ByteSoup files, because bytesoup_reader is not installed."
 HEAD = 4096  # bytes needed to recognize a format
 SAMPLE = 1024 * 1024  # of each part that the fingerprint reads
 
@@ -70,6 +72,8 @@ def signature_ok(head: bytes, fmt: str) -> bool:
         return head.startswith(b"LOGG")
     if fmt == "zip":
         return head.startswith(b"PK\3\4")
+    if fmt in bytesoup.FORMATS:
+        return True  # not documented for us, so only bytesoup_reader can tell, when it is processed
     # ASC is plain text that starts with a date line, sometimes after comments.
     return b"\0" not in head and b"date" in head.lower()
 
@@ -165,7 +169,11 @@ def check_name(name: str) -> tuple[str, str]:
     filename = name.replace("\\", "/").rsplit("/", 1)[-1]
     fmt = filename.rsplit(".", 1)[-1].lower()
     if fmt not in FORMATS:
-        raise ServiceError(400, "Only MF4, MDF, BLF, ASC and ZIP files are supported.")
+        raise ServiceError(
+            400, "Only MF4, MDF, BLF, ASC, BS, BYTESOUP and ZIP files are supported."
+        )
+    if fmt in bytesoup.FORMATS and not bytesoup.available():
+        raise ServiceError(400, NO_BYTESOUP)
     return filename, fmt
 
 

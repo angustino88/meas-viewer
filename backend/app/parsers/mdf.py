@@ -34,6 +34,7 @@ class MdfCatalog:
     groups: list[MdfGroup]
     start_time_ns: int | None
     warnings: list[str] = field(default_factory=list)
+    duration_ns: int | None = None  # of an MDF file, only known after its signals are read
 
 
 @dataclass

@@ -6,7 +6,7 @@ export type Method = 'previous' | 'nearest' | 'linear' | 'exact'
 export interface Measurement {
   id: string
   filename: string
-  format: 'mf4' | 'mdf' | 'blf' | 'asc' | 'zip'
+  format: 'mf4' | 'mdf' | 'blf' | 'asc' | 'bs' | 'bytesoup' | 'zip'
   size_bytes: number
   processed_bytes: number
   status: Status

@@ -3,6 +3,8 @@
 *.mdf
 *.blf
 *.asc
+*.bs
+*.bytesoup
 # Only these, which are invented
 !/docs/example/vehicle.blf
 !/docs/example/motorway.blf
@@ -13,6 +15,9 @@
 /data/
 backend/data/
 samples/
+
+# Internal packages, see infra/wheels/README.md
+/infra/wheels/*.whl
 
 .env
 __pycache__/

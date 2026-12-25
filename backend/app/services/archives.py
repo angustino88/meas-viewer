@@ -15,6 +15,7 @@ from app.core.config import get_settings
 from app.core.db import session_scope
 from app.decoders.dbc import InvalidDatabase
 from app.domain.models import Measurement, Status, Workspace, new_id
+from app.parsers import bytesoup
 from app.parsers.zip_file import Entry, UnpackError, ZipReader
 from app.processing.ingest import Report
 from app.services import databases, jobs, uploads
@@ -54,7 +55,7 @@ def unpack(measurement_id: str, storage: LocalStorage, report: Report) -> None:
         packed = [e for e in entries if e.extension in PACKED]
         total = len(recordings) + len(libraries) + len(packed)
         if not total:
-            raise UnpackError("There is no MF4, MDF, BLF or ASC file in this ZIP.")
+            raise UnpackError("There is no MF4, MDF, BLF, ASC, BS or BYTESOUP file in this ZIP.")
         limit = get_settings().max_archive_files
         if total > limit:
             raise UnpackError(f"There are more than {limit} files in this ZIP. Split it.")
@@ -116,6 +117,8 @@ def _add_recording(
     if entry.size > get_settings().max_upload_bytes:
         raise UnpackError(f"larger than {get_settings().max_upload_bytes / 1e9:g} GB")
     fmt, tmp = entry.extension, storage.tmp / new_id()
+    if fmt in bytesoup.FORMATS and not bytesoup.available():
+        raise UnpackError("bytesoup_reader is not installed on this server")
     try:
         reader.extract(entry, tmp, progress.add)
         _check_signature(tmp, fmt)
