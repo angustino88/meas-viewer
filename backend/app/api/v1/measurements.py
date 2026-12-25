@@ -28,6 +28,7 @@ from app.services import (
     auto_checks,
     cleanup,
     databases,
+    folders,
     jobs,
     live,
     names,
@@ -125,6 +126,8 @@ def patch_measurement(
     if body.workspace_id is not None:
         workspaces.move(s, m, user, body.workspace_id, storage)
         check = auto_checks.request(s, m)
+    if body.folder_id is not None:
+        folders.put(s, m, body.folder_id)
     s.commit()
     if check:
         jobs.dispatch(check)
@@ -181,7 +184,11 @@ def _change(body: Bulk, measurement_id: str, s: Db, user: CurrentUser, storage: 
             return trash.put(s, m, user)
         case "move":
             workspaces.move(s, m, user, body.workspace_id or user.id, storage)
+            if body.folder_id is not None:
+                folders.put(s, m, body.folder_id)
             return auto_checks.request(s, m)
+        case "folder":
+            folders.put(s, m, body.folder_id)
         case "check":
             return auto_checks.request(s, require_ready(m))
         case "keep" | "release":

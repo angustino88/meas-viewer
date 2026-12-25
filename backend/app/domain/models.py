@@ -127,6 +127,9 @@ class Workspace(Base):
     last_used_at: Mapped[datetime | None] = mapped_column(UtcDateTime, default=utcnow)
     # How the bus health of every recording is judged, see services/auto_checks.py
     bus_check: Mapped[dict | None] = mapped_column(JSON)
+    # Whoever has this key in a link takes part by opening it. None: only chosen people
+    link_key: Mapped[str | None] = mapped_column(String(32))
+    link_edit: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     owner: Mapped[User] = relationship()
 
@@ -143,8 +146,43 @@ class WorkspaceMember(Base):
         ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
     )
     can_edit: Mapped[bool] = mapped_column(default=False)
+    # When this person has opened it for the first time. None: it is new
+    seen_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
 
     user: Mapped[User] = relationship()
+
+
+class AccessRequest(Base):
+    """Somebody has a link to something in a workspace, and asks its owner to open it."""
+
+    __tablename__ = "access_requests"
+
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    filename: Mapped[str | None] = mapped_column(String(255))  # of the recording in the link
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+    user: Mapped[User] = relationship()
+    workspace: Mapped[Workspace] = relationship()
+
+
+class Folder(Base):
+    """Recordings of a workspace that belong together. Who can open the workspace sees it."""
+
+    __tablename__ = "folders"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", name="fk_folder_workspace"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(80))
+    color: Mapped[str] = mapped_column(String(8))  # its name, see services/folders.py
+    tags: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
 
 class UsageDay(Base):
@@ -205,6 +243,9 @@ class Measurement(Base):
     workspace_id: Mapped[str | None] = mapped_column(
         ForeignKey("workspaces.id", name="fk_measurement_workspace"), index=True
     )
+    # Not a foreign key: SQLite can only add one by making the table again, which would delete
+    # everything that belongs to the recordings. services/folders.py empties it.
+    folder_id: Mapped[str | None] = mapped_column(String(32), index=True)
     shared: Mapped[bool] = mapped_column(default=False)  # with everyone who can sign in
     filename: Mapped[str] = mapped_column(String(255))
     format: Mapped[str] = mapped_column(String(8))
@@ -371,6 +412,38 @@ class NamesAttachment(Base):
     choices: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
 
     file: Mapped[NamesFile] = relationship()
+
+
+class KeptComparison(Base):
+    """Two database files that people work through together. It stays in the list of the workspace,
+    and is the room of a session, see services/live.py."""
+
+    __tablename__ = "kept_comparisons"
+    __table_args__ = (
+        UniqueConstraint(
+            *("before_id", "after_id", "before_cluster", "after_cluster"),
+            name="uq_kept_comparison",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    before_id: Mapped[str] = mapped_column(ForeignKey("bus_databases.id", ondelete="CASCADE"))
+    after_id: Mapped[str] = mapped_column(
+        ForeignKey("bus_databases.id", ondelete="CASCADE"), index=True
+    )
+    before_cluster: Mapped[str] = mapped_column(String(255))
+    after_cluster: Mapped[str] = mapped_column(String(255))
+    # Messages that were joined or separated by hand, as in the address of the page
+    joined: Mapped[str] = mapped_column(Text, default="")
+    apart: Mapped[str] = mapped_column(Text, default="")
+    updated_by_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", name="fk_kept_comparison_user")
+    )
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+    before: Mapped[BusDatabase] = relationship(foreign_keys=[before_id])
+    after: Mapped[BusDatabase] = relationship(foreign_keys=[after_id])
+    updated_by: Mapped[User] = relationship()
 
 
 class DatabaseReview(Base):
@@ -552,33 +625,36 @@ class RecordingView(Base):
 
 
 class LiveSession(Base):
-    """People who look at one recording together. They all see what one of them has arranged."""
+    """People who work on the same thing together. They can see what one of them has arranged."""
 
     __tablename__ = "live_sessions"
 
-    measurement_id: Mapped[str] = mapped_column(
-        ForeignKey("measurements.id", ondelete="CASCADE"), primary_key=True
-    )
+    # The ID of a Measurement or of a KeptComparison. It is no foreign key because it can be both.
+    # Who can open that is asked with every request, and the cleanup removes what nobody uses.
+    room: Mapped[str] = mapped_column(String(32), primary_key=True)
     leader: Mapped[str] = mapped_column(String(32))  # LivePerson.client. Can be gone meanwhile
     seq: Mapped[int] = mapped_column(BigInteger)  # another number for every state
     state: Mapped[dict] = mapped_column(JSON)  # belongs to the frontend
+    # Another number each time when the one with control asks all others to look
+    called: Mapped[int] = mapped_column(BigInteger, default=0)
     started_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
 
 class LivePerson(Base):
-    """One browser window in a live session. A person can take part with several."""
+    """One browser window in a session. A person can take part with several."""
 
     __tablename__ = "live_people"
 
-    measurement_id: Mapped[str] = mapped_column(
-        ForeignKey("live_sessions.measurement_id", ondelete="CASCADE"), primary_key=True
+    room: Mapped[str] = mapped_column(
+        ForeignKey("live_sessions.room", ondelete="CASCADE"), primary_key=True
     )
     client: Mapped[str] = mapped_column(String(32), primary_key=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    following: Mapped[bool] = mapped_column(default=True)  # not looking around alone
+    following: Mapped[bool] = mapped_column(default=True)  # not working alone
     # Where the mouse is in the graph, and what was marked for the others. See LivePointer.
     pointer: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     mark: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+    asked_at: Mapped[datetime | None] = mapped_column(UtcDateTime)  # for control
     joined_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     seen_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 

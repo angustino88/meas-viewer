@@ -142,6 +142,7 @@ def start(
     size: int,
     mark: str | None,
     storage: LocalStorage,
+    folder_id: str | None = None,
 ) -> Measurement:
     filename, fmt = check_name(name)
     limit = get_settings().max_upload_bytes
@@ -150,6 +151,7 @@ def start(
     check_room(s, w, user, size, storage)
     m = Measurement(
         workspace_id=w.id,
+        folder_id=folder_id,
         filename=filename,
         format=fmt,
         size_bytes=size,

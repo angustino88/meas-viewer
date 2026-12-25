@@ -10,7 +10,7 @@ import { csvText } from '../analysis/busTable'
 import { refreshFiles, UndoBar, useUndo } from '../files/Trash'
 import { useMe, UserMenu } from '../login/Login'
 import { SpaceDialog } from '../spaces/SpaceDialog'
-import { choose } from '../spaces/spaces'
+import { choose, placeAddress } from '../spaces/spaces'
 import { AiBars, DayChart, SizeBars, UploadBars } from './charts'
 import { aiTable, calendar, diskPercent, formatDay, hints, inUse, isEmptyFirst, largest, mostAi, mostUploads, peopleTable, type SortBy, sortSpaces, spacesTable, suggestionRows, tokensOf, totalOf, USES } from './report'
 import { RolesDialog } from './RolesDialog'
@@ -195,7 +195,7 @@ function Spaces({ report, manage }: { report: Report; manage: (w: WorkspaceRow) 
   const open = (w: WorkspaceRow) => act.mutate(async () => {
     choose(w.id)
     await Promise.all(['workspaces', 'measurements'].map((key) => client.invalidateQueries({ queryKey: [key], refetchType: 'all' })))
-    location.hash = '#/'
+    location.hash = placeAddress(w.id)
   })
   const empty = report.workspaces.filter(isEmptyFirst).length
   const restore = (w: WorkspaceRow) => act.mutate(() => api.restoreWorkspace(w.id), { onSuccess: () => useUndo.setState({ undo: null }) })

@@ -1,8 +1,12 @@
-"""Live sessions: several people look at one recording together.
+"""Sessions: several people work on one thing together, a recording or a comparison of two
+database files. What it is does not matter here, so it is only called the room.
 
 One browser window has control, and the server passes on what it shows. The others ask for it
 twice a second. All of that is in the database, because the API runs in several processes, and
-because every request then checks again whether the person can still open the recording.
+because every request then checks again whether the person can still open the room.
+
+Control goes from one to the other in order: who wants it asks, and the one who has it says yes or
+no. Only when there is no answer, or nobody has it, somebody can take it.
 
 A session has ended when nobody has asked for a while. Its row is only removed by the cleanup:
 somebody could join at the very moment in which the last person leaves.
@@ -22,7 +26,6 @@ from app.domain.models import (
     DatabaseAttachment,
     LivePerson,
     LiveSession,
-    Measurement,
     NamesAttachment,
     Signal,
     User,
@@ -33,6 +36,7 @@ from app.services.errors import ServiceError
 # Browsers let a hidden tab ask only once a minute.
 GONE_AFTER = timedelta(seconds=90)
 SEEN_EVERY = timedelta(seconds=5)  # otherwise every question would write to the database
+ANSWER_WITHIN = timedelta(seconds=15)  # to somebody who asks for control
 MOST_PEOPLE = 50
 
 
@@ -40,11 +44,11 @@ def _present():
     return LivePerson.seen_at > utcnow() - GONE_AFTER
 
 
-def people(s: Session, measurement_id: str) -> list[LivePerson]:
+def people(s: Session, room: str) -> list[LivePerson]:
     return list(
         s.scalars(
             select(LivePerson)
-            .where(LivePerson.measurement_id == measurement_id, _present())
+            .where(LivePerson.room == room, _present())
             .options(joinedload(LivePerson.user))
             .order_by(LivePerson.joined_at, LivePerson.client)
         )
@@ -52,18 +56,18 @@ def people(s: Session, measurement_id: str) -> list[LivePerson]:
 
 
 def names(s: Session) -> dict[str, list[str]]:
-    """Who is in a live session, by recording. The caller only shows them for recordings that
-    the user can open."""
+    """Who is in a session, by room. The caller only shows them for those that the user can
+    open."""
     found: dict[str, list[str]] = {}
     rows = s.execute(
-        select(LivePerson.measurement_id, User.display_name)
+        select(LivePerson.room, User.display_name)
         .join(LivePerson.user)
         .where(_present())
-        .group_by(LivePerson.measurement_id, User.id, User.display_name)
+        .group_by(LivePerson.room, User.id, User.display_name)
         .order_by(func.min(LivePerson.joined_at))
     )
-    for measurement_id, name in rows:
-        found.setdefault(measurement_id, []).append(name)
+    for room, name in rows:
+        found.setdefault(room, []).append(name)
     return found
 
 
@@ -72,28 +76,25 @@ def _next_seq() -> int:
     return time.time_ns() // 1000
 
 
-def join(s: Session, m: Measurement, user: User, client: str, state: dict) -> LiveSession:
+def join(s: Session, room: str, user: User, client: str, state: dict) -> LiveSession:
     """Takes part, or starts a session with what this window shows."""
-    measurement_id = m.id
-    live = s.get(LiveSession, measurement_id)
+    live = s.get(LiveSession, room)
     if live is None:
-        live = LiveSession(
-            measurement_id=measurement_id, leader=client, seq=_next_seq(), state=state
-        )
+        live = LiveSession(room=room, leader=client, seq=_next_seq(), state=state)
         s.add(live)
         try:
             s.flush()
         except IntegrityError:
             s.rollback()  # somebody else has started it at the same moment
-            live = s.get_one(LiveSession, measurement_id)
-    present = people(s, measurement_id)
+            live = s.get_one(LiveSession, room)
+    present = people(s, room)
     if not present and live.leader != client:  # it has ended, and this is a new one
         live.leader, live.seq, live.state = client, _next_seq(), state
-        live.started_at = utcnow()
+        live.started_at, live.called = utcnow(), 0
     if len(present) >= MOST_PEOPLE and client not in {x.client for x in present}:
-        raise ServiceError(409, f"{MOST_PEOPLE} people can take part in a live session.")
+        raise ServiceError(409, f"{MOST_PEOPLE} people can take part in a session.")
     s.execute(
-        delete(LivePerson).where(LivePerson.measurement_id == measurement_id, ~_present()),
+        delete(LivePerson).where(LivePerson.room == room, ~_present()),
         execution_options={"synchronize_session": False},
     )
     _person(s, live, user, client)
@@ -102,11 +103,9 @@ def join(s: Session, m: Measurement, user: User, client: str, state: dict) -> Li
 
 def _person(s: Session, live: LiveSession, user: User, client: str) -> LivePerson:
     """The window. It is added again when it was away for a while, as after a PC has slept."""
-    person = s.get(LivePerson, (live.measurement_id, client), populate_existing=True)
+    person = s.get(LivePerson, (live.room, client), populate_existing=True)
     if person is None:
-        person = LivePerson(
-            measurement_id=live.measurement_id, client=client, user_id=user.id, following=True
-        )
+        person = LivePerson(room=live.room, client=client, user_id=user.id, following=True)
         s.add(person)
         s.flush()
     elif person.user_id != user.id:
@@ -114,10 +113,10 @@ def _person(s: Session, live: LiveSession, user: User, client: str) -> LivePerso
     return person
 
 
-def find(s: Session, measurement_id: str) -> LiveSession:
-    live = s.get(LiveSession, measurement_id)
+def find(s: Session, room: str) -> LiveSession:
+    live = s.get(LiveSession, room)
     if live is None:
-        raise ServiceError(404, "The live session has ended.")
+        raise ServiceError(404, "The session has ended.")
     return live
 
 
@@ -139,26 +138,73 @@ def note(
     ):
         (person.following, person.pointer, person.mark), person.seen_at = seen, now
     if state is not None:
-        # In one step, because somebody else can take control at the same moment.
+        # In one step, because somebody else can get control at the same moment.
         s.execute(
             update(LiveSession)
-            .where(LiveSession.measurement_id == live.measurement_id, LiveSession.leader == client)
+            .where(LiveSession.room == live.room, LiveSession.leader == client)
             .values(state=state, seq=_next_seq()),
             execution_options={"synchronize_session": False},
         )
         s.refresh(live)
 
 
+def may_take(person: LivePerson) -> bool:
+    """Has asked for control, and got no answer"""
+    return person.asked_at is not None and person.asked_at < utcnow() - ANSWER_WITHIN
+
+
 def lead(s: Session, live: LiveSession, user: User, client: str, state: dict) -> None:
-    """Everybody in the session can take control. The others see what this window shows."""
-    _person(s, live, user, client).following = True
-    live.leader, live.state, live.seq = client, state, _next_seq()
+    """Takes control when nobody has it. Otherwise it asks for it, and has to wait."""
+    person = _person(s, live, user, client)
+    holder = next((x for x in people(s, live.room) if x.client == live.leader), None)
+    if holder in (None, person) or may_take(person):
+        _hand_over(s, live, person)
+        live.state, live.seq = state, _next_seq()
+    elif person.asked_at is None:
+        person.asked_at = utcnow()
 
 
-def leave(s: Session, measurement_id: str, user: User, client: str) -> None:
+def stop_asking(s: Session, live: LiveSession, user: User, client: str) -> None:
+    _person(s, live, user, client).asked_at = None
+
+
+def answer(s: Session, live: LiveSession, user: User, client: str, to: str, give: bool) -> None:
+    """The one with control gives it to somebody, who does not need to have asked, or says no."""
+    _leader(s, live, user, client)
+    person = next((x for x in people(s, live.room) if x.client == to), None)
+    if person is None:
+        raise ServiceError(409, "This person has left the session.")
+    if give:
+        _hand_over(s, live, person)
+    else:
+        person.asked_at = None
+
+
+def call(s: Session, live: LiveSession, user: User, client: str) -> None:
+    """Asks all who work alone to look at what is shown."""
+    _leader(s, live, user, client)
+    live.called = _next_seq()
+
+
+def _leader(s: Session, live: LiveSession, user: User, client: str) -> None:
+    _person(s, live, user, client)
+    if live.leader != client:
+        raise ServiceError(409, "Somebody else has control now.")
+
+
+def _hand_over(s: Session, live: LiveSession, person: LivePerson) -> None:
+    """The others who have asked see who has it now, and can ask this one."""
+    s.execute(
+        update(LivePerson).where(LivePerson.room == live.room).values(asked_at=None),
+        execution_options={"synchronize_session": "fetch"},
+    )
+    person.following, live.leader = True, person.client
+
+
+def leave(s: Session, room: str, user: User, client: str) -> None:
     s.execute(
         delete(LivePerson).where(
-            LivePerson.measurement_id == measurement_id,
+            LivePerson.room == room,
             LivePerson.client == client,
             LivePerson.user_id == user.id,
         )
@@ -166,9 +212,9 @@ def leave(s: Session, measurement_id: str, user: User, client: str) -> None:
 
 
 def forget_ended(s: Session) -> None:
-    here = select(LivePerson.measurement_id).where(_present())
+    here = select(LivePerson.room).where(_present())
     s.execute(
-        delete(LiveSession).where(LiveSession.measurement_id.not_in(here)),
+        delete(LiveSession).where(LiveSession.room.not_in(here)),
         execution_options={"synchronize_session": False},
     )
 

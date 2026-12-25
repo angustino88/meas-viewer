@@ -12,6 +12,8 @@ import { DatabasesPage } from './features/databases/DatabasesPage'
 import { FilesPage } from './features/files/FilesPage'
 import { LoginGate } from './features/login/Login'
 import { FileTabs } from './features/workspace/FileTabs'
+import { JoinSpace } from './features/spaces/Access'
+import { readPlace } from './features/spaces/spaces'
 import { readAddress } from './features/workspace/openFiles'
 import { WorkspacePage } from './features/workspace/WorkspacePage'
 import { ErrorBoundary } from './shared/ErrorBoundary'
@@ -34,10 +36,12 @@ function App() {
   const hash = useHash()
   const { id, live } = readAddress(hash) ?? { live: false }
   const admin = hash === '#/admin', databases = /^#\/databases(?:\?(.*))?$/.exec(hash)
+  const place = readPlace(hash), files = !id && !admin && !databases
   const manual = /^#\/manual(?:\/([\w-]+))?$/.exec(hash)
   if (manual) return <ErrorBoundary key="manual"><Suspense fallback={<div className="center"><Spinner label="Loading" /></div>}><ManualPage section={manual[1]} /></Suspense></ErrorBoundary>
-  const page = <ErrorBoundary key={id ?? (admin ? 'admin' : databases ? 'databases' : 'files')}>{id ? <WorkspacePage id={id} live={live} /> : admin ? <AdminPage /> : databases ? <DatabasesPage query={databases[1] ?? ''} /> : <FilesPage />}</ErrorBoundary>
-  return id ? <div className="with-files"><FileTabs shown={id} /><div>{page}</div></div> : page
+  if (place?.join) return <ErrorBoundary key="join"><JoinSpace id={place.space} link={place.join} /></ErrorBoundary>
+  const page = <ErrorBoundary key={id ?? (admin ? 'admin' : databases ? 'databases' : 'files')}>{id ? <WorkspacePage id={id} live={live} /> : admin ? <AdminPage /> : databases ? <DatabasesPage query={databases[1] ?? ''} /> : <FilesPage at={place} />}</ErrorBoundary>
+  return id || files ? <div className="with-files"><FileTabs shown={id ?? null} /><div>{page}</div></div> : page
 }
 
 // The charts draw text on a canvas, which does not wait for web fonts by itself.

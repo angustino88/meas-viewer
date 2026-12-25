@@ -98,10 +98,10 @@ function wordsOf(block: Block): string {
   }
 }
 
-/** The sections that have all of these words, those with one in the title first. */
+/** The sections that have all of these words, those with most of them in the title first. */
 export function findSections(sections: Section[], text: string): Section[] {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean)
-  const titled = (s: Section) => words.some((w) => s.title.toLowerCase().includes(w))
+  const titled = (s: Section) => words.filter((w) => s.title.toLowerCase().includes(w)).length
   const found = words.length ? sections.filter((s) => words.every((w) => s.words.includes(w))) : []
-  return [...found.filter(titled), ...found.filter((s) => !titled(s))]
+  return found.sort((a, b) => titled(b) - titled(a)) // equal ones stay in the order of the manual
 }

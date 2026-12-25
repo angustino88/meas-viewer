@@ -48,7 +48,7 @@ export function FixedTrace({ m, groups, rows, pinned, pins, place, onPlace, book
     if (item) revealBytes(body.current!, item)
   }, [found, foundPdu, list])
 
-  // In a live session, somebody else has chosen the row.
+  // In a session, somebody else has chosen the row.
   const there = !!rows.data
   const opened = selected !== null && fixedOpen.includes(selected)
   useEffect(() => {

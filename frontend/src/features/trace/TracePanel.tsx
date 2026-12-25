@@ -43,7 +43,7 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
   const [compared, setCompared] = useState<[Frame, Frame] | null>(null)
   const pattern = useMemo(() => readPattern(typed), [typed])
   const data = onlyFound ? pattern.text : ''
-  // By its content: a display or a live session can bring the same filter again, which must not move the rows.
+  // By its content: a display or a session can bring the same filter again, which must not move the rows.
   const filterText = JSON.stringify({ ...filter, data })
   const applied = useDebounced(useMemo((): TraceFilter => JSON.parse(filterText), [filterText]), 250)
   // A row in fixed position stays, also when its data does not change.
@@ -52,7 +52,7 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
   const [base, setBase] = useState(0)
   const open = useTracePlace((s) => s.place.open)
   const wanted = useTracePlace((s) => s.wanted)
-  // In a live session, the trace goes where that of the one with control is, and not to the probe by itself.
+  // In a session, the trace goes where that of the one with control is, and not to the probe by itself.
   const led = useLive(isLed)
   const byHand = useRef(false) // scrolled by this person, since then
   const turn = useRef(0) // the last one to say where to go wins

@@ -6,7 +6,7 @@ import { previewValue } from '../workspace/data'
 import { Letter } from '../workspace/Letter'
 import { personStyle } from '../live/Person'
 import { personColors } from '../live/people'
-import { useLive } from '../live/state'
+import { type Live, points as helps, useLive, usePointers } from '../live/state'
 import { type PlottedSignal, type ProbeName, useWorkspace } from '../workspace/store'
 import { openStyle } from '../workspace/shortcuts'
 import { colorOf, dashOf, isOutline, isOutside, markerPath, writeValue } from '../workspace/style'
@@ -23,14 +23,18 @@ export function dragSignals(e: React.DragEvent, id: string, selected: string[]) 
 
 interface Props { signal: PlottedSignal; active: boolean; selected: boolean; result?: ProbeResult; current: boolean }
 
+/** Where somebody is. A mark always counts, and a pointer only when it helps. */
+const placeOf = (p: Live['people'][number], l: Live, shown: boolean) => p.mark ?? (shown && helps(p, l) ? p.pointer : null)
+
 export const LegendRow = memo(function LegendRow({ signal: s, active, selected, result, current }: Props) {
   const { select, selectTo, setVisible, remove } = useWorkspace.getState()
   const hot = useHover((h) => h.id === s.id)
+  const pointers = usePointers((x) => x.shown)
   const pointed = useLive((l) => { // the color of who points at it
-    const by = l.people.find((p) => p.client !== l.client && (p.mark ?? p.pointer)?.signal === s.id)
+    const by = l.people.find((p) => p.client !== l.client && placeOf(p, l, pointers)?.signal === s.id)
     return by && personColors(l.people.map((p) => p.name)).get(by.name)
   })
-  const by = useLive((l) => l.people.flatMap((p) => { const at = p.mark ?? p.pointer; return p.client !== l.client && at?.t === null && at.signal === s.id ? [p.name] : [] }).join(', ')) // here, not at the curve
+  const by = useLive((l) => l.people.flatMap((p) => { const at = placeOf(p, l, pointers); return p.client !== l.client && at?.t === null && at.signal === s.id ? [p.name] : [] }).join(', ')) // here, not at the curve
   const row = useRef<HTMLDivElement>(null)
   const points = useWorkspace((w) => w.samples && hasPoints(s, w.selected))
   const probeCount = useWorkspace((w) => w.probeCount)

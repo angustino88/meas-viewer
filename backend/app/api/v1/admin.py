@@ -69,6 +69,8 @@ def report(
                 recordings=recordings,
                 size_bytes=size,
                 members=members.get(w.id, 0),
+                link_key=w.link_key,
+                link_edit=w.link_edit,
                 owner_id=w.owner_id,
                 owner_username=w.owner.username,
                 uploads=uploads.get(w.id, 0),

@@ -3,10 +3,11 @@
  * - The series colors belong to the signals.
  * - Teal (--on, and --on-text for icons, texts and lines): switched on, chosen, on its way.
  * - Green (--good): ready, done.
- * - Bright red (--live): only the word Live, always filled.
+ * - Bright red (--live): only the word Collaborate, always filled: people work here now.
  * - Amber and red (--warning, --critical): a problem.
- * - The colors of people belong to who takes part in a live session. They only fill labels with a name, never a curve.
- * There is no blue, because it looks like the first curve.
+ * - The colors of people belong to who works together in a session. They only fill labels with a name, never a curve.
+ * - The colors of folders are chosen by people. They are only on the page with all files, where there are no curves.
+ * Elsewhere there is no blue, because it looks like the first curve.
  * No color stands alone: there is always a text, an icon or a shape that says the same.
  * How well they can be read is tested in colors.test.ts: 4.5:1 for text, 3:1 for curves, icons, fields and what is filled.
  */
@@ -41,11 +42,14 @@
   --series-1-text: #1b64b8; --series-2-text: #b54407; --series-3-text: #00755e; --series-4-text: #8a5d00;
   --series-5-text: #b83a72; --series-6-text: #007513; --series-7-text: #5a3cd0; --series-8-text: #c42a2c;
   /*
-   * People in a live session, see features/live/people.ts. The same six hues in both themes, with a lightness of their own, so that they
+   * People in a session, see features/live/people.ts. The same six hues in both themes, with a lightness of their own, so that they
    * can be told apart with a color vision deficiency too. Text on them has 4.5:1. No blue, teal or red: those mean something else.
    */
   --person-1: #c4247f; --person-2: #4a5200; --person-3: #5d0f71; --person-4: #6925d5;
   --person-5: #298443; --person-6: #b5560a; --on-person: #ffffff;
+  /* Folders, see features/files/folders.ts. Always with an icon and a name. */
+  --folder-grey: #66727e; --folder-red: #c93a3a; --folder-orange: #c95502; --folder-yellow: #a07800;
+  --folder-green: #1d7f3c; --folder-blue: #1f6fd0; --folder-purple: #6a4ce2; --folder-pink: #c4247f;
 }
 :root[data-theme='dark'], .login {
   color-scheme: dark;
@@ -75,6 +79,8 @@
   --series-5-text: #f07fae; --series-6-text: #4bc85d; --series-7-text: #b0a3f6; --series-8-text: #f38586;
   --person-1: #f851ae; --person-2: #c9d65a; --person-3: #f39bfb; --person-4: #a26bfa;
   --person-5: #5fcf8d; --person-6: #d08a48; --on-person: #0f1419;
+  --folder-grey: #97a4b1; --folder-red: #f2706c; --folder-orange: #ee8140; --folder-yellow: #dcb13c;
+  --folder-green: #5cc078; --folder-blue: #5da2f2; --folder-purple: #a797f5; --folder-pink: #f06fb5;
 }
 
 * { box-sizing: border-box; }
@@ -188,7 +194,48 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .space-menu form { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; border-top: 1px solid var(--line); }
 .space-menu input { flex: 1; min-width: 0; }
 .space-menu .error-text { flex-basis: 100%; }
-.space-dialog { width: 520px; }
+.space-dialog { width: 560px; }
+.tag.new { background: var(--on-soft); color: var(--text); }
+.space-button .tag.new { font-size: 13px; }
+.space-settings .people button { width: 100%; justify-content: flex-start; padding: 0; background: none; border: 0; }
+.space-settings .people li:hover { background: var(--raised); }
+.space-link { display: flex; gap: 6px; }
+.space-link select { flex: 1; min-width: 0; }
+.access-requests { display: grid; background: var(--on-soft); border-radius: 6px; }
+.access-requests > div { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 6px 8px 6px 12px; }
+.access-requests > div + div { border-top: 1px solid var(--line); }
+.access-requests svg { flex: none; }
+.no-access { background: var(--chrome); text-align: center; }
+.no-access p { max-width: 520px; }
+.no-access > div { display: flex; gap: 8px; }
+/* Folders */
+.folders { display: grid; gap: 10px; }
+.folder-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.folder-tags .tag { height: 24px; padding: 0 9px; border: 1px solid var(--line); border-radius: 12px; font-size: 13px; }
+.folder-tags .tag[aria-pressed='true'] { background: var(--on); border-color: var(--on); color: var(--on-on); }
+.folders ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.folder-card { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; height: 100%; padding: 5px 6px 5px 0; background: var(--plot); border: 1px solid var(--line); border-left: 5px solid var(--folder); border-radius: 6px; }
+.folder-card:hover { background: var(--chrome); }
+.folder-card.over, .open-folder.over { outline: 2px solid var(--focus); outline-offset: 1px; background: var(--on-soft); }
+.folder-card > button:first-child { flex: 1; min-width: 0; height: 44px; justify-content: flex-start; gap: 10px; padding: 0 4px 0 10px; background: none; border: 0; text-align: left; }
+.folder-card > button > span:last-child { display: grid; min-width: 0; line-height: 1.25; }
+.folder-card b { font-size: 15px; font-weight: 600; }
+.folder-card .tag.live { margin: 0; }
+.folder-card .tags { display: flex; flex-basis: 100%; flex-wrap: wrap; gap: 4px; padding: 0 6px 5px 10px; }
+.folder-icon { display: inline-flex; flex: none; color: var(--folder); }
+.folder-icon path { fill: color-mix(in srgb, var(--folder) 28%, transparent); }
+.open-folder { display: flex; align-items: center; gap: 8px; min-width: 0; border-radius: 4px; }
+.open-folder h3 { max-width: 320px; font-size: 20px; font-weight: 600; }
+.tag.folder { display: inline-flex; align-items: center; gap: 4px; height: auto; margin-left: 6px; border: 0; vertical-align: 1px; }
+.folder-dialog { width: 460px; }
+.folder-form { display: grid; gap: 14px; }
+.folder-form > label { display: grid; gap: 3px; }
+.folder-form fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 0; border: 0; }
+.folder-form legend { padding: 0; margin-bottom: 4px; }
+.folder-form fieldset label { cursor: pointer; }
+.folder-form fieldset i { display: grid; place-items: center; width: 28px; height: 28px; background: var(--folder); border-radius: 50%; color: var(--plot); }
+.folder-form input:checked + i { outline: 2px solid var(--folder); outline-offset: 2px; }
+.folder-form input:focus-visible + i { outline: 2px solid var(--focus); outline-offset: 2px; }
 .space-settings { display: grid; gap: 12px; }
 .space-settings h3 { font-size: 15px; }
 .space-settings form { display: flex; align-items: center; gap: 6px; }
@@ -311,6 +358,8 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .file-tabs > * { flex: none; }
 .file-list { display: flex; flex: 0 1 auto; align-self: stretch; min-width: 0; overflow: auto hidden; scrollbar-width: none; }
 .file-list > div { position: relative; display: flex; align-items: center; flex: 0 0 auto; max-width: 260px; border-right: 1px solid var(--line); }
+.file-list > .all { position: sticky; left: 0; z-index: 1; background: var(--raised); }
+.file-list > .all [role='tab'] { padding-right: 12px; }
 .file-list > .shown { background: var(--chrome); box-shadow: inset 0 2px var(--on-text); }
 .file-list [role='tab'] { flex: 1; min-width: 0; height: 31px; justify-content: flex-start; gap: 7px; padding: 0 2px 0 10px; background: none; border: 0; border-radius: 0; color: var(--text-2); font-weight: 400; }
 .file-list [aria-selected='true'] { color: var(--text); font-weight: 600; }
@@ -950,7 +999,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 /* Neutral, because color belongs to the signals */
 .event-layer { position: absolute; top: 26px; bottom: 24px; z-index: 4; height: calc(100% - 50px); pointer-events: none; }
 .event-layer path { fill: color-mix(in srgb, var(--text) 9%, transparent); }
-/* Live session */
+/* Working together in a session */
 .live-bar { display: flex; align-items: center; gap: 8px; flex: none; min-height: 38px; padding: 4px 10px; background: var(--page); border-bottom: 1px solid var(--line); }
 .live-bar.lost { background: var(--warning-soft); box-shadow: inset 3px 0 var(--warning); }
 .live-bar > * { flex: none; }
@@ -961,6 +1010,10 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 /* These say why the graph is not that of the others, so they are never cut off. The list of people scrolls instead. */
 .live-bar :is(.alone, .error-text)[role='status'] { flex: none; font-weight: 600; }
 .live-bar .alone { color: var(--warning); }
+.live-question { display: flex; align-items: center; gap: 10px; flex: none; min-height: 42px; padding: 5px 12px; background: var(--on-soft); border-bottom: 1px solid var(--line); box-shadow: inset 4px 0 var(--person); }
+.give-control { display: grid; padding: 6px 0; }
+.give-control button { justify-content: flex-start; height: 34px; gap: 8px; padding: 0 12px; background: none; border: 0; border-radius: 0; }
+.give-control button:hover { background: var(--raised); }
 /* A person: the same color for the initials, the pointer and the ring */
 .avatar { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--person, var(--text-2)); color: var(--on-person); font-size: 10.5px; font-style: normal; font-weight: 600; line-height: 1; }
 .person { display: flex; flex: none; align-items: center; gap: 5px; height: 26px; padding: 0 9px 0 3px; background: var(--plot); border: 1px solid var(--line); border-radius: 13px; font-size: 13px; font-weight: 500; white-space: nowrap; }
@@ -972,9 +1025,9 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .live-menu ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .live-menu li { display: flex; align-items: center; gap: 8px; }
 .live-menu li b { font-weight: 600; }
-.appbar button .tag { padding: 0 5px; }
-.appbar button.is-live { background: var(--live); border-color: var(--live); color: var(--on-live); }
-.appbar button.is-live .tag { background: var(--on-live); color: var(--live); }
+:is(.appbar, .files-head) button .tag { padding: 0 5px; }
+:is(.appbar, .files-head) button.is-live { background: var(--live); border-color: var(--live); color: var(--on-live); }
+:is(.appbar, .files-head) button.is-live .tag { background: var(--on-live); color: var(--live); }
 .tag.live { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; background: var(--live); color: var(--on-live); text-decoration: none; vertical-align: 1px; }
 .pointer-layer { position: absolute; top: 26px; bottom: 24px; z-index: 4; overflow: hidden; pointer-events: none; }
 .pointer-layer i { position: absolute; top: 0; bottom: 0; left: 0; border-left: 2px dotted var(--person); transition: transform .45s linear; }
@@ -1339,6 +1392,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .database-list .reviewed .level { opacity: .45; }
 .database-list .signs, .comment-count { display: inline-flex; align-items: center; gap: 3px; color: var(--text-2); font-size: 12px; vertical-align: middle; }
 .database-list .signs { gap: 6px; }
+.database-list .avatar { width: 18px; height: 18px; font-size: 9.5px; }
 .database-list .signs .good { color: var(--good); }
 .changes .comment-count { margin-left: 7px; }
 .database-details > .review-comments:last-child { flex: none; display: flex; flex-direction: column; gap: 8px; max-height: 45%; margin: auto 0 0; padding: 9px 12px; border-top: 1px solid var(--line); }
@@ -1429,6 +1483,10 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .library-files { background: var(--plot); border: 1px solid var(--line); border-radius: 4px; overflow-x: auto; }
 .library-files .file-table { width: 100%; border-collapse: collapse; }
 .database-library { display: grid; gap: 14px; }
+.kept-comparisons { display: grid; gap: 8px; }
+.kept-comparisons h3 { font-size: 16px; font-weight: 600; }
+.kept-comparisons h3 span { margin-left: 6px; font-weight: 400; }
+.kept-comparisons button.tag { height: auto; border: 0; }
 .database-library .database-tools button { height: 32px; }
 .tag.bus { display: inline-block; margin: 1px 5px 1px 0; }
 .database-report { display: none; }

@@ -125,6 +125,7 @@ def _add_recording(
         m = Measurement(
             id=new_id(),
             workspace_id=archive.workspace_id,
+            folder_id=archive.folder_id,
             filename=entry.name[-255:],
             format=fmt,
             size_bytes=entry.size,

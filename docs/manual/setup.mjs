@@ -142,6 +142,16 @@ export async function setup(folder, ann, bob, page) {
     await attach(ann, drives, ids[name], car)
   }
   await addDatabase(ann, drives, 'vehicle_v2.dbc', nextVersion())
+  // Only some of the recordings, because others are ticked in the list by the scenes.
+  for (const [name, color, tags, recordings] of [['Brake tests', 'red', ['ABS', 'dry road'], ['vehicle']], ['Parking', 'blue', ['town'], ['parking']], ['Night drives', 'purple', ['motorway', 'dry road'], ['roadworks']]]) {
+    const folder = await ask(ann, 'POST', `/folders?workspace=${drives}`, { name, color, tags })
+    for (const x of recordings) await ask(ann, 'PATCH', `/measurements/${ids[x]}`, { folder_id: folder.id })
+  }
+  // For the session about a comparison alone, so that nobody is seen working in the other pictures.
+  const supplier = await space(ann, 'Supplier files')
+  await ask(ann, 'PUT', `/workspaces/${supplier}/members`, { username: 'bob@example.com', can_edit: true })
+  await addDatabase(ann, supplier, 'vehicle.dbc', readFileSync(join(EXAMPLE, 'vehicle.dbc')))
+  await addDatabase(ann, supplier, 'vehicle_v2.dbc', nextVersion())
   ids.other = await upload(ann, other, join(EXAMPLE, 'motorway.blf'), 'other_car.blf')
   await attach(ann, other, ids.other, [[otherNames(), 1, 'other_car.dbc']])
   await written
@@ -175,7 +185,7 @@ export async function setup(folder, ann, bob, page) {
   const winter = await space(bob, 'Winter drives')
   await upload(bob, winter, join(EXAMPLE, 'country_road.blf'), 'snow_day_1.blf')
   await ask(bob, 'PUT', `/workspaces/${winter}/members`, { username: 'ann@example.com', can_edit: false })
-  const spaces = { drives, engine, network, other, winter, fresh }
+  const spaces = { drives, engine, network, other, winter, fresh, supplier }
   spaces.winter2 = await space(ann, 'Cold starts')
   await prepare(ann, page, ids, spaces)
   const known = { ids, spaces }

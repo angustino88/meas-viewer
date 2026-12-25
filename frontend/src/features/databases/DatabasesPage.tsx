@@ -1,10 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import type { Database, PairsByHand } from '../../api/types'
+import type { Database, KeptComparison, PairsByHand } from '../../api/types'
+import { copyText } from '../../shared/clipboard'
 import { Icon, IconButton, Notice, Spinner, ThemeButton } from '../../shared/ui'
 import { droppedFiles } from '../files/dropped'
+import { LiveBar } from '../live/LiveBar'
+import { CollaborateMenu } from '../live/LiveMenu'
 import { UserMenu } from '../login/Login'
+import { NoAccess, useLinkedSpace } from '../spaces/Access'
 import { canEdit, choose, currentOf, EVERYONE, useChosen, useSpaces } from '../spaces/spaces'
 import { ACCEPT_DATABASES, type BusChoice, busesOf, DATABASES } from '../trace/databases'
 import { addressOf, findBus, readAddress } from './address'
@@ -13,10 +17,13 @@ import { commonBus, partner, sameBus } from './compare'
 import { Differences } from './Differences'
 import { Library } from './Library'
 import { Messages } from './Messages'
-import { flipped, NO_PAIRS, savedPairs, savePairs } from './matching'
+import { countPairs, flipped, NO_PAIRS, savedPairs, savePairs } from './matching'
 import { ComparedNodes, NodesOfFile } from './NodeChoice'
 import type { NodeFilter } from './nodes'
-import { comparisonQuery } from './queries'
+import { useLayout } from '../workspace/shortcuts'
+import { KeptList } from './KeptList'
+import { comparisonQuery, keptQuery } from './queries'
+import { resetShown, useComparisonSession } from './together'
 
 type Slot = 'first' | 'second'
 
@@ -49,6 +56,8 @@ export function DatabasesPage({ query }: { query: string }) {
   const second = choices.find((c) => sameBus(c, other)) ?? null
   const missing = library.isSuccess && !library.isFetching && ((asked.first && !first) || (asked.second && !second))
   // The link of somebody else can be for another workspace.
+  const foreign = asked.space && spaces.data && !spaces.data.some((w) => w.id === asked.space) ? asked.space : null
+  const linked = useLinkedSpace(foreign)
   const elsewhere = asked.space && asked.space !== space?.id && spaces.data?.some((w) => w.id === asked.space) ? asked.space : null
   useEffect(() => { if (elsewhere) choose(elsewhere) }, [elsewhere])
 
@@ -60,7 +69,32 @@ export function DatabasesPage({ query }: { query: string }) {
   }
   const [, setSaved] = useState(0) // the address can stay the same when all pairs are undone
   const pairs = pairsOf(first, second)
-  const setPairs = (to: PairsByHand) => { savePairs(first!, second!, to); setSaved((n) => n + 1); show({ first, second, pairs: to }) }
+  const setPairs = (to: PairsByHand) => { savePairs(first!, second!, to); setSaved((n) => n + 1); show({ first, second, pairs: to }); if (editable && now) void api.keepComparison({ ...compared!, ...to }).then(refreshKept) }
+
+  // The comparisons on which somebody works stay in the list of the workspace, for all people there.
+  const kept = useQuery({ ...keptQuery(space?.id ?? ''), enabled: !!space })
+  const refreshKept = () => client.invalidateQueries({ queryKey: ['comparisons'] })
+  const compared = first && second && { before: first.id, after: second.id, before_cluster: first.cluster, after_cluster: second.cluster }
+  const now = compared && kept.data?.find((x) => (Object.keys(compared) as (keyof typeof compared)[]).every((k) => x[k] === compared[k]))
+  const together = compared && asked.session // the ID of the kept comparison, when this window takes part in a session
+  const comparedKey = compared && Object.values(compared).join()
+  useEffect(resetShown, [comparedKey])
+  const latest = useRef(pairs)
+  latest.current = pairs
+  useComparisonSession(together || null, !!comparedKey, () => latest.current)
+  const [asking, setAsking] = useState(false) // the menu to work together
+  const begin = useMutation({
+    mutationFn: () => api.keepComparison({ ...compared!, ...pairs }),
+    onSuccess: (x) => {
+      void refreshKept()
+      setAsking(false)
+      location.hash = addressOf({ ...asked, space: space!.id, first, second, overview, pairs: editable || !now ? pairs : { joined: x.joined, apart: x.apart }, session: x.id })
+    },
+  })
+  const openKept = (x: KeptComparison) => {
+    location.hash = addressOf({ space: space!.id, first: { id: x.before, cluster: x.before_cluster }, second: { id: x.after, cluster: x.after_cluster }, overview: false, node: null, pairs: countPairs(x) ? x : null, session: x.live.length ? x.id : null })
+  }
+  const copyLink = async () => { if (await copyText(location.href)) useLayout.setState({ toast: 'Link copied' }); else prompt('Copy this link:', location.href) }
 
   const show = (to: { first: BusChoice | null; second?: BusChoice | null; overview?: boolean; node?: NodeFilter | null; pairs?: PairsByHand }) => {
     open.reset(); remove.reset(); setProblem('')
@@ -69,7 +103,9 @@ export function DatabasesPage({ query }: { query: string }) {
       const renamed = client.getQueryData(comparisonQuery(first, second, pairs).queryKey)?.nodes.find((x) => x.name === node!.name)
       if (renamed?.before) node = { ...node, name: renamed.before }
     }
-    location.hash = addressOf({ space: space!.id, first: to.first, second: to.second ?? null, overview: !!to.overview, node, pairs: to.pairs ?? pairsOf(to.first, to.second ?? null) })
+    // The session goes on with the same files only.
+    const session = sameBus(to.first, first) && to.second && second && sameBus(to.second, second) ? asked.session : null
+    location.hash = addressOf({ space: space!.id, first: to.first, second: to.second ?? null, overview: !!to.overview, node, pairs: to.pairs ?? pairsOf(to.first, to.second ?? null), session })
   }
   /** Another file or bus is on the left. The one on the right follows, when its file has a bus that fits. */
   function pickFirst(to: BusChoice | null) {
@@ -129,6 +165,7 @@ export function DatabasesPage({ query }: { query: string }) {
     )
   }
 
+  if (linked.missing) return <NoAccess what="these databases" of={{ workspace_id: foreign! }} />
   return (
     <div className="files databases-page"
       onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(editable) } }}
@@ -142,6 +179,8 @@ export function DatabasesPage({ query }: { query: string }) {
         <ThemeButton />
         <UserMenu />
       </header>
+      {together && <LiveBar />}
+      <SessionMessages />
       <main>
         <div className="files-head">
           {first ? <button type="button" onClick={() => show({ first: null })}><Icon name="back" /> All databases</button>
@@ -152,6 +191,9 @@ export function DatabasesPage({ query }: { query: string }) {
           <span className="spacer" />
           {first && second && !overview ? <ComparedNodes first={first} second={second} pairs={pairs} value={asked.node} set={(node) => show({ first, second, node })} />
             : first && !second && <NodesOfFile of={first} value={asked.node} set={(node) => show({ first, node })} />}
+          {second && !together && <button type="button" title="It opens the same comparison, with the pairs that were joined by hand" onClick={() => void copyLink()}><Icon name="copy" /> Copy link</button>}
+          {second && !together && <CollaborateMenu names={now ? now.live : []} alone={!!space?.mine && !space.members} open={asking} setOpen={(to) => { begin.reset(); setAsking(to); if (to) void refreshKept() }} start={() => begin.mutate()} busy={begin.isPending} error={begin.error}
+            about="Go through the differences together: everybody sees the same message, filters and node, and what the others review or write. One person has control, and the others can ask for it." />}
         </div>
         {first && (
           <div className="database-slots">
@@ -169,11 +211,14 @@ export function DatabasesPage({ query }: { query: string }) {
           : first ? <Messages key={`${first.id}/${first.cluster}`} of={first} node={asked.node} />
           : library.isPending ? !error && <Spinner label="Loading" />
           : files.length ? (
+            <>
+            <KeptList of={kept.data ?? []} open={openKept} label={label} />
             <Library files={files} editable={editable} removing={remove.isPending} remove={askRemove}
               open={(f) => show({ first: partner(f, null) })}
               compare={(a, b) => { const to = commonBus(a, b); if (to) show(to); else setProblem(`${a.filename} and ${b.filename} describe different kinds of buses, so they cannot be compared.`) }}>
               <OpenButton {...input} slot="first"><Icon name="upload" /> Open file</OpenButton>
             </Library>
+            </>
           ) : editable ? (
             <OpenButton {...input} slot="first" className="first-file">
               <Icon name="upload" size={28} />
@@ -184,6 +229,19 @@ export function DatabasesPage({ query }: { query: string }) {
       </main>
       {over && <div className="drop-hint"><Icon name="upload" size={28} /> {first ? 'Drop to compare' : 'Drop to open'}</div>}
     </div>
+  )
+}
+
+/** What the session says. The page of a recording has more of these. */
+function SessionMessages() {
+  const { notice, toast } = useLayout()
+  useEffect(() => useLayout.setState({ notice: null, toast: null }), []) // of the page before
+  useEffect(() => { if (toast) { const timer = setTimeout(() => useLayout.setState({ toast: null }), 3000); return () => clearTimeout(timer) } }, [toast])
+  return (
+    <>
+      {notice && <div className="notice warning" role="status"><Icon name="warning" /><div>{notice}</div><IconButton icon="close" label="Close this message" onClick={() => useLayout.setState({ notice: null })} /></div>}
+      <div className="toast" role="status">{toast && <span>{toast}</span>}</div>
+    </>
   )
 }
 

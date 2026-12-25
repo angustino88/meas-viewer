@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
 import { api } from '../../api/client'
-import type { PersonRow, Workspace } from '../../api/types'
+import type { LinkAccess, PersonRow, Workspace } from '../../api/types'
+import { copyText } from '../../shared/clipboard'
 import { formatBytes } from '../../shared/format'
-import { Dialog, IconButton, Notice, Spinner } from '../../shared/ui'
+import { Dialog, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { offerUndo } from '../files/Trash'
 import { useMe } from '../login/Login'
 import { LearnedDialog } from './LearnedDialog'
-import { choose, useChosen } from './spaces'
+import { choose, joinAddress, linkTo, placeAddress, useChosen } from './spaces'
 
 /** Name, people and end of a workspace. Its owner and administrators can change them, others can leave. `people` are suggested as a new owner. */
 export function SpaceDialog({ space, open, onClose, people }: { space: Workspace; open: boolean; onClose: () => void; people?: PersonRow[] }) {
@@ -51,6 +52,8 @@ function Content({ space, done, people }: { space: Workspace; done: () => void; 
       return refreshAll('members', 'workspaces', 'measurements', 'usage', 'report')
     },
   })
+  const found = useQuery({ queryKey: ['people', username.trim()], queryFn: () => api.people(username), enabled: username.trim().length > 1, placeholderData: (before) => before })
+  const offered = username.trim().length > 1 ? found.data?.filter((x) => !members.data?.some((y) => y.username === x.username) && x.name !== space.owner) ?? [] : []
   const error = pass.error ?? rename.error ?? share.error ?? remove.error ?? end.error ?? members.error
 
   const add = (e: FormEvent) => { e.preventDefault(); if (username.trim()) share.mutate({ username, can_edit: edit }, { onSuccess: () => setUsername('') }) }
@@ -95,13 +98,19 @@ function Content({ space, done, people }: { space: Workspace; done: () => void; 
       {mine && (
         <>
           <form onSubmit={add}>
-            <input aria-label="User name of the person" placeholder="User name, such as ann@example.com" value={username} onChange={(e) => { setUsername(e.target.value); share.reset() }} />
+            <input aria-label="Name of the person" placeholder="Name or user name of a person" autoComplete="off" value={username} onChange={(e) => { setUsername(e.target.value); share.reset() }} />
             <RoleSelect label="What this person can do" edit={edit} set={setEdit} />
             <button type="submit" className="primary" disabled={!username.trim() || share.isPending}>Share</button>
           </form>
+          {offered.length > 0 && (
+            <ul className="people" aria-label="People with this name">
+              {offered.map((x) => <li key={x.username}><button type="button" disabled={share.isPending} title={`Share with ${x.name}`} onClick={() => share.mutate({ username: x.username, can_edit: edit }, { onSuccess: () => setUsername('') })}><Icon name="plus" size={14} /><b>{x.name}</b><span className="muted small name">{x.username}</span></button></li>)}
+            </ul>
+          )}
           <p className="muted small">They must have signed in here once. Who can edit may also upload, move and delete recordings. Everything in this workspace counts for {space.mine ? 'your storage limit' : `the storage limit of ${space.owner}`}.</p>
         </>
       )}
+      <SpaceLink space={space} mine={mine} refresh={refresh} />
       {admin && (
         <>
           <h3>Change the owner</h3>
@@ -123,6 +132,32 @@ function Content({ space, done, people }: { space: Workspace; done: () => void; 
           : <button type="button" className="danger" disabled={end.isPending} onClick={finish}>{mine ? 'Delete workspace' : 'Leave workspace'}</button>}
       </footer>
     </div>
+  )
+}
+
+/** Without access, somebody with the link can ask for it. The owner can also let everybody in who has it. */
+function SpaceLink({ space, mine, refresh }: { space: Workspace; mine: boolean; refresh: () => Promise<unknown> }) {
+  const [copied, setCopied] = useState<string | null>(null) // or the link itself, when it could not be copied
+  const set = useMutation({ mutationFn: (access: LinkAccess) => api.setLink(space.id, access), onSuccess: () => { setCopied(null); return refresh() } })
+  const access: LinkAccess = !space.link_key ? 'off' : space.link_edit ? 'edit' : 'view'
+  const link = linkTo(space.link_key ? joinAddress(space) : placeAddress(space.id))
+  return (
+    <>
+      <h3>Link</h3>
+      <div className="space-link">
+        {mine && (
+          <select aria-label="Who can open the link" value={access} disabled={set.isPending} onChange={(e) => set.mutate(e.target.value as LinkAccess)}>
+            <option value="off">Only the people above can open it</option>
+            <option value="view">Everybody who signs in with it can view</option>
+            <option value="edit">Everybody who signs in with it can edit</option>
+          </select>
+        )}
+        <button type="button" onClick={() => void copyText(link).then((ok) => setCopied(ok ? '' : link))}><Icon name="copy" /> {copied === '' ? 'Link copied' : 'Copy link'}</button>
+      </div>
+      {copied && <input readOnly aria-label="Link to this workspace" value={copied} onFocus={(e) => e.target.select()} />}
+      <p className="muted small">{access === 'off' ? 'Others can ask for access when they open it.' : 'Who opens it is added to the people above. When you switch it off, the link never works again, but the people stay.'}</p>
+      {set.error && <Notice tone="error">{set.error.message}</Notice>}
+    </>
   )
 }
 

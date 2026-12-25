@@ -127,10 +127,25 @@ def upgrade() -> None:
         sa.Column("trashed_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("last_used_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("bus_check", sa.JSON(), nullable=True),
+        sa.Column("link_key", sa.String(length=32), nullable=True),
+        sa.Column("link_edit", sa.Boolean(), server_default=sa.false(), nullable=False),
         sa.ForeignKeyConstraint(["owner_id"], ["users.id"], name="fk_workspace_owner"),
         sa.PrimaryKeyConstraint("id"),
     )
     op.create_index(op.f("ix_workspaces_owner_id"), "workspaces", ["owner_id"], unique=False)
+    op.create_table(
+        "access_requests",
+        sa.Column("workspace_id", sa.String(length=32), nullable=False),
+        sa.Column("user_id", sa.String(length=32), nullable=False),
+        sa.Column("filename", sa.String(length=255), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["workspace_id"], ["workspaces.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("workspace_id", "user_id"),
+    )
+    op.create_index(
+        op.f("ix_access_requests_user_id"), "access_requests", ["user_id"], unique=False
+    )
     op.create_table(
         "bus_databases",
         sa.Column("id", sa.String(length=32), nullable=False),
@@ -169,6 +184,18 @@ def upgrade() -> None:
     )
     op.create_index(op.f("ix_displays_workspace_id"), "displays", ["workspace_id"], unique=False)
     op.create_table(
+        "folders",
+        sa.Column("id", sa.String(length=32), nullable=False),
+        sa.Column("workspace_id", sa.String(length=32), nullable=False),
+        sa.Column("name", sa.String(length=80), nullable=False),
+        sa.Column("color", sa.String(length=8), nullable=False),
+        sa.Column("tags", sa.JSON(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(["workspace_id"], ["workspaces.id"], name="fk_folder_workspace"),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(op.f("ix_folders_workspace_id"), "folders", ["workspace_id"], unique=False)
+    op.create_table(
         "learned_signals",
         sa.Column("workspace_id", sa.String(length=32), nullable=False),
         sa.Column("user_id", sa.String(length=32), nullable=False),
@@ -194,6 +221,7 @@ def upgrade() -> None:
         "measurements",
         sa.Column("id", sa.String(length=32), nullable=False),
         sa.Column("workspace_id", sa.String(length=32), nullable=True),
+        sa.Column("folder_id", sa.String(length=32), nullable=True),
         sa.Column("shared", sa.Boolean(), nullable=False),
         sa.Column("filename", sa.String(length=255), nullable=False),
         sa.Column("format", sa.String(length=8), nullable=False),
@@ -240,6 +268,7 @@ def upgrade() -> None:
     op.create_index(
         op.f("ix_measurements_fingerprint"), "measurements", ["fingerprint"], unique=False
     )
+    op.create_index(op.f("ix_measurements_folder_id"), "measurements", ["folder_id"], unique=False)
     op.create_index(op.f("ix_measurements_status"), "measurements", ["status"], unique=False)
     op.create_index(
         op.f("ix_measurements_workspace_id"), "measurements", ["workspace_id"], unique=False
@@ -268,6 +297,7 @@ def upgrade() -> None:
         sa.Column("workspace_id", sa.String(length=32), nullable=False),
         sa.Column("user_id", sa.String(length=32), nullable=False),
         sa.Column("can_edit", sa.Boolean(), nullable=False),
+        sa.Column("seen_at", sa.DateTime(timezone=True), nullable=True),
         sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
         sa.ForeignKeyConstraint(["workspace_id"], ["workspaces.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("workspace_id", "user_id"),
@@ -427,14 +457,36 @@ def upgrade() -> None:
     op.create_index("ix_job_state", "jobs", ["state", "created_at"], unique=False)
     op.create_index(op.f("ix_jobs_measurement_id"), "jobs", ["measurement_id"], unique=False)
     op.create_table(
+        "kept_comparisons",
+        sa.Column("id", sa.String(length=32), nullable=False),
+        sa.Column("before_id", sa.String(length=32), nullable=False),
+        sa.Column("after_id", sa.String(length=32), nullable=False),
+        sa.Column("before_cluster", sa.String(length=255), nullable=False),
+        sa.Column("after_cluster", sa.String(length=255), nullable=False),
+        sa.Column("joined", sa.Text(), nullable=False),
+        sa.Column("apart", sa.Text(), nullable=False),
+        sa.Column("updated_by_id", sa.String(length=32), nullable=False),
+        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(["after_id"], ["bus_databases.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["before_id"], ["bus_databases.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["updated_by_id"], ["users.id"], name="fk_kept_comparison_user"),
+        sa.PrimaryKeyConstraint("id"),
+        sa.UniqueConstraint(
+            "before_id", "after_id", "before_cluster", "after_cluster", name="uq_kept_comparison"
+        ),
+    )
+    op.create_index(
+        op.f("ix_kept_comparisons_after_id"), "kept_comparisons", ["after_id"], unique=False
+    )
+    op.create_table(
         "live_sessions",
-        sa.Column("measurement_id", sa.String(length=32), nullable=False),
+        sa.Column("room", sa.String(length=32), nullable=False),
         sa.Column("leader", sa.String(length=32), nullable=False),
         sa.Column("seq", sa.BigInteger(), nullable=False),
         sa.Column("state", sa.JSON(), nullable=False),
+        sa.Column("called", sa.BigInteger(), nullable=False),
         sa.Column("started_at", sa.DateTime(timezone=True), nullable=False),
-        sa.ForeignKeyConstraint(["measurement_id"], ["measurements.id"], ondelete="CASCADE"),
-        sa.PrimaryKeyConstraint("measurement_id"),
+        sa.PrimaryKeyConstraint("room"),
     )
     op.create_table(
         "names_attachments",
@@ -496,19 +548,18 @@ def upgrade() -> None:
     )
     op.create_table(
         "live_people",
-        sa.Column("measurement_id", sa.String(length=32), nullable=False),
+        sa.Column("room", sa.String(length=32), nullable=False),
         sa.Column("client", sa.String(length=32), nullable=False),
         sa.Column("user_id", sa.String(length=32), nullable=False),
         sa.Column("following", sa.Boolean(), nullable=False),
         sa.Column("pointer", sa.JSON(none_as_null=True), nullable=True),
         sa.Column("mark", sa.JSON(none_as_null=True), nullable=True),
+        sa.Column("asked_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("joined_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("seen_at", sa.DateTime(timezone=True), nullable=False),
-        sa.ForeignKeyConstraint(
-            ["measurement_id"], ["live_sessions.measurement_id"], ondelete="CASCADE"
-        ),
+        sa.ForeignKeyConstraint(["room"], ["live_sessions.room"], ondelete="CASCADE"),
         sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
-        sa.PrimaryKeyConstraint("measurement_id", "client"),
+        sa.PrimaryKeyConstraint("room", "client"),
     )
     op.create_index(op.f("ix_live_people_user_id"), "live_people", ["user_id"], unique=False)
     op.create_table(
@@ -544,6 +595,8 @@ def downgrade() -> None:
     op.drop_table("recording_views")
     op.drop_table("names_attachments")
     op.drop_table("live_sessions")
+    op.drop_index(op.f("ix_kept_comparisons_after_id"), table_name="kept_comparisons")
+    op.drop_table("kept_comparisons")
     op.drop_index(op.f("ix_jobs_measurement_id"), table_name="jobs")
     op.drop_index("ix_job_state", table_name="jobs")
     op.drop_table("jobs")
@@ -566,16 +619,21 @@ def downgrade() -> None:
     op.drop_table("names_files")
     op.drop_index(op.f("ix_measurements_workspace_id"), table_name="measurements")
     op.drop_index(op.f("ix_measurements_status"), table_name="measurements")
+    op.drop_index(op.f("ix_measurements_folder_id"), table_name="measurements")
     op.drop_index(op.f("ix_measurements_fingerprint"), table_name="measurements")
     op.drop_index(op.f("ix_measurements_archive_id"), table_name="measurements")
     op.drop_index(op.f("ix_measurements_archive_fingerprint"), table_name="measurements")
     op.drop_table("measurements")
     op.drop_table("learned_signals")
+    op.drop_index(op.f("ix_folders_workspace_id"), table_name="folders")
+    op.drop_table("folders")
     op.drop_index(op.f("ix_displays_workspace_id"), table_name="displays")
     op.drop_table("displays")
     op.drop_index(op.f("ix_checks_workspace_id"), table_name="checks")
     op.drop_table("checks")
     op.drop_table("bus_databases")
+    op.drop_index(op.f("ix_access_requests_user_id"), table_name="access_requests")
+    op.drop_table("access_requests")
     op.drop_index(op.f("ix_workspaces_owner_id"), table_name="workspaces")
     op.drop_table("workspaces")
     op.drop_table("user_settings")

@@ -5,24 +5,25 @@ import type { Workspace } from '../../api/types'
 import { formatBytes } from '../../shared/format'
 import { Popup } from '../../shared/Popup'
 import { Icon } from '../../shared/ui'
-import { choose, EVERYONE } from './spaces'
+import { EVERYONE, placeAddress } from './spaces'
 
 /** Chooses the workspace whose recordings are listed, and makes new ones. `shared` counts the recordings outside of them. */
 export function SpaceMenu({ spaces, current, shared, openTrash }: { spaces: Workspace[]; current: Workspace | typeof EVERYONE; shared: number; openTrash: () => void }) {
   const [open, setOpen] = useState(false)
-  const pick = (id: string) => { choose(id); setOpen(false) }
+  const pick = (id: string) => { location.hash = placeAddress(id); setOpen(false) }
+  const news = spaces.filter((w) => w.is_new && w !== current)
   const own = spaces.filter((w) => w.mine)
   const others = spaces.filter((w) => !w.mine && w.role !== 'owner')
   const looked = spaces.filter((w) => !w.mine && w.role === 'owner')
   const row = (w: Workspace) => (
-    <Row key={w.id} name={w.name} on={w === current} pick={() => pick(w.id)}
+    <Row key={w.id} name={w.name} on={w === current} isNew={w.is_new && w !== current} pick={() => pick(w.id)}
       about={!w.mine ? `${w.owner}${w.role === 'owner' ? '' : w.role === 'edit' ? ', can edit' : ', view only'}` : w.members ? `Shared with ${w.members}` : ''}
       size={`${w.recordings} recording${w.recordings === 1 ? '' : 's'}, ${formatBytes(w.size_bytes)}`} />
   )
   return (
     <Popup open={open} onClose={() => setOpen(false)} width={420} button={
-      <h2><button type="button" className="space-button" aria-expanded={open} title="Choose a workspace" onClick={() => setOpen(!open)}>
-        <span className="name">{current === EVERYONE ? 'Shared with everyone' : current.name}</span><Icon name="down" />
+      <h2><button type="button" className="space-button" aria-expanded={open} title={news.length ? `New for you: ${news.map((w) => w.name).join(', ')}` : 'Choose a workspace'} onClick={() => setOpen(!open)}>
+        <span className="name">{current === EVERYONE ? 'Shared with everyone' : current.name}</span><Icon name="down" />{news.length > 0 && <span className="tag new">{news.length} new</span>}
       </button></h2>
     }>
       <div className="space-menu">
@@ -40,11 +41,12 @@ export function SpaceMenu({ spaces, current, shared, openTrash }: { spaces: Work
   )
 }
 
-const Row = ({ name, about, size, on, pick }: { name: string; about: string; size: string; on: boolean; pick: () => void }) => (
+const Row = ({ name, about, size, on, isNew = false, pick }: { name: string; about: string; size: string; on: boolean; isNew?: boolean; pick: () => void }) => (
   <li>
     <button type="button" aria-current={on || undefined} onClick={pick}>
       <span className="tick">{on && <Icon name="check" size={14} />}</span>
       <span className="name" title={name}>{name}</span>
+      {isNew && <span className="tag new">New</span>}
       {about && <span className="muted small about" title={about}>{about}</span>}
       <span className="muted small">{size}</span>
     </button>

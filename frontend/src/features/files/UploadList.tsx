@@ -5,6 +5,7 @@ import { formatBytes, formatWait } from '../../shared/format'
 import { Popup } from '../../shared/Popup'
 import { FormatBadge, Icon, IconButton } from '../../shared/ui'
 import { also } from '../spaces/spaces'
+import { openFile } from '../workspace/openFiles'
 import { describe, type Unpacked, unpacked } from './archive'
 import { clearFinished, continueUpload, isUnfinished, pauseUpload, stopUpload, totals, type Upload, uploadAnyway, useUploads } from './uploads'
 
@@ -90,7 +91,7 @@ function Status({ u, m, zip }: Row) {
 }
 
 function Actions({ u, m, zip }: Row) {
-  const open = (id: string) => { location.hash = `#/m/${id}`; useUploads.setState({ open: false }) }
+  const open = (m: Measurement) => { openFile(m); useUploads.setState({ open: false }) }
   const stop = <IconButton icon="close" label={u.phase === 'sent' || u.phase === 'duplicate' ? 'Remove from this list' : 'Stop and delete this upload'} onClick={() => stopUpload(u.key)} />
   const ready = [m, zip?.only].find((x) => x?.status === 'READY')
   switch (u.phase) {
@@ -98,8 +99,8 @@ function Actions({ u, m, zip }: Row) {
       return <><IconButton icon="pause" label="Pause" onClick={() => pauseUpload(u.key)} />{stop}</>
     case 'paused': return <><IconButton icon="play" label="Continue" onClick={() => continueUpload(u.key)} />{stop}</>
     case 'failed': return <><IconButton icon="retry" label="Try again" onClick={() => continueUpload(u.key)} />{stop}</>
-    case 'duplicate': return <><button type="button" onClick={() => open(u.duplicate!.id)} disabled={u.duplicate!.status !== 'READY'}>Open it</button><button type="button" onClick={() => uploadAnyway(u.key)}>Upload anyway</button>{stop}</>
-    case 'sent': return <>{ready && <button type="button" onClick={() => open(ready.id)}>Open</button>}{stop}</>
+    case 'duplicate': return <><button type="button" onClick={() => open(u.duplicate!)} disabled={u.duplicate!.status !== 'READY'}>Open it</button><button type="button" onClick={() => uploadAnyway(u.key)}>Upload anyway</button>{stop}</>
+    case 'sent': return <>{ready && <button type="button" onClick={() => open(ready)}>Open</button>}{stop}</>
     default: return stop
   }
 }

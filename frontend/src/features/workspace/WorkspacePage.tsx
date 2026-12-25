@@ -1,7 +1,7 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Group as PanelGroup, Panel, Separator, usePanelRef } from 'react-resizable-panels'
-import { api } from '../../api/client'
+import { ApiError, api } from '../../api/client'
 import type { Measurement } from '../../api/types'
 import { formatCount, formatSeconds, formatStart } from '../../shared/format'
 import { FormatBadge, Icon, IconButton, Notice, Spinner, ThemeButton } from '../../shared/ui'
@@ -35,6 +35,7 @@ import { LiveMenu } from '../live/LiveMenu'
 import { useLiveSession } from '../live/live'
 import { resetLive } from '../live/state'
 import { UserMenu } from '../login/Login'
+import { NoAccess } from '../spaces/Access'
 import { choose } from '../spaces/spaces'
 import { resetTrace } from '../trace/state'
 import { TracePanel } from '../trace/TracePanel'
@@ -43,7 +44,7 @@ import { DisplayMenu } from './DisplayMenu'
 import { Explorer } from './Explorer'
 import { ExportDialog } from './ExportDialog'
 import { useHiddenNotes } from './notes'
-import { filesWith, useOpenFiles } from './openFiles'
+import { keepOpen } from './openFiles'
 import { Palette } from './Palette'
 import { CompareDialog, Recordings } from './Recordings'
 import { ShortcutHelp } from './ShortcutHelp'
@@ -64,13 +65,15 @@ const TABS: { panel: BottomPanel; name: string; can?: true }[] = [ // `can`: onl
 
 export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
   const { reset, setDuration } = useWorkspace.getState()
-  const measurement = useQuery({ queryKey: ['measurement', id], queryFn: () => api.open(id), staleTime: Infinity })
+  const measurement = useQuery({
+    queryKey: ['measurement', id], queryFn: () => api.open(id), staleTime: Infinity,
+    refetchInterval: ({ state: { error } }) => (error instanceof ApiError && error.status === 404 ? 5000 : false), // somebody can give access
+  })
   const channels = useQuery({ queryKey: ['channels', id], queryFn: () => api.channels(id), staleTime: Infinity, enabled: measurement.isSuccess })
   const compared = useWorkspace((s) => s.compared)
   const others = useQueries({ queries: compared.map((c) => ({ queryKey: ['channels', c.id], queryFn: () => api.channels(c.id), staleTime: Infinity })) })
   const length = useWorkspace((s) => s.duration)
   const empty = useWorkspace((s) => !s.panes.length)
-  const together = useOpenFiles((s) => filesWith(id, s).length > 0) // then the button is next to the tabs
   const { list, bottom, notice, listed } = useLayout()
   const setBottom = (bottom: BottomPanel | null) => useLayout.setState({ bottom })
 
@@ -88,6 +91,8 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
   const canLog = measurement.data ? measurement.data.frame_count !== null : null
   useEffect(() => { if (canLog !== null) openRecording(id, canLog) }, [id, canLog])
   const restored = useSession(id, channels.data) // after the effects above, which empty the graph
+  const file = measurement.data
+  useEffect(() => { if (restored && file) keepOpen(file) }, [restored, file?.id]) // not before, or it would get the view of another file
   useDidSignals(id, !!canLog, channels.data)
   useLiveSession(id, restored, live)
   useShortcuts()
@@ -111,6 +116,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
   const sources = useMemo((): Source[] => [{ recording: null, letter: null, groups: channels.data ?? [] }, ...compared.map((c, i) => ({ recording: c.id, letter: c.letter, groups: others[i]?.data ?? [] }))],
     [channels.data, compared, others])
 
+  if (measurement.error instanceof ApiError && measurement.error.status === 404) return <NoAccess what="this recording" of={{ measurement_id: id }} />
   if (measurement.error) {
     return (
       <div className="center">
@@ -133,7 +139,6 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
         <FormatBadge format={m.format} />
         <h1 title={[m.archive_path ?? m.filename, ...factsOf(m, !!canLog, length ?? m.duration_ns).map(([name, value]) => `${name}: ${value}`)].join('\n')}>{m.filename}</h1>
         {quiet && notes.length > 0 && <IconButton icon="warning" className="notes" label={`Show the ${notes.length > 1 ? `${notes.length} notes` : 'note'} about this recording`} onClick={() => setQuiet(false)} />}
-        {!together && <IconButton icon="plus" label={hint('openFiles')} onClick={() => run('openFiles')} />}
         <Facts m={m} canLog={!!canLog} duration={length ?? m.duration_ns} />
         <span className="spacer" />
         <button type="button" className="find" title={hint('palette')} onClick={() => run('palette')}><Icon name="search" /> Find <kbd>Ctrl K</kbd></button>
@@ -150,7 +155,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
         <ThemeButton />
         <UserMenu />
       </header>
-      {live && <LiveBar />}
+      {live && <LiveBar pointing />}
       {!quiet && notes.length > 0 && (
         <div className="notice warning" role="status">
           <Icon name="warning" /><div>{notes.join(' ')}</div>

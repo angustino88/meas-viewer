@@ -1,7 +1,8 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import type { BulkAction, Measurement, StorageUsage, Workspace } from '../../api/types'
+import type { BulkAction, Folder, Measurement, StorageUsage, Workspace } from '../../api/types'
+import { copyText } from '../../shared/clipboard'
 import { downloadFrom } from '../../shared/download'
 import { formatBytes, formatCount, formatSeconds, formatStart } from '../../shared/format'
 import { FormatBadge, Icon, IconButton, Notice, ThemeButton } from '../../shared/ui'
@@ -10,12 +11,17 @@ import { ChecksDialog } from '../checks/ChecksDialog'
 import { Guide } from '../guide/Guide'
 import { liveAddress } from '../live/state'
 import { useMe, UserMenu } from '../login/Login'
+import { AccessRequests, NoAccess, useLinkedSpace } from '../spaces/Access'
 import { SpaceDialog } from '../spaces/SpaceDialog'
 import { SpaceMenu } from '../spaces/SpaceMenu'
-import { canEdit, currentOf, EVERYONE, inSpace, useChosen, useSpaces } from '../spaces/spaces'
+import { canEdit, choose as chooseSpace, currentOf, EVERYONE, inSpace, linkTo, type Place, placeAddress, useChosen, useSpaces } from '../spaces/spaces'
+import { closeDeleted, openFile } from '../workspace/openFiles'
 import { useLayout } from '../workspace/shortcuts'
 import { origin } from './archive'
 import { droppedFiles } from './dropped'
+import { DropPlace, FolderDialog, FolderIcon, Folders, FolderTag } from './Folders'
+import { drag, listed, useFolders } from './folders'
+import { MoveSelect, type Target } from './MoveSelect'
 import { toggle } from './select'
 import { SelectionBar } from './SelectionBar'
 import { type Sorting, sortFiles } from './sort'
@@ -23,7 +29,8 @@ import { offerUndo, recordings, refreshFiles, restore, TrashDialog, UndoBar } fr
 import { UploadList, useMeasurements } from './UploadList'
 import { ACCEPT, addFiles, useUploads } from './uploads'
 
-export function FilesPage() {
+/** `at`: the workspace and the folder of the address. Without it, those that were chosen last. */
+export function FilesPage({ at }: { at: Place | null }) {
   const uploads = useUploads((s) => s.uploads)
   const [over, setOver] = useState(false)
   const [problems, setProblems] = useState<string[]>([])
@@ -35,9 +42,27 @@ export function FilesPage() {
   const spaces = useSpaces()
   const admin = useMe().data?.user.role === 'admin'
   const chosen = useChosen((s) => s.id)
-  const current = spaces.data && currentOf(spaces.data, chosen)
+  // The link of somebody else can be for a workspace that is not in the list, or for one that this person cannot open.
+  const foreign = at && at.space !== EVERYONE && spaces.data && !spaces.data.some((w) => w.id === at.space) ? at.space : null
+  const linked = useLinkedSpace(foreign)
+  const current = spaces.data && !foreign ? currentOf(spaces.data, at?.space ?? chosen) : undefined
+  const currentId = current === EVERYONE ? EVERYONE : current?.id
+  // So that the address can be copied, and "back" from a recording comes to the same folder.
+  useEffect(() => {
+    if (!currentId) return
+    if (at) chooseSpace(currentId, at.folder)
+    else location.replace(placeAddress(currentId, currentId === useChosen.getState().id ? useChosen.getState().folder : null))
+  }, [currentId, at?.space, at?.folder])
   const space = current && current !== EVERYONE ? current : null
   const editable = !!space && canEdit(space)
+  const isNew = space?.is_new ? space.id : null
+  useEffect(() => { if (isNew) void api.seenWorkspace(isNew).then(refreshFiles) }, [isNew])
+  const folders = useFolders(space?.id)
+  const folder = at?.folder ? folders.data?.find((f) => f.id === at.folder) ?? null : null
+  const go = (to: Folder | null) => { location.hash = placeAddress(space!.id, to?.id) }
+  const [tag, setTag] = useState<string | null>(null)
+  /** What gets a new folder: nothing, or recordings that go into it. */
+  const [making, setMaking] = useState<{ of: Folder | 'new'; ids: string[] } | null>(null)
   const targets = spaces.data?.filter((w) => canEdit(w) && w !== space) ?? []
   const [settings, setSettings] = useState(false)
   const [dialog, setDialog] = useState<'checks' | 'trash' | null>(null)
@@ -45,7 +70,7 @@ export function FilesPage() {
 
   async function start(list: File[] | Promise<File[]>) {
     if (!space) return
-    setProblems(editable ? await addFiles(await list, space.id) : [`you can only view “${space.name}”`])
+    setProblems(editable ? await addFiles(await list, space.id, folder?.id ?? null) : [`you can only view “${space.name}”`])
   }
 
   // Uploads of this tab have their own row until the server is done with them.
@@ -54,28 +79,32 @@ export function FilesPage() {
 
   const [search, setSearch] = useState('')
   const [sorting, setSorting] = useState<Sorting>({ by: 'created', down: true })
-  const found = rows && sortFiles(rows.filter((m) => `${m.filename} ${m.archive_path ?? ''} ${m.owner ?? ''} ${m.uploaded_by ?? ''}`.toLowerCase().includes(search.trim().toLowerCase())), sorting)
+  const shown = rows && !(space && folders.isPending) ? listed(folders.data ?? [], rows, { open: folder, tag, search }) : undefined
+  const found = shown && sortFiles(shown.files, sorting)
 
   const [chosenIds, setChosenIds] = useState<ReadonlySet<string>>(new Set())
   const last = useRef<string | null>(null)
-  useEffect(() => { setChosenIds(new Set()); last.current = null }, [space?.id])
+  useEffect(() => { setChosenIds(new Set()); last.current = null }, [space?.id, folder?.id])
+  useEffect(() => setTag(null), [space?.id])
   const choosable = found?.filter((m) => m.mine) ?? []
   const selected = choosable.filter((m) => chosenIds.has(m.id)) // not those that the search hides
   const select = (id: string, on: boolean, shift: boolean) => { setChosenIds((now) => toggle(now, choosable.map((m) => m.id), id, on, last.current, shift)); last.current = id }
   const [refused, setRefused] = useState<string | null>(null)
   const bulk = useMutation({
-    mutationFn: async ({ action, to }: { action: BulkAction; to?: Workspace }) => {
+    mutationFn: async ({ action, to, ids }: { action: BulkAction; to?: Target; ids?: string[] }) => {
       setRefused(null)
+      const chosen = ids ? rows!.filter((m) => ids.includes(m.id)) : selected
       // Only a recording that is ready can be moved, kept or restored.
-      const files = action === 'delete' ? selected : selected.filter((m) => m.status === 'READY')
-      const { done, problems } = await api.bulk(files.map((m) => m.id), action, to?.id)
+      const files = action === 'delete' || action === 'folder' ? chosen : chosen.filter((m) => m.status === 'READY')
+      const { done, problems } = await api.bulk(files.map((m) => m.id), action, to)
       if (problems.length) setRefused(problems.map((x) => `${x.filename ?? 'a file that is gone'}: ${x.detail}`).join(' '))
-      if (action === 'delete') offerRestore(files.filter((m) => done.includes(m.id)))
-      if (action === 'delete' || action === 'move') setChosenIds(new Set())
+      if (action === 'delete') { offerRestore(files.filter((m) => done.includes(m.id))); closeDeleted(...done) }
+      if (action === 'delete' || action === 'move' || action === 'folder') setChosenIds(new Set())
     },
     onSettled: refreshFiles,
   })
-  function act(action: BulkAction, to?: Workspace) {
+  const put = (ids: string[], to: Folder | null) => { if (ids.length) bulk.mutate({ action: 'folder', to: { folder_id: to?.id ?? '' }, ids }) }
+  function act(action: BulkAction, to?: Target) {
     const lost = selected.filter((m) => m.status !== 'READY').length
     if (action === 'delete' && lost && !confirm(`${lost} of these files ${lost === 1 ? 'is' : 'are'} not ready, and cannot be restored after deleting. Delete all ${selected.length}?`)) return
     bulk.mutate({ action, to })
@@ -83,9 +112,10 @@ export function FilesPage() {
 
   const limit = formatBytes(usage.data?.max_upload_bytes ?? 10e9)
   const days = usage.data?.expire_days ?? 14
-  const nothing = rows?.length === 0 && !uploads.some((u) => u.workspace === space?.id)
+  const nothing = !!folders.data && found?.length === 0 && !shown?.folders.length && !search && !tag && !uploads.some((u) => u.workspace === space?.id)
   const head = (by: Sorting['by'], label: string, right = false, before: ReactNode = null) => <SortHead by={by} right={right} sorting={sorting} set={setSorting} before={before}>{label}</SortHead>
 
+  if (linked.missing) return <NoAccess what="this workspace" of={{ workspace_id: foreign! }} />
   return (
     <div className={`files ${over ? 'over' : ''}`}
       onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(editable) } }}
@@ -110,15 +140,26 @@ export function FilesPage() {
           {space && <button type="button" title="Open and compare DBC, ARXML, KCD and SYM files" onClick={() => { location.hash = '#/databases' }}><Icon name="table" /> Databases</button>}
           <label className="search">
             <Icon name="search" />
-            <input type="search" placeholder="Search files" aria-label="Search files" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <input type="search" placeholder={folders.data?.length ? 'Search all folders' : 'Search files'} aria-label="Search files" value={search} onChange={(e) => setSearch(e.target.value)} />
           </label>
           <span className="spacer" />
           {usage.data && <Capacity usage={usage.data} space={space} />}
+          {editable && !folder && <button type="button" title="Folders have a color and tags. Everybody in this workspace sees them" onClick={() => setMaking({ of: 'new', ids: [] })}><Icon name="folder" /> New folder</button>}
           <button type="button" className="primary" disabled={!editable} title={editable ? undefined : 'You can only view these recordings'} onClick={choose}><Icon name="upload" /> Upload</button>
           <input ref={input} type="file" multiple hidden accept={ACCEPT}
             onChange={(e) => { start([...(e.target.files ?? [])]); e.target.value = '' }} />
         </div>
 
+        <AccessRequests />
+        {folder && (
+          <DropPlace className="open-folder" put={editable ? (ids) => put(ids, null) : null}>
+            <button type="button" title="Back to all folders. Drop recordings here to take them out of this one" onClick={() => go(null)}><Icon name="back" /> All folders</button>
+            <FolderIcon of={folder} size={24} /><h3 className="name" title={folder.name}>{folder.name}</h3>
+            {folder.tags.map((x) => <span key={x} className="tag">{x}</span>)}
+            {editable && <IconButton icon="edit" label="Change this folder" onClick={() => setMaking({ of: folder, ids: [] })} />}
+            <CopyLink hash={placeAddress(space!.id, folder.id)} />
+          </DropPlace>
+        )}
         {problems.length > 0 && <Notice tone="warning">Not uploaded: {problems.join('; ')}.</Notice>}
         {usage.data?.warning && (
           <Notice tone={usage.data.blocked ? 'error' : 'warning'}>
@@ -134,21 +175,26 @@ export function FilesPage() {
         {bulk.error && <Notice tone="error">{bulk.error.message}</Notice>}
 
         <UploadList />
-        {selected.length > 0 && <SelectionBar files={selected} targets={targets} busy={bulk.isPending} act={act} clear={() => setChosenIds(new Set())} />}
+        {space && rows && shown && <Folders folders={shown.folders} all={folder && !search ? [] : folders.data ?? []} files={rows} tag={tag} setTag={setTag} open={go} edit={editable ? (f) => setMaking({ of: f, ids: [] }) : null} put={put} />}
+        {selected.length > 0 && <SelectionBar files={selected} folders={folders.data?.filter((f) => f.id !== folder?.id) ?? []} targets={targets} busy={bulk.isPending} act={act} newFolder={() => setMaking({ of: 'new', ids: selected.map((m) => m.id) })} clear={() => setChosenIds(new Set())} />}
 
         {nothing && !editable ? <p className="empty">There are no recordings here.</p> : nothing ? (
           <button type="button" className="first-file" onClick={choose}>
             <Icon name="upload" size={28} />
-            <strong>Drop a recording here, or click to choose one</strong>
+            <strong>{folder ? 'This folder is empty. Drop a recording here, or click to choose one' : 'Drop a recording here, or click to choose one'}</strong>
             <span>MF4, MDF, BLF, ASC or ByteSoup (BS), up to {limit}, also in ZIP files and whole folders. DBC, ARXML, KCD and SYM files go to the library of this workspace.</span>
           </button>
-        ) : found && (
+        ) : found && !(found.length === 0 && shown!.folders.length > 0) && (
           <table className="file-table">
             <thead>
               <tr>{head('name', 'File', false, choosable.length > 0 && <SelectAll some={selected.length > 0} all={selected.length === choosable.length} set={(on) => setChosenIds(new Set(on ? choosable.map((m) => m.id) : []))} />)}{current === EVERYONE && <th>Owner</th>}{head('recorded', 'Recorded')}{head('created', 'Uploaded')}{head('length', 'Length', true)}{head('size', 'Size', true)}<th>Status</th><th>Deleted on</th><th><span className="sr-only">Actions</span></th></tr>
             </thead>
             <tbody>
-              {found.map((m) => <FileRow key={m.id} m={m} space={space} targets={targets} choose={choose} chosen={chosenIds.has(m.id)} select={select} />)}
+              {found.map((m) => {
+                const home = folders.data?.find((f) => f.id === m.folder_id)
+                return <FileRow key={m.id} m={m} space={space} folders={folders.data?.filter((f) => f !== home) ?? []} home={home} open={home && home !== folder ? () => { setSearch(''); setTag(null); go(home) } : null} targets={targets} choose={choose} chosen={chosenIds.has(m.id)} select={select}
+                  dragged={editable ? () => (chosenIds.has(m.id) ? selected.map((x) => x.id) : [m.id]) : null} newFolder={() => setMaking({ of: 'new', ids: [m.id] })} />
+              })}
               {found.length === 0 && search && <tr><td colSpan={9} className="empty">No file matches “{search}”.</td></tr>}
             </tbody>
           </table>
@@ -158,6 +204,8 @@ export function FilesPage() {
         </p>
       </main>
       <Guide />
+      {space && <FolderDialog of={making?.of ?? null} workspace={space.id} all={folders.data ?? []} onClose={() => setMaking(null)}
+        done={(f) => { if (f && making?.ids.length) put(making.ids, f); if (!f && folder) go(null) }} />}
       {space && <SpaceDialog space={space} open={settings} onClose={() => setSettings(false)} />}
       {space && <ChecksDialog space={space} open={dialog === 'checks'} onClose={() => setDialog(null)} />}
       <TrashDialog open={dialog === 'trash'} onClose={() => setDialog(null)} />
@@ -165,6 +213,14 @@ export function FilesPage() {
       {over && <div className="drop-hint"><Icon name="upload" size={28} /> Drop to upload</div>}
     </div>
   )
+}
+
+/** For others in the workspace. */
+function CopyLink({ hash }: { hash: string }) {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => { if (copied) { const timer = setTimeout(() => setCopied(false), 2500); return () => clearTimeout(timer) } }, [copied])
+  const copy = async () => { if (await copyText(linkTo(hash))) setCopied(true); else prompt('Copy this link:', linkTo(hash)) }
+  return <><IconButton icon="copy" label="Copy a link to this folder" onClick={() => void copy()} />{copied && <span className="muted" role="status">Link copied</span>}</>
 }
 
 function offerRestore(files: Measurement[]) {
@@ -204,26 +260,39 @@ function Capacity({ usage, space }: { usage: StorageUsage; space: Workspace | nu
 }
 
 /** `space` is null for a recording that is shared with everyone, without its workspace. */
-function FileRow({ m, space, targets, choose, chosen, select }: { m: Measurement; space: Workspace | null; targets: Workspace[]; choose: () => void; chosen: boolean; select: (id: string, on: boolean, shift: boolean) => void }) {
+interface RowProps {
+  m: Measurement
+  space: Workspace | null
+  home: Folder | undefined // that it is in
+  open: (() => void) | null // this folder, when it is not the open one
+  folders: Folder[] // the other ones
+  targets: Workspace[]
+  chosen: boolean
+  choose: () => void
+  select: (id: string, on: boolean, shift: boolean) => void
+  dragged: (() => string[]) | null // what goes along when this row is dragged
+  newFolder: () => void
+}
+function FileRow({ m, space, home, open: openHome, folders, targets, choose, chosen, select, dragged, newFolder }: RowProps) {
   const [confirming, setConfirming] = useState(false)
   const [moving, setMoving] = useState(false)
   const act = useMutation({ mutationFn: (f: () => Promise<unknown>) => f(), onSettled: refreshFiles })
   const save = useMutation({ mutationFn: () => api.original(m.id), onSuccess: (address) => downloadFrom(address, m.filename) })
-  const open = () => { location.hash = `#/m/${m.id}` }
-  const moveTo = (workspace_id: string) => act.mutate(() => api.change(m.id, { workspace_id }), { onSettled: () => setMoving(false) })
+  const moveTo = (to: Target) => act.mutate(() => api.change(m.id, to), { onSettled: () => setMoving(false) })
   const canLog = m.format === 'blf' || m.format === 'asc'
   return (
-    <tr className={`${m.status === 'READY' ? 'ready' : ''} ${chosen ? 'chosen' : ''}`}>
+    <tr className={`${m.status === 'READY' ? 'ready' : ''} ${chosen ? 'chosen' : ''}`} draggable={!!dragged} onDragStart={(e) => { if (dragged) drag(e.dataTransfer, dragged()) }}>
       <td>
         <div className="file-name">
           {m.mine && <input type="checkbox" aria-label={`Select ${m.filename}`} checked={chosen} onChange={(e) => select(m.id, e.target.checked, (e.nativeEvent as MouseEvent).shiftKey)} />}
           <FormatBadge format={m.format} />
           <div>
           {m.status === 'READY'
-            ? <button type="button" className="link" onClick={open}>{m.filename}</button>
+            ? <button type="button" className="link" title="Open it in a tab" onClick={() => openFile(m)}>{m.filename}</button>
             : <span>{m.filename}</span>}
+          {home && openHome && <FolderTag of={home} open={openHome} />}
           {space && m.shared && <span className="tag shared">Shared with everyone</span>}
-          {m.live.length > 0 && <a className="tag live" href={liveAddress(m.id)} title={`${m.live.join(', ')} ${m.live.length === 1 ? 'is' : 'are'} in the live session of this recording. Click to join`}><Icon name="live" size={13} /> Live: {m.live.length > 2 ? `${m.live.length} people` : m.live.join(', ')}</a>}
+          {m.live.length > 0 && <a className="tag live" href={liveAddress(m.id)} title={`${m.live.join(', ')} ${m.live.length === 1 ? 'works' : 'work'} on this recording now. Click to work together`}><Icon name="live" size={13} /> Collaborating: {m.live.length > 2 ? `${m.live.length} people` : m.live.join(', ')}</a>}
           {(m.frame_count !== null || m.archive_path) && (
             <div className="muted small">
               {[m.frame_count !== null && `${formatCount(m.frame_count)} frames`, m.archive_path && `from ${origin(m)}`].filter(Boolean).join(', ')}
@@ -249,10 +318,7 @@ function FileRow({ m, space, targets, choose, chosen, select }: { m: Measurement
           </>
         ) : moving ? (
           <>
-            <select aria-label={`Move ${m.filename} to`} value="" disabled={act.isPending} autoFocus onChange={(e) => moveTo(e.target.value)}>
-              <option value="" disabled>Move to</option>
-              {targets.map((w) => <option key={w.id} value={w.id}>{w.name}{!w.mine && ` (${w.owner})`}</option>)}
-            </select>
+            <MoveSelect label={`Move ${m.filename} to`} folders={folders} inFolder={!!home} spaces={m.status === 'READY' ? targets : []} disabled={act.isPending} autoFocus move={moveTo} newFolder={() => { setMoving(false); newFolder() }} />
             <button type="button" onClick={() => setMoving(false)}>Cancel</button>
           </>
         ) : (
@@ -263,8 +329,8 @@ function FileRow({ m, space, targets, choose, chosen, select }: { m: Measurement
               <button type="button" onClick={() => act.mutate(() => api.cancel(m.id))}>Stop</button>}
             {(m.status === 'FAILED' || m.status === 'CANCELED') &&
               <IconButton icon="retry" label="Process again" onClick={() => act.mutate(() => api.retry(m.id))} />}
-            {targets.length > 0 && m.status === 'READY' &&
-              <IconButton icon="move" label="Move to another workspace" onClick={() => setMoving(true)} />}
+            {m.status === 'READY' &&
+              <IconButton icon="move" label="Move to a folder or another workspace" onClick={() => setMoving(true)} />}
             {space?.role === 'owner' && m.status === 'READY' &&
               <IconButton icon="share" className={m.shared ? 'on' : ''} aria-pressed={m.shared}
                 label={m.shared ? 'Stop sharing' : 'Share with everyone who can sign in (view only)'}
@@ -274,7 +340,7 @@ function FileRow({ m, space, targets, choose, chosen, select }: { m: Measurement
                 label={m.keep ? 'Allow automatic deletion' : 'Keep this file'}
                 onClick={() => act.mutate(() => api.change(m.id, { keep: !m.keep }))} />}
             <IconButton icon="trash" label={`Delete ${m.filename}`} disabled={act.isPending}
-              onClick={() => (m.status === 'READY' ? act.mutate(() => api.remove(m.id).then(() => offerRestore([m]))) : setConfirming(true))} />
+              onClick={() => (m.status === 'READY' ? act.mutate(() => api.remove(m.id).then(() => { closeDeleted(m.id); offerRestore([m]) })) : setConfirming(true))} />
           </>
         )}
         {(act.error ?? save.error) && <div className="error-text small">{(act.error ?? save.error)!.message}</div>}

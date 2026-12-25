@@ -30,15 +30,16 @@ export const TOPICS: Topic[] = [
     id: 'start', title: 'Open a recording', picture: files, manual: 'recordings',
     steps: [
       'Click **Upload**, or drop files anywhere on the page: MF4, MDF, BLF, ASC or ByteSoup (BS), also in a ZIP file or a folder.',
-      'When the file was read, click its name to open the recording.',
+      'When the file was read, click its name to open the recording. It gets a tab at the top, and **All files** goes back to the list.',
       'The pin keeps a recording. Others are deleted some time after they were last opened, see **Deleted on**.',
-      'Click the name above the list to choose a workspace or to create one, for example for each project. **Share** opens it for chosen people.',
+      'Click the name above the list to choose a workspace or to create one, for example for each project. **Share** opens it for chosen people, or for everybody with a link.',
     ],
     tips: [
       'Every new recording is checked by itself. The text below **Ready** says how much was found, in bold when there is something to look at, and a click shows what. **Checks** above the list says what is checked.',
+      '**New folder** makes a folder with a color and tags, which everybody in the workspace sees. Drag recordings into it. The search looks in all folders.',
       'Tick several recordings to move, keep or delete them together. **Recently deleted**, in the menu with the workspaces, brings them back.',
       'The arrow in the row of a recording downloads the file as it was uploaded. The viewer does not change it, but deletes it some time after it was last opened, so keep your original file.',
-      '**Databases** above the list opens DBC, ARXML, KCD and SYM files, and shows what is different between two versions, also for only one node, and which displays and checks need new names. Colleagues can review it together, with comments.',
+      '**Databases** above the list opens DBC, ARXML, KCD and SYM files, and shows what is different between two versions, also for only one node, and which displays and checks need new names. Colleagues can review it with comments, and **Collaborate** goes through it together.',
     ],
   },
   {
@@ -51,7 +52,7 @@ export const TOPICS: Topic[] = [
       'Drag **P1** and **P2**. The columns show the values at both and the difference.',
       'The wheel zooms the time, dragging zooms to a rectangle, and a double-click shows everything again.',
     ],
-    tips: ['The **+** next to the file name opens more files. The tabs, or `Alt` `PageDown`, change the file, and the signals and the time stay the same.', 'Removed too much? `Ctrl` `Z` brings signals back.', '`Shift` `S` saves the graph as a picture, `Shift` `R` as a video in which P1 moves.', 'Names are cut? Drag the line between the names and the curves.', '`F` fits the curves into their lanes, `Backspace` goes back one zoom, and `F1` shows all keys.'],
+    tips: ['The **+** next to the tabs opens more files. The tabs, or `Alt` `PageDown`, change the file. With **Same signals and view**, the signals and the time stay the same.', 'Removed too much? `Ctrl` `Z` brings signals back.', '`Shift` `S` saves the graph as a picture, `Shift` `R` as a video in which P1 moves.', 'Names are cut? Drag the line between the names and the curves.', '`F` fits the curves into their lanes, `Backspace` goes back one zoom, and `F1` shows all keys.'],
     open: { label: 'Search signals', run: command('search') },
   },
   {
@@ -203,7 +204,7 @@ export const TOPICS: Topic[] = [
       '**Import** opens a signal list with any other recording and adds its signals to the graph.',
     ],
     tips: [
-      '**Live** shows the recording to others while you look at it. They see your signals, probes and panels, and where you point. Each person has an own color. `Alt` and a click in the graph says “look here”. **Copy link** in the bar at the top is for those who can open the recording.',
+      '**Collaborate** is for working on the recording together. The others see your signals, probes and panels, and where you point. Who wants to show something clicks **Ask for control**. `Alt` and a click in the graph says “look here”. **Copy link** in the bar at the top is for those who can open the recording.',
       'Import also reads a text file with one signal name in every line, for example from Excel. Write `Message.Signal` when several messages have the same signal name.',
       '**Displays** saves the graph under a name for the workspace, with the filter of the trace, the search in **Events**, and the choices in the other panels, such as **Bus health** and **XY plot**. A signal list is a file that you can send to others.',
       'The star next to a display lets it open by itself with every new recording, for everyone in the workspace. Only the owner can choose it.',

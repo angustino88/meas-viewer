@@ -102,13 +102,34 @@ async function reviewed({ page }, marks, comments = []) {
   })
 }
 
+/** Bob, on a PC of his own. The picture is what he sees. */
+async function asBob(t, height) {
+  const context = await t.page.context().browser().newContext({ viewport: { width: 1240, height }, deviceScaleFactor: 2, reducedMotion: 'reduce', locale: 'en-GB', timezoneId: 'UTC', colorScheme: 'light' })
+  t.page.once('close', () => void context.close().catch(() => {})) // the browser can be closed already
+  const bob = await context.newPage()
+  await signIn(bob, 'Bob Example')
+  return bob
+}
+
+/** Ann starts to work on the open recording together with others, and Bob joins. */
+async function together(t, name) {
+  await t.page.keyboard.press('Shift+J')
+  await t.button('Start').click()
+  await t.page.waitForSelector('.live-bar li')
+  const bob = await asBob(t, 620)
+  await bob.goto(`${WEB}/#/m/${t.ids[name]}/live`)
+  await bob.waitForSelector('.live-bar li + li')
+  await t.page.waitForSelector('.live-bar li + li')
+  return bob
+}
+
 export const SCENES = {
   // ------------------------------------------------------------------ first steps
   login: (t) => signedOut(t, 1240, 700),
   // The picture of the start page without its words, for the first page of the documents
   cover: (t) => cover(t, 794, 1123),
   'cover-wide': (t) => cover(t, 1280, 720),
-  files: async ({ files, size }) => { await size(1240, 520); await files('drives') },
+  files: async ({ files, size }) => { await size(1240, 600); await files('drives') },
   guide: async ({ files, size, button, page, dialog }) => {
     await size(1240, 600)
     await files('drives')
@@ -153,18 +174,35 @@ export const SCENES = {
     })
     await open('mf4', { lanes: ['EngineSpeed'] })
     await page.unroute(`**/measurements/${ids.mf4}/open`)
-    return { clip: { x: 0, y: 0, width: 1240, height: 240 } }
+    return { clip: { x: 0, y: 0, width: 1240, height: 272 } }
   },
   workspaces: async ({ files, size, page }) => {
     await size(1240, 760)
     await files('drives')
     await page.click('.space-button')
   },
+  folder: async ({ files, page, dialog, button }) => {
+    await files('drives')
+    await button('New folder').click()
+    await page.getByLabel('Name', { exact: true }).fill('Snow and ice')
+    await page.getByRole('textbox', { name: 'Tags' }).fill('winter, ABS')
+    return dialog()
+  },
+  access: async ({ files, size, page }) => {
+    await size(1240, 560)
+    // Only in this picture: a real question would be in all others too.
+    await page.route('**/access-requests', (route) => route.fulfill({ json: [{ workspace_id: 'x', workspace: 'Engine tests', user_id: 'x', name: 'Carla Example', username: 'carla@example.com', filename: 'sample.mf4', at: '2026-03-12T10:20:00' }] }))
+    await files('drives')
+    await page.waitForSelector('.access-requests')
+    return { clip: { x: 0, y: 0, width: 1240, height: 330 } }
+  },
   share: async ({ files, page, dialog, button }) => {
     await files('drives')
     await button('Shared with 1').click()
     await page.waitForSelector('dialog[open] li')
-    await page.fill('dialog[open] [aria-label="User name of the person"]', 'carla@example.com')
+    await page.route('**/people?*', (route) => route.fulfill({ json: [{ name: 'Carla Example', username: 'carla@example.com' }] }))
+    await page.fill('dialog[open] [aria-label="Name of the person"]', 'carla')
+    await page.waitForSelector('dialog[open] .people li')
     return dialog()
   },
   'select-files': async ({ files, size, page }) => {
@@ -355,22 +393,30 @@ export const SCENES = {
     await t.size(1240, 660)
     await t.open('vehicle', { lanes: ['VehicleSpeed', 'BrakePressure'], view: [55, 80], bottom: 'bookmarks', list: false, p1: 67.1 })
   },
-  // What Bob sees while Ann shows something. No other scene opens this recording: its button Live would have a number.
+  // What Bob sees while Ann shows something. No other scene opens this recording: its button Collaborate would have a number.
   live: async (t) => {
     await t.open('parking', { lanes: ['VehicleSpeed', 'SteeringWheelAngle'], view: [20, 60], list: false, p1: 30, p2: 45 })
-    await t.page.keyboard.press('Shift+J')
-    await t.button('Start live session').click()
-    await t.page.waitForSelector('.live-bar li')
-    const context = await t.page.context().browser().newContext({ viewport: { width: 1240, height: 620 }, deviceScaleFactor: 2, reducedMotion: 'reduce', locale: 'en-GB', timezoneId: 'UTC', colorScheme: 'light' })
-    t.page.once('close', () => void context.close().catch(() => {})) // the browser can be closed already
-    const bob = await context.newPage()
-    await signIn(bob, 'Bob Example')
-    await bob.goto(`${WEB}/#/m/${t.ids.parking}/live`)
-    await bob.waitForSelector('.live-bar li + li')
+    const bob = await together(t, 'parking')
     const plot = await t.page.locator('.u-over').first().boundingBox()
     await t.page.mouse.move(plot.x + plot.width * 0.52, plot.y + 90)
     await bob.waitForSelector('.lane-pointers b')
     return { page: bob }
+  },
+  // The same from the other side: what Ann sees when Bob asks. In a recording that is in no other session.
+  'live-control': async (t) => {
+    await t.size(1240, 560)
+    await t.open('other', { lanes: ['v_Fzg_angez', 'LRW_Winkel'], view: [20, 60], list: false })
+    await t.page.keyboard.press('Shift+J')
+    await t.button('Start').click()
+    await t.page.waitForSelector('.live-bar li')
+    // Bob cannot open this one, so the server says for the picture that he is there.
+    await t.page.route('**/live/sync', async (route) => {
+      const response = await route.fetch()
+      const answer = await response.json()
+      await route.fulfill({ response, json: { ...answer, people: [...answer.people, { client: 'bob', name: 'Bob Example', following: true, pointer: null, mark: null, asks: true, may_take: false }] } })
+    })
+    await t.page.waitForSelector('.live-question')
+    return { clip: { x: 0, y: 0, width: 1240, height: 330 } }
   },
   export: async (t) => {
     await t.size(1240, 900)
@@ -408,8 +454,26 @@ export const SCENES = {
     await changed(t)
     await t.page.waitForSelector('.review-comments li')
   },
+  // What Bob sees while Ann goes through the differences
+  'database-together': async (t) => {
+    await library(t, 'vehicle.dbc', 'vehicle_v2.dbc', 'supplier')
+    await t.button('Collaborate').click()
+    await t.button('Start').click()
+    await t.page.waitForSelector('.live-bar li')
+    const bob = await asBob(t, 720)
+    await bob.goto(t.page.url())
+    await bob.waitForSelector('.live-bar li + li')
+    await t.page.getByRole('row', { name: /VehicleStatus/ }).click()
+    await bob.waitForSelector('.database-list .row.active:has-text("VehicleStatus") .avatar')
+    return { page: bob }
+  },
   'database-library': async (t) => {
-    await t.size(1240, 340)
+    await t.size(1240, 470)
+    await t.page.route('**/comparisons?*', async (route) => {
+      const files = await (await t.page.request.get(route.request().url().replace('/comparisons', '/databases'))).json()
+      const id = (name) => files.find((f) => f.filename === name).id
+      await route.fulfill({ json: [{ id: 'x', before: id('vehicle.dbc'), after: id('vehicle_v2.dbc'), before_cluster: '', after_cluster: '', joined: '', apart: '', before_name: 'vehicle.dbc', after_name: 'vehicle_v2.dbc', reviewed: 4, comments: 3, updated_by: 'Bob Example', updated_at: '2026-03-12T11:30:00', live: ['Bob Example'], can_delete: true }] })
+    })
     await t.files('drives')
     await t.button('Databases').click()
     for (const file of ['vehicle.dbc', 'vehicle_v2.dbc']) await t.page.getByRole('checkbox', { name: `Compare ${file}`, exact: true }).check()

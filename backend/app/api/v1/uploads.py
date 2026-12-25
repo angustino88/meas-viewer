@@ -8,7 +8,7 @@ from fastapi.concurrency import run_in_threadpool
 from app.api.deps import CurrentUser, Db, Storage, editable_measurement
 from app.api.schemas import ChunkOut, Duplicate, MeasurementOut, UploadRequest, UploadState
 from app.domain.models import Measurement, Status
-from app.services import jobs, uploads, workspaces
+from app.services import folders, jobs, uploads, workspaces
 from app.services.errors import ServiceError
 from app.services.workspaces import Access, Role
 
@@ -34,13 +34,17 @@ def start_upload(
     uploads.check_name(body.filename)
     w = workspaces.find(s, user, body.workspace_id or user.id, Role.EDIT)
     mark, size = body.fingerprint, body.size_bytes
+    folder = folders.in_workspace(s, w.id, body.folder_id).id if body.folder_id else None
     if mark and not body.allow_duplicate and (m := uploads.find_duplicate(s, w.id, mark, size)):
         response.status_code = 200
         return Duplicate(measurement=MeasurementOut.of(m, Access(s, user)))
     if mark and (m := uploads.find_interrupted(s, w.id, mark, size)):
         response.status_code = 200
+        if folder and m.folder_id != folder:
+            m.folder_id = folder
+            s.commit()
         return _state(s, m)
-    return _state(s, uploads.start(s, w, user, body.filename, size, mark, storage))
+    return _state(s, uploads.start(s, w, user, body.filename, size, mark, storage, folder))
 
 
 @router.get("/{measurement_id}")

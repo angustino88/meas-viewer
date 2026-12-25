@@ -1,6 +1,6 @@
 import type {
-  AiFoundList, AiSignals, AiVehicle, Attachment, AuthConfig, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Duplicate, EventList, EventQuery, ExportRequest,
-  Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ReviewedFiles, Match, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
+  AccessRequest, AiFoundList, AiSignals, AiVehicle, Attachment, AuthConfig, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Duplicate, EventList, EventQuery, ExportRequest,
+  Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ComparedFiles, KeptComparison, ReviewedFiles, Match, Folder, FoundPerson, LinkAccess, Room, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   NamedSignal, NamesSource, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows,
 } from './types'
 
@@ -114,11 +114,15 @@ export const api = {
 
   /** Who looks at a recording together, see features/live. */
   live: (id: string) => request<string[]>(`${m(id)}/live`),
-  joinLive: (id: string, client: string, state: unknown) => send<LiveAnswer>('POST', `${m(id)}/live`, { client, state }),
-  syncLive: (id: string, body: { client: string; known: number; state?: unknown; following: boolean; pointer: LivePointer | null; mark: LivePointer | null }) => send<LiveAnswer>('POST', `${m(id)}/live/sync`, body),
-  leadLive: (id: string, client: string, state: unknown) => send<LiveAnswer>('POST', `${m(id)}/live/lead`, { client, state }),
+  joinLive: (room: Room, client: string, state: unknown) => send<LiveAnswer>('POST', `/${room}/live`, { client, state }),
+  syncLive: (room: Room, body: { client: string; known: number; state?: unknown; following: boolean; pointer: LivePointer | null; mark: LivePointer | null }) => send<LiveAnswer>('POST', `/${room}/live/sync`, body),
+  /** Takes control when nobody has it. Otherwise it asks the one who has it. */
+  leadLive: (room: Room, client: string, state: unknown) => send<LiveAnswer>('POST', `/${room}/live/lead`, { client, state }),
+  stopAskingLive: (room: Room, client: string) => send<LiveAnswer>('POST', `/${room}/live/lead/cancel`, { client }),
+  answerLive: (room: Room, client: string, to: string, give: boolean) => send<LiveAnswer>('POST', `/${room}/live/answer`, { client, to, give }),
+  callLive: (room: Room, client: string) => send<LiveAnswer>('POST', `/${room}/live/call`, { client }),
   /** `keepalive` lets it arrive when the page is closed. */
-  leaveLive: (id: string, client: string) => request<void>(`${m(id)}/live/${client}`, { method: 'DELETE', keepalive: true }),
+  leaveLive: (room: Room, client: string) => request<void>(`/${room}/live/${client}`, { method: 'DELETE', keepalive: true }),
 
   report: (days: number) => request<Report>(`/admin/report?days=${days}`),
   giveRole: (user: string, role: User['role']) => send<void>('PUT', `/admin/people/${user}/role`, { role }),
@@ -132,12 +136,25 @@ export const api = {
   members: (id: string) => request<Member[]>(`/workspaces/${id}/members`),
   shareWorkspace: (id: string, username: string, can_edit: boolean) => send<Member[]>('PUT', `/workspaces/${id}/members`, { username, can_edit }),
   removeMember: (id: string, user: string) => send<void>('DELETE', `/workspaces/${id}/members/${user}`),
+  setLink: (id: string, access: LinkAccess) => send<Workspace>('PUT', `/workspaces/${id}/link`, { access }),
+  joinWorkspace: (id: string, key: string) => send<Workspace>('POST', `/workspaces/${id}/join`, { key }),
+  seenWorkspace: (id: string) => send<void>('PUT', `/workspaces/${id}/seen`),
+  people: (q: string) => request<FoundPerson[]>(`/people?${new URLSearchParams({ q })}`),
+  /** The answer never says whether there is something to ask for. */
+  askForAccess: (to: { workspace_id: string } | { measurement_id: string }) => send<void>('POST', '/access-requests', to),
+  accessRequests: () => request<AccessRequest[]>('/access-requests'),
+  refuseAccess: (id: string, user: string) => send<void>('DELETE', `/workspaces/${id}/requests/${user}`),
+
+  folders: (workspace: string) => request<Folder[]>(at('/folders', workspace)),
+  createFolder: (workspace: string, folder: Omit<Folder, 'id'>) => send<Folder>('POST', at('/folders', workspace), folder),
+  changeFolder: ({ id, ...folder }: Folder) => send<Folder>('PATCH', `/folders/${id}`, folder),
+  removeFolder: (id: string) => send<void>('DELETE', `/folders/${id}`),
 
   measurements: (also: string | null) => request<Measurement[]>(plus('/measurements', also)),
   open: (id: string) => send<Measurement>('POST', `${m(id)}/open`),
-  change: (id: string, patch: { keep?: boolean; shared?: boolean; workspace_id?: string }) => send<Measurement>('PATCH', m(id), patch),
+  change: (id: string, patch: { keep?: boolean; shared?: boolean; workspace_id?: string; folder_id?: string }) => send<Measurement>('PATCH', m(id), patch),
   remove: (id: string) => send<void>('DELETE', m(id)),
-  bulk: (ids: string[], action: BulkAction, workspace_id?: string) => send<BulkResult>('POST', '/measurements/bulk', { ids, action, workspace_id }),
+  bulk: (ids: string[], action: BulkAction, to: { workspace_id?: string; folder_id?: string } = {}) => send<BulkResult>('POST', '/measurements/bulk', { ids, action, ...to }),
   trash: (also: string | null) => request<Trash>(plus('/trash', also)),
   restoreWorkspace: (id: string) => send<void>('POST', `/trash/workspaces/${id}/restore`),
   purgeWorkspace: (id: string) => send<void>('DELETE', `/trash/workspaces/${id}`),
@@ -145,7 +162,7 @@ export const api = {
   retry: (id: string) => send<Measurement>('POST', `${m(id)}/retry`),
   usage: () => request<StorageUsage>('/storage/usage'),
 
-  startUpload: (body: { filename: string; size_bytes: number; fingerprint: string | null; allow_duplicate: boolean; workspace_id: string }) =>
+  startUpload: (body: { filename: string; size_bytes: number; fingerprint: string | null; allow_duplicate: boolean; workspace_id: string; folder_id: string | null }) =>
     send<UploadState | Duplicate>('POST', '/measurements/uploads', body),
   uploadState: (id: string) => request<UploadState>(`/measurements/uploads/${id}`),
   completeUpload: (id: string) => send<Measurement>('POST', `/measurements/uploads/${id}/complete`),
@@ -292,9 +309,12 @@ export const api = {
   similarMessages: (before: DatabaseBus, after: DatabaseBus, pairs: PairsByHand, side: 'before' | 'after', number: number, text: string) =>
     request<SimilarMessage[]>(`/databases/compare/similar?${both(before, after)}&${new URLSearchParams({ ...pairs, side, number: String(number), text })}`),
   comparisonReview: (files: ReviewedFiles) => request<ComparisonReview>(`/databases/compare/review?${new URLSearchParams({ ...files })}`),
-  markReviewed: (body: ReviewedFiles & { key: string; reviewed: boolean }) => send<ComparisonReview>('PUT', '/databases/compare/review', body),
-  addReviewComment: (body: ReviewedFiles & { key: string; text: string }) => send<ComparisonReview>('POST', '/databases/compare/review/comments', body),
+  markReviewed: (body: ReviewedFiles & PairsByHand & { key: string; reviewed: boolean }) => send<ComparisonReview>('PUT', '/databases/compare/review', body),
+  addReviewComment: (body: ReviewedFiles & PairsByHand & { key: string; text: string }) => send<ComparisonReview>('POST', '/databases/compare/review/comments', body),
   removeReviewComment: (id: string) => send<void>('DELETE', `/databases/compare/review/comments/${id}`),
+  comparisons: (workspace: string) => request<KeptComparison[]>(at('/comparisons', workspace)),
+  keepComparison: (files: ComparedFiles) => send<KeptComparison>('POST', '/comparisons', files),
+  removeComparison: (id: string) => send<void>('DELETE', `/comparisons/${id}`),
   compareBuses: (before: string, after: string) => request<BusComparison[]>(`/databases/compare/buses?${new URLSearchParams({ before, after })}`),
   lostSignals: (before: DatabaseBus, after: DatabaseBus, pairs: PairsByHand) => request<LostSignal[]>(`/databases/compare/usage?${both(before, after)}&${new URLSearchParams({ ...pairs })}`),
   renameSignals: (before: DatabaseBus, after: DatabaseBus, pairs: PairsByHand, signals: { message: string; signal: string }[]) =>

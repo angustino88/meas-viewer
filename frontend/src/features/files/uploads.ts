@@ -24,6 +24,7 @@ export interface Upload {
   key: number
   file: File
   workspace: string // where it goes, also when the user looks at another one meanwhile
+  folder: string | null
   phase: Phase
   sent: number // bytes
   speed: number | null // bytes per second
@@ -73,7 +74,7 @@ export class Meter {
 }
 
 /** Takes recordings into the queue and DBC, ARXML, KCD and SYM files into the library of a workspace. Returns what was refused. */
-export async function addFiles(files: File[], workspace: string): Promise<string[]> {
+export async function addFiles(files: File[], workspace: string, folder: string | null = null): Promise<string[]> {
   const typeOf = (f: File) => f.name.split('.').pop()!.toLowerCase()
   const known = (f: File) => useUploads.getState().uploads.some((u) =>
     (isUnfinished(u) || u.phase === 'paused') && u.workspace === workspace && u.file.name === f.name && u.file.size === f.size && u.file.lastModified === f.lastModified)
@@ -81,7 +82,7 @@ export async function addFiles(files: File[], workspace: string): Promise<string
   const added = recordings.map((file): Upload => {
     const key = nextKey++
     work.set(key, { controller: new AbortController(), confirmed: new Set(), allowDuplicate: false, meter: new Meter() })
-    return { key, file, workspace, phase: 'queued', sent: 0, speed: null, error: null, id: null, duplicate: null }
+    return { key, file, workspace, folder, phase: 'queued', sent: 0, speed: null, error: null, id: null, duplicate: null }
   })
   if (added.length) useUploads.setState((s) => ({ uploads: [...s.uploads, ...added] }))
   pump()
@@ -157,7 +158,7 @@ async function begin(key: number, file: File, workspace: string, w: Work, signal
       w.confirmed.clear() // finished, expired or deleted
     }
   }
-  const state = await persist(() => api.startUpload({ filename: file.name, size_bytes: file.size, fingerprint: mark, allow_duplicate: w.allowDuplicate, workspace_id: workspace }), signal, waiting)
+  const state = await persist(() => api.startUpload({ filename: file.name, size_bytes: file.size, fingerprint: mark, allow_duplicate: w.allowDuplicate, workspace_id: workspace, folder_id: find(key)?.folder ?? null }), signal, waiting)
   if (!mark && state.status === 'uploading') remember(file, workspace, state.id)
   return state
 }

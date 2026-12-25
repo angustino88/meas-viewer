@@ -6,25 +6,32 @@
 | edit  | Also upload, change, move and delete recordings, DBC files and displays       |
 | owner | Also rename, share and delete the workspace, and share a recording with everyone |
 
+People get in when the owner adds them, when they open a link that the owner has switched on, or
+when they ask for it and the owner agrees.
+
 Administrators can do in every workspace what its owner can do, see services/roles.py.
 Everything in a workspace counts toward the storage limit of its owner.
 """
 
 import logging
 from collections.abc import Iterable
+from datetime import timedelta
 from enum import StrEnum
 from pathlib import Path
+from typing import Literal
 
 from sqlalchemy import and_, delete, func, or_, select, update
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.domain.models import (
+    AccessRequest,
     BusDatabase,
     Check,
     CheckNames,
     DatabaseAttachment,
     DatabaseChoice,
     Display,
+    Folder,
     Job,
     Learned,
     Measurement,
@@ -34,6 +41,7 @@ from app.domain.models import (
     User,
     Workspace,
     WorkspaceMember,
+    new_id,
     utcnow,
 )
 from app.services import cleanup, databases, names, roles, uploads
@@ -45,6 +53,10 @@ log = logging.getLogger(__name__)
 FIRST_NAME = "My workspace"
 MOST = 100  # per user
 MOST_MEMBERS = 200
+ASKED_FOR = timedelta(days=30)  # so long a question for access stays
+
+# Here and not in folders.py, because the names are part of the API.
+FolderColor = Literal["grey", "red", "orange", "yellow", "green", "blue", "purple", "pink"]
 
 
 class Role(StrEnum):
@@ -245,7 +257,7 @@ def remove(s: Session, w: Workspace) -> tuple[list[Job], list[Path]]:
         )
         for x in s.scalars(select(table.id).where(table.workspace_id == w.id))
     ]
-    for table in (DatabaseChoice, BusDatabase, NamesFile, Display, Check):
+    for table in (DatabaseChoice, BusDatabase, NamesFile, Display, Check, Folder):
         s.execute(delete(table).where(table.workspace_id == w.id))
     s.execute(delete(CheckNames).where(CheckNames.workspace == w.id))
     s.execute(delete(Learned).where(Learned.workspace_id == w.id))
@@ -264,7 +276,7 @@ def move(s: Session, m: Measurement, user: User, target: str, storage: LocalStor
         raise ServiceError(409, "Only recordings that are ready can be moved.")
     if m.workspace is None or m.workspace.owner_id != w.owner_id:
         uploads.check_quota(s, w, m.size_bytes + m.processed_bytes, user, "This recording")
-    m.workspace = w
+    m.workspace, m.folder_id = w, None  # the folder stays there
     s.flush()
     databases.take_along(s, m, storage)
     names.take_along(s, m, storage)
@@ -305,13 +317,121 @@ def share(s: Session, w: Workspace, username: str, can_edit: bool) -> None:
     person = _person(s, username)
     if person.id == w.owner_id:
         raise ServiceError(409, "The owner can already do everything in this workspace.")
+    _member(s, w, person).can_edit = can_edit
+    forget_request(s, w.id, person.id)
+
+
+def _member(s: Session, w: Workspace, person: User) -> WorkspaceMember:
     member = s.get(WorkspaceMember, (w.id, person.id))
     if member is None:
         if len(members(s, w)) >= MOST_MEMBERS:
             raise ServiceError(409, f"A workspace can be shared with {MOST_MEMBERS} people.")
-        member = WorkspaceMember(workspace_id=w.id, user_id=person.id)
+        member = WorkspaceMember(workspace_id=w.id, user_id=person.id, can_edit=False)
         s.add(member)
-    member.can_edit = can_edit
+    return member
+
+
+def find_people(s: Session, user: User, text: str) -> list[User]:
+    """Those who have signed in here, by a part of their name. Only so many that somebody has to
+    know whom to look for."""
+    text = " ".join(text.split()).lower()
+    if len(text) < 2:
+        return []
+    named = (
+        func.lower(x).contains(text, autoescape=True) for x in (User.display_name, User.username)
+    )
+    return list(
+        s.scalars(
+            select(User)
+            .where(User.active, User.id != user.id, or_(*named))
+            .order_by(func.lower(User.display_name), User.id)
+            .limit(8)
+        )
+    )
+
+
+def set_link(w: Workspace, access: Literal["off", "view", "edit"]) -> None:
+    """A link that was switched off never works again, also when there is a new one."""
+    if access == "off":
+        w.link_key = None
+    else:
+        w.link_key = w.link_key or new_id()
+    w.link_edit = access == "edit"
+
+
+def join(s: Session, user: User, workspace_id: str, key: str) -> Workspace:
+    """Somebody has opened the link of a workspace. It never takes a right away."""
+    w = s.get(Workspace, workspace_id)
+    role = Access(s, user).role(workspace_id)
+    fits = w is not None and w.trashed_at is None and w.link_key == key
+    if role is None and not fits:
+        raise ServiceError(404, "This link does not work any more. Ask the owner for access.")
+    if fits and w.owner_id != user.id:
+        member = _member(s, w, user)
+        member.can_edit = member.can_edit or w.link_edit
+        member.seen_at = member.seen_at or utcnow()
+        forget_request(s, w.id, user.id)
+        s.flush()
+    return w
+
+
+def seen(s: Session, user: User, workspace_id: str) -> None:
+    member = s.get(WorkspaceMember, (workspace_id, user.id))
+    if member and member.seen_at is None:
+        member.seen_at = utcnow()
+
+
+def new_ones(s: Session, user: User) -> set[str]:
+    """What others have shared with this person, and he or she has not opened yet."""
+    return set(
+        s.scalars(
+            select(WorkspaceMember.workspace_id).where(
+                WorkspaceMember.user_id == user.id, WorkspaceMember.seen_at.is_(None)
+            )
+        )
+    )
+
+
+# ---------------------------------------------------------------- asking for access
+
+
+def ask(s: Session, user: User, workspace_id: str | None, measurement_id: str | None) -> None:
+    """The one who asks learns nothing from it, not even whether there is such a workspace."""
+    m = s.get(Measurement, measurement_id) if measurement_id else None
+    if m and m.status in (Status.DELETING, Status.TRASHED):
+        return
+    w = s.get(Workspace, (m.workspace_id if m else workspace_id) or "")
+    if w is None or w.trashed_at or Access(s, user).role(w.id):
+        return
+    if (known := s.get(AccessRequest, (w.id, user.id))) is None:
+        known = AccessRequest(workspace_id=w.id, user_id=user.id)
+        s.add(known)
+    known.filename, known.created_at = m.filename if m else None, utcnow()
+
+
+def requests(s: Session, user: User) -> list[AccessRequest]:
+    """What others ask the owner"""
+    return list(
+        s.scalars(
+            select(AccessRequest)
+            .join(Workspace)
+            .where(Workspace.owner_id == user.id, Workspace.trashed_at.is_(None))
+            .options(joinedload(AccessRequest.user), joinedload(AccessRequest.workspace))
+            .order_by(AccessRequest.created_at)
+        )
+    )
+
+
+def forget_request(s: Session, workspace_id: str, user_id: str) -> None:
+    s.execute(
+        delete(AccessRequest).where(
+            AccessRequest.workspace_id == workspace_id, AccessRequest.user_id == user_id
+        )
+    )
+
+
+def forget_old_requests(s: Session) -> None:
+    s.execute(delete(AccessRequest).where(AccessRequest.created_at < utcnow() - ASKED_FOR))
 
 
 def hand_over(s: Session, w: Workspace, username: str, by: User) -> Workspace:
@@ -332,11 +452,12 @@ def hand_over(s: Session, w: Workspace, username: str, by: User) -> Workspace:
         w.owner = person
         s.add(w)
         s.flush()
-        whole = (Measurement, BusDatabase, DatabaseChoice, NamesFile, Display, Check, Learned)
-        for table in (*whole, WorkspaceMember):
+        whole = (Measurement, Folder, BusDatabase, DatabaseChoice, NamesFile, Display, Check)
+        for table in (*whole, Learned, WorkspaceMember, AccessRequest):
             s.execute(update(table).where(table.workspace_id == old.id).values(workspace_id=w.id))
         s.execute(update(CheckNames).where(CheckNames.workspace == old.id).values(workspace=w.id))
         old.bus_check = None
+        set_link(old, "off")  # the ID of the workspace is in it
     else:
         w.name, w.owner = name, person
     s.flush()
@@ -346,8 +467,9 @@ def hand_over(s: Session, w: Workspace, username: str, by: User) -> Workspace:
             WorkspaceMember.user_id.in_([person.id, before.id]),
         )
     )
+    forget_request(s, w.id, person.id)
     s.expire_all()
-    s.add(WorkspaceMember(workspace_id=w.id, user_id=before.id, can_edit=True))
+    s.add(WorkspaceMember(workspace_id=w.id, user_id=before.id, can_edit=True, seen_at=utcnow()))
     s.flush()
     uploads.check_quota(s, w, 0, by, "This workspace")
     log.warning("User %s made user %s the owner of workspace %s", by.id, person.id, w.id)

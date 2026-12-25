@@ -4,7 +4,7 @@ const COLORS = 6
 const placeOf = (name: string) => [...name].reduce((sum, x) => (sum * 31 + x.codePointAt(0)!) % 9973, 0) % COLORS
 
 /**
- * The color of each person in a live session. It comes from the name, so it is the same in every window and in the next
+ * The color of each person in a session. It comes from the name, so it is the same in every window and in the next
  * session too. When it is taken already, the next free one is used, in the order in which people have joined.
  */
 export function personColors(names: string[]): Map<string, string> {

@@ -1,7 +1,7 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { api } from '../../api/client'
-import type { ComparisonReview, ReviewComment, ReviewedFiles, ReviewMark } from '../../api/types'
+import type { ComparisonReview, PairsByHand, ReviewComment, ReviewedFiles, ReviewMark } from '../../api/types'
 import { useMe } from '../login/Login'
 import type { BusChoice } from '../trace/databases'
 import type { NodeFilter } from './nodes'
@@ -24,7 +24,8 @@ export interface Review {
 
 const NONE: ReviewComment[] = []
 
-export function useReview(first: BusChoice, second: BusChoice, node: NodeFilter | null): Review {
+/** `pairs` are kept with the comparison, so that whoever opens it from the list sees the same. */
+export function useReview(first: BusChoice, second: BusChoice, node: NodeFilter | null, pairs: PairsByHand): Review {
   const client = useQueryClient()
   const me = useMe().data?.user?.name ?? ''
   const files: ReviewedFiles = { before: first.id, after: second.id, before_cluster: first.cluster, after_cluster: second.cluster, node: nodeKey(node) }
@@ -33,7 +34,7 @@ export function useReview(first: BusChoice, second: BusChoice, node: NodeFilter 
   const marking = [...queryKey, 'mark']
   const mark = useMutation({
     mutationKey: marking, scope: { id: 'database-review' }, // one after the other, as they were clicked
-    mutationFn: ({ key, reviewed }: { key: string; reviewed: boolean }) => api.markReviewed({ ...files, key, reviewed }),
+    mutationFn: ({ key, reviewed }: { key: string; reviewed: boolean }) => api.markReviewed({ ...files, ...pairs, key, reviewed }),
     // An answer does not know of ticks that are still on their way.
     onSettled: () => { if (client.isMutating({ mutationKey: marking }) === 1) void client.invalidateQueries({ queryKey }) },
   })
@@ -43,7 +44,7 @@ export function useReview(first: BusChoice, second: BusChoice, node: NodeFilter 
     client.setQueryData<ComparisonReview>(queryKey, (old) => old && { ...old, marks: [...old.marks.filter((x) => x.key !== key), ...(reviewed ? [{ key, by: me, at: new Date().toISOString() }] : [])] })
     mark.mutate({ key, reviewed })
   }
-  const comment = useMutation({ mutationFn: ({ key, text }: { key: string; text: string }) => api.addReviewComment({ ...files, key, text }), onSuccess: (now) => client.setQueryData(queryKey, now) })
+  const comment = useMutation({ mutationFn: ({ key, text }: { key: string; text: string }) => api.addReviewComment({ ...files, ...pairs, key, text }), onSuccess: (now) => client.setQueryData(queryKey, now) })
   const remove = useMutation({ mutationFn: (id: string) => api.removeReviewComment(id), onSettled: () => client.invalidateQueries({ queryKey }) })
   const { marks, comments } = useMemo(() => {
     const comments = new Map<string, ReviewComment[]>()
