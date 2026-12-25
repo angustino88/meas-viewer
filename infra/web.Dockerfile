@@ -3,6 +3,9 @@ WORKDIR /src
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ .
+# The user manual is a page of the tool. The address is the same as in the project, seen from here.
+COPY docs/manual/manual.md /docs/manual/
+COPY docs/manual/pictures /docs/manual/pictures
 RUN npm run build
 
 FROM nginx:1.28-alpine

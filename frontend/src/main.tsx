@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { StrictMode, useSyncExternalStore } from 'react'
+import { lazy, StrictMode, Suspense, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource/barlow-semi-condensed/400.css'
 import '@fontsource/barlow-semi-condensed/500.css'
@@ -13,7 +13,10 @@ import { LoginGate } from './features/login/Login'
 import { FileTabs } from './features/workspace/FileTabs'
 import { WorkspacePage } from './features/workspace/WorkspacePage'
 import { ErrorBoundary } from './shared/ErrorBoundary'
+import { Spinner } from './shared/ui'
 import './styles.css'
+
+const ManualPage = lazy(() => import('./features/manual/ManualPage'))
 
 function useHash() {
   return useSyncExternalStore(
@@ -29,6 +32,8 @@ function App() {
   const hash = useHash()
   const id = /^#\/m\/([0-9a-f]{32})$/.exec(hash)?.[1]
   const admin = hash === '#/admin'
+  const manual = /^#\/manual(?:\/([\w-]+))?$/.exec(hash)
+  if (manual) return <ErrorBoundary key="manual"><Suspense fallback={<div className="center"><Spinner label="Loading" /></div>}><ManualPage section={manual[1]} /></Suspense></ErrorBoundary>
   const page = <ErrorBoundary key={id ?? String(admin)}>{id ? <WorkspacePage id={id} /> : admin ? <AdminPage /> : <FilesPage />}</ErrorBoundary>
   return id ? <div className="with-files"><FileTabs shown={id} /><div>{page}</div></div> : page
 }

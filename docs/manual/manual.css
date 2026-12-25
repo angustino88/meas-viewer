@@ -1,0 +1,50 @@
+@page { size: A4; margin: 20mm 18mm 20mm; @bottom-left { content: "Meadas, user manual"; font: 9pt "Barlow Semi Condensed"; color: #55616d; } @bottom-right { content: counter(page); font: 600 9pt "Barlow Semi Condensed"; color: #141b22; } }
+@page :first { margin: 0; @bottom-left { content: ""; } @bottom-right { content: ""; } }
+* { box-sizing: border-box; }
+html { font: 10.5pt/1.5 "Barlow Semi Condensed", sans-serif; color: #141b22; -webkit-print-color-adjust: exact; }
+body { margin: 0; }
+.cover { height: 296.5mm; padding: 34mm 20mm; color: #fff; background: #05070b center bottom / cover no-repeat; break-after: page; }
+.cover h1 { margin: 0 0 6mm -.04em; font: 400 47pt/1.1 Michroma; letter-spacing: .1em; text-transform: uppercase; }
+.cover p { margin: 0 0 2mm; font-size: 16pt; color: #c5ced7; }
+.cover .long { font-size: 21pt; color: #fff; }
+.cover .date { font-size: 11pt; }
+
+#contents .title, section > h1 { margin: 0 0 6mm; font-size: 25pt; line-height: 1.15; font-weight: 600; break-after: avoid; }
+#contents ol { margin: 0; padding: 0; list-style: none; columns: 2; column-gap: 12mm; }
+#contents a { display: flex; align-items: baseline; gap: 2mm; color: inherit; }
+#contents i { flex: 1; border-bottom: .3mm dotted #9ba8b5; }
+#contents b { font-weight: 500; }
+#contents li { break-inside: avoid; line-height: 1.62; }
+#contents .H1 { margin-top: 2.6mm; font-weight: 600; break-after: avoid; }
+#contents .H2 { padding-left: 4mm; font-size: 9.8pt; }
+#contents .header-section-number { display: inline-block; min-width: 6mm; margin-right: 1mm; }
+
+/* After, not before: else Chromium writes the heading twice into the bookmarks of the PDF. */
+#contents, section.level1:not(:last-of-type) { break-after: page; }
+section > h2 { margin: 8mm 0 2.5mm; font-size: 15.5pt; line-height: 1.25; font-weight: 600; break-after: avoid; }
+section.level1 > h1 + .level2:first-of-type > h2 { margin-top: 0; }
+h1 .header-section-number, section > h2 .header-section-number { margin-right: .35em; color: #1d6fd1; }
+p { margin: 0 0 2.6mm; orphans: 3; widows: 3; }
+a { color: #155bb0; text-decoration: none; }
+.to { color: #55616d; } .to b { font-weight: inherit; }
+b, strong { font-weight: 600; }
+ul, ol { margin: 0 0 3.5mm; padding-left: 6mm; }
+li { margin-bottom: 1.1mm; break-inside: avoid; }
+li p { margin: 0; }
+code { padding: .1em .35em; font: 88% ui-monospace, "DejaVu Sans Mono", Consolas, monospace; background: #eef1f4; border-radius: .8mm; }
+figure { margin: 4mm 0 5.5mm; break-inside: avoid; }
+figure img { display: block; max-width: 100%; height: auto; border: .25mm solid #ccd3da; border-radius: 1mm; }
+figcaption { margin-top: 1.6mm; color: #55616d; font-size: 9.5pt; line-height: 1.35; }
+figcaption strong { color: #141b22; }
+table { width: 100%; margin: 2mm 0 5mm; border-collapse: collapse; font-size: 10pt; line-height: 1.4; }
+th { text-align: left; font-weight: 600; background: #eef1f4; }
+th, td { padding: 1.5mm 2.4mm; vertical-align: top; border-bottom: .2mm solid #ccd3da; }
+tr { break-inside: avoid; } tbody tr:nth-child(-n+2), tbody tr:nth-last-child(2) { break-after: avoid; } thead { display: table-header-group; }
+#keys td { padding-block: 1.15mm; }
+.note, .tip { margin: 3mm 0 5mm; padding: 2.6mm 4mm; background: #edf4fd; border-left: 1mm solid #1d6fd1; break-inside: avoid; }
+.tip { background: #eaf7f1; border-color: #0d9268; }
+.note p:last-child, .tip p:last-child { margin: 0; }
+dt { margin-top: 4mm; break-after: avoid; } dd { margin: .6mm 0 0; break-inside: avoid; } dd p { margin: 0; }
+/* What a picture explains is above it. */
+p:has(+ figure), ul:has(+ figure), ol:has(+ figure) { break-after: avoid; }
+p code, li code { white-space: nowrap; }

@@ -96,6 +96,7 @@ export function FilesPage() {
         <span className="spacer" />
         {admin && <button type="button" title="The report about all workspaces and people, and their roles" onClick={() => { location.hash = '#/admin' }}><Icon name="chart" /> Administration</button>}
         <button type="button" onClick={() => useLayout.setState({ guide: 'start' })}><Icon name="guide" /> Guide</button>
+        <a className="button" href="#/manual" target="_blank" title="Everything step by step, in a new tab"><Icon name="book" /> Manual</a>
         <ThemeButton />
         <UserMenu />
       </header>

@@ -30,6 +30,7 @@
 - **Download:** the original file, as it was uploaded
 - **Signal lists:** export which signals are selected as a small file, and import it with any other recording
 - **Guide:** the most common tasks step by step, with pictures, in the viewer itself
+- **User manual:** a page in the tool with search, a PDF, a Word file for Confluence, and a presentation, with pictures that a script takes, see [The user manual](#the-user-manual)
 - **Command search:** `Ctrl` `K` finds every command and every signal
 - **Buses:** CAN, CAN FD, LIN, FlexRay and Ethernet from BLF and ASC, in one trace, with the PDUs and SOME/IP messages in Ethernet frames, see [LIN, FlexRay and Ethernet](#lin-flexray-and-ethernet)
 - **Trace:** every frame with ID, flags and all of its data, and error frames with their type, with or without a DBC or ARXML file. **Fixed position** shows one row per ID as at the probe, with its changed bytes
@@ -236,6 +237,15 @@ npm test
 ```
 
 The login is required here too. Anyone can sign in as anybody with `tests.fake_entra`, so never point a real server at it.
+
+### The user manual
+
+`docs/manual` has the text of the manual and of a presentation, and a script that takes all of their pictures from the tool as it is
+now. GitHub builds them for every pull request and for `main`: **Actions**, **Manual**, choose a run, **Artifacts**. To build them
+yourself, or to import the manual into Confluence, see [docs/manual/README.md](docs/manual/README.md).
+
+Whoever changes what users see or can do changes the manual too. The check **Manual is up to date** fails otherwise, see
+[CLAUDE.md](CLAUDE.md).
 
 ## Workspaces
 
@@ -1492,7 +1502,7 @@ Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
 | `backend/app/processing` | indexing, conversion, decoding, formulas, histograms, spectra, bus health, display downsampling |
 | `backend/app/query` | charts, probes, statistics, events, tables of samples, trace and export from Parquet |
 | `backend/app/services` | uploads, unpacking of ZIP files, jobs, computed signals, automatic checks, trash and cleanup, DBC and ARXML files, roles and the numbers for the report |
-| `frontend/src/features` | file list and uploads, workspaces, checks, administration, graph window, workspace, analysis (events, bus health, formulas, table, histogram, spectrum, XY plot, vehicle), trace, guide, login |
+| `frontend/src/features` | file list and uploads, workspaces, checks, administration, graph window, workspace, analysis (events, bus health, formulas, table, histogram, spectrum, XY plot, vehicle), trace, guide, user manual, login |
 
 ### Uploads
 

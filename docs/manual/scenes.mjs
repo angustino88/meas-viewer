@@ -1,0 +1,424 @@
+/**
+ * One scene for each picture of the manual. A scene brings the tool into the state that the text describes, and
+ * returns what to take: nothing for the whole window, or a part of it. The name of the scene is the name of the file.
+ *
+ * After a change of the interface: change the scene here, and the text in manual.md.
+ */
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { report } from './report.mjs'
+import { WEB, WORK } from './app.mjs'
+
+/** The lower panel, as high as possible, without the list of signals. */
+async function vehicle({ page, open, inside, size, settle, around }, name, second, { view = 'around', large = false, dashboard = false, height = 900, lanes = ['VehicleSpeed'], hidden = [], width = 1240, whole = false, select, before } = {}) {
+  await size(width, height)
+  await page.addInitScript(([on, big]) => { localStorage.setItem('vehicle-dashboard', on ? 'on' : 'off'); localStorage.setItem('vehicle-dashboard-large', big ? 'on' : 'off') }, [dashboard, large])
+  await open(name, { lanes, p1: second, view: [Math.max(second - 15, 0), Math.min(second + 15, 119)], bottom: 'vehicle', list: false, select })
+  await inside('features/analysis/vehicle', ({ useVehicle }, state) => useVehicle.setState(state), { view, hidden, whole })
+  await higher({ page }, 300)
+  await page.waitForSelector('.vehicle-main canvas')
+  await before?.()
+  await settle()
+  if (view === '3d') await page.waitForTimeout(1500) // the picture is drawn a moment after the data has arrived
+  return around('.vehicle', 0)
+}
+/** Drags the border between the graph and the lower panel to this height. */
+async function higher({ page }, y) {
+  const box = await page.locator('.separator.horizontal').boundingBox()
+  await page.mouse.move(box.x + box.width / 2, box.y + 1)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2, y, { steps: 5 })
+  await page.mouse.up()
+  await page.mouse.move(2, 2)
+}
+const condition = (signal, operator, value) => ({ signal, pattern: null, operator, value: String(value) })
+const pattern = (pattern, operator, value) => ({ signal: null, pattern, operator, value: String(value) })
+const events = (conditions, least = '0', match = 'all') => ({ events: { conditions, match, least, searched: true } })
+const layout = ({ inside }, state) => inside('features/workspace/shortcuts', ({ useLayout }, state) => useLayout.setState(state), state)
+
+/** Searches for hard braking in these recordings, or for something else. */
+async function searched(t, names, what = condition('LongAccel', '<', -3)) {
+  await t.size(1240, 860)
+  await t.open('motorway', { lanes: ['LongAccel', 'VehicleSpeed'], bottom: 'events', list: false, panels: events([what], '0.2') })
+  await t.button('Search in other recordings').click()
+  await t.button('Untick all').click()
+  for (const name of names) await t.page.check(`dialog[open] [aria-label="${name}"]`)
+  await t.page.locator('dialog[open]').getByRole('button', { name: 'Search', exact: true }).click()
+}
+
+/** The start page, as somebody sees it who is not signed in. */
+async function signedOut({ page }, width, height) {
+  const context = await page.context().browser().newContext({ viewport: { width, height }, deviceScaleFactor: 2, reducedMotion: 'reduce' })
+  const other = await context.newPage()
+  await other.goto(WEB)
+  await other.waitForSelector('.welcome')
+  return { page: other }
+}
+async function cover(t, width, height) {
+  const { page } = await signedOut(t, width, height)
+  await page.addStyleTag({ content: '.welcome, .scene-motion { visibility: hidden }' })
+  return { page }
+}
+
+export const SCENES = {
+  // ------------------------------------------------------------------ first steps
+  login: (t) => signedOut(t, 1240, 700),
+  // The picture of the start page without its words, for the first page of the documents
+  cover: (t) => cover(t, 794, 1123),
+  'cover-wide': (t) => cover(t, 1280, 720),
+  files: async ({ files, size }) => { await size(1240, 520); await files('drives') },
+  guide: async ({ files, size, button, page, dialog }) => {
+    await size(1240, 600)
+    await files('drives')
+    await button('Guide').click()
+    await page.waitForSelector('dialog[open] img')
+    return dialog()
+  },
+  manual: async ({ files, size, page }) => {
+    await size(1240, 640)
+    await files('drives')
+    await page.evaluate(() => { location.hash = '#/manual/probes' })
+    await page.getByRole('searchbox', { name: 'Search the manual' }).fill('probe')
+    // The pictures above load while the page goes there and could move it, so all of them come first.
+    await page.evaluate(() => Promise.all([...document.querySelectorAll('.manual img')].map((x) => { x.loading = 'eager'; return x.decode().catch(() => {}) })))
+    await page.evaluate(() => document.getElementById('manual-probes').scrollIntoView())
+  },
+
+  // ------------------------------------------------------------------ workspaces and files
+  upload: async ({ files, size, page, button }) => {
+    await size(1240, 560)
+    // The uploads stay half done for the picture: only some parts arrive.
+    await page.route('**/uploads/*/chunks/*', (route) => (Number(route.request().url().split('/').pop()) < 1 ? route.continue() : undefined))
+    await files('winter2')
+    const chosen = page.waitForEvent('filechooser')
+    await button('Upload').click()
+    // The beginning of a real file, so that the server does not refuse it.
+    const real = readFileSync(join(WORK, 'samples', 'sample.mf4'))
+    await (await chosen).setFiles([90e6, 60e6, 75e6].map((size, i) => {
+      const file = join(WORK, `cold_start_0${i + 1}.mf4`)
+      writeFileSync(file, Buffer.concat([real, Buffer.alloc(size)]))
+      return file
+    }))
+    await page.locator('.uploads progress, .uploads .bar, .uploads li').first().waitFor()
+    await page.waitForTimeout(6000)
+  },
+  workspaces: async ({ files, size, page }) => {
+    await size(1240, 760)
+    await files('drives')
+    await page.click('.space-button')
+  },
+  share: async ({ files, page, dialog, button }) => {
+    await files('drives')
+    await button('Shared with 1').click()
+    await page.waitForSelector('dialog[open] li')
+    await page.fill('dialog[open] [aria-label="User name of the person"]', 'carla@example.com')
+    return dialog()
+  },
+  'select-files': async ({ files, size, page }) => {
+    await size(1240, 560)
+    await files('drives')
+    for (const name of ['motorway.blf', 'city.blf', 'country_road.blf']) await page.check(`[aria-label="Select ${name}"]`)
+  },
+  'deleted-files': async ({ files, page, dialog, button, size }) => {
+    await size(1240, 700)
+    await files('network')
+    await page.click('.space-button')
+    await button('Recently deleted').click()
+    await page.waitForSelector('dialog[open] li, dialog[open] tr')
+    return dialog()
+  },
+  checks: async ({ files, size, page }) => {
+    await size(1240, 480)
+    await files('engine')
+    await page.click('tr:has-text("sample.blf") .check-result')
+  },
+  'checks-dialog': async ({ files, page, dialog, button, size }) => {
+    await size(1240, 860)
+    await files('engine')
+    await button('Checks').click()
+    await page.waitForSelector('dialog[open] .kinds')
+    return dialog()
+  },
+
+  // ------------------------------------------------------------------ the graph
+  graph: async ({ open, size }) => {
+    await size(1300, 800)
+    await open('mf4', { lanes: ['EngineSpeed', 'VehicleSpeed', 'EngineState', 'KnockSensor'], p1: 30, p2: 90, select: 'EngineSpeed', bottom: 'statistics' })
+  },
+  'find-signals': async ({ open, page, size, around }) => {
+    await size(1240, 470)
+    await open('vehicle', { lanes: ['VehicleSpeed'], list: true })
+    await page.fill('.explorer .search input', 'wheel speed')
+    await page.waitForTimeout(400)
+    return around('.browser', 0)
+  },
+  toolbar: async ({ open, size, page, around }) => {
+    await size(1000, 600)
+    await open('mf4', { lanes: ['EngineSpeed', 'VehicleSpeed'], p1: 30, p2: 90, select: 'EngineSpeed', list: false })
+    return around('.graph .toolbar, .toolbar', 0)
+  },
+  probes: async ({ open, size, around }) => {
+    await size(1240, 640)
+    await open('vehicle', { lanes: [['VehicleSpeed'], ['BrakePressure', 'BrakePedalPressure'], ['LongAccel']], view: [58, 76], p1: 64.9, p2: 68.3, list: false, select: 'VehicleSpeed' })
+    return around('.graph', 0)
+  },
+  samples: async ({ open, size, around, page }) => {
+    await size(1240, 460)
+    await open('mf4', { lanes: [['VehicleSpeed'], ['LongAccel']], view: [23.9, 24.15], p1: 24.02, list: false, select: ['VehicleSpeed', 'LongAccel'] })
+    return around('.graph', 0)
+  },
+  stacked: async ({ open, size, around }) => {
+    await size(1240, 560)
+    await open('vehicle', { lanes: [['WheelSpeedFL', 'WheelSpeedFR', 'WheelSpeedRL', 'WheelSpeedRR', 'YawRate']], list: false, stacked: true, p1: 42 })
+    return around('.graph', 0)
+  },
+  'signal-properties': async ({ open, page, size, around }) => {
+    await size(1240, 560)
+    await open('mf4', { lanes: ['EngineSpeed', 'VehicleSpeed', 'CoolantTemp'], list: false })
+    await page.locator('.legend-row, .legend [role=row], .legend li').filter({ hasText: 'EngineSpeed' }).first().dblclick()
+    await page.waitForSelector('.style-panel')
+    return around(['.graph'], 0)
+  },
+  'many-signals': async ({ open, page, size, around }) => {
+    await size(1240, 540)
+    const names = Array.from({ length: 32 }, (_, i) => `Obj${String(i + 1).padStart(2, '0')}_DistX`)
+    await open('vehicle', { lanes: [names], list: false, view: [0, 60], p1: 20 })
+    await page.mouse.move(760, 330)
+    return around('.graph', 0)
+  },
+
+  // ------------------------------------------------------------------ values
+  statistics: async ({ open, size, around }) => {
+    await size(1240, 780)
+    await open('mf4', { lanes: ['EngineSpeed', 'VehicleSpeed', 'EngineState', 'KnockSensor'], p1: 30, p2: 90, select: 'EngineSpeed', bottom: 'statistics', list: false })
+    return around('.bottom', 0)
+  },
+  table: async ({ open, size }) => {
+    await size(1240, 780)
+    await open('mf4', { lanes: ['EngineSpeed', 'VehicleSpeed', 'EngineState'], view: [20, 60], p1: 41.98, select: 'EngineSpeed', bottom: 'table', list: false, panels: { table: { rowsOf: 'EngineSpeed', changes: false, follow: true } } })
+  },
+  histogram: async ({ open, size }) => {
+    await size(1240, 780)
+    await open('log', { lanes: ['Gear', 'EngineSpeed'], select: 'EngineSpeed', bottom: 'histogram', list: false, panels: { histogram: { signal: 'EngineSpeed', range: 'view', measure: 'time' } } })
+  },
+  spectrum: async ({ open, size }) => {
+    await size(1240, 780)
+    await open('mf4', { lanes: ['EngineSpeed'], select: 'EngineSpeed', view: [27, 41], bottom: 'spectrum', list: false, panels: { spectrum: { signal: 'EngineSpeed', range: 'view', smooth: false, log: true } } })
+  },
+  'xy-plot': async ({ open, size }) => {
+    await size(1240, 820)
+    await open('mf4', { lanes: ['EngineSpeed', 'VehicleSpeed'], p1: 14, bottom: 'xy', list: false, panels: { xy: { x: 'VehicleSpeed', y: 'EngineSpeed', range: 'view' } } })
+  },
+
+  // ------------------------------------------------------------------ computed signals
+  'quick-formulas': async (t) => {
+    await t.size(1240, 900)
+    await t.open('log', { lanes: ['VehicleSpeed'], select: 'VehicleSpeed', list: false })
+    await layout(t, { computing: { signal: null } })
+    await t.button('Outside limits').click()
+    const fields = t.page.locator('.quick-fields input[inputmode=decimal]')
+    await fields.nth(0).fill('0')
+    await fields.nth(1).fill('95')
+    return t.dialog()
+  },
+  'computed-signal': async ({ open, size, page }) => {
+    await size(1240, 700)
+    await open('mf4', { lanes: ['EngineSpeed', 'EngineTorque', 'EnginePower'], p1: 41, p2: 53, list: true, select: 'EnginePower' })
+  },
+
+  // ------------------------------------------------------------------ events
+  events: async ({ open, size }) => {
+    await size(1240, 800)
+    await open('city', { lanes: ['VehicleSpeed', 'LongAccel', 'BrakePressed'], bottom: 'events', list: false, panels: events([condition('LongAccel', '<', -2), condition('VehicleSpeed', '>', 10)], '0.2') })
+  },
+  'events-many': async ({ open, size }) => {
+    await size(1240, 780)
+    await open('country_road', { lanes: ['VehicleSpeed'], bottom: 'events', list: false, panels: events([pattern('*_Status', '=', 'Fault')]) })
+  },
+  search: async (t) => {
+    await searched(t, ['city.blf', 'country_road.blf', 'motorway.blf', 'parking.blf', 'roadworks.blf', 'vehicle.blf'])
+    await t.page.waitForSelector('.search-results .hits')
+    return t.dialog()
+  },
+  'search-names': async (t) => {
+    await searched(t, ['motorway.blf', 'other_car.blf'], condition('VehicleSpeed', '>', 125))
+    await t.button('Ask the AI').last().click()
+    await t.page.waitForSelector('.question :text("The AI suggests")')
+    return t.dialog()
+  },
+
+  // ------------------------------------------------------------------ several files
+  'file-tabs': async ({ files, size, page, button, settle, inside, open }) => {
+    await size(1240, 640)
+    await files('drives')
+    for (const name of ['motorway.blf', 'city.blf', 'country_road.blf']) await page.check(`[aria-label="Select ${name}"]`)
+    await button('Open together').click()
+    await page.waitForSelector('.file-tabs')
+    await settle()
+    await open('city', { lanes: ['VehicleSpeed', 'LongAccel', 'BrakePressure'], view: [50, 75], p1: 60.9 })
+  },
+  comparison: async ({ open, size, page, ids, settle }) => {
+    await size(1240, 720)
+    await open('motorway', { lanes: ['VehicleSpeed', 'LongAccel'], p1: 58, list: true })
+    await page.evaluate(async (id) => {
+      const { api } = await import('/src/api/client.ts')
+      const { useWorkspace } = await import('/src/features/workspace/store.ts')
+      const s = useWorkspace.getState()
+      const groups = await api.channels(id)
+      s.compare({ id, filename: 'roadworks.blf', start_time_ns: null, canLog: true, duration: 119.9e9 })
+      for (const [i, name] of ['VehicleSpeed', 'LongAccel'].entries()) for (const group of groups) for (const signal of group.signals) if (signal.name === name) useWorkspace.getState().add(signal, group, useWorkspace.getState().panes[i].id, id)
+      useWorkspace.getState().select(null)
+    }, ids.roadworks)
+    await settle()
+  },
+
+  // ------------------------------------------------------------------ keep and share
+  displays: async (t) => {
+    await t.size(1240, 560)
+    await t.open('vehicle', { lanes: ['VehicleSpeed', 'BrakePressure', 'LongAccel'], list: false, p1: 66 })
+    await layout(t, { displays: true })
+    await t.page.waitForSelector('.popup')
+  },
+  bookmark: async (t) => {
+    await t.size(1240, 660)
+    await t.open('vehicle', { lanes: ['VehicleSpeed', 'BrakePressure'], view: [55, 80], bottom: 'bookmarks', list: false, p1: 67.1 })
+  },
+  export: async (t) => {
+    await t.size(1240, 900)
+    await t.open('vehicle', { lanes: ['VehicleSpeed', 'BrakePressure', 'LongAccel'], p1: 60, p2: 75 })
+    await layout(t, { exporting: true })
+    return t.dialog()
+  },
+  video: async (t) => {
+    await t.size(1240, 900)
+    await t.open('vehicle', { lanes: ['VehicleSpeed', 'BrakePressure'], p1: 60, p2: 75, bottom: 'vehicle' })
+    await layout(t, { filming: true })
+    return t.dialog()
+  },
+
+  // ------------------------------------------------------------------ bus logs
+  databases: async (t) => {
+    await t.size(1240, 640)
+    await t.open('nameless', { bottom: 'trace', list: true })
+  },
+  trace: async (t) => {
+    await t.size(1240, 820)
+    await t.open('log', { lanes: ['EngineSpeed', 'VehicleSpeed'], bottom: 'trace', list: false, p1: 41.2, view: [30, 60] })
+    await higher(t, 330)
+    await t.settle()
+    await t.page.locator('.trace-row:has-text("VehicleMotion") button[aria-label="Show details"]').nth(0).click()
+  },
+  'trace-fixed': async (t) => {
+    await t.size(1240, 700)
+    await t.open('log', { lanes: ['EngineSpeed'], bottom: 'trace', list: false, p1: 41.2, panels: { trace: { fixed: true, filter: { channel: null, direction: null, errorsOnly: false, search: '', messages: null, data: '', changed: '' }, typed: '', onlyFound: false, sorting: { all: null, fixed: null }, follow: true, pins: [] } } })
+    await higher(t, 300)
+    return t.around('.trace', 0)
+  },
+  'trace-menu': async (t) => {
+    await t.size(1240, 820)
+    await t.open('log', { lanes: ['EngineSpeed'], bottom: 'trace', list: false, p1: 41.2 })
+    await higher(t, 300)
+    await t.settle()
+    await t.page.locator('.trace-row:has-text("SteeringAngle")').nth(1).click({ button: 'right', position: { x: 420, y: 8 } })
+    await t.page.waitForSelector('.row-menu')
+    return t.around(['.trace', '.row-menu'], 0)
+  },
+  messages: async (t) => {
+    await t.size(1240, 760)
+    await t.open('log', { lanes: ['EngineSpeed'], bottom: 'trace', list: false })
+    await t.page.locator('.messages-button button').first().click()
+    await t.page.waitForSelector('dialog[open]')
+    return t.dialog()
+  },
+  buses: async (t) => {
+    await t.size(1240, 760)
+    await t.open('network', { bottom: 'trace', list: true, lanes: [] })
+    await higher(t, 300)
+  },
+  containers: async (t) => {
+    await t.size(1240, 700)
+    await t.open('container', { bottom: 'trace', list: true, lanes: [], p1: 5, panels: { trace: { fixed: true, filter: { channel: null, direction: null, errorsOnly: false, search: '', messages: null, data: '', changed: '' }, typed: '', onlyFound: false, sorting: { all: null, fixed: null }, follow: true, pins: [] } } })
+    await higher(t, 300)
+  },
+
+  // ------------------------------------------------------------------ bus health
+  'bus-health': async (t) => {
+    await t.size(1240, 820)
+    await t.open('log', { lanes: ['VehicleSpeed'], bottom: 'bus', list: false, panels: { bus: { view: 'findings', search: '', kind: null, channel: null, rates: {} } } })
+    await higher(t, 300)
+    return t.around('.bottom', 0)
+  },
+  'bus-counters': async (t) => {
+    await t.size(1240, 760)
+    await t.open('log', { lanes: ['VehicleSpeed'], bottom: 'bus', list: false, panels: { bus: { view: 'checks', search: '', kind: null, channel: null, rates: {} } } })
+    await higher(t, 420)
+    return t.around('.bottom', 0)
+  },
+  'bus-messages': async (t) => {
+    await t.size(1240, 780)
+    await t.open('log', { lanes: ['VehicleSpeed'], bottom: 'bus', list: false, panels: { bus: { view: 'messages', search: '', kind: null, channel: null, rates: {} } } })
+    await higher(t, 380)
+    return t.around('.bottom', 0)
+  },
+  'bus-load': async (t) => {
+    await t.size(1240, 780)
+    await t.open('log', { lanes: ['VehicleSpeed'], bottom: 'bus', list: false, panels: { bus: { view: 'load', search: '', kind: null, channel: null, rates: {} } } })
+    await higher(t, 300)
+    return t.around('.bottom', 0)
+  },
+  checksum: async (t) => {
+    await t.size(1240, 860)
+    await t.open('log', { lanes: ['VehicleSpeed'], bottom: 'bus', list: false, panels: { bus: { view: 'checks', search: '', kind: null, channel: null, rates: {} } } })
+    await t.button('Algorithm of BatteryCRC').click()
+    await t.page.waitForSelector('dialog[open]')
+    return t.dialog()
+  },
+
+  // ------------------------------------------------------------------ vehicle
+  'vehicle-path': (t) => vehicle(t, 'vehicle', 40, { view: 'path', whole: true }),
+  'vehicle-around': (t) => vehicle(t, 'vehicle', 64, { view: 'around' }),
+  'vehicle-3d': (t) => vehicle(t, 'motorway', 37, { view: '3d' }),
+  'vehicle-functions': (t) => vehicle(t, 'city', 60.4, { view: 'around' }),
+  'vehicle-dashboard': (t) => vehicle(t, 'motorway', 34, { view: '3d', dashboard: true }),
+  'vehicle-dashboard-large': (t) => vehicle(t, 'city', 60.4, { view: '3d', dashboard: true, large: true, height: 1050 }),
+  'vehicle-doors': (t) => vehicle(t, 'vehicle', 96, { view: '3d', dashboard: true }),
+  'vehicle-signals': async (t) => {
+    await vehicle(t, 'vehicle', 64, { view: 'around', height: 960 })
+    await t.inside('features/analysis/vehicle', ({ useVehicle }) => useVehicle.setState({ editing: true }))
+    return t.around('.vehicle', 0)
+  },
+
+  // ------------------------------------------------------------------ AI
+  'ai-find': async (t) => {
+    await t.size(1240, 700)
+    await t.open('vehicle', { lanes: ['VehicleSpeed'] })
+    await t.page.fill('.explorer .search input', 'how hard the driver brakes')
+    await t.page.click('.ai-find button')
+    await t.page.waitForSelector('.ai-answer li')
+    return t.around('.browser', 0)
+  },
+  'learned-signals': async ({ files, page, around, button, size }) => {
+    await size(1240, 800)
+    await files('drives')
+    await button('Shared with 1').click()
+    await button('Learned signals').click()
+    await page.waitForSelector('.learned-dialog[open] tbody tr')
+    return around('.learned-dialog', 0)
+  },
+
+  // ------------------------------------------------------------------ administration
+  report: async ({ page, size, settle }) => {
+    await size(1240, 1000)
+    await page.route('**/admin/report?*', (route) => route.fulfill({ json: report() }))
+    await page.goto(`${WEB}/#/admin`)
+    await page.waitForSelector('.tiles')
+  },
+  'report-lists': async ({ page, size, around, settle }) => {
+    await size(1240, 3600)
+    await page.route('**/admin/report?*', (route) => route.fulfill({ json: report() }))
+    await page.goto(`${WEB}/#/admin`)
+    await page.waitForSelector('.tiles')
+    await settle()
+    return around([page.locator('h3', { hasText: /^Workspaces/ }).last(), page.locator('p', { hasText: 'People are in this list' })], 16)
+  },
+}

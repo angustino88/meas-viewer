@@ -1,0 +1,21 @@
+@page { size: 338.667mm 190.5mm; margin: 0; }
+* { box-sizing: border-box; }
+html { font: 17pt/1.42 "Barlow Semi Condensed", sans-serif; color: #141b22; -webkit-print-color-adjust: exact; }
+body { margin: 0; }
+section { position: relative; display: grid; width: 338.667mm; height: 190.5mm; padding: 13mm 15mm 15mm; overflow: hidden; background: #fff; break-after: page; break-inside: avoid; }
+section:last-child { break-after: auto; }
+h1 { margin: 0 0 4mm; font-size: 32pt; line-height: 1.1; font-weight: 600; text-wrap: balance; }
+p { margin: 0 0 3mm; } ul { margin: 0; padding-left: 6mm; } li { margin-bottom: 2mm; }
+strong { font-weight: 600; }
+/* The words beside the picture, which is as large as possible. */
+.wide { grid-template-columns: 78mm 1fr; gap: 10mm; }
+.tall { grid-template-columns: 1fr 150mm; gap: 14mm; }
+.words { align-self: center; }
+.shot { display: grid; place-items: center; min-width: 0; min-height: 0; height: 160mm; }
+.shot img { max-width: 100%; max-height: 160mm; border: .3mm solid #ccd3da; border-radius: 1.5mm; box-shadow: 0 2mm 8mm #141b2224; }
+footer { position: absolute; left: 15mm; right: 15mm; bottom: 6mm; display: flex; justify-content: space-between; color: #55616d; font-size: 10pt; }
+footer span { font: 400 8pt Michroma; letter-spacing: .1em; text-transform: uppercase; }
+.cover { align-content: center; padding-left: 24mm; color: #fff; background: #05070b center / cover no-repeat; }
+.cover h1 { margin: 0 0 5mm -.04em; font: 400 58pt/1.1 Michroma; letter-spacing: .1em; text-transform: uppercase; }
+.cover p { max-width: 130mm; color: #c5ced7; font-size: 18pt; }
+.cover p:first-of-type { color: #fff; font-size: 26pt; line-height: 1.2; }

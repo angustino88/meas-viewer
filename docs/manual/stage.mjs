@@ -1,0 +1,113 @@
+/** What the scenes are made with. */
+import { WEB } from './app.mjs'
+
+/** Waits until nothing is loading any more. A closed dialog can still have a spinner, which nobody sees. */
+export async function settle(page) {
+  await page.evaluate(() => document.fonts.ready)
+  await page.waitForLoadState('networkidle').catch(() => {}) // the page asks for news now and then
+  await page.waitForFunction(() => ![...document.querySelectorAll('.spinner')].some((x) => x.getClientRects().length), null, { polling: 200, timeout: 60_000 })
+  await page.waitForTimeout(350)
+}
+
+/** The space around some elements, for a picture that shows only them. */
+async function around(page, selectors, edge = 12) {
+  const boxes = []
+  for (const x of [selectors].flat()) boxes.push(await (typeof x === 'string' ? page.locator(x).first() : x).boundingBox())
+  const { width, height } = page.viewportSize()
+  const left = Math.max(Math.min(...boxes.map((b) => b.x)) - edge, 0)
+  const top = Math.max(Math.min(...boxes.map((b) => b.y)) - edge, 0)
+  const right = Math.min(Math.max(...boxes.map((b) => b.x + b.width)) + edge, width)
+  const bottom = Math.min(Math.max(...boxes.map((b) => b.y + b.height)) + edge, height)
+  return { clip: { x: left, y: top, width: right - left, height: bottom - top } }
+}
+
+export function tools(page, { ids, spaces }) {
+  const size = (width, height) => page.setViewportSize({ width, height })
+
+  async function files(space = 'drives') {
+    await page.addInitScript((id) => localStorage.setItem('workspace', id), spaces[space] ?? space)
+    await page.goto(WEB)
+    await page.waitForSelector('.file-table, .first-file')
+    await settle(page)
+  }
+
+  /**
+   * Opens a recording with these signals. `lanes` has the names of the signals of each lane, also as Message.Signal.
+   * Times are in seconds. `panels` are as in a saved display, see features/workspace/panels.ts.
+   */
+  async function open(name, { lanes = [], view, p1, p2, select, bottom, panels = {}, list = true, stacked, weights } = {}) {
+    await page.goto(`${WEB}/#/m/${ids[name]}`)
+    await page.waitForSelector('.workspace')
+    await page.waitForFunction(async (id) => {
+      const { queryClient } = await import('/src/api/queryClient.ts')
+      return queryClient.getQueryData(['channels', id]) !== undefined
+    }, ids[name], { polling: 200, timeout: 60_000 })
+    await settle(page)
+    const missing = await page.evaluate(async ({ id, lanes, view, p1, p2, select, bottom, panels, list, stacked, weights }) => {
+      const at = (path) => import(`/src/features/${path}.ts`)
+      const { queryClient } = await import('/src/api/queryClient.ts')
+      const { useWorkspace } = await at('workspace/store')
+      const { useLayout } = await at('workspace/shortcuts')
+      const { applyPanels } = await at('workspace/panels')
+      const groups = queryClient.getQueryData(['channels', id])
+      const s = useWorkspace.getState
+      s().clear()
+      // The recording opens as another scene has left it, in an order that is never the same: back to a new one.
+      ;(await at('trace/state')).resetTrace()
+      ;(await at('analysis/bus')).resetBus()
+      ;(await at('analysis/events')).resetEvents()
+      ;(await at('analysis/xy')).resetXy()
+      ;(await at('analysis/values')).resetValues()
+      useLayout.setState({ pins: [] })
+      const gone = []
+      const find = (text) => {
+        const dot = text.indexOf('.')
+        const [group, name] = dot < 0 ? [null, text] : [text.slice(0, dot), text.slice(dot + 1)]
+        for (const g of groups) if (!group || g.name === group) for (const signal of g.signals) if (signal.name === name) return { signal, group: g }
+        gone.push(text)
+      }
+      const ref = (text) => { const x = text && find(text); return x ? { name: x.signal.name, group: x.group.name, source: x.group.source } : null }
+      for (const lane of lanes) {
+        let pane
+        for (const text of [lane].flat()) {
+          const x = find(text)
+          if (!x) continue
+          s().add(x.signal, x.group, pane)
+          pane ??= s().panes.at(-1).id
+        }
+      }
+      weights?.forEach((w, i) => s().resizePane(s().panes[i].id, w))
+      const full = s().full
+      if (full) {
+        // Else as the recording was left, by another scene.
+        s().setView(view ? { start: view[0] * 1e9, end: view[1] * 1e9 } : full)
+        s().setProbeCount(p2 !== undefined ? 2 : p1 !== undefined ? 1 : 0)
+        if (p2 !== undefined) s().setProbe('p2', p2 * 1e9)
+        if (p1 !== undefined) s().setProbe('p1', p1 * 1e9)
+      }
+      s().select(null)
+      for (const text of [select ?? []].flat()) s().select(find(text).signal.id, true)
+      const named = structuredClone(panels)
+      for (const c of named.events?.conditions ?? []) c.signal = ref(c.signal)
+      for (const key of ['histogram', 'spectrum']) if (named[key]) named[key].signal = ref(named[key].signal)
+      if (named.xy) Object.assign(named.xy, { x: ref(named.xy.x), y: ref(named.xy.y) })
+      if (named.table) named.table.rowsOf = ref(named.table.rowsOf)
+      gone.push(...applyPanels({ ...named, bottom: bottom ?? null }, groups))
+      useWorkspace.setState({ removed: [] }) // also hides the message about them
+      useLayout.setState({ list, notice: null, toast: null })
+      if (stacked) (await at('graph/scaling')).stackSignals()
+      return gone
+    }, { id: ids[name], lanes, view, p1, p2, select, bottom, panels, list, stacked, weights })
+    if (missing.length) throw new Error(`${name} has no ${missing.join(', ')}`)
+    await settle(page)
+  }
+
+  /** Changes something inside the page: gets the functions and stores of a file in frontend/src. */
+  const inside = (path, change, data) => page.evaluate(async ({ path, change, data }) => {
+    // eslint-disable-next-line no-eval -- only our own scenes come here
+    await (0, eval)(change)(await import(`/src/${path}.ts`), data)
+  }, { path, change: String(change), data })
+
+  const button = (name, exact = true) => page.getByRole('button', { name, exact })
+  return { page, ids, spaces, size, files, open, inside, button, settle: () => settle(page), around: (selectors, edge) => around(page, selectors, edge), dialog: (edge = 0) => around(page, 'dialog[open]', edge) }
+}
