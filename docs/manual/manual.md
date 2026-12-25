@@ -75,10 +75,13 @@ You stay signed in for 12 hours. Your recordings are private until you share the
 ## Help in the tool {#help}
 
 - **Guide**, at the top right or with `Shift` `F1`, explains the most common tasks step by step, with pictures.
+- **Manual**, at the top right of the list of files, opens this manual in a new tab. **More in the manual** in the guide goes to the chapter about the task. Search it at the top left, or save it with **Print or save as PDF**.
 - `Ctrl` `K` finds every command and every signal by its name.
 - `F1` lists all keys. When you point at a button, you see its name and its key.
 
 ![The guide in the tool](guide.png)
+
+![The manual in the tool, with the results of a search](manual.png)
 
 # Recordings and workspaces {#recordings}
 

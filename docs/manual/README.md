@@ -7,6 +7,7 @@ One command makes all documents from the texts here, with new pictures of the to
 | `build/Meadas-manual.pdf` | Users: to read, print and copy from |
 | `build/Meadas-manual.docx` | Docupedia (Confluence): the same text and pictures |
 | `build/Meadas-presentation.pdf` | Showing the tool to others |
+| **Manual** in the tool | Users: the same text with a search. It is built with the web pages, from `manual.md` and `pictures/` |
 
 ```bash
 cd frontend && npm install && cd ../docs/manual
@@ -26,7 +27,13 @@ run, **Artifacts**.
 1. **Text:** `manual.md`. If the feature is worth showing, `presentation.md` too, where each `# ` is a page.
 2. **Pictures:** each has a scene in `scenes.mjs`, which brings the tool into the state to show. Take only some of them with
    `npm run pictures -- probes trace`, then look at them in `build/pictures`.
-3. **Documents:** `npm run documents`. It fails when a picture or the target of a link is missing, or a picture is in no document.
+3. **Pictures in the tool:** `npm run web -- probes trace` makes small files of the same pictures in `pictures/`. Commit them:
+   the server that builds the web pages cannot take pictures itself. Name only those that have changed, so that the project
+   does not grow without need. The tests of `frontend` fail when one is missing.
+4. **Documents:** `npm run documents`. It fails when a picture or the target of a link is missing, or a picture is in no document.
+
+The page in the tool reads `manual.md` with a few rules of its own (`frontend/src/features/manual/manual.ts`): headings with an
+`{#id}`, texts, lists, tables, pictures, `::: note`, `::: tip`, and questions with answers. Its tests fail on anything else.
 
 A pull request that changes `frontend/src` or `backend/app` but not the manual fails in **Manual is up to date**. When users
 do not notice the change, say why in a commit message or in the description of the pull request:

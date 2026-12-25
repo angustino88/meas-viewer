@@ -12,6 +12,6 @@ Whoever adds, changes or removes something that users see or can do updates thes
 4. `README.md`: the details, limits and settings.
 5. `frontend/src/features/guide/topics.ts`: the guide in the tool, when one of its tasks has changed.
 
-Then run `npm run build` in `docs/manual`, and look at the pictures and pages that have changed. `docs/manual/README.md` says how.
+Then run `npm run build` in `docs/manual`, and `npm run web -- <changed pictures>` for the manual inside the tool, and look at the pictures and pages that have changed. `docs/manual/README.md` says how.
 
 CI fails when `frontend/src` or `backend/app` have changed but the manual has not. Only when users cannot notice the change, write a line `Docs: not needed, <reason>` into the commit message.

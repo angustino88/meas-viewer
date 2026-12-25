@@ -74,6 +74,15 @@ export const SCENES = {
     await page.waitForSelector('dialog[open] img')
     return dialog()
   },
+  manual: async ({ files, size, page }) => {
+    await size(1240, 640)
+    await files('drives')
+    await page.evaluate(() => { location.hash = '#/manual/probes' })
+    await page.getByRole('searchbox', { name: 'Search the manual' }).fill('probe')
+    // The pictures above load while the page goes there and could move it, so all of them come first.
+    await page.evaluate(() => Promise.all([...document.querySelectorAll('.manual img')].map((x) => { x.loading = 'eager'; return x.decode().catch(() => {}) })))
+    await page.evaluate(() => document.getElementById('manual-probes').scrollIntoView())
+  },
 
   // ------------------------------------------------------------------ workspaces and files
   upload: async ({ files, size, page, button }) => {

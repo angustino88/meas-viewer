@@ -5,6 +5,7 @@
   "scripts": {
     "pictures": "node pictures.mjs",
     "documents": "node documents.mjs",
+    "web": "node web.mjs",
     "build": "node pictures.mjs && node documents.mjs",
     "check": "node check.mjs"
   },

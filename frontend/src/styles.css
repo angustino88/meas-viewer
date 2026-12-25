@@ -68,7 +68,8 @@ button, select, input:not([type='checkbox']) { height: 28px; padding: 0 10px; ba
 select { padding-right: 4px; }
 /* Never 13px with the weight 500: the font closes the gap below the dot there, and an i looks like an I. */
 button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; white-space: nowrap; font-weight: 500; }
-button:hover:not(:disabled) { border-color: var(--text-2); }
+a.button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; background: var(--plot); border: 1px solid var(--line); border-radius: 4px; font-weight: 500; text-decoration: none; white-space: nowrap; }
+button:hover:not(:disabled), a.button:hover { border-color: var(--text-2); }
 button:disabled { cursor: default; opacity: .4; }
 ::placeholder { color: var(--text-2); opacity: 1; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
@@ -1158,9 +1159,57 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .roles th:first-child, .roles td:first-child { padding-left: 0; text-align: left; }
 .printed { display: none; }
 
+/* User manual */
+.manual { scroll-padding-top: 60px; }
+.manual main { grid-template-columns: 270px minmax(0, 860px); gap: 48px; align-items: start; }
+.manual aside { position: sticky; top: 70px; display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 12px; justify-items: start; max-height: calc(100vh - 90px); }
+.manual aside .search { width: 100%; }
+.manual aside nav { display: grid; gap: 1px; width: 100%; max-height: 100%; overflow-y: auto; }
+.manual aside a { display: flex; gap: 8px; padding: 5px 8px; border-radius: 4px; text-decoration: none; }
+.manual aside a span { flex: none; min-width: 20px; color: var(--text-2); }
+.manual aside a.part { padding-left: 28px; font-size: 13px; }
+.manual aside a.part span { min-width: 26px; }
+.manual aside a:hover { background: var(--raised); }
+.manual aside a:focus-visible { outline-offset: -2px; }
+.manual aside a[aria-current] { background: var(--select); font-weight: 600; }
+.manual article { font-size: 16px; line-height: 1.55; }
+.manual-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; font-size: 14px; }
+.manual-head h2 { font-size: 26px; }
+.manual article h3 { margin: 44px 0 12px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 24px; font-weight: 600; }
+.manual article section:first-of-type h3 { margin-top: 16px; }
+.manual article h4 { margin: 32px 0 8px; font-size: 18px; font-weight: 600; }
+.manual article :is(h3, h4) span { margin-right: 12px; color: var(--text-2); font-weight: 500; }
+.manual article :is(p, ol, ul, table, figure, .manual-box) { margin: 0 0 14px; }
+.manual article :is(ol, ul) { padding-left: 26px; }
+.manual article li { margin-bottom: 5px; }
+.manual article b { font-weight: 600; }
+.manual article .manual-question { margin-bottom: 2px; }
+.manual article :is(p, li, td) a { color: var(--focus); }
+.manual code { padding: 1px 5px; background: var(--raised); border-radius: 3px; font: 13.500px/1.4 var(--mono); }
+.manual article table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.manual article :is(th, td) { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.manual article th { background: var(--raised); font-weight: 600; }
+.manual article td:first-child { min-width: 150px; }
+.manual figure img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 4px; }
+.manual figure a { display: block; width: fit-content; }
+.manual figcaption { margin-top: 6px; color: var(--text-2); font-size: 14px; }
+.manual-box { padding: 11px 14px; background: var(--raised); border-left: 3px solid var(--text-2); border-radius: 0 4px 4px 0; }
+.manual article .manual-box p { margin: 0; }
+@media (max-width: 860px) {
+  .manual main { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .manual aside { position: static; max-height: none; }
+  .manual aside nav { max-height: 220px; }
+}
+
 @media print {
-  html, body, #root, .files.admin { height: auto; overflow: visible; background: none; }
+  html, body, #root, .files.admin, .files.manual { height: auto; overflow: visible; background: none; }
   .admin .appbar, .admin button:not(.bars button, .sort), .admin .search, .admin .day-table, .admin .undo, .admin .hint { display: none; }
+  .manual .appbar, .manual aside, .manual button { display: none; }
+  .manual main { display: block; max-width: none; padding: 0; }
+  .manual article { font-size: 11pt; }
+  .manual article :is(h3, h4) { break-after: avoid; }
+  .manual figure, .manual article tr, .manual-box { break-inside: avoid; }
+  .manual figure img { max-height: 150mm; object-fit: contain; object-position: left; }
   .admin main { max-width: none; padding: 0; }
   .printed { display: inline; }
   .day-chart { height: auto; }

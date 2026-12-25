@@ -14,6 +14,7 @@ export interface Topic {
   id: string
   title: string
   picture: string
+  manual: string // the part of the user manual about it
   steps: string[] // the numbers in the picture. **Bold** is what is written on the screen
   tips: string[]
   canLogOnly?: true
@@ -25,7 +26,7 @@ const command = (name: Command) => () => run(name)
 
 export const TOPICS: Topic[] = [
   {
-    id: 'start', title: 'Open a recording', picture: files,
+    id: 'start', title: 'Open a recording', picture: files, manual: 'recordings',
     steps: [
       'Click **Upload**, or drop files anywhere on the page: MF4, MDF, BLF or ASC, also in a ZIP file or a folder.',
       'When the file was read, click its name to open the recording.',
@@ -39,7 +40,7 @@ export const TOPICS: Topic[] = [
     ],
   },
   {
-    id: 'signals', title: 'Draw and measure signals', picture: signals,
+    id: 'signals', title: 'Draw and measure signals', picture: signals, manual: 'graph',
     steps: [
       'For a BLF or ASC file, click **Attach file** and choose the channel. A DBC describes CAN, an ARXML file also LIN, FlexRay and Ethernet. Without one there are no signal names. Later recordings with the same messages get the same file automatically.',
       'When an ARXML file describes container PDUs, each PDU in them has its own entry in the list, for example **CAN 1 container**.',
@@ -52,7 +53,7 @@ export const TOPICS: Topic[] = [
     open: { label: 'Search signals', run: command('search') },
   },
   {
-    id: 'trace', title: 'Look at frames', picture: trace, canLogOnly: true,
+    id: 'trace', title: 'Look at frames', picture: trace, manual: 'read-trace', canLogOnly: true,
     steps: [
       'Open **Trace**. **Chronological** shows every frame, **Fixed position** one row for every ID, or for every value of a multiplexer, and for every PDU of a container.',
       'Filter by ID or message name, several with a comma: `0x100, Vehicle*`. **Messages** lists all of them to tick.',
@@ -76,7 +77,7 @@ export const TOPICS: Topic[] = [
     open: { label: 'Open the trace', run: panel('trace') },
   },
   {
-    id: 'bus', title: 'Check counters and CRCs', picture: busHealth, canLogOnly: true,
+    id: 'bus', title: 'Check counters and CRCs', picture: busHealth, manual: 'counters', canLogOnly: true,
     steps: [
       'Open **Bus health**. The whole recording is checked by itself, with the attached DBC and ARXML files.',
       '**Counters and CRCs** lists every counter and checksum with its result, also those of the PDUs in containers. **(ARXML)** marks a checksum whose profile and Data ID are from the ARXML file.',
@@ -95,7 +96,7 @@ export const TOPICS: Topic[] = [
     open: { label: 'Open the bus health', run: panel('bus') },
   },
   {
-    id: 'timeout', title: 'Find missing frames', picture: timeout, canLogOnly: true,
+    id: 'timeout', title: 'Find missing frames', picture: timeout, manual: 'findings', canLogOnly: true,
     steps: [
       'Open **Bus health**, then **Findings**.',
       '**Report from** says how many frames must be missing.',
@@ -106,7 +107,7 @@ export const TOPICS: Topic[] = [
     open: { label: 'Open the bus health', run: panel('bus') },
   },
   {
-    id: 'rule', title: 'Make your own check', picture: rule,
+    id: 'rule', title: 'Make your own check', picture: rule, manual: 'quick',
     steps: [
       'Select a signal and click **fx** above the list.',
       'Pick a quick formula, for example **Counter wrong**, **Timeout** or **Outside limits**.',
@@ -117,7 +118,7 @@ export const TOPICS: Topic[] = [
     open: { label: 'New computed signal', run: command('compute') },
   },
   {
-    id: 'events', title: 'Find a value', picture: events,
+    id: 'events', title: 'Find a value', picture: events, manual: 'events',
     steps: [
       'Open **Events**.',
       'Choose a signal and a limit. **Add condition** combines several.',
@@ -134,7 +135,7 @@ export const TOPICS: Topic[] = [
     open: { label: 'Open the events', run: panel('events') },
   },
   {
-    id: 'values', title: 'Look at the values of a signal', picture: values,
+    id: 'values', title: 'Look at the values of a signal', picture: values, manual: 'values',
     steps: [
       'Select a signal and open **Histogram**. It shows how long the signal had which values, or was in which state.',
       '**P1 to P2** counts only the time between the probes, **Samples** counts the samples instead of the time.',
@@ -151,7 +152,7 @@ export const TOPICS: Topic[] = [
     open: { label: 'Open the histogram', run: panel('histogram') },
   },
   {
-    id: 'vehicle', title: 'See the car and the traffic', picture: vehicle,
+    id: 'vehicle', title: 'See the car and the traffic', picture: vehicle, manual: 'vehicle',
     steps: [
       'Open **Vehicle**.',
       'Check the suggested signals, or load the mapping file of your car. The best path comes from GPS, the four wheel speeds and the yaw rate together. At least a speed or GPS is needed.',
@@ -174,7 +175,7 @@ export const TOPICS: Topic[] = [
     open: { label: 'Open the vehicle', run: panel('vehicle') },
   },
   {
-    id: 'files', title: 'Export and import', picture: exporting,
+    id: 'files', title: 'Export and import', picture: exporting, manual: 'export',
     steps: [
       'Select signals in the graph: click one, with Ctrl several. Then click **Export**.',
       'Choose **Selected** or **All in the graph**.',

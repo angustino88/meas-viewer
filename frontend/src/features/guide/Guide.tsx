@@ -1,5 +1,5 @@
 import { Fragment } from 'react'
-import { Dialog } from '../../shared/ui'
+import { Dialog, Icon } from '../../shared/ui'
 import { useLayout } from '../workspace/shortcuts'
 import { TOPICS } from './topics'
 
@@ -23,7 +23,9 @@ export function Guide({ recording }: { recording?: { canLog: boolean } }) {
           <a href={topic.picture} target="_blank" rel="noreferrer" title="Open the picture in full size"><img src={topic.picture} width={1120} height={630} alt={`The steps of “${topic.title}” on the screen`} /></a>
           <ul>{topic.tips.map((x) => <li key={x}><Text>{x}</Text></li>)}</ul>
           <footer>
-            {canOpen ? <button type="button" onClick={() => { show(null); topic.open!.run() }}>{topic.open!.label}</button> : <span />}
+            {canOpen ? <button type="button" onClick={() => { show(null); topic.open!.run() }}>{topic.open!.label}</button> : null}
+            <span className="spacer" />
+            <a className="button" href={`#/manual/${topic.manual}`} target="_blank" title="The chapter about it, in a new tab"><Icon name="book" /> More in the manual</a>
             {next && <button type="button" className="primary" onClick={() => show(next.id)}>Next: {next.title}</button>}
           </footer>
         </article>

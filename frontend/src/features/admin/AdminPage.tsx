@@ -4,6 +4,7 @@ import { api } from '../../api/client'
 import type { AiReport, PersonRow, Report, WorkspaceRow } from '../../api/types'
 import { download } from '../../shared/download'
 import { formatBytes, formatCount } from '../../shared/format'
+import { printPage } from '../../shared/print'
 import { Icon, Notice, Spinner, ThemeButton } from '../../shared/ui'
 import { csvText } from '../analysis/busTable'
 import { refreshFiles, UndoBar, useUndo } from '../files/Trash'
@@ -17,15 +18,6 @@ import { RolesDialog } from './RolesDialog'
 const PERIODS = [7, 30, 90, 365]
 const date = (text: string) => new Date(text).toLocaleDateString('en-GB', { dateStyle: 'medium' })
 const save = (name: string, rows: Parameters<typeof csvText>[0]) => download(new Blob([csvText(rows)], { type: 'text/csv' }), `${name}_${new Date().toISOString().slice(0, 10)}.csv`)
-
-/** On paper, dark colors only cost ink. */
-function print() {
-  const root = document.documentElement
-  const theme = root.dataset.theme
-  root.dataset.theme = 'light'
-  window.print()
-  root.dataset.theme = theme
-}
 
 /** For administrators: a report about all workspaces and people, and the roles. */
 export function AdminPage() {
@@ -49,7 +41,7 @@ export function AdminPage() {
           </label>
           <span className="spacer" />
           <span className="muted small printed">{new Date().toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</span>
-          <button type="button" disabled={!report.data} title="On paper, or as a PDF file" onClick={print}><Icon name="download" /> Print or save as PDF</button>
+          <button type="button" disabled={!report.data} title="On paper, or as a PDF file" onClick={() => printPage()}><Icon name="download" /> Print or save as PDF</button>
         </div>
         {report.error && <Notice tone="error">{report.error.message}</Notice>}
         {report.data ? <Content report={report.data} /> : !report.error && <Spinner label="Loading" />}
