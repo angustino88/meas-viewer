@@ -3,6 +3,7 @@ import { api } from '../../api/client'
 import type { Feedback, FeedbackChange, FeedbackState } from '../../api/types'
 import { Dialog, Icon, Notice, Spinner } from '../../shared/ui'
 import { entries, KINDS, PRIORITIES, STATES } from './feedback'
+import { PictureField, Pictures } from './Pictures'
 import { useAct, useBoard, useChange, useRequest } from './queries'
 
 const time = (text: string) => new Date(text).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
@@ -24,14 +25,16 @@ function Loaded({ id, admin, done }: { id: string; admin: boolean; done: () => v
 
 function Content({ x, admin, done }: { x: Feedback; admin: boolean; done: () => void }) {
   const [text, setText] = useState('')
+  const [pictures, setPictures] = useState<File[]>([])
   const act = useAct()
   const change = useChange()
   const seen = useAct()
   const { mutate: see } = seen
   useEffect(() => { if (x.unseen) see(() => api.seenFeedback(x.id)) }, [x.id, x.unseen, see])
+  const empty = !text.trim() && !pictures.length
   const answer = (e: FormEvent) => {
     e.preventDefault()
-    if (text.trim() && !act.isPending) act.mutate(() => api.answerFeedback(x.id, text), { onSuccess: () => setText('') })
+    if (!empty && !act.isPending) act.mutate(() => api.answerFeedback(x.id, text, pictures), { onSuccess: () => { setText(''); setPictures([]) } })
   }
   const error = act.error ?? change.error
   return (
@@ -40,18 +43,20 @@ function Content({ x, admin, done }: { x: Feedback; admin: boolean; done: () => 
       <p className="muted request-facts">{!admin && <span className="feedback-kind"><Icon name={KINDS[x.kind].icon} /> {KINDS[x.kind].label}</span>}<span>{x.mine ? 'You' : x.by}, {time(x.created_at)}</span>{!admin && <StateTag state={x.state} />}</p>
       {admin && <Work x={x} set={(what) => change.mutate({ id: x.id, change: what })} busy={change.isPending} />}
       <p className="request-text">{x.text}</p>
+      <Pictures of={x.id} ids={x.pictures} />
       {(x.page || x.about) && <p className="muted small">{x.page && <><a href={x.page} target="_blank" rel="noreferrer">The page where it was written</a>. </>}{x.about}</p>}
       {x.said.length > 0 && (
         <ol aria-label="Comments">
-          {x.said.map((c) => <li key={c.id}><b>{c.by}</b> <span className="muted small">{time(c.at)}</span><p>{c.text}</p></li>)}
+          {x.said.map((c) => <li key={c.id}><b>{c.by}</b> <span className="muted small">{time(c.at)}</span>{c.text && <p>{c.text}</p>}<Pictures of={x.id} ids={c.pictures} /></li>)}
         </ol>
       )}
       <form onSubmit={answer}>
         <textarea rows={3} maxLength={10_000} aria-label="Comment" placeholder={x.mine ? 'Write a comment' : `Write an answer to ${x.by}`} value={text} onChange={(e) => setText(e.target.value)} />
+        <PictureField pictures={pictures} change={setPictures} />
         {error && <Notice tone="error">{error.message}</Notice>}
         <footer>
-          {x.can_delete ? <button type="button" className="danger" disabled={act.isPending} onClick={() => { if (confirm(`Delete “${x.title}” with all comments? This cannot be undone.`)) act.mutate(() => api.removeFeedback(x.id).then(done)) }}>Delete</button> : <span />}
-          <button type="submit" className="primary" disabled={!text.trim() || act.isPending}>Send</button>
+          {x.can_delete ? <button type="button" className="danger" disabled={act.isPending} onClick={() => { if (confirm(`Delete “${x.title}” with all comments and pictures? This cannot be undone.`)) act.mutate(() => api.removeFeedback(x.id).then(done)) }}>Delete</button> : <span />}
+          <button type="submit" className="primary" disabled={empty || act.isPending}>Send</button>
         </footer>
       </form>
     </div>

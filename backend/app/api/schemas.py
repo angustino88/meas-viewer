@@ -1338,7 +1338,7 @@ class FeedbackIn(BaseModel):
 
 
 class FeedbackCommentIn(BaseModel):
-    text: str = Field(max_length=10_000)
+    text: str = Field(max_length=10_000)  # can be empty when there are pictures
 
 
 class FeedbackChange(BaseModel):
@@ -1375,10 +1375,12 @@ class FeedbackCommentOut(BaseModel):
     by: str
     text: str
     at: datetime
+    pictures: list[str]  # their IDs
 
 
 class FeedbackOut(FeedbackRow):
     text: str
+    pictures: list[str]  # their IDs. Those of the comments are there
     page: str
     about: str
     can_delete: bool

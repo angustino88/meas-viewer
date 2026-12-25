@@ -1,5 +1,9 @@
 """Bugs, wishes and questions of the users, and the board of the administrators."""
 
+import json
+import os
+import time
+
 import pytest
 from conftest import API
 from test_admin import ADMIN, root  # noqa: F401
@@ -7,30 +11,40 @@ from test_auth import entra  # noqa: F401
 from test_workspaces import me, person
 
 from app.core.db import session_scope
-from app.domain.models import Feedback, FeedbackComment
-from app.services import feedback
+from app.domain.models import Feedback, FeedbackComment, FeedbackPicture
+from app.services import cleanup, feedback
+from app.storage.local import get_storage
 
 pytestmark = pytest.mark.usefixtures("entra")
 URL = f"{API}/feedback"
+PNG, JPEG = b"\x89PNG\r\n\x1a\n one", b"\xff\xd8\xff two"
+WEBP = b"RIFF\0\0\0\0WEBP three"
 
 
 @pytest.fixture(autouse=True)
 def empty(client):
     """The board has everything of everybody, also of the tests before."""
     with session_scope() as s:
+        s.query(FeedbackPicture).delete()
         s.query(FeedbackComment).delete()
         s.query(Feedback).delete()
 
 
-def write(b, title="No curves", **more):
+def post(b, url, body, pictures=()):
+    # A name and a type that are wrong: only the content counts
+    files = [("pictures", ("x.txt", x, "text/html")) for x in pictures]
+    return b.post(url, data={"body": json.dumps(body)}, files=files)
+
+
+def write(b, title="No curves", pictures=(), **more):
     body = {"kind": "bug", "title": title, "text": "The graph is empty.", **more}
-    r = b.post(URL, json=body)
+    r = post(b, URL, body, pictures)
     assert r.status_code == 201, r.text
     return r.json()
 
 
-def say(b, f, text):
-    return b.post(f"{URL}/{f['id']}/comments", json={"text": text})
+def say(b, f, text, pictures=()):
+    return post(b, f"{URL}/{f['id']}/comments", {"text": text}, pictures)
 
 
 def change(b, f, **what):
@@ -85,7 +99,7 @@ def test_a_request_needs_a_title_a_text_and_a_page_of_the_tool():
 
     def status(**wrong):
         body = {"kind": "bug", "title": "a", "text": "b", **wrong}
-        return ann.post(URL, json=body).status_code
+        return post(ann, URL, body).status_code
 
     assert status(title="  ") == status(text="\n") == 400
     assert status(kind="praise") == status(title="a" * 121) == 422
@@ -183,7 +197,7 @@ def test_limits(root, monkeypatch):  # noqa: F811
     monkeypatch.setattr(feedback, "MOST_CLOSED", 1)
     first, second = write(ann, "1"), write(ann, "2")
     body = {"kind": "bug", "title": "3", "text": "x"}
-    assert ann.post(URL, json=body).status_code == 409
+    assert post(ann, URL, body).status_code == 409
     assert say(ann, first, "a").status_code == 201 and say(ann, first, "b").status_code == 409
 
     change(root, second, state="done")
@@ -193,3 +207,69 @@ def test_limits(root, monkeypatch):  # noqa: F811
     assert [r["title"] for r in x["rows"]] == ["1", "3"] and x["older"] == 1
     say(ann, second, "It is back.")
     assert [r["title"] for r in board(root)["rows"]] == ["1", "2"], "one that waits is not hidden"
+
+
+def files():
+    return {x.name for x in (get_storage().root / "feedback").iterdir()}
+
+
+def test_pictures(root):  # noqa: F811
+    (ann, _), (bob, _) = person("Ann"), person("Bob")
+    before = files()
+    f = write(ann, pictures=[PNG, JPEG])
+    said = say(root, f, "", [WEBP]).json()["said"]
+    assert said[0]["text"] == "" and len(f["pictures"]) == 2 and len(said[0]["pictures"]) == 1
+    assert show(ann, f)["pictures"] == f["pictures"], "in the same order"
+
+    def get(b, picture, of=f):
+        return b.get(f"{URL}/{of['id']}/pictures/{picture}")
+
+    ids = [*f["pictures"], said[0]["pictures"][0]]
+    for picture, content, kind in zip(ids, (PNG, JPEG, WEBP), ("png", "jpeg", "webp"), strict=True):
+        for b in (ann, root):
+            r = get(b, picture)
+            assert (r.content, r.headers["content-type"]) == (content, f"image/{kind}")
+            assert "no-store" in r.headers["cache-control"]
+        assert get(bob, picture).status_code == 404
+        assert get(bob, picture, write(bob)).status_code == 404, "not with an own request either"
+    assert get(ann, "nothing").status_code == 404
+
+    assert files() - before == set(ids)
+    assert root.delete(f"{URL}/{f['id']}").status_code == 204
+    assert files() == before
+    with session_scope() as s:
+        assert s.query(FeedbackPicture).count() == 0
+
+
+def test_what_is_no_picture_or_too_much(monkeypatch):
+    ann, _ = person("Ann")
+    before, body = files(), {"kind": "bug", "title": "a", "text": "b"}
+    svg = b"<svg xmlns='http://www.w3.org/2000/svg' onload='alert(1)'/>"
+    for wrong in (svg, b"", b"GIF89a", b"RIFF\0\0\0\0WAVE"):
+        r = post(ann, URL, body, [PNG, wrong])
+        assert r.status_code == 400 and "PNG, JPEG and WebP" in r.json()["detail"]
+    monkeypatch.setattr(feedback, "MOST_PICTURE_BYTES", len(PNG))
+    assert post(ann, URL, body, [PNG + b"x"]).status_code == 413
+    assert post(ann, URL, body, [PNG] * 6).status_code == 400
+    assert ann.get(URL).json() == [] and files() == before, "nothing is left of them"
+
+    f = write(ann, pictures=[PNG] * 5)
+    monkeypatch.setattr(feedback, "MOST_PICTURES_IN_ALL", 6)
+    assert say(ann, f, "a", [PNG] * 2).status_code == 409
+    assert say(ann, f, "a", [PNG]).status_code == 201
+    assert show(ann, f)["comments"] == 1
+    monkeypatch.setattr(cleanup, "used_percent", lambda: 100.1)
+    assert post(ann, URL, body, [PNG]).status_code == 507
+    assert post(ann, URL, body).status_code == 201, "the text still arrives"
+
+
+def test_the_cleanup_keeps_pictures_that_are_used(client):
+    ann, _ = person("Ann")
+    used = write(ann, pictures=[PNG])["pictures"][0]
+    left = get_storage().picture_path("0" * 32)
+    left.write_bytes(PNG)
+    old = time.time() - 2 * 24 * 3600
+    for path in (left, get_storage().picture_path(used)):
+        os.utime(path, (old, old))
+    cleanup.cleanup()
+    assert used in files() and left.name not in files()

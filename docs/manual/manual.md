@@ -1187,7 +1187,8 @@ Something is wrong, you miss something, or you do not know how to go on? Tell th
 1. Click **Feedback** at the top of the page. In a recording, it is the speech bubble at the top right, or `F2`.
 2. Choose what it is about, see the table below.
 3. Enter a short **Title**, and answer the question below it.
-4. Click **Send**.
+4. A picture often says more than words. Click **Add picture**, paste a screenshot with `Ctrl+V`, or drop a file on the page.
+5. Click **Send**.
 
 | Choose | When |
 |---|---|
@@ -1198,18 +1199,19 @@ Something is wrong, you miss something, or you do not know how to go on? Tell th
 
 ![The form for a bug, a wish or a question](feedback.png)
 
+- You can add 5 pictures at once: PNG, JPEG or WebP, with up to 5 MB each. Check first that they show nothing private. The small cross removes a picture again.
 - **Also send the page, version and browser** helps to find a bug. Point at it to see what is sent. From the address, administrators can open the same recording. Take the tick away if you do not want to send it.
 - You can close the form to look something up. What you have written is still there when you open it again, until you load the page again or sign out.
 - When a page could not be shown at all, click **Report this problem** there. The technical details are already in the form.
 
 ## Your requests {#feedback-requests}
 
-**Feedback**, **Your requests** lists all that you have sent, and its state: **New**, **Planned**, **In progress**, **Done** or **Declined**. Click a title to read the answers, and to write a comment.
+**Feedback**, **Your requests** lists all that you have sent, and its state: **New**, **Planned**, **In progress**, **Done** or **Declined**. Click a title to read the answers, and to write a comment, also with pictures. Click a picture to see it in full size.
 
 ![What you have sent, and how far it is](feedback-requests.png)
 
 - A number on the button **Feedback** says that something is new: an answer, or another state. In the list, these requests have the word **Updated**. There is no e-mail.
-- Only you and the administrators can see your requests and the comments.
+- Only you and the administrators can see your requests, the comments and the pictures.
 - You can delete a request as long as it is **New** and nobody has answered.
 
 # Administration {#administration}
@@ -1303,6 +1305,7 @@ The installation, the login and all settings of the server are described in the 
 | Values in one export | 10 million |
 | Messages in **Diagnostics** | The first 100,000 |
 | Open requests of a person in **Feedback** | 100 |
+| Pictures in a request | 5 at once, 50 with all comments, 5 MB each |
 | Stay signed in | 12 hours |
 
 Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and K-Line, raw CAN frames inside MF4 files, and J1939 messages longer than 8 bytes.

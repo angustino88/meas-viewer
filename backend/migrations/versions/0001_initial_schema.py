@@ -617,9 +617,25 @@ def upgrade() -> None:
     op.create_index(
         op.f("ix_feedback_comments_feedback_id"), "feedback_comments", ["feedback_id"], unique=False
     )
+    op.create_table(
+        "feedback_pictures",
+        sa.Column("id", sa.String(length=32), nullable=False),
+        sa.Column("feedback_id", sa.String(length=32), nullable=False),
+        sa.Column("comment_id", sa.String(length=32), nullable=True),
+        sa.Column("position", sa.Integer(), nullable=False),
+        sa.Column("media_type", sa.String(length=16), nullable=False),
+        sa.ForeignKeyConstraint(["comment_id"], ["feedback_comments.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["feedback_id"], ["feedback.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(
+        op.f("ix_feedback_pictures_feedback_id"), "feedback_pictures", ["feedback_id"], unique=False
+    )
 
 
 def downgrade() -> None:
+    op.drop_index(op.f("ix_feedback_pictures_feedback_id"), table_name="feedback_pictures")
+    op.drop_table("feedback_pictures")
     op.drop_index(op.f("ix_feedback_comments_feedback_id"), table_name="feedback_comments")
     op.drop_table("feedback_comments")
     op.drop_index(op.f("ix_feedback_user_id"), table_name="feedback")

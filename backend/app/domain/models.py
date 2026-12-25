@@ -555,10 +555,27 @@ class FeedbackComment(Base):
         ForeignKey("feedback.id", ondelete="CASCADE"), index=True
     )
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", name="fk_feedback_comment_user"))
-    text: Mapped[str] = mapped_column(Text)
+    text: Mapped[str] = mapped_column(Text)  # can be empty when there are pictures
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
     user: Mapped[User] = relationship()
+
+
+class FeedbackPicture(Base):
+    """The file has the ID as its name, see storage/local.py."""
+
+    __tablename__ = "feedback_pictures"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    feedback_id: Mapped[str] = mapped_column(
+        ForeignKey("feedback.id", ondelete="CASCADE"), index=True
+    )
+    # None: it belongs to the request itself
+    comment_id: Mapped[str | None] = mapped_column(
+        ForeignKey("feedback_comments.id", ondelete="CASCADE")
+    )
+    position: Mapped[int] = mapped_column()
+    media_type: Mapped[str] = mapped_column(String(16))
 
 
 class ChannelGroup(Base):

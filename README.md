@@ -332,6 +332,8 @@ Administrators work on them on the board, under **Administration**, **Feedback b
 
 - Only the person who has sent a request and the administrators can read it, because it can be about a private recording. The person does not see
   the priority or who works on it.
+- A request and each comment can have 5 pictures, 50 in all: PNG, JPEG or WebP, up to 5 MB each. The server looks into the file, not at its name.
+  Pictures are in the folder `feedback` of the data directory, and are deleted together with the request.
 - With the text, the browser sends the address of the page, the version of the tool and the name of the browser. The person can switch this off.
 - The number on the button says that there is something new. The tool sends no e-mails.
 - A person can have 100 open requests, with up to 500 comments each. The board shows all that are open or wait for an answer, and the last 200 of the others.
@@ -1872,7 +1874,7 @@ Settings are environment variables that start with `MV_`, listed in `backend/app
 
 ## Not included yet
 
-- Pictures and files in the feedback, and e-mails about an answer
+- Files other than pictures in the feedback, and e-mails about an answer
 - Parking sensors that send one distance for each zone, such as ultrasonic ones. A warning of them can be shown
 - A map in the vehicle view, lane lines that are sent as points, and an export as ASAM OSI
 - XY plots and formulas over signals of different recordings, and conditions that combine signals of several recordings

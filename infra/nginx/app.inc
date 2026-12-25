@@ -12,8 +12,8 @@ gzip_types application/json application/javascript text/css image/svg+xml;
 
 add_header X-Content-Type-Options nosniff always;
 add_header Referrer-Policy same-origin always;
-# The browser talks to Microsoft directly while signing in.
-add_header Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://login.microsoftonline.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" always;
+# The browser talks to Microsoft directly while signing in. blob: is a picture that was chosen for the feedback but is not sent yet.
+add_header Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; connect-src 'self' https://login.microsoftonline.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" always;
 
 location /api/ {
     proxy_pass http://backend:8000;

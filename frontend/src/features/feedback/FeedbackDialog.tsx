@@ -3,6 +3,7 @@ import { api } from '../../api/client'
 import type { Feedback } from '../../api/types'
 import { Dialog, Icon, Notice } from '../../shared/ui'
 import { addressOf, entries, KINDS, whereFrom } from './feedback'
+import { PictureField } from './Pictures'
 import { useAct, useNews } from './queries'
 import { closeFeedback, forgetDraft, useFeedback, write } from './state'
 
@@ -31,8 +32,9 @@ function Form() {
   const send = (e: FormEvent) => {
     e.preventDefault()
     if (!draft.title.trim() || !draft.text.trim() || act.isPending) return
+    const { pictures, ...text } = draft
     act.mutate(async () => {
-      setSent(await api.sendFeedback({ ...draft, ...(also ? where : { page: '', about: '' }) }))
+      setSent(await api.sendFeedback({ ...text, ...(also ? where : { page: '', about: '' }) }, pictures))
       forgetDraft()
     })
   }
@@ -55,7 +57,7 @@ function Form() {
       </fieldset>
       <label>Title<input type="text" required maxLength={120} placeholder="In a few words" value={draft.title} onChange={(e) => write({ title: e.target.value })} /></label>
       <label>{KINDS[draft.kind].ask}<textarea required rows={5} maxLength={10_000} value={draft.text} onChange={(e) => write({ text: e.target.value })} /></label>
-      <p className="muted small">Only you and the administrators can read it.</p>
+      <PictureField pictures={draft.pictures} change={(pictures) => write({ pictures })} />
       {act.error && <Notice tone="error">{act.error.message}</Notice>}
       <footer>
         <label className="check" title={`${where.page ? `Page: ${where.page}` : 'Page: all files'}\n${where.about}`}><input type="checkbox" checked={also} onChange={(e) => setAlso(e.target.checked)} /> Also send the page, version and browser</label>

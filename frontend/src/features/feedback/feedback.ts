@@ -46,3 +46,18 @@ export const whereFrom = (hash: string, built: string, browser: string) => ({
 /** "2 of your requests updated, 3 to look at on the board", or nothing. */
 export const newsText = ({ answers, board }: FeedbackNews) =>
   [answers && `${answers} of your requests updated`, board && `${board} to look at on the board`].filter(Boolean).join(', ')
+
+// The same limits as in services/feedback.py.
+export const PICTURES = ['image/png', 'image/jpeg', 'image/webp']
+export const MOST_PICTURES = 5
+const MOST_PICTURE_BYTES = 5_000_000
+
+/** The pictures with the new ones, and why some of these are missing. */
+export function addPictures(old: File[], added: File[]): { pictures: File[]; problem: string } {
+  const right = added.filter((x) => PICTURES.includes(x.type)), small = right.filter((x) => x.size <= MOST_PICTURE_BYTES)
+  const pictures = [...old, ...small].slice(0, MOST_PICTURES)
+  const problem = right.length < added.length ? 'Only PNG, JPEG and WebP pictures can be added.'
+    : small.length < right.length ? 'A picture can have 5 MB.'
+    : old.length + small.length > MOST_PICTURES ? `You can add ${MOST_PICTURES} pictures at once.` : ''
+  return { pictures, problem }
+}

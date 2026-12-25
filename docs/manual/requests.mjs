@@ -16,18 +16,18 @@ const ROWS = [
   ['feature', 'Open recordings of other tools without an upload', 'declined', 'Elena Rossi', 50, 1],
 ]
 
-/** Answers what the pages ask about feedback. With `person`, the one who is signed in is this user, else an administrator. */
-export async function requests(page, person) {
+/** Answers what the pages ask about feedback. With `person`, the one who is signed in is this user, else an administrator. `picture` is what the first request shows. */
+export async function requests(page, person, picture) {
   const ago = (days) => new Date(Date.now() - days * DAY - 3_600_000).toISOString()
   const rows = ROWS.map(([kind, title, state, by, days, comments, more], i) => ({
     id: String(i).padStart(32, '0'), kind, title, state, by, mine: by === person, unseen: by === person && i === 0, comments, created_at: ago(days), updated_at: ago(days / 2),
     priority: 'normal', assigned_to: null, assigned_to_id: more?.assigned_to ?? null, waiting: false, ...more,
   }))
   const first = {
-    ...rows[0], text: 'I have exported four signals of vehicle.blf as CSV. The bar stops at 80%, and nothing is saved.\nI expected a file.', page: '#/', about: 'Version of 2026-01-15 08:30 UTC. Mozilla/5.0 (Windows NT 10.0; Win64; x64) Firefox/140.0', can_delete: true,
+    ...rows[0], text: 'I have exported four signals of vehicle.blf as CSV. The bar stops at 80%, and nothing is saved.\nI expected a file.', page: '#/', pictures: ['1'], about: 'Version of 2026-01-15 08:30 UTC. Mozilla/5.0 (Windows NT 10.0; Win64; x64) Firefox/140.0', can_delete: true,
     said: [
-      { id: '1', by: 'Ann Example', text: 'Thank you. Does it also happen with only one signal?', at: ago(1.5) },
-      { id: '2', by: 'Bob Example', text: 'No, one signal works. With two or more it stops.', at: ago(1) },
+      { id: '1', by: 'Ann Example', text: 'Thank you. Does it also happen with only one signal?', at: ago(1.5), pictures: [] },
+      { id: '2', by: 'Bob Example', text: 'No, one signal works. With two or more it stops.', at: ago(1), pictures: [] },
     ],
   }
   const answers = {
@@ -39,6 +39,7 @@ export async function requests(page, person) {
   await page.route('**/api/v1/**', (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
     if (person && path === '/auth/me') return route.fulfill({ json: { user: { id: 'bob', name: person, username: 'bob@example.com', role: 'user' } } })
+    if (path.includes('/pictures/')) return route.fulfill({ contentType: 'image/png', body: picture })
     return answers[path] ? route.fulfill({ json: answers[path] }) : route.fallback()
   })
   return rows

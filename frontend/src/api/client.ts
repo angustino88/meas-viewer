@@ -77,6 +77,13 @@ const send = <T>(method: string, path: string, body?: unknown, signal?: AbortSig
       : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
   })
 
+function sendWith<T>(path: string, body: unknown, pictures: File[]): Promise<T> {
+  const form = new FormData()
+  form.append('body', JSON.stringify(body))
+  for (const x of pictures) form.append('pictures', x)
+  return request<T>(path, { method: 'POST', body: form })
+}
+
 function traceParams(filter: TraceFilter, extra: Record<string, number | string> = {}, sort: TraceSort = null): string {
   const p = new URLSearchParams()
   if (filter.channel !== null) p.set('channel', String(filter.channel))
@@ -131,8 +138,9 @@ export const api = {
   feedbackNews: () => request<FeedbackNews>('/feedback/news'),
   ownFeedback: () => request<FeedbackRow[]>('/feedback'),
   feedback: (id: string) => request<Feedback>(`/feedback/${id}`),
-  sendFeedback: (body: NewFeedback) => send<Feedback>('POST', '/feedback', body),
-  answerFeedback: (id: string, text: string) => send<Feedback>('POST', `/feedback/${id}/comments`, { text }),
+  sendFeedback: (body: NewFeedback, pictures: File[]) => sendWith<Feedback>('/feedback', body, pictures),
+  answerFeedback: (id: string, text: string, pictures: File[]) => sendWith<Feedback>(`/feedback/${id}/comments`, { text }, pictures),
+  feedbackPicture: (id: string, picture: string) => `${BASE}/feedback/${id}/pictures/${picture}`,
   seenFeedback: (id: string) => send<void>('PUT', `/feedback/${id}/seen`),
   removeFeedback: (id: string) => send<void>('DELETE', `/feedback/${id}`),
   changeOwner: (id: string, username: string) => send<{ id: string; name: string; owner: string }>('PUT', `/admin/workspaces/${id}/owner`, { username }),

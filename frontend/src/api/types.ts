@@ -177,8 +177,8 @@ export interface FeedbackRow {
   updated_at: string
 }
 export interface BoardRow extends FeedbackRow { priority: FeedbackPriority; assigned_to_id: string | null; assigned_to: string | null; waiting: boolean }
-/** `priority` and `assigned_to_id` are only for administrators. */
-export interface Feedback extends FeedbackRow { text: string; page: string; about: string; can_delete: boolean; priority: FeedbackPriority | null; assigned_to_id: string | null; said: { id: string; by: string; text: string; at: string }[] }
+/** `priority` and `assigned_to_id` are only for administrators. `pictures` are IDs. */
+export interface Feedback extends FeedbackRow { text: string; page: string; about: string; can_delete: boolean; priority: FeedbackPriority | null; assigned_to_id: string | null; pictures: string[]; said: { id: string; by: string; text: string; at: string; pictures: string[] }[] }
 export interface Board { rows: BoardRow[]; older: number; administrators: { id: string; name: string }[] }
 export type NewFeedback = Pick<Feedback, 'kind' | 'title' | 'text' | 'page' | 'about'>
 export type FeedbackChange = Partial<Pick<BoardRow, 'kind' | 'state' | 'priority' | 'assigned_to_id'>>
