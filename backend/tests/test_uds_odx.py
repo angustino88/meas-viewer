@@ -16,8 +16,10 @@ from app.decoders import uds_odx
 from app.decoders.uds import decode
 from app.decoders.uds_catalog import Catalog, InvalidDescription, from_json, to_json
 from app.decoders.uds_csv import read_csv
+from app.domain import buses
 from app.domain.models import NamesAttachment, NamesFile
 from app.samples_uds import BRAKES, ENGINE, NAMES
+from app.services import names
 from app.storage.local import get_storage
 
 h = bytes.fromhex
@@ -545,11 +547,11 @@ def test_what_was_read_is_kept(client, samples, monkeypatch):
     storage = get_storage()
     kept = storage.converted_names_path(file)
     m = recording(client, samples)
-    client.put(f"{m}/names/{file}")
     # After an update of the tool that reads more, the file is read again.
     kept.write_text("0\n{}")
+    client.put(f"{m}/names/{file}")
     assert "Engine speed = 1726 rpm" in answers(client, m)
-    assert kept.read_text().startswith("2\n{")
+    assert kept.read_text().startswith(f"{names.READER}\n{{")
     client.delete(f"{m}/names/{file}")
     assert client.delete(f"{API}/names/{file}").status_code == 204
     assert not kept.exists() and not storage.names_path(file).exists()
@@ -563,3 +565,17 @@ def test_wrong_files(client):
 def test_decimals():
     assert uds_odx._decimal(1.0) == Decimal(1) and f"{uds_odx._decimal(1.0):f}" == "1"
     assert uds_odx._decimal(0.1) == Decimal("0.1")
+
+
+def test_logical_address_of_an_ecu_on_ethernet():
+    names_of = ("CP_DoIPSecondaryLogicalECUResponseAddress", "CP_DoIPLogicalEcuAddress")
+    ecu = x.layer(
+        "BASE-VARIANT", "Ecu", ids=(0, 0x1001), subset=x.IP,
+        services=[x.reads("a", 1, "X", x.value("V", "byte", 3))], DATA_OBJECT_PROPS=[BYTE],
+    )  # fmt: skip
+    files = {"a.odx-d": x.container("file", [ecu]), "b.odx-cs": x.comparams(x.IP, names_of)}
+    file = uds_odx.convert(x.pack(files))
+    # It is not taken for a CAN identifier, which can be the same number.
+    assert file.ecus == [buses.LOGICAL | 0x1001]
+    assert Catalog([(file, {})]).names([buses.LOGICAL | 0x1001]).dids
+    assert not Catalog([(file, {})]).names([0x1001]).dids

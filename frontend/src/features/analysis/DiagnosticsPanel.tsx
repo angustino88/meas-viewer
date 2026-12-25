@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useEffect, useMemo, useState } from 'react'
 import { api } from '../../api/client'
 import type { Diagnostics } from '../../api/types'
-import { channelName, channelShort } from '../../shared/buses'
+import { busOf, channelName, channelShort, DOIP } from '../../shared/buses'
 import { download } from '../../shared/download'
 import { formatCount, formatLength, formatSeconds } from '../../shared/format'
 import { Dialog, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
@@ -18,7 +18,7 @@ import { useSorted } from './sorting'
 import { useLayout } from '../workspace/shortcuts'
 import { MOST_SIGNALS, useWorkspace } from '../workspace/store'
 
-/** Requests of a tester and the responses of the ECUs: UDS on CAN. Nothing has to be attached for it. */
+/** Requests of a tester and the responses of the ECUs: UDS on CAN and Ethernet. Nothing has to be attached for it. */
 export function DiagnosticsPanel({ measurementId, filename, mine }: { measurementId: string; filename: string; mine: boolean }) {
   const [naming, setNaming] = useState(false)
   // The dialog stays open while the lists get the new names.
@@ -135,7 +135,8 @@ function Lists({ measurementId, filename, names }: { measurementId: string; file
       </div>
       <IdentifiersDialog open={choosing} onClose={() => setChoosing(false)} data={data} own={!!links} />
       {data.until_ns !== null && <Notice tone="warning">This recording has very many diagnostic messages. The list ends at {formatSeconds(data.until_ns, 3)} s.</Notice>}
-      {!all.length ? <p className="empty">No diagnostic messages (UDS on CAN) were found. If you know which CAN identifiers they have, enter them in “Identifiers”.</p>
+      {data.encrypted && <Notice tone="warning">Some diagnostics over Ethernet are encrypted (DoIP with TLS). They cannot be read.</Notice>}
+      {!all.length ? <p className="empty">No diagnostic messages (UDS on CAN or DoIP) were found. If you know which CAN identifiers they have, enter them in “Identifiers”.</p>
         : codes ? <DtcList measurementId={measurementId} data={data} all={allDtcs} rows={dtcs} exchanges={all} open={open} />
         : !rows.length ? <p className="empty">No diagnostic message matches this filter.</p>
           : (
@@ -148,11 +149,11 @@ function Lists({ measurementId, filename, names }: { measurementId: string; file
   )
 }
 
-const columnsFor = (extended: boolean): Column[] => [
-  { title: 'Show', width: '40px', hint: 'Only the frames of this ECU and the tester in the trace, at this time' },
+const columnsFor = (width: string, packed: boolean): Column[] => [
+  { title: 'Show', width: '40px', hint: 'Only the frames of this ECU and the tester in the trace, at this time. On Ethernet: all frames of DoIP' },
   { title: 'Start (s)', width: '64px', right: true },
-  { title: 'Ch', width: '16px', right: true },
-  { title: 'Request → response', width: extended ? '172px' : '108px', hint: 'CAN identifiers of the request and of the ECU that answers' },
+  { title: 'Ch', width: packed ? '24px' : '16px', right: true },
+  { title: 'Request → response', width, hint: 'CAN identifiers of the request and of the ECU that answers. On Ethernet, the addresses of the tester and the ECU' },
   { title: 'Service', width: 'minmax(90px, 1fr)' },
   { title: 'Request', width: 'minmax(100px, 1.3fr)' },
   { title: 'Response', width: 'minmax(120px, 1.7fr)' },
@@ -161,7 +162,10 @@ const columnsFor = (extended: boolean): Column[] => [
 
 function Exchanges({ rows: chosen, picked, pick }: { rows: Exchange[]; picked: number | null; pick: (row: number) => void }) {
   const { rows, sorting } = useSorted(chosen, [null, null, null, (r) => r.ids, (r) => r.sid, (r) => r.asked || null, (r) => resultText(r), (r) => r.after_ns])
-  const columns = useMemo(() => columnsFor(chosen.some((r) => r.ecu.extended)), [chosen])
+  const columns = useMemo(() => {
+    const packed = chosen.some((r) => busOf(r.channel) === DOIP)
+    return columnsFor(chosen.some((r) => r.ecu.extended) ? '172px' : packed ? '126px' : '108px', packed)
+  }, [chosen])
   const at = picked === null ? -1 : rows.findIndex((r) => r.row === picked)
   function show(i: number) {
     pick(rows[i]!.row)
@@ -178,7 +182,7 @@ function Exchanges({ rows: chosen, picked, pick }: { rows: Exchange[]; picked: n
       cells={(i) => {
         const r = rows[i]!
         const result = resultText(r)
-        const wrong = r.state === 'negative' || r.state === 'pending'
+        const wrong = r.state === 'negative' || r.state === 'pending' || r.state === 'refused'
         return [
           '', formatSeconds(Math.round(r.start_ns / 1e6) * 1e6, 3), <span title={channelName(r.channel)}>{channelShort(r.channel)}</span>, <span title={r.ids}>{r.ids}</span>,
           <span title={r.service}><b>{sidText(r.sid)}</b> {r.service}</span>, <span title={r.asked}>{r.request_id === null ? <span className="muted">not recorded</span> : r.asked}</span>,
@@ -201,12 +205,11 @@ function Details({ measurementId, links, of, data }: { measurementId: string; li
   if (found.error) return <aside className="diagnostic"><Notice tone="error">{found.error.message}</Notice></aside>
   if (!found.data) return <aside className="diagnostic"><p className="empty"><Spinner label="Loading" /></p></aside>
   const { request, response, sources } = found.data
-  const from = (i: number | null) => (i === null ? '' : of.ids.split(' → ')[i === of.request_id ? 0 : 1])
   return (
     <aside className="diagnostic" aria-label="Request and response" key={of.row}>
       <Curves measurementId={measurementId} of={of} />
-      {request && <Message title="Request" from={from(of.request_id)!} message={request} />}
-      {response ? <Message title="Response" from={from(of.response_id)!} message={response} /> : <p className="muted">{resultText(of)}</p>}
+      {request && <Message title="Request" from={of.sides[0]} message={request} />}
+      {response ? <Message title="Response" from={of.sides[1]} message={response} /> : <p className="muted">{resultText(of)}</p>}
       {data.links.length > 0 && of.pending > 0 && <p className="muted small">Before that, the ECU has asked for more time {of.pending === 1 ? 'once' : `${of.pending} times`} (NRC 0x78).</p>}
       {sources.length > 0 && <p className="muted small">Names from {sourcesText(sources)}</p>}
     </aside>
@@ -245,7 +248,8 @@ function IdentifiersDialog({ open, onClose, data, own }: { open: boolean; onClos
 const EMPTY: Pair = { channel: '1', request: '', response: '' }
 
 function Identifiers({ data, own, done }: { data: Diagnostics; own: boolean; done: () => void }) {
-  const [pairs, setPairs] = useState<Pair[]>(() => (data.links.length ? pairsOf(data) : [EMPTY]))
+  const known = useMemo(() => pairsOf(data), [data])
+  const [pairs, setPairs] = useState<Pair[]>(known.length ? known : [EMPTY])
   const [error, setError] = useState('')
   const set = (i: number, patch: Partial<Pair>) => { setError(''); setPairs(pairs.map((p, n) => (n === i ? { ...p, ...patch } : p))) }
   const use = (links: string) => { useDiagnostics.setState({ links, ecu: null, service: null }); done() }
@@ -257,7 +261,8 @@ function Identifiers({ data, own, done }: { data: Diagnostics; own: boolean; don
   }
   return (
     <form onSubmit={submit}>
-      <p>{own ? 'These are your own identifiers.' : 'These identifiers were found by what their frames contain.'} Change them if an ECU is missing or wrong. An identifier for requests to all ECUs, such as 0x7DF, has a line for each ECU that answers.</p>
+      <p>{own ? 'These are your own identifiers. Change them if an ECU is missing or wrong.' : known.length ? 'These identifiers were found by what their frames contain. Change them if an ECU is missing or wrong.' : 'No identifiers were found on CAN. Enter them if an ECU is missing.'} An identifier for requests to all ECUs, such as 0x7DF, has a line for each ECU that answers.</p>
+      {data.ids.some((x) => busOf(x.channel) === DOIP) && <p>The ECUs on Ethernet (DoIP) are not in this list. Their messages say from whom they are.</p>}
       <table className="identifiers">
         <thead><tr><th>CAN channel</th><th>Request ID</th><th>Response ID</th><th /></tr></thead>
         <tbody>

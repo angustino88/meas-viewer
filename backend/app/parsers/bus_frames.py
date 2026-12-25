@@ -2,6 +2,7 @@
 
 import struct
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from typing import NamedTuple
 
 from app.domain import buses
@@ -97,10 +98,18 @@ def packed_pdus(payload: bytes) -> list[tuple[int, bytes]]:
     return found
 
 
-def _dissect(frame: bytes) -> tuple[int, bytes]:
-    """The identifier of an Ethernet frame, and what UDP or TCP carry in it."""
-    if len(frame) < 14:
-        return 0, b""
+@dataclass(slots=True)
+class _IpPacket:
+    protocol: int
+    at: int  # where its content begins
+    end: int  # as it says
+    first: bool  # not a later fragment
+    whole: bool  # not a fragment
+    ends: bytes  # both addresses
+
+
+def _ip_packet(frame: bytes) -> tuple[int, _IpPacket | None]:
+    """The EtherType, and what is in the frame if it is an IP packet."""
     at = 12
     kind = int.from_bytes(frame[at : at + 2])
     while kind in _VLAN_TAGS and at + 6 <= len(frame):
@@ -110,17 +119,51 @@ def _dissect(frame: bytes) -> tuple[int, bytes]:
     if kind == 0x0800 and len(frame) >= at + 20:
         size, total = 4 * (frame[at] & 15), int.from_bytes(frame[at + 2 : at + 4])
         parts = int.from_bytes(frame[at + 6 : at + 8]) & 0x3FFF  # more to come, or not the first
-        protocol, end = frame[at + 9], at + total
+        protocol, end, ends = frame[at + 9], at + total, frame[at + 12 : at + 20]
         first, whole = not parts & 0x1FFF, not parts
         at += max(size, 20)
     elif kind == 0x86DD and len(frame) >= at + 40:
         protocol, end = frame[at + 6], at + 40 + int.from_bytes(frame[at + 4 : at + 6])
         first = whole = True
+        ends = frame[at + 8 : at + 40]
         at += 40
         while protocol in _IPV6_EXTENSIONS and at + 8 <= len(frame):
             protocol, at = frame[at], at + 8 * (frame[at + 1] + 1)
     else:
+        return kind, None
+    return kind, _IpPacket(protocol, at, end, first, whole, ends)
+
+
+@dataclass(slots=True)
+class TcpSegment:
+    ends: bytes  # addresses and ports: from whom to whom
+    ports: tuple[int, int]
+    sequence: int
+    flags: int
+    data: bytes
+
+
+def tcp_segment(frame: bytes) -> TcpSegment | None:
+    """None: something else, or not a whole packet."""
+    if len(frame) < 14:
+        return None
+    _, ip = _ip_packet(frame)
+    if ip is None or ip.protocol != buses.TCP or not ip.whole or ip.at + 20 > len(frame):
+        return None
+    at = ip.at
+    source, target, sequence, _, size, flags = struct.unpack_from(">HHIIBB", frame, at)
+    data = frame[at + max(4 * (size >> 4), 20) : max(ip.end, at)]
+    return TcpSegment(ip.ends + frame[at : at + 4], (source, target), sequence, flags, data)
+
+
+def _dissect(frame: bytes) -> tuple[int, bytes]:
+    """The identifier of an Ethernet frame, and what UDP or TCP carry in it."""
+    if len(frame) < 14:
+        return 0, b""
+    kind, ip = _ip_packet(frame)
+    if ip is None:
         return buses.ethernet_id(kind), b""
+    protocol, at, end, first, whole = ip.protocol, ip.at, ip.end, ip.first, ip.whole
     if protocol not in (buses.TCP, buses.UDP) or not first or at + 8 > len(frame):
         return buses.ethernet_id(kind, protocol), b""
     # One of the two is the known port of a service, and the other can be any free one, which

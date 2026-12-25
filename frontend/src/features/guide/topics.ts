@@ -111,11 +111,11 @@ export const TOPICS: Topic[] = [
   {
     id: 'diagnostics', title: 'Read trouble codes (DTCs)', picture: diagnostics, manual: 'dtcs', canLogOnly: true,
     steps: [
-      'Open **Diagnostics**. Requests of a tester and the responses of the ECUs are found by themselves, for UDS on CAN and CAN FD. No file is needed.',
+      'Open **Diagnostics**. Requests of a tester and the responses of the ECUs are found by themselves, for UDS on CAN, CAN FD and Ethernet (DoIP). No file is needed.',
       'Click **DTCs** to see each trouble code of every ECU once. **Messages** has all requests with their responses.',
       'Choose what you look for in **All DTCs**, such as **Back after clearing**.',
       'Click a DTC to see its history on the right: each new status, and when it was cleared.',
-      'An ECU is missing? Enter its CAN IDs in **Identifiers**.',
+      'An ECU on CAN is missing? Enter its CAN IDs in **Identifiers**.',
     ],
     tips: [
       '**Message** in the history opens the message with all its bytes, and **Trace** its frames.',

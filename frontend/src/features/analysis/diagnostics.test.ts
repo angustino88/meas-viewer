@@ -8,7 +8,7 @@ beforeEach(resetDiagnostics)
 
 const id = (can_id: number, channel = 1) => ({ channel, can_id, extended: can_id > 0x7ff })
 const row = (request_id: number | null, response_id: number | null, sid: number, more: Partial<DiagnosticRow> = {}): DiagnosticRow => ({
-  request_id, response_id, sid, service: 'Service', asked: '', answered: '', numbers: '', state: 'positive', start_ns: 1e9, end_ns: 2e9, after_ns: 5e6, pending: 0, problem: null, ...more,
+  request_id, response_id, sid, service: 'Service', asked: '', answered: '', numbers: '', state: 'positive', start_ns: 1e9, end_ns: 2e9, after_ns: 5e6, pending: 0, problem: null, refused: null, ...more,
 })
 const BITS = ['testFailed', 'testFailedThisOperationCycle', 'pendingDTC', 'confirmedDTC', 'testNotCompletedSinceLastClear', 'testFailedSinceLastClear', 'testNotCompletedThisOperationCycle', 'warningIndicatorRequested']
 const entry = (at: number, kind: DtcEntry['kind'], status: number | null = null, group: string | null = null): DtcEntry => ({ row: at, at_ns: at * 1e9, kind, status, group })
@@ -23,7 +23,7 @@ const data: Diagnostics = {
     dtc(3, 0x030100, 'P0301-00', { unasked: 2 }),
     dtc(3, 0x030100, 'P0301-00', { memory: '0x18', fault: false, first_status: 0x50, history: [entry(1, 'read', 0x50)] }),
   ],
-  status: 'ready', until_ns: null,
+  status: 'ready', until_ns: null, encrypted: false,
   ids: [id(0x7df), id(0x7e8), id(0x7e0), id(0x77c), id(0x712), id(0x18da10f1, 2)],
   links: [[0, 1], [0, 3], [2, 1], [4, 3], [5, null]],
   rows: [
@@ -167,4 +167,39 @@ it('finds the ECU in a file only when it is certain', () => {
 
 it('says from where names are', () => {
   expect(sourcesText([{ file: 'a.pdx', layer: 'Diesel' }, { file: 'b.csv', layer: '' }])).toBe('a.pdx (Diesel), b.csv')
+})
+
+const packed = (can_id: number) => ({ channel: 5001, can_id, extended: false })
+const ethernet: Diagnostics = {
+  ...data, dtcs: [dtc(1, 0x030100, 'P0301-00')],
+  // To the engine, the engine, to all, the brakes, to one that is not there, and an address that needs all 32 bits
+  ids: [packed(0x0e801001), packed(0x10010000), packed(0x0e80e400), packed(0x10020000), packed(0x0e801003), packed(0xf0000000), id(0x7e8)],
+  links: [[0, 1], [2, 1], [2, 3], [4, null], [null, 5], [null, 6]],
+  rows: [
+    row(0, 1, 0x22), row(2, 3, 0x10), row(4, null, 0x22, { state: 'refused', refused: 'Target unreachable' }),
+    row(2, null, 0x3e, { state: 'silent' }), row(null, 5, 0x22, { state: 'alone' }),
+  ],
+}
+
+it('shows the addresses of diagnostics over Ethernet', () => {
+  const rows = exchangesOf(ethernet)
+  expect(rows.map((r) => r.ids)).toEqual(['0x0E80 → 0x1001', '0x0E80 → 0xE400, 0x1002', '0x0E80 → 0x1003', '0x0E80 → 0xE400', '– → 0xF000'])
+  expect(rows[1]!.sides).toEqual(['0x0E80 to 0xE400', '0x1002'])
+  expect(rows[0]!.messages).toEqual(['3001-63458']) // all frames of TCP 13400
+  expect(choicesOf(rows).ecus.map((x) => x.name)).toEqual(['0x1001', '0x1002', '0x1003', '0xE400', '0xF000'])
+  expect(resultText(rows[2]!)).toBe('Not delivered: Target unreachable')
+  expect(chosenExchanges(rows, { ...useDiagnostics.getInitialState(), result: 'none' }).map((r) => r.row)).toEqual([2])
+  expect(csvText(diagnosticsTable(rows.slice(2, 3), ethernet.ids))).toContain('DoIP 1,0x0E80 to 0x1003,,0x22,Service,,not delivered: Target unreachable')
+  expect(dtcRows(ethernet)[0]!.ecuText).toBe('0x1001')
+  expect(pairsOf(ethernet)).toEqual([{ channel: '1', request: '', response: '0x7E8' }])
+})
+
+it('does not mix up addresses and CAN identifiers', () => {
+  const ecus = ecusOf({ ...ethernet, ids: [...ethernet.ids.slice(0, 6), id(0x1001)] })
+  expect(ecus.map((x) => x.name)).toEqual(['0x1001', '0x1001', '0x1002', '0xF000'])
+  const layer = (name: string, ...ids: number[]): NamesLayer => ({ name, title: name, ids, base: '', dids: 1, dtcs: 0 })
+  const layers = [layer('can', 0x1001), layer('ip', 2 ** 32 + 0x1001)]
+  expect(ecus.slice(0, 2).map((x) => layerOf(layers, x)?.name)).toEqual(['can', 'ip'])
+  expect(layerNotice(layers.slice(0, 1), ecus[1]!, undefined)).toContain('does not say all identifiers')
+  expect(namesText({ dids: 1, dtcs: 0, ecus: [2 ** 32 + 0x1001], layers: [] })).toContain('0x1001')
 })

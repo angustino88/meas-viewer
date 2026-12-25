@@ -10,7 +10,7 @@ SINGLE, FIRST, CONSECUTIVE = range(3)  # upper half of the first byte
 
 KEEP = 65_536  # bytes of a message that are kept
 KEEP_TRANSFER = 64  # of TransferData: the content of a flash file, which nobody reads here
-_TRANSFER = (0x36, 0x76)
+TRANSFER = (0x36, 0x76)
 
 INTERRUPTED = "Another message has started before this one was complete."
 SEQUENCE = "A frame of this message is missing."
@@ -25,6 +25,8 @@ class Message:
     length: int  # that the message has, or should have
     frames: int
     problem: str | None = None
+    refused: str | None = None  # of a request over IP: why no ECU has got it
+    tester: int | None = None  # of a response over IP: for whom it is
 
 
 class Assembler:
@@ -81,7 +83,7 @@ class Assembler:
         self._open.frames += 1
         self._received += len(data)
         first = self._data[0] if self._data else data[0]
-        keep = KEEP_TRANSFER if first in _TRANSFER else KEEP
+        keep = KEEP_TRANSFER if first in TRANSFER else KEEP
         if len(self._data) < keep:
             self._data += data[: keep - len(self._data)]
 

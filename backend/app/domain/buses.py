@@ -9,10 +9,12 @@ All buses share the columns of a CAN frame. A channel number belongs to one bus 
 - Ethernet: what a frame is for, see `ethernet_id`.
 - PDU: what is packed in the UDP and TCP frames of the Ethernet channel with the same number: the
   32-bit header ID of an AUTOSAR PDU, or service and method of a SOME/IP message.
+- DoIP: only in the results of the diagnostics, not a bus of frames. What is in the TCP connections
+  of the Ethernet channel with the same number, see `doip_id`.
 """
 
-CAN, LIN, FLEXRAY, ETHERNET, PDU = range(5)
-NAMES = ("CAN", "LIN", "FlexRay", "Ethernet", "Ethernet PDU")
+CAN, LIN, FLEXRAY, ETHERNET, PDU, DOIP = range(6)
+NAMES = ("CAN", "LIN", "FlexRay", "Ethernet", "Ethernet PDU", "DoIP")
 STEP = 1000
 
 
@@ -71,6 +73,36 @@ _ETHER_TYPES = {
 def ethernet_id(ether_type: int, protocol: int = 0, port: int = 0) -> int:
     """The EtherType, or the protocol and the port of an IP packet."""
     return protocol << 16 | port if protocol else ether_type
+
+
+# DoIP. An ECU has a logical address there instead of CAN identifiers.
+
+LOGICAL = 1 << 32  # in a number of an ECU: this is a logical address, and no CAN identifier
+
+
+def doip_id(source: int, target: int) -> int:
+    """Of a request: from the tester to the ECU. Of a response, the target is left out (0), because
+    it is the same ECU for every tester."""
+    return source << 16 | target
+
+
+def ecu_number(channel: int, identifier: int) -> int:
+    """By which files with names know an ECU: a CAN identifier or a logical address."""
+    if bus_of(channel) != DOIP:
+        return identifier
+    return LOGICAL | (identifier & 0xFFFF or identifier >> 16)
+
+
+def plain_number(number: int) -> int:
+    """As the user writes it in a file, where nothing says which of both it is."""
+    return number & ~LOGICAL
+
+
+def ecu_name(channel: int, identifier: int, extended: bool) -> str:
+    """As the browser writes it."""
+    if bus_of(channel) == DOIP:
+        return f"0x{plain_number(ecu_number(channel, identifier)):04X}"
+    return f"0x{identifier:0{8 if extended else 3}X}"
 
 
 def identifier_name(channel: int, identifier: int, extended: bool) -> str:

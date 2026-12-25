@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { DiagnosticRow, Diagnostics, Dtc, DtcEntry, NamesFile, NamesLayer, NamesSource } from '../../api/types'
-import { channelCell, channelName, idText } from '../../shared/buses'
+import { busOf, CAN, channelCell, channelName, DOIP, doipFrames, ecuNumber, ecuNumberText, idText, isLogical } from '../../shared/buses'
 import { formatCount } from '../../shared/format'
 import { keyOf } from '../trace/messages'
 import type { Cell } from './busTable'
@@ -31,6 +31,8 @@ export const LINKS = new RegExp(`^(${KEY})?\\.(${KEY})?(,(${KEY})?\\.(${KEY})?)*
 
 type Id = Diagnostics['ids'][number]
 const keyFor = (id: Id) => keyOf({ ...id, error: false })!
+/** The one that is asked. A request of DoIP says it. */
+const targetOf = (id: Id): Id => (busOf(id.channel) === DOIP && id.can_id & 0xffff ? { ...id, can_id: (id.can_id & 0xffff) * 0x10000 } : id)
 export const sidText = (sid: number) => `0x${sid.toString(16).toUpperCase().padStart(2, '0')}`
 
 /** A row with what the list shows of it. */
@@ -38,6 +40,7 @@ export interface Exchange extends DiagnosticRow {
   row: number // in the whole list
   channel: number
   ecu: Id // that answers, or should have
+  sides: [request: string, response: string] // from whom each message is
   ids: string // "0x7E0 → 0x7E8"
   messages: string[] // for the trace
 }
@@ -49,17 +52,26 @@ export function exchangesOf({ ids, links, rows }: Diagnostics): Exchange[] {
     // Without an answer: the one ECU that is asked with this identifier, but not if there are several.
     const all = partners.get(r.request_id ?? -1) ?? []
     const answering = r.response_id ?? (all.length === 1 ? all[0]! : null)
-    const ecu = ids[answering ?? r.request_id!]!
-    const both = [r.request_id, r.response_id].map((i) => (i === null ? null : ids[i]!))
+    const asked = r.request_id === null ? null : ids[r.request_id]!
+    const packed = busOf((asked ?? ids[answering!]!).channel) === DOIP
+    const ecu = packed && r.response_id === null ? targetOf(asked!) : ids[answering ?? r.request_id!]!
+    const sides: Exchange['sides'] = [asked ? idText(asked) : '–', r.response_id === null ? '–' : idText(ids[r.response_id]!)]
     return {
-      ...r, row, ecu, channel: ecu.channel, ids: both.map((id) => (id ? idText(id) : '–')).join(' → '),
-      messages: [...new Set([r.request_id, answering].filter((i) => i !== null).map((i) => keyFor(ids[i]!)))],
+      ...r, row, ecu, channel: ecu.channel, sides, ids: packed ? addressesOf(asked, ecu) : sides.join(' → '),
+      messages: packed ? [keyFor(doipFrames(ecu.channel))] : [...new Set([r.request_id, answering].filter((i) => i !== null).map((i) => keyFor(ids[i]!)))],
     }
   })
 }
 
+/** "0x0E80 → 0x1001". One that answers to a request to several ECUs comes after their address. */
+function addressesOf(asked: Id | null, ecu: Id): string {
+  if (!asked) return `– → ${idText(ecu)}`
+  const [tester, target] = idText(asked).split(' to ')
+  return `${tester} → ${target}${target === idText(ecu) ? '' : `, ${idText(ecu)}`}`
+}
+
 const isResult = (r: Exchange, result: DiagnosticResult) =>
-  (result === 'problem' ? !!r.problem || r.state === 'alone' : result === 'none' ? r.state === 'none' || r.state === 'pending' : r.state === 'negative')
+  (result === 'problem' ? !!r.problem || r.state === 'alone' : result === 'none' ? r.state === 'none' || r.state === 'pending' || r.state === 'refused' : r.state === 'negative')
 
 /** Several words, each of which has to be there. */
 export function chosenExchanges(all: Exchange[], { search, service, ecu, result, present }: Omit<DiagnosticsState, 'links' | 'view' | 'dtcs'>): Exchange[] {
@@ -83,9 +95,10 @@ export function choicesOf(all: Exchange[]): { services: { sid: number; name: str
   }
 }
 
-export function resultText({ state, answered, sid, pending }: Pick<DiagnosticRow, 'state' | 'answered' | 'sid' | 'pending'>): string {
+export function resultText({ state, answered, sid, pending, refused }: Pick<DiagnosticRow, 'state' | 'answered' | 'sid' | 'pending' | 'refused'>): string {
   if (state === 'silent') return 'No answer wanted'
   if (state === 'none') return 'No answer'
+  if (state === 'refused') return `Not delivered: ${refused}`
   if (state === 'pending') return `Only “pending”${pending > 1 ? `, ${pending} times` : ''}`
   return answered || (state === 'negative' ? `Negative response to ${sidText(sid)}` : 'OK')
 }
@@ -97,7 +110,7 @@ export const diagnosticsTable = (rows: Exchange[], ids: Id[]): Cell[][] => {
     ['Start (s)', 'Channel', 'Request ID', 'Response ID', 'Service', 'Name', 'Request', 'Result', 'Response', 'Response time (ms)', 'Pending', 'Problem'],
     ...rows.map((r) => [
       (r.start_ns / 1e9).toFixed(6), channelCell(r.channel), name(r.request_id), name(r.response_id), sidText(r.sid), r.service, r.asked,
-      r.state === 'alone' ? 'without a request' : r.state === 'none' ? 'no answer' : r.state === 'silent' ? 'no answer wanted' : r.state,
+      r.state === 'alone' ? 'without a request' : r.state === 'none' ? 'no answer' : r.state === 'silent' ? 'no answer wanted' : r.state === 'refused' ? `not delivered: ${r.refused}` : r.state,
       r.answered, r.after_ns === null ? null : r.after_ns / 1e6, r.pending, r.problem,
     ]),
   ]
@@ -188,11 +201,11 @@ export function namesText({ dids, dtcs, ecus, layers }: Pick<NamesFile, 'dids' |
   const variants = layers.filter((x) => x.base).length
   const what = [count(dids, 'DID'), count(dtcs, 'DTC'), count(layers.length - variants, 'ECU'), count(variants, 'variant')].filter(Boolean).join(', ')
   if (!ecus.length || layers.length) return what
-  const some = ecus.slice(0, 3).map(hexId).join(', ')
+  const some = ecus.slice(0, 3).map(ecuNumberText).join(', ')
   return `${what}, with some only for ${some}${ecus.length > 3 ? ` and ${formatCount(ecus.length - 3)} more` : ''}`
 }
 
-/** An ECU of the recording: `id` is the identifier of its responses, by which a choice is kept. */
+/** An ECU of the recording: `id` is the number of its responses, by which a choice is kept. */
 export interface Ecu { id: number; ids: number[]; name: string }
 
 export function ecusOf({ ids, links }: Diagnostics): Ecu[] {
@@ -200,12 +213,11 @@ export function ecusOf({ ids, links }: Diagnostics): Ecu[] {
   for (const [request, response] of links) {
     // Without a response, it is not known whether there is an ECU at all.
     if (response === null) continue
-    const id = ids[response]!.can_id
-    found.set(id, (found.get(id) ?? new Set([id])).add(request === null ? id : ids[request]!.can_id))
+    const [id, asked] = [response, request ?? response].map((i) => ecuNumber(ids[i]!.channel, ids[i]!.can_id)) as [number, number]
+    found.set(id, (found.get(id) ?? new Set([id])).add(asked))
   }
-  return [...found].sort(([a], [b]) => a - b).map(([id, all]) => ({ id, ids: [...all], name: hexId(id) }))
+  return [...found].sort(([a], [b]) => a - b).map(([id, all]) => ({ id, ids: [...all], name: ecuNumberText(id) }))
 }
-const hexId = (id: number) => `0x${id.toString(16).toUpperCase()}`
 
 /** The ECU in the file with these identifiers, but not if there are several. The same rule is in uds_catalog.py. */
 export function layerOf(layers: NamesLayer[], ecu: Ecu): NamesLayer | null {
@@ -225,7 +237,8 @@ export function layerNotice(layers: NamesLayer[], ecu: Ecu, choice: string | und
     return variants ? `The file has ${variants === 1 ? 'a variant' : `${variants} variants`} of this ECU. Choose the one in your vehicle.` : ''
   }
   if (layers.some((x) => x.ids.some((id) => ecu.ids.includes(id)))) return 'Several ECUs in the file have these identifiers. Choose one.'
-  return layers.some((x) => !x.ids.length) ? 'The file does not say all identifiers. If this ECU is in it, choose it.' : ''
+  const kind = isLogical(ecu.id)
+  return layers.some((x) => !x.ids.some((id) => isLogical(id) === kind)) ? 'The file does not say all identifiers. If this ECU is in it, choose it.' : ''
 }
 
 export const sourcesText = (sources: NamesSource[]) =>
@@ -235,7 +248,8 @@ export const sourcesText = (sources: NamesSource[]) =>
 
 export interface Pair { channel: string; request: string; response: string }
 
-export const pairsOf = ({ ids, links }: Diagnostics): Pair[] => links.map((pair) => {
+/** Only those of CAN: a message of DoIP says itself from whom it is. */
+export const pairsOf = ({ ids, links }: Diagnostics): Pair[] => links.filter((pair) => busOf(ids[pair[0] ?? pair[1]!]!.channel) === CAN).map((pair) => {
   const [request, response] = pair.map((i) => (i === null ? '' : idText(ids[i]!)))
   return { channel: String(ids[pair[0] ?? pair[1]!]!.channel), request: request!, response: response! }
 })

@@ -96,7 +96,7 @@ def open_measurement(
         # After the upload there was maybe no DBC that fits, but now there is one.
         before = m.auto_dbc
         databases.attach_known(s, m, storage)
-        if names.attach_known(s, m):
+        if names.attach_known(s, m, storage):
             uds_signals.renew(s, m, storage)
         s.refresh(m, ["auto_dbc"])
         if before and not m.auto_dbc:

@@ -590,7 +590,8 @@ export interface DiagnosticRow extends TimeRange {
   asked: string
   answered: string
   numbers: string // "0xF190 0xF40C": of the identifiers and routines, whose names are in the texts
-  state: 'positive' | 'negative' | 'pending' | 'silent' | 'none' | 'alone' // silent: no answer wanted. alone: a response without a request
+  state: 'positive' | 'negative' | 'pending' | 'silent' | 'none' | 'alone' | 'refused' // silent: no answer wanted. alone: a response without a request. refused: not given to the ECU
+  refused: string | null // why
   after_ns: number | null
   pending: number // how often the ECU has asked for more time
   problem: string | null
@@ -600,6 +601,7 @@ export interface Diagnostics {
   ids: Pick<Identifier, 'channel' | 'can_id' | 'extended'>[]
   links: [request: number | null, response: number | null][]
   until_ns: number | null // where the list ends, when there were too many messages
+  encrypted: boolean // there is also DoIP that nobody can read
   rows: DiagnosticRow[]
   status_bits: string[] // their names, the lowest bit first
   dtcs: Dtc[]
@@ -629,7 +631,7 @@ export interface Dtc {
 export interface NamesLayer {
   name: string
   title: string
-  ids: number[] // CAN identifiers. Empty: the file does not say them
+  ids: number[] // see ecuNumber. Empty: the file does not say them
   base: string // of a variant: the name of the ECU
   dids: number
   dtcs: number
@@ -644,7 +646,7 @@ export interface UsedNames {
   same_as: string | null // the recording because of which it is used automatically
   format: string
   layers: NamesLayer[]
-  choices: Record<string, string> // CAN identifier of an ECU: name of a layer, or empty for none
+  choices: Record<string, string> // number of an ECU: name of a layer, or empty for none
 }
 export interface DiagnosticField { name: string; value: string; first: number; length: number; children: DiagnosticField[] }
 export interface DiagnosticMessage {

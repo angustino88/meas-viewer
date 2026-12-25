@@ -342,8 +342,8 @@ class NamesFile(Base):
     checksum: Mapped[str] = mapped_column(String(64))
     dids: Mapped[int] = mapped_column(Integer)
     dtcs: Mapped[int] = mapped_column(Integer)
-    # CAN identifiers of the ECUs that it names. Empty: a CSV file is for all of them, and another
-    # one does not say it
+    # Numbers of the ECUs that it names, see buses.ecu_number. Empty: a CSV file is for all of
+    # them, and another one does not say it
     ecus: Mapped[list] = mapped_column(JSON, default=list)
     format: Mapped[str] = mapped_column(String(8), default="csv", server_default="csv")
     # ECUs and their variants, see schemas.NamesLayer. Empty for a CSV file
@@ -367,7 +367,7 @@ class NamesAttachment(Base):
     file_id: Mapped[str] = mapped_column(ForeignKey("names_files.id"), primary_key=True)
     same_as: Mapped[str | None] = mapped_column(String(255))  # attached by itself, as in this one
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
-    # What the user has chosen: CAN identifier of an ECU: name of a layer, or empty for none
+    # What the user has chosen: number of an ECU: name of a layer, or empty for none
     choices: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
 
     file: Mapped[NamesFile] = relationship()

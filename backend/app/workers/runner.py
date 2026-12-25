@@ -102,7 +102,7 @@ def _run(job_id: str, measurement_id: str, kind: str, payload: dict) -> None:
         with session_scope() as s:
             m = s.get_one(Measurement, measurement_id)
             databases.attach_known(s, m, storage)
-            names.attach_known(s, m)
+            names.attach_known(s, m, storage)
     elif kind == "unpack":
         archives.unpack(measurement_id, storage, report)
     elif kind == "convert":

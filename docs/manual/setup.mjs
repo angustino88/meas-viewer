@@ -154,8 +154,8 @@ export async function setup(folder, ann, bob, page) {
   await attach(ann, network, ids.container, [arxml(1)])
   await addDatabase(ann, network, 'sample_network_v2.arxml', nextNetwork(join(samples, 'sample_network.arxml')))
   ids.diagnostics = await upload(ann, fresh, join(samples, 'diagnostics.blf'), 'diagnostics.blf')
-  const describe = async (id, name) => {
-    const file = await ann.request.post(`${API}/names?workspace=${fresh}`, { multipart: { file: { name, mimeType: 'application/octet-stream', buffer: readFileSync(join(samples, name)) } }, headers: { Origin: WEB } })
+  const describe = async (id, name, workspace = fresh) => {
+    const file = await ann.request.post(`${API}/names?workspace=${workspace}`, { multipart: { file: { name, mimeType: 'application/octet-stream', buffer: readFileSync(join(samples, name)) } }, headers: { Origin: WEB } })
     if (!file.ok()) throw new Error(await file.text())
     const names = (await file.json()).id
     await ask(ann, 'PUT', `/measurements/${id}/names/${names}`)
@@ -167,6 +167,8 @@ export async function setup(folder, ann, bob, page) {
   const vehicle = await describe(ids.described, 'diagnostics_vehicle.pdx')
   await describe(ids.described, 'diagnostics_gateway.cdd')
   await ask(ann, 'PUT', `/measurements/${ids.described}/names/${vehicle}/choice`, { ecu: 0x7e8, layer: 'Engine_petrol' })
+  ids.ethernet = await upload(ann, network, join(samples, 'diagnostics_ethernet.blf'), 'ethernet.blf')
+  await describe(ids.ethernet, 'diagnostics_ethernet_names.csv', network)
   ids.nameless = await upload(ann, fresh, join(samples, 'sample.blf'), 'without_dbc.blf')
   await ask(ann, 'DELETE', `/measurements/${await upload(ann, network, join(samples, 'sample.asc'), 'wrong_file.asc')}`)
 

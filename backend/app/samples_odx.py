@@ -154,14 +154,18 @@ def dtc_dop(number: str, codes: dict[int, str], bits: int = 24) -> str:
     )
 
 
+CAN, IP = "ISO_15765_2", "ISO_13400_2"  # where the identifiers of ECUs are described
+
+
 def layer(
     kind: str,
     name: str,
     title: str = "",
     parent: str = "",
-    ids: tuple[int, int] | None = None,
+    ids: Sequence[int] | None = None,
     services: Sequence[dict[str, str]] = (),
     left_out: Sequence[str] = (),
+    subset: str = CAN,
     **spec: Sequence[str],
 ) -> str:
     """`spec`: elements of the dictionary, such as DATA_OBJECT_PROPS. `parent`: a base variant."""
@@ -180,8 +184,8 @@ def layer(
                 tag(
                     "COMPARAM-REF",
                     tag("COMPLEX-VALUE", *numbers),
-                    ID_REF="ISO_15765_2.CP_UniqueRespIdTable",
-                    DOCREF="ISO_15765_2",
+                    ID_REF=f"{subset}.CP_UniqueRespIdTable",
+                    DOCREF=subset,
                     DOCTYPE="COMPARAM-SUBSET",
                 ),
             )
@@ -221,16 +225,18 @@ def container(name: str, bases: Sequence[str], variants: Sequence[str] = ()) -> 
     )
 
 
-def comparams() -> str:
-    """The part of ISO 15765-2 with the CAN identifiers of an ECU."""
+def comparams(
+    subset: str = CAN, names: Sequence[str] = ("CP_CanPhysReqId", "CP_CanRespUSDTId")
+) -> str:
+    """The part of a standard with the identifiers of an ECU."""
 
     def param(name: str) -> str:
         return tag(
             "COMPARAM",
             named(name),
             tag("PHYSICAL-DEFAULT-VALUE", "0"),
-            tag("DATA-OBJECT-PROP-REF", ID_REF="ISO_15765_2.id"),
-            ID=f"ISO_15765_2.{name}",
+            tag("DATA-OBJECT-PROP-REF", ID_REF=f"{subset}.id"),
+            ID=f"{subset}.{name}",
             PARAM_CLASS="UNIQUE_ID",
             CPTYPE="STANDARD",
             CPUSAGE="ECU-COMM",
@@ -239,23 +245,22 @@ def comparams() -> str:
     return document(
         tag(
             "COMPARAM-SUBSET",
-            named("ISO_15765_2"),
+            named(subset),
             tag(
                 "COMPLEX-COMPARAMS",
                 tag(
                     "COMPLEX-COMPARAM",
                     named("CP_UniqueRespIdTable"),
-                    param("CP_CanPhysReqId"),
-                    param("CP_CanRespUSDTId"),
-                    ID="ISO_15765_2.CP_UniqueRespIdTable",
+                    *(param(x) for x in names),
+                    ID=f"{subset}.CP_UniqueRespIdTable",
                     PARAM_CLASS="UNIQUE_ID",
                     CPTYPE="STANDARD",
                     CPUSAGE="ECU-COMM",
                     ALLOW_MULTIPLE_VALUES="true",
                 ),
             ),
-            tag("DATA-OBJECT-PROPS", dop("ISO_15765_2.id", coded(bits=32), short="id")),
-            ID="ISO_15765_2",
+            tag("DATA-OBJECT-PROPS", dop(f"{subset}.id", coded(bits=32), short="id")),
+            ID=subset,
             CATEGORY="TRANSPORT",
         )
     )

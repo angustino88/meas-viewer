@@ -115,7 +115,7 @@ def _wanted(rows: Sequence[tuple], catalog: Catalog) -> dict[Key, _Wanted]:
         if did not in names.dids or not (found := list(_named(did, names))):
             continue
         channel, can_id, extended = buses.unpack(key)
-        ecu = f"0x{can_id:0{8 if extended else 3}X}"  # as the browser writes it
+        ecu = buses.ecu_name(channel, can_id, extended)
         about = [(x, names.dids.get(x)) for x in (did, *sorted(seen.asked_with - {did}))]
         result[key, did] = _Wanted(
             f"0x{did:04X} {names.identifier(did)}"[:255],

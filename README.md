@@ -12,7 +12,7 @@
 - **Event search:** find every time range in which conditions on signals are true, also across different sample rates, or check all signals with a name such as `*_Status` at once
 - **Search in many recordings:** the same search in any number of recordings, also of cars whose signals have other names, units or texts. One table shows all hits, and a click opens the recording there
 - **Bus health:** lost frames, live counters, checksums (CRC), invalid values, error frames, cycle times and bus load
-- **Diagnostics:** UDS on CAN and CAN FD (ISO 14229-1): DTCs with their status, identifiers, sessions, routines and downloads, each request with its response and response time, without any file. Names and units of your ECUs come from a PDX, ODX-D, CDD or CSV file. Every DTC with its history: status changes, when it was cleared, and whether it came back. Values that a tester reads again and again are curves
+- **Diagnostics:** UDS (ISO 14229-1) on CAN, CAN FD and Ethernet (DoIP): DTCs with their status, identifiers, sessions, routines and downloads, each request with its response and response time, without any file. Names and units of your ECUs come from a PDX, ODX-D, CDD or CSV file. Every DTC with its history: status changes, when it was cleared, and whether it came back. Values that a tester reads again and again are curves
 - **Computed signals:** ready formulas for faults and common values, or your own ones over any signals, with derivative, integral, moving mean and conditions
 - **Table:** the recorded samples as rows, one for each sample or each change of a signal, with the values of the others at this time
 - **Histogram:** how long a signal had which values or was in which state, and a click lists every such time range
@@ -211,6 +211,7 @@ Attach `sample_network.arxml` to LIN 1, FlexRay 1 and Ethernet PDU 1.
 In it, `MotorPdu` has wrong checksums at 3.0 s and is missing once at 7.0 s.
 `diagnostics.blf` holds a tester that talks to four ECUs, see [Diagnostics](#diagnostics-uds). Its names are in `diagnostics_names.csv`,
 two of the ECUs are described in `diagnostics_vehicle.pdx`, and the gateway in `diagnostics_gateway.cdd`. All four are also in [`docs/example`](docs/example).
+`diagnostics_ethernet.blf` holds the same over Ethernet with two ECUs, and `diagnostics_ethernet_names.csv` its names, see [DoIP](#diagnostics-over-ethernet-doip).
 
 ```bash
 cd backend && python -m app.samples ../samples
@@ -1611,7 +1612,7 @@ uploaded again.
 
 ![Diagnostics of a tester and four ECUs](docs/diagnostics.png)
 
-**Messages** lists each request of a tester with the response of one ECU, for UDS (ISO 14229-1) on CAN and CAN FD. No DBC or ARXML
+**Messages** lists each request of a tester with the response of one ECU, for UDS (ISO 14229-1) on CAN, CAN FD and [Ethernet](#diagnostics-over-ethernet-doip). No DBC or ARXML
 file is needed, and it works for recordings that were uploaded before this was added too: only the stored frames are read.
 
 | Step | How |
@@ -1635,6 +1636,24 @@ file is needed, and it works for recordings that were uploaded before this was a
 - **Limits:** the first 100,000 messages of a recording, and the first 64 bytes of each block of a download.
 - Diagnostics with an address in the first byte of each frame (extended and mixed addressing) are not found.
 
+#### Diagnostics over Ethernet (DoIP)
+
+DoIP (ISO 13400-2) is found in the Ethernet frames of BLF and ASC files, together with diagnostics on CAN in the same recording. The channel
+**DoIP 1** (`IP1`) is what the TCP connections of **Ethernet 1** contain.
+
+| Part | Details |
+|---|---|
+| Which frames | TCP with the port 13400, in IPv4 and IPv6, with and without VLAN. The side with this port is the vehicle |
+| Put messages together | By the sequence numbers of TCP, so frames that come twice or in another order do no harm, and a message can begin anywhere in a frame. When a frame is missing, only the messages with bytes in it are damaged or missing. It is given up after 100 later frames |
+| Who | The logical addresses in each message. An ECU has one address for requests and responses, also with several testers |
+| Request and response | A response belongs to a request of the same tester, to this ECU or to a group (0xE000 to 0xEFFF). Then the same rules as on CAN are used |
+| Not delivered | The vehicle has refused the message (type 0x8003), with the reason: unknown source or target address, too large, out of memory, target unreachable, unknown network, transport protocol error |
+| Names | ODX files: `CP_DoIPLogicalEcuAddress`. CSV files: the address in `ecu`. An address is never taken for a CAN ID of an ODX or CDD file |
+| Not shown | Finding vehicles, routing activation, "alive" checks and positive acknowledgements. Their frames are in the trace |
+| Not possible | Encrypted connections (TLS, port 3496), of which the panel tells, other ports, and fragments of IP packets. A gateway that passes requests on to CAN gives two rows, one for each bus, if both were recorded |
+
+**Identifiers** is only for CAN. ECUs on Ethernet are listed in any case.
+
 #### Names and units of DIDs and DTCs
 
 **Names** in the panel **Diagnostics** attaches files to a recording: descriptions of ECUs (PDX, ODX-D and CDD), and CSV files that you
@@ -1645,7 +1664,7 @@ At most 20 files are possible for each recording. When two of the same kind say 
 file with the same name replaces the one before, and the chosen variants stay when the new file has them too.
 
 Files belong to the workspace and are used like DBC files: a later recording gets them by itself, with the chosen variants, when it has
-one of their CAN IDs or when a CSV file is for all ECUs, until somebody removes them. They go along when a recording is moved. Only who
+one of their CAN IDs or logical addresses, or when a CSV file is for all ECUs, until somebody removes them. They go along when a recording is moved. Only who
 can edit the workspace changes them, and a file can be deleted when no recording uses it. The list is made again when the files change.
 
 ##### Signals of DIDs
@@ -1669,7 +1688,7 @@ Tested with files of ODX 2.2 (ISO 22901-1). An example is [`diagnostics_vehicle.
 
 | Part | Details |
 |---|---|
-| Which ECU | The ECU in the file with the CAN IDs of the recording. When none or several fit, nothing is used until you choose one |
+| Which ECU | The ECU in the file with the CAN IDs or the logical address of the recording. When none or several fit, nothing is used until you choose one |
 | Variants | A variant can have other values than its ECU. It is never found automatically: a recording rarely has all that is needed for it, and a wrong one gives wrong values without an error. **Automatic** uses what the ECU has for all variants. For a file with only variants, it uses one only if no other fits |
 | What is read | DIDs (0x22, 0x2E, 0x2F), also from tables, routines (0x31), snapshots and extended data (0x19 with 0x04, 0x06, 0x10, 0x18, 0x19), and the texts of DTCs |
 | Values | Numbers, texts, bits, structures, lists and multiplexers, with linear, rational, stepwise and text conversions. A value that the file calls invalid or not available is shown with these words |
@@ -1688,7 +1707,7 @@ on them, and use a PDX or ODX-D file when you can choose.
 
 | Part | Details |
 |---|---|
-| Which ECU | As above. A file has CAN IDs when they were entered as attributes of the ECU (`ReqCanId` and `ResCanId`, or `idPhysReq` and `idPhysRes`). The default values of the template are not used. Otherwise choose the ECU |
+| Which ECU | As above. A file has CAN IDs when they were entered as attributes of the ECU (`ReqCanId` and `ResCanId`, or `idPhysReq` and `idPhysRes`). The default values of the template are not used. Logical addresses for Ethernet are not read. Otherwise choose the ECU |
 | Variants | A variant has everything of the common diagnostics (base variant), and its own. **Automatic** uses only the common diagnostics |
 | What is read | DIDs (0x22, 0x2E, 0x2F), routines (0x31), extended data (0x19 with 0x06), and the texts of DTCs with 3 bytes, or with 2 bytes for all failure types. Snapshots are split with the DIDs in them. English texts go first |
 | Values | Numbers with and without sign, BCD, floating point, texts, lists, gaps, structures, bits, and data that depend on a value before them. With factor, offset, divisor, limits, tables of texts, and special values such as "not available" |
@@ -1713,7 +1732,7 @@ DTC,C0030-62,0x77C,Brake pressure signals do not agree,,,,,
 |---|---|
 | Format | Separated by commas, semicolons or tabs, in UTF-8, UTF-16 or the code page of Windows. The columns can be in any order, and `type`, `id` and `name` are needed. Other columns, empty lines and lines with `#` at the start are ignored. A decimal comma is possible, except in files separated by commas |
 | `id` | Hexadecimal with or without `0x`. Write `0x1E05`, because Excel makes another number of `1E05`. A DTC is `P0301-00`, `0x030100`, or `P0301` for all failure types. The exact one goes first |
-| `ecu` | The CAN ID of its requests or its responses. What is for one ECU goes before what is for all |
+| `ecu` | The CAN ID of its requests or its responses, or its logical address on Ethernet. What is for one ECU goes before what is for all |
 | Values | Whole numbers of 1 to 8 bytes, the highest byte first. A line with `factor`, `offset`, `unit` or `signed` is a number, without them it is text or bytes. Bits inside a byte, floating point numbers and texts for single values are not possible |
 | Several lines with one DID | The values in it, one after the other. Only the last one can be without a length |
 | A wrong length | The bytes are shown with a note, and nothing is calculated. In a response with several DIDs, the length must fit the next one |
@@ -1813,7 +1832,7 @@ Settings are environment variables that start with `MV_`, listed in `backend/app
 - Raw CAN frames stored inside MF4 files (these groups are skipped with a note)
 - J1939 messages longer than 8 bytes
 - LDF and FIBEX files. LIN and FlexRay need an ARXML file for their signals
-- Diagnostics over Ethernet (DoIP), LIN and FlexRay, and extended and mixed addressing on CAN
+- Diagnostics on LIN and FlexRay, encrypted DoIP, and extended and mixed addressing on CAN
 - Raw Ethernet recordings (PCAP), and the parts of Ethernet that are listed [above](#lin-flexray-and-ethernet)
 - MOST and K-Line, and the events of LIN and FlexRay that are no frames, such as wake-up and sleep
 - A faster BLF reader: python-can needs roughly half an hour for an 8 GB BLF file

@@ -15,7 +15,7 @@ const time = (ns: number) => formatSeconds(Math.round(ns / 1e6) * 1e6, 3)
 
 /** The longest name of an ECU gets its place, up to a limit: "CAN 2, 0x18DAF110" fits. */
 const columnsFor = (rows: DtcRow[]): Column[] => [
-  { title: 'ECU', width: `${Math.min(Math.max(...rows.map((d) => d.ecuText.length)), 20) * 6 + 6}px`, hint: 'CAN identifier of the ECU that has the DTC' },
+  { title: 'ECU', width: `${Math.min(Math.max(...rows.map((d) => d.ecuText.length)), 20) * 6 + 6}px`, hint: 'CAN identifier of the ECU that has the DTC. On Ethernet its address' },
   { title: 'DTC', width: rows.some((d) => d.name) ? 'minmax(100px, 2fr)' : '84px' },
   { title: 'First status', width: 'minmax(110px, 1.5fr)', hint: 'When the DTC was read for the first time' },
   { title: 'Last status', width: 'minmax(110px, 1.5fr)', hint: 'What the recording says at its end' },

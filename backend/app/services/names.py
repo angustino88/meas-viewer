@@ -21,6 +21,7 @@ from app.decoders.uds_catalog import (
 from app.decoders.uds_cdd import read_cdd
 from app.decoders.uds_csv import read_csv
 from app.decoders.uds_odx import read_odx
+from app.domain import buses
 from app.domain.models import (
     FrameIdSummary,
     Measurement,
@@ -29,13 +30,14 @@ from app.domain.models import (
     new_id,
     utcnow,
 )
+from app.processing import doip
 from app.services.errors import ServiceError
 from app.storage.local import LocalStorage
 
 log = logging.getLogger(__name__)
 
 MOST_USED = 20  # files for one recording
-READER = 2  # counts up when more is read from the same file, so that the files are read again
+READER = 3  # counts up when more is read from the same file, so that the files are read again
 
 READERS = {".pdx": read_odx, ".odx": read_odx, ".odx-d": read_odx, ".cdd": read_cdd}
 
@@ -162,13 +164,28 @@ def choose(s: Session, m: Measurement, file_id: str, ecu: int, layer: str | None
     s.flush()
 
 
+def _numbers(s: Session, m: Measurement, storage: LocalStorage) -> set[int]:
+    """Of all ECUs that can be in the recording, see buses.ecu_number."""
+    rows = s.execute(
+        select(FrameIdSummary.can_channel, FrameIdSummary.can_id).where(
+            FrameIdSummary.measurement_id == m.id
+        )
+    ).all()
+    found = {can_id for channel, can_id in rows if buses.bus_of(channel) == buses.CAN}
+    if any(buses.bus_of(ch) == buses.ETHERNET and i >> 16 == buses.TCP for ch, i in rows):
+        found |= doip.addresses(storage.frames_path(m.id))
+    return found
+
+
 def _fits(file: NamesFile, ids: set[int]) -> bool:
     if file.format == "csv" and not file.ecus:
         return True
+    if file.format == "csv":
+        ids = {buses.plain_number(i) for i in ids}
     return bool(ids & {*file.ecus, *(int(x) for x, layer in file.choices.items() if layer)})
 
 
-def attach_known(s: Session, m: Measurement) -> bool:
+def attach_known(s: Session, m: Measurement, storage: LocalStorage) -> bool:
     """Use the files that an earlier recording of the workspace has used, if they fit.
 
     As with DBC files, nothing happens when the user has already chosen, and when nothing fits, it
@@ -183,7 +200,7 @@ def attach_known(s: Session, m: Measurement) -> bool:
     ).all()
     if not files:
         return False
-    ids = set(s.scalars(select(FrameIdSummary.can_id).where(FrameIdSummary.measurement_id == m.id)))
+    ids = _numbers(s, m, storage)
     fitting = [f for f in files if _fits(f, ids)][-MOST_USED:]
     if not fitting:
         return False

@@ -1,5 +1,6 @@
-"""Finds the diagnostic messages (UDS on CAN) of a recording, and which response belongs to which
-request. No description file is needed: the first bytes of the frames say it."""
+"""Finds the diagnostic messages (UDS) of a recording, on CAN and in Ethernet frames (DoIP), and
+which response belongs to which request. No description file is needed: the first bytes of the
+frames say it."""
 
 from collections import Counter, defaultdict
 from collections.abc import Sequence
@@ -20,6 +21,7 @@ from app.decoders.uds_names import (
     WITH_SUBFUNCTION,
 )
 from app.domain import buses
+from app.processing import doip
 from app.processing.scan import Report
 from app.query import duck
 
@@ -61,22 +63,45 @@ class Result(NamedTuple):
 
 
 def analyze(path: Path, report: Report, links: Sequence[Link] | None = None) -> Result:
+    """`links`: only for CAN. A message of DoIP says itself from whom to whom it goes."""
+    report(None)
+    pairs, requests, messages, until = _on_can(path, report, links)
+    packed, ends = doip.read(path, MOST, report)
+    if packed:
+        more, others = doip.partners(packed)
+        pairs, requests, messages = pairs + others, requests | more, messages | packed
+        starts = sorted(m.start_ns for all_of in messages.values() for m in all_of)
+        if len(starts) > MOST:
+            ends = min(ends or starts[MOST], starts[MOST])
+        if until or ends:
+            until = min(x for x in (until, ends) if x)
+            messages = {
+                k: [m for m in all_of if m.start_ns <= until] for k, all_of in messages.items()
+            }
+    return Result(pairs, _exchanges(messages, requests), until)
+
+
+_Pairs = list[tuple[Key | None, Key | None]]
+_Found = tuple[_Pairs, dict[Key, set[Key]], dict[Key, list[isotp.Message]], int | None]
+
+
+def _on_can(path: Path, report: Report, links: Sequence[Link] | None) -> _Found:
+    """Pairs, for each identifier with responses those that it answers, messages, and the end."""
     chosen = {k: None for link in links or () for k in link if k}
     keys = list(chosen) if links else _candidates(path)
     if not keys:
-        return Result([], [], None)
-    report(None)
+        return [], {}, {}, None
     messages, until = _read(path, keys, report)
     if links:
         requests: dict[Key, set[Key]] = defaultdict(set)
         for link in links:
             if link.response:
                 requests[link.response] |= {link.request} if link.request else set()
-        pairs: list[tuple[Key | None, Key | None]] = list(dict.fromkeys(tuple(x) for x in links))
+        pairs: _Pairs = list(dict.fromkeys(tuple(x) for x in links))
     else:
         requests, pairs = _partners(messages)
     used = {k for pair in pairs for k in pair if k}
-    return Result(pairs, _exchanges({k: messages[k] for k in used}, requests), until)
+    return pairs, requests, {k: messages[k] for k in used}, until
 
 
 # Which identifiers are used for diagnostics
@@ -315,7 +340,8 @@ def _exchanges(
         for (q, _), (request, answers) in waiting.items():
             exchange = answers.get(key)
             open_yet = exchange is None or exchange.response is None
-            if q in requests[key] and open_yet and m.data and _answers(request.data, m.data):
+            mine = q in requests[key] and m.tester in (None, q[1] >> 16)
+            if mine and open_yet and m.data and _answers(request.data, m.data):
                 if found is None or request.start_ns > found[1].start_ns:
                     found = q, request, answers
         if found is None:

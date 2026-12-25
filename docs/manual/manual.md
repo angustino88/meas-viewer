@@ -775,7 +775,7 @@ It also finds out by itself how a checksum is calculated: it tries the usual kin
 
 # Diagnostics {#diagnostics}
 
-The panel **Diagnostics** reads what a tester and the ECUs have said to each other on CAN and CAN FD: trouble codes (DTCs), identifiers such as the VIN, sessions, routines and software downloads. The language is UDS, ISO 14229-1. You do not need a DBC or ARXML file.
+The panel **Diagnostics** reads what a tester and the ECUs have said to each other on CAN, CAN FD and Ethernet (DoIP): trouble codes (DTCs), identifiers such as the VIN, sessions, routines and software downloads. The language is UDS, ISO 14229-1. You do not need a DBC or ARXML file.
 
 ## Read requests and responses {#read-diagnostics}
 
@@ -789,7 +789,7 @@ The panel **Diagnostics** reads what a tester and the ECUs have said to each oth
 
 | Column | Meaning |
 |---|---|
-| **Request → response** | The CAN IDs of the tester and of the ECU |
+| **Request → response** | The CAN IDs of the tester and of the ECU. On Ethernet: their addresses |
 | **Service** | What was asked for. `0x19` reads DTCs, `0x22` reads data, `0x14` clears DTCs |
 | **Response** | The answer in a few words. A refusal is red, with its code (NRC) |
 | **After** | How long the ECU has needed. `+1`: it has asked once for more time |
@@ -836,6 +836,27 @@ The search also finds the names of DTCs, if a [file](#diagnostic-names) has them
 **not reported any more** means that the tester has asked for a status that the DTC had before, and the ECU did not name it. **later not asked for** means that the tester only asked for other status bits. Then nobody knows if the DTC is still there.
 :::
 
+## Diagnostics over Ethernet (DoIP) {#diagnostic-ethernet}
+
+Newer cars often use Ethernet for diagnostics. If the BLF or ASC file has the Ethernet frames of the tester, everything in this chapter works in the same way.
+
+1. Open the file, and click **Diagnostics**. The column **Ch** shows `IP1` for Ethernet channel 1.
+2. Each ECU has an address, such as `0x1001`, and no CAN ID. Each message says from whom to whom it goes, so you enter nothing in **Identifiers**.
+3. **Trace** shows all frames of DoIP at this time. A frame can have several messages, and a long message needs several frames.
+
+![A tester that talks to two ECUs over Ethernet. One ECU cannot be reached](diagnostics-ethernet.png)
+
+| You see | Meaning |
+|---|---|
+| `0x0E80 → 0x1001` | The tester `0x0E80` asks the ECU `0x1001` |
+| `0x0E80 → 0xE400, 0x1002` | The tester asks several ECUs at once with the address `0xE400`. This is the answer of `0x1002` |
+| **Not delivered**, with a reason | The car has refused the message. The ECU has never got it. **No answer** in **All results** finds these too |
+| **Some diagnostics over Ethernet are encrypted** | The tester uses a secure connection (TLS). Nobody can read it from a recording |
+
+::: note
+Files of Wireshark (PCAP) cannot be opened yet. Record the Ethernet channel as BLF or ASC.
+:::
+
 ## Names and units {#diagnostic-names}
 
 The standard has names for only a few identifiers, and none for trouble codes. A file adds those of your ECUs. Then you read **Engine speed = 1726 rpm** instead of `1A F8`, and **P0301-00 Cylinder 1 misfire** instead of only the code.
@@ -865,8 +886,8 @@ To use the file:
 
 | In the list | Meaning |
 |---|---|
-| **Automatic** | The ECU in the file with the same CAN IDs. Of its variants, only what they all have is used |
-| **Automatic: not found** | No ECU in the file has these CAN IDs, or several have them. Choose one, or leave it |
+| **Automatic** | The ECU in the file with the same CAN IDs, or the same address on Ethernet. Of its variants, only what they all have is used |
+| **Automatic: not found** | No ECU in the file has these CAN IDs or this address, or several have them. Choose one, or leave it |
 | A variant | Everything of this variant |
 | **Do not use this file** | This ECU gets nothing from the file |
 
@@ -876,7 +897,7 @@ Choose the right variant. Two variants can have another factor for the same valu
 
 - **Where a name is from:** click a message. Below its bytes you see **Names from** with the file and the variant.
 - **Parts that cannot be read:** the dialog says how many there are. Their data stay as bytes, all others are fine.
-- **CDD files without CAN IDs:** some have none. Then the list says **Automatic: not found**, and you choose the ECU.
+- **CDD files without CAN IDs:** some have none, and Meadas finds no Ethernet addresses in them. Then the list says **Automatic: not found**, and you choose the ECU.
 - **Later recordings** get the file and the variant by themselves. Look at the variant again when it is another vehicle.
 
 ## Write a CSV file {#diagnostic-csv}
@@ -892,7 +913,7 @@ Choose the right variant. Two variants can have another factor for the same valu
 |---|---|---|
 | `type` | `DID` or `DTC` | `DID` |
 | `id` | The number of the DID in hexadecimal digits, or the DTC. `P0301` means all its failure types, `P0301-00` only one | `0xF40C` |
-| `ecu` | The CAN ID of the ECU, for its requests or its responses. Empty: for all ECUs | `0x7E8` |
+| `ecu` | The CAN ID of the ECU, for its requests or its responses, or its address on Ethernet. Empty: for all ECUs | `0x7E8`, `0x1001` |
 | `name` | The name or the text | `Engine speed` |
 | `length` | How many bytes the value has. Empty: all that follow | `2` |
 | `factor`, `offset` | Value = factor · number + offset | `0.25`, `0` |
@@ -919,7 +940,7 @@ Many testers read the same value again and again, for example the engine speed. 
 
 ![The engine speed, as a tester has read it](diagnostics-curves.png)
 
-All these signals are also in the signal list, below **Diagnostics** with the CAN ID of the ECU. The search finds them by name and by number, such as `0xF40C`.
+All these signals are also in the signal list, below **Diagnostics** with the CAN ID or the address of the ECU. The search finds them by name and by number, such as `0xF40C`.
 
 - **Each point** is one response of the ECU. Between two points, nobody has asked.
 - **States** such as "on" and "off" are shown with their texts.
@@ -946,6 +967,8 @@ Meadas finds the CAN IDs by itself, from what the frames contain. To change them
 3. Click **Use these identifiers**. **Find automatically** goes back.
 
 ![The identifiers that were found](diagnostics-identifiers.png)
+
+ECUs on Ethernet are not in this list, because they need no CAN IDs. They are always found.
 
 # The vehicle view {#vehicle}
 
@@ -1141,7 +1164,7 @@ The installation, the login and all settings of the server are described in the 
 | Messages in **Diagnostics** | The first 100,000 |
 | Stay signed in | 12 hours |
 
-Not possible yet, among other things: diagnostics over Ethernet (DoIP), LDF and FIBEX files, PCAP files, MOST and K-Line, raw CAN frames inside MF4 files, and J1939 messages longer than 8 bytes.
+Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and K-Line, raw CAN frames inside MF4 files, and J1939 messages longer than 8 bytes.
 
 # Questions and answers {#faq}
 
@@ -1176,7 +1199,7 @@ Not possible yet, among other things: diagnostics over Ethernet (DoIP), LDF and 
 : Look into **Bus health**, **Counters and CRCs**. If the signal is not in the list, add its name in **Counter and CRC names**. If the result is unknown, choose the algorithm.
 
 **“Diagnostics” finds nothing, although a tester was connected.**
-: The logger must have recorded the channel of the tester. If you know the CAN IDs, enter them in **Identifiers**. Diagnostics over Ethernet, and CAN with an address in the first byte of each frame, cannot be read yet.
+: The logger must have recorded the channel of the tester. If you know the CAN IDs, enter them in **Identifiers**. Encrypted diagnostics over Ethernet, and CAN with an address in the first byte of each frame, cannot be read yet.
 
 **A bus off is shown as “Unknown state”.**
 : BLF files only hold a code for it that is not publicly described. Save the log as ASC to see its name.
@@ -1203,5 +1226,6 @@ These recordings are invented, so you can use them for training and demonstratio
 | `roadworks.blf` | The car steers around a lost box (57 to 60). Leaves the lane (46). A car behind brakes late (94) |
 | `parking.blf` | Leaves a parking place (4 to 22). A door opens in front of a bicycle (59 to 62). Electric car |
 | `diagnostics.blf` | Needs no DBC file. Open **Diagnostics**, and choose `diagnostics_names.csv` in **Names**: 11 DTCs are read (12) and cleared (18), one of them comes back (27), an ECU does not answer (21), an answer with a lost frame (24.8), a software download (30 to 35) |
+| `diagnostics_ethernet.blf` | Diagnostics over Ethernet. Open **Diagnostics**, and choose `diagnostics_ethernet_names.csv` in **Names**: two DTCs are read (4) and cleared (5.4), one of them comes back (16.5), engine speed and vehicle speed as curves (7 to 16), an ECU that cannot be reached (20), an answer with a lost frame (21) |
 
 For your own cars, there are empty mapping tables: `docs/vehicle_mapping_template.csv` for one sensor, and `docs/vehicle_mapping_template_sensors.csv` for several.

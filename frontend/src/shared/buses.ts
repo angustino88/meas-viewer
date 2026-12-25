@@ -1,9 +1,9 @@
 import { formatCanId } from './format'
 
-/** The buses of a recording, as in domain/buses.py: channel 1 is CAN 1, and 1001 is LIN 1. */
-export const CAN = 0, LIN = 1, FLEXRAY = 2, ETHERNET = 3, PDU = 4
-const NAMES = ['CAN', 'LIN', 'FlexRay', 'Ethernet', 'Ethernet PDU']
-const SHORT = ['', 'L', 'F', 'E', 'P'] // for narrow columns
+/** The buses of a recording, as in domain/buses.py: channel 1 is CAN 1, and 1001 is LIN 1. DoIP is only there in the diagnostics. */
+export const CAN = 0, LIN = 1, FLEXRAY = 2, ETHERNET = 3, PDU = 4, DOIP = 5
+const NAMES = ['CAN', 'LIN', 'FlexRay', 'Ethernet', 'Ethernet PDU', 'DoIP']
+const SHORT = ['', 'L', 'F', 'E', 'P', 'IP'] // for narrow columns
 const STEP = 1000
 
 export const busName = (bus: number) => NAMES[bus] ?? 'Bus'
@@ -17,6 +17,16 @@ const CYCLE = 0x3f, ANY_CYCLE = 0x40 // of FlexRay, in the lowest bits
 
 /** Other cycles of a FlexRay slot are the same message in a list. */
 export const withoutCycle = (channel: number, id: number) => (busOf(channel) === FLEXRAY ? ((id & ~CYCLE) | ANY_CYCLE) >>> 0 : id)
+
+/** The frames that carry DoIP on the same channel: TCP with its port. */
+export const doipFrames = (channel: number) => ({ channel: ETHERNET * STEP + (channel % STEP), can_id: 6 * 0x10000 + 13400, extended: false })
+
+const LOGICAL = 2 ** 32 // in a number of an ECU: this is a logical address, and no CAN identifier
+
+/** By which files with names know an ECU, as in domain/buses.py. */
+export const ecuNumber = (channel: number, id: number) => (busOf(channel) === DOIP ? LOGICAL + (id & 0xffff || id >>> 16) : id)
+export const isLogical = (number: number) => number >= LOGICAL
+export const ecuNumberText = (number: number) => (isLogical(number) ? hex(number - LOGICAL, 4) : hex(number, 1))
 
 const SIDES = ['', ' A', ' B', ' A+B']
 const PROTOCOLS: Record<number, string> = { 1: 'ICMP', 2: 'IGMP', 6: 'TCP', 17: 'UDP', 58: 'ICMPv6' }
@@ -36,6 +46,7 @@ export function idText({ channel, can_id: id, extended }: { channel: number; can
       return `${PROTOCOLS[protocol] ?? `IP ${protocol}`}${port ? ` ${port}` : ''}`
     }
     case PDU: return hex(id, 8)
+    case DOIP: return id & 0xffff ? `${hex(id >>> 16, 4)} to ${hex(id & 0xffff, 4)}` : hex(id >>> 16, 4) // a request, or an ECU
     default: return formatCanId(id, extended)
   }
 }

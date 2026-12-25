@@ -291,9 +291,13 @@ def _asc(writer: can.ASCWriter, t: float, kind: str, content: tuple) -> None:
 
 
 def write_log(path: Path, seconds: float, start: float) -> None:
+    write_events(path, _events(seconds), start)
+
+
+def write_events(path: Path, events: list[tuple[float, str, tuple]], start: float) -> None:
     with can.Logger(path) as writer:
         write = _asc if isinstance(writer, can.ASCWriter) else _blf
-        for t, kind, content in _events(seconds):
+        for t, kind, content in events:
             write(writer, start + t, kind, content)
 
 

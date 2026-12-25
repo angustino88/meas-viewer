@@ -10,6 +10,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from app.decoders.uds_values import Node, pack, unpack
+from app.domain import buses
 
 
 class InvalidDescription(Exception):
@@ -62,14 +63,14 @@ class Layer:
 
     name: str
     title: str
-    ids: tuple[int, ...]  # its CAN identifiers. Empty: in a CSV file all ECUs, else not known
+    ids: tuple[int, ...]  # see buses.ecu_number. Empty: in a CSV file all ECUs, else not known
     names: Names
     base: str = ""  # of a variant: the name of the ECU
 
 
 # The last one wins, for each DID and DTC.
 FORMATS = ("cdd", "odx", "csv")
-Choices = Mapping[str, str]  # CAN identifier of an ECU: name of the layer, or empty for none
+Choices = Mapping[str, str]  # number of an ECU: name of the layer, or empty for none
 
 
 @dataclass(slots=True)
@@ -85,7 +86,8 @@ class Description:
     def layers_of(self, ecu: Collection[int], choices: Choices) -> list[Layer]:
         """What is said about an ECU."""
         if self.format == "csv":
-            return [x for x in self.layers if not x.ids or x.ids[0] in ecu]
+            plain = {buses.plain_number(i) for i in ecu}
+            return [x for x in self.layers if not x.ids or x.ids[0] in plain]
         return [x] if (x := self.layer(ecu, choices)) else []
 
     def layer(self, ecu: Collection[int], choices: Choices) -> Layer | None:
@@ -117,7 +119,7 @@ class Catalog:
         return found
 
     def names(self, ecu: Collection[int]) -> Names:
-        """`ecu`: its CAN identifiers, that of the requests and that of the responses."""
+        """`ecu`: its numbers, that of the requests and that of the responses."""
         key = frozenset(ecu)
         if key not in self._names:
             order, result = self._order(key), Names()

@@ -26,6 +26,7 @@ from can.io.blf import (
 from app import (
     samples_car,
     samples_cdd,
+    samples_doip,
     samples_functions,
     samples_network,
     samples_odx,
@@ -1236,6 +1237,8 @@ def write_all(folder: Path, seconds: float = 120) -> None:
     (folder / "diagnostics_names.csv").write_text(samples_uds.NAMES)
     (folder / "diagnostics_vehicle.pdx").write_bytes(samples_odx.vehicle())
     (folder / "diagnostics_gateway.cdd").write_bytes(samples_cdd.gateway())
+    samples_doip.write_log(folder / "diagnostics_ethernet.blf", START.timestamp(), driven)
+    (folder / "diagnostics_ethernet_names.csv").write_text(samples_doip.NAMES)
     (folder / "sample_network.arxml").write_text(samples_network.arxml())
     for name in ("sample_network.blf", "sample_network.asc"):
         samples_network.write_log(folder / name, seconds, START.timestamp())

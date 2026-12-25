@@ -19,7 +19,7 @@ LONGEST_NUMBER = 8  # bytes
 LONGEST = 4095
 ERRORS = 5  # that are named in one answer
 
-Ecu = int | None  # its CAN identifier, or None for all of them
+Ecu = int | None  # its CAN identifier or logical address, or None for all of them
 
 
 class _Lines:
@@ -127,7 +127,8 @@ def _add(result: _Lines, row: dict[str, str], decimal_comma: bool) -> None:
         raise _Wrong(f"The type is “{row['type'][:20]}”, but must be DID or DTC.")
     if len(name) > MOST_NAME:
         raise _Wrong(f"The name is longer than {MOST_NAME} characters.")
-    ecu = _hex(row["ecu"], 0x1FFFFFFF, "a CAN identifier") if row["ecu"] else None
+    what = "a CAN identifier or a logical address"
+    ecu = _hex(row["ecu"], 0x1FFFFFFF, what) if row["ecu"] else None
     if kind == "DTC":
         if name:
             _add_dtc(result, ecu, row["id"], name)

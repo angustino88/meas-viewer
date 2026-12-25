@@ -21,7 +21,7 @@ from app.decoders.uds_names import ANSWER, NEGATIVE, STATUS_BITS
 from app.decoders.uds_values import Part
 from app.domain import buses
 from app.domain.models import new_id
-from app.processing import diagnostics, dtcs
+from app.processing import diagnostics, doip, dtcs
 from app.processing.diagnostics import Exchange, Key, Link
 from app.processing.dtcs import Dtc
 from app.processing.scan import Report
@@ -32,7 +32,7 @@ from app.services.errors import ServiceError
 from app.services.names import Used
 from app.storage.local import LocalStorage
 
-NAME = "uds-6"
+NAME = "uds-7"
 CHOICES = 10  # of identifiers and files with names, whose results are kept
 MOST_LINKS = 100
 TEXT = 300  # letters of a summary
@@ -42,7 +42,7 @@ _CONTENT = pa.schema(
     [
         ("request", _MESSAGE),
         ("response", _MESSAGE),
-        ("ecu", pa.list_(pa.int64())),  # the CAN identifiers of this ECU, see _Ecus
+        ("ecu", pa.list_(pa.int64())),  # the numbers of this ECU, see _Ecus
         ("answered_ns", pa.int64()),  # when the response begins
         ("answers", pa.int64()),  # its channel and identifier, see buses.pack
     ]
@@ -85,8 +85,8 @@ def _list_name(links: Sequence[Link], files: Used) -> str:
 
 
 class _Ecus:
-    """The CAN identifiers of the ECU of a message: that of the requests and of the responses. A
-    file with names can have any of them."""
+    """The numbers of the ECU of a message: that of the requests and of the responses. A file with
+    names can have any of them. See buses.ecu_number."""
 
     def __init__(self, links: Sequence[tuple[Key | None, Key | None]]):
         self._asked: dict[Key, set[Key]] = {}
@@ -102,7 +102,7 @@ class _Ecus:
             keys |= self._asked.get(response, set())
         elif request and len(others := self._answering.get(request, set())) == 1:
             keys |= others
-        return sorted({can_id for _, can_id, _ in keys})
+        return sorted({buses.ecu_number(channel, i) for channel, i, _ in keys})
 
 
 def run(measurement_id: str, text: str, files: Used, storage: LocalStorage, report: Report) -> None:
@@ -141,6 +141,7 @@ def run(measurement_id: str, text: str, files: Used, storage: LocalStorage, repo
         "ids": [{"channel": ch, "can_id": i, "extended": e} for ch, i, e in keys],
         "links": [[k and number[k] for k in pair] for pair in found.links],
         "until_ns": found.until_ns,
+        "encrypted": doip.is_encrypted(storage.frames_path(measurement_id)),
         "rows": rows,
         "status_bits": STATUS_BITS,
         "dtcs": [_dtc(d, number, catalog.names(ecus.of(None, d.key))) for d in codes],
@@ -193,7 +194,8 @@ def _row(x: Exchange, number: dict[Key, int], names: Names) -> dict:
         "asked": asked.text[:TEXT] if asked else "",
         "answered": answered.text[:TEXT] if answered else "",
         "numbers": " ".join((asked or answered).numbers)[:TEXT] if asked or answered else "",
-        "state": _state(x),
+        "state": (state := _state(x)),
+        "refused": x.request.refused if x.request and state == "refused" else None,
         # From the end of the request to the beginning of the response
         "after_ns": x.response.start_ns - x.request.end_ns if x.request and x.response else None,
         "pending": len(x.pending),
@@ -252,6 +254,8 @@ def _state(x: Exchange) -> str:
         return "positive" if x.request else "alone"
     if x.pending:
         return "pending"  # and then nothing
+    if x.request and x.request.refused:
+        return "refused"
     return "silent" if x.request and uds.wants_silence(x.request.data) else "none"
 
 
@@ -332,13 +336,13 @@ def starting_file(
     for row, x in zip(result["rows"], (x for b in batches for x in b.to_pylist()), strict=True):
         if row["response_id"] is None:
             continue
-        ecu = result["ids"][row["response_id"]]["can_id"]
+        ecu = _number(result["ids"][row["response_id"]])
         of_ecu.setdefault(ecu, (catalog.names(x["ecu"]), written.names(x["ecu"])))
         for did, length in _identifiers(x["request"], x["response"]):
             lengths.setdefault((ecu, did), set()).add(length)
     lines = [list(COLUMNS)]
     for (ecu, did), found in sorted(lengths.items()):
-        start = ["DID", f"0x{did:04X}", f"0x{ecu:X}"]
+        start = ["DID", f"0x{did:04X}", _ecu_cell(ecu)]
         known, mine = of_ecu[ecu]
         if did in mine.dids:
             lines += [start + _cells(p) for p in mine.dids[did].parts]
@@ -346,13 +350,21 @@ def starting_file(
             sizes = found - {None}
             length = sizes.pop() if len(sizes) == 1 else None
             lines.append([*start, uds.identifier_name(did), str(length or ""), "", "", "", ""])
-    codes = {(result["ids"][d["ecu"]]["can_id"], d["number"]): d for d in result["dtcs"]}
+    codes = {(_number(result["ids"][d["ecu"]]), d["number"]): d for d in result["dtcs"]}
     for (ecu, number), d in sorted(codes.items()):
         known, mine = of_ecu.get(ecu, (Names(), Names()))
         if known.dtc(number) and not mine.dtc(number):
             continue
-        lines.append(["DTC", d["text"], f"0x{ecu:X}", d["name"], "", "", "", "", ""])
+        lines.append(["DTC", d["text"], _ecu_cell(ecu), d["name"], "", "", "", "", ""])
     return lines
+
+
+def _number(x: dict) -> int:
+    return buses.ecu_number(x["channel"], x["can_id"])
+
+
+def _ecu_cell(ecu: int) -> str:
+    return f"0x{buses.plain_number(ecu):{'04X' if ecu & buses.LOGICAL else 'X'}}"
 
 
 def _cells(p: Part) -> list[str]:

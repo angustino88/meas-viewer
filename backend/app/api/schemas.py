@@ -5,6 +5,7 @@ from typing import Annotated, Any, Literal, Self, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, field_validator, model_validator
 
+from app.domain import buses
 from app.domain.models import CheckState, Measurement, SystemRole
 from app.processing.findings import KINDS
 from app.processing.vocabulary import AROUND
@@ -892,7 +893,7 @@ class NamesLayer(BaseModel):
 
     name: str
     title: str
-    ids: list[int]  # CAN identifiers. Empty: the file does not say them
+    ids: list[int]  # see buses.ecu_number. Empty: the file does not say them
     base: str  # of a variant: the name of the ECU
     dids: int
     dtcs: int
@@ -903,7 +904,7 @@ class NamesFileOut(BaseModel):
     filename: str
     dids: int
     dtcs: int
-    ecus: list[int]  # their CAN identifiers. Empty: a CSV file is for all, else not known
+    ecus: list[int]  # see buses.ecu_number. Empty: a CSV file is for all, else not known
     format: str
     layers: list[NamesLayer]
     unread: int  # DIDs and routines whose data are described in a way that cannot be read
@@ -911,7 +912,7 @@ class NamesFileOut(BaseModel):
 
 
 class NamesChoice(BaseModel):
-    ecu: int = Field(ge=0, le=0x1FFFFFFF)  # one of its CAN identifiers
+    ecu: int = Field(ge=0, le=buses.LOGICAL | 0xFFFF)  # one of its numbers, see buses.ecu_number
     layer: str | None = Field(max_length=500)  # empty: none of them. None: found automatically
 
 

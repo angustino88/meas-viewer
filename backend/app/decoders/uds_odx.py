@@ -27,6 +27,7 @@ from app.decoders.uds_catalog import (
 )
 from app.decoders.uds_process import read_apart, serve
 from app.decoders.uds_values import Case, Choice, Group, Node, Part, Scale, Unread, static_size
+from app.domain import buses
 
 MOST_UNPACKED = 100_000_000
 MOST_NAME = 300
@@ -58,7 +59,7 @@ def convert(content: bytes) -> Description:
             Layer(
                 layer.short_name,
                 _label(layer),
-                _can_ids(layer),
+                _numbers(layer),
                 reader.names(layer),
                 base.short_name if base else "",
             )
@@ -227,18 +228,26 @@ def _without_mistakes(roots: Iterable[ElementTree.Element]) -> set[str]:
     return wrong
 
 
-def _can_ids(layer: Any) -> tuple[int, ...]:
+_NUMBERS = {
+    "CP_CanPhysReqId": 0,
+    "CP_CanRespUSDTId": 0,
+    "CP_DoIPLogicalEcuAddress": buses.LOGICAL,
+}
+
+
+def _numbers(layer: Any) -> tuple[int, ...]:
     result = set()
     for c in getattr(layer, "comparam_refs", ()):
         if c.short_name != "CP_UniqueRespIdTable" or not isinstance(c.value, list):
             continue
-        for name in ("CP_CanPhysReqId", "CP_CanRespUSDTId"):
+        for name, kind in _NUMBERS.items():
             try:
                 text = c.get_subvalue(name)
-                result.add(int(text, 0) if text else 0)
+                if text and (number := int(text, 0)):
+                    result.add(kind | number)
             except Exception:  # not a number, or not described
                 continue
-    return tuple(sorted(result - {0}))
+    return tuple(sorted(result))
 
 
 class _Unsupported(Exception):
