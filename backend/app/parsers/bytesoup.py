@@ -228,8 +228,8 @@ class ByteSoupReader:
         if empty := _empty(every, first, last):
             a, b = (f"{x / 1e9:,.1f} s" for x in empty)
             warnings.append(
-                f"Nothing was recorded between {a} and {b}. Zoom in before or after it to see the "
-                "curves. Maybe the interfaces use different clocks."
+                f"Nothing was recorded between {a} and {b}. Draw a signal to go to its data. "
+                "Maybe the interfaces use different clocks."
             )
         if skipped:
             warnings.append(

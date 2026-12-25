@@ -79,6 +79,12 @@ def _index(path: Path) -> _Index:
     return _Index(file, np.array([s.min for s in stats]), np.array([s.max for s in stats]))
 
 
+def extent(path: Path) -> tuple[int, int] | None:
+    """Times of the first and the last sample."""
+    index = _index(path)
+    return (int(index.first[0]), int(index.last[-1])) if len(index.first) else None
+
+
 @lru_cache(maxsize=64)
 def _row_group(path: Path, column: str, i: int):
     # A fresh ParquetFile: one instance must not be read from several threads.

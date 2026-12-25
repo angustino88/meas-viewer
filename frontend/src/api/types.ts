@@ -378,6 +378,8 @@ export interface SeriesData {
   index: number[] // position of each point in the recording
   samples: number
   reduced: boolean
+  first_ns: number | null // of all its samples, also outside of the range that was asked for
+  last_ns: number | null
 }
 export type SignalResult = SeriesData | NotReady
 

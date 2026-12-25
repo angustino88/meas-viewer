@@ -143,6 +143,15 @@ def test_two_clocks_are_not_changed_but_said(client, recording):
     samples += [[IMU, 6_266 * 10**9 + i * 10**8, {"ax": i}] for i in range(20)]
     m = upload_ready(client, recording(samples=samples))
     assert m["duration_ns"] == 6_266 * 10**9 + 19 * 10**8
+    signals = signals_by_name(client, m["id"])
+    ids = [signals[x]["id"] for x in [(STATE, "speed"), (IMU, "ax")]]
+    body = {"signal_ids": ids, "start_ns": 10**12, "end_ns": 2 * 10**12}  # where nothing is
+    query(client, m["id"], ids)  # waits until they are read
+    answer = client.post(f"{API}/measurements/{m['id']}/signals/query", json=body).json()
+    assert [(x["samples"], x["first_ns"], x["last_ns"]) for x in answer["signals"]] == [
+        (0, 0, 19 * 10**8),
+        (0, 6_266 * 10**9, m["duration_ns"]),
+    ]
     assert "Nothing was recorded between 1.9 s and 6,266.0 s." in m["warnings"][0]
 
 

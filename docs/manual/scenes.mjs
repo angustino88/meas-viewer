@@ -220,6 +220,25 @@ export const SCENES = {
     await open('mf4', { lanes: [['VehicleSpeed'], ['LongAccel']], view: [23.9, 24.15], p1: 24.02, list: false, select: ['VehicleSpeed', 'LongAccel'] })
     return around('.graph', 0)
   },
+  'go-to-data': async ({ open, page, size, around }) => {
+    await size(1240, 460)
+    // All signals of the samples have data from start to end, so one is made shorter on its way to the page.
+    const [from, to] = [117e9, 119e9]
+    await page.route('**/signals/query', async (route) => {
+      const response = await route.fetch()
+      const answer = await response.json()
+      for (const s of answer.signals) {
+        if (s.discrete || !s.t_ns?.length || Math.max(...s.values) > 20) continue
+        const kept = s.t_ns.flatMap((t, i) => (t >= from && t <= to ? [i] : []))
+        for (const key of ['t_ns', 'values', 'index']) s[key] = kept.map((i) => s[key][i])
+        Object.assign(s, { first_ns: from, last_ns: to })
+      }
+      await route.fulfill({ response, json: answer })
+    })
+    await open('mf4', { lanes: ['EngineSpeed', 'KnockSensor'], list: false })
+    await page.waitForSelector('.lane-state button')
+    return around('.graph', 0)
+  },
   stacked: async ({ open, size, around }) => {
     await size(1240, 560)
     await open('vehicle', { lanes: [['WheelSpeedFL', 'WheelSpeedFR', 'WheelSpeedRL', 'WheelSpeedRR', 'YawRate']], list: false, stacked: true, p1: 42 })

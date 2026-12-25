@@ -226,6 +226,10 @@ Type words in any order into the search above the list. They can also be in the 
 | Change only the time or only the axes | **X**, **Y** or **XY** in the toolbar |
 | Change only the selected signals | **Selected** in the toolbar. **All** changes every signal again |
 
+**Where is the data?** Some signals have data only in a short part of a long recording. When you draw them, Meadas goes to this part by itself. `Backspace` or `F` shows the whole recording again. When you see an empty lane, click **Go to the data at …** in it:
+
+![KnockSensor has data only at the end of this recording](go-to-data.png)
+
 **Lanes** gives each signal its own lane, and **One lane** draws them over each other. `B` stacks the signals of a lane, so that none covers another one:
 
 ![Four wheel speeds and the yaw rate in one lane, stacked with B](stacked.png)
@@ -971,7 +975,7 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 : If it ends with `.bytesoup_lz4`, unpack it first with `unlz4 name.bytesoup_lz4 name.bytesoup`. If Meadas says that ClassInfo is missing, the file was recorded without the description of its data: record it again with it. If the server cannot read ByteSoup files, ask the person who runs Meadas in your company.
 
 **My ByteSoup recording is much too long, and I see no curves in it.**
-: Some of its samples have a wrong time, so the curves are very narrow, at the start or end of the graph. When it is only a few samples, Meadas moves them to the start or end of the recording, and a [note](#notes) names their interfaces. When there are many, the note says where nothing was recorded: draw a rectangle around the curves before or after it, with the left mouse button, to zoom in.
+: Some of its samples have a wrong time, so the curves are very narrow, at the start or end of the graph. When it is only a few samples, Meadas moves them to the start or end of the recording, and a [note](#notes) names their interfaces. When there are many, the note says where nothing was recorded. Click **Go to the data at …** in the lane of a signal to see its curve.
 
 **The wrong DBC file was attached by itself.**
 : Detach it. It does not come back in this recording, and new recordings do not get it on this channel until you attach it by hand again.

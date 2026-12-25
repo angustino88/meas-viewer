@@ -108,7 +108,7 @@ export function restoreSession(saved: Partial<Session> | null, groups: Group[]) 
     const { full: now, setProbe, activeProbe } = useWorkspace.getState()
     setProbe('p1', probes.p1)
     setProbe('p2', probes.p2)
-    useWorkspace.setState({ view: clampRange(view, now!), activeProbe })
+    useWorkspace.setState({ view: clampRange(view, now!), activeProbe, seeking: false })
   }
   useWorkspace.getState().setProbeCount(probeCount === 0 || probeCount === 1 ? probeCount : 2)
   applyPanels(parsePanels(panels ?? { bottom, trace: { pins } }), groups)

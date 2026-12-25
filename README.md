@@ -401,6 +401,7 @@ recording shows it at the top. The cross hides it for this recording, in this br
 | Bring back removed signals | `Ctrl` `Z`, or **Undo** in the message, up to 20 steps |
 | Zoom | Draw a rectangle over the curves; over several lanes it is a time range for all of them. `Esc` while drawing gives it up. Or turn the wheel for the time only |
 | Fit, stack | `F` fits the signals, `B` stacks them so that none covers another one |
+| Find the data | When all drawn signals have data only in a short part of the recording (less than 2 % of it), the graph goes there by itself, until you change the time range. `Backspace` or `F` shows the whole recording. A lane whose data cannot be seen, because it is elsewhere or too narrow, has a button **Go to the data** |
 | Fit to the probes | `Shift` `F` fits the signals to the time between P1 and P2; `I` changes only the time |
 | Choose what zoom and fit change | `X` time, `Y` Y axes, `Z` both; `O` only the selected signals, `A` all |
 | Select signals | Click a curve or a legend row; Ctrl adds one, Shift selects a range. `Ctrl` `A` selects all, `Shift` `T` inverts the selection (`Ctrl` `T` in CANape, but browsers open a tab with it) |

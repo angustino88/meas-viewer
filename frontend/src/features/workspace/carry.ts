@@ -155,7 +155,7 @@ export function arrive(c: Carried, id: string, groups: Group[], own: Partial<Ses
     const inside = (t: number) => Math.round(Math.min(Math.max(t, full!.start), full!.end))
     useWorkspace.setState({
       view: view ? clampRange(view, full!) : full, probes: probes ? { p1: inside(probes.p1), p2: inside(probes.p2) } : usualProbes,
-      activeProbe: c.look.activeProbe, history: [],
+      activeProbe: c.look.activeProbe, history: [], seeking: !view,
     })
     const now = useWorkspace.getState()
     arrived = { id, asked: c.time, got: { view: now.view, probes: now.probes }, aliases }
