@@ -8,7 +8,7 @@ beforeEach(resetDiagnostics)
 
 const id = (can_id: number, channel = 1) => ({ channel, can_id, extended: can_id > 0x7ff })
 const row = (request_id: number | null, response_id: number | null, sid: number, more: Partial<DiagnosticRow> = {}): DiagnosticRow => ({
-  request_id, response_id, sid, service: 'Service', asked: '', answered: '', state: 'positive', start_ns: 1e9, end_ns: 2e9, after_ns: 5e6, pending: 0, problem: null, ...more,
+  request_id, response_id, sid, service: 'Service', asked: '', answered: '', numbers: '', state: 'positive', start_ns: 1e9, end_ns: 2e9, after_ns: 5e6, pending: 0, problem: null, ...more,
 })
 const BITS = ['testFailed', 'testFailedThisOperationCycle', 'pendingDTC', 'confirmedDTC', 'testNotCompletedSinceLastClear', 'testFailedSinceLastClear', 'testNotCompletedThisOperationCycle', 'warningIndicatorRequested']
 const entry = (at: number, kind: DtcEntry['kind'], status: number | null = null, group: string | null = null): DtcEntry => ({ row: at, at_ns: at * 1e9, kind, status, group })
@@ -32,7 +32,7 @@ const data: Diagnostics = {
     row(4, 3, 0x22, { state: 'negative', answered: '0x31 requestOutOfRange' }),
     row(4, null, 0x22, { state: 'none', after_ns: null }),
     row(0, null, 0x3e, { state: 'silent', after_ns: null }),
-    row(null, 3, 0x22, { state: 'alone', after_ns: null, answered: 'VIN = “A, B”' }),
+    row(null, 3, 0x22, { state: 'alone', after_ns: null, answered: 'VIN = “A, B”', numbers: '0xF190' }),
     row(5, null, 0x22, { state: 'none', after_ns: null }),
   ],
 }
@@ -53,6 +53,7 @@ it('filters the list', () => {
   expect(chosen({ service: 0x3e })).toEqual([4])
   expect(chosen({ search: 'p0301' })).toEqual([1])
   expect(chosen({ search: '0x22 77c' })).toEqual([2, 5])
+  expect(chosen({ search: 'f190' })).toEqual([5]) // The list shows only its name.
   expect(chosen({ ecu: '1-77C' })).toEqual([2, 3, 5])
   expect(chosen({ result: 'negative' })).toEqual([2])
   expect(chosen({ result: 'none' })).toEqual([3, 6])

@@ -121,7 +121,7 @@ export const TOPICS: Topic[] = [
       '**Message** in the history opens the message with all its bytes, and **Trace** its frames.',
       '**not reported any more** means that the tester has asked for the DTC, and the ECU did not name it. **later not asked for** means that nobody knows.',
       'In **Messages**, **All results** finds negative responses, requests without an answer, and damaged messages.',
-      '**Names** reads a PDX or ODX-D file of your ECUs, or a CSV file, with the names of DIDs and DTCs and the units of the data. Without it, most data stay as bytes.',
+      '**Names** reads a PDX, ODX-D or CDD file of your ECUs, or a CSV file, with the names of DIDs and DTCs and the units of the data. Without it, most data stay as bytes.',
     ],
     open: { label: 'Open the diagnostics', run: panel('diagnostics') },
   },

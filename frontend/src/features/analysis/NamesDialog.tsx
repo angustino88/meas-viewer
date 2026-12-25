@@ -11,7 +11,7 @@ import { type Ecu, ecusOf, layerNotice, layerOf, namesText, useDiagnostics } fro
 
 interface Props { measurementId: string; filename: string; mine: boolean }
 
-const TYPES = '.csv,.pdx,.odx,.odx-d'
+const TYPES = '.csv,.pdx,.odx,.odx-d,.cdd'
 
 /** Which files say what the DIDs and DTCs of this recording mean. */
 export function NamesDialog({ open, onClose, ...props }: Props & { open: boolean; onClose: () => void }) {
@@ -60,7 +60,7 @@ function Files({ measurementId, filename, mine }: Props) {
   const error = used.error ?? files.error ?? use.error ?? stop.error ?? pick.error ?? remove.error ?? start.error
   return (
     <>
-      <p>A file can say what the DIDs and DTCs of your ECUs mean. This can be a description of the ECUs (PDX or ODX-D), or a CSV file that you write yourself. If both have something, the CSV file goes first.</p>
+      <p>A file can say what the DIDs and DTCs of your ECUs mean. This can be a description of the ECUs (PDX, ODX-D or CDD), or a CSV file that you write yourself. If several have the same DID or DTC, a CSV file goes first, then PDX and ODX-D, then CDD.</p>
       {!used.data && !used.error && <Spinner label="Loading" />}
       {used.data?.length === 0 && <p className="muted">This recording uses no file yet.</p>}
       {!!used.data?.length && (

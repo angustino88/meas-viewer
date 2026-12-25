@@ -236,6 +236,11 @@ def test_names_in_the_lists(client, samples):
     found = listed(client, mid)
     texts = [r["answered"] for r in found["rows"]]
     assert "Engine speed = 1726 rpm" in texts
+    # The list can be searched for their numbers too, with or without a file.
+    numbers = [r["numbers"] for r in found["rows"]]
+    assert numbers == [r["numbers"] for r in before["rows"]]
+    assert numbers[texts.index("Engine speed = 1726 rpm")] == "0xF40C"
+    assert {"0xF187 0xF189", "0xFF00", "0x0142"} <= set(numbers)
     assert "Part number = “00A-906-023”, Software version = “0412”" in texts
     of = {(found["ids"][d["ecu"]]["can_id"], d["text"]): d["name"] for d in found["dtcs"]}
     assert of[0x7E8, "P0301-00"] == "Cylinder 1 misfire"

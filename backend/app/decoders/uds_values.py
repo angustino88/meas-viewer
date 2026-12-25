@@ -272,6 +272,7 @@ class Group:
     count: int | None = 1  # of a list. None: up to the end, or as `counter` says
     counter: Part | None = None
     begin: int = 0  # of the first item, after the place of the list
+    single: bool = False  # When the list has only one item, that is shown instead of a list.
 
     @property
     def size(self) -> int | None:
@@ -302,7 +303,7 @@ class Group:
             items.append(Field(f"{len(items) + 1}", _joined(r.texts), start, at - start, r.fields))
             texts = r.texts
         whole.length = at - first
-        if self.listed:
+        if self.listed and not (self.single and len(items) == 1):
             whole.children = items
             whole.value = f"{len(items)} {'entry' if len(items) == 1 else 'entries'}"
             texts = [(self.name, whole.value)]

@@ -165,6 +165,7 @@ export async function setup(folder, ann, bob, page) {
   // The same with a description of the ECUs. It is uploaded later, so that it does not get used for the one before.
   ids.described = await upload(ann, fresh, join(samples, 'diagnostics.blf'), 'workshop.blf')
   const vehicle = await describe(ids.described, 'diagnostics_vehicle.pdx')
+  await describe(ids.described, 'diagnostics_gateway.cdd')
   await ask(ann, 'PUT', `/measurements/${ids.described}/names/${vehicle}/choice`, { ecu: 0x7e8, layer: 'Engine_petrol' })
   ids.nameless = await upload(ann, fresh, join(samples, 'sample.blf'), 'without_dbc.blf')
   await ask(ann, 'DELETE', `/measurements/${await upload(ann, network, join(samples, 'sample.asc'), 'wrong_file.asc')}`)

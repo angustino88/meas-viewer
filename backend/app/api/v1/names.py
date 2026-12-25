@@ -14,7 +14,7 @@ from app.api.deps import (
     require_ready,
 )
 from app.api.schemas import NamesChoice, NamesFileOut, UsedNamesOut
-from app.decoders import uds_csv, uds_odx
+from app.decoders import uds_csv, uds_process
 from app.domain.models import NamesAttachment, NamesFile, User
 from app.services import names, workspaces
 from app.services.workspaces import Role
@@ -35,12 +35,12 @@ def list_files(s: Db, w: OpenWorkspace) -> list[NamesFileOut]:
 @router.post("/names", status_code=201)
 def upload(file: UploadFile, s: Db, w: EditWorkspace, storage: Storage) -> NamesFileOut:
     name = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
-    if name.lower().endswith(uds_odx.SUFFIXES):
-        most = uds_odx.MOST_BYTES
+    if name.lower().endswith(tuple(names.READERS)):
+        most = uds_process.MOST_BYTES
     elif name.lower().endswith(".csv"):
         most = uds_csv.MOST_BYTES
     else:
-        raise HTTPException(400, "Only CSV, PDX and ODX-D files are supported.")
+        raise HTTPException(400, "Only CSV, PDX, ODX-D and CDD files are supported.")
     row = names.save(s, w.id, name[-255:], file.file.read(most + 1), storage)
     s.commit()
     return NamesFileOut.model_validate(row, from_attributes=True)

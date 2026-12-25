@@ -798,7 +798,7 @@ The panel **Diagnostics** reads what a tester and the ECUs have said to each oth
 
 | You want to | Do this |
 |---|---|
-| Find a DTC, an identifier or a word | Type it into the search: `P0301`, `VIN`, `0x22`. With several words, all must fit |
+| Find a DTC, an identifier or a word | Type it into the search: `P0301`, `VIN`, `0xF190`, `0x22`. With several words, all must fit |
 | See only one ECU or one service | Choose it in **All ECUs** or **All services** |
 | See what was refused | Choose **Negative responses** in **All results** |
 | See requests without an answer | Choose **No answer** in **All results** |
@@ -842,16 +842,22 @@ The standard has names for only a few identifiers, and none for trouble codes. A
 
 | You have | Do this |
 |---|---|
-| A description of the ECUs, as a PDX or ODX-D file | [Use it](#diagnostic-odx). It has names, units, texts and snapshots |
+| A description of the ECUs, as a PDX, ODX-D or CDD file | [Use it](#diagnostic-odx). It has names, units, texts and snapshots |
 | Only a list, or nothing | [Write a CSV file](#diagnostic-csv) |
-| Both | Use both. What is in the CSV file goes first |
+| Several files | Use them together. If several have the same DID or DTC, a CSV file goes first, then PDX and ODX-D, then CDD |
 
-## Use a PDX or ODX-D file {#diagnostic-odx}
+## Use a PDX, ODX-D or CDD file {#diagnostic-odx}
 
-The people who develop or test an ECU often have such a file. A PDX file is a ZIP file with several ODX files inside.
+The people who develop or test an ECU often have such a file:
+
+- **ODX-D** is the format of a standard. Many programs can save it.
+- **PDX** is a ZIP file with several ODX files inside.
+- **CDD** is the format of CANdelaStudio. If you can get the same ECU as PDX or ODX-D, use that one: Meadas can read more of it. The format CDD is not public, so compare one or two values with another tool first.
+
+To use the file:
 
 1. In the panel **Diagnostics**, click **Names**.
-2. Click **Choose file** and choose the PDX or ODX-D file.
+2. Click **Choose file** and choose the file.
 3. The table shows each ECU of the recording. Look at **In this file**: is it the right one?
 4. If the file has variants of an ECU, choose the one in your vehicle.
 
@@ -870,6 +876,7 @@ Choose the right variant. Two variants can have another factor for the same valu
 
 - **Where a name is from:** click a message. Below its bytes you see **Names from** with the file and the variant.
 - **Parts that cannot be read:** the dialog says how many there are. Their data stay as bytes, all others are fine.
+- **CDD files without CAN IDs:** some have none. Then the list says **Automatic: not found**, and you choose the ECU.
 - **Later recordings** get the file and the variant by themselves. Look at the variant again when it is another vehicle.
 
 ## Write a CSV file {#diagnostic-csv}
@@ -1106,7 +1113,7 @@ The installation, the login and all settings of the server are described in the 
 | Messages in **Diagnostics** | The first 100,000 |
 | Stay signed in | 12 hours |
 
-Not possible yet, among other things: diagnostics over Ethernet (DoIP) and description files of ECUs in the format CDD (use a [PDX, ODX-D or CSV file](#diagnostic-names)), LDF and FIBEX files, PCAP files, MOST and K-Line, raw CAN frames inside MF4 files, and J1939 messages longer than 8 bytes.
+Not possible yet, among other things: diagnostics over Ethernet (DoIP), LDF and FIBEX files, PCAP files, MOST and K-Line, raw CAN frames inside MF4 files, and J1939 messages longer than 8 bytes.
 
 # Questions and answers {#faq}
 

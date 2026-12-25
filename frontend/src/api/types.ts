@@ -589,6 +589,7 @@ export interface DiagnosticRow extends TimeRange {
   service: string
   asked: string
   answered: string
+  numbers: string // "0xF190 0xF40C": of the identifiers and routines, whose names are in the texts
   state: 'positive' | 'negative' | 'pending' | 'silent' | 'none' | 'alone' // silent: no answer wanted. alone: a response without a request
   after_ns: number | null
   pending: number // how often the ECU has asked for more time
@@ -633,7 +634,7 @@ export interface NamesLayer {
   dids: number
   dtcs: number
 }
-/** A file of the user with names and units for the diagnostics: CSV, or a description of ECUs (ODX), which has layers. */
+/** A file of the user with names and units for the diagnostics: CSV, or a description of ECUs (ODX or CDD), which has layers. */
 export interface NamesFile { id: string; filename: string; dids: number; dtcs: number; ecus: number[]; format: string; layers: NamesLayer[]; unread: number; created_at: string }
 /** From where the names in a message are. */
 export interface NamesSource { file: string; layer: string }

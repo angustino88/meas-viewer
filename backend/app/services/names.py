@@ -1,8 +1,9 @@
 """Files with names and units for the diagnostics: storing them, and using them for recordings."""
 
 import hashlib
+import json
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from functools import lru_cache
 from pathlib import Path
 
@@ -17,8 +18,9 @@ from app.decoders.uds_catalog import (
     from_json,
     to_json,
 )
+from app.decoders.uds_cdd import read_cdd
 from app.decoders.uds_csv import read_csv
-from app.decoders.uds_odx import SUFFIXES, read_odx
+from app.decoders.uds_odx import read_odx
 from app.domain.models import (
     FrameIdSummary,
     Measurement,
@@ -33,7 +35,9 @@ from app.storage.local import LocalStorage
 log = logging.getLogger(__name__)
 
 MOST_USED = 20  # files for one recording
-READER = 1  # counts up when more is read from the same file, so that the files are read again
+READER = 2  # counts up when more is read from the same file, so that the files are read again
+
+READERS = {".pdx": read_odx, ".odx": read_odx, ".odx-d": read_odx, ".cdd": read_cdd}
 
 Used = Sequence[Sequence]  # [number of the file, choices] of each, as JSON can keep it
 
@@ -50,7 +54,7 @@ def save(
     if existing:
         return existing
     try:
-        found = read_odx(content) if filename.lower().endswith(SUFFIXES) else read_csv(content)
+        found = _reader(filename)(content)
     except InvalidDescription as e:
         raise ServiceError(400, str(e)) from e
     row = NamesFile(
@@ -70,6 +74,10 @@ def save(
     if found.format != "csv":
         _keep(found, storage.converted_names_path(row.id))
     return row
+
+
+def _reader(filename: str) -> Callable[[bytes], Description]:
+    return next((x for end, x in READERS.items() if filename.lower().endswith(end)), read_csv)
 
 
 def _count(found: Description, *kinds: str) -> int:
@@ -249,6 +257,7 @@ def _read_path(path: Path, converted: Path) -> Description:
     version, _, text = converted.read_text().partition("\n")
     if version == str(READER):
         return from_json(text)
-    found = read_odx(path.read_bytes())
+    read = read_cdd if json.loads(text).get("format") == "cdd" else read_odx
+    found = read(path.read_bytes())
     _keep(found, converted)
     return found

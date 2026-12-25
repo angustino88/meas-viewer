@@ -12,7 +12,7 @@
 - **Event search:** find every time range in which conditions on signals are true, also across different sample rates, or check all signals with a name such as `*_Status` at once
 - **Search in many recordings:** the same search in any number of recordings, also of cars whose signals have other names, units or texts. One table shows all hits, and a click opens the recording there
 - **Bus health:** lost frames, live counters, checksums (CRC), invalid values, error frames, cycle times and bus load
-- **Diagnostics:** UDS on CAN and CAN FD (ISO 14229-1): DTCs with their status, identifiers, sessions, routines and downloads, each request with its response and response time, without any file. Names and units of your ECUs come from a PDX, ODX-D or CSV file. Every DTC with its history: status changes, when it was cleared, and whether it came back
+- **Diagnostics:** UDS on CAN and CAN FD (ISO 14229-1): DTCs with their status, identifiers, sessions, routines and downloads, each request with its response and response time, without any file. Names and units of your ECUs come from a PDX, ODX-D, CDD or CSV file. Every DTC with its history: status changes, when it was cleared, and whether it came back
 - **Computed signals:** ready formulas for faults and common values, or your own ones over any signals, with derivative, integral, moving mean and conditions
 - **Table:** the recorded samples as rows, one for each sample or each change of a signal, with the values of the others at this time
 - **Histogram:** how long a signal had which values or was in which state, and a click lists every such time range
@@ -210,7 +210,7 @@ Attach `sample_network.arxml` to LIN 1, FlexRay 1 and Ethernet PDU 1.
 `sample_container.blf` and `.asc` hold CAN FD frames with several PDUs in each. Attach the same ARXML file to CAN 1, see [Container PDUs](#container-pdus).
 In it, `MotorPdu` has wrong checksums at 3.0 s and is missing once at 7.0 s.
 `diagnostics.blf` holds a tester that talks to four ECUs, see [Diagnostics](#diagnostics-uds). Its names are in `diagnostics_names.csv`,
-and two of the ECUs are described in `diagnostics_vehicle.pdx`. All three are also in [`docs/example`](docs/example).
+two of the ECUs are described in `diagnostics_vehicle.pdx`, and the gateway in `diagnostics_gateway.cdd`. All four are also in [`docs/example`](docs/example).
 
 ```bash
 cd backend && python -m app.samples ../samples
@@ -1637,9 +1637,9 @@ file is needed, and it works for recordings that were uploaded before this was a
 
 #### Names and units of DIDs and DTCs
 
-**Names** in the panel **Diagnostics** attaches files to a recording: descriptions of ECUs (PDX and ODX-D), and CSV files that you write
-yourself. For each DID and DTC, a CSV file goes before an ODX file, and that before the names of the standard. Below the bytes of a
-message, **Names from** says which file and which variant was used.
+**Names** in the panel **Diagnostics** attaches files to a recording: descriptions of ECUs (PDX, ODX-D and CDD), and CSV files that you
+write yourself. For each DID and DTC, a CSV file goes before an ODX file, that before a CDD file, and that before the names of the
+standard. Below the bytes of a message, **Names from** says which file and which variant was used.
 
 At most 20 files are possible for each recording. When two of the same kind say different things, the one that was added last wins. A
 file with the same name replaces the one before, and the chosen variants stay when the new file has them too.
@@ -1665,9 +1665,25 @@ Tested with files of ODX 2.2 (ISO 22901-1). An example is [`diagnostics_vehicle.
 
 The files are read with [`odxtools`](https://github.com/mercedes-benz/odxtools) in a process of its own, once for each upload.
 
+##### CDD
+
+For files of CANdelaStudio. An example is [`diagnostics_gateway.cdd`](docs/example/diagnostics_gateway.cdd), which is invented. The format is
+not public: what is read follows from the few example files that anybody can get. So compare some values with another tool before you rely
+on them, and use a PDX or ODX-D file when you can choose.
+
+| Part | Details |
+|---|---|
+| Which ECU | As above. A file has CAN IDs when they were entered as attributes of the ECU (`ReqCanId` and `ResCanId`, or `idPhysReq` and `idPhysRes`). The default values of the template are not used. Otherwise choose the ECU |
+| Variants | A variant has everything of the common diagnostics (base variant), and its own. **Automatic** uses only the common diagnostics |
+| What is read | DIDs (0x22, 0x2E, 0x2F), routines (0x31), extended data (0x19 with 0x06), and the texts of DTCs with 3 bytes, or with 2 bytes for all failure types. Snapshots are split with the DIDs in them. English texts go first |
+| Values | Numbers with and without sign, BCD, floating point, texts, lists, gaps, structures, bits, and data that depend on a value before them. With factor, offset, divisor, limits, tables of texts, and special values such as "not available" |
+| Bits | The first bit in the file is the lowest one. In a number of several bytes with the highest byte first, the files do not say where the first bit is, so only the whole number is shown |
+| Not read | A divisor together with an offset, masks, other types of data, snapshots that are different for single DTCs, and identifiers with one byte (KWP2000). Their data stay as bytes, and the dialog says how many parts there are |
+| Limits | 50 MB, and 50 seconds for reading |
+
 ##### CSV
 
-**Save a file to fill in** makes one with the DIDs and DTCs of the recording that no ODX file describes, with the length where it is certain. Lines without a name are left out when it is read. Example:
+**Save a file to fill in** makes one with the DIDs and DTCs of the recording that no ODX or CDD file describes, with the length where it is certain. Lines without a name are left out when it is read. Example:
 [`diagnostics_names.csv`](docs/example/diagnostics_names.csv).
 
 ```csv
@@ -1782,7 +1798,7 @@ Settings are environment variables that start with `MV_`, listed in `backend/app
 - Raw CAN frames stored inside MF4 files (these groups are skipped with a note)
 - J1939 messages longer than 8 bytes
 - LDF and FIBEX files. LIN and FlexRay need an ARXML file for their signals
-- Diagnostics over Ethernet (DoIP), LIN and FlexRay, extended and mixed addressing on CAN, and the names and units of an ECU from CDD files ([PDX, ODX-D and CSV files](#names-and-units-of-dids-and-dtcs) are possible)
+- Diagnostics over Ethernet (DoIP), LIN and FlexRay, and extended and mixed addressing on CAN
 - Raw Ethernet recordings (PCAP), and the parts of Ethernet that are listed [above](#lin-flexray-and-ethernet)
 - MOST and K-Line, and the events of LIN and FlexRay that are no frames, such as wake-up and sleep
 - A faster BLF reader: python-can needs roughly half an hour for an 8 GB BLF file

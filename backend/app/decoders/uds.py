@@ -60,6 +60,8 @@ class Decoded:
     problem: str | None = None
     note: str | None = None
     used: list[tuple[str, int]] = field(default_factory=list)  # of the names, see KINDS
+    # Of identifiers and routines: `text` has only the name, but people search for the number too.
+    numbers: list[str] = field(default_factory=list)
 
 
 class _Short(Exception):
@@ -140,6 +142,7 @@ class _Reader:
         self.problem: str | None = None
         self.note: str | None = None
         self.used: list[tuple[str, int]] = []
+        self.numbers: list[str] = []
 
     @property
     def left(self) -> int:
@@ -165,7 +168,9 @@ class _Reader:
         return part
 
     def did(self) -> bytes:
-        return self.take("Identifier (DID)", 2, lambda x: f"{_hex(x)} {self._name(x)}".rstrip())
+        did = self.take("Identifier (DID)", 2, lambda x: f"{_hex(x)} {self._name(x)}".rstrip())
+        self.numbers.append(_hex(did))
+        return did
 
     def _name(self, did: bytes) -> str:
         number = int.from_bytes(did)
@@ -263,7 +268,8 @@ def decode(
     except _Short as e:
         # A message whose frames are missing has a better explanation already.
         r.problem = f"The message ends before “{e}”." if complete else None
-    return Decoded(text, r.fields, r.problem, r.note, list(dict.fromkeys(r.used)))
+    used, numbers = (list(dict.fromkeys(x)) for x in (r.used, r.numbers))
+    return Decoded(text, r.fields, r.problem, r.note, used, numbers)
 
 
 def is_request(data: bytes) -> bool:
@@ -501,6 +507,7 @@ def _routine(r: _Reader, _: bytes) -> str:
         return ROUTINE_IDENTIFIERS.get(number, "")
 
     rid = r.take("Routine (RID)", 2, lambda x: f"{_hex(x)} {name(x)}".rstrip())
+    r.numbers.append(_hex(rid))
     text = _action(r, bytes([r.data[0], kind]) + rid, f"routine {_hex(rid)}", "Data")
     return f"{_name(ROUTINES, kind)} {name(rid) or _hex(rid)}" + (f": {text}" if text else "")
 

@@ -32,7 +32,7 @@ from app.services.errors import ServiceError
 from app.services.names import Used
 from app.storage.local import LocalStorage
 
-NAME = "uds-4"
+NAME = "uds-5"
 CHOICES = 10  # of identifiers and files with names, whose results are kept
 MOST_LINKS = 100
 TEXT = 300  # letters of a summary
@@ -179,6 +179,7 @@ def _row(x: Exchange, number: dict[Key, int], names: Names) -> dict:
         "service": uds.service_name(sid),
         "asked": asked.text[:TEXT] if asked else "",
         "answered": answered.text[:TEXT] if answered else "",
+        "numbers": " ".join((asked or answered).numbers)[:TEXT] if asked or answered else "",
         "state": _state(x),
         # From the end of the request to the beginning of the response
         "after_ns": x.response.start_ns - x.request.end_ns if x.request and x.response else None,

@@ -549,7 +549,7 @@ def test_what_was_read_is_kept(client, samples, monkeypatch):
     # After an update of the tool that reads more, the file is read again.
     kept.write_text("0\n{}")
     assert "Engine speed = 1726 rpm" in answers(client, m)
-    assert kept.read_text().startswith("1\n{")
+    assert kept.read_text().startswith("2\n{")
     client.delete(f"{m}/names/{file}")
     assert client.delete(f"{API}/names/{file}").status_code == 204
     assert not kept.exists() and not storage.names_path(file).exists()
@@ -558,7 +558,6 @@ def test_what_was_read_is_kept(client, samples, monkeypatch):
 def test_wrong_files(client):
     assert "damaged" in send(client, b"PK\3\4", status=400)["detail"]
     assert "not an ODX file" in send(client, b"hello", "a.odx", status=400)["detail"]
-    assert "Only CSV, PDX and ODX-D" in send(client, b"x", "a.cdd", status=400)["detail"]
 
 
 def test_decimals():

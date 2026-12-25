@@ -11,14 +11,10 @@ this is done here again, for each of them.
 import io
 import logging
 import re
-import subprocess
-import sys
-import warnings
 import zipfile
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import replace
 from decimal import Decimal
-from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree
 
@@ -28,44 +24,21 @@ from app.decoders.uds_catalog import (
     InvalidDescription,
     Layer,
     Names,
-    from_json,
-    to_json,
 )
+from app.decoders.uds_process import read_apart, serve
 from app.decoders.uds_values import Case, Choice, Group, Node, Part, Scale, Unread, static_size
 
-SUFFIXES = (".pdx", ".odx", ".odx-d")
-MOST_BYTES = 50_000_000
 MOST_UNPACKED = 100_000_000
-MOST_MEMORY = 4 << 30
-LONGEST = 50  # seconds. The proxy waits for 60
 MOST_NAME = 300
 DEEPEST = 12  # structures in structures
 MOST_NODES = 5000  # of one identifier
 
 _log = logging.getLogger(__name__)
 _USED = {"DIAG-LAYER-CONTAINER", "COMPARAM-SUBSET", "COMPARAM-SPEC"}
-_REFUSED = 3  # exit code: the message is for the user
 
 
 def read_odx(content: bytes) -> Description:
-    if len(content) > MOST_BYTES:
-        raise InvalidDescription(f"The file is larger than {MOST_BYTES // 10**6} MB.")
-    try:
-        done = subprocess.run(
-            [sys.executable, "-m", __name__],
-            input=content,
-            capture_output=True,
-            timeout=LONGEST,
-            cwd=Path(__file__).parents[2],
-        )
-    except subprocess.TimeoutExpired as e:
-        raise InvalidDescription("Reading the file takes too long. Use a smaller one.") from e
-    if done.returncode == _REFUSED:
-        raise InvalidDescription(done.stderr.decode())
-    if done.returncode:
-        _log.error("ODX: exit code %s: %s", done.returncode, done.stderr.decode()[-2000:])
-        raise InvalidDescription("The file cannot be read. It may be too large or damaged.")
-    return from_json(done.stdout)
+    return read_apart(__name__, content)
 
 
 # ---------------------------------------------------------------- in the other process
@@ -318,7 +291,8 @@ class _Reader:
         for service in layer.diag_services:
             for kind, number, value in self._shared(service, self._service):
                 if kind == "written":
-                    written.setdefault(number, value)
+                    if number not in written or not written[number].parts:
+                        written[number] = value
                 else:
                     getattr(result, kind).setdefault(number, value)
         for did, value in written.items():
@@ -862,22 +836,5 @@ def _constrained(part: Part, x: Any) -> Part:
     return replace(part, form=form, factor=Decimal(1), offset=Decimal(0), scales=(*special, *usual))
 
 
-def _main() -> None:
-    try:
-        import resource
-
-        resource.setrlimit(resource.RLIMIT_AS, (MOST_MEMORY, MOST_MEMORY))
-    except ImportError, ValueError, OSError:  # not on this system
-        pass
-    logging.lastResort = None  # what is written to stderr is for the user
-    warnings.simplefilter("ignore")
-    try:
-        result = convert(sys.stdin.buffer.read())
-    except InvalidDescription as e:
-        sys.stderr.write(str(e))
-        sys.exit(_REFUSED)
-    sys.stdout.write(to_json(result))
-
-
 if __name__ == "__main__":
-    _main()
+    serve(convert)

@@ -67,7 +67,7 @@ export function chosenExchanges(all: Exchange[], { search, service, ecu, result,
   return all.filter((r) => {
     if (r.sid === TESTER_PRESENT && !present && service !== TESTER_PRESENT) return false
     if ((service !== null && r.sid !== service) || (ecu && keyFor(r.ecu) !== ecu) || (result && !isResult(r, result))) return false
-    const text = words.length ? `${r.ids} ${sidText(r.sid)} ${r.service} ${r.asked} ${r.answered} ${r.problem ?? ''}`.toLowerCase() : ''
+    const text = words.length ? `${r.ids} ${sidText(r.sid)} ${r.service} ${r.asked} ${r.answered} ${r.numbers} ${r.problem ?? ''}`.toLowerCase() : ''
     return words.every((w) => text.includes(w))
   })
 }
