@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { countPairs, flipped, join, NO_PAIRS, savedPairs, savePairs, separate } from './matching'
+import type { DatabaseMessageHead, MessageDifference } from '../../api/types'
+import { keyOf } from './compare'
+import { countPairs, flipped, join, newlyAlone, NO_PAIRS, savedPairs, savePairs, separate } from './matching'
 
 describe('pairs of messages by hand', () => {
   it('has each message only once', () => {
@@ -17,6 +19,17 @@ describe('pairs of messages by hand', () => {
     expect(join(apart, [3, 5])).toEqual({ joined: '3-5', apart: '' })
     expect(join(apart, [3, 6])).toEqual({ joined: '3-6', apart: '3-5' })
     expect(flipped({ joined: '3-5.8-9', apart: '1-2' })).toEqual({ joined: '5-3.9-8', apart: '2-1' })
+  })
+
+  it('says which other messages have lost their partner', () => {
+    const head = (name: string, number: number): DatabaseMessageHead => ({ name, number, id: number, extended: false, containers: [] })
+    const only = (before: DatabaseMessageHead | null, after: DatabaseMessageHead | null) => ({ status: before ? 'removed' : 'added', before, after }) as MessageDifference
+    const gone = only(head('Next', 3), null), right = only(head('Right', 1), null), other = only(null, head('Right', 1))
+    const step = { from: NO_PAIRS, to: NO_PAIRS, alone: new Set([keyOf(gone)]), key: '', reviewed: false, chosen: null }
+    // Next takes the partner of Right.
+    expect(newlyAlone([right, { status: 'changed', before: head('Next', 3), after: head('Right', 1) } as MessageDifference], { ...step, joined: true, before: head('Next', 3), after: head('Right', 1) })).toEqual([right])
+    // The two that were separated are alone on purpose, and Next was before.
+    expect(newlyAlone([gone, right, other], { ...step, joined: false, before: head('Right', 1), after: head('Right', 1) })).toEqual([])
   })
 
   describe('in this browser', () => {

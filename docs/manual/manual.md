@@ -561,7 +561,7 @@ This shows what is new in the next version of a file, before you use it.
 A message with several changes counts for each of them.
 
 - **New names are found:** a message or signal with a new name is one that has changed, not a removed and an added one. **Probably renamed** means that the name and also the ID or the place are new, but nearly everything else is the same. Check these yourself, see [Messages with a new name](#database-similar).
-- **The same change in many messages** is one row, for example a new name of a node. Click it to see the messages. Without the tick at **Combine repeated changes**, each message has its own row.
+- **The same change in many messages** is one row, for example a new name of a node. Click it to see the messages, and click one of them to see everything that is different in it. Without the tick at **Combine repeated changes**, each message has its own row.
 - **Different kinds of files** can be compared too, for example a DBC file with one bus of an ARXML file. Both must describe the same kind of bus.
 - **Show it to others:** the address of the page has both files. Copy it for a colleague who can open the workspace. **Export** saves the list as a CSV file for Excel, or prints a report. In the print window you can also save it as a PDF, for example for the supplier of the file.
 
@@ -623,6 +623,7 @@ The tool finds most messages that have a new name. You can see how sure this is,
 
 - Look here at messages that are **Added** or **Removed**. The number on the tab says how many similar ones there are. A new message can be a copy of another one.
 - The right one is not in the list? Type a part of its name or its ID in **Another message or ID**.
+- The other message can already have a partner, see **Compared with**. **Compare** takes it away, and a yellow line says which message is **Removed** or **Added** by this. **Undo this step** brings it back.
 - **Used in this workspace** and **Export** use your choice too.
 
 ::: note

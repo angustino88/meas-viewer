@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { type ReactNode, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type { DatabaseMessageHead, Importance, LostSignal, MessageDifference, PairsByHand } from '../../api/types'
 import { download } from '../../shared/download'
 import { formatCount } from '../../shared/format'
@@ -12,7 +12,7 @@ import { BitLayouts } from './BitLayout'
 import { countLevels, differencesTable, EFFECT, keyOf, LEVEL, LEVELS, linesOf, listRows, type ListRow, messageId, nameOf, partnerNames, type Repeated, repeatedText, STATUS, type Status, summary, withLevels } from './compare'
 import { FitDialog } from './FitDialog'
 import { Alike, Dot, Level, Mark, Probably } from './marks'
-import { countPairs, join, NO_PAIRS, separate } from './matching'
+import { countPairs, isAlone, join, newlyAlone, NO_PAIRS, separate, type Step } from './matching'
 import { Details, search, SearchField, Unread } from './Messages'
 import { currentNode, messagesOf, type NodeFilter, nodeText, ofNode } from './nodes'
 import { comparisonQuery, messageQuery, similarQuery } from './queries'
@@ -47,6 +47,10 @@ export function Differences({ first, second, names, space, editable, node: asked
   const [combined, setCombined] = useState(true)
   const [open, setOpen] = useState(false) // only what nobody has reviewed yet
   const [chosen, setChosen] = useState<string | null>(null)
+  const [member, setMember] = useState<string | null>(null) // one message of a repeated change
+  const [last, setLast] = useState<Step | null>(null)
+  const view = useRef<HTMLDivElement>(null)
+  const toList = useRef(false) // the button that had the focus is gone, so the list gets it
   const [tab, setTab] = useState<Tab>('changes')
   const [recording, setRecording] = useState<Recording>({ id: '', channel: null })
   const [dialog, setDialog] = useState<'usage' | 'fit' | 'export' | null>(null)
@@ -65,15 +69,26 @@ export function Differences({ first, second, names, space, editable, node: asked
   }, [differences, wanted, levels, bus])
   const listed = useMemo(() => inLevels.filter((d) => !status || d.status === status), [inLevels, status])
   const all = useMemo(() => listRows(listed, combined), [listed, combined])
+  const settled = !found.isPlaceholderData
+  useEffect(() => {
+    if (!toList.current || !settled) return
+    toList.current = false
+    const timer = setTimeout(() => view.current?.querySelector<HTMLElement>('.row.active')?.focus(), 60) // after it was scrolled to
+    return () => clearTimeout(timer)
+  }, [found.data, settled, member])
   if (found.error) return <Notice tone="error">{found.error.message}{countPairs(pairs) > 0 && <> <button type="button" className="link" onClick={() => setPairs(NO_PAIRS)}>Compare without them</button></>}</Notice>
   if (!found.data) return <Spinner label="Comparing the files" />
 
   const same = node ? messagesOf(found.data.nodes, node) - differences.length : found.data.same
   const byHand = countPairs(pairs)
+  // Another step, or the back button, can have changed the pairs since then.
+  const step = last && last.to.joined === pairs.joined && last.to.apart === pairs.apart ? last : null
+  const undoStep = () => { if (!step) return; setReviewed(step.key, step.reviewed); setChosen(step.chosen); setMember(null); toList.current = true; setPairs(step.from) }
   const notes = (
     <>
       <Unread count={found.data.unread_before} file={names[0]} /><Unread count={found.data.unread_after} file={names[1]} />
-      {byHand > 0 && <p className="by-hand">{byHand === 1 ? 'One pair of messages was' : `${formatCount(byHand)} pairs of messages were`} joined or separated by hand. The link of this page has {byHand === 1 ? 'it' : 'them'} too. <button type="button" className="link" onClick={() => setPairs(NO_PAIRS)}>Undo {byHand === 1 ? 'it' : 'all'}</button></p>}
+      {step && <LastStep step={step} lost={found.isPlaceholderData ? NONE : newlyAlone(everything, step)} undo={undoStep} />}
+      {(step ? byHand > 1 : byHand > 0) && <p className="by-hand">{byHand === 1 ? 'One pair of messages was' : `${formatCount(byHand)} pairs of messages were`} joined or separated by hand. The link of this page has {byHand === 1 ? 'it' : 'them'} too. <button type="button" className="link" onClick={() => setPairs(NO_PAIRS)}>Undo {byHand === 1 ? 'it' : 'all'}</button></p>}
     </>
   )
   if (!differences.length) return <>{notes}<div className="all-same"><Icon name="check" size={28} /><strong>No differences{node && ` for ${nodeText(found.data.nodes, node.name)}`}</strong><span>{node && !same ? NOTHING[node.role] : `Both files say the same about all ${formatCount(same)} message${same === 1 ? '' : 's'}${node ? ` that it ${ROLE_TEXT[node.role]}` : ''}.`}</span></div></>
@@ -81,22 +96,24 @@ export function Differences({ first, second, names, space, editable, node: asked
   const rows = open ? all.filter((r) => !reviewed.has(r.key)) : all
   const at = Math.max(rows.findIndex((r) => r.key === chosen), 0)
   const shown = rows[at]
+  const inside = member && shown?.group?.members.some((x) => keyOf(x.message) === member) ? full.get(member) : undefined
   const done = all.filter((r) => reviewed.has(r.key)).length
   const repeats = combined ? all.flatMap((r) => r.group ?? []) : []
 
   const toggle = (level: Importance) => setLevels(new Set(LEVELS.filter((x) => levels.has(x) !== (x === level))))
-  const go = (to: number) => { const row = rows[to]; if (row) setChosen(row.key) }
+  const go = (to: number) => { const row = rows[to]; if (row) { setChosen(row.key); setMember(null) } }
   /** When only the rest is listed, the next one takes the place of a reviewed one. */
   const review = (row: ListRow, on: boolean) => { if (open && on) setChosen((rows[at + 1] ?? rows[at - 1])?.key ?? null); setReviewed(row.key, on) }
   /** The number of a message of the old file, and of one of the new file. */
-  const change = (to: PairsByHand, after: DatabaseMessageHead) => {
+  const change = (to: PairsByHand, joined: boolean, before: DatabaseMessageHead, after: DatabaseMessageHead) => {
     const key = keyOf({ before: null, after })
+    setLast({ from: pairs, to, joined, before, after, alone: new Set(everything.filter(isAlone).map(keyOf)), key, reviewed: reviewed.has(key), chosen: shown?.key ?? null })
     setReviewed(key, false) // there is something else to look at now
-    setChosen(key); setPairs(to)
+    setChosen(key); setMember(null); toList.current = true; setPairs(to)
   }
-  const joinIt = (before: DatabaseMessageHead, after: DatabaseMessageHead) => { setTab('changes'); change(join(pairs, [before.number, after.number]), after) }
-  const takeApart = (before: DatabaseMessageHead, after: DatabaseMessageHead) => change(separate(pairs, [before.number, after.number]), after)
-  const similar = shown?.d && { first, second, names, pairs, join: joinIt, separate: takeApart }
+  const joinIt = (before: DatabaseMessageHead, after: DatabaseMessageHead) => { setTab('changes'); change(join(pairs, [before.number, after.number]), true, before, after) }
+  const takeApart = (before: DatabaseMessageHead, after: DatabaseMessageHead) => change(separate(pairs, [before.number, after.number]), false, before, after)
+  const similar = { first, second, names, pairs, join: joinIt, separate: takeApart }
   const usedIn = (message: string | undefined, signal: string | null) => lost.data?.find((x) => x.message === message && x.signal === signal)?.places
   const save = () => { setDialog(null); download(new Blob([csvText(differencesTable(listed, bus))], { type: 'text/csv' }), `${base(names[0])}_and_${base(names[1])}${node ? `_${node.name}` : ''}.csv`) }
 
@@ -139,7 +156,7 @@ export function Differences({ first, second, names, space, editable, node: asked
           </div>
         </Popup>
       </div>
-      <div className="database-view">
+      <div className="database-view" ref={view}>
         <div className="database-list">
           {rows.length ? (
             <RowList label="Differences" count={rows.length} selected={at} pick={go}
@@ -151,12 +168,15 @@ export function Differences({ first, second, names, space, editable, node: asked
             <span className="muted" role="status">{formatCount(done)} of {formatCount(all.length)} reviewed</span>
           </footer>
         </div>
-        {shown?.group ? <Members of={shown.group} bus={bus} names={names} controls={controls} />
+        {shown?.group ? (inside ? (
+            <Changes key={member} d={inside} full={inside} first={first} second={second} names={names} usedIn={usedIn} space={space} tab={tab} setTab={setTab} similar={similar} recording={recording} setRecording={setRecording} repeated={false}
+              controls={<button type="button" autoFocus onClick={() => { toList.current = true; setMember(null) }}><Icon name="back" /> The {formatCount(shown.group.messages)} messages</button>} />
+          ) : <Members of={shown.group} bus={bus} names={names} controls={controls} open={(d) => setMember(keyOf(d))} />)
           : shown?.d && (shown.d.status === 'changed' ? (
-            <Changes key={shown.key} d={shown.d} full={full.get(shown.key)!} first={first} second={second} names={names} usedIn={usedIn} space={space} controls={controls} tab={tab} setTab={setTab} similar={similar!} recording={recording} setRecording={setRecording}
+            <Changes key={shown.key} d={shown.d} full={full.get(shown.key)!} first={first} second={second} names={names} usedIn={usedIn} space={space} controls={controls} tab={tab} setTab={setTab} similar={similar} recording={recording} setRecording={setRecording}
               repeated={repeats.some((x) => x.members.some((m) => keyOf(m.message) === shown.key))} />
           ) : (
-            <Alone key={`${shown.key}/${shown.d.status}`} d={shown.d} similar={similar!} head={controls} open={tab === 'similar'} setOpen={(on) => setTab(on ? 'similar' : 'changes')}
+            <Alone key={`${shown.key}/${shown.d.status}`} d={shown.d} similar={similar} head={controls} open={tab === 'similar'} setOpen={(on) => setTab(on ? 'similar' : 'changes')}
               note={<p><Mark status={shown.d.status} /> Only in <b>{names[shown.d.after ? 1 : 0]}</b>. {shown.d.notes.join(' ')}</p>} />
           ))}
       </div>
@@ -165,6 +185,18 @@ export function Differences({ first, second, names, space, editable, node: asked
       {printing && <Report rows={all} bus={bus} names={names} files={[first.label, second.label]} same={same} counts={counts} done={() => setPrinting(false)}
         limits={[...(node ? [`what ${nodeText(found.data.nodes, node.name)} ${ROLE_TEXT[node.role]}`] : []), ...LEVELS.filter((x) => levels.has(x)).map((x) => LEVEL[x].name), ...(status ? [STATUS[status]] : []), ...(wanted.empty ? [] : [`“${text.trim()}”`])]} />}
     </>
+  )
+}
+
+/** What came of the last step. It can take the partner of another message away. */
+function LastStep({ step: { joined, before, after }, lost, undo }: { step: Step; lost: MessageDifference[]; undo: () => void }) {
+  return (
+    <p className={`by-hand step ${lost.length ? 'affects' : ''}`} role="status">
+      {lost.length > 0 && <Icon name="warning" size={14} />}
+      {joined ? <><b>{before.name}</b> is compared with <b>{after.name}</b> now.</> : <>The old <b>{before.name}</b> and the new <b>{after.name}</b> are two messages now.</>}
+      {lost.map((d) => <span key={keyOf(d)}> The {d.after ? 'new' : 'old'} <b>{main(d).name}</b> has lost its partner by this, and is <Mark status={d.status} />.</span>)}
+      {' '}<button type="button" className="link" onClick={undo}>Undo this step</button>
+    </p>
   )
 }
 
@@ -289,7 +321,7 @@ function Both({ d, first, second, names, view }: { d: MessageDifference; first: 
 }
 
 /** Everything that has the same change. */
-function Members({ of, bus, names, controls }: { of: Repeated; bus: number; names: string[]; controls: ReactNode }) {
+function Members({ of, bus, names, controls, open }: { of: Repeated; bus: number; names: string[]; controls: ReactNode; open: (d: MessageDifference) => void }) {
   return (
     <section className="database-details">
       <div className="detail-head"><h3>{repeatedText(of)}</h3><span className="spacer" />{controls}</div>
@@ -297,7 +329,7 @@ function Members({ of, bus, names, controls }: { of: Repeated; bus: number; name
       <div className="table-scroll">
         <table className="data-table changes">
           <thead><tr><th>ID</th><th>Message</th>{of.ofSignals && <th>Signal</th>}</tr></thead>
-          <tbody>{of.members.map(({ message, signal }, i) => <tr key={i}><td>{messageId(bus, main(message))}</td><td>{main(message).name}</td>{of.ofSignals && <td>{signal}</td>}</tr>)}</tbody>
+          <tbody>{of.members.map(({ message, signal }, i) => <tr key={i}><td>{messageId(bus, main(message))}</td><td><button type="button" className="link" title="Show everything that is different in this message" onClick={() => open(message)}>{main(message).name}</button></td>{of.ofSignals && <td>{signal}</td>}</tr>)}</tbody>
         </table>
       </div>
     </section>

@@ -1,4 +1,5 @@
-import type { DatabaseBus, PairsByHand } from '../../api/types'
+import type { DatabaseBus, DatabaseMessageHead, MessageDifference, PairsByHand } from '../../api/types'
+import { keyOf } from './compare'
 
 /** Which messages belong together, when somebody knows it better than the tool. The text is used in addresses too. */
 type Pair = readonly [before: number, after: number]
@@ -22,6 +23,23 @@ const flip = (text: string) => write(read(text).map(([a, b]) => [b, a] as const)
 /** For the same two files the other way round. */
 export const flipped = ({ joined, apart }: PairsByHand): PairsByHand => ({ joined: flip(joined), apart: flip(apart) })
 export const countPairs = ({ joined, apart }: PairsByHand) => read(joined).length + read(apart).length
+
+/** What was done last, to say what came of it, and to take it back. */
+export interface Step {
+  from: PairsByHand
+  to: PairsByHand
+  joined: boolean // or separated
+  before: DatabaseMessageHead
+  after: DatabaseMessageHead
+  alone: ReadonlySet<string> // what only one file had before
+  key: string
+  reviewed: boolean
+  chosen: string | null
+}
+export const isAlone = (d: MessageDifference) => d.status !== 'changed'
+/** Messages that have lost their partner by this step. The two that were separated are meant to be alone. */
+export const newlyAlone = (differences: MessageDifference[], { alone, joined, before, after }: Step) =>
+  differences.filter((d) => isAlone(d) && !alone.has(keyOf(d)) && (joined || (d.before?.number !== before.number && d.after?.number !== after.number)))
 
 // This browser remembers them, for the next time that the two files are compared.
 
