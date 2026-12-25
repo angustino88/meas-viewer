@@ -36,6 +36,7 @@
 - **Buses:** CAN, CAN FD, LIN, FlexRay and Ethernet from BLF and ASC, in one trace, with the PDUs and SOME/IP messages in Ethernet frames, see [LIN, FlexRay and Ethernet](#lin-flexray-and-ethernet)
 - **Trace:** every frame with ID, flags and all of its data, and error frames with their type, with or without a DBC or ARXML file. **Fixed position** shows one row per ID as at the probe, with its changed bytes
 - **DBC and ARXML decoding:** attach files per channel, also with [container PDUs](#container-pdus), later recordings with the same messages get them automatically, expand a frame to see its signals, draw any signal
+- **Databases:** look into DBC, ARXML, KCD and SYM files without a recording, and [compare two of them](#reading-and-comparing-them): new, removed, renamed and changed messages and signals, what that does to the values, and which displays and checks need the new names
 - **J1939:** messages are matched by PGN, and each source address has its own signals
 - **Time:** whole nanoseconds everywhere
 - **Login and roles:** everyone signs in with Microsoft Entra ID (Azure AD), as a user or an administrator. Files are private until their owner shares them; administrators can open everything
@@ -349,7 +350,7 @@ Recordings often become much smaller in a ZIP, and then upload faster. Choose on
 you like. The server unpacks them, and every MF4, MDF, BLF and ASC file in them becomes a recording of its own.
 
 - Folders in the ZIP are fine. The list shows where a recording came from, for example `drives.zip/monday`, and the search finds it.
-- DBC and ARXML files in the ZIP go to the library of the workspace. Other files are ignored.
+- DBC, ARXML, KCD and SYM files in the ZIP go to the library of the workspace. Other files are ignored.
 - The ZIP is deleted when everything is unpacked. If a file in it is damaged, protected with a password or not a real recording,
   the others are used anyway, and the ZIP stays in the list with the reason.
 - The ZIP and every file in it can have up to 10 GB, and a ZIP can hold up to 500 files. The unpacked size counts for your
@@ -523,7 +524,7 @@ the others see the same.
 
 A DBC file describes one CAN bus. An ARXML file (AUTOSAR system description, version 4, or 3 for CAN) can describe many buses: when you
 attach it to a channel, the viewer takes the bus of this kind that knows most of the recorded IDs. Under **or use one from the server** you
-can choose another bus of the file.
+can choose another bus of the file. KCD files (Kayak) and SYM files (PCAN, version 6) describe CAN and are used like a DBC file.
 
 Attach a file once. Later recordings get the same files on the same channels automatically, right after the upload. Recordings
 that you uploaded before get them when you open them. The list of files says from which recording the choice is.
@@ -540,6 +541,58 @@ From an ARXML file the viewer reads frames, PDUs, signals with their scaling, un
 multiplexers, [container PDUs](#container-pdus), and the end-to-end protection that [Bus health](#end-to-end-protection-in-an-arxml-file) uses.
 It does not read signals longer than 64 bits.
 Attaching says when a frame of the file could not be read.
+
+### Reading and comparing them
+
+**Databases** above the list of files has the files of the workspace, or new ones from the PC, which go to its library. It needs no
+recording. A file has up to 50 MB (`MV_MAX_DATABASE_BYTES`). What is open is in the address, so a link, a reload and the back button work.
+
+![Two versions of a DBC file](docs/manual/pictures/database-compare.webp)
+
+- **What belongs together:** messages with the same name, then those with the same ID and a similar name or the same signals. What is left is compared by its
+  content: signals with the same names, places and scaling. Names that many messages have, such as `Counter`, count little, and `Object_1` never belongs to
+  `Object_2`. Signals belong together by name, then by place when the name or the scaling fits. An ID or a place that was given to something else is no new name.
+  The page says **Probably renamed** when the name and also the ID or place are new. A signal that has moved to another message is found when each file
+  has its name only once.
+- **How important it is:** **Breaks decoding** is the ID, a FlexRay repetition, the place, byte order, type, factor, offset and multiplexer of a signal, and what is gone.
+  An added message is that too when the old file has another one with its ID. **Check it** is a name, unit, text, length, cycle time, container or protection, and what is new. The
+  rest is **Harmless**. A factor and a unit that change together, such as 0.036 km/h and 0.01 m/s, are the same value. So is a J1939 ID with the same PGN.
+- **Repeated changes:** from 5 messages on, the same change is one row, for names also the same part of them, such as `ESP_` and `ESP2_`. IDs and places are never
+  put together, nor what is only probable. The CSV has every message. The report, which the browser prints or saves as a PDF, is as the list.
+- **The numbers at the top** count a message once for each kind of change that it has, so they can be more than all messages together.
+- **Node** shows only what one ECU sends, receives, or both. A message belongs to a node when one of the two files says so. Of a message that it only receives, the changes
+  of the message and of its own signals count. The names are the senders and receivers of a DBC or KCD file, and in an ARXML file those of the ECU instances, by their
+  PDU groups. A node that is only in the old file and one that is only in the new file are the same node when at least half of what they send and receive is the same: three
+  messages or signals in common, or fewer when the names are alike too. Below 80 % the list says **probably was**. Two nodes that cannot be told apart, because they
+  receive the same, stay separate. A SYM file only knows the direction, which is read as the senders `ECU` and `Peripherals`. **All buses** and **Used in this workspace** are about all nodes.
+- **Similar messages** lists up to 8 messages of the other file that are at least 30 % alike, or 10 % when their names are nearly the same, and always the one with the same
+  ID. Half of a signal counts for its name, a quarter for its place, and a quarter for length, type, factor, offset and unit. Names that many messages have, such as
+  `Counter`, count less. The name of the message does not count. **Compare** and **Separate** choose the pairs by hand. They are in the address of the page as numbers of
+  messages, and the browser remembers them for the last 40 comparisons. A message that was separated is not matched with another one by itself. **All buses** does not use them.
+- **Reviewed** and comments are on the server, for the two files (and buses) in this order, with the name of the person and the time. Whoever can open both files sees them, and whoever
+  can edit the workspace of the first file can add some. Each node has its own marks, but the comments are the same for all. The first one who ticks a message stays. Comments are
+  deleted by their author or an owner of the workspace. Marks and comments mean exactly these two messages, so another pair chosen by hand starts without them. The page asks for news
+  every 15 seconds. Two buses can have 1,000 comments of up to 2,000 characters. They go when one of the two files is deleted.
+- **Bit layout** has bit 7 on the left. Three and more bytes without a signal are one row. Multiplexed signals are drawn for one number of the multiplexer.
+- **Values** reads the same frames with both files, also when only one of them knows their ID. It has minimum, maximum and mean, and up to 160 points of a curve
+  for up to 40 signals. Of more than 100,000 frames, only each second, third, … is read. Values in another unit are converted into that of the old file, and count
+  as the same when they are. Limits of 0 to 0 are no limits. PDUs in containers have no values here.
+- **Used in this workspace:** displays, checks and your own vehicle view, by the rule with which they find signals. **Use the new names** changes displays and checks for everyone in the
+  workspace, so it needs the right to edit. Checks have to run again after that. Searches in many recordings are not looked at, because they ask which
+  signal is meant, and neither are patterns such as `Wheel*` nor what somebody has open in a recording.
+- **Check with a recording:** by the IDs that only one file knows, and by lengths and cycle times (10% apart, as in the bus health) where the files differ. A file fits better when
+  more than twice as many messages speak for it. The channel is the one where the files know most IDs, and can be chosen.
+- **All buses:** those with the same name, then those of the same kind that have most messages in common, at least a fifth.
+- **What is compared:** of messages the name, ID, length, CAN FD, cycle time, send type, sender, comment, the repetition of a FlexRay slot, the containers of a
+  PDU, and the end-to-end protection in an ARXML file. Of signals the name, place, byte order, type, factor, offset, unit, limits, initial value, names
+  of values, multiplexer, receivers and comment.
+- **What makes no difference:** the byte order of a signal inside of one byte, and numbers that are only written in another way, such as 0.1 and 1/10.
+- **Not compared:** other attributes of a DBC file, the list of nodes, signals of an ARXML file longer than 64 bits, and frames that could not be read. The
+  page says how many frames these are.
+- **Other formats:** KCD and SYM files do not have everything that a DBC has. A SYM file does not say who sends a message, for example. So a comparison with one can show many small
+  differences. **Breaks decoding** and **Check it** together leave out the small ones.
+- One bus is compared with one bus of the same kind. When you choose another bus of one file, the other file follows to the bus with the same name.
+- Deleting a file from the library also ends that new recordings get it by themselves. A file that is attached to a recording cannot be deleted.
 
 ### Container PDUs
 
@@ -1527,11 +1580,11 @@ Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
 | Folder | Content |
 |---|---|
 | `backend/app/parsers` | MF4/MDF and BLF/ASC reading. python-can reads CAN, and `bus_frames.py` the other buses |
-| `backend/app/decoders` | DBC and ARXML matching, J1939, fast NumPy decoder |
+| `backend/app/decoders` | DBC, ARXML, KCD and SYM files, matching and comparing them, J1939, fast NumPy decoder |
 | `backend/app/processing` | indexing, conversion, decoding, formulas, histograms, spectra, bus health, display downsampling |
 | `backend/app/query` | charts, probes, statistics, events, tables of samples, trace and export from Parquet |
 | `backend/app/services` | uploads, unpacking of ZIP files, jobs, computed signals, automatic checks, live sessions, trash and cleanup, DBC and ARXML files, roles and the numbers for the report |
-| `frontend/src/features` | file list and uploads, workspaces, checks, administration, graph window, workspace, analysis (events, bus health, formulas, table, histogram, spectrum, XY plot, vehicle), trace, live sessions, guide, user manual, login |
+| `frontend/src/features` | file list and uploads, workspaces, databases, checks, administration, graph window, workspace, analysis (events, bus health, formulas, table, histogram, spectrum, XY plot, vehicle), trace, live sessions, guide, user manual, login |
 
 ### Uploads
 

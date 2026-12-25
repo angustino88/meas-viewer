@@ -100,15 +100,6 @@ Turns raw data into gold
 
 ![](ai-find.png)
 
-# Look for the problem together
-
-- Open a live session and send the link
-- Everyone sees the same signals, probes and panels
-- Point at a curve, and the others see where
-- Anybody can take control, or look around alone
-
-![](live.png)
-
 # Made for teams
 
 - A workspace for each project, private until it is shared

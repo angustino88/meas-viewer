@@ -57,6 +57,7 @@ const ICONS = {
   copy: 'M8 8h12v12H8zM16 8V4H4v12h4',
   scatter: 'M4 4v16h16M9 15h.010M12 11h.010M15 13h.010M13 7h.010M18 8h.010',
   compare: 'M3 8c3-4 5 4 9 0s6-4 9 0M3 16h4l2-3 4 6 2-3h6',
+  comment: 'M4 5h16v11h-9l-4 4v-4H4z',
   bookmark: 'M7 4h10v16l-5-4-5 4z',
   full: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
   video: 'M4 7h11v10H4zM15 11l5-3v8l-5-3',

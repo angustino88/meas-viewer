@@ -1,4 +1,4 @@
-"""DBC and ARXML files: storing them, and attaching them to a channel of a recording."""
+"""DBC, ARXML, KCD and SYM files: storing them, and attaching them to a channel of a recording."""
 
 import hashlib
 import logging
@@ -29,7 +29,7 @@ from app.storage.local import LocalStorage
 
 log = logging.getLogger(__name__)
 
-EXTENSIONS = (".dbc", ".arxml")
+EXTENSIONS = (".dbc", ".arxml", ".kcd", ".sym")
 RECORDINGS_KEPT = 30  # whose DBC files are remembered, for each workspace
 MOST_TRIED = 5  # different choices for one channel. Reading a large DBC takes seconds
 
@@ -72,6 +72,18 @@ def matcher_of(a: DatabaseAttachment | DatabaseChoice, storage: LocalStorage) ->
     name = a.cluster
     db = next((c for c in clusters if c.name[:255] == name), None)
     return MessageMatcher(a.id, db or Cluster(name, buses.CAN, []), a.j1939)
+
+
+def clusters_of(database: BusDatabase, storage: LocalStorage) -> list[Cluster]:
+    return load(storage.database_path(database.id))
+
+
+def cluster_of(database: BusDatabase, name: str, storage: LocalStorage) -> Cluster:
+    """One bus of a file. That of a DBC file has no name."""
+    for c in clusters_of(database, storage):
+        if c.name[:255] == name:
+            return c
+    raise ServiceError(404, f"{database.filename} has no bus “{name}”.")
 
 
 def choose_cluster(

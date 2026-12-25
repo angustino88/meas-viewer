@@ -61,6 +61,47 @@ async function cover(t, width, height) {
   return { page }
 }
 
+/** The page with the DBC and ARXML files of a workspace. A second file is compared. */
+async function library({ page, files, size, button }, first, second, space = 'drives') {
+  await size(1240, 700)
+  await files(space)
+  await button('Databases').click()
+  await page.waitForSelector('.database-library')
+  if (!second) await button(first).click()
+  else {
+    for (const file of [first, second]) await page.getByRole('checkbox', { name: `Compare ${file}`, exact: true }).check()
+    await button('Compare').click()
+  }
+  await page.waitForSelector('.database-view .row, .database-buses tbody tr')
+}
+
+/** A message that is not the same in the two versions of the example, with one of its tabs. */
+async function changed(t, tab) {
+  await library(t, 'vehicle.dbc', 'vehicle_v2.dbc')
+  await t.page.getByRole('row', { name: /VehicleStatus/ }).click()
+  if (tab) await t.page.getByRole('tab', { name: tab }).click()
+}
+
+/**
+ * What two people have reviewed in these files: who has looked at a message, and [message, who, time, text] of the
+ * comments. Only for the picture, because the others are taken from the same files at the same time.
+ */
+async function reviewed({ page }, marks, comments = []) {
+  await page.route('**/databases/compare/review?*', async (route) => {
+    const url = new URL(route.request().url())
+    const files = new URLSearchParams(['before', 'after'].map((x) => [x, url.searchParams.get(x)]))
+    const { differences } = await (await page.request.get(`${url.origin}/api/v1/databases/compare?${files}`)).json()
+    const key = (name) => {
+      const { before, after } = differences.find((d) => (d.after ?? d.before).name === name)
+      return `${before?.number ?? ''}-${after?.number ?? ''}`
+    }
+    await route.fulfill({ json: {
+      marks: Object.entries(marks).map(([name, by]) => ({ key: key(name), by, at: '2026-03-12T10:20:00' })),
+      comments: comments.map(([name, by, at, text], i) => ({ id: String(i), key: key(name), by, at, text, can_delete: true })),
+    } })
+  })
+}
+
 export const SCENES = {
   // ------------------------------------------------------------------ first steps
   login: (t) => signedOut(t, 1240, 700),
@@ -318,6 +359,71 @@ export const SCENES = {
   databases: async (t) => {
     await t.size(1240, 640)
     await t.open('nameless', { bottom: 'trace', list: true })
+  },
+  database: async (t) => {
+    await library(t, 'vehicle.dbc')
+    await t.page.getByRole('row', { name: /VehicleStatus/ }).click()
+  },
+  'database-compare': async (t) => {
+    await reviewed(t, { SteeringSensor: 'Ann Example' })
+    await changed(t)
+    await t.page.waitForSelector('.signs svg')
+  },
+  'database-review': async (t) => {
+    await reviewed(t, { SteeringSensor: 'Ann Example', VehicleStatus: 'Bob Example', VehicleDynamics: 'Bob Example' }, [
+      ['VehicleStatus', 'Bob Example', '2026-03-12T10:20:00', 'The supplier has confirmed the new factor of BrakePressure.'],
+      ['VehicleStatus', 'Ann Example', '2026-03-12T11:05:00', 'Thanks. I change our displays.'],
+      ['TirePressure', 'Bob Example', '2026-03-12T11:30:00', 'Do we need this message?'],
+    ])
+    await changed(t)
+    await t.page.waitForSelector('.review-comments li')
+  },
+  'database-library': async (t) => {
+    await t.size(1240, 340)
+    await t.files('drives')
+    await t.button('Databases').click()
+    for (const file of ['vehicle.dbc', 'vehicle_v2.dbc']) await t.page.getByRole('checkbox', { name: `Compare ${file}`, exact: true }).check()
+  },
+  'database-node': async (t) => {
+    await library(t, 'vehicle.dbc', 'vehicle_v2.dbc')
+    await t.page.getByRole('combobox', { name: 'Node' }).selectOption('GNSS')
+    await t.button('Receives').click()
+    await t.page.getByRole('row', { name: /VehicleStatus/ }).click()
+  },
+  'database-similar': async (t) => {
+    await library(t, 'vehicle.dbc', 'vehicle_v2.dbc')
+    await t.page.getByRole('row', { name: /Lane_NextRight/ }).click()
+    await t.page.getByRole('tab', { name: /Similar messages/ }).click()
+    await t.page.waitForSelector('.similar tbody tr')
+  },
+  'database-bits': (t) => changed(t, 'Bit layout'),
+  'database-values': async (t) => {
+    await changed(t, 'Values')
+    const select = t.page.getByRole('combobox', { name: 'Recording' })
+    await select.locator('option', { hasText: 'vehicle.blf' }).waitFor({ state: 'attached' })
+    await select.selectOption({ label: 'vehicle.blf' })
+    await t.page.waitForSelector('.curve')
+    await t.page.hover('.curve svg')
+  },
+  'database-usage': async (t) => {
+    await library(t, 'vehicle.dbc', 'vehicle_v2.dbc')
+    await t.button(/Used in this workspace/).click()
+    await t.page.waitForSelector('dialog[open] tbody tr')
+    return t.dialog()
+  },
+  'database-fit': async (t) => {
+    await library(t, 'vehicle.dbc', 'vehicle_v2.dbc')
+    await t.button('Check with a recording').click()
+    const select = t.page.getByRole('combobox', { name: 'Recording' })
+    await select.locator('option', { hasText: 'vehicle.blf' }).waitFor({ state: 'attached' })
+    await select.selectOption({ label: 'vehicle.blf' })
+    await t.page.waitForSelector('dialog[open] tbody tr')
+    return t.dialog()
+  },
+  'database-buses': async (t) => {
+    await library(t, 'sample_network.arxml', 'sample_network_v2.arxml', 'network')
+    await t.size(1240, 380)
+    await t.page.waitForSelector('.database-buses tbody tr')
   },
   trace: async (t) => {
     await t.size(1240, 820)

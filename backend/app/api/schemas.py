@@ -594,7 +594,7 @@ class Adjust(BaseModel):
     factor: float = Field(default=1, allow_inf_nan=False)
     offset: float = Field(default=0, allow_inf_nan=False)
     unit: str = Field(default="", max_length=32)  # after that. Empty: as in the DBC file
-    values: dict[str, str] = Field(default={}, max_length=300)  # texts of numbers
+    values: dict[str, str] = Field(default={}, max_length=200)  # texts of numbers
 
     @field_validator("values")
     @classmethod
@@ -666,7 +666,7 @@ class MeaningsQuery(BaseModel):
 
     input: VehicleRole | Around
     ids: list[str] = Field(min_length=1, max_length=1000)
-    values: dict[str, str] = Field(default={}, max_length=300)  # as the user has written them
+    values: dict[str, str] = Field(default={}, max_length=200)  # as the user has written them
     signals: dict[VehicleRole, str] = {}  # of the own car, to find the reverse gear
     adjust: dict[VehicleRole, Adjust] = {}
 
@@ -872,8 +872,292 @@ class DatabaseOut(BaseModel):
     filename: str
     message_count: int
     has_j1939: bool
-    clusters: list[BusCluster]  # buses in an ARXML file. Empty for a DBC file
+    clusters: list[BusCluster]  # buses in an ARXML or KCD file. Empty for a DBC or SYM file
     created_at: datetime
+
+
+class DatabaseMessageHead(BaseModel):
+    number: int  # finds the message again in its file
+    name: str
+    id: int | None  # of a PDU in containers the ID in its header, if it has one
+    extended: bool
+    containers: list[str]  # the frames that can carry this PDU. Empty for a message
+
+
+class DatabaseMessageRow(DatabaseMessageHead):
+    length: int
+    cycle_ms: float | None
+    senders: str
+    receivers: list[str]  # of at least one of its signals
+    signals: list[str]  # only the names
+
+
+class DatabaseContent(BaseModel):
+    unread: int  # frames of the file that could not be read
+    messages: list[DatabaseMessageRow]
+
+
+class DatabaseSignal(BaseModel):
+    name: str
+    multiplexer: str | None
+    start: int
+    length: int
+    byte_order: str
+    type: Literal["signed", "unsigned", "float"]
+    factor: float
+    offset: float
+    minimum: float | None
+    maximum: float | None
+    unit: str | None
+    initial: float | str | None
+    values: dict[str, str]
+    receivers: str | None
+    comment: str | None
+
+
+class DatabaseMessage(DatabaseMessageHead):
+    length: int
+    fd: bool
+    cycle_ms: float | None
+    repetition: int | None  # FlexRay: sent in every so many cycles
+    send_type: str | None
+    senders: str | None
+    protection: str | None  # end-to-end, as text
+    comment: str | None
+    signals: list[DatabaseSignal]
+
+
+# breaks: values are wrong or missing with the other file. check: names, units, texts or times
+Importance = Literal["breaks", "check", "harmless"]
+
+
+class DatabaseChange(BaseModel):
+    what: str  # a field of the message or signal
+    before: bool | int | float | str | None
+    after: bool | int | float | str | None
+    level: Importance
+    note: str | None  # what it does to the values, if that can be said
+
+
+class SignalDifference(BaseModel):
+    status: Literal["added", "removed", "changed"]
+    before: str | None  # its name
+    after: str | None
+    changes: list[DatabaseChange]
+    level: Importance
+    sure: bool  # False: probably the same signal with another name
+    receivers: list[str]  # in one of the files, or in both
+    moved: str | None  # removed or added: the message that has it in the other file
+
+
+class MessageDifference(BaseModel):
+    status: Literal["added", "removed", "changed"]
+    before: DatabaseMessageHead | None
+    after: DatabaseMessageHead | None
+    changes: list[DatabaseChange]
+    signals: list[SignalDifference]
+    level: Importance
+    sure: bool  # False: probably the same message with another name
+    notes: list[str]
+    by_hand: bool  # somebody has put the two together
+    alike: float | None  # 0 to 1, of messages with another name. None: not known, or no signals
+    senders: list[str]  # in one of the files, or in both, with their new names
+    receivers: list[str]
+
+
+class DatabaseNode(BaseModel):
+    """How many messages of both files a node has. The same message counts once."""
+
+    name: str
+    before: str | None  # its name in the old file, when that was another one
+    sure: bool  # False: probably the same node
+    messages: int
+    senders: int  # it sends them
+    receivers: int  # it receives them
+
+
+class DatabaseComparison(BaseModel):
+    unread_before: int
+    unread_after: int
+    same: int  # messages without a difference
+    differences: list[MessageDifference]
+    nodes: list[DatabaseNode]
+
+
+class SimilarMessage(DatabaseMessageHead):
+    alike: float | None  # 0 to 1. None: neither has signals
+    shared: int  # signals that both have
+    partner: str | None  # the message that it is compared with now
+    current: bool  # that is the one that was asked for
+
+
+class DatabasesCompared(BaseModel):
+    """One bus of each file. That of a DBC file has no name."""
+
+    before: str
+    after: str
+    before_cluster: str = ""
+    after_cluster: str = ""
+    # Messages that somebody has put together or separated, with their numbers: 3-5.8-9
+    joined: str = ""
+    apart: str = ""
+
+
+class ReviewMark(BaseModel):
+    key: str
+    by: str
+    at: datetime
+
+
+class ReviewComment(BaseModel):
+    id: str
+    key: str
+    text: str
+    by: str
+    at: datetime
+    can_delete: bool
+
+
+class ComparisonReview(BaseModel):
+    """What people have looked at, and what they say about it."""
+
+    marks: list[ReviewMark]  # of the chosen node only
+    comments: list[ReviewComment]  # the oldest first
+
+
+class ReviewedFiles(BaseModel):
+    before: str
+    after: str
+    before_cluster: str = Field("", max_length=255)
+    after_cluster: str = Field("", max_length=255)
+    node: str = Field("", max_length=200)  # and what it does. Empty: all of them
+
+
+class ReviewMarkIn(ReviewedFiles):
+    key: str = Field(min_length=1, max_length=200)
+    reviewed: bool
+
+
+class ReviewCommentIn(ReviewedFiles):
+    key: str = Field(min_length=1, max_length=200)
+    text: str = Field(max_length=2000)
+
+
+class BusComparison(BaseModel):
+    bus: int  # index in buses.NAMES
+    before: str | None  # its name. None: only the other file has it
+    after: str | None
+    messages: int
+    same: int  # messages, as all that follow
+    changed: int
+    added: int
+    removed: int
+    breaks: int
+    check: int
+    harmless: int
+
+
+class UsedIn(BaseModel):
+    kind: Literal["display", "check", "vehicle"]
+    name: str
+
+
+class LostSignal(BaseModel):
+    """It is used in the workspace, but the second file has no signal with its name."""
+
+    message: str
+    signal: str
+    new_message: str | None  # None: it is gone
+    new_signal: str | None
+    sure: bool  # False: probably this one
+    places: list[UsedIn]
+
+
+class LostName(BaseModel):
+    message: str
+    signal: str
+
+
+class DatabaseRename(DatabasesCompared):
+    signals: list[LostName] = Field(min_length=1, max_length=10_000)
+
+
+class DatabaseRenamed(BaseModel):
+    displays: int
+    checks: int
+
+
+class FitSign(BaseModel):
+    """Something in the recording that is like only one of the two files."""
+
+    message: str
+    id: int
+    extended: bool
+    what: Literal["id", "length", "cycle_ms"]  # id: only one file knows it
+    recorded: float | None
+    before: float | None
+    after: float | None
+    fits: Literal["before", "after"]
+
+
+class FitOfFile(BaseModel):
+    identifiers: int  # that the file knows
+    frames: int
+    signs: int
+
+
+class FitChannel(BaseModel):
+    channel: int
+    name: str
+
+
+class DatabaseFit(BaseModel):
+    channel: int
+    channels: list[FitChannel]
+    identifiers: int
+    frames: int
+    before: FitOfFile
+    after: FitOfFile
+    fits: Literal["before", "after"] | None  # None: it is not clear
+    signs: list[FitSign]
+
+
+class ReadValues(BaseModel):
+    minimum: float
+    maximum: float
+    mean: float
+    outside: float | None  # 0 to 1: outside of the limits in the file. None: it has no limits
+
+
+class ReadCurve(BaseModel):
+    seconds: list[float]
+    before: list[float | None]
+    after: list[float | None]
+
+
+class ReadSignal(BaseModel):
+    before_name: str
+    after_name: str
+    same: bool
+    unit: str | None
+    after_unit: str | None  # not the same: one cannot be converted into the other
+    before: ReadValues | None  # None: no frame has this signal
+    after: ReadValues | None
+    curve: ReadCurve | None
+
+
+class KnownBy(BaseModel):
+    before: bool
+    after: bool
+
+
+class DatabaseValues(BaseModel):
+    channel: int
+    channels: list[FitChannel]
+    known: KnownBy  # does the file find the frames by their ID?
+    frames: int
+    used: int  # fewer than all frames of a long recording
+    signals: list[ReadSignal]
 
 
 class AttachRequest(BaseModel):
