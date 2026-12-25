@@ -92,10 +92,11 @@ You stay signed in for 12 hours. Your recordings are private until you share the
 
 | Color | Meaning | For example |
 |---|---|---|
-| **Green** | Switched on, live, ready, or without a problem | **Live**, **Ready**, **OK** in **Bus health**, the pin of a recording that is kept |
-| **Dark** | The one of several that is chosen | **Lanes** or **One lane** in the toolbar |
+| **Teal** | Switched on, chosen, or on its way | **Lanes** or **One lane** in the toolbar, the pin of a recording that is kept, the bar of an upload |
+| **Green** | Ready, or without a problem | **Ready**, **OK** in **Bus health** |
 | **Amber** | Look at this | A note about a recording, **You are looking around alone** |
 | **Red** | A problem, or something is deleted | **Wrong in 4 frames**, **Delete** |
+| **Red**, with the word **Live** | Others look at this recording now. This is no problem | **Live** next to a file |
 
 Each curve has its own color, and so has each person in a [live session](#live). Buttons without a color only do something when you click them. A color never stands alone: a text or a symbol always says the same.
 
@@ -458,11 +459,11 @@ In a **live session**, several people look at one recording at the same time, ea
 
 1. Open the recording. The others must be able to open it too, see [Share a workspace](#share).
 2. Click **Live**, or press `Shift` `J`. Then click **Start live session**. You have control.
-3. Click **Copy link** and send the link to the others. Or they click the green **Live** next to the file in the list, or **Live** and **Join** in the open recording. **Live** is green there too while somebody is in the session.
+3. Click **Copy link** and send the link to the others. Or they click the red **Live** next to the file in the list, or **Live** and **Join** in the open recording. **Live** is red there too while somebody is in the session.
 
 ![Bob sees what Ann does, and where Ann points](live.png)
 
-The green bar at the top shows who is there. Each person has a color, which is the same for everybody. The person with control has a frame around the name. When somebody points at the graph, the others see a dot in this color at the same place, with the name of the person and of the signal. Pointing at a signal in the legend works too.
+The bar at the top shows who is there. Each person has a color, which is the same for everybody. The person with control has a frame around the name. When somebody points at the graph, the others see a dot in this color at the same place, with the name of the person and of the signal. Pointing at a signal in the legend works too.
 
 To say “look here”, hold `Alt` and click in the graph. The others see a large ring there for a few seconds.
 

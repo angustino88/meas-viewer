@@ -546,9 +546,9 @@ the others see the same.
 | Where each person points in the graph and its legend, with the name of the signal | |
 
 - Each person has a color, for the initials in the bar, the pointer and the ring. It comes from the name, so it is the same in every window and
-  in the next session. There are 8: when two people would get the same, the one who joined later gets the next free one.
-- The bar is green while the session is live, and amber when the connection is lost. **Live** in the open recording and in the list of files is
-  green while somebody is in the session.
+  in the next session. There are 6: when two people would get the same, the one who joined later gets the next free one.
+- **Live** is red in the bar, in the open recording and in the list of files while somebody is in the session. When the connection is lost, the
+  whole bar is amber.
 - `Alt` and a click in the graph or its legend shows a place to all for 6 seconds. It selects and moves nothing. Who looks around alone gets a
   message with the signal and the time instead.
 - A pointer is a dot at the same height of the lane, because windows have different sizes. When one of the two looks around alone, their

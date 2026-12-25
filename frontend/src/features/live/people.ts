@@ -1,5 +1,5 @@
 /** As many as `--person-…` in styles.css. */
-const COLORS = 7
+const COLORS = 6
 
 const placeOf = (name: string) => [...name].reduce((sum, x) => (sum * 31 + x.codePointAt(0)!) % 9973, 0) % COLORS
 
