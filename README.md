@@ -1809,6 +1809,7 @@ Rules worth knowing before changing code:
 - Charts may show reduced data. **Probes, statistics, events, tables, histograms, spectra, computed signals and exports always read the original samples.**
 - Every color in the interface says something; the list is at the top of `frontend/src/styles.css`. The series colors are only for signals, and those
   of people only for who takes part in a live session. A button that only does something has no color, and no color stands without a text or symbol.
+  Text has a contrast of 4.5:1 or more, and icons, fields and filled buttons 3:1, as in WCAG 2.2. `frontend/src/colors.test.ts` measures it in both themes.
 - An API request never opens an original file. If a signal is not converted yet, a job is queued and the API answers 202.
 - BLF times are read relative to the start. Absolute epoch seconds in a float are only accurate to about 238 ns.
 - What the AI answers is only a suggestion. It chooses from a numbered list, `ai_signals.py` checks every choice, and nothing is saved before the user confirms it.

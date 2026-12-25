@@ -8,6 +8,7 @@
  * - The colors of people belong to who takes part in a live session. They only fill labels with a name, never a curve.
  * There is no blue, because it looks like the first curve.
  * No color stands alone: there is always a text, an icon or a shape that says the same.
+ * How well they can be read is tested in colors.test.ts: 4.5:1 for text, 3:1 for icons, fields and what is filled.
  */
 :root {
   color-scheme: light;
@@ -18,6 +19,7 @@
   --raised: #e9edf0;
   --plot: #ffffff;
   --line: #ccd3da;
+  --edge: #84909b; /* fields to fill in: 3:1 against everything around them */
   --grid: #e6eaee;
   --text: #141b22;
   --text-2: #55616d;
@@ -27,7 +29,7 @@
   --focus: #0b6e78;
   --probe: #141b22;
   --span: rgb(28 38 48 / 6%);
-  --on: #0b6e78; --on-on: #ffffff; --on-text: #0b6e78; --on-soft: #d5ecee;
+  --on: #0b6e78; --on-on: #ffffff; --on-text: #0b6e78; --on-soft: #cbe7ea;
   --live: #d01f2e; --on-live: #ffffff;
   --good: #12703a; --on-good: #ffffff; --good-soft: #e3f1e7;
   --warning: #8a5a00; --warning-soft: #fbeecb;
@@ -38,9 +40,12 @@
   /* The same hues, dark enough to read as numbers on an axis. */
   --series-1-text: #1b64b8; --series-2-text: #b54407; --series-3-text: #00755e; --series-4-text: #8a5d00;
   --series-5-text: #b83a72; --series-6-text: #007513; --series-7-text: #5a3cd0; --series-8-text: #c42a2c;
-  /* People in a live session, see features/live/people.ts. White text can be read on them, and they can be seen on both themes. */
-  --person-1: #d4237b; --person-2: #607b12; --person-3: #bd2fbd; --person-4: #8a54d7;
-  --person-5: #1c8048; --person-6: #b05a0e;
+  /*
+   * People in a live session, see features/live/people.ts. The same six hues in both themes, with a lightness of their own, so that they
+   * can be told apart with a color vision deficiency too. Text on them has 4.5:1. No blue, teal or red: those mean something else.
+   */
+  --person-1: #c4247f; --person-2: #4a5200; --person-3: #5d0f71; --person-4: #6925d5;
+  --person-5: #298443; --person-6: #b5560a; --on-person: #ffffff;
 }
 :root[data-theme='dark'], .login {
   color-scheme: dark;
@@ -49,9 +54,10 @@
   --raised: #2a343e;
   --plot: #151b21;
   --line: #36424e;
+  --edge: #6b7986;
   --grid: #242d36;
   --text: #e9eef2;
-  --text-2: #9ba8b5;
+  --text-2: #a3afbb;
   --strong: #e9eef2;
   --on-strong: #151b21;
   --select: #33404c;
@@ -60,13 +66,15 @@
   --span: rgb(233 238 242 / 6%);
   --on: #147d88; --on-on: #ffffff; --on-text: #4fc3cf; --on-soft: #173a3e;
   --live: #e02d3c; --on-live: #ffffff;
-  --good: #5fd08a; --on-good: #0d1f14; --good-soft: #1b3125;
+  --good: #74dd9c; --on-good: #0d1f14; --good-soft: #1b3125;
   --warning: #f0bd55; --warning-soft: #3a3019;
-  --critical: #ff8a82; --critical-soft: #432322;
+  --critical: #ff6f66; --critical-soft: #432322;
   --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
   --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #eb6263;
   --series-1-text: #6cb0f8; --series-2-text: #f58d57; --series-3-text: #35c9ab; --series-4-text: #e5ab38;
   --series-5-text: #f07fae; --series-6-text: #4bc85d; --series-7-text: #b0a3f6; --series-8-text: #f38586;
+  --person-1: #f851ae; --person-2: #c9d65a; --person-3: #f39bfb; --person-4: #a26bfa;
+  --person-5: #5fcf8d; --person-6: #d08a48; --on-person: #0f1419;
 }
 
 * { box-sizing: border-box; }
@@ -82,6 +90,7 @@ a { color: inherit; }
 button, input, select, textarea { font: inherit; color: inherit; }
 textarea { padding: 6px 10px; background: var(--plot); border: 1px solid var(--line); border-radius: 4px; resize: vertical; }
 button, select, input:not([type='checkbox']) { height: 28px; padding: 0 10px; background: var(--plot); border: 1px solid var(--line); border-radius: 4px; }
+select, input:not([type='checkbox']), textarea { border-color: var(--edge); }
 select { padding-right: 4px; }
 /* Never 13px with the weight 500: the font closes the gap below the dot there, and an i looks like an I. */
 button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; white-space: nowrap; font-weight: 500; }
@@ -942,7 +951,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .event-layer { position: absolute; top: 26px; bottom: 24px; z-index: 4; height: calc(100% - 50px); pointer-events: none; }
 .event-layer path { fill: color-mix(in srgb, var(--text) 9%, transparent); }
 /* Live session */
-.live-bar { display: flex; align-items: center; gap: 8px; flex: none; min-height: 38px; padding: 4px 10px; background: var(--raised); border-bottom: 1px solid var(--line); }
+.live-bar { display: flex; align-items: center; gap: 8px; flex: none; min-height: 38px; padding: 4px 10px; background: var(--page); border-bottom: 1px solid var(--line); }
 .live-bar.lost { background: var(--warning-soft); box-shadow: inset 3px 0 var(--warning); }
 .live-bar > * { flex: none; }
 .live-bar > .spacer { flex: 1; }
@@ -953,7 +962,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .live-bar :is(.alone, .error-text)[role='status'] { flex: none; font-weight: 600; }
 .live-bar .alone { color: var(--warning); }
 /* A person: the same color for the initials, the pointer and the ring */
-.avatar { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--person, var(--text-2)); color: #fff; font-size: 10.5px; font-style: normal; font-weight: 600; line-height: 1; }
+.avatar { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--person, var(--text-2)); color: var(--on-person); font-size: 10.5px; font-style: normal; font-weight: 600; line-height: 1; }
 .person { display: flex; flex: none; align-items: center; gap: 5px; height: 26px; padding: 0 9px 0 3px; background: var(--plot); border: 1px solid var(--line); border-radius: 13px; font-size: 13px; font-weight: 500; white-space: nowrap; }
 .person.leads { border: 2px solid var(--person); padding: 0 8px 0 2px; }
 .person.away .avatar { background: none; box-shadow: inset 0 0 0 2px var(--person); color: var(--text); }
@@ -976,7 +985,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .lane-pointers .marked, .lane-pointers .marked * { transition: none; }
 .lane-pointers .marked span { width: 30px; height: 30px; margin: -15px 0 0 -15px; background: none; border: 3px solid var(--person); animation: look-here .9s ease-out 3; }
 @keyframes look-here { from { transform: scale(2.4); opacity: 0; } to { transform: none; opacity: 1; } }
-.pointer-layer b, .lane-pointers b, .pointed-by { padding: 0 5px; background: var(--person); border: 1px solid var(--person); color: #fff; border-radius: 3px; font-size: 12px; font-style: normal; font-weight: 500; line-height: 16px; white-space: nowrap; }
+.pointer-layer b, .lane-pointers b, .pointed-by { padding: 0 5px; background: var(--person); border: 1px solid var(--person); color: var(--on-person); border-radius: 3px; font-size: 12px; font-style: normal; font-weight: 500; line-height: 16px; white-space: nowrap; }
 .pointer-layer b { position: absolute; left: 0; border-radius: 0 3px 3px 0; }
 .lane-pointers b { position: absolute; left: 9px; transform: translateY(-50%); }
 .lane-pointers .near-end b { left: auto; right: 9px; }
