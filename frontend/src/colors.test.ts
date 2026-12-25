@@ -19,6 +19,7 @@ const contrast = (a: string, b: string) => {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
 }
 
+const SERIES = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `series-${n}`)
 const PEOPLE = [1, 2, 3, 4, 5, 6].map((n) => `person-${n}`)
 /** [color, on what] */
 const TEXT: [string, string][] = [
@@ -27,10 +28,11 @@ const TEXT: [string, string][] = [
   ['on-on', 'on'], ['on-text', 'on-soft'], ['on-live', 'live'], ['on-strong', 'strong'], ['on-good', 'good'],
   ['good', 'good-soft'], ['warning', 'warning-soft'], ['critical', 'critical-soft'], ['critical', 'warning-soft'],
   ...PEOPLE.map((x): [string, string] => ['on-person', x]),
+  ...SERIES.map((x): [string, string] => [`${x}-text`, 'plot']),
 ]
 const SHAPES: [string, string][] = [
   ...['on', 'edge', 'focus'].flatMap((x) => ['plot', 'chrome'].map((on): [string, string] => [x, on])),
-  ['live', 'page'], ['live', 'chrome'], ...PEOPLE.map((x): [string, string] => [x, 'plot']),
+  ['live', 'page'], ['live', 'chrome'], ...[...PEOPLE, ...SERIES].map((x): [string, string] => [x, 'plot']),
 ]
 
 it.each(Object.entries(themes))('has colors that can be read in the %s theme', (_, colors) => {

@@ -8,7 +8,7 @@
  * - The colors of people belong to who takes part in a live session. They only fill labels with a name, never a curve.
  * There is no blue, because it looks like the first curve.
  * No color stands alone: there is always a text, an icon or a shape that says the same.
- * How well they can be read is tested in colors.test.ts: 4.5:1 for text, 3:1 for icons, fields and what is filled.
+ * How well they can be read is tested in colors.test.ts: 4.5:1 for text, 3:1 for curves, icons, fields and what is filled.
  */
 :root {
   color-scheme: light;
@@ -34,9 +34,9 @@
   --good: #12703a; --on-good: #ffffff; --good-soft: #e3f1e7;
   --warning: #8a5a00; --warning-soft: #fbeecb;
   --critical: #b3261e; --critical-soft: #fbe3e1;
-  /* Fixed order, tested for color vision deficiency. Do not reorder. */
-  --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600;
-  --series-5: #ee7fac; --series-6: #008a17; --series-7: #6a4ce2; --series-8: #ec4647;
+  /* Fixed order, tested for color vision deficiency. Do not reorder. Orange is darker than yellow, else some people see one color. */
+  --series-1: #257de0; --series-2: #c95502; --series-3: #00a389; --series-4: #c28914;
+  --series-5: #e16c93; --series-6: #008a17; --series-7: #6a4ce2; --series-8: #ec4647;
   /* The same hues, dark enough to read as numbers on an axis. */
   --series-1-text: #1b64b8; --series-2-text: #b54407; --series-3-text: #00755e; --series-4-text: #8a5d00;
   --series-5-text: #b83a72; --series-6-text: #007513; --series-7-text: #5a3cd0; --series-8-text: #c42a2c;
