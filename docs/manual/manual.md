@@ -580,11 +580,12 @@ A database has the messages of all nodes, which are the ECUs on the bus. Often o
 
 - Of a message that the node only receives, you see changes of the message, and of the signals that this node reads. A change in another signal does not matter to it, so it is not in the list.
 - The numbers at the top, the list and **Export** are only about this node then. **Used in this workspace** still counts all nodes.
+- **A node with a new name** is one node in the list, for example **GNSS (was GPS)**. It is found because it still sends and receives the same. Check it yourself when the list says **probably was**.
 - **Reviewed** is separate for each node, because each has other changes.
 - **Node** is also there when only one file is open. Then the list has only the messages of the node.
 
 ::: note
-The names come from the files. When a node has another name in the new file, the list has both names. A SYM file has no names of nodes, only **ECU** and **Peripherals** as senders. Some ARXML files do not say who sends and receives.
+The names come from the files. A SYM file has no names of nodes, only **ECU** and **Peripherals** as senders. Some ARXML files do not say who sends and receives.
 :::
 
 ## Look at a message in detail {#database-details}

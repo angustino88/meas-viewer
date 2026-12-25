@@ -341,7 +341,7 @@ export const SCENES = {
   },
   'database-node': async (t) => {
     await library(t, 'vehicle.dbc', 'vehicle_v2.dbc')
-    await t.page.getByRole('combobox', { name: 'Node' }).selectOption('GPS')
+    await t.page.getByRole('combobox', { name: 'Node' }).selectOption('GNSS')
     await t.button('Receives').click()
     await t.page.getByRole('row', { name: /VehicleStatus/ }).click()
   },

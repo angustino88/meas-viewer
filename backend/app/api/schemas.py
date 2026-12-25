@@ -922,7 +922,7 @@ class MessageDifference(BaseModel):
     level: Importance
     sure: bool  # False: probably the same message with another name
     notes: list[str]
-    senders: list[str]  # in one of the files, or in both
+    senders: list[str]  # in one of the files, or in both, with their new names
     receivers: list[str]
 
 
@@ -930,6 +930,8 @@ class DatabaseNode(BaseModel):
     """How many messages of both files a node has. The same message counts once."""
 
     name: str
+    before: str | None  # its name in the old file, when that was another one
+    sure: bool  # False: probably the same node
     messages: int
     senders: int  # it sends them
     receivers: int  # it receives them

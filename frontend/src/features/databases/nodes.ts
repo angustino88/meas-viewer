@@ -33,6 +33,19 @@ export function perNode(differences: MessageDifference[]): Map<string, number> {
   return counts
 }
 
+/** A link can have the old name of a node, for example after the two files were swapped. */
+export function currentNode(nodes: DatabaseNode[], node: NodeFilter | null): NodeFilter | null {
+  if (!node || nodes.some((x) => x.name === node.name)) return node
+  const renamed = nodes.find((x) => x.before === node.name)
+  return renamed ? { ...node, name: renamed.name } : node
+}
+
+/** With the old name, as in "GNSS (was GPS)". */
+export function nodeText(nodes: DatabaseNode[], name: string): string {
+  const x = nodes.find((n) => n.name === name)
+  return x?.before ? `${name} (${x.sure ? '' : 'probably '}was ${x.before})` : name
+}
+
 const KEY = { any: 'messages', sends: 'senders', receives: 'receivers' } as const
 /** All messages that a node has in this role. */
 export const messagesOf = (nodes: DatabaseNode[], { name, role }: NodeFilter) => nodes.find((x) => x.name === name)?.[KEY[role]] ?? 0

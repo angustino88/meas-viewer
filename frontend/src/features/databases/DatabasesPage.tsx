@@ -15,6 +15,7 @@ import { Library } from './Library'
 import { Messages } from './Messages'
 import { ComparedNodes, NodesOfFile } from './NodeChoice'
 import type { NodeFilter } from './nodes'
+import { comparisonQuery } from './queries'
 
 type Slot = 'first' | 'second'
 
@@ -52,7 +53,12 @@ export function DatabasesPage({ query }: { query: string }) {
 
   const show = (to: { first: BusChoice | null; second?: BusChoice | null; overview?: boolean; node?: NodeFilter | null }) => {
     open.reset(); remove.reset(); setProblem('')
-    location.hash = addressOf({ space: space!.id, first: to.first, second: to.second ?? null, overview: !!to.overview, node: to.node === undefined ? asked.node : to.node })
+    let node = to.node === undefined ? asked.node : to.node
+    if (node && first && second && !to.second && sameBus(to.first, first)) { // the old file alone only knows the old name
+      const renamed = client.getQueryData(comparisonQuery(first, second).queryKey)?.nodes.find((x) => x.name === node!.name)
+      if (renamed?.before) node = { ...node, name: renamed.before }
+    }
+    location.hash = addressOf({ space: space!.id, first: to.first, second: to.second ?? null, overview: !!to.overview, node })
   }
   /** Another file or bus is on the left. The one on the right follows, when its file has a bus that fits. */
   function pickFirst(to: BusChoice | null) {

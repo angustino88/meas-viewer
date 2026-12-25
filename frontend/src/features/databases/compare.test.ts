@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Database, DatabaseChange, DatabaseMessageHead, Importance, MessageDifference, SignalDifference } from '../../api/types'
 import { busesOf } from '../trace/databases'
 import { combine, commonBus, countLevels, differencesTable, keyOf, LEVELS, linePath, linesOf, listRows, messageId, partner, partnerNames, percent, repeatedText, replaced, summary, valueText, verdict, withLevels } from './compare'
-import { hasNode, messagesOf, nodesOf, ofNode, perNode } from './nodes'
+import { currentNode, hasNode, messagesOf, nodesOf, nodeText, ofNode, perNode } from './nodes'
 
 const head = (more: Partial<DatabaseMessageHead> = {}): DatabaseMessageHead => ({ number: 0, name: 'Motion', id: 0x100, extended: false, containers: [], ...more })
 const change = (what: string, before: DatabaseChange['before'], after: DatabaseChange['after'], level: Importance = 'check', note: string | null = null): DatabaseChange => ({ what, before, after, level, note })
@@ -194,6 +194,15 @@ describe('one node', () => {
     expect(hasNode(row, { name: 'ESP', role: 'receives' })).toBe(false)
     expect(hasNode(row, { name: 'GPS', role: 'any' })).toBe(true)
     expect([...nodesOf([row, { ...row, senders: '' }])]).toEqual([['ESP', 1], ['ESP2', 1], ['GPS', 2]])
-    expect(messagesOf([{ name: 'ESP', messages: 5, senders: 3, receivers: 2 }], { name: 'ESP', role: 'sends' })).toBe(3)
+    expect(messagesOf([{ name: 'ESP', before: null, sure: true, messages: 5, senders: 3, receivers: 2 }], { name: 'ESP', role: 'sends' })).toBe(3)
+  })
+
+  it('is found by its old name too', () => {
+    const count = { messages: 1, senders: 1, receivers: 0 }
+    const nodes = [{ name: 'GNSS', before: 'GPS', sure: true, ...count }, { name: 'Door', before: 'TSG', sure: false, ...count }, { name: 'ESP', before: null, sure: true, ...count }]
+    expect(currentNode(nodes, { name: 'GPS', role: 'sends' })).toEqual({ name: 'GNSS', role: 'sends' })
+    for (const name of ['GNSS', 'ESP', 'Nobody']) expect(currentNode(nodes, { name, role: 'any' })).toEqual({ name, role: 'any' })
+    expect(currentNode(nodes, null)).toBeNull()
+    expect(nodes.map((x) => nodeText(nodes, x.name))).toEqual(['GNSS (was GPS)', 'Door (probably was TSG)', 'ESP'])
   })
 })

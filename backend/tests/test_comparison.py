@@ -272,12 +272,69 @@ def test_who_sends_and_receives_what_has_changed():
     (yaw,) = motion["signals"]
     assert yaw["receivers"] == ["C", "D"]  # the old and the new one
     assert by_name["Gone"]["receivers"] == ["C"]
+    same_name = {"before": None, "sure": True}
     assert found["nodes"] == [
-        {"name": "A", "messages": 3, "senders": 3, "receivers": 0},
-        {"name": "B", "messages": 2, "senders": 0, "receivers": 2},
-        {"name": "C", "messages": 3, "senders": 0, "receivers": 3},
-        {"name": "D", "messages": 1, "senders": 0, "receivers": 1},
+        {"name": "A", **same_name, "messages": 3, "senders": 3, "receivers": 0},
+        {"name": "B", **same_name, "messages": 2, "senders": 0, "receivers": 2},
+        {"name": "C", **same_name, "messages": 3, "senders": 0, "receivers": 3},
+        {"name": "D", **same_name, "messages": 1, "senders": 0, "receivers": 1},
     ]
+
+
+def renamed_nodes(old: list[tuple[str, str]], new: list[tuple[str, str]]) -> dict:
+    """With the sender and the receivers of each message."""
+
+    def file(nodes):
+        return dbc(
+            *(
+                message(f"M{i}", i, signal(f"S{i}", to=to)).replace(" A\n", f" {sender}\n")
+                for i, (sender, to) in enumerate(nodes, 1)
+            )
+        )
+
+    nodes = comparison.compare(file(old), file(new))["nodes"]
+    return {x["name"]: (x["before"], x["sure"]) for x in nodes if x["before"]}
+
+
+def test_a_node_with_another_name_is_found():
+    old = [("ESP", "GPS"), ("ESP", "GPS,ABS"), ("GPS", "ESP"), ("ESP", "ABS")]
+    new = [("ESP", "GNSS"), ("ESP", "GNSS,ABS"), ("GNSS", "ESP"), ("ESP", "ABS")]
+    assert renamed_nodes(old, new) == {"GNSS": ("GPS", True)}
+    assert renamed_nodes(new, old) == {"GPS": ("GNSS", True)}
+    assert renamed_nodes(old, old) == {}
+    # It is still there, so the other one is really new.
+    assert renamed_nodes(old, [*new[:3], ("ESP", "GPS")]) == {}
+    # It has other work too.
+    more = [*new[:3], ("ESP", "GNSS,ABS"), ("ESP", "ABS")]
+    assert renamed_nodes([*old, ("ESP", "ABS")], more) == {"GNSS": ("GPS", False)}
+
+
+def test_a_new_name_of_a_node_is_not_guessed():
+    # One message in common can be a coincidence, but not when the names are alike.
+    assert renamed_nodes([("A", "Door")], [("A", "Seat")]) == {}
+    assert renamed_nodes([("A", "Door")], [("A", "Door_2")]) == {"Door_2": ("Door", True)}
+    # Both receive the same.
+    old, new = [("A", "Door,Seat")] * 4, [("A", "Left,Right")] * 4
+    assert renamed_nodes(old, new) == {}
+    assert renamed_nodes(old, [("A", "DoorModule,SeatModule")] * 4) == {
+        "DoorModule": ("Door", True),
+        "SeatModule": ("Seat", True),
+    }
+
+
+def test_the_differences_of_a_node_have_its_new_name():
+    old = dbc(*(message(f"M{i}", i, signal("S", to="GPS")) for i in range(1, 5)))
+    new = dbc(*(message(f"M{i}", i, signal("S", to="GNSS")) for i in range(1, 4)))
+    found = comparison.compare(old, new)
+    assert [x["name"] for x in found["nodes"]] == ["A", "GNSS"]
+    assert found["nodes"][1]["messages"] == 4
+    assert all(
+        d["receivers"] == ["GNSS"] for d in found["differences"]
+    )  # also the one that is gone
+    for d in found["differences"][:3]:
+        (s,) = d["signals"]
+        assert s["receivers"] == ["GNSS"]
+        assert [(c["before"], c["after"]) for c in s["changes"]] == [("GPS", "GNSS")]
 
 
 def test_the_nodes_of_an_arxml_file_are_its_ecus():

@@ -533,7 +533,9 @@ recording. A file has up to 50 MB (`MV_MAX_DATABASE_BYTES`). What is open is in 
 - **The numbers at the top** count a message once for each kind of change that it has, so they can be more than all messages together.
 - **Node** shows only what one ECU sends, receives, or both. A message belongs to a node when one of the two files says so. Of a message that it only receives, the changes
   of the message and of its own signals count. The names are the senders and receivers of a DBC or KCD file, and in an ARXML file those of the ECU instances, by their
-  PDU groups. A SYM file only knows the direction, which is read as the senders `ECU` and `Peripherals`. **All buses** and **Used in this workspace** are about all nodes.
+  PDU groups. A node that is only in the old file and one that is only in the new file are the same node when at least half of what they send and receive is the same: three
+  messages or signals in common, or fewer when the names are alike too. Below 80 % the list says **probably was**. Two nodes that cannot be told apart, because they
+  receive the same, stay separate. A SYM file only knows the direction, which is read as the senders `ECU` and `Peripherals`. **All buses** and **Used in this workspace** are about all nodes.
 - **Reviewed** is kept in the browser, for the last 40 comparisons. Each node has its own.
 - **Bit layout** has bit 7 on the left. Three and more bytes without a signal are one row. Multiplexed signals are drawn for one number of the multiplexer.
 - **Values** reads the same frames with both files, also when only one of them knows their ID. It has minimum, maximum and mean, and up to 160 points of a curve

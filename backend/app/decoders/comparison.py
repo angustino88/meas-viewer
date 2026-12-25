@@ -17,6 +17,7 @@ from app.decoders import j1939
 from app.decoders.arxml import Cluster
 from app.decoders.bulk import signal_bits
 from app.decoders.contents import Entry, entries, head, message_facts, order, signal_facts
+from app.decoders.nodes import Nodes
 from app.processing.names import similarity
 from app.processing.units import convert
 
@@ -54,50 +55,36 @@ def compare(before: Cluster, after: Cluster) -> dict:
     of_id = _by_message_id(old), _by_message_id(new)
 
     differences, same = [], 0
-    totals: dict[str, Counter[str]] = {role: Counter() for role in ("messages", *_ROLES)}
+    nodes = Nodes(
+        before.messages, after.messages, [(a.message, b.message) for (_, a), (_, b), _ in pairs]
+    )
     for (i, a), (j, b), sure in pairs:
-        nodes = _nodes(totals, a.message, b.message)
+        who = nodes.of(a.message, b.message)
         changes = _message_changes(a, b, of_id[0].get(_id(b)))
         signals = _compare_signals(a.message, b.message)
+        for s in signals:
+            s["receivers"] = nodes.names(s["receivers"])
         if changes or signals:
             ends = head(i, a), head(j, b)
-            differences.append(_difference("changed", *ends, changes, signals, sure=sure) | nodes)
+            differences.append(_difference("changed", *ends, changes, signals, sure=sure) | who)
         else:
             same += 1
     for i, e in removed:
         now = of_id[1].get(_id(e))
         notes = [f"Its ID now belongs to {now.message.name}."] if now else []
-        nodes = _nodes(totals, e.message)
-        differences.append(_difference("removed", head(i, e), None, notes=notes) | nodes)
+        differences.append(
+            _difference("removed", head(i, e), None, notes=notes) | nodes.of(e.message)
+        )
     for j, e in added:
         then = of_id[0].get(_id(e))
         notes = [f"The old file reads it as {then.message.name}."] if then else []
         differences.append(
             _difference("added", None, head(j, e), notes=notes, level=BREAKS if then else CHECK)
-            | _nodes(totals, e.message)
+            | nodes.of(e.message)
         )
     _find_moved(differences, dict(old), dict(new), names)
     differences.sort(key=lambda d: order(d["after"] or d["before"]))
-    nodes = [
-        {"name": x, **{role: counts[x] for role, counts in totals.items()}}
-        for x in sorted(totals["messages"], key=str.casefold)
-    ]
-    return {"differences": differences, "same": same, "nodes": nodes}
-
-
-_ROLES = ("senders", "receivers")
-
-
-def _nodes(totals: dict[str, Counter[str]], *messages: Message) -> dict[str, list[str]]:
-    """Who sends and receives a message, in one of the files or in both. Counts them too."""
-    found = {
-        "senders": sorted({x for m in messages for x in m.senders}),
-        "receivers": sorted({x for m in messages for s in m.signals for x in s.receivers}),
-    }
-    for role in _ROLES:
-        totals[role].update(found[role])
-    totals["messages"].update({*found["senders"], *found["receivers"]})
-    return found
+    return {"differences": differences, "same": same, "nodes": nodes.table()}
 
 
 def _difference(

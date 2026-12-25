@@ -13,7 +13,7 @@ import { countLevels, differencesTable, EFFECT, keyOf, LEVEL, LEVELS, linesOf, l
 import { FitDialog } from './FitDialog'
 import { Dot, Level, Mark, Probably } from './marks'
 import { Details, search, SearchField, Unread } from './Messages'
-import { messagesOf, type NodeFilter, ofNode } from './nodes'
+import { currentNode, messagesOf, type NodeFilter, nodeText, ofNode } from './nodes'
 import { comparisonQuery, messageQuery } from './queries'
 import type { Recording } from './RecordingChoice'
 import { Report } from './Report'
@@ -35,8 +35,9 @@ const NOTHING = { any: 'It has no messages in these files.', sends: 'It sends no
 type Tab = 'changes' | 'bits' | 'all' | 'values'
 
 /** What is different between two files. The first one counts as the old one. */
-export function Differences({ first, second, names, space, editable, node }: Props) {
+export function Differences({ first, second, names, space, editable, node: asked }: Props) {
   const found = useQuery(comparisonQuery(first, second))
+  const node = currentNode(found.data?.nodes ?? [], asked)
   const lost = useQuery(lostQuery(first, second))
   const [text, setText] = useState('')
   const [status, setStatus] = useState<Status | null>(null)
@@ -67,7 +68,7 @@ export function Differences({ first, second, names, space, editable, node }: Pro
 
   const same = node ? messagesOf(found.data.nodes, node) - differences.length : found.data.same
   const notes = <><Unread count={found.data.unread_before} file={names[0]} /><Unread count={found.data.unread_after} file={names[1]} /></>
-  if (!differences.length) return <>{notes}<div className="all-same"><Icon name="check" size={28} /><strong>No differences{node && ` for ${node.name}`}</strong><span>{node && !same ? NOTHING[node.role] : `Both files say the same about all ${formatCount(same)} message${same === 1 ? '' : 's'}${node ? ` that it ${ROLE_TEXT[node.role]}` : ''}.`}</span></div></>
+  if (!differences.length) return <>{notes}<div className="all-same"><Icon name="check" size={28} /><strong>No differences{node && ` for ${nodeText(found.data.nodes, node.name)}`}</strong><span>{node && !same ? NOTHING[node.role] : `Both files say the same about all ${formatCount(same)} message${same === 1 ? '' : 's'}${node ? ` that it ${ROLE_TEXT[node.role]}` : ''}.`}</span></div></>
 
   const rows = open ? all.filter((r) => !reviewed.has(r.key)) : all
   const at = Math.max(rows.findIndex((r) => r.key === chosen), 0)
@@ -145,7 +146,7 @@ export function Differences({ first, second, names, space, editable, node }: Pro
       <UsageDialog open={dialog === 'usage'} onClose={() => setDialog(null)} first={first} second={second} names={names} editable={editable} />
       <FitDialog open={dialog === 'fit'} onClose={() => setDialog(null)} first={first} second={second} names={names} space={space} recording={recording} setRecording={setRecording} />
       {printing && <Report rows={all} bus={bus} names={names} files={[first.label, second.label]} same={same} counts={counts} done={() => setPrinting(false)}
-        limits={[...(node ? [`what ${node.name} ${ROLE_TEXT[node.role]}`] : []), ...LEVELS.filter((x) => levels.has(x)).map((x) => LEVEL[x].name), ...(status ? [STATUS[status]] : []), ...(wanted.empty ? [] : [`“${text.trim()}”`])]} />}
+        limits={[...(node ? [`what ${nodeText(found.data.nodes, node.name)} ${ROLE_TEXT[node.role]}`] : []), ...LEVELS.filter((x) => levels.has(x)).map((x) => LEVEL[x].name), ...(status ? [STATUS[status]] : []), ...(wanted.empty ? [] : [`“${text.trim()}”`])]} />}
     </>
   )
 }
