@@ -144,6 +144,17 @@ export const SCENES = {
     await page.locator('.uploads progress, .uploads .bar, .uploads li').first().waitFor()
     await page.waitForTimeout(6000)
   },
+  notes: async ({ open, page, ids, size }) => {
+    await size(1240, 420)
+    // The samples have nothing that cannot be read, so the note is added on its way to the page.
+    await page.route(`**/measurements/${ids.mf4}/open`, async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: { ...await response.json(), warnings: ["Group 'Crank angle' is not recorded over time and is not shown."] } })
+    })
+    await open('mf4', { lanes: ['EngineSpeed'] })
+    await page.unroute(`**/measurements/${ids.mf4}/open`)
+    return { clip: { x: 0, y: 0, width: 1240, height: 240 } }
+  },
   workspaces: async ({ files, size, page }) => {
     await size(1240, 760)
     await files('drives')

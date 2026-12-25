@@ -291,6 +291,7 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .file-choice:hover { background: var(--raised); }
 .workspace { display: flex; flex-direction: column; height: 100%; }
 .workspace > .notice { border-radius: 0; }
+.workspace > .notice > div { min-width: 0; overflow-wrap: anywhere; } /* names can be very long */
 .workspace .body { flex: 1; min-height: 0; }
 .separator { background: var(--line); }
 .separator.vertical { width: 3px; }
@@ -545,7 +546,8 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .guide b { font-weight: 600; }
 
 /* Displays, export, computed signals, commands */
-.notice .icon-button { width: 22px; height: 22px; margin-left: auto; }
+.notice .icon-button { flex: none; width: 22px; height: 22px; margin-left: auto; }
+.appbar .notes svg { color: var(--warning); }
 .find kbd { color: var(--text-2); }
 .display-menu ul { margin: 0; padding: 4px 0; list-style: none; border-bottom: 1px solid var(--line); }
 .display-menu li { display: flex; align-items: center; padding-right: 6px; }

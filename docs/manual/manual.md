@@ -110,6 +110,15 @@ Click **Upload** and choose one or more files, or drop files and whole folders o
 Put large recordings into a **ZIP file** first. They are often much smaller and upload faster. Each recording in the ZIP becomes a recording of its own, and DBC, ARXML, KCD and SYM files in it go to the library of the workspace. A ZIP inside of a ZIP, 7z and RAR files are not unpacked.
 :::
 
+## Notes about a recording {#notes}
+
+When something in a file could not be read, the list says for example **Ready, 1 note**. The open recording shows the note in a yellow line at the top: for example, that the file is cut off, or which data is not shown.
+
+![A note about a recording](notes.png)
+
+- The cross at the end of the line hides it. This browser remembers it for this recording.
+- A yellow sign next to the name of the file is then still there. Click it to see the note again.
+
 ## How long recordings stay {#expiry}
 
 Meadas is not an archive, so **keep your original files**.

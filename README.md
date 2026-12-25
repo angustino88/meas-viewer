@@ -375,6 +375,12 @@ they are uploaded, and everything else works. To develop without Docker, install
   than with MF4.
 - `.bytesoup_lz4` files are not supported. Unpack them first: `unlz4 drive.bytesoup_lz4 drive.bytesoup`.
 
+### Notes about a recording
+
+What could not be read or is not shown, for example the end of a file that is cut off, is a note: the list says **Ready, 1 note**, and the open
+recording shows it at the top. The cross hides it for this recording, in this browser only. A sign next to the file name brings it back. New notes, after the
+recording was processed again, are shown again.
+
 ## Working with the graph
 
 | Action | How |
