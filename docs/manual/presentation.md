@@ -54,14 +54,6 @@ Turns raw data into gold
 
 ![](trace.png)
 
-# What is new in the DBC?
-
-- Opens DBC, ARXML, KCD and SYM files, also without a recording
-- Compares two versions: messages, signals, scaling and names
-- All differences as a table for the supplier
-
-![](database-compare.png)
-
 # The bus checks itself
 
 - Missing frames, live counters, checksums and error frames
