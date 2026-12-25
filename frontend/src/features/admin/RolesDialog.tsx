@@ -19,7 +19,7 @@ export const RolesDialog = ({ open, onClose }: { open: boolean; onClose: () => v
         <thead><tr><th>In a workspace</th><th>Administrator</th><th>Owner</th><th>Can edit</th><th>Can view</th></tr></thead>
         <tbody>
           {RIGHTS.map(([what, ...who]) => (
-            <tr key={what}><td>{what}</td>{who.map((yes, i) => <td key={i}>{yes ? <span role="img" aria-label="Yes"><Icon name="check" /></span> : <span className="muted" aria-label="No">–</span>}</td>)}</tr>
+            <tr key={what}><td>{what}</td>{who.map((yes, i) => <td key={i}>{yes ? <span role="img" aria-label="Yes" className="good"><Icon name="check" /></span> : <span className="muted" aria-label="No">–</span>}</td>)}</tr>
           ))}
         </tbody>
       </table>

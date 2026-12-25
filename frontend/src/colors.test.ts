@@ -1,0 +1,45 @@
+import { expect, it } from 'vitest'
+import css from './styles.css?raw'
+
+const colorsOf = (selector: string) => {
+  const from = css.indexOf(selector)
+  return Object.fromEntries([...css.slice(from, css.indexOf('\n}', from)).matchAll(/--([\w-]+):\s*(#[0-9a-f]{6})/g)].map((m) => [m[1], m[2]]))
+}
+const light = colorsOf(':root {')
+const themes: Record<string, Record<string, string>> = { light, dark: { ...light, ...colorsOf(":root[data-theme='dark']") } }
+
+const luminance = (color: string) => [1, 3, 5]
+  .map((i) => parseInt(color.slice(i, i + 2), 16) / 255)
+  .map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4))
+  .reduce((sum, x, i) => sum + x * [0.2126, 0.7152, 0.0722][i]!, 0)
+
+/** As in WCAG 2.2, from 1 to 21. */
+const contrast = (a: string, b: string) => {
+  const [x, y] = [luminance(a), luminance(b)]
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
+}
+
+const SERIES = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `series-${n}`)
+const PEOPLE = [1, 2, 3, 4, 5, 6].map((n) => `person-${n}`)
+/** [color, on what] */
+const TEXT: [string, string][] = [
+  ...['text', 'text-2'].flatMap((x) => ['plot', 'chrome', 'raised', 'page', 'select'].map((on): [string, string] => [x, on])),
+  ...['good', 'warning', 'critical', 'on-text'].flatMap((x) => ['plot', 'chrome'].map((on): [string, string] => [x, on])),
+  ['on-on', 'on'], ['on-text', 'on-soft'], ['on-live', 'live'], ['on-strong', 'strong'], ['on-good', 'good'],
+  ['good', 'good-soft'], ['warning', 'warning-soft'], ['critical', 'critical-soft'], ['critical', 'warning-soft'],
+  ...PEOPLE.map((x): [string, string] => ['on-person', x]),
+  ...SERIES.map((x): [string, string] => [`${x}-text`, 'plot']),
+]
+const SHAPES: [string, string][] = [
+  ...['on', 'edge', 'focus'].flatMap((x) => ['plot', 'chrome'].map((on): [string, string] => [x, on])),
+  ['live', 'page'], ['live', 'chrome'], ...[...PEOPLE, ...SERIES].map((x): [string, string] => [x, 'plot']),
+]
+
+it.each(Object.entries(themes))('has colors that can be read in the %s theme', (_, colors) => {
+  const weak = (pairs: [string, string][], least: number) => pairs
+    .map(([a, b]) => ({ pair: `${a} on ${b}`, value: contrast(colors[a] ?? '', colors[b] ?? '') }))
+    .filter((x) => !(x.value >= least)) // also when a color is not there
+    .map((x) => `${x.pair}: ${x.value.toFixed(2)}`)
+  expect(weak(TEXT, 4.5)).toEqual([])
+  expect(weak(SHAPES, 3)).toEqual([])
+})

@@ -311,10 +311,11 @@ Both lists and the AI usage can be saved as CSV, and the whole report can be pri
 
 ### Automatic checks
 
-![The result of the checks in the list of files](docs/checks.png)
+![The result of the checks in the list of files](docs/manual/pictures/checks.webp)
 
 Every new recording is checked after the upload, and again when its DBC or ARXML files change or when it is moved to another workspace.
-The list of files shows how much was found, for example **13 findings, 2 events**. Click it to see what; **Show** opens the recording with the findings or the events.
+The list of files shows how much was found, for example **13 findings, 2 events**. It is bold when
+there is something to look at. Click it to see what; **Show** opens the recording with the findings or the events.
 
 This is information, not a verdict: nearly every recording has findings, for example from messages and signals that nobody uses.
 
@@ -544,6 +545,10 @@ the others see the same.
 | Rows of the trace: where it is scrolled, the selected frame, and the frames that show their signals | |
 | Where each person points in the graph and its legend, with the name of the signal | |
 
+- Each person has a color, for the initials in the bar, the pointer and the ring. It comes from the name, so it is the same in every window and
+  in the next session. There are 6: when two people would get the same, the one who joined later gets the next free one.
+- **Live** is red in the bar, in the open recording and in the list of files while somebody is in the session. When the connection is lost, the
+  whole bar is amber.
 - `Alt` and a click in the graph or its legend shows a place to all for 6 seconds. It selects and moves nothing. Who looks around alone gets a
   message with the signal and the time instead.
 - A pointer is a dot at the same height of the lane, because windows have different sizes. When one of the two looks around alone, their
@@ -1802,6 +1807,9 @@ the other parts, in parallel ────────────────▶
 Rules worth knowing before changing code:
 
 - Charts may show reduced data. **Probes, statistics, events, tables, histograms, spectra, computed signals and exports always read the original samples.**
+- Every color in the interface says something; the list is at the top of `frontend/src/styles.css`. The series colors are only for signals, and those
+  of people only for who takes part in a live session. A button that only does something has no color, and no color stands without a text or symbol.
+  Text has a contrast of 4.5:1 or more, and curves, icons, fields and filled buttons 3:1, as in WCAG 2.2. `frontend/src/colors.test.ts` measures it in both themes.
 - An API request never opens an original file. If a signal is not converted yet, a job is queued and the API answers 202.
 - BLF times are read relative to the start. Absolute epoch seconds in a float are only accurate to about 238 ns.
 - What the AI answers is only a suggestion. It chooses from a numbered list, `ai_signals.py` checks every choice, and nothing is saved before the user confirms it.

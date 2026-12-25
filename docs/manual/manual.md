@@ -88,6 +88,18 @@ You stay signed in for 12 hours. Your recordings are private until you share the
 
 ![The manual in the tool, with the results of a search](manual.png)
 
+## What the colors mean {#colors}
+
+| Color | Meaning | For example |
+|---|---|---|
+| **Teal** | Switched on, chosen, or on its way | **Lanes** or **One lane** in the toolbar, the pin of a recording that is kept, the bar of an upload |
+| **Green** | Ready, or without a problem | **Ready**, **OK** in **Bus health** |
+| **Amber** | Look at this | A note about a recording, **You are looking around alone** |
+| **Red** | A problem, or something is deleted | **Wrong in 4 frames**, **Delete** |
+| **Red**, with the word **Live** | Others look at this recording now. This is no problem | **Live** next to a file |
+
+Each curve has its own color, and so has each person in a [live session](#live). Buttons without a color only do something when you click them. A color never stands alone: a text or a symbol always says the same.
+
 # Recordings and workspaces {#recordings}
 
 ![The recordings of a workspace](files.png)
@@ -171,7 +183,7 @@ Files count for the storage of the owner of the workspace, whoever has uploaded 
 
 ## Automatic checks {#checks}
 
-Every new recording is checked after the upload. The list shows how much was found, for example **10 findings, 2 events**. Click it to see what, then click **Show** to open the recording at this place.
+Every new recording is checked after the upload. The list shows how much was found, for example **10 findings, 2 events**. It is bold when there is something to look at. Click it to see what, then click **Show** to open the recording at this place.
 
 ![What the checks have found in a recording](checks.png)
 
@@ -447,11 +459,11 @@ In a **live session**, several people look at one recording at the same time, ea
 
 1. Open the recording. The others must be able to open it too, see [Share a workspace](#share).
 2. Click **Live**, or press `Shift` `J`. Then click **Start live session**. You have control.
-3. Click **Copy link** and send the link to the others. Or they click **Live** next to the file in the list, or **Live** and **Join** in the open recording.
+3. Click **Copy link** and send the link to the others. Or they click the red **Live** next to the file in the list, or **Live** and **Join** in the open recording. **Live** is red there too while somebody is in the session.
 
 ![Bob sees what Ann does, and where Ann points](live.png)
 
-The bar at the top shows who is there. When somebody points at the graph, the others see a dot at the same place, with the name of the person and of the signal. Pointing at a signal in the legend works too.
+The bar at the top shows who is there. Each person has a color, which is the same for everybody. The person with control has a frame around the name. When somebody points at the graph, the others see a dot in this color at the same place, with the name of the person and of the signal. Pointing at a signal in the legend works too.
 
 To say “look here”, hold `Alt` and click in the graph. The others see a large ring there for a few seconds.
 
@@ -1190,7 +1202,7 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 : The others must be able to open the recording. Share its workspace with them, see [Share a workspace](#share). **Can view** is enough.
 
 **In a live session, I do not see what the others see any more.**
-: You have changed something yourself, so you are looking around alone. Click **Follow** in the bar at the top.
+: You have changed something yourself, so the bar at the top says **You are looking around alone**. Click **Follow** there.
 
 **A curve looks different from my other tool.**
 : Zoomed out, a curve is drawn from fewer points, with the highest and lowest values kept. Zoom in to see each sample. Probes, statistics, events and exports always use the original samples.

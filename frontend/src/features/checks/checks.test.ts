@@ -3,7 +3,7 @@ import type { CheckItem, Group, SearchCheck, SignalInfo } from '../../api/types'
 import { newCondition, resetEvents, toQuery, useEvents } from '../analysis/events'
 import { applyPanels } from '../workspace/panels'
 import { useLayout } from '../workspace/shortcuts'
-import { describeSearch, outcome, searchPanels, summary, toCheck } from './checks'
+import { describeSearch, foundSomething, outcome, searchPanels, summary, toCheck } from './checks'
 
 vi.mock('../../api/client', () => ({ api: {}, ApiError: Error }))
 
@@ -56,6 +56,7 @@ it('says what was checked and found', () => {
   expect(outcome(item({ problem: 'This recording has no signal Speed.' }))).toBe('This recording has no signal Speed.')
   const bus = { kind: 'bus', name: 'Bus health', counts: { timing: 2, state: 1 }, limit: 2 } as CheckItem
   expect(outcome(bus)).toBe('Timing: 2, Controller: 1')
+  expect([[bus], [item({ total: 3 })], [item({ total: 0 })], [item({ problem: 'x' })], []].map((items) => foundSomething({ items }))).toEqual([true, true, false, false, false])
 })
 
 it('says in the list how much was found, without a verdict', () => {

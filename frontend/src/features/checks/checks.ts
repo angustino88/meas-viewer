@@ -9,13 +9,22 @@ import { useWorkspace } from '../workspace/store'
 
 const plural = (n: number, one: string) => `${formatCount(n)} ${one}${n === 1 ? '' : 's'}`
 
-/** What was found, for the list of files. It is no verdict: nearly every recording has findings, for example from messages that nobody uses. */
-export function summary({ items }: Pick<CheckResult, 'items'>): string {
+function countOf({ items }: Pick<CheckResult, 'items'>): { findings: number; events: number } {
   let [findings, events] = [0, 0]
   for (const item of items) {
     if (item.kind === 'bus') for (const n of Object.values(item.counts)) findings += n
     if (item.kind === 'search') events += item.total ?? 0
   }
+  return { findings, events }
+}
+
+/** Whether there is something to look at. */
+export const foundSomething = (result: Pick<CheckResult, 'items'>) => Object.values(countOf(result)).some((n) => n > 0)
+
+/** What was found, for the list of files. It is no verdict: nearly every recording has findings, for example from messages that nobody uses. */
+export function summary(result: Pick<CheckResult, 'items'>): string {
+  const { items } = result
+  const { findings, events } = countOf(result)
   const found = [findings && plural(findings, 'finding'), events && plural(events, 'event')].filter(Boolean).join(', ')
   return found || (items.some((x) => !x.problem) ? 'Nothing found' : 'Not checked')
 }

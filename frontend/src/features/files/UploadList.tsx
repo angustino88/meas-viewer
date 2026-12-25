@@ -52,12 +52,14 @@ function UploadRow({ upload: u, m, zip }: { upload: Upload; m?: Measurement; zip
   const part = u.phase === 'sent' ? (m?.status === 'READY' ? 1 : zip?.progress ?? m?.progress ?? 0) : u.file.size ? u.sent / u.file.size : 0
   const moving = isUnfinished(u) || u.phase === 'paused' || (u.phase === 'sent' && m?.status !== 'READY' && m?.status !== 'FAILED' && !zip?.done)
   const failed = u.phase === 'failed' || m?.status === 'FAILED' || (zip?.done && zip.failed > 0)
+  const ready = u.phase === 'sent' && (m?.status === 'READY' || (zip?.done && !failed))
+  const stuck = u.phase === 'waiting' || u.phase === 'duplicate'
   return (
     <li className={`upload ${u.phase}`}>
       <FormatBadge format={typeOf(u)} />
       <div className="upload-main">
         <span className="name" title={u.file.name}>{u.file.name}</span>
-        <span className={failed ? 'error-text small' : 'muted small'} role="status"><Status u={u} m={m} zip={zip} /></span>
+        <span className={`small ${failed ? 'error-text' : ready ? 'good' : stuck ? 'warned' : 'muted'}`} role="status"><Status u={u} m={m} zip={zip} /></span>
       </div>
       {moving && u.phase !== 'queued' && (
         <>
@@ -83,7 +85,7 @@ function Status({ u, m, zip }: Row) {
       if (zip) return <>{describe(zip)}</>
       if (typeOf(u) === 'zip' && m?.status !== 'FAILED') return <>{m?.status === 'INDEXING' ? 'Unpacking the files' : 'Waiting to be unpacked'}</>
       if (m?.status === 'FAILED') return <>{m.error}</>
-      return <>{m?.status === 'READY' ? 'Ready' : m?.status === 'INDEXING' ? 'Reading the file' : 'Waiting to be read'}</>
+      return <>{m?.status === 'READY' ? <><Icon name="check" size={13} /> Ready</> : m?.status === 'INDEXING' ? 'Reading the file' : 'Waiting to be read'}</>
   }
 }
 
@@ -110,7 +112,7 @@ export function UploadsButton() {
   const problem = uploads.some((u) => u.phase === 'failed' || u.phase === 'waiting' || u.phase === 'duplicate')
   return (
     <Popup open={open} onClose={() => useUploads.setState({ open: false })} width={560} button={
-      <button type="button" aria-expanded={open} className={problem ? 'problem' : ''} onClick={() => useUploads.setState({ open: !open })}>
+      <button type="button" aria-expanded={open} className={problem ? 'problem' : count ? 'busy' : 'finished'} onClick={() => useUploads.setState({ open: !open })}>
         <Icon name={problem ? 'warning' : count ? 'upload' : 'check'} />
         {count ? `${count} upload${count === 1 ? '' : 's'}, ${Math.floor((sent / Math.max(bytes, 1)) * 100)}%` : 'Uploads'}
       </button>

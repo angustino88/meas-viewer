@@ -157,7 +157,7 @@ function PlayButtons() {
   return (
     <>
       <IconButton icon="stepBack" label={`P1 ${step ?? auto} s back`} onClick={() => stepPlay(-1)} />
-      <IconButton icon={playing ? 'pause' : 'play'} className="on" label={hint('play')} aria-pressed={playing} onClick={togglePlay} />
+      <IconButton icon={playing ? 'pause' : 'play'} className={playing ? 'on' : ''} label={hint('play')} aria-pressed={playing} onClick={togglePlay} />
       <IconButton icon="stepOn" label={`P1 ${step ?? auto} s on`} onClick={() => stepPlay(1)} />
       <select aria-label="Step of the two buttons" title="How far the two step buttons move P1. Auto follows the zoom of the graph." value={step ?? ''} onChange={(e) => usePlay.setState({ step: Number(e.target.value) || null })}>
         <option value="">Step: auto ({auto} s)</option>

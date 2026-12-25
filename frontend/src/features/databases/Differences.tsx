@@ -238,7 +238,7 @@ function Signs({ mark, comments }: { mark: ReviewMark | undefined; comments: num
   return (
     <span className="signs">
       <CommentCount n={comments} />
-      {mark && <span title={`Reviewed by ${mark.by}, ${dateOf(mark.at)}`}><Icon name="check" size={14} /><span className="sr-only">Reviewed</span></span>}
+      {mark && <span className="good" title={`Reviewed by ${mark.by}, ${dateOf(mark.at)}`}><Icon name="check" size={14} /><span className="sr-only">Reviewed</span></span>}
     </span>
   )
 }
