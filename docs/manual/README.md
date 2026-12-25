@@ -24,7 +24,7 @@ run, **Artifacts**.
 
 ## Change it together with a feature
 
-1. **Text:** `manual.md`. If the feature is worth showing, `presentation.md` too, where each `# ` is a page.
+1. **Text:** `manual.md`.
 2. **Pictures:** each has a scene in `scenes.mjs`, which brings the tool into the state to show. Take only some of them with
    `npm run pictures -- probes trace`, then look at them in `build/pictures`.
 3. **Pictures in the tool:** `npm run web -- probes trace` makes small files of the same pictures in `pictures/`. Commit them:

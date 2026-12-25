@@ -106,6 +106,7 @@ export function FilesPage() {
           {spaces.data && current ? <SpaceMenu spaces={spaces.data} current={current} openTrash={() => setDialog('trash')} shared={files.data?.filter((m) => inSpace(m, EVERYONE, spaces.data!)).length ?? 0} /> : <h2>Recordings</h2>}
           {space && <button type="button" onClick={() => setSettings(true)}><Icon name="share" /> {!space.mine ? (space.role === 'owner' ? `Workspace of ${space.owner}` : `Shared by ${space.owner}`) : space.members ? `Shared with ${space.members}` : 'Share'}</button>}
           {space && <button type="button" title="What is checked in every new recording" onClick={() => setDialog('checks')}><Icon name="checks" /> Checks</button>}
+          {space && <button type="button" title="Open and compare DBC, ARXML, KCD and SYM files" onClick={() => { location.hash = '#/databases' }}><Icon name="table" /> Databases</button>}
           <label className="search">
             <Icon name="search" />
             <input type="search" placeholder="Search files" aria-label="Search files" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -138,7 +139,7 @@ export function FilesPage() {
           <button type="button" className="first-file" onClick={choose}>
             <Icon name="upload" size={28} />
             <strong>Drop a recording here, or click to choose one</strong>
-            <span>MF4, MDF, BLF or ASC, up to {limit}, also in ZIP files and whole folders. DBC and ARXML files go to the library of this workspace.</span>
+            <span>MF4, MDF, BLF or ASC, up to {limit}, also in ZIP files and whole folders. DBC, ARXML, KCD and SYM files go to the library of this workspace.</span>
           </button>
         ) : found && (
           <table className="file-table">

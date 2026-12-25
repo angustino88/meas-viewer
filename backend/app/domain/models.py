@@ -325,6 +325,53 @@ class DatabaseChoice(Base):
     used_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
 
+class DatabaseReview(Base):
+    """Somebody has looked at one difference of two database files."""
+
+    __tablename__ = "database_reviews"
+    __table_args__ = (
+        UniqueConstraint(
+            *("before_id", "after_id", "before_cluster", "after_cluster", "node", "key"),
+            name="uq_database_review",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    before_id: Mapped[str] = mapped_column(ForeignKey("bus_databases.id", ondelete="CASCADE"))
+    after_id: Mapped[str] = mapped_column(
+        ForeignKey("bus_databases.id", ondelete="CASCADE"), index=True
+    )
+    before_cluster: Mapped[str] = mapped_column(String(255))
+    after_cluster: Mapped[str] = mapped_column(String(255))
+    node: Mapped[str] = mapped_column(String(200))  # who looks at one node sees other changes
+    key: Mapped[str] = mapped_column(String(200))  # the difference, given by the frontend
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", name="fk_database_review_user"))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+    user: Mapped[User] = relationship()
+
+
+class DatabaseComment(Base):
+    """What somebody says about one difference of two database files."""
+
+    __tablename__ = "database_comments"
+    __table_args__ = (Index("ix_database_comment_files", "before_id", "after_id"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    before_id: Mapped[str] = mapped_column(ForeignKey("bus_databases.id", ondelete="CASCADE"))
+    after_id: Mapped[str] = mapped_column(
+        ForeignKey("bus_databases.id", ondelete="CASCADE"), index=True
+    )
+    before_cluster: Mapped[str] = mapped_column(String(255))
+    after_cluster: Mapped[str] = mapped_column(String(255))
+    key: Mapped[str] = mapped_column(String(200))
+    text: Mapped[str] = mapped_column(Text)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", name="fk_database_comment_user"))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+    user: Mapped[User] = relationship()
+
+
 class ChannelGroup(Base):
     """Signals that share one time axis: an MDF channel group, a decoded CAN message, or one
     computed signal."""

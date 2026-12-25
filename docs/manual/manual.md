@@ -39,7 +39,7 @@ A recording can have up to 10 GB, and a **ZIP** file can hold several of these f
 |---|---|---|
 | **MF4, MDF** | Measurement, for example from CANape or INCA | Are in the file |
 | **BLF, ASC** | Log of a bus: CAN, CAN FD, LIN, FlexRay, Ethernet, for example from CANoe or CANalyzer | Need a DBC or ARXML file |
-| **DBC, ARXML** | Describe the messages and signals: DBC of one CAN bus, ARXML of many buses of all kinds | |
+| **DBC, ARXML, KCD, SYM** | Describe the messages and signals: ARXML of many buses of all kinds, the others of CAN. You can also [read and compare](#databases) them | |
 
 # First steps {#first-steps}
 
@@ -103,7 +103,7 @@ Click **Upload** and choose one or more files, or drop files and whole folders o
 | The format is wrong | The file is refused after the first part, not at the end |
 
 ::: tip
-Put large recordings into a **ZIP file** first. They are often much smaller and upload faster. Each recording in the ZIP becomes a recording of its own, and DBC and ARXML files in it go to the library of the workspace. A ZIP inside of a ZIP, 7z and RAR files are not unpacked.
+Put large recordings into a **ZIP file** first. They are often much smaller and upload faster. Each recording in the ZIP becomes a recording of its own, and DBC, ARXML, KCD and SYM files in it go to the library of the workspace. A ZIP inside of a ZIP, 7z and RAR files are not unpacked.
 :::
 
 ## How long recordings stay {#expiry}
@@ -463,7 +463,7 @@ You do this once: later recordings with the same messages get the same files on 
 
 | Bus | File | Attach it to |
 |---|---|---|
-| CAN, CAN FD | DBC or ARXML | **CAN 1**, **CAN 2** … |
+| CAN, CAN FD | DBC, ARXML, KCD or SYM | **CAN 1**, **CAN 2** … |
 | LIN | ARXML | **LIN 1** … |
 | FlexRay | ARXML | **FlexRay 1** … |
 | Ethernet | ARXML | **Ethernet PDU 1** …, because the signals are in the PDUs inside the frames |
@@ -518,6 +518,167 @@ All buses of a log are in one trace:
 A **container PDU** is a long frame that carries several PDUs. With an ARXML file, Meadas splits it, and each PDU can be used like a message:
 
 ![A container and its PDUs in fixed position](containers.png)
+
+# Databases {#databases}
+
+The files that describe a bus are called databases. You can look into them and compare two of them, also without a recording. Click **Databases** above the list of files.
+
+## Open a database {#open-database}
+
+1. The page lists all database files of the workspace. Click one to open it.
+2. The file is not there? Click **Open file**, or drop it on the page. DBC, ARXML, KCD and SYM files can be opened.
+3. Click a message on the left. On the right you see its cycle time and sender, and all signals with their place, factor, unit and names of values.
+4. **Bit layout** draws where the signals are in the message.
+
+![All database files of a workspace. Two are ticked to compare them](database-library.png)
+
+![The messages of a DBC file, and the signals of one of them](database.png)
+
+**Message, signal or ID** searches the whole file. `*Pressure*` finds every message that has a signal with this word in its name, and marks these signals. An ARXML file can have several buses. Choose another one in **File**. **All databases** goes back to the list.
+
+::: note
+A file that you open goes to the library of the workspace, where recordings can use it too. The bin in its row deletes it again. This is not possible as long as it is attached to a recording.
+:::
+
+## Compare two databases {#compare-databases}
+
+This shows what is new in the next version of a file, before you use it.
+
+1. Tick both files in the list, and click **Compare**. Or drop both at once on the page. The one that was added first is the **Old file**. The two arrows between the files swap them.
+2. The numbers at the top say how many messages are different, and how much that matters. Click **Breaks decoding** to see only these messages, and click it again to see all.
+3. The list on the left has every message that is not the same, the most important ones first. Click one to see what has changed.
+4. **What it means** says what the change does, for example that values read too high with the old file.
+5. Tick **Reviewed** when you have looked at a message. The line below the list shows how far you are. **Hide reviewed** leaves only the rest. Others see it too, see [Review together](#database-review).
+
+![What is different in the new version of a DBC file](database-compare.png)
+
+| Mark | What it is |
+|---|---|
+| **Breaks decoding** | With the other file, values are wrong or missing: another ID, place, type, factor or offset, or a signal that is gone |
+| **Check it** | The values are right, but a name, unit, text, length or cycle time is not the same, or something is new |
+| **Harmless** | Comments, nodes and limits |
+
+A message with several changes counts for each of them.
+
+- **New names are found:** a message or signal with a new name is one that has changed, not a removed and an added one. **Probably renamed** means that the name and also the ID or the place are new, but nearly everything else is the same. Check these yourself, see [Messages with a new name](#database-similar).
+- **The same change in many messages** is one row, for example a new name of a node. Click it to see the messages, and click one of them to see everything that is different in it. Without the tick at **Combine repeated changes**, each message has its own row.
+- **Different kinds of files** can be compared too, for example a DBC file with one bus of an ARXML file. Both must describe the same kind of bus.
+- **Show it to others:** the address of the page has both files. Copy it for a colleague who can open the workspace. **Export** saves the list as a CSV file for Excel, or prints a report. In the print window you can also save it as a PDF, for example for the supplier of the file.
+
+## Review together {#database-review}
+
+Several people can share the work on one comparison. Everyone who can open the workspace of the files sees the same review.
+
+1. Copy the address of the page, and send it to your colleagues.
+2. Tick **Reviewed** at each message that you have looked at. Your name is next to it, and the others see it after a few seconds. In the list, reviewed messages have a check mark. Point at it to see who it was, and when.
+3. Write what the others should know into **Write a comment**, below the changes, and click **Comment**. Your name and the time are added.
+4. The list shows how many comments a message has. Tick **With comments** below the list to see only these messages.
+
+![Who has looked at a message, and what they say about it](database-review.png)
+
+- Point at the number of reviewed messages below the list to see how many each person has done.
+- You can comment on a repeated change too, and on each of its messages.
+- The trash can deletes your own comment. The owner of the workspace can delete all comments.
+- **Export** has the names and the comments too, in the CSV file and in the report. Look at them before you send it to somebody outside.
+- People who can only view the workspace see everything, but cannot tick or comment.
+- When you join or separate two messages by hand, there is something else to look at. So the new pair is not reviewed, and has no comments. They come back when you undo it.
+
+::: note
+A review belongs to these two files, in this order. The next version of a file starts with a new one. When one of the files is deleted from the workspace, its reviews and comments are deleted too.
+:::
+
+## Only one node {#database-node}
+
+A database has the messages of all nodes, which are the ECUs on the bus. Often only one of them matters to you.
+
+1. Choose it in **Node**, on the right above the files. The list says for each node how many of its messages are different.
+2. Choose if you want to see what the node **Sends**, what it **Receives**, or both.
+
+![Only what is different for one node](database-node.png)
+
+- Of a message that the node only receives, you see changes of the message, and of the signals that this node reads. A change in another signal does not matter to it, so it is not in the list.
+- The numbers at the top, the list and **Export** are only about this node then. **Used in this workspace** still counts all nodes.
+- **A node with a new name** is one node in the list, for example **GNSS (was GPS)**. It is found because it still sends and receives the same. Check it yourself when the list says **probably was**.
+- **Reviewed** is separate for each node, because each has other changes. Comments are the same for all.
+- **Node** is also there when only one file is open. Then the list has only the messages of the node.
+
+::: note
+The names come from the files. A SYM file has no names of nodes, only **ECU** and **Peripherals** as senders. Some ARXML files do not say who sends and receives.
+:::
+
+## Look at a message in detail {#database-details}
+
+When a message has changed, there are five tabs on the right:
+
+- **Changes** has only what is different.
+- **Bit layout** draws both messages next to each other, one row for each byte. Signals that have changed are colored. Point at a signal to see it in both files.
+- **All signals** has every signal in one table. Where the files differ, the old value is crossed out, and the new one is next to it.
+- **Values** shows what the change does to real values, see below.
+- **Similar messages** is for messages with a new name, see the next section.
+
+![The places of the signals in both files](database-bits.png)
+
+With **Multiplexer** you choose which signals the picture shows, when some of them take turns at the same place.
+
+To see the real values:
+
+1. Click **Values**, and choose a **Recording**.
+2. Each signal with other values has two curves: the same frames, read with the old and with the new file. Point at them to see the numbers.
+3. Look for values that cannot be right. A yellow sign says when values are outside of the limits in the file.
+
+![The same frames, read with both files](database-values.png)
+
+## Messages with a new name {#database-similar}
+
+The tool finds most messages that have a new name. You can see how sure this is, and change it.
+
+1. Click a message. When its name is new, you see how much of its signals is the same, for example **82% alike**: their names, places, factors and units. **100% alike** means that all of this is the same. Comments, limits and nodes do not count.
+2. Click **Similar messages**. The list has the messages of the other file that are most like it, and what each of them is compared with now.
+3. Is another one right? Click **Compare** in its row. The two are one message then, with the mark **Chosen by hand**.
+4. Are the two different messages? Click **Separate**. Then one is **Removed**, and the other one is **Added**.
+
+![A message that is gone, and the messages of the new file that are like it](database-similar.png)
+
+- Look here at messages that are **Added** or **Removed**. The number on the tab says how many similar ones there are. A new message can be a copy of another one.
+- The right one is not in the list? Type a part of its name or its ID in **Another message or ID**.
+- The other message can already have a partner, see **Compared with**. **Compare** takes it away, and a yellow line says which message is **Removed** or **Added** by this. **Undo this step** brings it back.
+- **Used in this workspace** and **Export** use your choice too.
+
+::: note
+Your choice is remembered in this browser. For others, copy the address of the page: it has your pairs. The line above the numbers says how many there are, and **Undo it** or **Undo all** removes them.
+:::
+
+## Displays and checks with new names {#database-usage}
+
+Displays, checks and the vehicle view find signals by their names. When the new file has another name for one of them, the field **Used in this workspace** is yellow, and says how many they are.
+
+1. Click **Show where**. The list has each signal, its new name, and where it is used.
+2. Leave the tick at the signals that are right. Those that are only probably the same have no tick at first.
+3. Click **Use the new names**. The displays and checks of the workspace are changed.
+
+![Which displays and checks use a signal with a new name](database-usage.png)
+
+::: note
+After that, the displays and checks fit to recordings with the new file, and no longer to those with the old one. To take it back, swap the two files and do the same. In your vehicle view, choose the signals again yourself.
+:::
+
+## Which file fits to a recording {#database-fit}
+
+You have two versions of a file, and do not know which one the car had?
+
+1. Compare the two files, and click **Check with a recording**.
+2. Choose a **Recording**. With several channels, choose the **Channel** too.
+3. The answer is above the tables. The lower table has each message that fits to only one of the files, by its ID, length or cycle time.
+
+![A recording shows which of two files is right](database-fit.png)
+
+A new factor, unit or name cannot be found in this way, because the frames look the same. For a factor, look at the [values of the message](#database-details).
+
+## All buses of an ARXML file {#database-buses}
+
+When you compare two files with several buses, all of them are compared at once. The table shows how much is different in each. **Show** opens one of them, and **All buses** next to the two files goes back to the table.
+
+![All buses of two ARXML files](database-buses.png)
 
 # Bus health {#bus-health}
 
@@ -763,6 +924,9 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 
 **The wrong DBC file was attached by itself.**
 : Detach it. It does not come back in this recording, and new recordings do not get it on this channel until you attach it by hand again.
+
+**I have a new version of a DBC or ARXML file. What has changed?**
+: Open **Databases** above the list of files, and compare both, see [Compare two databases](#compare-databases).
 
 **My recording is gone.**
 : It was probably deleted because nobody had opened it for 14 days. Upload it again, and set the pin. If somebody deleted it by hand, look into **Recently deleted**.

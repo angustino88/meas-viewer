@@ -149,8 +149,20 @@ def test_what_each_role_can_do(samples):
     upload_body = {"filename": "b.asc", "size_bytes": 10, "workspace_id": project}
     names = {"counters": ["Beat"], "checksums": [], "algorithms": [], "uses": []}
     bookmark = {"start_ns": 0, "end_ns": 0, "text": "x"}
+    both = {"before": database, "after": database, "signals": [{"message": "M", "signal": "S"}]}
     changes = [
         ("POST", f"{API}/measurements/uploads", {"json": upload_body}),
+        ("POST", f"{API}/databases/compare/usage", {"json": both}),
+        (
+            "PUT",
+            f"{API}/databases/compare/review",
+            {"json": both | {"key": "0-0", "reviewed": True}},
+        ),
+        (
+            "POST",
+            f"{API}/databases/compare/review/comments",
+            {"json": both | {"key": "0-0", "text": "x"}},
+        ),
         ("POST", f"{m}/bookmarks", {"json": bookmark}),
         ("POST", f"{m}/databases", {"json": {"database_id": database, "can_channel": 1}}),
         ("PATCH", m, {"json": {"keep": True}}),
@@ -169,6 +181,24 @@ def test_what_each_role_can_do(samples):
     reads = [
         (m, {}), (f"{m}/original", {}), (f"{m}/frames", {}), (f"{API}/databases", where),
         (f"{API}/displays", where), (f"{API}/check-names", where), (f"{WS}/{project}/members", {}),
+        (f"{API}/databases/{database}/messages", {}),
+        (f"{API}/databases/{database}/messages/0", {}),
+        (f"{API}/databases/compare", {"before": database, "after": database}),
+        (f"{API}/databases/compare/buses", {"before": database, "after": database}),
+        (f"{API}/databases/compare/usage", {"before": database, "after": database}),
+        (f"{API}/databases/compare/review", {"before": database, "after": database}),
+        (
+            f"{API}/databases/compare/similar",
+            {"before": database, "after": database, "side": "after", "number": 0},
+        ),
+        (
+            f"{API}/databases/compare/recording/{m.rsplit('/', 1)[-1]}",
+            {"before": database, "after": database},
+        ),
+        (
+            f"{API}/databases/compare/recording/{m.rsplit('/', 1)[-1]}/values",
+            {"before": database, "after": database, "before_number": 0, "after_number": 0},
+        ),
     ]  # fmt: skip
 
     # Eve knows the addresses, but nothing was shared with her.
@@ -178,6 +208,18 @@ def test_what_each_role_can_do(samples):
             assert b.get(url, params=params).status_code == 200, url
     for method, url, options in [*for_owner, *changes]:
         assert eve.request(method, url, **options).status_code == 404, (method, url)
+    # One of the two files is hers.
+    pair = {"before": dbc(eve, samples), "after": database}
+    for what in ("", "/buses", "/usage", "/review"):
+        assert eve.get(f"{API}/databases/compare{what}", params=pair).status_code == 404
+    one = pair | {"side": "before", "number": 0}
+    assert eve.get(f"{API}/databases/compare/similar", params=one).status_code == 404
+    # Both files are hers, but the recording is not.
+    own = {"before": pair["before"], "after": pair["before"]}
+    url = f"{API}/databases/compare/recording/{m.rsplit('/', 1)[-1]}"
+    assert eve.get(url, params=own).status_code == 404
+    numbers = {"before_number": 0, "after_number": 0}
+    assert eve.get(f"{url}/values", params=own | numbers).status_code == 404
     ids = {x["id"] for x in eve.get(f"{API}/measurements").json()}
     assert "Project" not in listed(eve) and m.rsplit("/", 1)[-1] not in ids
 

@@ -628,7 +628,123 @@ export interface Database {
   filename: string
   message_count: number
   has_j1939: boolean
-  clusters: { name: string; bus: number; messages: number }[] // the buses of an ARXML file. Empty: a DBC, which is for CAN
+  clusters: { name: string; bus: number; messages: number }[] // the buses of an ARXML or KCD file. Empty: a DBC or SYM file, which is for CAN
+  created_at: string
+}
+
+/** One bus of a database file. That of a DBC file has no name. */
+export interface DatabaseBus { id: string; cluster: string }
+
+export interface DatabaseMessageHead {
+  number: number // finds the message again in its file
+  name: string
+  id: number | null // of a PDU in containers the ID in its header, if it has one
+  extended: boolean
+  containers: string[] // the frames that can carry this PDU. Empty for a message
+}
+
+export interface DatabaseMessageRow extends DatabaseMessageHead { length: number; cycle_ms: number | null; senders: string; receivers: string[]; signals: string[] }
+
+export interface DatabaseSignal {
+  name: string
+  multiplexer: string | null
+  start: number
+  length: number
+  byte_order: string
+  type: 'signed' | 'unsigned' | 'float'
+  factor: number
+  offset: number
+  minimum: number | null
+  maximum: number | null
+  unit: string | null
+  initial: number | string | null
+  values: Record<string, string>
+  receivers: string | null
+  comment: string | null
+}
+
+export interface DatabaseMessage extends DatabaseMessageHead {
+  length: number
+  fd: boolean
+  cycle_ms: number | null
+  repetition: number | null // FlexRay: sent in every so many cycles
+  send_type: string | null
+  senders: string | null
+  protection: string | null
+  comment: string | null
+  signals: DatabaseSignal[]
+}
+
+type DatabaseValue = boolean | number | string | null
+/** breaks: with the other file, values are wrong or missing. check: names, units, texts or times are not the same */
+export type Importance = 'breaks' | 'check' | 'harmless'
+export interface DatabaseChange { what: string; before: DatabaseValue; after: DatabaseValue; level: Importance; note: string | null }
+interface Difference<T> {
+  status: 'added' | 'removed' | 'changed'
+  before: T | null
+  after: T | null
+  changes: DatabaseChange[]
+  level: Importance
+  sure: boolean // false: probably the same with another name
+}
+export type SignalDifference = Difference<string> & { receivers: string[]; moved: string | null } // the message that has it in the other file
+export type MessageDifference = Difference<DatabaseMessageHead> & { signals: SignalDifference[]; notes: string[]; senders: string[]; receivers: string[] // the nodes of either file
+  by_hand: boolean // somebody has put the two together
+  alike: number | null // 0 to 1, of messages with another name. Without signals it is not known
+}
+/** A message of the other file. `partner` is the one that it is compared with now, and `current` says that it is the one that was asked for. */
+export interface SimilarMessage extends DatabaseMessageHead { alike: number | null; shared: number; partner: string | null; current: boolean }
+/** Who has looked at a difference, and what people say about it. The frontend chooses the keys. */
+export interface ReviewMark { key: string; by: string; at: string }
+export interface ReviewComment extends ReviewMark { id: string; text: string; can_delete: boolean }
+export interface ComparisonReview { marks: ReviewMark[]; comments: ReviewComment[] }
+export interface ReviewedFiles { before: string; after: string; before_cluster: string; after_cluster: string; node: string }
+/** Pairs of message numbers, as text: 3-5.8-9 */
+export interface PairsByHand { joined: string; apart: string }
+export interface DatabaseComparison { unread_before: number; unread_after: number; same: number; differences: MessageDifference[]; nodes: DatabaseNode[] }
+/** How many messages of both files a node has: all, those that it sends, and those that it receives.
+ * `before` is its name in the old file, when that was another one. */
+export interface DatabaseNode { name: string; before: string | null; sure: boolean; messages: number; senders: number; receivers: number }
+
+/** One bus in two files. A name is null when only the other file has this bus. All numbers are messages. */
+export type BusComparison = { bus: number; before: string | null; after: string | null } & Record<'messages' | 'same' | MessageDifference['status'] | Importance, number>
+
+/** A signal that the workspace uses, and that has another name in the second file or is gone. */
+export interface LostSignal {
+  message: string
+  signal: string
+  new_message: string | null
+  new_signal: string | null
+  sure: boolean
+  places: { kind: 'display' | 'check' | 'vehicle'; name: string }[]
+}
+
+/** What one file reads in the frames of a message. */
+export interface ReadValues { minimum: number; maximum: number; mean: number; outside: number | null } // outside of its limits, 0 to 1
+export interface ReadSignal {
+  before_name: string
+  after_name: string
+  same: boolean
+  unit: string | null
+  after_unit: string | null // not the same: one cannot be converted into the other
+  before: ReadValues | null // null: no frame has this signal
+  after: ReadValues | null
+  curve: { seconds: number[]; before: (number | null)[]; after: (number | null)[] } | null
+}
+export interface DatabaseValues { channel: number; channels: { channel: number; name: string }[]; known: Record<FitSide, boolean>; frames: number; used: number; signals: ReadSignal[] }
+
+type FitSide = 'before' | 'after'
+interface FitOfFile { identifiers: number; frames: number; signs: number }
+/** Which of two files describes a recording better. */
+export interface DatabaseFit {
+  channel: number
+  channels: { channel: number; name: string }[]
+  identifiers: number
+  frames: number
+  before: FitOfFile
+  after: FitOfFile
+  fits: FitSide | null // null: it is not clear
+  signs: { message: string; id: number; extended: boolean; what: 'id' | 'length' | 'cycle_ms'; recorded: number | null; before: number | null; after: number | null; fits: FitSide }[]
 }
 
 export interface Attachment {

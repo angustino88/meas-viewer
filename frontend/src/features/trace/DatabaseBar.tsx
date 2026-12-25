@@ -8,7 +8,7 @@ import { IconButton, Notice, Spinner } from '../../shared/ui'
 import { forgetMissing } from '../analysis/events'
 import { spaceOf } from '../spaces/spaces'
 import { useWorkspace } from '../workspace/store'
-import { choicesFor } from './databases'
+import { ACCEPT_DATABASES, choicesFor } from './databases'
 
 export function DatabaseBar({ measurementId, mine }: { measurementId: string; mine: boolean }) {
   const client = useQueryClient()
@@ -87,8 +87,8 @@ function AttachForm({ measurementId, onDone }: { measurementId: string; onDone: 
           ))}
         </select>
       </label>
-      <button type="button" className="primary" disabled={attach.isPending} onClick={() => input.current?.click()}>{busOf(chosen) === CAN ? 'Choose DBC or ARXML file' : 'Choose ARXML file'}</button>
-      <input ref={input} type="file" accept={busOf(chosen) === CAN ? '.dbc,.arxml' : '.arxml'} hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) attach.mutate(f) }} />
+      <button type="button" className="primary" disabled={attach.isPending} onClick={() => input.current?.click()}>{busOf(chosen) === CAN ? 'Choose DBC, ARXML, KCD or SYM file' : 'Choose ARXML file'}</button>
+      <input ref={input} type="file" accept={busOf(chosen) === CAN ? ACCEPT_DATABASES : '.arxml'} hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) attach.mutate(f) }} />
       {choices.length > 0 && (
         <label>or use one from the server
           <select value="" disabled={attach.isPending} onChange={(e) => attach.mutate(choices[Number(e.target.value)]!)}>

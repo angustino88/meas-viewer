@@ -1,6 +1,6 @@
 import type {
-  AiFoundList, AiSignals, AiVehicle, Attachment, AuthConfig, Bookmark, BulkAction, BulkResult, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
-  Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, Match, Meanings, Measurement, Member, Method, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
+  AiFoundList, AiSignals, AiVehicle, Attachment, AuthConfig, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
+  Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ReviewedFiles, Match, Meanings, Measurement, Member, Method, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   NamedSignal, Report, Trash, UploadState, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows,
 } from './types'
 
@@ -91,6 +91,8 @@ function traceParams(filter: TraceFilter, extra: Record<string, number | string>
   return p.toString()
 }
 
+/** One bus of each of two files, as the API wants it. */
+const both = (before: DatabaseBus, after: DatabaseBus) => new URLSearchParams({ before: before.id, before_cluster: before.cluster, after: after.id, after_cluster: after.cluster })
 const m = (id: string) => `/measurements/${id}`
 /** Without a workspace, the server takes the first one of the user. */
 const at = (path: string, workspace: string | null) => (workspace ? `${path}?workspace=${workspace}` : path)
@@ -254,6 +256,24 @@ export const api = {
     body.append('file', file)
     return request<Database>(at('/databases', workspace), { method: 'POST', body })
   },
+  removeDatabase: (id: string) => send<void>('DELETE', `/databases/${id}`),
+  databaseMessages: ({ id, cluster }: DatabaseBus) => request<{ unread: number; messages: DatabaseMessageRow[] }>(`/databases/${id}/messages?${new URLSearchParams({ cluster })}`),
+  databaseMessage: ({ id, cluster }: DatabaseBus, number: number) => request<DatabaseMessage>(`/databases/${id}/messages/${number}?${new URLSearchParams({ cluster })}`),
+  compareDatabases: (before: DatabaseBus, after: DatabaseBus, pairs: PairsByHand) => request<DatabaseComparison>(`/databases/compare?${both(before, after)}&${new URLSearchParams({ ...pairs })}`),
+  similarMessages: (before: DatabaseBus, after: DatabaseBus, pairs: PairsByHand, side: 'before' | 'after', number: number, text: string) =>
+    request<SimilarMessage[]>(`/databases/compare/similar?${both(before, after)}&${new URLSearchParams({ ...pairs, side, number: String(number), text })}`),
+  comparisonReview: (files: ReviewedFiles) => request<ComparisonReview>(`/databases/compare/review?${new URLSearchParams({ ...files })}`),
+  markReviewed: (body: ReviewedFiles & { key: string; reviewed: boolean }) => send<ComparisonReview>('PUT', '/databases/compare/review', body),
+  addReviewComment: (body: ReviewedFiles & { key: string; text: string }) => send<ComparisonReview>('POST', '/databases/compare/review/comments', body),
+  removeReviewComment: (id: string) => send<void>('DELETE', `/databases/compare/review/comments/${id}`),
+  compareBuses: (before: string, after: string) => request<BusComparison[]>(`/databases/compare/buses?${new URLSearchParams({ before, after })}`),
+  lostSignals: (before: DatabaseBus, after: DatabaseBus, pairs: PairsByHand) => request<LostSignal[]>(`/databases/compare/usage?${both(before, after)}&${new URLSearchParams({ ...pairs })}`),
+  renameSignals: (before: DatabaseBus, after: DatabaseBus, pairs: PairsByHand, signals: { message: string; signal: string }[]) =>
+    send<{ displays: number; checks: number }>('POST', '/databases/compare/usage', { ...Object.fromEntries(both(before, after)), ...pairs, signals }),
+  fitRecording: (id: string, before: DatabaseBus, after: DatabaseBus, channel: number | null) =>
+    request<DatabaseFit>(`/databases/compare/recording/${id}?${both(before, after)}${channel === null ? '' : `&channel=${channel}`}`),
+  readValues: (id: string, before: DatabaseBus, after: DatabaseBus, numbers: { before: number; after: number }, channel: number | null) =>
+    request<DatabaseValues>(`/databases/compare/recording/${id}/values?${both(before, after)}&before_number=${numbers.before}&after_number=${numbers.after}${channel === null ? '' : `&channel=${channel}`}`),
   canChannels: (id: string) => request<CanChannel[]>(`${m(id)}/can-channels`),
   attachments: (id: string) => request<Attachment[]>(`${m(id)}/databases`),
   attach: (id: string, database_id: string, can_channel: number, cluster = '') =>

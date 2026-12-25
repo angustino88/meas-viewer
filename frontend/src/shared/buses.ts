@@ -6,6 +6,7 @@ const NAMES = ['CAN', 'LIN', 'FlexRay', 'Ethernet', 'Ethernet PDU']
 const SHORT = ['', 'L', 'F', 'E', 'P'] // for narrow columns
 const STEP = 1000
 
+export const busName = (bus: number) => NAMES[bus] ?? 'Bus'
 export const busOf = (channel: number) => Math.floor(channel / STEP)
 export const channelName = (channel: number) => `${NAMES[busOf(channel)] ?? 'Channel'} ${channel % STEP}`
 export const channelShort = (channel: number) => `${SHORT[busOf(channel)] ?? ''}${channel % STEP}`
