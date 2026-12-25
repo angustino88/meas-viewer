@@ -10,6 +10,7 @@
   "checks": [1240, 480],
   "checks-dialog": [640, 597],
   "checksum": [720, 424],
+  "compare-window": [620, 544],
   "comparison": [1240, 720],
   "computed-signal": [1240, 700],
   "containers": [1240, 700],

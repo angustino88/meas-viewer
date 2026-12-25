@@ -72,7 +72,7 @@ You stay signed in for 12 hours. Your recordings are private until you share the
 | Part of the window | What it is for |
 |---|---|
 | Left | All signals of the recording. Search, then double-click one to draw it |
-| Top | The tabs with your open files. Below them **Find**, **Compare**, **Collaborate**, **Displays**, **Export**, **Import** and **Guide** |
+| Top | The tabs with your open files. Below them **Find**, **Compare in one graph**, **Collaborate**, **Displays**, **Export**, **Import** and **Guide** |
 | Toolbar | Zoom, lanes, probes, bookmark, picture and video |
 | Middle | The legend with the values at the probes, the curves, and the overview of the whole recording |
 | Below | Panels, one at a time: **Trace** and **Bus health** (only for logs), **Statistics**, **Events**, **Table**, **Histogram**, **Spectrum**, **XY plot**, **Vehicle** and **Bookmarks** |
@@ -460,7 +460,14 @@ Every recording that you open gets a tab at the top of the window. Click a tab t
 
 ## Compare in one graph {#compare}
 
-**Compare**, or `Shift` `A`, draws the signals of up to three other recordings into the same lanes. The open recording is A, the others are B, C and D. MF4 files and bus logs can be mixed.
+**Compare in one graph**, or `Shift` `A`, draws the signals of up to three other recordings into the same lanes. The open recording is A, the others are B, C and D. MF4 files and bus logs can be mixed. In a narrow window, the button is only called **Compare**.
+
+1. Click **Compare in one graph**.
+2. Click the recording that you want to add. With the tick at **Draw the signals of the graph from it too**, its signals with the same names are drawn at once.
+
+![The window to choose a recording. Its last line leads to the tabs](compare-window.png)
+
+Do you want to see one file at a time, and switch between them? Click **Open as tabs** at the bottom of this window, and tick the files. See [Files as tabs](#tabs).
 
 ![The speed and acceleration of two drives in the same lanes](comparison.png)
 
@@ -1222,7 +1229,7 @@ The installation, the login and all settings of the server are described in the 
 | `Shift` `B` | New bookmark |
 | `W` / `Shift` `W` | Export / import a signal list |
 | `Shift` `S`, `Shift` `C`, `Shift` `R` | Save a picture, copy it, save a video |
-| `Shift` `A` / `Shift` `O` | Compare / open more files as tabs |
+| `Shift` `A` / `Shift` `O` | Compare in one graph / open more files as tabs |
 | `Shift` `J` | Collaborate: work on the recording together |
 | `Alt` and a click in the graph | When you work together: show the others a place |
 | `Alt` `PageDown` / `Alt` `PageUp` | Next / previous file |

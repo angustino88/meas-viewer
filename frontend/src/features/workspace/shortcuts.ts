@@ -213,7 +213,7 @@ export const SHORTCUTS = {
     guide: { label: 'Guide: how to use this viewer', show: 'Shift F1', keys: ['shift+f1'], run: () => useLayout.setState({ guide: 'start' }) },
     import: { label: 'Import a signal list', show: 'Shift W', keys: ['shift+w'], run: chooseSignals },
     export: { label: 'Export signals, or the list of them', show: 'W', keys: ['w'], run: (s) => s.panes.length && useLayout.setState({ exporting: true }) },
-    compare: { label: 'Compare with another recording', show: 'Shift A', keys: ['shift+a'], run: () => useLayout.setState({ comparing: true }) },
+    compare: { label: 'Compare with other recordings in one graph', show: 'Shift A', keys: ['shift+a'], run: () => useLayout.setState({ comparing: true }) },
     openFiles: { label: 'Open more files next to this one', show: 'Shift O', keys: ['shift+o'], run: () => useLayout.setState({ opening: true }) },
     nextFile: { label: 'Show the next open file', show: 'Alt PageDown', keys: ['alt+pagedown'], run: () => stepFile(1) },
     lastFile: { label: 'Show the previous open file', show: 'Alt PageUp', keys: ['alt+pageup'], run: () => stepFile(-1) },

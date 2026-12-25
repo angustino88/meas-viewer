@@ -381,6 +381,13 @@ export const SCENES = {
     }, ids.roadworks)
     await settle()
   },
+  'compare-window': async (t) => {
+    await t.size(1240, 720)
+    await t.open('motorway', { lanes: ['VehicleSpeed', 'LongAccel'] })
+    await t.button('Compare in one graph').click()
+    await t.page.waitForSelector('dialog[open] .compare-list li')
+    return t.dialog()
+  },
 
   // ------------------------------------------------------------------ keep and share
   displays: async (t) => {

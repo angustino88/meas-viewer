@@ -443,7 +443,7 @@ recording shows it at the top. The cross hides it for this recording, in this br
 | See the car drive | `Shift` `V` opens **Vehicle**, `Shift` `Space` plays and pauses. Click the path to put P1 there |
 | Look at the same signals in several files, one at a time | Tick the files in the list and **Open together**, or `Shift` `O`, see [Several files in one window](#several-files-in-one-window) |
 | Change to the next or previous open file | `Alt` `PageDown` and `Alt` `PageUp`, or click its tab |
-| Compare recordings | `Shift` `A` or **Compare** |
+| Compare recordings | `Shift` `A` or **Compare in one graph** |
 | Write a comment | `Shift` `B` for P1 or P1 to P2. The **Bookmarks** tab lists all of them; click one to go there |
 | Work on the recording together with others | `Shift` `J` or **Collaborate**, see [Working together](#working-together) |
 | Take a picture of the graph | `Shift` `S` saves it, `Shift` `C` copies it |
@@ -519,13 +519,14 @@ Every file is remembered as it was shown last, so with the same view its earlier
 The tabs belong to this browser window, and stay when the
 page is loaded again.
 
-To see several files in one graph, use **Compare**:
+To see several files in one graph, use **Compare in one graph**:
 
 ## Comparing recordings
 
-![The same signals of two test drives](docs/comparison.png)
+![The same signals of two test drives](docs/manual/pictures/comparison.webp)
 
-**Compare** draws the signals of up to three other recordings next to those of the open one, MF4 files and CAN logs mixed. The
+**Compare in one graph** (only **Compare** in a window narrower than 1237 pixels) draws the signals of up to three other recordings next to
+those of the open one, MF4 files and CAN logs mixed. **Open as tabs** in its window leads to [the tabs](#several-files-in-one-window) instead. The
 open recording is A, the others are B, C and D. Signals with the same name are added to the same lanes, and every other signal
 can be added from the list. Click a recording above the list to see its signals and to move it in time:
 

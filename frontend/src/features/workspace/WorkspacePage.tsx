@@ -142,7 +142,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
         <Facts m={m} canLog={!!canLog} duration={length ?? m.duration_ns} />
         <span className="spacer" />
         <button type="button" className="find" title={hint('palette')} onClick={() => run('palette')}><Icon name="search" /> Find <kbd>Ctrl K</kbd></button>
-        <button type="button" title={hint('compare')} onClick={() => run('compare')}><Icon name="compare" /> Compare</button>
+        <button type="button" title={hint('compare')} onClick={() => run('compare')}><Icon name="compare" /> <span>Compare<span className="more-words"> in one graph</span></span></button>
         {!live && <LiveMenu m={m} />}
         <DisplayMenu measurementId={id} groups={groups} mine={m.mine} />
         <button type="button" title={hint('export')} disabled={empty} onClick={() => run('export')}><Icon name="download" /> Export</button>
