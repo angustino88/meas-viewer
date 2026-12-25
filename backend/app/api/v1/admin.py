@@ -10,6 +10,10 @@ from sqlalchemy.orm import joinedload
 
 from app.api.deps import Admin, Db, Storage, administrator
 from app.api.schemas import (
+    Assignee,
+    Board,
+    BoardRow,
+    FeedbackChange,
     NewOwner,
     PersonRow,
     PersonRowRole,
@@ -17,6 +21,7 @@ from app.api.schemas import (
     ReportDay,
     WorkspaceRow,
 )
+from app.api.v1.feedback import row as feedback_row
 from app.core.config import get_settings
 from app.domain.models import (
     Measurement,
@@ -25,7 +30,7 @@ from app.domain.models import (
     Workspace,
     WorkspaceMember,
 )
-from app.services import ai, cleanup, roles, usage, workspaces
+from app.services import ai, cleanup, feedback, roles, usage, workspaces
 from app.services.errors import ServiceError
 from app.services.workspaces import Role
 
@@ -136,3 +141,29 @@ def change_owner(workspace_id: str, body: NewOwner, s: Db, admin: Admin) -> dict
     w = workspaces.hand_over(s, w, body.username, admin)
     s.commit()
     return {"id": w.id, "name": w.name, "owner": w.owner.display_name}
+
+
+@router.get("/feedback")
+def board(s: Db, admin: Admin) -> Board:
+    rows, older = feedback.board(s)
+    return Board(
+        rows=[
+            BoardRow(
+                **feedback_row(f, comments, admin),
+                priority=f.priority,
+                assigned_to_id=f.assigned_to_id,
+                assigned_to=f.assigned_to and f.assigned_to.display_name,
+                waiting=f.waiting,
+            )
+            for f, comments in rows
+        ],
+        older=older,
+        administrators=[Assignee(id=x.id, name=x.display_name) for x in feedback.administrators(s)],
+    )
+
+
+@router.patch("/feedback/{feedback_id}", status_code=204)
+def change_feedback(feedback_id: str, body: FeedbackChange, s: Db, admin: Admin) -> None:
+    f = feedback.find(s, admin, feedback_id)
+    feedback.change(s, admin, f, body.model_dump(exclude_unset=True))
+    s.commit()

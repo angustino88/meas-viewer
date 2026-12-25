@@ -1,6 +1,7 @@
 import { Fragment, type MouseEvent, useEffect, useRef, useState } from 'react'
 import { printPage } from '../../shared/print'
 import { Icon, ThemeButton } from '../../shared/ui'
+import { FeedbackButton } from '../feedback/FeedbackButton'
 import { UserMenu } from '../login/Login'
 import { pictureOf, SECTIONS } from './content'
 import { type Block, findSections, type Section } from './manual'
@@ -42,6 +43,7 @@ export default function ManualPage({ section }: { section?: string }) {
         <Icon name="wave" size={20} />
         <h1>Meadas</h1>
         <span className="spacer" />
+        <FeedbackButton />
         <ThemeButton />
         <UserMenu />
       </header>

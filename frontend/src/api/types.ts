@@ -160,6 +160,31 @@ export interface Report {
   workspaces: WorkspaceRow[]
   people: PersonRow[]
 }
+export type FeedbackKind = 'bug' | 'feature' | 'improvement' | 'support'
+export type FeedbackState = 'new' | 'planned' | 'active' | 'done' | 'declined'
+export type FeedbackPriority = 'low' | 'normal' | 'high'
+/** A bug, a wish or a question of somebody about the tool. */
+export interface FeedbackRow {
+  id: string
+  kind: FeedbackKind
+  title: string
+  state: FeedbackState
+  by: string
+  mine: boolean
+  unseen: boolean // I have not read the answer yet
+  comments: number
+  created_at: string
+  updated_at: string
+}
+export interface BoardRow extends FeedbackRow { priority: FeedbackPriority; assigned_to_id: string | null; assigned_to: string | null; waiting: boolean }
+/** `priority` and `assigned_to_id` are only for administrators. */
+export interface Feedback extends FeedbackRow { text: string; page: string; about: string; can_delete: boolean; priority: FeedbackPriority | null; assigned_to_id: string | null; said: { id: string; by: string; text: string; at: string }[] }
+export interface Board { rows: BoardRow[]; older: number; administrators: { id: string; name: string }[] }
+export type NewFeedback = Pick<Feedback, 'kind' | 'title' | 'text' | 'page' | 'about'>
+export type FeedbackChange = Partial<Pick<BoardRow, 'kind' | 'state' | 'priority' | 'assigned_to_id'>>
+/** What is new for me, and on the board, which only administrators have. */
+export interface FeedbackNews { answers: number; board: number | null }
+
 export interface Member { user_id: string; name: string; username: string; can_edit: boolean }
 
 export interface UploadState {

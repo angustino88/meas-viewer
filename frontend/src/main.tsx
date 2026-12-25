@@ -9,6 +9,10 @@ import 'uplot/dist/uPlot.min.css'
 import { queryClient } from './api/queryClient'
 import { AdminPage } from './features/admin/AdminPage'
 import { DatabasesPage } from './features/databases/DatabasesPage'
+import { FeedbackDialog } from './features/feedback/FeedbackDialog'
+import { FeedbackPage } from './features/feedback/FeedbackPage'
+import { readFeedback } from './features/feedback/feedback'
+import { reportCrash } from './features/feedback/state'
 import { FilesPage } from './features/files/FilesPage'
 import { LoginGate } from './features/login/Login'
 import { FileTabs } from './features/workspace/FileTabs'
@@ -36,11 +40,11 @@ function App() {
   const hash = useHash()
   const { id, live } = readAddress(hash) ?? { live: false }
   const admin = hash === '#/admin', databases = /^#\/databases(?:\?(.*))?$/.exec(hash)
-  const place = readPlace(hash), files = !id && !admin && !databases
+  const place = readPlace(hash), feedback = readFeedback(hash), files = !id && !admin && !databases && !feedback
   const manual = /^#\/manual(?:\/([\w-]+))?$/.exec(hash)
-  if (manual) return <ErrorBoundary key="manual"><Suspense fallback={<div className="center"><Spinner label="Loading" /></div>}><ManualPage section={manual[1]} /></Suspense></ErrorBoundary>
-  if (place?.join) return <ErrorBoundary key="join"><JoinSpace id={place.space} link={place.join} /></ErrorBoundary>
-  const page = <ErrorBoundary key={id ?? (admin ? 'admin' : databases ? 'databases' : 'files')}>{id ? <WorkspacePage id={id} live={live} /> : admin ? <AdminPage /> : databases ? <DatabasesPage query={databases[1] ?? ''} /> : <FilesPage at={place} />}</ErrorBoundary>
+  if (manual) return <ErrorBoundary key="manual" report={reportCrash}><Suspense fallback={<div className="center"><Spinner label="Loading" /></div>}><ManualPage section={manual[1]} /></Suspense></ErrorBoundary>
+  if (place?.join) return <ErrorBoundary key="join" report={reportCrash}><JoinSpace id={place.space} link={place.join} /></ErrorBoundary>
+  const page = <ErrorBoundary key={id ?? (admin ? 'admin' : databases ? 'databases' : feedback ? 'feedback' : 'files')} report={reportCrash}>{id ? <WorkspacePage id={id} live={live} /> : admin ? <AdminPage /> : databases ? <DatabasesPage query={databases[1] ?? ''} /> : feedback ? <FeedbackPage {...feedback} /> : <FilesPage at={place} />}</ErrorBoundary>
   return id || files ? <div className="with-files"><FileTabs shown={id ?? null} /><div>{page}</div></div> : page
 }
 
@@ -50,7 +54,7 @@ await document.fonts.load("500 12px 'Barlow Semi Condensed'").catch(() => {})
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <LoginGate><App /></LoginGate>
+      <LoginGate><App /><FeedbackDialog /></LoginGate>
     </QueryClientProvider>
   </StrictMode>,
 )

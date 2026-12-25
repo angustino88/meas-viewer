@@ -1,5 +1,5 @@
 import type {
-  AccessRequest, AiFoundList, AiSignals, AiVehicle, Attachment, AuthConfig, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Duplicate, EventList, EventQuery, ExportRequest,
+  AccessRequest, AiFoundList, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Duplicate, EventList, EventQuery, ExportRequest, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
   Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ComparedFiles, KeptComparison, ReviewedFiles, Match, Folder, FoundPerson, LinkAccess, Room, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   NamedSignal, NamesSource, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows,
 } from './types'
@@ -126,6 +126,15 @@ export const api = {
 
   report: (days: number) => request<Report>(`/admin/report?days=${days}`),
   giveRole: (user: string, role: User['role']) => send<void>('PUT', `/admin/people/${user}/role`, { role }),
+  feedbackBoard: () => request<Board>('/admin/feedback'),
+  changeFeedback: (id: string, change: FeedbackChange) => send<void>('PATCH', `/admin/feedback/${id}`, change),
+  feedbackNews: () => request<FeedbackNews>('/feedback/news'),
+  ownFeedback: () => request<FeedbackRow[]>('/feedback'),
+  feedback: (id: string) => request<Feedback>(`/feedback/${id}`),
+  sendFeedback: (body: NewFeedback) => send<Feedback>('POST', '/feedback', body),
+  answerFeedback: (id: string, text: string) => send<Feedback>('POST', `/feedback/${id}/comments`, { text }),
+  seenFeedback: (id: string) => send<void>('PUT', `/feedback/${id}/seen`),
+  removeFeedback: (id: string) => send<void>('DELETE', `/feedback/${id}`),
   changeOwner: (id: string, username: string) => send<{ id: string; name: string; owner: string }>('PUT', `/admin/workspaces/${id}/owner`, { username }),
 
   /** `also` is a workspace of somebody else, which only administrators get. */

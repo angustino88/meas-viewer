@@ -40,6 +40,7 @@ export const TOPICS: Topic[] = [
       'Tick several recordings to move, keep or delete them together. **Recently deleted**, in the menu with the workspaces, brings them back.',
       'The arrow in the row of a recording downloads the file as it was uploaded. The viewer does not change it, but deletes it some time after it was last opened, so keep your original file.',
       '**Databases** above the list opens DBC, ARXML, KCD and SYM files, and shows what is different between two versions, also for only one node, and which displays and checks need new names. Colleagues can review it with comments, and **Collaborate** goes through it together.',
+      'Something is wrong or missing, or you need help? **Feedback**, at the top of every page, sends it to the administrators. You find their answers there under **Your requests**.',
     ],
   },
   {

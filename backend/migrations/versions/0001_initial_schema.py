@@ -581,9 +581,50 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
     )
     op.create_index(op.f("ix_signals_group_id"), "signals", ["group_id"], unique=False)
+    op.create_table(
+        "feedback",
+        sa.Column("id", sa.String(length=32), nullable=False),
+        sa.Column("user_id", sa.String(length=32), nullable=False),
+        sa.Column("kind", sa.String(length=12), nullable=False),
+        sa.Column("title", sa.String(length=120), nullable=False),
+        sa.Column("text", sa.Text(), nullable=False),
+        sa.Column("page", sa.String(length=500), nullable=False),
+        sa.Column("about", sa.String(length=500), nullable=False),
+        sa.Column("state", sa.String(length=8), nullable=False),
+        sa.Column("priority", sa.String(length=8), nullable=False),
+        sa.Column("assigned_to_id", sa.String(length=32), nullable=True),
+        sa.Column("unseen", sa.Boolean(), nullable=False),
+        sa.Column("waiting", sa.Boolean(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(["assigned_to_id"], ["users.id"], name="fk_feedback_assigned_to"),
+        sa.ForeignKeyConstraint(["user_id"], ["users.id"], name="fk_feedback_user"),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(op.f("ix_feedback_state"), "feedback", ["state"], unique=False)
+    op.create_index(op.f("ix_feedback_user_id"), "feedback", ["user_id"], unique=False)
+    op.create_table(
+        "feedback_comments",
+        sa.Column("id", sa.String(length=32), nullable=False),
+        sa.Column("feedback_id", sa.String(length=32), nullable=False),
+        sa.Column("user_id", sa.String(length=32), nullable=False),
+        sa.Column("text", sa.Text(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(["feedback_id"], ["feedback.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["user_id"], ["users.id"], name="fk_feedback_comment_user"),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(
+        op.f("ix_feedback_comments_feedback_id"), "feedback_comments", ["feedback_id"], unique=False
+    )
 
 
 def downgrade() -> None:
+    op.drop_index(op.f("ix_feedback_comments_feedback_id"), table_name="feedback_comments")
+    op.drop_table("feedback_comments")
+    op.drop_index(op.f("ix_feedback_user_id"), table_name="feedback")
+    op.drop_index(op.f("ix_feedback_state"), table_name="feedback")
+    op.drop_table("feedback")
     op.drop_index(op.f("ix_signals_group_id"), table_name="signals")
     op.drop_table("signals")
     op.drop_index(op.f("ix_live_people_user_id"), table_name="live_people")
