@@ -213,6 +213,7 @@ def upgrade() -> None:
         sa.Column("frame_count", sa.BigInteger(), nullable=True),
         sa.Column("keep", sa.Boolean(), nullable=False),
         sa.Column("auto_dbc", sa.Boolean(), nullable=False),
+        sa.Column("auto_names", sa.Boolean(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("last_opened_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("uploaded_by_id", sa.String(length=32), nullable=True),
@@ -242,6 +243,25 @@ def upgrade() -> None:
     op.create_index(op.f("ix_measurements_status"), "measurements", ["status"], unique=False)
     op.create_index(
         op.f("ix_measurements_workspace_id"), "measurements", ["workspace_id"], unique=False
+    )
+    op.create_table(
+        "names_files",
+        sa.Column("id", sa.String(length=32), nullable=False),
+        sa.Column("workspace_id", sa.String(length=32), nullable=False),
+        sa.Column("filename", sa.String(length=255), nullable=False),
+        sa.Column("checksum", sa.String(length=64), nullable=False),
+        sa.Column("dids", sa.Integer(), nullable=False),
+        sa.Column("dtcs", sa.Integer(), nullable=False),
+        sa.Column("ecus", sa.JSON(), nullable=False),
+        sa.Column("format", sa.String(length=8), server_default="csv", nullable=False),
+        sa.Column("layers", sa.JSON(), server_default="[]", nullable=False),
+        sa.Column("unread", sa.Integer(), server_default="0", nullable=False),
+        sa.Column("choices", sa.JSON(), server_default="{}", nullable=False),
+        sa.Column("used_in", sa.String(length=255), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(["workspace_id"], ["workspaces.id"], name="fk_names_workspace"),
+        sa.PrimaryKeyConstraint("id"),
+        sa.UniqueConstraint("workspace_id", "checksum", name="uq_names_workspace_checksum"),
     )
     op.create_table(
         "workspace_members",
@@ -417,6 +437,17 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("measurement_id"),
     )
     op.create_table(
+        "names_attachments",
+        sa.Column("measurement_id", sa.String(length=32), nullable=False),
+        sa.Column("file_id", sa.String(length=32), nullable=False),
+        sa.Column("same_as", sa.String(length=255), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("choices", sa.JSON(), server_default="{}", nullable=False),
+        sa.ForeignKeyConstraint(["file_id"], ["names_files.id"]),
+        sa.ForeignKeyConstraint(["measurement_id"], ["measurements.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("measurement_id", "file_id"),
+    )
+    op.create_table(
         "recording_views",
         sa.Column("user_id", sa.String(length=32), nullable=False),
         sa.Column("measurement_id", sa.String(length=32), nullable=False),
@@ -455,6 +486,7 @@ def upgrade() -> None:
         sa.Column("attachment_id", sa.String(length=32), nullable=True),
         sa.Column("message_id", sa.BigInteger(), nullable=True),
         sa.Column("source_address", sa.Integer(), nullable=True),
+        sa.Column("fingerprint", sa.String(length=16), nullable=True),
         sa.ForeignKeyConstraint(["attachment_id"], ["database_attachments.id"], ondelete="CASCADE"),
         sa.ForeignKeyConstraint(["measurement_id"], ["measurements.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
@@ -510,6 +542,7 @@ def downgrade() -> None:
     op.drop_table("upload_chunks")
     op.drop_index(op.f("ix_recording_views_measurement_id"), table_name="recording_views")
     op.drop_table("recording_views")
+    op.drop_table("names_attachments")
     op.drop_table("live_sessions")
     op.drop_index(op.f("ix_jobs_measurement_id"), table_name="jobs")
     op.drop_index("ix_job_state", table_name="jobs")
@@ -530,6 +563,7 @@ def downgrade() -> None:
     op.drop_table("bookmarks")
     op.drop_index(op.f("ix_workspace_members_user_id"), table_name="workspace_members")
     op.drop_table("workspace_members")
+    op.drop_table("names_files")
     op.drop_index(op.f("ix_measurements_workspace_id"), table_name="measurements")
     op.drop_index(op.f("ix_measurements_status"), table_name="measurements")
     op.drop_index(op.f("ix_measurements_fingerprint"), table_name="measurements")
