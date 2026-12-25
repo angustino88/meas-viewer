@@ -370,6 +370,11 @@ they are uploaded, and everything else works. To develop without Docker, install
   still longer than 512 characters keeps its start and end. The comment of the signal has the whole name.
 - Enums are numbers without texts, and there are no units: the reader does not give them.
 - The recording starts with its first sample. If the clock of the recorder did not know the date (before 1980), no start time is shown.
+- A few samples can have a time far away from all others, for example settings that were sent long before, or 0 from a clock that was not set.
+  The recording begins and ends without them, and they are shown at its start or end, with a note that names their interfaces. This is so
+  when at most 10 % of the samples come before or after a gap of more than 10 times the length of the others, and at least a minute.
+- If more samples than that are on both sides of such a gap, for example because interfaces use different clocks, no time is changed and a
+  note says where nothing was recorded.
 - A file that is cut off shows what comes before that place, with a note. A file without ClassInfo cannot be read.
 - The signals of an interface are read from the file when somebody draws the first one of them. This reads the whole file, so it takes longer
   than with MF4.
@@ -378,8 +383,7 @@ they are uploaded, and everything else works. To develop without Docker, install
 ### Notes about a recording
 
 What could not be read or is not shown, for example the end of a file that is cut off, is a note: the list says **Ready, 1 note**, and the open
-recording shows it at the top. The cross hides it for this recording, in this browser only. A sign next to the file name brings it back. New notes, after the
-recording was processed again, are shown again.
+recording shows it at the top. The cross hides it for this recording, in this browser only. A sign next to the file name brings it back.
 
 ## Working with the graph
 

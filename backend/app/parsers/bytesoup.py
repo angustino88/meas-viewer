@@ -11,6 +11,7 @@ import hashlib
 import logging
 import re
 import time
+from array import array
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -30,6 +31,10 @@ YEAR_1980 = 315_532_800 * 10**9  # earlier times are those of a clock that does 
 ROWS = 10_000  # samples that are held as Python objects at the same time
 CELLS = 4_000_000  # and their values: a structure can have more than 10,000
 MAX_NAME, MAX_INTERFACE = 512, 255  # of the columns in the database
+FAR = 10  # times the length of the recording: samples after such a gap would hide all others
+FAR_NS = 60 * 10**9  # and at least this
+FEW = 0.1  # of the samples, before and after the others, can be far away
+LAST_NS = 2**63 - 1  # for a clock that is not set, some software writes the largest number
 NAMED = 5  # in a warning, the others are only counted
 
 Report = Callable[[float | None], None]
@@ -78,8 +83,35 @@ def _fitted(name: str, limit: int) -> str:
     return name[:start] + middle + name[start + len(middle) - limit :]
 
 
+def span(times: np.ndarray) -> tuple[int, int]:
+    """Where a recording begins and ends. A few samples can have a time that is far from all others:
+    settings that were sent long before, or 0 from a clock that was not set. They would make a
+    recording of seconds hours long, and nobody would find the curves in it."""
+    times = np.sort(times)
+    a, b = int(len(times) * FEW), len(times) - 1 - int(len(times) * FEW)
+    far = max(FAR * int(times[b] - times[a]), FAR_NS)
+    gaps = np.flatnonzero(np.diff(times) > far)  # after these samples
+    before, after = gaps[gaps < a], gaps[gaps >= b]
+    first = before[-1] + 1 if len(before) else 0
+    last = after[0] if len(after) else len(times) - 1
+    return int(times[first]), int(times[last])
+
+
+def _empty(times: np.ndarray, start: int, end: int) -> tuple[int, int] | None:
+    """The part without samples, when it is nearly all of the recording: from and to, after its
+    start. Here, too many samples are on both sides to say which of them have the wrong time."""
+    times = np.sort(times[(times >= start) & (times <= end)])
+    if len(times) < 2:
+        return None
+    i = int(np.argmax(np.diff(times)))
+    a, b = int(times[i]) - start, int(times[i + 1]) - start
+    return (a, b) if b - a > max(FAR * (end - start - (b - a)), FAR_NS) else None
+
+
 @dataclass
 class _Interface:
+    first: int
+    last: int
     samples: int = 0
     names: list[str] = field(default_factory=list)
 
@@ -139,7 +171,7 @@ class ByteSoupReader:
         warnings: list[str] = []
         skipped: set[str] = set()
         unreadable: list[str] = []
-        first = last = None
+        times = array("q")
         with self._open() as reader:
             expected = self._interfaces(reader)
             total, count, tick = max(sum(expected.values()), 1), 0, _Ticker(report)
@@ -163,12 +195,11 @@ class ByteSoupReader:
                         "Earlier samples are shown."
                     )
                     break
-                name, t = sample.interface_name, sample.timestamp
-                first = t if first is None else min(first, t)
-                last = t if last is None else max(last, t)
+                name, t = sample.interface_name, min(sample.timestamp, LAST_NS)
+                times.append(t)
                 count += 1
                 if name not in found:
-                    found[name] = _Interface()
+                    found[name] = _Interface(t, t)
                     try:
                         content = sample.convert_to_py_datatypes()
                     except Exception as exc:
@@ -180,10 +211,26 @@ class ByteSoupReader:
                         leaves(content, "", values, large)
                         skipped |= {f"{name}.{short(x)}" if x else name for x in large}
                         found[name].names = list(values)
-                found[name].samples += 1
+                x = found[name]
+                x.samples, x.first, x.last = x.samples + 1, min(x.first, t), max(x.last, t)
                 tick(min(count / total, 1.0))
-        if first is None:
+        if not times:
             raise ValueError("No samples were found in this file.")
+        every = np.frombuffer(times, "int64")
+        first, last = span(every)
+        if n := int(np.count_nonzero((every < first) | (every > last))):
+            of = sorted(name for name, x in found.items() if x.first < first or x.last > last)
+            warnings.append(
+                f"{n:,} {'sample has a time' if n == 1 else 'samples have times'} far away from "
+                "all others, for example of a clock that was not set. Shown at the start or end of "
+                f"the recording: {_listed(of)}."
+            )
+        if empty := _empty(every, first, last):
+            a, b = (f"{x / 1e9:,.1f} s" for x in empty)
+            warnings.append(
+                f"Nothing was recorded between {a} and {b}. Zoom in before or after it to see the "
+                "curves. Maybe the interfaces use different clocks."
+            )
         if skipped:
             warnings.append(
                 f"Arrays with more than {MAX_ARRAY} values, such as pictures, are not shown: "
@@ -210,21 +257,23 @@ class ByteSoupReader:
         start = first if first >= YEAR_1980 else None
         return MdfCatalog(groups, start, warnings, duration_ns=last - first)
 
-    def first_ns(self, report: Report) -> int:
-        """Time of the first sample, where the recording begins. Only needed when the catalog has
-        no start time."""
-        first, tick = None, _Ticker(report)
+    def first_ns(self, duration_ns: int, report: Report) -> int:
+        """The time where the recording begins. Only needed when the catalog has no start time."""
+        times, tick = array("q"), _Ticker(report)
         with self._open() as reader:
             for name in self._interfaces(reader):
                 reader.register_interface(name)
             try:
                 for sample in reader.read_samples(data_mode="lazy"):
-                    t = sample.timestamp
-                    first = t if first is None else min(first, t)
+                    times.append(min(sample.timestamp, LAST_NS))
                     tick()
             except RuntimeError, ValueError:
                 pass  # cut off, as the catalog has already said
-        return first or 0
+        if not times:
+            return 0
+        first, last = span(np.frombuffer(times, "int64"))
+        # Without `span`, recordings began with the very first sample. Those from then still do.
+        return first if last - first == duration_ns else min(times)
 
     def read(
         self,
@@ -232,6 +281,7 @@ class ByteSoupReader:
         channels: Sequence[tuple[int, str]],
         samples: int,
         start_ns: int,
+        duration_ns: int,
         batch_bytes: int,
         report: Report,
     ) -> Iterator[tuple[np.ndarray, list[ConvertedChannel]]]:
@@ -242,7 +292,8 @@ class ByteSoupReader:
         # 8 bytes for the value, 8 for its copy when the parts are put together.
         per_batch = max(1, batch_bytes // max(samples * 16, 1))
         for i in range(0, len(channels), per_batch):
-            yield self._read(interface, channels[i : i + per_batch], samples, start_ns, report)
+            part = channels[i : i + per_batch]
+            yield self._read(interface, part, samples, start_ns, duration_ns, report)
 
     def _read(
         self,
@@ -250,6 +301,7 @@ class ByteSoupReader:
         channels: Sequence[tuple[int, str]],
         samples: int,
         start_ns: int,
+        duration_ns: int,
         report: Report,
     ) -> tuple[np.ndarray, list[ConvertedChannel]]:
         times: list[np.ndarray] = []
@@ -286,7 +338,7 @@ class ByteSoupReader:
                 leaves(sample.data, "", values, set())
                 if not paths:
                     paths = _paths(values, [name for _, name in channels])
-                t.append(sample.timestamp)
+                t.append(min(max(sample.timestamp - start_ns, 0), duration_ns))  # see `span`
                 for row, path in zip(rows, paths, strict=True):
                     row.append(values.get(path))
                 count += 1
@@ -296,7 +348,7 @@ class ByteSoupReader:
         if count < samples:
             raise ValueError(f"Only {count:,} of {samples:,} samples could be read.")
         flush()
-        t_ns = np.concatenate(times) - start_ns
+        t_ns = np.concatenate(times)
         order = None
         if np.any(t_ns[1:] < t_ns[:-1]):
             order = np.argsort(t_ns, kind="stable")

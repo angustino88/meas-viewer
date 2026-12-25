@@ -970,6 +970,9 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 **My ByteSoup file cannot be read.**
 : If it ends with `.bytesoup_lz4`, unpack it first with `unlz4 name.bytesoup_lz4 name.bytesoup`. If Meadas says that ClassInfo is missing, the file was recorded without the description of its data: record it again with it. If the server cannot read ByteSoup files, ask the person who runs Meadas in your company.
 
+**My ByteSoup recording is much too long, and I see no curves in it.**
+: Some of its samples have a wrong time, so the curves are very narrow, at the start or end of the graph. When it is only a few samples, Meadas moves them to the start or end of the recording, and a [note](#notes) names their interfaces. When there are many, the note says where nothing was recorded: draw a rectangle around the curves before or after it, with the left mouse button, to zoom in.
+
 **The wrong DBC file was attached by itself.**
 : Detach it. It does not come back in this recording, and new recordings do not get it on this channel until you attach it by hand again.
 
