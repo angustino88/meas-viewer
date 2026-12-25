@@ -628,8 +628,58 @@ export interface Database {
   filename: string
   message_count: number
   has_j1939: boolean
-  clusters: { name: string; bus: number; messages: number }[] // the buses of an ARXML file. Empty: a DBC, which is for CAN
+  clusters: { name: string; bus: number; messages: number }[] // the buses of an ARXML or KCD file. Empty: a DBC or SYM file, which is for CAN
 }
+
+/** One bus of a database file. That of a DBC file has no name. */
+export interface DatabaseBus { id: string; cluster: string }
+
+export interface DatabaseMessageHead {
+  number: number // finds the message again in its file
+  name: string
+  id: number | null // of a PDU in containers the ID in its header, if it has one
+  extended: boolean
+  containers: string[] // the frames that can carry this PDU. Empty for a message
+}
+
+export interface DatabaseMessageRow extends DatabaseMessageHead { length: number; cycle_ms: number | null; senders: string; signals: string[] }
+
+export interface DatabaseSignal {
+  name: string
+  multiplexer: string | null
+  start: number
+  length: number
+  byte_order: string
+  type: 'signed' | 'unsigned' | 'float'
+  factor: number
+  offset: number
+  minimum: number | null
+  maximum: number | null
+  unit: string | null
+  initial: number | string | null
+  values: Record<string, string>
+  receivers: string | null
+  comment: string | null
+}
+
+export interface DatabaseMessage extends DatabaseMessageHead {
+  length: number
+  fd: boolean
+  cycle_ms: number | null
+  repetition: number | null // FlexRay: sent in every so many cycles
+  send_type: string | null
+  senders: string | null
+  protection: string | null
+  comment: string | null
+  signals: DatabaseSignal[]
+}
+
+type DatabaseValue = boolean | number | string | null
+export interface DatabaseChange { what: string; before: DatabaseValue; after: DatabaseValue }
+interface Difference<T> { status: 'added' | 'removed' | 'changed'; before: T | null; after: T | null; changes: DatabaseChange[] }
+export type SignalDifference = Difference<string>
+export type MessageDifference = Difference<DatabaseMessageHead> & { signals: SignalDifference[] }
+export interface DatabaseComparison { unread_before: number; unread_after: number; same: number; differences: MessageDifference[] }
 
 export interface Attachment {
   id: string

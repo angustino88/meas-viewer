@@ -1,5 +1,5 @@
 import type {
-  AiFoundList, AiSignals, AiVehicle, Attachment, AuthConfig, Bookmark, BulkAction, BulkResult, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
+  AiFoundList, AiSignals, AiVehicle, Attachment, AuthConfig, Bookmark, BulkAction, BulkResult, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseMessage, DatabaseMessageRow, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
   Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, Match, Meanings, Measurement, Member, Method, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   NamedSignal, Report, Trash, UploadState, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows,
 } from './types'
@@ -254,6 +254,11 @@ export const api = {
     body.append('file', file)
     return request<Database>(at('/databases', workspace), { method: 'POST', body })
   },
+  removeDatabase: (id: string) => send<void>('DELETE', `/databases/${id}`),
+  databaseMessages: ({ id, cluster }: DatabaseBus) => request<{ unread: number; messages: DatabaseMessageRow[] }>(`/databases/${id}/messages?${new URLSearchParams({ cluster })}`),
+  databaseMessage: ({ id, cluster }: DatabaseBus, number: number) => request<DatabaseMessage>(`/databases/${id}/messages/${number}?${new URLSearchParams({ cluster })}`),
+  compareDatabases: (before: DatabaseBus, after: DatabaseBus) =>
+    request<DatabaseComparison>(`/databases/compare?${new URLSearchParams({ before: before.id, before_cluster: before.cluster, after: after.id, after_cluster: after.cluster })}`),
   canChannels: (id: string) => request<CanChannel[]>(`${m(id)}/can-channels`),
   attachments: (id: string) => request<Attachment[]>(`${m(id)}/databases`),
   attach: (id: string, database_id: string, can_channel: number, cluster = '') =>

@@ -12,6 +12,8 @@
   "comparison": [1240, 720],
   "computed-signal": [1240, 700],
   "containers": [1240, 700],
+  "database": [1240, 620],
+  "database-compare": [1240, 620],
   "databases": [1240, 640],
   "deleted-files": [720, 156],
   "displays": [1240, 560],

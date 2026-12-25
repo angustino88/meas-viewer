@@ -60,6 +60,19 @@ async function cover(t, width, height) {
   return { page }
 }
 
+/** The page with the DBC and ARXML files of the test drives. A second file is compared. */
+async function library({ page, files, size, button }, first, second) {
+  await size(1240, 620)
+  await files('drives')
+  await button('Databases').click()
+  for (const [label, file] of [['File', first], ['Compare with', second]]) {
+    if (!file) continue
+    const select = page.getByRole('combobox', { name: label, exact: true })
+    await select.selectOption({ label: await select.locator('option').filter({ hasText: file }).first().textContent() })
+  }
+  await page.waitForSelector('.database-view .row')
+}
+
 export const SCENES = {
   // ------------------------------------------------------------------ first steps
   login: (t) => signedOut(t, 1240, 700),
@@ -300,6 +313,14 @@ export const SCENES = {
   databases: async (t) => {
     await t.size(1240, 640)
     await t.open('nameless', { bottom: 'trace', list: true })
+  },
+  database: async (t) => {
+    await library(t, 'vehicle.dbc')
+    await t.page.getByRole('row', { name: /VehicleStatus/ }).click()
+  },
+  'database-compare': async (t) => {
+    await library(t, 'vehicle.dbc', 'vehicle_v2.dbc')
+    await t.page.getByRole('row', { name: /VehicleStatus/ }).click()
   },
   trace: async (t) => {
     await t.size(1240, 820)

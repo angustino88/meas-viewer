@@ -3,6 +3,7 @@ import { ApiError, api } from '../../api/client'
 import { queryClient } from '../../api/queryClient'
 import type { Measurement, UploadState } from '../../api/types'
 import { fingerprint } from './digest'
+import { DATABASES } from '../trace/databases'
 import { persist, transfer } from './transfer'
 
 /**
@@ -33,7 +34,6 @@ export interface Upload {
 
 const FILES = 2 // at the same time, so that a small file does not wait for a large one
 const FORMATS = ['mf4', 'mdf', 'blf', 'asc', 'zip']
-const DATABASES = ['dbc', 'arxml']
 export const ACCEPT = [...FORMATS, ...DATABASES].map((x) => `.${x}`).join(',')
 
 export const useUploads = create<{ uploads: Upload[]; open: boolean }>()(() => ({ uploads: [], open: false }))
@@ -72,7 +72,7 @@ export class Meter {
   reset() { this.samples = [] }
 }
 
-/** Takes recordings into the queue and DBC and ARXML files into the library of a workspace. Returns what was refused. */
+/** Takes recordings into the queue and DBC, ARXML, KCD and SYM files into the library of a workspace. Returns what was refused. */
 export async function addFiles(files: File[], workspace: string): Promise<string[]> {
   const typeOf = (f: File) => f.name.split('.').pop()!.toLowerCase()
   const known = (f: File) => useUploads.getState().uploads.some((u) =>
@@ -86,7 +86,7 @@ export async function addFiles(files: File[], workspace: string): Promise<string
   if (added.length) useUploads.setState((s) => ({ uploads: [...s.uploads, ...added] }))
   pump()
 
-  const problems = files.filter((f) => !FORMATS.includes(typeOf(f)) && !DATABASES.includes(typeOf(f))).map((f) => `${f.name}: only MF4, MDF, BLF, ASC, ZIP, DBC and ARXML files can be used`)
+  const problems = files.filter((f) => !FORMATS.includes(typeOf(f)) && !DATABASES.includes(typeOf(f))).map((f) => `${f.name}: only MF4, MDF, BLF, ASC, ZIP, DBC, ARXML, KCD and SYM files can be used`)
   problems.push(...files.filter((f) => FORMATS.includes(typeOf(f)) && !f.size).map((f) => `${f.name} is empty`))
   for (const file of files.filter((f) => DATABASES.includes(typeOf(f)))) {
     try {

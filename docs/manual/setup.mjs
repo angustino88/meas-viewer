@@ -46,6 +46,13 @@ async function upload(context, space, file, name) {
   return state.id
 }
 
+/** Puts a DBC or ARXML file into the library of a workspace. */
+async function addDatabase(context, space, name, buffer) {
+  const r = await context.request.post(`${API}/databases?workspace=${space}`, { multipart: { file: { name, mimeType: 'application/octet-stream', buffer } }, headers: { Origin: WEB } })
+  if (!r.ok()) throw new Error(`${name}: ${await r.text()}`)
+  return r.json()
+}
+
 /** Attaches DBC and ARXML files, as far as the tool has not done it by itself. `files` are pairs of file and channel. */
 async function attach(context, space, id, files) {
   const there = await ask(context, 'GET', `/measurements/${id}/databases`)
@@ -53,7 +60,7 @@ async function attach(context, space, id, files) {
     if (there.some((x) => x.can_channel === channel)) continue
     const library = await ask(context, 'GET', `/databases?workspace=${space}`)
     const known = library.find((x) => x.filename === name)
-    const r = known ?? await context.request.post(`${API}/databases?workspace=${space}`, { multipart: { file: { name, mimeType: 'application/octet-stream', buffer: typeof file === 'string' ? readFileSync(file) : file } }, headers: { Origin: WEB } }).then((x) => x.json())
+    const r = known ?? await addDatabase(context, space, name, typeof file === 'string' ? readFileSync(file) : file)
     await ask(context, 'POST', `/measurements/${id}/databases`, { database_id: r.id, can_channel: channel })
   }
   await until(async () => (await ask(context, 'GET', `/measurements/${id}/channels`)).length > 0, `the signals of ${id}`)
@@ -68,6 +75,27 @@ function otherNames() {
   }
   let text = readFileSync(join(EXAMPLE, 'vehicle.dbc'), 'latin1')
   for (const [from, to] of Object.entries(names)) text = text.replace(new RegExp(`\\b${from}\\b`, 'g'), to)
+  return Buffer.from(text, 'latin1')
+}
+
+/** A later version of the DBC file, to compare both. */
+function nextVersion() {
+  const changes = [
+    ['BrakePressure : 32|12@1+ (0.1,0) [0|250]', 'BrakePressure : 32|12@1+ (0.05,0) [0|204]'],
+    ['SG_ BrakePedalPressure', 'SG_ PedalPressure'],
+    ['0 "N" 1 "D" 14 "R" 15 "P"', '0 "N" 1 "D" 2 "B" 14 "R" 15 "P"'],
+    ['"bar" GPS\n\nBO_ 424', '"bar" GPS\n SG_ EpbActive : 60|1@1+ (1,0) [0|1] "" GPS\n\nBO_ 424'],
+    ['BO_ 424 SteeringSensor', 'BO_ 425 SteeringSensor'],
+    ['YawRate : 0|16@1- (0.01,0) [-200|200]', 'YawRate : 0|16@1- (0.01,0) [-163|163]'],
+    ['BO_ 448 GPS_Position', 'BO_ 496 TirePressure: 4 ESP\n SG_ TirePressureFL : 0|8@1+ (0.02,0) [0|5] "bar" GPS\n SG_ TirePressureFR : 8|8@1+ (0.02,0) [0|5] "bar" GPS\n\nBO_ 448 GPS_Position'],
+    [/BO_ 1315 Lane_NextRight.*?\n\n/s, ''],
+  ]
+  let text = readFileSync(join(EXAMPLE, 'vehicle.dbc'), 'latin1').replaceAll('\r', '')
+  for (const [from, to] of changes) {
+    const before = text
+    text = text.replace(from, to)
+    if (text === before) throw new Error(`vehicle.dbc does not have ${from} any more`)
+  }
   return Buffer.from(text, 'latin1')
 }
 
@@ -101,6 +129,7 @@ export async function setup(folder, ann, bob, page) {
     ids[name] = await upload(ann, drives, join(EXAMPLE, `${name}.blf`), `${name}.blf`)
     await attach(ann, drives, ids[name], car)
   }
+  await addDatabase(ann, drives, 'vehicle_v2.dbc', nextVersion())
   ids.other = await upload(ann, other, join(EXAMPLE, 'motorway.blf'), 'other_car.blf')
   await attach(ann, other, ids.other, [[otherNames(), 1, 'other_car.dbc']])
   await written

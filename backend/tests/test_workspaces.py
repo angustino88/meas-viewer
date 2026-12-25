@@ -169,6 +169,9 @@ def test_what_each_role_can_do(samples):
     reads = [
         (m, {}), (f"{m}/original", {}), (f"{m}/frames", {}), (f"{API}/databases", where),
         (f"{API}/displays", where), (f"{API}/check-names", where), (f"{WS}/{project}/members", {}),
+        (f"{API}/databases/{database}/messages", {}),
+        (f"{API}/databases/{database}/messages/0", {}),
+        (f"{API}/databases/compare", {"before": database, "after": database}),
     ]  # fmt: skip
 
     # Eve knows the addresses, but nothing was shared with her.
@@ -178,6 +181,9 @@ def test_what_each_role_can_do(samples):
             assert b.get(url, params=params).status_code == 200, url
     for method, url, options in [*for_owner, *changes]:
         assert eve.request(method, url, **options).status_code == 404, (method, url)
+    # One of the two files is hers.
+    pair = {"before": dbc(eve, samples), "after": database}
+    assert eve.get(f"{API}/databases/compare", params=pair).status_code == 404
     ids = {x["id"] for x in eve.get(f"{API}/measurements").json()}
     assert "Project" not in listed(eve) and m.rsplit("/", 1)[-1] not in ids
 

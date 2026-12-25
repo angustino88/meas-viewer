@@ -11,8 +11,16 @@ from app.api.deps import (
     ready_measurement,
     require_ready,
 )
-from app.api.schemas import AttachmentOut, AttachRequest, DatabaseOut
+from app.api.schemas import (
+    AttachmentOut,
+    AttachRequest,
+    DatabaseComparison,
+    DatabaseContent,
+    DatabaseMessage,
+    DatabaseOut,
+)
 from app.core.config import get_settings
+from app.decoders import contents
 from app.decoders.dbc import InvalidDatabase
 from app.domain import buses
 from app.domain.models import (
@@ -20,6 +28,7 @@ from app.domain.models import (
     ChannelGroup,
     DatabaseAttachment,
     FrameIdSummary,
+    User,
 )
 from app.processing.series import remove_group_files
 from app.services import auto_checks, databases, jobs, workspaces
@@ -56,7 +65,7 @@ def list_databases(s: Db, w: OpenWorkspace) -> list[DatabaseOut]:
 def upload_database(file: UploadFile, s: Db, w: EditWorkspace, storage: Storage) -> DatabaseOut:
     name = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
     if not name.lower().endswith(databases.EXTENSIONS):
-        raise HTTPException(400, "Only DBC and ARXML files are supported.")
+        raise HTTPException(400, "Only DBC, ARXML, KCD and SYM files are supported.")
     limit = get_settings().max_database_bytes
     content = file.file.read(limit + 1)
     if len(content) > limit:
@@ -69,12 +78,58 @@ def upload_database(file: UploadFile, s: Db, w: EditWorkspace, storage: Storage)
     return DatabaseOut.model_validate(row, from_attributes=True)
 
 
-@router.delete("/databases/{database_id}", status_code=204)
-def delete_database(database_id: str, s: Db, user: CurrentUser, storage: Storage) -> None:
+def _find(s: Db, user: User, database_id: str, needs: Role = Role.VIEW) -> BusDatabase:
     row = s.get(BusDatabase, database_id)
     if row is None or row.workspace_id is None:
         raise HTTPException(404, "This file does not exist.")
-    workspaces.find(s, user, row.workspace_id, Role.EDIT)
+    workspaces.find(s, user, row.workspace_id, needs)
+    return row
+
+
+@router.get("/databases/compare")
+def compare_databases(
+    before: str,
+    after: str,
+    s: Db,
+    user: CurrentUser,
+    storage: Storage,
+    before_cluster: str = "",
+    after_cluster: str = "",
+) -> DatabaseComparison:
+    a = databases.cluster_of(_find(s, user, before), before_cluster, storage)
+    b = databases.cluster_of(_find(s, user, after), after_cluster, storage)
+    return DatabaseComparison(
+        unread_before=a.unread, unread_after=b.unread, **contents.compare(a, b)
+    )
+
+
+@router.get("/databases/{database_id}/messages")
+def list_messages(
+    database_id: str, s: Db, user: CurrentUser, storage: Storage, cluster: str = ""
+) -> DatabaseContent:
+    found = databases.cluster_of(_find(s, user, database_id), cluster, storage)
+    rows = [contents.row(i, e) for i, e in enumerate(contents.entries(found))]
+    return DatabaseContent(unread=found.unread, messages=sorted(rows, key=contents.order))
+
+
+@router.get("/databases/{database_id}/messages/{number}")
+def show_message(
+    database_id: str,
+    number: int,
+    s: Db,
+    user: CurrentUser,
+    storage: Storage,
+    cluster: str = "",
+) -> DatabaseMessage:
+    found = contents.entries(databases.cluster_of(_find(s, user, database_id), cluster, storage))
+    if not 0 <= number < len(found):
+        raise HTTPException(404, "This message does not exist.")
+    return DatabaseMessage(**contents.details(number, found[number]))
+
+
+@router.delete("/databases/{database_id}", status_code=204)
+def delete_database(database_id: str, s: Db, user: CurrentUser, storage: Storage) -> None:
+    row = _find(s, user, database_id, Role.EDIT)
     used = s.scalar(select(func.count()).where(DatabaseAttachment.database_id == database_id))
     if used:
         raise HTTPException(409, f"This file is attached to {used} recording(s).")

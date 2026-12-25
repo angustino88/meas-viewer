@@ -35,6 +35,7 @@
 - **Buses:** CAN, CAN FD, LIN, FlexRay and Ethernet from BLF and ASC, in one trace, with the PDUs and SOME/IP messages in Ethernet frames, see [LIN, FlexRay and Ethernet](#lin-flexray-and-ethernet)
 - **Trace:** every frame with ID, flags and all of its data, and error frames with their type, with or without a DBC or ARXML file. **Fixed position** shows one row per ID as at the probe, with its changed bytes
 - **DBC and ARXML decoding:** attach files per channel, also with [container PDUs](#container-pdus), later recordings with the same messages get them automatically, expand a frame to see its signals, draw any signal
+- **Databases:** look into DBC, ARXML, KCD and SYM files without a recording, and [compare two of them](#reading-and-comparing-them): new, removed and changed messages and signals, also as CSV
 - **J1939:** messages are matched by PGN, and each source address has its own signals
 - **Time:** whole nanoseconds everywhere
 - **Login and roles:** everyone signs in with Microsoft Entra ID (Azure AD), as a user or an administrator. Files are private until their owner shares them; administrators can open everything
@@ -348,7 +349,7 @@ Recordings often become much smaller in a ZIP, and then upload faster. Choose on
 you like. The server unpacks them, and every MF4, MDF, BLF and ASC file in them becomes a recording of its own.
 
 - Folders in the ZIP are fine. The list shows where a recording came from, for example `drives.zip/monday`, and the search finds it.
-- DBC and ARXML files in the ZIP go to the library of the workspace. Other files are ignored.
+- DBC, ARXML, KCD and SYM files in the ZIP go to the library of the workspace. Other files are ignored.
 - The ZIP is deleted when everything is unpacked. If a file in it is damaged, protected with a password or not a real recording,
   the others are used anyway, and the ZIP stays in the list with the reason.
 - The ZIP and every file in it can have up to 10 GB, and a ZIP can hold up to 500 files. The unpacked size counts for your
@@ -494,7 +495,7 @@ bookmarks and the trace use only the open recording. A log needs its DBC or ARXM
 
 A DBC file describes one CAN bus. An ARXML file (AUTOSAR system description, version 4, or 3 for CAN) can describe many buses: when you
 attach it to a channel, the viewer takes the bus of this kind that knows most of the recorded IDs. Under **or use one from the server** you
-can choose another bus of the file.
+can choose another bus of the file. KCD files (Kayak) and SYM files (PCAN, version 6) describe CAN and are used like a DBC file.
 
 Attach a file once. Later recordings get the same files on the same channels automatically, right after the upload. Recordings
 that you uploaded before get them when you open them. The list of files says from which recording the choice is.
@@ -511,6 +512,26 @@ From an ARXML file the viewer reads frames, PDUs, signals with their scaling, un
 multiplexers, [container PDUs](#container-pdus), and the end-to-end protection that [Bus health](#end-to-end-protection-in-an-arxml-file) uses.
 It does not read signals longer than 64 bits.
 Attaching says when a frame of the file could not be read.
+
+### Reading and comparing them
+
+**Databases** above the list of files opens the files of the workspace, or new ones from the PC, which go to its library. It needs no
+recording. A file has up to 50 MB (`MV_MAX_DATABASE_BYTES`).
+
+![Two versions of a DBC file](docs/manual/pictures/database-compare.webp)
+
+- **What belongs together:** messages with the same name, then those that are left with the same ID. Signals with the same name, then those that are
+  left at the same place. So a new name is one change, and not a removed and an added message.
+- **What is compared:** of messages the name, ID, length, CAN FD, cycle time, send type, sender, comment, the repetition of a FlexRay slot, the containers of a
+  PDU, and the end-to-end protection in an ARXML file. Of signals the name, place, byte order, type, factor, offset, unit, limits, initial value, names
+  of values, multiplexer, receivers and comment.
+- **What makes no difference:** the byte order of a signal inside of one byte, and numbers that are only written in another way, such as 0.1 and 1/10.
+- **Not compared:** other attributes of a DBC file, the list of nodes, signals of an ARXML file longer than 64 bits, and frames that could not be read. The
+  page says how many frames these are.
+- **Other formats:** KCD and SYM files do not have everything that a DBC has. A SYM file does not say who sends a message, for example. So a comparison with one can show many small
+  differences. Without **Comments, nodes and limits too** there are fewer.
+- One bus is compared with one bus of the same kind. For an ARXML file, choose them one after the other: the other file follows to the bus with the same name.
+- Deleting a file from the library also ends that new recordings get it by themselves. A file that is attached to a recording cannot be deleted.
 
 ### Container PDUs
 
@@ -1498,11 +1519,11 @@ Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
 | Folder | Content |
 |---|---|
 | `backend/app/parsers` | MF4/MDF and BLF/ASC reading. python-can reads CAN, and `bus_frames.py` the other buses |
-| `backend/app/decoders` | DBC and ARXML matching, J1939, fast NumPy decoder |
+| `backend/app/decoders` | DBC, ARXML, KCD and SYM files, matching and comparing them, J1939, fast NumPy decoder |
 | `backend/app/processing` | indexing, conversion, decoding, formulas, histograms, spectra, bus health, display downsampling |
 | `backend/app/query` | charts, probes, statistics, events, tables of samples, trace and export from Parquet |
 | `backend/app/services` | uploads, unpacking of ZIP files, jobs, computed signals, automatic checks, trash and cleanup, DBC and ARXML files, roles and the numbers for the report |
-| `frontend/src/features` | file list and uploads, workspaces, checks, administration, graph window, workspace, analysis (events, bus health, formulas, table, histogram, spectrum, XY plot, vehicle), trace, guide, user manual, login |
+| `frontend/src/features` | file list and uploads, workspaces, databases, checks, administration, graph window, workspace, analysis (events, bus health, formulas, table, histogram, spectrum, XY plot, vehicle), trace, guide, user manual, login |
 
 ### Uploads
 

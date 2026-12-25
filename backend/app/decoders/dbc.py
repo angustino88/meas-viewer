@@ -1,5 +1,6 @@
-"""DBC and ARXML files: loading, and matching their messages to recorded identifiers."""
+"""DBC, ARXML, KCD and SYM files: loading, and matching their messages to recorded identifiers."""
 
+import re
 from collections import defaultdict
 from dataclasses import dataclass
 from functools import lru_cache
@@ -17,19 +18,30 @@ class InvalidDatabase(ValueError):
     pass
 
 
-def parse_dbc(content: bytes) -> Database:
+def _with_cantools(content: bytes, kind: str) -> Database:
     try:
         text = content.decode("utf-8-sig")
     except UnicodeDecodeError:
-        text = content.decode("cp1252", "replace")  # what DBC editors usually write
+        text = content.decode("cp1252", "replace")  # what the editors of these files usually write
     try:
         # strict=False accepts overlapping signals, which real files do contain.
-        db = cantools.database.load_string(text, database_format="dbc", strict=False)
+        db = cantools.database.load_string(text, database_format=kind, strict=False)
     except Exception as exc:
-        raise InvalidDatabase(f"This DBC file could not be read: {exc}") from exc
+        raise InvalidDatabase(f"This {kind.upper()} file could not be read: {exc}") from exc
     if not db.messages:
-        raise InvalidDatabase("This DBC file contains no messages.")
+        raise InvalidDatabase(f"This {kind.upper()} file contains no messages.")
     return db
+
+
+def parse_dbc(content: bytes) -> Database:
+    return _with_cantools(content, "dbc")
+
+
+def parse_kcd(content: bytes) -> list[Cluster]:
+    found: dict[str, list[Message]] = defaultdict(list)
+    for message in _with_cantools(content, "kcd").messages:
+        found[message.bus_name or ""].append(message)
+    return [Cluster(name, buses.CAN, messages) for name, messages in found.items()]
 
 
 def parse_arxml(content: bytes) -> list[Cluster]:
@@ -43,9 +55,14 @@ def parse_arxml(content: bytes) -> list[Cluster]:
 
 
 def parse(content: bytes) -> list[Cluster]:
-    """A DBC file describes one bus. An ARXML file can describe all buses of a car."""
-    if content.removeprefix(b"\xef\xbb\xbf").lstrip().startswith(b"<"):
-        return parse_arxml(content)
+    """A DBC or SYM file describes one bus. An ARXML file can describe all buses of a car, and a KCD
+    file several of CAN. The content says what a file is, whatever its name."""
+    start = content[:10_000].removeprefix(b"\xef\xbb\xbf").lstrip()
+    if start.startswith(b"<"):
+        kcd = re.search(rb"<(\w+:)?NetworkDefinition[\s/>]", start)
+        return parse_kcd(content) if kcd else parse_arxml(content)
+    if re.search(rb"^FormatVersion=", start, re.M):
+        return [Cluster("", buses.CAN, _with_cantools(content, "sym").messages)]
     return [Cluster("", buses.CAN, parse_dbc(content).messages)]
 
 

@@ -39,7 +39,7 @@ A recording can have up to 10 GB, and a **ZIP** file can hold several of these f
 |---|---|---|
 | **MF4, MDF** | Measurement, for example from CANape or INCA | Are in the file |
 | **BLF, ASC** | Log of a bus: CAN, CAN FD, LIN, FlexRay, Ethernet, for example from CANoe or CANalyzer | Need a DBC or ARXML file |
-| **DBC, ARXML** | Describe the messages and signals: DBC of one CAN bus, ARXML of many buses of all kinds | |
+| **DBC, ARXML, KCD, SYM** | Describe the messages and signals: ARXML of many buses of all kinds, the others of CAN. You can also [read and compare](#databases) them | |
 
 # First steps {#first-steps}
 
@@ -103,7 +103,7 @@ Click **Upload** and choose one or more files, or drop files and whole folders o
 | The format is wrong | The file is refused after the first part, not at the end |
 
 ::: tip
-Put large recordings into a **ZIP file** first. They are often much smaller and upload faster. Each recording in the ZIP becomes a recording of its own, and DBC and ARXML files in it go to the library of the workspace. A ZIP inside of a ZIP, 7z and RAR files are not unpacked.
+Put large recordings into a **ZIP file** first. They are often much smaller and upload faster. Each recording in the ZIP becomes a recording of its own, and DBC, ARXML, KCD and SYM files in it go to the library of the workspace. A ZIP inside of a ZIP, 7z and RAR files are not unpacked.
 :::
 
 ## How long recordings stay {#expiry}
@@ -463,7 +463,7 @@ You do this once: later recordings with the same messages get the same files on 
 
 | Bus | File | Attach it to |
 |---|---|---|
-| CAN, CAN FD | DBC or ARXML | **CAN 1**, **CAN 2** … |
+| CAN, CAN FD | DBC, ARXML, KCD or SYM | **CAN 1**, **CAN 2** … |
 | LIN | ARXML | **LIN 1** … |
 | FlexRay | ARXML | **FlexRay 1** … |
 | Ethernet | ARXML | **Ethernet PDU 1** …, because the signals are in the PDUs inside the frames |
@@ -518,6 +518,40 @@ All buses of a log are in one trace:
 A **container PDU** is a long frame that carries several PDUs. With an ARXML file, Meadas splits it, and each PDU can be used like a message:
 
 ![A container and its PDUs in fixed position](containers.png)
+
+# Databases {#databases}
+
+The files that describe a bus are called databases. You can look into them and compare two of them, also without a recording. Click **Databases** above the list of files.
+
+## Open a database {#open-database}
+
+1. Choose a file in the list **File**. It has all files of the workspace. Of an ARXML file, choose the bus too.
+2. The file is not there? Click **Open file**, or drop it on the page. DBC, ARXML, KCD and SYM files can be opened.
+3. Click a message on the left. On the right you see its cycle time and sender, and all signals with their place, factor, unit and names of values.
+
+![The messages of a DBC file, and the signals of one of them](database.png)
+
+**Message, signal or ID** searches the whole file. `*Pressure*` finds every message that has a signal with this word in its name, and marks these signals.
+
+::: note
+A file that you open goes to the library of the workspace, where recordings can use it too. The bin next to it deletes it again. This is not possible as long as it is attached to a recording.
+:::
+
+## Compare two databases {#compare-databases}
+
+This shows what is new in the next version of a file, before you use it.
+
+1. Choose the old file in **File**, and the new one in **Compare with**. Or drop both at once on the page.
+2. The list on the left has every message that is not the same. Click one to see what has changed.
+3. **Changed**, **Added** and **Removed** show only these messages.
+4. **Save as CSV** saves the list with all details, for Excel or for the supplier of the file.
+
+![What is different in the new version of a DBC file](database-compare.png)
+
+- **The order counts:** the file on the left is the old one. The two arrows between the files swap them.
+- **New names are found:** a message with another name but the same ID, or a signal with another name at the same place, is one that has changed, not a removed and an added one.
+- **Only what matters for the values:** remove the tick at **Comments, nodes and limits too**. Then only names, places, scaling, units and cycle times count.
+- **Different kinds of files** can be compared too, for example a DBC file with one bus of an ARXML file. Both must describe the same kind of bus.
 
 # Bus health {#bus-health}
 
@@ -763,6 +797,9 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 
 **The wrong DBC file was attached by itself.**
 : Detach it. It does not come back in this recording, and new recordings do not get it on this channel until you attach it by hand again.
+
+**I have a new version of a DBC or ARXML file. What has changed?**
+: Open **Databases** above the list of files, and compare both, see [Compare two databases](#compare-databases).
 
 **My recording is gone.**
 : It was probably deleted because nobody had opened it for 14 days. Upload it again, and set the pin. If somebody deleted it by hand, look into **Recently deleted**.

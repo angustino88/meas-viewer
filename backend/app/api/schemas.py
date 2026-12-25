@@ -835,8 +835,86 @@ class DatabaseOut(BaseModel):
     filename: str
     message_count: int
     has_j1939: bool
-    clusters: list[BusCluster]  # buses in an ARXML file. Empty for a DBC file
+    clusters: list[BusCluster]  # buses in an ARXML or KCD file. Empty for a DBC or SYM file
     created_at: datetime
+
+
+class DatabaseMessageHead(BaseModel):
+    number: int  # finds the message again in its file
+    name: str
+    id: int | None  # of a PDU in containers the ID in its header, if it has one
+    extended: bool
+    containers: list[str]  # the frames that can carry this PDU. Empty for a message
+
+
+class DatabaseMessageRow(DatabaseMessageHead):
+    length: int
+    cycle_ms: float | None
+    senders: str
+    signals: list[str]  # only the names
+
+
+class DatabaseContent(BaseModel):
+    unread: int  # frames of the file that could not be read
+    messages: list[DatabaseMessageRow]
+
+
+class DatabaseSignal(BaseModel):
+    name: str
+    multiplexer: str | None
+    start: int
+    length: int
+    byte_order: str
+    type: Literal["signed", "unsigned", "float"]
+    factor: float
+    offset: float
+    minimum: float | None
+    maximum: float | None
+    unit: str | None
+    initial: float | str | None
+    values: dict[str, str]
+    receivers: str | None
+    comment: str | None
+
+
+class DatabaseMessage(DatabaseMessageHead):
+    length: int
+    fd: bool
+    cycle_ms: float | None
+    repetition: int | None  # FlexRay: sent in every so many cycles
+    send_type: str | None
+    senders: str | None
+    protection: str | None  # end-to-end, as text
+    comment: str | None
+    signals: list[DatabaseSignal]
+
+
+class DatabaseChange(BaseModel):
+    what: str  # a field of the message or signal
+    before: bool | int | float | str | None
+    after: bool | int | float | str | None
+
+
+class SignalDifference(BaseModel):
+    status: Literal["added", "removed", "changed"]
+    before: str | None  # its name
+    after: str | None
+    changes: list[DatabaseChange]
+
+
+class MessageDifference(BaseModel):
+    status: Literal["added", "removed", "changed"]
+    before: DatabaseMessageHead | None
+    after: DatabaseMessageHead | None
+    changes: list[DatabaseChange]
+    signals: list[SignalDifference]
+
+
+class DatabaseComparison(BaseModel):
+    unread_before: int
+    unread_after: int
+    same: int  # messages without a difference
+    differences: list[MessageDifference]
 
 
 class AttachRequest(BaseModel):
