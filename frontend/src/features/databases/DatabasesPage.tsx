@@ -7,6 +7,7 @@ import { droppedFiles } from '../files/dropped'
 import { UserMenu } from '../login/Login'
 import { canEdit, currentOf, EVERYONE, useChosen, useSpaces } from '../spaces/spaces'
 import { ACCEPT_DATABASES, type BusChoice, busesOf, DATABASES } from '../trace/databases'
+import { Buses } from './Buses'
 import { partner, sameBus } from './compare'
 import { Differences } from './Differences'
 import { Messages } from './Messages'
@@ -25,6 +26,7 @@ export function DatabasesPage() {
   const [first, setFirst] = useState<BusChoice | null>(null)
   const [second, setSecond] = useState<BusChoice | null>(null)
   const [over, setOver] = useState(false)
+  const [overview, setOverview] = useState(false) // all buses of both files
   const files = library.data ?? []
   const choices = busesOf(files)
   const refresh = () => client.invalidateQueries({ queryKey: ['databases'] })
@@ -69,6 +71,16 @@ export function DatabasesPage() {
   const input = { editable, busy: open.isPending, start }
   const error = library.error ?? spaces.error ?? open.error ?? remove.error
 
+  const nameOf = (x: BusChoice | null) => files.find((d) => d.id === x?.id)?.filename ?? ''
+  const names: [string, string] = [nameOf(first), nameOf(second)]
+  const several = !!first && !!second && first.id !== second.id && files.some((d) => (d.id === first.id || d.id === second.id) && d.clusters.length > 1)
+  const pickBuses = (before: string, after: string) => {
+    const find = (id: string, cluster: string) => choices.find((c) => c.id === id && c.cluster === cluster) ?? null
+    setSecond(find(second!.id, after))
+    setFirst(find(first!.id, before))
+    setOverview(false)
+  }
+
   const slot = (name: Slot, label: string, value: BusChoice | null, usable: BusChoice[], pick: (to: BusChoice | null) => void, none: string) => {
     const file = files.find((d) => d.id === value?.id)
     const at = usable.findIndex((c) => sameBus(c, value))
@@ -112,10 +124,12 @@ export function DatabasesPage() {
             {slot('first', 'File', first, choices, (to) => pickFirst(to), 'Choose a file')}
             <IconButton icon="swap" label="Swap the two files" disabled={!first || !second} onClick={() => { setFirst(second); setSecond(first) }} />
             {slot('second', 'Compare with', second, first ? choices.filter((c) => c.bus === first.bus && !sameBus(c, first)) : [], setSecond, first ? 'Nothing' : 'Choose the other file first')}
+            {several && <button type="button" className="toggle" aria-pressed={overview} title="All buses of both files at once" onClick={() => setOverview(!overview)}><Icon name="table" /> All buses</button>}
           </div>
         )}
         {error && <Notice tone="error">{error.message}</Notice>}
-        {first && second ? <Differences key={[first, second].map((x) => `${x.id}/${x.cluster}`).join()} first={first} second={second} names={[first, second].map((x) => files.find((d) => d.id === x.id)?.filename ?? '')} />
+        {first && second && several && overview ? <Buses first={first.id} second={second.id} names={names} pick={pickBuses} />
+          : first && second ? <Differences key={[first, second].map((x) => `${x.id}/${x.cluster}`).join()} first={first} second={second} names={names} space={space!.id} editable={editable} />
           : first ? <Messages key={`${first.id}/${first.cluster}`} of={first} />
           : library.data && (editable ? (
             <OpenButton {...input} slot="first" className="first-file">

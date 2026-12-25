@@ -1,4 +1,4 @@
-import type { Database, DatabaseBus, DatabaseChange, DatabaseMessageHead, MessageDifference } from '../../api/types'
+import type { Database, DatabaseBus, DatabaseChange, DatabaseFit, DatabaseMessageHead, Importance, MessageDifference, SignalDifference } from '../../api/types'
 import { idText } from '../../shared/buses'
 import { type BusChoice, busesOf } from '../trace/databases'
 
@@ -8,8 +8,12 @@ const NAMES: Record<string, string> = {
 }
 export const nameOf = (what: string, signal: boolean) => (what === 'length' ? `Length (${signal ? 'bits' : 'bytes'})` : NAMES[what] ?? what)
 
-/** What one can leave out: it changes neither which values are read nor when they are sent. */
-const MINOR = new Set(['comment', 'senders', 'receivers', 'minimum', 'maximum', 'initial', 'send_type'])
+export const LEVELS = ['breaks', 'check', 'harmless'] as const satisfies Importance[]
+export const LEVEL: Record<Importance, { name: string; hint: string }> = {
+  breaks: { name: 'Breaks decoding', hint: 'With the other file, values are wrong or missing: another ID, place, type, factor or offset, or a signal that is gone' },
+  check: { name: 'Check it', hint: 'The values are right, but a name, unit, text, length or cycle time is not the same, or something is new' },
+  harmless: { name: 'Harmless', hint: 'Comments, nodes and limits. They change neither the values nor when they are sent' },
+}
 
 const ORDERS: Record<string, string> = { little_endian: 'Intel', big_endian: 'Motorola' }
 
@@ -30,27 +34,112 @@ export function messageId(bus: number, m: Pick<DatabaseMessageHead, 'id' | 'exte
 export type Status = MessageDifference['status']
 export const STATUS: Record<Status, string> = { changed: 'Changed', added: 'Added', removed: 'Removed' }
 
-/** Those that are left without the minor changes. */
-export function withoutMinor(differences: MessageDifference[]): MessageDifference[] {
-  const major = <T extends { changes: DatabaseChange[] }>(x: T): T => ({ ...x, changes: x.changes.filter((c) => !MINOR.has(c.what)) })
-  return differences.map((d) => ({ ...major(d), signals: d.signals.map(major).filter((s) => s.status !== 'changed' || s.changes.length) }))
-    .filter((d) => d.status !== 'changed' || d.changes.length || d.signals.length)
+/** That of the most important change. */
+function levelOf(changes: DatabaseChange[], signals: SignalDifference[]): Importance {
+  const levels = new Set([...changes.map((c) => c.level), ...signals.flatMap((s) => (s.status === 'changed' ? s.changes.map((c) => c.level) : [s.level]))])
+  return LEVELS.find((x) => levels.has(x)) ?? 'check'
 }
 
+/** Only what is this important, and the most important messages first. */
+export function withLevels(differences: MessageDifference[], shown: ReadonlySet<Importance>): MessageDifference[] {
+  const left = differences.flatMap((d): MessageDifference[] => {
+    if (d.status !== 'changed') return shown.has(d.level) ? [d] : []
+    const some = (changes: DatabaseChange[]) => changes.filter((c) => shown.has(c.level))
+    const changes = some(d.changes)
+    const signals = d.signals.map((s) => ({ ...s, changes: some(s.changes) })).filter((s) => (s.status === 'changed' ? s.changes.length : shown.has(s.level)))
+    if (!changes.length && !signals.length) return []
+    return [{ ...d, changes, signals, level: levelOf(changes, signals) }]
+  })
+  return LEVELS.flatMap((level) => left.filter((d) => d.level === level))
+}
+
+// The same change in many messages
+
+/** One change that many messages or signals have, such as a new sender. */
+export interface Repeated {
+  key: string
+  what: string
+  ofSignals: boolean
+  before: string
+  after: string
+  level: Importance
+  note: string | null
+  members: { message: MessageDifference; signal: string | null }[]
+  messages: number
+}
+/** So many messages must have it. Fewer are easier to read one by one. */
+export const LEAST_REPEATED = 5
+/** These are different in every message, and one has to look at each of them. */
+const NEVER_REPEATED = new Set(['id', 'start', 'length', 'multiplexer', 'repetition'])
+
+/** What of a name was replaced, in whole words: ESP → ESP2 for ESP_Speed → ESP2_Speed. */
+export function replaced(a: string, b: string): [string, string] {
+  const border = (x: string, i: number) => i <= 0 || i >= x.length || x[i] === '_' || x[i - 1] === '_' || (/[A-Z]/.test(x[i]!) && !/[A-Z]/.test(x[i - 1]!))
+  const least = Math.min(a.length, b.length)
+  let start = 0, end = 0
+  while (start < least && a[start] === b[start]) start++
+  while (end < least - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++
+  while (!border(a, start) || !border(b, start)) start--
+  while (!border(a, a.length - end) || !border(b, b.length - end)) end--
+  return [a.slice(start, a.length - end), b.slice(start, b.length - end)]
+}
+
+function groupOf(c: DatabaseChange, ofSignals: boolean): Omit<Repeated, 'members' | 'messages'> | null {
+  if (NEVER_REPEATED.has(c.what)) return null
+  const [before, after] = c.what === 'name' ? replaced(String(c.before), String(c.after)).map((x) => x || '–') as [string, string] : [valueText(c.what, c.before), valueText(c.what, c.after)]
+  return { key: JSON.stringify([ofSignals, c.what, before, after]), what: c.what, ofSignals, before, after, level: c.level, note: c.note }
+}
+
+/** Takes repeated changes together. The rest is without them, and without messages where nothing else has changed. */
+export function combine(differences: MessageDifference[]): { repeated: Repeated[]; rest: MessageDifference[] } {
+  const found = new Map<string, Repeated>()
+  const each = (d: MessageDifference, use: (c: DatabaseChange, signal: string | null) => void) => {
+    for (const c of d.changes) use(c, null)
+    for (const s of d.signals) for (const c of s.changes) use(c, s.after)
+  }
+  // What only probably belongs together has to be looked at.
+  const usable = (d: MessageDifference) => d.status === 'changed' && d.sure && d.signals.every((s) => s.sure)
+  for (const d of differences.filter(usable)) {
+    each(d, (c, signal) => {
+      const group = groupOf(c, signal !== null)
+      if (!group) return
+      const known = found.get(group.key) ?? { ...group, members: [], messages: 0 }
+      if (known.members.at(-1)?.message !== d) known.messages++
+      if (LEVELS.indexOf(group.level) < LEVELS.indexOf(known.level)) known.level = group.level
+      known.members.push({ message: d, signal })
+      found.set(group.key, known)
+    })
+  }
+  const repeated = [...found.values()].filter((x) => x.messages >= LEAST_REPEATED)
+  const keys = new Set(repeated.map((x) => x.key))
+  const rest = differences.flatMap((d): MessageDifference[] => {
+    if (!usable(d)) return [d]
+    const own = (changes: DatabaseChange[], ofSignals: boolean) => changes.filter((c) => !keys.has(groupOf(c, ofSignals)?.key ?? ''))
+    const changes = own(d.changes, false)
+    const signals = d.signals.map((s) => ({ ...s, changes: own(s.changes, true) })).filter((s) => s.status !== 'changed' || s.changes.length)
+    return changes.length || signals.length ? [{ ...d, changes, signals, level: levelOf(changes, signals) }] : []
+  })
+  return { repeated: repeated.sort((a, b) => b.messages - a.messages), rest }
+}
+
+export const repeatedText = (x: Repeated) => `${nameOf(x.what, x.ofSignals)}: ${x.before} → ${x.after}`
+
+// Showing it
+
 /** One line of the details: a change of the message, or of one of its signals. */
-export interface Line { signal: string | null; status: Status; what: string; before: string; after: string }
+export interface Line { signal: string | null; status: Status; sure: boolean; what: string; before: string; after: string; level: Importance; note: string | null }
 
 export function linesOf(d: MessageDifference, bus: number): Line[] {
-  const line = (signal: string | null, c: DatabaseChange): Line => ({
-    signal, status: 'changed', what: nameOf(c.what, signal !== null),
+  const line = (signal: string | null, c: DatabaseChange, sure: boolean): Line => ({
+    signal, status: 'changed', sure, what: nameOf(c.what, signal !== null), level: c.level, note: c.note,
     before: c.what === 'id' ? messageId(bus, d.before!) : valueText(c.what, c.before),
     after: c.what === 'id' ? messageId(bus, d.after!) : valueText(c.what, c.after),
   })
   return [
-    ...d.changes.map((c) => line(null, c)),
-    ...d.signals.flatMap((s) => (s.status === 'changed'
-      ? s.changes.map((c) => line(s.after, c))
-      : [{ signal: s.after ?? s.before, status: s.status, what: `${STATUS[s.status]} signal`, before: s.before ?? '–', after: s.after ?? '–' }])),
+    ...d.changes.map((c) => line(null, c, d.sure)),
+    ...d.signals.flatMap((s): Line[] => (s.status === 'changed'
+      ? s.changes.map((c) => line(s.after, c, s.sure))
+      : [{ signal: s.after ?? s.before, status: s.status, sure: true, what: `${STATUS[s.status]} signal`, before: s.before ?? '–', after: s.after ?? '–', level: s.level, note: s.moved && (s.after ? `It was in ${s.moved}.` : `It is in ${s.moved} now.`) }])),
   ]
 }
 
@@ -58,15 +147,26 @@ export function linesOf(d: MessageDifference, bus: number): Line[] {
 export const summary = ({ changes, signals }: MessageDifference) =>
   [...changes.map((c) => nameOf(c.what, false)), ...(signals.length ? [`${signals.length} signal${signals.length === 1 ? '' : 's'}`] : [])].join(', ')
 
+export const PROBABLY = 'Probably renamed'
+
 /** All differences as a table for another program, for example for the supplier of the file. */
 export const differencesTable = (differences: MessageDifference[], bus: number) => [
-  ['ID', 'Message', 'Difference', 'Signal', 'What', 'Before', 'After'],
+  ['ID', 'Message', 'Difference', 'Effect', 'Signal', 'What', 'Before', 'After', 'Note'],
   ...differences.flatMap((d) => {
     const m = (d.after ?? d.before)!
     const start = [messageId(bus, m), m.name]
-    return d.status === 'changed' ? linesOf(d, bus).map((x) => [...start, STATUS[x.status], x.signal, x.what, x.before, x.after]) : [[...start, STATUS[d.status], null, `${STATUS[d.status]} message`, d.before?.name ?? '–', d.after?.name ?? '–']]
+    return d.status === 'changed'
+      ? linesOf(d, bus).map((x) => [...start, x.sure ? STATUS[x.status] : PROBABLY, LEVEL[x.level].name, x.signal, x.what, x.before, x.after, x.note])
+      : [[...start, STATUS[d.status], LEVEL[d.level].name, null, `${STATUS[d.status]} message`, d.before?.name ?? '–', d.after?.name ?? '–', d.notes.join(' ') || null]]
   }),
 ]
+
+/** Which file a recording fits to, in words. */
+export function verdict({ fits, before, after }: Pick<DatabaseFit, 'fits' | 'before' | 'after'>, names: [string, string]): string {
+  if (fits) return `${names[fits === 'before' ? 0 : 1]} fits better.`
+  if (before.signs || after.signs) return 'It is not clear: some messages fit to one file, and some to the other.'
+  return 'Both files fit equally well. IDs, lengths and cycle times are the same for everything in this recording.'
+}
 
 export const sameBus = (a: DatabaseBus | null, b: DatabaseBus | null) => a?.id === b?.id && a?.cluster === b?.cluster
 

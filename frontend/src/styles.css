@@ -1186,12 +1186,27 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .database-details .changes { user-select: text; }
 .database-details .changes :is(td, th) { max-width: 320px; }
 .database-details .changes th { overflow: hidden; text-overflow: ellipsis; }
-.database-details .changes td { padding-block: 3px; white-space: normal; overflow-wrap: anywhere; }
+.database-details .changes td { padding-block: 3px; white-space: normal; overflow-wrap: break-word; }
+.database-details .changes td:first-child { white-space: nowrap; }
 .database-only { display: flex; flex-direction: column; }
 .database-only > p { padding: 10px 12px; border-bottom: 1px solid var(--grid); }
 .database-only .database-details { flex: 1; min-height: 0; height: auto; }
 .tag.difference { border: 1px solid var(--line); }
 .tag.difference.removed { background: var(--critical-soft); }
+.tag.difference.unsure { background: var(--warning-soft); }
+.database-slots > .toggle { height: 32px; }
+.level { display: inline-block; flex: none; width: 9px; height: 9px; margin-right: 8px; border: 1.5px solid var(--text-2); border-radius: 50%; }
+.level.breaks { background: var(--critical); border-color: var(--critical); border-radius: 1px; }
+.level.check { background: var(--warning); border-color: var(--warning); }
+.inline .level { margin: 0; }
+.databases-page .notice .link { margin-left: auto; }
+.database-details .changes .what { white-space: nowrap; }
+.database-buses.table-scroll { height: auto; }
+.database-buses { background: var(--plot); border: 1px solid var(--line); border-radius: 4px; }
+.usage-dialog, .fit-dialog { width: 760px; }
+:is(.usage-dialog, .fit-dialog) > div > :not(header) { margin-top: 12px; }
+:is(.usage-dialog, .fit-dialog) .table-scroll { max-height: 46vh; height: auto; }
+.usage-dialog td { padding-block: 4px; white-space: normal; overflow-wrap: anywhere; }
 
 /* User manual */
 .manual { scroll-padding-top: 60px; }

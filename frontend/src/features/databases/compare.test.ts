@@ -1,18 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import type { Database, DatabaseMessageHead, MessageDifference } from '../../api/types'
+import type { Database, DatabaseChange, DatabaseMessageHead, Importance, MessageDifference, SignalDifference } from '../../api/types'
 import { busesOf } from '../trace/databases'
-import { differencesTable, linesOf, messageId, partner, summary, valueText, withoutMinor } from './compare'
+import { combine, differencesTable, LEVELS, linesOf, messageId, partner, repeatedText, replaced, summary, valueText, verdict, withLevels } from './compare'
 
 const head = (more: Partial<DatabaseMessageHead> = {}): DatabaseMessageHead => ({ number: 0, name: 'Motion', id: 0x100, extended: false, containers: [], ...more })
-const difference = (more: Partial<MessageDifference>): MessageDifference => ({ status: 'changed', before: head(), after: head(), changes: [], signals: [], ...more })
+const change = (what: string, before: DatabaseChange['before'], after: DatabaseChange['after'], level: Importance = 'check', note: string | null = null): DatabaseChange => ({ what, before, after, level, note })
+const signal = (before: string | null, after: string | null, changes: DatabaseChange[] = [], more: Partial<SignalDifference> = {}): SignalDifference =>
+  ({ status: !before ? 'added' : after ? 'changed' : 'removed', before, after, changes, level: changes[0]?.level ?? 'check', sure: true, moved: null, ...more })
+const difference = (more: Partial<MessageDifference>): MessageDifference => ({ status: 'changed', before: head(), after: head(), changes: [], signals: [], level: 'check', sure: true, notes: [], ...more })
+const all = new Set(LEVELS)
 
 const moved = difference({
+  level: 'breaks',
   after: head({ id: 0x101 }),
-  changes: [{ what: 'id', before: 0x100, after: 0x101 }, { what: 'comment', before: null, after: 'New' }],
+  changes: [change('id', 0x100, 0x101, 'breaks'), change('comment', null, 'New', 'harmless')],
   signals: [
-    { status: 'changed', before: 'Yaw', after: 'YawRate', changes: [{ what: 'name', before: 'Yaw', after: 'YawRate' }, { what: 'byte_order', before: 'little_endian', after: 'big_endian' }] },
-    { status: 'changed', before: 'Speed', after: 'Speed', changes: [{ what: 'maximum', before: 250, after: null }] },
-    { status: 'added', before: null, after: 'State', changes: [] },
+    signal('Yaw', 'YawRate', [change('name', 'Yaw', 'YawRate'), change('byte_order', 'little_endian', 'big_endian', 'breaks', 'The old file reads other bits.')], { sure: false }),
+    signal('Speed', 'Speed', [change('maximum', 250, null, 'harmless')]),
+    signal(null, 'State', [], { moved: 'Brake' }),
   ],
 })
 
@@ -23,23 +28,73 @@ describe('differences of two files', () => {
       ['YawRate', 'Name', 'Yaw', 'YawRate'], ['YawRate', 'Byte order', 'Intel', 'Motorola'],
       ['Speed', 'Maximum', '250', '–'], ['State', 'Added signal', '–', 'State'],
     ])
+    expect(linesOf(moved, 0).at(-1)!.note).toBe('It was in Brake.')
     expect(summary(moved)).toBe('ID, Comment, 3 signals')
   })
 
-  it('can leave out what does not change the values', () => {
-    const [left] = withoutMinor([moved])
+  it('can leave out what is not important', () => {
+    const [left] = withLevels([moved], new Set(['breaks', 'check']))
     expect(left!.changes.map((c) => c.what)).toEqual(['id'])
     expect(left!.signals.map((s) => s.after)).toEqual(['YawRate', 'State'])
-    expect(withoutMinor([difference({ changes: [{ what: 'senders', before: 'A', after: 'B' }] })])).toEqual([])
-    expect(withoutMinor([difference({ status: 'added', before: null })])).toHaveLength(1)
+    const [checks] = withLevels([moved], new Set(['check']))
+    expect(checks).toMatchObject({ level: 'check', changes: [], signals: [{ after: 'YawRate', changes: [{ what: 'name' }] }, { after: 'State' }] })
+    const sender = difference({ level: 'harmless', changes: [change('senders', 'A', 'B', 'harmless')] })
+    expect(withLevels([sender], new Set(['breaks', 'check']))).toEqual([])
+    expect(withLevels([difference({ status: 'added', before: null })], new Set(['check']))).toHaveLength(1)
+  })
+
+  it('have the most important ones first', () => {
+    const harmless = difference({ level: 'harmless', changes: [change('comment', 'A', 'B', 'harmless')] }), added = difference({ status: 'added', before: null })
+    expect(withLevels([harmless, added, moved], all).map((d) => d.level)).toEqual(['breaks', 'check', 'harmless'])
   })
 
   it('can be saved as a table', () => {
-    const rows = differencesTable([moved, difference({ status: 'removed', after: null })], 0)
-    expect(rows[1]).toEqual(['0x101', 'Motion', 'Changed', null, 'ID', '0x100', '0x101'])
-    expect(rows.at(-1)).toEqual(['0x100', 'Motion', 'Removed', null, 'Removed message', 'Motion', '–'])
-    expect(new Set(rows.map((r) => r.length))).toEqual(new Set([7]))
+    const rows = differencesTable([moved, difference({ status: 'removed', after: null, level: 'breaks', notes: ['Its ID now belongs to Door.'] })], 0)
+    expect(rows[1]).toEqual(['0x101', 'Motion', 'Changed', 'Breaks decoding', null, 'ID', '0x100', '0x101', null])
+    expect(rows[4]).toEqual(['0x101', 'Motion', 'Probably renamed', 'Breaks decoding', 'YawRate', 'Byte order', 'Intel', 'Motorola', 'The old file reads other bits.'])
+    expect(rows.at(-1)).toEqual(['0x100', 'Motion', 'Removed', 'Breaks decoding', null, 'Removed message', 'Motion', '–', 'Its ID now belongs to Door.'])
+    expect(new Set(rows.map((r) => r.length))).toEqual(new Set([9]))
   })
+})
+
+describe('repeated changes', () => {
+  const sender = change('senders', 'ESP', 'ESP2', 'harmless')
+  const many = (n: number, make: (i: number) => Partial<MessageDifference>) => Array.from({ length: n }, (_, i) => difference({ before: head({ number: i }), after: head({ number: i, name: `M${i}` }), ...make(i) }))
+
+  it('are one row, and messages with nothing else are not listed', () => {
+    const list = many(6, (i) => ({ changes: i ? [sender] : [sender, change('cycle_ms', 10, 20)] }))
+    const { repeated, rest } = combine(list)
+    expect(repeated.map((x) => [repeatedText(x), x.messages, x.members.length, x.level])).toEqual([['Sender: ESP → ESP2', 6, 6, 'harmless']])
+    expect(rest).toEqual([{ ...list[0], changes: [change('cycle_ms', 10, 20)] }]) // only what is its own
+  })
+
+  it('need enough messages, and say nothing about places', () => {
+    expect(combine(many(4, () => ({ changes: [sender] })))).toMatchObject({ repeated: [], rest: { length: 4 } })
+    expect(combine(many(9, () => ({ signals: [signal('A', 'A', [change('start', 0, 8, 'breaks')])] }))).rest).toHaveLength(9)
+  })
+
+  it('find a new prefix of many names', () => {
+    const { repeated, rest } = combine(many(5, (i) => ({ signals: ['Speed', 'State'].map((x) => signal(`ESP_${x}${i}`, `ESP2_${x}${i}`, [change('name', `ESP_${x}${i}`, `ESP2_${x}${i}`)])) })))
+    expect(repeated).toMatchObject([{ messages: 5, before: 'ESP', after: 'ESP2', ofSignals: true, members: { length: 10 } }])
+    expect(rest).toEqual([])
+    expect(replaced('Speed', 'X1_Speed')).toEqual(['', 'X1_'])
+    expect(replaced('WheelSpeedFL', 'WheelSpdFL')).toEqual(['Speed', 'Spd'])
+    expect(replaced('Yaw', 'Speed')).toEqual(['Yaw', 'Speed'])
+    expect(replaced('AA', 'AAA')[1].length).toBeGreaterThan(0)
+  })
+
+  it('leave out what is not sure, new or gone', () => {
+    const list = [...many(5, () => ({ changes: [sender] })), ...many(2, () => ({ sure: false, changes: [sender] })), ...many(1, () => ({ changes: [sender], signals: [signal('A', null)] }))]
+    expect(combine(list).repeated[0]!.messages).toBe(6)
+    expect(combine(list).rest).toEqual([...list.slice(5, 7), { ...list[7], changes: [] }])
+  })
+})
+
+it('says which file fits to a recording', () => {
+  const side = (signs: number) => ({ identifiers: 1, frames: 1, signs })
+  expect(verdict({ fits: 'after', before: side(0), after: side(3) }, ['a.dbc', 'b.dbc'])).toBe('b.dbc fits better.')
+  expect(verdict({ fits: null, before: side(2), after: side(3) }, ['a', 'b'])).toContain('not clear')
+  expect(verdict({ fits: null, before: side(0), after: side(0) }, ['a', 'b'])).toContain('equally well')
 })
 
 it('shows IDs as the trace does', () => {

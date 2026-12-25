@@ -74,9 +74,13 @@ def matcher_of(a: DatabaseAttachment | DatabaseChoice, storage: LocalStorage) ->
     return MessageMatcher(a.id, db or Cluster(name, buses.CAN, []), a.j1939)
 
 
+def clusters_of(database: BusDatabase, storage: LocalStorage) -> list[Cluster]:
+    return load(storage.database_path(database.id))
+
+
 def cluster_of(database: BusDatabase, name: str, storage: LocalStorage) -> Cluster:
     """One bus of a file. That of a DBC file has no name."""
-    for c in load(storage.database_path(database.id)):
+    for c in clusters_of(database, storage):
         if c.name[:255] == name:
             return c
     raise ServiceError(404, f"{database.filename} has no bus “{name}”.")

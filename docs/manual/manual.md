@@ -542,16 +542,57 @@ A file that you open goes to the library of the workspace, where recordings can 
 This shows what is new in the next version of a file, before you use it.
 
 1. Choose the old file in **File**, and the new one in **Compare with**. Or drop both at once on the page.
-2. The list on the left has every message that is not the same. Click one to see what has changed.
-3. **Changed**, **Added** and **Removed** show only these messages.
-4. **Save as CSV** saves the list with all details, for Excel or for the supplier of the file.
+2. The list on the left has every message that is not the same, the most important ones first. Click one to see what has changed.
+3. **What it means** says what the change does, for example that values read too high with the old file.
+4. **Changed**, **Added** and **Removed** show only these messages.
+5. **Save as CSV** saves the list with all details, for Excel or for the supplier of the file.
 
 ![What is different in the new version of a DBC file](database-compare.png)
 
+| Mark | What it is |
+|---|---|
+| **Breaks decoding** | With the other file, values are wrong or missing: another ID, place, type, factor or offset, or a signal that is gone |
+| **Check it** | The values are right, but a name, unit, text, length or cycle time is not the same, or something is new |
+| **Harmless** | Comments, nodes and limits |
+
+Remove a tick to hide these changes.
+
 - **The order counts:** the file on the left is the old one. The two arrows between the files swap them.
-- **New names are found:** a message with another name but the same ID, or a signal with another name at the same place, is one that has changed, not a removed and an added one.
-- **Only what matters for the values:** remove the tick at **Comments, nodes and limits too**. Then only names, places, scaling, units and cycle times count.
+- **New names are found:** a message or signal with a new name is one that has changed, not a removed and an added one. **Probably renamed** means that the name and also the ID or the place are new, but nearly everything else is the same. Check these yourself.
+- **The same change in many messages** is one row, for example a new name of a node. Click it to see the messages. Without the tick at **Combine repeated changes**, each message has its own row.
 - **Different kinds of files** can be compared too, for example a DBC file with one bus of an ARXML file. Both must describe the same kind of bus.
+
+## Displays and checks with new names {#database-usage}
+
+Displays, checks and the vehicle view find signals by their names. When the new file has another name for one of them, a yellow line above the list says so.
+
+1. Click **Show where**. The list has each signal, its new name, and where it is used.
+2. Leave the tick at the signals that are right. Those that are only probably the same have no tick at first.
+3. Click **Use the new names**. The displays and checks of the workspace are changed.
+
+![Which displays and checks use a signal with a new name](database-usage.png)
+
+::: note
+After that, the displays and checks fit to recordings with the new file, and no longer to those with the old one. To take it back, swap the two files and do the same. In your vehicle view, choose the signals again yourself.
+:::
+
+## Which file fits to a recording {#database-fit}
+
+You have two versions of a file, and do not know which one the car had?
+
+1. Compare the two files, and click **Check with a recording**.
+2. Choose a **Recording**. With several channels, choose the **Channel** too.
+3. The answer is above the tables. The lower table has each message that fits to only one of the files, by its ID, length or cycle time.
+
+![A recording shows which of two files is right](database-fit.png)
+
+A new factor, unit or name cannot be found in this way, because the frames look the same.
+
+## All buses of an ARXML file {#database-buses}
+
+**All buses** next to the two files compares every bus at once, and shows how much is different in each. **Show** opens one of them.
+
+![All buses of two ARXML files](database-buses.png)
 
 # Bus health {#bus-health}
 

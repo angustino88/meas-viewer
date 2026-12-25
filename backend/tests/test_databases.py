@@ -6,7 +6,7 @@ from conftest import API, upload_ready
 from test_e2e import _file, _ids, _signal
 
 from app import samples_network
-from app.decoders import contents
+from app.decoders import comparison, contents
 from app.decoders.arxml import Cluster
 from app.decoders.dbc import InvalidDatabase, parse
 from app.domain import buses
@@ -63,7 +63,7 @@ def told(difference):
 
 
 def test_differences_of_two_versions():
-    result = contents.compare(one(OLD), one(changed()))
+    result = comparison.compare(one(OLD), one(changed()))
     found = by_name(result)
     assert {name: d["status"] for name, d in found.items()} == {
         "Motion": "changed",
@@ -95,7 +95,7 @@ def test_signals_that_come_and_go():
     line = ' SG_ Extra : 48|8@1+ (1,0) [0|0] "" Radar\n'
     new = OLD.replace("BO_ 512", line + "BO_ 512")
     for a, b, status in ((OLD, new, "added"), (new, OLD, "removed")):
-        result = contents.compare(one(a), one(b))
+        result = comparison.compare(one(a), one(b))
         assert result["same"] == 4
         (signal,) = by_name(result)["Motion"]["signals"]
         assert (signal["status"], signal["before"] or signal["after"]) == (status, "Extra")
@@ -103,7 +103,7 @@ def test_signals_that_come_and_go():
 
 def test_a_file_is_the_same_as_itself():
     for cluster in (*parse(OLD.encode()), *parse(samples_network.arxml().encode())):
-        result = contents.compare(cluster, cluster)
+        result = comparison.compare(cluster, cluster)
         assert result == {"differences": [], "same": len(contents.entries(cluster))}
 
 
@@ -114,7 +114,7 @@ def test_other_formats_say_the_same(kind):
     text = db.as_kcd_string() if kind == "kcd" else db.as_sym_string()
     (found,) = parse(text.encode())
     assert found.bus == buses.CAN
-    result = contents.compare(one(OLD), found)
+    result = comparison.compare(one(OLD), found)
     for difference in result["differences"]:
         assert difference["status"] == "changed"
         # These formats do not know who sends or receives something.
@@ -160,7 +160,7 @@ def test_pdus_and_slots_of_an_arxml_file():
 
 def test_differences_of_pdus():
     other = arxml_buses("MotorPdu", "EnginePdu")
-    result = contents.compare(arxml_buses()["Steering"], other["Steering"])
+    result = comparison.compare(arxml_buses()["Steering"], other["Steering"])
     (pdu,) = result["differences"]
     assert pdu["status"] == "changed" and told(pdu) == {"name": ("MotorPdu", "EnginePdu")}
 
@@ -172,7 +172,7 @@ def test_protection_is_told():
         (found,) = parse(_file(signals, settings, _ids(data_id)).encode())
         return found
 
-    (d,) = contents.compare(cluster(0x1234), cluster(0x1235))["differences"]
+    (d,) = comparison.compare(cluster(0x1234), cluster(0x1235))["differences"]
     text = "E2E P05, checksum Sum, DataID 0x{}"
     assert told(d) == {"protection": (text.format(1234), text.format(1235))}
 

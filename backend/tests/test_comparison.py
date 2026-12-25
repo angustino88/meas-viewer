@@ -1,0 +1,387 @@
+"""How much a difference matters, what belongs together, and what it does to a workspace."""
+
+import re
+
+import pytest
+from conftest import API, upload_ready
+
+from app import samples_network
+from app.decoders import comparison
+from app.decoders.comparison import BREAKS, CHECK, HARMLESS
+from app.decoders.dbc import parse
+from app.services import database_usage
+
+
+def dbc(*messages: str):
+    text = 'VERSION "1"\nBU_: A B\n' + "\n".join(messages)
+    (found,) = parse(text.encode())
+    return found
+
+
+def message(name, number, *signals, length=8):
+    return "\n".join([f"BO_ {number} {name}: {length} A", *(f" SG_ {x}" for x in signals)])
+
+
+def signal(name, place="0|8@1+", scale="1,0", limits="0|0", unit="", to="B"):
+    return f'{name} : {place} ({scale}) [{limits}] "{unit}" {to}'
+
+
+def one_signal(old: dict, new: dict) -> dict:
+    """What is different when only this signal has changed."""
+    a, b = (dbc(message("M", 256, signal(**{"name": "S", **x}))) for x in (old, new))
+    (d,) = comparison.compare(a, b)["differences"]
+    (s,) = d["signals"]
+    assert d["level"] == s["level"] and d["sure"]
+    return s
+
+
+def levels(s):
+    return {c["what"]: c["level"] for c in s["changes"]}
+
+
+def note(s):
+    (found,) = [c["note"] for c in s["changes"] if c["note"]]
+    return found
+
+
+# How much it matters
+
+
+def test_a_new_factor_or_offset_is_explained():
+    s = one_signal({"scale": "0.1,0"}, {"scale": "0.05,0"})
+    assert s["level"] == BREAKS
+    assert note(s) == "With the old file, values read as 2 times the real ones."
+    s = one_signal({"scale": "1,0", "unit": "degC"}, {"scale": "1,-40", "unit": "degC"})
+    assert note(s) == "With the old file, values read 40 degC too high."
+    s = one_signal({"scale": "2,0", "unit": "bar"}, {"scale": "1,-10", "unit": "bar"})
+    assert note(s) == "With the old file, 0 bar reads as 20 bar, and 100 bar as 220 bar."
+
+
+def test_the_same_value_in_another_unit_breaks_nothing():
+    s = one_signal({"scale": "0.036,0", "unit": "km/h"}, {"scale": "0.01,0", "unit": "m/s"})
+    assert levels(s) == {"factor": CHECK, "unit": CHECK}
+    assert note(s) == "The same value in another unit."
+    s = one_signal({"scale": "0.1,0", "unit": "km/h"}, {"scale": "0.1,0", "unit": "m/s"})
+    assert levels(s) == {"unit": CHECK} and "mean another unit" in note(s)
+    s = one_signal({"unit": "km/h"}, {"unit": "kph"})
+    assert levels(s) == {"unit": HARMLESS}
+    # Both have changed, and do not fit to each other.
+    s = one_signal({"scale": "0.1,0", "unit": "km/h"}, {"scale": "0.1,5", "unit": "m/s"})
+    assert levels(s)["offset"] == BREAKS
+
+
+def test_places_types_and_texts():
+    s = one_signal({}, {"place": "8|8@1+"})
+    assert levels(s) == {"start": BREAKS} and note(s) == "The old file reads other bits."
+    s = one_signal({}, {"place": "0|8@1-"})
+    assert levels(s) == {"type": BREAKS} and "large positive" in note(s)
+    assert "read as negative" in note(one_signal({"place": "0|8@1-"}, {}))
+    s = one_signal({"limits": "0|10", "to": "B"}, {"limits": "0|20", "to": "A"})
+    assert set(levels(s).values()) == {HARMLESS} and set(levels(s)) == {"maximum", "receivers"}
+
+    texts = 'VAL_ 256 S 0 "Off" 1 "{}" ;'
+    a, b = (dbc(message("M", 256, signal("S")), texts.format(x)) for x in ("On", "Error"))
+    (d,) = comparison.compare(a, b)["differences"]
+    assert d["level"] == CHECK and note(d["signals"][0]) == "The same number has another text."
+
+
+def test_messages_that_come_and_go():
+    a = dbc(message("A", 1, signal("X")), message("Old", 2, signal("Y", unit="bar")))
+    b = dbc(message("A", 1, signal("X")), message("Door", 2, signal("Z"), signal("Q", "8|1@1+")))
+    gone, new = sorted(comparison.compare(a, b)["differences"], key=lambda d: d["status"])[::-1]
+    # Not a new name: nothing but the ID is the same.
+    assert (gone["status"], gone["level"]) == ("removed", BREAKS)
+    assert gone["notes"] == ["Its ID now belongs to Door."]
+    assert (new["status"], new["level"]) == ("added", BREAKS)
+    assert new["notes"] == ["The old file reads it as Old."]
+    more = dbc(
+        message("A", 1, signal("X")),
+        message("Old", 2, signal("Y", unit="bar")),
+        message("N", 3, signal("Z")),
+    )
+    (free,) = comparison.compare(a, more)["differences"]
+    assert (free["status"], free["level"], free["notes"]) == ("added", CHECK, [])
+
+
+def test_a_j1939_id_with_another_priority_is_still_found():
+    def file(number):
+        attributes = (
+            'BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","reserved","J1939PG";\n'
+            'BA_DEF_DEF_ "VFrameFormat" "J1939PG";\n'
+            f'BA_ "VFrameFormat" BO_ {number} 3;'
+        )
+        return dbc(message("EEC1", number, signal("Speed")), attributes)
+
+    one = 0x80000000 | 0x0CF00400
+    for other, level in ((0x18F00400, CHECK), (0x0CF00500, BREAKS)):
+        (d,) = comparison.compare(file(one), file(0x80000000 | other))["differences"]
+        assert d["level"] == level
+
+
+# What belongs together
+
+BRAKE = [
+    signal("Pressure", "0|12@1+", "0.1,0", unit="bar"),
+    signal("Pedal", "16|8@1+", "0.4,0", unit="%"),
+    signal("Counter", "56|4@1+"),
+]
+LAMPS = [signal(f"Lamp{i}", f"{i}|1@1+") for i in range(3)]
+
+
+def test_a_message_with_another_name_and_id_is_found():
+    a = dbc(message("Brake", 100, *BRAKE), message("Lamps", 200, *LAMPS))
+    b = dbc(message("ESP_1", 300, *BRAKE), message("Lamps", 200, *LAMPS))
+    (d,) = comparison.compare(a, b)["differences"]
+    assert (d["before"]["name"], d["after"]["name"], d["sure"]) == ("Brake", "ESP_1", False)
+    assert {c["what"] for c in d["changes"]} == {"name", "id"} and not d["signals"]
+
+
+def test_the_content_counts_more_than_an_id():
+    """Both have a new name, and one has the ID that the other one had."""
+    a = dbc(message("Brake", 100, *BRAKE), message("Lamps", 200, *LAMPS))
+    b = dbc(message("Q1", 200, *BRAKE), message("Q2", 100, *LAMPS))
+    found = comparison.compare(a, b)["differences"]
+    assert {(d["before"]["name"], d["after"]["name"]) for d in found} == {
+        ("Brake", "Q1"),
+        ("Lamps", "Q2"),
+    }
+
+
+def test_things_with_numbers_are_not_mixed_up():
+    """Objects look the same, so it is never said for sure which one is which."""
+
+    def objects(first, name):
+        return dbc(
+            *(
+                message(
+                    f"{name}_{i}",
+                    first + i,
+                    signal(f"{name}_{i}_X", "0|12@1-", "0.1,0", unit="m"),
+                    signal(f"{name}_{i}_Y", "16|12@1-", "0.1,0", unit="m"),
+                    signal(f"{name}_{i}_V", "32|12@1-", "0.1,0", unit="m/s"),
+                )
+                for i in range(12)
+            )
+        )
+
+    found = comparison.compare(objects(100, "Object"), objects(103, "Radar_Object"))["differences"]
+    pairs = [d for d in found if d["status"] == "changed"]
+    assert len(pairs) >= 9
+    for d in pairs:
+        numbers = [re.findall(r"\d+", d[x]["name"]) for x in ("before", "after")]
+        assert numbers[0] == numbers[1]
+    found = comparison.compare(objects(100, "Object"), objects(103, "Q"))["differences"]
+    assert not any(d["sure"] for d in found if d["status"] == "changed")
+
+
+def test_signals_with_another_name_and_place():
+    def pairs(*new):
+        a = dbc(message("M", 1, signal("VehicleSpeed", "0|16@1+", "0.01,0", unit="km/h")))
+        (d,) = comparison.compare(a, dbc(message("M", 1, *new)))["differences"]
+        return [(s["before"], s["after"], s["sure"]) for s in d["signals"]]
+
+    speed = ("0.01,0", "0|0", "km/h")
+    assert pairs(signal("VehSpd", "16|16@1+", *speed)) == [("VehicleSpeed", "VehSpd", False)]
+    assert pairs(signal("VehSpd", "0|16@1+", *speed)) == [("VehicleSpeed", "VehSpd", True)]
+    # Another signal has its place now.
+    assert set(pairs(signal("Voltage", "0|16@1+", "0.001,0", unit="V"))) == {
+        ("VehicleSpeed", None, True),
+        (None, "Voltage", True),
+    }
+
+
+def test_signals_that_are_in_another_message_now():
+    a = dbc(message("Brake", 1, *BRAKE), message("Lamps", 2, *LAMPS, signal("Counter", "56|4@1+")))
+    b = dbc(
+        message("Brake", 1, BRAKE[0], BRAKE[2]),
+        message("Lamps", 2, *LAMPS, BRAKE[1], signal("Counter", "56|4@1+")),
+    )
+    found = {d["after"]["name"]: d["signals"] for d in comparison.compare(a, b)["differences"]}
+    assert [(s["status"], s["moved"]) for s in found["Brake"]] == [("removed", "Lamps")]
+    assert [(s["status"], s["moved"]) for s in found["Lamps"]] == [("added", "Brake")]
+
+    # One message was divided into two others.
+    parts = message("P1", 11, BRAKE[0]), message("P2", 12, BRAKE[1])
+    result = comparison.compare(dbc(message("Brake", 1, *BRAKE)), dbc(*parts))["differences"]
+    notes = {(d["after"] or d["before"])["name"]: d["notes"] for d in result}
+    assert notes == {
+        "Brake": ["Pedal is in P2 now.", "Pressure is in P1 now."],
+        "P1": ["Pressure is from Brake."],
+        "P2": ["Pedal is from Brake."],
+    }
+
+
+def test_all_buses_of_a_file():
+    text = samples_network.arxml()
+    old = parse(text.encode())
+    assert all(p.result["differences"] == [] for p in comparison.compare_all(old, old))
+    new = parse(text.replace("<SHORT-NAME>Doors<", "<SHORT-NAME>Body<").encode())
+    names = {(p.before.name, p.after.name) for p in comparison.compare_all(old, new)}
+    assert ("Doors", "Body") in names and len(names) == len(old)
+    first, *rest = old
+    found = comparison.compare_all(old, [first])
+    assert sum(p.after is None for p in found) == len(rest)
+    # A DBC file finds the bus that it belongs to.
+    can = [c for c in old if c.bus == 0]
+    (match,) = [p for p in comparison.compare_all([can[0]], old) if p.before]
+    assert match.after is can[0]
+
+
+# What it does to a workspace
+
+OLD = [
+    message("Brake", 100, *BRAKE),
+    message("Lamps", 200, *LAMPS),
+    message("Gone", 400, signal("Lost", "0|9@1+", unit="Nm")),
+]
+NEW = [
+    message("Brake", 100, BRAKE[0].replace("Pressure", "BrakePressure"), *BRAKE[1:]),
+    message("Lighting", 200, *LAMPS),
+]
+
+
+def test_signals_that_are_not_found_any_more():
+    found = {x.signal: x.new for x in database_usage.lost(dbc(*OLD), dbc(*NEW))}
+    # A message with another name does not matter as long as the signal is the only one.
+    assert found == {"Pressure": ("Brake", "BrakePressure"), "Lost": None}
+    twice = [*NEW, message("More", 500, *LAMPS)]
+    found = {x.signal: x.new for x in database_usage.lost(dbc(*OLD), dbc(*twice))}
+    assert found["Lamp1"] == ("Lighting", "Lamp1")
+
+
+def ref(name, group="Brake", source="CAN 1"):
+    return {"name": name, "group": group, "source": source}
+
+
+@pytest.fixture(scope="module")
+def files(client):
+    def upload(name, messages):
+        text = "\n".join(['VERSION "1"', "BU_: A B", *messages])
+        r = client.post(f"{API}/databases", files={"file": (name, text.encode())})
+        assert r.status_code == 201, r.text
+        return r.json()["id"]
+
+    return {"before": upload("brake1.dbc", OLD), "after": upload("brake2.dbc", NEW)}
+
+
+def test_displays_and_checks_get_the_new_names(client, files):
+    more = {"color": 3, "visible": True}
+    content = {
+        "version": 1,
+        "panes": [{"signals": [{**ref("Pressure"), **more}, ref("Pedal"), ref("Lost", "Gone")]}],
+        "computed": [
+            {"name": "P2", "unit": "", "formula": "x*2", "inputs": {"x": ref("Pressure")}}
+        ],
+    }
+    for name, body in (("Brakes", content), ("Lamps", {"panes": [{"signals": [ref("Lamp1")]}]})):
+        r = client.put(f"{API}/displays", json={"name": name, "content": body})
+        assert r.status_code == 200, r.text
+    conditions = [{"signal": ref("Pressure"), "operator": ">", "value": 80}]
+    r = client.put(f"{API}/checks", json={"name": "Hard", "conditions": conditions})
+    assert r.status_code == 200, r.text
+
+    url = f"{API}/databases/compare/usage"
+    found = {x["signal"]: x for x in client.get(url, params=files).json()}
+    assert set(found) == {"Pressure", "Lost"}
+    assert found["Pressure"]["new_signal"] == "BrakePressure" and found["Pressure"]["sure"]
+    assert found["Pressure"]["places"] == [
+        {"kind": "display", "name": "Brakes"},
+        {"kind": "check", "name": "Hard"},
+    ]
+    assert found["Lost"]["new_signal"] is None
+
+    chosen = [{"message": x["message"], "signal": x["signal"]} for x in found.values()]
+    r = client.post(url, json={**files, "signals": chosen})
+    assert r.status_code == 200 and r.json() == {"displays": 1, "checks": 1}, r.text
+    (brakes,) = [x for x in client.get(f"{API}/displays").json() if x["name"] == "Brakes"]
+    first, *rest = brakes["content"]["panes"][0]["signals"]
+    assert first == {**ref("BrakePressure"), **more} and rest == [ref("Pedal"), ref("Lost", "Gone")]
+    assert brakes["content"]["computed"][0]["inputs"] == {"x": ref("BrakePressure")}
+    (check,) = client.get(f"{API}/checks").json()["searches"]
+    assert check["conditions"][0]["signal"] == ref("BrakePressure")
+    assert [x["signal"] for x in client.get(url, params=files).json()] == ["Lost"]
+
+    # The other way round it is taken back.
+    back = {"before": files["after"], "after": files["before"]}
+    body = {**back, "signals": [{"message": "Brake", "signal": "BrakePressure"}]}
+    assert client.post(url, json=body).json() == {"displays": 1, "checks": 1}
+    (brakes,) = [x for x in client.get(f"{API}/displays").json() if x["name"] == "Brakes"]
+    assert brakes["content"] == content
+    client.delete(f"{API}/checks/{check['id']}")
+    for x in client.get(f"{API}/displays").json():
+        client.delete(f"{API}/displays/{x['id']}")
+
+
+def test_the_names_of_j1939_senders_are_kept():
+    lookup = database_usage.Lookup(dbc(*OLD), dbc(*NEW))
+    x = ref("Pressure", "Brake (SA 0x0B)")
+    assert database_usage._rename(x, lookup, {("Brake", "Pressure")})
+    assert x == ref("BrakePressure", "Brake (SA 0x0B)")
+    # A signal of an MF4 file with the same name is found too, but not one of another message.
+    assert lookup.find(ref("Pressure", "", "")) and not lookup.find(ref("Pressure", "Lamps"))
+
+
+# Which file describes a recording
+
+
+@pytest.fixture(scope="module")
+def recording(client, samples):
+    text = (samples / "sample.dbc").read_text()
+    changed = re.sub(r"(BO_ \d+ VehicleMotion): \d+", r"\1: 5", text)
+    assert changed != text
+    number = re.search(r"BO_ (\d+) BatteryStatus", text)[1]
+    changed = changed.replace(number, "77")
+    changed = changed.replace('"GenMsgCycleTime" BO_ 256 10;', '"GenMsgCycleTime" BO_ 256 40;')
+    ids = []
+    for name, content in (("fit1.dbc", text), ("fit2.dbc", changed)):
+        r = client.post(f"{API}/databases", files={"file": (name, content.encode())})
+        ids.append(r.json()["id"])
+    return upload_ready(client, samples / "sample.blf")["id"], ids
+
+
+def test_a_recording_says_which_file_fits(client, recording):
+    m, (right, wrong) = recording
+    url = f"{API}/databases/compare/recording/{m}"
+    for before, after, side in ((right, wrong, "before"), (wrong, right, "after")):
+        r = client.get(url, params={"before": before, "after": after})
+        assert r.status_code == 200, r.text
+        found = r.json()
+        assert found["fits"] == side and found["channel"] == 1
+        assert {x["what"] for x in found["signs"]} == {"id", "length", "cycle_ms"}
+        assert {x["fits"] for x in found["signs"]} == {side}
+        (length,) = [x for x in found["signs"] if x["what"] == "length"]
+        assert length["recorded"] == length[side] and length["message"] == "VehicleMotion"
+        (cycle,) = [x for x in found["signs"] if x["what"] == "cycle_ms"]
+        assert cycle["recorded"] == pytest.approx(10, abs=1) and cycle[side] == 10
+    same = client.get(url, params={"before": right, "after": right}).json()
+    assert same["fits"] is None and not same["signs"]
+    r = client.get(url, params={"before": right, "after": wrong, "channel": 9})
+    assert r.status_code == 404
+
+
+def test_a_recording_without_frames_says_nothing(client, samples, recording):
+    m = upload_ready(client, samples / "sample.mf4")["id"]
+    ids = dict(zip(("before", "after"), recording[1], strict=True))
+    r = client.get(f"{API}/databases/compare/recording/{m}", params=ids)
+    assert r.status_code == 409 and "no CAN frames" in r.json()["detail"]
+
+
+def test_all_buses_over_the_api(client):
+    r = client.post(
+        f"{API}/databases",
+        files={"file": ("all.arxml", samples_network.arxml().encode())},
+    )
+    file = r.json()
+    url = f"{API}/databases/compare/buses"
+    rows = client.get(url, params={"before": file["id"], "after": file["id"]}).json()
+    assert {(x["bus"], x["before"]) for x in rows} == {
+        (c["bus"], c["name"]) for c in file["clusters"]
+    }
+    assert all(x["before"] == x["after"] and x["same"] and not x["changed"] for x in rows)
+    kinds = {x["bus"]: x["before"] for x in rows}
+    ends = {"before": file["id"], "after": file["id"]}
+    r = client.get(
+        f"{API}/databases/compare",
+        params={**ends, "before_cluster": kinds[0], "after_cluster": kinds[1]},
+    )
+    assert r.status_code == 409

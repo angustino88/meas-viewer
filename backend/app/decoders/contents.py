@@ -1,18 +1,17 @@
-"""What a database file says about its messages, to read it, and to compare it with another file.
+"""What a database file says about its messages, to read it, and to compare it (`comparison.py`).
 
 Everything is described with plain numbers and texts, so that files of all formats can be compared.
 """
 
 import math
 from collections import defaultdict
-from collections.abc import Callable, Hashable, Iterable
+from collections.abc import Iterable
 from typing import NamedTuple
 
 from cantools.database.can import Message, Signal
 
 from app.decoders import containers, e2e
 from app.decoders.arxml import Cluster
-from app.decoders.bulk import signal_bits
 
 
 class Entry(NamedTuple):
@@ -139,126 +138,3 @@ def _ranges(numbers: Iterable[int]) -> str:
 def details(number: int, e: Entry) -> dict:
     signals = [{"name": s.name, **signal_facts(s)} for s in e.message.signals]
     return {**message_facts(e), **head(number, e), "signals": signals}  # `containers` as a list
-
-
-# Two files
-
-
-def compare(before: Cluster, after: Cluster) -> dict:
-    """What is different. Messages that are the same are only counted."""
-    old, new = list(enumerate(entries(before))), list(enumerate(entries(after)))
-    # A name says more than an ID, which can be given to another message in a new version. But the
-    # same frame can be in several slots of FlexRay. Those left with the same ID got a new name.
-    pairs, removed, added = _pairs(
-        old, new, lambda x: (_kind(x[1]), x[1].message.name, _identity(x[1])), _by_name, _by_id
-    )
-    differences, same = [], 0
-    for (i, a), (j, b) in pairs:
-        changes = _changes({"name": a.message.name}, {"name": b.message.name})
-        if _identity(a) != _identity(b):
-            changes.append({"what": "id", "before": a.id, "after": b.id})
-        changes += _changes(message_facts(a), message_facts(b))
-        signals = _compare_signals(a.message, b.message)
-        if changes or signals:
-            differences.append(_difference("changed", head(i, a), head(j, b), changes, signals))
-        else:
-            same += 1
-    differences += [_difference("removed", head(i, e), None) for i, e in removed]
-    differences += [_difference("added", None, head(j, e)) for j, e in added]
-    differences.sort(key=lambda d: order(d["after"] or d["before"]))
-    return {"differences": differences, "same": same}
-
-
-def _difference(status, before, after, changes=(), signals=()) -> dict:
-    return {
-        "status": status,
-        "before": before,
-        "after": after,
-        "changes": changes,
-        "signals": signals,
-    }
-
-
-def _kind(e: Entry) -> bool:
-    return bool(e.containers)
-
-
-def _identity(e: Entry) -> tuple:
-    return e.id, e.extended
-
-
-def _by_name(x: tuple[int, Entry]) -> Hashable:
-    return _kind(x[1]), x[1].message.name
-
-
-def _by_id(x: tuple[int, Entry]) -> Hashable:
-    # The cycles of FlexRay are a part of its ID. A PDU without a header has none.
-    return x[1].id is not None and (_kind(x[1]), *_identity(x[1]), x[1].repetition)
-
-
-def _pairs[T](old: list[T], new: list[T], *keys: Callable[[T], Hashable]) -> tuple:
-    """What belongs together: first by the first key, then of the rest by the next one. A key that
-    is False fits to nothing. Returns the pairs, and what is only on one side."""
-    pairs = []
-    for key in keys:
-        waiting = defaultdict(list)
-        for x in reversed(new):
-            waiting[key(x)].append(x)
-        rest = []
-        for x in old:
-            if (k := key(x)) is not False and waiting[k]:
-                pairs.append((x, waiting[k].pop()))
-            else:
-                rest.append(x)
-        left = {id(x) for found in waiting.values() for x in found}
-        old, new = rest, [x for x in new if id(x) in left]
-    return pairs, old, new
-
-
-def _compare_signals(a: Message, b: Message) -> list[dict]:
-    pairs, removed, added = _pairs(a.signals, b.signals, lambda s: s.name, _place)
-    result = []
-    for x, y in pairs:
-        facts = signal_facts(x), signal_facts(y)
-        if _same_bits(x, y):
-            for f in facts:
-                del f["start"], f["byte_order"]
-        if changes := _changes({"name": x.name}, {"name": y.name}) + _changes(*facts):
-            result.append(_difference("changed", x.name, y.name, changes))
-    result += [_difference("removed", x.name, None) for x in removed]
-    result += [_difference("added", None, x.name) for x in added]
-    for difference in result:
-        del difference["signals"]
-    return result
-
-
-def _place(s: Signal) -> Hashable:
-    return s.start, s.length, s.byte_order, _multiplexer(s)
-
-
-def _same_bits(x: Signal, y: Signal) -> bool:
-    """Inside of one byte, both byte orders mean the same, but count the start differently."""
-    bits = signal_bits(x)
-    return len({bit // 8 for bit in bits}) == 1 and bits == signal_bits(y)
-
-
-def _changes(before: dict, after: dict) -> list[dict]:
-    result = []
-    for what, a in before.items():
-        b = after[what]
-        if what == "values":  # only those that differ
-            different = sorted(
-                (k for k in {**a, **b} if a.get(k) != b.get(k)), key=lambda k: (len(k), k)
-            )
-            a, b = (", ".join(f"{k} = {x[k]}" for k in different if k in x) or None for x in (a, b))
-        if not _equal(a, b):
-            result.append({"what": what, "before": a, "after": b})
-    return result
-
-
-def _equal(a, b) -> bool:
-    """A factor can be calculated in one file and written with all digits in another."""
-    if isinstance(a, float) or isinstance(b, float):
-        numbers = isinstance(a, int | float) and isinstance(b, int | float)
-        return numbers and math.isclose(a, b, rel_tol=1e-9)
-    return a == b

@@ -889,10 +889,16 @@ class DatabaseMessage(DatabaseMessageHead):
     signals: list[DatabaseSignal]
 
 
+# breaks: values are wrong or missing with the other file. check: names, units, texts or times
+Importance = Literal["breaks", "check", "harmless"]
+
+
 class DatabaseChange(BaseModel):
     what: str  # a field of the message or signal
     before: bool | int | float | str | None
     after: bool | int | float | str | None
+    level: Importance
+    note: str | None  # what it does to the values, if that can be said
 
 
 class SignalDifference(BaseModel):
@@ -900,6 +906,9 @@ class SignalDifference(BaseModel):
     before: str | None  # its name
     after: str | None
     changes: list[DatabaseChange]
+    level: Importance
+    sure: bool  # False: probably the same signal with another name
+    moved: str | None  # removed or added: the message that has it in the other file
 
 
 class MessageDifference(BaseModel):
@@ -908,6 +917,9 @@ class MessageDifference(BaseModel):
     after: DatabaseMessageHead | None
     changes: list[DatabaseChange]
     signals: list[SignalDifference]
+    level: Importance
+    sure: bool  # False: probably the same message with another name
+    notes: list[str]
 
 
 class DatabaseComparison(BaseModel):
@@ -915,6 +927,94 @@ class DatabaseComparison(BaseModel):
     unread_after: int
     same: int  # messages without a difference
     differences: list[MessageDifference]
+
+
+class DatabasesCompared(BaseModel):
+    """One bus of each file. That of a DBC file has no name."""
+
+    before: str
+    after: str
+    before_cluster: str = ""
+    after_cluster: str = ""
+
+
+class BusComparison(BaseModel):
+    bus: int  # index in buses.NAMES
+    before: str | None  # its name. None: only the other file has it
+    after: str | None
+    messages: int
+    same: int  # messages, as all that follow
+    changed: int
+    added: int
+    removed: int
+    breaks: int
+    check: int
+    harmless: int
+
+
+class UsedIn(BaseModel):
+    kind: Literal["display", "check", "vehicle"]
+    name: str
+
+
+class LostSignal(BaseModel):
+    """It is used in the workspace, but the second file has no signal with its name."""
+
+    message: str
+    signal: str
+    new_message: str | None  # None: it is gone
+    new_signal: str | None
+    sure: bool  # False: probably this one
+    places: list[UsedIn]
+
+
+class LostName(BaseModel):
+    message: str
+    signal: str
+
+
+class DatabaseRename(DatabasesCompared):
+    signals: list[LostName] = Field(min_length=1, max_length=10_000)
+
+
+class DatabaseRenamed(BaseModel):
+    displays: int
+    checks: int
+
+
+class FitSign(BaseModel):
+    """Something in the recording that is like only one of the two files."""
+
+    message: str
+    id: int
+    extended: bool
+    what: Literal["id", "length", "cycle_ms"]  # id: only one file knows it
+    recorded: float | None
+    before: float | None
+    after: float | None
+    fits: Literal["before", "after"]
+
+
+class FitOfFile(BaseModel):
+    identifiers: int  # that the file knows
+    frames: int
+    signs: int
+
+
+class FitChannel(BaseModel):
+    channel: int
+    name: str
+
+
+class DatabaseFit(BaseModel):
+    channel: int
+    channels: list[FitChannel]
+    identifiers: int
+    frames: int
+    before: FitOfFile
+    after: FitOfFile
+    fits: Literal["before", "after"] | None  # None: it is not clear
+    signs: list[FitSign]
 
 
 class AttachRequest(BaseModel):

@@ -89,6 +89,8 @@ function nextVersion() {
     ['YawRate : 0|16@1- (0.01,0) [-200|200]', 'YawRate : 0|16@1- (0.01,0) [-163|163]'],
     ['BO_ 448 GPS_Position', 'BO_ 496 TirePressure: 4 ESP\n SG_ TirePressureFL : 0|8@1+ (0.02,0) [0|5] "bar" GPS\n SG_ TirePressureFR : 8|8@1+ (0.02,0) [0|5] "bar" GPS\n\nBO_ 448 GPS_Position'],
     [/BO_ 1315 Lane_NextRight.*?\n\n/s, ''],
+    [/\bLongAccel\b/g, 'AccelLongitudinal'], // a display and a check use it
+    [/\bGPS\b(?!_)/g, 'GNSS'], // a node with a new name, which nearly every message has
   ]
   let text = readFileSync(join(EXAMPLE, 'vehicle.dbc'), 'latin1').replaceAll('\r', '')
   for (const [from, to] of changes) {
@@ -97,6 +99,16 @@ function nextVersion() {
     if (text === before) throw new Error(`vehicle.dbc does not have ${from} any more`)
   }
   return Buffer.from(text, 'latin1')
+}
+
+/** A later version of the ARXML file: some names are new. */
+function nextNetwork(file) {
+  let text = readFileSync(file, 'utf8')
+  for (const [from, to] of [['MotorPdu', 'EnginePdu'], ['WindowState', 'WindowStatus'], ['<SHORT-NAME>Doors<', '<SHORT-NAME>Body<']]) {
+    if (!text.includes(from)) throw new Error(`sample_network.arxml does not have ${from} any more`)
+    text = text.replaceAll(from, to)
+  }
+  return Buffer.from(text)
 }
 
 export async function setup(folder, ann, bob, page) {
@@ -140,6 +152,7 @@ export async function setup(folder, ann, bob, page) {
   await attach(ann, network, ids.network, [arxml(1001), arxml(2001), arxml(4001)]) // LIN 1, FlexRay 1, Ethernet PDU 1
   ids.container = await upload(ann, network, join(samples, 'sample_container.blf'), 'sample_container.blf')
   await attach(ann, network, ids.container, [arxml(1)])
+  await addDatabase(ann, network, 'sample_network_v2.arxml', nextNetwork(join(samples, 'sample_network.arxml')))
   ids.nameless = await upload(ann, fresh, join(samples, 'sample.blf'), 'without_dbc.blf')
   await ask(ann, 'DELETE', `/measurements/${await upload(ann, network, join(samples, 'sample.asc'), 'wrong_file.asc')}`)
 

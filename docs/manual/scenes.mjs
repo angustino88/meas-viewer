@@ -60,10 +60,10 @@ async function cover(t, width, height) {
   return { page }
 }
 
-/** The page with the DBC and ARXML files of the test drives. A second file is compared. */
-async function library({ page, files, size, button }, first, second) {
-  await size(1240, 620)
-  await files('drives')
+/** The page with the DBC and ARXML files of a workspace. A second file is compared. */
+async function library({ page, files, size, button }, first, second, space = 'drives') {
+  await size(1240, 660)
+  await files(space)
   await button('Databases').click()
   for (const [label, file] of [['File', first], ['Compare with', second]]) {
     if (!file) continue
@@ -321,6 +321,27 @@ export const SCENES = {
   'database-compare': async (t) => {
     await library(t, 'vehicle.dbc', 'vehicle_v2.dbc')
     await t.page.getByRole('row', { name: /VehicleStatus/ }).click()
+  },
+  'database-usage': async (t) => {
+    await library(t, 'vehicle.dbc', 'vehicle_v2.dbc')
+    await t.button('Show where').click()
+    await t.page.waitForSelector('dialog[open] tbody tr')
+    return t.dialog()
+  },
+  'database-fit': async (t) => {
+    await library(t, 'vehicle.dbc', 'vehicle_v2.dbc')
+    await t.button('Check with a recording').click()
+    const select = t.page.getByRole('combobox', { name: 'Recording' })
+    await select.locator('option', { hasText: 'vehicle.blf' }).waitFor({ state: 'attached' })
+    await select.selectOption({ label: 'vehicle.blf' })
+    await t.page.waitForSelector('dialog[open] tbody tr')
+    return t.dialog()
+  },
+  'database-buses': async (t) => {
+    await library(t, 'sample_network.arxml', 'sample_network_v2.arxml', 'network')
+    await t.size(1240, 340)
+    await t.button('All buses').click()
+    await t.page.waitForSelector('.database-buses tbody tr')
   },
   trace: async (t) => {
     await t.size(1240, 820)

@@ -35,7 +35,7 @@
 - **Buses:** CAN, CAN FD, LIN, FlexRay and Ethernet from BLF and ASC, in one trace, with the PDUs and SOME/IP messages in Ethernet frames, see [LIN, FlexRay and Ethernet](#lin-flexray-and-ethernet)
 - **Trace:** every frame with ID, flags and all of its data, and error frames with their type, with or without a DBC or ARXML file. **Fixed position** shows one row per ID as at the probe, with its changed bytes
 - **DBC and ARXML decoding:** attach files per channel, also with [container PDUs](#container-pdus), later recordings with the same messages get them automatically, expand a frame to see its signals, draw any signal
-- **Databases:** look into DBC, ARXML, KCD and SYM files without a recording, and [compare two of them](#reading-and-comparing-them): new, removed and changed messages and signals, also as CSV
+- **Databases:** look into DBC, ARXML, KCD and SYM files without a recording, and [compare two of them](#reading-and-comparing-them): new, removed, renamed and changed messages and signals, what that does to the values, and which displays and checks need the new names
 - **J1939:** messages are matched by PGN, and each source address has its own signals
 - **Time:** whole nanoseconds everywhere
 - **Login and roles:** everyone signs in with Microsoft Entra ID (Azure AD), as a user or an administrator. Files are private until their owner shares them; administrators can open everything
@@ -520,8 +520,22 @@ recording. A file has up to 50 MB (`MV_MAX_DATABASE_BYTES`).
 
 ![Two versions of a DBC file](docs/manual/pictures/database-compare.webp)
 
-- **What belongs together:** messages with the same name, then those that are left with the same ID. Signals with the same name, then those that are
-  left at the same place. So a new name is one change, and not a removed and an added message.
+- **What belongs together:** messages with the same name, then those with the same ID and a similar name or the same signals. What is left is compared by its
+  content: signals with the same names, places and scaling. Names that many messages have, such as `Counter`, count little, and `Object_1` never belongs to
+  `Object_2`. Signals belong together by name, then by place when the name or the scaling fits. An ID or a place that was given to something else is no new name.
+  The page says **Probably renamed** when the name and also the ID or place are new. A signal that has moved to another message is found when each file
+  has its name only once.
+- **How important it is:** **Breaks decoding** is the ID, a FlexRay repetition, the place, byte order, type, factor, offset and multiplexer of a signal, and what is gone.
+  An added message is that too when the old file has another one with its ID. **Check it** is a name, unit, text, length, cycle time, container or protection, and what is new. The
+  rest is **Harmless**. A factor and a unit that change together, such as 0.036 km/h and 0.01 m/s, are the same value. So is a J1939 ID with the same PGN.
+- **Repeated changes:** from 5 messages on, the same change is one row, for names also the same part of them, such as `ESP_` and `ESP2_`. IDs and places are never
+  put together, nor what is only probable. The CSV has every message.
+- **Used in this workspace:** displays, checks and your own vehicle view, by the rule with which they find signals. **Use the new names** changes displays and checks for everyone in the
+  workspace, so it needs the right to edit. Checks have to run again after that. Searches in many recordings are not looked at, because they ask which
+  signal is meant, and neither are patterns such as `Wheel*` nor what somebody has open in a recording.
+- **Check with a recording:** by the IDs that only one file knows, and by lengths and cycle times (10% apart, as in the bus health) where the files differ. A file fits better when
+  more than twice as many messages speak for it. The channel is the one where the files know most IDs, and can be chosen.
+- **All buses:** those with the same name, then those of the same kind that have most messages in common, at least a fifth.
 - **What is compared:** of messages the name, ID, length, CAN FD, cycle time, send type, sender, comment, the repetition of a FlexRay slot, the containers of a
   PDU, and the end-to-end protection in an ARXML file. Of signals the name, place, byte order, type, factor, offset, unit, limits, initial value, names
   of values, multiplexer, receivers and comment.
@@ -529,8 +543,8 @@ recording. A file has up to 50 MB (`MV_MAX_DATABASE_BYTES`).
 - **Not compared:** other attributes of a DBC file, the list of nodes, signals of an ARXML file longer than 64 bits, and frames that could not be read. The
   page says how many frames these are.
 - **Other formats:** KCD and SYM files do not have everything that a DBC has. A SYM file does not say who sends a message, for example. So a comparison with one can show many small
-  differences. Without **Comments, nodes and limits too** there are fewer.
-- One bus is compared with one bus of the same kind. For an ARXML file, choose them one after the other: the other file follows to the bus with the same name.
+  differences. Without **Harmless** there are fewer.
+- One bus is compared with one bus of the same kind. When you choose another bus of one file, the other file follows to the bus with the same name.
 - Deleting a file from the library also ends that new recordings get it by themselves. A file that is attached to a recording cannot be deleted.
 
 ### Container PDUs

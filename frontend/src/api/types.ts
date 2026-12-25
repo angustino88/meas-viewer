@@ -675,11 +675,47 @@ export interface DatabaseMessage extends DatabaseMessageHead {
 }
 
 type DatabaseValue = boolean | number | string | null
-export interface DatabaseChange { what: string; before: DatabaseValue; after: DatabaseValue }
-interface Difference<T> { status: 'added' | 'removed' | 'changed'; before: T | null; after: T | null; changes: DatabaseChange[] }
-export type SignalDifference = Difference<string>
-export type MessageDifference = Difference<DatabaseMessageHead> & { signals: SignalDifference[] }
+/** breaks: with the other file, values are wrong or missing. check: names, units, texts or times are not the same */
+export type Importance = 'breaks' | 'check' | 'harmless'
+export interface DatabaseChange { what: string; before: DatabaseValue; after: DatabaseValue; level: Importance; note: string | null }
+interface Difference<T> {
+  status: 'added' | 'removed' | 'changed'
+  before: T | null
+  after: T | null
+  changes: DatabaseChange[]
+  level: Importance
+  sure: boolean // false: probably the same with another name
+}
+export type SignalDifference = Difference<string> & { moved: string | null } // the message that has it in the other file
+export type MessageDifference = Difference<DatabaseMessageHead> & { signals: SignalDifference[]; notes: string[] }
 export interface DatabaseComparison { unread_before: number; unread_after: number; same: number; differences: MessageDifference[] }
+
+/** One bus in two files. A name is null when only the other file has this bus. All numbers are messages. */
+export type BusComparison = { bus: number; before: string | null; after: string | null } & Record<'messages' | 'same' | MessageDifference['status'] | Importance, number>
+
+/** A signal that the workspace uses, and that has another name in the second file or is gone. */
+export interface LostSignal {
+  message: string
+  signal: string
+  new_message: string | null
+  new_signal: string | null
+  sure: boolean
+  places: { kind: 'display' | 'check' | 'vehicle'; name: string }[]
+}
+
+type FitSide = 'before' | 'after'
+interface FitOfFile { identifiers: number; frames: number; signs: number }
+/** Which of two files describes a recording better. */
+export interface DatabaseFit {
+  channel: number
+  channels: { channel: number; name: string }[]
+  identifiers: number
+  frames: number
+  before: FitOfFile
+  after: FitOfFile
+  fits: FitSide | null // null: it is not clear
+  signs: { message: string; id: number; extended: boolean; what: 'id' | 'length' | 'cycle_ms'; recorded: number | null; before: number | null; after: number | null; fits: FitSide }[]
+}
 
 export interface Attachment {
   id: string

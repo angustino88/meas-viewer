@@ -14,7 +14,6 @@ from app.api.deps import (
 from app.api.schemas import (
     AttachmentOut,
     AttachRequest,
-    DatabaseComparison,
     DatabaseContent,
     DatabaseMessage,
     DatabaseOut,
@@ -78,7 +77,7 @@ def upload_database(file: UploadFile, s: Db, w: EditWorkspace, storage: Storage)
     return DatabaseOut.model_validate(row, from_attributes=True)
 
 
-def _find(s: Db, user: User, database_id: str, needs: Role = Role.VIEW) -> BusDatabase:
+def find_database(s: Db, user: User, database_id: str, needs: Role = Role.VIEW) -> BusDatabase:
     row = s.get(BusDatabase, database_id)
     if row is None or row.workspace_id is None:
         raise HTTPException(404, "This file does not exist.")
@@ -86,28 +85,11 @@ def _find(s: Db, user: User, database_id: str, needs: Role = Role.VIEW) -> BusDa
     return row
 
 
-@router.get("/databases/compare")
-def compare_databases(
-    before: str,
-    after: str,
-    s: Db,
-    user: CurrentUser,
-    storage: Storage,
-    before_cluster: str = "",
-    after_cluster: str = "",
-) -> DatabaseComparison:
-    a = databases.cluster_of(_find(s, user, before), before_cluster, storage)
-    b = databases.cluster_of(_find(s, user, after), after_cluster, storage)
-    return DatabaseComparison(
-        unread_before=a.unread, unread_after=b.unread, **contents.compare(a, b)
-    )
-
-
 @router.get("/databases/{database_id}/messages")
 def list_messages(
     database_id: str, s: Db, user: CurrentUser, storage: Storage, cluster: str = ""
 ) -> DatabaseContent:
-    found = databases.cluster_of(_find(s, user, database_id), cluster, storage)
+    found = databases.cluster_of(find_database(s, user, database_id), cluster, storage)
     rows = [contents.row(i, e) for i, e in enumerate(contents.entries(found))]
     return DatabaseContent(unread=found.unread, messages=sorted(rows, key=contents.order))
 
@@ -121,7 +103,9 @@ def show_message(
     storage: Storage,
     cluster: str = "",
 ) -> DatabaseMessage:
-    found = contents.entries(databases.cluster_of(_find(s, user, database_id), cluster, storage))
+    found = contents.entries(
+        databases.cluster_of(find_database(s, user, database_id), cluster, storage)
+    )
     if not 0 <= number < len(found):
         raise HTTPException(404, "This message does not exist.")
     return DatabaseMessage(**contents.details(number, found[number]))
@@ -129,7 +113,7 @@ def show_message(
 
 @router.delete("/databases/{database_id}", status_code=204)
 def delete_database(database_id: str, s: Db, user: CurrentUser, storage: Storage) -> None:
-    row = _find(s, user, database_id, Role.EDIT)
+    row = find_database(s, user, database_id, Role.EDIT)
     used = s.scalar(select(func.count()).where(DatabaseAttachment.database_id == database_id))
     if used:
         raise HTTPException(409, f"This file is attached to {used} recording(s).")
