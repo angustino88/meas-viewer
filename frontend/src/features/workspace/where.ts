@@ -18,11 +18,14 @@ export function around(span: Range): Range {
   return { start: span.start - room, end: span.end + room }
 }
 
+/** From the first to the last data of several signals. */
+export const together = (spans: Range[]): Range | null =>
+  (spans.length ? { start: Math.min(...spans.map((x) => x.start)), end: Math.max(...spans.map((x) => x.end)) } : null)
+
 /** The part of the recording to show when all data in the graph is there. null: it can be seen in the whole recording too, or it is only one sample. */
 export function onlyPart(spans: Range[], full: Range): Range | null {
-  if (!spans.length) return null
-  const all = { start: Math.min(...spans.map((x) => x.start)), end: Math.max(...spans.map((x) => x.end)) }
-  return !isOne(all) && all.end - all.start < (full.end - full.start) * NARROW ? around(all) : null
+  const all = together(spans)
+  return all && !isOne(all) && all.end - all.start < (full.end - full.start) * NARROW ? around(all) : null
 }
 
 /** Whether a signal cannot be seen in this view, because its data is outside, or too narrow. */

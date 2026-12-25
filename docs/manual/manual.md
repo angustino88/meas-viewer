@@ -219,6 +219,7 @@ Type words in any order into the search above the list. They can also be in the 
 | Zoom to a part | Draw a rectangle with the left mouse button |
 | Go back one zoom | `Backspace` |
 | See everything | `F` fits the signals |
+| Go to the time with data | The target in the toolbar, or `Shift` `G`. It goes to the data of the selected signals, or of all when none is selected |
 | Move the view | Hold the right mouse button and drag |
 | Move only in time | `Shift` and the wheel, or drag the window in the overview |
 | Scale one axis | Turn the wheel over the axis, drag it to move it, double-click it to fit it |
@@ -226,7 +227,7 @@ Type words in any order into the search above the list. They can also be in the 
 | Change only the time or only the axes | **X**, **Y** or **XY** in the toolbar |
 | Change only the selected signals | **Selected** in the toolbar. **All** changes every signal again |
 
-**Where is the data?** Some signals have data only in a short part of a long recording. When you draw them, Meadas goes to this part by itself. `Backspace` or `F` shows the whole recording again. When you see an empty lane, click **Go to the data at …** in it:
+**Where is the data?** Some signals have data only in a short part of a long recording. When you draw them, Meadas goes to this part by itself. `Backspace` or `F` shows the whole recording again. When you see an empty lane, click **Go to the data at …** in it, or the target in the toolbar:
 
 ![KnockSensor has data only at the end of this recording](go-to-data.png)
 

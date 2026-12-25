@@ -3,6 +3,7 @@ import { formatDelta, formatSeconds, parseSeconds } from '../../shared/format'
 import { IconButton, type IconName } from '../../shared/ui'
 import { type Command, hint, run } from '../workspace/shortcuts'
 import { type ProbeName, useWorkspace } from '../workspace/store'
+import { dataTime } from './scaling'
 
 const Tool = ({ icon, command, disabled }: { icon: IconName; command: Command; disabled?: boolean }) => (
   <IconButton icon={icon} label={hint(command)} disabled={disabled} onClick={() => run(command)} />
@@ -13,7 +14,8 @@ const Choice = ({ command, on, children }: { command: Command; on: boolean; chil
 )
 
 export function Toolbar() {
-  const { panes, probes, probeCount, history, samples, active, axisMode, single, show } = useWorkspace()
+  const state = useWorkspace()
+  const { panes, probes, probeCount, history, samples, active, axisMode, single, show } = state
   const { stack, overlay } = useWorkspace.getState()
   const empty = !panes.length
   const shared = panes.length === 1 && panes[0]!.signals.length > 1
@@ -25,6 +27,7 @@ export function Toolbar() {
         <Tool icon="zoomIn" command="zoomIn" />
         <Tool icon="zoomOut" command="zoomOut" />
         <Tool icon="fitY" command="fit" />
+        <Tool icon="target" command="data" disabled={!dataTime(state)} />
         <Tool icon="stack" command="stack" disabled={empty || separate} />
         <Tool icon="home" command="home" />
       </div>
