@@ -55,6 +55,7 @@ export function tools(page, { ids, spaces }) {
       // The recording opens as another scene has left it, in an order that is never the same: back to a new one.
       ;(await at('trace/state')).resetTrace()
       ;(await at('analysis/bus')).resetBus()
+      ;(await at('analysis/diagnostics')).resetDiagnostics()
       ;(await at('analysis/events')).resetEvents()
       ;(await at('analysis/xy')).resetXy()
       ;(await at('analysis/values')).resetValues()

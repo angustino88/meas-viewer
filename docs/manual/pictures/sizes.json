@@ -25,6 +25,8 @@
   "database-values": [1240, 700],
   "databases": [1240, 640],
   "deleted-files": [720, 156],
+  "diagnostics": [1207, 553],
+  "diagnostics-identifiers": [560, 452],
   "displays": [1240, 560],
   "events": [1240, 800],
   "events-many": [1240, 780],

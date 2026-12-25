@@ -23,7 +23,14 @@ from can.io.blf import (
     CAN_MSG_STRUCT,
 )
 
-from app import samples_car, samples_functions, samples_network, samples_sensors, samples_traffic
+from app import (
+    samples_car,
+    samples_functions,
+    samples_network,
+    samples_sensors,
+    samples_traffic,
+    samples_uds,
+)
 from app.samples_sight import AXLE, HEIGHTS, RANGE, sight
 
 START = datetime(2026, 12, 22, 8, 0, 0, tzinfo=UTC)
@@ -240,7 +247,7 @@ def battery_frames(seconds: float):
         yield x + 0.003, 0, 0x500, False, (crc + content).ljust(32, b"\xaa")
 
 
-def can_messages(seconds: float, base: float):
+def can_messages(seconds: float, base: float, more=()):
     db = cantools.database.load_string(DBC, "dbc")
     events = []
     for name, period, offset in (
@@ -289,6 +296,7 @@ def can_messages(seconds: float, base: float):
             events.append((x + 0.0015, 1, 0x3A1, False, bytes([1, 0, 0xFF, i % 256])))
     events.extend(steering_frames(seconds))
     events.extend(battery_frames(seconds))
+    events.extend(more)
     events.sort(key=lambda e: e[0])
     for x, channel, can_id, extended, data in events:
         if can_id == 0x200 and 63.2 < x < 63.34:
@@ -308,12 +316,13 @@ def can_messages(seconds: float, base: float):
         )
 
 
-def write_can_log(path: Path, seconds: float) -> None:
+def write_can_log(path: Path, seconds: float, more=()) -> None:
+    """`more`: frames as in `can_messages`."""
     # python-can's writer stores float epoch seconds, so sample files are only as
     # precise as that. Real loggers write exact ticks, which the reader keeps.
     with can.Logger(path) as writer:
         errors, states = 0, list(STATES)
-        for message in can_messages(seconds, START.timestamp()):
+        for message in can_messages(seconds, START.timestamp(), more):
             while states and message.timestamp >= START.timestamp() + states[0][0]:
                 write_state(writer, *states.pop(0))
             if message.is_error_frame:
@@ -1214,6 +1223,7 @@ def write_all(folder: Path, seconds: float = 120) -> None:
     write_mf4(folder / "sample.mf4", seconds)
     write_can_log(folder / "sample.blf", seconds)
     write_can_log(folder / "sample.asc", seconds)
+    write_can_log(folder / "diagnostics.blf", 40, samples_uds.frames())
     (folder / "sample_network.arxml").write_text(samples_network.arxml())
     for name in ("sample_network.blf", "sample_network.asc"):
         samples_network.write_log(folder / name, seconds, START.timestamp())

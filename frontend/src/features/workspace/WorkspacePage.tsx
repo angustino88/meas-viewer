@@ -10,6 +10,8 @@ import { resetBus } from '../analysis/bus'
 import { BookmarkDialog } from '../analysis/BookmarkDialog'
 import { BookmarksPanel } from '../analysis/BookmarksPanel'
 import { ComputedDialog } from '../analysis/ComputedDialog'
+import { resetDiagnostics } from '../analysis/diagnostics'
+import { DiagnosticsPanel } from '../analysis/DiagnosticsPanel'
 import { resetEvents } from '../analysis/events'
 import { EventsPanel } from '../analysis/EventsPanel'
 import { HistogramPanel } from '../analysis/HistogramPanel'
@@ -50,12 +52,13 @@ import { leaveSession, useSession } from './session'
 import { type BottomPanel, hint, openRecording, run, useLayout, useShortcuts } from './shortcuts'
 import { type Removed, useWorkspace } from './store'
 
-const TALL = new Set<BottomPanel>(['table', 'histogram', 'spectrum', 'xy', 'vehicle'])
+const TALL = new Set<BottomPanel>(['table', 'histogram', 'spectrum', 'xy', 'vehicle', 'diagnostics'])
 const sizes = { list: 264, tall: 45 } // px and %. As they were in the file before
 const TABS: { panel: BottomPanel; name: string; can?: true }[] = [ // `can`: only for CAN logs
   { panel: 'trace', name: 'Trace', can: true }, { panel: 'statistics', name: 'Statistics P1 to P2' }, { panel: 'events', name: 'Events' },
   { panel: 'table', name: 'Table' }, { panel: 'histogram', name: 'Histogram' }, { panel: 'spectrum', name: 'Spectrum' }, { panel: 'xy', name: 'XY plot' },
   { panel: 'vehicle', name: 'Vehicle' }, { panel: 'bookmarks', name: 'Bookmarks' }, { panel: 'bus', name: 'Bus health', can: true },
+  { panel: 'diagnostics', name: 'Diagnostics', can: true },
 ]
 
 export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
@@ -71,7 +74,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
   const setBottom = (bottom: BottomPanel | null) => useLayout.setState({ bottom })
 
   useEffect(() => {
-    const clear = () => { reset(); resetEvents(); resetBus(); resetXy(); resetValues(); resetVehicle(); stopPlay(); resetTrace(); resetLive() }
+    const clear = () => { reset(); resetEvents(); resetBus(); resetDiagnostics(); resetXy(); resetValues(); resetVehicle(); stopPlay(); resetTrace(); resetLive() }
     clear()
     return () => { void leaveSession(id); clear() }
   }, [id, reset])
@@ -202,6 +205,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
                     {bottom === 'xy' && <div className="tab-body"><XyPanel measurementId={id} groups={groups} /></div>}
                     {bottom === 'vehicle' && <div className="tab-body"><VehiclePanel measurementId={id} groups={groups} start={m.start_time_ns} canLog={!!canLog} /></div>}
                     {canLog && bottom === 'bus' && <div className="tab-body"><BusPanel measurementId={id} filename={m.filename} groups={groups} mine={m.mine} /></div>}
+                    {canLog && bottom === 'diagnostics' && <div className="tab-body"><DiagnosticsPanel measurementId={id} filename={m.filename} /></div>}
                   </section>
                 </Panel>
               </>

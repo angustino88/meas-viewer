@@ -21,6 +21,7 @@ You need a current browser, such as Edge, Chrome or Firefox, and your company ac
 | Keep a view, or give results to others | [Keep and share your work](#keep) |
 | Look for a problem together with others | [Look at a recording together](#live) |
 | Look at frames and check a bus | [Bus logs and trace](#trace), [Bus health](#bus-health) |
+| Read trouble codes and other diagnostics of a tester | [Diagnostics](#diagnostics) |
 | See the car, the traffic and the driver assistance | [The vehicle view](#vehicle) |
 | Let an AI find signals | [AI suggestions](#ai) |
 | Manage people and storage | [Administration](#administration) |
@@ -772,6 +773,54 @@ It also finds out by itself how a checksum is calculated: it tries the usual kin
 
 ![The load of the CAN channels](bus-load.png)
 
+# Diagnostics {#diagnostics}
+
+The panel **Diagnostics** reads what a tester and the ECUs have said to each other on CAN and CAN FD: trouble codes (DTCs), identifiers such as the VIN, sessions, routines and software downloads. The language is UDS, ISO 14229-1. You do not need a DBC or ARXML file.
+
+## Read requests and responses {#read-diagnostics}
+
+1. Open a BLF or ASC file, and click **Diagnostics** below the graph.
+2. Each row is a request with the response of one ECU. Click a row: P1 goes there, and the right side shows both messages.
+3. On the right, move the mouse over a line. Its bytes are marked.
+4. Click the small arrow in front of a DTC to see its status alone.
+5. **Trace** in the first column shows the frames of this ECU and the tester at this time.
+
+![The answer with 11 DTCs. The bytes of the first one are marked](diagnostics.png)
+
+| Column | Meaning |
+|---|---|
+| **Request → response** | The CAN IDs of the tester and of the ECU |
+| **Service** | What was asked for. `0x19` reads DTCs, `0x22` reads data, `0x14` deletes DTCs |
+| **Response** | The answer in a few words. A refusal is red, with its code (NRC) |
+| **After** | How long the ECU has needed. `+1`: it has asked once for more time |
+
+## Find a message {#find-diagnostics}
+
+| You want to | Do this |
+|---|---|
+| Find a DTC, an identifier or a word | Type it into the search: `P0301`, `VIN`, `0x22`. With several words, all must fit |
+| See only one ECU or one service | Choose it in **All ECUs** or **All services** |
+| See what was refused | Choose **Negative responses** in **All results** |
+| See requests without an answer | Choose **No answer** in **All results** |
+| See messages with lost frames or wrong lengths | Choose **Damaged or unusual** in **All results** |
+| Also see the service that only keeps the session open | Tick **Tester present** |
+
+The arrow above the list saves what it shows as CSV.
+
+::: note
+Some data stay as bytes. A message does not say how long the data of an identifier are, or what they mean. Only a description file of the ECU knows that, and Meadas cannot read such files yet. It says so, and does not guess.
+:::
+
+## When an ECU is missing {#diagnostic-ids}
+
+Meadas finds the CAN IDs by itself, from what the frames contain. To change them:
+
+1. Click **Identifiers**.
+2. Enter the ID of the requests and the ID of the responses of each ECU. **Add ECU** makes a new line.
+3. Click **Use these identifiers**. **Find automatically** goes back.
+
+![The identifiers that were found](diagnostics-identifiers.png)
+
 # The vehicle view {#vehicle}
 
 The panel **Vehicle** (`Shift` `V`) draws the car at P1, from the signals in the recording. It shows its path, its lamps and doors, and everything that its radars and cameras saw. When P1 moves, the car moves.
@@ -963,9 +1012,10 @@ The installation, the login and all settings of the server are described in the 
 | Signals of one pattern in **Events** | 5,000 |
 | Windows in one live session | 50 |
 | Values in one export | 10 million |
+| Messages in **Diagnostics** | The first 100,000 |
 | Stay signed in | 12 hours |
 
-Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and K-Line, raw CAN frames inside MF4 files, and J1939 messages longer than 8 bytes.
+Not possible yet, among other things: diagnostics over Ethernet (DoIP) and description files of ECUs (ODX, CDD), LDF and FIBEX files, PCAP files, MOST and K-Line, raw CAN frames inside MF4 files, and J1939 messages longer than 8 bytes.
 
 # Questions and answers {#faq}
 
@@ -999,6 +1049,9 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 **The counter or checksum of my message is not checked.**
 : Look into **Bus health**, **Counters and CRCs**. If the signal is not in the list, add its name in **Counter and CRC names**. If the result is unknown, choose the algorithm.
 
+**“Diagnostics” finds nothing, although a tester was connected.**
+: The logger must have recorded the channel of the tester. If you know the CAN IDs, enter them in **Identifiers**. Diagnostics over Ethernet, and CAN with an address in the first byte of each frame, cannot be read yet.
+
 **A bus off is shown as “Unknown state”.**
 : BLF files only hold a code for it that is not publicly described. Save the log as ASC to see its name.
 
@@ -1023,5 +1076,6 @@ These recordings are invented, so you can use them for training and demonstratio
 | `country_road.blf` | Overtaking (28). Deer on the road (54). Faults of the camera and the radar (40 to 66) |
 | `roadworks.blf` | The car steers around a lost box (57 to 60). Leaves the lane (46). A car behind brakes late (94) |
 | `parking.blf` | Leaves a parking place (4 to 22). A door opens in front of a bicycle (59 to 62). Electric car |
+| `diagnostics.blf` | Needs no file. Open **Diagnostics**: 11 DTCs are read (12) and deleted (18), an ECU does not answer (21), an answer with a lost frame (24.8), a software download (30 to 35) |
 
 For your own cars, there are empty mapping tables: `docs/vehicle_mapping_template.csv` for one sensor, and `docs/vehicle_mapping_template_sensors.csv` for several.

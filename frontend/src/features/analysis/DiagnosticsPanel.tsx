@@ -1,0 +1,242 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { type FormEvent, useEffect, useMemo, useState } from 'react'
+import { api } from '../../api/client'
+import type { DiagnosticField, DiagnosticMessage, Diagnostics } from '../../api/types'
+import { channelName, channelShort } from '../../shared/buses'
+import { download } from '../../shared/download'
+import { formatCount, formatLength, formatSeconds } from '../../shared/format'
+import { Dialog, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
+import { csvText } from './busTable'
+import { choicesOf, chosenExchanges, type DiagnosticResult, diagnosticsTable, type Exchange, exchangesOf, linksOf, type Pair, pairsOf, RESULTS, resultText, sidText, useDiagnostics } from './diagnostics'
+import { showRange } from './events'
+import { type Column, RowList } from './RowList'
+import { useSorted } from './sorting'
+import { useLayout } from '../workspace/shortcuts'
+
+/** Requests of a tester and the responses of the ECUs: UDS on CAN. Nothing has to be attached for it. */
+export function DiagnosticsPanel({ measurementId, filename }: { measurementId: string; filename: string }) {
+  const client = useQueryClient()
+  const state = useDiagnostics()
+  const { links, ecu, service } = state
+  const [picked, setPicked] = useState<number | null>(null)
+  const [choosing, setChoosing] = useState(false)
+  const queryKey = ['diagnostics', measurementId, links]
+  const query = useQuery({
+    queryKey,
+    queryFn: () => api.diagnostics(measurementId, links),
+    staleTime: Infinity,
+    refetchInterval: (q) => (q.state.data?.status === 'pending' ? 500 : false),
+  })
+  const data = query.data
+  const all = useMemo(() => (data?.status === 'ready' ? exchangesOf(data) : []), [data])
+  const choices = useMemo(() => choicesOf(all), [all])
+  const rows = useMemo(() => chosenExchanges(all, state), [all, state])
+  useEffect(() => setPicked(null), [data])
+  // A display can be from a recording with other ECUs.
+  const ready = data?.status === 'ready'
+  useEffect(() => {
+    if (!ready) return
+    if (ecu && !choices.ecus.some((x) => x.key === ecu)) useDiagnostics.setState({ ecu: null })
+    if (service !== null && !choices.services.some((x) => x.sid === service)) useDiagnostics.setState({ service: null })
+  }, [ready, choices, ecu, service])
+
+  if (query.error) {
+    return (
+      <Notice tone="error">{query.error.message}
+        {links && <> <button type="button" className="link" onClick={() => useDiagnostics.setState({ links: '' })}>Find the identifiers automatically</button></>}
+      </Notice>
+    )
+  }
+  if (data?.status === 'failed') {
+    return (
+      <Notice tone="error">The diagnostics could not be read: {data.error}{' '}
+        <button type="button" className="link" onClick={async () => client.setQueryData(queryKey, await api.diagnostics(measurementId, links, true))}>Try again</button>
+      </Notice>
+    )
+  }
+  if (data?.status !== 'ready') return <p className="empty"><Spinner label="Looking for diagnostics" /></p>
+
+  const save = () => download(new Blob([csvText(diagnosticsTable(rows, data.ids))], { type: 'text/csv' }), `${filename.replace(/\.[^.]*$/, '')}_diagnostics.csv`)
+  const current = picked !== null && rows.some((r) => r.row === picked) ? all[picked]! : null
+  return (
+    <div className="bus">
+      <div className="trace-tools">
+        <label className="search">
+          <Icon name="search" />
+          <input type="search" placeholder="DTC, DID, service or ID" aria-label="Filter by DTC, identifier or service" value={state.search} onChange={(e) => useDiagnostics.setState({ search: e.target.value })} />
+        </label>
+        {choices.ecus.length > 1 && (
+          <select aria-label="ECU" value={ecu ?? ''} onChange={(e) => useDiagnostics.setState({ ecu: e.target.value || null })}>
+            <option value="">All ECUs</option>
+            {choices.ecus.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}
+          </select>
+        )}
+        <select className="services" aria-label="Service" value={service ?? ''} onChange={(e) => useDiagnostics.setState({ service: e.target.value ? Number(e.target.value) : null })}>
+          <option value="">All services</option>
+          {choices.services.map((x) => <option key={x.sid} value={x.sid}>{x.name}</option>)}
+        </select>
+        <select aria-label="Result" value={state.result ?? ''} onChange={(e) => useDiagnostics.setState({ result: (e.target.value || null) as DiagnosticResult | null })}>
+          <option value="">All results</option>
+          {Object.entries(RESULTS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
+        <label className="inline" title="Testers send this service all the time, so that the ECU stays in its session"><input type="checkbox" checked={state.present} onChange={(e) => useDiagnostics.setState({ present: e.target.checked })} /> Tester present</label>
+        <button type="button" title="Which CAN identifiers are used for diagnostics" onClick={() => setChoosing(true)}>Identifiers{links && ' (own)'}</button>
+        <IconButton icon="download" label="Save this list as a CSV file" disabled={!rows.length} onClick={save} />
+        <span className="muted small" role="status">{formatCount(rows.length)} of {formatCount(all.length)} rows</span>
+      </div>
+      <IdentifiersDialog open={choosing} onClose={() => setChoosing(false)} data={data} own={!!links} />
+      {data.until_ns !== null && <Notice tone="warning">This recording has very many diagnostic messages. The list ends at {formatSeconds(data.until_ns, 3)} s.</Notice>}
+      {!all.length ? <p className="empty">No diagnostic messages (UDS on CAN) were found. If you know which CAN identifiers they have, enter them in “Identifiers”.</p>
+        : !rows.length ? <p className="empty">No diagnostic message matches this filter.</p>
+          : (
+            <div className="diagnostics">
+              <Exchanges rows={rows} picked={picked} pick={setPicked} />
+              <Details measurementId={measurementId} links={links} of={current} data={data} />
+            </div>
+          )}
+    </div>
+  )
+}
+
+const columnsFor = (extended: boolean): Column[] => [
+  { title: 'Show', width: '40px', hint: 'Only the frames of this ECU and the tester in the trace, at this time' },
+  { title: 'Start (s)', width: '64px', right: true },
+  { title: 'Ch', width: '16px', right: true },
+  { title: 'Request → response', width: extended ? '172px' : '108px', hint: 'CAN identifiers of the request and of the ECU that answers' },
+  { title: 'Service', width: 'minmax(90px, 1fr)' },
+  { title: 'Request', width: 'minmax(100px, 1.3fr)' },
+  { title: 'Response', width: 'minmax(120px, 1.7fr)' },
+  { title: 'After', width: '72px', right: true, hint: 'From the end of the request to the beginning of the final response. +1: the ECU has asked for more time once (NRC 0x78)' },
+]
+
+function Exchanges({ rows: chosen, picked, pick }: { rows: Exchange[]; picked: number | null; pick: (row: number) => void }) {
+  const { rows, sorting } = useSorted(chosen, [null, null, null, (r) => r.ids, (r) => r.sid, (r) => r.asked || null, (r) => resultText(r), (r) => r.after_ns])
+  const columns = useMemo(() => columnsFor(chosen.some((r) => r.ecu.extended)), [chosen])
+  const at = picked === null ? -1 : rows.findIndex((r) => r.row === picked)
+  function show(i: number) {
+    pick(rows[i]!.row)
+    showRange(rows[i]!)
+  }
+  return (
+    <RowList label="Diagnostic messages" columns={columns} sorting={sorting} count={rows.length} selected={at < 0 ? null : at} pick={show}
+      action={(i) => (
+        <button type="button" className="link" aria-label={`Show ${rows[i]!.service} in the trace`} onClick={() => {
+          show(i)
+          useLayout.setState({ bottom: 'trace', tracing: { messages: rows[i]!.messages, t_ns: rows[i]!.start_ns } })
+        }}>Trace</button>
+      )}
+      cells={(i) => {
+        const r = rows[i]!
+        const result = resultText(r)
+        const wrong = r.state === 'negative' || r.state === 'pending'
+        return [
+          '', formatSeconds(Math.round(r.start_ns / 1e6) * 1e6, 3), <span title={channelName(r.channel)}>{channelShort(r.channel)}</span>, <span title={r.ids}>{r.ids}</span>,
+          <span title={r.service}><b>{sidText(r.sid)}</b> {r.service}</span>, <span title={r.asked}>{r.request_id === null ? <span className="muted">not recorded</span> : r.asked}</span>,
+          <span title={[result, r.problem].filter(Boolean).join('\n')} className={wrong ? 'error-text' : r.state === 'none' || r.state === 'silent' ? 'muted' : ''}>
+            {r.problem && <span className="error-text" aria-label="Damaged or unusual"><Icon name="warning" size={13} /></span>} {r.problem && !r.answered && r.state !== 'none' ? r.problem : result}
+          </span>,
+          r.after_ns === null ? '–' : `${formatLength(r.after_ns)}${r.pending ? ` +${r.pending}` : ''}`,
+        ]
+      }} />
+  )
+}
+
+/** Both messages of a row, byte by byte. */
+function Details({ measurementId, links, of, data }: { measurementId: string; links: string; of: Exchange | null; data: Diagnostics }) {
+  const found = useQuery({
+    queryKey: ['diagnostic', measurementId, links, of?.row], enabled: !!of, staleTime: Infinity,
+    queryFn: () => api.diagnostic(measurementId, links, of!.row),
+  })
+  if (!of) return <aside className="diagnostic"><p className="empty">Click a row to see its bytes.</p></aside>
+  if (found.error) return <aside className="diagnostic"><Notice tone="error">{found.error.message}</Notice></aside>
+  if (!found.data) return <aside className="diagnostic"><p className="empty"><Spinner label="Loading" /></p></aside>
+  const { request, response } = found.data
+  const from = (i: number | null) => (i === null ? '' : of.ids.split(' → ')[i === of.request_id ? 0 : 1])
+  return (
+    <aside className="diagnostic" aria-label="Request and response" key={of.row}>
+      {request && <Message title="Request" from={from(of.request_id)!} message={request} />}
+      {response ? <Message title="Response" from={from(of.response_id)!} message={response} /> : <p className="muted">{resultText(of)}</p>}
+      {data.links.length > 0 && of.pending > 0 && <p className="muted small">Before that, the ECU has asked for more time {of.pending === 1 ? 'once' : `${of.pending} times`} (NRC 0x78).</p>}
+    </aside>
+  )
+}
+
+const BYTES = 1024 // that are drawn one by one
+
+function Message({ title, from, message: { data, length, fields, problem, note } }: { title: string; from: string; message: DiagnosticMessage }) {
+  const [marked, setMarked] = useState<DiagnosticField | null>(null)
+  const bytes = useMemo(() => (data.match(/../g) ?? []).slice(0, BYTES), [data])
+  const known = data.length / 2
+  return (
+    <section>
+      <h3>{title} <span className="muted small">{from}, {formatCount(length)} byte{length === 1 ? '' : 's'}</span></h3>
+      {problem && <Notice tone="warning">{problem}</Notice>}
+      <p className="diagnostic-bytes" aria-label="Bytes">
+        {bytes.map((b, i) => <span key={i} className={marked && i >= marked.first && i < marked.first + marked.length ? 'byte-found' : ''}>{b}</span>)}
+        {length > bytes.length && <span className="muted"> … {known < length && !problem ? 'the rest is not kept' : ''}</span>}
+      </p>
+      <Fields of={fields} mark={setMarked} />
+      {note && <p className="muted small">{note}</p>}
+    </section>
+  )
+}
+
+function Fields({ of, mark }: { of: DiagnosticField[]; mark: (field: DiagnosticField | null) => void }) {
+  return (
+    <ul className="diagnostic-fields">
+      {of.map((f) => {
+        const line = <><span className="muted">{f.name}</span> {f.value}</>
+        const over = { onPointerOver: (e: React.PointerEvent) => { e.stopPropagation(); mark(f) }, onPointerLeave: () => mark(null) }
+        // The line of a DTC says its status already.
+        return <li key={f.first + f.name} {...over}>{f.children.length ? <details open={f.name !== 'DTC'}><summary>{line}</summary><Fields of={f.children} mark={mark} /></details> : line}</li>
+      })}
+    </ul>
+  )
+}
+
+function IdentifiersDialog({ open, onClose, data, own }: { open: boolean; onClose: () => void; data: Diagnostics; own: boolean }) {
+  return (
+    <Dialog title="Identifiers of the diagnostics" open={open} onClose={onClose} className="identifiers-dialog">
+      {open && <Identifiers data={data} own={own} done={onClose} />}
+    </Dialog>
+  )
+}
+
+const EMPTY: Pair = { channel: '1', request: '', response: '' }
+
+function Identifiers({ data, own, done }: { data: Diagnostics; own: boolean; done: () => void }) {
+  const [pairs, setPairs] = useState<Pair[]>(() => (data.links.length ? pairsOf(data) : [EMPTY]))
+  const [error, setError] = useState('')
+  const set = (i: number, patch: Partial<Pair>) => { setError(''); setPairs(pairs.map((p, n) => (n === i ? { ...p, ...patch } : p))) }
+  const use = (links: string) => { useDiagnostics.setState({ links, ecu: null, service: null }); done() }
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    const result = linksOf(pairs)
+    if ('error' in result) setError(result.error)
+    else use(result.links)
+  }
+  return (
+    <form onSubmit={submit}>
+      <p>{own ? 'These are your own identifiers.' : 'These identifiers were found by what their frames contain.'} Change them if an ECU is missing or wrong. An identifier for requests to all ECUs, such as 0x7DF, has a line for each ECU that answers.</p>
+      <table className="identifiers">
+        <thead><tr><th>CAN channel</th><th>Request ID</th><th>Response ID</th><th /></tr></thead>
+        <tbody>
+          {pairs.map((p, i) => (
+            <tr key={i}>
+              <td><input type="number" min={1} max={999} required aria-label={`CAN channel of line ${i + 1}`} value={p.channel} onChange={(e) => set(i, { channel: e.target.value })} /></td>
+              <td><input spellCheck={false} placeholder="7E0" aria-label={`Request ID of line ${i + 1}`} value={p.request} onChange={(e) => set(i, { request: e.target.value })} /></td>
+              <td><input spellCheck={false} placeholder="7E8" aria-label={`Response ID of line ${i + 1}`} value={p.response} onChange={(e) => set(i, { response: e.target.value })} /></td>
+              <td><IconButton icon="close" label={`Remove line ${i + 1}`} onClick={() => setPairs(pairs.filter((_, n) => n !== i))} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div><button type="button" onClick={() => setPairs([...pairs, { ...EMPTY, channel: pairs.at(-1)?.channel ?? '1' }])}><Icon name="plus" /> Add ECU</button></div>
+      <footer>
+        <span className="error-text" role="alert">{error}</span>
+        {own && <button type="button" onClick={() => use('')}>Find automatically</button>}
+        <button type="submit" className="primary">Use these identifiers</button>
+      </footer>
+    </form>
+  )
+}

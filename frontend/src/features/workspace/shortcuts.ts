@@ -11,7 +11,7 @@ import { stepFile } from './openFiles'
 import { chooseSignals } from './signalFile'
 import { type ProbeName, PROBES, useWorkspace } from './store'
 
-export type BottomPanel = 'trace' | 'statistics' | 'events' | 'table' | 'bookmarks' | 'histogram' | 'spectrum' | 'xy' | 'vehicle' | 'bus'
+export type BottomPanel = 'trace' | 'statistics' | 'events' | 'table' | 'bookmarks' | 'histogram' | 'spectrum' | 'xy' | 'vehicle' | 'bus' | 'diagnostics'
 
 /** Signals whose properties are open, and the legend row next to which they are shown. */
 interface Styling { ids: string[]; x: number; top: number; bottom: number }

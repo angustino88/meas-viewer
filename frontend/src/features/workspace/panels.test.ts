@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Group, SignalInfo } from '../../api/types'
 import { resetBus, setLimit, useBus } from '../analysis/bus'
+import { resetDiagnostics, useDiagnostics } from '../analysis/diagnostics'
 import { newCondition, resetEvents, toQuery, useEvents } from '../analysis/events'
 import { resetXy, useXy } from '../analysis/xy'
 import { USUAL, useColumns } from '../trace/columns'
@@ -16,7 +17,7 @@ const signal = (id: string, name: string) => ({ id, name, unit: '', kind: 'numer
 const recording = (n: string, names = ['Speed', 'Torque']) => [{ id: `${n}g`, name: 'Engine', kind: 'decoded', source: 'CAN 1', sample_count: 10, state: 'READY', signals: names.map((x) => signal(n + x, x)) }] as unknown as Group[]
 
 function clear(canLog = true) {
-  resetTrace(); resetEvents(); resetBus(); resetXy()
+  resetTrace(); resetEvents(); resetBus(); resetDiagnostics(); resetXy()
   openRecording('m', canLog)
 }
 beforeEach(() => {
@@ -147,4 +148,21 @@ it('opens a recording with the panels as they were left', () => {
   restoreSession(readSession('old'), groups)
   expect(useLayout.getState()).toMatchObject({ bottom: 'bus', pins })
   expect(useTrace.getState().filter).toEqual(NO_FILTER)
+})
+
+it('keeps the choice in the diagnostics, but nothing that is damaged', () => {
+  const chosen = { search: 'P0301', service: 0x19, ecu: '1-7E8', result: 'negative' as const, present: true, links: '1-7E0.1-7E8,1-712.' }
+  useDiagnostics.setState(chosen)
+  useLayout.setState({ bottom: 'diagnostics' })
+  const saved = parsePanels(stored(capturePanels(recording('a'))))
+  clear()
+  applyPanels(saved, recording('b'))
+  expect(useDiagnostics.getState()).toEqual(chosen)
+  expect(useLayout.getState().bottom).toBe('diagnostics')
+  expect(parsePanels({ diagnostics: { search: 5, service: 'x', ecu: '?', result: 'y', links: '1-7E0' } }).diagnostics)
+    .toEqual({ search: '', service: null, ecu: null, result: null, present: false, links: '' })
+  // A measurement file has no frames.
+  clear(false)
+  applyPanels(saved, recording('b'))
+  expect(useLayout.getState().bottom).toBe('statistics')
 })

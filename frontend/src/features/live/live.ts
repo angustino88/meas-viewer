@@ -5,6 +5,7 @@ import type { Group, LiveAnswer } from '../../api/types'
 import { formatSeconds } from '../../shared/format'
 import { reloadBookmarks } from '../analysis/bookmarks'
 import { useBus } from '../analysis/bus'
+import { useDiagnostics } from '../analysis/diagnostics'
 import { useEvents } from '../analysis/events'
 import { stopPlay } from '../analysis/play'
 import { useHistogram, useSpectrum, useTable } from '../analysis/values'
@@ -211,7 +212,7 @@ export function startLive(id: string): () => void {
     }
     addEventListener('pagehide', goodbye)
     stops.push(() => removeEventListener('pagehide', goodbye))
-    stops.push(...[useWorkspace, useLayout, useTrace, useTracePlace, useEvents, useBus, useXy, useHistogram, useSpectrum, useTable, useVehicle].map((store) => store.subscribe(changed)))
+    stops.push(...[useWorkspace, useLayout, useTrace, useTracePlace, useEvents, useBus, useDiagnostics, useXy, useHistogram, useSpectrum, useTable, useVehicle].map((store) => store.subscribe(changed)))
     next(join)
   })
   running = {

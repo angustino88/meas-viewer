@@ -528,6 +528,24 @@ export const SCENES = {
     return t.dialog()
   },
 
+  // ------------------------------------------------------------------ diagnostics
+  diagnostics: async (t) => {
+    await t.size(1240, 820)
+    await t.open('diagnostics', { bottom: 'diagnostics', list: false, lanes: [] })
+    await higher(t, 200)
+    await t.page.getByRole('row', { name: /11 DTCs/ }).click()
+    // The bytes of the DTC below the mouse are marked.
+    await t.page.hover('.diagnostic-fields summary:has-text("P0301-00")')
+    return t.around('.bottom', 0)
+  },
+  'diagnostics-identifiers': async (t) => {
+    await t.size(1240, 820)
+    await t.open('diagnostics', { bottom: 'diagnostics', list: false, lanes: [] })
+    await t.button('Identifiers').click()
+    await t.page.waitForSelector('dialog[open] input')
+    return t.dialog()
+  },
+
   // ------------------------------------------------------------------ vehicle
   'vehicle-path': (t) => vehicle(t, 'vehicle', 40, { view: 'path', whole: true }),
   'vehicle-around': (t) => vehicle(t, 'vehicle', 64, { view: 'around' }),

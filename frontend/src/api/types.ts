@@ -581,6 +581,35 @@ export interface BusHealth {
   pdus: BusPdu[]
 }
 
+/** A request with the response of one ECU. The numbers of identifiers are places in `Diagnostics.ids`. */
+export interface DiagnosticRow extends TimeRange {
+  request_id: number | null
+  response_id: number | null
+  sid: number
+  service: string
+  asked: string
+  answered: string
+  state: 'positive' | 'negative' | 'pending' | 'silent' | 'none' | 'alone' // silent: no answer wanted. alone: a response without a request
+  after_ns: number | null
+  pending: number // how often the ECU has asked for more time
+  problem: string | null
+}
+export interface Diagnostics {
+  status: 'ready'
+  ids: Pick<Identifier, 'channel' | 'can_id' | 'extended'>[]
+  links: [request: number | null, response: number | null][]
+  until_ns: number | null // where the list ends, when there were too many messages
+  rows: DiagnosticRow[]
+}
+export interface DiagnosticField { name: string; value: string; first: number; length: number; children: DiagnosticField[] }
+export interface DiagnosticMessage {
+  data: string // hexadecimal, only the beginning of long flash data
+  length: number
+  fields: DiagnosticField[]
+  problem: string | null
+  note: string | null // what only a description file of the ECU could tell
+}
+
 export interface Frame {
   frame: number
   t_ns: number

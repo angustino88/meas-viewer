@@ -1,0 +1,132 @@
+import { create } from 'zustand'
+import type { DiagnosticRow, Diagnostics } from '../../api/types'
+import { channelCell, channelName, idText } from '../../shared/buses'
+import { keyOf } from '../trace/messages'
+import type { Cell } from './busTable'
+
+export const RESULTS = { negative: 'Negative responses', none: 'No answer', problem: 'Damaged or unusual' }
+export type DiagnosticResult = keyof typeof RESULTS
+export interface DiagnosticsState {
+  search: string
+  service: number | null
+  ecu: string | null // the key of its identifier, as in the trace
+  result: DiagnosticResult | null
+  present: boolean // also "tester present", which is sent all the time
+  links: string // identifiers of the user, as in the address of the API. Empty: found automatically
+}
+const initial: DiagnosticsState = { search: '', service: null, ecu: null, result: null, present: false, links: '' }
+export const useDiagnostics = create<DiagnosticsState>()(() => initial)
+export const resetDiagnostics = () => useDiagnostics.setState(initial)
+
+const TESTER_PRESENT = 0x3e
+const KEY = String.raw`\d{1,3}-[0-9A-F]{1,8}x?`
+export const LINKS = new RegExp(`^(${KEY})?\\.(${KEY})?(,(${KEY})?\\.(${KEY})?)*$`)
+
+type Id = Diagnostics['ids'][number]
+const keyFor = (id: Id) => keyOf({ ...id, error: false })!
+export const sidText = (sid: number) => `0x${sid.toString(16).toUpperCase().padStart(2, '0')}`
+
+/** A row with what the list shows of it. */
+export interface Exchange extends DiagnosticRow {
+  row: number // in the whole list
+  channel: number
+  ecu: Id // that answers, or should have
+  ids: string // "0x7E0 → 0x7E8"
+  messages: string[] // for the trace
+}
+
+export function exchangesOf({ ids, links, rows }: Diagnostics): Exchange[] {
+  const partners = new Map<number, number[]>()
+  for (const [request, response] of links) if (request !== null && response !== null) partners.set(request, [...(partners.get(request) ?? []), response])
+  return rows.map((r, row) => {
+    // Without an answer: the one ECU that is asked with this identifier, but not if there are several.
+    const all = partners.get(r.request_id ?? -1) ?? []
+    const answering = r.response_id ?? (all.length === 1 ? all[0]! : null)
+    const ecu = ids[answering ?? r.request_id!]!
+    const both = [r.request_id, r.response_id].map((i) => (i === null ? null : ids[i]!))
+    return {
+      ...r, row, ecu, channel: ecu.channel, ids: both.map((id) => (id ? idText(id) : '–')).join(' → '),
+      messages: [...new Set([r.request_id, answering].filter((i) => i !== null).map((i) => keyFor(ids[i]!)))],
+    }
+  })
+}
+
+const isResult = (r: Exchange, result: DiagnosticResult) =>
+  (result === 'problem' ? !!r.problem || r.state === 'alone' : result === 'none' ? r.state === 'none' || r.state === 'pending' : r.state === 'negative')
+
+/** Several words, each of which has to be there. */
+export function chosenExchanges(all: Exchange[], { search, service, ecu, result, present }: Omit<DiagnosticsState, 'links'>): Exchange[] {
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean)
+  return all.filter((r) => {
+    if (r.sid === TESTER_PRESENT && !present && service !== TESTER_PRESENT) return false
+    if ((service !== null && r.sid !== service) || (ecu && keyFor(r.ecu) !== ecu) || (result && !isResult(r, result))) return false
+    const text = words.length ? `${r.ids} ${sidText(r.sid)} ${r.service} ${r.asked} ${r.answered} ${r.problem ?? ''}`.toLowerCase() : ''
+    return words.every((w) => text.includes(w))
+  })
+}
+
+/** What can be chosen in the lists above the table. */
+export function choicesOf(all: Exchange[]): { services: { sid: number; name: string }[]; ecus: { key: string; name: string }[] } {
+  const services = new Map(all.map((r) => [r.sid, r.service]))
+  const ecus = new Map(all.map((r) => [keyFor(r.ecu), r.ecu]))
+  const several = new Set(all.map((r) => r.channel)).size > 1
+  return {
+    services: [...services].sort(([a], [b]) => a - b).map(([sid, name]) => ({ sid, name: `${sidText(sid)} ${name}` })),
+    ecus: [...ecus].sort(([, a], [, b]) => a.channel - b.channel || a.can_id - b.can_id).map(([key, id]) => ({ key, name: `${several ? `${channelName(id.channel)}, ` : ''}${idText(id)}` })),
+  }
+}
+
+export function resultText({ state, answered, sid, pending }: Pick<DiagnosticRow, 'state' | 'answered' | 'sid' | 'pending'>): string {
+  if (state === 'silent') return 'No answer wanted'
+  if (state === 'none') return 'No answer'
+  if (state === 'pending') return `Only “pending”${pending > 1 ? `, ${pending} times` : ''}`
+  return answered || (state === 'negative' ? `Negative response to ${sidText(sid)}` : 'OK')
+}
+
+/** As a table for another program. Times are plain numbers there. */
+export const diagnosticsTable = (rows: Exchange[], ids: Id[]): Cell[][] => {
+  const name = (i: number | null) => (i === null ? null : idText(ids[i]!))
+  return [
+    ['Start (s)', 'Channel', 'Request ID', 'Response ID', 'Service', 'Name', 'Request', 'Result', 'Response', 'Response time (ms)', 'Pending', 'Problem'],
+    ...rows.map((r) => [
+      (r.start_ns / 1e9).toFixed(6), channelCell(r.channel), name(r.request_id), name(r.response_id), sidText(r.sid), r.service, r.asked,
+      r.state === 'alone' ? 'without a request' : r.state === 'none' ? 'no answer' : r.state === 'silent' ? 'no answer wanted' : r.state,
+      r.answered, r.after_ns === null ? null : r.after_ns / 1e6, r.pending, r.problem,
+    ]),
+  ]
+}
+
+// The dialog in which the user enters the identifiers
+
+export interface Pair { channel: string; request: string; response: string }
+
+export const pairsOf = ({ ids, links }: Diagnostics): Pair[] => links.map((pair) => {
+  const [request, response] = pair.map((i) => (i === null ? '' : idText(ids[i]!)))
+  return { channel: String(ids[pair[0] ?? pair[1]!]!.channel), request: request!, response: response! }
+})
+
+/** "7E0", "0x7E0" or "18DA10F1". One with more than three digits is extended, as in the trace. */
+function readId(text: string, channel: string): string | null {
+  const found = /^(?:0x)?([0-9a-f]{1,8})(x?)$/i.exec(text.trim())
+  if (!found) return null
+  const digits = found[1]!
+  const extended = digits.length > 3 || !!found[2]
+  const id = parseInt(digits, 16)
+  if (id > (extended ? 0x1fffffff : 0x7ff)) return null
+  return `${channel}-${id.toString(16).toUpperCase()}${extended ? 'x' : ''}`
+}
+
+/** The text for the API, or what is wrong. */
+export function linksOf(pairs: Pair[]): { links: string } | { error: string } {
+  const used = pairs.filter((p) => p.request.trim() || p.response.trim())
+  if (!used.length) return { error: 'Enter at least one identifier.' }
+  const parts: string[] = []
+  for (const p of used) {
+    const sides = [p.request, p.response].map((x) => (x.trim() ? readId(x, p.channel) : ''))
+    const wrong = [p.request, p.response].find((_, i) => sides[i] === null)
+    if (wrong !== undefined) return { error: `“${wrong.trim()}” is not an identifier. Enter hexadecimal digits, such as 7E0 or 18DA10F1.` }
+    if (sides[0] === sides[1]) return { error: `Requests and responses cannot both have ${p.request.trim()}.` }
+    parts.push(sides.join('.'))
+  }
+  return { links: [...new Set(parts)].join(',') }
+}

@@ -1,5 +1,6 @@
 import { run, type Command, type BottomPanel, useLayout } from '../workspace/shortcuts'
 import busHealth from './pictures/bus-health.webp'
+import diagnostics from './pictures/diagnostics.webp'
 import events from './pictures/events.webp'
 import exporting from './pictures/export.webp'
 import files from './pictures/files.webp'
@@ -106,6 +107,23 @@ export const TOPICS: Topic[] = [
     ],
     tips: ['**Messages** shows the cycle time and the longest gap of every message, next to the planned one. Click **Findings** or **Longest** there to see the worst first.'],
     open: { label: 'Open the bus health', run: panel('bus') },
+  },
+  {
+    id: 'diagnostics', title: 'Read trouble codes (DTCs)', picture: diagnostics, manual: 'read-diagnostics', canLogOnly: true,
+    steps: [
+      'Open **Diagnostics**. Requests of a tester and the responses of the ECUs are found by themselves, for UDS on CAN and CAN FD. No file is needed.',
+      'Choose **0x19 ReadDTCInformation** in **All services** to see only DTCs, or type one into the search, such as `P0301`.',
+      'Click a row. P1 goes there.',
+      'The right side shows the request and the response. Move the mouse over a line to see its bytes.',
+      'An ECU is missing? Enter its CAN IDs in **Identifiers**.',
+    ],
+    tips: [
+      '**After** is the time that the ECU has needed. `+1` means that it has asked once for more time.',
+      '**All results** finds negative responses, requests without an answer, and damaged messages.',
+      '**Trace** shows the frames of this ECU and the tester at this time.',
+      'What the data of an identifier mean is only known to a description file of the ECU. Without it, they stay as bytes.',
+    ],
+    open: { label: 'Open the diagnostics', run: panel('diagnostics') },
   },
   {
     id: 'rule', title: 'Make your own check', picture: rule, manual: 'quick',

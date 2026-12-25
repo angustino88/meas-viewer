@@ -18,7 +18,15 @@ from app.domain.models import (
 from app.processing.compute import compute_group
 from app.processing.ingest import ingest
 from app.processing.series import convert_group, decode_group
-from app.services import archives, auto_checks, bus_health, databases, jobs, usage
+from app.services import (
+    archives,
+    auto_checks,
+    bus_health,
+    databases,
+    diagnostics,
+    jobs,
+    usage,
+)
 from app.services.cleanup import mark_deleting
 from app.storage.local import get_storage
 
@@ -101,6 +109,8 @@ def _run(job_id: str, measurement_id: str, kind: str, payload: dict) -> None:
         compute_group(measurement_id, payload["group_id"], storage, report)
     elif kind == "bus":
         bus_health.run(measurement_id, storage, report)
+    elif kind == "diagnostics":
+        diagnostics.run(measurement_id, payload["links"], storage, report)
     elif kind == "check":
         auto_checks.run(measurement_id, storage, report)
     else:

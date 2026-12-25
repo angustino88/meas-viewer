@@ -1,5 +1,5 @@
 import type {
-  AiFoundList, AiSignals, AiVehicle, Attachment, AuthConfig, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
+  AiFoundList, AiSignals, AiVehicle, Attachment, AuthConfig, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Duplicate, EventList, EventQuery, ExportRequest,
   Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ReviewedFiles, Match, Meanings, Measurement, Member, Method, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   NamedSignal, Report, Trash, UploadState, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows,
 } from './types'
@@ -238,6 +238,11 @@ export const api = {
   removeSearch: (id: string) => send<void>('DELETE', `/searches/${id}`),
   busHealth: (id: string, retry = false) =>
     request<BusHealth | { status: 'pending' } | { status: 'failed'; error: string }>(`${m(id)}/bus-health${retry ? '?retry=true' : ''}`),
+
+  diagnostics: (id: string, links: string, retry = false) =>
+    request<Diagnostics | { status: 'pending' } | { status: 'failed'; error: string }>(`${m(id)}/diagnostics?${new URLSearchParams({ links, ...(retry && { retry: 'true' }) })}`),
+  diagnostic: (id: string, links: string, row: number) =>
+    request<{ request: DiagnosticMessage | null; response: DiagnosticMessage | null }>(`${m(id)}/diagnostics/${row}?${new URLSearchParams({ links })}`),
 
   checkNames: (workspace: string | null) => request<CheckNames & { known: KnownAlgorithm[] }>(at('/check-names', workspace)),
   tryChecksum: (id: string, body: { channel: number; can_id: number; extended: boolean; pdu: string | null; signal: string; formula: string } & Protected) => send<ChecksumTry>('POST', `/measurements/${id}/checksum-formula`, body),

@@ -12,6 +12,7 @@
 - **Event search:** find every time range in which conditions on signals are true, also across different sample rates, or check all signals with a name such as `*_Status` at once
 - **Search in many recordings:** the same search in any number of recordings, also of cars whose signals have other names, units or texts. One table shows all hits, and a click opens the recording there
 - **Bus health:** lost frames, live counters, checksums (CRC), invalid values, error frames, cycle times and bus load
+- **Diagnostics:** UDS on CAN and CAN FD (ISO 14229-1): DTCs with their status, identifiers, sessions, routines and downloads, each request with its response and response time, without any file
 - **Computed signals:** ready formulas for faults and common values, or your own ones over any signals, with derivative, integral, moving mean and conditions
 - **Table:** the recorded samples as rows, one for each sample or each change of a signal, with the values of the others at this time
 - **Histogram:** how long a signal had which values or was in which state, and a click lists every such time range
@@ -208,6 +209,7 @@ objects, and for some functions the states "Off" or "Driver override".
 Attach `sample_network.arxml` to LIN 1, FlexRay 1 and Ethernet PDU 1.
 `sample_container.blf` and `.asc` hold CAN FD frames with several PDUs in each. Attach the same ARXML file to CAN 1, see [Container PDUs](#container-pdus).
 In it, `MotorPdu` has wrong checksums at 3.0 s and is missing once at 7.0 s.
+`diagnostics.blf` holds a tester that talks to four ECUs, see [Diagnostics](#diagnostics-uds). It is also in [`docs/example`](docs/example).
 
 ```bash
 cd backend && python -m app.samples ../samples
@@ -819,6 +821,7 @@ A display also has the choices in the panels below the graph, so a check is made
 | Trace | Chronological or fixed position, all filters, the bytes to find, sorting, **Link to probe** and pinned rows |
 | Events | The conditions. If they were searched, the search starts by itself |
 | Bus health | The open view, search, kind, channel, **Report from** and the bit rates that you chose |
+| Diagnostics | The search, the chosen ECU, service and result, **Tester present** and your own identifiers |
 | Table | The signal that gives the rows, samples or changes, and **Link to probe** |
 | Histogram, Spectrum | The signal if you chose one there, the time range and the other choices |
 | XY plot | Both signals and the time range |
@@ -1603,6 +1606,34 @@ A measured length that does not fit its frame is not used. A log has the sample 
 say the synchronization jump width (SJW). Files that were uploaded before this was added lack the bit timing until they are
 uploaded again.
 
+### Diagnostics (UDS)
+
+![Diagnostics of a tester and four ECUs](docs/diagnostics.png)
+
+**Diagnostics** lists each request of a tester with the response of one ECU, for UDS (ISO 14229-1) on CAN and CAN FD. No DBC or ARXML
+file is needed, and it works for recordings that were uploaded before this was added too: only the stored frames are read.
+
+| Step | How |
+|---|---|
+| Find the identifiers | An identifier counts when at least 95% of its frames fit the transport protocol and begin with a service of UDS, and when its responses fit the requests before them. The usual ones (0x7DF, 0x7E0 to 0x7EF, 0x18DAxxxx, 0x18DBxxxx) count without an answer too. **Identifiers** changes them |
+| Put messages together | ISO 15765-2 with normal addressing, also longer than 4095 bytes. When a frame is missing, only its own message is damaged |
+| Request and response | A response must repeat the service and, where the standard says so, the sub-function or the identifier. NRC 0x78 ("response pending") only announces the final response. **After** is the time from the end of the request to the beginning of the final response |
+| Meaning | ISO 14229-1:2020, and the reports of service 0x19 that it has withdrawn, because older ECUs still use them |
+
+| Service | What is read |
+|---|---|
+| 0x19 ReadDTCInformation | All sub-functions: DTCs, status, severity, counters and masks. Snapshots and extended data as far as they can be split |
+| 0x22, 0x2E, 0x2F | Identifiers with the names of the standard (0xF180 to 0xF19F). The data as text, if they are text, otherwise as bytes |
+| 0x10, 0x11, 0x14, 0x27, 0x28, 0x31, 0x34 to 0x37, 0x3E, 0x85 | Every field |
+| Others, and OBD (0x01 to 0x0A) | The name and the bytes |
+
+- **Data that cannot be split:** a message does not say how long the data of an identifier or of a record are. They are only split where it is
+  certain, for example after a VIN. Otherwise the rest stays together, and a text says why.
+- **Status bits:** an ECU says which of the 8 bits it supports. **Status bits of the ECU** lists those that it does not, so a missing bit there does not mean "no".
+- **Damaged or unusual** are messages with lost frames, too few or too many bytes, and responses that nobody has asked for.
+- **Limits:** the first 100,000 messages of a recording, and the first 64 bytes of each block of a download.
+- Diagnostics with an address in the first byte of each frame (extended and mixed addressing) are not found.
+
 ## How it works
 
 ```text
@@ -1676,6 +1707,7 @@ Settings are environment variables that start with `MV_`, listed in `backend/app
 - Raw CAN frames stored inside MF4 files (these groups are skipped with a note)
 - J1939 messages longer than 8 bytes
 - LDF and FIBEX files. LIN and FlexRay need an ARXML file for their signals
+- Diagnostics over Ethernet (DoIP), LIN and FlexRay, extended and mixed addressing on CAN, and the names and units of an ECU from ODX, PDX or CDD files
 - Raw Ethernet recordings (PCAP), and the parts of Ethernet that are listed [above](#lin-flexray-and-ethernet)
 - MOST and K-Line, and the events of LIN and FlexRay that are no frames, such as wake-up and sleep
 - A faster BLF reader: python-can needs roughly half an hour for an 8 GB BLF file

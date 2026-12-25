@@ -971,6 +971,26 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .bus { display: flex; flex-direction: column; height: 100%; }
 .bus .trace-tools { flex: none; }
 .checks-sum { flex: none; padding: 5px 10px; }
+.diagnostics { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 32%); min-height: 0; }
+.diagnostics .row-list { min-width: 0; }
+.diagnostic { overflow: auto; padding: 6px 12px 12px; border-left: 1px solid var(--line); }
+.diagnostic h3 { margin: 8px 0 4px; font-size: 14px; }
+.diagnostic-bytes { margin: 0 0 6px; font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
+.diagnostic-bytes span:not(.muted) { display: inline-block; padding: 0 3px; border-radius: 2px; }
+.diagnostic-bytes .byte-found { background: var(--strong); color: var(--on-strong); }
+.diagnostic-fields { margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.diagnostic-fields li { padding: 2px 4px; overflow-wrap: anywhere; }
+.diagnostic-fields li:hover:not(:has(li:hover)) { background: var(--raised); }
+.diagnostic-fields summary { cursor: pointer; }
+.diagnostic-fields .diagnostic-fields { padding-left: 18px; }
+.trace-tools .services { width: 190px; }
+.identifiers-dialog { width: 560px; }
+.identifiers-dialog form { display: grid; gap: 12px; }
+.identifiers { width: 100%; border-collapse: collapse; }
+.identifiers th { padding: 0 8px 4px 0; text-align: left; font-weight: 600; font-size: 13px; }
+.identifiers td { padding: 0 8px 6px 0; }
+.identifiers input { width: 100%; font-family: var(--mono); }
+.identifiers td:last-child { width: 30px; padding-right: 0; }
 .loads { flex: 1; overflow: auto; padding: 8px 12px; }
 .load { padding: 10px 0 4px; }
 .load-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
