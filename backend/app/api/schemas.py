@@ -68,9 +68,12 @@ class MeasurementOut(BaseModel):
     created_at: datetime
     last_opened_at: datetime
     expires_at: datetime | None
+    live: list[str] = []  # names of the people in a live session, only in the list of recordings
 
     @classmethod
-    def of(cls, m: Measurement, access: Access) -> MeasurementOut:
+    def of(
+        cls, m: Measurement, access: Access, live: dict[str, list[str]] | None = None
+    ) -> MeasurementOut:
         fields = {name: getattr(m, name) for name in cls.model_fields if hasattr(m, name)}
         start = None if m.start_time_ns is None else str(m.start_time_ns)
         inside = access.role(m.workspace_id) is not None
@@ -86,6 +89,7 @@ class MeasurementOut(BaseModel):
                 "checks": CheckResultOut.model_validate(m.check, from_attributes=True)
                 if inside and m.check
                 else None,
+                "live": (live or {}).get(m.id, []),
             }
         )
 
@@ -158,6 +162,50 @@ class ViewIn(BaseModel):
 
 class ViewOut(BaseModel):
     content: dict | None
+
+
+# Made by the browser window for itself. The server ties it to the person who has joined with it.
+LiveClient = Annotated[str, Field(pattern="^[0-9a-f]{32}$")]
+
+
+class LiveJoin(BaseModel):
+    client: LiveClient
+    state: dict  # what the window shows. Counts when it starts the session, or takes control
+
+
+class LivePointer(BaseModel):
+    """A place in the graph. Every window has other sizes, so it is said by what is there."""
+
+    t: int | None = Field(default=None, ge=-(2**62), le=2**62)  # ns. None: in the legend
+    y: float | None = Field(default=None, ge=0, le=1)  # in the lane, from the top
+    lane: str | None = Field(default=None, max_length=64)  # ID of a signal in it
+    signal: str | None = Field(default=None, max_length=64)  # ID of the curve
+
+
+class LiveSync(BaseModel):
+    client: LiveClient
+    known: int  # LiveOut.seq of the last answer
+    state: dict | None = None  # when it has changed. Only counts from the one with control
+    following: bool = True
+    pointer: LivePointer | None = None
+    mark: LivePointer | None = None  # “look here”, for some seconds
+
+
+class LivePersonOut(BaseModel):
+    client: str
+    name: str
+    following: bool
+    pointer: LivePointer | None
+    mark: LivePointer | None
+
+
+class LiveOut(BaseModel):
+    leader: str | None  # client. None: the one with control has left
+    seq: int
+    state: dict | None  # None: still the one that the browser knows
+    people: list[LivePersonOut]
+    bookmarks: str  # another text when somebody has changed them
+    signals: str  # the same for DBC files and computed signals
 
 
 class WorkspaceIn(BaseModel):

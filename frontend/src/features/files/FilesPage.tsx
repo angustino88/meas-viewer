@@ -8,6 +8,7 @@ import { FormatBadge, Icon, IconButton, Notice, ThemeButton } from '../../shared
 import { CheckCell } from '../checks/CheckCell'
 import { ChecksDialog } from '../checks/ChecksDialog'
 import { Guide } from '../guide/Guide'
+import { liveAddress } from '../live/state'
 import { useMe, UserMenu } from '../login/Login'
 import { SpaceDialog } from '../spaces/SpaceDialog'
 import { SpaceMenu } from '../spaces/SpaceMenu'
@@ -222,6 +223,7 @@ function FileRow({ m, space, targets, choose, chosen, select }: { m: Measurement
             ? <button type="button" className="link" onClick={open}>{m.filename}</button>
             : <span>{m.filename}</span>}
           {space && m.shared && <span className="tag shared">Shared with everyone</span>}
+          {m.live.length > 0 && <a className="tag live" href={liveAddress(m.id)} title={`${m.live.join(', ')} ${m.live.length === 1 ? 'is' : 'are'} in the live session of this recording. Click to join`}><Icon name="live" size={13} /> Live: {m.live.length > 2 ? `${m.live.length} people` : m.live.join(', ')}</a>}
           {(m.frame_count !== null || m.archive_path) && (
             <div className="muted small">
               {[m.frame_count !== null && `${formatCount(m.frame_count)} frames`, m.archive_path && `from ${origin(m)}`].filter(Boolean).join(', ')}

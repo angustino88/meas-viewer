@@ -36,6 +36,7 @@
   "guide": [1200, 560],
   "histogram": [1240, 780],
   "learned-signals": [860, 596],
+  "live": [1240, 620],
   "login": [1240, 700],
   "manual": [1240, 640],
   "many-signals": [1207, 496],

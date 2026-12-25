@@ -26,6 +26,7 @@ interface Layout {
   time: boolean
   palette: boolean
   displays: boolean
+  live: boolean // the menu to start or join a live session
   exporting: boolean
   filming: boolean
   computing: { signal: SignalInfo | null } | null // null inside: a new one
@@ -40,7 +41,7 @@ interface Layout {
   pins: Pin[] // rows of the trace that stay at the top
   tracing: { messages: string[] | null; t_ns: number } | null // what the trace shall show: this time, and only these messages
 }
-const closed = { help: false, guide: null, time: false, palette: false, displays: false, exporting: false, filming: false, computing: null, comparing: false, opening: false, legend: null, marking: null, listed: null, notice: null, toast: null, styling: null, pins: [], tracing: null }
+const closed = { help: false, guide: null, time: false, palette: false, displays: false, live: false, exporting: false, filming: false, computing: null, comparing: false, opening: false, legend: null, marking: null, listed: null, notice: null, toast: null, styling: null, pins: [], tracing: null }
 
 /** What is open around the graph. */
 export const useLayout = create<Layout>()(() => ({ measurementId: '', canLog: false, list: true, bottom: null, ...closed }))
@@ -206,6 +207,7 @@ export const SHORTCUTS = {
   'Only in this viewer': {
     palette: { label: 'Find a command or a signal', show: 'Ctrl K', keys: ['ctrl+k'], run: () => useLayout.setState({ palette: true }) },
     displays: { label: 'Save or open a display', show: 'S', keys: ['s'], run: () => useLayout.setState((x) => ({ displays: !x.displays })) },
+    live: { label: 'Live session: look at this recording together', show: 'Shift J', keys: ['shift+j'], run: () => useLayout.setState((x) => ({ live: !x.live })) },
     compute: { label: 'New computed signal', show: 'U', keys: ['u'], run: () => useLayout.setState({ computing: { signal: null } }) },
     guide: { label: 'Guide: how to use this viewer', show: 'Shift F1', keys: ['shift+f1'], run: () => useLayout.setState({ guide: 'start' }) },
     import: { label: 'Import a signal list', show: 'Shift W', keys: ['shift+w'], run: chooseSignals },
@@ -269,7 +271,7 @@ const COMMANDS = Object.assign({}, ...Object.values(SHORTCUTS)) as Record<Comman
 export const allCommands = () => Object.entries(COMMANDS) as [Command, Shortcut][]
 const BY_KEY = new Map(Object.values(COMMANDS).flatMap((c) => c.keys.map((k) => [k, c] as const)))
 // Before the first signal is read, the length of a recording can be unknown.
-const ALWAYS = new Set([COMMANDS.help, COMMANDS.guide, COMMANDS.import, COMMANDS.list, COMMANDS.search, COMMANDS.panel, COMMANDS.palette, COMMANDS.displays, COMMANDS.compute, COMMANDS.compare, COMMANDS.openFiles, COMMANDS.nextFile, COMMANDS.lastFile, COMMANDS.xyPlot, COMMANDS.table, COMMANDS.histogram, COMMANDS.spectrum, COMMANDS.vehicle])
+const ALWAYS = new Set([COMMANDS.help, COMMANDS.guide, COMMANDS.import, COMMANDS.list, COMMANDS.search, COMMANDS.panel, COMMANDS.palette, COMMANDS.displays, COMMANDS.live, COMMANDS.compute, COMMANDS.compare, COMMANDS.openFiles, COMMANDS.nextFile, COMMANDS.lastFile, COMMANDS.xyPlot, COMMANDS.table, COMMANDS.histogram, COMMANDS.spectrum, COMMANDS.vehicle])
 
 function execute(command: Shortcut) {
   const s = useWorkspace.getState()

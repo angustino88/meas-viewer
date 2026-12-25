@@ -908,6 +908,36 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 /* Neutral, because color belongs to the signals */
 .event-layer { position: absolute; top: 26px; bottom: 24px; z-index: 4; height: calc(100% - 50px); pointer-events: none; }
 .event-layer path { fill: color-mix(in srgb, var(--text) 9%, transparent); }
+/* Live session */
+.live-bar { display: flex; align-items: center; gap: 8px; flex: none; min-height: 38px; padding: 4px 10px; background: var(--raised); border-bottom: 1px solid var(--line); }
+.live-bar > * { flex: none; }
+.live-bar > .spacer { flex: 1; }
+.live-bar ul { display: flex; flex: 0 1 auto; gap: 5px; min-width: 0; margin: 0; padding: 0; overflow-x: auto; list-style: none; scrollbar-width: thin; }
+.live-bar .tag { flex: none; padding: 2px 7px; background: var(--plot); font-size: 13px; }
+.live-bar [role='status'] { flex: 0 9 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-bar input { width: 260px; }
+.live-menu { display: grid; gap: 10px; justify-items: start; padding: 12px; }
+.appbar button .tag { padding: 0 5px; }
+.tag.live { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; background: var(--strong); color: var(--on-strong); text-decoration: none; vertical-align: 1px; }
+.pointer-layer { position: absolute; top: 26px; bottom: 24px; z-index: 4; overflow: hidden; pointer-events: none; }
+.pointer-layer i { position: absolute; top: 0; bottom: 0; left: 0; border-left: 1px dotted var(--text); transition: transform .45s linear; }
+.lane-pointers { position: absolute; top: 0; bottom: 0; z-index: 3; overflow: hidden; pointer-events: none; }
+.lane-pointers i { position: absolute; top: 0; bottom: 0; }
+.lane-pointers :is(i, span, b) { transition: left .45s linear, top .45s linear; }
+.lane-pointers span { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; background: var(--strong); border: 1px solid var(--on-strong); border-radius: 50%; }
+.lane-pointers .marked, .lane-pointers .marked * { transition: none; }
+.lane-pointers .marked span { width: 30px; height: 30px; margin: -15px 0 0 -15px; background: none; border: 3px solid var(--strong); animation: look-here .9s ease-out 3; }
+@keyframes look-here { from { transform: scale(2.4); opacity: 0; } to { transform: none; opacity: 1; } }
+.pointer-layer b, .lane-pointers b, .pointed-by { padding: 0 5px; background: var(--raised); border: 1px solid var(--text-2); border-radius: 3px; font-size: 12px; font-style: normal; font-weight: 500; line-height: 16px; white-space: nowrap; }
+.pointer-layer b { position: absolute; left: 0; border-radius: 0 3px 3px 0; }
+.lane-pointers b { position: absolute; left: 9px; transform: translateY(-50%); }
+.lane-pointers .near-end b { left: auto; right: 9px; }
+.lane-pointers .marked b { left: 21px; background: var(--strong); border-color: var(--strong); color: var(--on-strong); }
+.lane-pointers .marked.near-end b { left: auto; right: 21px; }
+.legend-row.pointed { box-shadow: inset 0 0 0 1px var(--text); }
+.pointed-by { position: absolute; right: 4px; }
+@media (prefers-reduced-motion: reduce) { .pointer-layer i, .lane-pointers * { transition: none; } .lane-pointers .marked span { animation: none; } }
+
 .bookmark-layer { position: absolute; top: 26px; bottom: 24px; z-index: 4; pointer-events: none; }
 .bookmark-layer i { position: absolute; top: 0; bottom: 0; border-left: 1px dotted var(--text-2); background: var(--span); }
 .bookmark-layer i.open { border-left: 0; }

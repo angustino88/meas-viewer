@@ -3,6 +3,7 @@ import { api } from '../../api/client'
 import type { ProbeResult } from '../../api/types'
 import { IconButton, Spinner } from '../../shared/ui'
 import { useSeries } from '../workspace/data'
+import { LanePointers } from '../live/PointerLayer'
 import { type Pane, useWorkspace } from '../workspace/store'
 import { Chart } from './Chart'
 import { LegendRow } from './LegendRow'
@@ -76,6 +77,7 @@ export function Lane({ measurementId, pane, height, legend, plot, axes, axis, ab
         {near && ready.length > 0 && plot > 0 && (
           <Chart paneId={pane.id} signals={ready.map((r) => r.signal)} bands={ready.map((r) => r.signal.id).filter((id) => stacked?.includes(id))} data={ready.map((r) => r.data)} source={query.data} plot={plot} height={height - 1} axes={axes} axis={axis} active={active} selected={selected} />
         )}
+        <LanePointers pane={pane} left={axes * axis} width={plot} />
         {dense && <span className="dense">Zoom in to see the sample points</span>}
         <div className="lane-state">
           {waiting && <Spinner label={ready.length ? 'Loading more signals' : 'Reading signal from the file'} />}

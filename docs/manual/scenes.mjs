@@ -8,6 +8,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { report } from './report.mjs'
 import { WEB, WORK } from './app.mjs'
+import { signIn } from './setup.mjs'
 
 /** The lower panel, as high as possible, without the list of signals. */
 async function vehicle({ page, open, inside, size, settle, around }, name, second, { view = 'around', large = false, dashboard = false, height = 900, lanes = ['VehicleSpeed'], hidden = [], width = 1240, whole = false, select, before } = {}) {
@@ -323,6 +324,23 @@ export const SCENES = {
   bookmark: async (t) => {
     await t.size(1240, 660)
     await t.open('vehicle', { lanes: ['VehicleSpeed', 'BrakePressure'], view: [55, 80], bottom: 'bookmarks', list: false, p1: 67.1 })
+  },
+  // What Bob sees while Ann shows something. No other scene opens this recording: its button Live would have a number.
+  live: async (t) => {
+    await t.open('parking', { lanes: ['VehicleSpeed', 'SteeringWheelAngle'], view: [20, 60], list: false, p1: 30, p2: 45 })
+    await t.page.keyboard.press('Shift+J')
+    await t.button('Start live session').click()
+    await t.page.waitForSelector('.live-bar li')
+    const context = await t.page.context().browser().newContext({ viewport: { width: 1240, height: 620 }, deviceScaleFactor: 2, reducedMotion: 'reduce', locale: 'en-GB', timezoneId: 'UTC', colorScheme: 'light' })
+    t.page.once('close', () => void context.close().catch(() => {})) // the browser can be closed already
+    const bob = await context.newPage()
+    await signIn(bob, 'Bob Example')
+    await bob.goto(`${WEB}/#/m/${t.ids.parking}/live`)
+    await bob.waitForSelector('.live-bar li + li')
+    const plot = await t.page.locator('.u-over').first().boundingBox()
+    await t.page.mouse.move(plot.x + plot.width * 0.52, plot.y + 90)
+    await bob.waitForSelector('.lane-pointers b')
+    return { page: bob }
   },
   export: async (t) => {
     await t.size(1240, 900)

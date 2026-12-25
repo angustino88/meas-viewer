@@ -4,6 +4,7 @@ import { Icon } from '../../shared/ui'
 import { BookmarkLayer } from '../analysis/BookmarkLayer'
 import { EventLayer } from '../analysis/EventLayer'
 import { findDragged } from '../workspace/compare'
+import { PointerLayer } from '../live/PointerLayer'
 import { useProbeValues } from '../workspace/data'
 import { isResting, lanesInOrder, type Pane, useWorkspace } from '../workspace/store'
 import { useAreaZoom } from './area'
@@ -160,6 +161,7 @@ export function GraphWindow({ measurementId, canLog, needsDbc, mine }: { measure
           <>
             <EventLayer left={left} width={plot} />
             <BookmarkLayer measurementId={measurementId} left={left} width={plot} />
+            <PointerLayer left={left} width={plot} />
             <ProbeLayer left={left} width={plot} />
             <div className="legend-resize" style={{ left: legend - 3 }} onPointerDown={resizeLegend} title="Drag to change the width" />
             <div className={`new-lane ${target === 'new' ? 'dropping' : ''}`} {...dropTarget(null)}>

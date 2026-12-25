@@ -500,6 +500,40 @@ class RecordingView(Base):
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, onupdate=utcnow)
 
 
+class LiveSession(Base):
+    """People who look at one recording together. They all see what one of them has arranged."""
+
+    __tablename__ = "live_sessions"
+
+    measurement_id: Mapped[str] = mapped_column(
+        ForeignKey("measurements.id", ondelete="CASCADE"), primary_key=True
+    )
+    leader: Mapped[str] = mapped_column(String(32))  # LivePerson.client. Can be gone meanwhile
+    seq: Mapped[int] = mapped_column(BigInteger)  # another number for every state
+    state: Mapped[dict] = mapped_column(JSON)  # belongs to the frontend
+    started_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
+class LivePerson(Base):
+    """One browser window in a live session. A person can take part with several."""
+
+    __tablename__ = "live_people"
+
+    measurement_id: Mapped[str] = mapped_column(
+        ForeignKey("live_sessions.measurement_id", ondelete="CASCADE"), primary_key=True
+    )
+    client: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    following: Mapped[bool] = mapped_column(default=True)  # not looking around alone
+    # Where the mouse is in the graph, and what was marked for the others. See LivePointer.
+    pointer: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+    mark: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+    joined_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    seen_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+    user: Mapped[User] = relationship()
+
+
 class Check(Base):
     """An event search that runs on every new recording of a workspace."""
 

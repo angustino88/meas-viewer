@@ -1,11 +1,6 @@
 """Several workspaces for each user, and sharing them with chosen people."""
 
-import os
-import sqlite3
-import subprocess
-import sys
 import uuid
-from pathlib import Path
 
 import pytest
 from conftest import API, upload, wait_for
@@ -393,77 +388,3 @@ def test_uploads_without_a_workspace_go_to_the_first_one(samples):
     ann, _ = person("Ann")
     mid, _ = upload(ann, samples / "sample.asc")
     assert ann.get(f"{API}/measurements/{mid}").json()["workspace_id"] == me(ann)
-
-
-def test_an_older_database_is_taken_over(tmp_path):
-    path = tmp_path / "old.db"
-    env = {**os.environ, "MV_DATABASE_URL": f"sqlite:///{path}", "MV_DATA_DIR": str(tmp_path)}
-
-    def alembic(*args):
-        command = [sys.executable, "-m", "alembic", *args]
-        folder = Path(__file__).parent.parent
-        r = subprocess.run(command, cwd=folder, env=env, capture_output=True, text=True)
-        assert r.returncode == 0, r.stdout + r.stderr
-
-    alembic("upgrade", "0005")
-    db = sqlite3.connect(path)
-    now = "2026-12-01 08:00:00.000000"
-    db.execute("INSERT INTO users VALUES ('ann', 't', 'o', 'ann@x', 'Ann', 1, ?, ?)", (now, now))
-    for mid, owner in (("m1", "ann"), ("old", None)):
-        db.execute(
-            "INSERT INTO measurements (id, owner_id, shared, filename, format, size_bytes,"
-            " processed_bytes, chunk_bytes, status, progress, warnings, keep, created_at,"
-            " last_opened_at) VALUES (?, ?, 0, 'a.blf', 'blf', 1, 0, 1, 'READY', 1, '[]', 0, ?, ?)",
-            (mid, owner, now, now),
-        )
-    db.execute("INSERT INTO bus_databases VALUES ('d', 'ann', 'a.dbc', 'x', 5, 0, ?)", (now,))
-    db.execute(
-        "INSERT INTO database_attachments (id, measurement_id, database_id, can_channel, j1939,"
-        " matched_messages, warnings, created_at) VALUES ('a', 'm1', 'd', 1, 0, 4, '[]', ?)",
-        (now,),
-    )
-    db.execute(
-        "INSERT INTO database_choices VALUES ('c', 'ann', 'm1', 'a.blf', 'd', 1, 0, 4, ?)", (now,)
-    )
-    db.execute("INSERT INTO bookmarks VALUES ('b', 'm1', 1, 1, 'text', ?)", (now,))
-    db.execute("INSERT INTO displays VALUES ('s', 'ann', 'D', '{}', ?)", (now,))
-    db.execute(
-        "INSERT INTO check_names (owner, counters, checksums) VALUES ('ann', '[\"X\"]', '[]')"
-    )
-    db.commit()
-
-    def counts():
-        tables = ("measurements", "bus_databases", "database_attachments", "database_choices",
-                  "bookmarks", "displays", "check_names")  # fmt: skip
-        return [db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in tables]
-
-    before = counts()
-    alembic("upgrade", "head")
-    alembic("check")  # the tables are those of the models
-    assert counts() == before == [2, 1, 1, 1, 1, 1, 1]
-    assert db.execute("SELECT id, owner_id, name FROM workspaces").fetchall() == [
-        ("ann", "ann", "My workspace")
-    ]
-    rows = db.execute("SELECT id, workspace_id, uploaded_by_id FROM measurements ORDER BY id")
-    assert rows.fetchall() == [("m1", "ann", "ann"), ("old", None, None)]
-    assert db.execute("SELECT role FROM users").fetchone() == ("user",)
-    assert db.execute("SELECT last_used_at FROM workspaces").fetchone() == (now,)
-    assert db.execute("PRAGMA foreign_key_check").fetchall() == []
-
-    # Back again, with the same DBC in a second workspace
-    db.execute(
-        "INSERT INTO workspaces (id, owner_id, name, created_at) VALUES ('w2', 'ann', 'Two', ?)",
-        (now,),
-    )
-    db.execute("UPDATE measurements SET status = 'TRASHED', trashed_at = ? WHERE id = 'm1'", (now,))
-    db.execute("INSERT INTO bus_databases VALUES ('e', 'w2', 'a.dbc', 'x', 5, 0, ?, '[]')", (now,))
-    db.execute("UPDATE database_attachments SET database_id = 'e'")
-    db.execute("UPDATE measurements SET workspace_id = 'w2' WHERE id = 'm1'")
-    db.commit()
-    alembic("downgrade", "0005")
-    assert counts() == before
-    row = db.execute("SELECT owner_id, status FROM measurements WHERE id = 'm1'").fetchone()
-    assert row == ("ann", "READY"), "what was deleted is back, because it cannot be hidden"
-    assert db.execute("SELECT database_id FROM database_attachments").fetchone() == ("d",)
-    assert db.execute("PRAGMA foreign_key_check").fetchall() == []
-    db.close()

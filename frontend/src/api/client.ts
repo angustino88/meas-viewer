@@ -1,6 +1,6 @@
 import type {
   AiFoundList, AiSignals, AiVehicle, Attachment, AuthConfig, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
-  Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ReviewedFiles, Match, Meanings, Measurement, Member, Method, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
+  Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ReviewedFiles, Match, Meanings, Measurement, Member, Method, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   NamedSignal, Report, Trash, UploadState, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows,
 } from './types'
 
@@ -111,6 +111,14 @@ export const api = {
   view: (id: string) => request<{ content: unknown }>(`${m(id)}/view`),
   saveView: (id: string, content: unknown, keepalive = false) =>
     request<void>(`${m(id)}/view`, { method: 'PUT', keepalive, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content }) }),
+
+  /** Who looks at a recording together, see features/live. */
+  live: (id: string) => request<string[]>(`${m(id)}/live`),
+  joinLive: (id: string, client: string, state: unknown) => send<LiveAnswer>('POST', `${m(id)}/live`, { client, state }),
+  syncLive: (id: string, body: { client: string; known: number; state?: unknown; following: boolean; pointer: LivePointer | null; mark: LivePointer | null }) => send<LiveAnswer>('POST', `${m(id)}/live/sync`, body),
+  leadLive: (id: string, client: string, state: unknown) => send<LiveAnswer>('POST', `${m(id)}/live/lead`, { client, state }),
+  /** `keepalive` lets it arrive when the page is closed. */
+  leaveLive: (id: string, client: string) => request<void>(`${m(id)}/live/${client}`, { method: 'DELETE', keepalive: true }),
 
   report: (days: number) => request<Report>(`/admin/report?days=${days}`),
   giveRole: (user: string, role: User['role']) => send<void>('PUT', `/admin/people/${user}/role`, { role }),

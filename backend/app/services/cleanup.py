@@ -130,7 +130,7 @@ def used_percent() -> float:
 
 
 def cleanup() -> dict[str, int]:
-    from app.services import usage
+    from app.services import live, usage
 
     now = utcnow()
     with session_scope() as s:
@@ -148,6 +148,7 @@ def cleanup() -> dict[str, int]:
         ]
         s.execute(delete(UserSession).where(UserSession.expires_at < now))
         s.execute(delete(LoginNonce).where(LoginNonce.expires_at < now))
+        live.forget_ended(s)
     for measurement_id in expired:
         request_delete(measurement_id)
     result = {"expired": len(expired), "orphans": _remove_orphans(), "released": 0}

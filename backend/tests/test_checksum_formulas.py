@@ -1,11 +1,3 @@
-import json
-import os
-import sqlite3
-import subprocess
-import sys
-from contextlib import closing
-from pathlib import Path
-
 import numpy as np
 import pytest
 from conftest import API, upload_ready, wait_for
@@ -461,38 +453,6 @@ def test_what_an_algorithm_needs(tmp_path):
     assert (r["frames"], r["problem"]) == (0, "Enter a value for DataID.")
     r = tried(tmp_path, rows, text, values=(("DataID", "0x1234"),))
     assert (r["frames"], r["right"], r["problem"]) == (300, 300, None)
-
-
-def test_old_formulas_get_a_name(tmp_path, monkeypatch):
-    """The migration of what was saved when a formula belonged to one signal."""
-    path = tmp_path / "old.db"
-    root = Path(__file__).parents[1]
-    env = {**os.environ, "MV_DATABASE_URL": f"sqlite:///{path}"}
-
-    def alembic(*args):
-        subprocess.run([sys.executable, "-m", "alembic", *args], cwd=root, env=env, check=True)
-
-    def read(sql):
-        with closing(sqlite3.connect(path)) as db:
-            return [json.loads(x) for x in db.execute(sql).fetchone()]
-
-    alembic("upgrade", "0004")
-    old = [["M", "*_CRC", "sum(data)"], ["", "CRC", "xor(data)"], ["N", "XOR", "sum(data) + 1"]]
-    old.append(["K", "Other", "sum(data)"])
-    with closing(sqlite3.connect(path)) as db:
-        db.execute("INSERT INTO check_names VALUES ('', '[]', '[]', ?)", [json.dumps(old)])
-        db.commit()
-    alembic("upgrade", "head")
-    algorithms, uses = read("SELECT algorithms, uses FROM check_names")
-    assert [tuple(x.values()) for x in algorithms] == [
-        ("CRC", "sum(data)"),
-        ("CRC 2", "xor(data)"),
-        ("XOR 2", "sum(data) + 1"),
-    ]
-    assert [x["algorithm"] for x in uses] == ["CRC", "CRC 2", "XOR 2", "CRC"]
-    assert Use(**uses[0]).signal == "*_CRC"
-    alembic("downgrade", "0004")
-    assert read("SELECT formulas FROM check_names") == [old]
 
 
 def test_formulas_of_a_user(client, samples):

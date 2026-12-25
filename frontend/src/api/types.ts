@@ -28,6 +28,33 @@ export interface Measurement {
   created_at: string
   last_opened_at: string
   expires_at: string | null
+  live: string[] // names of the people who look at it together now. Only in the list of recordings
+}
+
+/** A place in the graph, said by what is there, because every window has other sizes. */
+export interface LivePointer {
+  t: number | null // null: at a signal in the legend
+  y: number | null // in the lane, from 0 at the top to 1
+  lane: string | null // ID of a signal in it
+  signal: string | null // ID of the curve
+}
+
+/** One browser window in a live session. */
+export interface LivePerson {
+  client: string
+  name: string
+  following: boolean // sees what the one with control does
+  pointer: LivePointer | null
+  mark: LivePointer | null // “look here”, for some seconds
+}
+
+export interface LiveAnswer {
+  leader: string | null // client of the one with control. null: this person has left
+  seq: number
+  state: unknown // null: still the one with the number that was sent
+  people: LivePerson[]
+  bookmarks: string // another text when they have changed
+  signals: string // the same for DBC files and computed signals
 }
 
 /** What the automatic checks have found in a recording. */

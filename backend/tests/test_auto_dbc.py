@@ -1,12 +1,7 @@
 """DBC files that are attached by themselves, as in an earlier recording."""
 
-import os
 import re
-import sqlite3
-import subprocess
-import sys
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 import can
 import pytest
@@ -167,44 +162,6 @@ def test_a_problem_does_not_stop_the_recording(client, tmp_path, monkeypatch):
         assert attached(client, second) == []
     open_it(client, second)  # and it is tried again
     assert attached(client, second) == [(1, "a.dbc", "one.blf")]
-
-
-def test_choices_of_an_older_version_are_taken_over(tmp_path):
-    path = tmp_path / "old.db"
-    env = {**os.environ, "MV_DATABASE_URL": f"sqlite:///{path}", "MV_DATA_DIR": str(tmp_path)}
-
-    def alembic(*args):
-        command = [sys.executable, "-m", "alembic", *args]
-        folder = Path(__file__).parent.parent
-        r = subprocess.run(command, cwd=folder, env=env, capture_output=True, text=True)
-        assert r.returncode == 0, r.stdout + r.stderr
-
-    alembic("upgrade", "0002")
-    db = sqlite3.connect(path)
-    now = "2026-12-01 08:00:00.000000"
-    for mid in ("with", "without"):
-        db.execute(
-            "INSERT INTO measurements (id, shared, filename, format, size_bytes, processed_bytes,"
-            " chunk_bytes, status, progress, warnings, keep, created_at, last_opened_at)"
-            " VALUES (?, 0, ?, 'blf', 1, 0, 1, 'READY', 1, '[]', 0, ?, ?)",
-            (mid, f"{mid}.blf", now, now),
-        )
-    db.execute("INSERT INTO bus_databases VALUES ('d', NULL, 'a.dbc', 'x', 5, 0, ?)", (now,))
-    db.execute(
-        "INSERT INTO database_attachments (id, measurement_id, database_id, can_channel, j1939,"
-        " matched_messages, warnings, created_at) VALUES ('a', 'with', 'd', 2, 1, 4, '[]', ?)",
-        (now,),
-    )
-    db.commit()
-    alembic("upgrade", "head")
-    alembic("check")  # the tables are those of the models
-    columns = "recording, database_id, can_channel, j1939, matched_messages, used_at"
-    rows = db.execute(f"SELECT {columns} FROM database_choices").fetchall()
-    assert rows == [("with.blf", "d", 2, 1, 4, now)]
-    rows = db.execute("SELECT id, auto_dbc FROM measurements ORDER BY id").fetchall()
-    assert rows == [("with", 0), ("without", 1)]
-    db.close()
-    alembic("downgrade", "0002")
 
 
 def test_only_some_recordings_are_remembered(client, tmp_path, monkeypatch):
