@@ -314,7 +314,7 @@ Both lists and the AI usage can be saved as CSV, and the whole report can be pri
 ![The result of the checks in the list of files](docs/manual/pictures/checks.webp)
 
 Every new recording is checked after the upload, and again when its DBC or ARXML files change or when it is moved to another workspace.
-The list of files shows how much was found, for example **13 findings, 2 events**. It is blue when
+The list of files shows how much was found, for example **13 findings, 2 events**. It is bold when
 there is something to look at. Click it to see what; **Show** opens the recording with the findings or the events.
 
 This is information, not a verdict: nearly every recording has findings, for example from messages and signals that nobody uses.

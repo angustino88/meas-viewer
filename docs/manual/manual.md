@@ -92,8 +92,8 @@ You stay signed in for 12 hours. Your recordings are private until you share the
 
 | Color | Meaning | For example |
 |---|---|---|
-| **Blue** | Switched on, on its way, or something to look at | A pressed button in the toolbar, the pin of a recording that is kept, the bar of an upload, **3 events** in the list |
-| **Green** | Live, ready, or without a problem | **Live**, **Ready**, **OK** in **Bus health** |
+| **Green** | Switched on, live, ready, or without a problem | **Live**, **Ready**, **OK** in **Bus health**, the pin of a recording that is kept |
+| **Dark** | The one of several that is chosen | **Lanes** or **One lane** in the toolbar |
 | **Amber** | Look at this | A note about a recording, **You are looking around alone** |
 | **Red** | A problem, or something is deleted | **Wrong in 4 frames**, **Delete** |
 
@@ -182,7 +182,7 @@ Files count for the storage of the owner of the workspace, whoever has uploaded 
 
 ## Automatic checks {#checks}
 
-Every new recording is checked after the upload. The list shows how much was found, for example **10 findings, 2 events**. It is blue when there is something to look at. Click it to see what, then click **Show** to open the recording at this place.
+Every new recording is checked after the upload. The list shows how much was found, for example **10 findings, 2 events**. It is bold when there is something to look at. Click it to see what, then click **Show** to open the recording at this place.
 
 ![What the checks have found in a recording](checks.png)
 

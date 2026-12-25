@@ -35,7 +35,7 @@ export const TOPICS: Topic[] = [
       'Click the name above the list to choose a workspace or to create one, for example for each project. **Share** opens it for chosen people.',
     ],
     tips: [
-      'Every new recording is checked by itself. The text below **Ready** says how much was found, in blue when there is something to look at, and a click shows what. **Checks** above the list says what is checked.',
+      'Every new recording is checked by itself. The text below **Ready** says how much was found, in bold when there is something to look at, and a click shows what. **Checks** above the list says what is checked.',
       'Tick several recordings to move, keep or delete them together. **Recently deleted**, in the menu with the workspaces, brings them back.',
       'The arrow in the row of a recording downloads the file as it was uploaded. The viewer does not change it, but deletes it some time after it was last opened, so keep your original file.',
       '**Databases** above the list opens DBC, ARXML, KCD and SYM files, and shows what is different between two versions, also for only one node, and which displays and checks need new names. Colleagues can review it together, with comments.',
