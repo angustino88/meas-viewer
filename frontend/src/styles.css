@@ -978,6 +978,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .diagnostic-bytes { margin: 0 0 6px; font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
 .diagnostic-bytes span:not(.muted) { display: inline-block; padding: 0 3px; border-radius: 2px; }
 .diagnostic-bytes .byte-found { background: var(--strong); color: var(--on-strong); }
+.diagnostic-curves { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .diagnostic-fields { margin: 0; padding: 0; list-style: none; font-size: 13px; }
 .diagnostic-fields li { padding: 2px 4px; overflow-wrap: anywhere; }
 .diagnostic-fields li:hover:not(:has(li:hover)) { background: var(--raised); }

@@ -560,6 +560,16 @@ export const SCENES = {
     await t.page.waitForSelector('dialog[open] .names-layers select')
     return t.dialog()
   },
+  'diagnostics-curves': async (t) => {
+    await t.size(1240, 860)
+    await t.open('diagnostics', { bottom: 'diagnostics', lanes: ['Engine speed'], p1: 23, view: [19, 27] })
+    await higher(t, 450)
+    await t.page.fill('[aria-label="Filter by DTC, identifier or service"]', '0xF40D 0x22')
+    await t.page.locator('.row-list [role="row"]', { hasText: 'Vehicle speed = ' }).nth(6).click()
+    await t.page.waitForSelector('.diagnostic-curves')
+    await t.inside('features/workspace/store', ({ useWorkspace }, view) => useWorkspace.getState().setView(view), { start: 19e9, end: 27e9 })
+    await t.settle()
+  },
   'diagnostics-identifiers': async (t) => {
     await t.size(1240, 820)
     await t.open('diagnostics', { bottom: 'diagnostics', list: false, lanes: [] })

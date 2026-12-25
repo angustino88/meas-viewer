@@ -12,6 +12,7 @@ import { BookmarksPanel } from '../analysis/BookmarksPanel'
 import { ComputedDialog } from '../analysis/ComputedDialog'
 import { resetDiagnostics } from '../analysis/diagnostics'
 import { DiagnosticsPanel } from '../analysis/DiagnosticsPanel'
+import { useDidSignals } from '../analysis/didSignals'
 import { resetEvents } from '../analysis/events'
 import { EventsPanel } from '../analysis/EventsPanel'
 import { HistogramPanel } from '../analysis/HistogramPanel'
@@ -87,6 +88,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
   const canLog = measurement.data ? measurement.data.frame_count !== null : null
   useEffect(() => { if (canLog !== null) openRecording(id, canLog) }, [id, canLog])
   const restored = useSession(id, channels.data) // after the effects above, which empty the graph
+  useDidSignals(id, !!canLog, channels.data)
   useLiveSession(id, restored, live)
   useShortcuts()
   // The list can be collapsed with a command, and by dragging its edge.

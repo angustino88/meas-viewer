@@ -168,25 +168,25 @@ def _fits(file: NamesFile, ids: set[int]) -> bool:
     return bool(ids & {*file.ecus, *(int(x) for x, layer in file.choices.items() if layer)})
 
 
-def attach_known(s: Session, m: Measurement) -> None:
+def attach_known(s: Session, m: Measurement) -> bool:
     """Use the files that an earlier recording of the workspace has used, if they fit.
 
     As with DBC files, nothing happens when the user has already chosen, and when nothing fits, it
-    is tried again at the next opening.
+    is tried again at the next opening. Returns whether there are new ones.
     """
     if not m.auto_names or not m.frame_count:
-        return
+        return False
     files = s.scalars(
         select(NamesFile)
         .where(NamesFile.workspace_id == m.workspace_id, NamesFile.used_in.is_not(None))
         .order_by(NamesFile.created_at)
     ).all()
     if not files:
-        return
+        return False
     ids = set(s.scalars(select(FrameIdSummary.can_id).where(FrameIdSummary.measurement_id == m.id)))
     fitting = [f for f in files if _fits(f, ids)][-MOST_USED:]
     if not fitting:
-        return
+        return False
     # Two requests can come here at the same time. Only one of them may go on.
     claimed = s.execute(
         update(Measurement)
@@ -205,6 +205,7 @@ def attach_known(s: Session, m: Measurement) -> None:
                 )
             )
         s.flush()
+    return bool(claimed.rowcount)
 
 
 def take_along(s: Session, m: Measurement, storage: LocalStorage) -> None:

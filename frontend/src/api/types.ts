@@ -357,7 +357,7 @@ export interface SavedDisplay { id: string; name: string; content: unknown; upda
 export interface Group {
   id: string
   name: string
-  kind: 'native' | 'decoded' | 'computed'
+  kind: 'native' | 'decoded' | 'computed' | 'uds' // uds: numbers that a tester has read
   source: string
   sample_count: number
   state: 'PENDING' | 'QUEUED' | 'READY' | 'FAILED'

@@ -24,7 +24,17 @@ from app.api.schemas import (
 )
 from app.core.config import get_settings
 from app.domain.models import ChannelGroup, Job, JobState, Measurement, Status, Workspace, utcnow
-from app.services import auto_checks, cleanup, databases, jobs, live, names, trash, workspaces
+from app.services import (
+    auto_checks,
+    cleanup,
+    databases,
+    jobs,
+    live,
+    names,
+    trash,
+    uds_signals,
+    workspaces,
+)
 from app.services.errors import ServiceError
 from app.services.workspaces import Access, Role
 
@@ -86,7 +96,8 @@ def open_measurement(
         # After the upload there was maybe no DBC that fits, but now there is one.
         before = m.auto_dbc
         databases.attach_known(s, m, storage)
-        names.attach_known(s, m)
+        if names.attach_known(s, m):
+            uds_signals.renew(s, m, storage)
         s.refresh(m, ["auto_dbc"])
         if before and not m.auto_dbc:
             check = auto_checks.request(s, m)

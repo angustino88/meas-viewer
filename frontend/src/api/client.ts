@@ -243,6 +243,8 @@ export const api = {
     request<Diagnostics | { status: 'pending' } | { status: 'failed'; error: string }>(`${m(id)}/diagnostics?${new URLSearchParams({ links, ...(retry && { retry: 'true' }) })}`),
   diagnostic: (id: string, links: string, row: number) =>
     request<{ request: DiagnosticMessage | null; response: DiagnosticMessage | null; sources: NamesSource[] }>(`${m(id)}/diagnostics/${row}?${new URLSearchParams({ links })}`),
+  /** Whether the numbers in DIDs are in the list of signals already, and how many groups they are. */
+  didSignals: (id: string) => request<{ status: 'none' | 'pending' | 'failed' | 'ready'; groups: number }>(`${m(id)}/diagnostics/signals`),
 
   namesFiles: (workspace: string | null) => request<NamesFile[]>(at('/names', workspace)),
   uploadNames: (workspace: string | null, file: File) => {

@@ -40,6 +40,8 @@ from app.decoders.uds_values import (
     SHOWN,
     Field,
     Node,
+    Number,
+    Reading,
     Unfit,
     data_text,
     dtc_text,
@@ -62,6 +64,8 @@ class Decoded:
     used: list[tuple[str, int]] = field(default_factory=list)  # of the names, see KINDS
     # Of identifiers and routines: `text` has only the name, but people search for the number too.
     numbers: list[str] = field(default_factory=list)
+    # The numbers in the data of identifiers, where these are as a file says
+    values: list[tuple[int, list[Number]]] = field(default_factory=list)
 
 
 class _Short(Exception):
@@ -143,6 +147,7 @@ class _Reader:
         self.note: str | None = None
         self.used: list[tuple[str, int]] = []
         self.numbers: list[str] = []
+        self.values: list[tuple[int, list[Number]]] = []
 
     @property
     def left(self) -> int:
@@ -198,7 +203,7 @@ class _Reader:
         except Unfit, ArithmeticError:  # such as an exponent without any sense in the file
             return None
 
-    def described(self, parts: tuple[Node, ...], size: int, what: str) -> Texts | None:
+    def described(self, parts: tuple[Node, ...], size: int, what: str) -> Reading | None:
         """The next bytes as a file of the user describes them. None if they are something else:
         then no value is shown at all, because all of them could be wrong."""
         if not parts or not size:
@@ -211,7 +216,7 @@ class _Reader:
         if found and found.end == end:
             self.fields += found.fields
             self.at = end
-            return found.texts
+            return found
         if self.complete:
             is_open = parts[-1].is_open
             known = static_size(parts[:-1] if is_open else parts)
@@ -269,7 +274,7 @@ def decode(
         # A message whose frames are missing has a better explanation already.
         r.problem = f"The message ends before “{e}”." if complete else None
     used, numbers = (list(dict.fromkeys(x)) for x in (r.used, r.numbers))
-    return Decoded(text, r.fields, r.problem, r.note, used, numbers)
+    return Decoded(text, r.fields, r.problem, r.note, used, numbers, r.values)
 
 
 def is_request(data: bytes) -> bool:
@@ -418,10 +423,11 @@ def _read_data(r: _Reader, _: bytes) -> str:
 def _data(r: _Reader, did: bytes, size: int | None = None) -> str:
     """The data of an identifier, in a few words. Without a size, all that is left."""
     size = r.left if size is None else size
-    texts = r.described(r.parts(did), size, _hex(did))
-    if texts is not None:
+    found = r.described(r.parts(did), size, _hex(did))
+    if found:
+        r.values.append((int.from_bytes(did), found.numbers))
         name = r.names.dids[int.from_bytes(did)].name  # empty: the names of the values say enough
-        return _summary(texts, name)
+        return _summary(found.texts, name)
     data = r.take("Data", size, data_text) if size else b""
     return f"{r.short(did)} = {data_text(data, SHOWN)}"
 
@@ -437,10 +443,10 @@ def _summary(texts: Texts, name: str = "") -> str:
 def _action(r: _Reader, key: bytes, what: str, rest: str) -> str:
     """What follows the first four bytes of a message about a routine, or about a control."""
     number = int.from_bytes(key)
-    texts = r.described(r.names.actions.get(number, ()), r.left, what)
-    if texts is not None:
+    found = r.described(r.names.actions.get(number, ()), r.left, what)
+    if found:
         r.used.append(("actions", number))
-        return _summary(texts)
+        return _summary(found.texts)
     return data_text(data, SHOWN) if (data := r.rest(rest)) else ""
 
 
@@ -767,14 +773,14 @@ def _records(r: _Reader, kind: int, request: bytes) -> str:
     if kind in _SNAPSHOT:
         return f"{dtc}, {_snapshots(r, single)}"
     start = len(r.fields)
-    texts = r.described(
+    found = r.described(
         r.names.records.get(kind, ()),
         r.left,
         f"extended data record {_hex(r.data[r.at : r.at + 1])}",
     )
-    if texts is not None:
+    if found:
         r.used.append(("records", kind))
-        return f"{dtc}, {_summary(texts)}"
+        return f"{dtc}, {_summary(found.texts)}"
     record = _part(r, "record")[0]
     if r.rest("Data" if single else "Data, and maybe more records") and not single:
         r.note = _UNKNOWN_RECORD

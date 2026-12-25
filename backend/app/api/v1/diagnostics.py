@@ -4,7 +4,7 @@ from sqlalchemy import select
 from app.api.deps import CurrentUser, Db, Storage, ready_measurement
 from app.domain.models import Job, JobState
 from app.services import diagnostics as service
-from app.services import jobs, names
+from app.services import jobs, names, uds_signals
 
 router = APIRouter(prefix="/measurements/{measurement_id}", tags=["diagnostics"])
 
@@ -48,6 +48,18 @@ def diagnostics(
         jobs.dispatch(job)
     response.status_code = 202
     return {"status": "pending"}
+
+
+@router.get("/diagnostics/signals")
+def state_of_signals(measurement_id: str, s: Db, user: CurrentUser, storage: Storage) -> dict:
+    """Whether the numbers in DIDs are in the list of signals already. That needs the diagnostics,
+    which are searched for here if nobody has done it."""
+    m = ready_measurement(s, measurement_id, user)
+    if job := uds_signals.prepare(s, m, storage):
+        s.commit()
+        jobs.dispatch(job)
+    state = uds_signals.state(s, m, storage)
+    return {"status": state, "groups": uds_signals.count(s, measurement_id)}
 
 
 @router.get("/diagnostics/names")

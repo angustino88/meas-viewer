@@ -138,6 +138,13 @@ def drive(t: np.ndarray) -> dict[str, np.ndarray]:
     }
 
 
+def driven(t: float) -> tuple[float, float]:
+    """Engine speed and vehicle speed at a time, as they are in the messages."""
+    d = drive(np.arange(0, 120, 0.01))
+    i = round(t * 100)
+    return float(d["rpm"][i]), float(d["speed"][i])
+
+
 def write_mf4(path: Path, seconds: float) -> None:
     mdf = MDF(version="4.10")
     mdf.start_time = START
@@ -1225,7 +1232,7 @@ def write_all(folder: Path, seconds: float = 120) -> None:
     write_mf4(folder / "sample.mf4", seconds)
     write_can_log(folder / "sample.blf", seconds)
     write_can_log(folder / "sample.asc", seconds)
-    write_can_log(folder / "diagnostics.blf", 40, samples_uds.frames())
+    write_can_log(folder / "diagnostics.blf", 40, samples_uds.frames(driven))
     (folder / "diagnostics_names.csv").write_text(samples_uds.NAMES)
     (folder / "diagnostics_vehicle.pdx").write_bytes(samples_odx.vehicle())
     (folder / "diagnostics_gateway.cdd").write_bytes(samples_cdd.gateway())

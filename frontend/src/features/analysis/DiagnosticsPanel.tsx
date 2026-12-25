@@ -10,11 +10,13 @@ import { csvText } from './busTable'
 import { NamesDialog } from './NamesDialog'
 import { Message } from './DiagnosticBytes'
 import { choicesOf, chosenDtcs, chosenExchanges, type DiagnosticResult, diagnosticsTable, type DiagnosticView, DTCS, type DtcFilter, dtcRows, dtcsTable, type Exchange, exchangesOf, linksOf, type Pair, pairsOf, RESULTS, resultText, sidText, sourcesText, useDiagnostics, VIEWS } from './diagnostics'
+import { curvesOf } from './didSignals'
 import { DtcList } from './DtcList'
 import { showRange } from './events'
 import { type Column, RowList } from './RowList'
 import { useSorted } from './sorting'
 import { useLayout } from '../workspace/shortcuts'
+import { MOST_SIGNALS, useWorkspace } from '../workspace/store'
 
 /** Requests of a tester and the responses of the ECUs: UDS on CAN. Nothing has to be attached for it. */
 export function DiagnosticsPanel({ measurementId, filename, mine }: { measurementId: string; filename: string; mine: boolean }) {
@@ -26,6 +28,13 @@ export function DiagnosticsPanel({ measurementId, filename, mine }: { measuremen
       <NamesDialog measurementId={measurementId} filename={filename} mine={mine} open={naming} onClose={() => setNaming(false)} />
     </>
   )
+}
+
+/** One probe goes to the request. But to the response when values were read: there the curves have what the response says. */
+function showExchange(r: Exchange) {
+  showRange(r)
+  const { probeCount, setProbe } = useWorkspace.getState()
+  if (probeCount === 1 && r.sid === 0x22 && r.state === 'positive') setProbe('p1', r.end_ns)
 }
 
 function Lists({ measurementId, filename, names }: { measurementId: string; filename: string; names: () => void }) {
@@ -80,7 +89,7 @@ function Lists({ measurementId, filename, names }: { measurementId: string; file
   function open(row: number) {
     useDiagnostics.setState({ view: 'messages', search: '', service: null, ecu: null, result: null })
     setPicked(row)
-    showRange(all[row]!)
+    showExchange(all[row]!)
   }
   const current = picked !== null && rows.some((r) => r.row === picked) ? all[picked]! : null
   return (
@@ -156,7 +165,7 @@ function Exchanges({ rows: chosen, picked, pick }: { rows: Exchange[]; picked: n
   const at = picked === null ? -1 : rows.findIndex((r) => r.row === picked)
   function show(i: number) {
     pick(rows[i]!.row)
-    showRange(rows[i]!)
+    showExchange(rows[i]!)
   }
   return (
     <RowList label="Diagnostic messages" columns={columns} sorting={sorting} count={rows.length} selected={at < 0 ? null : at} pick={show}
@@ -195,11 +204,33 @@ function Details({ measurementId, links, of, data }: { measurementId: string; li
   const from = (i: number | null) => (i === null ? '' : of.ids.split(' → ')[i === of.request_id ? 0 : 1])
   return (
     <aside className="diagnostic" aria-label="Request and response" key={of.row}>
+      <Curves measurementId={measurementId} of={of} />
       {request && <Message title="Request" from={from(of.request_id)!} message={request} />}
       {response ? <Message title="Response" from={from(of.response_id)!} message={response} /> : <p className="muted">{resultText(of)}</p>}
       {data.links.length > 0 && of.pending > 0 && <p className="muted small">Before that, the ECU has asked for more time {of.pending === 1 ? 'once' : `${of.pending} times`} (NRC 0x78).</p>}
       {sources.length > 0 && <p className="muted small">Names from {sourcesText(sources)}</p>}
     </aside>
+  )
+}
+
+/** The numbers of a response, as they were at all other times too. */
+function Curves({ measurementId, of }: { measurementId: string; of: Exchange }) {
+  const { data: groups } = useQuery({ queryKey: ['channels', measurementId], queryFn: () => api.channels(measurementId), staleTime: Infinity })
+  const plotted = useWorkspace((s) => s.signals)
+  const found = useMemo(() => curvesOf(of, groups ?? []), [of, groups])
+  if (!found.length) return null
+  return (
+    <p className="diagnostic-curves">
+      {found.map((group) => {
+        const name = group.name.slice(7)
+        const missing = group.signals.filter((s) => !plotted[s.id]).map((signal) => ({ signal, group }))
+        const full = missing.length > MOST_SIGNALS - Object.keys(plotted).length
+        return (
+          <button key={group.id} type="button" disabled={!missing.length || full} title={full ? `The graph can show ${MOST_SIGNALS} signals.` : `All values that were read from this ECU: ${formatCount(group.sample_count)}`}
+            onClick={() => useWorkspace.getState().addMany(missing)}><Icon name="plus" /> {missing.length ? `Draw ${name}` : `${name} is drawn`}</button>
+        )
+      })}
+    </p>
   )
 }
 

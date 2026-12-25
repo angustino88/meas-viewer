@@ -120,6 +120,16 @@ def _forget_result(storage: LocalStorage, x: Signal) -> None:
     remove_group_files(storage, x.group.measurement_id, x.group)
 
 
+def forget_users(s: Session, measurement_id: str, ids: set[str], storage: LocalStorage) -> None:
+    """These signals have other values now, so what is calculated from them is calculated again."""
+    if not ids:
+        return
+    all_ = _computed(s, measurement_id)
+    users = {x.id: x for i in ids for x in _dependents(all_, i)}
+    for x in users.values():
+        _forget_result(storage, x)
+
+
 def remove(s: Session, m: Measurement, signal_id: str, storage: LocalStorage) -> None:
     signal = find(s, m.id, signal_id)
     if users := _dependents(_computed(s, m.id), signal.id):

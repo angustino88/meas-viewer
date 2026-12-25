@@ -909,6 +909,34 @@ Choose the right variant. Two variants can have another factor for the same valu
 If the length in the file is wrong, Meadas shows the bytes and says so. If a line cannot be read, the whole file is refused, and the message names the line.
 :::
 
+## See values as curves {#diagnostic-curves}
+
+Many testers read the same value again and again, for example the engine speed. Meadas makes a signal of each such number, so you see it in the graph like any other signal.
+
+1. Use a [file with names and units](#diagnostic-names). Only the file says which bytes are a number.
+2. In **Messages**, click a response to `0x22`.
+3. On the right, above the bytes, click **Draw** with the name of the value. With one probe, P1 stands at this response.
+
+![The engine speed, as a tester has read it](diagnostics-curves.png)
+
+All these signals are also in the signal list, below **Diagnostics** with the CAN ID of the ECU. The search finds them by name and by number, such as `0xF40C`.
+
+- **Each point** is one response of the ECU. Between two points, nobody has asked.
+- **States** such as "on" and "off" are shown with their texts.
+- **A text among numbers**, such as "not available", makes a gap in the curve.
+- **Everything else works as usual:** P1 and P2, statistics, **Events**, computed signals, comparing and the export.
+
+::: note
+When you choose another file or variant, the curves change too. Look again at values that you have written down before.
+:::
+
+| You miss a signal | Reason |
+|---|---|
+| The value is a text or bytes, such as the VIN | Only numbers become curves |
+| It is in a list whose length changes | Nobody knows which entry is the same one in the next response |
+| It was written (`0x2E`), or is in a snapshot | Only what was read with `0x22` becomes a curve |
+| You have entered your own CAN IDs in **Identifiers** | Curves are only made for the ECUs that Meadas finds by itself |
+
 ## When an ECU is missing {#diagnostic-ids}
 
 Meadas finds the CAN IDs by itself, from what the frames contain. To change them:

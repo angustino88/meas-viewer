@@ -5,7 +5,7 @@ import { type Found, usable } from './compare'
 
 /** A signal in the list. `section` and `where` are the ID and the name of what it stands below. */
 export interface Item extends Found { type: 'signal'; section: string; where: string }
-/** What stands below one heading. All computed signals share one, although each has its own time axis. */
+/** What stands below one heading. All computed signals share one, although each has its own time axis. So do those of the diagnostics of one ECU. */
 export interface Section { id: string; name: string; source: string; title: string; items: Item[] }
 export type Row = { type: 'section'; section: Section; open: boolean } | Item
 /** The signals of a recording, ready to be listed and searched. */
@@ -20,11 +20,14 @@ export function listingOf(groups: Group[]): Listing {
   if (old) return old
   const section = (id: string, name: string, source: string, title: string, from: Group[]): Section => ({
     id, name, source, title,
-    items: from.flatMap((group) => group.signals.map((signal): Item => ({ type: 'signal', signal, group, section: id, where: `${source} ${name}` }))),
+    items: from.flatMap((group) => group.signals.map((signal): Item => ({ type: 'signal', signal, group, section: id, where: `${source} ${name}${group.kind === 'uds' ? ` ${group.name}` : ''}` }))),
   })
   const computed = groups.filter((g) => g.kind === 'computed')
-  const sections = groups.filter((g) => g.kind !== 'computed').map((g) => section(g.id, g.name, g.source, `${g.name}\n${formatCount(g.sample_count)} samples`, [g]))
+  const read = new Map<string, Group[]>()
+  for (const g of groups) if (g.kind === 'uds') read.set(g.source, [...(read.get(g.source) ?? []), g])
+  const sections = groups.filter((g) => g.kind !== 'computed' && g.kind !== 'uds').map((g) => section(g.id, g.name, g.source, `${g.name}\n${formatCount(g.sample_count)} samples`, [g]))
   if (computed.some((g) => g.signals.length)) sections.unshift(section('computed', 'Computed signals', '', 'Calculated from other signals', computed))
+  for (const [source, from] of read) sections.push(section(`uds:${source}`, 'Diagnostics', source, `Read from the ECU ${source}, by a tester`, from))
   const all = sections.flatMap((s) => s.items)
   const listing = { sections, all, usable: all.filter((x) => usable(x.signal, x.group)) }
   known.set(groups, listing)

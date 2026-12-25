@@ -1,7 +1,7 @@
 """Invented diagnostics: a workshop tester that talks to four ECUs. `samples.py` puts it among the
 other messages of a log."""
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 ENGINE, BRAKES, SILENT = (0x7E0, 0x7E8), (0x712, 0x77C), (0x7E3, 0x7EB)
 GATEWAY = (0x18DA10F1, 0x18DAF110)  # on CAN 2, with CAN FD
@@ -112,7 +112,20 @@ _GATEWAY = [
 ]
 
 
-def frames() -> Iterator[Frame]:
+def _live_values(drive: Callable[[float], tuple[float, float]]) -> list[tuple]:
+    """The tester shows engine speed and vehicle speed for some seconds."""
+    talk = []
+    for i in range(28):
+        start = 20.2 + i / 5
+        rpm, speed = drive(start)
+        answer = f"62F40C{round(rpm * 4):04X}F40D{round(speed):02X}"
+        talk.append((start, "22F40CF40D", [(9, answer)]))
+    return talk
+
+
+def frames(drive: Callable[[float], tuple[float, float]]) -> Iterator[Frame]:
+    """`drive`: engine speed and vehicle speed at a time."""
+    engine = sorted([*_ENGINE, *_live_values(drive)])
     events: list[Frame] = []
 
     def send(t: float, channel: int, sender: int, receiver: int, data: bytes) -> float:
@@ -127,7 +140,7 @@ def frames() -> Iterator[Frame]:
                 t += 0.001
         return t - 0.001
 
-    talks = ((0, ENGINE, _ENGINE), (0, BRAKES, _BRAKES), (1, GATEWAY, _GATEWAY))
+    talks = ((0, ENGINE, engine), (0, BRAKES, _BRAKES), (1, GATEWAY, _GATEWAY))
     for channel, (request_id, response_id), talk in talks:
         for start, request, answers in talk:
             t = send(start, channel, request_id, response_id, bytes.fromhex(request))

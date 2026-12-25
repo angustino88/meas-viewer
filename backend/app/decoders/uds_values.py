@@ -5,8 +5,9 @@ the data do not fit, `Unfit` is raised and nothing is shown, because a wrong val
 right one.
 """
 
+import math
 import struct
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field, fields
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -14,6 +15,7 @@ from typing import Any
 SHOWN = 16  # bytes of data in a summary
 DIGITS = 10  # of a value with decimals
 MOST_ITEMS = 1000  # of a list
+MOST_STATES = 256  # numbers with the same text
 
 
 @dataclass(slots=True)
@@ -157,7 +159,9 @@ class Part:
                 text = short
         if not self.name:
             return Reading([], [], after)
-        return Reading([Field(self.name, text, first, after - first)], [(self.name, short)], after)
+        numbers = [((), self, raw)] if self.number else []
+        whole = [Field(self.name, text, first, after - first)]
+        return Reading(whole, [(self.name, short)], after, numbers)
 
     def _piece(self, data: bytes, at: int, keys: Keys) -> tuple[bytes, int, int]:
         """Its bytes, where the next value begins, and its number of bits."""
@@ -233,9 +237,7 @@ class Part:
     def value_of(self, raw: int | float) -> str:
         if self.form == "dtc":
             return dtc_text(int(raw) & 0xFFFFFF)
-        # A number with 32 bits has only 7 digits that mean something.
-        text = f"{raw:.7g}" if isinstance(raw, float) and self.length == 4 else str(raw)
-        x = Decimal(text)
+        x = self._exact(raw)
         if not x.is_finite():
             return "not a number" if x.is_nan() else str(raw)
         if not self.scales:
@@ -248,6 +250,43 @@ class Part:
                     return scale.text
                 return "not possible" if (y := scale.apply(x)) is None else self._with_unit(y)
         return f"{number_text(x)}, not described"
+
+    def _exact(self, raw: int | float) -> Decimal:
+        # A number with 32 bits has only 7 digits that mean something.
+        return Decimal(f"{raw:.7g}" if isinstance(raw, float) and self.length == 4 else str(raw))
+
+    @property
+    def is_state(self) -> bool:
+        """Only texts."""
+        return bool(self.scales) and all(x.text for x in self.scales)
+
+    @property
+    def is_curve(self) -> bool:
+        """Whether it changes over time, and says something as a number."""
+        return self.number and bool(self.name) and self.fixed is None and self.form != "dtc"
+
+    def drawn(self, raw: int | float) -> Decimal | None:
+        """Its number in a curve. A text among numbers, such as “not available”, has none: it would
+        look like one of them."""
+        x = self._exact(raw)
+        if not x.is_finite():
+            return None
+        if self.is_state:
+            return x
+        if not self.scales:
+            return x * self.factor + self.offset
+        scale = next((s for s in self.scales if s.fits(x)), None)
+        return None if scale is None or scale.text else scale.apply(x)
+
+    def states(self) -> dict[str, str]:
+        """The texts of the numbers in a curve."""
+        found: dict[str, str] = {}
+        for s in self.scales if self.is_state else ():
+            if s.low is None or s.high is None or s.high - s.low >= MOST_STATES:
+                continue
+            for x in range(math.ceil(s.low), math.floor(s.high) + 1):
+                found.setdefault(str(x), s.text)
+        return found
 
     def _with_unit(self, x: Decimal) -> str:
         try:
@@ -290,6 +329,7 @@ class Group:
             count = int(self.counter._raw(piece, bits))
         at += self.begin
         texts: list[tuple[str, str]] = []
+        numbers: list[Number] = []
         while len(items) < count if count is not None else at < len(data):
             if len(items) >= MOST_ITEMS:
                 raise Unfit
@@ -302,6 +342,7 @@ class Group:
                 raise Unfit
             items.append(Field(f"{len(items) + 1}", _joined(r.texts), start, at - start, r.fields))
             texts = r.texts
+            numbers += _below(len(items) - 1, r.numbers)
         whole.length = at - first
         if self.listed and not (self.single and len(items) == 1):
             whole.children = items
@@ -309,7 +350,7 @@ class Group:
             texts = [(self.name, whole.value)]
         elif items:
             whole.children, whole.value = items[0].children, items[0].value
-        return Reading([whole], texts, at)
+        return Reading([whole], texts, at, numbers)
 
 
 @dataclass(frozen=True, slots=True)
@@ -350,15 +391,17 @@ class Choice:
         switch = self.switch.read(data, place, keys)
         piece, _, bits = self.switch._piece(data, place, keys)
         x = Decimal(str(self.switch._raw(piece, bits)))
-        case = next((c for c in self.cases if c.fits(x)), None)
-        if case is None:
+        chosen = next((i for i, c in enumerate(self.cases) if c.fits(x)), None)
+        if chosen is None:
             raise Unfit
+        case = self.cases[chosen]
         r = read(case.parts, data, at + self.begin, dict(keys))
-        fields, end = r.fields, r.end
+        fields, end, numbers = r.fields, r.end, _below(chosen, r.numbers)
         if self.shown:
+            numbers = _below(SWITCH, switch.numbers) + numbers
             fields, end = switch.fields + fields, max(switch.end, end)
         whole = [Field(self.name, case.name, at, end - at, fields)] if fields else []
-        return Reading(whole, r.texts or [(self.name, case.name)], end)
+        return Reading(whole, r.texts or [(self.name, case.name)], end, numbers)
 
 
 @dataclass(frozen=True, slots=True)
@@ -384,12 +427,22 @@ class Unread:
 
 Node = Part | Group | Choice | Unread
 
+# Where a value is in its description: which of the parts, and then which entry or case of it.
+Place = tuple[int, ...]
+Number = tuple[Place, Part, int | float]  # as it is on the bus
+SWITCH = -1  # instead of a case: what chooses it
+
 
 @dataclass(slots=True)
 class Reading:
     fields: list[Field]
     texts: list[tuple[str, str]]  # name and value of each of them, for a summary
     end: int
+    numbers: list[Number] = field(default_factory=list)
+
+
+def _below(i: int, numbers: list[Number]) -> list[Number]:
+    return [((i, *place), part, raw) for place, part, raw in numbers]
 
 
 def _joined(texts: list[tuple[str, str]]) -> str:
@@ -401,15 +454,40 @@ def read(parts: Sequence[Node], data: bytes, start: int = 0, keys: Keys | None =
     keys = {} if keys is None else keys
     result = Reading([], [], start)
     at = start
-    for p in parts:
+    for i, p in enumerate(parts):
         if p.at is not None:
             at = start + p.at
         r = p.read(data, at, keys)
         result.fields += r.fields
         result.texts += r.texts
+        result.numbers += _below(i, r.numbers)
         at = r.end
         result.end = max(result.end, at)
     return result
+
+
+Curve = tuple[Place, Part, tuple[str, ...]]  # and its name, with those of what it is in
+
+
+def curves(parts: Sequence[Node]) -> Iterator[Curve]:
+    """All numbers that can be at these places. Not those of a list without a fixed length: which of
+    them is the same one in the next message is not known."""
+    for i, p in enumerate(parts):
+        if isinstance(p, Part):
+            if p.is_curve:
+                yield (i,), p, (p.name,)
+        elif isinstance(p, Group):
+            for n in range(p.count or 0):
+                one = p.listed and not (p.single and p.count == 1)
+                name = f"{p.name} {n + 1}".strip() if one else p.name
+                for place, part, names in curves(p.parts):
+                    yield (i, n, *place), part, (name, *names)
+        elif isinstance(p, Choice):
+            if p.shown and p.switch.is_curve:
+                yield (i, SWITCH), p.switch, (p.name, p.switch.name)
+            for n, case in enumerate(p.cases):
+                for place, part, names in curves(case.parts):
+                    yield (i, n, *place), part, (case.name, *names)
 
 
 def static_size(parts: Sequence[Node]) -> int | None:

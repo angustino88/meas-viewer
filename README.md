@@ -12,7 +12,7 @@
 - **Event search:** find every time range in which conditions on signals are true, also across different sample rates, or check all signals with a name such as `*_Status` at once
 - **Search in many recordings:** the same search in any number of recordings, also of cars whose signals have other names, units or texts. One table shows all hits, and a click opens the recording there
 - **Bus health:** lost frames, live counters, checksums (CRC), invalid values, error frames, cycle times and bus load
-- **Diagnostics:** UDS on CAN and CAN FD (ISO 14229-1): DTCs with their status, identifiers, sessions, routines and downloads, each request with its response and response time, without any file. Names and units of your ECUs come from a PDX, ODX-D, CDD or CSV file. Every DTC with its history: status changes, when it was cleared, and whether it came back
+- **Diagnostics:** UDS on CAN and CAN FD (ISO 14229-1): DTCs with their status, identifiers, sessions, routines and downloads, each request with its response and response time, without any file. Names and units of your ECUs come from a PDX, ODX-D, CDD or CSV file. Every DTC with its history: status changes, when it was cleared, and whether it came back. Values that a tester reads again and again are curves
 - **Computed signals:** ready formulas for faults and common values, or your own ones over any signals, with derivative, integral, moving mean and conditions
 - **Table:** the recorded samples as rows, one for each sample or each change of a signal, with the values of the others at this time
 - **Histogram:** how long a signal had which values or was in which state, and a click lists every such time range
@@ -1647,6 +1647,21 @@ file with the same name replaces the one before, and the chosen variants stay wh
 Files belong to the workspace and are used like DBC files: a later recording gets them by itself, with the chosen variants, when it has
 one of their CAN IDs or when a CSV file is for all ECUs, until somebody removes them. They go along when a recording is moved. Only who
 can edit the workspace changes them, and a file can be deleted when no recording uses it. The list is made again when the files change.
+
+##### Signals of DIDs
+
+Each number that a tester reads with service 0x22 is a signal too, when a file in **Names** describes it. In the signal list they are below
+**Diagnostics**, one heading for each ECU, and the details of a response have a button for each of its DIDs. They work like all other signals.
+
+| Part | Details |
+|---|---|
+| Time | The beginning of the response |
+| Which responses | Complete positive ones, also of several DIDs together when their lengths say where each one begins. What does not fit the file is left out. When nothing fits, the signal says why |
+| Values | Numbers with factor and offset or the conversion of the file. A value that has only texts is drawn with its number on the bus, and its texts. In a value with numbers and texts, such as "not available", a text is a gap, and so is a number that the file does not describe |
+| Names | The one of the DID. With several values in it: the DID, the structure and the value, such as "Wheels: Wheel 2: Speed" |
+| Other files or variants | The signals change with them. One with the same name stays in the graph with its new values, and computed signals are calculated again |
+| No signals | Texts, bytes, DTCs, constant values, lists without a fixed length, more than 200 values of one DID, data that were written (0x2E), snapshots, and ECUs that only your own **Identifiers** have |
+| When | After the upload when files with names are used by themselves, otherwise when the recording is opened, or as soon as a file is chosen |
 
 ##### ODX-D and PDX
 

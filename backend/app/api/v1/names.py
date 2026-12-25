@@ -16,7 +16,7 @@ from app.api.deps import (
 from app.api.schemas import NamesChoice, NamesFileOut, UsedNamesOut
 from app.decoders import uds_csv, uds_process
 from app.domain.models import NamesAttachment, NamesFile, User
-from app.services import names, workspaces
+from app.services import names, uds_signals, workspaces
 from app.services.workspaces import Role
 
 router = APIRouter(tags=["names"])
@@ -83,26 +83,34 @@ def list_used(measurement_id: str, s: Db, user: CurrentUser) -> list[UsedNamesOu
 
 
 @router.put("/measurements/{measurement_id}/names/{file_id}", status_code=204)
-def use(measurement_id: str, file_id: str, s: Db, user: CurrentUser) -> None:
+def use(measurement_id: str, file_id: str, s: Db, user: CurrentUser, storage: Storage) -> None:
     m = require_ready(editable_measurement(s, measurement_id, user))
     file = s.get(NamesFile, file_id)
     if file is None or file.workspace_id != m.workspace_id:
         raise HTTPException(404, "This file does not exist.")
     names.attach(s, m, file)
-    s.commit()
+    uds_signals.renew(s, m, storage)
 
 
 @router.put("/measurements/{measurement_id}/names/{file_id}/choice", status_code=204)
 def choose(
-    measurement_id: str, file_id: str, choice: NamesChoice, s: Db, user: CurrentUser
+    measurement_id: str,
+    file_id: str,
+    choice: NamesChoice,
+    s: Db,
+    user: CurrentUser,
+    storage: Storage,
 ) -> None:
     """Which ECU or variant in the file is this ECU of the recording?"""
     m = require_ready(editable_measurement(s, measurement_id, user))
     names.choose(s, m, file_id, choice.ecu, choice.layer)
-    s.commit()
+    uds_signals.renew(s, m, storage)
 
 
 @router.delete("/measurements/{measurement_id}/names/{file_id}", status_code=204)
-def do_not_use(measurement_id: str, file_id: str, s: Db, user: CurrentUser) -> None:
-    names.detach(s, editable_measurement(s, measurement_id, user), file_id)
-    s.commit()
+def do_not_use(
+    measurement_id: str, file_id: str, s: Db, user: CurrentUser, storage: Storage
+) -> None:
+    m = editable_measurement(s, measurement_id, user)
+    names.detach(s, m, file_id)
+    uds_signals.renew(s, m, storage)

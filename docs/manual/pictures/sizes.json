@@ -26,6 +26,7 @@
   "databases": [1240, 640],
   "deleted-files": [720, 156],
   "diagnostics": [1207, 553],
+  "diagnostics-curves": [1240, 860],
   "diagnostics-identifiers": [560, 452],
   "diagnostics-names": [620, 340],
   "diagnostics-variant": [620, 580],

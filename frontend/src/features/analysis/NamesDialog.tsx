@@ -6,6 +6,7 @@ import { download } from '../../shared/download'
 import { formatCount } from '../../shared/format'
 import { Dialog, IconButton, Notice, Spinner } from '../../shared/ui'
 import { spaceOf } from '../spaces/spaces'
+import { forgetResults, reloadGroups } from '../workspace/groups'
 import { csvText } from './busTable'
 import { type Ecu, ecusOf, layerNotice, layerOf, namesText, useDiagnostics } from './diagnostics'
 
@@ -31,10 +32,12 @@ function Files({ measurementId, filename, mine }: Props) {
   const ecus = useEcus(measurementId, links)
   async function refresh() {
     // Another recording can get this file by itself when it is opened, so it must be asked again.
-    client.removeQueries({ type: 'inactive', predicate: ({ queryKey: [kind, id] }) => ['names', 'diagnostics', 'diagnostic'].includes(String(kind)) && id !== measurementId })
+    client.removeQueries({ type: 'inactive', predicate: ({ queryKey: [kind, id] }) => ['names', 'diagnostics', 'diagnostic', 'did-signals', 'channels'].includes(String(kind)) && id !== measurementId })
     client.removeQueries({ type: 'inactive', queryKey: ['diagnostics', measurementId] })
     client.removeQueries({ type: 'inactive', queryKey: ['diagnostic', measurementId] })
-    await Promise.all([['names', measurementId], ['names-files'], ['diagnostics', measurementId], ['diagnostic', measurementId]].map((queryKey) => client.invalidateQueries({ queryKey })))
+    await Promise.all([['names', measurementId], ['names-files'], ['diagnostics', measurementId], ['diagnostic', measurementId], ['did-signals', measurementId]].map((queryKey) => client.invalidateQueries({ queryKey })))
+    await reloadGroups(measurementId) // the numbers in DIDs are signals
+    void forgetResults(measurementId)
   }
   const use = useMutation({
     mutationFn: async (source: File | string) => api.useNames(measurementId, source instanceof File ? (await api.uploadNames(workspace, source)).id : source),

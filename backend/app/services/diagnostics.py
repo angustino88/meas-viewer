@@ -32,7 +32,7 @@ from app.services.errors import ServiceError
 from app.services.names import Used
 from app.storage.local import LocalStorage
 
-NAME = "uds-5"
+NAME = "uds-6"
 CHOICES = 10  # of identifiers and files with names, whose results are kept
 MOST_LINKS = 100
 TEXT = 300  # letters of a summary
@@ -43,6 +43,8 @@ _CONTENT = pa.schema(
         ("request", _MESSAGE),
         ("response", _MESSAGE),
         ("ecu", pa.list_(pa.int64())),  # the CAN identifiers of this ECU, see _Ecus
+        ("answered_ns", pa.int64()),  # when the response begins
+        ("answers", pa.int64()),  # its channel and identifier, see buses.pack
     ]
 )
 
@@ -122,7 +124,13 @@ def run(measurement_id: str, text: str, files: Used, storage: LocalStorage, repo
         ecu = ecus.of(x.request_key, x.response_key)
         rows.append(_row(x, number, catalog.names(ecu)))
         contents.append(
-            {"request": _content(x.request), "response": _content(x.response), "ecu": ecu}
+            {
+                "request": _content(x.request),
+                "response": _content(x.response),
+                "ecu": ecu,
+                "answered_ns": x.response and x.response.start_ns,
+                "answers": x.response_key and buses.pack(*x.response_key),
+            }
         )
     codes, more = dtcs.overview(found.exchanges, report)
     # An ECU can also report hundreds of DTCs that never had a fault.
@@ -149,6 +157,11 @@ def run(measurement_id: str, text: str, files: Used, storage: LocalStorage, repo
     finally:
         tmp.unlink(missing_ok=True)
     _clean_up(folder)
+
+
+def messages_path(measurement_id: str, storage: LocalStorage) -> Path:
+    """The bytes of the messages with the identifiers that were found automatically."""
+    return storage.processed_dir(measurement_id) / f"{_name(())}.parquet"
 
 
 def _clean_up(folder: Path) -> None:

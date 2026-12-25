@@ -53,7 +53,7 @@ export function leaveLive(keepView = false) {
 /** Somebody has attached a file or changed a computed signal. */
 async function signalsChanged(id: string) {
   await reloadGroups(id)
-  for (const kind of ['attachments', 'frames', 'bus', 'names', 'diagnostics', 'diagnostic']) void queryClient.invalidateQueries({ queryKey: [kind, id] })
+  for (const kind of ['attachments', 'frames', 'bus', 'names', 'diagnostics', 'diagnostic', 'did-signals']) void queryClient.invalidateQueries({ queryKey: [kind, id] })
   void forgetResults(id)
 }
 

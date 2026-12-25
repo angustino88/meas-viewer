@@ -429,7 +429,7 @@ class ChannelGroup(Base):
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     measurement_id: Mapped[str] = mapped_column(ForeignKey("measurements.id", ondelete="CASCADE"))
-    kind: Mapped[str] = mapped_column(String(8))  # native | decoded | computed
+    kind: Mapped[str] = mapped_column(String(8))  # native | decoded | computed | uds
     name: Mapped[str] = mapped_column(String(255))
     source: Mapped[str] = mapped_column(String(255), default="")
     sample_count: Mapped[int] = mapped_column(BigInteger, default=0)
@@ -440,8 +440,11 @@ class ChannelGroup(Base):
     attachment_id: Mapped[str | None] = mapped_column(
         ForeignKey("database_attachments.id", ondelete="CASCADE")
     )
-    message_id: Mapped[int | None] = mapped_column(BigInteger)  # DBC frame ID
-    source_address: Mapped[int | None] = mapped_column(Integer)  # J1939
+    # DBC frame ID. uds: the channel and the identifier of the responses, see buses.pack
+    message_id: Mapped[int | None] = mapped_column(BigInteger)
+    source_address: Mapped[int | None] = mapped_column(Integer)  # J1939. uds: the DID
+    # uds: of what the files with names say. Another one means other values.
+    fingerprint: Mapped[str | None] = mapped_column(String(16))
 
     measurement: Mapped[Measurement] = relationship(back_populates="groups")
     signals: Mapped[list[Signal]] = relationship(

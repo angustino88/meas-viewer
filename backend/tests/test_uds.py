@@ -390,7 +390,7 @@ def test_sample_recording(client, recording):
     rows = found["rows"]
     states = [r["state"] for r in rows]
     assert {s: states.count(s) for s in set(states)} == {
-        "positive": 48,
+        "positive": 76,
         "negative": 3,
         "silent": 16,
         "none": 2,
