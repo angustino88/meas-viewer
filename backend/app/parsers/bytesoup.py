@@ -7,7 +7,9 @@ Each recorded interface is a C++ structure. It becomes a group, and each number 
 with a name such as `position.lat` or `sensors[0]`.
 """
 
+import hashlib
 import logging
+import re
 import time
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
@@ -26,6 +28,8 @@ FORMATS = {"bs", "bytesoup"}
 MAX_ARRAY = 64  # longer ones are pictures and other raw data, not signals
 YEAR_1980 = 315_532_800 * 10**9  # earlier times are those of a clock that does not know the date
 ROWS = 10_000  # samples that are held as Python objects at the same time
+CELLS = 4_000_000  # and their values: a structure can have more than 10,000
+MAX_NAME, MAX_INTERFACE = 512, 255  # of the columns in the database
 NAMED = 5  # in a warning, the others are only counted
 
 Report = Callable[[float | None], None]
@@ -52,6 +56,26 @@ def leaves(value, name: str, found: dict[str, int | float | bool], skipped: set[
             return
         for i, x in enumerate(value):
             leaves(x, f"{name}[{i}]", found, skipped)
+
+
+def short(name: str) -> str:
+    """Tuples and similar types of C++ hold the rest of themselves. `m_rest.m_rest.m_rest.x` becomes
+    `m_rest×3.x`. The same name always gives the same result, so displays fit other recordings."""
+    name = re.sub(
+        r"(?<![^.])([^.]+)(?:\.\1){2,}(?![^.])",
+        lambda m: f"{m[1]}×{m[0].count('.') + 1}",
+        name,
+    )
+    return _fitted(name, MAX_NAME)
+
+
+def _fitted(name: str, limit: int) -> str:
+    """Start and end of a name that is still too long. The digest keeps different ones apart."""
+    if len(name) <= limit:
+        return name
+    middle = f"…{hashlib.sha256(name.encode()).hexdigest()[:8]}…"
+    start = (limit - len(middle)) // 2
+    return name[:start] + middle + name[start + len(middle) - limit :]
 
 
 @dataclass
@@ -154,7 +178,7 @@ class ByteSoupReader:
                         values: dict[str, int | float | bool] = {}
                         large: set[str] = set()
                         leaves(content, "", values, large)
-                        skipped |= {f"{name}.{x}" if x else name for x in large}
+                        skipped |= {f"{name}.{short(x)}" if x else name for x in large}
                         found[name].names = list(values)
                 found[name].samples += 1
                 tick(min(count / total, 1.0))
@@ -170,10 +194,15 @@ class ByteSoupReader:
         groups = [
             MdfGroup(
                 index=i,
-                name=name,
+                name=_fitted(name, MAX_INTERFACE),
                 source="",
                 samples=x.samples,
-                channels=[MdfChannel(j, leaf, "", "") for j, leaf in enumerate(x.names)],
+                channels=[
+                    # The comment has the whole name
+                    MdfChannel(j, text, "", "" if text == leaf else leaf)
+                    for j, leaf in enumerate(x.names)
+                    for text in [short(leaf)]
+                ],
             )
             for i, name in enumerate(expected)
             if (x := found.get(name)) and x.names
@@ -228,6 +257,8 @@ class ByteSoupReader:
         t: list[int] = []
         rows: list[list] = [[] for _ in channels]
         count, tick = 0, _Ticker(report)
+        paths: list[str] = []  # the whole names of the channels
+        at_once = min(ROWS, CELLS // len(channels) + 1)
 
         def flush() -> None:
             times.append(np.array(t, "int64"))
@@ -237,6 +268,10 @@ class ByteSoupReader:
                 row.clear()
 
         with self._open() as reader:
+            interface = next(
+                (x for x in self._interfaces(reader) if _fitted(x, MAX_INTERFACE) == interface),
+                interface,
+            )
             reader.register_interface(interface)
             # Not beyond the samples of the catalog: after them, the file can be cut off.
             incoming = iter(reader.read_samples(data_mode="eager"))
@@ -249,11 +284,13 @@ class ByteSoupReader:
                     continue
                 values: dict[str, int | float | bool] = {}
                 leaves(sample.data, "", values, set())
+                if not paths:
+                    paths = _paths(values, [name for _, name in channels])
                 t.append(sample.timestamp)
-                for row, (_, name) in zip(rows, channels, strict=True):
-                    row.append(values.get(name))
+                for row, path in zip(rows, paths, strict=True):
+                    row.append(values.get(path))
                 count += 1
-                if len(t) >= ROWS:
+                if len(t) >= at_once:
                     flush()
                 tick()
         if count < samples:
@@ -273,6 +310,14 @@ class ByteSoupReader:
             discrete = not pa.types.is_floating(values.type)
             converted.append(ConvertedChannel(index, values, "numeric", discrete, None))
         return t_ns, converted
+
+
+def _paths(values: dict, names: list[str]) -> list[str]:
+    """The whole names of signals. The first version saved these, so they are found too."""
+    known = {short(x): x for x in values} | {x: x for x in values}
+    if missing := [x for x in names if x not in known]:
+        raise ValueError(f"These signals are not in this file: {_listed(missing)}.")
+    return [known[x] for x in names]
 
 
 def _array(values: list) -> pa.Array:

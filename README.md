@@ -366,6 +366,8 @@ they are uploaded, and everything else works. To develop without Docker, install
 - Each interface with samples becomes a group, and each number in its structure a signal, such as `position.lat` or `sensors[0]`. Pointers
   are left out, and so are the interfaces of the recorder itself, such as its log.
 - Arrays with more than 64 values are not shown, because they are pictures or other raw data. The recording has a note with their names.
+- Names of nested C++ types can be very long. A part that repeats three times or more is shortened: `m_rest×12.m_value`. A name that is
+  still longer than 512 characters keeps its start and end. The comment of the signal has the whole name.
 - Enums are numbers without texts, and there are no units: the reader does not give them.
 - The recording starts with its first sample. If the clock of the recorder did not know the date (before 1980), no start time is shown.
 - A file that is cut off shows what comes before that place, with a note. A file without ClassInfo cannot be read.

@@ -171,6 +171,47 @@ def test_in_a_zip(client):
     assert m["format"] == "bs"
 
 
+def nested(name, depth, value):
+    for _ in range(depth):
+        value = {name: value}
+    return value
+
+
+def test_long_names_of_nested_types(client, recording):
+    """A tuple in C++ holds the rest of itself: m_rest.m_rest.m_rest"""
+    long = "m_" + "x" * 300
+    interface = "/Planner/" + "i" * 300
+    data = {
+        "tuple": nested("m_rest", 100, {"m_first": 1.5, "m_second": 2}),
+        "other": nested("m_rest", 99, {"m_first": 3.5}),
+        "twice": nested("m_value", 2, 4),
+        long: {long: {"a": 5, "b": 6}},
+    }
+    samples = [[interface, START + i, data] for i in range(3)]
+    m = upload_ready(client, recording(interfaces=[interface], samples=samples))
+    groups = client.get(f"{API}/measurements/{m['id']}/channels").json()
+    assert len(groups) == 1 and len(groups[0]["name"]) == 255
+    signals = {x["name"]: x for x in groups[0]["signals"]}
+    first, second, other, twice, a, b = signals
+    assert first == "tuple.m_rest×100.m_first" and second == "tuple.m_rest×100.m_second"
+    assert other == "other.m_rest×99.m_first" and twice == "twice.m_value.m_value"
+    assert len(a) == len(b) == 512 and a.endswith(".a") and b.endswith(".b")
+    assert signals[a]["comment"] == f"{long}.{long}.a" and not signals[twice]["comment"]
+    result = query(client, m["id"], [x["id"] for x in signals.values()])["signals"]
+    assert [x["values"][0] for x in result] == [1.5, 2, 3.5, 4, 5, 6]
+
+
+def test_recordings_with_the_full_names_of_the_first_version(recording):
+    path = recording(samples=[[STATE, START, nested("m_rest", 5, 7)]])
+    full = ".".join(["m_rest"] * 5)
+    soup = ByteSoupReader(path)
+    for name in (full, "m_rest×5"):
+        ((_, (x,)),) = soup.read(STATE, [(0, name)], 1, START, 10**9, lambda _: None)
+        assert x.values.to_pylist() == [7]
+    with pytest.raises(ValueError, match="not in this file"):
+        list(soup.read(STATE, [(0, "gone")], 1, START, 10**9, lambda _: None))
+
+
 def test_many_channels_stay_within_the_budget(client, recording, monkeypatch):
     monkeypatch.setattr(get_settings(), "convert_batch_bytes", 10 * 16 * 2)  # two signals
     m = upload_ready(client, recording())
