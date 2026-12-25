@@ -205,6 +205,7 @@ Type words in any order into the search above the list. They can also be in the 
 - **Double-click** a signal to draw it in a new lane, or select several with `Ctrl` or `Shift` and drag them into the graph.
 - Drag a signal **onto a lane** to draw it together with the others there. Drop it on the time axis for a new lane.
 - **Add all matches** draws everything that the search has found, up to 500 signals.
+- **Long names:** drag the right edge of the list to make it wider. When a name still does not fit, scroll to the side with the bar below the list, or with `Shift` and the mouse wheel.
 - The arrow in the heading of the list, or `Ctrl` `Enter`, collapses the list, so that the graph has more space.
 - Removed too much? `Ctrl` `Z` brings signals back.
 

@@ -14,7 +14,7 @@ import { dragSignals } from '../graph/LegendRow'
 import { AiFind } from './AiFind'
 import { usable } from './compare'
 import { reloadGroups } from './groups'
-import { type Item, listingOf, readItem, toRows } from './rows'
+import { type Item, listingOf, longest, readItem, toRows } from './rows'
 import { hint, run, useLayout } from './shortcuts'
 import { type Compared, MOST_SIGNALS, useWorkspace } from './store'
 import { colorOf } from './style'
@@ -52,6 +52,8 @@ export function Explorer({ measurementId, recording: compared, groups, error, ca
   const hits = found.search.empty ? null : found.hits // what is listed now, while a new search may still run
   const loose = !!pattern.anywhere && found.search === pattern.anywhere
   const rows = useMemo(() => toRows(sections, hits, toggled), [sections, hits, toggled])
+
+  const widest = useMemo(() => longest(rows), [rows])
 
   const isChosen = useMemo(() => new Set(chosen), [chosen])
   const toAdd = useMemo(() => (isChosen.size ? rows.filter((r) => r.type === 'signal').filter((r) => isChosen.has(r.signal.id) && usable(r.signal, r.group) && !plotted[r.signal.id]) : []), [rows, isChosen, plotted])
@@ -112,7 +114,9 @@ export function Explorer({ measurementId, recording: compared, groups, error, ca
       )}
       {groups && groups.length > 0 && rows.length === 0 && !found.busy && <p className={`empty ${pattern.error ? 'error-text' : ''}`} role="status">{pattern.error ?? `No signal matches “${search}”.`}</p>}
       <div className="signal-list" ref={list} aria-busy={found.busy}>
-        <div style={{ height: virtual.getTotalSize(), position: 'relative' }}>
+        <div className="rows" style={{ height: virtual.getTotalSize() }}>
+          {/* Only the rows in sight exist, so these make the list as wide as its longest names. */}
+          {widest.map((text, i) => <i key={i} className="ruler" data-text={text} aria-hidden="true" />)}
           {virtual.getVirtualItems().map((item) => {
             const row = rows[item.index]!
             const style = { transform: `translateY(${item.start}px)` }
@@ -145,16 +149,16 @@ export function Explorer({ measurementId, recording: compared, groups, error, ca
                   <span className="name">{signal.name}</span>
                   <span className="muted small">{signal.unit}</span>
                 </button>
-                {computed && (
-                  <>
+                <span className="actions">
+                  {computed && (
                     <IconButton icon="trash" label={`Delete ${signal.name}`} disabled={removeComputed.isPending} onClick={() => { if (confirm(`Delete the computed signal “${signal.name}”?`)) removeComputed.mutate(signal) }} />
-                  </>
-                )}
-                {possible && (
-                  <IconButton icon={active ? 'close' : 'plus'} label={active ? `Remove ${signal.name} from the graph` : `Add ${signal.name} to the graph`} onClick={() => (active ? remove(signal.id) : add(signal, group, undefined, recording))} />
-                )}
-                {/* Always visible, and at the end, so that it stays in its place when the others appear. */}
-                {computed && <IconButton icon="edit" className="stays" label={`Change the formula of ${signal.name}`} onClick={() => useLayout.setState({ computing: { signal } })} />}
+                  )}
+                  {possible && (
+                    <IconButton icon={active ? 'close' : 'plus'} label={active ? `Remove ${signal.name} from the graph` : `Add ${signal.name} to the graph`} onClick={() => (active ? remove(signal.id) : add(signal, group, undefined, recording))} />
+                  )}
+                  {/* Always visible, and at the end, so that it stays in its place when the others appear. */}
+                  {computed && <IconButton icon="edit" className="stays" label={`Change the formula of ${signal.name}`} onClick={() => useLayout.setState({ computing: { signal } })} />}
+                </span>
               </div>
             )
           })}

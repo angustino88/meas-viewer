@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { Group, SignalInfo } from '../../api/types'
 import { createSearch, type SearchMode } from '../../shared/search'
-import { listingOf, readItem, toRows } from './rows'
+import { listingOf, longest, readItem, toRows } from './rows'
 
 const group = (id: string, names: string[], kind = 'raw') =>
   ({ id, name: id, source: '', kind, sample_count: 1, signals: names.map((name) => ({ id: `${id}.${name}`, name, unit: '' }) as SignalInfo) }) as unknown as Group
@@ -14,6 +14,14 @@ it('lists the signals below their groups, and only what a search finds', () => {
   expect(list(groups, '', 'words', ['Engine'])).toEqual(['[Engine]', '[Wheels]', 'Speed_FL', 'Slip'])
   expect(list(groups, 'slip', 'words', ['Wheels'])).toEqual(['[Wheels]', 'Slip'])
   expect(list(groups, '^speed$', 'regex')).toEqual(['[Engine]', 'Speed'])
+})
+
+it('knows the longest names, for the width of the list', () => {
+  const rows = (names: string[], group_ = 'G') => toRows(listingOf([group(group_, names)]).sections, null, new Set())
+  expect(longest(rows(['short', 'iiiiiiiiii', 'WWWWWWWWW']))).toEqual(['iiiiiiiiii ', 'WWWWWWWWW '])
+  expect(longest(rows(['a'], 'A long name of a group'))).toEqual(['A long name of a group '])
+  expect(longest(rows(Array.from({ length: 1000 }, (_, i) => `Signal_${i + 1000}`)))).toHaveLength(20)
+  expect(longest([])).toEqual([])
 })
 
 it('searches a group with more signals than a function can take arguments', () => {

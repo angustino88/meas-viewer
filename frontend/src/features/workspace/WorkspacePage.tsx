@@ -99,6 +99,10 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
     return () => cancelAnimationFrame(frame)
   }, [tall, bottomPanel, canLog])
 
+  // Only read when a panel appears: a panel whose default changes is registered again, which would end the drag that has changed it.
+  const width = useMemo(() => sizes.list, [id])
+  const height = useMemo(() => (tall ? `${sizes.tall}%` : canLog ? '40%' : '24%'), [id, tall, canLog, bottom === null])
+
   const sources = useMemo((): Source[] => [{ recording: null, letter: null, groups: channels.data ?? [] }, ...compared.map((c, i) => ({ recording: c.id, letter: c.letter, groups: others[i]?.data ?? [] }))],
     [channels.data, compared, others])
 
@@ -155,7 +159,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
         </div>
       )}
       <PanelGroup orientation="horizontal" className="body">
-        <Panel id="browser" panelRef={browser} defaultSize={sizes.list} minSize={190} maxSize="45%" collapsible collapsedSize={30}
+        <Panel id="browser" panelRef={browser} defaultSize={width} minSize={190} maxSize="80%" collapsible collapsedSize={30}
           onResize={(size, _id, before) => { if (!before) return; const list = !browser.current!.isCollapsed(); if (list) sizes.list = size.inPixels; useLayout.setState({ list }) }}>
           {!list && (
             <button type="button" className="browser-strip" aria-expanded={false} title={hint('list')} onClick={() => run('list')}>
@@ -180,7 +184,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
             {bottom && (
               <>
                 <Separator className="separator horizontal" />
-                <Panel id="bottom" panelRef={bottomPanel} defaultSize={tall ? `${sizes.tall}%` : canLog ? '40%' : '24%'} minSize={90}
+                <Panel id="bottom" panelRef={bottomPanel} defaultSize={height} minSize={90}
                   onResize={({ asPercentage }) => { if (tall) sizes.tall = asPercentage }}>
                   <section className="bottom">
                     <div className="tabs">

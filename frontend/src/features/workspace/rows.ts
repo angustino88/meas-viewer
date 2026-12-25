@@ -33,6 +33,17 @@ export function listingOf(groups: Group[]): Listing {
 
 export const readItem = ({ signal: { name, unit, comment }, where }: Item): Searched => ({ name, context: `${where} ${unit}`, comment })
 
+/** Some of the longest texts in the list, whose width is that of the list. Which of them is the widest depends on the letters. */
+export function longest(rows: Row[], most = 20): string[] {
+  const texts = (r: Row) => (r.type === 'section' ? [r.section.name, r.section.source] : [r.signal.name, r.signal.unit])
+  const lengthOf = (r: Row) => texts(r).reduce((n, x) => n + x.length, 0)
+  let max = 0
+  for (const r of rows) max = Math.max(max, lengthOf(r))
+  const found: string[] = []
+  for (const r of rows) if (lengthOf(r) >= max * 0.9 && found.push(texts(r).join(' ')) === most) break
+  return found
+}
+
 /** The rows of the signal list. `hits` are in the order of the list; null: nothing is searched. A search opens every group in which it finds something. */
 export function toRows(sections: Section[], hits: Item[] | null, toggled: Set<string>): Row[] {
   const openByDefault = sections.length <= OPEN

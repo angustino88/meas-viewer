@@ -390,6 +390,7 @@ recording was processed again, are shown again.
 | Make room for the graph | Collapse the signal list with the arrow in its heading, `Ctrl` `Enter`, or by dragging its edge to the left. Click the strip that remains to open it; the search is kept |
 | Show or hide a signal | Tick box in the legend; the one in the heading is for all signals |
 | Focus on a few of many signals | Untick the others: their lanes fold into one line below, and the ticked ones share the window. Click this line to list them and tick them again. Or select some and press `−` to show only these |
+| Read long names of signals | Drag the right edge of the signal list, up to 80 % of the window. When a name is still longer, the list scrolls to the side: with the bar below it, or `Shift` and the wheel. Units and buttons stay in sight |
 | Read long names of states | The legend and the Y axis make room for them. Drag the right edge of the legend for more, or point at the value to see all of it |
 | Change how a signal looks | Double-click or right-click it in the legend, or `Alt` `Enter`: color, line, thickness, connection, sample points, number format. With several selected, it changes all of them |
 | Set limits for a signal | Double-click it in the legend and enter them under **Limits**, see [Values of a signal](#values-of-a-signal) |
