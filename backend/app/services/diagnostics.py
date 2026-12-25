@@ -14,18 +14,19 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from app.decoders import isotp, uds
-from app.decoders.uds_names import ANSWER, NEGATIVE
+from app.decoders.uds_names import ANSWER, NEGATIVE, STATUS_BITS
 from app.domain import buses
 from app.domain.models import new_id
-from app.processing import diagnostics
+from app.processing import diagnostics, dtcs
 from app.processing.diagnostics import Exchange, Key, Link
+from app.processing.dtcs import Dtc
 from app.processing.scan import Report
 from app.query import duck
 from app.query.frames import read_identifiers
 from app.services.errors import ServiceError
 from app.storage.local import LocalStorage
 
-NAME = "uds-1"
+NAME = "uds-2"
 CHOICES = 10  # of identifiers, whose results are kept
 MOST_LINKS = 100
 TEXT = 300  # letters of a summary
@@ -76,6 +77,9 @@ def run(measurement_id: str, text: str, storage: LocalStorage, report: Report) -
         if i % 5000 == 0:
             report(None)
         rows.append(_row(x, number))
+    codes, more = dtcs.overview(found.exchanges, report)
+    # An ECU can also report hundreds of DTCs that never had a fault.
+    codes.sort(key=lambda d: (not d.fault, d.key, d.memory or "", d.number))
     content = pa.Table.from_pylist(
         [
             {"request": _content(x.request), "response": _content(x.response)}
@@ -89,6 +93,9 @@ def run(measurement_id: str, text: str, storage: LocalStorage, report: Report) -
         "links": [[k and number[k] for k in pair] for pair in found.links],
         "until_ns": found.until_ns,
         "rows": rows,
+        "status_bits": STATUS_BITS,
+        "dtcs": [_dtc(d, number) for d in codes],
+        "more_dtcs": more,
     }
     tmp: Path = storage.tmp / new_id()
     try:
@@ -129,6 +136,28 @@ def _row(x: Exchange, number: dict[Key, int]) -> dict:
         "after_ns": x.response.start_ns - x.request.end_ns if x.request and x.response else None,
         "pending": len(x.pending),
         "problem": " ".join(problems) or None,
+    }
+
+
+def _dtc(d: Dtc, number: dict[Key, int]) -> dict:
+    return {
+        "ecu": number[d.key],
+        "memory": d.memory,
+        "number": d.number,
+        "text": d.text,
+        "first_status": d.first_status,
+        "changes": d.changes,
+        "clears": d.clears,
+        "cleared_ns": d.cleared_ns,
+        "back_ns": d.back_ns,
+        "fault": d.fault,
+        "unasked": d.unasked,
+        "records": d.records,
+        "left_out": d.left_out,
+        "history": [
+            {"row": e.row, "at_ns": e.at_ns, "kind": e.kind, "status": e.status, "group": e.group}
+            for e in d.history
+        ],
     }
 
 

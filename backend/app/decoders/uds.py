@@ -512,6 +512,62 @@ _REPORTED: dict[int, tuple[tuple[str, ...], tuple[str, ...]]] = {
 _SNAPSHOT, _EXTENDED = {0x04, 0x18}, {0x06, 0x10, 0x19}
 
 
+MIRROR, USER_DEFINED = {0x0F, 0x10, 0x11}, {0x17, 0x18, 0x19}
+
+
+@dataclass(slots=True)
+class Reported:
+    """The DTCs of a response to service 0x19, and the status of each."""
+
+    kind: int  # sub-function
+    memory: str | None  # None: the usual one
+    available: int  # status bits that the ECU supports
+    states: dict[int, int]
+    whole: bool  # nothing is cut off, and all of it could be read
+    record: bool  # snapshots or extended data follow
+
+
+def reported(data: bytes) -> Reported | None:
+    """None when the message says nothing about the status of single DTCs."""
+    if len(data) < 2 or data[0] != 0x19 + ANSWER:
+        return None
+    kind = data[1] & ~SILENT
+    result = Reported(kind, "mirror" if kind in MIRROR else None, 0xFF, {}, True, False)
+    at = 2
+
+    def number(key: str) -> int:
+        nonlocal at
+        size = _PARTS[key][1]
+        part = data[at : at + size]
+        at += size
+        if len(part) < size:
+            raise _Short(key)
+        return int.from_bytes(part)
+
+    once, each = _REPORTED.get(kind, ((), ()))
+    alone = kind in _SNAPSHOT or kind in _EXTENDED
+    if alone:
+        once, each = ("memory",) if kind in USER_DEFINED else (), ("dtc", "status")
+    elif kind in (0x05, 0x16):  # what follows the first DTC cannot be split
+        once, each, alone = ("record",), ("dtc", "status"), True
+    if "status" not in each:
+        return None
+    try:
+        head = {key: number(key) for key in once}
+        result.available = head.get("available", 0xFF)
+        if "memory" in head:
+            result.memory = f"0x{head['memory']:02X}"
+        while at < len(data):
+            group = {key: number(key) for key in each}
+            result.states[group["dtc"]] = group["status"]
+            if alone:
+                break
+    except _Short:
+        result.whole = False
+    result.record = alone and at < len(data)
+    return result
+
+
 def _part(r: _Reader, key: str) -> bytes:
     name, size, show = _PARTS[key]
     return r.take(name, size, show)

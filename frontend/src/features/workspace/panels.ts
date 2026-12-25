@@ -1,6 +1,6 @@
 import type { Group, Operator, TraceSort } from '../../api/types'
 import { type BusView, KINDS, type Kind, LIMITS, setLimit, useBus } from '../analysis/bus'
-import { type DiagnosticResult, LINKS, RESULTS, useDiagnostics } from '../analysis/diagnostics'
+import { type DiagnosticResult, type DiagnosticsState, type DiagnosticView, DTCS, type DtcFilter, LINKS, RESULTS, useDiagnostics, VIEWS as DIAGNOSTIC_VIEWS } from '../analysis/diagnostics'
 import { type Condition, newCondition, toQuery, useEvents } from '../analysis/events'
 import { type RangeKind, useHistogram, useSpectrum, useTable } from '../analysis/values'
 import { useXy } from '../analysis/xy'
@@ -23,7 +23,7 @@ export interface Panels {
   trace?: TraceState & { pins: Pin[] }
   events?: { conditions: { signal: SignalRef | null; pattern?: string | null; operator: Operator; value: string }[]; match: 'all' | 'any'; least: string; searched: boolean }
   bus?: { view: BusView; search: string; kind: Kind | null; channel: number | null; rates: Record<number, { nominal?: number; data?: number }>; limit?: number }
-  diagnostics?: { search: string; service: number | null; ecu: string | null; result: DiagnosticResult | null; present: boolean; links: string }
+  diagnostics?: DiagnosticsState
   xy?: { x: SignalRef | null; y: SignalRef | null; range: RangeKind }
   histogram?: { signal: SignalRef | null; range: RangeKind; measure: 'time' | 'samples' }
   spectrum?: { signal: SignalRef | null; range: RangeKind; smooth: boolean; log: boolean }
@@ -169,6 +169,7 @@ export function parsePanels(value: unknown): Panels {
   if (isObject(diagnostics)) {
     const { service, ecu, links } = diagnostics
     panels.diagnostics = {
+      view: oneOf(diagnostics.view, Object.keys(DIAGNOSTIC_VIEWS) as DiagnosticView[], 'messages'), dtcs: oneOf(diagnostics.dtcs, Object.keys(DTCS) as DtcFilter[], null),
       search: text(diagnostics.search), service: Number.isInteger(service) ? (service as number) : null, ecu: typeof ecu === 'string' && KEY.test(ecu) ? ecu : null,
       result: oneOf(diagnostics.result, Object.keys(RESULTS) as DiagnosticResult[], null), present: diagnostics.present === true, links: typeof links === 'string' && LINKS.test(links) ? links : '',
     }

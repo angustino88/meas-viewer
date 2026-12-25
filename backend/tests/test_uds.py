@@ -390,7 +390,7 @@ def test_sample_recording(client, recording):
     rows = found["rows"]
     states = [r["state"] for r in rows]
     assert {s: states.count(s) for s in set(states)} == {
-        "positive": 43,
+        "positive": 48,
         "negative": 3,
         "silent": 16,
         "none": 2,
@@ -402,6 +402,31 @@ def test_sample_recording(client, recording):
     assert slow["answered"].startswith("11 DTCs: P0301-00")
     broken = [r for r in rows if r["problem"] and isotp.SEQUENCE in r["problem"]]
     assert [r["asked"] for r in broken] == ["reportSupportedDTC"]
+
+
+def test_dtcs_of_the_sample(client, recording):
+    found = listed(client, recording)
+    names = [
+        (f"{found['ids'][d['ecu']]['can_id']:X}", d["memory"], d["text"]) for d in found["dtcs"]
+    ]
+    faults = [d["fault"] for d in found["dtcs"]]
+    assert faults == sorted(faults, reverse=True) and 0 < sum(faults) < len(faults)
+    first = [n[0] for n in names[: sum(faults)]]
+    assert list(dict.fromkeys(first)) == ["77C", "7E8", "18DAF110"]
+    dtcs = {n: d for n, d in zip(names, found["dtcs"], strict=True)}
+    p0301 = dtcs["7E8", None, "P0301-00"]
+    kinds = [(e["kind"], e["status"]) for e in p0301["history"]]
+    assert kinds == [
+        ("read", 0x2F), ("missing", 0x01), ("cleared", None), ("missing", 0xFF),
+        ("read", 0x50), ("read", 0x26), ("read", 0x2F),
+    ]  # fmt: skip
+    assert p0301["cleared_ns"] < p0301["back_ns"] and p0301["fault"]
+    texts = [found["rows"][i]["asked"] for i in p0301["records"]]
+    assert len(texts) == 3 and all("P0301-00" in x for x in texts)
+    # Only its test has not run again.
+    assert dtcs["7E8", None, "P0100-00"]["back_ns"] is None
+    assert dtcs["18DAF110", "0x18", "U1021-0A"]["history"][0]["status"] == 0x28
+    assert found["status_bits"][3] == "confirmedDTC" and not found["more_dtcs"]
 
 
 def test_one_message_byte_by_byte(client, recording):

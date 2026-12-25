@@ -538,6 +538,14 @@ export const SCENES = {
     await t.page.hover('.diagnostic-fields summary:has-text("P0301-00")')
     return t.around('.bottom', 0)
   },
+  dtcs: async (t) => {
+    await t.size(1240, 820)
+    await t.open('diagnostics', { bottom: 'diagnostics', list: false, lanes: [] })
+    await higher(t, 200)
+    await t.page.getByRole('button', { name: /^DTCs/ }).click()
+    await t.page.getByRole('row', { name: /P0301-00/ }).click()
+    return t.around('.bottom', 0)
+  },
   'diagnostics-identifiers': async (t) => {
     await t.size(1240, 820)
     await t.open('diagnostics', { bottom: 'diagnostics', list: false, lanes: [] })

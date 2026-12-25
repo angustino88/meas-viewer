@@ -600,6 +600,28 @@ export interface Diagnostics {
   links: [request: number | null, response: number | null][]
   until_ns: number | null // where the list ends, when there were too many messages
   rows: DiagnosticRow[]
+  status_bits: string[] // their names, the lowest bit first
+  dtcs: Dtc[]
+  more_dtcs: boolean // there are more than fit into a result
+}
+/** What is new about a DTC. `missing`: not in the response, although it was asked for these status bits. `group`: one was cleared, and it is not known whether the DTC belongs to it. */
+export interface DtcEntry { row: number; at_ns: number; kind: 'read' | 'missing' | 'cleared' | 'group'; status: number | null; group: string | null }
+/** Everything that the recording says about one trouble code of an ECU. */
+export interface Dtc {
+  ecu: number // place in `Diagnostics.ids`
+  memory: string | null // null: the usual one
+  number: number
+  text: string
+  first_status: number
+  changes: number
+  clears: number
+  cleared_ns: number | null // the last time
+  back_ns: number | null // when it had a fault again after that
+  fault: boolean // at any time
+  unasked: number // later lists for other status bits
+  records: number[] // rows with snapshots and extended data
+  left_out: number // entries that are not in the history, after the first one
+  history: DtcEntry[]
 }
 export interface DiagnosticField { name: string; value: string; first: number; length: number; children: DiagnosticField[] }
 export interface DiagnosticMessage {

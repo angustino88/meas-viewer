@@ -1,20 +1,26 @@
 import { create } from 'zustand'
-import type { DiagnosticRow, Diagnostics } from '../../api/types'
+import type { DiagnosticRow, Diagnostics, Dtc, DtcEntry } from '../../api/types'
 import { channelCell, channelName, idText } from '../../shared/buses'
 import { keyOf } from '../trace/messages'
 import type { Cell } from './busTable'
 
 export const RESULTS = { negative: 'Negative responses', none: 'No answer', problem: 'Damaged or unusual' }
 export type DiagnosticResult = keyof typeof RESULTS
+export const VIEWS = { messages: 'Messages', dtcs: 'DTCs' }
+export type DiagnosticView = keyof typeof VIEWS
+export const DTCS = { fault: 'With a fault', failed: 'Failed at the end', confirmed: 'Confirmed at the end', changed: 'Status changed', cleared: 'Cleared', back: 'Back after clearing' }
+export type DtcFilter = keyof typeof DTCS
 export interface DiagnosticsState {
+  view: DiagnosticView
   search: string
   service: number | null
   ecu: string | null // the key of its identifier, as in the trace
   result: DiagnosticResult | null
+  dtcs: DtcFilter | null
   present: boolean // also "tester present", which is sent all the time
   links: string // identifiers of the user, as in the address of the API. Empty: found automatically
 }
-const initial: DiagnosticsState = { search: '', service: null, ecu: null, result: null, present: false, links: '' }
+const initial: DiagnosticsState = { view: 'messages', search: '', service: null, ecu: null, result: null, dtcs: null, present: false, links: '' }
 export const useDiagnostics = create<DiagnosticsState>()(() => initial)
 export const resetDiagnostics = () => useDiagnostics.setState(initial)
 
@@ -55,7 +61,7 @@ const isResult = (r: Exchange, result: DiagnosticResult) =>
   (result === 'problem' ? !!r.problem || r.state === 'alone' : result === 'none' ? r.state === 'none' || r.state === 'pending' : r.state === 'negative')
 
 /** Several words, each of which has to be there. */
-export function chosenExchanges(all: Exchange[], { search, service, ecu, result, present }: Omit<DiagnosticsState, 'links'>): Exchange[] {
+export function chosenExchanges(all: Exchange[], { search, service, ecu, result, present }: Omit<DiagnosticsState, 'links' | 'view' | 'dtcs'>): Exchange[] {
   const words = search.toLowerCase().split(/\s+/).filter(Boolean)
   return all.filter((r) => {
     if (r.sid === TESTER_PRESENT && !present && service !== TESTER_PRESENT) return false
@@ -95,6 +101,83 @@ export const diagnosticsTable = (rows: Exchange[], ids: Id[]): Cell[][] => {
     ]),
   ]
 }
+
+// Trouble codes
+
+/** A DTC with what the list shows of it. */
+export interface DtcRow extends Dtc { index: number; id: Id; ecuText: string; last: DtcEntry }
+
+export function dtcRows({ ids, dtcs }: Diagnostics): DtcRow[] {
+  const several = new Set(dtcs.map((d) => ids[d.ecu]!.channel)).size > 1
+  return dtcs.map((d, index) => {
+    const id = ids[d.ecu]!
+    const memory = d.memory === null ? '' : d.memory === 'mirror' ? ', mirror memory' : `, memory ${d.memory}`
+    // A cleared group says nothing certain about it.
+    const last = d.history.filter((e) => e.kind !== 'group').at(-1)!
+    return { ...d, index, id, last, ecuText: `${several ? `${channelName(id.channel)}, ` : ''}${idText(id)}${memory}` }
+  })
+}
+
+const FAILED = 0x01, PENDING = 0x04, CONFIRMED = 0x08
+const isDtc = (d: DtcRow, filter: DtcFilter): boolean => {
+  if (filter === 'fault') return d.fault
+  if (filter === 'changed') return d.changes > 0
+  if (filter === 'cleared') return d.clears > 0
+  if (filter === 'back') return d.back_ns !== null
+  return d.last.kind === 'read' && !!(d.last.status! & (filter === 'failed' ? FAILED : CONFIRMED))
+}
+
+export function chosenDtcs(all: DtcRow[], { search, ecu, dtcs }: Pick<DiagnosticsState, 'search' | 'ecu' | 'dtcs'>): DtcRow[] {
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean)
+  return all.filter((d) => (!ecu || keyFor(d.id) === ecu) && (!dtcs || isDtc(d, dtcs)) && words.every((w) => `${d.text} ${hexText(d.number, 6)} ${d.ecuText}`.toLowerCase().includes(w)))
+}
+
+const hexText = (n: number, digits: number) => `0x${n.toString(16).toUpperCase().padStart(digits, '0')}`
+export const bitsOf = (status: number, names: string[]): string[] => names.filter((_, i) => status & (1 << i))
+export const statusText = (status: number, names: string[]) => `${hexText(status, 2)} ${bitsOf(status, names).join(', ') || 'no bit set'}`
+
+/** For a narrow column: the bits that matter most, if there are any. One that is confirmed is pending too. */
+export function shortStatus(status: number, names: string[]): string {
+  const bits = status & (status & CONFIRMED ? FAILED | CONFIRMED : FAILED | PENDING)
+  return bits ? `${hexText(status, 2)} ${bitsOf(bits, names).join(', ')}` : statusText(status, names)
+}
+
+/** What is known about it at the end. */
+export function lastText({ last, unasked }: DtcRow, names: string[], short = false): string {
+  const text = last.kind === 'cleared' ? 'cleared' : last.kind === 'missing' ? 'not reported any more' : (short ? shortStatus : statusText)(last.status!, names)
+  return unasked ? `${text}, later not asked for` : text
+}
+
+/** One line of the history. `before`: the last status that was read, if nothing else has come since. */
+export function entryText({ kind, status, group }: DtcEntry, before: number | null, names: string[]): string {
+  if (kind === 'cleared') return 'Cleared (service 0x14)'
+  if (kind === 'group') return `${group ? `The group “${group}” was cleared` : 'DTCs were cleared, but the request was not recorded'}. It is not known whether this DTC was one of them.`
+  if (kind === 'missing') return status === 0xff ? 'Not reported any more, although all DTCs were asked for' : `Not reported any more, when asked for: ${bitsOf(status!, names).join(', ')}`
+  if (before === null || before === status) return statusText(status!, names)
+  const now = bitsOf(status! & ~before, names), gone = bitsOf(before & ~status!, names)
+  return `${hexText(status!, 2)} ${[now.length && `now set: ${now.join(', ')}`, gone.length && `not set any more: ${gone.join(', ')}`].filter(Boolean).join('; ')}`
+}
+
+/** The history with the text of each line. */
+export function historyOf({ history, left_out }: Dtc, names: string[]): (DtcEntry & { text: string })[] {
+  let before: number | null = null
+  return history.map((e, i) => {
+    if (i === 1 && left_out) before = null // the one before it is not here
+    const text = entryText(e, before, names)
+    if (e.kind !== 'group') before = e.kind === 'read' ? e.status : null
+    return { ...e, text }
+  })
+}
+
+const seconds = (ns: number | null) => (ns === null ? null : (ns / 1e9).toFixed(6))
+export const dtcsTable = (rows: DtcRow[], names: string[]): Cell[][] => [
+  ['Channel', 'ECU', 'Memory', 'DTC', 'Number', 'First read (s)', 'First status', 'First status bits', 'Last change (s)', 'Last status', 'Last status bits', 'Changes', 'Cleared (times)', 'Last cleared (s)', 'Back after clearing (s)'],
+  ...rows.map((d) => [
+    channelCell(d.id.channel), idText(d.id), d.memory, d.text, hexText(d.number, 6), seconds(d.history[0]!.at_ns), hexText(d.first_status, 2), bitsOf(d.first_status, names).join(' '),
+    seconds(d.last.at_ns), d.last.kind === 'read' ? hexText(d.last.status!, 2) : d.last.kind === 'cleared' ? 'cleared' : 'not reported any more', d.last.kind === 'read' ? bitsOf(d.last.status!, names).join(' ') : null,
+    d.changes, d.clears, seconds(d.cleared_ns), seconds(d.back_ns),
+  ]),
+]
 
 // The dialog in which the user enters the identifiers
 

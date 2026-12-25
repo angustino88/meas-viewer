@@ -21,7 +21,7 @@ You need a current browser, such as Edge, Chrome or Firefox, and your company ac
 | Keep a view, or give results to others | [Keep and share your work](#keep) |
 | Look for a problem together with others | [Look at a recording together](#live) |
 | Look at frames and check a bus | [Bus logs and trace](#trace), [Bus health](#bus-health) |
-| Read trouble codes and other diagnostics of a tester | [Diagnostics](#diagnostics) |
+| See trouble codes (DTCs), and read other diagnostics of a tester | [Diagnostics](#diagnostics) |
 | See the car, the traffic and the driver assistance | [The vehicle view](#vehicle) |
 | Let an AI find signals | [AI suggestions](#ai) |
 | Manage people and storage | [Administration](#administration) |
@@ -779,7 +779,7 @@ The panel **Diagnostics** reads what a tester and the ECUs have said to each oth
 
 ## Read requests and responses {#read-diagnostics}
 
-1. Open a BLF or ASC file, and click **Diagnostics** below the graph.
+1. Open a BLF or ASC file, and click **Diagnostics** below the graph. **Messages** is open.
 2. Each row is a request with the response of one ECU. Click a row: P1 goes there, and the right side shows both messages.
 3. On the right, move the mouse over a line. Its bytes are marked.
 4. Click the small arrow in front of a DTC to see its status alone.
@@ -790,7 +790,7 @@ The panel **Diagnostics** reads what a tester and the ECUs have said to each oth
 | Column | Meaning |
 |---|---|
 | **Request → response** | The CAN IDs of the tester and of the ECU |
-| **Service** | What was asked for. `0x19` reads DTCs, `0x22` reads data, `0x14` deletes DTCs |
+| **Service** | What was asked for. `0x19` reads DTCs, `0x22` reads data, `0x14` clears DTCs |
 | **Response** | The answer in a few words. A refusal is red, with its code (NRC) |
 | **After** | How long the ECU has needed. `+1`: it has asked once for more time |
 
@@ -809,6 +809,31 @@ The arrow above the list saves what it shows as CSV.
 
 ::: note
 Some data stay as bytes. A message does not say how long the data of an identifier are, or what they mean. Only a description file of the ECU knows that, and Meadas cannot read such files yet. It says so, and does not guess.
+:::
+
+## Trouble codes (DTCs) {#dtcs}
+
+**DTCs** lists every trouble code of each ECU once, with all that the recording says about it.
+
+1. Click **DTCs** in the panel **Diagnostics**. Codes that had a fault come first.
+2. Click a DTC. Its history is on the right: each new status, and when it was cleared.
+3. **Message** opens the message with all its bytes. **Trace** shows its frames.
+4. Below the history, open the **Snapshots and extended data** that the tester has read.
+
+![The history of a DTC that was cleared and came back](dtcs.png)
+
+| Column | Meaning |
+|---|---|
+| **First status** | The status when the DTC was read for the first time. Move the mouse over it to see all bits |
+| **Last status** | What is known at the end of the recording |
+| **Changes** | How often the status was another one than before |
+| **Cleared (s)** | When the ECU has cleared the DTC, the last time |
+| **Back (s)** | When the DTC had a fault again after that |
+
+To see only some of them, choose in **All DTCs**: **With a fault**, **Failed at the end**, **Confirmed at the end**, **Status changed**, **Cleared** or **Back after clearing**.
+
+::: note
+**not reported any more** means that the tester has asked for a status that the DTC had before, and the ECU did not name it. **later not asked for** means that the tester only asked for other status bits. Then nobody knows if the DTC is still there.
 :::
 
 ## When an ECU is missing {#diagnostic-ids}
@@ -1076,6 +1101,6 @@ These recordings are invented, so you can use them for training and demonstratio
 | `country_road.blf` | Overtaking (28). Deer on the road (54). Faults of the camera and the radar (40 to 66) |
 | `roadworks.blf` | The car steers around a lost box (57 to 60). Leaves the lane (46). A car behind brakes late (94) |
 | `parking.blf` | Leaves a parking place (4 to 22). A door opens in front of a bicycle (59 to 62). Electric car |
-| `diagnostics.blf` | Needs no file. Open **Diagnostics**: 11 DTCs are read (12) and deleted (18), an ECU does not answer (21), an answer with a lost frame (24.8), a software download (30 to 35) |
+| `diagnostics.blf` | Needs no file. Open **Diagnostics**: 11 DTCs are read (12) and cleared (18), one of them comes back (27), an ECU does not answer (21), an answer with a lost frame (24.8), a software download (30 to 35) |
 
 For your own cars, there are empty mapping tables: `docs/vehicle_mapping_template.csv` for one sensor, and `docs/vehicle_mapping_template_sensors.csv` for several.

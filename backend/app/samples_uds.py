@@ -17,9 +17,9 @@ STATES = (0x2F, 0x28, 0x2F, 0x08, 0x24, 0x28, 0x50, 0x40, 0x50, 0x40, 0x50, 0x00
 Frame = tuple[float, int, int, bool, bytes]  # as the events of `samples.can_messages`
 
 
-def _dtcs(mask: int) -> str:
+def _dtcs(mask: int, only: str = "") -> str:
     found = zip(CODES, STATES, strict=True)
-    return "".join(f"{code}{state:02X}" for code, state in found if state & mask)
+    return "".join(f"{c}{state:02X}" for c, state in found if state & mask and only in c)
 
 
 def segments(data: bytes, fd: bool = False) -> list[bytes]:
@@ -60,9 +60,14 @@ _ENGINE = [
     (16.2, "2EF198" + b"SHOP-0042".hex(), [(30, "6EF198")]),
     (16.6, "31010203", [(21, "7F3178"), (400, "7101020300")]),
     (17.6, "31030203", [(12, "710302030001F4")]),
+    (17.9, "190201", [(12, f"5902FF{_dtcs(0x01, 'C10000')}")]),
     (18.2, "14FFFFFF", [(9, "7F1478"), (310, "54")]),
     (19.0, "1902FF", [(14, "5902FF")]),
     (19.6, "1101", [(10, "5101")]),
+    # After some time, one of the DTCs is there again.
+    (26.0, "1902FF", [(13, "5902FF" + "03010050" + "01000050")]),
+    (27.0, "1902FF", [(13, "5902FF" + "03010026" + "01000050")]),
+    (28.0, "190209", [(13, "5902FF" + "0301002F")]),
 ]
 _BRAKES = [
     (22.0, "1003", [(7, "5003003200C8")]),
@@ -74,6 +79,7 @@ _BRAKES = [
     (24.8, "190A", [(12, "590AFF" + "".join(f"4{i:03X}0050" for i in range(24)))]),
 ]
 _GATEWAY = [
+    (29.0, "1917FF18", [(12, "591718FF" + "D0210A28")]),  # a memory of the maker
     (30.0, "1002", [(25, "7F1078"), (480, "5002003201F4")]),
     (31.0, "2711", [(12, "67110123456789ABCDEF")]),
     (31.2, "2712FEDCBA9876543210", [(14, "6712")]),

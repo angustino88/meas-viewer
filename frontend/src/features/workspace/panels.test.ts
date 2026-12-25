@@ -151,7 +151,7 @@ it('opens a recording with the panels as they were left', () => {
 })
 
 it('keeps the choice in the diagnostics, but nothing that is damaged', () => {
-  const chosen = { search: 'P0301', service: 0x19, ecu: '1-7E8', result: 'negative' as const, present: true, links: '1-7E0.1-7E8,1-712.' }
+  const chosen = { view: 'dtcs' as const, dtcs: 'back' as const, search: 'P0301', service: 0x19, ecu: '1-7E8', result: 'negative' as const, present: true, links: '1-7E0.1-7E8,1-712.' }
   useDiagnostics.setState(chosen)
   useLayout.setState({ bottom: 'diagnostics' })
   const saved = parsePanels(stored(capturePanels(recording('a'))))
@@ -159,8 +159,8 @@ it('keeps the choice in the diagnostics, but nothing that is damaged', () => {
   applyPanels(saved, recording('b'))
   expect(useDiagnostics.getState()).toEqual(chosen)
   expect(useLayout.getState().bottom).toBe('diagnostics')
-  expect(parsePanels({ diagnostics: { search: 5, service: 'x', ecu: '?', result: 'y', links: '1-7E0' } }).diagnostics)
-    .toEqual({ search: '', service: null, ecu: null, result: null, present: false, links: '' })
+  expect(parsePanels({ diagnostics: { view: 'z', dtcs: 3, search: 5, service: 'x', ecu: '?', result: 'y', links: '1-7E0' } }).diagnostics)
+    .toEqual({ view: 'messages', dtcs: null, search: '', service: null, ecu: null, result: null, present: false, links: '' })
   // A measurement file has no frames.
   clear(false)
   applyPanels(saved, recording('b'))

@@ -12,7 +12,7 @@
 - **Event search:** find every time range in which conditions on signals are true, also across different sample rates, or check all signals with a name such as `*_Status` at once
 - **Search in many recordings:** the same search in any number of recordings, also of cars whose signals have other names, units or texts. One table shows all hits, and a click opens the recording there
 - **Bus health:** lost frames, live counters, checksums (CRC), invalid values, error frames, cycle times and bus load
-- **Diagnostics:** UDS on CAN and CAN FD (ISO 14229-1): DTCs with their status, identifiers, sessions, routines and downloads, each request with its response and response time, without any file
+- **Diagnostics:** UDS on CAN and CAN FD (ISO 14229-1): DTCs with their status, identifiers, sessions, routines and downloads, each request with its response and response time, without any file. Every DTC with its history: status changes, when it was cleared, and whether it came back
 - **Computed signals:** ready formulas for faults and common values, or your own ones over any signals, with derivative, integral, moving mean and conditions
 - **Table:** the recorded samples as rows, one for each sample or each change of a signal, with the values of the others at this time
 - **Histogram:** how long a signal had which values or was in which state, and a click lists every such time range
@@ -821,7 +821,7 @@ A display also has the choices in the panels below the graph, so a check is made
 | Trace | Chronological or fixed position, all filters, the bytes to find, sorting, **Link to probe** and pinned rows |
 | Events | The conditions. If they were searched, the search starts by itself |
 | Bus health | The open view, search, kind, channel, **Report from** and the bit rates that you chose |
-| Diagnostics | The search, the chosen ECU, service and result, **Tester present** and your own identifiers |
+| Diagnostics | The open view, the search, the chosen ECU, service, result and kind of DTC, **Tester present** and your own identifiers |
 | Table | The signal that gives the rows, samples or changes, and **Link to probe** |
 | Histogram, Spectrum | The signal if you chose one there, the time range and the other choices |
 | XY plot | Both signals and the time range |
@@ -1610,7 +1610,7 @@ uploaded again.
 
 ![Diagnostics of a tester and four ECUs](docs/diagnostics.png)
 
-**Diagnostics** lists each request of a tester with the response of one ECU, for UDS (ISO 14229-1) on CAN and CAN FD. No DBC or ARXML
+**Messages** lists each request of a tester with the response of one ECU, for UDS (ISO 14229-1) on CAN and CAN FD. No DBC or ARXML
 file is needed, and it works for recordings that were uploaded before this was added too: only the stored frames are read.
 
 | Step | How |
@@ -1633,6 +1633,27 @@ file is needed, and it works for recordings that were uploaded before this was a
 - **Damaged or unusual** are messages with lost frames, too few or too many bytes, and responses that nobody has asked for.
 - **Limits:** the first 100,000 messages of a recording, and the first 64 bytes of each block of a download.
 - Diagnostics with an address in the first byte of each frame (extended and mixed addressing) are not found.
+
+#### Trouble codes (DTCs)
+
+![The history of a DTC that was cleared and came back](docs/dtcs.png)
+
+**DTCs** puts all responses to service 0x19 together: one row for each DTC of an ECU and of a memory (the usual one, the mirror memory, or
+one of the maker). DTCs that had a fault at any time come first. The history only has what is new:
+
+| Entry | When |
+|---|---|
+| A status | It is another one than before, or the first one after clearing. All sub-functions with a status count, also those for snapshots |
+| Not reported any more | A complete list (0x02, 0x0F or 0x17) does not have the DTC, although the tester has asked for a status bit that was set before and that the ECU supports |
+| Cleared | A positive response to 0x14 for all DTCs, or for this one, in the same memory |
+| A group was cleared | Emissions, safety or a group of the maker. A recording does not say which DTCs belong to it, so they do not count as cleared |
+
+- **Not asked for:** a list for other status bits says nothing about a DTC, and is no change. The same is true when the
+  request is not in the recording. Of a damaged response, only the DTCs in it count.
+- **With a fault**, and **Back** after clearing: one of the bits testFailed, testFailedThisOperationCycle, pendingDTC, confirmedDTC or testFailedSinceLastClear is set. The bits
+  testNotCompleted… are no fault: they are normal after clearing.
+- **Limits:** 10,000 DTCs, and of each one 200 entries (fewer when there are very many DTCs) and the last 20 different snapshots and extended data. DTCs without a status
+  (0x03 and 0x14 of service 0x19) and those of the OBD services 0x01 to 0x0A are only in **Messages**.
 
 ## How it works
 

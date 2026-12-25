@@ -983,6 +983,15 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .diagnostic-fields li:hover:not(:has(li:hover)) { background: var(--raised); }
 .diagnostic-fields summary { cursor: pointer; }
 .diagnostic-fields .diagnostic-fields { padding-left: 18px; }
+.dtc-history { margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.dtc-history li { position: relative; margin-left: 5px; padding: 0 4px 10px 16px; border-left: 2px solid var(--line); overflow-wrap: anywhere; }
+.dtc-history li:last-child { border-color: transparent; }
+.dtc-history li::before { content: ''; position: absolute; left: -6px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--strong); }
+.dtc-history .missing::before, .dtc-history .cleared::before, .dtc-history .group::before { background: var(--plot); box-shadow: inset 0 0 0 2px var(--strong); }
+.dtc-history button { margin-left: 6px; }
+.dtc-history p { margin: 2px 0 0; }
+.dtc-record { margin-bottom: 4px; font-size: 13px; }
+.dtc-record summary { cursor: pointer; }
 .trace-tools .services { width: 190px; }
 .identifiers-dialog { width: 560px; }
 .identifiers-dialog form { display: grid; gap: 12px; }

@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { DiagnosticRow, Diagnostics } from '../../api/types'
+import type { DiagnosticRow, Diagnostics, Dtc, DtcEntry } from '../../api/types'
 import { csvText } from './busTable'
-import { choicesOf, chosenExchanges, diagnosticsTable, exchangesOf, LINKS, linksOf, pairsOf, resetDiagnostics, resultText, useDiagnostics } from './diagnostics'
+import { choicesOf, chosenDtcs, chosenExchanges, diagnosticsTable, dtcRows, dtcsTable, exchangesOf, historyOf, lastText, LINKS, linksOf, pairsOf, resetDiagnostics, resultText, useDiagnostics } from './diagnostics'
 
 vi.mock('../../api/client', () => ({ api: {}, ApiError: Error }))
 beforeEach(resetDiagnostics)
@@ -10,7 +10,19 @@ const id = (can_id: number, channel = 1) => ({ channel, can_id, extended: can_id
 const row = (request_id: number | null, response_id: number | null, sid: number, more: Partial<DiagnosticRow> = {}): DiagnosticRow => ({
   request_id, response_id, sid, service: 'Service', asked: '', answered: '', state: 'positive', start_ns: 1e9, end_ns: 2e9, after_ns: 5e6, pending: 0, problem: null, ...more,
 })
+const BITS = ['testFailed', 'testFailedThisOperationCycle', 'pendingDTC', 'confirmedDTC', 'testNotCompletedSinceLastClear', 'testFailedSinceLastClear', 'testNotCompletedThisOperationCycle', 'warningIndicatorRequested']
+const entry = (at: number, kind: DtcEntry['kind'], status: number | null = null, group: string | null = null): DtcEntry => ({ row: at, at_ns: at * 1e9, kind, status, group })
+const dtc = (ecu: number, number: number, text: string, more: Partial<Dtc> = {}): Dtc => ({
+  ecu, memory: null, number, text, first_status: 0x28, changes: 0, clears: 0, cleared_ns: null, back_ns: null, fault: true, unasked: 0, records: [], left_out: 0, history: [entry(1, 'read', 0x28)], ...more,
+})
 const data: Diagnostics = {
+  status_bits: BITS, more_dtcs: false,
+  dtcs: [
+    dtc(1, 0x030100, 'P0301-00', { first_status: 0x2f, changes: 2, clears: 1, cleared_ns: 3e9, back_ns: 5e9, history: [entry(1, 'read', 0x2f), entry(2, 'missing', 1), entry(3, 'cleared'), entry(4, 'missing', 0xff), entry(5, 'read', 0x26), entry(6, 'read', 0x2b)] }),
+    dtc(1, 0xc10000, 'U0100-00', { clears: 1, cleared_ns: 3e9, history: [entry(1, 'read', 0x28), entry(3, 'cleared'), entry(4, 'group', null, 'emissions')] }),
+    dtc(3, 0x030100, 'P0301-00', { unasked: 2 }),
+    dtc(3, 0x030100, 'P0301-00', { memory: '0x18', fault: false, first_status: 0x50, history: [entry(1, 'read', 0x50)] }),
+  ],
   status: 'ready', until_ns: null,
   ids: [id(0x7df), id(0x7e8), id(0x7e0), id(0x77c), id(0x712), id(0x18da10f1, 2)],
   links: [[0, 1], [0, 3], [2, 1], [4, 3], [5, null]],
@@ -73,4 +85,48 @@ it('reads the identifiers of the user', () => {
   expect(one(' 7e0 ', '0x7E8')).toEqual({ links: '3-7E0.3-7E8' })
   expect(one('100x')).toEqual({ links: '3-100x.' })
   for (const wrong of [one(''), one('7E0', '7E0'), one('7E0 7E8'), one('FFF'), one('20000000')]) expect(wrong).toHaveProperty('error')
+})
+
+const codes = dtcRows(data)
+
+it('filters the DTCs', () => {
+  const chosen = (patch: object) => chosenDtcs(codes, { ...useDiagnostics.getInitialState(), ...patch }).map((d) => d.index)
+  expect(chosen({})).toEqual([0, 1, 2, 3])
+  expect(chosen({ search: 'p0301 77c' })).toEqual([2, 3])
+  expect(chosen({ search: '0xC10000' })).toEqual([1])
+  expect(chosen({ ecu: '1-7E8' })).toEqual([0, 1])
+  expect(chosen({ dtcs: 'fault' })).toEqual([0, 1, 2])
+  expect(chosen({ dtcs: 'failed' })).toEqual([0])
+  expect(chosen({ dtcs: 'confirmed' })).toEqual([0, 2]) // a cleared one is not
+  expect(chosen({ dtcs: 'changed' })).toEqual([0])
+  expect(chosen({ dtcs: 'cleared' })).toEqual([0, 1])
+  expect(chosen({ dtcs: 'back' })).toEqual([0])
+})
+
+it('says what is known about a DTC at the end', () => {
+  expect(codes.map((d) => d.ecuText)).toEqual(['0x7E8', '0x7E8', '0x77C', '0x77C, memory 0x18'])
+  expect(codes.map((d) => lastText(d, BITS, true))).toEqual([
+    '0x2B testFailed, confirmedDTC', 'cleared', '0x28 confirmedDTC, later not asked for', '0x50 testNotCompletedSinceLastClear, testNotCompletedThisOperationCycle',
+  ])
+})
+
+it('tells the history of a DTC', () => {
+  expect(historyOf(codes[0]!, BITS).map((e) => e.text)).toEqual([
+    '0x2F testFailed, testFailedThisOperationCycle, pendingDTC, confirmedDTC, testFailedSinceLastClear',
+    'Not reported any more, when asked for: testFailed',
+    'Cleared (service 0x14)',
+    'Not reported any more, although all DTCs were asked for',
+    '0x26 testFailedThisOperationCycle, pendingDTC, testFailedSinceLastClear',
+    '0x2B now set: testFailed, confirmedDTC; not set any more: pendingDTC',
+  ])
+  expect(historyOf(codes[1]!, BITS)[2]!.text).toBe('The group “emissions” was cleared. It is not known whether this DTC was one of them.')
+  // What came before the second line is not here, so nothing is said about a difference.
+  const cut = dtc(1, 1, 'P0000-01', { left_out: 3, history: [entry(1, 'read', 0x28), entry(9, 'read', 0x29), entry(10, 'read', 0x28)] })
+  expect(historyOf(cut, BITS).map((e) => e.text).slice(1)).toEqual(['0x29 testFailed, confirmedDTC, testFailedSinceLastClear', '0x28 not set any more: testFailed'])
+})
+
+it('writes the DTCs as a table', () => {
+  const lines = csvText(dtcsTable(codes, BITS)).trim().split('\r\n')
+  expect(lines[1]).toBe('1,0x7E8,,P0301-00,0x030100,1.000000,0x2F,testFailed testFailedThisOperationCycle pendingDTC confirmedDTC testFailedSinceLastClear,6.000000,0x2B,testFailed testFailedThisOperationCycle confirmedDTC testFailedSinceLastClear,2,1,3.000000,5.000000')
+  expect(lines[2]).toContain(',3.000000,cleared,,0,1,3.000000,')
 })

@@ -1,13 +1,15 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useEffect, useMemo, useState } from 'react'
 import { api } from '../../api/client'
-import type { DiagnosticField, DiagnosticMessage, Diagnostics } from '../../api/types'
+import type { Diagnostics } from '../../api/types'
 import { channelName, channelShort } from '../../shared/buses'
 import { download } from '../../shared/download'
 import { formatCount, formatLength, formatSeconds } from '../../shared/format'
 import { Dialog, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { csvText } from './busTable'
-import { choicesOf, chosenExchanges, type DiagnosticResult, diagnosticsTable, type Exchange, exchangesOf, linksOf, type Pair, pairsOf, RESULTS, resultText, sidText, useDiagnostics } from './diagnostics'
+import { Message } from './DiagnosticBytes'
+import { choicesOf, chosenDtcs, chosenExchanges, type DiagnosticResult, diagnosticsTable, type DiagnosticView, DTCS, type DtcFilter, dtcRows, dtcsTable, type Exchange, exchangesOf, linksOf, type Pair, pairsOf, RESULTS, resultText, sidText, useDiagnostics, VIEWS } from './diagnostics'
+import { DtcList } from './DtcList'
 import { showRange } from './events'
 import { type Column, RowList } from './RowList'
 import { useSorted } from './sorting'
@@ -17,7 +19,7 @@ import { useLayout } from '../workspace/shortcuts'
 export function DiagnosticsPanel({ measurementId, filename }: { measurementId: string; filename: string }) {
   const client = useQueryClient()
   const state = useDiagnostics()
-  const { links, ecu, service } = state
+  const { view, links, ecu, service } = state
   const [picked, setPicked] = useState<number | null>(null)
   const [choosing, setChoosing] = useState(false)
   const queryKey = ['diagnostics', measurementId, links]
@@ -31,6 +33,8 @@ export function DiagnosticsPanel({ measurementId, filename }: { measurementId: s
   const all = useMemo(() => (data?.status === 'ready' ? exchangesOf(data) : []), [data])
   const choices = useMemo(() => choicesOf(all), [all])
   const rows = useMemo(() => chosenExchanges(all, state), [all, state])
+  const allDtcs = useMemo(() => (data?.status === 'ready' ? dtcRows(data) : []), [data])
+  const dtcs = useMemo(() => chosenDtcs(allDtcs, state), [allDtcs, state])
   useEffect(() => setPicked(null), [data])
   // A display can be from a recording with other ECUs.
   const ready = data?.status === 'ready'
@@ -56,14 +60,27 @@ export function DiagnosticsPanel({ measurementId, filename }: { measurementId: s
   }
   if (data?.status !== 'ready') return <p className="empty"><Spinner label="Looking for diagnostics" /></p>
 
-  const save = () => download(new Blob([csvText(diagnosticsTable(rows, data.ids))], { type: 'text/csv' }), `${filename.replace(/\.[^.]*$/, '')}_diagnostics.csv`)
+  const codes = view === 'dtcs'
+  const [shown, total] = codes ? [dtcs.length, allDtcs.length] : [rows.length, all.length]
+  const save = () => download(new Blob([csvText(codes ? dtcsTable(dtcs, data.status_bits) : diagnosticsTable(rows, data.ids))], { type: 'text/csv' }), `${filename.replace(/\.[^.]*$/, '')}_${codes ? 'dtcs' : 'diagnostics'}.csv`)
+  /** One message of the history of a DTC. No filter may hide it. */
+  function open(row: number) {
+    useDiagnostics.setState({ view: 'messages', search: '', service: null, ecu: null, result: null })
+    setPicked(row)
+    showRange(all[row]!)
+  }
   const current = picked !== null && rows.some((r) => r.row === picked) ? all[picked]! : null
   return (
     <div className="bus">
       <div className="trace-tools">
+        <div className="segmented" role="group" aria-label="View">
+          {Object.entries(VIEWS).map(([key, label]) => (
+            <button key={key} type="button" aria-pressed={view === key} onClick={() => useDiagnostics.setState({ view: key as DiagnosticView })}>{label}{key === 'dtcs' && ` (${formatCount(allDtcs.length)})`}</button>
+          ))}
+        </div>
         <label className="search">
           <Icon name="search" />
-          <input type="search" placeholder="DTC, DID, service or ID" aria-label="Filter by DTC, identifier or service" value={state.search} onChange={(e) => useDiagnostics.setState({ search: e.target.value })} />
+          <input type="search" placeholder={codes ? 'DTC or ID' : 'DTC, DID, service or ID'} aria-label={codes ? 'Filter by DTC or identifier' : 'Filter by DTC, identifier or service'} value={state.search} onChange={(e) => useDiagnostics.setState({ search: e.target.value })} />
         </label>
         {choices.ecus.length > 1 && (
           <select aria-label="ECU" value={ecu ?? ''} onChange={(e) => useDiagnostics.setState({ ecu: e.target.value || null })}>
@@ -71,22 +88,32 @@ export function DiagnosticsPanel({ measurementId, filename }: { measurementId: s
             {choices.ecus.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}
           </select>
         )}
-        <select className="services" aria-label="Service" value={service ?? ''} onChange={(e) => useDiagnostics.setState({ service: e.target.value ? Number(e.target.value) : null })}>
-          <option value="">All services</option>
-          {choices.services.map((x) => <option key={x.sid} value={x.sid}>{x.name}</option>)}
-        </select>
-        <select aria-label="Result" value={state.result ?? ''} onChange={(e) => useDiagnostics.setState({ result: (e.target.value || null) as DiagnosticResult | null })}>
-          <option value="">All results</option>
-          {Object.entries(RESULTS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-        </select>
-        <label className="inline" title="Testers send this service all the time, so that the ECU stays in its session"><input type="checkbox" checked={state.present} onChange={(e) => useDiagnostics.setState({ present: e.target.checked })} /> Tester present</label>
+        {codes ? (
+          <select aria-label="Kind of DTC" value={state.dtcs ?? ''} onChange={(e) => useDiagnostics.setState({ dtcs: (e.target.value || null) as DtcFilter | null })}>
+            <option value="">All DTCs</option>
+            {Object.entries(DTCS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select>
+        ) : (
+          <>
+            <select className="services" aria-label="Service" value={service ?? ''} onChange={(e) => useDiagnostics.setState({ service: e.target.value ? Number(e.target.value) : null })}>
+              <option value="">All services</option>
+              {choices.services.map((x) => <option key={x.sid} value={x.sid}>{x.name}</option>)}
+            </select>
+            <select aria-label="Result" value={state.result ?? ''} onChange={(e) => useDiagnostics.setState({ result: (e.target.value || null) as DiagnosticResult | null })}>
+              <option value="">All results</option>
+              {Object.entries(RESULTS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </select>
+            <label className="inline" title="Testers send this service all the time, so that the ECU stays in its session"><input type="checkbox" checked={state.present} onChange={(e) => useDiagnostics.setState({ present: e.target.checked })} /> Tester present</label>
+          </>
+        )}
         <button type="button" title="Which CAN identifiers are used for diagnostics" onClick={() => setChoosing(true)}>Identifiers{links && ' (own)'}</button>
-        <IconButton icon="download" label="Save this list as a CSV file" disabled={!rows.length} onClick={save} />
-        <span className="muted small" role="status">{formatCount(rows.length)} of {formatCount(all.length)} rows</span>
+        <IconButton icon="download" label="Save this list as a CSV file" disabled={!shown} onClick={save} />
+        <span className="muted small" role="status">{formatCount(shown)} of {formatCount(total)} {codes ? 'DTCs' : 'rows'}</span>
       </div>
       <IdentifiersDialog open={choosing} onClose={() => setChoosing(false)} data={data} own={!!links} />
       {data.until_ns !== null && <Notice tone="warning">This recording has very many diagnostic messages. The list ends at {formatSeconds(data.until_ns, 3)} s.</Notice>}
       {!all.length ? <p className="empty">No diagnostic messages (UDS on CAN) were found. If you know which CAN identifiers they have, enter them in “Identifiers”.</p>
+        : codes ? <DtcList measurementId={measurementId} data={data} all={allDtcs} rows={dtcs} exchanges={all} open={open} />
         : !rows.length ? <p className="empty">No diagnostic message matches this filter.</p>
           : (
             <div className="diagnostics">
@@ -158,39 +185,6 @@ function Details({ measurementId, links, of, data }: { measurementId: string; li
       {response ? <Message title="Response" from={from(of.response_id)!} message={response} /> : <p className="muted">{resultText(of)}</p>}
       {data.links.length > 0 && of.pending > 0 && <p className="muted small">Before that, the ECU has asked for more time {of.pending === 1 ? 'once' : `${of.pending} times`} (NRC 0x78).</p>}
     </aside>
-  )
-}
-
-const BYTES = 1024 // that are drawn one by one
-
-function Message({ title, from, message: { data, length, fields, problem, note } }: { title: string; from: string; message: DiagnosticMessage }) {
-  const [marked, setMarked] = useState<DiagnosticField | null>(null)
-  const bytes = useMemo(() => (data.match(/../g) ?? []).slice(0, BYTES), [data])
-  const known = data.length / 2
-  return (
-    <section>
-      <h3>{title} <span className="muted small">{from}, {formatCount(length)} byte{length === 1 ? '' : 's'}</span></h3>
-      {problem && <Notice tone="warning">{problem}</Notice>}
-      <p className="diagnostic-bytes" aria-label="Bytes">
-        {bytes.map((b, i) => <span key={i} className={marked && i >= marked.first && i < marked.first + marked.length ? 'byte-found' : ''}>{b}</span>)}
-        {length > bytes.length && <span className="muted"> … {known < length && !problem ? 'the rest is not kept' : ''}</span>}
-      </p>
-      <Fields of={fields} mark={setMarked} />
-      {note && <p className="muted small">{note}</p>}
-    </section>
-  )
-}
-
-function Fields({ of, mark }: { of: DiagnosticField[]; mark: (field: DiagnosticField | null) => void }) {
-  return (
-    <ul className="diagnostic-fields">
-      {of.map((f) => {
-        const line = <><span className="muted">{f.name}</span> {f.value}</>
-        const over = { onPointerOver: (e: React.PointerEvent) => { e.stopPropagation(); mark(f) }, onPointerLeave: () => mark(null) }
-        // The line of a DTC says its status already.
-        return <li key={f.first + f.name} {...over}>{f.children.length ? <details open={f.name !== 'DTC'}><summary>{line}</summary><Fields of={f.children} mark={mark} /></details> : line}</li>
-      })}
-    </ul>
   )
 }
 
