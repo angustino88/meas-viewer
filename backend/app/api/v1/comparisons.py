@@ -12,13 +12,14 @@ from app.api.schemas import (
     DatabaseRename,
     DatabaseRenamed,
     DatabasesCompared,
+    DatabaseValues,
     LostSignal,
 )
 from app.api.v1.databases import find_database
 from app.decoders import comparison
 from app.decoders.arxml import Cluster
 from app.domain.models import BusDatabase
-from app.services import database_fit, database_usage, databases
+from app.services import database_fit, database_usage, database_values, databases
 from app.services.errors import ServiceError
 from app.services.workspaces import Role
 
@@ -106,3 +107,21 @@ def fit(
     _, a, b = _both(c, s, user, storage)
     m = ready_measurement(s, measurement_id, user)
     return DatabaseFit(**database_fit.check(s, m, storage, a, b, channel))
+
+
+@router.get("/recording/{measurement_id}/values")
+def values(
+    measurement_id: str,
+    before_number: int,
+    after_number: int,
+    c: Compared,
+    s: Db,
+    user: CurrentUser,
+    storage: Storage,
+    channel: int | None = None,
+) -> DatabaseValues:
+    """What both files make of the frames of one message."""
+    _, a, b = _both(c, s, user, storage)
+    m = ready_measurement(s, measurement_id, user)
+    numbers = before_number, after_number
+    return DatabaseValues(**database_values.read(s, m, storage, a, b, numbers, channel))

@@ -1017,6 +1017,44 @@ class DatabaseFit(BaseModel):
     signs: list[FitSign]
 
 
+class ReadValues(BaseModel):
+    minimum: float
+    maximum: float
+    mean: float
+    outside: float | None  # 0 to 1: outside of the limits in the file. None: it has no limits
+
+
+class ReadCurve(BaseModel):
+    seconds: list[float]
+    before: list[float | None]
+    after: list[float | None]
+
+
+class ReadSignal(BaseModel):
+    before_name: str
+    after_name: str
+    same: bool
+    unit: str | None
+    after_unit: str | None  # not the same: one cannot be converted into the other
+    before: ReadValues | None  # None: no frame has this signal
+    after: ReadValues | None
+    curve: ReadCurve | None
+
+
+class KnownBy(BaseModel):
+    before: bool
+    after: bool
+
+
+class DatabaseValues(BaseModel):
+    channel: int
+    channels: list[FitChannel]
+    known: KnownBy  # does the file find the frames by their ID?
+    frames: int
+    used: int  # fewer than all frames of a long recording
+    signals: list[ReadSignal]
+
+
 class AttachRequest(BaseModel):
     database_id: str
     can_channel: int = Field(ge=0)

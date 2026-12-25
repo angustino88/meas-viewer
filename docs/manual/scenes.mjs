@@ -62,15 +62,23 @@ async function cover(t, width, height) {
 
 /** The page with the DBC and ARXML files of a workspace. A second file is compared. */
 async function library({ page, files, size, button }, first, second, space = 'drives') {
-  await size(1240, 660)
+  await size(1240, 700)
   await files(space)
   await button('Databases').click()
-  for (const [label, file] of [['File', first], ['Compare with', second]]) {
-    if (!file) continue
-    const select = page.getByRole('combobox', { name: label, exact: true })
-    await select.selectOption({ label: await select.locator('option').filter({ hasText: file }).first().textContent() })
+  await page.waitForSelector('.database-library')
+  if (!second) await button(first).click()
+  else {
+    for (const file of [first, second]) await page.getByRole('checkbox', { name: `Compare ${file}`, exact: true }).check()
+    await button('Compare').click()
   }
-  await page.waitForSelector('.database-view .row')
+  await page.waitForSelector('.database-view .row, .database-buses tbody tr')
+}
+
+/** A message that is not the same in the two versions of the example, with one of its tabs. */
+async function changed(t, tab) {
+  await library(t, 'vehicle.dbc', 'vehicle_v2.dbc')
+  await t.page.getByRole('row', { name: /VehicleStatus/ }).click()
+  if (tab) await t.page.getByRole('tab', { name: tab }).click()
 }
 
 export const SCENES = {
@@ -319,12 +327,30 @@ export const SCENES = {
     await t.page.getByRole('row', { name: /VehicleStatus/ }).click()
   },
   'database-compare': async (t) => {
-    await library(t, 'vehicle.dbc', 'vehicle_v2.dbc')
+    await changed(t)
+    // Something is reviewed already. Then the message of the picture again.
+    await t.page.getByRole('row', { name: /SteeringSensor/ }).click()
+    await t.page.getByRole('checkbox', { name: 'Reviewed', exact: true }).check()
     await t.page.getByRole('row', { name: /VehicleStatus/ }).click()
+  },
+  'database-library': async (t) => {
+    await t.size(1240, 340)
+    await t.files('drives')
+    await t.button('Databases').click()
+    for (const file of ['vehicle.dbc', 'vehicle_v2.dbc']) await t.page.getByRole('checkbox', { name: `Compare ${file}`, exact: true }).check()
+  },
+  'database-bits': (t) => changed(t, 'Bit layout'),
+  'database-values': async (t) => {
+    await changed(t, 'Values')
+    const select = t.page.getByRole('combobox', { name: 'Recording' })
+    await select.locator('option', { hasText: 'vehicle.blf' }).waitFor({ state: 'attached' })
+    await select.selectOption({ label: 'vehicle.blf' })
+    await t.page.waitForSelector('.curve')
+    await t.page.hover('.curve svg')
   },
   'database-usage': async (t) => {
     await library(t, 'vehicle.dbc', 'vehicle_v2.dbc')
-    await t.button('Show where').click()
+    await t.button(/Used in this workspace/).click()
     await t.page.waitForSelector('dialog[open] tbody tr')
     return t.dialog()
   },
@@ -339,8 +365,7 @@ export const SCENES = {
   },
   'database-buses': async (t) => {
     await library(t, 'sample_network.arxml', 'sample_network_v2.arxml', 'network')
-    await t.size(1240, 340)
-    await t.button('All buses').click()
+    await t.size(1240, 380)
     await t.page.waitForSelector('.database-buses tbody tr')
   },
   trace: async (t) => {

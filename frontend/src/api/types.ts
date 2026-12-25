@@ -629,6 +629,7 @@ export interface Database {
   message_count: number
   has_j1939: boolean
   clusters: { name: string; bus: number; messages: number }[] // the buses of an ARXML or KCD file. Empty: a DBC or SYM file, which is for CAN
+  created_at: string
 }
 
 /** One bus of a database file. That of a DBC file has no name. */
@@ -702,6 +703,20 @@ export interface LostSignal {
   sure: boolean
   places: { kind: 'display' | 'check' | 'vehicle'; name: string }[]
 }
+
+/** What one file reads in the frames of a message. */
+export interface ReadValues { minimum: number; maximum: number; mean: number; outside: number | null } // outside of its limits, 0 to 1
+export interface ReadSignal {
+  before_name: string
+  after_name: string
+  same: boolean
+  unit: string | null
+  after_unit: string | null // not the same: one cannot be converted into the other
+  before: ReadValues | null // null: no frame has this signal
+  after: ReadValues | null
+  curve: { seconds: number[]; before: (number | null)[]; after: (number | null)[] } | null
+}
+export interface DatabaseValues { channel: number; channels: { channel: number; name: string }[]; known: Record<FitSide, boolean>; frames: number; used: number; signals: ReadSignal[] }
 
 type FitSide = 'before' | 'after'
 interface FitOfFile { identifiers: number; frames: number; signs: number }

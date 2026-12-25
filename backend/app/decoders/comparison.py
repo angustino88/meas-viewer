@@ -273,7 +273,7 @@ def _likeness(a: Message, b: Message, names: tuple[Counter, Counter]) -> float:
     return score if score >= 0.55 else 0.0
 
 
-def _signal_pairs(a: Message, b: Message) -> tuple[list[Pair[Signal]], list[Signal], list[Signal]]:
+def signal_pairs(a: Message, b: Message) -> tuple[list[Pair[Signal]], list[Signal], list[Signal]]:
     """By name, then by place, then by everything else that the files say about them."""
     pairs = [Pair(*p) for p in _pairs(a.signals, b.signals, lambda s: s.name)]
     old = _rest(a.signals, [p.before for p in pairs])
@@ -360,7 +360,7 @@ def _message_changes(a: Entry, b: Entry, then: Entry | None) -> list[dict]:
 
 
 def _compare_signals(a: Message, b: Message) -> list[dict]:
-    pairs, removed, added = _signal_pairs(a, b)
+    pairs, removed, added = signal_pairs(a, b)
     result = [
         _signal("changed", x.name, y.name, changes, sure)
         for x, y, sure in pairs

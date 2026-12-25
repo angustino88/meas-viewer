@@ -1,23 +1,19 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
 import { api } from '../../api/client'
 import { idText } from '../../shared/buses'
 import { formatCount } from '../../shared/format'
 import { Dialog, Notice, Spinner } from '../../shared/ui'
 import type { BusChoice } from '../trace/databases'
 import { verdict } from './compare'
+import { type Recording, RecordingChoice } from './RecordingChoice'
 
 const WHAT = { id: 'ID', length: 'Length (bytes)', cycle_ms: 'Cycle time (ms)' }
 
 /** Which of the two files describes a recording better. */
-export function FitDialog({ open, onClose, first, second, names, space }: { open: boolean; onClose: () => void; first: BusChoice; second: BusChoice; names: [string, string]; space: string }) {
-  const list = useQuery({ queryKey: ['measurements'], queryFn: () => api.measurements(null), enabled: open })
-  const [recording, setRecording] = useState('')
-  const [channel, setChannel] = useState<number | null>(null)
-  const recordings = (list.data ?? []).filter((m) => m.workspace_id === space && m.status === 'READY' && m.frame_count)
+export function FitDialog({ open, onClose, first, second, names, space, recording, setRecording }: { open: boolean; onClose: () => void; first: BusChoice; second: BusChoice; names: [string, string]; space: string; recording: Recording; setRecording: (to: Recording) => void }) {
   const fit = useQuery({
-    queryKey: ['database-fit', recording, channel, first.id, first.cluster, second.id, second.cluster],
-    queryFn: () => api.fitRecording(recording, first, second, channel), enabled: open && !!recording, staleTime: Infinity,
+    queryKey: ['database-fit', recording.id, recording.channel, first.id, first.cluster, second.id, second.cluster],
+    queryFn: () => api.fitRecording(recording.id, first, second, recording.channel), enabled: open && !!recording.id, staleTime: Infinity,
   })
   const share = (n: number, all: number) => `${formatCount(n)} of ${formatCount(all)}`
   const found = fit.data
@@ -25,23 +21,10 @@ export function FitDialog({ open, onClose, first, second, names, space }: { open
     <Dialog title="Check with a recording" open={open} onClose={onClose} className="fit-dialog">
       <p>The frames of a recording say which of the two files the car really had.</p>
       <div className="database-tools">
-        <label className="inline">Recording
-          <select value={recording} onChange={(e) => { setRecording(e.target.value); setChannel(null) }}>
-            <option value="">Choose a recording</option>
-            {recordings.map((m) => <option key={m.id} value={m.id}>{m.filename}</option>)}
-          </select>
-        </label>
-        {found && found.channels.length > 1 && (
-          <label className="inline">Channel
-            <select value={found.channel} onChange={(e) => setChannel(Number(e.target.value))}>
-              {found.channels.map((c) => <option key={c.channel} value={c.channel}>{c.name}</option>)}
-            </select>
-          </label>
-        )}
+        <RecordingChoice space={space} value={recording} set={setRecording} channels={found?.channels} channel={found?.channel} />
         {fit.isFetching && <Spinner label="Comparing with the frames" />}
       </div>
-      {(fit.error ?? list.error) && <Notice tone="error">{(fit.error ?? list.error)!.message}</Notice>}
-      {list.data && !recordings.length && <p className="muted">There is no recording of a bus in this workspace.</p>}
+      {fit.error && <Notice tone="error">{fit.error.message}</Notice>}
       {found && (
         <>
           <p role="status"><b>{verdict(found, names)}</b></p>
@@ -69,7 +52,7 @@ export function FitDialog({ open, onClose, first, second, names, space }: { open
               </table>
             </div>
           )}
-          <p className="muted small">Another factor, unit or name cannot be seen in the frames.</p>
+          <p className="muted small">Another factor, unit or name cannot be seen in this way. The tab <b>Values</b> of a message shows what each file makes of the frames.</p>
         </>
       )}
     </Dialog>

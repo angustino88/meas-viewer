@@ -1,5 +1,5 @@
 import type {
-  AiFoundList, AiSignals, AiVehicle, Attachment, AuthConfig, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseMessage, DatabaseMessageRow, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
+  AiFoundList, AiSignals, AiVehicle, Attachment, AuthConfig, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, Duplicate, EventList, EventQuery, ExportRequest,
   Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, LostSignal, Match, Meanings, Measurement, Member, Method, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   NamedSignal, Report, Trash, UploadState, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows,
 } from './types'
@@ -266,6 +266,8 @@ export const api = {
     send<{ displays: number; checks: number }>('POST', '/databases/compare/usage', { ...Object.fromEntries(both(before, after)), signals }),
   fitRecording: (id: string, before: DatabaseBus, after: DatabaseBus, channel: number | null) =>
     request<DatabaseFit>(`/databases/compare/recording/${id}?${both(before, after)}${channel === null ? '' : `&channel=${channel}`}`),
+  readValues: (id: string, before: DatabaseBus, after: DatabaseBus, numbers: { before: number; after: number }, channel: number | null) =>
+    request<DatabaseValues>(`/databases/compare/recording/${id}/values?${both(before, after)}&before_number=${numbers.before}&after_number=${numbers.after}${channel === null ? '' : `&channel=${channel}`}`),
   canChannels: (id: string) => request<CanChannel[]>(`${m(id)}/can-channels`),
   attachments: (id: string) => request<Attachment[]>(`${m(id)}/databases`),
   attach: (id: string, database_id: string, can_channel: number, cluster = '') =>

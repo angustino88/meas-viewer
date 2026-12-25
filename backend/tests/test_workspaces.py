@@ -180,6 +180,10 @@ def test_what_each_role_can_do(samples):
             f"{API}/databases/compare/recording/{m.rsplit('/', 1)[-1]}",
             {"before": database, "after": database},
         ),
+        (
+            f"{API}/databases/compare/recording/{m.rsplit('/', 1)[-1]}/values",
+            {"before": database, "after": database, "before_number": 0, "after_number": 0},
+        ),
     ]  # fmt: skip
 
     # Eve knows the addresses, but nothing was shared with her.
@@ -197,6 +201,8 @@ def test_what_each_role_can_do(samples):
     own = {"before": pair["before"], "after": pair["before"]}
     url = f"{API}/databases/compare/recording/{m.rsplit('/', 1)[-1]}"
     assert eve.get(url, params=own).status_code == 404
+    numbers = {"before_number": 0, "after_number": 0}
+    assert eve.get(f"{url}/values", params=own | numbers).status_code == 404
     ids = {x["id"] for x in eve.get(f"{API}/measurements").json()}
     assert "Project" not in listed(eve) and m.rsplit("/", 1)[-1] not in ids
 

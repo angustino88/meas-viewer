@@ -515,8 +515,8 @@ Attaching says when a frame of the file could not be read.
 
 ### Reading and comparing them
 
-**Databases** above the list of files opens the files of the workspace, or new ones from the PC, which go to its library. It needs no
-recording. A file has up to 50 MB (`MV_MAX_DATABASE_BYTES`).
+**Databases** above the list of files has the files of the workspace, or new ones from the PC, which go to its library. It needs no
+recording. A file has up to 50 MB (`MV_MAX_DATABASE_BYTES`). What is open is in the address, so a link, a reload and the back button work.
 
 ![Two versions of a DBC file](docs/manual/pictures/database-compare.webp)
 
@@ -529,7 +529,13 @@ recording. A file has up to 50 MB (`MV_MAX_DATABASE_BYTES`).
   An added message is that too when the old file has another one with its ID. **Check it** is a name, unit, text, length, cycle time, container or protection, and what is new. The
   rest is **Harmless**. A factor and a unit that change together, such as 0.036 km/h and 0.01 m/s, are the same value. So is a J1939 ID with the same PGN.
 - **Repeated changes:** from 5 messages on, the same change is one row, for names also the same part of them, such as `ESP_` and `ESP2_`. IDs and places are never
-  put together, nor what is only probable. The CSV has every message.
+  put together, nor what is only probable. The CSV has every message. The report, which the browser prints or saves as a PDF, is as the list.
+- **The numbers at the top** count a message once for each kind of change that it has, so they can be more than all messages together.
+- **Reviewed** is kept in the browser, for the last 40 comparisons.
+- **Bit layout** has bit 7 on the left. Three and more bytes without a signal are one row. Multiplexed signals are drawn for one number of the multiplexer.
+- **Values** reads the same frames with both files, also when only one of them knows their ID. It has minimum, maximum and mean, and up to 160 points of a curve
+  for up to 40 signals. Of more than 100,000 frames, only each second, third, … is read. Values in another unit are converted into that of the old file, and count
+  as the same when they are. Limits of 0 to 0 are no limits. PDUs in containers have no values here.
 - **Used in this workspace:** displays, checks and your own vehicle view, by the rule with which they find signals. **Use the new names** changes displays and checks for everyone in the
   workspace, so it needs the right to edit. Checks have to run again after that. Searches in many recordings are not looked at, because they ask which
   signal is meant, and neither are patterns such as `Wheel*` nor what somebody has open in a recording.
@@ -543,7 +549,7 @@ recording. A file has up to 50 MB (`MV_MAX_DATABASE_BYTES`).
 - **Not compared:** other attributes of a DBC file, the list of nodes, signals of an ARXML file longer than 64 bits, and frames that could not be read. The
   page says how many frames these are.
 - **Other formats:** KCD and SYM files do not have everything that a DBC has. A SYM file does not say who sends a message, for example. So a comparison with one can show many small
-  differences. Without **Harmless** there are fewer.
+  differences. **Breaks decoding** and **Check it** together leave out the small ones.
 - One bus is compared with one bus of the same kind. When you choose another bus of one file, the other file follows to the bus with the same name.
 - Deleting a file from the library also ends that new recordings get it by themselves. A file that is attached to a recording cannot be deleted.
 

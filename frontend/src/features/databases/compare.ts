@@ -31,6 +31,9 @@ export function messageId(bus: number, m: Pick<DatabaseMessageHead, 'id' | 'exte
   return idText({ channel: bus * 1000 + 1, can_id: m.id, extended: m.extended })
 }
 
+/** What a level does, in a few words. */
+export const EFFECT: Record<Importance, string> = { breaks: 'Values are wrong or missing', check: 'Names, units, texts or times', harmless: 'Comments, nodes and limits' }
+
 export type Status = MessageDifference['status']
 export const STATUS: Record<Status, string> = { changed: 'Changed', added: 'Added', removed: 'Removed' }
 
@@ -52,6 +55,14 @@ export function withLevels(differences: MessageDifference[], shown: ReadonlySet<
   })
   return LEVELS.flatMap((level) => left.filter((d) => d.level === level))
 }
+
+const headOf = (d: MessageDifference) => (d.after ?? d.before)!
+/** Finds a message again, also when some of its changes are left out. */
+export const keyOf = (d: MessageDifference) => `${headOf(d).name}/${headOf(d).number}`
+
+/** How many messages have at least one change of each kind. One message can count for several. */
+export const countLevels = (differences: MessageDifference[]): Record<Importance, number> =>
+  Object.fromEntries(LEVELS.map((level) => [level, withLevels(differences, new Set([level])).length])) as Record<Importance, number>
 
 // The same change in many messages
 
@@ -122,6 +133,21 @@ export function combine(differences: MessageDifference[]): { repeated: Repeated[
   return { repeated: repeated.sort((a, b) => b.messages - a.messages), rest }
 }
 
+/** One row of the list: a message, or a change that many of them have. */
+export type ListRow = { key: string; level: Importance } & ({ d: MessageDifference; group?: never } | { group: Repeated; d?: never })
+
+/** The most important ones first. A repeated change comes before the messages of its kind. */
+export function listRows(differences: MessageDifference[], combined: boolean): ListRow[] {
+  const { repeated, rest } = combined ? combine(differences) : { repeated: [], rest: differences }
+  return LEVELS.flatMap((level) => [
+    ...repeated.filter((x) => x.level === level).map((group): ListRow => ({ key: group.key, level, group })),
+    ...rest.filter((d) => d.level === level).map((d): ListRow => ({ key: keyOf(d), level, d })),
+  ])
+}
+
+/** The names of a signal on both sides, for everything of a message that has changed. */
+export const partnerNames = (d: MessageDifference) => new Map(d.signals.flatMap((s) => (s.before !== null && s.after !== null ? [[s.after, s.before] as const] : [])))
+
 export const repeatedText = (x: Repeated) => `${nameOf(x.what, x.ofSignals)}: ${x.before} → ${x.after}`
 
 // Showing it
@@ -176,4 +202,31 @@ export function partner(database: Database, of: BusChoice | null): BusChoice | n
   if (!of) return all[0] ?? null
   const usable = all.filter((c) => c.bus === of.bus && !sameBus(c, of))
   return usable.find((c) => c.cluster === of.cluster) ?? usable[0] ?? null
+}
+
+/** The line of a small curve. It has a gap where there is no value. */
+export function linePath(values: (number | null)[], x: (i: number) => number, y: (v: number) => number): string {
+  let path = '', open = false
+  values.forEach((v, i) => {
+    if (v === null) { open = false; return }
+    // A single point between two gaps is drawn as a dot, by a line of no length.
+    path += `${open ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}${open || (values[i + 1] ?? null) !== null ? '' : 'h0'}`
+    open = true
+  })
+  return path
+}
+
+/** Never 0 % when it happens, and never 100 % when it is not always. */
+export function percent(share: number): string {
+  if (share < 0.01) return 'Less than 1%'
+  return share > 0.99 && share < 1 ? 'More than 99%' : `${Math.round(100 * share)}%`
+}
+
+/** The first bus of a file that can be compared with one of another file. */
+export function commonBus(a: Database, b: Database): { first: BusChoice; second: BusChoice; overview: boolean } | null {
+  for (const first of busesOf([a])) {
+    const second = partner(b, first)
+    if (second) return { first, second, overview: a.clusters.length > 1 && b.clusters.length > 1 }
+  }
+  return null
 }

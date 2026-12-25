@@ -1,5 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { queryOptions, useQuery } from '@tanstack/react-query'
+import { type ReactNode, useState } from 'react'
 import { api } from '../../api/client'
 import type { DatabaseMessage, DatabaseSignal } from '../../api/types'
 import { formatCount } from '../../shared/format'
@@ -7,7 +7,9 @@ import { createSearch, type Search } from '../../shared/search'
 import { Icon, Notice, Spinner } from '../../shared/ui'
 import { RowList } from '../analysis/RowList'
 import type { BusChoice } from '../trace/databases'
+import { BitLayouts } from './BitLayout'
 import { messageId, nameOf, valueText } from './compare'
+import { Tabs } from './Tabs'
 
 export const search = (text: string) => createSearch(text, { mode: 'words', matchCase: false, comments: false })
 
@@ -53,35 +55,47 @@ export function Messages({ of }: { of: BusChoice }) {
   )
 }
 
-/** Everything that the file says about one message. */
-export function Details({ of, number, found }: { of: BusChoice; number: number; found?: Search }) {
-  const message = useQuery({ queryKey: ['database-message', of.id, of.cluster, number], queryFn: () => api.databaseMessage(of, number), staleTime: Infinity })
+type Tab = 'signals' | 'bits'
+const TABS: { id: Tab; name: string }[] = [{ id: 'signals', name: 'Signals' }, { id: 'bits', name: 'Bit layout' }]
+
+export const messageQuery = (of: BusChoice, number: number) => queryOptions({ queryKey: ['database-message', of.id, of.cluster, number], queryFn: () => api.databaseMessage(of, number), staleTime: Infinity })
+
+/** Everything that the file says about one message. `head` is on the right of its name, and `note` below. */
+export function Details({ of, number, found, head, note }: { of: BusChoice; number: number; found?: Search; head?: ReactNode; note?: ReactNode }) {
+  const message = useQuery(messageQuery(of, number))
+  const [tab, setTab] = useState<Tab>('signals')
   if (message.error) return <Notice tone="error">{message.error.message}</Notice>
-  return <section className="database-details">{message.data ? <Description m={message.data} bus={of.bus} found={found} /> : <Spinner label="Loading" />}</section>
+  const m = message.data
+  if (!m) return <section className="database-details"><Spinner label="Loading" /></section>
+  return (
+    <section className="database-details">
+      <div className="detail-head"><h3>{m.name}</h3><span className="muted">{messageId(of.bus, m)}</span><span className="spacer" />{head}</div>
+      {note}
+      <Facts m={m} />
+      {m.signals.length ? <Tabs label="Details" tabs={TABS} chosen={tab} choose={setTab} /> : <p className="muted">This message has no signals of its own.</p>}
+      {m.signals.length > 0 && (tab === 'signals' ? <SignalTable signals={m.signals} found={found} /> : <BitLayouts sides={[{ message: m }]} />)}
+    </section>
+  )
 }
 
 const FACTS = ['length', 'cycle_ms', 'repetition', 'send_type', 'senders', 'protection', 'comment'] as const
 
-function Description({ m, bus, found }: { m: DatabaseMessage; bus: number; found?: Search }) {
+function Facts({ m }: { m: DatabaseMessage }) {
   return (
-    <>
-      <h3>{m.name}</h3>
-      <dl>
-        <div><dt>ID</dt><dd>{messageId(bus, m)}</dd></div>
-        {m.containers.length > 0 && <div><dt>{nameOf('containers', false)}</dt><dd>{m.containers.join(', ')}</dd></div>}
-        {FACTS.map((what) => m[what] !== null && <div key={what}><dt>{nameOf(what, false)}</dt><dd>{valueText(what, m[what])}</dd></div>)}
-        {m.fd && <div><dt>CAN FD</dt><dd>Yes</dd></div>}
-      </dl>
-      {m.signals.length ? <SignalTable signals={m.signals} found={found} /> : <p className="muted">This message has no signals of its own.</p>}
-    </>
+    <dl>
+      {m.containers.length > 0 && <div><dt>{nameOf('containers', false)}</dt><dd>{m.containers.join(', ')}</dd></div>}
+      {FACTS.map((what) => m[what] !== null && <div key={what}><dt>{nameOf(what, false)}</dt><dd>{valueText(what, m[what])}</dd></div>)}
+      {m.fd && <div><dt>CAN FD</dt><dd>Yes</dd></div>}
+    </dl>
   )
 }
 
-const COLUMNS = ['multiplexer', 'start', 'length', 'byte_order', 'type', 'factor', 'offset', 'unit', 'values', 'minimum', 'maximum', 'initial', 'receivers', 'comment'] as const
-const RIGHT = new Set<string>(['start', 'length', 'factor', 'offset', 'minimum', 'maximum', 'initial'])
+export const COLUMNS = ['multiplexer', 'start', 'length', 'byte_order', 'type', 'factor', 'offset', 'unit', 'values', 'minimum', 'maximum', 'initial', 'receivers', 'comment'] as const
+export const RIGHT = new Set<string>(['start', 'length', 'factor', 'offset', 'minimum', 'maximum', 'initial'])
 const TITLES: Record<string, string> = { start: 'Start', length: 'Bits' }
+export const titleOf = (what: string) => TITLES[what] ?? nameOf(what, true)
 
-function cellText(s: DatabaseSignal, what: (typeof COLUMNS)[number]): string {
+export function cellText(s: DatabaseSignal, what: (typeof COLUMNS)[number]): string {
   if (what === 'values') return Object.entries(s.values).map(([k, v]) => `${k} = ${v}`).join(', ')
   return s[what] === null ? '' : valueText(what, s[what])
 }
@@ -92,7 +106,7 @@ function SignalTable({ signals, found }: { signals: DatabaseSignal[]; found?: Se
   return (
     <div className="table-scroll">
       <table className="data-table">
-        <thead><tr><th>Signal</th>{columns.map((what) => <th key={what} className={RIGHT.has(what) ? 'right' : ''}>{TITLES[what] ?? nameOf(what, true)}</th>)}</tr></thead>
+        <thead><tr><th>Signal</th>{columns.map((what) => <th key={what} className={RIGHT.has(what) ? 'right' : ''}>{titleOf(what)}</th>)}</tr></thead>
         <tbody>
           {signals.map((s) => (
             <tr key={s.name} className={found && !found.empty && found.test({ name: s.name }) ? 'active' : ''}>

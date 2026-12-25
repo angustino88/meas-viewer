@@ -23,14 +23,14 @@ LEAST_FRAMES = 5  # for a cycle time
 CLEAR = 2  # one file must have more than so many times the signs of the other one
 
 
-def check(
-    s: Session,
-    m: Measurement,
-    storage: LocalStorage,
-    before: Cluster,
-    after: Cluster,
-    channel: int | None,
-) -> dict:
+def _matchers(*clusters: Cluster) -> list[MessageMatcher]:
+    return [MessageMatcher("", c, is_j1939(c)) for c in clusters]
+
+
+def channel_of(
+    s: Session, m: Measurement, before: Cluster, after: Cluster, wanted: int | None
+) -> tuple[int, dict[int, list[FrameIdSummary]]]:
+    """The channel of which the files know most, and what every channel of this bus has."""
     rows: dict[int, list[FrameIdSummary]] = {}
     for x in s.scalars(
         select(FrameIdSummary)
@@ -41,15 +41,32 @@ def check(
             rows.setdefault(x.can_channel, []).append(x)
     if not rows:
         raise ServiceError(409, f"This recording has no {buses.NAMES[before.bus]} frames.")
-    matchers = [MessageMatcher("", c, is_j1939(c)) for c in (before, after)]
+    if wanted is not None:
+        if wanted not in rows:
+            raise ServiceError(404, "This recording has no such channel.")
+        return wanted, rows
+    matchers = _matchers(before, after)
 
     def known(of: int) -> int:
         return sum(any(f.find(x.can_id, x.extended) for f in matchers) for x in rows[of])
 
-    if channel is None:
-        channel = max(rows, key=known)
-    elif channel not in rows:
-        raise ServiceError(404, "This recording has no such channel.")
+    return max(rows, key=known), rows
+
+
+def channels(rows: dict[int, list[FrameIdSummary]]) -> list[dict]:
+    return [{"channel": c, "name": buses.channel_name(c)} for c in rows]
+
+
+def check(
+    s: Session,
+    m: Measurement,
+    storage: LocalStorage,
+    before: Cluster,
+    after: Cluster,
+    channel: int | None,
+) -> dict:
+    channel, rows = channel_of(s, m, before, after, channel)
+    matchers = _matchers(before, after)
 
     signs: dict[tuple, dict] = {}
     totals = [[0, 0], [0, 0]]  # identifiers and frames that each file knows
@@ -97,7 +114,7 @@ def check(
     counts = [sum(x["fits"] == side for x in signs.values()) for side in ("before", "after")]
     return {
         "channel": channel,
-        "channels": [{"channel": c, "name": buses.channel_name(c)} for c in rows],
+        "channels": channels(rows),
         "identifiers": len(rows[channel]),
         "frames": sum(x.frame_count for x in rows[channel]),
         "before": {"identifiers": totals[0][0], "frames": totals[0][1], "signs": counts[0]},

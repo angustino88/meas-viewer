@@ -1,108 +1,159 @@
 import { useQuery } from '@tanstack/react-query'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useMemo, useState } from 'react'
 import { api } from '../../api/client'
-import type { Importance, MessageDifference } from '../../api/types'
+import type { Importance, LostSignal, MessageDifference } from '../../api/types'
 import { download } from '../../shared/download'
 import { formatCount } from '../../shared/format'
-import { Icon, Notice, Spinner } from '../../shared/ui'
+import { Popup } from '../../shared/Popup'
+import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { csvText } from '../analysis/busTable'
 import { RowList } from '../analysis/RowList'
 import type { BusChoice } from '../trace/databases'
-import { combine, differencesTable, LEVEL, LEVELS, linesOf, messageId, nameOf, PROBABLY, type Repeated, repeatedText, STATUS, type Status, summary, withLevels } from './compare'
+import { BitLayouts } from './BitLayout'
+import { countLevels, differencesTable, EFFECT, keyOf, LEVEL, LEVELS, linesOf, listRows, type ListRow, messageId, nameOf, partnerNames, type Repeated, repeatedText, STATUS, type Status, summary, withLevels } from './compare'
 import { FitDialog } from './FitDialog'
-import { Details, search, SearchField, Unread } from './Messages'
+import { Dot, Level, Mark, Probably } from './marks'
+import { Details, messageQuery, search, SearchField, Unread } from './Messages'
+import type { Recording } from './RecordingChoice'
+import { Report } from './Report'
+import { useReviewed } from './reviewed'
+import { SideBySide } from './SideBySide'
+import { Tabs } from './Tabs'
 import { lostQuery, placesText, UsageDialog } from './UsageDialog'
+import { Values } from './Values'
 
 const main = (d: MessageDifference) => (d.after ?? d.before)!
 const base = (name: string) => name.replace(/\.\w+$/, '')
+const comparisonKey = (first: BusChoice, second: BusChoice) => [first, second].map((x) => `${x.id}/${x.cluster}`).join(' ')
 
-type Row = { key: string; level: Importance } & ({ d: MessageDifference; group?: never } | { group: Repeated; d?: never })
+interface Props { first: BusChoice; second: BusChoice; names: [string, string]; space: string; editable: boolean }
+const NONE: MessageDifference[] = []
+type Tab = 'changes' | 'bits' | 'all' | 'values'
 
 /** What is different between two files. The first one counts as the old one. */
-export function Differences({ first, second, names, space, editable }: { first: BusChoice; second: BusChoice; names: [string, string]; space: string; editable: boolean }) {
+export function Differences({ first, second, names, space, editable }: Props) {
   const found = useQuery({ queryKey: ['database-comparison', first.id, first.cluster, second.id, second.cluster], queryFn: () => api.compareDatabases(first, second), staleTime: Infinity })
   const lost = useQuery(lostQuery(first, second))
   const [text, setText] = useState('')
   const [status, setStatus] = useState<Status | null>(null)
-  const [levels, setLevels] = useState<ReadonlySet<Importance>>(new Set(LEVELS))
+  const [levels, setLevels] = useState<ReadonlySet<Importance>>(new Set()) // none: all of them
   const [combined, setCombined] = useState(true)
+  const [open, setOpen] = useState(false) // only what nobody has reviewed yet
   const [chosen, setChosen] = useState<string | null>(null)
-  const [dialog, setDialog] = useState<'usage' | 'fit' | null>(null)
+  const [tab, setTab] = useState<Tab>('changes')
+  const [recording, setRecording] = useState<Recording>({ id: '', channel: null })
+  const [dialog, setDialog] = useState<'usage' | 'fit' | 'export' | null>(null)
+  const [printing, setPrinting] = useState(false)
+  const { reviewed, setReviewed } = useReviewed(comparisonKey(first, second))
+  const { bus } = first
+  const differences = found.data?.differences ?? NONE
+  // There can be thousands of messages, so this is not done again for each click.
+  const counts = useMemo(() => countLevels(differences), [differences])
+  const full = useMemo(() => new Map(differences.map((d) => [keyOf(d), d])), [differences])
+  const wanted = useMemo(() => search(text), [text])
+  const inLevels = useMemo(() => {
+    const matching = differences.filter((d) => [d.before, d.after].some((m) => m && wanted.test({ name: m.name, context: messageId(bus, m) })) || d.signals.some((s) => [s.before, s.after].some((name) => name && wanted.test({ name }))))
+    return levels.size ? withLevels(matching, levels) : matching
+  }, [differences, wanted, levels, bus])
+  const listed = useMemo(() => inLevels.filter((d) => !status || d.status === status), [inLevels, status])
+  const all = useMemo(() => listRows(listed, combined), [listed, combined])
   if (found.error) return <Notice tone="error">{found.error.message}</Notice>
   if (!found.data) return <Spinner label="Comparing the files" />
 
-  const { bus } = first
-  const { differences, same } = found.data
+  const { same } = found.data
   const notes = <><Unread count={found.data.unread_before} file={names[0]} /><Unread count={found.data.unread_after} file={names[1]} /></>
-  if (!differences.length) return <>{notes}<p className="empty">Both files say the same about all {formatCount(same)} messages.</p></>
+  if (!differences.length) return <>{notes}<div className="all-same"><Icon name="check" size={28} /><strong>No differences</strong><span>Both files say the same about all {formatCount(same)} messages.</span></div></>
 
-  const wanted = search(text)
-  const matching = withLevels(differences, levels).filter((d) => [d.before, d.after].some((m) => m && wanted.test({ name: m.name, context: messageId(bus, m) })) || d.signals.some((s) => [s.before, s.after].some((name) => name && wanted.test({ name }))))
-  const listed = matching.filter((d) => !status || d.status === status)
-  const { repeated, rest } = combine(listed)
-  const rows: Row[] = LEVELS.flatMap((level) => [
-    ...(combined ? repeated.filter((x) => x.level === level).map((group): Row => ({ key: group.key, level, group })) : []),
-    ...(combined ? rest : listed).filter((d) => d.level === level).map((d): Row => ({ key: `${main(d).name}/${main(d).number}`, level, d })),
-  ])
+  const rows = open ? all.filter((r) => !reviewed.has(r.key)) : all
   const at = Math.max(rows.findIndex((r) => r.key === chosen), 0)
   const shown = rows[at]
-  const toggle = (level: Importance) => setLevels(new Set(LEVELS.filter((x) => levels.has(x) !== (x === level))))
-  const usedIn = (message: string | undefined, signal: string | null) => lost.data?.find((x) => x.message === message && x.signal === signal)?.places
+  const done = all.filter((r) => reviewed.has(r.key)).length
+  const repeats = combined ? all.flatMap((r) => r.group ?? []) : []
 
-  const save = () => download(new Blob([csvText(differencesTable(listed, bus))], { type: 'text/csv' }), `${base(names[0])}_and_${base(names[1])}.csv`)
+  const toggle = (level: Importance) => setLevels(new Set(LEVELS.filter((x) => levels.has(x) !== (x === level))))
+  const go = (to: number) => { const row = rows[to]; if (row) setChosen(row.key) }
+  /** When only the rest is listed, the next one takes the place of a reviewed one. */
+  const review = (row: ListRow, on: boolean) => { if (open && on) setChosen((rows[at + 1] ?? rows[at - 1])?.key ?? null); setReviewed(row.key, on) }
+  const usedIn = (message: string | undefined, signal: string | null) => lost.data?.find((x) => x.message === message && x.signal === signal)?.places
+  const save = () => { setDialog(null); download(new Blob([csvText(differencesTable(listed, bus))], { type: 'text/csv' }), `${base(names[0])}_and_${base(names[1])}.csv`) }
+
+  const controls = shown && (
+    <>
+      <label className="inline" title="This browser remembers what you have looked at"><input type="checkbox" checked={reviewed.has(shown.key)} onChange={(e) => review(shown, e.target.checked)} /> Reviewed</label>
+      <IconButton icon="up" label="The one above" disabled={at === 0} onClick={() => go(at - 1)} />
+      <IconButton icon="down" label="The one below" disabled={at >= rows.length - 1} onClick={() => go(at + 1)} />
+    </>
+  )
   return (
     <>
       {notes}
-      {!!lost.data?.length && (
-        <div className="notice" role="status">
-          <Icon name="warning" />
-          <div>This workspace uses {lost.data.length === 1 ? 'a signal' : `${formatCount(lost.data.length)} signals`} that {lost.data.length === 1 ? 'has' : 'have'} another name in {names[1]}, or {lost.data.length === 1 ? 'is' : 'are'} gone.</div>
-          <button type="button" className="link" onClick={() => setDialog('usage')}>Show where</button>
+      <div className="database-summary">
+        <div role="group" aria-label="How important">
+          {LEVELS.map((level) => (
+            <button key={level} type="button" aria-pressed={levels.has(level)} disabled={!counts[level]} title={`${LEVEL[level].hint}.\nClick to list only these`} onClick={() => toggle(level)}>
+              <b>{formatCount(counts[level])}</b><span><Dot level={level} />{LEVEL[level].name}</span><small>{EFFECT[level]}</small>
+            </button>
+          ))}
         </div>
-      )}
+        <div className="fact"><b>{formatCount(same)}</b><span>The same</span><small>In both files</small></div>
+        <Usage lost={lost.data} show={() => setDialog('usage')} />
+      </div>
       <div className="database-tools">
-        <div className="segmented" role="group" aria-label="Which differences">
-          <button type="button" aria-pressed={!status} onClick={() => setStatus(null)}>All {formatCount(matching.length)}</button>
-          {(['changed', 'added', 'removed'] as const).map((s) => <button key={s} type="button" aria-pressed={status === s} onClick={() => setStatus(s)}>{STATUS[s]} {formatCount(matching.filter((d) => d.status === s).length)}</button>)}
-        </div>
         <SearchField text={text} set={setText} />
-        <span className="muted" role="status">{formatCount(same)} message{same === 1 ? ' is' : 's are'} the same</span>
+        <div className="segmented" role="group" aria-label="Which differences">
+          <button type="button" aria-pressed={!status} onClick={() => setStatus(null)}>All {formatCount(inLevels.length)}</button>
+          {(['changed', 'added', 'removed'] as const).map((s) => <button key={s} type="button" aria-pressed={status === s} onClick={() => setStatus(s)}>{STATUS[s]} {formatCount(inLevels.filter((d) => d.status === s).length)}</button>)}
+        </div>
+        <label className="inline" title="The same change in many messages is one row"><input type="checkbox" checked={combined} onChange={(e) => setCombined(e.target.checked)} /> Combine repeated changes</label>
+        <label className="inline"><input type="checkbox" checked={open} onChange={(e) => setOpen(e.target.checked)} /> Hide reviewed</label>
         <span className="spacer" />
         <button type="button" title="Which of the two files describes a recording better" onClick={() => setDialog('fit')}><Icon name="checks" /> Check with a recording</button>
-        <button type="button" disabled={!listed.length} title="This list with all details, for Excel or a report" onClick={save}><Icon name="download" /> Save as CSV</button>
-      </div>
-      <div className="database-tools" role="group" aria-label="How important">
-        {LEVELS.map((level) => (
-          <label key={level} className="inline" title={LEVEL[level].hint}>
-            <input type="checkbox" checked={levels.has(level)} onChange={() => toggle(level)} /> <Dot level={level} /> {LEVEL[level].name} <span className="muted">{formatCount(differences.filter((d) => d.level === level).length)}</span>
-          </label>
-        ))}
-        {repeated.length > 0 && <label className="inline" title="The same change in many messages is one row"><input type="checkbox" checked={combined} onChange={(e) => setCombined(e.target.checked)} /> Combine repeated changes</label>}
+        <Popup open={dialog === 'export'} onClose={() => setDialog(null)} width={270}
+          button={<button type="button" disabled={!listed.length} aria-expanded={dialog === 'export'} onClick={() => setDialog(dialog === 'export' ? null : 'export')}><Icon name="download" /> Export</button>}>
+          <div className="export-menu">
+            <button type="button" onClick={save}><span>Save as CSV<small>With all details, for Excel</small></span></button>
+            <button type="button" onClick={() => { setDialog(null); setPrinting(true) }}><span>Print a report<small>On paper, or as a PDF for others</small></span></button>
+          </div>
+        </Popup>
       </div>
       <div className="database-view">
-        {rows.length ? (
-          <RowList label="Differences" count={rows.length} selected={at} pick={(i) => setChosen(rows[i]!.key)}
-            columns={[{ title: 'ID', width: '112px' }, { title: 'Message', width: '1fr' }, { title: 'Difference', width: '1fr' }]}
-            cells={(i) => { const r = rows[i]!; return r.group ? groupCells(r.group) : cells(r.d, bus) }} />
-        ) : <p className="empty">No difference matches.</p>}
-        {shown?.group ? <Members of={shown.group} bus={bus} names={names} />
-          : shown?.d && (shown.d.status === 'changed' ? <Changes d={shown.d} bus={bus} names={names} usedIn={usedIn} shortened={combined && repeated.some((x) => x.members.some((m) => main(m.message).number === main(shown.d!).number))} /> : (
-            <div className="database-only">
-              <p><Mark status={shown.d.status} /> This message is only in <b>{names[shown.d.after ? 1 : 0]}</b>. {shown.d.notes.join(' ')}</p>
-              <Details of={shown.d.after ? second : first} number={main(shown.d).number} />
-            </div>
+        <div className="database-list">
+          {rows.length ? (
+            <RowList label="Differences" count={rows.length} selected={at} pick={go}
+              columns={[{ title: 'ID', width: '112px' }, { title: 'Message', width: '1fr' }, { title: 'Difference', width: '1fr' }, { title: '', width: '16px' }]}
+              cells={(i) => { const r = rows[i]!; return [...(r.group ? groupCells(r.group) : cells(r.d, bus)).map((x, k) => (reviewed.has(r.key) ? <span key={k} className="reviewed">{x}</span> : x)), reviewed.has(r.key) && <span title="Reviewed" className="reviewed"><Icon name="check" size={14} /><span className="sr-only">Reviewed</span></span>] }} />
+          ) : <p className="empty">{all.length ? 'Everything is reviewed.' : 'No difference matches.'}</p>}
+          <footer>
+            <div className="progress" role="img" aria-label={`${done} of ${all.length} reviewed`}><i style={{ width: `${all.length ? (100 * done) / all.length : 0}%` }} /></div>
+            <span className="muted" role="status">{formatCount(done)} of {formatCount(all.length)} reviewed</span>
+          </footer>
+        </div>
+        {shown?.group ? <Members of={shown.group} bus={bus} names={names} controls={controls} />
+          : shown?.d && (shown.d.status === 'changed' ? (
+            <Changes key={shown.key} d={shown.d} full={full.get(shown.key)!} first={first} second={second} names={names} usedIn={usedIn} space={space} controls={controls} tab={tab} setTab={setTab} recording={recording} setRecording={setRecording}
+              repeated={repeats.some((x) => x.members.some((m) => keyOf(m.message) === shown.key))} />
+          ) : (
+            <Details key={shown.key} of={shown.d.after ? second : first} number={main(shown.d).number} head={controls}
+              note={<p><Mark status={shown.d.status} /> Only in <b>{names[shown.d.after ? 1 : 0]}</b>. {shown.d.notes.join(' ')}</p>} />
           ))}
       </div>
       <UsageDialog open={dialog === 'usage'} onClose={() => setDialog(null)} first={first} second={second} names={names} editable={editable} />
-      <FitDialog open={dialog === 'fit'} onClose={() => setDialog(null)} first={first} second={second} names={names} space={space} />
+      <FitDialog open={dialog === 'fit'} onClose={() => setDialog(null)} first={first} second={second} names={names} space={space} recording={recording} setRecording={setRecording} />
+      {printing && <Report rows={all} bus={bus} names={names} files={[first.label, second.label]} same={same} counts={counts} done={() => setPrinting(false)}
+        limits={[...LEVELS.filter((x) => levels.has(x)).map((x) => LEVEL[x].name), ...(status ? [STATUS[status]] : []), ...(wanted.empty ? [] : [`“${text.trim()}”`])]} />}
     </>
   )
 }
 
-const Dot = ({ level }: { level: Importance }) => <i className={`level ${level}`} title={LEVEL[level].name} aria-hidden="true" />
-const Level = ({ level }: { level: Importance }) => <><Dot level={level} /><span className="sr-only">{LEVEL[level].name}</span></>
-const Mark = ({ status }: { status: Status }) => <span className={`tag difference ${status}`}>{STATUS[status]}</span>
-const Probably = () => <span className="tag difference unsure" title="The name and the ID or place are not the same, but nearly everything else is. Check it.">{PROBABLY}</span>
+/** Does the workspace need the names of the old file? */
+function Usage({ lost, show }: { lost: LostSignal[] | undefined; show: () => void }) {
+  if (!lost?.length) return <div className="fact"><b>{lost ? 0 : '…'}</b><span>Used in this workspace</span><small>{lost ? 'No display or check loses a signal' : 'Looking at displays and checks'}</small></div>
+  return (
+    <button type="button" className="affected" onClick={show} title="Show which displays and checks these are">
+      <b>{formatCount(lost.length)}</b><span><Icon name="warning" size={14} /> Used in this workspace</span><small>Renamed or gone signals. <u>Show where</u></small>
+    </button>
+  )
+}
 
 function cells(d: MessageDifference, bus: number): ReactNode[] {
   const m = main(d)
@@ -119,40 +170,86 @@ const groupCells = (x: Repeated): ReactNode[] => [
   <span title={repeatedText(x)}>{repeatedText(x)}</span>,
 ]
 
-function Changes({ d, bus, names, shortened, usedIn }: { d: MessageDifference; bus: number; names: string[]; shortened: boolean; usedIn: (message: string | undefined, signal: string | null) => { kind: string; name: string }[] | undefined }) {
-  const lines = linesOf(d, bus)
+interface ChangesProps extends Omit<Props, 'editable'> {
+  d: MessageDifference // what the list has of it
+  full: MessageDifference
+  repeated: boolean
+  controls: ReactNode
+  tab: Tab
+  setTab: (to: Tab) => void
+  recording: Recording
+  setRecording: (to: Recording) => void
+  usedIn: (message: string | undefined, signal: string | null) => { kind: string; name: string }[] | undefined
+}
+
+function Changes({ d: listed, full, repeated, first, second, names, space, controls, tab, setTab, recording, setRecording, usedIn }: ChangesProps) {
+  const [every, setEvery] = useState(false)
+  const d = every ? full : listed
+  const lines = linesOf(d, first.bus)
+  const left = linesOf(full, first.bus).length - lines.length
+  const m = main(full)
+  const tabs: { id: Tab; name: string }[] = [{ id: 'changes', name: 'Changes' }, { id: 'bits', name: 'Bit layout' }, { id: 'all', name: 'All signals' }, ...(m.containers.length ? [] : [{ id: 'values' as const, name: 'Values' }])]
+  const at = tabs.some((t) => t.id === tab) ? tab : 'changes'
+  return (
+    <section className="database-details">
+      <div className="detail-head"><h3>{m.name}</h3><span className="muted">{messageId(first.bus, m)}</span>{!full.sure && <Probably />}<span className="spacer" />{controls}</div>
+      {m.containers.length > 0 && <dl><div><dt>{nameOf('containers', false)}</dt><dd>{m.containers.join(', ')}</dd></div></dl>}
+      <Tabs label="Details" tabs={tabs} chosen={at} choose={setTab} />
+      {at === 'changes' ? (
+        <>
+          <Lines lines={lines} d={full} names={names} usedIn={usedIn} />
+          {(left > 0 || every) && <p className="muted">{every ? 'All changes of this message are listed. ' : `${formatCount(left)} more change${left === 1 ? '' : 's'}${repeated ? ' of this message, which many others have too' : ' of this message'}. `}<button type="button" className="link" onClick={() => setEvery(!every)}>{every ? 'Show less' : 'Show all'}</button></p>}
+        </>
+      ) : at === 'values' ? <Values first={first} second={second} numbers={{ before: full.before!.number, after: full.after!.number }} names={names} space={space} recording={recording} setRecording={setRecording} />
+        : <Both d={full} first={first} second={second} names={names} view={at} />}
+    </section>
+  )
+}
+
+function Lines({ lines, d, names, usedIn }: { lines: ReturnType<typeof linesOf>; d: MessageDifference; names: string[]; usedIn: ChangesProps['usedIn'] }) {
   const before = new Map(d.signals.map((s) => [s.after ?? s.before, s.before]))
   /** Once for each signal, at its first line. */
   const places = lines.map((x, i) => (x.signal === lines[i - 1]?.signal ? undefined : usedIn(d.before?.name, before.get(x.signal) ?? null)))
   const withNotes = lines.some((x, i) => x.note || places[i])
   return (
-    <section className="database-details">
-      <h3>{main(d).name} {!d.sure && <Probably />}</h3>
-      <dl><div><dt>ID</dt><dd>{messageId(bus, main(d))}</dd></div>{main(d).containers.length > 0 && <div><dt>{nameOf('containers', false)}</dt><dd>{main(d).containers.join(', ')}</dd></div>}{shortened && <div className="muted">Repeated changes are in their own rows</div>}</dl>
-      <div className="table-scroll">
-        <table className="data-table changes">
-          <thead><tr><th>Signal</th><th>What</th><th title={names[0]}>{names[0]}</th><th title={names[1]}>{names[1]}</th>{withNotes && <th>What it means</th>}</tr></thead>
-          <tbody>
-            {lines.map((x, i) => (
-              <tr key={i}>
-                <td>{x.signal === lines[i - 1]?.signal && i ? '' : x.signal ?? <span className="muted">Message</span>}</td>
-                <td className="what"><Level level={x.level} />{x.status === 'changed' ? x.what : <Mark status={x.status} />}</td>
-                <td>{x.before}</td><td>{x.after}</td>
-                {withNotes && <td>{x.what === 'Name' && x.signal && !x.sure && <><Probably /> </>}{x.note} {places[i] && <span className="used">Used in {placesText(places[i]!)}.</span>}</td>}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
+    <div className="table-scroll">
+      <table className="data-table changes">
+        <thead><tr><th>Signal</th><th>What</th><th title={names[0]}>{names[0]}</th><th title={names[1]}>{names[1]}</th>{withNotes && <th>What it means</th>}</tr></thead>
+        <tbody>
+          {lines.map((x, i) => (
+            <tr key={i} className={x.signal === lines[i + 1]?.signal ? 'more' : ''}>
+              <td>{x.signal === lines[i - 1]?.signal && i ? '' : x.signal ?? <span className="muted">Message</span>}</td>
+              <td className="what"><Level level={x.level} />{x.status === 'changed' ? x.what : <Mark status={x.status} />}</td>
+              <td className="old">{x.before}</td><td className="new">{x.after}</td>
+              {withNotes && <td>{x.what === 'Name' && x.signal && !x.sure && <><Probably /> </>}{x.note} {places[i] && <span className="used">Used in {placesText(places[i]!)}.</span>}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }
 
+/** What needs everything that both files say about the message. */
+function Both({ d, first, second, names, view }: { d: MessageDifference; first: BusChoice; second: BusChoice; names: [string, string]; view: 'bits' | 'all' }) {
+  const before = useQuery(messageQuery(first, d.before!.number)), after = useQuery(messageQuery(second, d.after!.number))
+  const error = before.error ?? after.error
+  if (error) return <Notice tone="error">{error.message}</Notice>
+  if (!before.data || !after.data) return <Spinner label="Loading" />
+  if (view === 'all') return <SideBySide d={d} before={before.data} after={after.data} names={names} />
+  const old = partnerNames(d)
+  const levelsOf = (side: 'before' | 'after') => new Map(d.signals.flatMap((s) => (s[side] === null ? [] : [[s[side], s.level] as const])))
+  return <BitLayouts sides={[
+    { title: names[0], message: before.data, levels: levelsOf('before') },
+    { title: names[1], message: after.data, levels: levelsOf('after'), partner: (name) => old.get(name) ?? name },
+  ]} />
+}
+
 /** Everything that has the same change. */
-function Members({ of, bus, names }: { of: Repeated; bus: number; names: string[] }) {
+function Members({ of, bus, names, controls }: { of: Repeated; bus: number; names: string[]; controls: ReactNode }) {
   return (
     <section className="database-details">
-      <h3>{repeatedText(of)}</h3>
+      <div className="detail-head"><h3>{repeatedText(of)}</h3><span className="spacer" />{controls}</div>
       <p className="muted">The same change in {formatCount(of.messages)} messages{of.ofSignals && of.members.length > of.messages ? `, at ${formatCount(of.members.length)} signals` : ''}, from {names[0]} to {names[1]}. {of.note}</p>
       <div className="table-scroll">
         <table className="data-table changes">

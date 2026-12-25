@@ -525,27 +525,30 @@ The files that describe a bus are called databases. You can look into them and c
 
 ## Open a database {#open-database}
 
-1. Choose a file in the list **File**. It has all files of the workspace. Of an ARXML file, choose the bus too.
+1. The page lists all database files of the workspace. Click one to open it.
 2. The file is not there? Click **Open file**, or drop it on the page. DBC, ARXML, KCD and SYM files can be opened.
 3. Click a message on the left. On the right you see its cycle time and sender, and all signals with their place, factor, unit and names of values.
+4. **Bit layout** draws where the signals are in the message.
+
+![All database files of a workspace. Two are ticked to compare them](database-library.png)
 
 ![The messages of a DBC file, and the signals of one of them](database.png)
 
-**Message, signal or ID** searches the whole file. `*Pressure*` finds every message that has a signal with this word in its name, and marks these signals.
+**Message, signal or ID** searches the whole file. `*Pressure*` finds every message that has a signal with this word in its name, and marks these signals. An ARXML file can have several buses. Choose another one in **File**. **All databases** goes back to the list.
 
 ::: note
-A file that you open goes to the library of the workspace, where recordings can use it too. The bin next to it deletes it again. This is not possible as long as it is attached to a recording.
+A file that you open goes to the library of the workspace, where recordings can use it too. The bin in its row deletes it again. This is not possible as long as it is attached to a recording.
 :::
 
 ## Compare two databases {#compare-databases}
 
 This shows what is new in the next version of a file, before you use it.
 
-1. Choose the old file in **File**, and the new one in **Compare with**. Or drop both at once on the page.
-2. The list on the left has every message that is not the same, the most important ones first. Click one to see what has changed.
-3. **What it means** says what the change does, for example that values read too high with the old file.
-4. **Changed**, **Added** and **Removed** show only these messages.
-5. **Save as CSV** saves the list with all details, for Excel or for the supplier of the file.
+1. Tick both files in the list, and click **Compare**. Or drop both at once on the page. The one that was added first is the **Old file**. The two arrows between the files swap them.
+2. The numbers at the top say how many messages are different, and how much that matters. Click **Breaks decoding** to see only these messages, and click it again to see all.
+3. The list on the left has every message that is not the same, the most important ones first. Click one to see what has changed.
+4. **What it means** says what the change does, for example that values read too high with the old file.
+5. Tick **Reviewed** when you have looked at a message. The line below the list shows how far you are. **Hide reviewed** leaves only the rest.
 
 ![What is different in the new version of a DBC file](database-compare.png)
 
@@ -555,16 +558,41 @@ This shows what is new in the next version of a file, before you use it.
 | **Check it** | The values are right, but a name, unit, text, length or cycle time is not the same, or something is new |
 | **Harmless** | Comments, nodes and limits |
 
-Remove a tick to hide these changes.
+A message with several changes counts for each of them.
 
-- **The order counts:** the file on the left is the old one. The two arrows between the files swap them.
 - **New names are found:** a message or signal with a new name is one that has changed, not a removed and an added one. **Probably renamed** means that the name and also the ID or the place are new, but nearly everything else is the same. Check these yourself.
 - **The same change in many messages** is one row, for example a new name of a node. Click it to see the messages. Without the tick at **Combine repeated changes**, each message has its own row.
 - **Different kinds of files** can be compared too, for example a DBC file with one bus of an ARXML file. Both must describe the same kind of bus.
+- **Show it to others:** the address of the page has both files. Copy it for a colleague who can open the workspace. **Export** saves the list as a CSV file for Excel, or prints a report. In the print window you can also save it as a PDF, for example for the supplier of the file.
+
+::: note
+What you have **Reviewed** is remembered in this browser only. Others do not see it.
+:::
+
+## Look at a message in detail {#database-details}
+
+When a message has changed, there are four tabs on the right:
+
+- **Changes** has only what is different.
+- **Bit layout** draws both messages next to each other, one row for each byte. Signals that have changed are colored. Point at a signal to see it in both files.
+- **All signals** has every signal in one table. Where the files differ, the old value is crossed out, and the new one is next to it.
+- **Values** shows what the change does to real values, see below.
+
+![The places of the signals in both files](database-bits.png)
+
+With **Multiplexer** you choose which signals the picture shows, when some of them take turns at the same place.
+
+To see the real values:
+
+1. Click **Values**, and choose a **Recording**.
+2. Each signal with other values has two curves: the same frames, read with the old and with the new file. Point at them to see the numbers.
+3. Look for values that cannot be right. A yellow sign says when values are outside of the limits in the file.
+
+![The same frames, read with both files](database-values.png)
 
 ## Displays and checks with new names {#database-usage}
 
-Displays, checks and the vehicle view find signals by their names. When the new file has another name for one of them, a yellow line above the list says so.
+Displays, checks and the vehicle view find signals by their names. When the new file has another name for one of them, the field **Used in this workspace** is yellow, and says how many they are.
 
 1. Click **Show where**. The list has each signal, its new name, and where it is used.
 2. Leave the tick at the signals that are right. Those that are only probably the same have no tick at first.
@@ -586,11 +614,11 @@ You have two versions of a file, and do not know which one the car had?
 
 ![A recording shows which of two files is right](database-fit.png)
 
-A new factor, unit or name cannot be found in this way, because the frames look the same.
+A new factor, unit or name cannot be found in this way, because the frames look the same. For a factor, look at the [values of the message](#database-details).
 
 ## All buses of an ARXML file {#database-buses}
 
-**All buses** next to the two files compares every bus at once, and shows how much is different in each. **Show** opens one of them.
+When you compare two files with several buses, all of them are compared at once. The table shows how much is different in each. **Show** opens one of them, and **All buses** next to the two files goes back to the table.
 
 ![All buses of two ARXML files](database-buses.png)
 

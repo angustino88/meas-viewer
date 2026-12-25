@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Database, DatabaseChange, DatabaseMessageHead, Importance, MessageDifference, SignalDifference } from '../../api/types'
 import { busesOf } from '../trace/databases'
-import { combine, differencesTable, LEVELS, linesOf, messageId, partner, repeatedText, replaced, summary, valueText, verdict, withLevels } from './compare'
+import { combine, commonBus, countLevels, differencesTable, keyOf, LEVELS, linePath, linesOf, listRows, messageId, partner, partnerNames, percent, repeatedText, replaced, summary, valueText, verdict, withLevels } from './compare'
 
 const head = (more: Partial<DatabaseMessageHead> = {}): DatabaseMessageHead => ({ number: 0, name: 'Motion', id: 0x100, extended: false, containers: [], ...more })
 const change = (what: string, before: DatabaseChange['before'], after: DatabaseChange['after'], level: Importance = 'check', note: string | null = null): DatabaseChange => ({ what, before, after, level, note })
@@ -120,4 +120,43 @@ it('finds the bus that belongs to the one of the other file', () => {
   expect(partner(dbc, doors!)).toBeNull()
   expect(partner(old, body!)).toMatchObject({ cluster: 'Motor' }) // another bus of the same file
   expect(partner(old, null)).toMatchObject({ cluster: 'Body' })
+})
+
+describe('the overview and the list', () => {
+  const many = Array.from({ length: 6 }, (_, i) => difference({
+    before: head({ number: i, name: `M${i}` }), after: head({ number: i, name: `M${i}` }), level: i ? 'harmless' : 'breaks',
+    changes: [change('senders', 'ESP', 'ESP2', 'harmless'), ...(i ? [] : [change('id', 1, 2, 'breaks')])],
+  }))
+
+  it('count a message for each kind of change that it has', () => {
+    expect(countLevels(many)).toEqual({ breaks: 1, check: 0, harmless: 6 })
+  })
+
+  it('have the most important first, and a repeated change once', () => {
+    expect(listRows(many, true).map((r) => [r.level, r.group ? r.group.messages : keyOf(r.d)])).toEqual([['breaks', 'M0/0'], ['harmless', 6]])
+    expect(listRows(many, false)).toHaveLength(6)
+    expect(new Set(listRows(many, false).map((r) => r.key)).size).toBe(6)
+  })
+
+  it('know which signals belong together', () => {
+    expect(partnerNames(moved).get('YawRate')).toBe('Yaw')
+    expect(partnerNames(moved).has('State')).toBe(false)
+  })
+})
+
+it('draws gaps where a value is missing, and a dot for one alone', () => {
+  const path = (values: (number | null)[]) => linePath(values, (i) => i, (v) => v)
+  expect(path([1, 2, null, 3, null])).toBe('M0.0 1.0L1.0 2.0M3.0 3.0h0')
+  expect(path([null])).toBe('')
+})
+
+it('does not round a share to nothing or to everything', () => {
+  expect([0.0001, 0.316, 0.999, 1].map(percent)).toEqual(['Less than 1%', '32%', 'More than 99%', '100%'])
+})
+
+it('finds what two files have in common', () => {
+  const file = (id: string, ...buses: number[]): Database => ({ id, filename: id, message_count: 1, has_j1939: false, created_at: '', clusters: buses.map((bus) => ({ name: `B${bus}`, bus, messages: 1 })) })
+  expect(commonBus(file('a', 1, 0), file('b'))).toMatchObject({ first: { cluster: 'B0' }, second: { id: 'b' }, overview: false })
+  expect(commonBus(file('a', 1, 0), file('b', 0, 1))?.overview).toBe(true)
+  expect(commonBus(file('a', 1), file('b'))).toBeNull()
 })

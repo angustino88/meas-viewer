@@ -2,14 +2,16 @@
 
 import re
 
+import numpy as np
 import pytest
+from cantools.database.can import Signal
 from conftest import API, upload_ready
 
 from app import samples_network
 from app.decoders import comparison
 from app.decoders.comparison import BREAKS, CHECK, HARMLESS
 from app.decoders.dbc import parse
-from app.services import database_usage
+from app.services import database_usage, database_values
 
 
 def dbc(*messages: str):
@@ -385,3 +387,86 @@ def test_all_buses_over_the_api(client):
         params={**ends, "before_cluster": kinds[0], "after_cluster": kinds[1]},
     )
     assert r.status_code == 409
+
+
+def test_what_both_files_make_of_a_recording(client, samples):
+    text = (samples / "sample.dbc").read_text()
+    line = re.search(r" SG_ (\w+) : \d+\|\d+@[01][+-] \(([\d.]+),0\) \[[^]]*\] \"km/h\".*", text)
+    speed, factor = line[1], float(line[2])
+    message = re.findall(r"BO_ (\d+) (\w+):", text[: line.start()])[-1]
+    wrong = line[0].replace(f"({line[2]},0)", f"({2 * factor:.12g},0)")
+    metres = line[0].replace(f"({line[2]},0)", f"({factor / 3.6!r},0)").replace("km/h", "m/s")
+    m = upload_ready(client, samples / "sample.blf")["id"]
+
+    def read(changed, **more):
+        ids, numbers = [], []
+        for name, content in (("v1.dbc", text), ("v2.dbc", changed)):
+            r = client.post(f"{API}/databases", files={"file": (name, content.encode())})
+            ids.append(r.json()["id"])
+            rows = client.get(f"{API}/databases/{ids[-1]}/messages").json()["messages"]
+            numbers += [x["number"] for x in rows if x["name"] == message[1]]
+        r = client.get(
+            f"{API}/databases/compare/recording/{m}/values",
+            params=dict(
+                before=ids[0], after=ids[1], before_number=numbers[0], after_number=numbers[1]
+            )
+            | more,
+        )
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    found = read(text.replace(line[0], wrong))
+    assert found["known"] == {"before": True, "after": True}
+    assert found["used"] == found["frames"] > 0
+    signals = {x["before_name"]: x for x in found["signals"]}
+    assert [n for n, x in signals.items() if not x["same"]] == [speed]
+    x = signals[speed]
+    assert x["after"]["mean"] == pytest.approx(2 * x["before"]["mean"]) != 0
+    assert len(x["curve"]["seconds"]) == len(x["curve"]["before"]) == len(x["curve"]["after"])
+    assert x["curve"]["seconds"] == sorted(x["curve"]["seconds"])
+    assert all(y["curve"] is None for n, y in signals.items() if n != speed)
+
+    assert all(x["same"] for x in read(text.replace(line[0], metres))["signals"])  # another unit
+
+    # Only the old file finds the frames, but the new one can read them too.
+    found = read(text.replace(f"BO_ {message[0]} ", "BO_ 1999 "))
+    assert found["known"] == {"before": True, "after": False}
+    assert found["signals"] and all(x["same"] for x in found["signals"])
+
+
+def test_values_outside_of_the_limits():
+    signal = Signal("S", 0, 8, minimum=0, maximum=50)
+    values, valid = np.array([10.0, 60, 70, 20]), np.array([True, True, False, True])
+    found = database_values._summary(values, valid, signal, (1.0, 0.0))
+    assert found["maximum"] == 60 and found["outside"] == pytest.approx(1 / 3)
+    signal = Signal("S", 0, 8, minimum=0, maximum=0)  # as many files say when they mean nothing
+    assert database_values._summary(values, valid, signal, (1.0, 0.0))["outside"] is None
+    assert database_values._summary(values, valid & False, signal, (1.0, 0.0)) is None
+
+
+def test_values_on_every_kind_of_bus(client, samples):
+    m = upload_ready(client, samples / "sample_network.blf")["id"]
+    r = client.post(
+        f"{API}/databases",
+        files={"file": ("values.arxml", samples_network.arxml().encode())},
+    )
+    file, read = r.json(), {}
+    for cluster in file["clusters"]:
+        if cluster["bus"] == 0:
+            continue  # the recording has no CAN
+        ends = {"before_cluster": cluster["name"], "after_cluster": cluster["name"]}
+        rows = client.get(
+            f"{API}/databases/{file['id']}/messages", params={"cluster": cluster["name"]}
+        ).json()["messages"]
+        for x in rows:
+            r = client.get(
+                f"{API}/databases/compare/recording/{m}/values",
+                params={"before": file["id"], "after": file["id"], **ends}
+                | {"before_number": x["number"], "after_number": x["number"]},
+            )
+            assert r.status_code == (409 if x["containers"] else 200), (x, r.text)
+            if not x["containers"]:
+                found = r.json()
+                assert all(s["same"] for s in found["signals"])
+                read[cluster["bus"]] = read.get(cluster["bus"], 0) + found["frames"]
+    assert len(read) == 3 and all(read.values()), read
