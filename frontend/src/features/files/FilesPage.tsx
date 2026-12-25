@@ -140,7 +140,7 @@ export function FilesPage() {
           <button type="button" className="first-file" onClick={choose}>
             <Icon name="upload" size={28} />
             <strong>Drop a recording here, or click to choose one</strong>
-            <span>MF4, MDF, BLF or ASC, up to {limit}, also in ZIP files and whole folders. DBC, ARXML, KCD and SYM files go to the library of this workspace.</span>
+            <span>MF4, MDF, BLF, ASC or ByteSoup (BS), up to {limit}, also in ZIP files and whole folders. DBC, ARXML, KCD and SYM files go to the library of this workspace.</span>
           </button>
         ) : found && (
           <table className="file-table">

@@ -2,6 +2,7 @@
 
 import logging
 from collections.abc import Callable
+from contextlib import closing
 from pathlib import Path
 
 import numpy as np
@@ -21,6 +22,7 @@ from app.domain.models import (
     Signal,
     new_id,
 )
+from app.parsers.bytesoup import ByteSoupReader, is_bytesoup
 from app.parsers.mdf import MdfReader
 from app.query import frames as frame_query
 from app.query import pdus
@@ -55,35 +57,63 @@ def convert_group(
     storage: LocalStorage,
     report: Report,
 ) -> None:
-    """MF4/MDF channel group to Parquet. Signals the user selected come first."""
+    """Group of an MF4, MDF or ByteSoup file to Parquet. Signals the user selected come first."""
     first = set(first_signals)  # a pattern can select thousands
     with session_scope() as s:
         group = s.get_one(ChannelGroup, group_id)
         todo = [x for x in group.signals if x.file is None and x.kind != "unsupported"]
         todo.sort(key=lambda x: x.id not in first)
         source_index, samples = group.source_index, group.sample_count
+        interface, names = group.name, {x.source_index: x.name for x in todo}
+        start_ns = group.measurement.start_time_ns
     by_channel = {x.source_index: x.id for x in todo}
     wanted = [x.source_index for x in todo if x.id in first]
     rest = [x.source_index for x in todo if x.id not in first]
 
-    reader = MdfReader(storage.original_path(measurement_id, fmt), storage.tmp)
+    parts = [part for part in (wanted, rest) if part and samples]
+
+    path = storage.original_path(measurement_id, fmt)
+    if is_bytesoup(fmt):
+        batches = _bytesoup_batches(path, interface, start_ns, names, parts, samples, report)
+    else:
+        batches = _mdf_batches(path, storage.tmp, source_index, parts, samples)
+    with closing(batches):
+        for t_ns, channels in batches:
+            report(None)
+            usable = [c for c in channels if c.kind != "unsupported"]
+            file = None
+            if usable:
+                columns = {f"c{c.index}": c.values for c in usable}
+                folder = f"groups/{group_id}"
+                file = write_series(storage, measurement_id, folder, t_ns, columns)
+            _publish_channels(measurement_id, by_channel, channels, file, t_ns)
+
+
+def _mdf_batches(path: Path, tmp: Path, source_index: int, parts: list[list[int]], samples: int):
+    reader = MdfReader(path, tmp)
     try:
-        for part in (wanted, rest):
-            if not part or not samples:
-                continue
-            for t_ns, channels in reader.read(
-                source_index, part, samples, get_settings().convert_batch_bytes
-            ):
-                report(None)
-                usable = [c for c in channels if c.kind != "unsupported"]
-                file = None
-                if usable:
-                    columns = {f"c{c.index}": c.values for c in usable}
-                    folder = f"groups/{group_id}"
-                    file = write_series(storage, measurement_id, folder, t_ns, columns)
-                _publish_channels(measurement_id, by_channel, channels, file, t_ns)
+        for part in parts:
+            yield from reader.read(source_index, part, samples, get_settings().convert_batch_bytes)
     finally:
         reader.close()
+
+
+def _bytesoup_batches(
+    path: Path,
+    interface: str,
+    start_ns: int | None,
+    names: dict[int, str],
+    parts: list[list[int]],
+    samples: int,
+    report: Report,
+):
+    reader = ByteSoupReader(path)
+    if start_ns is None:  # the clock of the recorder did not know the date
+        start_ns = reader.first_ns(report)
+    for part in parts:
+        channels = [(i, names[i]) for i in part]
+        budget = get_settings().convert_batch_bytes
+        yield from reader.read(interface, channels, samples, start_ns, budget, report)
 
 
 def _publish_channels(measurement_id, by_channel, channels, file, t_ns) -> None:

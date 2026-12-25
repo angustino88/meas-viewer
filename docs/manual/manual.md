@@ -6,7 +6,7 @@ kind: User manual
 
 # About this manual {#about}
 
-**Meadas** shows and checks recordings of vehicles in the browser: MF4 measurements, and logs of CAN, LIN, FlexRay and Ethernet. You see the signals as curves and the frames as a trace. You can search for events in one recording or in hundreds of them, let the tool look for faults on the bus, and watch the car drive with everything that its sensors saw.
+**Meadas** shows and checks recordings of vehicles in the browser: MF4 and ByteSoup measurements, and logs of CAN, LIN, FlexRay and Ethernet. You see the signals as curves and the frames as a trace. You can search for events in one recording or in hundreds of them, let the tool look for faults on the bus, and watch the car drive with everything that its sensors saw.
 
 You need a current browser, such as Edge, Chrome or Firefox, and your company account. Nothing has to be installed.
 
@@ -39,8 +39,11 @@ A recording can have up to 10 GB, and a **ZIP** file can hold several of these f
 | File | What it is | Signals |
 |---|---|---|
 | **MF4, MDF** | Measurement, for example from CANape or INCA | Are in the file |
+| **BS, BYTESOUP** | ByteSoup measurement, with the data structures of a software | Are in the file |
 | **BLF, ASC** | Log of a bus: CAN, CAN FD, LIN, FlexRay, Ethernet, for example from CANoe or CANalyzer | Need a DBC or ARXML file |
 | **DBC, ARXML, KCD, SYM** | Describe the messages and signals: ARXML of many buses of all kinds, the others of CAN. You can also [read and compare](#databases) them | |
+
+In a ByteSoup file, each interface is a group in the list of signals, and each number in its data is a signal. The name says where it is, for example `position.lat` or `sensors[0]`. States have numbers without texts, and no signal has a unit, because Meadas does not get them from the file. Arrays with more than 64 values, such as camera pictures, are not shown.
 
 # First steps {#first-steps}
 
@@ -477,7 +480,7 @@ The browser makes the video while it plays, so it takes a bit longer than the vi
 
 # Bus logs and trace {#trace}
 
-This chapter is about BLF and ASC files. MF4 files have no trace.
+This chapter is about BLF and ASC files. MF4 and ByteSoup files have no trace.
 
 ## Attach a DBC or ARXML file {#attach}
 
@@ -953,6 +956,9 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 
 **I see no signals in my BLF or ASC file.**
 : Attach a DBC or ARXML file, see [Attach a DBC or ARXML file](#attach). A log does not have the names of signals.
+
+**My ByteSoup file cannot be read.**
+: If it ends with `.bytesoup_lz4`, unpack it first with `unlz4 name.bytesoup_lz4 name.bytesoup`. If Meadas says that ClassInfo is missing, the file was recorded without the description of its data: record it again with it. If the server cannot read ByteSoup files, ask the person who runs Meadas in your company.
 
 **The wrong DBC file was attached by itself.**
 : Detach it. It does not come back in this recording, and new recordings do not get it on this channel until you attach it by hand again.

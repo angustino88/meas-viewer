@@ -33,7 +33,7 @@ export interface Upload {
 }
 
 const FILES = 2 // at the same time, so that a small file does not wait for a large one
-const FORMATS = ['mf4', 'mdf', 'blf', 'asc', 'zip']
+const FORMATS = ['mf4', 'mdf', 'blf', 'asc', 'bs', 'bytesoup', 'zip']
 export const ACCEPT = [...FORMATS, ...DATABASES].map((x) => `.${x}`).join(',')
 
 export const useUploads = create<{ uploads: Upload[]; open: boolean }>()(() => ({ uploads: [], open: false }))
@@ -86,7 +86,7 @@ export async function addFiles(files: File[], workspace: string): Promise<string
   if (added.length) useUploads.setState((s) => ({ uploads: [...s.uploads, ...added] }))
   pump()
 
-  const problems = files.filter((f) => !FORMATS.includes(typeOf(f)) && !DATABASES.includes(typeOf(f))).map((f) => `${f.name}: only MF4, MDF, BLF, ASC, ZIP, DBC, ARXML, KCD and SYM files can be used`)
+  const problems = files.filter((f) => !FORMATS.includes(typeOf(f)) && !DATABASES.includes(typeOf(f))).map((f) => `${f.name}: only MF4, MDF, BLF, ASC, BS, BYTESOUP, ZIP, DBC, ARXML, KCD and SYM files can be used`)
   problems.push(...files.filter((f) => FORMATS.includes(typeOf(f)) && !f.size).map((f) => `${f.name} is empty`))
   for (const file of files.filter((f) => DATABASES.includes(typeOf(f)))) {
     try {

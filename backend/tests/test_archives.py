@@ -173,7 +173,7 @@ def test_one_bad_file_does_not_stop_the_others(client, logs):
 @pytest.mark.parametrize(
     "data, message",
     [
-        (make_zip({"readme.txt": b"hello"}), "There is no MF4, MDF, BLF or ASC file"),
+        (make_zip({"readme.txt": b"hello"}), "There is no MF4, MDF, BLF, ASC, BS or BYTESOUP file"),
         (make_zip({"a.mf4": b"MDF "})[:-10], "damaged or incomplete"),
     ],
 )

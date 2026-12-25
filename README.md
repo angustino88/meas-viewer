@@ -4,7 +4,7 @@
 
 ![CAN log with DBC decoding, charts and trace](docs/can-trace.png)
 
-- **Files:** MF4, MDF, BLF and ASC, up to 10 GB, also several of them in a ZIP
+- **Files:** MF4, MDF, BLF, ASC and [ByteSoup](#bytesoup-files) (`.bs`, `.bytesoup`), up to 10 GB, also several of them in a ZIP
 - **Uploads:** in the background while you work, with pause, speed and time left. They continue after a lost connection, a reload or a restart, and every part is verified
 - **Graph window:** lanes on one time axis, a legend with live values, a colored Y axis per signal, and an overview of the whole recording
 - **Sample details:** every recorded sample as a point, with its exact value, time and index
@@ -347,7 +347,7 @@ be continued after the page was closed.
 ### ZIP files
 
 Recordings often become much smaller in a ZIP, and then upload faster. Choose one or more ZIP files, together with other files if
-you like. The server unpacks them, and every MF4, MDF, BLF and ASC file in them becomes a recording of its own.
+you like. The server unpacks them, and every MF4, MDF, BLF, ASC and ByteSoup file in them becomes a recording of its own.
 
 - Folders in the ZIP are fine. The list shows where a recording came from, for example `drives.zip/monday`, and the search finds it.
 - DBC, ARXML, KCD and SYM files in the ZIP go to the library of the workspace. Other files are ignored.
@@ -356,6 +356,22 @@ you like. The server unpacks them, and every MF4, MDF, BLF and ASC file in them 
 - The ZIP and every file in it can have up to 10 GB, and a ZIP can hold up to 500 files. The unpacked size counts for your
   limit and the free disk space, so this is checked before unpacking.
 - A ZIP inside of a ZIP, 7z, RAR and GZ files are not unpacked.
+
+### ByteSoup files
+
+`.bs` and `.bytesoup` files are read with `bytesoup_reader`, an internal package that is not in this repository. Put its wheel into
+[`infra/wheels`](infra/wheels/README.md), then run `docker compose up --build -d`. Without it, the server refuses these files before
+they are uploaded, and everything else works. To develop without Docker, install the wheel into `backend/.venv` with pip, on Linux or in WSL2.
+
+- Each interface with samples becomes a group, and each number in its structure a signal, such as `position.lat` or `sensors[0]`. Pointers
+  are left out, and so are the interfaces of the recorder itself, such as its log.
+- Arrays with more than 64 values are not shown, because they are pictures or other raw data. The recording has a note with their names.
+- Enums are numbers without texts, and there are no units: the reader does not give them.
+- The recording starts with its first sample. If the clock of the recorder did not know the date (before 1980), no start time is shown.
+- A file that is cut off shows what comes before that place, with a note. A file without ClassInfo cannot be read.
+- The signals of an interface are read from the file when somebody draws the first one of them. This reads the whole file, so it takes longer
+  than with MF4.
+- `.bytesoup_lz4` files are not supported. Unpack them first: `unlz4 drive.bytesoup_lz4 drive.bytesoup`.
 
 ## Working with the graph
 
@@ -1578,7 +1594,7 @@ uploaded again.
 ```text
 Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
                        │  └─── Redis ── Celery workers
-                       │                  heavy: unpacking, MF4 conversion, BLF/ASC indexing
+                       │                  heavy: unpacking, MF4 and ByteSoup conversion, BLF/ASC indexing
                        │                  checks: automatic checks, by the same workers when nothing heavy waits
                        │                  light: DBC decoding, computed signals, bus health, cleanup
                        └── DuckDB ── Parquet on the local disk
@@ -1586,7 +1602,7 @@ Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
 
 | Folder | Content |
 |---|---|
-| `backend/app/parsers` | MF4/MDF and BLF/ASC reading. python-can reads CAN, and `bus_frames.py` the other buses |
+| `backend/app/parsers` | MF4/MDF, ByteSoup and BLF/ASC reading. python-can reads CAN, and `bus_frames.py` the other buses |
 | `backend/app/decoders` | DBC, ARXML, KCD and SYM files, matching and comparing them, J1939, fast NumPy decoder |
 | `backend/app/processing` | indexing, conversion, decoding, formulas, histograms, spectra, bus health, display downsampling |
 | `backend/app/query` | charts, probes, statistics, events, tables of samples, trace and export from Parquet |

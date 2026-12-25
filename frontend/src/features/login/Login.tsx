@@ -61,7 +61,7 @@ function LoginPage({ config, error }: { config: AuthConfig; error?: string }) {
       <div className="welcome">
         <h1>Meadas</h1>
         <p className="tagline">Measurement Data Analysis System</p>
-        <p>Open MF4, MDF, BLF and ASC recordings in the browser.</p>
+        <p>Open MF4, MDF, BLF, ASC and ByteSoup recordings in the browser.</p>
         {failure && <Notice tone="error">{failure}</Notice>}
         <button type="button" className="primary" onClick={() => startLogin(config).catch((e: Error) => setFailure(e.message))}>
           Sign in with Microsoft
