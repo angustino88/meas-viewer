@@ -546,6 +546,13 @@ export const SCENES = {
     await t.page.getByRole('row', { name: /P0301-00/ }).click()
     return t.around('.bottom', 0)
   },
+  'diagnostics-names': async (t) => {
+    await t.size(1240, 820)
+    await t.open('diagnostics', { bottom: 'diagnostics', list: false, lanes: [] })
+    await t.page.getByRole('button', { name: /^Names/ }).click()
+    await t.page.waitForSelector('dialog[open] .names-files .small:has-text("DTCs")')
+    return t.dialog()
+  },
   'diagnostics-identifiers': async (t) => {
     await t.size(1240, 820)
     await t.open('diagnostics', { bottom: 'diagnostics', list: false, lanes: [] })

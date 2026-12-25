@@ -11,6 +11,7 @@ certain, and never by a guess, because a wrong value looks like a right one.
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from app.decoders.uds_catalog import UNNAMED, Names
 from app.decoders.uds_names import (
     ANSWER,
     COMMUNICATION,
@@ -144,10 +145,6 @@ def _named(names: dict[int, str], unknown: str = "") -> Callable[[bytes], str]:
     return show
 
 
-def _dtc(data: bytes) -> str:
-    return f"{dtc_text(int.from_bytes(data))} ({_hex(data)})"
-
-
 def identifier_name(did: int) -> str:
     if did in DATA_IDENTIFIERS:
         return DATA_IDENTIFIERS[did]
@@ -156,18 +153,10 @@ def identifier_name(did: int) -> str:
     return ""
 
 
-def _identifier(data: bytes) -> str:
-    return f"{_hex(data)} {identifier_name(int.from_bytes(data))}".rstrip()
-
-
-def _short_identifier(data: bytes) -> str:
-    """In a summary, the name says enough."""
-    return identifier_name(int.from_bytes(data)) or _hex(data)
-
-
 class _Reader:
-    def __init__(self, data: bytes):
+    def __init__(self, data: bytes, names: Names, complete: bool):
         self.data, self.at = data, 0
+        self.names, self.complete = names, complete
         self.fields: list[Field] = []
         self.problem: str | None = None
         self.note: str | None = None
@@ -195,6 +184,29 @@ class _Reader:
             self.at = len(self.data)
         return part
 
+    def did(self) -> bytes:
+        return self.take("Identifier (DID)", 2, lambda x: f"{_hex(x)} {self._name(x)}".rstrip())
+
+    def _name(self, did: bytes) -> str:
+        number = int.from_bytes(did)
+        return self.names.identifier(number) or identifier_name(number)
+
+    def short(self, did: bytes) -> str:
+        """In a summary, the name says enough."""
+        return self._name(did) or _hex(did)
+
+    def size(self, did: bytes) -> int | None:
+        """How long the data of this identifier are, if that is known."""
+        number = int.from_bytes(did)
+        return self.names.length(number) or DATA_LENGTHS.get(number)
+
+    def dtc(self) -> bytes:
+        def show(data: bytes) -> str:
+            number = int.from_bytes(data)
+            return f"{dtc_text(number)} ({_hex(data)}) {self.names.dtc(number)}".rstrip()
+
+        return self.take("DTC", 3, show)
+
     def below(self, start: int) -> None:
         """Everything since the field `start` belongs to that one."""
         parent, *children = self.fields[start:]
@@ -203,13 +215,18 @@ class _Reader:
         parent.length = self.at - parent.first
 
 
-def decode(data: bytes, request: bytes | None = None, complete: bool = True) -> Decoded:
+def decode(
+    data: bytes,
+    request: bytes | None = None,
+    complete: bool = True,
+    names: Names = UNNAMED,
+) -> Decoded:
     """One message. A response needs its request, because only that says which identifiers were
-    asked for. `complete` is False when frames of it are missing."""
+    asked for. `complete` is False when frames of it are missing. `names` are those of the ECU."""
     if not data:
         return Decoded(problem="The message is empty.")
     sid = data[0]
-    r = _Reader(data)
+    r = _Reader(data, names, complete)
     if sid == NEGATIVE:
         read, name = _negative, "Negative response"
     elif is_request(data):
@@ -296,8 +313,12 @@ def _group(value: int) -> str:
     return GROUPS.get(value) or dtc_text(value)
 
 
+def _group_name(r: _Reader, value: int) -> str:
+    return f"{_group(value)} {'' if value in GROUPS else r.names.dtc(value)}".rstrip()
+
+
 def _clear(r: _Reader, _: bytes) -> str:
-    group = r.number("Group of DTCs", 3, lambda x: f"{_hex(x)} {_group(int.from_bytes(x))}")
+    group = r.number("Group of DTCs", 3, lambda x: f"{_hex(x)} {_group_name(r, int.from_bytes(x))}")
     text = _group(group)
     if r.left:  # since 2020
         text += f", memory 0x{r.number('Memory', 1):02X}"
@@ -362,13 +383,36 @@ def _setting(r: _Reader, _: bytes) -> str:
 
 
 def _read_data(r: _Reader, _: bytes) -> str:
-    names = [_short_identifier(r.take("Identifier (DID)", 2, _identifier))]
+    names = [r.short(r.did())]
     while r.left:
-        names.append(_short_identifier(r.take("Identifier (DID)", 2, _identifier)))
+        names.append(r.short(r.did()))
     return ", ".join(names)
 
 
-def _requested(request: bytes) -> list[int]:
+def _data(r: _Reader, did: bytes, size: int | None = None) -> str:
+    """The data of an identifier, in a few words. Without a size, all that is left."""
+    size = r.left if size is None else size
+    parts = r.names.dids.get(int.from_bytes(did), ())
+    known = sum(p.length or 0 for p in parts)
+    if parts and size and (size == known or size > known and parts[-1].length is None):
+        end, texts = r.at + size, []
+        for p in parts:
+            show = (lambda x, p=p: f"{p.value(x)} ({_hex(x)})") if p.number else data_text
+            data = r.take(p.name, p.length or end - r.at, show)
+            texts.append(f"{p.name} = {p.value(data) if p.number else data_text(data, SHOWN)}")
+        return ", ".join(texts)
+    if parts and size and r.complete:
+        has = f"{known} byte{'' if known == 1 else 's'}"
+        r.note = (
+            f"The file in “Names” says that {_hex(did)} has {has}, but {size} follow here. "
+            "So its values are not shown."
+        )
+    data = r.take("Data", size, data_text) if size else b""
+    return f"{r.short(did)} = {data_text(data, SHOWN)}"
+
+
+def requested(request: bytes) -> list[int]:
+    """The identifiers of a request to read data."""
     if len(request) < 3 or request[0] != 0x22:
         return []
     return [int.from_bytes(request[i : i + 2]) for i in range(1, len(request) - 1, 2)]
@@ -376,49 +420,47 @@ def _requested(request: bytes) -> list[int]:
 
 def _read_data_answer(r: _Reader, request: bytes) -> str:
     """The ECU leaves out identifiers that it does not support, but keeps their order."""
-    asked = _requested(request)
+    asked = requested(request)
     texts = []
     while True:
         start = len(r.fields)
-        raw = r.take("Identifier (DID)", 2, _identifier)
+        raw = r.did()
         did = int.from_bytes(raw)
         # Without the request, more than one identifier can be in it.
         later = asked[asked.index(did) + 1 :] if did in asked else asked
-        size = DATA_LENGTHS.get(did)
+        size = r.size(raw)
         if later and size and r.left >= size + 2:
             following = int.from_bytes(r.data[r.at + size : r.at + size + 2])
             if following in later:
-                data = r.take("Data", size, data_text)
-                texts.append(f"{_short_identifier(raw)} = {data_text(data)}")
+                texts.append(_data(r, raw, size))
                 r.below(start)
                 continue
         if later and not size and r.left:
             data = r.rest("Data of this and the other identifiers")
-            texts.append(f"{_short_identifier(raw)} and others: {len(data)} bytes")
+            texts.append(f"{r.short(raw)} and others: {len(data)} bytes")
             r.note = (
-                f"The data cannot be split: the length of {_hex(raw)} is only in a "
-                "description file of the ECU."
+                f"The data cannot be split, because the length of {_hex(raw)} is not known. "
+                "A file in “Names” can say it."
             )
         else:
-            texts.append(f"{_short_identifier(raw)} = {data_text(r.rest('Data'), SHOWN)}")
+            texts.append(_data(r, raw))
         r.below(start)
         return ", ".join(texts)
 
 
 def _write_data(r: _Reader, _: bytes) -> str:
-    did = r.take("Identifier (DID)", 2, _identifier)
-    return f"{_short_identifier(did)} = {data_text(r.rest('Data'), SHOWN)}"
+    return _data(r, r.did())
 
 
 def _write_data_answer(r: _Reader, _: bytes) -> str:
-    return _short_identifier(r.take("Identifier (DID)", 2, _identifier))
+    return r.short(r.did())
 
 
 def _control(r: _Reader, _: bytes) -> str:
-    did = r.take("Identifier (DID)", 2, _identifier)
+    did = r.did()
     kind = r.number("Control", 1, _named(CONTROLS))
     r.rest("State and mask")
-    return f"{_short_identifier(did)}, {_name(CONTROLS, kind)}"
+    return f"{r.short(did)}, {_name(CONTROLS, kind)}"
 
 
 def _routine(r: _Reader, _: bytes) -> str:
@@ -469,7 +511,7 @@ _PARTS: dict[str, tuple[str, int, Callable[[bytes], str]]] = {
     "severity available": ("Severity bits of the ECU", 1, _hex),
     "format": ("DTC format", 1, _named(FORMATS, "unknown")),
     "count": ("Number of DTCs", 2, _number),
-    "dtc": ("DTC", 3, _dtc),
+    "dtc": ("DTC", 3, _hex),  # see _Reader.dtc
     "status": ("Status", 1, _status),
     "severity": ("Severity", 1, _severity),
     "unit": ("Functional unit", 1, _hex),
@@ -569,6 +611,8 @@ def reported(data: bytes) -> Reported | None:
 
 
 def _part(r: _Reader, key: str) -> bytes:
+    if key == "dtc":
+        return r.dtc()
     name, size, show = _PARTS[key]
     return r.take(name, size, show)
 
@@ -705,21 +749,21 @@ def _identifiers(r: _Reader, single: bool) -> bool:
     count = r.number("Number of identifiers", 1, lambda x: _number(x) if x[0] else "not known")
     for i in range(count):
         start = len(r.fields)
-        did = r.take("Identifier (DID)", 2, _identifier)
-        size = DATA_LENGTHS.get(int.from_bytes(did))
-        if size:
-            r.take("Data", size, data_text)
-        elif single and i == count - 1:
-            r.rest("Data")
+        did = r.did()
+        size = r.size(did)
+        if single and i == count - 1 and (not size or int.from_bytes(did) in r.names.dids):
+            size = r.left  # so that a wrong length in the file of the user is noticed
+        if size is not None:
+            _data(r, did, size)
         else:
             r.rest("Data of this identifier, and all that follows")
             r.note = (
-                f"The data cannot be split: the length of {_hex(did)} is only in a "
-                "description file of the ECU."
+                f"The data cannot be split, because the length of {_hex(did)} is not known. "
+                "A file in “Names” can say it."
             )
-        r.below(start)
-        if r.note:
+            r.below(start)
             return False
+        r.below(start)
     if not count:
         r.rest("Data")
     return bool(count)

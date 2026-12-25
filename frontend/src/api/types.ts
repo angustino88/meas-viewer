@@ -612,6 +612,7 @@ export interface Dtc {
   memory: string | null // null: the usual one
   number: number
   text: string
+  name: string // from a file of the user, or empty
   first_status: number
   changes: number
   clears: number
@@ -623,13 +624,16 @@ export interface Dtc {
   left_out: number // entries that are not in the history, after the first one
   history: DtcEntry[]
 }
+/** A CSV file of the user with names and units for the diagnostics. */
+export interface NamesFile { id: string; filename: string; dids: number; dtcs: number; ecus: number[]; created_at: string }
+export interface UsedNames { id: string; filename: string; same_as: string | null } // the recording because of which it is used automatically
 export interface DiagnosticField { name: string; value: string; first: number; length: number; children: DiagnosticField[] }
 export interface DiagnosticMessage {
   data: string // hexadecimal, only the beginning of long flash data
   length: number
   fields: DiagnosticField[]
   problem: string | null
-  note: string | null // what only a description file of the ECU could tell
+  note: string | null // what only a file with names could tell
 }
 
 export interface Frame {

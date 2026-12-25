@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { DiagnosticRow, Diagnostics, Dtc, DtcEntry } from '../../api/types'
 import { csvText } from './busTable'
-import { choicesOf, chosenDtcs, chosenExchanges, diagnosticsTable, dtcRows, dtcsTable, exchangesOf, historyOf, lastText, LINKS, linksOf, pairsOf, resetDiagnostics, resultText, useDiagnostics } from './diagnostics'
+import { choicesOf, chosenDtcs, chosenExchanges, diagnosticsTable, dtcRows, dtcsTable, exchangesOf, historyOf, lastText, LINKS, linksOf, namesText, pairsOf, resetDiagnostics, resultText, useDiagnostics } from './diagnostics'
 
 vi.mock('../../api/client', () => ({ api: {}, ApiError: Error }))
 beforeEach(resetDiagnostics)
@@ -13,12 +13,12 @@ const row = (request_id: number | null, response_id: number | null, sid: number,
 const BITS = ['testFailed', 'testFailedThisOperationCycle', 'pendingDTC', 'confirmedDTC', 'testNotCompletedSinceLastClear', 'testFailedSinceLastClear', 'testNotCompletedThisOperationCycle', 'warningIndicatorRequested']
 const entry = (at: number, kind: DtcEntry['kind'], status: number | null = null, group: string | null = null): DtcEntry => ({ row: at, at_ns: at * 1e9, kind, status, group })
 const dtc = (ecu: number, number: number, text: string, more: Partial<Dtc> = {}): Dtc => ({
-  ecu, memory: null, number, text, first_status: 0x28, changes: 0, clears: 0, cleared_ns: null, back_ns: null, fault: true, unasked: 0, records: [], left_out: 0, history: [entry(1, 'read', 0x28)], ...more,
+  ecu, memory: null, number, text, name: '', first_status: 0x28, changes: 0, clears: 0, cleared_ns: null, back_ns: null, fault: true, unasked: 0, records: [], left_out: 0, history: [entry(1, 'read', 0x28)], ...more,
 })
 const data: Diagnostics = {
   status_bits: BITS, more_dtcs: false,
   dtcs: [
-    dtc(1, 0x030100, 'P0301-00', { first_status: 0x2f, changes: 2, clears: 1, cleared_ns: 3e9, back_ns: 5e9, history: [entry(1, 'read', 0x2f), entry(2, 'missing', 1), entry(3, 'cleared'), entry(4, 'missing', 0xff), entry(5, 'read', 0x26), entry(6, 'read', 0x2b)] }),
+    dtc(1, 0x030100, 'P0301-00', { name: 'Cylinder 1 misfire', first_status: 0x2f, changes: 2, clears: 1, cleared_ns: 3e9, back_ns: 5e9, history: [entry(1, 'read', 0x2f), entry(2, 'missing', 1), entry(3, 'cleared'), entry(4, 'missing', 0xff), entry(5, 'read', 0x26), entry(6, 'read', 0x2b)] }),
     dtc(1, 0xc10000, 'U0100-00', { clears: 1, cleared_ns: 3e9, history: [entry(1, 'read', 0x28), entry(3, 'cleared'), entry(4, 'group', null, 'emissions')] }),
     dtc(3, 0x030100, 'P0301-00', { unasked: 2 }),
     dtc(3, 0x030100, 'P0301-00', { memory: '0x18', fault: false, first_status: 0x50, history: [entry(1, 'read', 0x50)] }),
@@ -127,6 +127,17 @@ it('tells the history of a DTC', () => {
 
 it('writes the DTCs as a table', () => {
   const lines = csvText(dtcsTable(codes, BITS)).trim().split('\r\n')
-  expect(lines[1]).toBe('1,0x7E8,,P0301-00,0x030100,1.000000,0x2F,testFailed testFailedThisOperationCycle pendingDTC confirmedDTC testFailedSinceLastClear,6.000000,0x2B,testFailed testFailedThisOperationCycle confirmedDTC testFailedSinceLastClear,2,1,3.000000,5.000000')
+  expect(lines[1]).toBe('1,0x7E8,,P0301-00,0x030100,Cylinder 1 misfire,1.000000,0x2F,testFailed testFailedThisOperationCycle pendingDTC confirmedDTC testFailedSinceLastClear,6.000000,0x2B,testFailed testFailedThisOperationCycle confirmedDTC testFailedSinceLastClear,2,1,3.000000,5.000000')
   expect(lines[2]).toContain(',3.000000,cleared,,0,1,3.000000,')
+})
+
+it('finds a DTC by its name', () => {
+  const all = { ...useDiagnostics.getInitialState(), search: 'misfire cylinder' }
+  expect(chosenDtcs(codes, all).map((d) => d.text)).toEqual(['P0301-00'])
+})
+
+it('says what a file with names is about', () => {
+  expect(namesText({ dids: 1, dtcs: 0, ecus: [] })).toBe('1 DID')
+  expect(namesText({ dids: 6, dtcs: 1, ecus: [0x77c, 0x7e8] })).toBe('6 DIDs, 1 DTC, with some only for 0x77C, 0x7E8')
+  expect(namesText({ dids: 0, dtcs: 2, ecus: [1, 2, 3, 4] })).toBe('2 DTCs, with some only for 0x1, 0x2, 0x3 and 1 more')
 })

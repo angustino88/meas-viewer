@@ -13,6 +13,7 @@ Everything in a workspace counts toward the storage limit of its owner.
 import logging
 from collections.abc import Iterable
 from enum import StrEnum
+from pathlib import Path
 
 from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.orm import Session
@@ -27,15 +28,17 @@ from app.domain.models import (
     Job,
     Learned,
     Measurement,
+    NamesAttachment,
+    NamesFile,
     Status,
     User,
     Workspace,
     WorkspaceMember,
     utcnow,
 )
-from app.services import cleanup, databases, roles, uploads
+from app.services import cleanup, databases, names, roles, uploads
 from app.services.errors import ServiceError
-from app.storage.local import LocalStorage
+from app.storage.local import LocalStorage, get_storage
 
 log = logging.getLogger(__name__)
 
@@ -218,11 +221,11 @@ def restore(s: Session, user: User, w: Workspace) -> None:
     s.flush()
 
 
-def remove(s: Session, w: Workspace) -> tuple[list[Job], list[str]]:
+def remove(s: Session, w: Workspace) -> tuple[list[Job], list[Path]]:
     """Delete a workspace with everything in it for good.
 
     When the transaction is committed, the caller dispatches the jobs, which delete the
-    recordings, and removes the files of the DBC databases.
+    recordings, and removes the files of the DBC databases and those with names.
     """
     recordings = s.scalars(select(Measurement).where(Measurement.workspace_id == w.id)).all()
     running = [cleanup.mark_deleting(s, m) for m in recordings if m.status != Status.DELETING]
@@ -230,13 +233,18 @@ def remove(s: Session, w: Workspace) -> tuple[list[Job], list[str]]:
     # They are hidden already, and gone when their job has run. That can be at this very moment, so
     # this must not expect that all of them are still there.
     s.execute(update(Measurement).where(Measurement.workspace_id == w.id).values(workspace_id=None))
-    s.execute(
-        delete(DatabaseAttachment).where(
-            DatabaseAttachment.measurement_id.in_([m.id for m in recordings])
+    for used in (DatabaseAttachment, NamesAttachment):
+        s.execute(delete(used).where(used.measurement_id.in_([m.id for m in recordings])))
+    storage = get_storage()
+    files = [
+        path(x)
+        for table, path in (
+            (BusDatabase, storage.database_path),
+            (NamesFile, storage.names_path),
         )
-    )
-    files = list(s.scalars(select(BusDatabase.id).where(BusDatabase.workspace_id == w.id)))
-    for table in (DatabaseChoice, BusDatabase, Display, Check):
+        for x in s.scalars(select(table.id).where(table.workspace_id == w.id))
+    ]
+    for table in (DatabaseChoice, BusDatabase, NamesFile, Display, Check):
         s.execute(delete(table).where(table.workspace_id == w.id))
     s.execute(delete(CheckNames).where(CheckNames.workspace == w.id))
     s.execute(delete(Learned).where(Learned.workspace_id == w.id))
@@ -247,7 +255,7 @@ def remove(s: Session, w: Workspace) -> tuple[list[Job], list[str]]:
 
 
 def move(s: Session, m: Measurement, user: User, target: str, storage: LocalStorage) -> None:
-    """The recording keeps its bookmarks, computed signals and DBC files."""
+    """The recording keeps its bookmarks, computed signals, DBC files and those with names."""
     w = find(s, user, target, Role.EDIT)
     if w.id == m.workspace_id:
         return
@@ -258,6 +266,7 @@ def move(s: Session, m: Measurement, user: User, target: str, storage: LocalStor
     m.workspace = w
     s.flush()
     databases.take_along(s, m, storage)
+    names.take_along(s, m, storage)
 
 
 # ---------------------------------------------------------------- members
@@ -322,8 +331,8 @@ def hand_over(s: Session, w: Workspace, username: str, by: User) -> Workspace:
         w.owner = person
         s.add(w)
         s.flush()
-        whole = (Measurement, BusDatabase, DatabaseChoice, Display, Check, WorkspaceMember, Learned)
-        for table in whole:
+        whole = (Measurement, BusDatabase, DatabaseChoice, NamesFile, Display, Check, Learned)
+        for table in (*whole, WorkspaceMember):
             s.execute(update(table).where(table.workspace_id == old.id).values(workspace_id=w.id))
         s.execute(update(CheckNames).where(CheckNames.workspace == old.id).values(workspace=w.id))
         old.bus_check = None

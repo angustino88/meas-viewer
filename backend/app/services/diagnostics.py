@@ -1,19 +1,21 @@
 """Diagnostic messages of a recording: the job that finds them, and its saved result.
 
-There are two files for each choice of identifiers: the list, and the bytes of its messages, of
-which only one is read at a time. The number in their names counts up when the content changes, so
-that old results are not used.
+There are two files for each choice of identifiers: the bytes of the messages, of which only one is
+read at a time, and the list. Its texts have names from the files of the user, so it is another one
+when they change. The number in their names counts up when the content changes, so that old results
+are not used.
 """
 
 import hashlib
 import json
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 
 from app.decoders import isotp, uds
+from app.decoders.uds_catalog import COLUMNS, Names, Part
 from app.decoders.uds_names import ANSWER, NEGATIVE, STATUS_BITS
 from app.domain import buses
 from app.domain.models import new_id
@@ -23,16 +25,23 @@ from app.processing.dtcs import Dtc
 from app.processing.scan import Report
 from app.query import duck
 from app.query.frames import read_identifiers
+from app.services import names as names_files
 from app.services.errors import ServiceError
 from app.storage.local import LocalStorage
 
-NAME = "uds-2"
-CHOICES = 10  # of identifiers, whose results are kept
+NAME = "uds-3"
+CHOICES = 10  # of identifiers and files with names, whose results are kept
 MOST_LINKS = 100
 TEXT = 300  # letters of a summary
 
 _MESSAGE = pa.struct([("data", pa.binary()), ("length", pa.int64()), ("problem", pa.string())])
-_CONTENT = pa.schema([("request", _MESSAGE), ("response", _MESSAGE)])
+_CONTENT = pa.schema(
+    [
+        ("request", _MESSAGE),
+        ("response", _MESSAGE),
+        ("ecu", pa.list_(pa.int64())),  # the CAN identifiers of this ECU, see _Ecus
+    ]
+)
 
 
 def read_links(text: str) -> tuple[Link, ...]:
@@ -63,30 +72,60 @@ def _name(links: Sequence[Link]) -> str:
     return f"{NAME}-{hashlib.sha256(repr(sorted(links, key=repr)).encode()).hexdigest()[:16]}"
 
 
-def run(measurement_id: str, text: str, storage: LocalStorage, report: Report) -> None:
+def _list_name(links: Sequence[Link], files: Sequence[str]) -> str:
+    if not files:
+        return f"{_name(links)}.json"
+    return f"{_name(links)}.{hashlib.sha256(' '.join(files).encode()).hexdigest()[:16]}.json"
+
+
+class _Ecus:
+    """The CAN identifiers of the ECU of a message: that of the requests and of the responses. A
+    file with names can have any of them."""
+
+    def __init__(self, links: Sequence[tuple[Key | None, Key | None]]):
+        self._asked: dict[Key, set[Key]] = {}
+        self._answering: dict[Key, set[Key]] = {}
+        for request, response in links:
+            if request and response:
+                self._asked.setdefault(response, set()).add(request)
+                self._answering.setdefault(request, set()).add(response)
+
+    def of(self, request: Key | None, response: Key | None) -> list[int]:
+        keys = {k for k in (request, response) if k}
+        if response:
+            keys |= self._asked.get(response, set())
+        elif request and len(others := self._answering.get(request, set())) == 1:
+            keys |= others
+        return sorted({can_id for _, can_id, _ in keys})
+
+
+def run(
+    measurement_id: str, text: str, files: Sequence[str], storage: LocalStorage, report: Report
+) -> None:
+    """`files`: the numbers of those with names."""
     links = read_links(text)
-    name = _name(links)
+    name, list_name = _name(links), _list_name(links, files)
     folder = storage.processed_dir(measurement_id)
-    if (folder / f"{name}.json").exists():
+    if (folder / list_name).exists():
         return
+    catalog = names_files.catalog(files, storage)
     found = diagnostics.analyze(storage.frames_path(measurement_id), report, links)
     keys = list(dict.fromkeys(k for pair in found.links for k in pair if k))
     number = {key: i for i, key in enumerate(keys)}
-    rows = []
+    ecus = _Ecus(found.links)
+    rows, contents = [], []
     for i, x in enumerate(found.exchanges):
         if i % 5000 == 0:
             report(None)
-        rows.append(_row(x, number))
+        ecu = ecus.of(x.request_key, x.response_key)
+        rows.append(_row(x, number, catalog.names(ecu)))
+        contents.append(
+            {"request": _content(x.request), "response": _content(x.response), "ecu": ecu}
+        )
     codes, more = dtcs.overview(found.exchanges, report)
     # An ECU can also report hundreds of DTCs that never had a fault.
     codes.sort(key=lambda d: (not d.fault, d.key, d.memory or "", d.number))
-    content = pa.Table.from_pylist(
-        [
-            {"request": _content(x.request), "response": _content(x.response)}
-            for x in found.exchanges
-        ],
-        _CONTENT,
-    )
+    content = pa.Table.from_pylist(contents, _CONTENT)
     result = {
         "status": "ready",
         "ids": [{"channel": ch, "can_id": i, "extended": e} for ch, i, e in keys],
@@ -94,7 +133,7 @@ def run(measurement_id: str, text: str, storage: LocalStorage, report: Report) -
         "until_ns": found.until_ns,
         "rows": rows,
         "status_bits": STATUS_BITS,
-        "dtcs": [_dtc(d, number) for d in codes],
+        "dtcs": [_dtc(d, number, catalog.names(ecus.of(None, d.key))) for d in codes],
         "more_dtcs": more,
     }
     tmp: Path = storage.tmp / new_id()
@@ -104,18 +143,25 @@ def run(measurement_id: str, text: str, storage: LocalStorage, report: Report) -
         storage.publish(tmp, measurement_id, f"{name}.parquet")
         # The list comes last, so that the messages of its rows are always there.
         tmp.write_text(json.dumps(result, separators=(",", ":")))
-        storage.publish(tmp, measurement_id, f"{name}.json")
+        storage.publish(tmp, measurement_id, list_name)
     finally:
         tmp.unlink(missing_ok=True)
-    chosen = sorted(folder.glob(f"{NAME}-*.json"), key=lambda p: p.stat().st_mtime)
-    for old in chosen[:-CHOICES]:
+    _clean_up(folder)
+
+
+def _clean_up(folder: Path) -> None:
+    lists = sorted(folder.glob(f"{NAME}*.json"), key=lambda p: p.stat().st_mtime)
+    for old in lists[:-CHOICES]:
         old.unlink(missing_ok=True)
-        old.with_suffix(".parquet").unlink(missing_ok=True)
+    kept = {p.name.split(".")[0] for p in lists[-CHOICES:]}
+    for content in folder.glob(f"{NAME}*.parquet"):
+        if content.stem not in kept:
+            content.unlink(missing_ok=True)
 
 
-def _row(x: Exchange, number: dict[Key, int]) -> dict:
-    asked = _decoded(x.request)
-    answered = _decoded(x.response, x.request)
+def _row(x: Exchange, number: dict[Key, int], names: Names) -> dict:
+    asked = _decoded(x.request, None, names)
+    answered = _decoded(x.response, x.request, names)
     last = x.response or (x.pending[-1] if x.pending else x.request)
     problems = [
         f"{side}: {problem}"
@@ -139,12 +185,13 @@ def _row(x: Exchange, number: dict[Key, int]) -> dict:
     }
 
 
-def _dtc(d: Dtc, number: dict[Key, int]) -> dict:
+def _dtc(d: Dtc, number: dict[Key, int], names: Names) -> dict:
     return {
         "ecu": number[d.key],
         "memory": d.memory,
         "number": d.number,
         "text": d.text,
+        "name": names.dtc(d.number),
         "first_status": d.first_status,
         "changes": d.changes,
         "clears": d.clears,
@@ -165,10 +212,12 @@ def _content(m: isotp.Message | None) -> dict | None:
     return m and {"data": m.data, "length": m.length, "problem": m.problem}
 
 
-def _decoded(m: isotp.Message | None, request: isotp.Message | None = None) -> uds.Decoded | None:
+def _decoded(
+    m: isotp.Message | None, request: isotp.Message | None, names: Names
+) -> uds.Decoded | None:
     if m is None:
         return None
-    return uds.decode(m.data, request.data if request else None, m.length == len(m.data))
+    return uds.decode(m.data, request.data if request else None, m.length == len(m.data), names)
 
 
 def _service(x: Exchange) -> int:
@@ -190,39 +239,49 @@ def _state(x: Exchange) -> str:
     return "silent" if x.request and uds.wants_silence(x.request.data) else "none"
 
 
-def load(measurement_id: str, links: Sequence[Link], storage: LocalStorage) -> bytes | None:
+def load(
+    measurement_id: str, links: Sequence[Link], files: Sequence[str], storage: LocalStorage
+) -> bytes | None:
     """The list as JSON, or None when it must be computed first."""
     try:
-        return (storage.processed_dir(measurement_id) / f"{_name(links)}.json").read_bytes()
+        return (storage.processed_dir(measurement_id) / _list_name(links, files)).read_bytes()
     except FileNotFoundError:
         return None
 
 
-def read_one(measurement_id: str, links: Sequence[Link], row: int, storage: LocalStorage) -> dict:
+def read_one(
+    measurement_id: str,
+    links: Sequence[Link],
+    files: Sequence[str],
+    row: int,
+    storage: LocalStorage,
+) -> dict:
     """Both messages of a row, with the meaning of their bytes."""
     path = storage.processed_dir(measurement_id) / f"{_name(links)}.parquet"
     if not path.exists():
         raise ServiceError(404, "This list is not there any more. Open the recording again.")
     with duck.cursor() as c:
         found = c.execute(
-            "SELECT request, response FROM read_parquet(?, file_row_number = true)"
+            "SELECT request, response, ecu FROM read_parquet(?, file_row_number = true)"
             " WHERE file_row_number = ?",
             [str(path), row],
         ).fetchone()
     if found is None:
         raise ServiceError(404, "This message does not exist.")
-    request, response = found
+    request, response, ecu = found
+    names = names_files.catalog(files, storage).names(ecu)
     return {
-        "request": _message(request),
-        "response": _message(response, request),
+        "request": _message(request, None, names),
+        "response": _message(response, request, names),
     }
 
 
-def _message(x: dict | None, request: dict | None = None) -> dict | None:
+def _message(x: dict | None, request: dict | None, names: Names) -> dict | None:
     if x is None:
         return None
     data = x["data"]
-    decoded = uds.decode(data, request["data"] if request else None, x["length"] == len(data))
+    asked = request["data"] if request else None
+    decoded = uds.decode(data, asked, x["length"] == len(data), names)
     return {
         "data": data.hex().upper(),
         "length": x["length"],
@@ -230,3 +289,67 @@ def _message(x: dict | None, request: dict | None = None) -> dict | None:
         "problem": x["problem"] or decoded.problem,
         "note": decoded.note,
     }
+
+
+def starting_file(
+    measurement_id: str, links: Sequence[Link], files: Sequence[str], storage: LocalStorage
+) -> list[list[str]]:
+    """The lines of a CSV file with all DIDs and DTCs of the recording, and what is known about
+    them. The user has only to fill in the names."""
+    saved = load(measurement_id, links, files, storage)
+    path = storage.processed_dir(measurement_id) / f"{_name(links)}.parquet"
+    if saved is None or not path.exists():
+        raise ServiceError(409, "The diagnostics are not ready yet.")
+    result = json.loads(saved)
+    catalog = names_files.catalog(files, storage)
+    of_ecu: dict[int, Names] = {}
+    lengths: dict[tuple[int, int], set[int | None]] = {}
+    batches = pq.ParquetFile(path).iter_batches(1000)
+    for row, x in zip(result["rows"], (x for b in batches for x in b.to_pylist()), strict=True):
+        if row["response_id"] is None:
+            continue
+        ecu = result["ids"][row["response_id"]]["can_id"]
+        of_ecu.setdefault(ecu, catalog.names(x["ecu"]))
+        for did, length in _identifiers(x["request"], x["response"]):
+            lengths.setdefault((ecu, did), set()).add(length)
+    lines = [list(COLUMNS)]
+    for (ecu, did), found in sorted(lengths.items()):
+        start = ["DID", f"0x{did:04X}", f"0x{ecu:X}"]
+        if parts := of_ecu[ecu].dids.get(did):
+            lines += [start + _cells(p) for p in parts]
+        else:
+            sizes = found - {None}
+            length = sizes.pop() if len(sizes) == 1 else None
+            lines.append([*start, uds.identifier_name(did), str(length or ""), "", "", "", ""])
+    codes = {(result["ids"][d["ecu"]]["can_id"], d["number"]): d for d in result["dtcs"]}
+    for (ecu, _), d in sorted(codes.items()):
+        lines.append(["DTC", d["text"], f"0x{ecu:X}", d["name"], "", "", "", "", ""])
+    return lines
+
+
+def _cells(p: Part) -> list[str]:
+    length = str(p.length or "")
+    if not p.number:
+        return [p.name, length, "", "", "", ""]
+    signed = "yes" if p.signed else "no"
+    return [p.name, length, f"{p.factor:f}", f"{p.offset:f}", p.unit, signed]
+
+
+def _identifiers(request: dict | None, response: dict) -> Iterator[tuple[int, int | None]]:
+    """The DIDs that the ECU knows, each with the length of its data if nothing else is there."""
+    asked = request["data"] if request else b""
+    data = response["data"]
+    whole = response["length"] == len(data) and not response["problem"]
+    if data[0] == 0x22 + ANSWER and (dids := uds.requested(asked) or [None]):
+        for did in dids:
+            if did is None and len(data) >= 3:
+                yield int.from_bytes(data[1:3]), None
+            elif did is not None:
+                yield did, len(data) - 3 if len(dids) == 1 and whole else None
+    elif data[0] == 0x2E + ANSWER and len(asked) >= 3:
+        yield int.from_bytes(asked[1:3]), len(asked) - 3
+    elif data[0] == 0x2F + ANSWER and len(data) >= 3:
+        yield int.from_bytes(data[1:3]), None
+    elif data[0] == 0x19 + ANSWER and data[1:2] == b"\x04" and len(data) >= 10 and data[7]:
+        one = data[7] == 1 and len(asked) >= 6 and asked[5] != 0xFF and whole
+        yield int.from_bytes(data[8:10]), len(data) - 10 if one else None

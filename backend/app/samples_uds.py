@@ -7,6 +7,26 @@ ENGINE, BRAKES, SILENT = (0x7E0, 0x7E8), (0x712, 0x77C), (0x7E3, 0x7EB)
 GATEWAY = (0x18DA10F1, 0x18DAF110)  # on CAN 2, with CAN FD
 EVERYONE = 0x7DF
 
+# Names for them, as a user would write them
+NAMES = """\
+type,id,ecu,name,length,factor,offset,unit,signed
+DID,0xF187,,Part number,11,,,,
+DID,0xF189,,Software version,4,,,,
+DID,0xF198,,Workshop,,,,,
+DID,0xF40C,0x7E8,Engine speed,2,0.25,0,rpm,no
+DID,0xF40D,0x7E8,Vehicle speed,1,1,0,km/h,no
+DID,0x0142,0x77C,Test valve,1,,,,
+DTC,P0301,,Cylinder 1 misfire,,,,,
+DTC,P0100,,Air mass sensor circuit,,,,,
+DTC,P0420,,Catalyst efficiency too low (bank 1),,,,,
+DTC,P0442,,Small leak in the fuel vapour system,,,,,
+DTC,P0171-13,,Mixture too lean (bank 1),,,,,
+DTC,U0100,,No messages from another ECU,,,,,
+DTC,C0123,,Front left wheel speed sensor,,,,,
+DTC,C0030-62,0x77C,Brake pressure signals do not agree,,,,,
+DTC,C0031-04,0x77C,Memory of the brake ECU,,,,,
+"""
+
 VIN = b"XMD000SAMPLE00001"
 CODES = (
     "030100", "010000", "C10000", "412311", "044200", "C12183", "042000", "900A49", "017113",

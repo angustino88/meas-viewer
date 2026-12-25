@@ -993,7 +993,13 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .dtc-record { margin-bottom: 4px; font-size: 13px; }
 .dtc-record summary { cursor: pointer; }
 .trace-tools .services { width: 190px; }
-.identifiers-dialog { width: 560px; }
+.identifiers-dialog, .uds-names-dialog { width: 560px; }
+.names-files { margin: 12px 0; padding: 0; list-style: none; }
+.uds-names-dialog p + p, .uds-names-dialog h3 { margin-top: 12px; }
+.names-files li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; padding: 4px 0; border-top: 1px solid var(--line); }
+.names-files li > .small { flex: 1; min-width: 40%; }
+.names-files li > .same-as { flex: 1 0 100%; }
+.names-files b { overflow-wrap: anywhere; font-weight: 600; }
 .identifiers-dialog form { display: grid; gap: 12px; }
 .identifiers { width: 100%; border-collapse: collapse; }
 .identifiers th { padding: 0 8px 4px 0; text-align: left; font-weight: 600; font-size: 13px; }

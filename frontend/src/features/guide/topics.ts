@@ -121,7 +121,7 @@ export const TOPICS: Topic[] = [
       '**Message** in the history opens the message with all its bytes, and **Trace** its frames.',
       '**not reported any more** means that the tester has asked for the DTC, and the ECU did not name it. **later not asked for** means that nobody knows.',
       'In **Messages**, **All results** finds negative responses, requests without an answer, and damaged messages.',
-      'What the data of an identifier mean is only known to a description file of the ECU. Without it, they stay as bytes.',
+      '**Names** reads a CSV file with the names of your DIDs and DTCs, and with the units of the data. Without it, most data stay as bytes.',
     ],
     open: { label: 'Open the diagnostics', run: panel('diagnostics') },
   },

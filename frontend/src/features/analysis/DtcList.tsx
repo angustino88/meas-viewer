@@ -16,7 +16,7 @@ const time = (ns: number) => formatSeconds(Math.round(ns / 1e6) * 1e6, 3)
 /** The longest name of an ECU gets its place, up to a limit: "CAN 2, 0x18DAF110" fits. */
 const columnsFor = (rows: DtcRow[]): Column[] => [
   { title: 'ECU', width: `${Math.min(Math.max(...rows.map((d) => d.ecuText.length)), 20) * 6 + 6}px`, hint: 'CAN identifier of the ECU that has the DTC' },
-  { title: 'DTC', width: '84px' },
+  { title: 'DTC', width: rows.some((d) => d.name) ? 'minmax(100px, 2fr)' : '84px' },
   { title: 'First status', width: 'minmax(110px, 1.5fr)', hint: 'When the DTC was read for the first time' },
   { title: 'Last status', width: 'minmax(110px, 1.5fr)', hint: 'What the recording says at its end' },
   { title: 'Changes', width: '56px', right: true, hint: 'How often the status was another one than before' },
@@ -43,7 +43,7 @@ export function DtcList({ measurementId, data, all, rows: chosen, exchanges, ope
           cells={(i) => {
             const d = rows[i]!
             return [
-              <span title={d.ecuText}>{d.ecuText}</span>, <b>{d.text}</b>, <span title={statusText(d.first_status, names)}>{shortStatus(d.first_status, names)}</span>,
+              <span title={d.ecuText}>{d.ecuText}</span>, <span title={`${d.text} ${d.name}`}><b>{d.text}</b> {d.name}</span>, <span title={statusText(d.first_status, names)}>{shortStatus(d.first_status, names)}</span>,
               <span title={lastText(d, names)} className={d.last.kind === 'read' ? '' : 'muted'}>{lastText(d, names, true)}</span>,
               d.changes || '–', d.cleared_ns === null ? '–' : time(d.cleared_ns), d.back_ns === null ? '–' : <span className="error-text">{time(d.back_ns)}</span>,
             ]
@@ -63,7 +63,7 @@ function History({ measurementId, of, names, exchanges, open }: { measurementId:
   }
   return (
     <aside className="diagnostic" aria-label="History of the DTC">
-      <h3>{of.text} <span className="muted small">0x{of.number.toString(16).toUpperCase().padStart(6, '0')}, {of.ecuText}</span></h3>
+      <h3>{of.text} {of.name} <span className="muted small">0x{of.number.toString(16).toUpperCase().padStart(6, '0')}, {of.ecuText}</span></h3>
       <ol className="dtc-history">
         {history.map((e, i) => (
           <li key={i} className={e.kind}>

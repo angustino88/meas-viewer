@@ -313,6 +313,33 @@ def test_a_moved_recording_takes_its_dbc_along(samples):
     assert [a["filename"] for a in ann.get(f"{later}/databases").json()] == ["a.dbc"]
 
 
+def names_file(client, workspace=None):
+    where = {"workspace": workspace} if workspace else {}
+    content = b"type,id,name\nDTC,P0301,Misfire\n"
+    r = client.post(f"{API}/names", files={"file": ("n.csv", content)}, params=where)
+    return r.json().get("id", r.status_code)
+
+
+def test_names_of_the_diagnostics_belong_to_the_workspace(samples):
+    (ann, _), (bob, bob_name) = person("Ann"), person("Bob")
+    project, m, file = create(ann), add(ann, samples), names_file(ann)
+    share(ann, project, bob_name, can_edit=False)
+    assert ann.put(f"{m}/names/{file}").status_code == 204
+    assert bob.get(f"{m}/names").status_code == 404 == bob.put(f"{m}/names/{file}").status_code
+    assert bob.delete(f"{API}/names/{file}").status_code == 404
+    # It goes along to the other workspace, where a guest can use it but not change it.
+    assert ann.patch(m, json={"workspace_id": project}).status_code == 200
+    (used,) = bob.get(f"{m}/names").json()
+    (copy,) = bob.get(f"{API}/names", params={"workspace": project}).json()
+    assert used["id"] == copy["id"] != file and used["filename"] == "n.csv"
+    assert ann.put(f"{m}/names/{file}").status_code == 404, "of another workspace"
+    assert bob.delete(f"{m}/names/{copy['id']}").status_code == 403
+    assert bob.delete(f"{API}/names/{copy['id']}").status_code == 403
+    assert names_file(bob, project) == 403
+    assert ann.delete(f"{API}/names/{file}").status_code == 204
+    assert len(ann.get(f"{add(ann, samples, project)}/names").json()) == 1
+
+
 def test_both_workspaces_remember_the_dbc(samples):
     ann, _ = person("Ann")
     project, m = create(ann), add(ann, samples)
@@ -364,6 +391,8 @@ def test_deleting_removes_everything_in_it(samples):
     project = create(ann)
     m, database, kept = add(ann, samples, project), dbc(ann, samples, project), add(ann, samples)
     ann.post(f"{m}/databases", json={"database_id": database, "can_channel": 1})
+    names = names_file(ann, project)
+    assert ann.put(f"{m}/names/{names}").status_code == 204
     where = {"workspace": project}
     ann.put(f"{API}/displays", json={"name": "D", "content": {}}, params=where)
     waiting = {"filename": "b.asc", "size_bytes": 10, "workspace_id": project}
@@ -379,6 +408,7 @@ def test_deleting_removes_everything_in_it(samples):
     assert bob.delete(f"{API}/trash/workspaces/{project}").status_code == 404
     assert ann.delete(f"{API}/trash/workspaces/{project}").status_code == 202
     assert not storage.database_path(database).exists()
+    assert not storage.names_path(names).exists()
     wait_for(lambda: not storage.processed_dir(mid).exists())
     wait_for(lambda: not (storage.root / "originals" / mid).exists())
     assert ann.get(kept).status_code == 200

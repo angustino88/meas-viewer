@@ -154,6 +154,8 @@ export async function setup(folder, ann, bob, page) {
   await attach(ann, network, ids.container, [arxml(1)])
   await addDatabase(ann, network, 'sample_network_v2.arxml', nextNetwork(join(samples, 'sample_network.arxml')))
   ids.diagnostics = await upload(ann, fresh, join(samples, 'diagnostics.blf'), 'diagnostics.blf')
+  const names = await ann.request.post(`${API}/names?workspace=${fresh}`, { multipart: { file: { name: 'diagnostics_names.csv', mimeType: 'text/csv', buffer: readFileSync(join(samples, 'diagnostics_names.csv')) } }, headers: { Origin: WEB } })
+  await ask(ann, 'PUT', `/measurements/${ids.diagnostics}/names/${(await names.json()).id}`)
   ids.nameless = await upload(ann, fresh, join(samples, 'sample.blf'), 'without_dbc.blf')
   await ask(ann, 'DELETE', `/measurements/${await upload(ann, network, join(samples, 'sample.asc'), 'wrong_file.asc')}`)
 

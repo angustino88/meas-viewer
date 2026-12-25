@@ -23,6 +23,7 @@ from app.domain.models import (
     LivePerson,
     LiveSession,
     Measurement,
+    NamesAttachment,
     Signal,
     User,
     utcnow,
@@ -183,11 +184,17 @@ def bookmarks_stamp(s: Session, measurement_id: str) -> str:
 
 
 def signals_stamp(s: Session, measurement_id: str) -> str:
-    """Another text when a DBC or ARXML file, or a computed signal, has come, changed or gone."""
+    """Another text when a DBC or ARXML file, one with names for the diagnostics, or a computed
+    signal, has come, changed or gone."""
     files = s.scalars(
         select(DatabaseAttachment.id)
         .where(DatabaseAttachment.measurement_id == measurement_id)
         .order_by(DatabaseAttachment.id)
+    ).all()
+    names = s.scalars(
+        select(NamesAttachment.file_id)
+        .where(NamesAttachment.measurement_id == measurement_id)
+        .order_by(NamesAttachment.file_id)
     ).all()
     computed = s.execute(
         select(Signal.id, Signal.name, Signal.unit, Signal.formula, Signal.inputs)
@@ -195,5 +202,5 @@ def signals_stamp(s: Session, measurement_id: str) -> str:
         .where(ChannelGroup.measurement_id == measurement_id, ChannelGroup.kind == "computed")
         .order_by(Signal.id)
     ).all()
-    text = repr((files, [tuple(x) for x in computed]))
+    text = repr((files, names, [tuple(x) for x in computed]))
     return hashlib.sha256(text.encode()).hexdigest()[:16]

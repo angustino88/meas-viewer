@@ -205,7 +205,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
                     {bottom === 'xy' && <div className="tab-body"><XyPanel measurementId={id} groups={groups} /></div>}
                     {bottom === 'vehicle' && <div className="tab-body"><VehiclePanel measurementId={id} groups={groups} start={m.start_time_ns} canLog={!!canLog} /></div>}
                     {canLog && bottom === 'bus' && <div className="tab-body"><BusPanel measurementId={id} filename={m.filename} groups={groups} mine={m.mine} /></div>}
-                    {canLog && bottom === 'diagnostics' && <div className="tab-body"><DiagnosticsPanel measurementId={id} filename={m.filename} /></div>}
+                    {canLog && bottom === 'diagnostics' && <div className="tab-body"><DiagnosticsPanel measurementId={id} filename={m.filename} mine={m.mine} /></div>}
                   </section>
                 </Panel>
               </>

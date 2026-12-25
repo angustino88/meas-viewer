@@ -1,6 +1,7 @@
 import { create } from 'zustand'
-import type { DiagnosticRow, Diagnostics, Dtc, DtcEntry } from '../../api/types'
+import type { DiagnosticRow, Diagnostics, Dtc, DtcEntry, NamesFile } from '../../api/types'
 import { channelCell, channelName, idText } from '../../shared/buses'
+import { formatCount } from '../../shared/format'
 import { keyOf } from '../trace/messages'
 import type { Cell } from './busTable'
 
@@ -129,7 +130,7 @@ const isDtc = (d: DtcRow, filter: DtcFilter): boolean => {
 
 export function chosenDtcs(all: DtcRow[], { search, ecu, dtcs }: Pick<DiagnosticsState, 'search' | 'ecu' | 'dtcs'>): DtcRow[] {
   const words = search.toLowerCase().split(/\s+/).filter(Boolean)
-  return all.filter((d) => (!ecu || keyFor(d.id) === ecu) && (!dtcs || isDtc(d, dtcs)) && words.every((w) => `${d.text} ${hexText(d.number, 6)} ${d.ecuText}`.toLowerCase().includes(w)))
+  return all.filter((d) => (!ecu || keyFor(d.id) === ecu) && (!dtcs || isDtc(d, dtcs)) && words.every((w) => `${d.text} ${d.name} ${hexText(d.number, 6)} ${d.ecuText}`.toLowerCase().includes(w)))
 }
 
 const hexText = (n: number, digits: number) => `0x${n.toString(16).toUpperCase().padStart(digits, '0')}`
@@ -171,13 +172,21 @@ export function historyOf({ history, left_out }: Dtc, names: string[]): (DtcEntr
 
 const seconds = (ns: number | null) => (ns === null ? null : (ns / 1e9).toFixed(6))
 export const dtcsTable = (rows: DtcRow[], names: string[]): Cell[][] => [
-  ['Channel', 'ECU', 'Memory', 'DTC', 'Number', 'First read (s)', 'First status', 'First status bits', 'Last change (s)', 'Last status', 'Last status bits', 'Changes', 'Cleared (times)', 'Last cleared (s)', 'Back after clearing (s)'],
+  ['Channel', 'ECU', 'Memory', 'DTC', 'Number', 'Name', 'First read (s)', 'First status', 'First status bits', 'Last change (s)', 'Last status', 'Last status bits', 'Changes', 'Cleared (times)', 'Last cleared (s)', 'Back after clearing (s)'],
   ...rows.map((d) => [
-    channelCell(d.id.channel), idText(d.id), d.memory, d.text, hexText(d.number, 6), seconds(d.history[0]!.at_ns), hexText(d.first_status, 2), bitsOf(d.first_status, names).join(' '),
+    channelCell(d.id.channel), idText(d.id), d.memory, d.text, hexText(d.number, 6), d.name, seconds(d.history[0]!.at_ns), hexText(d.first_status, 2), bitsOf(d.first_status, names).join(' '),
     seconds(d.last.at_ns), d.last.kind === 'read' ? hexText(d.last.status!, 2) : d.last.kind === 'cleared' ? 'cleared' : 'not reported any more', d.last.kind === 'read' ? bitsOf(d.last.status!, names).join(' ') : null,
     d.changes, d.clears, seconds(d.cleared_ns), seconds(d.back_ns),
   ]),
 ]
+
+/** What a file with names is about, for the list of files. */
+export function namesText({ dids, dtcs, ecus }: Pick<NamesFile, 'dids' | 'dtcs' | 'ecus'>): string {
+  const what = [dids && `${formatCount(dids)} ${dids === 1 ? 'DID' : 'DIDs'}`, dtcs && `${formatCount(dtcs)} ${dtcs === 1 ? 'DTC' : 'DTCs'}`].filter(Boolean).join(', ')
+  if (!ecus.length) return what
+  const some = ecus.slice(0, 3).map((id) => `0x${id.toString(16).toUpperCase()}`).join(', ')
+  return `${what}, with some only for ${some}${ecus.length > 3 ? ` and ${formatCount(ecus.length - 3)} more` : ''}`
+}
 
 // The dialog in which the user enters the identifiers
 

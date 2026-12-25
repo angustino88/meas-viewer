@@ -1,7 +1,7 @@
 import type {
   AiFoundList, AiSignals, AiVehicle, Attachment, AuthConfig, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Duplicate, EventList, EventQuery, ExportRequest,
-  Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ReviewedFiles, Match, Meanings, Measurement, Member, Method, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
-  NamedSignal, Report, Trash, UploadState, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows,
+  Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ReviewedFiles, Match, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
+  NamedSignal, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows,
 } from './types'
 
 const BASE = '/api/v1'
@@ -243,6 +243,18 @@ export const api = {
     request<Diagnostics | { status: 'pending' } | { status: 'failed'; error: string }>(`${m(id)}/diagnostics?${new URLSearchParams({ links, ...(retry && { retry: 'true' }) })}`),
   diagnostic: (id: string, links: string, row: number) =>
     request<{ request: DiagnosticMessage | null; response: DiagnosticMessage | null }>(`${m(id)}/diagnostics/${row}?${new URLSearchParams({ links })}`),
+
+  namesFiles: (workspace: string | null) => request<NamesFile[]>(at('/names', workspace)),
+  uploadNames: (workspace: string | null, file: File) => {
+    const body = new FormData()
+    body.append('file', file)
+    return request<NamesFile>(at('/names', workspace), { method: 'POST', body })
+  },
+  removeNames: (file: string) => send<void>('DELETE', `/names/${file}`),
+  usedNames: (id: string) => request<UsedNames[]>(`${m(id)}/names`),
+  useNames: (id: string, file: string) => send<void>('PUT', `${m(id)}/names/${file}`),
+  stopNames: (id: string, file: string) => send<void>('DELETE', `${m(id)}/names/${file}`),
+  startingNames: (id: string, links: string) => request<string[][]>(`${m(id)}/diagnostics/names?${new URLSearchParams({ links })}`),
 
   checkNames: (workspace: string | null) => request<CheckNames & { known: KnownAlgorithm[] }>(at('/check-names', workspace)),
   tryChecksum: (id: string, body: { channel: number; can_id: number; extended: boolean; pdu: string | null; signal: string; formula: string } & Protected) => send<ChecksumTry>('POST', `/measurements/${id}/checksum-formula`, body),

@@ -887,6 +887,21 @@ class DatabaseOut(BaseModel):
     created_at: datetime
 
 
+class NamesFileOut(BaseModel):
+    id: str
+    filename: str
+    dids: int
+    dtcs: int
+    ecus: list[int]  # their CAN identifiers. Empty: it is for all ECUs
+    created_at: datetime
+
+
+class UsedNamesOut(BaseModel):
+    id: str
+    filename: str
+    same_as: str | None  # used by itself, as in this recording
+
+
 class DatabaseMessageHead(BaseModel):
     number: int  # finds the message again in its file
     name: str

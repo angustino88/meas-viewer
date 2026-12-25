@@ -25,6 +25,7 @@ from app.services import (
     databases,
     diagnostics,
     jobs,
+    names,
     usage,
 )
 from app.services.cleanup import mark_deleting
@@ -98,7 +99,9 @@ def _run(job_id: str, measurement_id: str, kind: str, payload: dict) -> None:
     if kind == "ingest":
         ingest(measurement_id, fmt, storage, report)
         with session_scope() as s:
-            databases.attach_known(s, s.get_one(Measurement, measurement_id), storage)
+            m = s.get_one(Measurement, measurement_id)
+            databases.attach_known(s, m, storage)
+            names.attach_known(s, m)
     elif kind == "unpack":
         archives.unpack(measurement_id, storage, report)
     elif kind == "convert":
@@ -110,7 +113,7 @@ def _run(job_id: str, measurement_id: str, kind: str, payload: dict) -> None:
     elif kind == "bus":
         bus_health.run(measurement_id, storage, report)
     elif kind == "diagnostics":
-        diagnostics.run(measurement_id, payload["links"], storage, report)
+        diagnostics.run(measurement_id, payload["links"], payload["names"], storage, report)
     elif kind == "check":
         auto_checks.run(measurement_id, storage, report)
     else:

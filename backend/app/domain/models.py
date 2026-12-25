@@ -230,6 +230,7 @@ class Measurement(Base):
     # DBC files may still be attached by themselves: that was not done yet, and the user has
     # not attached or removed one.
     auto_dbc: Mapped[bool] = mapped_column(default=True)
+    auto_names: Mapped[bool] = mapped_column(default=True)  # the same for NamesFile
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     last_opened_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     # None: not known, because an older version has not kept it
@@ -323,6 +324,44 @@ class DatabaseChoice(Base):
     cluster: Mapped[str] = mapped_column(String(255), default="", server_default="")  # ARXML only
     matched_messages: Mapped[int] = mapped_column(Integer, default=0)
     used_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
+class NamesFile(Base):
+    """Names and units for the diagnostics of ECUs, see uds_catalog.py."""
+
+    __tablename__ = "names_files"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "checksum", name="uq_names_workspace_checksum"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", name="fk_names_workspace")
+    )
+    filename: Mapped[str] = mapped_column(String(255))
+    checksum: Mapped[str] = mapped_column(String(64))
+    dids: Mapped[int] = mapped_column(Integer)
+    dtcs: Mapped[int] = mapped_column(Integer)
+    # CAN identifiers of the ECUs that it names. Empty: everything in it is for all of them
+    ecus: Mapped[list] = mapped_column(JSON, default=list)
+    # Later recordings get it by themselves: the name of the last one to which it was attached
+    used_in: Mapped[str | None] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
+class NamesAttachment(Base):
+    """A file with names that is used for one recording."""
+
+    __tablename__ = "names_attachments"
+
+    measurement_id: Mapped[str] = mapped_column(
+        ForeignKey("measurements.id", ondelete="CASCADE"), primary_key=True
+    )
+    file_id: Mapped[str] = mapped_column(ForeignKey("names_files.id"), primary_key=True)
+    same_as: Mapped[str | None] = mapped_column(String(255))  # attached by itself, as in this one
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+    file: Mapped[NamesFile] = relationship()
 
 
 class DatabaseReview(Base):

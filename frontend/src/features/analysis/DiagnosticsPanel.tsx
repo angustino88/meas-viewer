@@ -7,6 +7,7 @@ import { download } from '../../shared/download'
 import { formatCount, formatLength, formatSeconds } from '../../shared/format'
 import { Dialog, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { csvText } from './busTable'
+import { NamesDialog } from './NamesDialog'
 import { Message } from './DiagnosticBytes'
 import { choicesOf, chosenDtcs, chosenExchanges, type DiagnosticResult, diagnosticsTable, type DiagnosticView, DTCS, type DtcFilter, dtcRows, dtcsTable, type Exchange, exchangesOf, linksOf, type Pair, pairsOf, RESULTS, resultText, sidText, useDiagnostics, VIEWS } from './diagnostics'
 import { DtcList } from './DtcList'
@@ -16,7 +17,18 @@ import { useSorted } from './sorting'
 import { useLayout } from '../workspace/shortcuts'
 
 /** Requests of a tester and the responses of the ECUs: UDS on CAN. Nothing has to be attached for it. */
-export function DiagnosticsPanel({ measurementId, filename }: { measurementId: string; filename: string }) {
+export function DiagnosticsPanel({ measurementId, filename, mine }: { measurementId: string; filename: string; mine: boolean }) {
+  const [naming, setNaming] = useState(false)
+  // The dialog stays open while the lists get the new names.
+  return (
+    <>
+      <Lists measurementId={measurementId} filename={filename} names={() => setNaming(true)} />
+      <NamesDialog measurementId={measurementId} filename={filename} mine={mine} open={naming} onClose={() => setNaming(false)} />
+    </>
+  )
+}
+
+function Lists({ measurementId, filename, names }: { measurementId: string; filename: string; names: () => void }) {
   const client = useQueryClient()
   const state = useDiagnostics()
   const { view, links, ecu, service } = state
@@ -29,6 +41,7 @@ export function DiagnosticsPanel({ measurementId, filename }: { measurementId: s
     staleTime: Infinity,
     refetchInterval: (q) => (q.state.data?.status === 'pending' ? 500 : false),
   })
+  const used = useQuery({ queryKey: ['names', measurementId], queryFn: () => api.usedNames(measurementId) })
   const data = query.data
   const all = useMemo(() => (data?.status === 'ready' ? exchangesOf(data) : []), [data])
   const choices = useMemo(() => choicesOf(all), [all])
@@ -107,6 +120,7 @@ export function DiagnosticsPanel({ measurementId, filename }: { measurementId: s
           </>
         )}
         <button type="button" title="Which CAN identifiers are used for diagnostics" onClick={() => setChoosing(true)}>Identifiers{links && ' (own)'}</button>
+        <button type="button" title="Names and units of DIDs and DTCs, from a CSV file" onClick={names}>Names{!!used.data?.length && ` (${used.data.length})`}</button>
         <IconButton icon="download" label="Save this list as a CSV file" disabled={!shown} onClick={save} />
         <span className="muted small" role="status">{formatCount(shown)} of {formatCount(total)} {codes ? 'DTCs' : 'rows'}</span>
       </div>

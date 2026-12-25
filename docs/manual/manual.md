@@ -138,7 +138,7 @@ Your administrator can set other times and sizes.
 Tick the recordings in the list. With `Shift`, all up to the last one are ticked. Then you can:
 
 - **Open together:** look at them one after the other with the same signals, see [Files as tabs](#tabs)
-- **Move to** another workspace. Bookmarks, computed signals and DBC files go with them
+- **Move to** another workspace. Bookmarks, computed signals, DBC files and names of the diagnostics go with them
 - **Keep** them, **Check again**, or **Delete** them
 
 ![Three recordings are ticked](select-files.png)
@@ -808,7 +808,7 @@ The panel **Diagnostics** reads what a tester and the ECUs have said to each oth
 The arrow above the list saves what it shows as CSV.
 
 ::: note
-Some data stay as bytes. A message does not say how long the data of an identifier are, or what they mean. Only a description file of the ECU knows that, and Meadas cannot read such files yet. It says so, and does not guess.
+Some data stay as bytes. A message does not say how long the data of an identifier are, or what they mean. Meadas says so, and does not guess. A file with [names and units](#diagnostic-names) helps.
 :::
 
 ## Trouble codes (DTCs) {#dtcs}
@@ -830,10 +830,42 @@ Some data stay as bytes. A message does not say how long the data of an identifi
 | **Cleared (s)** | When the ECU has cleared the DTC, the last time |
 | **Back (s)** | When the DTC had a fault again after that |
 
-To see only some of them, choose in **All DTCs**: **With a fault**, **Failed at the end**, **Confirmed at the end**, **Status changed**, **Cleared** or **Back after clearing**.
+The search also finds the names of DTCs, if a [file](#diagnostic-names) has them. To see only some DTCs, choose in **All DTCs**: **With a fault**, **Failed at the end**, **Confirmed at the end**, **Status changed**, **Cleared** or **Back after clearing**.
 
 ::: note
 **not reported any more** means that the tester has asked for a status that the DTC had before, and the ECU did not name it. **later not asked for** means that the tester only asked for other status bits. Then nobody knows if the DTC is still there.
+:::
+
+## Names and units {#diagnostic-names}
+
+The standard has names for only a few identifiers, and none for trouble codes. A CSV file adds those of your ECUs. Then you read **Engine speed = 1726 rpm** instead of `1A F8`, and **P0301-00 Cylinder 1 misfire** instead of only the code.
+
+1. In the panel **Diagnostics**, click **Names**.
+2. Click **Save a file to fill in**. It has a line for each identifier (DID) and each DTC of the recording.
+3. Open it in Excel, fill in the column `name`, and save it as CSV. You can leave lines without a name.
+4. Click **Choose CSV file**. The names are in **Messages** and in **DTCs** now.
+
+![A file with names is used for this recording](diagnostics-names.png)
+
+| Column | What to write | Example |
+|---|---|---|
+| `type` | `DID` or `DTC` | `DID` |
+| `id` | The number of the DID in hexadecimal digits, or the DTC. `P0301` means all its failure types, `P0301-00` only one | `0xF40C` |
+| `ecu` | The CAN ID of the ECU, for its requests or its responses. Empty: for all ECUs | `0x7E8` |
+| `name` | The name or the text | `Engine speed` |
+| `length` | How many bytes the value has. Empty: all that follow | `2` |
+| `factor`, `offset` | Value = factor · number + offset | `0.25`, `0` |
+| `unit` | The unit | `rpm` |
+| `signed` | `yes` if the number can be negative | `no` |
+
+- **Text or bytes:** leave `factor`, `offset`, `unit` and `signed` empty.
+- **Several values in one DID:** write a line for each of them with the same `id`, in the order of the bytes.
+- **A new version:** choose a file with the same name again. It replaces the old one in this recording.
+- **Later recordings** in the same workspace use the file by themselves, if they have these ECUs. The cross next to a file stops that.
+- **Several files** can be used together. Everybody in the workspace sees the names.
+
+::: note
+If the length in the file is wrong, Meadas shows the bytes and says so. If a line cannot be read, the whole file is refused, and the message names the line.
 :::
 
 ## When an ECU is missing {#diagnostic-ids}
@@ -1040,7 +1072,7 @@ The installation, the login and all settings of the server are described in the 
 | Messages in **Diagnostics** | The first 100,000 |
 | Stay signed in | 12 hours |
 
-Not possible yet, among other things: diagnostics over Ethernet (DoIP) and description files of ECUs (ODX, CDD), LDF and FIBEX files, PCAP files, MOST and K-Line, raw CAN frames inside MF4 files, and J1939 messages longer than 8 bytes.
+Not possible yet, among other things: diagnostics over Ethernet (DoIP) and description files of ECUs in the formats ODX and CDD (use a [CSV file](#diagnostic-names)), LDF and FIBEX files, PCAP files, MOST and K-Line, raw CAN frames inside MF4 files, and J1939 messages longer than 8 bytes.
 
 # Questions and answers {#faq}
 
@@ -1101,6 +1133,6 @@ These recordings are invented, so you can use them for training and demonstratio
 | `country_road.blf` | Overtaking (28). Deer on the road (54). Faults of the camera and the radar (40 to 66) |
 | `roadworks.blf` | The car steers around a lost box (57 to 60). Leaves the lane (46). A car behind brakes late (94) |
 | `parking.blf` | Leaves a parking place (4 to 22). A door opens in front of a bicycle (59 to 62). Electric car |
-| `diagnostics.blf` | Needs no file. Open **Diagnostics**: 11 DTCs are read (12) and cleared (18), one of them comes back (27), an ECU does not answer (21), an answer with a lost frame (24.8), a software download (30 to 35) |
+| `diagnostics.blf` | Needs no DBC file. Open **Diagnostics**, and choose `diagnostics_names.csv` in **Names**: 11 DTCs are read (12) and cleared (18), one of them comes back (27), an ECU does not answer (21), an answer with a lost frame (24.8), a software download (30 to 35) |
 
 For your own cars, there are empty mapping tables: `docs/vehicle_mapping_template.csv` for one sensor, and `docs/vehicle_mapping_template_sensors.csv` for several.
