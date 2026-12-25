@@ -9,7 +9,7 @@ import { Dialog, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { csvText } from './busTable'
 import { NamesDialog } from './NamesDialog'
 import { Message } from './DiagnosticBytes'
-import { choicesOf, chosenDtcs, chosenExchanges, type DiagnosticResult, diagnosticsTable, type DiagnosticView, DTCS, type DtcFilter, dtcRows, dtcsTable, type Exchange, exchangesOf, linksOf, type Pair, pairsOf, RESULTS, resultText, sidText, useDiagnostics, VIEWS } from './diagnostics'
+import { choicesOf, chosenDtcs, chosenExchanges, type DiagnosticResult, diagnosticsTable, type DiagnosticView, DTCS, type DtcFilter, dtcRows, dtcsTable, type Exchange, exchangesOf, linksOf, type Pair, pairsOf, RESULTS, resultText, sidText, sourcesText, useDiagnostics, VIEWS } from './diagnostics'
 import { DtcList } from './DtcList'
 import { showRange } from './events'
 import { type Column, RowList } from './RowList'
@@ -120,7 +120,7 @@ function Lists({ measurementId, filename, names }: { measurementId: string; file
           </>
         )}
         <button type="button" title="Which CAN identifiers are used for diagnostics" onClick={() => setChoosing(true)}>Identifiers{links && ' (own)'}</button>
-        <button type="button" title="Names and units of DIDs and DTCs, from a CSV file" onClick={names}>Names{!!used.data?.length && ` (${used.data.length})`}</button>
+        <button type="button" title="Names and units of DIDs and DTCs, from a description of the ECUs or a CSV file" onClick={names}>Names{!!used.data?.length && ` (${used.data.length})`}</button>
         <IconButton icon="download" label="Save this list as a CSV file" disabled={!shown} onClick={save} />
         <span className="muted small" role="status">{formatCount(shown)} of {formatCount(total)} {codes ? 'DTCs' : 'rows'}</span>
       </div>
@@ -191,13 +191,14 @@ function Details({ measurementId, links, of, data }: { measurementId: string; li
   if (!of) return <aside className="diagnostic"><p className="empty">Click a row to see its bytes.</p></aside>
   if (found.error) return <aside className="diagnostic"><Notice tone="error">{found.error.message}</Notice></aside>
   if (!found.data) return <aside className="diagnostic"><p className="empty"><Spinner label="Loading" /></p></aside>
-  const { request, response } = found.data
+  const { request, response, sources } = found.data
   const from = (i: number | null) => (i === null ? '' : of.ids.split(' → ')[i === of.request_id ? 0 : 1])
   return (
     <aside className="diagnostic" aria-label="Request and response" key={of.row}>
       {request && <Message title="Request" from={from(of.request_id)!} message={request} />}
       {response ? <Message title="Response" from={from(of.response_id)!} message={response} /> : <p className="muted">{resultText(of)}</p>}
       {data.links.length > 0 && of.pending > 0 && <p className="muted small">Before that, the ECU has asked for more time {of.pending === 1 ? 'once' : `${of.pending} times`} (NRC 0x78).</p>}
+      {sources.length > 0 && <p className="muted small">Names from {sourcesText(sources)}</p>}
     </aside>
   )
 }

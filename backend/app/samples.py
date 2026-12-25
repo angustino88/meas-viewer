@@ -27,6 +27,7 @@ from app import (
     samples_car,
     samples_functions,
     samples_network,
+    samples_odx,
     samples_sensors,
     samples_traffic,
     samples_uds,
@@ -1225,6 +1226,7 @@ def write_all(folder: Path, seconds: float = 120) -> None:
     write_can_log(folder / "sample.asc", seconds)
     write_can_log(folder / "diagnostics.blf", 40, samples_uds.frames())
     (folder / "diagnostics_names.csv").write_text(samples_uds.NAMES)
+    (folder / "diagnostics_vehicle.pdx").write_bytes(samples_odx.vehicle())
     (folder / "sample_network.arxml").write_text(samples_network.arxml())
     for name in ("sample_network.blf", "sample_network.asc"):
         samples_network.write_log(folder / name, seconds, START.timestamp())

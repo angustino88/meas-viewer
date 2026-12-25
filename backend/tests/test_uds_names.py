@@ -11,7 +11,9 @@ from test_uds import listed
 
 from app.core.db import session_scope
 from app.decoders.uds import decode
-from app.decoders.uds_catalog import Catalog, InvalidDescription, Part, read_csv
+from app.decoders.uds_catalog import Catalog, Identifier, InvalidDescription
+from app.decoders.uds_csv import read_csv
+from app.decoders.uds_values import Part
 from app.domain.models import NamesAttachment, NamesFile
 from app.samples_uds import NAMES
 from app.storage.local import get_storage
@@ -21,7 +23,11 @@ h = bytes.fromhex
 
 
 def names(text, *ecu):
-    return Catalog([read_csv((HEAD + text).encode())]).names(ecu)
+    return Catalog([(read_csv((HEAD + text).encode()), {})]).names(ecu)
+
+
+def layers(found):
+    return {x.ids: x.names for x in found.layers}
 
 
 def values(d):
@@ -52,19 +58,20 @@ def test_files_of_different_programs(content, code):
     text = f"# of the test bench, 2026\r\n\r\n{HEAD.replace(',', mark)}{content}\r\n\r\n"
     found = read_csv(text.encode(code))
     oil = Part("Oil", 2, True, Decimal("0.5"), Decimal(-40), "°C", True)
-    assert found.dids == {(None, 0x1E05): (oil,)}
+    assert layers(found)[()].dids == {0x1E05: Identifier("", (oil,))}
 
 
 def test_columns_in_another_order():
     found = read_csv(b"Name,Remark,ID,Type\nMisfire,x,P0301,DTC\nVoltage,,F400,DID\n")
-    assert found.families == {(None, 0x0301): "Misfire"}
-    assert found.dids == {(None, 0xF400): (Part("Voltage", None),)}
+    assert layers(found)[()].families == {0x0301: "Misfire"}
+    assert layers(found)[()].dids == {0xF400: Identifier("", (Part("Voltage"),))}
 
 
 def test_ways_to_write_a_dtc():
     found = read_csv((HEAD + "DTC,p0301-1a,7E8,A\nDTC,U3FFF,,B\nDTC,0xC12183,,C\n").encode())
-    assert found.dtcs == {(0x7E8, 0x03011A): "A", (None, 0xC12183): "C"}
-    assert found.families == {(None, 0xFFFF): "B"}
+    assert layers(found)[0x7E8,].dtcs == {0x03011A: "A"}
+    assert layers(found)[()].dtcs == {0xC12183: "C"}
+    assert layers(found)[()].families == {0xFFFF: "B"}
     assert found.ecus == [0x7E8]
 
 
@@ -125,7 +132,7 @@ def test_something_else(content):
     ],
 )
 def test_values(line, data, text):
-    (part,) = names(f"DID,1,,X,{line}").dids[1]
+    (part,) = names(f"DID,1,,X,{line}").dids[1].parts
     assert part.value(h(data)) == text
 
 
@@ -185,7 +192,7 @@ def test_dtcs_and_other_services():
 def test_what_goes_first():
     first = read_csv((HEAD + "DID,1,7E8,Mine,,,,,\nDID,2,,Old,,,,,").encode())
     second = read_csv((HEAD + "DID,1,,All,,,,,\nDID,2,,New,,,,,").encode())
-    catalog = Catalog([first, second])
+    catalog = Catalog([(first, {}), (second, {})])
     assert catalog.names([0x7E0, 0x7E8]).identifier(1) == "Mine"
     assert catalog.names([0x77C]).identifier(1) == "All"
     assert catalog.names([0x77C]).identifier(2) == "New"

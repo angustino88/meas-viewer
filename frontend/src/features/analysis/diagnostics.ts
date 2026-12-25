@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { DiagnosticRow, Diagnostics, Dtc, DtcEntry, NamesFile } from '../../api/types'
+import type { DiagnosticRow, Diagnostics, Dtc, DtcEntry, NamesFile, NamesLayer, NamesSource } from '../../api/types'
 import { channelCell, channelName, idText } from '../../shared/buses'
 import { formatCount } from '../../shared/format'
 import { keyOf } from '../trace/messages'
@@ -180,13 +180,56 @@ export const dtcsTable = (rows: DtcRow[], names: string[]): Cell[][] => [
   ]),
 ]
 
+// Files with names
+
 /** What a file with names is about, for the list of files. */
-export function namesText({ dids, dtcs, ecus }: Pick<NamesFile, 'dids' | 'dtcs' | 'ecus'>): string {
-  const what = [dids && `${formatCount(dids)} ${dids === 1 ? 'DID' : 'DIDs'}`, dtcs && `${formatCount(dtcs)} ${dtcs === 1 ? 'DTC' : 'DTCs'}`].filter(Boolean).join(', ')
-  if (!ecus.length) return what
-  const some = ecus.slice(0, 3).map((id) => `0x${id.toString(16).toUpperCase()}`).join(', ')
+export function namesText({ dids, dtcs, ecus, layers }: Pick<NamesFile, 'dids' | 'dtcs' | 'ecus' | 'layers'>): string {
+  const count = (n: number, one: string) => (n ? `${formatCount(n)} ${n === 1 ? one : `${one}s`}` : '')
+  const variants = layers.filter((x) => x.base).length
+  const what = [count(dids, 'DID'), count(dtcs, 'DTC'), count(layers.length - variants, 'ECU'), count(variants, 'variant')].filter(Boolean).join(', ')
+  if (!ecus.length || layers.length) return what
+  const some = ecus.slice(0, 3).map(hexId).join(', ')
   return `${what}, with some only for ${some}${ecus.length > 3 ? ` and ${formatCount(ecus.length - 3)} more` : ''}`
 }
+
+/** An ECU of the recording: `id` is the identifier of its responses, by which a choice is kept. */
+export interface Ecu { id: number; ids: number[]; name: string }
+
+export function ecusOf({ ids, links }: Diagnostics): Ecu[] {
+  const found = new Map<number, Set<number>>()
+  for (const [request, response] of links) {
+    // Without a response, it is not known whether there is an ECU at all.
+    if (response === null) continue
+    const id = ids[response]!.can_id
+    found.set(id, (found.get(id) ?? new Set([id])).add(request === null ? id : ids[request]!.can_id))
+  }
+  return [...found].sort(([a], [b]) => a - b).map(([id, all]) => ({ id, ids: [...all], name: hexId(id) }))
+}
+const hexId = (id: number) => `0x${id.toString(16).toUpperCase()}`
+
+/** The ECU in the file with these identifiers, but not if there are several. The same rule is in uds_catalog.py. */
+export function layerOf(layers: NamesLayer[], ecu: Ecu): NamesLayer | null {
+  for (const variants of [false, true]) {
+    const fitting = layers.filter((x) => !!x.base === variants && x.ids.some((id) => ecu.ids.includes(id)))
+    if (fitting.length) return fitting.length === 1 ? fitting[0]! : null
+  }
+  return null
+}
+
+/** What the user has to know about the choice for an ECU. */
+export function layerNotice(layers: NamesLayer[], ecu: Ecu, choice: string | undefined): string {
+  if (choice !== undefined) return ''
+  const found = layerOf(layers, ecu)
+  if (found) {
+    const variants = layers.filter((x) => x.base === found.name).length
+    return variants ? `The file has ${variants === 1 ? 'a variant' : `${variants} variants`} of this ECU. Choose the one in your vehicle.` : ''
+  }
+  if (layers.some((x) => x.ids.some((id) => ecu.ids.includes(id)))) return 'Several ECUs in the file have these identifiers. Choose one.'
+  return layers.some((x) => !x.ids.length) ? 'The file does not say all identifiers. If this ECU is in it, choose it.' : ''
+}
+
+export const sourcesText = (sources: NamesSource[]) =>
+  sources.map(({ file, layer }) => (layer ? `${file} (${layer})` : file)).join(', ')
 
 // The dialog in which the user enters the identifiers
 

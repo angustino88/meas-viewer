@@ -67,4 +67,8 @@ def diagnostic_messages(
     """One row of the list, byte by byte."""
     ready_measurement(s, measurement_id, user)
     files = names.numbers(s, measurement_id)
-    return service.read_one(measurement_id, service.read_links(links), files, row, storage)
+    found = service.read_one(measurement_id, service.read_links(links), files, row, storage)
+    filenames = {a.file_id: a.file.filename for a in names.used(s, measurement_id)}
+    for x in found["sources"]:
+        x["file"] = filenames.get(x["file"], "")
+    return found

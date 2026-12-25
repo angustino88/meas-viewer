@@ -1,7 +1,7 @@
 import type {
   AiFoundList, AiSignals, AiVehicle, Attachment, AuthConfig, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Duplicate, EventList, EventQuery, ExportRequest,
   Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ReviewedFiles, Match, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
-  NamedSignal, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows,
+  NamedSignal, NamesSource, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows,
 } from './types'
 
 const BASE = '/api/v1'
@@ -242,7 +242,7 @@ export const api = {
   diagnostics: (id: string, links: string, retry = false) =>
     request<Diagnostics | { status: 'pending' } | { status: 'failed'; error: string }>(`${m(id)}/diagnostics?${new URLSearchParams({ links, ...(retry && { retry: 'true' }) })}`),
   diagnostic: (id: string, links: string, row: number) =>
-    request<{ request: DiagnosticMessage | null; response: DiagnosticMessage | null }>(`${m(id)}/diagnostics/${row}?${new URLSearchParams({ links })}`),
+    request<{ request: DiagnosticMessage | null; response: DiagnosticMessage | null; sources: NamesSource[] }>(`${m(id)}/diagnostics/${row}?${new URLSearchParams({ links })}`),
 
   namesFiles: (workspace: string | null) => request<NamesFile[]>(at('/names', workspace)),
   uploadNames: (workspace: string | null, file: File) => {
@@ -253,6 +253,8 @@ export const api = {
   removeNames: (file: string) => send<void>('DELETE', `/names/${file}`),
   usedNames: (id: string) => request<UsedNames[]>(`${m(id)}/names`),
   useNames: (id: string, file: string) => send<void>('PUT', `${m(id)}/names/${file}`),
+  /** Which ECU or variant of the file is this one? Empty: none. null: found by its identifiers. */
+  chooseNames: (id: string, file: string, ecu: number, layer: string | null) => send<void>('PUT', `${m(id)}/names/${file}/choice`, { ecu, layer }),
   stopNames: (id: string, file: string) => send<void>('DELETE', `${m(id)}/names/${file}`),
   startingNames: (id: string, links: string) => request<string[][]>(`${m(id)}/diagnostics/names?${new URLSearchParams({ links })}`),
 

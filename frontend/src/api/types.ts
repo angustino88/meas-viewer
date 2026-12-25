@@ -624,9 +624,27 @@ export interface Dtc {
   left_out: number // entries that are not in the history, after the first one
   history: DtcEntry[]
 }
-/** A CSV file of the user with names and units for the diagnostics. */
-export interface NamesFile { id: string; filename: string; dids: number; dtcs: number; ecus: number[]; created_at: string }
-export interface UsedNames { id: string; filename: string; same_as: string | null } // the recording because of which it is used automatically
+/** An ECU in a description file, or a variant of one. */
+export interface NamesLayer {
+  name: string
+  title: string
+  ids: number[] // CAN identifiers. Empty: the file does not say them
+  base: string // of a variant: the name of the ECU
+  dids: number
+  dtcs: number
+}
+/** A file of the user with names and units for the diagnostics: CSV, or a description of ECUs (ODX), which has layers. */
+export interface NamesFile { id: string; filename: string; dids: number; dtcs: number; ecus: number[]; format: string; layers: NamesLayer[]; unread: number; created_at: string }
+/** From where the names in a message are. */
+export interface NamesSource { file: string; layer: string }
+export interface UsedNames {
+  id: string
+  filename: string
+  same_as: string | null // the recording because of which it is used automatically
+  format: string
+  layers: NamesLayer[]
+  choices: Record<string, string> // CAN identifier of an ECU: name of a layer, or empty for none
+}
 export interface DiagnosticField { name: string; value: string; first: number; length: number; children: DiagnosticField[] }
 export interface DiagnosticMessage {
   data: string // hexadecimal, only the beginning of long flash data

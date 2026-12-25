@@ -241,6 +241,7 @@ def remove(s: Session, w: Workspace) -> tuple[list[Job], list[Path]]:
         for table, path in (
             (BusDatabase, storage.database_path),
             (NamesFile, storage.names_path),
+            (NamesFile, storage.converted_names_path),
         )
         for x in s.scalars(select(table.id).where(table.workspace_id == w.id))
     ]

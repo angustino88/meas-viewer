@@ -154,8 +154,18 @@ export async function setup(folder, ann, bob, page) {
   await attach(ann, network, ids.container, [arxml(1)])
   await addDatabase(ann, network, 'sample_network_v2.arxml', nextNetwork(join(samples, 'sample_network.arxml')))
   ids.diagnostics = await upload(ann, fresh, join(samples, 'diagnostics.blf'), 'diagnostics.blf')
-  const names = await ann.request.post(`${API}/names?workspace=${fresh}`, { multipart: { file: { name: 'diagnostics_names.csv', mimeType: 'text/csv', buffer: readFileSync(join(samples, 'diagnostics_names.csv')) } }, headers: { Origin: WEB } })
-  await ask(ann, 'PUT', `/measurements/${ids.diagnostics}/names/${(await names.json()).id}`)
+  const describe = async (id, name) => {
+    const file = await ann.request.post(`${API}/names?workspace=${fresh}`, { multipart: { file: { name, mimeType: 'application/octet-stream', buffer: readFileSync(join(samples, name)) } }, headers: { Origin: WEB } })
+    if (!file.ok()) throw new Error(await file.text())
+    const names = (await file.json()).id
+    await ask(ann, 'PUT', `/measurements/${id}/names/${names}`)
+    return names
+  }
+  await describe(ids.diagnostics, 'diagnostics_names.csv')
+  // The same with a description of the ECUs. It is uploaded later, so that it does not get used for the one before.
+  ids.described = await upload(ann, fresh, join(samples, 'diagnostics.blf'), 'workshop.blf')
+  const vehicle = await describe(ids.described, 'diagnostics_vehicle.pdx')
+  await ask(ann, 'PUT', `/measurements/${ids.described}/names/${vehicle}/choice`, { ecu: 0x7e8, layer: 'Engine_petrol' })
   ids.nameless = await upload(ann, fresh, join(samples, 'sample.blf'), 'without_dbc.blf')
   await ask(ann, 'DELETE', `/measurements/${await upload(ann, network, join(samples, 'sample.asc'), 'wrong_file.asc')}`)
 

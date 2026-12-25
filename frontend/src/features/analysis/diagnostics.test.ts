@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { DiagnosticRow, Diagnostics, Dtc, DtcEntry } from '../../api/types'
+import type { DiagnosticRow, Diagnostics, Dtc, DtcEntry, NamesLayer } from '../../api/types'
 import { csvText } from './busTable'
-import { choicesOf, chosenDtcs, chosenExchanges, diagnosticsTable, dtcRows, dtcsTable, exchangesOf, historyOf, lastText, LINKS, linksOf, namesText, pairsOf, resetDiagnostics, resultText, useDiagnostics } from './diagnostics'
+import { choicesOf, chosenDtcs, chosenExchanges, diagnosticsTable, dtcRows, dtcsTable, ecusOf, exchangesOf, historyOf, lastText, layerNotice, layerOf, LINKS, linksOf, namesText, pairsOf, resetDiagnostics, resultText, sourcesText, useDiagnostics } from './diagnostics'
 
 vi.mock('../../api/client', () => ({ api: {}, ApiError: Error }))
 beforeEach(resetDiagnostics)
@@ -137,7 +137,33 @@ it('finds a DTC by its name', () => {
 })
 
 it('says what a file with names is about', () => {
-  expect(namesText({ dids: 1, dtcs: 0, ecus: [] })).toBe('1 DID')
-  expect(namesText({ dids: 6, dtcs: 1, ecus: [0x77c, 0x7e8] })).toBe('6 DIDs, 1 DTC, with some only for 0x77C, 0x7E8')
-  expect(namesText({ dids: 0, dtcs: 2, ecus: [1, 2, 3, 4] })).toBe('2 DTCs, with some only for 0x1, 0x2, 0x3 and 1 more')
+  expect(namesText({ dids: 1, dtcs: 0, ecus: [], layers: [] })).toBe('1 DID')
+  expect(namesText({ dids: 6, dtcs: 1, ecus: [0x77c, 0x7e8], layers: [] })).toBe('6 DIDs, 1 DTC, with some only for 0x77C, 0x7E8')
+  expect(namesText({ dids: 0, dtcs: 2, ecus: [1, 2, 3, 4], layers: [] })).toBe('2 DTCs, with some only for 0x1, 0x2, 0x3 and 1 more')
+  expect(namesText({ dids: 9, dtcs: 0, ecus: [1], layers: [layer('A', [1]), layer('B', []), layer('A1', [1], 'A')] })).toBe('9 DIDs, 2 ECUs, 1 variant')
+})
+
+const layer = (name: string, ids: number[], base = ''): NamesLayer => ({ name, title: name, ids, base, dids: 1, dtcs: 0 })
+
+it('finds the ECU in a file only when it is certain', () => {
+  const ecus = ecusOf(data)
+  // 0x18DA10F1 has never answered.
+  expect(ecus.map((x) => [x.name, x.ids])).toEqual([['0x77C', [0x77c, 0x7df, 0x712]], ['0x7E8', [0x7e8, 0x7df, 0x7e0]]])
+  const engine = ecus[1]!
+  const file = [layer('Engine', [0x7e0, 0x7e8]), layer('Petrol', [0x7e0, 0x7e8], 'Engine'), layer('Diesel', [0x7e0, 0x7e8], 'Engine')]
+  expect(layerOf(file, engine)?.name).toBe('Engine')
+  expect(layerOf(file, ecus[0]!)).toBeNull()
+  expect(layerOf(file.slice(1), engine)).toBeNull()
+  expect(layerOf(file.slice(2), engine)?.name).toBe('Diesel')
+  expect(layerOf([...file, layer('Copy', [0x7e8])], engine)).toBeNull()
+  // The user has to know when there is something to choose.
+  expect(layerNotice(file, engine, undefined)).toContain('2 variants')
+  expect(layerNotice(file, engine, 'Diesel')).toBe('')
+  expect(layerNotice(file, ecus[0]!, undefined)).toBe('')
+  expect(layerNotice(file.slice(1), engine, undefined)).toContain('Several')
+  expect(layerNotice([layer('X', [])], engine, undefined)).toContain('does not say')
+})
+
+it('says from where names are', () => {
+  expect(sourcesText([{ file: 'a.pdx', layer: 'Diesel' }, { file: 'b.csv', layer: '' }])).toBe('a.pdx (Diesel), b.csv')
 })

@@ -36,18 +36,21 @@ from app.decoders.uds_names import (
     STATUS_BITS,
     WITH_SUBFUNCTION,
 )
+from app.decoders.uds_values import (
+    SHOWN,
+    Field,
+    Node,
+    Unfit,
+    data_text,
+    dtc_text,
+    hex_text,
+    read,
+    static_size,
+)
 
 ALL = 0xFF  # every record
-SHOWN = 16  # bytes of data in a summary
-
-
-@dataclass(slots=True)
-class Field:
-    name: str
-    value: str
-    first: int  # bytes of the message
-    length: int
-    children: list[Field] = field(default_factory=list)
+MOST_VALUES = 8  # in a summary
+Texts = list[tuple[str, str]]  # names of values, and the values
 
 
 @dataclass(slots=True)
@@ -56,30 +59,11 @@ class Decoded:
     fields: list[Field] = field(default_factory=list)
     problem: str | None = None
     note: str | None = None
+    used: list[tuple[str, int]] = field(default_factory=list)  # of the names, see KINDS
 
 
 class _Short(Exception):
     pass
-
-
-def hex_text(data: bytes) -> str:
-    return data.hex(" ").upper()
-
-
-def _text(data: bytes) -> str | None:
-    """Data that are clearly text, such as a VIN or a part number."""
-    end = data.rstrip(b"\0 ")
-    if len(end) >= 3 and all(0x20 <= x < 0x7F for x in end):
-        return end.decode("ascii")
-    return None
-
-
-def data_text(data: bytes, shown: int | None = None) -> str:
-    if (text := _text(data)) is not None:
-        return f"“{text}”"
-    if shown and len(data) > shown:
-        return f"{hex_text(data[:shown])} … ({len(data)} bytes)"
-    return hex_text(data)
 
 
 def service_name(sid: int) -> str:
@@ -94,11 +78,6 @@ def code_name(code: int) -> str:
     if 0x38 <= code <= 0x4F:
         return "reservedByExtendedDataLinkSecurityDocument"
     return "vehicleManufacturerSpecific" if 0xF0 <= code <= 0xFE else "unknown code"
-
-
-def dtc_text(dtc: int) -> str:
-    """As it is written in a workshop: 0x012345 is P0123-45."""
-    return f"{'PCBU'[dtc >> 22]}{dtc >> 20 & 3}{dtc >> 8 & 0xFFF:03X}-{dtc & 0xFF:02X}"
 
 
 def status_text(status: int) -> str:
@@ -160,6 +139,7 @@ class _Reader:
         self.fields: list[Field] = []
         self.problem: str | None = None
         self.note: str | None = None
+        self.used: list[tuple[str, int]] = []
 
     @property
     def left(self) -> int:
@@ -189,21 +169,61 @@ class _Reader:
 
     def _name(self, did: bytes) -> str:
         number = int.from_bytes(did)
-        return self.names.identifier(number) or identifier_name(number)
+        if name := self.names.identifier(number):
+            self.used.append(("dids", number))
+        return name or identifier_name(number)
 
     def short(self, did: bytes) -> str:
         """In a summary, the name says enough."""
         return self._name(did) or _hex(did)
 
-    def size(self, did: bytes) -> int | None:
-        """How long the data of this identifier are, if that is known."""
+    def parts(self, did: bytes) -> tuple[Node, ...]:
+        """How the data of this identifier are split, if a file says it."""
         number = int.from_bytes(did)
-        return self.names.length(number) or DATA_LENGTHS.get(number)
+        return self.names.dids[number].parts if number in self.names.dids else ()
+
+    def size(self, did: bytes) -> int | None:
+        """How long the data of this identifier are, which come next, if that is known."""
+        if not (parts := self.parts(did)):
+            return DATA_LENGTHS.get(int.from_bytes(did))
+        if (size := static_size(parts)) is not None or any(p.is_open for p in parts):
+            return size
+        try:
+            return read(parts, self.data, self.at).end - self.at
+        except Unfit, ArithmeticError:  # such as an exponent without any sense in the file
+            return None
+
+    def described(self, parts: tuple[Node, ...], size: int, what: str) -> Texts | None:
+        """The next bytes as a file of the user describes them. None if they are something else:
+        then no value is shown at all, because all of them could be wrong."""
+        if not parts or not size:
+            return None
+        end = self.at + size
+        try:
+            found = read(parts, self.data[:end], self.at)
+        except Unfit, ArithmeticError:  # such as an exponent without any sense in the file
+            found = None
+        if found and found.end == end:
+            self.fields += found.fields
+            self.at = end
+            return found.texts
+        if self.complete:
+            is_open = parts[-1].is_open
+            known = static_size(parts[:-1] if is_open else parts)
+            if known is None or known == size or is_open and known < size:
+                says = f"The data of {what} are not as the file in “Names” says."
+            else:
+                has = f"{known} byte{'' if known == 1 else 's'}"
+                says = f"The file in “Names” says that {what} has {has}, but {size} follow here."
+            self.note = f"{says} So its values are not shown."
+        return None
 
     def dtc(self) -> bytes:
         def show(data: bytes) -> str:
             number = int.from_bytes(data)
-            return f"{dtc_text(number)} ({_hex(data)}) {self.names.dtc(number)}".rstrip()
+            if name := self.names.dtc(number):
+                self.used.append(("dtcs", number))
+            return f"{dtc_text(number)} ({_hex(data)}) {name}".rstrip()
 
         return self.take("DTC", 3, show)
 
@@ -243,7 +263,7 @@ def decode(
     except _Short as e:
         # A message whose frames are missing has a better explanation already.
         r.problem = f"The message ends before “{e}”." if complete else None
-    return Decoded(text, r.fields, r.problem, r.note)
+    return Decoded(text, r.fields, r.problem, r.note, list(dict.fromkeys(r.used)))
 
 
 def is_request(data: bytes) -> bool:
@@ -392,23 +412,30 @@ def _read_data(r: _Reader, _: bytes) -> str:
 def _data(r: _Reader, did: bytes, size: int | None = None) -> str:
     """The data of an identifier, in a few words. Without a size, all that is left."""
     size = r.left if size is None else size
-    parts = r.names.dids.get(int.from_bytes(did), ())
-    known = sum(p.length or 0 for p in parts)
-    if parts and size and (size == known or size > known and parts[-1].length is None):
-        end, texts = r.at + size, []
-        for p in parts:
-            show = (lambda x, p=p: f"{p.value(x)} ({_hex(x)})") if p.number else data_text
-            data = r.take(p.name, p.length or end - r.at, show)
-            texts.append(f"{p.name} = {p.value(data) if p.number else data_text(data, SHOWN)}")
-        return ", ".join(texts)
-    if parts and size and r.complete:
-        has = f"{known} byte{'' if known == 1 else 's'}"
-        r.note = (
-            f"The file in “Names” says that {_hex(did)} has {has}, but {size} follow here. "
-            "So its values are not shown."
-        )
+    texts = r.described(r.parts(did), size, _hex(did))
+    if texts is not None:
+        name = r.names.dids[int.from_bytes(did)].name  # empty: the names of the values say enough
+        return _summary(texts, name)
     data = r.take("Data", size, data_text) if size else b""
     return f"{r.short(did)} = {data_text(data, SHOWN)}"
+
+
+def _summary(texts: Texts, name: str = "") -> str:
+    if name and len(texts) == 1:
+        return f"{name} = {texts[0][1]}"
+    shown = ", ".join(f"{name} = {value}" for name, value in texts[:MOST_VALUES])
+    more = f" … ({len(texts)} values)" if len(texts) > MOST_VALUES else ""
+    return f"{name}: {shown}{more}" if name else shown + more
+
+
+def _action(r: _Reader, key: bytes, what: str, rest: str) -> str:
+    """What follows the first four bytes of a message about a routine, or about a control."""
+    number = int.from_bytes(key)
+    texts = r.described(r.names.actions.get(number, ()), r.left, what)
+    if texts is not None:
+        r.used.append(("actions", number))
+        return _summary(texts)
+    return data_text(data, SHOWN) if (data := r.rest(rest)) else ""
 
 
 def requested(request: bytes) -> list[int]:
@@ -435,7 +462,7 @@ def _read_data_answer(r: _Reader, request: bytes) -> str:
                 texts.append(_data(r, raw, size))
                 r.below(start)
                 continue
-        if later and not size and r.left:
+        if later and r.left and (not size or static_size(r.parts(raw) or ()) is None):
             data = r.rest("Data of this and the other identifiers")
             texts.append(f"{r.short(raw)} and others: {len(data)} bytes")
             r.note = (
@@ -459,16 +486,23 @@ def _write_data_answer(r: _Reader, _: bytes) -> str:
 def _control(r: _Reader, _: bytes) -> str:
     did = r.did()
     kind = r.number("Control", 1, _named(CONTROLS))
-    r.rest("State and mask")
-    return f"{r.short(did)}, {_name(CONTROLS, kind)}"
+    text = _action(r, r.data[:4], f"the control of {_hex(did)}", "State and mask")
+    return f"{r.short(did)}, {_name(CONTROLS, kind)}" + (f": {text}" if text else "")
 
 
 def _routine(r: _Reader, _: bytes) -> str:
     kind = _subfunction(r, ROUTINES)
-    rid = r.take("Routine (RID)", 2, _named(ROUTINE_IDENTIFIERS))
-    name = ROUTINE_IDENTIFIERS.get(int.from_bytes(rid)) or _hex(rid)
-    data = r.rest("Data")
-    return f"{_name(ROUTINES, kind)} {name}" + (f": {data_text(data, SHOWN)}" if data else "")
+
+    def name(data: bytes) -> str:
+        number = int.from_bytes(data)
+        if number in r.names.routines:
+            r.used.append(("routines", number))
+            return r.names.routines[number]
+        return ROUTINE_IDENTIFIERS.get(number, "")
+
+    rid = r.take("Routine (RID)", 2, lambda x: f"{_hex(x)} {name(x)}".rstrip())
+    text = _action(r, bytes([r.data[0], kind]) + rid, f"routine {_hex(rid)}", "Data")
+    return f"{_name(ROUTINES, kind)} {name(rid) or _hex(rid)}" + (f": {text}" if text else "")
 
 
 # 0x34 to 0x37
@@ -726,6 +760,14 @@ def _records(r: _Reader, kind: int, request: bytes) -> str:
     if kind in _SNAPSHOT:
         return f"{dtc}, {_snapshots(r, single)}"
     start = len(r.fields)
+    texts = r.described(
+        r.names.records.get(kind, ()),
+        r.left,
+        f"extended data record {_hex(r.data[r.at : r.at + 1])}",
+    )
+    if texts is not None:
+        r.used.append(("records", kind))
+        return f"{dtc}, {_summary(texts)}"
     record = _part(r, "record")[0]
     if r.rest("Data" if single else "Data, and maybe more records") and not single:
         r.note = _UNKNOWN_RECORD

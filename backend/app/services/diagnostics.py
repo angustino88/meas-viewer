@@ -15,8 +15,10 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from app.decoders import isotp, uds
-from app.decoders.uds_catalog import COLUMNS, Names, Part
+from app.decoders.uds_catalog import Names
+from app.decoders.uds_csv import COLUMNS
 from app.decoders.uds_names import ANSWER, NEGATIVE, STATUS_BITS
+from app.decoders.uds_values import Part
 from app.domain import buses
 from app.domain.models import new_id
 from app.processing import diagnostics, dtcs
@@ -27,9 +29,10 @@ from app.query import duck
 from app.query.frames import read_identifiers
 from app.services import names as names_files
 from app.services.errors import ServiceError
+from app.services.names import Used
 from app.storage.local import LocalStorage
 
-NAME = "uds-3"
+NAME = "uds-4"
 CHOICES = 10  # of identifiers and files with names, whose results are kept
 MOST_LINKS = 100
 TEXT = 300  # letters of a summary
@@ -72,10 +75,11 @@ def _name(links: Sequence[Link]) -> str:
     return f"{NAME}-{hashlib.sha256(repr(sorted(links, key=repr)).encode()).hexdigest()[:16]}"
 
 
-def _list_name(links: Sequence[Link], files: Sequence[str]) -> str:
+def _list_name(links: Sequence[Link], files: Used) -> str:
     if not files:
         return f"{_name(links)}.json"
-    return f"{_name(links)}.{hashlib.sha256(' '.join(files).encode()).hexdigest()[:16]}.json"
+    text = json.dumps(files, sort_keys=True)
+    return f"{_name(links)}.{hashlib.sha256(text.encode()).hexdigest()[:16]}.json"
 
 
 class _Ecus:
@@ -99,10 +103,8 @@ class _Ecus:
         return sorted({can_id for _, can_id, _ in keys})
 
 
-def run(
-    measurement_id: str, text: str, files: Sequence[str], storage: LocalStorage, report: Report
-) -> None:
-    """`files`: the numbers of those with names."""
+def run(measurement_id: str, text: str, files: Used, storage: LocalStorage, report: Report) -> None:
+    """`files`: those with names."""
     links = read_links(text)
     name, list_name = _name(links), _list_name(links, files)
     folder = storage.processed_dir(measurement_id)
@@ -240,7 +242,7 @@ def _state(x: Exchange) -> str:
 
 
 def load(
-    measurement_id: str, links: Sequence[Link], files: Sequence[str], storage: LocalStorage
+    measurement_id: str, links: Sequence[Link], files: Used, storage: LocalStorage
 ) -> bytes | None:
     """The list as JSON, or None when it must be computed first."""
     try:
@@ -252,7 +254,7 @@ def load(
 def read_one(
     measurement_id: str,
     links: Sequence[Link],
-    files: Sequence[str],
+    files: Used,
     row: int,
     storage: LocalStorage,
 ) -> dict:
@@ -269,19 +271,25 @@ def read_one(
     if found is None:
         raise ServiceError(404, "This message does not exist.")
     request, response, ecu = found
-    names = names_files.catalog(files, storage).names(ecu)
-    return {
-        "request": _message(request, None, names),
-        "response": _message(response, request, names),
+    catalog = names_files.catalog(files, storage)
+    names, used = catalog.names(ecu), []
+    result = {
+        "request": _message(request, None, names, used),
+        "response": _message(response, request, names, used),
     }
+    # Where the names and the values come from, because a wrong variant gives wrong values.
+    return result | {"sources": names_files.sources(catalog, files, ecu, used)}
 
 
-def _message(x: dict | None, request: dict | None, names: Names) -> dict | None:
+def _message(
+    x: dict | None, request: dict | None, names: Names, used: list[tuple[str, int]]
+) -> dict | None:
     if x is None:
         return None
     data = x["data"]
     asked = request["data"] if request else None
     decoded = uds.decode(data, asked, x["length"] == len(data), names)
+    used += decoded.used
     return {
         "data": data.hex().upper(),
         "length": x["length"],
@@ -292,37 +300,43 @@ def _message(x: dict | None, request: dict | None, names: Names) -> dict | None:
 
 
 def starting_file(
-    measurement_id: str, links: Sequence[Link], files: Sequence[str], storage: LocalStorage
+    measurement_id: str, links: Sequence[Link], files: Used, storage: LocalStorage
 ) -> list[list[str]]:
-    """The lines of a CSV file with all DIDs and DTCs of the recording, and what is known about
-    them. The user has only to fill in the names."""
+    """The lines of a CSV file with all DIDs and DTCs of the recording, and what CSV files say about
+    them. The user has only to fill in the names. What another file describes is left out: a CSV
+    file goes before it, and cannot say as much."""
     saved = load(measurement_id, links, files, storage)
     path = storage.processed_dir(measurement_id) / f"{_name(links)}.parquet"
     if saved is None or not path.exists():
         raise ServiceError(409, "The diagnostics are not ready yet.")
     result = json.loads(saved)
     catalog = names_files.catalog(files, storage)
-    of_ecu: dict[int, Names] = {}
+    written = catalog.only("csv")
+    of_ecu: dict[int, tuple[Names, Names]] = {}
     lengths: dict[tuple[int, int], set[int | None]] = {}
     batches = pq.ParquetFile(path).iter_batches(1000)
     for row, x in zip(result["rows"], (x for b in batches for x in b.to_pylist()), strict=True):
         if row["response_id"] is None:
             continue
         ecu = result["ids"][row["response_id"]]["can_id"]
-        of_ecu.setdefault(ecu, catalog.names(x["ecu"]))
+        of_ecu.setdefault(ecu, (catalog.names(x["ecu"]), written.names(x["ecu"])))
         for did, length in _identifiers(x["request"], x["response"]):
             lengths.setdefault((ecu, did), set()).add(length)
     lines = [list(COLUMNS)]
     for (ecu, did), found in sorted(lengths.items()):
         start = ["DID", f"0x{did:04X}", f"0x{ecu:X}"]
-        if parts := of_ecu[ecu].dids.get(did):
-            lines += [start + _cells(p) for p in parts]
-        else:
+        known, mine = of_ecu[ecu]
+        if did in mine.dids:
+            lines += [start + _cells(p) for p in mine.dids[did].parts]
+        elif did not in known.dids:
             sizes = found - {None}
             length = sizes.pop() if len(sizes) == 1 else None
             lines.append([*start, uds.identifier_name(did), str(length or ""), "", "", "", ""])
     codes = {(result["ids"][d["ecu"]]["can_id"], d["number"]): d for d in result["dtcs"]}
-    for (ecu, _), d in sorted(codes.items()):
+    for (ecu, number), d in sorted(codes.items()):
+        known, mine = of_ecu.get(ecu, (Names(), Names()))
+        if known.dtc(number) and not mine.dtc(number):
+            continue
         lines.append(["DTC", d["text"], f"0x{ecu:X}", d["name"], "", "", "", "", ""])
     return lines
 

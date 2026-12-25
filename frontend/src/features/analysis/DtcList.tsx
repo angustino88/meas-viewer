@@ -5,7 +5,7 @@ import type { Diagnostics } from '../../api/types'
 import { formatCount, formatSeconds } from '../../shared/format'
 import { Notice, Spinner } from '../../shared/ui'
 import { Message } from './DiagnosticBytes'
-import { type DtcRow, type Exchange, historyOf, lastText, shortStatus, statusText, useDiagnostics } from './diagnostics'
+import { type DtcRow, type Exchange, historyOf, lastText, shortStatus, statusText, sourcesText, useDiagnostics } from './diagnostics'
 import { showRange } from './events'
 import { type Column, RowList } from './RowList'
 import { useSorted } from './sorting'
@@ -93,7 +93,12 @@ function Record({ measurementId, of }: { measurementId: string; of: Exchange }) 
     <details className="dtc-record" onToggle={(e) => setOpened(e.currentTarget.open)}>
       <summary>{time(of.start_ns)} s: {of.answered}</summary>
       {found.error ? <Notice tone="error">{found.error.message}</Notice>
-        : found.data?.response ? <Message title="Response" from={of.ids.split(' → ')[1]!} message={found.data.response} /> : opened && <Spinner label="Loading" />}
+        : found.data?.response ? (
+          <>
+            <Message title="Response" from={of.ids.split(' → ')[1]!} message={found.data.response} />
+            {found.data.sources.length > 0 && <p className="muted small">Names from {sourcesText(found.data.sources)}</p>}
+          </>
+        ) : opened && <Spinner label="Loading" />}
     </details>
   )
 }

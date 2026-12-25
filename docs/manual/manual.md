@@ -838,12 +838,46 @@ The search also finds the names of DTCs, if a [file](#diagnostic-names) has them
 
 ## Names and units {#diagnostic-names}
 
-The standard has names for only a few identifiers, and none for trouble codes. A CSV file adds those of your ECUs. Then you read **Engine speed = 1726 rpm** instead of `1A F8`, and **P0301-00 Cylinder 1 misfire** instead of only the code.
+The standard has names for only a few identifiers, and none for trouble codes. A file adds those of your ECUs. Then you read **Engine speed = 1726 rpm** instead of `1A F8`, and **P0301-00 Cylinder 1 misfire** instead of only the code.
+
+| You have | Do this |
+|---|---|
+| A description of the ECUs, as a PDX or ODX-D file | [Use it](#diagnostic-odx). It has names, units, texts and snapshots |
+| Only a list, or nothing | [Write a CSV file](#diagnostic-csv) |
+| Both | Use both. What is in the CSV file goes first |
+
+## Use a PDX or ODX-D file {#diagnostic-odx}
+
+The people who develop or test an ECU often have such a file. A PDX file is a ZIP file with several ODX files inside.
 
 1. In the panel **Diagnostics**, click **Names**.
-2. Click **Save a file to fill in**. It has a line for each identifier (DID) and each DTC of the recording.
+2. Click **Choose file** and choose the PDX or ODX-D file.
+3. The table shows each ECU of the recording. Look at **In this file**: is it the right one?
+4. If the file has variants of an ECU, choose the one in your vehicle.
+
+![Each ECU of the recording with its variant in the file](diagnostics-variant.png)
+
+| In the list | Meaning |
+|---|---|
+| **Automatic** | The ECU in the file with the same CAN IDs. Of its variants, only what they all have is used |
+| **Automatic: not found** | No ECU in the file has these CAN IDs, or several have them. Choose one, or leave it |
+| A variant | Everything of this variant |
+| **Do not use this file** | This ECU gets nothing from the file |
+
+::: note
+Choose the right variant. Two variants can have another factor for the same value. With the wrong one, the value is wrong, and Meadas cannot see that. If you do not know the variant, keep **Automatic**, or read the software version in **Messages** and ask the people who made the file.
+:::
+
+- **Where a name is from:** click a message. Below its bytes you see **Names from** with the file and the variant.
+- **Parts that cannot be read:** the dialog says how many there are. Their data stay as bytes, all others are fine.
+- **Later recordings** get the file and the variant by themselves. Look at the variant again when it is another vehicle.
+
+## Write a CSV file {#diagnostic-csv}
+
+1. In the panel **Diagnostics**, click **Names**.
+2. Click **Save a file to fill in**. It has a line for each identifier (DID) and each DTC of the recording that no other file describes.
 3. Open it in Excel, fill in the column `name`, and save it as CSV. You can leave lines without a name.
-4. Click **Choose CSV file**. The names are in **Messages** and in **DTCs** now.
+4. Click **Choose file** and choose it. The names are in **Messages** and in **DTCs** now.
 
 ![A file with names is used for this recording](diagnostics-names.png)
 
@@ -1072,7 +1106,7 @@ The installation, the login and all settings of the server are described in the 
 | Messages in **Diagnostics** | The first 100,000 |
 | Stay signed in | 12 hours |
 
-Not possible yet, among other things: diagnostics over Ethernet (DoIP) and description files of ECUs in the formats ODX and CDD (use a [CSV file](#diagnostic-names)), LDF and FIBEX files, PCAP files, MOST and K-Line, raw CAN frames inside MF4 files, and J1939 messages longer than 8 bytes.
+Not possible yet, among other things: diagnostics over Ethernet (DoIP) and description files of ECUs in the format CDD (use a [PDX, ODX-D or CSV file](#diagnostic-names)), LDF and FIBEX files, PCAP files, MOST and K-Line, raw CAN frames inside MF4 files, and J1939 messages longer than 8 bytes.
 
 # Questions and answers {#faq}
 

@@ -74,6 +74,10 @@ class LocalStorage:
         """Of a file with names for the diagnostics."""
         return self.root / "databases" / f"{file_id}.names"
 
+    def converted_names_path(self, file_id: str) -> Path:
+        """What was read in such a file, if this takes time."""
+        return self.root / "databases" / f"{file_id}.names.json"
+
     @property
     def tmp(self) -> Path:
         return self.root / "tmp"
