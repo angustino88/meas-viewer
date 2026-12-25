@@ -35,7 +35,7 @@ export const TOPICS: Topic[] = [
       'Click the name above the list to choose a workspace or to create one, for example for each project. **Share** opens it for chosen people.',
     ],
     tips: [
-      'Every new recording is checked by itself. The gray text below **Ready** says how much was found, and a click shows what. **Checks** above the list says what is checked.',
+      'Every new recording is checked by itself. The text below **Ready** says how much was found, in blue when there is something to look at, and a click shows what. **Checks** above the list says what is checked.',
       'Tick several recordings to move, keep or delete them together. **Recently deleted**, in the menu with the workspaces, brings them back.',
       'The arrow in the row of a recording downloads the file as it was uploaded. The viewer does not change it, but deletes it some time after it was last opened, so keep your original file.',
       '**Databases** above the list opens DBC, ARXML, KCD and SYM files, and shows what is different between two versions, also for only one node, and which displays and checks need new names. Colleagues can review it together, with comments.',
@@ -203,7 +203,7 @@ export const TOPICS: Topic[] = [
       '**Import** opens a signal list with any other recording and adds its signals to the graph.',
     ],
     tips: [
-      '**Live** shows the recording to others while you look at it. They see your signals, probes and panels, and where you point. `Alt` and a click in the graph says “look here”. **Copy link** in the bar at the top is for those who can open the recording.',
+      '**Live** shows the recording to others while you look at it. They see your signals, probes and panels, and where you point. Each person has an own color. `Alt` and a click in the graph says “look here”. **Copy link** in the bar at the top is for those who can open the recording.',
       'Import also reads a text file with one signal name in every line, for example from Excel. Write `Message.Signal` when several messages have the same signal name.',
       '**Displays** saves the graph under a name for the workspace, with the filter of the trace, the search in **Events**, and the choices in the other panels, such as **Bus health** and **XY plot**. A signal list is a file that you can send to others.',
       'The star next to a display lets it open by itself with every new recording, for everyone in the workspace. Only the owner can choose it.',

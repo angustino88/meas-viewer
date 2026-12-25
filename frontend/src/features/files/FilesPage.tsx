@@ -289,14 +289,14 @@ function StatusCell({ m, refresh }: { m: Measurement; refresh: () => void }) {
     case 'READY':
       return (
         <>
-          {notes > 0 ? <span className="status" title={m.warnings.join('\n')}><Icon name="warning" size={14} /> Ready, {notes} note{notes > 1 ? 's' : ''}</span> : 'Ready'}
+          {notes > 0 ? <span className="status notes" title={m.warnings.join('\n')}><Icon name="warning" size={14} /> Ready, {notes} note{notes > 1 ? 's' : ''}</span> : <span className="status good"><Icon name="check" size={14} /> Ready</span>}
           {m.checks && <CheckCell m={m} result={m.checks} refresh={refresh} />}
         </>
       )
     case 'INDEXING':
       return (
         <span className="status">{m.format === 'zip' ? 'Unpacking' : 'Reading'}
-          <span className="meter"><i style={{ width: `${m.progress * 100}%` }} /></span>
+          <span className="meter second"><i style={{ width: `${m.progress * 100}%` }} /></span>
           <span className="percent">{Math.floor(m.progress * 100)}%</span>
         </span>
       )

@@ -84,7 +84,7 @@ interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   label: string
 }
 export const IconButton = ({ icon, label, className = '', ...rest }: IconButtonProps) => (
-  <button type="button" className={`icon-button ${className}`} aria-label={label} title={label} {...rest}>
+  <button type="button" className={`icon-button ${icon === 'trash' ? 'deletes' : ''} ${className}`} aria-label={label} title={label} {...rest}>
     <Icon name={icon} />
   </button>
 )

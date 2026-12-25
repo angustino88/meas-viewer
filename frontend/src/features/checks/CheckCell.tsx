@@ -8,7 +8,7 @@ import { useBus } from '../analysis/bus'
 import { applyPanels } from '../workspace/panels'
 import { openWith } from '../workspace/session'
 import { useLayout } from '../workspace/shortcuts'
-import { outcome, searchPanels, summary } from './checks'
+import { foundSomething, outcome, searchPanels, summary } from './checks'
 
 /** How much the automatic checks have found, and on a click what. `refresh` reads the list again. */
 export function CheckCell({ m, result, refresh }: { m: Measurement; result: CheckResult; refresh: () => void }) {
@@ -17,7 +17,7 @@ export function CheckCell({ m, result, refresh }: { m: Measurement; result: Chec
   if (result.state === 'PENDING') return <Spinner label="Checking" />
   return (
     <Popup open={open} onClose={() => setOpen(false)} width={430} button={
-      <button type="button" className="check-result" aria-expanded={open} title="What the automatic checks have found" onClick={() => setOpen(!open)}>{summary(result)}{result.stale && ', outdated'}</button>
+      <button type="button" className={`check-result ${foundSomething(result) ? 'some' : ''}`} aria-expanded={open} title="What the automatic checks have found" onClick={() => setOpen(!open)}>{summary(result)}{result.stale && ', outdated'}</button>
     }>
       <div className="check-items">
         <ul>{result.items.map((item, i) => <Item key={i} m={m} item={item} />)}</ul>

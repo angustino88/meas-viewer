@@ -3,6 +3,8 @@ import { copyText } from '../../shared/clipboard'
 import { Icon, Spinner } from '../../shared/ui'
 import { useLayout } from '../workspace/shortcuts'
 import { follow, leaveLive, takeControl } from './live'
+import { Avatar, personStyle } from './Person'
+import { personColors } from './people'
 import { leads, useLive } from './state'
 
 /** Who takes part, who has control, and what this person can do. */
@@ -11,6 +13,7 @@ export function LiveBar() {
   const { people, client, following, connected, before, recording } = live
   const [link, setLink] = useState<string | null>(null) // when it could not be copied
   const own = leads(live)
+  const colors = personColors(people.map((p) => p.name))
   const leader = people.find((p) => p.client === live.leader)
   const state = !connected ? 'The connection is lost. Trying again.'
     : own ? (people.length > 1 ? 'The others see what you do. Alt+click in the graph shows them a place' : 'Nobody else is here yet. Copy the link and send it to them.')
@@ -22,19 +25,19 @@ export function LiveBar() {
     else setLink(location.href)
   }
   return (
-    <section className="live-bar" aria-label="Live session">
-      <Icon name="live" /><b title="Alt+click in the graph shows the others a place for some seconds">Live</b>
+    <section className={`live-bar ${connected ? '' : 'lost'}`} aria-label="Live session">
+      <b className="tag live" title="Alt+click in the graph shows the others a place for some seconds"><Icon name={connected ? 'live' : 'offline'} size={14} /> Live</b>
       {recording === null ? <Spinner label="Joining" /> : (
         <>
           <ul>
             {people.map((p) => (
-              <li key={p.client} className="tag">
-                {p.name}{p.client === client && ' (you)'}
+              <li key={p.client} className={`person ${p.client === live.leader ? 'leads' : p.following ? '' : 'away'}`} style={personStyle(colors.get(p.name))}>
+                <Avatar name={p.name} color={colors.get(p.name)} />{p.name}{p.client === client && ' (you)'}
                 {p.client === live.leader ? <span className="muted"> has control</span> : !p.following && <span className="muted"> looks around</span>}
               </li>
             ))}
           </ul>
-          <span className={connected ? 'muted' : 'error-text'} role="status">{state}</span>
+          <span className={!connected ? 'error-text' : own || following ? 'muted' : 'alone'} role="status">{state}</span>
         </>
       )}
       <span className="spacer" />

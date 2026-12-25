@@ -206,12 +206,12 @@ function Checks({ bus, groups, measurementId, mine }: { bus: BusHealth; groups: 
   const count = (state: string) => formatCount(rows.filter((c) => c.state === state).length)
   return (
     <>
-      <p className="checks-sum small" role="status">{formatCount(rows.length)} signal{rows.length > 1 && 's'}: <b>{count('ok')} OK</b>, <b className={count('wrong') === '0' ? '' : 'error-text'}>{count('wrong')} wrong</b>, <b className={count('lost') === '0' ? '' : 'error-text'}>{count('lost')} with lost frames</b>, <b>{count('unknown')} cannot be checked</b></p>
+      <p className="checks-sum small" role="status">{formatCount(rows.length)} signal{rows.length > 1 && 's'}: <b className={count('ok') === '0' ? '' : 'good'}>{count('ok')} OK</b>, <b className={count('wrong') === '0' ? '' : 'error-text'}>{count('wrong')} wrong</b>, <b className={count('lost') === '0' ? '' : 'error-text'}>{count('lost')} with lost frames</b>, <b>{count('unknown')} cannot be checked</b></p>
       <RowList label="Counters and checksums" columns={CHECKS} sorting={sorting} count={rows.length} selected={picked} pick={(i) => { setPicked(i); if (rows[i]!.first) showRange(rows[i]!.first!) }}
         {...showing((i) => { const c = rows[i]!; return { ...c, at: c.first } }, groups, drawn, setPicked, (i) => { const c = rows[i]!; return c.checksum && <button type="button" className="link" title="How this checksum is calculated, and another algorithm for it" aria-label={`Algorithm of ${c.signal}`} onClick={() => { setPicked(i); setShown(c.checksum) }}>Algorithm</button> })}
         cells={(i) => {
           const c = rows[i]!
-          return ['', <Channel of={c.channel} />, c.id, <b>{c.message}</b>, c.signal, KINDS[c.kind], <span title={c.how}>{c.how}</span>, c.state === 'wrong' || c.state === 'lost' ? <b className="error-text" title={c.result}>{c.result}</b> : <span className={c.state === 'unknown' ? 'muted' : ''} title={c.result}>{c.result}</span>]
+          return ['', <Channel of={c.channel} />, c.id, <b>{c.message}</b>, c.signal, KINDS[c.kind], <span title={c.how}>{c.how}</span>, c.state === 'wrong' || c.state === 'lost' ? <b className="error-text" title={c.result}>{c.result}</b> : <span className={c.state === 'unknown' ? 'muted' : 'good'} title={c.result}>{c.result}</span>]
         }} />
       <ChecksumDialog of={shown} onClose={() => setShown(null)} measurementId={measurementId} groups={groups} mine={mine} />
     </>
@@ -236,7 +236,7 @@ const MESSAGES: Column[] = [
   { title: 'Invalid', width: '46px', right: true, hint: 'Signals with invalid values. This needs a DBC or ARXML file' },
 ]
 
-const Errors = ({ count, title }: { count: number; title: string }) => <span title={title} className={count ? 'error-text' : ''}>{count ? <b>{formatCount(count)}</b> : 'OK'}</span>
+const Errors = ({ count, title }: { count: number; title: string }) => <span title={title} className={count ? 'error-text' : 'good'}>{count ? <b>{formatCount(count)}</b> : 'OK'}</span>
 /** A file describes the PDUs in frames of Ethernet, which have their own channel, and not these frames. */
 const describable = (channel: number) => busOf(channel) !== ETHERNET
 const NoDbc = ({ of }: { of: number }) => (!describable(of) ? <span title="Counters and checksums are in the PDUs of these frames">–</span> : <span className="muted" title="No attached DBC or ARXML file has this message">no file</span>)

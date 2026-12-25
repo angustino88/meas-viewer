@@ -4,6 +4,8 @@ import { formatSeconds, formatValue } from '../../shared/format'
 import { IconButton } from '../../shared/ui'
 import { previewValue } from '../workspace/data'
 import { Letter } from '../workspace/Letter'
+import { personStyle } from '../live/Person'
+import { personColors } from '../live/people'
 import { useLive } from '../live/state'
 import { type PlottedSignal, type ProbeName, useWorkspace } from '../workspace/store'
 import { openStyle } from '../workspace/shortcuts'
@@ -24,7 +26,10 @@ interface Props { signal: PlottedSignal; active: boolean; selected: boolean; res
 export const LegendRow = memo(function LegendRow({ signal: s, active, selected, result, current }: Props) {
   const { select, selectTo, setVisible, remove } = useWorkspace.getState()
   const hot = useHover((h) => h.id === s.id)
-  const pointed = useLive((l) => l.people.some((p) => p.client !== l.client && (p.mark ?? p.pointer)?.signal === s.id))
+  const pointed = useLive((l) => { // the color of who points at it
+    const by = l.people.find((p) => p.client !== l.client && (p.mark ?? p.pointer)?.signal === s.id)
+    return by && personColors(l.people.map((p) => p.name)).get(by.name)
+  })
   const by = useLive((l) => l.people.flatMap((p) => { const at = p.mark ?? p.pointer; return p.client !== l.client && at?.t === null && at.signal === s.id ? [p.name] : [] }).join(', ')) // here, not at the curve
   const row = useRef<HTMLDivElement>(null)
   const points = useWorkspace((w) => w.samples && hasPoints(s, w.selected))
@@ -41,7 +46,7 @@ export const LegendRow = memo(function LegendRow({ signal: s, active, selected, 
   }, [active])
 
   return (
-    <div ref={row} data-signal={s.id} className={`legend-row ${selected ? 'active' : ''} ${hot ? 'hot' : ''} ${pointed ? 'pointed' : ''} ${s.visible ? '' : 'off'}`} draggable
+    <div ref={row} data-signal={s.id} className={`legend-row ${selected ? 'active' : ''} ${hot ? 'hot' : ''} ${pointed ? 'pointed' : ''} ${s.visible ? '' : 'off'}`} style={personStyle(pointed)} draggable
       onClick={(e) => (e.shiftKey ? selectTo(s.id) : e.ctrlKey || e.metaKey ? select(s.id, true) : select(active ? null : s.id))}
       onMouseEnter={() => useHover.setState({ at: null, id: s.id })} onMouseLeave={() => useHover.setState({ id: null })}
       title={`${s.name}\n${s.group}\nClick to select, Ctrl or Shift for several\nDouble-click for its properties, drag to another lane`}
