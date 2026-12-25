@@ -9,7 +9,7 @@ import math
 import re
 from collections import Counter, defaultdict
 from collections.abc import Callable, Hashable
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 from cantools.database.can import Message, Signal
 
@@ -47,11 +47,28 @@ class Pair[T](NamedTuple):
 Numbered = tuple[int, Entry]
 
 
-def compare(before: Cluster, after: Cluster) -> dict:
+class ByHand(NamedTuple):
+    """What somebody knows better, with the numbers of the messages in both files."""
+
+    joined: tuple[tuple[int, int], ...] = ()
+    # They do not belong together. Nor is another one searched for them, which would be a surprise.
+    apart: tuple[tuple[int, int], ...] = ()
+
+    def fits(self, before: Cluster, after: Cluster) -> bool:
+        most = len(entries(before)), len(entries(after))
+        joined = all(len({p[side] for p in self.joined}) == len(self.joined) for side in (0, 1))
+        return joined and all(i < most[0] and j < most[1] for i, j in (*self.joined, *self.apart))
+
+
+NOTHING = ByHand()
+
+
+def compare(before: Cluster, after: Cluster, by_hand: ByHand = NOTHING) -> dict:
     """Messages that are the same are only counted."""
     old, new = list(enumerate(entries(before))), list(enumerate(entries(after)))
     names = _names(old), _names(new)
-    pairs, removed, added = _message_pairs(old, new, names)
+    pairs, removed, added = _message_pairs(old, new, names, by_hand)
+    joined = set(by_hand.joined)
     of_id = _by_message_id(old), _by_message_id(new)
 
     differences, same = [], 0
@@ -66,7 +83,11 @@ def compare(before: Cluster, after: Cluster) -> dict:
             s["receivers"] = nodes.names(s["receivers"])
         if changes or signals:
             ends = head(i, a), head(j, b)
-            differences.append(_difference("changed", *ends, changes, signals, sure=sure) | who)
+            d = _difference("changed", *ends, changes, signals, sure=sure) | who
+            d["by_hand"] = (i, j) in joined
+            if d["by_hand"] or not sure or a.message.name != b.message.name:
+                d["alike"] = _alike(a.message, b.message, names)
+            differences.append(d)
         else:
             same += 1
     for i, e in removed:
@@ -103,6 +124,8 @@ def _difference(
         "sure": sure,
         "notes": list(notes),
         "level": level,
+        "by_hand": False,
+        "alike": None,  # 0 to 1, for messages with another name
         "moved": {},  # signals of a message that is gone or new: the message that has them now
     }
 
@@ -146,7 +169,7 @@ def _rest[T](rows: list[T], used: list[T]) -> list[T]:
 
 
 def _message_pairs(
-    old: list[Numbered], new: list[Numbered], names: tuple[Counter, Counter]
+    old: list[Numbered], new: list[Numbered], names: tuple[Counter, Counter], by_hand: ByHand
 ) -> tuple[list[Pair[Numbered]], list[Numbered], list[Numbered]]:
     """By name and ID, then by name, then by ID when a name fits too, then by the content, and at
     last by ID and places. A name is not always unique: a frame can be in several FlexRay slots."""
@@ -156,6 +179,13 @@ def _message_pairs(
         nonlocal old, new
         pairs.extend(found)
         old, new = _rest(old, [p.before for p in found]), _rest(new, [p.after for p in found])
+
+    take([Pair(old[i], new[j]) for i, j in by_hand.joined])
+    alone = [
+        [x for x in rows if x[0] in {p[side] for p in by_hand.apart}]
+        for side, rows in enumerate((old, new))
+    ]
+    old, new = _rest(old, alone[0]), _rest(new, alone[1])
 
     take([Pair(*p) for p in _pairs(old, new, _name_and_id)])
     take([Pair(*p) for p in _pairs(old, new, lambda x: (_kind(x[1]), x[1].message.name))])
@@ -169,7 +199,7 @@ def _message_pairs(
             unique = looks[frozenset(map(_layout, p[1][1].message.signals))] == 1
             pairs.append(Pair(*p, sure and unique))
             old, new = _rest(old, [p[0]]), _rest(new, [p[1]])
-    return pairs, old, new
+    return pairs, old + alone[0], new + alone[1]
 
 
 def _name_and_id(x: Numbered) -> Hashable:
@@ -266,7 +296,7 @@ def _traces(e: Entry) -> set[Hashable]:
     return {s.name for s in signals} | {frozenset(map(_layout, signals))} if signals else set()
 
 
-def _likeness(a: Message, b: Message, names: tuple[Counter, Counter]) -> float:
+def _likeness(a: Message, b: Message, names: tuple[Counter, Counter], least: float = 0.55) -> float:
     """0 to 1. A name that many messages have says little. 0 also when it is not enough."""
     old = {s.name: 1 / names[0][s.name] for s in a.signals}
     new = {s.name: 1 / names[1][s.name] for s in b.signals}
@@ -276,11 +306,87 @@ def _likeness(a: Message, b: Message, names: tuple[Counter, Counter]) -> float:
         if s.name not in new and (other := places.pop(_layout(s), None)):
             alike = 0.3 + 0.7 * _similar(s.name, other)
             found += alike * min(old[s.name], new[other])
-    if found < 0.5:
+    if least and found < 0.5:
         return 0.0
-    score = found / max(sum(old.values()), sum(new.values()))
+    score = found / max(sum(old.values()), sum(new.values()), 1e-9)
     score = 0.85 * score + 0.15 * _similar(a.name, b.name)
-    return score if score >= 0.55 else 0.0
+    return score if score >= least else 0.0
+
+
+def _alike(a: Message, b: Message, names: tuple[Counter, Counter]) -> float | None:
+    """How much of the signals is the same, from 0 to 1: half of it is the name, and the rest the
+    place and the scaling. A name that many messages have counts less. The names of the messages
+    do not count, so 1 is the same message with another name. None: there are no signals."""
+    pairs, gone, new = signal_pairs(a, b)
+    rest = [1 / names[0][s.name] for s in gone] + [1 / names[1][s.name] for s in new]
+    found, total = 0.0, sum(rest)
+    for x, y, _ in pairs:
+        weight = max(1 / names[0][x.name], 1 / names[1][y.name])
+        name = 1.0 if x.name == y.name else _similar(x.name, y.name)
+        same = (_place(x) == _place(y)) + (_scaling(x) == _scaling(y))
+        found += weight * (name / 2 + same / 4)
+        total += weight
+    return found / total if total else None
+
+
+MOST_SIMILAR = 8
+MOST_FOUND = 20  # with a text
+LEAST_ALIKE = 0.3
+SAME_NAME = 0.8
+
+
+def similar(
+    before: Cluster,
+    after: Cluster,
+    by_hand: ByHand,
+    side: Literal["before", "after"],
+    number: int,
+    text: str = "",
+) -> list[dict]:
+    """The messages of the other file that are most like this one, also those that are compared with
+    another one: a message can be a copy. With a text, all that have it in their name or ID."""
+    old, new = list(enumerate(entries(before))), list(enumerate(entries(after)))
+    names = _names(old), _names(new)
+    pairs, _, _ = _message_pairs(old, new, names, by_hand)
+    if side == "before":
+        one, others = old[number][1], new
+        partners = {p.after[0]: p.before for p in pairs}
+    else:
+        one, others = new[number][1], old
+        partners = {p.before[0]: p.after for p in pairs}
+
+    def both(e: Entry) -> tuple[Message, Message]:
+        return (one.message, e.message) if side == "before" else (e.message, one.message)
+
+    def current(i: int) -> bool:
+        return i in partners and partners[i][0] == number
+
+    wanted = text.strip().casefold()
+    usable = [x for x in others if _kind(x[1]) == _kind(one) and _has_text(x[1], wanted)]
+    # A fast look at all of them finds those that are worth a closer one.
+    usable.sort(key=lambda x: -_likeness(*both(x[1]), names, least=0.0))
+    first, rest = usable[: 5 * MOST_SIMILAR], usable[5 * MOST_SIMILAR :]
+    first += [x for x in rest if current(x[0]) or _id(x[1]) == _id(one)]
+    rows = []
+    for i, e in first:
+        alike, name = _alike(*both(e), names), _similar(one.message.name, e.message.name)
+        least = LEAST_ALIKE if name < SAME_NAME else LEAST_ALIKE / 3
+        likely = (name if alike is None else alike) >= least or _id(e) == _id(one)
+        if wanted or likely or current(i):
+            found = {
+                **head(i, e),
+                "alike": alike,
+                "shared": len(signal_pairs(*both(e))[0]),
+                "partner": partners[i][1].message.name if i in partners else None,
+                "current": current(i),
+            }
+            rows.append(((not current(i), -(alike or 0), -name, i), found))
+    rows.sort(key=lambda x: x[0])
+    return [x for _, x in rows][: MOST_FOUND if wanted else MOST_SIMILAR]
+
+
+def _has_text(e: Entry, text: str) -> bool:
+    return text in e.message.name.casefold() or (e.id is not None and text in f"0x{e.id:x}")
 
 
 def signal_pairs(a: Message, b: Message) -> tuple[list[Pair[Signal]], list[Signal], list[Signal]]:
@@ -385,7 +491,8 @@ def _signal(
     status: str, before: Signal | None, after: Signal | None, changes=(), sure=True
 ) -> dict:
     result = _difference(status, before and before.name, after and after.name, changes, sure=sure)
-    del result["signals"], result["notes"]
+    for x in ("signals", "notes", "by_hand", "alike"):
+        del result[x]
     receivers = sorted({x for s in (before, after) if s for x in s.receivers})
     return {**result, "receivers": receivers, "moved": None}
 

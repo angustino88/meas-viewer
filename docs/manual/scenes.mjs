@@ -345,6 +345,12 @@ export const SCENES = {
     await t.button('Receives').click()
     await t.page.getByRole('row', { name: /VehicleStatus/ }).click()
   },
+  'database-similar': async (t) => {
+    await library(t, 'vehicle.dbc', 'vehicle_v2.dbc')
+    await t.page.getByRole('row', { name: /Lane_NextRight/ }).click()
+    await t.page.getByRole('tab', { name: /Similar messages/ }).click()
+    await t.page.waitForSelector('.similar tbody tr')
+  },
   'database-bits': (t) => changed(t, 'Bit layout'),
   'database-values': async (t) => {
     await changed(t, 'Values')

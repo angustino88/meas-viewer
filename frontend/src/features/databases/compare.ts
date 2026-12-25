@@ -56,9 +56,8 @@ export function withLevels(differences: MessageDifference[], shown: ReadonlySet<
   return LEVELS.flatMap((level) => left.filter((d) => d.level === level))
 }
 
-const headOf = (d: MessageDifference) => (d.after ?? d.before)!
-/** Finds a message again, also when some of its changes are left out. */
-export const keyOf = (d: MessageDifference) => `${headOf(d).name}/${headOf(d).number}`
+/** Finds a message again, also when some of its changes are left out. The old and the new file can each have one with this name and number. */
+export const keyOf = (d: Pick<MessageDifference, 'before' | 'after'>) => (d.after ? `${d.after.name}/${d.after.number}` : `${d.before!.name}/${d.before!.number}/removed`)
 
 /** How many messages have at least one change of each kind. One message can count for several. */
 export const countLevels = (differences: MessageDifference[]): Record<Importance, number> =>
@@ -177,13 +176,13 @@ export const PROBABLY = 'Probably renamed'
 
 /** All differences as a table for another program, for example for the supplier of the file. */
 export const differencesTable = (differences: MessageDifference[], bus: number) => [
-  ['ID', 'Message', 'Difference', 'Effect', 'Signal', 'What', 'Before', 'After', 'Note'],
+  ['ID', 'Message', 'Difference', 'Effect', 'Signal', 'What', 'Before', 'After', 'Note', 'Alike'],
   ...differences.flatMap((d) => {
     const m = (d.after ?? d.before)!
     const start = [messageId(bus, m), m.name]
     return d.status === 'changed'
-      ? linesOf(d, bus).map((x) => [...start, x.sure ? STATUS[x.status] : PROBABLY, LEVEL[x.level].name, x.signal, x.what, x.before, x.after, x.note])
-      : [[...start, STATUS[d.status], LEVEL[d.level].name, null, `${STATUS[d.status]} message`, d.before?.name ?? '–', d.after?.name ?? '–', d.notes.join(' ') || null]]
+      ? linesOf(d, bus).map((x) => [...start, x.sure ? STATUS[x.status] : PROBABLY, LEVEL[x.level].name, x.signal, x.what, x.before, x.after, x.note, d.alike === null ? null : alikeText(d.alike)])
+      : [[...start, STATUS[d.status], LEVEL[d.level].name, null, `${STATUS[d.status]} message`, d.before?.name ?? '–', d.after?.name ?? '–', d.notes.join(' ') || null, null]]
   }),
 ]
 
@@ -221,6 +220,9 @@ export function percent(share: number): string {
   if (share < 0.01) return 'Less than 1%'
   return share > 0.99 && share < 1 ? 'More than 99%' : `${Math.round(100 * share)}%`
 }
+
+/** How much of two messages is the same. 100 % is only said when nothing is different. */
+export const alikeText = (alike: number) => (alike === 0 ? '0%' : percent(alike))
 
 /** The first bus of a file that can be compared with one of another file. */
 export function commonBus(a: Database, b: Database): { first: BusChoice; second: BusChoice; overview: boolean } | null {

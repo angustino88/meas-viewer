@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.decoders.arxml import Cluster
-from app.decoders.comparison import compare
+from app.decoders.comparison import NOTHING, ByHand, compare
 from app.decoders.contents import entries
 from app.domain.models import Check, Display, VehicleSetup, utcnow
 from app.services import auto_checks
@@ -34,11 +34,11 @@ class Lost(NamedTuple):
 
 
 class Lookup:
-    def __init__(self, before: Cluster, after: Cluster):
+    def __init__(self, before: Cluster, after: Cluster, by_hand: ByHand = NOTHING):
         old = entries(before)
         counts = Counter(s.name for e in old for s in e.message.signals)
         self.messages = {e.message.name for e in old}
-        self.lost = {(x.message, x.signal): x for x in lost(before, after)}
+        self.lost = {(x.message, x.signal): x for x in lost(before, after, by_hand)}
         # Another group is fine as long as the name is unique, see `auto_checks._find`.
         self.unique = {x.signal: x for x in self.lost.values() if counts[x.signal] == 1}
 
@@ -49,12 +49,12 @@ class Lookup:
         return self.unique.get(ref["name"])
 
 
-def lost(before: Cluster, after: Cluster) -> list[Lost]:
+def lost(before: Cluster, after: Cluster, by_hand: ByHand = NOTHING) -> list[Lost]:
     old, new = entries(before), entries(after)
     now = Counter(s.name for e in new for s in e.message.signals)
     there = {(e.message.name, s.name) for e in new for s in e.message.signals}
     result = []
-    for d in compare(before, after)["differences"]:
+    for d in compare(before, after, by_hand)["differences"]:
         if d["before"] is None:
             continue
         message = old[d["before"]["number"]].message
@@ -87,10 +87,15 @@ def _refs(content) -> Iterator[dict]:
 
 
 def used(
-    s: Session, workspace_id: str, user_id: str, before: Cluster, after: Cluster
+    s: Session,
+    workspace_id: str,
+    user_id: str,
+    before: Cluster,
+    after: Cluster,
+    by_hand: ByHand = NOTHING,
 ) -> list[dict]:
     """The lost signals that are used, each with the places. The vehicle view is the user's own."""
-    lookup = Lookup(before, after)
+    lookup = Lookup(before, after, by_hand)
     places: dict[Name, dict[tuple[str, str], None]] = {}
     if lookup.lost:
         for kind, name, content in _contents(s, workspace_id, user_id):
@@ -128,10 +133,15 @@ def _displays(s: Session, workspace_id: str) -> list[Display]:
 
 
 def rename(
-    s: Session, workspace_id: str, before: Cluster, after: Cluster, chosen: set[Name]
+    s: Session,
+    workspace_id: str,
+    before: Cluster,
+    after: Cluster,
+    chosen: set[Name],
+    by_hand: ByHand = NOTHING,
 ) -> dict:
     """Writes the new names of these signals into the displays and checks of the workspace."""
-    lookup = Lookup(before, after)
+    lookup = Lookup(before, after, by_hand)
     counts = {}
     rows: list[tuple[str, list[Display] | list[Check]]] = [
         ("displays", _displays(s, workspace_id)),

@@ -229,6 +229,65 @@ def test_all_buses_of_a_file():
     assert match.after is can[0]
 
 
+# When somebody knows better
+
+
+def rows(result) -> set[tuple]:
+    return {
+        (d["before"] and d["before"]["name"], d["after"] and d["after"]["name"])
+        for d in result["differences"]
+    }
+
+
+def test_messages_are_joined_and_separated_by_hand():
+    a = dbc(message("Brake", 100, *BRAKE), message("Lamps", 200, *LAMPS))
+    other = signal("Torque", "0|10@1+", "2,0", unit="Nm")
+    b = dbc(message("Lamps", 200, *LAMPS), message("ESP_1", 300, *BRAKE), message("New", 9, other))
+    (d, _) = sorted(comparison.compare(a, b)["differences"], key=lambda d: d["status"])[::-1]
+    assert (d["sure"], d["by_hand"], d["alike"]) == (False, False, 1)  # only its name is new
+
+    apart = comparison.ByHand(apart=((0, 1),))
+    assert rows(comparison.compare(a, b, apart)) == {
+        ("Brake", None),
+        (None, "ESP_1"),
+        (None, "New"),
+    }
+    joined = comparison.ByHand(joined=((0, 2),))
+    result = comparison.compare(a, b, joined)
+    assert rows(result) == {("Brake", "New"), (None, "ESP_1")} and result["same"] == 1
+    (d,) = [x for x in result["differences"] if x["before"]]
+    assert d["sure"] and d["by_hand"] and d["alike"] == 0
+    # What is joined counts more than what was separated before.
+    both = comparison.ByHand(joined=((0, 1),), apart=((0, 1),))
+    assert rows(comparison.compare(a, b, both)) == {("Brake", "ESP_1"), (None, "New")}
+
+    assert joined.fits(a, b) and not comparison.ByHand(joined=((0, 3),)).fits(a, b)
+    assert not comparison.ByHand(joined=((0, 1), (0, 2))).fits(a, b)
+
+
+def test_messages_that_are_nearly_the_same():
+    a = dbc(message("Brake", 100, *BRAKE), message("Lamps", 200, *LAMPS))
+    copy = message("Rear", 300, *BRAKE[:2], signal("Counter", "48|4@1+"))
+    b = dbc(message("Brake", 100, *BRAKE), copy, message("Lights", 7, signal("Beam", "0|3@1+")))
+
+    def similar(side, number, text="", by_hand=comparison.NOTHING):
+        return comparison.similar(a, b, by_hand, side, number, text)
+
+    (found,) = similar("after", 1)  # a new message that is a copy of one that is still there
+    assert (found["name"], found["partner"], found["current"]) == ("Brake", "Brake", False)
+    assert found["shared"] == 3 and 0.8 < found["alike"] < 1  # one is at another place
+    now, other = similar("before", 0)
+    assert (now["name"], now["current"], now["alike"]) == ("Brake", True, 1)
+    assert (other["name"], other["partner"], other["current"]) == ("Rear", None, False)
+    assert similar("after", 2) == []
+    # Everything can be found by its name or ID.
+    assert [x["name"] for x in similar("after", 2, "LAMP")] == ["Lamps"]
+    assert [x["name"] for x in similar("after", 2, "0x64")] == ["Brake"]
+    assert similar("after", 2, "nothing") == []
+    joined = comparison.ByHand(joined=((1, 2),))
+    assert [(x["name"], x["current"]) for x in similar("after", 2, "", joined)] == [("Lamps", True)]
+
+
 # What it does to a workspace
 
 OLD = [
@@ -249,6 +308,13 @@ def test_signals_that_are_not_found_any_more():
     twice = [*NEW, message("More", 500, *LAMPS)]
     found = {x.signal: x.new for x in database_usage.lost(dbc(*OLD), dbc(*twice))}
     assert found["Lamp1"] == ("Lighting", "Lamp1")
+
+
+def test_signals_of_messages_that_were_joined_by_hand():
+    old, new = dbc(*OLD), dbc(*NEW, message("Other", 500, signal("Found", "0|9@1+", unit="Nm")))
+    by_hand = comparison.ByHand(joined=((2, 2),))
+    found = {x.signal: (x.new, x.sure) for x in database_usage.lost(old, new, by_hand)}
+    assert found["Lost"][0] == ("Other", "Found")
 
 
 def ref(name, group="Brake", source="CAN 1"):
@@ -417,6 +483,25 @@ def test_displays_and_checks_get_the_new_names(client, files):
     client.delete(f"{API}/checks/{check['id']}")
     for x in client.get(f"{API}/displays").json():
         client.delete(f"{API}/displays/{x['id']}")
+
+
+def test_pairs_by_hand_over_the_api(client, files):
+    url = f"{API}/databases/compare"
+    r = client.get(f"{url}/similar", params={**files, "side": "before", "number": 1})
+    assert r.status_code == 200, r.text
+    (now,) = r.json()
+    assert (now["name"], now["current"], now["alike"]) == ("Lighting", True, 1)
+    before = client.get(url, params=files).json()
+    after = client.get(url, params={**files, "apart": "1-1", "joined": "2-1"}).json()
+    assert ("Lamps", "Lighting") in rows(before) and ("Gone", "Lighting") in rows(after)
+    assert ("Lamps", None) in rows(after)
+    for wrong in ("1-9", "x", "1-1.", "1-1.1-0", "1-1&", "٣-1"):
+        for path in ("", "/usage"):
+            r = client.get(f"{url}{path}", params={**files, "joined": wrong})
+            assert r.status_code == 422, wrong
+    for number, status in ((99, 404), (-1, 404)):
+        params = {**files, "side": "after", "number": number}
+        assert client.get(f"{url}/similar", params=params).status_code == status
 
 
 def test_the_names_of_j1939_senders_are_kept():

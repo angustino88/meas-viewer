@@ -60,20 +60,25 @@ export function Messages({ of, node }: { of: BusChoice; node: NodeFilter | null 
 type Tab = 'signals' | 'bits'
 const TABS: { id: Tab; name: string }[] = [{ id: 'signals', name: 'Signals' }, { id: 'bits', name: 'Bit layout' }]
 
+/** A tab for messages of the other file. It is chosen from outside, to stay when another message is shown. */
+export interface MoreTab { name: string; open: boolean; show: (open: boolean) => void; content: ReactNode }
+
 /** Everything that the file says about one message. `head` is on the right of its name, and `note` below. */
-export function Details({ of, number, found, head, note }: { of: BusChoice; number: number; found?: Search; head?: ReactNode; note?: ReactNode }) {
+export function Details({ of, number, found, head, note, more }: { of: BusChoice; number: number; found?: Search; head?: ReactNode; note?: ReactNode; more?: MoreTab }) {
   const message = useQuery(messageQuery(of, number))
   const [tab, setTab] = useState<Tab>('signals')
   if (message.error) return <Notice tone="error">{message.error.message}</Notice>
   const m = message.data
   if (!m) return <section className="database-details"><Spinner label="Loading" /></section>
+  const tabs: { id: Tab | 'more'; name: string }[] = [...(m.signals.length || more ? TABS : []), ...(more ? [{ id: 'more' as const, name: more.name }] : [])]
+  const at = more?.open ? 'more' : tab
   return (
     <section className="database-details">
       <div className="detail-head"><h3>{m.name}</h3><span className="muted">{messageId(of.bus, m)}</span><span className="spacer" />{head}</div>
       {note}
       <Facts m={m} />
-      {m.signals.length ? <Tabs label="Details" tabs={TABS} chosen={tab} choose={setTab} /> : <p className="muted">This message has no signals of its own.</p>}
-      {m.signals.length > 0 && (tab === 'signals' ? <SignalTable signals={m.signals} found={found} /> : <BitLayouts sides={[{ message: m }]} />)}
+      {tabs.length > 0 && <Tabs label="Details" tabs={tabs} chosen={at} choose={(to) => { more?.show(to === 'more'); if (to !== 'more') setTab(to) }} />}
+      {at === 'more' ? more!.content : !m.signals.length ? <p className="muted">This message has no signals of its own.</p> : (tab === 'signals' ? <SignalTable signals={m.signals} found={found} /> : <BitLayouts sides={[{ message: m }]} />)}
     </section>
   )
 }

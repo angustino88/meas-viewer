@@ -1,6 +1,7 @@
 """Two database files next to each other. What is in one of them: databases.py"""
 
-from typing import Annotated
+import re
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends
 
@@ -14,10 +15,12 @@ from app.api.schemas import (
     DatabasesCompared,
     DatabaseValues,
     LostSignal,
+    SimilarMessage,
 )
 from app.api.v1.databases import find_database
 from app.decoders import comparison
 from app.decoders.arxml import Cluster
+from app.decoders.contents import entries
 from app.domain.models import BusDatabase
 from app.services import database_fit, database_usage, database_values, databases
 from app.services.errors import ServiceError
@@ -41,14 +44,51 @@ def _both(
     return first, a, b
 
 
+def _by_hand(c: DatabasesCompared, before: Cluster, after: Cluster) -> comparison.ByHand:
+    try:
+        found = comparison.ByHand(_numbers(c.joined), _numbers(c.apart))
+    except ValueError:
+        found = None
+    if found is None or not found.fits(before, after):
+        raise ServiceError(422, "The pairs of messages in this link do not fit to these files.")
+    return found
+
+
+def _numbers(text: str) -> tuple[tuple[int, int], ...]:
+    pairs = []
+    for part in text.split(".") if text else ():
+        if not (m := re.fullmatch(r"([0-9]{1,9})-([0-9]{1,9})", part)):
+            raise ValueError(part)
+        pairs.append((int(m[1]), int(m[2])))
+    return tuple(pairs)
+
+
 @router.get("")
 def compare_databases(
     c: Compared, s: Db, user: CurrentUser, storage: Storage
 ) -> DatabaseComparison:
     _, a, b = _both(c, s, user, storage)
     return DatabaseComparison(
-        unread_before=a.unread, unread_after=b.unread, **comparison.compare(a, b)
+        unread_before=a.unread, unread_after=b.unread, **comparison.compare(a, b, _by_hand(c, a, b))
     )
+
+
+@router.get("/similar")
+def similar(
+    side: Literal["before", "after"],
+    number: int,
+    c: Compared,
+    s: Db,
+    user: CurrentUser,
+    storage: Storage,
+    text: str = "",
+) -> list[SimilarMessage]:
+    """Messages of the other file that are like this one, for somebody who knows better."""
+    _, a, b = _both(c, s, user, storage)
+    if not 0 <= number < len(entries(a if side == "before" else b)):
+        raise ServiceError(404, "This message is not in the file.")
+    found = comparison.similar(a, b, _by_hand(c, a, b), side, number, text)
+    return [SimilarMessage(**x) for x in found]
 
 
 @router.get("/buses")
@@ -81,7 +121,8 @@ def _bus(x: comparison.BusPair) -> BusComparison:
 def usage(c: Compared, s: Db, user: CurrentUser, storage: Storage) -> list[LostSignal]:
     """Signals that this workspace uses, and that are not found any more with the second file."""
     first, a, b = _both(c, s, user, storage)
-    return [LostSignal(**x) for x in database_usage.used(s, first.workspace_id, user.id, a, b)]
+    found = database_usage.used(s, first.workspace_id, user.id, a, b, _by_hand(c, a, b))
+    return [LostSignal(**x) for x in found]
 
 
 @router.post("/usage")
@@ -89,7 +130,7 @@ def rename(body: DatabaseRename, s: Db, user: CurrentUser, storage: Storage) -> 
     """Gives them their new names in the displays and checks."""
     first, a, b = _both(body, s, user, storage, Role.EDIT)
     chosen = {(x.message, x.signal) for x in body.signals}
-    counts = database_usage.rename(s, first.workspace_id, a, b, chosen)
+    counts = database_usage.rename(s, first.workspace_id, a, b, chosen, _by_hand(body, a, b))
     s.commit()
     return DatabaseRenamed(**counts)
 

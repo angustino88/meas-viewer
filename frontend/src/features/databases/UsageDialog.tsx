@@ -1,12 +1,12 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api } from '../../api/client'
-import type { LostSignal } from '../../api/types'
+import type { LostSignal, PairsByHand } from '../../api/types'
 import { Dialog, Notice } from '../../shared/ui'
 import type { BusChoice } from '../trace/databases'
 
-export const lostQuery = (first: BusChoice, second: BusChoice) => queryOptions({
-  queryKey: ['lost-signals', first.id, first.cluster, second.id, second.cluster], queryFn: () => api.lostSignals(first, second), staleTime: 0,
+export const lostQuery = (first: BusChoice, second: BusChoice, pairs: PairsByHand) => queryOptions({
+  queryKey: ['lost-signals', first.id, first.cluster, second.id, second.cluster, pairs.joined, pairs.apart], queryFn: () => api.lostSignals(first, second, pairs), staleTime: 0,
 })
 
 const KINDS: Record<string, string> = { display: 'display', check: 'check' }
@@ -20,15 +20,15 @@ const canRename = (x: LostSignal) => x.new_signal !== null && x.places.some((p) 
 const order = (x: LostSignal) => (canRename(x) ? 0 : x.new_signal ? 1 : 2)
 
 /** Which displays and checks lose a signal with the new file, and gives them the new names. */
-export function UsageDialog({ open, onClose, first, second, names, editable }: { open: boolean; onClose: () => void; first: BusChoice; second: BusChoice; names: [string, string]; editable: boolean }) {
+export function UsageDialog({ open, onClose, first, second, pairs, names, editable }: { open: boolean; onClose: () => void; first: BusChoice; second: BusChoice; pairs: PairsByHand; names: [string, string]; editable: boolean }) {
   const client = useQueryClient()
-  const lost = useQuery(lostQuery(first, second))
+  const lost = useQuery(lostQuery(first, second, pairs))
   const [changed, setChanged] = useState<Record<string, boolean>>({}) // ticks that are not as they were
   const rows = [...(lost.data ?? [])].sort((a, b) => order(a) - order(b))
   const ticked = (x: LostSignal) => canRename(x) && (changed[keyOf(x)] ?? x.sure)
   const chosen = rows.filter(ticked)
   const rename = useMutation({
-    mutationFn: () => api.renameSignals(first, second, chosen.map(({ message, signal }) => ({ message, signal }))),
+    mutationFn: () => api.renameSignals(first, second, pairs, chosen.map(({ message, signal }) => ({ message, signal }))),
     onSettled: () => { for (const key of ['lost-signals', 'displays', 'checks', 'measurements']) void client.invalidateQueries({ queryKey: [key] }) },
   })
   const close = () => { rename.reset(); setChanged({}); onClose() }

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { type ReactNode, useMemo, useState } from 'react'
-import type { Importance, LostSignal, MessageDifference } from '../../api/types'
+import type { DatabaseMessageHead, Importance, LostSignal, MessageDifference, PairsByHand } from '../../api/types'
 import { download } from '../../shared/download'
 import { formatCount } from '../../shared/format'
 import { Popup } from '../../shared/Popup'
@@ -11,14 +11,16 @@ import type { BusChoice } from '../trace/databases'
 import { BitLayouts } from './BitLayout'
 import { countLevels, differencesTable, EFFECT, keyOf, LEVEL, LEVELS, linesOf, listRows, type ListRow, messageId, nameOf, partnerNames, type Repeated, repeatedText, STATUS, type Status, summary, withLevels } from './compare'
 import { FitDialog } from './FitDialog'
-import { Dot, Level, Mark, Probably } from './marks'
+import { Alike, Dot, Level, Mark, Probably } from './marks'
+import { countPairs, join, NO_PAIRS, separate } from './matching'
 import { Details, search, SearchField, Unread } from './Messages'
 import { currentNode, messagesOf, type NodeFilter, nodeText, ofNode } from './nodes'
-import { comparisonQuery, messageQuery } from './queries'
+import { comparisonQuery, messageQuery, similarQuery } from './queries'
 import type { Recording } from './RecordingChoice'
 import { Report } from './Report'
 import { useReviewed } from './reviewed'
 import { SideBySide } from './SideBySide'
+import { Similar } from './Similar'
 import { Tabs } from './Tabs'
 import { lostQuery, placesText, UsageDialog } from './UsageDialog'
 import { Values } from './Values'
@@ -28,17 +30,17 @@ const base = (name: string) => name.replace(/\.\w+$/, '')
 /** Who looks at another node looks at other changes, so everything has to be reviewed again. */
 const comparisonKey = (first: BusChoice, second: BusChoice, node: NodeFilter | null) => [...[first, second].map((x) => `${x.id}/${x.cluster}`), ...(node ? [node.role, node.name] : [])].join(' ')
 
-interface Props { first: BusChoice; second: BusChoice; names: [string, string]; space: string; editable: boolean; node: NodeFilter | null }
+interface Props { first: BusChoice; second: BusChoice; names: [string, string]; space: string; editable: boolean; node: NodeFilter | null; pairs: PairsByHand; setPairs: (to: PairsByHand) => void }
 const NONE: MessageDifference[] = []
 const ROLE_TEXT = { any: 'sends or receives', sends: 'sends', receives: 'receives' }
 const NOTHING = { any: 'It has no messages in these files.', sends: 'It sends nothing in these files.', receives: 'It receives nothing in these files.' }
-type Tab = 'changes' | 'bits' | 'all' | 'values'
+type Tab = 'changes' | 'bits' | 'all' | 'values' | 'similar'
 
 /** What is different between two files. The first one counts as the old one. */
-export function Differences({ first, second, names, space, editable, node: asked }: Props) {
-  const found = useQuery(comparisonQuery(first, second))
+export function Differences({ first, second, names, space, editable, node: asked, pairs, setPairs }: Props) {
+  const found = useQuery(comparisonQuery(first, second, pairs))
   const node = currentNode(found.data?.nodes ?? [], asked)
-  const lost = useQuery(lostQuery(first, second))
+  const lost = useQuery(lostQuery(first, second, pairs))
   const [text, setText] = useState('')
   const [status, setStatus] = useState<Status | null>(null)
   const [levels, setLevels] = useState<ReadonlySet<Importance>>(new Set()) // none: all of them
@@ -63,11 +65,17 @@ export function Differences({ first, second, names, space, editable, node: asked
   }, [differences, wanted, levels, bus])
   const listed = useMemo(() => inLevels.filter((d) => !status || d.status === status), [inLevels, status])
   const all = useMemo(() => listRows(listed, combined), [listed, combined])
-  if (found.error) return <Notice tone="error">{found.error.message}</Notice>
+  if (found.error) return <Notice tone="error">{found.error.message}{countPairs(pairs) > 0 && <> <button type="button" className="link" onClick={() => setPairs(NO_PAIRS)}>Compare without them</button></>}</Notice>
   if (!found.data) return <Spinner label="Comparing the files" />
 
   const same = node ? messagesOf(found.data.nodes, node) - differences.length : found.data.same
-  const notes = <><Unread count={found.data.unread_before} file={names[0]} /><Unread count={found.data.unread_after} file={names[1]} /></>
+  const byHand = countPairs(pairs)
+  const notes = (
+    <>
+      <Unread count={found.data.unread_before} file={names[0]} /><Unread count={found.data.unread_after} file={names[1]} />
+      {byHand > 0 && <p className="by-hand">{byHand === 1 ? 'One pair of messages was' : `${formatCount(byHand)} pairs of messages were`} joined or separated by hand. The link of this page has {byHand === 1 ? 'it' : 'them'} too. <button type="button" className="link" onClick={() => setPairs(NO_PAIRS)}>Undo {byHand === 1 ? 'it' : 'all'}</button></p>}
+    </>
+  )
   if (!differences.length) return <>{notes}<div className="all-same"><Icon name="check" size={28} /><strong>No differences{node && ` for ${nodeText(found.data.nodes, node.name)}`}</strong><span>{node && !same ? NOTHING[node.role] : `Both files say the same about all ${formatCount(same)} message${same === 1 ? '' : 's'}${node ? ` that it ${ROLE_TEXT[node.role]}` : ''}.`}</span></div></>
 
   const rows = open ? all.filter((r) => !reviewed.has(r.key)) : all
@@ -80,6 +88,15 @@ export function Differences({ first, second, names, space, editable, node: asked
   const go = (to: number) => { const row = rows[to]; if (row) setChosen(row.key) }
   /** When only the rest is listed, the next one takes the place of a reviewed one. */
   const review = (row: ListRow, on: boolean) => { if (open && on) setChosen((rows[at + 1] ?? rows[at - 1])?.key ?? null); setReviewed(row.key, on) }
+  /** The number of a message of the old file, and of one of the new file. */
+  const change = (to: PairsByHand, after: DatabaseMessageHead) => {
+    const key = keyOf({ before: null, after })
+    setReviewed(key, false) // there is something else to look at now
+    setChosen(key); setPairs(to)
+  }
+  const joinIt = (before: DatabaseMessageHead, after: DatabaseMessageHead) => { setTab('changes'); change(join(pairs, [before.number, after.number]), after) }
+  const takeApart = (before: DatabaseMessageHead, after: DatabaseMessageHead) => change(separate(pairs, [before.number, after.number]), after)
+  const similar = shown?.d && { first, second, names, pairs, join: joinIt, separate: takeApart }
   const usedIn = (message: string | undefined, signal: string | null) => lost.data?.find((x) => x.message === message && x.signal === signal)?.places
   const save = () => { setDialog(null); download(new Blob([csvText(differencesTable(listed, bus))], { type: 'text/csv' }), `${base(names[0])}_and_${base(names[1])}${node ? `_${node.name}` : ''}.csv`) }
 
@@ -136,14 +153,14 @@ export function Differences({ first, second, names, space, editable, node: asked
         </div>
         {shown?.group ? <Members of={shown.group} bus={bus} names={names} controls={controls} />
           : shown?.d && (shown.d.status === 'changed' ? (
-            <Changes key={shown.key} d={shown.d} full={full.get(shown.key)!} first={first} second={second} names={names} usedIn={usedIn} space={space} controls={controls} tab={tab} setTab={setTab} recording={recording} setRecording={setRecording}
+            <Changes key={shown.key} d={shown.d} full={full.get(shown.key)!} first={first} second={second} names={names} usedIn={usedIn} space={space} controls={controls} tab={tab} setTab={setTab} similar={similar!} recording={recording} setRecording={setRecording}
               repeated={repeats.some((x) => x.members.some((m) => keyOf(m.message) === shown.key))} />
           ) : (
-            <Details key={shown.key} of={shown.d.after ? second : first} number={main(shown.d).number} head={controls}
+            <Alone key={`${shown.key}/${shown.d.status}`} d={shown.d} similar={similar!} head={controls} open={tab === 'similar'} setOpen={(on) => setTab(on ? 'similar' : 'changes')}
               note={<p><Mark status={shown.d.status} /> Only in <b>{names[shown.d.after ? 1 : 0]}</b>. {shown.d.notes.join(' ')}</p>} />
           ))}
       </div>
-      <UsageDialog open={dialog === 'usage'} onClose={() => setDialog(null)} first={first} second={second} names={names} editable={editable} />
+      <UsageDialog open={dialog === 'usage'} onClose={() => setDialog(null)} first={first} second={second} pairs={pairs} names={names} editable={editable} />
       <FitDialog open={dialog === 'fit'} onClose={() => setDialog(null)} first={first} second={second} names={names} space={space} recording={recording} setRecording={setRecording} />
       {printing && <Report rows={all} bus={bus} names={names} files={[first.label, second.label]} same={same} counts={counts} done={() => setPrinting(false)}
         limits={[...(node ? [`what ${nodeText(found.data.nodes, node.name)} ${ROLE_TEXT[node.role]}`] : []), ...LEVELS.filter((x) => levels.has(x)).map((x) => LEVEL[x].name), ...(status ? [STATUS[status]] : []), ...(wanted.empty ? [] : [`“${text.trim()}”`])]} />}
@@ -176,29 +193,30 @@ const groupCells = (x: Repeated): ReactNode[] => [
   <span title={repeatedText(x)}>{repeatedText(x)}</span>,
 ]
 
-interface ChangesProps extends Omit<Props, 'editable' | 'node'> {
+interface ChangesProps extends Omit<Props, 'editable' | 'node' | 'pairs' | 'setPairs'> {
   d: MessageDifference // what the list has of it
   full: MessageDifference
   repeated: boolean
   controls: ReactNode
   tab: Tab
   setTab: (to: Tab) => void
+  similar: Choosing
   recording: Recording
   setRecording: (to: Recording) => void
   usedIn: (message: string | undefined, signal: string | null) => { kind: string; name: string }[] | undefined
 }
 
-function Changes({ d: listed, full, repeated, first, second, names, space, controls, tab, setTab, recording, setRecording, usedIn }: ChangesProps) {
+function Changes({ d: listed, full, repeated, first, second, names, space, controls, tab, setTab, similar, recording, setRecording, usedIn }: ChangesProps) {
   const [every, setEvery] = useState(false)
   const d = every ? full : listed
   const lines = linesOf(d, first.bus)
   const left = linesOf(full, first.bus).length - lines.length
   const m = main(full)
-  const tabs: { id: Tab; name: string }[] = [{ id: 'changes', name: 'Changes' }, { id: 'bits', name: 'Bit layout' }, { id: 'all', name: 'All signals' }, ...(m.containers.length ? [] : [{ id: 'values' as const, name: 'Values' }])]
+  const tabs: { id: Tab; name: string }[] = [{ id: 'changes', name: 'Changes' }, { id: 'bits', name: 'Bit layout' }, { id: 'all', name: 'All signals' }, ...(m.containers.length ? [] : [{ id: 'values' as const, name: 'Values' }]), { id: 'similar', name: 'Similar messages' }]
   const at = tabs.some((t) => t.id === tab) ? tab : 'changes'
   return (
     <section className="database-details">
-      <div className="detail-head"><h3>{m.name}</h3><span className="muted">{messageId(first.bus, m)}</span>{!full.sure && <Probably />}<span className="spacer" />{controls}</div>
+      <div className="detail-head"><h3>{m.name}</h3><span className="muted">{messageId(first.bus, m)}</span><Alike of={full} /><span className="spacer" />{controls}</div>
       {m.containers.length > 0 && <dl><div><dt>{nameOf('containers', false)}</dt><dd>{m.containers.join(', ')}</dd></div></dl>}
       <Tabs label="Details" tabs={tabs} chosen={at} choose={setTab} />
       {at === 'changes' ? (
@@ -207,9 +225,28 @@ function Changes({ d: listed, full, repeated, first, second, names, space, contr
           {(left > 0 || every) && <p className="muted">{every ? 'All changes of this message are listed. ' : `${formatCount(left)} more change${left === 1 ? '' : 's'}${repeated ? ' of this message, which many others have too' : ' of this message'}. `}<button type="button" className="link" onClick={() => setEvery(!every)}>{every ? 'Show less' : 'Show all'}</button></p>}
         </>
       ) : at === 'values' ? <Values first={first} second={second} numbers={{ before: full.before!.number, after: full.after!.number }} names={names} space={space} recording={recording} setRecording={setRecording} />
+        : at === 'similar' ? <SimilarTo d={full} {...similar} />
         : <Both d={full} first={first} second={second} names={names} view={at} />}
     </section>
   )
+}
+
+/** What is needed to choose another message. */
+type Choosing = Pick<Props, 'first' | 'second' | 'names' | 'pairs'> & Record<'join' | 'separate', (before: DatabaseMessageHead, after: DatabaseMessageHead) => void>
+
+function SimilarTo({ d, join, separate, ...rest }: { d: MessageDifference } & Choosing) {
+  const { after, before } = d
+  return after
+    ? <Similar {...rest} side="after" message={after} join={(x) => join(x, after)} separate={(x) => separate(x, after)} />
+    : <Similar {...rest} side="before" message={before!} join={(x) => join(before!, x)} separate={(x) => separate(before!, x)} />
+}
+
+/** A message that only one of the files has. How many others are like it stands on the tab, because it can be one of them. */
+function Alone({ d, similar, head, note, open, setOpen }: { d: MessageDifference; similar: Choosing; head: ReactNode; note: ReactNode; open: boolean; setOpen: (open: boolean) => void }) {
+  const { first, second, pairs } = similar
+  const found = useQuery(similarQuery(first, second, pairs, d.after ? 'after' : 'before', main(d).number))
+  return <Details of={d.after ? second : first} number={main(d).number} head={head} note={note}
+    more={{ name: `Similar messages${found.data ? ` (${found.data.length})` : ''}`, open, show: setOpen, content: <SimilarTo d={d} {...similar} /> }} />
 }
 
 function Lines({ lines, d, names, usedIn }: { lines: ReturnType<typeof linesOf>; d: MessageDifference; names: string[]; usedIn: ChangesProps['usedIn'] }) {

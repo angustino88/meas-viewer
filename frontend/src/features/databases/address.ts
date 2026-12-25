@@ -1,20 +1,20 @@
-import type { Database, DatabaseBus } from '../../api/types'
+import type { Database, DatabaseBus, PairsByHand } from '../../api/types'
 import { type BusChoice, busesOf } from '../trace/databases'
 import { partner, sameBus } from './compare'
 import { type NodeFilter, ROLES } from './nodes'
 
 /** What the page shows. It is in the address, so that a link, a reload and the back button work. */
-export interface Shown { space: string | null; first: DatabaseBus | null; second: DatabaseBus | null; overview: boolean; node: NodeFilter | null }
+export interface Shown { space: string | null; first: DatabaseBus | null; second: DatabaseBus | null; overview: boolean; node: NodeFilter | null; pairs: PairsByHand | null }
 
 export function readAddress(query: string): Shown {
   const q = new URLSearchParams(query)
   const bus = (file: string, name: string) => { const id = q.get(file); return id ? { id, cluster: q.get(name) ?? '' } : null }
   const first = bus('file', 'bus'), name = q.get('node')
   const role = ROLES.find((x) => x.id === q.get('role'))?.id ?? 'any'
-  return { space: q.get('in'), first, second: first && bus('with', 'withbus'), overview: q.get('view') === 'buses', node: first && name ? { name, role } : null }
+  return { space: q.get('in'), first, second: first && bus('with', 'withbus'), overview: q.get('view') === 'buses', node: first && name ? { name, role } : null, pairs: first && (q.has('joined') || q.has('apart')) ? { joined: q.get('joined') ?? '', apart: q.get('apart') ?? '' } : null }
 }
 
-export function addressOf({ space, first, second, overview, node }: Shown): string {
+export function addressOf({ space, first, second, overview, node, pairs }: Shown): string {
   const q = new URLSearchParams()
   if (first) {
     if (space) q.set('in', space)
@@ -24,6 +24,8 @@ export function addressOf({ space, first, second, overview, node }: Shown): stri
       q.set('with', second.id)
       if (second.cluster) q.set('withbus', second.cluster)
       if (overview) q.set('view', 'buses')
+      if (pairs?.joined) q.set('joined', pairs.joined)
+      if (pairs?.apart) q.set('apart', pairs.apart)
     }
     if (node) {
       q.set('node', node.name)

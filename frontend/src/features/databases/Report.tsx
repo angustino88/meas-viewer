@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { formatCount } from '../../shared/format'
 import { printPage } from '../../shared/print'
 import type { Importance } from '../../api/types'
-import { LEVEL, LEVELS, linesOf, type ListRow, messageId, repeatedText, STATUS } from './compare'
+import { alikeText, LEVEL, LEVELS, linesOf, type ListRow, messageId, repeatedText, STATUS } from './compare'
 
 interface Props { rows: ListRow[]; bus: number; names: [string, string]; files: [string, string]; same: number; counts: Record<Importance, number>; limits: string[]; done: () => void }
 
@@ -40,7 +40,7 @@ function Entry({ r, bus, names }: { r: ListRow; bus: number; names: [string, str
     return <div className="report-entry"><h3>{repeatedText(r.group)}</h3><p>In {formatCount(r.group.messages)} messages: {messages.join(', ')}</p></div>
   }
   const m = (r.d.after ?? r.d.before)!
-  const title = <h3>{messageId(bus, m)} {m.name}{r.d.status !== 'changed' && `: ${STATUS[r.d.status]}`}{!r.d.sure && ' (probably renamed)'}</h3>
+  const title = <h3>{messageId(bus, m)} {m.name}{r.d.status !== 'changed' && `: ${STATUS[r.d.status]}`}{(!r.d.sure || r.d.by_hand) && ` (${r.d.by_hand ? 'chosen by hand' : 'probably renamed'}${r.d.alike === null ? '' : `, ${alikeText(r.d.alike)} alike`})`}</h3>
   if (r.d.status !== 'changed') return <div className="report-entry">{title}<p>Only in {names[r.d.after ? 1 : 0]}. {r.d.notes.join(' ')}</p></div>
   return (
     <div className="report-entry">

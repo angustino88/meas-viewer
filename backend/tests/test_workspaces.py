@@ -177,6 +177,10 @@ def test_what_each_role_can_do(samples):
         (f"{API}/databases/compare/buses", {"before": database, "after": database}),
         (f"{API}/databases/compare/usage", {"before": database, "after": database}),
         (
+            f"{API}/databases/compare/similar",
+            {"before": database, "after": database, "side": "after", "number": 0},
+        ),
+        (
             f"{API}/databases/compare/recording/{m.rsplit('/', 1)[-1]}",
             {"before": database, "after": database},
         ),
@@ -197,6 +201,8 @@ def test_what_each_role_can_do(samples):
     pair = {"before": dbc(eve, samples), "after": database}
     for what in ("", "/buses", "/usage"):
         assert eve.get(f"{API}/databases/compare{what}", params=pair).status_code == 404
+    one = pair | {"side": "before", "number": 0}
+    assert eve.get(f"{API}/databases/compare/similar", params=one).status_code == 404
     # Both files are hers, but the recording is not.
     own = {"before": pair["before"], "after": pair["before"]}
     url = f"{API}/databases/compare/recording/{m.rsplit('/', 1)[-1]}"

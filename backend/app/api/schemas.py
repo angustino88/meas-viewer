@@ -922,6 +922,8 @@ class MessageDifference(BaseModel):
     level: Importance
     sure: bool  # False: probably the same message with another name
     notes: list[str]
+    by_hand: bool  # somebody has put the two together
+    alike: float | None  # 0 to 1, of messages with another name. None: not known, or no signals
     senders: list[str]  # in one of the files, or in both, with their new names
     receivers: list[str]
 
@@ -945,6 +947,13 @@ class DatabaseComparison(BaseModel):
     nodes: list[DatabaseNode]
 
 
+class SimilarMessage(DatabaseMessageHead):
+    alike: float | None  # 0 to 1. None: neither has signals
+    shared: int  # signals that both have
+    partner: str | None  # the message that it is compared with now
+    current: bool  # that is the one that was asked for
+
+
 class DatabasesCompared(BaseModel):
     """One bus of each file. That of a DBC file has no name."""
 
@@ -952,6 +961,9 @@ class DatabasesCompared(BaseModel):
     after: str
     before_cluster: str = ""
     after_cluster: str = ""
+    # Messages that somebody has put together or separated, with their numbers: 3-5.8-9
+    joined: str = ""
+    apart: str = ""
 
 
 class BusComparison(BaseModel):

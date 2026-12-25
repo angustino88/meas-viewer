@@ -536,6 +536,10 @@ recording. A file has up to 50 MB (`MV_MAX_DATABASE_BYTES`). What is open is in 
   PDU groups. A node that is only in the old file and one that is only in the new file are the same node when at least half of what they send and receive is the same: three
   messages or signals in common, or fewer when the names are alike too. Below 80 % the list says **probably was**. Two nodes that cannot be told apart, because they
   receive the same, stay separate. A SYM file only knows the direction, which is read as the senders `ECU` and `Peripherals`. **All buses** and **Used in this workspace** are about all nodes.
+- **Similar messages** lists up to 8 messages of the other file that are at least 30 % alike, or 10 % when their names are nearly the same, and always the one with the same
+  ID. Half of a signal counts for its name, a quarter for its place, and a quarter for length, type, factor, offset and unit. Names that many messages have, such as
+  `Counter`, count less. The name of the message does not count. **Compare** and **Separate** choose the pairs by hand. They are in the address of the page as numbers of
+  messages, and the browser remembers them for the last 40 comparisons. A message that was separated is not matched with another one by itself. **All buses** does not use them.
 - **Reviewed** is kept in the browser, for the last 40 comparisons. Each node has its own.
 - **Bit layout** has bit 7 on the left. Three and more bytes without a signal are one row. Multiplexed signals are drawn for one number of the multiplexer.
 - **Values** reads the same frames with both files, also when only one of them knows their ID. It has minimum, maximum and mean, and up to 160 points of a curve

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import type { Database } from '../../api/types'
+import type { Database, PairsByHand } from '../../api/types'
 import { Icon, IconButton, Notice, Spinner, ThemeButton } from '../../shared/ui'
 import { droppedFiles } from '../files/dropped'
 import { UserMenu } from '../login/Login'
@@ -13,6 +13,7 @@ import { commonBus, partner, sameBus } from './compare'
 import { Differences } from './Differences'
 import { Library } from './Library'
 import { Messages } from './Messages'
+import { flipped, NO_PAIRS, savedPairs, savePairs } from './matching'
 import { ComparedNodes, NodesOfFile } from './NodeChoice'
 import type { NodeFilter } from './nodes'
 import { comparisonQuery } from './queries'
@@ -51,14 +52,24 @@ export function DatabasesPage({ query }: { query: string }) {
   const elsewhere = asked.space && asked.space !== space?.id && spaces.data?.some((w) => w.id === asked.space) ? asked.space : null
   useEffect(() => { if (elsewhere) choose(elsewhere) }, [elsewhere])
 
-  const show = (to: { first: BusChoice | null; second?: BusChoice | null; overview?: boolean; node?: NodeFilter | null }) => {
+  /** Messages that were joined or separated by hand. Those of the link count, and else those that this browser remembers. */
+  const pairsOf = (a: BusChoice | null, b: BusChoice | null): PairsByHand => {
+    if (!a || !b) return NO_PAIRS
+    if (asked.pairs && sameBus(a, first) && sameBus(b, second)) return asked.pairs
+    return asked.pairs && sameBus(a, second) && sameBus(b, first) ? flipped(asked.pairs) : savedPairs(a, b)
+  }
+  const [, setSaved] = useState(0) // the address can stay the same when all pairs are undone
+  const pairs = pairsOf(first, second)
+  const setPairs = (to: PairsByHand) => { savePairs(first!, second!, to); setSaved((n) => n + 1); show({ first, second, pairs: to }) }
+
+  const show = (to: { first: BusChoice | null; second?: BusChoice | null; overview?: boolean; node?: NodeFilter | null; pairs?: PairsByHand }) => {
     open.reset(); remove.reset(); setProblem('')
     let node = to.node === undefined ? asked.node : to.node
     if (node && first && second && !to.second && sameBus(to.first, first)) { // the old file alone only knows the old name
-      const renamed = client.getQueryData(comparisonQuery(first, second).queryKey)?.nodes.find((x) => x.name === node!.name)
+      const renamed = client.getQueryData(comparisonQuery(first, second, pairs).queryKey)?.nodes.find((x) => x.name === node!.name)
       if (renamed?.before) node = { ...node, name: renamed.before }
     }
-    location.hash = addressOf({ space: space!.id, first: to.first, second: to.second ?? null, overview: !!to.overview, node })
+    location.hash = addressOf({ space: space!.id, first: to.first, second: to.second ?? null, overview: !!to.overview, node, pairs: to.pairs ?? pairsOf(to.first, to.second ?? null) })
   }
   /** Another file or bus is on the left. The one on the right follows, when its file has a bus that fits. */
   function pickFirst(to: BusChoice | null) {
@@ -84,7 +95,7 @@ export function DatabasesPage({ query }: { query: string }) {
     },
     onSuccess: ({ added, left, right }) => {
       client.setQueryData<Database[]>(['databases', space!.id], (known = []) => [...known.filter((f) => !added.some((x) => x.id === f.id)), ...added])
-      location.hash = addressOf({ space: space!.id, first: left, second: right, overview: false, node: asked.node })
+      location.hash = addressOf({ space: space!.id, first: left, second: right, overview: false, node: asked.node, pairs: pairsOf(left, right) })
     },
     onSettled: refresh,
   })
@@ -139,7 +150,7 @@ export function DatabasesPage({ query }: { query: string }) {
           {space && <span className="muted">Library of “{space.name}”</span>}
           {open.isPending && <Spinner label="Reading the file" />}
           <span className="spacer" />
-          {first && second && !overview ? <ComparedNodes first={first} second={second} value={asked.node} set={(node) => show({ first, second, node })} />
+          {first && second && !overview ? <ComparedNodes first={first} second={second} pairs={pairs} value={asked.node} set={(node) => show({ first, second, node })} />
             : first && !second && <NodesOfFile of={first} value={asked.node} set={(node) => show({ first, node })} />}
         </div>
         {first && (
@@ -154,7 +165,7 @@ export function DatabasesPage({ query }: { query: string }) {
         {problem && <Notice tone="error">{problem}</Notice>}
         {missing && <Notice tone="warning">{asked.first && !first ? 'The file of this link is' : 'The second file of this link is'} not in this library. It can be deleted, or be in a workspace that you cannot open.</Notice>}
         {first && second && overview ? <Buses first={first.id} second={second.id} names={names} pick={pickBuses} />
-          : first && second ? <Differences key={[first, second].map((x) => `${x.id}/${x.cluster}`).join()} first={first} second={second} names={names} space={space!.id} editable={editable} node={asked.node} />
+          : first && second ? <Differences key={[first, second].map((x) => `${x.id}/${x.cluster}`).join()} first={first} second={second} names={names} space={space!.id} editable={editable} node={asked.node} pairs={pairs} setPairs={setPairs} />
           : first ? <Messages key={`${first.id}/${first.cluster}`} of={first} node={asked.node} />
           : library.isPending ? !error && <Spinner label="Loading" />
           : files.length ? (

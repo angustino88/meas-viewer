@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { formatCount } from '../../shared/format'
+import type { PairsByHand } from '../../api/types'
 import type { BusChoice } from '../trace/databases'
 import { currentNode, type NodeFilter, nodesOf, nodeText, perNode, type Role, ROLES } from './nodes'
 import { comparisonQuery, messagesQuery } from './queries'
@@ -8,8 +9,8 @@ import { comparisonQuery, messagesQuery } from './queries'
 interface Props { value: NodeFilter | null; set: (to: NodeFilter | null) => void }
 
 /** Only what one node sends or receives. Each node says how much is different for it. */
-export function ComparedNodes({ first, second, value, set }: Props & { first: BusChoice; second: BusChoice }) {
-  const { data } = useQuery(comparisonQuery(first, second))
+export function ComparedNodes({ first, second, pairs, value, set }: Props & { first: BusChoice; second: BusChoice; pairs: PairsByHand }) {
+  const { data } = useQuery(comparisonQuery(first, second, pairs))
   const options = useMemo(() => {
     const different = perNode(data?.differences ?? [])
     return (data?.nodes ?? []).map((x) => ({ name: x.name, text: `${nodeText(data!.nodes, x.name)}: ${formatCount(different.get(x.name) ?? 0)} of ${formatCount(x.messages)} different` }))

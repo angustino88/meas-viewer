@@ -688,7 +688,14 @@ interface Difference<T> {
   sure: boolean // false: probably the same with another name
 }
 export type SignalDifference = Difference<string> & { receivers: string[]; moved: string | null } // the message that has it in the other file
-export type MessageDifference = Difference<DatabaseMessageHead> & { signals: SignalDifference[]; notes: string[]; senders: string[]; receivers: string[] } // the nodes of either file
+export type MessageDifference = Difference<DatabaseMessageHead> & { signals: SignalDifference[]; notes: string[]; senders: string[]; receivers: string[] // the nodes of either file
+  by_hand: boolean // somebody has put the two together
+  alike: number | null // 0 to 1, of messages with another name. Without signals it is not known
+}
+/** A message of the other file. `partner` is the one that it is compared with now, and `current` says that it is the one that was asked for. */
+export interface SimilarMessage extends DatabaseMessageHead { alike: number | null; shared: number; partner: string | null; current: boolean }
+/** Pairs of message numbers, as text: 3-5.8-9 */
+export interface PairsByHand { joined: string; apart: string }
 export interface DatabaseComparison { unread_before: number; unread_after: number; same: number; differences: MessageDifference[]; nodes: DatabaseNode[] }
 /** How many messages of both files a node has: all, those that it sends, and those that it receives.
  * `before` is its name in the old file, when that was another one. */

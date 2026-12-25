@@ -8,7 +8,7 @@ const head = (more: Partial<DatabaseMessageHead> = {}): DatabaseMessageHead => (
 const change = (what: string, before: DatabaseChange['before'], after: DatabaseChange['after'], level: Importance = 'check', note: string | null = null): DatabaseChange => ({ what, before, after, level, note })
 const signal = (before: string | null, after: string | null, changes: DatabaseChange[] = [], more: Partial<SignalDifference> = {}): SignalDifference =>
   ({ status: !before ? 'added' : after ? 'changed' : 'removed', before, after, changes, level: changes[0]?.level ?? 'check', sure: true, receivers: [], moved: null, ...more })
-const difference = (more: Partial<MessageDifference>): MessageDifference => ({ status: 'changed', before: head(), after: head(), changes: [], signals: [], level: 'check', sure: true, notes: [], senders: [], receivers: [], ...more })
+const difference = (more: Partial<MessageDifference>): MessageDifference => ({ status: 'changed', before: head(), after: head(), changes: [], signals: [], level: 'check', sure: true, notes: [], senders: [], receivers: [], by_hand: false, alike: null, ...more })
 const all = new Set(LEVELS)
 
 const moved = difference({
@@ -50,11 +50,11 @@ describe('differences of two files', () => {
   })
 
   it('can be saved as a table', () => {
-    const rows = differencesTable([moved, difference({ status: 'removed', after: null, level: 'breaks', notes: ['Its ID now belongs to Door.'] })], 0)
-    expect(rows[1]).toEqual(['0x101', 'Motion', 'Changed', 'Breaks decoding', null, 'ID', '0x100', '0x101', null])
-    expect(rows[4]).toEqual(['0x101', 'Motion', 'Probably renamed', 'Breaks decoding', 'YawRate', 'Byte order', 'Intel', 'Motorola', 'The old file reads other bits.'])
-    expect(rows.at(-1)).toEqual(['0x100', 'Motion', 'Removed', 'Breaks decoding', null, 'Removed message', 'Motion', '–', 'Its ID now belongs to Door.'])
-    expect(new Set(rows.map((r) => r.length))).toEqual(new Set([9]))
+    const rows = differencesTable([{ ...moved, alike: 0.816 }, difference({ status: 'removed', after: null, level: 'breaks', notes: ['Its ID now belongs to Door.'] })], 0)
+    expect(rows[1]).toEqual(['0x101', 'Motion', 'Changed', 'Breaks decoding', null, 'ID', '0x100', '0x101', null, '82%'])
+    expect(rows[4]).toEqual(['0x101', 'Motion', 'Probably renamed', 'Breaks decoding', 'YawRate', 'Byte order', 'Intel', 'Motorola', 'The old file reads other bits.', '82%'])
+    expect(rows.at(-1)).toEqual(['0x100', 'Motion', 'Removed', 'Breaks decoding', null, 'Removed message', 'Motion', '–', 'Its ID now belongs to Door.', null])
+    expect(new Set(rows.map((r) => r.length))).toEqual(new Set([10]))
   })
 })
 
@@ -205,4 +205,9 @@ describe('one node', () => {
     expect(currentNode(nodes, null)).toBeNull()
     expect(nodes.map((x) => nodeText(nodes, x.name))).toEqual(['GNSS (was GPS)', 'Door (probably was TSG)', 'ESP'])
   })
+})
+
+it('keeps the same message of the old and of the new file apart', () => {
+  const keys = [difference({}), difference({ status: 'removed', after: null })].map(keyOf)
+  expect(new Set(keys).size).toBe(2)
 })

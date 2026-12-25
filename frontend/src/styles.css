@@ -1210,6 +1210,14 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .database-details { display: flex; flex-direction: column; gap: 10px; height: 100%; min-width: 0; padding-top: 10px; overflow: hidden; }
 .database-details > :not(.table-scroll, .detail-tabs, .bit-layouts, .read-values) { margin: 0 12px; }
 .database-details > .muted:last-child { margin-bottom: 10px; }
+.by-hand { margin: 0; color: var(--text-2); }
+.similar-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; }
+.similar-head .search { width: 210px; }
+.similar button { height: 24px; padding: 0 9px; font-size: 13px; }
+.database-details .similar td { height: 32px; }
+.alike { display: inline-flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.alike i { width: 52px; height: 5px; border-radius: 3px; overflow: hidden; background: var(--line); }
+.alike b { display: block; height: 100%; background: var(--text-2); }
 .detail-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .detail-head h3 { font-size: 16px; overflow-wrap: anywhere; }
 .detail-head .icon-button { margin-left: -6px; }
