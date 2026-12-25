@@ -18,13 +18,23 @@ from app.domain.models import (
 from app.processing.compute import compute_group
 from app.processing.ingest import ingest
 from app.processing.series import convert_group, decode_group
-from app.services import archives, auto_checks, bus_health, databases, jobs, usage
+from app.services import (
+    archives,
+    auto_checks,
+    bus_health,
+    databases,
+    diagnostics,
+    jobs,
+    names,
+    uds_signals,
+    usage,
+)
 from app.services.cleanup import mark_deleting
 from app.storage.local import get_storage
 
 log = logging.getLogger(__name__)
 
-CONVERSIONS = {"convert", "decode", "compute"}
+CONVERSIONS = {"convert", "decode", "compute", "uds"}
 
 
 def run_job(job_id: str) -> None:
@@ -90,7 +100,9 @@ def _run(job_id: str, measurement_id: str, kind: str, payload: dict) -> None:
     if kind == "ingest":
         ingest(measurement_id, fmt, storage, report)
         with session_scope() as s:
-            databases.attach_known(s, s.get_one(Measurement, measurement_id), storage)
+            m = s.get_one(Measurement, measurement_id)
+            databases.attach_known(s, m, storage)
+            names.attach_known(s, m, storage)
     elif kind == "unpack":
         archives.unpack(measurement_id, storage, report)
     elif kind == "convert":
@@ -101,13 +113,20 @@ def _run(job_id: str, measurement_id: str, kind: str, payload: dict) -> None:
         compute_group(measurement_id, payload["group_id"], storage, report)
     elif kind == "bus":
         bus_health.run(measurement_id, storage, report)
+    elif kind == "diagnostics":
+        diagnostics.run(measurement_id, payload["links"], payload["names"], storage, report)
+        if not payload["links"]:
+            with session_scope() as s:
+                uds_signals.renew(s, s.get_one(Measurement, measurement_id), storage)
+    elif kind == "uds":
+        uds_signals.convert(measurement_id, payload["group_id"], storage, report)
     elif kind == "check":
         auto_checks.run(measurement_id, storage, report)
     else:
         raise ValueError(f"Unknown job kind: {kind}")
 
     report(None)  # last chance to notice a cancel before publishing the result
-    following = None
+    following = []
     with session_scope() as s:
         job = s.get_one(Job, job_id)
         job.state, job.finished_at = JobState.DONE, utcnow()
@@ -118,13 +137,15 @@ def _run(job_id: str, measurement_id: str, kind: str, payload: dict) -> None:
             if m.workspace:
                 m.workspace.last_used_at = utcnow()
                 usage.count_upload(s, m.workspace_id)
-            following = auto_checks.request(s, m)
+            following = [auto_checks.request(s, m), uds_signals.prepare(s, m, storage)]
         elif kind == "unpack":
-            following = mark_deleting(s, m)  # its recordings are complete, so it is not needed
+            following = [mark_deleting(s, m)]  # its recordings are complete, so it is not needed
         elif group := s.get(ChannelGroup, payload.get("group_id", "")):
-            group.state, group.error = GroupState.READY, None
-    if following:
-        jobs.dispatch(following)
+            # The names of a DID can have changed since then. Another job is there for them.
+            if kind != "uds" or all(x.file for x in group.signals):
+                group.state, group.error = GroupState.READY, None
+    for job in filter(None, following):
+        jobs.dispatch(job)
     if kind in CONVERSIONS:
         auto_checks.wake(measurement_id)
 

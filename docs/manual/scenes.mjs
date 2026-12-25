@@ -528,6 +528,66 @@ export const SCENES = {
     return t.dialog()
   },
 
+  // ------------------------------------------------------------------ diagnostics
+  diagnostics: async (t) => {
+    await t.size(1240, 820)
+    await t.open('diagnostics', { bottom: 'diagnostics', list: false, lanes: [] })
+    await higher(t, 200)
+    await t.page.getByRole('row', { name: /11 DTCs/ }).click()
+    // The bytes of the DTC below the mouse are marked.
+    await t.page.hover('.diagnostic-fields summary:has-text("P0301-00")')
+    return t.around('.bottom', 0)
+  },
+  dtcs: async (t) => {
+    await t.size(1240, 820)
+    await t.open('diagnostics', { bottom: 'diagnostics', list: false, lanes: [] })
+    await higher(t, 200)
+    await t.page.getByRole('button', { name: /^DTCs/ }).click()
+    await t.page.getByRole('row', { name: /P0301-00/ }).click()
+    return t.around('.bottom', 0)
+  },
+  'diagnostics-ethernet': async (t) => {
+    await t.size(1240, 820)
+    await t.open('ethernet', { bottom: 'diagnostics', list: false, lanes: [] })
+    await higher(t, 200)
+    // The rows below the visible ones are drawn when somebody scrolls to them.
+    await t.page.locator('.row-list').evaluate((list) => [list, ...list.querySelectorAll('*')].forEach((x) => (x.scrollTop = 1e6)))
+    await t.page.getByRole('row', { name: /Not delivered/ }).click()
+    await t.page.waitForSelector('.diagnostic h3')
+    return t.around('.bottom', 0)
+  },
+  'diagnostics-names': async (t) => {
+    await t.size(1240, 820)
+    await t.open('diagnostics', { bottom: 'diagnostics', list: false, lanes: [] })
+    await t.page.getByRole('button', { name: /^Names/ }).click()
+    await t.page.waitForSelector('dialog[open] .names-files .small:has-text("DTCs")')
+    return t.dialog()
+  },
+  'diagnostics-variant': async (t) => {
+    await t.size(1240, 820)
+    await t.open('described', { bottom: 'diagnostics', list: false, lanes: [] })
+    await t.page.getByRole('button', { name: /^Names/ }).click()
+    await t.page.waitForSelector('dialog[open] .names-layers select')
+    return t.dialog()
+  },
+  'diagnostics-curves': async (t) => {
+    await t.size(1240, 860)
+    await t.open('diagnostics', { bottom: 'diagnostics', lanes: ['Engine speed'], p1: 23, view: [19, 27] })
+    await higher(t, 450)
+    await t.page.fill('[aria-label="Filter by DTC, identifier or service"]', '0xF40D 0x22')
+    await t.page.locator('.row-list [role="row"]', { hasText: 'Vehicle speed = ' }).nth(6).click()
+    await t.page.waitForSelector('.diagnostic-curves')
+    await t.inside('features/workspace/store', ({ useWorkspace }, view) => useWorkspace.getState().setView(view), { start: 19e9, end: 27e9 })
+    await t.settle()
+  },
+  'diagnostics-identifiers': async (t) => {
+    await t.size(1240, 820)
+    await t.open('diagnostics', { bottom: 'diagnostics', list: false, lanes: [] })
+    await t.button('Identifiers').click()
+    await t.page.waitForSelector('dialog[open] input')
+    return t.dialog()
+  },
+
   // ------------------------------------------------------------------ vehicle
   'vehicle-path': (t) => vehicle(t, 'vehicle', 40, { view: 'path', whole: true }),
   'vehicle-around': (t) => vehicle(t, 'vehicle', 64, { view: 'around' }),

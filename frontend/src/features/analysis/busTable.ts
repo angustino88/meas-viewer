@@ -2,7 +2,7 @@ import type { BusHealth, TimeRange } from '../../api/types'
 import { channelCell } from '../../shared/buses'
 import { type BusState, type Check, type Finding, gapCount, KINDS, type MessageRow } from './bus'
 
-type Cell = string | number | null
+export type Cell = string | number | null
 const seconds = (ns: number) => (ns / 1e9).toFixed(6)
 const ms = (ns: number | null | undefined) => (ns == null ? null : ns / 1e6)
 const length = (r: TimeRange | null | undefined) => (r ? ms(r.end_ns - r.start_ns) : null)

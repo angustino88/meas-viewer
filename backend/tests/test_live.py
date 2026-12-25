@@ -221,6 +221,14 @@ def test_the_others_notice_changes_in_the_recording(client, blf):
     assert client.delete(url).status_code < 300
     assert len({before["signals"], created, other}) == 3
     assert w.sync()["signals"] == before["signals"]
+
+    content = b"type,id,name\nDTC,P0301,Misfire\n"
+    file = client.post(f"{API}/names", files={"file": ("n.csv", content)}).json()["id"]
+    assert client.put(f"{m}/names/{file}").status_code == 204
+    assert w.sync()["signals"] != before["signals"], "the diagnostics have other texts now"
+    client.delete(f"{m}/names/{file}")
+    assert client.delete(f"{API}/names/{file}").status_code == 204
+    assert w.sync()["signals"] == before["signals"]
     w.leave()
 
 

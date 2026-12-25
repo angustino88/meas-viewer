@@ -5,6 +5,7 @@ import { queryClient } from '../../api/queryClient'
 import type { Group, Measurement, User } from '../../api/types'
 import { addRecording } from './compare'
 import { useBus } from '../analysis/bus'
+import { useDiagnostics } from '../analysis/diagnostics'
 import { setOpened } from '../analysis/manySearch'
 import { useEvents } from '../analysis/events'
 import { useHistogram, useSpectrum, useTable } from '../analysis/values'
@@ -175,7 +176,7 @@ export function useSession(id: string, groups: Group[] | undefined): boolean {
       shown = id
       remember = later
       if (saved && saved === copy && !saved.sent) later() // the server did not get it
-      stops.push(...[useWorkspace, useLayout, useTrace, useEvents, useBus, useXy, useHistogram, useSpectrum, useTable].map((store) => store.subscribe(later)))
+      stops.push(...[useWorkspace, useLayout, useTrace, useEvents, useBus, useDiagnostics, useXy, useHistogram, useSpectrum, useTable].map((store) => store.subscribe(later)))
       setStarted(id)
     }
     if (carried) {

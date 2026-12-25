@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.domain.models import ChannelGroup, GroupState, Signal
 from app.services import jobs
 
-JOB_KINDS = {"native": "convert", "decoded": "decode", "computed": "compute"}
+JOB_KINDS = {"native": "convert", "decoded": "decode", "computed": "compute", "uds": "uds"}
 
 
 def _with_inputs(s: Session, signals: list[Signal]) -> dict[str, Signal]:

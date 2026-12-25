@@ -12,6 +12,7 @@
 - **Event search:** find every time range in which conditions on signals are true, also across different sample rates, or check all signals with a name such as `*_Status` at once
 - **Search in many recordings:** the same search in any number of recordings, also of cars whose signals have other names, units or texts. One table shows all hits, and a click opens the recording there
 - **Bus health:** lost frames, live counters, checksums (CRC), invalid values, error frames, cycle times and bus load
+- **Diagnostics:** UDS (ISO 14229-1) on CAN, CAN FD and Ethernet (DoIP): DTCs with their status, identifiers, sessions, routines and downloads, each request with its response and response time, without any file. Names and units of your ECUs come from a PDX, ODX-D, CDD or CSV file. Every DTC with its history: status changes, when it was cleared, and whether it came back. Values that a tester reads again and again are curves
 - **Computed signals:** ready formulas for faults and common values, or your own ones over any signals, with derivative, integral, moving mean and conditions
 - **Table:** the recorded samples as rows, one for each sample or each change of a signal, with the values of the others at this time
 - **Histogram:** how long a signal had which values or was in which state, and a click lists every such time range
@@ -208,6 +209,9 @@ objects, and for some functions the states "Off" or "Driver override".
 Attach `sample_network.arxml` to LIN 1, FlexRay 1 and Ethernet PDU 1.
 `sample_container.blf` and `.asc` hold CAN FD frames with several PDUs in each. Attach the same ARXML file to CAN 1, see [Container PDUs](#container-pdus).
 In it, `MotorPdu` has wrong checksums at 3.0 s and is missing once at 7.0 s.
+`diagnostics.blf` holds a tester that talks to four ECUs, see [Diagnostics](#diagnostics-uds). Its names are in `diagnostics_names.csv`,
+two of the ECUs are described in `diagnostics_vehicle.pdx`, and the gateway in `diagnostics_gateway.cdd`. All four are also in [`docs/example`](docs/example).
+`diagnostics_ethernet.blf` holds the same over Ethernet with two ECUs, and `diagnostics_ethernet_names.csv` its names, see [DoIP](#diagnostics-over-ethernet-doip).
 
 ```bash
 cd backend && python -m app.samples ../samples
@@ -819,6 +823,7 @@ A display also has the choices in the panels below the graph, so a check is made
 | Trace | Chronological or fixed position, all filters, the bytes to find, sorting, **Link to probe** and pinned rows |
 | Events | The conditions. If they were searched, the search starts by itself |
 | Bus health | The open view, search, kind, channel, **Report from** and the bit rates that you chose |
+| Diagnostics | The open view, the search, the chosen ECU, service, result and kind of DTC, **Tester present** and your own identifiers |
 | Table | The signal that gives the rows, samples or changes, and **Link to probe** |
 | Histogram, Spectrum | The signal if you chose one there, the time range and the other choices |
 | XY plot | Both signals and the time range |
@@ -1603,6 +1608,157 @@ A measured length that does not fit its frame is not used. A log has the sample 
 say the synchronization jump width (SJW). Files that were uploaded before this was added lack the bit timing until they are
 uploaded again.
 
+### Diagnostics (UDS)
+
+![Diagnostics of a tester and four ECUs](docs/diagnostics.png)
+
+**Messages** lists each request of a tester with the response of one ECU, for UDS (ISO 14229-1) on CAN, CAN FD and [Ethernet](#diagnostics-over-ethernet-doip). No DBC or ARXML
+file is needed, and it works for recordings that were uploaded before this was added too: only the stored frames are read.
+
+| Step | How |
+|---|---|
+| Find the identifiers | An identifier counts when at least 95% of its frames fit the transport protocol and begin with a service of UDS, and when its responses fit the requests before them. The usual ones (0x7DF, 0x7E0 to 0x7EF, 0x18DAxxxx, 0x18DBxxxx) count without an answer too. **Identifiers** changes them |
+| Put messages together | ISO 15765-2 with normal addressing, also longer than 4095 bytes. When a frame is missing, only its own message is damaged |
+| Request and response | A response must repeat the service and, where the standard says so, the sub-function or the identifier. NRC 0x78 ("response pending") only announces the final response. **After** is the time from the end of the request to the beginning of the final response |
+| Meaning | ISO 14229-1:2020, and the reports of service 0x19 that it has withdrawn, because older ECUs still use them |
+
+| Service | What is read |
+|---|---|
+| 0x19 ReadDTCInformation | All sub-functions: DTCs, status, severity, counters and masks. Snapshots and extended data as far as they can be split |
+| 0x22, 0x2E, 0x2F | Identifiers with the names of the standard (0xF180 to 0xF19F) or of [your file](#names-and-units-of-dids-and-dtcs). The data as values, if the file describes them, as text, if they are text, otherwise as bytes |
+| 0x10, 0x11, 0x14, 0x27, 0x28, 0x31, 0x34 to 0x37, 0x3E, 0x85 | Every field |
+| Others, and OBD (0x01 to 0x0A) | The name and the bytes |
+
+- **Data that cannot be split:** a message does not say how long the data of an identifier or of a record are. They are only split where it is
+  certain, for example after a VIN, or when a file in **Names** has the lengths. Otherwise the rest stays together, and a text says why.
+- **Status bits:** an ECU says which of the 8 bits it supports. **Status bits of the ECU** lists those that it does not, so a missing bit there does not mean "no".
+- **Damaged or unusual** are messages with lost frames, too few or too many bytes, and responses that nobody has asked for.
+- **Limits:** the first 100,000 messages of a recording, and the first 64 bytes of each block of a download.
+- Diagnostics with an address in the first byte of each frame (extended and mixed addressing) are not found.
+
+#### Diagnostics over Ethernet (DoIP)
+
+DoIP (ISO 13400-2) is found in the Ethernet frames of BLF and ASC files, together with diagnostics on CAN in the same recording. The channel
+**DoIP 1** (`IP1`) is what the TCP connections of **Ethernet 1** contain.
+
+| Part | Details |
+|---|---|
+| Which frames | TCP with the port 13400, in IPv4 and IPv6, with and without VLAN. The side with this port is the vehicle |
+| Put messages together | By the sequence numbers of TCP, so frames that come twice or in another order do no harm, and a message can begin anywhere in a frame. When a frame is missing, only the messages with bytes in it are damaged or missing. It is given up after 100 later frames |
+| Who | The logical addresses in each message. An ECU has one address for requests and responses, also with several testers |
+| Request and response | A response belongs to a request of the same tester, to this ECU or to a group (0xE000 to 0xEFFF). Then the same rules as on CAN are used |
+| Not delivered | The vehicle has refused the message (type 0x8003), with the reason: unknown source or target address, too large, out of memory, target unreachable, unknown network, transport protocol error |
+| Names | ODX files: `CP_DoIPLogicalEcuAddress`. CSV files: the address in `ecu`. An address is never taken for a CAN ID of an ODX or CDD file |
+| Not shown | Finding vehicles, routing activation, "alive" checks and positive acknowledgements. Their frames are in the trace |
+| Not possible | Encrypted connections (TLS, port 3496), of which the panel tells, other ports, and fragments of IP packets. A gateway that passes requests on to CAN gives two rows, one for each bus, if both were recorded |
+
+**Identifiers** is only for CAN. ECUs on Ethernet are listed in any case.
+
+#### Names and units of DIDs and DTCs
+
+**Names** in the panel **Diagnostics** attaches files to a recording: descriptions of ECUs (PDX, ODX-D and CDD), and CSV files that you
+write yourself. For each DID and DTC, a CSV file goes before an ODX file, that before a CDD file, and that before the names of the
+standard. Below the bytes of a message, **Names from** says which file and which variant was used.
+
+At most 20 files are possible for each recording. When two of the same kind say different things, the one that was added last wins. A
+file with the same name replaces the one before, and the chosen variants stay when the new file has them too.
+
+Files belong to the workspace and are used like DBC files: a later recording gets them by itself, with the chosen variants, when it has
+one of their CAN IDs or logical addresses, or when a CSV file is for all ECUs, until somebody removes them. They go along when a recording is moved. Only who
+can edit the workspace changes them, and a file can be deleted when no recording uses it. The list is made again when the files change.
+
+##### Signals of DIDs
+
+Each number that a tester reads with service 0x22 is a signal too, when a file in **Names** describes it. In the signal list they are below
+**Diagnostics**, one heading for each ECU, and the details of a response have a button for each of its DIDs. They work like all other signals.
+
+| Part | Details |
+|---|---|
+| Time | The beginning of the response |
+| Which responses | Complete positive ones, also of several DIDs together when their lengths say where each one begins. What does not fit the file is left out. When nothing fits, the signal says why |
+| Values | Numbers with factor and offset or the conversion of the file. A value that has only texts is drawn with its number on the bus, and its texts. In a value with numbers and texts, such as "not available", a text is a gap, and so is a number that the file does not describe |
+| Names | The one of the DID. With several values in it: the DID, the structure and the value, such as "Wheels: Wheel 2: Speed" |
+| Other files or variants | The signals change with them. One with the same name stays in the graph with its new values, and computed signals are calculated again |
+| No signals | Texts, bytes, DTCs, constant values, lists without a fixed length, more than 200 values of one DID, data that were written (0x2E), snapshots, and ECUs that only your own **Identifiers** have |
+| When | After the upload when files with names are used by themselves, otherwise when the recording is opened, or as soon as a file is chosen |
+
+##### ODX-D and PDX
+
+Tested with files of ODX 2.2 (ISO 22901-1). An example is [`diagnostics_vehicle.pdx`](docs/example/diagnostics_vehicle.pdx), which is invented.
+
+| Part | Details |
+|---|---|
+| Which ECU | The ECU in the file with the CAN IDs or the logical address of the recording. When none or several fit, nothing is used until you choose one |
+| Variants | A variant can have other values than its ECU. It is never found automatically: a recording rarely has all that is needed for it, and a wrong one gives wrong values without an error. **Automatic** uses what the ECU has for all variants. For a file with only variants, it uses one only if no other fits |
+| What is read | DIDs (0x22, 0x2E, 0x2F), also from tables, routines (0x31), snapshots and extended data (0x19 with 0x04, 0x06, 0x10, 0x18, 0x19), and the texts of DTCs |
+| Values | Numbers, texts, bits, structures, lists and multiplexers, with linear, rational, stepwise and text conversions. A value that the file calls invalid or not available is shown with these words |
+| Data that do not fit | When the length or a fixed value is another one than in the file, the bytes are shown with a note, and nothing is calculated |
+| Not read | Conversions with program code (`COMPUCODE`), lists that end with a special value, `DYNAMIC` parameters, and jobs in Java. The dialog says how many parts of a file cannot be read. Their data stay as bytes |
+| Mistakes in the file | An element with a mistake is left out and counted. The rest of the file is used |
+| Limits | 50 MB, 100 MB unpacked, and 50 seconds for reading. Files with a password are refused |
+
+The files are read with [`odxtools`](https://github.com/mercedes-benz/odxtools) in a process of its own, once for each upload.
+
+##### CDD
+
+For files of CANdelaStudio. An example is [`diagnostics_gateway.cdd`](docs/example/diagnostics_gateway.cdd), which is invented. The format is
+not public: what is read follows from the few example files that anybody can get. So compare some values with another tool before you rely
+on them, and use a PDX or ODX-D file when you can choose.
+
+| Part | Details |
+|---|---|
+| Which ECU | As above. A file has CAN IDs when they were entered as attributes of the ECU (`ReqCanId` and `ResCanId`, or `idPhysReq` and `idPhysRes`). The default values of the template are not used. Logical addresses for Ethernet are not read. Otherwise choose the ECU |
+| Variants | A variant has everything of the common diagnostics (base variant), and its own. **Automatic** uses only the common diagnostics |
+| What is read | DIDs (0x22, 0x2E, 0x2F), routines (0x31), extended data (0x19 with 0x06), and the texts of DTCs with 3 bytes, or with 2 bytes for all failure types. Snapshots are split with the DIDs in them. English texts go first |
+| Values | Numbers with and without sign, BCD, floating point, texts, lists, gaps, structures, bits, and data that depend on a value before them. With factor, offset, divisor, limits, tables of texts, and special values such as "not available" |
+| Bits | The first bit in the file is the lowest one. In a number of several bytes with the highest byte first, the files do not say where the first bit is, so only the whole number is shown |
+| Not read | A divisor together with an offset, masks, other types of data, snapshots that are different for single DTCs, and identifiers with one byte (KWP2000). Their data stay as bytes, and the dialog says how many parts there are |
+| Limits | 50 MB, and 50 seconds for reading |
+
+##### CSV
+
+**Save a file to fill in** makes one with the DIDs and DTCs of the recording that no ODX or CDD file describes, with the length where it is certain. Lines without a name are left out when it is read. Example:
+[`diagnostics_names.csv`](docs/example/diagnostics_names.csv).
+
+```csv
+type,id,ecu,name,length,factor,offset,unit,signed
+DID,0xF40C,0x7E8,Engine speed,2,0.25,0,rpm,no
+DID,0xF189,,Software version,4,,,,
+DTC,P0301,,Cylinder 1 misfire,,,,,
+DTC,C0030-62,0x77C,Brake pressure signals do not agree,,,,,
+```
+
+| Rule | Details |
+|---|---|
+| Format | Separated by commas, semicolons or tabs, in UTF-8, UTF-16 or the code page of Windows. The columns can be in any order, and `type`, `id` and `name` are needed. Other columns, empty lines and lines with `#` at the start are ignored. A decimal comma is possible, except in files separated by commas |
+| `id` | Hexadecimal with or without `0x`. Write `0x1E05`, because Excel makes another number of `1E05`. A DTC is `P0301-00`, `0x030100`, or `P0301` for all failure types. The exact one goes first |
+| `ecu` | The CAN ID of its requests or its responses, or its logical address on Ethernet. What is for one ECU goes before what is for all |
+| Values | Whole numbers of 1 to 8 bytes, the highest byte first. A line with `factor`, `offset`, `unit` or `signed` is a number, without them it is text or bytes. Bits inside a byte, floating point numbers and texts for single values are not possible |
+| Several lines with one DID | The values in it, one after the other. Only the last one can be without a length |
+| A wrong length | The bytes are shown with a note, and nothing is calculated. In a response with several DIDs, the length must fit the next one |
+| Limits | 10 MB and 200,000 lines. A file with a mistake is refused, with the number of the line |
+
+#### Trouble codes (DTCs)
+
+![The history of a DTC that was cleared and came back](docs/dtcs.png)
+
+**DTCs** puts all responses to service 0x19 together: one row for each DTC of an ECU and of a memory (the usual one, the mirror memory, or
+one of the maker). DTCs that had a fault at any time come first. The history only has what is new:
+
+| Entry | When |
+|---|---|
+| A status | It is another one than before, or the first one after clearing. All sub-functions with a status count, also those for snapshots |
+| Not reported any more | A complete list (0x02, 0x0F or 0x17) does not have the DTC, although the tester has asked for a status bit that was set before and that the ECU supports |
+| Cleared | A positive response to 0x14 for all DTCs, or for this one, in the same memory |
+| A group was cleared | Emissions, safety or a group of the maker. A recording does not say which DTCs belong to it, so they do not count as cleared |
+
+- **Not asked for:** a list for other status bits says nothing about a DTC, and is no change. The same is true when the
+  request is not in the recording. Of a damaged response, only the DTCs in it count.
+- **With a fault**, and **Back** after clearing: one of the bits testFailed, testFailedThisOperationCycle, pendingDTC, confirmedDTC or testFailedSinceLastClear is set. The bits
+  testNotCompleted… are no fault: they are normal after clearing.
+- **Limits:** 10,000 DTCs, and of each one 200 entries (fewer when there are very many DTCs) and the last 20 different snapshots and extended data. DTCs without a status
+  (0x03 and 0x14 of service 0x19) and those of the OBD services 0x01 to 0x0A are only in **Messages**.
+
 ## How it works
 
 ```text
@@ -1676,6 +1832,7 @@ Settings are environment variables that start with `MV_`, listed in `backend/app
 - Raw CAN frames stored inside MF4 files (these groups are skipped with a note)
 - J1939 messages longer than 8 bytes
 - LDF and FIBEX files. LIN and FlexRay need an ARXML file for their signals
+- Diagnostics on LIN and FlexRay, encrypted DoIP, and extended and mixed addressing on CAN
 - Raw Ethernet recordings (PCAP), and the parts of Ethernet that are listed [above](#lin-flexray-and-ethernet)
 - MOST and K-Line, and the events of LIN and FlexRay that are no frames, such as wake-up and sleep
 - A faster BLF reader: python-can needs roughly half an hour for an 8 GB BLF file

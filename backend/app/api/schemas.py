@@ -5,6 +5,7 @@ from typing import Annotated, Any, Literal, Self, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, field_validator, model_validator
 
+from app.domain import buses
 from app.domain.models import CheckState, Measurement, SystemRole
 from app.processing.findings import KINDS
 from app.processing.vocabulary import AROUND
@@ -885,6 +886,43 @@ class DatabaseOut(BaseModel):
     has_j1939: bool
     clusters: list[BusCluster]  # buses in an ARXML or KCD file. Empty for a DBC or SYM file
     created_at: datetime
+
+
+class NamesLayer(BaseModel):
+    """An ECU, or a variant of one, in a description file."""
+
+    name: str
+    title: str
+    ids: list[int]  # see buses.ecu_number. Empty: the file does not say them
+    base: str  # of a variant: the name of the ECU
+    dids: int
+    dtcs: int
+
+
+class NamesFileOut(BaseModel):
+    id: str
+    filename: str
+    dids: int
+    dtcs: int
+    ecus: list[int]  # see buses.ecu_number. Empty: a CSV file is for all, else not known
+    format: str
+    layers: list[NamesLayer]
+    unread: int  # DIDs and routines whose data are described in a way that cannot be read
+    created_at: datetime
+
+
+class NamesChoice(BaseModel):
+    ecu: int = Field(ge=0, le=buses.LOGICAL | 0xFFFF)  # one of its numbers, see buses.ecu_number
+    layer: str | None = Field(max_length=500)  # empty: none of them. None: found automatically
+
+
+class UsedNamesOut(BaseModel):
+    id: str
+    filename: str
+    format: str
+    layers: list[NamesLayer]
+    choices: dict[int, str]
+    same_as: str | None  # used by itself, as in this recording
 
 
 class DatabaseMessageHead(BaseModel):

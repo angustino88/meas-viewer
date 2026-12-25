@@ -357,7 +357,7 @@ export interface SavedDisplay { id: string; name: string; content: unknown; upda
 export interface Group {
   id: string
   name: string
-  kind: 'native' | 'decoded' | 'computed'
+  kind: 'native' | 'decoded' | 'computed' | 'uds' // uds: numbers that a tester has read
   source: string
   sample_count: number
   state: 'PENDING' | 'QUEUED' | 'READY' | 'FAILED'
@@ -579,6 +579,82 @@ export interface BusHealth {
   channels: BusChannel[]
   messages: BusMessage[]
   pdus: BusPdu[]
+}
+
+/** A request with the response of one ECU. The numbers of identifiers are places in `Diagnostics.ids`. */
+export interface DiagnosticRow extends TimeRange {
+  request_id: number | null
+  response_id: number | null
+  sid: number
+  service: string
+  asked: string
+  answered: string
+  numbers: string // "0xF190 0xF40C": of the identifiers and routines, whose names are in the texts
+  state: 'positive' | 'negative' | 'pending' | 'silent' | 'none' | 'alone' | 'refused' // silent: no answer wanted. alone: a response without a request. refused: not given to the ECU
+  refused: string | null // why
+  after_ns: number | null
+  pending: number // how often the ECU has asked for more time
+  problem: string | null
+}
+export interface Diagnostics {
+  status: 'ready'
+  ids: Pick<Identifier, 'channel' | 'can_id' | 'extended'>[]
+  links: [request: number | null, response: number | null][]
+  until_ns: number | null // where the list ends, when there were too many messages
+  encrypted: boolean // there is also DoIP that nobody can read
+  rows: DiagnosticRow[]
+  status_bits: string[] // their names, the lowest bit first
+  dtcs: Dtc[]
+  more_dtcs: boolean // there are more than fit into a result
+}
+/** What is new about a DTC. `missing`: not in the response, although it was asked for these status bits. `group`: one was cleared, and it is not known whether the DTC belongs to it. */
+export interface DtcEntry { row: number; at_ns: number; kind: 'read' | 'missing' | 'cleared' | 'group'; status: number | null; group: string | null }
+/** Everything that the recording says about one trouble code of an ECU. */
+export interface Dtc {
+  ecu: number // place in `Diagnostics.ids`
+  memory: string | null // null: the usual one
+  number: number
+  text: string
+  name: string // from a file of the user, or empty
+  first_status: number
+  changes: number
+  clears: number
+  cleared_ns: number | null // the last time
+  back_ns: number | null // when it had a fault again after that
+  fault: boolean // at any time
+  unasked: number // later lists for other status bits
+  records: number[] // rows with snapshots and extended data
+  left_out: number // entries that are not in the history, after the first one
+  history: DtcEntry[]
+}
+/** An ECU in a description file, or a variant of one. */
+export interface NamesLayer {
+  name: string
+  title: string
+  ids: number[] // see ecuNumber. Empty: the file does not say them
+  base: string // of a variant: the name of the ECU
+  dids: number
+  dtcs: number
+}
+/** A file of the user with names and units for the diagnostics: CSV, or a description of ECUs (ODX or CDD), which has layers. */
+export interface NamesFile { id: string; filename: string; dids: number; dtcs: number; ecus: number[]; format: string; layers: NamesLayer[]; unread: number; created_at: string }
+/** From where the names in a message are. */
+export interface NamesSource { file: string; layer: string }
+export interface UsedNames {
+  id: string
+  filename: string
+  same_as: string | null // the recording because of which it is used automatically
+  format: string
+  layers: NamesLayer[]
+  choices: Record<string, string> // number of an ECU: name of a layer, or empty for none
+}
+export interface DiagnosticField { name: string; value: string; first: number; length: number; children: DiagnosticField[] }
+export interface DiagnosticMessage {
+  data: string // hexadecimal, only the beginning of long flash data
+  length: number
+  fields: DiagnosticField[]
+  problem: string | null
+  note: string | null // what only a file with names could tell
 }
 
 export interface Frame {

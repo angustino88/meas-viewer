@@ -70,6 +70,14 @@ class LocalStorage:
         """Of a DBC or an ARXML file. The content says which of them it is."""
         return self.root / "databases" / f"{database_id}.dbc"
 
+    def names_path(self, file_id: str) -> Path:
+        """Of a file with names for the diagnostics."""
+        return self.root / "databases" / f"{file_id}.names"
+
+    def converted_names_path(self, file_id: str) -> Path:
+        """What was read in such a file, if this takes time."""
+        return self.root / "databases" / f"{file_id}.names.json"
+
     @property
     def tmp(self) -> Path:
         return self.root / "tmp"

@@ -1,5 +1,6 @@
 import type { Group, Operator, TraceSort } from '../../api/types'
 import { type BusView, KINDS, type Kind, LIMITS, setLimit, useBus } from '../analysis/bus'
+import { type DiagnosticResult, type DiagnosticsState, type DiagnosticView, DTCS, type DtcFilter, LINKS, RESULTS, useDiagnostics, VIEWS as DIAGNOSTIC_VIEWS } from '../analysis/diagnostics'
 import { type Condition, newCondition, toQuery, useEvents } from '../analysis/events'
 import { type RangeKind, useHistogram, useSpectrum, useTable } from '../analysis/values'
 import { useXy } from '../analysis/xy'
@@ -22,6 +23,7 @@ export interface Panels {
   trace?: TraceState & { pins: Pin[] }
   events?: { conditions: { signal: SignalRef | null; pattern?: string | null; operator: Operator; value: string }[]; match: 'all' | 'any'; least: string; searched: boolean }
   bus?: { view: BusView; search: string; kind: Kind | null; channel: number | null; rates: Record<number, { nominal?: number; data?: number }>; limit?: number }
+  diagnostics?: DiagnosticsState
   xy?: { x: SignalRef | null; y: SignalRef | null; range: RangeKind }
   histogram?: { signal: SignalRef | null; range: RangeKind; measure: 'time' | 'samples' }
   spectrum?: { signal: SignalRef | null; range: RangeKind; smooth: boolean; log: boolean }
@@ -47,6 +49,7 @@ export function capturePanels(groups: Group[]): Panels {
     const { view, search, kind, channel, rates, limit } = useBus.getState()
     panels.trace = { ...useTrace.getState(), pins }
     panels.bus = { view, search, kind, channel, rates, limit }
+    panels.diagnostics = useDiagnostics.getState()
   }
   const { draft, query } = useEvents.getState()
   const { conditions, match, least } = draft
@@ -66,7 +69,7 @@ export function capturePanels(groups: Group[]): Panels {
 }
 
 /** Returns the names of signals that the recording does not have. */
-export function applyPanels({ bottom, trace, events, bus, xy, histogram, spectrum, table }: Panels, groups: Group[]): string[] {
+export function applyPanels({ bottom, trace, events, bus, diagnostics, xy, histogram, spectrum, table }: Panels, groups: Group[]): string[] {
   const missing: string[] = []
   const find = (ref: SignalRef | null) => {
     const found = ref && findSignal(ref, groups)
@@ -87,6 +90,7 @@ export function applyPanels({ bottom, trace, events, bus, xy, histogram, spectru
     useBus.setState(rest)
     if (limit) setLimit(limit)
   }
+  if (canLog && diagnostics) useDiagnostics.setState(diagnostics)
   if (events) {
     const conditions = events.conditions.map(({ signal, pattern, operator, value }): Condition => ({ ...newCondition(find(signal)), pattern: pattern ?? null, operator, value }))
     const draft = { conditions, match: events.match, least: events.least }
@@ -99,11 +103,12 @@ export function applyPanels({ bottom, trace, events, bus, xy, histogram, spectru
   if (histogram) useHistogram.setState({ ...histogram, signal: find(histogram.signal)?.id ?? null, during })
   if (spectrum) useSpectrum.setState({ ...spectrum, signal: find(spectrum.signal)?.id ?? null, during })
   if (table) useTable.setState({ ...table, rowsOf: find(table.rowsOf)?.id ?? null })
-  if (bottom !== undefined && (canLog || (bottom !== 'trace' && bottom !== 'bus'))) useLayout.setState({ bottom })
+  if (bottom !== undefined && (canLog || !bottom || !OF_LOGS.includes(bottom))) useLayout.setState({ bottom })
   return missing
 }
 
-const PANELS: BottomPanel[] = ['trace', 'statistics', 'events', 'table', 'bookmarks', 'histogram', 'spectrum', 'xy', 'vehicle', 'bus']
+const OF_LOGS: BottomPanel[] = ['trace', 'bus', 'diagnostics']
+const PANELS: BottomPanel[] = [...OF_LOGS, 'statistics', 'events', 'table', 'bookmarks', 'histogram', 'spectrum', 'xy', 'vehicle']
 const OPERATORS: Operator[] = ['<', '<=', '=', '!=', '>=', '>', 'invalid']
 const VIEWS: BusView[] = ['findings', 'checks', 'messages', 'load']
 
@@ -118,7 +123,7 @@ const sortOf = (v: unknown): TraceSort => (isObject(v) && canSort(v.by) ? { by: 
 export function parsePanels(value: unknown): Panels {
   if (!isObject(value)) return {}
   const panels: Panels = {}
-  const { bottom, trace, events, bus, xy, histogram, spectrum, table } = value
+  const { bottom, trace, events, bus, diagnostics, xy, histogram, spectrum, table } = value
   if (bottom === null || PANELS.includes(bottom as BottomPanel)) panels.bottom = bottom as BottomPanel | null
   if (isObject(trace)) {
     const filter = isObject(trace.filter) ? trace.filter : {}
@@ -159,6 +164,14 @@ export function parsePanels(value: unknown): Panels {
     panels.bus = {
       view: oneOf(bus.view, VIEWS, 'findings'), search: text(bus.search), kind: oneOf(bus.kind, Object.keys(KINDS) as Kind[], null), channel: channelOf(bus.channel),
       rates: Object.fromEntries(rates), limit: oneOf(bus.limit, LIMITS, undefined),
+    }
+  }
+  if (isObject(diagnostics)) {
+    const { service, ecu, links } = diagnostics
+    panels.diagnostics = {
+      view: oneOf(diagnostics.view, Object.keys(DIAGNOSTIC_VIEWS) as DiagnosticView[], 'messages'), dtcs: oneOf(diagnostics.dtcs, Object.keys(DTCS) as DtcFilter[], null),
+      search: text(diagnostics.search), service: Number.isInteger(service) ? (service as number) : null, ecu: typeof ecu === 'string' && KEY.test(ecu) ? ecu : null,
+      result: oneOf(diagnostics.result, Object.keys(RESULTS) as DiagnosticResult[], null), present: diagnostics.present === true, links: typeof links === 'string' && LINKS.test(links) ? links : '',
     }
   }
   if (isObject(xy)) panels.xy = { x: refOf(xy.x), y: refOf(xy.y), range: rangeOf(xy.range) }

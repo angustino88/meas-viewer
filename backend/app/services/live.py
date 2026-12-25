@@ -23,6 +23,7 @@ from app.domain.models import (
     LivePerson,
     LiveSession,
     Measurement,
+    NamesAttachment,
     Signal,
     User,
     utcnow,
@@ -183,11 +184,17 @@ def bookmarks_stamp(s: Session, measurement_id: str) -> str:
 
 
 def signals_stamp(s: Session, measurement_id: str) -> str:
-    """Another text when a DBC or ARXML file, or a computed signal, has come, changed or gone."""
+    """Another text when a DBC or ARXML file, one with names for the diagnostics, a signal of
+    a DID, or a computed signal, has come, changed or gone."""
     files = s.scalars(
         select(DatabaseAttachment.id)
         .where(DatabaseAttachment.measurement_id == measurement_id)
         .order_by(DatabaseAttachment.id)
+    ).all()
+    names = s.execute(
+        select(NamesAttachment.file_id, NamesAttachment.choices)
+        .where(NamesAttachment.measurement_id == measurement_id)
+        .order_by(NamesAttachment.file_id)
     ).all()
     computed = s.execute(
         select(Signal.id, Signal.name, Signal.unit, Signal.formula, Signal.inputs)
@@ -195,5 +202,10 @@ def signals_stamp(s: Session, measurement_id: str) -> str:
         .where(ChannelGroup.measurement_id == measurement_id, ChannelGroup.kind == "computed")
         .order_by(Signal.id)
     ).all()
-    text = repr((files, [tuple(x) for x in computed]))
+    of_dids = s.execute(
+        select(ChannelGroup.id, ChannelGroup.fingerprint)
+        .where(ChannelGroup.measurement_id == measurement_id, ChannelGroup.kind == "uds")
+        .order_by(ChannelGroup.id)
+    ).all()
+    text = repr((files, *([tuple(x) for x in rows] for rows in (names, computed, of_dids))))
     return hashlib.sha256(text.encode()).hexdigest()[:16]

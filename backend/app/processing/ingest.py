@@ -16,6 +16,7 @@ from app.domain.models import (
     DatabaseAttachment,
     FrameIdSummary,
     Measurement,
+    NamesAttachment,
     Signal,
     new_id,
 )
@@ -139,6 +140,7 @@ def _index_frames(
         s.execute(
             delete(DatabaseAttachment).where(DatabaseAttachment.measurement_id == measurement_id)
         )
+        s.execute(delete(NamesAttachment).where(NamesAttachment.measurement_id == measurement_id))
         s.add_all(
             FrameIdSummary(
                 measurement_id=measurement_id,
@@ -153,7 +155,8 @@ def _index_frames(
         )
         m = s.get_one(Measurement, measurement_id)
         m.frame_count = count
-        m.auto_dbc = True  # an earlier attempt can have attached what was removed above
+        # An earlier attempt can have attached what was removed above.
+        m.auto_dbc = m.auto_names = True
         m.duration_ns = summary.last_ns
         m.start_time_ns = reader.info.start_time_ns
         m.warnings = reader.info.warnings

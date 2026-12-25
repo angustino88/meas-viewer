@@ -21,6 +21,7 @@ You need a current browser, such as Edge, Chrome or Firefox, and your company ac
 | Keep a view, or give results to others | [Keep and share your work](#keep) |
 | Look for a problem together with others | [Look at a recording together](#live) |
 | Look at frames and check a bus | [Bus logs and trace](#trace), [Bus health](#bus-health) |
+| See trouble codes (DTCs), and read other diagnostics of a tester | [Diagnostics](#diagnostics) |
 | See the car, the traffic and the driver assistance | [The vehicle view](#vehicle) |
 | Let an AI find signals | [AI suggestions](#ai) |
 | Manage people and storage | [Administration](#administration) |
@@ -137,7 +138,7 @@ Your administrator can set other times and sizes.
 Tick the recordings in the list. With `Shift`, all up to the last one are ticked. Then you can:
 
 - **Open together:** look at them one after the other with the same signals, see [Files as tabs](#tabs)
-- **Move to** another workspace. Bookmarks, computed signals and DBC files go with them
+- **Move to** another workspace. Bookmarks, computed signals, DBC files and names of the diagnostics go with them
 - **Keep** them, **Check again**, or **Delete** them
 
 ![Three recordings are ticked](select-files.png)
@@ -772,6 +773,203 @@ It also finds out by itself how a checksum is calculated: it tries the usual kin
 
 ![The load of the CAN channels](bus-load.png)
 
+# Diagnostics {#diagnostics}
+
+The panel **Diagnostics** reads what a tester and the ECUs have said to each other on CAN, CAN FD and Ethernet (DoIP): trouble codes (DTCs), identifiers such as the VIN, sessions, routines and software downloads. The language is UDS, ISO 14229-1. You do not need a DBC or ARXML file.
+
+## Read requests and responses {#read-diagnostics}
+
+1. Open a BLF or ASC file, and click **Diagnostics** below the graph. **Messages** is open.
+2. Each row is a request with the response of one ECU. Click a row: P1 goes there, and the right side shows both messages.
+3. On the right, move the mouse over a line. Its bytes are marked.
+4. Click the small arrow in front of a DTC to see its status alone.
+5. **Trace** in the first column shows the frames of this ECU and the tester at this time.
+
+![The answer with 11 DTCs. The bytes of the first one are marked](diagnostics.png)
+
+| Column | Meaning |
+|---|---|
+| **Request → response** | The CAN IDs of the tester and of the ECU. On Ethernet: their addresses |
+| **Service** | What was asked for. `0x19` reads DTCs, `0x22` reads data, `0x14` clears DTCs |
+| **Response** | The answer in a few words. A refusal is red, with its code (NRC) |
+| **After** | How long the ECU has needed. `+1`: it has asked once for more time |
+
+## Find a message {#find-diagnostics}
+
+| You want to | Do this |
+|---|---|
+| Find a DTC, an identifier or a word | Type it into the search: `P0301`, `VIN`, `0xF190`, `0x22`. With several words, all must fit |
+| See only one ECU or one service | Choose it in **All ECUs** or **All services** |
+| See what was refused | Choose **Negative responses** in **All results** |
+| See requests without an answer | Choose **No answer** in **All results** |
+| See messages with lost frames or wrong lengths | Choose **Damaged or unusual** in **All results** |
+| Also see the service that only keeps the session open | Tick **Tester present** |
+
+The arrow above the list saves what it shows as CSV.
+
+::: note
+Some data stay as bytes. A message does not say how long the data of an identifier are, or what they mean. Meadas says so, and does not guess. A file with [names and units](#diagnostic-names) helps.
+:::
+
+## Trouble codes (DTCs) {#dtcs}
+
+**DTCs** lists every trouble code of each ECU once, with all that the recording says about it.
+
+1. Click **DTCs** in the panel **Diagnostics**. Codes that had a fault come first.
+2. Click a DTC. Its history is on the right: each new status, and when it was cleared.
+3. **Message** opens the message with all its bytes. **Trace** shows its frames.
+4. Below the history, open the **Snapshots and extended data** that the tester has read.
+
+![The history of a DTC that was cleared and came back](dtcs.png)
+
+| Column | Meaning |
+|---|---|
+| **First status** | The status when the DTC was read for the first time. Move the mouse over it to see all bits |
+| **Last status** | What is known at the end of the recording |
+| **Changes** | How often the status was another one than before |
+| **Cleared (s)** | When the ECU has cleared the DTC, the last time |
+| **Back (s)** | When the DTC had a fault again after that |
+
+The search also finds the names of DTCs, if a [file](#diagnostic-names) has them. To see only some DTCs, choose in **All DTCs**: **With a fault**, **Failed at the end**, **Confirmed at the end**, **Status changed**, **Cleared** or **Back after clearing**.
+
+::: note
+**not reported any more** means that the tester has asked for a status that the DTC had before, and the ECU did not name it. **later not asked for** means that the tester only asked for other status bits. Then nobody knows if the DTC is still there.
+:::
+
+## Diagnostics over Ethernet (DoIP) {#diagnostic-ethernet}
+
+Newer cars often use Ethernet for diagnostics. If the BLF or ASC file has the Ethernet frames of the tester, everything in this chapter works in the same way.
+
+1. Open the file, and click **Diagnostics**. The column **Ch** shows `IP1` for Ethernet channel 1.
+2. Each ECU has an address, such as `0x1001`, and no CAN ID. Each message says from whom to whom it goes, so you enter nothing in **Identifiers**.
+3. **Trace** shows all frames of DoIP at this time. A frame can have several messages, and a long message needs several frames.
+
+![A tester that talks to two ECUs over Ethernet. One ECU cannot be reached](diagnostics-ethernet.png)
+
+| You see | Meaning |
+|---|---|
+| `0x0E80 → 0x1001` | The tester `0x0E80` asks the ECU `0x1001` |
+| `0x0E80 → 0xE400, 0x1002` | The tester asks several ECUs at once with the address `0xE400`. This is the answer of `0x1002` |
+| **Not delivered**, with a reason | The car has refused the message. The ECU has never got it. **No answer** in **All results** finds these too |
+| **Some diagnostics over Ethernet are encrypted** | The tester uses a secure connection (TLS). Nobody can read it from a recording |
+
+::: note
+Files of Wireshark (PCAP) cannot be opened yet. Record the Ethernet channel as BLF or ASC.
+:::
+
+## Names and units {#diagnostic-names}
+
+The standard has names for only a few identifiers, and none for trouble codes. A file adds those of your ECUs. Then you read **Engine speed = 1726 rpm** instead of `1A F8`, and **P0301-00 Cylinder 1 misfire** instead of only the code.
+
+| You have | Do this |
+|---|---|
+| A description of the ECUs, as a PDX, ODX-D or CDD file | [Use it](#diagnostic-odx). It has names, units, texts and snapshots |
+| Only a list, or nothing | [Write a CSV file](#diagnostic-csv) |
+| Several files | Use them together. If several have the same DID or DTC, a CSV file goes first, then PDX and ODX-D, then CDD |
+
+## Use a PDX, ODX-D or CDD file {#diagnostic-odx}
+
+The people who develop or test an ECU often have such a file:
+
+- **ODX-D** is the format of a standard. Many programs can save it.
+- **PDX** is a ZIP file with several ODX files inside.
+- **CDD** is the format of CANdelaStudio. If you can get the same ECU as PDX or ODX-D, use that one: Meadas can read more of it. The format CDD is not public, so compare one or two values with another tool first.
+
+To use the file:
+
+1. In the panel **Diagnostics**, click **Names**.
+2. Click **Choose file** and choose the file.
+3. The table shows each ECU of the recording. Look at **In this file**: is it the right one?
+4. If the file has variants of an ECU, choose the one in your vehicle.
+
+![Each ECU of the recording with its variant in the file](diagnostics-variant.png)
+
+| In the list | Meaning |
+|---|---|
+| **Automatic** | The ECU in the file with the same CAN IDs, or the same address on Ethernet. Of its variants, only what they all have is used |
+| **Automatic: not found** | No ECU in the file has these CAN IDs or this address, or several have them. Choose one, or leave it |
+| A variant | Everything of this variant |
+| **Do not use this file** | This ECU gets nothing from the file |
+
+::: note
+Choose the right variant. Two variants can have another factor for the same value. With the wrong one, the value is wrong, and Meadas cannot see that. If you do not know the variant, keep **Automatic**, or read the software version in **Messages** and ask the people who made the file.
+:::
+
+- **Where a name is from:** click a message. Below its bytes you see **Names from** with the file and the variant.
+- **Parts that cannot be read:** the dialog says how many there are. Their data stay as bytes, all others are fine.
+- **CDD files without CAN IDs:** some have none, and Meadas finds no Ethernet addresses in them. Then the list says **Automatic: not found**, and you choose the ECU.
+- **Later recordings** get the file and the variant by themselves. Look at the variant again when it is another vehicle.
+
+## Write a CSV file {#diagnostic-csv}
+
+1. In the panel **Diagnostics**, click **Names**.
+2. Click **Save a file to fill in**. It has a line for each identifier (DID) and each DTC of the recording that no other file describes.
+3. Open it in Excel, fill in the column `name`, and save it as CSV. You can leave lines without a name.
+4. Click **Choose file** and choose it. The names are in **Messages** and in **DTCs** now.
+
+![A file with names is used for this recording](diagnostics-names.png)
+
+| Column | What to write | Example |
+|---|---|---|
+| `type` | `DID` or `DTC` | `DID` |
+| `id` | The number of the DID in hexadecimal digits, or the DTC. `P0301` means all its failure types, `P0301-00` only one | `0xF40C` |
+| `ecu` | The CAN ID of the ECU, for its requests or its responses, or its address on Ethernet. Empty: for all ECUs | `0x7E8`, `0x1001` |
+| `name` | The name or the text | `Engine speed` |
+| `length` | How many bytes the value has. Empty: all that follow | `2` |
+| `factor`, `offset` | Value = factor · number + offset | `0.25`, `0` |
+| `unit` | The unit | `rpm` |
+| `signed` | `yes` if the number can be negative | `no` |
+
+- **Text or bytes:** leave `factor`, `offset`, `unit` and `signed` empty.
+- **Several values in one DID:** write a line for each of them with the same `id`, in the order of the bytes.
+- **A new version:** choose a file with the same name again. It replaces the old one in this recording.
+- **Later recordings** in the same workspace use the file by themselves, if they have these ECUs. The cross next to a file stops that.
+- **Several files** can be used together. Everybody in the workspace sees the names.
+
+::: note
+If the length in the file is wrong, Meadas shows the bytes and says so. If a line cannot be read, the whole file is refused, and the message names the line.
+:::
+
+## See values as curves {#diagnostic-curves}
+
+Many testers read the same value again and again, for example the engine speed. Meadas makes a signal of each such number, so you see it in the graph like any other signal.
+
+1. Use a [file with names and units](#diagnostic-names). Only the file says which bytes are a number.
+2. In **Messages**, click a response to `0x22`.
+3. On the right, above the bytes, click **Draw** with the name of the value. With one probe, P1 stands at this response.
+
+![The engine speed, as a tester has read it](diagnostics-curves.png)
+
+All these signals are also in the signal list, below **Diagnostics** with the CAN ID or the address of the ECU. The search finds them by name and by number, such as `0xF40C`.
+
+- **Each point** is one response of the ECU. Between two points, nobody has asked.
+- **States** such as "on" and "off" are shown with their texts.
+- **A text among numbers**, such as "not available", makes a gap in the curve.
+- **Everything else works as usual:** P1 and P2, statistics, **Events**, computed signals, comparing and the export.
+
+::: note
+When you choose another file or variant, the curves change too. Look again at values that you have written down before.
+:::
+
+| You miss a signal | Reason |
+|---|---|
+| The value is a text or bytes, such as the VIN | Only numbers become curves |
+| It is in a list whose length changes | Nobody knows which entry is the same one in the next response |
+| It was written (`0x2E`), or is in a snapshot | Only what was read with `0x22` becomes a curve |
+| You have entered your own CAN IDs in **Identifiers** | Curves are only made for the ECUs that Meadas finds by itself |
+
+## When an ECU is missing {#diagnostic-ids}
+
+Meadas finds the CAN IDs by itself, from what the frames contain. To change them:
+
+1. Click **Identifiers**.
+2. Enter the ID of the requests and the ID of the responses of each ECU. **Add ECU** makes a new line.
+3. Click **Use these identifiers**. **Find automatically** goes back.
+
+![The identifiers that were found](diagnostics-identifiers.png)
+
+ECUs on Ethernet are not in this list, because they need no CAN IDs. They are always found.
+
 # The vehicle view {#vehicle}
 
 The panel **Vehicle** (`Shift` `V`) draws the car at P1, from the signals in the recording. It shows its path, its lamps and doors, and everything that its radars and cameras saw. When P1 moves, the car moves.
@@ -963,6 +1161,7 @@ The installation, the login and all settings of the server are described in the 
 | Signals of one pattern in **Events** | 5,000 |
 | Windows in one live session | 50 |
 | Values in one export | 10 million |
+| Messages in **Diagnostics** | The first 100,000 |
 | Stay signed in | 12 hours |
 
 Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and K-Line, raw CAN frames inside MF4 files, and J1939 messages longer than 8 bytes.
@@ -999,6 +1198,9 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 **The counter or checksum of my message is not checked.**
 : Look into **Bus health**, **Counters and CRCs**. If the signal is not in the list, add its name in **Counter and CRC names**. If the result is unknown, choose the algorithm.
 
+**“Diagnostics” finds nothing, although a tester was connected.**
+: The logger must have recorded the channel of the tester. If you know the CAN IDs, enter them in **Identifiers**. Encrypted diagnostics over Ethernet, and CAN with an address in the first byte of each frame, cannot be read yet.
+
 **A bus off is shown as “Unknown state”.**
 : BLF files only hold a code for it that is not publicly described. Save the log as ASC to see its name.
 
@@ -1023,5 +1225,7 @@ These recordings are invented, so you can use them for training and demonstratio
 | `country_road.blf` | Overtaking (28). Deer on the road (54). Faults of the camera and the radar (40 to 66) |
 | `roadworks.blf` | The car steers around a lost box (57 to 60). Leaves the lane (46). A car behind brakes late (94) |
 | `parking.blf` | Leaves a parking place (4 to 22). A door opens in front of a bicycle (59 to 62). Electric car |
+| `diagnostics.blf` | Needs no DBC file. Open **Diagnostics**, and choose `diagnostics_names.csv` in **Names**: 11 DTCs are read (12) and cleared (18), one of them comes back (27), an ECU does not answer (21), an answer with a lost frame (24.8), a software download (30 to 35) |
+| `diagnostics_ethernet.blf` | Diagnostics over Ethernet. Open **Diagnostics**, and choose `diagnostics_ethernet_names.csv` in **Names**: two DTCs are read (4) and cleared (5.4), one of them comes back (16.5), engine speed and vehicle speed as curves (7 to 16), an ECU that cannot be reached (20), an answer with a lost frame (21) |
 
 For your own cars, there are empty mapping tables: `docs/vehicle_mapping_template.csv` for one sensor, and `docs/vehicle_mapping_template_sensors.csv` for several.

@@ -120,8 +120,8 @@ def remove_workspace(workspace_id: str) -> None:
         removals, files = workspaces.remove(s, w)
     for job in removals:
         jobs.dispatch(job)
-    for database_id in files:
-        get_storage().database_path(database_id).unlink(missing_ok=True)
+    for path in files:
+        path.unlink(missing_ok=True)
 
 
 def used_percent() -> float:

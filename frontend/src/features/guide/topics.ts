@@ -1,5 +1,6 @@
 import { run, type Command, type BottomPanel, useLayout } from '../workspace/shortcuts'
 import busHealth from './pictures/bus-health.webp'
+import diagnostics from './pictures/diagnostics.webp'
 import events from './pictures/events.webp'
 import exporting from './pictures/export.webp'
 import files from './pictures/files.webp'
@@ -106,6 +107,24 @@ export const TOPICS: Topic[] = [
     ],
     tips: ['**Messages** shows the cycle time and the longest gap of every message, next to the planned one. Click **Findings** or **Longest** there to see the worst first.'],
     open: { label: 'Open the bus health', run: panel('bus') },
+  },
+  {
+    id: 'diagnostics', title: 'Read trouble codes (DTCs)', picture: diagnostics, manual: 'dtcs', canLogOnly: true,
+    steps: [
+      'Open **Diagnostics**. Requests of a tester and the responses of the ECUs are found by themselves, for UDS on CAN, CAN FD and Ethernet (DoIP). No file is needed.',
+      'Click **DTCs** to see each trouble code of every ECU once. **Messages** has all requests with their responses.',
+      'Choose what you look for in **All DTCs**, such as **Back after clearing**.',
+      'Click a DTC to see its history on the right: each new status, and when it was cleared.',
+      'An ECU on CAN is missing? Enter its CAN IDs in **Identifiers**.',
+    ],
+    tips: [
+      '**Message** in the history opens the message with all its bytes, and **Trace** its frames.',
+      '**not reported any more** means that the tester has asked for the DTC, and the ECU did not name it. **later not asked for** means that nobody knows.',
+      'In **Messages**, **All results** finds negative responses, requests without an answer, and damaged messages.',
+      '**Names** reads a PDX, ODX-D or CDD file of your ECUs, or a CSV file, with the names of DIDs and DTCs and the units of the data. Without it, most data stay as bytes.',
+      'With such a file, numbers that the tester has read are signals too. Click a response to 0x22 in **Messages**, then **Draw** above its bytes.',
+    ],
+    open: { label: 'Open the diagnostics', run: panel('diagnostics') },
   },
   {
     id: 'rule', title: 'Make your own check', picture: rule, manual: 'quick',

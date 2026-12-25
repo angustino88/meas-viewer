@@ -1,0 +1,7 @@
+type,id,ecu,name,length,factor,offset,unit,signed
+DID,0xF189,,Software version,4,,,,
+DID,0xF40C,0x1001,Engine speed,2,0.25,0,rpm,no
+DID,0xF40D,0x1001,Vehicle speed,1,1,0,km/h,no
+DTC,P0301,,Cylinder 1 misfire,,,,,
+DTC,P0100,,Air mass sensor circuit,,,,,
+DTC,C0030-62,0x1002,Brake pressure signals do not agree,,,,,

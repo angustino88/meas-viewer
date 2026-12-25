@@ -230,6 +230,7 @@ class Measurement(Base):
     # DBC files may still be attached by themselves: that was not done yet, and the user has
     # not attached or removed one.
     auto_dbc: Mapped[bool] = mapped_column(default=True)
+    auto_names: Mapped[bool] = mapped_column(default=True)  # the same for NamesFile
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     last_opened_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     # None: not known, because an older version has not kept it
@@ -325,6 +326,53 @@ class DatabaseChoice(Base):
     used_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
 
+class NamesFile(Base):
+    """Names and units for the diagnostics of ECUs, see uds_catalog.py."""
+
+    __tablename__ = "names_files"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "checksum", name="uq_names_workspace_checksum"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", name="fk_names_workspace")
+    )
+    filename: Mapped[str] = mapped_column(String(255))
+    checksum: Mapped[str] = mapped_column(String(64))
+    dids: Mapped[int] = mapped_column(Integer)
+    dtcs: Mapped[int] = mapped_column(Integer)
+    # Numbers of the ECUs that it names, see buses.ecu_number. Empty: a CSV file is for all of
+    # them, and another one does not say it
+    ecus: Mapped[list] = mapped_column(JSON, default=list)
+    format: Mapped[str] = mapped_column(String(8), default="csv", server_default="csv")
+    # ECUs and their variants, see schemas.NamesLayer. Empty for a CSV file
+    layers: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
+    unread: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # As in NamesAttachment, for later recordings
+    choices: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
+    # Later recordings get it by themselves: the name of the last one to which it was attached
+    used_in: Mapped[str | None] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
+class NamesAttachment(Base):
+    """A file with names that is used for one recording."""
+
+    __tablename__ = "names_attachments"
+
+    measurement_id: Mapped[str] = mapped_column(
+        ForeignKey("measurements.id", ondelete="CASCADE"), primary_key=True
+    )
+    file_id: Mapped[str] = mapped_column(ForeignKey("names_files.id"), primary_key=True)
+    same_as: Mapped[str | None] = mapped_column(String(255))  # attached by itself, as in this one
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    # What the user has chosen: number of an ECU: name of a layer, or empty for none
+    choices: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
+
+    file: Mapped[NamesFile] = relationship()
+
+
 class DatabaseReview(Base):
     """Somebody has looked at one difference of two database files."""
 
@@ -381,7 +429,7 @@ class ChannelGroup(Base):
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     measurement_id: Mapped[str] = mapped_column(ForeignKey("measurements.id", ondelete="CASCADE"))
-    kind: Mapped[str] = mapped_column(String(8))  # native | decoded | computed
+    kind: Mapped[str] = mapped_column(String(8))  # native | decoded | computed | uds
     name: Mapped[str] = mapped_column(String(255))
     source: Mapped[str] = mapped_column(String(255), default="")
     sample_count: Mapped[int] = mapped_column(BigInteger, default=0)
@@ -392,8 +440,11 @@ class ChannelGroup(Base):
     attachment_id: Mapped[str | None] = mapped_column(
         ForeignKey("database_attachments.id", ondelete="CASCADE")
     )
-    message_id: Mapped[int | None] = mapped_column(BigInteger)  # DBC frame ID
-    source_address: Mapped[int | None] = mapped_column(Integer)  # J1939
+    # DBC frame ID. uds: the channel and the identifier of the responses, see buses.pack
+    message_id: Mapped[int | None] = mapped_column(BigInteger)
+    source_address: Mapped[int | None] = mapped_column(Integer)  # J1939. uds: the DID
+    # uds: of what the files with names say. Another one means other values.
+    fingerprint: Mapped[str | None] = mapped_column(String(16))
 
     measurement: Mapped[Measurement] = relationship(back_populates="groups")
     signals: Mapped[list[Signal]] = relationship(
