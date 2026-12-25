@@ -384,7 +384,7 @@ function createCurves(signals: PlottedSignal[], keyOf: (s: PlottedSignal) => str
     if (!inside) return
     inside = false
     ring.hidden = true
-    useHover.setState({ at: null, id: null })
+    if (useHover.getState().at) useHover.setState({ at: null, id: null }) // else the pointer is in the legend already
   }
 
   const plugin: uPlot.Plugin = {

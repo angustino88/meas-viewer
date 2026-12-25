@@ -424,7 +424,7 @@ The **star** makes a display the standard of the workspace. It opens by itself i
 
 ## Look at a recording together {#live}
 
-In a **live session**, several people look at one recording at the same time, each on their own computer. One person has control. The others see the same: signals, time, probes, and the panels below.
+In a **live session**, several people look at one recording at the same time, each on their own computer. One person has control. The others see the same: signals, time, probes, and the panels below, with the same rows of the trace.
 
 1. Open the recording. The others must be able to open it too, see [Share a workspace](#share).
 2. Click **Live**, or press `Shift` `J`. Then click **Start live session**. You have control.
@@ -432,12 +432,14 @@ In a **live session**, several people look at one recording at the same time, ea
 
 ![Bob sees what Ann does, and where Ann points](live.png)
 
-A dotted line with a name shows where somebody else points in the graph. The bar at the top shows who is there.
+The bar at the top shows who is there. When somebody points at the graph, the others see a dot at the same place, with the name of the person and of the signal. Pointing at a signal in the legend works too.
+
+To say “look here”, hold `Alt` and click in the graph. The others see a large ring there for a few seconds.
 
 | If you want to | Do this |
 |---|---|
 | Show something yourself | **Take control**. The others now see what you do |
-| Look at something else for a moment | Just do it: zoom, move a probe, or open another panel. The others do not see it |
+| Look at something else for a moment | Just do it: zoom, move a probe, scroll the trace, or open another panel. The others do not see it |
 | See the same as the others again | **Follow** and the name of the person who has control |
 | Go back to your own view | **Leave** |
 | Leave, but keep what you see now | **Leave with this view** |
@@ -924,6 +926,7 @@ The installation, the login and all settings of the server are described in the 
 | `Shift` `S`, `Shift` `C`, `Shift` `R` | Save a picture, copy it, save a video |
 | `Shift` `A` / `Shift` `O` | Compare / open more files as tabs |
 | `Shift` `J` | Live session |
+| `Alt` and a click in the graph | In a live session: show the others a place |
 | `Alt` `PageDown` / `Alt` `PageUp` | Next / previous file |
 | `P` / `Ctrl` `Enter` | Lower panel / signal list on or off |
 | `F1` / `Shift` `F1` | All keys / guide |

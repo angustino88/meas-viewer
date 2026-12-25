@@ -24,7 +24,8 @@ def _out(s: Db, x: LiveSession, known: int | None = None) -> LiveOut:
                 client=p.client,
                 name=p.user.display_name,
                 following=p.following,
-                pointer_ns=p.pointer_ns,
+                pointer=p.pointer,
+                mark=p.mark,
             )
             for p in people
         ],
@@ -57,7 +58,8 @@ def sync(measurement_id: str, body: LiveSync, s: Db, user: CurrentUser) -> LiveO
     if body.state is not None:
         check_size(body.state)
     x = live.find(s, measurement_id)
-    live.note(s, x, user, body.client, body.state, body.following, body.pointer_ns)
+    seen = body.model_dump(include={"following", "pointer", "mark"})
+    live.note(s, x, user, body.client, body.state, **seen)
     s.commit()
     return _out(s, x, body.known)
 

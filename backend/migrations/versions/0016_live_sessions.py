@@ -26,7 +26,8 @@ def upgrade() -> None:
         sa.Column("client", sa.String(length=32), nullable=False),
         sa.Column("user_id", sa.String(length=32), nullable=False),
         sa.Column("following", sa.Boolean(), nullable=False),
-        sa.Column("pointer_ns", sa.BigInteger(), nullable=True),
+        sa.Column("pointer", sa.JSON(none_as_null=True), nullable=True),
+        sa.Column("mark", sa.JSON(none_as_null=True), nullable=True),
         sa.Column("joined_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("seen_at", sa.DateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(

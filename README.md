@@ -503,12 +503,19 @@ the others see the same.
 
 | Seen by all | Own for each person |
 |---|---|
-| Signals, lanes, colors, limits and Y axes | Dark mode and the size of the panels |
-| Time range, probes and selected signals | How far the trace and the lists are scrolled |
+| Signals, lanes, colors, limits and Y axes | Dark mode, and the size of the window and its panels |
+| Time range, probes and selected signals | How far the lists, and the trace in fixed position, are scrolled |
 | The open panel and the choices in it | Dialogs, exports and videos |
 | Recordings to compare with | Columns of the trace |
-| Where each person points in the graph | |
+| Rows of the trace: where it is scrolled, the selected frame, and the frames that show their signals | |
+| Where each person points in the graph and its legend, with the name of the signal | |
 
+- `Alt` and a click in the graph or its legend shows a place to all for 6 seconds. It selects and moves nothing. Who looks around alone gets a
+  message with the signal and the time instead.
+- A pointer is a dot at the same height of the lane, because windows have different sizes. When one of the two looks around alone, their
+  scales can be different, so only the time, the lane and the name of the signal are shown.
+- The trace shows the row in the middle that was clicked last, or that is in the middle for the one with control. **Link to probe** does
+  not move the trace of the others by itself.
 - Everyone can **Take control**, also with the role **Can view**. The rights to change something stay as they are.
 - Who changes something without control looks around alone, until they click **Follow**. Nothing of that reaches the others.
 - When the person with control leaves, nobody has it, and the view stays until somebody takes it.
@@ -1625,7 +1632,8 @@ Rules worth knowing before changing code:
 
 - A live session is two tables, `live_sessions` and `live_people`, because the API runs in several processes. Every window asks twice a second
   (`features/live/live.ts`), and each request checks the access again. What is shown is described in `features/live/look.ts` by the names of the
-  signals, as in a display. The server does not look into it, so another choice that all should see is only added there.
+  signals, as in a display. The server does not look into it, so another choice that all should see is only added there. A pointer is a
+  part of its lane and the IDs of the signals (`features/live/pointer.ts`), because no two windows have the same size.
 
 Settings are environment variables that start with `MV_`, listed in `backend/app/core/config.py`.
 

@@ -525,7 +525,9 @@ class LivePerson(Base):
     client: Mapped[str] = mapped_column(String(32), primary_key=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     following: Mapped[bool] = mapped_column(default=True)  # not looking around alone
-    pointer_ns: Mapped[int | None] = mapped_column(BigInteger)  # where the mouse is in the graph
+    # Where the mouse is in the graph, and what was marked for the others. See LivePointer.
+    pointer: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+    mark: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     joined_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     seen_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 

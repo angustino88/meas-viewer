@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ApiError } from '../../api/client'
 import { queryClient } from '../../api/queryClient'
-import type { Group, SignalInfo } from '../../api/types'
+import type { Group, LivePointer, SignalInfo } from '../../api/types'
+import { useHover } from '../graph/hover'
+import { changePlace, useTracePlace } from '../trace/state'
 import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
 import { follow, startLive, takeControl } from './live'
 import { lookNow } from './look'
-import { isGuest, leads, resetLive, useLive } from './state'
+import { isGuest, isLed, leads, resetLive, useLive } from './state'
 
 const server = vi.hoisted(() => ({ joinLive: vi.fn(), syncLive: vi.fn(), leadLive: vi.fn(), leaveLive: vi.fn(async () => {}), channels: vi.fn() }))
 const session = vi.hoisted(() => ({ flushSession: vi.fn(async () => {}), keepSession: vi.fn() }))
@@ -23,10 +25,10 @@ const groups = [{ id: 'g1', name: 'Engine', kind: 'native', source: '', sample_c
 const state = () => useWorkspace.getState()
 
 /** What the server knows. */
-let there: { leader: string | null; seq: number; state: unknown; signals: string }
+let there: { leader: string | null; seq: number; state: unknown; signals: string; mark: LivePointer | null }
 const answer = (client: string, known = 0) => ({
   leader: there.leader, seq: there.seq, state: known === there.seq ? null : there.state, bookmarks: '', signals: there.signals,
-  people: [{ client: ANN, name: 'Ann', following: true, pointer_ns: null }, { client, name: 'Bob', following: true, pointer_ns: null }],
+  people: [{ client: ANN, name: 'Ann', following: true, pointer: null, mark: there.mark }, { client, name: 'Bob', following: true, pointer: null, mark: null }],
 })
 /** Ann shows these times. */
 const annShows = (start: number, end: number) => { there.seq += 1; there.state = JSON.parse(JSON.stringify({ ...lookNow(groups), time: { view: { start, end }, probes: null, probeCount: 0, activeProbe: 'p1' } })) }
@@ -48,7 +50,7 @@ beforeEach(() => {
   state().reset()
   state().setDuration(1000)
   state().add(groups[0]!.signals[0]!, groups[0]!)
-  there = { leader: ANN, seq: 1, state: null, signals: '' }
+  there = { leader: ANN, seq: 1, state: null, signals: '', mark: null }
   annShows(100, 200)
   server.joinLive.mockImplementation(async (_: string, client: string, look: unknown) => { if (!there.leader) Object.assign(there, { leader: client, state: look }); return answer(client) })
   server.syncLive.mockImplementation(async (_: string, x: { client: string; known: number }) => answer(x.client, x.known))
@@ -132,6 +134,67 @@ it('tells the one who has started the session that somebody else has control now
   await wait()
   expect(useLayout.getState().toast).toBe('Ann has control now')
   expect(useLive.getState().before).toMatchObject({ look: { time: { view: null } } })
+})
+
+/** A click over the graph, or somewhere else. */
+const click = (altKey: boolean, graph = true) => {
+  const event = Object.assign(new Event('click', { cancelable: true }), { altKey })
+  Object.defineProperty(event, 'target', { value: { closest: () => (graph ? {} : null) } })
+  dispatchEvent(event)
+  return event.defaultPrevented
+}
+
+it('shows the others a place for some seconds with Alt+click', async () => {
+  await wait(10)
+  useHover.setState({ at: null, id: 'a' }) // at the signal in the legend
+  const asked = server.syncLive.mock.calls.length
+  expect(click(false)).toBe(false)
+  expect(click(true, false)).toBe(false)
+  expect(useLive.getState().mark).toBeNull()
+  expect(click(true)).toBe(true)
+  await wait(10)
+  expect(server.syncLive.mock.calls.length).toBe(asked + 1) // at once
+  expect(lastAsked()).toMatchObject({ mark: { t: null, lane: 'a', signal: 'a' }, following: true })
+  await wait(7000)
+  expect(lastAsked()).toMatchObject({ mark: null, pointer: { signal: 'a' } })
+  useHover.setState({ id: null })
+  await wait()
+  expect(lastAsked()).toMatchObject({ pointer: null })
+})
+
+it('tells who looks around alone about a mark, only once', async () => {
+  await wait(10)
+  there.mark = { t: 2e9, y: 0.5, lane: 'a', signal: 'a' }
+  await wait()
+  expect(useLayout.getState().toast).toBeNull()
+  act()
+  useWorkspace.setState({ view: { start: 0, end: 200 } })
+  await wait()
+  there.mark = { t: 3e9, y: 0.5, lane: 'a', signal: 'a' }
+  await wait()
+  expect(useLayout.getState().toast).toBe('Ann shows Speed at 3.000 s')
+  useLayout.setState({ toast: null })
+  await wait()
+  expect(useLayout.getState().toast).toBeNull()
+})
+
+it('goes to the same rows of the trace, and lets this person scroll away', async () => {
+  await wait(10)
+  changePlace({ middle: 700, selected: { row: 705, frame: 9000 }, open: [9000] })
+  const place = useTracePlace.getState().place
+  annShows(300, 500)
+  changePlace({ middle: 3, selected: null, open: [] }) // as if it had never been there
+  await wait()
+  expect(useTracePlace.getState()).toEqual({ place, wanted: place })
+  expect(isLed()).toBe(true)
+  act('wheel')
+  changePlace({ middle: 900 })
+  await wait()
+  expect(useLive.getState().following).toBe(false)
+  expect(isLed()).toBe(false)
+  follow()
+  await wait(10)
+  expect(useTracePlace.getState().place.middle).toBe(700)
 })
 
 it('reads new signals before it shows them', async () => {

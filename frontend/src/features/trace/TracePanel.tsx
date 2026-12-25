@@ -1,11 +1,12 @@
 import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { type KeyboardEvent, type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type KeyboardEvent, type MouseEvent, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import type { Frame, Group, Measurement, TraceColumn, TraceFilter, TraceSort } from '../../api/types'
 import { formatCount, formatSeconds, parseSeconds } from '../../shared/format'
 import { Icon, IconButton, Notice } from '../../shared/ui'
 import { useBookmarks } from '../analysis/bookmarks'
+import { isLed, useLive } from '../live/state'
 import { useDebounced } from '../workspace/data'
 import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
@@ -22,7 +23,7 @@ import type { Place } from './place'
 import { revealBytes } from './reveal'
 import { type MenuAt, RowMenu } from './RowMenu'
 import { nextSort } from './sort'
-import { changeFilter, changeSorting, NO_FILTER, useTrace } from './state'
+import { changeFilter, changePlace, changeSorting, NO_FILTER, toggled, type TracePlace, useTrace, useTracePlace } from './state'
 import { canExpand, FrameDetails, idLength, nameLength, TraceRow, TraceSheet } from './TraceRow'
 
 const ROW = 23
@@ -42,15 +43,23 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
   const [compared, setCompared] = useState<[Frame, Frame] | null>(null)
   const pattern = useMemo(() => readPattern(typed), [typed])
   const data = onlyFound ? pattern.text : ''
-  const applied = useDebounced(useMemo(() => ({ ...filter, data }), [filter, data]), 250)
+  // By its content: a display or a live session can bring the same filter again, which must not move the rows.
+  const filterText = JSON.stringify({ ...filter, data })
+  const applied = useDebounced(useMemo((): TraceFilter => JSON.parse(filterText), [filterText]), 250)
   // A row in fixed position stays, also when its data does not change.
   const inView = useMemo(() => (fixed ? { ...applied, changed: '' as const } : applied), [applied, fixed])
   const bookmarks = useBookmarks(m.id).data
   const [base, setBase] = useState(0)
-  const [open, setOpen] = useState<Set<number>>(new Set())
+  const open = useTracePlace((s) => s.place.open)
+  const wanted = useTracePlace((s) => s.wanted)
+  // In a live session, the trace goes where that of the one with control is, and not to the probe by itself.
+  const led = useLive(isLed)
+  const byHand = useRef(false) // scrolled by this person, since then
+  const turn = useRef(0) // the last one to say where to go wins
   const [selected, setSelected] = useState<Frame | null>(null)
   const [marked, setMarked] = useState<Frame | null>(null) // the second row, with Shift
-  const sort = sorting.all
+  const sortText = JSON.stringify(sorting.all)
+  const sort = useMemo((): TraceSort => JSON.parse(sortText), [sortText])
   const [goto, setGoto] = useState('')
   const [message, setMessage] = useState<string | null>(null)
   const body = useRef<HTMLDivElement>(null)
@@ -98,25 +107,51 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
   const longestId = Math.max(0, ...items.map((i) => idLength(rowAt(i.index))))
   if (longestId > ids) setIds(longestId)
 
-  useEffect(() => { setBase(0); setOpen(new Set()); body.current?.scrollTo({ top: 0 }) }, [applied, sort])
+  useEffect(() => {
+    setBase(0)
+    if (!led) changePlace({ open: [] })
+    body.current?.scrollTo({ top: 0 })
+  }, [applied, sort])
+
+  const scrolling = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(scrolling.current), [])
+  function onScroll() {
+    clearTimeout(scrolling.current)
+    scrolling.current = setTimeout(() => {
+      if (!body.current?.clientHeight || (isLed() && !byHand.current)) return
+      const at = body.current.scrollTop + body.current.clientHeight / 2
+      const item = virtual.getVirtualItems().filter((i) => i.start <= at).at(-1)
+      if (item) changePlace({ middle: latestBase.current + item.index })
+    }, 150)
+  }
+  const latestBase = useRef(base)
+  latestBase.current = base
 
   const pendingScroll = useRef<number | null>(null)
-  function showRow(offset: number) {
+  const align = useRef<'center' | 'start'>('center')
+  function showRow(offset: number, to: 'center' | 'start' = 'center') {
+    align.current = to
     const start = offset >= base && offset < base + WINDOW ? base : Math.max(0, Math.floor(offset / BLOCK) * BLOCK - WINDOW / 2)
     if (start !== base) setBase(start)
     pendingScroll.current = offset - start
+    again()
   }
+  const [, again] = useReducer((x: number) => x + 1, 0)
   useEffect(() => {
     if (pendingScroll.current === null || !shown) return
-    virtual.scrollToIndex(Math.min(pendingScroll.current, shown - 1), { align: 'center' })
+    virtual.scrollToIndex(Math.min(pendingScroll.current, shown - 1), { align: align.current })
     pendingScroll.current = null
   })
   async function seek(t: number) {
+    const mine = ++turn.current
+    byHand.current = true
     try {
       const { offset } = await api.seek(m.id, applied, sort, t)
+      if (mine !== turn.current) return
       showRow(offset)
       const [frame] = await api.frames(m.id, applied, sort, offset, 1)
-      setSelected(frame ?? null)
+      if (mine !== turn.current) return
+      choose(frame ?? null, offset)
       setMarked(null)
       setMessage(null)
     } catch (e) {
@@ -124,15 +159,42 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
     }
   }
 
+  function choose(frame: Frame | null, row: number) {
+    setSelected(frame)
+    changePlace(frame ? { selected: { row, frame: frame.frame }, middle: row } : { selected: null })
+  }
+
   // Follow the active probe, but only after it has come to rest.
   const target = useDebounced(probes?.[activeProbe] ?? null, 200)
   const own = useRef<number | null>(null)
   useEffect(() => {
-    if (visible && !fixed && follow && target !== null && !dragging && target !== own.current) seek(target)
+    if (visible && !fixed && follow && target !== null && !dragging && target !== own.current && !led) seek(target)
   }, [target, follow, dragging, applied, visible, fixed])
 
+  // As in the window of somebody else, once the same rows are there.
+  const settled = !!count.data && JSON.stringify(applied) === filterText
+  useEffect(() => {
+    if (!wanted || !visible || fixed || !settled) return
+    useTracePlace.setState({ wanted: null })
+    void goThere(wanted)
+  }, [wanted, visible, fixed, settled, applied, sort])
+  async function goThere({ middle, selected, open }: TracePlace) {
+    const probe = useWorkspace.getState().probes?.[activeProbe] ?? null
+    if (middle === null && follow && probe !== null && !led) return seek(probe) // the own trace, that had not been open
+    const mine = ++turn.current
+    byHand.current = false
+    own.current = probe
+    // The signals of an open frame can need the whole panel.
+    if (total) showRow(Math.min(middle ?? 0, total - 1), selected && selected.row === middle && open.includes(selected.frame) ? 'start' : 'center')
+    const [frame] = selected ? await api.frames(m.id, applied, sort, selected.row, 1).catch(() => []) : []
+    if (mine !== turn.current) return
+    setSelected(frame?.frame === selected?.frame ? frame ?? null : null)
+    setMarked(null)
+  }
+
   // Fixed position: the bus as it was at the probe, or at a time of its own.
-  const [ownTime, setOwnTime] = useState<number | null>(null) // null: the end of the recording
+  const ownTime = useTracePlace((s) => s.place.time)
+  const setOwnTime = (time: number | null) => changePlace({ time })
   const moment = follow ? target : ownTime
   const latest = useQuery({
     queryKey: ['frames', m.id, 'latest', inView, moment],
@@ -197,7 +259,7 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
       setFound({ row, number: 'bytes' in what ? next.number : null, pdu: 'like' in what ? what.pdu ?? null : null })
       reveal.current = !fixed && 'bytes' in what
       if (fixed) goTo(row.t_ns)
-      else { showRow(next.offset); select(row) }
+      else { byHand.current = true; showRow(next.offset); select(row, next.offset) }
       return row
     } catch (e) {
       setMessage((e as Error).message)
@@ -228,7 +290,7 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
     if (kept(all) !== all || kept(fixed) !== fixed) changeSorting({ all: kept(all), fixed: kept(fixed) })
   }, [columns])
   useEffect(() => {
-    if (!sort && selected && (wasSorted.current || !follow || target === own.current)) seek(selected.t_ns)
+    if (!led && !sort && selected && (wasSorted.current || !follow || target === own.current)) seek(selected.t_ns)
     wasSorted.current = !!sort
   }, [applied, sort])
   // From another panel: only these messages, at this time. The filter reaches `applied` a moment later.
@@ -240,7 +302,7 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
     const wanted = { ...NO_FILTER, messages: tracing.messages && { hide: false, keys: tracing.messages } }
     useTrace.setState({ fixed: false, filter: wanted, typed: '', onlyFound: false })
     changeSorting({ all: null })
-    setSelected(null)
+    choose(null, 0)
     setArriving({ filter: wanted, t_ns: tracing.t_ns })
   }, [tracing])
   useEffect(() => {
@@ -251,7 +313,7 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
   useEffect(() => setFound(null), [applied, sort, fixed, pattern]) // its number is another one now
 
   /** With Shift, a second row: P1 and P2 go to the two frames, and the time between them is shown. */
-  function select(row: Frame, second = false) {
+  function select(row: Frame, at: number, second = false) {
     if (second && selected && row.frame !== selected.frame) {
       setMarked(row)
       if (follow) {
@@ -262,7 +324,8 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
       }
       return
     }
-    setSelected(row)
+    turn.current++
+    choose(row, at)
     setMarked(null)
     if (follow) {
       own.current = row.t_ns // the probe comes to the row, not the other way round
@@ -276,11 +339,7 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
   function toggle(index: number) {
     const row = rowAt(index)
     if (!row || !canExpand(row)) return
-    setOpen((old) => {
-      const next = new Set(old)
-      if (!next.delete(row.frame)) next.add(row.frame)
-      return next
-    })
+    changePlace({ open: toggled(open, row.frame), middle: base + index })
   }
   function onKey(e: KeyboardEvent) {
     if ((e.target as Element).closest('.frame-details') && !e.altKey) return // a button there
@@ -292,11 +351,13 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
     if (index === undefined) return
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       const row = rowAt(index + (e.key === 'ArrowDown' ? 1 : -1))
-      if (row) { select(row); virtual.scrollToIndex(index + (e.key === 'ArrowDown' ? 1 : -1)) }
+      if (row) { select(row, base + index + (e.key === 'ArrowDown' ? 1 : -1)); virtual.scrollToIndex(index + (e.key === 'ArrowDown' ? 1 : -1)) }
     } else if (e.key === 'Enter' || e.key === ' ') toggle(index)
     else return
     e.preventDefault()
   }
+
+  const hand = () => { byHand.current = true }
 
   // A display can be from a recording with more channels.
   const elsewhere = filter.channel !== null && !!channels.data && !channels.data.some((c) => c.channel === filter.channel)
@@ -371,26 +432,26 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
       </div>
       {!fixed && total > WINDOW && (
         <div className="trace-window">
-          <button type="button" disabled={base === 0} onClick={() => { setBase(Math.max(0, base - WINDOW)); body.current?.scrollTo({ top: 0 }) }}>Earlier</button>
+          <button type="button" disabled={base === 0} onClick={() => { hand(); setBase(Math.max(0, base - WINDOW)); body.current?.scrollTo({ top: 0 }) }}>Earlier</button>
           <span>Rows {formatCount(base + 1)} to {formatCount(base + shown)} of {formatCount(total)}</span>
-          <button type="button" disabled={base + WINDOW >= total} onClick={() => { setBase(base + WINDOW); body.current?.scrollTo({ top: 0 }) }}>Later</button>
+          <button type="button" disabled={base + WINDOW >= total} onClick={() => { hand(); setBase(base + WINDOW); body.current?.scrollTo({ top: 0 }) }}>Later</button>
         </div>
       )}
       {(message || error) && <Notice tone={error ? 'error' : 'warning'}>{error?.message ?? message}</Notice>}
       {fixed && <FixedTrace m={m} groups={groups} rows={latest} pinned={pinned} pins={pins} place={place} onPlace={setPlace} bookmarks={bookmarks} find={pattern.text} found={found?.row ?? null} foundPdu={found?.pdu ?? null} onStep={step} onMenu={openMenu} sort={sorting.fixed} onSort={(by) => changeSorting({ fixed: nextSort(sorting.fixed, by) })} />}
       {/* Only hidden, so that it is still at the same place afterwards. */}
-      <div className="trace-body" hidden={fixed} ref={body} role="grid" aria-rowcount={total} tabIndex={0} onKeyDown={onKey}>
+      <div className="trace-body" hidden={fixed} ref={body} role="grid" aria-rowcount={total} tabIndex={0} onScroll={onScroll} onWheel={hand} onPointerDown={hand} onKeyDown={(e) => { hand(); onKey(e) }}>
         <TraceSheet groups={groups} bytes={longest} names={names} ids={ids} sort={sort} onSort={changeSort}>
           <div className="trace-virtual" style={{ height: virtual.getTotalSize() }}>
             {items.map((item) => {
               const row = rowAt(item.index)
-              const expanded = !!row && open.has(row.frame)
+              const expanded = !!row && open.includes(row.frame)
               const marks = row && marksOf(row, bookmarks)
               return (
                 <div key={item.key} data-index={item.index} ref={virtual.measureElement} className="trace-item" style={{ transform: `translateY(${item.start - HEAD}px)` }}>
                   {row && marks ? (
                     <TraceRow row={row} start={m.start_time_ns} place={place} previous={row.previous} find={pattern.text} selected={row.frame === selected?.frame} marked={row.frame === marked?.frame} expanded={expanded} marks={marks} mine={m.mine} onMark={() => openMark(row, marks.here, m.mine)}
-                      onSelect={(e) => select(row, e.shiftKey)} onMenu={(e) => openMenu(row, selected, e)} onToggle={() => toggle(item.index)} />
+                      onSelect={(e) => select(row, base + item.index, e.shiftKey)} onMenu={(e) => openMenu(row, selected, e)} onToggle={() => toggle(item.index)} />
                   ) : <div className="trace-row loading" />}
                   {row && expanded && <FrameDetails m={m} row={row} previous={row.previous} find={pattern.text} groups={groups} place={place} onPlace={setPlace} />}
                 </div>

@@ -96,12 +96,16 @@ def test_the_others_see_the_pointer_and_who_looks_around_alone(shared):
     a, v = Window(ann, m), Window(vic, m)
     a.join()
     v.join()
-    v.sync(pointer_ns=5_000_000_123, following=False)
+    place = {"t": 5_000_000_123, "y": 0.25, "lane": "one", "signal": None}
+    row = {"t": None, "y": None, "lane": "two", "signal": "two"}  # in the legend
+    v.sync(pointer=place, mark=row, following=False)
     seen = a.sync()["people"][1]
-    assert (seen["pointer_ns"], seen["following"]) == (5_000_000_123, False)
+    assert (seen["pointer"], seen["mark"], seen["following"]) == (place, row, False)
     v.sync()
     seen = a.sync()["people"][1]
-    assert (seen["pointer_ns"], seen["following"]) == (None, True)
+    assert (seen["pointer"], seen["mark"], seen["following"]) == (None, None, True)
+    v.sync(422, pointer={**place, "y": 7})
+    v.sync(422, mark={**place, "signal": "x" * 100})
 
 
 def test_a_session_ends_with_the_last_person(shared):

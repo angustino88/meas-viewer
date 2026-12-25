@@ -1,5 +1,9 @@
 import type { Group } from '../../api/types'
+import { resetEvents } from '../analysis/events'
+import { useHistogram, useSpectrum, useTable } from '../analysis/values'
 import { useVehicle } from '../analysis/vehicle'
+import { resetXy } from '../analysis/xy'
+import { MOST_OPEN, type TracePlace, useTracePlace } from '../trace/state'
 import { addRecording, comparedSources, findSignal, type SignalRef } from '../workspace/compare'
 import { apply, capture, type Display, isObject, isRef, parseDisplay, type Session } from '../workspace/display'
 import { applyPanels, capturePanels, type Panels, parsePanels } from '../workspace/panels'
@@ -16,6 +20,7 @@ export interface Look {
   chosen: { selected: (SignalRef & { recording?: string })[]; show: 'all' | 'color' | 'only' } // the active one is the last
   panels: Panels
   vehicle: Pick<ReturnType<typeof useVehicle.getState>, 'view' | 'whole' | 'camera3d' | 'hidden'>
+  place: TracePlace // in the trace
   length: number | null // of the recording. Of an MF4 file, not everyone knows it from the beginning
 }
 
@@ -42,6 +47,7 @@ export function lookNow(groups: Group[]): Look {
     },
     panels,
     vehicle: { view, whole: path, camera3d, hidden },
+    place: useTracePlace.getState().place,
     length: s.duration,
   }
 }
@@ -114,14 +120,29 @@ export async function showLook(look: Look, last: Look | null, groups: () => Grou
     useWorkspace.setState({ selected, active: selected.at(-1) ?? null, show: selected.length ? look.chosen.show : 'all' })
   }
   // After the selection, because a panel can have a signal of its own.
-  if (!last || !same(look.panels, last.panels)) applyPanels(look.panels, signals)
+  if (!last || !same(look.panels, last.panels)) {
+    emptyPanels(look.panels)
+    applyPanels(look.panels, signals)
+  }
+  if (!last || !same(look.place, last.place)) useTracePlace.setState({ place: look.place, wanted: look.place })
   if (!last || !same(look.vehicle, last.vehicle)) useVehicle.setState(look.vehicle)
   return { all }
+}
+
+/** A panel without anything chosen is not in a display, and stays as it is there. Here it has to be as empty as in the other window. */
+function emptyPanels({ events, xy, histogram, spectrum, table }: Panels) {
+  if (!events) resetEvents()
+  if (!xy) resetXy()
+  if (!histogram) useHistogram.setState(useHistogram.getInitialState())
+  if (!spectrum) useSpectrum.setState(useSpectrum.getInitialState())
+  if (!table) useTable.setState(useTable.getInitialState())
 }
 
 const isRange = (r: unknown): r is Range => isObject(r) && Number.isFinite(r.start) && Number.isFinite(r.end) && (r.end as number) > (r.start as number)
 const isPoint = (v: unknown): v is [number, number, number] => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)
 const listOf = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
+const isRow = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0
+const isKey = (v: unknown): v is string => typeof v === 'string' && v.length < 500
 
 /** What this version understands of it. The other window can have a newer version, or can be wrong. */
 export function parseLook(value: unknown): Look | null {
@@ -131,6 +152,7 @@ export function parseLook(value: unknown): Look | null {
   const time = isObject(value.time) ? value.time : {}
   const chosen = isObject(value.chosen) ? value.chosen : {}
   const vehicle = isObject(value.vehicle) ? value.vehicle : {}
+  const place = isObject(value.place) ? value.place : {}
   const { probes } = time
   const camera = vehicle.camera3d
   return {
@@ -152,6 +174,14 @@ export function parseLook(value: unknown): Look | null {
       whole: vehicle.whole === true,
       camera3d: isObject(camera) && isPoint(camera.from) && isPoint(camera.to) ? { from: camera.from, to: camera.to } : null,
       hidden: listOf(vehicle.hidden).filter((x) => typeof x === 'string'),
+    },
+    place: {
+      middle: isRow(place.middle) ? place.middle : null,
+      selected: isObject(place.selected) && isRow(place.selected.row) && isRow(place.selected.frame) ? { row: place.selected.row, frame: place.selected.frame } : null,
+      open: listOf(place.open).filter(isRow).slice(0, MOST_OPEN),
+      time: Number.isFinite(place.time) ? place.time as number : null,
+      fixedRow: isKey(place.fixedRow) ? place.fixedRow : null,
+      fixedOpen: listOf(place.fixedOpen).filter(isKey).slice(0, MOST_OPEN),
     },
     length: Number.isFinite(value.length) && (value.length as number) > 0 ? value.length as number : null,
   }

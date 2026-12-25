@@ -127,14 +127,16 @@ def note(
     client: str,
     state: dict | None,
     following: bool,
-    pointer_ns: int | None,
+    pointer: dict | None,
+    mark: dict | None,
 ) -> None:
     """What a window says about itself. Its state only counts when it has control."""
     person, now = _person(s, live, user, client), utcnow()
-    if (person.following, person.pointer_ns) != (following, pointer_ns) or (
+    seen = (following, pointer, mark)
+    if (person.following, person.pointer, person.mark) != seen or (
         person.seen_at < now - SEEN_EVERY
     ):
-        person.following, person.pointer_ns, person.seen_at = following, pointer_ns, now
+        (person.following, person.pointer, person.mark), person.seen_at = seen, now
     if state is not None:
         # In one step, because somebody else can take control at the same moment.
         s.execute(

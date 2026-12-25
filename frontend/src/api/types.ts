@@ -31,12 +31,21 @@ export interface Measurement {
   live: string[] // names of the people who look at it together now. Only in the list of recordings
 }
 
+/** A place in the graph, said by what is there, because every window has other sizes. */
+export interface LivePointer {
+  t: number | null // null: at a signal in the legend
+  y: number | null // in the lane, from 0 at the top to 1
+  lane: string | null // ID of a signal in it
+  signal: string | null // ID of the curve
+}
+
 /** One browser window in a live session. */
 export interface LivePerson {
   client: string
   name: string
   following: boolean // sees what the one with control does
-  pointer_ns: number | null
+  pointer: LivePointer | null
+  mark: LivePointer | null // “look here”, for some seconds
 }
 
 export interface LiveAnswer {

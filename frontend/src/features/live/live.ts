@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { ApiError, api } from '../../api/client'
 import { queryClient } from '../../api/queryClient'
 import type { Group, LiveAnswer } from '../../api/types'
+import { formatSeconds } from '../../shared/format'
 import { reloadBookmarks } from '../analysis/bookmarks'
 import { useBus } from '../analysis/bus'
 import { useEvents } from '../analysis/events'
@@ -9,13 +10,13 @@ import { stopPlay } from '../analysis/play'
 import { useHistogram, useSpectrum, useTable } from '../analysis/values'
 import { useVehicle } from '../analysis/vehicle'
 import { useXy } from '../analysis/xy'
-import { useHover } from '../graph/hover'
-import { useTrace } from '../trace/state'
+import { useTrace, useTracePlace } from '../trace/state'
 import { forgetResults, reloadGroups } from '../workspace/groups'
 import { flushSession, keepSession } from '../workspace/session'
 import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
 import { type Look, lookNow, parseLook, showLook, textOf } from './look'
+import { pointerNow } from './pointer'
 import { leads, liveAddress, useLive } from './state'
 
 /**
@@ -27,6 +28,7 @@ import { leads, liveAddress, useLive } from './state'
 const TOGETHER = 500 // ms from one question to the next
 const ALONE = 2000 // nobody waits for it
 const SETTLE = 100 // after a change, before it is looked at
+const MARKED = 6000 // how long “look here” stays
 
 const nameOf = (client: string | null) => useLive.getState().people.find((p) => p.client === client)?.name
 const newClient = () => [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, '0')).join('')
@@ -72,7 +74,7 @@ export function startLive(id: string): () => void {
   const known: { bookmarks: string | null; signals: string | null } = { bookmarks: null, signals: null }
 
   /** Panels also change something by themselves, for example when a signal is selected. Only what a person does counts. */
-  const touch = (e: Event) => { if (e.type !== 'pointermove' || (e as PointerEvent).buttons) touched = true }
+  const touch = (e: Event) => { if (!pointsOut(e) && (e.type !== 'pointermove' || (e as PointerEvent).buttons)) touched = true }
   const TOUCHES = ['pointerdown', 'pointermove', 'wheel', 'keydown', 'drop']
 
   function check() {
@@ -107,11 +109,15 @@ export function startLive(id: string): () => void {
   async function receive(answer: LiveAnswer) {
     if (stopped) return
     const led = leads()
+    const { people, following } = useLive.getState()
     const mine = answer.leader === client
     seq = answer.seq
     if (answer.state && !mine) remote = parseLook(answer.state) ?? remote
     if (led && !mine) void flushSession() // from now on, the graph is not the own one
     useLive.setState({ recording: id, client, leader: answer.leader, people: answer.people, connected: true, ...((mine || led) && { following: true }) })
+    // Who follows sees the mark itself. Somebody else can be anywhere.
+    const marked = following ? undefined : answer.people.find((p) => p.client !== client && p.mark && JSON.stringify(p.mark) !== JSON.stringify(people.find((x) => x.client === p.client)?.mark))
+    if (marked) useLayout.setState({ toast: `${marked.name} shows ${[useWorkspace.getState().signals[marked.mark!.signal ?? '']?.name ?? 'a place', marked.mark!.t !== null && `at ${formatSeconds(marked.mark!.t, 3)} s`].filter(Boolean).join(' ')}` })
     const { bookmarks, signals } = known
     Object.assign(known, { bookmarks: answer.bookmarks, signals: answer.signals })
     // Who joins could have opened the page long ago.
@@ -155,10 +161,9 @@ export function startLive(id: string): () => void {
     check()
     const look = leads() ? lookNow(groups()) : null
     const text = look && JSON.stringify(look)
-    const at = useHover.getState().at
     const news = text !== null && text !== sent
     try {
-      const answer = await api.syncLive(id, { client, known: seq, following: useLive.getState().following, pointer_ns: at && Math.round(at.t), ...(news && { state: look }) })
+      const answer = await api.syncLive(id, { client, known: seq, following: useLive.getState().following, pointer: pointerNow(), mark: useLive.getState().mark, ...(news && { state: look }) })
       if (news) sent = text
       await receive(answer)
     } catch (error) {
@@ -177,6 +182,21 @@ export function startLive(id: string): () => void {
     keepSession() // from now on, it is the own view
   }
 
+  /** Alt+click in the graph or its legend: “look here”. It selects nothing and moves nothing. */
+  const pointsOut = (e: Event) => 'altKey' in e && !!e.altKey && e.type !== 'keydown' && !!(e.target as Element | null)?.closest?.('.graph-stage')
+  let marking: ReturnType<typeof setTimeout> | undefined
+  function pointOut(e: Event) {
+    if (!pointsOut(e)) return
+    e.preventDefault()
+    e.stopPropagation()
+    const mark = e.type === 'click' ? pointerNow() : null
+    if (!mark) return
+    useLive.setState({ mark })
+    clearTimeout(marking)
+    marking = setTimeout(() => useLive.setState({ mark: null }), MARKED)
+    next(ask) // at once
+  }
+
   const goodbye = () => { if (joined) void api.leaveLive(id, client).catch(() => {}) } // else the server notices it after a while
   const stops: (() => void)[] = []
   // Not at once, because React starts effects twice in development.
@@ -185,9 +205,13 @@ export function startLive(id: string): () => void {
       addEventListener(type, touch, { capture: true, passive: true })
       stops.push(() => removeEventListener(type, touch, { capture: true }))
     }
+    for (const type of ['click', 'dblclick']) {
+      addEventListener(type, pointOut, { capture: true })
+      stops.push(() => removeEventListener(type, pointOut, { capture: true }))
+    }
     addEventListener('pagehide', goodbye)
     stops.push(() => removeEventListener('pagehide', goodbye))
-    stops.push(...[useWorkspace, useLayout, useTrace, useEvents, useBus, useXy, useHistogram, useSpectrum, useTable, useVehicle].map((store) => store.subscribe(changed)))
+    stops.push(...[useWorkspace, useLayout, useTrace, useTracePlace, useEvents, useBus, useXy, useHistogram, useSpectrum, useTable, useVehicle].map((store) => store.subscribe(changed)))
     next(join)
   })
   running = {
@@ -205,6 +229,7 @@ export function startLive(id: string): () => void {
     running = null
     clearTimeout(timer)
     clearTimeout(checking)
+    clearTimeout(marking)
     stops.forEach((stop) => stop())
     void busy.then(goodbye) // else a question that is still on its way would join again
     const { before } = useLive.getState()

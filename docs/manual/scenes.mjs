@@ -339,7 +339,7 @@ export const SCENES = {
     await bob.waitForSelector('.live-bar li + li')
     const plot = await t.page.locator('.u-over').first().boundingBox()
     await t.page.mouse.move(plot.x + plot.width * 0.52, plot.y + 90)
-    await bob.waitForSelector('.pointer-layer b')
+    await bob.waitForSelector('.lane-pointers b')
     return { page: bob }
   },
   export: async (t) => {

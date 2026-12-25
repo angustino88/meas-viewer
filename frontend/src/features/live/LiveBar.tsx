@@ -13,7 +13,7 @@ export function LiveBar() {
   const own = leads(live)
   const leader = people.find((p) => p.client === live.leader)
   const state = !connected ? 'The connection is lost. Trying again.'
-    : own ? (people.length > 1 ? 'The others see what you do' : 'Nobody else is here yet. Copy the link and send it to them.')
+    : own ? (people.length > 1 ? 'The others see what you do. Alt+click in the graph shows them a place' : 'Nobody else is here yet. Copy the link and send it to them.')
     : !following ? 'You are looking around alone'
     : leader ? `You see what ${leader.name} does`
     : 'Nobody has control'
@@ -23,7 +23,7 @@ export function LiveBar() {
   }
   return (
     <section className="live-bar" aria-label="Live session">
-      <Icon name="live" /><b>Live</b>
+      <Icon name="live" /><b title="Alt+click in the graph shows the others a place for some seconds">Live</b>
       {recording === null ? <Spinner label="Joining" /> : (
         <>
           <ul>

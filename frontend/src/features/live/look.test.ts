@@ -1,6 +1,9 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Group, SignalInfo } from '../../api/types'
+import { newCondition, resetEvents, useEvents } from '../analysis/events'
+import { resetValues, useHistogram } from '../analysis/values'
 import { useVehicle } from '../analysis/vehicle'
+import { resetXy, useXy } from '../analysis/xy'
 import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
 import { lookNow, parseLook, showLook, textOf } from './look'
@@ -19,6 +22,7 @@ const show = (look: ReturnType<typeof travel>, last: typeof look | null = null) 
 beforeEach(() => {
   const saved = new Map<string, string>()
   vi.stubGlobal('localStorage', { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => saved.set(k, v), removeItem: (k: string) => saved.delete(k) })
+  resetEvents(); resetXy(); resetValues()
   state().reset()
   state().setDuration(1000)
   state().add(groups[0]!.signals[0]!, groups[0]!)
@@ -63,6 +67,22 @@ it('changes only what has changed there', async () => {
   await show(after, before)
   expect(state().panes).toBe(panes)
   expect(state().probes).toEqual({ p1: 5, p2: 10 })
+})
+
+it('empties the panels in which nothing is chosen in the other window', async () => {
+  const speed = groups[0]!.signals[0]!
+  const empty = travel()
+  useEvents.setState({ draft: { conditions: [{ ...newCondition(speed), value: '5' }], match: 'any', least: '1' } })
+  useXy.setState({ x: 'a', y: 'c', range: 'view' })
+  useHistogram.setState({ signal: 'a' })
+  const chosen = travel()
+  expect(chosen.panels).toMatchObject({ events: { match: 'any' }, xy: { x: { name: 'Speed' } }, histogram: { signal: { name: 'Speed' } } })
+  await show(chosen)
+  await show(empty, chosen)
+  expect(useEvents.getState().draft.conditions.some((c) => c.signal)).toBe(false)
+  expect(useXy.getState()).toMatchObject({ x: null, y: null })
+  expect(useHistogram.getState().signal).toBeNull()
+  expect(textOf(travel())).toBe(textOf(empty))
 })
 
 it('sends "everything" as such, because not every window knows the same length', async () => {

@@ -173,19 +173,30 @@ class LiveJoin(BaseModel):
     state: dict  # what the window shows. Counts when it starts the session, or takes control
 
 
+class LivePointer(BaseModel):
+    """A place in the graph. Every window has other sizes, so it is said by what is there."""
+
+    t: int | None = Field(default=None, ge=-(2**62), le=2**62)  # ns. None: in the legend
+    y: float | None = Field(default=None, ge=0, le=1)  # in the lane, from the top
+    lane: str | None = Field(default=None, max_length=64)  # ID of a signal in it
+    signal: str | None = Field(default=None, max_length=64)  # ID of the curve
+
+
 class LiveSync(BaseModel):
     client: LiveClient
     known: int  # LiveOut.seq of the last answer
     state: dict | None = None  # when it has changed. Only counts from the one with control
     following: bool = True
-    pointer_ns: int | None = Field(default=None, ge=-(2**62), le=2**62)
+    pointer: LivePointer | None = None
+    mark: LivePointer | None = None  # “look here”, for some seconds
 
 
 class LivePersonOut(BaseModel):
     client: str
     name: str
     following: bool
-    pointer_ns: int | None
+    pointer: LivePointer | None
+    mark: LivePointer | None
 
 
 class LiveOut(BaseModel):
