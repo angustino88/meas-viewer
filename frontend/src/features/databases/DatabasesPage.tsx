@@ -13,6 +13,8 @@ import { commonBus, partner, sameBus } from './compare'
 import { Differences } from './Differences'
 import { Library } from './Library'
 import { Messages } from './Messages'
+import { ComparedNodes, NodesOfFile } from './NodeChoice'
+import type { NodeFilter } from './nodes'
 
 type Slot = 'first' | 'second'
 
@@ -48,9 +50,9 @@ export function DatabasesPage({ query }: { query: string }) {
   const elsewhere = asked.space && asked.space !== space?.id && spaces.data?.some((w) => w.id === asked.space) ? asked.space : null
   useEffect(() => { if (elsewhere) choose(elsewhere) }, [elsewhere])
 
-  const show = (to: { first: BusChoice | null; second?: BusChoice | null; overview?: boolean }) => {
+  const show = (to: { first: BusChoice | null; second?: BusChoice | null; overview?: boolean; node?: NodeFilter | null }) => {
     open.reset(); remove.reset(); setProblem('')
-    location.hash = addressOf({ space: space!.id, first: to.first, second: to.second ?? null, overview: !!to.overview })
+    location.hash = addressOf({ space: space!.id, first: to.first, second: to.second ?? null, overview: !!to.overview, node: to.node === undefined ? asked.node : to.node })
   }
   /** Another file or bus is on the left. The one on the right follows, when its file has a bus that fits. */
   function pickFirst(to: BusChoice | null) {
@@ -76,7 +78,7 @@ export function DatabasesPage({ query }: { query: string }) {
     },
     onSuccess: ({ added, left, right }) => {
       client.setQueryData<Database[]>(['databases', space!.id], (known = []) => [...known.filter((f) => !added.some((x) => x.id === f.id)), ...added])
-      location.hash = addressOf({ space: space!.id, first: left, second: right, overview: false })
+      location.hash = addressOf({ space: space!.id, first: left, second: right, overview: false, node: asked.node })
     },
     onSettled: refresh,
   })
@@ -130,6 +132,9 @@ export function DatabasesPage({ query }: { query: string }) {
           <h2>{second ? 'Compare databases' : 'Databases'}</h2>
           {space && <span className="muted">Library of “{space.name}”</span>}
           {open.isPending && <Spinner label="Reading the file" />}
+          <span className="spacer" />
+          {first && second && !overview ? <ComparedNodes first={first} second={second} value={asked.node} set={(node) => show({ first, second, node })} />
+            : first && !second && <NodesOfFile of={first} value={asked.node} set={(node) => show({ first, node })} />}
         </div>
         {first && (
           <div className="database-slots">
@@ -143,8 +148,8 @@ export function DatabasesPage({ query }: { query: string }) {
         {problem && <Notice tone="error">{problem}</Notice>}
         {missing && <Notice tone="warning">{asked.first && !first ? 'The file of this link is' : 'The second file of this link is'} not in this library. It can be deleted, or be in a workspace that you cannot open.</Notice>}
         {first && second && overview ? <Buses first={first.id} second={second.id} names={names} pick={pickBuses} />
-          : first && second ? <Differences key={[first, second].map((x) => `${x.id}/${x.cluster}`).join()} first={first} second={second} names={names} space={space!.id} editable={editable} />
-          : first ? <Messages key={`${first.id}/${first.cluster}`} of={first} />
+          : first && second ? <Differences key={[first, second].map((x) => `${x.id}/${x.cluster}`).join()} first={first} second={second} names={names} space={space!.id} editable={editable} node={asked.node} />
+          : first ? <Messages key={`${first.id}/${first.cluster}`} of={first} node={asked.node} />
           : library.isPending ? !error && <Spinner label="Loading" />
           : files.length ? (
             <Library files={files} editable={editable} removing={remove.isPending} remove={askRemove}

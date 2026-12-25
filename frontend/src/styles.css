@@ -1170,6 +1170,9 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .database-slot button { height: 32px; }
 .database-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .database-tools .search { width: 230px; }
+.node-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.files-head .node-choice :is(select, button) { height: 32px; }
+.node-choice select { max-width: 280px; }
 .database-summary { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1.5fr); background: var(--plot); border: 1px solid var(--line); border-radius: 4px; }
 .database-summary > * + * { border-left: 1px solid var(--line); }
 .database-summary [role='group'] { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }

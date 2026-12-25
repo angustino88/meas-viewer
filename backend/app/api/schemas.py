@@ -851,6 +851,7 @@ class DatabaseMessageRow(DatabaseMessageHead):
     length: int
     cycle_ms: float | None
     senders: str
+    receivers: list[str]  # of at least one of its signals
     signals: list[str]  # only the names
 
 
@@ -908,6 +909,7 @@ class SignalDifference(BaseModel):
     changes: list[DatabaseChange]
     level: Importance
     sure: bool  # False: probably the same signal with another name
+    receivers: list[str]  # in one of the files, or in both
     moved: str | None  # removed or added: the message that has it in the other file
 
 
@@ -920,6 +922,17 @@ class MessageDifference(BaseModel):
     level: Importance
     sure: bool  # False: probably the same message with another name
     notes: list[str]
+    senders: list[str]  # in one of the files, or in both
+    receivers: list[str]
+
+
+class DatabaseNode(BaseModel):
+    """How many messages of both files a node has. The same message counts once."""
+
+    name: str
+    messages: int
+    senders: int  # it sends them
+    receivers: int  # it receives them
 
 
 class DatabaseComparison(BaseModel):
@@ -927,6 +940,7 @@ class DatabaseComparison(BaseModel):
     unread_after: int
     same: int  # messages without a difference
     differences: list[MessageDifference]
+    nodes: list[DatabaseNode]
 
 
 class DatabasesCompared(BaseModel):

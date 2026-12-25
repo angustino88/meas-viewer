@@ -531,7 +531,10 @@ recording. A file has up to 50 MB (`MV_MAX_DATABASE_BYTES`). What is open is in 
 - **Repeated changes:** from 5 messages on, the same change is one row, for names also the same part of them, such as `ESP_` and `ESP2_`. IDs and places are never
   put together, nor what is only probable. The CSV has every message. The report, which the browser prints or saves as a PDF, is as the list.
 - **The numbers at the top** count a message once for each kind of change that it has, so they can be more than all messages together.
-- **Reviewed** is kept in the browser, for the last 40 comparisons.
+- **Node** shows only what one ECU sends, receives, or both. A message belongs to a node when one of the two files says so. Of a message that it only receives, the changes
+  of the message and of its own signals count. The names are the senders and receivers of a DBC or KCD file, and in an ARXML file those of the ECU instances, by their
+  PDU groups. A SYM file only knows the direction, which is read as the senders `ECU` and `Peripherals`. **All buses** and **Used in this workspace** are about all nodes.
+- **Reviewed** is kept in the browser, for the last 40 comparisons. Each node has its own.
 - **Bit layout** has bit 7 on the left. Three and more bytes without a signal are one row. Multiplexed signals are drawn for one number of the multiplexer.
 - **Values** reads the same frames with both files, also when only one of them knows their ID. It has minimum, maximum and mean, and up to 160 points of a curve
   for up to 40 signals. Of more than 100,000 frames, only each second, third, … is read. Values in another unit are converted into that of the old file, and count

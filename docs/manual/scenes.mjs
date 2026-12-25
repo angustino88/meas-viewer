@@ -339,6 +339,12 @@ export const SCENES = {
     await t.button('Databases').click()
     for (const file of ['vehicle.dbc', 'vehicle_v2.dbc']) await t.page.getByRole('checkbox', { name: `Compare ${file}`, exact: true }).check()
   },
+  'database-node': async (t) => {
+    await library(t, 'vehicle.dbc', 'vehicle_v2.dbc')
+    await t.page.getByRole('combobox', { name: 'Node' }).selectOption('GPS')
+    await t.button('Receives').click()
+    await t.page.getByRole('row', { name: /VehicleStatus/ }).click()
+  },
   'database-bits': (t) => changed(t, 'Bit layout'),
   'database-values': async (t) => {
     await changed(t, 'Values')

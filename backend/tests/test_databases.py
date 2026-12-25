@@ -104,7 +104,7 @@ def test_signals_that_come_and_go():
 def test_a_file_is_the_same_as_itself():
     for cluster in (*parse(OLD.encode()), *parse(samples_network.arxml().encode())):
         result = comparison.compare(cluster, cluster)
-        assert result == {"differences": [], "same": len(contents.entries(cluster))}
+        assert not result["differences"] and result["same"] == len(contents.entries(cluster))
 
 
 @pytest.mark.parametrize("kind", ["kcd", "sym"])

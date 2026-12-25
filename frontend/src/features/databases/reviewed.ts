@@ -18,11 +18,15 @@ export const withReviewed = (saved: Saved, comparison: string, rows: ReadonlySet
 
 /** Which differences somebody has already looked at. This browser remembers it. */
 export function useReviewed(comparison: string) {
-  const [rows, setRows] = useState<ReadonlySet<string>>(() => new Set(read().find(([x]) => x === comparison)?.[1]))
+  const load = (): { of: string; rows: ReadonlySet<string> } => ({ of: comparison, rows: new Set(read().find(([x]) => x === comparison)?.[1]) })
+  const [state, setState] = useState(load)
+  const now = state.of === comparison ? state : load()
+  if (now !== state) setState(now) // another node was chosen, which has marks of its own
+  const { rows } = now
   const set = (row: string, done: boolean) => {
     const next = new Set(rows)
     if (done) next.add(row); else next.delete(row)
-    setRows(next)
+    setState({ of: comparison, rows: next })
     try { localStorage.setItem(KEY, JSON.stringify(withReviewed(read(), comparison, next))) } catch { /* storage full or not available */ }
   }
   return { reviewed: rows, setReviewed: set }

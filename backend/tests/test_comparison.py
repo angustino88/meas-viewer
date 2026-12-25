@@ -255,6 +255,54 @@ def ref(name, group="Brake", source="CAN 1"):
     return {"name": name, "group": group, "source": source}
 
 
+def test_who_sends_and_receives_what_has_changed():
+    old = dbc(
+        message("Same", 1, signal("X", to="B,C")),
+        message("Motion", 2, signal("Speed", to="B"), signal("Yaw", "8|8@1+", to="C")),
+        message("Gone", 3, signal("Z", to="C")),
+    )
+    new = dbc(
+        message("Same", 1, signal("X", to="B,C")),
+        message("Motion", 2, signal("Speed", to="B"), signal("Yaw", "8|8@1+", "2,0", to="D")),
+    )
+    found = comparison.compare(old, new)
+    by_name = {(d["after"] or d["before"])["name"]: d for d in found["differences"]}
+    motion = by_name["Motion"]
+    assert motion["senders"] == ["A"] and motion["receivers"] == ["B", "C", "D"]
+    (yaw,) = motion["signals"]
+    assert yaw["receivers"] == ["C", "D"]  # the old and the new one
+    assert by_name["Gone"]["receivers"] == ["C"]
+    assert found["nodes"] == [
+        {"name": "A", "messages": 3, "senders": 3, "receivers": 0},
+        {"name": "B", "messages": 2, "senders": 0, "receivers": 2},
+        {"name": "C", "messages": 3, "senders": 0, "receivers": 3},
+        {"name": "D", "messages": 1, "senders": 0, "receivers": 1},
+    ]
+
+
+def test_the_nodes_of_an_arxml_file_are_its_ecus():
+    pdu = (
+        "<I-SIGNAL-I-PDUS><I-SIGNAL-I-PDU-REF-CONDITIONAL>"
+        '<I-SIGNAL-I-PDU-REF DEST="I-SIGNAL-I-PDU">/Pdus/MotorPdu'
+        "</I-SIGNAL-I-PDU-REF></I-SIGNAL-I-PDU-REF-CONDITIONAL></I-SIGNAL-I-PDUS>"
+    )
+    parts = ""
+    for ecu, direction in (("Inverter", "OUT"), ("Gateway", "IN")):
+        parts += (
+            f"<I-SIGNAL-I-PDU-GROUP><SHORT-NAME>Of{ecu}</SHORT-NAME><COMMUNICATION-DIRECTION>"
+            f"{direction}</COMMUNICATION-DIRECTION>{pdu}</I-SIGNAL-I-PDU-GROUP>"
+            f"<ECU-INSTANCE><SHORT-NAME>{ecu}</SHORT-NAME><ASSOCIATED-COM-I-PDU-GROUP-REFS>"
+            f'<ASSOCIATED-COM-I-PDU-GROUP-REF DEST="I-SIGNAL-I-PDU-GROUP">/Network/Of{ecu}'
+            "</ASSOCIATED-COM-I-PDU-GROUP-REF></ASSOCIATED-COM-I-PDU-GROUP-REFS></ECU-INSTANCE>"
+        )
+    text = samples_network.arxml().replace("<SYSTEM>", f"{parts}<SYSTEM>")
+    bus = parse(text.encode())[0]
+    nodes = {n["name"]: n for n in comparison.compare(bus, bus)["nodes"]}
+    assert set(nodes) == {"Inverter", "Gateway"}
+    assert nodes["Inverter"]["senders"] and not nodes["Inverter"]["receivers"]
+    assert nodes["Gateway"]["receivers"] and not nodes["Gateway"]["senders"]
+
+
 @pytest.fixture(scope="module")
 def files(client):
     def upload(name, messages):

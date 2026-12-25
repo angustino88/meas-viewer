@@ -1,6 +1,5 @@
-import { queryOptions, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { type ReactNode, useState } from 'react'
-import { api } from '../../api/client'
 import type { DatabaseMessage, DatabaseSignal } from '../../api/types'
 import { formatCount } from '../../shared/format'
 import { createSearch, type Search } from '../../shared/search'
@@ -9,6 +8,8 @@ import { RowList } from '../analysis/RowList'
 import type { BusChoice } from '../trace/databases'
 import { BitLayouts } from './BitLayout'
 import { messageId, nameOf, valueText } from './compare'
+import { hasNode, type NodeFilter } from './nodes'
+import { messageQuery, messagesQuery } from './queries'
 import { Tabs } from './Tabs'
 
 export const search = (text: string) => createSearch(text, { mode: 'words', matchCase: false, comments: false })
@@ -25,13 +26,14 @@ export const SearchField = ({ text, set }: { text: string; set: (text: string) =
 )
 
 /** All messages of one file or bus, and what it says about the chosen one. */
-export function Messages({ of }: { of: BusChoice }) {
-  const content = useQuery({ queryKey: ['database-messages', of.id, of.cluster], queryFn: () => api.databaseMessages(of), staleTime: Infinity })
+export function Messages({ of, node }: { of: BusChoice; node: NodeFilter | null }) {
+  const content = useQuery(messagesQuery(of))
   const [text, setText] = useState('')
   const [chosen, setChosen] = useState<number | null>(null)
   if (content.error) return <Notice tone="error">{content.error.message}</Notice>
   if (!content.data) return <Spinner label="Reading the file" />
-  const { messages, unread } = content.data
+  const { unread } = content.data
+  const messages = node ? content.data.messages.filter((m) => hasNode(m, node)) : content.data.messages
   const wanted = search(text)
   const listed = messages.filter((m) => wanted.test({ name: m.name, context: `${messageId(of.bus, m)} ${m.containers.join(' ')} ${m.signals.join(' ')}` }) || m.signals.some((name) => wanted.test({ name })))
   const at = Math.max(listed.findIndex((m) => m.number === chosen), 0)
@@ -57,8 +59,6 @@ export function Messages({ of }: { of: BusChoice }) {
 
 type Tab = 'signals' | 'bits'
 const TABS: { id: Tab; name: string }[] = [{ id: 'signals', name: 'Signals' }, { id: 'bits', name: 'Bit layout' }]
-
-export const messageQuery = (of: BusChoice, number: number) => queryOptions({ queryKey: ['database-message', of.id, of.cluster, number], queryFn: () => api.databaseMessage(of, number), staleTime: Infinity })
 
 /** Everything that the file says about one message. `head` is on the right of its name, and `note` below. */
 export function Details({ of, number, found, head, note }: { of: BusChoice; number: number; found?: Search; head?: ReactNode; note?: ReactNode }) {

@@ -63,6 +63,7 @@ def row(number: int, e: Entry) -> dict:
         "length": e.message.length,
         "cycle_ms": e.message.cycle_time,
         "senders": ", ".join(e.message.senders),
+        "receivers": sorted({x for s in e.message.signals for x in s.receivers}),
         "signals": [s.name for s in e.message.signals],
     }
 

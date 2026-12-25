@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
 import { type ReactNode, useMemo, useState } from 'react'
-import { api } from '../../api/client'
 import type { Importance, LostSignal, MessageDifference } from '../../api/types'
 import { download } from '../../shared/download'
 import { formatCount } from '../../shared/format'
@@ -13,7 +12,9 @@ import { BitLayouts } from './BitLayout'
 import { countLevels, differencesTable, EFFECT, keyOf, LEVEL, LEVELS, linesOf, listRows, type ListRow, messageId, nameOf, partnerNames, type Repeated, repeatedText, STATUS, type Status, summary, withLevels } from './compare'
 import { FitDialog } from './FitDialog'
 import { Dot, Level, Mark, Probably } from './marks'
-import { Details, messageQuery, search, SearchField, Unread } from './Messages'
+import { Details, search, SearchField, Unread } from './Messages'
+import { messagesOf, type NodeFilter, ofNode } from './nodes'
+import { comparisonQuery, messageQuery } from './queries'
 import type { Recording } from './RecordingChoice'
 import { Report } from './Report'
 import { useReviewed } from './reviewed'
@@ -24,15 +25,18 @@ import { Values } from './Values'
 
 const main = (d: MessageDifference) => (d.after ?? d.before)!
 const base = (name: string) => name.replace(/\.\w+$/, '')
-const comparisonKey = (first: BusChoice, second: BusChoice) => [first, second].map((x) => `${x.id}/${x.cluster}`).join(' ')
+/** Who looks at another node looks at other changes, so everything has to be reviewed again. */
+const comparisonKey = (first: BusChoice, second: BusChoice, node: NodeFilter | null) => [...[first, second].map((x) => `${x.id}/${x.cluster}`), ...(node ? [node.role, node.name] : [])].join(' ')
 
-interface Props { first: BusChoice; second: BusChoice; names: [string, string]; space: string; editable: boolean }
+interface Props { first: BusChoice; second: BusChoice; names: [string, string]; space: string; editable: boolean; node: NodeFilter | null }
 const NONE: MessageDifference[] = []
+const ROLE_TEXT = { any: 'sends or receives', sends: 'sends', receives: 'receives' }
+const NOTHING = { any: 'It has no messages in these files.', sends: 'It sends nothing in these files.', receives: 'It receives nothing in these files.' }
 type Tab = 'changes' | 'bits' | 'all' | 'values'
 
 /** What is different between two files. The first one counts as the old one. */
-export function Differences({ first, second, names, space, editable }: Props) {
-  const found = useQuery({ queryKey: ['database-comparison', first.id, first.cluster, second.id, second.cluster], queryFn: () => api.compareDatabases(first, second), staleTime: Infinity })
+export function Differences({ first, second, names, space, editable, node }: Props) {
+  const found = useQuery(comparisonQuery(first, second))
   const lost = useQuery(lostQuery(first, second))
   const [text, setText] = useState('')
   const [status, setStatus] = useState<Status | null>(null)
@@ -44,12 +48,13 @@ export function Differences({ first, second, names, space, editable }: Props) {
   const [recording, setRecording] = useState<Recording>({ id: '', channel: null })
   const [dialog, setDialog] = useState<'usage' | 'fit' | 'export' | null>(null)
   const [printing, setPrinting] = useState(false)
-  const { reviewed, setReviewed } = useReviewed(comparisonKey(first, second))
+  const { reviewed, setReviewed } = useReviewed(comparisonKey(first, second, node))
   const { bus } = first
-  const differences = found.data?.differences ?? NONE
+  const everything = found.data?.differences ?? NONE
   // There can be thousands of messages, so this is not done again for each click.
+  const differences = useMemo(() => ofNode(everything, node), [everything, node?.name, node?.role])
   const counts = useMemo(() => countLevels(differences), [differences])
-  const full = useMemo(() => new Map(differences.map((d) => [keyOf(d), d])), [differences])
+  const full = useMemo(() => new Map(everything.map((d) => [keyOf(d), d])), [everything])
   const wanted = useMemo(() => search(text), [text])
   const inLevels = useMemo(() => {
     const matching = differences.filter((d) => [d.before, d.after].some((m) => m && wanted.test({ name: m.name, context: messageId(bus, m) })) || d.signals.some((s) => [s.before, s.after].some((name) => name && wanted.test({ name }))))
@@ -60,9 +65,9 @@ export function Differences({ first, second, names, space, editable }: Props) {
   if (found.error) return <Notice tone="error">{found.error.message}</Notice>
   if (!found.data) return <Spinner label="Comparing the files" />
 
-  const { same } = found.data
+  const same = node ? messagesOf(found.data.nodes, node) - differences.length : found.data.same
   const notes = <><Unread count={found.data.unread_before} file={names[0]} /><Unread count={found.data.unread_after} file={names[1]} /></>
-  if (!differences.length) return <>{notes}<div className="all-same"><Icon name="check" size={28} /><strong>No differences</strong><span>Both files say the same about all {formatCount(same)} messages.</span></div></>
+  if (!differences.length) return <>{notes}<div className="all-same"><Icon name="check" size={28} /><strong>No differences{node && ` for ${node.name}`}</strong><span>{node && !same ? NOTHING[node.role] : `Both files say the same about all ${formatCount(same)} message${same === 1 ? '' : 's'}${node ? ` that it ${ROLE_TEXT[node.role]}` : ''}.`}</span></div></>
 
   const rows = open ? all.filter((r) => !reviewed.has(r.key)) : all
   const at = Math.max(rows.findIndex((r) => r.key === chosen), 0)
@@ -75,7 +80,7 @@ export function Differences({ first, second, names, space, editable }: Props) {
   /** When only the rest is listed, the next one takes the place of a reviewed one. */
   const review = (row: ListRow, on: boolean) => { if (open && on) setChosen((rows[at + 1] ?? rows[at - 1])?.key ?? null); setReviewed(row.key, on) }
   const usedIn = (message: string | undefined, signal: string | null) => lost.data?.find((x) => x.message === message && x.signal === signal)?.places
-  const save = () => { setDialog(null); download(new Blob([csvText(differencesTable(listed, bus))], { type: 'text/csv' }), `${base(names[0])}_and_${base(names[1])}.csv`) }
+  const save = () => { setDialog(null); download(new Blob([csvText(differencesTable(listed, bus))], { type: 'text/csv' }), `${base(names[0])}_and_${base(names[1])}${node ? `_${node.name}` : ''}.csv`) }
 
   const controls = shown && (
     <>
@@ -140,7 +145,7 @@ export function Differences({ first, second, names, space, editable }: Props) {
       <UsageDialog open={dialog === 'usage'} onClose={() => setDialog(null)} first={first} second={second} names={names} editable={editable} />
       <FitDialog open={dialog === 'fit'} onClose={() => setDialog(null)} first={first} second={second} names={names} space={space} recording={recording} setRecording={setRecording} />
       {printing && <Report rows={all} bus={bus} names={names} files={[first.label, second.label]} same={same} counts={counts} done={() => setPrinting(false)}
-        limits={[...LEVELS.filter((x) => levels.has(x)).map((x) => LEVEL[x].name), ...(status ? [STATUS[status]] : []), ...(wanted.empty ? [] : [`“${text.trim()}”`])]} />}
+        limits={[...(node ? [`what ${node.name} ${ROLE_TEXT[node.role]}`] : []), ...LEVELS.filter((x) => levels.has(x)).map((x) => LEVEL[x].name), ...(status ? [STATUS[status]] : []), ...(wanted.empty ? [] : [`“${text.trim()}”`])]} />}
     </>
   )
 }
@@ -170,7 +175,7 @@ const groupCells = (x: Repeated): ReactNode[] => [
   <span title={repeatedText(x)}>{repeatedText(x)}</span>,
 ]
 
-interface ChangesProps extends Omit<Props, 'editable'> {
+interface ChangesProps extends Omit<Props, 'editable' | 'node'> {
   d: MessageDifference // what the list has of it
   full: MessageDifference
   repeated: boolean

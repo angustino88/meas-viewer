@@ -569,6 +569,24 @@ A message with several changes counts for each of them.
 What you have **Reviewed** is remembered in this browser only. Others do not see it.
 :::
 
+## Only one node {#database-node}
+
+A database has the messages of all nodes, which are the ECUs on the bus. Often only one of them matters to you.
+
+1. Choose it in **Node**, on the right above the files. The list says for each node how many of its messages are different.
+2. Choose if you want to see what the node **Sends**, what it **Receives**, or both.
+
+![Only what is different for one node](database-node.png)
+
+- Of a message that the node only receives, you see changes of the message, and of the signals that this node reads. A change in another signal does not matter to it, so it is not in the list.
+- The numbers at the top, the list and **Export** are only about this node then. **Used in this workspace** still counts all nodes.
+- **Reviewed** is separate for each node, because each has other changes.
+- **Node** is also there when only one file is open. Then the list has only the messages of the node.
+
+::: note
+The names come from the files. When a node has another name in the new file, the list has both names. A SYM file has no names of nodes, only **ECU** and **Peripherals** as senders. Some ARXML files do not say who sends and receives.
+:::
+
 ## Look at a message in detail {#database-details}
 
 When a message has changed, there are four tabs on the right:

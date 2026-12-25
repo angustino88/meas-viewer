@@ -54,27 +54,50 @@ def compare(before: Cluster, after: Cluster) -> dict:
     of_id = _by_message_id(old), _by_message_id(new)
 
     differences, same = [], 0
+    totals: dict[str, Counter[str]] = {role: Counter() for role in ("messages", *_ROLES)}
     for (i, a), (j, b), sure in pairs:
+        nodes = _nodes(totals, a.message, b.message)
         changes = _message_changes(a, b, of_id[0].get(_id(b)))
         signals = _compare_signals(a.message, b.message)
         if changes or signals:
             ends = head(i, a), head(j, b)
-            differences.append(_difference("changed", *ends, changes, signals, sure=sure))
+            differences.append(_difference("changed", *ends, changes, signals, sure=sure) | nodes)
         else:
             same += 1
     for i, e in removed:
         now = of_id[1].get(_id(e))
         notes = [f"Its ID now belongs to {now.message.name}."] if now else []
-        differences.append(_difference("removed", head(i, e), None, notes=notes))
+        nodes = _nodes(totals, e.message)
+        differences.append(_difference("removed", head(i, e), None, notes=notes) | nodes)
     for j, e in added:
         then = of_id[0].get(_id(e))
         notes = [f"The old file reads it as {then.message.name}."] if then else []
         differences.append(
             _difference("added", None, head(j, e), notes=notes, level=BREAKS if then else CHECK)
+            | _nodes(totals, e.message)
         )
     _find_moved(differences, dict(old), dict(new), names)
     differences.sort(key=lambda d: order(d["after"] or d["before"]))
-    return {"differences": differences, "same": same}
+    nodes = [
+        {"name": x, **{role: counts[x] for role, counts in totals.items()}}
+        for x in sorted(totals["messages"], key=str.casefold)
+    ]
+    return {"differences": differences, "same": same, "nodes": nodes}
+
+
+_ROLES = ("senders", "receivers")
+
+
+def _nodes(totals: dict[str, Counter[str]], *messages: Message) -> dict[str, list[str]]:
+    """Who sends and receives a message, in one of the files or in both. Counts them too."""
+    found = {
+        "senders": sorted({x for m in messages for x in m.senders}),
+        "receivers": sorted({x for m in messages for s in m.signals for x in s.receivers}),
+    }
+    for role in _ROLES:
+        totals[role].update(found[role])
+    totals["messages"].update({*found["senders"], *found["receivers"]})
+    return found
 
 
 def _difference(
@@ -362,19 +385,22 @@ def _message_changes(a: Entry, b: Entry, then: Entry | None) -> list[dict]:
 def _compare_signals(a: Message, b: Message) -> list[dict]:
     pairs, removed, added = signal_pairs(a, b)
     result = [
-        _signal("changed", x.name, y.name, changes, sure)
+        _signal("changed", x, y, changes, sure)
         for x, y, sure in pairs
         if (changes := _signal_changes(x, y))
     ]
-    result += [_signal("removed", x.name, None) for x in removed]
-    result += [_signal("added", None, x.name) for x in added]
+    result += [_signal("removed", x, None) for x in removed]
+    result += [_signal("added", None, x) for x in added]
     return result
 
 
-def _signal(status, before, after, changes=(), sure=True) -> dict:
-    result = _difference(status, before, after, changes, sure=sure)
+def _signal(
+    status: str, before: Signal | None, after: Signal | None, changes=(), sure=True
+) -> dict:
+    result = _difference(status, before and before.name, after and after.name, changes, sure=sure)
     del result["signals"], result["notes"]
-    return {**result, "moved": None}
+    receivers = sorted({x for s in (before, after) if s for x in s.receivers})
+    return {**result, "receivers": receivers, "moved": None}
 
 
 def _signal_changes(x: Signal, y: Signal) -> list[dict]:

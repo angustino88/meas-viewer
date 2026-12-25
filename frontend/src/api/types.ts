@@ -643,7 +643,7 @@ export interface DatabaseMessageHead {
   containers: string[] // the frames that can carry this PDU. Empty for a message
 }
 
-export interface DatabaseMessageRow extends DatabaseMessageHead { length: number; cycle_ms: number | null; senders: string; signals: string[] }
+export interface DatabaseMessageRow extends DatabaseMessageHead { length: number; cycle_ms: number | null; senders: string; receivers: string[]; signals: string[] }
 
 export interface DatabaseSignal {
   name: string
@@ -687,9 +687,11 @@ interface Difference<T> {
   level: Importance
   sure: boolean // false: probably the same with another name
 }
-export type SignalDifference = Difference<string> & { moved: string | null } // the message that has it in the other file
-export type MessageDifference = Difference<DatabaseMessageHead> & { signals: SignalDifference[]; notes: string[] }
-export interface DatabaseComparison { unread_before: number; unread_after: number; same: number; differences: MessageDifference[] }
+export type SignalDifference = Difference<string> & { receivers: string[]; moved: string | null } // the message that has it in the other file
+export type MessageDifference = Difference<DatabaseMessageHead> & { signals: SignalDifference[]; notes: string[]; senders: string[]; receivers: string[] } // the nodes of either file
+export interface DatabaseComparison { unread_before: number; unread_after: number; same: number; differences: MessageDifference[]; nodes: DatabaseNode[] }
+/** How many messages of both files a node has: all, those that it sends, and those that it receives. */
+export interface DatabaseNode { name: string; messages: number; senders: number; receivers: number }
 
 /** One bus in two files. A name is null when only the other file has this bus. All numbers are messages. */
 export type BusComparison = { bus: number; before: string | null; after: string | null } & Record<'messages' | 'same' | MessageDifference['status'] | Importance, number>

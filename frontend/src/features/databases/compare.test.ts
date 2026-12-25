@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest'
 import type { Database, DatabaseChange, DatabaseMessageHead, Importance, MessageDifference, SignalDifference } from '../../api/types'
 import { busesOf } from '../trace/databases'
 import { combine, commonBus, countLevels, differencesTable, keyOf, LEVELS, linePath, linesOf, listRows, messageId, partner, partnerNames, percent, repeatedText, replaced, summary, valueText, verdict, withLevels } from './compare'
+import { hasNode, messagesOf, nodesOf, ofNode, perNode } from './nodes'
 
 const head = (more: Partial<DatabaseMessageHead> = {}): DatabaseMessageHead => ({ number: 0, name: 'Motion', id: 0x100, extended: false, containers: [], ...more })
 const change = (what: string, before: DatabaseChange['before'], after: DatabaseChange['after'], level: Importance = 'check', note: string | null = null): DatabaseChange => ({ what, before, after, level, note })
 const signal = (before: string | null, after: string | null, changes: DatabaseChange[] = [], more: Partial<SignalDifference> = {}): SignalDifference =>
-  ({ status: !before ? 'added' : after ? 'changed' : 'removed', before, after, changes, level: changes[0]?.level ?? 'check', sure: true, moved: null, ...more })
-const difference = (more: Partial<MessageDifference>): MessageDifference => ({ status: 'changed', before: head(), after: head(), changes: [], signals: [], level: 'check', sure: true, notes: [], ...more })
+  ({ status: !before ? 'added' : after ? 'changed' : 'removed', before, after, changes, level: changes[0]?.level ?? 'check', sure: true, receivers: [], moved: null, ...more })
+const difference = (more: Partial<MessageDifference>): MessageDifference => ({ status: 'changed', before: head(), after: head(), changes: [], signals: [], level: 'check', sure: true, notes: [], senders: [], receivers: [], ...more })
 const all = new Set(LEVELS)
 
 const moved = difference({
@@ -159,4 +160,40 @@ it('finds what two files have in common', () => {
   expect(commonBus(file('a', 1, 0), file('b'))).toMatchObject({ first: { cluster: 'B0' }, second: { id: 'b' }, overview: false })
   expect(commonBus(file('a', 1, 0), file('b', 0, 1))?.overview).toBe(true)
   expect(commonBus(file('a', 1), file('b'))).toBeNull()
+})
+
+describe('one node', () => {
+  const list = [
+    difference({ senders: ['ESP'], receivers: ['ADAS', 'GPS'], level: 'breaks', signals: [
+      signal('Speed', 'Speed', [change('factor', 1, 2, 'breaks')], { receivers: ['ADAS'] }), signal('Gear', 'Gear', [change('comment', 'a', 'b', 'harmless')], { receivers: ['GPS'] })] }),
+    difference({ after: head({ name: 'Lane', number: 1 }), senders: ['CAMERA'], receivers: ['ADAS', 'GPS'], signals: [signal('Offset', 'Offset', [change('unit', 'm', 'cm')], { receivers: ['ADAS'] })] }),
+    difference({ status: 'removed', after: null, before: head({ name: 'Old', number: 2 }), senders: ['GPS'], receivers: ['ESP'], level: 'breaks' }),
+  ]
+  const see = (name: string, role: 'any' | 'sends' | 'receives' = 'any') => ofNode(list, { name, role })
+
+  it('sees all of what it sends, and of the rest only the signals that it receives', () => {
+    expect(see('ESP').map((d) => d.signals.length)).toEqual([2, 0])
+    expect(see('ESP', 'sends')).toEqual([list[0]])
+    const [status, old, ...more] = see('GPS')
+    expect(more).toEqual([]) // it receives Lane, but not the signal that has changed
+    expect(status).toMatchObject({ level: 'harmless', signals: [{ after: 'Gear' }] })
+    expect(old).toBe(list[2])
+    expect(see('GPS', 'receives')).toHaveLength(1)
+    expect(see('Nobody')).toEqual([])
+    expect(ofNode(list, null)).toBe(list)
+  })
+
+  it('has the same number in the list of all nodes', () => {
+    const counts = perNode(list)
+    for (const name of ['ESP', 'ADAS', 'GPS', 'CAMERA']) expect(counts.get(name)).toBe(see(name).length)
+  })
+
+  it('is found in one file too', () => {
+    const row = { ...head(), length: 8, cycle_ms: null, senders: 'ESP, ESP2', receivers: ['GPS'], signals: [] }
+    expect(hasNode(row, { name: 'ESP2', role: 'sends' })).toBe(true)
+    expect(hasNode(row, { name: 'ESP', role: 'receives' })).toBe(false)
+    expect(hasNode(row, { name: 'GPS', role: 'any' })).toBe(true)
+    expect([...nodesOf([row, { ...row, senders: '' }])]).toEqual([['ESP', 1], ['ESP2', 1], ['GPS', 2]])
+    expect(messagesOf([{ name: 'ESP', messages: 5, senders: 3, receivers: 2 }], { name: 'ESP', role: 'sends' })).toBe(3)
+  })
 })

@@ -38,7 +38,7 @@ export type Status = MessageDifference['status']
 export const STATUS: Record<Status, string> = { changed: 'Changed', added: 'Added', removed: 'Removed' }
 
 /** That of the most important change. */
-function levelOf(changes: DatabaseChange[], signals: SignalDifference[]): Importance {
+export function levelOf(changes: DatabaseChange[], signals: SignalDifference[]): Importance {
   const levels = new Set([...changes.map((c) => c.level), ...signals.flatMap((s) => (s.status === 'changed' ? s.changes.map((c) => c.level) : [s.level]))])
   return LEVELS.find((x) => levels.has(x)) ?? 'check'
 }
