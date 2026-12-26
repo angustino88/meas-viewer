@@ -10,7 +10,7 @@ from test_events import FAULTS, write_faults
 from test_workspaces import add, create, dbc, person, share
 
 from app.core.db import session_scope
-from app.domain.models import CheckResult, Job
+from app.domain.models import CheckResult, Job, JobState
 from app.processing import findings
 from app.services import auto_checks, jobs
 
@@ -262,3 +262,21 @@ def test_a_job_that_returned_to_the_queue_is_sent_again(samples):
     with session_scope() as s:
         assert s.get(Job, job.id).dispatched_at is None
         s.delete(s.get(Job, job.id))
+
+
+def test_every_waiting_check_goes_on(samples):
+    """A second check is asked for while the first one runs, and the first one has to wait for a
+    signal. Both are in the queue then. One that is left there would block all later checks."""
+    ann, _ = person("Ann")
+    m = add(ann, samples, create(ann))
+    result(ann, m)
+    recording = m.rsplit("/", 1)[-1]
+    with session_scope() as s:
+        waiting = [jobs.add_job(s, recording, "check").id for _ in range(2)]
+    auto_checks.wake(recording)
+
+    def done():
+        with session_scope() as s:
+            return all(s.get_one(Job, x).state == JobState.DONE for x in waiting)
+
+    wait_for(done, timeout=10)

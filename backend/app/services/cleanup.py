@@ -16,6 +16,8 @@ from app.domain.models import (
     GroupState,
     Job,
     JobState,
+    Knowledge,
+    KnowledgeState,
     LoginNonce,
     Measurement,
     Status,
@@ -171,7 +173,8 @@ def _remove_orphans() -> int:
     old = time.time() - 24 * 3600
     with session_scope() as s:
         known = {*s.scalars(select(Measurement.id)), *s.scalars(select(FeedbackPicture.id))}
-    for folder in ("uploads-tmp", "originals", "processed", "feedback", "tmp"):
+        known |= {*s.scalars(select(Knowledge.id).where(Knowledge.state == KnowledgeState.WAITING))}
+    for folder in ("uploads-tmp", "originals", "processed", "feedback", "knowledge", "tmp"):
         for path in (storage.root / folder).iterdir():
             if path.name in known or path.stat().st_mtime > old:
                 continue

@@ -34,10 +34,13 @@ from app.domain.models import (
     Display,
     Folder,
     Job,
+    Knowledge,
     Learned,
     Measurement,
     NamesAttachment,
     NamesFile,
+    StandardQuestion,
+    StandardTest,
     Status,
     User,
     Workspace,
@@ -271,7 +274,8 @@ def remove(s: Session, w: Workspace) -> tuple[list[Job], list[Path]]:
     for table in (DatabaseChoice, BusDatabase, NamesFile, Display, Check, Folder):
         s.execute(delete(table).where(table.workspace_id == w.id))
     s.execute(delete(CheckNames).where(CheckNames.workspace == w.id))
-    s.execute(delete(Learned).where(Learned.workspace_id == w.id))
+    for table in (Learned, Knowledge, StandardQuestion, StandardTest):
+        s.execute(delete(table).where(table.workspace_id == w.id))
     s.flush()
     s.delete(w)  # its members follow by foreign key
     s.flush()
@@ -486,7 +490,8 @@ def hand_over(s: Session, w: Workspace, username: str, by: User) -> Workspace:
         s.add(w)
         s.flush()
         whole = (Measurement, Folder, BusDatabase, DatabaseChoice, NamesFile, Display, Check)
-        for table in (*whole, Learned, WorkspaceMember, AccessRequest):
+        whole += (StandardQuestion, StandardTest)
+        for table in (*whole, Learned, Knowledge, WorkspaceMember, AccessRequest):
             s.execute(update(table).where(table.workspace_id == old.id).values(workspace_id=w.id))
         s.execute(update(CheckNames).where(CheckNames.workspace == old.id).values(workspace=w.id))
         old.bus_check = None

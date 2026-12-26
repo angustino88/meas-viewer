@@ -1,9 +1,7 @@
 from fastapi import APIRouter, HTTPException, Response
-from sqlalchemy import select
 
 from app.api.deps import CurrentUser, Db, Storage, ready_measurement
 from app.api.schemas import ChecksumTry
-from app.domain.models import Job, JobState
 from app.processing.algorithms import Use
 from app.services import bus_health as bus_health_service
 from app.services import jobs
@@ -29,19 +27,8 @@ def bus_health(
     if result:
         return {"status": "ready", **result}
 
-    job = s.scalar(
-        select(Job)
-        .where(Job.measurement_id == measurement_id, Job.kind == "bus")
-        .order_by(Job.created_at.desc())
-        .limit(1)
-    )
-    if job and job.state == JobState.FAILED and not retry:
-        return {"status": "failed", "error": job.error}
-    # Two requests at the same moment can start it twice, with the same result.
-    if not job or job.state not in (JobState.QUEUED, JobState.RUNNING):
-        job = jobs.add_job(s, measurement_id, "bus")
-        s.commit()
-        jobs.dispatch(job)
+    if error := jobs.ensure(s, measurement_id, "bus", retry):
+        return {"status": "failed", "error": error}
     response.status_code = 202
     return {"status": "pending"}
 

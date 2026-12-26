@@ -25,6 +25,7 @@ You need a current browser, such as Edge, Chrome or Firefox, and your company ac
 | See trouble codes (DTCs), and read other diagnostics of a tester | [Diagnostics](#diagnostics) |
 | See the car, the traffic and the driver assistance | [The vehicle view](#vehicle) |
 | Let an AI find signals | [AI suggestions](#ai) |
+| Ask why something happened, and collect what your team knows | [The assistant](#assistant), [Knowledge](#knowledge) |
 | Report a problem, ask for a feature, or get help | [Feedback](#feedback) |
 | Manage people, storage and the feedback of others | [Administration](#administration) |
 | Look something up | [Keys](#keys), [Limits](#limits), [Questions and answers](#faq) |
@@ -73,7 +74,7 @@ Everybody who signs in for the first time is a **Visitor**. A visitor can upload
 | Own workspaces | 1 | Up to 100 |
 | [Share](#share) workspaces and recordings with others | No | Yes |
 | [Keep](#expiry) recordings with a pin | No | Yes |
-| Suggestions of the [AI](#ai) | No | Yes |
+| Suggestions of the [AI](#ai), and questions to the [assistant](#assistant) | No | Yes |
 
 To become a member:
 
@@ -299,6 +300,7 @@ Every new recording is checked after the upload. The list shows how much was fou
 Click **Checks** above the list to choose what is checked in this workspace:
 
 - **Bus health of logs:** which kinds of findings count, and from how many missing frames in a row.
+- **Known problems:** the patterns of [solved cases](#knowledge-pattern). This is always on.
 - **Searches for events:** your own rules, for example a speed above 95 km/h. Make one in the panel **Events** with **Save as check**, see [Events](#events).
 
 ![The checks of a workspace](checks-dialog.png)
@@ -566,6 +568,8 @@ It never decides that alone, and it remembers your answer. Units are converted: 
 ## Let Meadas search by itself {#save-check}
 
 **Save as check** runs the search in every new recording of the workspace. The list of files then shows how often it was true, see [Automatic checks](#checks).
+
+**Save as case** also saves the cause and the fix. Meadas shows them when the same is in a new recording, see [Recognize a solved problem](#knowledge-pattern).
 
 # Several recordings {#several}
 
@@ -921,16 +925,16 @@ Your choice is remembered in this browser. For others, copy the address of the p
 
 ## Displays and checks with new names {#database-usage}
 
-Displays, checks and the vehicle view find signals by their names. When the new file has another name for one of them, the field **Used in this workspace** is yellow, and says how many they are.
+Displays, checks, [solved cases](#knowledge-pattern) and the vehicle view find signals by their names. When the new file has another name for one of them, the field **Used in this workspace** is yellow, and says how many they are.
 
 1. Click **Show where**. The list has each signal, its new name, and where it is used.
 2. Leave the tick at the signals that are right. Those that are only probably the same have no tick at first.
-3. Click **Use the new names**. The displays and checks of the workspace are changed.
+3. Click **Use the new names**. The displays, checks and cases of the workspace are changed.
 
 ![Which displays and checks use a signal with a new name](database-usage.png)
 
 ::: note
-After that, the displays and checks fit to recordings with the new file, and no longer to those with the old one. To take it back, swap the two files and do the same. In your vehicle view, choose the signals again yourself.
+After that, the displays, checks and cases fit to recordings with the new file, and no longer to those with the old one. To take it back, swap the two files and do the same. In your vehicle view, choose the signals again yourself.
 :::
 
 ## Which file fits to a recording {#database-fit}
@@ -1323,13 +1327,247 @@ It finds signals, not events. For “when did the driver brake”, use [Events](
 The AI can be wrong and still give a good reason. Check its suggestions, above all the unit and the message.
 :::
 
-**What is sent to the AI:** your description, and the names, messages, units, comments and states of signals. **Never** samples, file names or people. With **Look only in** you limit which messages it may see: `ESP*, CAN 1` only sends these, and `-Diag*` leaves these out.
+**What is sent to the AI for these suggestions:** your description, and the names, messages, units, comments and states of signals. **Never** samples, file names or people. With **Look only in** you limit which messages it may see: `ESP*, CAN 1` only sends these, and `-Diag*` leaves these out.
 
 ## Learned signals {#learned}
 
 What people confirm with **Keep these signals** or in a search is remembered in the workspace and suggested to everybody there, also without an AI. You find the list under **Share**, **Learned signals**. You can take back what you said, and save or load the list as CSV.
 
 ![What people in this workspace have confirmed](learned-signals.png)
+
+# The assistant {#assistant}
+
+Ask a question about a recording, such as “Why does the front left wheel lock?”. The assistant looks at the recording step by step, reads what your team [knows](#knowledge), and proposes causes and what to do next. It is only there if your administrator has connected an AI, and only [members](#membership) can ask.
+
+![An example: the assistant has answered a question. What it answers depends on the AI that is connected](assistant.png)
+
+## Ask a question {#assistant-ask}
+
+1. Open the recording. A log needs its [DBC or ARXML file](#attach), else the assistant does not know the signals.
+2. Click **Assistant** in the lower panel, or press `Shift` `K`.
+3. Write what you want to know. Say what you have seen and when, for example “The engine stops at 80 s. Why?”.
+4. Click **Ask the assistant**.
+
+![A new question](assistant-ask.png)
+
+You see each step as it happens. This can take some minutes, and you can go on working. Leave the tab with the recording open: when you close it, the assistant waits until you open the recording again. **Stop** ends the work, and **Continue** goes on.
+
+The assistant knows which signals are in your graph and which time you look at. So zoom to the interesting place before you ask.
+
+With **Knowledge for** you say which [tags](#knowledge-tags) count, such as your vehicle and its version. The assistant then only uses knowledge that has all of them, and what has no tag at all. This choice stays for your next questions in this workspace. You only see it if the knowledge has tags.
+
+## Read the answer {#assistant-answer}
+
+| Part | What it says |
+|---|---|
+| **Possible causes** | The most likely one first: **Likely**, **Possible** or **Less likely** |
+| **Next steps** | What you can do in Meadas with one click: **Show in graph**, **Search events**, **Add bookmark** or **Create signal** |
+| **Fixes** | What to change on the vehicle, in the software or in the DBC file |
+| **Further tests** | What to measure or check next |
+| **What is still open** | What the assistant could not check |
+| **What the assistant did** | Every step with its result |
+
+1. Click a number such as `E4` next to a cause. The step opens that the cause relies on.
+2. Click a time in this step to see it in the graph, or a source such as a document to read the passage.
+3. When you know what it really was, click **This was it: save as case** below the cause. Correct the text, check the [pattern](#knowledge-pattern), and click **Save**. The next question finds this case, and Meadas suggests it when a new recording has the same pattern.
+4. When a cause is wrong, tell the assistant, see [below](#assistant-wrong).
+
+**Save report** makes a page with the answer and all steps for a ticket or an e-mail. It opens in every browser and can be printed.
+
+::: note
+The assistant can be wrong and still sound sure. Check the steps before you change something on a vehicle.
+:::
+
+Everybody who can open the workspace can read the questions and answers of a recording. Only the person who asked can stop or continue. The bin deletes a question: this can be done by the person who asked, and by everyone who can edit the workspace.
+
+## When a cause is wrong {#assistant-wrong}
+
+You have checked a cause, and it was not the reason? Say so. Then the next question about this recording looks for others.
+
+1. Click **This was not it** below the cause.
+2. Write how you know it, for example “The tire is new”. You can also leave this empty.
+3. Click **Rule out**.
+
+![A cause was wrong](assistant-wrong.png)
+
+The cause is crossed out, with your name and your reason, also in **Save report**. **Undo** takes it back. Then ask again: click **New question**. The assistant only knows this for the same recording, because the same cause can be right in another one.
+
+When all causes are wrong, the question goes to the [open questions](#knowledge-questions). Everybody who can edit the workspace can rule out causes.
+
+## What the assistant can do {#assistant-steps}
+
+It chooses from these steps, at most 12 for a question:
+
+- search the knowledge of the workspace
+- find signals by their names, messages and comments
+- minimum, maximum, mean and states of signals, also for a part of the time
+- search events, and read the values of other signals during them
+- search for the same in up to 10 other recordings of the workspace
+- read **Bus health** and the trouble codes of **Diagnostics**
+
+It works with the original samples. It does not look into the internet, and it changes nothing: only you add a signal, bookmark or case.
+
+**What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the times of events, faults on the bus, trouble codes, and passages of your knowledge with their titles and tags. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. **Never** curves, single frames, file names, or who you are. Under **What the assistant did** you see the exact text of each result.
+
+With **Look only in** you limit which messages the assistant may see: `ESP*, CAN 1` only uses these, and `-Diag*` leaves these out.
+
+# Knowledge {#knowledge}
+
+Collect what your team knows in the workspace. Everybody there can search it, also without an AI, and the [assistant](#assistant) uses it and names its sources.
+
+![The knowledge of a workspace](knowledge.png)
+
+Open it with **Knowledge** in **Assistant**, or with **Knowledge** under **Share** of the workspace.
+
+| Click | To add |
+|---|---|
+| **Add documents** | Specifications, test procedures or manuals as PDF, Word (.docx), Markdown or text |
+| **Add a folder** | All documents in a folder of your computer, also in the folders inside of it |
+| **New case** | A solved problem: symptom, cause and fix |
+| **New rule** | A limit or something that is good to know, such as “The supply voltage must stay above 11 V” |
+
+- Type words into the search to find the passage, with its page or chapter. Click it to read it in its document. **All entries** goes back to the list.
+- The pencil in an entry changes it, and the bin deletes it. Everybody who can edit the workspace can add, change and delete.
+
+## Recognize a solved problem in a new recording {#knowledge-pattern}
+
+You have found out why something happened. Save the cause together with its **pattern**: the signals and values that belong to it. Then Meadas searches every new recording of the workspace for this pattern. When it is there, everybody who opens the recording sees your cause and fix. This needs no AI.
+
+![A new recording has the pattern of a solved case](known-problem.png)
+
+**Save the case with its pattern**
+
+1. Open the recording with the problem, and click **Events**.
+2. Search for the signs of the problem, for example battery voltage below 7 V **and** radar state = 0, for at least 0.5 s. Check that the results are the right places, and no others.
+3. Click **Save as case**.
+4. Enter the **Title**, the **Symptom**, the **Cause** and the **Fix**. The search is chosen under **Pattern in the recording**.
+5. Click **Save**.
+
+![A case with the search that finds it again](case-pattern.png)
+
+If the [assistant](#assistant-answer) has found the cause, click **This was it: save as case** instead. When a search for events is the evidence of this cause, it is chosen as the pattern. Check it before you save.
+
+**When the pattern is in another recording**
+
+- The list of files says **1 known problem**. When you open the recording, the case is above the graph.
+- **Show** finds the places in **Events**. **Read case** opens the whole case. **Ask the assistant** writes a question for you: does the same cause fit here?
+- The cross hides the known problems of this recording, and **Show a known problem** brings them back.
+
+::: note
+The same pattern can have another cause. The case is a suggestion, so check it before you change something on a vehicle.
+:::
+
+**A good pattern**
+
+- Use 2 to 4 conditions that are only true when the problem is there. With only one condition, such as speed below 10 km/h, nearly every recording has it.
+- Leave a little room: when the voltage fell to 6.8 V, search for below 7 V.
+- Signals are found by their names. A recording without these names cannot be searched, and Meadas does not compare the shape of curves.
+
+To change the pattern of a case, open a recording, search in **Events** for the new one, open the case under **Knowledge** in **Assistant**, and click the pencil. Recordings that are already there are searched when you click **Check all recordings again** in [Checks](#checks). A workspace can have 200 cases with a pattern. A case that is **Outdated** is not suggested.
+
+## Write entries without Meadas {#knowledge-template}
+
+Some colleagues do not work with Meadas, or have no connection to it. They can write in Word what they know.
+
+1. Click **Download template** in **Knowledge**. You get a Word file with an example, tables for cases and rules, and what to write into each field.
+2. Give it to your colleagues. They fill in one table for each solved problem, and one row for each limit.
+3. When it is back, click **New case** or **New rule**, and copy the texts into the fields with the same names.
+4. For a case with a **Pattern in the recording**, search for the pattern in **Events** first, then click **Save as case**. See [Recognize a solved problem in a new recording](#knowledge-pattern).
+
+::: note
+You can also add the filled in file with **Add documents**. Then the search and the assistant find its text, but it is a document: it has no pattern, so Meadas does not suggest it by itself. Delete the examples first.
+:::
+
+## Add many documents {#knowledge-many}
+
+You can add a thousand documents at once.
+
+1. Click **Add a folder** and choose the folder.
+2. Enter **Tags** that all of these documents get, such as the project. You can also leave this empty.
+3. If there are folders inside, their names can become tags too, for example `Model A` and `Release 4`. Remove the check mark if you do not want this.
+4. Click **Add the documents**.
+
+![A folder was chosen: its inner folders become tags](knowledge-add.png)
+
+Keep the page open while it is sending. You can close this window and go on working. Then the server reads the documents by itself, and you can close the page too.
+
+- Did the connection break, or did you click **Stop**? Choose the same folder again. Documents that are there already are skipped.
+- **Not readable** shows the documents that had a problem, each with its reason. Meadas keeps only the text of a document. Pictures are not read, so a scanned PDF needs text recognition (OCR) first. Then add it again.
+
+## Tags and old versions {#knowledge-tags}
+
+A limit of one vehicle or version can be wrong for another one. Tags keep them apart.
+
+- Give an entry tags for its project, vehicle and version, with commas between them: `Model A, Release 4`. Without a tag, it is for everything.
+- Click tags above the list to see only the entries that have all of them. This works for the search too.
+- To change many entries, set the check marks on the left, or **Select all**. Then type a tag and click **Add tag**, or click a tag under **Take a tag away**.
+- **Mark as outdated** is for old versions. You still find them, but the [assistant](#assistant) does not use them any more. **Not outdated** takes this back.
+
+## Open questions {#knowledge-questions}
+
+This list shows what is missing in your knowledge. You only see **Open questions** above the entries if there is one.
+
+![Questions that the knowledge could not answer](open-questions.png)
+
+A question to the assistant gets on this list by itself when:
+
+- the assistant has searched the knowledge, but nothing there has helped, or
+- people have [ruled out](#assistant-wrong) all causes.
+
+1. Click **Open questions**.
+2. Find out what the answer is, for example from a colleague. Click the name of the recording to open it.
+3. Click **Write a case** for a problem that you have solved, or **Write a rule** for a limit. Click **Save**. The question leaves the list.
+
+**Close question** takes a question off the list without an entry, for example when it was only a test. The answer stays in the recording.
+
+::: tip
+Look at this list once a week with your team. It says what to write down next.
+:::
+
+## Test the assistant with standard questions {#knowledge-standard}
+
+Is the assistant better after you have added documents, or with another AI model? Do not guess: test it with problems whose cause you know.
+
+![The standard questions of a workspace, and the tests with them](standard-questions.png)
+
+**Collect the questions**
+
+1. Click **Standard questions** above the entries, and then **New standard question**. For a case that has a recording, open the case and click **Use as standard question**: most of the form is filled in then.
+2. Choose the **Recording**. It must be in this workspace.
+3. Write the **Question** as somebody would ask who does not know the answer yet.
+4. Write the **Confirmed answer**: the cause that you have proved.
+5. Enter **Tags** if only the knowledge of one vehicle or version counts. Click **Save**.
+
+Begin with 5 solved problems. 20 to 30 different ones say much more. A workspace can have 100.
+
+**Test**
+
+1. Click **Test the assistant**.
+2. Write what is new since the last test. You can also leave this empty.
+3. Click **Start test**. Keep the page open until the test is finished. You can close this window and go on working.
+
+A test asks the AI many times, which costs tokens. The number is there before you start. **Stop** interrupts the test, and **Continue** goes on, also on another day. Only the person who has started a test can continue it.
+
+![The result of a test. One question is answered better than in the test before](standard-test.png)
+
+| Verdict | What it means |
+|---|---|
+| **Right** | The first cause of the assistant, or its summary, is the confirmed answer |
+| **Among the causes** | Another cause in its list is the confirmed answer |
+| **Not found** | The assistant did not name it |
+| **Skipped** | There was a problem, and you clicked **Skip this question**. It does not count |
+
+- The AI compares the answers, and it can be wrong. Click **Answer of the assistant** to read the answer, and correct the **Verdict** there.
+- When you see “better than before” or “worse than before”, it is compared with the last test that had this question.
+- Do not change much at once. Test, add documents of one kind, and test again. Then you know what has helped.
+
+::: note
+The answers of an AI differ a little each time, so one or two questions more or less can be chance. And in a test the assistant does not get what would tell the answer: cases from the same recording, its bookmarks, and causes that were ruled out.
+:::
+
+::: tip
+Write rules with the names of the signals as in the recording. Then the assistant knows what to check.
+:::
 
 # Feedback {#feedback}
 
@@ -1459,6 +1697,7 @@ The installation, the login and all settings of the server are described in the 
 | `Shift` `Space` | Play and pause |
 | `S` | Displays |
 | `Shift` `B` | New bookmark |
+| `Shift` `K` | Assistant |
 | `W` / `Shift` `W` | Export / import a signal list |
 | `Shift` `S`, `Shift` `C`, `Shift` `R` | Save a picture, copy it, save a video |
 | `Shift` `A` / `Shift` `O` | Compare / open more files as tabs |
@@ -1486,6 +1725,10 @@ The installation, the login and all settings of the server are described in the 
 | Signals of one pattern in **Events** | 5,000 |
 | Windows that work together | 50 |
 | Values in one export | 10 million |
+| Questions to the assistant | 100 for each recording |
+| Knowledge of a workspace | 5,000 entries with 150 million letters together, about 60,000 pages |
+| Cases with a pattern in a workspace | 200 |
+| A document in the knowledge | 50 MB, 5,000 pages |
 | Messages in **Diagnostics** | The first 100,000 |
 | Open requests of a person in **Feedback** | 100 |
 | Pictures in a request | 5 at once, 50 with all comments, 5 MB each |
@@ -1554,6 +1797,12 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 
 **The path of the car is mirrored, or the car drives forwards when it should go backwards.**
 : Under **Vehicle**, **Signals**, change **Positive yaw rate**, or click the pencil next to the gear and choose which number is reverse.
+
+**I do not see “Assistant”.**
+: It needs an AI that your administrator has connected, and you must be a [member](#membership). The [knowledge](#knowledge) works without it, under **Share** of the workspace.
+
+**The assistant does not find my signals.**
+: Attach a DBC or ARXML file first. Look also into **Look only in**: it hides all other messages. If the names are hard to guess, write them into your question, or add a rule such as “KBI_angez is the speed”.
 
 **3D is slow.**
 : It needs a graphics card. Use **Around the car** instead.

@@ -1,8 +1,9 @@
 """Where a workspace uses signals that another version of a database file calls otherwise.
 
-Displays, checks and the vehicle view find signals by name. When a new file has another name for
-one, they lose it without a word. Searches over recordings are not looked at: they ask which
-signal is meant. Nor are patterns such as Wheel*, which can be meant for the new names too.
+Displays, checks, solved cases and the vehicle view find signals by name. When a new file has
+another name for one, they lose it without a word. Searches over recordings are not looked at: they
+ask which signal is meant. Nor are patterns such as Wheel*, which can be meant for the new names
+too.
 """
 
 import re
@@ -17,8 +18,8 @@ from sqlalchemy.orm import Session
 from app.decoders.arxml import Cluster
 from app.decoders.comparison import NOTHING, ByHand, compare
 from app.decoders.contents import entries
-from app.domain.models import Check, Display, VehicleSetup, utcnow
-from app.services import auto_checks
+from app.domain.models import Check, Display, Knowledge, VehicleSetup, utcnow
+from app.services import auto_checks, knowledge
 
 Name = tuple[str, str]  # message and signal
 _SENDER = re.compile(r" \(SA 0x[0-9A-F]{2}\)$")  # of J1939, see `databases.attach`
@@ -123,8 +124,21 @@ def _contents(s: Session, workspace_id: str, user_id: str) -> Iterator[tuple[str
         yield "display", x.name, x.content
     for x in auto_checks.searches(s, workspace_id):
         yield "check", x.name, x.content
+    for x in _cases(s, workspace_id):
+        yield "case", x.title, x.pattern
     for signals in s.scalars(select(VehicleSetup.signals).where(VehicleSetup.owner == user_id)):
         yield "vehicle", "", signals
+
+
+def _cases(s: Session, workspace_id: str) -> list[Knowledge]:
+    """Also the outdated ones, because they can be used again."""
+    return list(
+        s.scalars(
+            select(Knowledge)
+            .where(Knowledge.workspace_id == workspace_id, Knowledge.pattern.is_not(None))
+            .order_by(func.lower(Knowledge.title), Knowledge.id)
+        )
+    )
 
 
 def _displays(s: Session, workspace_id: str) -> list[Display]:
@@ -140,7 +154,7 @@ def rename(
     chosen: set[Name],
     by_hand: ByHand = NOTHING,
 ) -> dict:
-    """Writes the new names of these signals into the displays and checks of the workspace."""
+    """Writes the new names of these signals into the displays, checks and cases of a workspace."""
     lookup = Lookup(before, after, by_hand)
     counts = {}
     rows: list[tuple[str, list[Display] | list[Check]]] = [
@@ -157,7 +171,14 @@ def rename(
             if isinstance(row, Display):
                 row.updated_at = utcnow()
             counts[kind] += 1
-    if counts["checks"]:
+    counts["cases"] = 0
+    for x in _cases(s, workspace_id):
+        pattern = deepcopy(x.pattern)
+        if any([_rename(ref, lookup, chosen) for ref in _refs(pattern)]):
+            x.pattern = pattern
+            knowledge.write(s, x)
+            counts["cases"] += 1
+    if counts["checks"] or counts["cases"]:
         auto_checks.mark_stale(s, workspace_id)
     return counts
 

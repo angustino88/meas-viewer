@@ -5,6 +5,7 @@ import { ApiError, api } from '../../api/client'
 import type { Measurement } from '../../api/types'
 import { formatCount, formatSeconds, formatStart } from '../../shared/format'
 import { FormatBadge, Icon, IconButton, Notice, Spinner, ThemeButton } from '../../shared/ui'
+import { useAi } from '../analysis/ai'
 import { BusPanel } from '../analysis/BusPanel'
 import { resetBus } from '../analysis/bus'
 import { BookmarkDialog } from '../analysis/BookmarkDialog'
@@ -26,6 +27,9 @@ import { resetVehicle } from '../analysis/vehicle'
 import { VehiclePanel } from '../analysis/VehiclePanel'
 import { VideoPanel } from '../analysis/VideoPanel'
 import { XyPanel } from '../analysis/XyPanel'
+import { resetAssistant, useAnalyses, useAssistantSteps } from '../assistant/assistant'
+import { AssistantPanel } from '../assistant/AssistantPanel'
+import { KnownProblems } from '../assistant/KnownProblems'
 import { FeedbackButton } from '../feedback/FeedbackButton'
 import { UploadsButton } from '../files/UploadList'
 import { GraphWindow } from '../graph/GraphWindow'
@@ -56,13 +60,13 @@ import { leaveSession, useSession } from './session'
 import { type BottomPanel, hint, isMoving, openRecording, run, useLayout, useShortcuts } from './shortcuts'
 import { type Removed, useWorkspace } from './store'
 
-const TALL = new Set<BottomPanel>(['table', 'histogram', 'spectrum', 'xy', 'vehicle', 'video', 'diagnostics'])
+const TALL = new Set<BottomPanel>(['table', 'histogram', 'spectrum', 'xy', 'vehicle', 'video', 'diagnostics', 'assistant'])
 const sizes = { list: 264, tall: 45 } // px and %. As they were in the file before
 const TABS: { panel: BottomPanel; name: string; can?: true }[] = [ // `can`: only for CAN logs
   { panel: 'trace', name: 'Trace', can: true }, { panel: 'statistics', name: 'Statistics P1 to P2' }, { panel: 'events', name: 'Events' },
   { panel: 'table', name: 'Table' }, { panel: 'histogram', name: 'Histogram' }, { panel: 'spectrum', name: 'Spectrum' }, { panel: 'xy', name: 'XY plot' },
   { panel: 'vehicle', name: 'Vehicle' }, { panel: 'video', name: 'Video' }, { panel: 'bookmarks', name: 'Bookmarks' }, { panel: 'bus', name: 'Bus health', can: true },
-  { panel: 'diagnostics', name: 'Diagnostics', can: true },
+  { panel: 'diagnostics', name: 'Diagnostics', can: true }, { panel: 'assistant', name: 'Assistant' },
 ]
 
 export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
@@ -80,7 +84,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
   const setBottom = (bottom: BottomPanel | null) => useLayout.setState({ bottom })
 
   useEffect(() => {
-    const clear = () => { reset(); resetEvents(); resetBus(); resetDiagnostics(); resetXy(); resetValues(); resetVehicle(); stopPlay(); resetTrace(); resetLive() }
+    const clear = () => { reset(); resetEvents(); resetBus(); resetDiagnostics(); resetXy(); resetValues(); resetVehicle(); stopPlay(); resetTrace(); resetLive(); resetAssistant() }
     clear()
     return () => { void leaveSession(id); clear() }
   }, [id, reset])
@@ -97,6 +101,9 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
   useEffect(() => { if (restored && file) keepOpen(file) }, [restored, file?.id]) // not before, or it would get the view of another file
   useDidSignals(id, !!canLog, channels.data)
   useLiveSession(id, restored, live)
+  const hasAi = useAi()
+  useAssistantSteps(id, hasAi)
+  const asked = !!useAnalyses(id).data?.length // others can have asked it something
   useShortcuts()
   // The list can be collapsed with a command, and by dragging its edge.
   const browser = usePanelRef()
@@ -172,6 +179,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
           <IconButton icon="close" label="Close this message" onClick={() => useLayout.setState({ notice: null })} />
         </div>
       )}
+      {m.workspace_id && <KnownProblems key={id} measurementId={id} workspace={m.workspace_id} groups={groups} mine={m.mine} />}
       <PanelGroup orientation="horizontal" className="body">
         <Panel id="browser" panelRef={browser} defaultSize={width} minSize={190} maxSize="80%" collapsible collapsedSize={30}
           onResize={(size, _id, before) => { if (!before) return; const list = !browser.current!.isCollapsed(); if (list) sizes.list = size.inPixels; useLayout.setState({ list }) }}>
@@ -202,7 +210,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
                   onResize={({ asPercentage }) => { if (tall) sizes.tall = asPercentage }}>
                   <section className="bottom">
                     <div className="tabs">
-                      <Tabs canLog={!!canLog} open={bottom} />
+                      <Tabs canLog={!!canLog} assistant={hasAi || asked} open={bottom} />
                       {bottom === 'statistics' && <StatisticsTools measurementId={id} filename={m.filename} />}
                       {isMoving(bottom) && <button type="button" className="toggle" aria-pressed={together} title={hint('together')} onClick={() => run('together')}>Side by side</button>}
                       <IconButton icon="close" label="Close panel" onClick={() => setBottom(null)} />
@@ -228,6 +236,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
                     )}
                     {canLog && bottom === 'bus' && <div className="tab-body"><BusPanel measurementId={id} filename={m.filename} groups={groups} mine={m.mine} /></div>}
                     {canLog && bottom === 'diagnostics' && <div className="tab-body"><DiagnosticsPanel measurementId={id} filename={m.filename} mine={m.mine} /></div>}
+                    {bottom === 'assistant' && <div className="tab-body"><AssistantPanel measurementId={id} filename={m.filename} groups={groups} canLog={!!canLog} mine={m.mine} workspace={m.workspace_id} /></div>}
                   </section>
                 </Panel>
               </>
@@ -252,12 +261,12 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
 }
 
 /** The panels. In a narrow window they scroll, and the open one is always in sight. */
-function Tabs({ canLog, open }: { canLog: boolean; open: BottomPanel }) {
+function Tabs({ canLog, assistant, open }: { canLog: boolean; assistant: boolean; open: BottomPanel }) {
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => { void list.current!.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [open])
   return (
     <div className="tab-list" role="tablist" ref={list} onWheel={(e) => { if (!e.deltaX) list.current!.scrollLeft += e.deltaY }}>
-      {TABS.filter((t) => canLog || !t.can).map(({ panel, name }) => (
+      {TABS.filter((t) => (canLog || !t.can) && (t.panel !== 'assistant' || assistant || open === t.panel)).map(({ panel, name }) => (
         <button key={panel} type="button" role="tab" aria-selected={open === panel} onClick={() => useLayout.setState({ bottom: panel })}>{name}</button>
       ))}
     </div>

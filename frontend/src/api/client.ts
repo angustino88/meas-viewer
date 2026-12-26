@@ -1,5 +1,5 @@
 import type {
-  AccessRequest, AiFoundList, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Duplicate, EventList, EventQuery, ExportRequest, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
+  AccessRequest, AiFoundList, Analysis, AnalysisInput, AnalysisRow, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeText, KnownProblems, OpenQuestion, StandardInput, StandardQuestion, StandardTest, StandardTestRow, Verdict, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Duplicate, EventList, EventQuery, ExportRequest, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
   Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ComparedFiles, KeptComparison, ReviewedFiles, Match, Membership, MembershipRow, MailReport, Notifications, Topic, RoleChange, Folder, FoundPerson, LinkAccess, Room, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   NamedSignal, NamesSource, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows, VideoState,
 } from './types'
@@ -279,6 +279,44 @@ export const api = {
   aiVehicle: (id: string, part: 'car' | 'around', signals: Record<string, string>, where: string) => send<AiVehicle>('POST', `${m(id)}/ai/vehicle`, { part, signals, where }),
   hits: (id: string, query: HitQuery, signal?: AbortSignal) =>
     send<HitList | { status: 'pending' }>('POST', `${m(id)}/hits`, query, signal),
+  analyses: (id: string) => request<AnalysisRow[]>(`${m(id)}/ai/analyses`),
+  analysis: (id: string, analysis: string) => request<Analysis>(`${m(id)}/ai/analyses/${analysis}`),
+  startAnalysis: (id: string, body: AnalysisInput) => send<Analysis>('POST', `${m(id)}/ai/analyses`, body),
+  /** One step, which takes as long as the AI thinks. `wait`: a moment before the next one. */
+  nextStep: (id: string, analysis: string) => send<Analysis & { wait: boolean }>('POST', `${m(id)}/ai/analyses/${analysis}/next`),
+  stopAnalysis: (id: string, analysis: string) => send<Analysis>('POST', `${m(id)}/ai/analyses/${analysis}/stop`),
+  continueAnalysis: (id: string, analysis: string) => send<Analysis>('POST', `${m(id)}/ai/analyses/${analysis}/continue`),
+  removeAnalysis: (id: string, analysis: string) => send<void>('DELETE', `${m(id)}/ai/analyses/${analysis}`),
+  ruleOut: (id: string, analysis: string, cause: number, body: { ruled_out: boolean; note?: string }) => send<Analysis>('PUT', `${m(id)}/ai/analyses/${analysis}/causes/${cause}`, body),
+  standard: (workspace: string) => request<{ questions: StandardQuestion[]; tests: StandardTestRow[] }>(at('/ai/standard', workspace)),
+  saveStandard: (workspace: string, body: StandardInput, id?: string) => send<StandardQuestion>(id ? 'PUT' : 'POST', at(`/ai/standard/questions${id ? `/${id}` : ''}`, workspace), body),
+  removeStandard: (workspace: string, id: string) => send<void>('DELETE', at(`/ai/standard/questions/${id}`, workspace)),
+  startTest: (workspace: string, body: { note: string; where: string }) => send<StandardTest>('POST', at('/ai/standard/tests', workspace), body),
+  test: (workspace: string, id: string) => request<StandardTest>(at(`/ai/standard/tests/${id}`, workspace)),
+  nextOfTest: (workspace: string, id: string) => send<StandardTest & { wait: boolean }>('POST', at(`/ai/standard/tests/${id}/next`, workspace)),
+  afterProblem: (workspace: string, id: string, what: 'again' | 'skip') => send<StandardTest>('POST', at(`/ai/standard/tests/${id}/${what}`, workspace)),
+  correctAnswer: (workspace: string, id: string, answer: string, verdict: Verdict) => send<StandardTest>('PUT', at(`/ai/standard/tests/${id}/answers/${answer}`, workspace), { verdict }),
+  removeTest: (workspace: string, id: string) => send<void>('DELETE', at(`/ai/standard/tests/${id}`, workspace)),
+  openQuestions: (workspace: string) => request<OpenQuestion[]>(at('/knowledge/questions', workspace)),
+  closeQuestion: (workspace: string, analysis: string) => send<void>('POST', at(`/knowledge/questions/${analysis}/close`, workspace)),
+  knownProblems: (measurement: string) => request<KnownProblems>(`/knowledge/found/${measurement}`),
+  knowledge: (workspace: string) => request<KnowledgeEntry[]>(at('/knowledge', workspace)),
+  searchKnowledge: (workspace: string, text: string, tags: string[]) => request<KnowledgeHit[]>(`/knowledge/search?${new URLSearchParams([['workspace', workspace], ['text', text], ...tags.map((x) => ['tag', x])])}`),
+  knowledgeSummary: (workspace: string) => request<{ waiting: number; sets: { tags: string[]; count: number }[] }>(at('/knowledge/summary', workspace)),
+  readKnowledge: (entry: string) => request<KnowledgeText>(`/knowledge/${entry}`),
+  /** Which of these files, by their SHA-256, are there already */
+  knownDocuments: (workspace: string, checksums: string[]) => send<string[]>('POST', at('/knowledge/known', workspace), { checksums }),
+  addDocument: (workspace: string, file: File, tags: string[], signal: AbortSignal) => {
+    const body = new FormData()
+    body.append('file', file)
+    for (const x of tags) body.append('tag', x)
+    return request<KnowledgeEntry & { new: boolean }>(at('/knowledge/documents', workspace), { method: 'POST', body, signal })
+  },
+  saveKnowledge: (workspace: string, body: KnowledgeInput, entry?: string) => send<KnowledgeEntry>(entry ? 'PUT' : 'POST', entry ? `/knowledge/${entry}` : at('/knowledge', workspace), body),
+  describeDocument: (entry: string, body: { title: string; tags: string[]; outdated: boolean }) => send<KnowledgeEntry>('PUT', `/knowledge/${entry}/about`, body),
+  markKnowledge: (workspace: string, body: { ids: string[]; add?: string[]; remove?: string[]; outdated?: boolean }) => send<void>('POST', at('/knowledge/marks', workspace), body),
+  removeEntries: (workspace: string, ids: string[]) => send<void>('POST', at('/knowledge/remove', workspace), { ids }),
+  removeKnowledge: (entry: string) => send<void>('DELETE', `/knowledge/${entry}`),
   learned: (workspace: string) => request<Learned[]>(`/learned?workspace=${workspace}`),
   importLearned: (workspace: string, signals: (LearnedSignal & { right: boolean })[]) => send<void>('POST', `/learned?workspace=${workspace}`, { signals }),
   forgetLearned: (workspace: string, key: string, mine: boolean) => send<void>('DELETE', `/learned/${key}?workspace=${workspace}&mine=${mine}`),
@@ -354,7 +392,7 @@ export const api = {
   compareBuses: (before: string, after: string) => request<BusComparison[]>(`/databases/compare/buses?${new URLSearchParams({ before, after })}`),
   lostSignals: (before: DatabaseBus, after: DatabaseBus, pairs: PairsByHand) => request<LostSignal[]>(`/databases/compare/usage?${both(before, after)}&${new URLSearchParams({ ...pairs })}`),
   renameSignals: (before: DatabaseBus, after: DatabaseBus, pairs: PairsByHand, signals: { message: string; signal: string }[]) =>
-    send<{ displays: number; checks: number }>('POST', '/databases/compare/usage', { ...Object.fromEntries(both(before, after)), ...pairs, signals }),
+    send<{ displays: number; checks: number; cases: number }>('POST', '/databases/compare/usage', { ...Object.fromEntries(both(before, after)), ...pairs, signals }),
   fitRecording: (id: string, before: DatabaseBus, after: DatabaseBus, channel: number | null) =>
     request<DatabaseFit>(`/databases/compare/recording/${id}?${both(before, after)}${channel === null ? '' : `&channel=${channel}`}`),
   readValues: (id: string, before: DatabaseBus, after: DatabaseBus, numbers: { before: number; after: number }, channel: number | null) =>

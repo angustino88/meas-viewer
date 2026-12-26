@@ -10,7 +10,7 @@ import math
 import re
 from bisect import bisect_right
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from itertools import accumulate, batched
 from typing import Annotated, Literal
@@ -24,6 +24,7 @@ from app.core.config import get_settings
 from app.domain.models import ChannelGroup, Signal
 from app.processing import wheels
 from app.processing.names import similarity, spellings, split_words
+from app.processing.names import words as words_in
 from app.processing.pieces import GENERAL, PIECES
 from app.processing.units import kind_of
 from app.processing.vocabulary import AROUND, LISTED, SIDES, VALUES, split
@@ -153,6 +154,18 @@ class _Where:
             return any(fits(group) or fits(source) for fits in patterns)
 
         return (not self.some or has(self.some)) and not has(self.never)
+
+
+def allowed(where: str) -> Callable[[str, str], bool]:
+    """Whether the AI may see a message on a channel"""
+    return _Where(where)
+
+
+def line_of(x: Row) -> str:
+    """As in the lists for the AI, with the channel"""
+    texts = ", ".join(f"{k}={v}" for k, v in list((x.value_table or {}).items())[:8])
+    parts = (x.name, x.group, x.unit, _short(x.comment, 120), _short(texts, 120), x.source)
+    return "|".join(_short(p, 200) for p in parts).rstrip("|")
 
 
 class _Signals:
@@ -396,6 +409,33 @@ def _covered(name: str, pieces: set[str]) -> float:
             letters |= {i: 1.0 for i in range(at, at + len(p)) if i in letters}
             at = whole.find(p, at + 1)
     return sum(letters.values()) / max(len(letters), 1)
+
+
+def by_words(
+    s: Session,
+    measurement_id: str,
+    text: str,
+    where: str,
+    most: int,
+    memory: Iterable[Entry] = (),
+) -> tuple[list[tuple[Row, int]], int]:
+    """Signals whose name, message or comment has one of these words, also in another language or
+    shortened, without asking the AI. With each one, how many there are that only differ in a
+    number, and in all, how many signals the AI may see."""
+    signals = _Signals(s, measurement_id, _Where(where), {})
+    typed = {p for p in _cleaned([text]) if len(p) > 2}
+    meant = words_in(text)
+    fits = [(len(words_in(e.meaning.replace(".", " ")) & meant), e) for e in memory if e.known > 0]
+    # For a wheel speed not all that is known about speeds, only those with both words.
+    best = max((n for n, _ in fits), default=0)
+    told = [e for n, e in fits if n and n == best]
+    pieces = typed | {p for p in spellings(text) if len(p) > 2} | _name_pieces(told)
+    if not pieces:
+        return [], signals.count
+    found = _Hits(signals.each(), pieces)
+    chosen = [found.rows[i] for i in found.ranked(_Topic(text, ()), pieces, most)]
+    alike = Counter(_shape(x) for x in found.rows)
+    return [(x, alike[_shape(x)]) for x in chosen], signals.count
 
 
 # ---------------------------------------------------------------- what people have confirmed

@@ -1,4 +1,5 @@
-"""Automatic checks: the bus health and saved event searches, on every new recording.
+"""Automatic checks: the bus health, saved event searches, and the patterns of solved cases, on
+every new recording.
 
 A workspace says what is checked. After a recording was read, or when its DBC files change, a job
 checks it and saves what it has found, which the list of files shows. That is no verdict: nearly
@@ -19,6 +20,7 @@ from app.domain.models import (
     GroupState,
     Job,
     JobState,
+    Knowledge,
     Measurement,
     Signal,
     Status,
@@ -32,6 +34,7 @@ from app.services.errors import ServiceError
 from app.storage.local import LocalStorage
 
 MOST = 50  # searches in a workspace
+MOST_PATTERNS = 200  # solved cases of a workspace that are searched
 MOST_NAMES = 20  # signals that are listed for a search with a pattern
 LIMITS = (1, 2, 3, 5, 10)  # missing frames, as in the bus health
 # Not values that are not available, nor a DBC that is not up to date: there are too many of them.
@@ -81,6 +84,30 @@ def save_search(s: Session, w: Workspace, name: str, content: dict) -> Check:
     return row
 
 
+def cases(s: Session, workspace_id: str) -> list[Knowledge]:
+    """The solved cases that are found by their pattern. What is outdated is not suggested."""
+    rows = select(Knowledge).where(
+        Knowledge.workspace_id == workspace_id,
+        Knowledge.pattern.is_not(None),
+        Knowledge.outdated.is_(False),
+    )
+    return list(s.scalars(rows.order_by(Knowledge.updated_at.desc(), Knowledge.id)))
+
+
+def described(content: dict) -> str:
+    """A search in words, for people and for the AI"""
+    parts = []
+    for c in content["conditions"]:
+        name = c["pattern"] or c["signal"]["name"]
+        value = c["text"] if c["text"] is not None else f"{c['value']:.6g}"
+        parts.append(
+            f"{name} {c['operator']}" + (f" {value}" if c["operator"] != "invalid" else "")
+        )
+    text = (" and " if content["match"] == "all" else " or ").join(parts)
+    least = content["min_duration_ns"] / 1e9
+    return text + (f" for at least {least:.6g} s" if least else "")
+
+
 def mark_stale(s: Session, workspace_id: str) -> None:
     """Results stay visible after a change, but the list says that they are out of date."""
     here = select(Measurement.id).where(Measurement.workspace_id == workspace_id)
@@ -96,7 +123,11 @@ def mark_stale(s: Session, workspace_id: str) -> None:
 def _applies(s: Session, m: Measurement) -> bool:
     if m.status != Status.READY or m.workspace is None:
         return False
-    return bool((m.frame_count and bus_rule(m.workspace)["on"]) or searches(s, m.workspace_id))
+    return bool(
+        (m.frame_count and bus_rule(m.workspace)["on"])
+        or searches(s, m.workspace_id)
+        or cases(s, m.workspace_id)
+    )
 
 
 def request(s: Session, m: Measurement) -> Job | None:
@@ -112,14 +143,11 @@ def request(s: Session, m: Measurement) -> Job | None:
     return jobs.add_job(s, m.id, "check")
 
 
-def _waiting(s: Session, measurement_id: str) -> Job | None:
-    return s.scalar(
-        select(Job)
-        .where(
-            Job.measurement_id == measurement_id, Job.kind == "check", Job.state == JobState.QUEUED
-        )
-        .limit(1)
+def _waiting(s: Session, measurement_id: str) -> list[Job]:
+    rows = select(Job).where(
+        Job.measurement_id == measurement_id, Job.kind == "check", Job.state == JobState.QUEUED
     )
+    return list(s.scalars(rows))
 
 
 def returned(measurement_id: str) -> None:
@@ -139,10 +167,11 @@ def returned(measurement_id: str) -> None:
 
 
 def wake(measurement_id: str) -> None:
-    """A signal was converted, for which a check may be waiting."""
+    """A signal was converted, for which a check may be waiting. There are two when one was asked
+    for while another one ran. All go on: no new one starts while one is left in the queue."""
     with session_scope() as s:
-        job = _waiting(s, measurement_id)
-    if job:
+        waiting = _waiting(s, measurement_id)
+    for job in waiting:
         jobs.dispatch(job)
 
 
@@ -164,6 +193,10 @@ def run(measurement_id: str, storage: LocalStorage, report: Report) -> None:
         # First, so that their signals are converted while the bus health is calculated.
         for check in rows:
             item = _search(s, m, check, storage)
+            pending |= item is None
+            items.append(item)
+        if known := cases(s, m.workspace_id):
+            item = _known(s, m, known, storage)
             pending |= item is None
             items.append(item)
     report(None)
@@ -203,10 +236,56 @@ def _bus(measurement_id: str, rule: dict, storage: LocalStorage, report: Report)
     return {"kind": "bus", "name": "Bus health", "counts": counts, "limit": rule["limit"]}
 
 
+def _known(
+    s: Session, m: Measurement, known: list[Knowledge], storage: LocalStorage
+) -> dict | None:
+    """Which solved cases have their pattern in this recording. Most cases are about other signals
+    than it has, so these are only counted."""
+    found, checked, unchecked, pending = [], 0, 0, False
+    for x in known:
+        if (x.details.get("recording") or {}).get("id") == m.id:
+            continue  # it comes from here, which people know
+        result = _found(s, m, x.pattern, storage)
+        if result is None:
+            pending = True
+        elif "problem" in result:
+            unchecked += 1
+        else:
+            checked += 1
+            if result["total"]:
+                pattern = described(x.pattern)
+                found.append({"id": x.id, "name": x.title, "pattern": pattern, **result})
+    if pending:
+        return None
+    return {
+        "kind": "cases", "name": "Known problems",
+        "found": found, "checked": checked, "unchecked": unchecked,
+    }  # fmt: skip
+
+
+def known_problems(s: Session, m: Measurement) -> list[tuple[Knowledge, dict]]:
+    """The cases that were found, as they are now. Those that were deleted, are outdated or have
+    another pattern since then are left out."""
+    row = s.get(CheckResult, m.id)
+    found = {y["id"]: y for x in (row.items if row else ()) if x["kind"] == "cases"
+             for y in x["found"]}  # fmt: skip
+    if not found:
+        return []
+    return [
+        (x, found[x.id])
+        for x in cases(s, m.workspace_id)
+        if x.id in found and described(x.pattern) == found[x.id]["pattern"]
+    ]
+
+
 def _search(s: Session, m: Measurement, check: Check, storage: LocalStorage) -> dict | None:
     """None while signals are still read from the file."""
-    content = check.content
+    result = _found(s, m, check.content, storage)
     item = {"kind": "search", "id": check.id, "name": check.name}
+    return None if result is None else item | result
+
+
+def _found(s: Session, m: Measurement, content: dict, storage: LocalStorage) -> dict | None:
     try:
         found = event_search.search(
             s,
@@ -218,12 +297,11 @@ def _search(s: Session, m: Measurement, check: Check, storage: LocalStorage) -> 
         )
     except ServiceError as e:
         s.rollback()
-        return {**item, "problem": e.message}
+        return {"problem": e.message}
     if found is None:
         return None
     starts, ends = found.starts, found.ends
     result = {
-        **item,
         "total": len(starts),
         "total_ns": int((ends - starts).sum()),
         "first_ns": int(starts[0]) if len(starts) else None,
@@ -247,10 +325,10 @@ def _conditions(
     s: Session, m: Measurement, content: dict, storage: LocalStorage
 ) -> list[event_search.Condition]:
     wanted = [c["signal"] for c in content["conditions"] if not c["pattern"]]
-    found = [_find(s, m.id, ref) for ref in wanted]
+    found = [find_signal(s, m.id, ref) for ref in wanted]
     if not all(found) and content["computed"]:
         _create_computed(s, m, content["computed"], storage)
-        found = [_find(s, m.id, ref) for ref in wanted]
+        found = [find_signal(s, m.id, ref) for ref in wanted]
     for ref, x in zip(wanted, found, strict=True):
         if x is None:
             raise ServiceError(404, f"This recording has no signal {ref['name']}.")
@@ -267,7 +345,7 @@ def _conditions(
     ]
 
 
-def _find(s: Session, measurement_id: str, ref: dict) -> Signal | None:
+def find_signal(s: Session, measurement_id: str, ref: dict) -> Signal | None:
     """The same rule as `findSignal` in the browser: another group is fine as long as the name is
     unique."""
     same = s.scalars(
@@ -303,7 +381,7 @@ def _create_computed(
         )
     }
     for c in definitions:
-        inputs = {alias: _find(s, m.id, ref) for alias, ref in c["inputs"].items()}
+        inputs = {alias: find_signal(s, m.id, ref) for alias, ref in c["inputs"].items()}
         if c["name"] in known or not all(inputs.values()):
             continue
         ids = {alias: x.id for alias, x in inputs.items()}

@@ -32,14 +32,14 @@ function Loaded({ space }: { space: Workspace }) {
 function Content({ space, checks }: { space: Workspace; checks: Checks }) {
   const client = useQueryClient()
   const editable = canEdit(space)
-  const { bus, searches, recordings, outdated } = checks
+  const { bus, searches, cases, recordings, outdated } = checks
   const act = useMutation({
     mutationFn: (f: () => Promise<unknown>) => f(),
     onSettled: () => Promise.all(['checks', 'measurements'].map((key) => client.invalidateQueries({ queryKey: [key] }))),
   })
   const change = (rule: Partial<BusRule>) => act.mutate(() => api.setBusRule(space.id, { ...bus, ...rule }))
   const locked = !editable || act.isPending
-  const something = bus.on || searches.length > 0
+  const something = bus.on || searches.length > 0 || cases > 0
   return (
     <div className="checks">
       <p>Every new recording of this workspace is checked after the upload, and again when its DBC or ARXML files change. The list of files shows how much was found.</p>
@@ -80,6 +80,8 @@ function Content({ space, checks }: { space: Workspace; checks: Checks }) {
           ))}
         </ul>
       )}
+      <h3>Known problems</h3>
+      <p className="muted">{cases ? `The patterns of ${cases} solved case${cases === 1 ? '' : 's'} in the knowledge are searched too.` : 'No solved case in the knowledge has a pattern yet. With one, its cause and fix are suggested when the same is in a new recording.'}</p>
       {act.error && <Notice tone="error">{act.error.message}</Notice>}
       {!editable && <p className="muted small">You can only view this workspace, so you cannot change its checks.</p>}
       {editable && recordings > 0 && (

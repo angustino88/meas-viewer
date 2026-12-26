@@ -6,6 +6,7 @@
     "pictures": "node pictures.mjs",
     "documents": "node documents.mjs",
     "web": "node web.mjs",
+    "template": "python template.py",
     "build": "node pictures.mjs && node documents.mjs",
     "check": "node check.mjs"
   },

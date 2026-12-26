@@ -4,11 +4,11 @@
  *
  * After a change of the interface: change the scene here, and the text in manual.md.
  */
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { requests } from './requests.mjs'
 import { membershipRequests, notifications, report } from './report.mjs'
-import { WEB, WORK } from './app.mjs'
+import { BUILD, WEB, WORK } from './app.mjs'
 import { signIn } from './setup.mjs'
 
 /** The lower panel, as high as possible, without the list of signals. */
@@ -37,6 +37,20 @@ const condition = (signal, operator, value) => ({ signal, pattern: null, operato
 const pattern = (pattern, operator, value) => ({ signal: null, pattern, operator, value: String(value) })
 const events = (conditions, least = '0', match = 'all') => ({ events: { conditions, match, least, searched: true } })
 const layout = ({ inside }, state) => inside('features/workspace/shortcuts', ({ useLayout }, state) => useLayout.setState(state), state)
+
+const QUESTION = 'Why does the front left wheel lock when the car stops?'
+/** Asks the assistant, and waits for its report. It is there already when the picture is taken a second time. */
+async function analyzed({ page, button }) {
+  await page.waitForSelector('.assistant-list')
+  await page.waitForLoadState('networkidle')
+  const asked = page.locator('.assistant-list li button')
+  if (await asked.count()) await asked.first().click()
+  else {
+    await page.fill('#assistant-question', QUESTION)
+    await button('Ask the assistant').click()
+  }
+  await page.waitForSelector('.answer-report', { timeout: 60_000 })
+}
 
 /** Searches for hard braking in these recordings, or for something else. */
 async function searched(t, names, what = condition('LongAccel', '<', -3)) {
@@ -732,6 +746,95 @@ export const SCENES = {
     await t.page.click('.ai-find button')
     await t.page.waitForSelector('.ai-answer li')
     return t.around('.browser', 0)
+  },
+  assistant: async (t) => {
+    await t.size(1440, 1000)
+    await t.open('vehicle', { lanes: [['WheelSpeedFL', 'WheelSpeedFR'], 'BrakePressure'], view: [62, 72], bottom: 'assistant', list: false })
+    await higher(t, 400)
+    await analyzed(t)
+  },
+  'assistant-ask': async (t) => {
+    await t.size(1240, 760)
+    await t.open('vehicle', { lanes: ['WheelSpeedFL', 'BrakePressure'], view: [62, 72], bottom: 'assistant', list: false })
+    await higher(t, 360)
+    await t.button('New question').click()
+    await t.page.fill('#assistant-question', QUESTION)
+    return t.around('.bottom', 0)
+  },
+  knowledge: async ({ files, page, around, button, size }) => {
+    await size(1240, 800)
+    await files('drives')
+    await button('Shared with 1').click()
+    await button('Knowledge').click()
+    await page.waitForSelector('.knowledge-dialog[open] li')
+    return around('.knowledge-dialog', 0)
+  },
+  'assistant-wrong': async (t) => {
+    await t.size(1240, 900)
+    await t.open('vehicle', { lanes: ['WheelSpeedFL', 'BrakePressure'], view: [62, 72], bottom: 'assistant', list: false })
+    await higher(t, 480)
+    await analyzed(t)
+    await t.button('This was not it').first().click()
+    await t.page.fill('.cause-wrong input', 'The tire is new, and it still happens')
+    return t.around('.bottom', 0)
+  },
+  'known-problem': async (t) => {
+    await t.size(1240, 620)
+    await t.open('vehicle', { lanes: [['WheelSpeedFL', 'WheelSpeedFR'], 'BrakePressure'], view: [62, 72], bottom: null, list: false, known: true })
+    await t.page.waitForSelector('.known-problems li')
+  },
+  'case-pattern': async (t) => {
+    await t.size(1240, 960)
+    await t.open('vehicle', { lanes: ['WheelSpeedFL', 'WheelSpeedFR'], bottom: 'events', list: false, panels: events([condition('WheelSpeedFL', '<', 10), condition('WheelSpeedFR', '>', 12)]) })
+    await t.button('Save as case').click()
+    const texts = ['One front wheel locks before the other', 'In a hard stop only one front wheel locks, and the ABS works several times.', 'The tire of this wheel was worn, so it had less grip.', 'New tires on both sides of the axle.']
+    for (const [i, text] of texts.entries()) await t.page.locator('.knowledge-form').locator('input:not([type]), textarea').nth(i).fill(text)
+    return t.around('.knowledge-dialog[open]', 0)
+  },
+  'open-questions': async ({ files, page, around, button, size }) => {
+    await size(1240, 800)
+    await files('drives')
+    await button('Shared with 1').click()
+    await button('Knowledge').click()
+    await page.getByRole('button', { name: /^Open questions/ }).click()
+    await page.waitForSelector('.questions li')
+    return around('.knowledge-dialog', 0)
+  },
+  'standard-questions': async ({ files, page, around, button, size }) => {
+    await size(1240, 860)
+    await files('drives')
+    await button('Shared with 1').click()
+    await button('Knowledge').click()
+    await button('Standard questions').click()
+    await page.waitForSelector('.standard-tests')
+    return around('.knowledge-dialog', 0)
+  },
+  'standard-test': async ({ files, page, around, button, size }) => {
+    await size(1240, 960)
+    await files('drives')
+    await button('Shared with 1').click()
+    await button('Knowledge').click()
+    await button('Standard questions').click()
+    await page.locator('.standard-tests .link').first().click()
+    await page.locator('.answers summary').nth(1).click()
+    return around('.knowledge-dialog', 0)
+  },
+  'knowledge-add': async ({ files, page, around, button, size }) => {
+    await size(1240, 800)
+    await files('drives')
+    await button('Shared with 1').click()
+    await button('Knowledge').click()
+    const folder = join(BUILD, 'Specifications')
+    for (const [i, name] of ['Brakes', 'Steering', 'Battery', 'Charging', 'Doors', 'Lights'].entries()) {
+      const place = join(folder, i < 4 ? 'Model A' : 'Model B', `Release ${i % 2 ? 5 : 4}`)
+      mkdirSync(place, { recursive: true })
+      writeFileSync(join(place, `${name}.md`), `# ${name}\n${'An example. '.repeat(20_000)}`)
+    }
+    const chosen = page.waitForEvent('filechooser')
+    await button('Add a folder').click()
+    await (await chosen).setFiles(folder)
+    await page.waitForSelector('.knowledge-form')
+    return around('.knowledge-dialog', 0)
   },
   'learned-signals': async ({ files, page, around, button, size }) => {
     await size(1240, 800)

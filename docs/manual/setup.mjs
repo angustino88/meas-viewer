@@ -198,8 +198,71 @@ export async function setup(folder, ann, bob, page) {
   return known
 }
 
+/** What the assistant can look up, see ai.mjs. */
+const SPECIFICATION = `# Brake test
+
+## Procedure
+Drive at 50 km/h on a dry road, and press the brake pedal as hard as possible until the car stands. Repeat it three times.
+
+## Slip of the wheels
+A wheel may lose more than 30 % of its speed for 0.3 s at most. Then the ABS must let some of the pressure out. All four wheels are measured with WheelSpeedFL, WheelSpeedFR, WheelSpeedRL and WheelSpeedRR.
+
+## Temperature
+Wait until the brakes are colder than 100 °C before the next stop.
+`
+
 /** What people have made in their recordings: which signals the vehicle view uses, a computed signal, displays and comments. */
 async function prepare(ann, page, ids, spaces) {
+  const know = `?workspace=${spaces.drives}`
+  const document = async (name, text, ...tags) => {
+    const body = new FormData()
+    body.append('file', new File([text], name))
+    for (const x of tags) body.append('tag', x)
+    const r = await ann.request.post(`${API}/knowledge/documents${know}`, { multipart: body, headers: { Origin: WEB } })
+    if (!r.ok()) throw new Error(await r.text())
+    return (await r.json()).id
+  }
+  const old = await document('Brake test specification 2025.md', SPECIFICATION.replace('30 %', '40 %'), 'Model A', 'Release 3')
+  await document('Brake test specification.md', SPECIFICATION, 'Model A', 'Release 4')
+  await ask(ann, 'POST', `/knowledge/marks${know}`, { ids: [old], outdated: true })
+  while ((await ask(ann, 'GET', `/knowledge/summary${know}`)).waiting) await wait(200)
+  await ask(ann, 'POST', `/knowledge${know}`, {
+    kind: 'case', title: 'One front wheel locks before the other', symptom: 'In a hard stop only one front wheel locks, and the ABS works several times.',
+    cause: 'The tire of this wheel was worn, so it had less grip.', fix: 'New tires on both sides of the axle.', measurement_id: ids.roadworks, tags: ['Model A'],
+    pattern: { match: 'all', min_duration_ns: 0, computed: [], conditions: [['WheelSpeedFL', '<', 10], ['WheelSpeedFR', '>', 12]].map(([name, operator, value]) => ({ signal: { name, group: 'WheelSpeeds', source: 'CAN 1' }, operator, value })) },
+  })
+  await ask(ann, 'POST', `/knowledge${know}`, { kind: 'rule', title: 'Supply voltage', text: 'BatteryVoltage must stay between 11.5 V and 15 V while the engine runs.' })
+  // The drives were checked before there was this case, so once more.
+  await ask(ann, 'POST', `/checks/run${know}`)
+  await until(async () => (await ask(ann, 'GET', `/measurements${know}`)).every((m) => m.checks?.state === 'DONE'), 'the checks')
+  // Two questions that the knowledge could not answer. In one of them, a person knew that the cause was wrong.
+  const asked = async (question) => {
+    const all = `/measurements/${ids.motorway}/ai/analyses`
+    let a = await ask(ann, 'POST', all, { question })
+    while (a.state === 'running') a = await ask(ann, 'POST', `${all}/${a.id}/next`)
+    return `${all}/${a.id}`
+  }
+  await asked('Why does the steering wheel vibrate on a rough road?')
+  const wrong = await asked('Why does the steering wheel vibrate at 120 km/h?')
+  await ask(ann, 'PUT', `${wrong}/causes/0`, { ruled_out: true, note: 'The wheels were balanced the day before' })
+  // Standard questions, with a test before and one after somebody has written down a rule.
+  const standard = `/ai/standard`
+  for (const [recording, question, expected, ...tags] of [
+    ['vehicle', 'Why does the front left wheel lock when the car stops?', 'The front left tire is worn', 'Model A'],
+    ['motorway', 'Why does the steering wheel vibrate at 120 km/h?', 'A front tire has a flat spot after a hard stop'],
+    ['vehicle', 'Why does the ABS work several times in the hard stop?', 'The road is wet, so the tires have less grip than the brakes need'],
+  ]) await ask(ann, 'POST', `${standard}/questions${know}`, { measurement_id: ids[recording], question, expected, tags })
+  const tested = async (note) => {
+    let x = await ask(ann, 'POST', `${standard}/tests${know}`, { note })
+    while (x.answers.some((a) => !a.verdict)) {
+      if (x.problem) throw new Error(x.problem)
+      if (x.wait) await wait(300)
+      x = await ask(ann, 'POST', `${standard}/tests/${x.id}/next${know}`)
+    }
+  }
+  await tested('The first test')
+  await ask(ann, 'POST', `/knowledge${know}`, { kind: 'rule', title: 'Vibration of the steering wheel', text: 'A tire can have a flat spot after a hard stop. Then the steering wheel vibrates from 100 km/h on.' })
+  await tested('Rule about vibrations')
   // As a person does it: load the mapping file, and keep it.
   const { open } = tools(page, { ids, spaces })
   await open('vehicle', { lanes: ['VehicleSpeed'], bottom: 'vehicle' })

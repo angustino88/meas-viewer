@@ -6,7 +6,10 @@ import { formatCount, formatLength, formatSeconds } from '../../shared/format'
 import { createSearch } from '../../shared/search'
 import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { useHits } from '../../shared/useHits'
+import { KnowledgeDialog, type KnowledgeView } from '../assistant/KnowledgeDialog'
+import { patternOfEvents } from '../assistant/pattern'
 import { SaveCheck } from '../checks/SaveCheck'
+import { useSpaces } from '../spaces/spaces'
 import { signalsOf } from '../workspace/compare'
 import { drawn } from '../workspace/data'
 import { type Item, listingOf, readItem } from '../workspace/rows'
@@ -38,6 +41,8 @@ const CHECKED: Column[] = [
 /** Finds the times at which conditions on signals are true. */
 export function EventsPanel({ measurementId, groups, workspace }: { measurementId: string; groups?: Group[]; workspace: string | null }) {
   const [saving, setSaving] = useState(false)
+  const [writing, setWriting] = useState<KnowledgeView | null>(null) // a case with this search
+  const space = useSpaces().data?.find((w) => w.id === workspace)?.name ?? 'this workspace'
   const { draft, query, result, current } = useEvents()
   const [problem, setProblem] = useState<string | null>(null)
   const [listed, setListed] = useState<'signals' | 'events'>('signals') // of a search with a pattern
@@ -74,6 +79,12 @@ export function EventsPanel({ measurementId, groups, workspace }: { measurementI
     if (typeof next === 'string') return
     if (JSON.stringify(next) !== JSON.stringify(query)) useEvents.setState({ query: next })
     else if (search.error) search.refetch()
+  }
+  function writeCase() {
+    const missing = toQuery(draft)
+    setProblem(typeof missing === 'string' ? missing : null)
+    const patterns = patternOfEvents(groups ?? [])
+    if (patterns[0]) setWriting({ show: 'form', patterns, fill: { kind: 'case', title: '', pattern: patterns[0].pattern, measurement_id: measurementId } })
   }
   const { conditions, match, least } = draft
   const busy = !!query && (search.isFetching || data?.status === 'pending')
@@ -112,15 +123,20 @@ export function EventsPanel({ measurementId, groups, workspace }: { measurementI
         <div className="condition">
           <span />
           <button type="button" title="Search for the same in any number of recordings" onClick={() => useSearch.setState({ open: true, view: 'setup' })}><Icon name="search" /> Search in other recordings</button>
-          {!!many.rows.length && (
+          {workspace && <button type="button" title="Write down what caused this. Meadas suggests it when the same is in a new recording" onClick={writeCase}><Icon name="book" /> Save as case</button>}
+        </div>
+        {!!many.rows.length && (
+          <div className="condition">
+            <span />
             <button type="button" onClick={() => useSearch.setState({ open: true, view: many.view === 'questions' ? 'questions' : 'results' })}>
               {many.busy ? <Spinner label={`${many.rows.filter((r) => r.state !== 'waiting' && r.state !== 'reading').length} of ${many.rows.length}`} /> : `Results of ${many.rows.length} recording${many.rows.length === 1 ? '' : 's'}`}
             </button>
-          )}
-        </div>
+          </div>
+        )}
         {problem && <p className="error-text" role="alert">{problem}</p>}
       </form>
       <div className="event-results">
+        {workspace && <KnowledgeDialog space={{ id: workspace, name: space }} edit open={!!writing} onClose={() => setWriting(null)} start={writing ?? undefined} recording={measurementId} groups={groups} />}
         {workspace && saving && <SaveCheck workspace={workspace} groups={groups ?? []} done={() => setSaving(false)} />}
         {search.error && <Notice tone="error">{search.error.message}</Notice>}
         <div className="results-head">

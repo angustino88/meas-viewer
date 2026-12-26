@@ -13,6 +13,8 @@
 - **Search in many recordings:** the same search in any number of recordings, also of cars whose signals have other names, units or texts. One table shows all hits, and a click opens the recording there
 - **Bus health:** lost frames, live counters, checksums (CRC), invalid values, error frames, cycle times and bus load
 - **Diagnostics:** UDS (ISO 14229-1) on CAN, CAN FD and Ethernet (DoIP): DTCs with their status, identifiers, sessions, routines and downloads, each request with its response and response time, without any file. Names and units of your ECUs come from a PDX, ODX-D, CDD or CSV file. Every DTC with its history: status changes, when it was cleared, and whether it came back. Values that a tester reads again and again are curves
+- **Assistant:** ask why something happened. With an own AI, it searches the recording and the knowledge of the team step by step, and proposes causes, next steps, fixes and tests, each with its evidence, see [The assistant](#the-assistant)
+- **Knowledge:** specifications, solved cases and rules of a workspace, to search and for the assistant. When the pattern of a solved case is in a new recording, its cause and fix are suggested, also without an AI
 - **Computed signals:** ready formulas for faults and common values, or your own ones over any signals, with derivative, integral, moving mean and conditions
 - **Table:** the recorded samples as rows, one for each sample or each change of a signal, with the values of the others at this time
 - **Histogram:** how long a signal had which values or was in which state, and a click lists every such time range
@@ -151,7 +153,7 @@ There are three roles in the whole system:
 | Role | Can do | Storage |
 |---|---|---|
 | **Visitor** | Everyone from the first sign-in on. Uploads, analyzes, compares and exports recordings in one own workspace, and works in those that others share. Sees 10 signals at once in the graph | 5 GB |
-| **Member** | Also sees 500 signals at once, has several workspaces, shares them and single recordings, keeps recordings with a pin, and asks the [AI](#ai-suggestions) | 50 GB |
+| **Member** | Also sees 500 signals at once, has several workspaces, shares them and single recordings, keeps recordings with a pin, and asks the [AI](#ai-suggestions) and the [assistant](#the-assistant) | 50 GB |
 | **Administrator** | Also answers who asks for the membership, sees the [report](#administration), answers the [feedback](#feedback) of everyone, gives roles, changes the owner of a workspace, and can do everything in every workspace: open, change, delete and restore | 100 GB |
 
 In each workspace, a person is **Owner**, **Can edit** or **Can view**, see [Workspaces](#workspaces). Both roles have to allow something: a member who can only view a
@@ -369,8 +371,8 @@ one. Click its name above the list of files to go to another one or to create on
 
 | Who | Can |
 |---|---|
-| **Can view** | Open and download recordings, open displays, and see the results of the checks |
-| **Can edit** | Also upload, change, move, delete and restore recordings, folders, DBC and ARXML files, displays and checks, and teach the [learned signals](#learned-signals) |
+| **Can view** | Open and download recordings, open displays, see the results of the checks, search the [knowledge](#knowledge), and ask the [assistant](#the-assistant) as a member |
+| **Can edit** | Also upload, change, move, delete and restore recordings, folders, DBC and ARXML files, displays and checks, teach the [learned signals](#learned-signals), and change the [knowledge](#knowledge) |
 | **Owner** | Also share (only [members](#roles)), rename, delete and restore the workspace, choose its standard display, and share a single recording with everyone |
 
 - Files count for the [limit](#roles) of the workspace's owner, whoever has uploaded them. The limit is for all own workspaces together,
@@ -514,6 +516,7 @@ This is information, not a verdict: nearly every recording has findings, for exa
 |---|---|
 | Bus health of logs (BLF, ASC) | Findings of the kinds that you ticked. Values that are not available, and differences from the DBC or ARXML file, are very common, so they do not count at first |
 | Search for events | How often the conditions are true. Make one in the panel **Events** with **Save as check** |
+| Known problems | Which solved cases of the [knowledge](#knowledge) have their pattern in the recording |
 
 - Searches find signals by name, like displays. Computed signals that they need are created in the recording.
 - A search with a pattern such as `*_Status` looks at all signals with such a name in each recording, and the result names those that were found.
@@ -846,7 +849,7 @@ recording. A file has up to 50 MB (`MAX_DATABASE_BYTES`). What is open is in the
 - **Values** reads the same frames with both files, also when only one of them knows their ID. It has minimum, maximum and mean, and up to 160 points of a curve
   for up to 40 signals. Of more than 100,000 frames, only each second, third, … is read. Values in another unit are converted into that of the old file, and count
   as the same when they are. Limits of 0 to 0 are no limits. PDUs in containers have no values here.
-- **Used in this workspace:** displays, checks and your own vehicle view, by the rule with which they find signals. **Use the new names** changes displays and checks for everyone in the
+- **Used in this workspace:** displays, checks, patterns of solved cases and your own vehicle view, by the rule with which they find signals. **Use the new names** changes displays, checks and cases for everyone in the
   workspace, so it needs the right to edit. Checks have to run again after that. Searches in many recordings are not looked at, because they ask which
   signal is meant, and neither are patterns such as `Wheel*` nor what somebody has open in a recording.
 - **Check with a recording:** by the IDs that only one file knows, and by lengths and cycle times (10% apart, as in the bus health) where the files differ. A file fits better when
@@ -1686,6 +1689,8 @@ does not have what you describe, a small model may still show something similar.
 wildcards as in the signal list: `ESP*, CAN 1` only sends these, and `-Diag*` leaves these out. The viewer keeps it for you, for all
 recordings and on every PC. It is only for what the AI is shown: the signals that you search for are always sent, because they are the question.
 
+For [the assistant](#the-assistant) there are other rules. For these suggestions:
+
 **What is sent:** the description that you type, fitting [learned signals](#learned-signals), and names, messages, units, comments and the texts of states of the signals, and their channels
 if there are several.
 **What is not sent:** samples, names of files and users. Signals that only differ in a number, such as those of 40 objects, are sent as
@@ -1740,6 +1745,84 @@ object.{n}.distance_x,Z{n}_lx,Ziel_{n},m,right
 
 Under [Administration](#administration), **AI usage** also shows how many suggestions in the vehicle view were kept or changed, by the learned signals, by the
 names and by the AI. This tells you if the suggestions are good.
+
+### The assistant
+
+**Assistant** in the lower panel, or `Shift` `K`, answers a question about the open recording, such as "Why does the front left wheel lock?". It needs the
+[AI endpoint](#ai-suggestions), and only members can ask. The AI does not get the recording. It chooses one step after the other, the server carries it out
+on the original samples, and the AI gets the result. After 12 steps at most, or when it knows enough, it writes the answer:
+
+| Step | What it does |
+|---|---|
+| **Search the knowledge** | The 6 best passages of the documents, cases and rules with the tags under **Knowledge for**, and up to 5 fitting [automatic checks](#automatic-checks) with their conditions |
+| **Find signals** | Up to 30 signals by their names, messages and comments, also with [learned signals](#learned-signals) |
+| **Statistics** | Minimum and maximum with their times, mean and deviation, or the share of each state, of up to 10 signals |
+| **Search events** | Up to 5 conditions. The times of the first 20 events, with the values of other signals during the first 10 |
+| **Other recordings** | The same conditions in the 10 newest other recordings of the workspace that have these signals |
+| **Bus health**, **Trouble codes** | What the panels with these names find, without the raw bytes |
+
+- **The answer** has possible causes with how likely they are, fixes, further tests, what is still open, and up to 5 things to do with one click: show signals, search
+  events, add a bookmark, or create a computed signal. Each cause names its steps (`E1`, `E2`), and each step shows its result and its sources.
+- **This was not it** below a cause, with a reason, rules it out. The AI gets the 20 newest of these causes with the next questions about the same recording, but not
+  about others, where the same cause can be right. After a question with **Look only in**, only what was ruled out under the same limit is told. Who can edit the workspace can rule out.
+- **What the server checks:** only steps, signals, formulas and times that exist are taken from the answer. It cannot check whether a conclusion is right, and small models are wrong more often.
+- **Nothing is changed by itself.** A bookmark, signal or case is only made when somebody clicks.
+- **It has no internet.** It only knows the recording, the workspace, and what the model has learned in its training.
+- **Save report** writes one HTML file with the answer and all steps, without scripts or links to other servers.
+- The browser asks for each step, so the assistant works while the recording is open in a tab. When it is closed, it goes on the next time that the person who asked opens the recording.
+- Everybody in the workspace can read the questions. Only who asked can stop and continue. Who asked, and who can edit the workspace, can delete.
+- A recording has up to 100 questions. They are deleted with the recording.
+
+**What is sent:** the question, the format, length and number of signals, the time that is visible, signals in the graph with names, messages, units, comments and states, the texts
+of the first 20 bookmarks, causes that were ruled out with their reasons, the names of automatic checks with a hit, up to 5 solved cases whose pattern is in the recording (title, pattern, symptom, cause and fix), and the results in the table above. So, unlike the suggestions, it also sends single computed values, such as a maximum.
+**What is not sent:** curves and other lists of samples, frames, names of files (other recordings are called `R1`, `R2`) and of users. But the text of a bookmark, a document or
+a comment in the DBC file can have names in it. **Look only in** also holds for all steps: signals that it leaves out are not found, and findings about them are not told.
+
+**What it costs:** usually 5 to 13 questions to the AI, each with up to `AI_LIST_CHARS` characters of results. Old results are shortened when all together are longer. The
+[administration](#administration) lists it as **Assistant**. The model needs to follow a JSON schema and should be a larger one: small ones choose poor steps.
+
+### Knowledge
+
+Every workspace has a **Knowledge**: under **Share**, or in **Assistant**. It works without an AI.
+
+| Kind | Content |
+|---|---|
+| **Document** | PDF, Word (`.docx`), Markdown or text (UTF-8), up to 50 MB and 5,000 pages. Many at once, or a whole folder |
+| **Case** | Symptom, cause and fix, with a link to the recording. **This was it: save as case** fills it in from an answer of the assistant |
+| **Rule** | A limit, or anything else that is good to know |
+
+![A new recording with the pattern of a solved case](docs/manual/pictures/known-problem.webp)
+
+- **Download template** gives a Word file with the fields of cases and rules, for people who write without Meadas. Its texts are copied into the forms by hand:
+  the file itself can only be added as a document, which has no pattern.
+- **Known problems:** a case can have a **pattern**, which is a search for events (up to 10 conditions, and how long they last). **Save as case** in **Events** takes the
+  search there, and **This was it: save as case** an event search that is evidence of the cause. The [automatic checks](#automatic-checks) search every new recording of the
+  workspace for up to 200 patterns, on all original samples and without an AI. A hit shows the case with its cause and fix above the graph, and
+  the list of files says **1 known problem**. The recording in which the case was found is left out.
+- Signals of a pattern are found by name, as in the checks. When one is missing, the case is counted as not searched. Curves are not compared by their shape.
+- After a pattern was added, changed or removed, older results are outdated until **Check all recordings again**. A changed pattern is not suggested before that. **Outdated** cases are not searched.
+- The assistant gets up to 5 of these cases, if their tags fit and **Look only in** allows their signals. It is told to check whether the cause fits here too.
+
+- Only the text of a document is kept, in the database, not the file. A scanned PDF has no text, so it needs text recognition first. Files with a password cannot be read.
+- The text is cut into passages of up to 1,200 letters, with their page or chapter. The search ranks them by words (BM25) and also finds other endings
+  and parts of long words. It uses the same words in English and German for common parts, such as `brake` and `bremse`. There are no embeddings, so no other service is needed.
+- Everybody in the workspace can search and read it. Who can edit the workspace can add, change and delete. Workspaces do not share it, and it is deleted with the workspace.
+- A workspace has up to 5,000 entries with 150 million letters together, about 60,000 pages. The same document is only added once.
+- The browser sends the files, and the page has to stay open until then. A worker reads them (`checks`, when no recording is waiting) and goes on
+  after a restart. A file waits in `DATA_DIR/knowledge` until it was read. **Not readable** lists what had a problem. A folder that is chosen again
+  only sends what is missing.
+- An index in the database (table `knowledge_words`) has the passages of each word, so a search only reads its own words. Measured with 1,000 generated
+  documents (77 million letters) on PostgreSQL: below 0.1 s for a search, about 80 s to send and read all of them, and 280 MB in the database.
+- An entry has up to 10 **tags** of 30 characters, for the project, the vehicle and the version. When a folder is added, the names of its inner folders can
+  become tags. A filter finds the entries with all chosen tags. The assistant also uses those without a tag, but never what is marked as **outdated**.
+- **Open questions** lists the newest 100 questions to the assistant that the knowledge could not answer: it was searched, but no cause or advice relies on
+  a passage of it, or people have ruled out all causes. A question leaves the list with a case or rule that is written for it, with **Close question**, or when it is deleted.
+- **Standard questions** are up to 100 questions about recordings of the workspace with the confirmed answer. **Test the assistant** asks all of them, and keeps the result with the AI
+  model, the number of entries and a note. Up to 50 tests are kept. The AI compares each answer with the confirmed one: **Right** is the first cause or the summary, **Among the
+  causes** a later one. People can correct this. So a test shows whether documents, another `AI_MODEL` or a new version make the answers better.
+  In a test, the assistant does not get cases from the same recording, its bookmarks and causes that were ruled out. The confirmed answer is only sent for the comparison.
+  Each question needs about 6 to 14 questions to the AI, one after the other, while the page is open. Who can edit the workspace and is a member can test.
+- The assistant sends the passages that fit its search to the AI. Do not add documents that your AI endpoint must not see.
 
 ### End-to-end protection in an ARXML file
 
@@ -1985,7 +2068,7 @@ one of the maker). DTCs that had a fault at any time come first. The history onl
 Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
                        │  └─── Redis ── Celery workers
                        │                  heavy: unpacking, MF4 and ByteSoup conversion, BLF/ASC indexing
-                       │                  checks: automatic checks, by the same workers when nothing heavy waits
+                       │                  checks: automatic checks and documents of the knowledge, by the same workers when nothing heavy waits
                        │                  light: DBC decoding, computed signals, bus health, cleanup
                        └── DuckDB ── Parquet on the local disk
 ```
@@ -1996,8 +2079,8 @@ Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
 | `backend/app/decoders` | DBC, ARXML, KCD and SYM files, matching and comparing them, J1939, fast NumPy decoder |
 | `backend/app/processing` | indexing, conversion, decoding, formulas, histograms, spectra, bus health, display downsampling |
 | `backend/app/query` | charts, probes, statistics, events, tables of samples, trace and export from Parquet |
-| `backend/app/services` | uploads, unpacking of ZIP files, jobs, computed signals, automatic checks, folders, sessions of people who work together, trash and cleanup, DBC and ARXML files, feedback, roles, the membership and the numbers for the report |
-| `frontend/src/features` | file list and uploads, workspaces, databases, checks, administration, feedback, graph window, workspace, analysis (events, bus health, formulas, table, histogram, spectrum, XY plot, vehicle), trace, working together, guide, user manual, login |
+| `backend/app/services` | uploads, unpacking of ZIP files, jobs, computed signals, automatic checks, folders, sessions of people who work together, trash and cleanup, DBC and ARXML files, the assistant and the knowledge, feedback, roles, the membership and the numbers for the report |
+| `frontend/src/features` | file list and uploads, workspaces, databases, checks, administration, feedback, graph window, workspace, analysis (events, bus health, formulas, table, histogram, spectrum, XY plot, vehicle), assistant and knowledge, trace, working together, guide, user manual, login |
 
 ### Uploads
 
@@ -2036,6 +2119,8 @@ Rules worth knowing before changing code:
 - An API request never opens an original file. If a signal is not converted yet, a job is queued and the API answers 202.
 - BLF times are read relative to the start. Absolute epoch seconds in a float are only accurate to about 238 ns.
 - What the AI answers is only a suggestion. It chooses from a numbered list, `ai_signals.py` checks every choice, and nothing is saved before the user confirms it.
+- The assistant is in `services/agent.py` (questions, steps and the answer) and `services/agent_tools.py` (what a step can find). A new tool returns text for the AI, and must
+  respect **Look only in** and send no samples, frames or names of files. Texts of documents and names are data: the AI can only choose from these steps, and none of them writes anything.
 - Every API endpoint requires a login, set once in `app/main.py`. New queries must go through `find_measurement` or `editable_measurement`.
 - Bus findings are counted in the backend (`processing/findings.py`) and listed in the browser (`features/analysis/bus.ts`). The tests of
   both use `findings.fixture.json`, so change them together.

@@ -9,7 +9,7 @@ export const lostQuery = (first: BusChoice, second: BusChoice, pairs: PairsByHan
   queryKey: ['lost-signals', first.id, first.cluster, second.id, second.cluster, pairs.joined, pairs.apart], queryFn: () => api.lostSignals(first, second, pairs), staleTime: 0,
 })
 
-const KINDS: Record<string, string> = { display: 'display', check: 'check' }
+const KINDS: Record<string, string> = { display: 'display', check: 'check', case: 'case' }
 export const placesText = (places: { kind: string; name: string }[]) => places.map((p) => (KINDS[p.kind] ? `${KINDS[p.kind]} “${p.name}”` : 'your vehicle view')).join(', ')
 
 const keyOf = (x: LostSignal) => `${x.message}\n${x.signal}`
@@ -19,7 +19,7 @@ const canRename = (x: LostSignal) => x.new_signal !== null && x.places.some((p) 
 /** First what can be changed here, and last what is gone. */
 const order = (x: LostSignal) => (canRename(x) ? 0 : x.new_signal ? 1 : 2)
 
-/** Which displays and checks lose a signal with the new file, and gives them the new names. */
+/** Which displays, checks and cases lose a signal with the new file, and gives them the new names. */
 export function UsageDialog({ open, onClose, first, second, pairs, names, editable }: { open: boolean; onClose: () => void; first: BusChoice; second: BusChoice; pairs: PairsByHand; names: [string, string]; editable: boolean }) {
   const client = useQueryClient()
   const lost = useQuery(lostQuery(first, second, pairs))
@@ -29,15 +29,15 @@ export function UsageDialog({ open, onClose, first, second, pairs, names, editab
   const chosen = rows.filter(ticked)
   const rename = useMutation({
     mutationFn: () => api.renameSignals(first, second, pairs, chosen.map(({ message, signal }) => ({ message, signal }))),
-    onSettled: () => { for (const key of ['lost-signals', 'displays', 'checks', 'measurements']) void client.invalidateQueries({ queryKey: [key] }) },
+    onSettled: () => { for (const key of ['lost-signals', 'displays', 'checks', 'measurements', 'knowledge', 'knowledge-entry']) void client.invalidateQueries({ queryKey: [key] }) },
   })
   const close = () => { rename.reset(); setChanged({}); onClose() }
   const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
   return (
     <Dialog title="Used in this workspace" open={open} onClose={close} className="usage-dialog">
-      <p>Displays, checks and the vehicle view find signals by their names. With {names[1]}, they do not find these any more:</p>
+      <p>Displays, checks, solved cases and the vehicle view find signals by their names. With {names[1]}, they do not find these any more:</p>
       {(rename.error ?? lost.error) && <Notice tone="error">{(rename.error ?? lost.error)!.message}</Notice>}
-      {rename.data && <p role="status"><b>{count(rename.data.displays, 'display')} and {count(rename.data.checks, 'check')} have the new names now.</b></p>}
+      {rename.data && <p role="status"><b>{count(rename.data.displays, 'display')}, {count(rename.data.checks, 'check')} and {count(rename.data.cases, 'case')} have the new names now.</b></p>}
       {rows.length > 0 && (
         <div className="table-scroll">
           <table className="data-table">
@@ -56,7 +56,7 @@ export function UsageDialog({ open, onClose, first, second, pairs, names, editab
         </div>
       )}
       {!rows.length && lost.data && !rename.data && <p className="muted">Nothing is left to change.</p>}
-      <p className="muted small">With the new names, displays and checks fit to recordings with {names[1]}, and no longer to those with {names[0]}. To take it back, swap the two files and do the same.</p>
+      <p className="muted small">With the new names, displays, checks and cases fit to recordings with {names[1]}, and no longer to those with {names[0]}. To take it back, swap the two files and do the same.</p>
       <footer>
         <span className="muted">{!editable && 'You can only view this workspace.'}</span>
         <button type="button" className="primary" disabled={!editable || !chosen.length || rename.isPending} onClick={() => rename.mutate()}>Use the new names{chosen.length ? ` (${chosen.length})` : ''}</button>

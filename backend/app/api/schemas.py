@@ -7,13 +7,18 @@ from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, field_validator,
 
 from app.domain import buses
 from app.domain.models import (
+    AnalysisState,
     CheckState,
     FeedbackKind,
     FeedbackPriority,
     FeedbackState,
+    Gap,
+    KnowledgeKind,
+    KnowledgeState,
     Measurement,
     RequestState,
     SystemRole,
+    Verdict,
 )
 from app.processing.findings import KINDS
 from app.processing.vocabulary import AROUND
@@ -386,7 +391,7 @@ class AiDay(AiNumbers):
 
 
 class AiUse(AiNumbers):
-    kind: Literal["search", "vehicle", "find"]
+    kind: Literal["search", "vehicle", "find", "assistant"]
     model: str
 
 
@@ -635,13 +640,16 @@ class NamedComputed(BaseModel):
     inputs: dict[str, SignalRef] = Field(max_length=100)
 
 
-class SearchCheck(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
+class NamedSearch(BaseModel):
     conditions: list[NamedCondition] = Field(min_length=1, max_length=10)
     match: Literal["all", "any"] = "all"
     min_duration_ns: int = Field(default=0, ge=0)
     # Created in recordings that do not have them, inputs first
     computed: list[NamedComputed] = Field(default=[], max_length=50)
+
+
+class SearchCheck(NamedSearch):
+    name: str = Field(min_length=1, max_length=120)
 
 
 class CheckOut(SearchCheck):
@@ -658,6 +666,7 @@ class BusRule(BaseModel):
 class ChecksOut(BaseModel):
     bus: BusRule
     searches: list[CheckOut]
+    cases: int  # solved ones with a pattern
     recordings: int
     outdated: int  # of them, never checked or not since the last change
 
@@ -1002,6 +1011,251 @@ class AiVehicleQuery(BaseModel):
     signals: dict[VehicleRole | Around, str] = Field(default={}, max_length=MOST_AROUND_CAR)
 
 
+Paragraphs = Annotated[str, Field(max_length=10_000)]
+
+
+KnowledgeTags = Annotated[list[Annotated[str, Field(max_length=100)]], Field(max_length=50)]
+KnowledgeIds = Annotated[list[Annotated[str, Field(max_length=32)]], Field(max_length=5000)]
+
+
+class KnowledgeIn(BaseModel):
+    """A case or a rule. The fields of a document come from its file."""
+
+    kind: Literal[KnowledgeKind.CASE, KnowledgeKind.RULE]
+    title: str = Field(max_length=200)
+    symptom: Paragraphs = ""  # of a case
+    cause: Paragraphs = ""
+    fix: Paragraphs = ""
+    text: Paragraphs = ""  # of a rule
+    pattern: NamedSearch | None = None  # of a case, to find it in new recordings
+    measurement_id: str | None = None  # where the case was found
+    analysis_id: str | None = None  # the open question that it answers
+    tags: KnowledgeTags = []
+    outdated: bool = False
+
+
+class KnowledgeAbout(BaseModel):
+    """Of a document"""
+
+    title: str = Field(max_length=200)
+    tags: KnowledgeTags = []
+    outdated: bool = False
+
+
+class KnowledgeMarks(BaseModel):
+    """What changes for these entries. The rest stays."""
+
+    ids: KnowledgeIds
+    add: KnowledgeTags = []
+    remove: KnowledgeTags = []
+    outdated: bool | None = None
+
+
+class KnowledgeChosen(BaseModel):
+    ids: KnowledgeIds
+
+
+class KnowledgeFiles(BaseModel):
+    checksums: list[Annotated[str, Field(max_length=64)]] = Field(max_length=500)
+
+
+class KnowledgeSet(BaseModel):
+    """Tags that are used together"""
+
+    tags: list[str]
+    count: int  # of the entries that the assistant can use
+
+
+class KnowledgeSummary(BaseModel):
+    waiting: int  # documents that are not read yet
+    sets: list[KnowledgeSet]
+
+
+class KnowledgeOut(BaseModel):
+    id: str
+    kind: KnowledgeKind
+    title: str
+    filename: str | None
+    pages: int | None
+    size: int  # letters
+    details: dict
+    pattern: dict | None
+    tags: list[str]
+    outdated: bool
+    state: KnowledgeState
+    error: str | None
+    by: str
+    updated_at: datetime
+
+
+class KnowledgeAdded(KnowledgeOut):
+    new: bool  # False: the document was there already
+
+
+class PassageOut(BaseModel):
+    number: int
+    page: int | None
+    heading: str
+    text: str
+
+
+class KnowledgeText(KnowledgeOut):
+    parts: list[PassageOut]
+
+
+class KnowledgeHit(PassageOut):
+    entry: KnowledgeOut
+
+
+class KnownProblem(BaseModel):
+    """A solved case whose pattern is in a recording"""
+
+    entry: KnowledgeOut
+    total: int
+    total_ns: int
+    first_ns: int
+
+
+class KnownProblems(BaseModel):
+    checking: bool  # the recording is still searched
+    found: list[KnownProblem]
+
+
+class AnalysisIn(BaseModel):
+    where: AiWhere = ""
+    tags: KnowledgeTags = []  # only entries of the knowledge with all of them, or with none
+    question: str = Field(max_length=2000)
+    # What the user looks at: the signals in the graph, and the time if only a part is shown
+    signals: list[str] = Field(default=[], max_length=500)
+    start_ns: int | None = Field(default=None, ge=0, le=2**62)
+    end_ns: int | None = Field(default=None, ge=0, le=2**62)
+
+
+class AnalysisRow(BaseModel):
+    id: str
+    question: str
+    state: AnalysisState
+    by: str
+    mine: bool
+    created_at: datetime
+
+
+class AnalysisStep(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    id: str  # E1, as the evidence of the causes calls it
+    title: str
+    why: str
+    detail: str = ""
+    state: Literal["waiting", "done"]
+    text: str  # what the AI has got
+    signals: list[str]
+    ranges: list[dict]
+    search: dict | None = None  # of an event search, to use it as the pattern of a case
+    sources: list[dict]
+    recordings: list[dict]
+
+
+class RuledOut(BaseModel):
+    by: str
+    note: str
+    at: datetime
+
+
+class RuleOutIn(BaseModel):
+    ruled_out: bool
+    note: str = Field(default="", max_length=500)
+
+
+class OpenQuestion(BaseModel):
+    """What the knowledge could not answer"""
+
+    id: str  # of the analysis
+    measurement_id: str
+    filename: str
+    question: str
+    by: str
+    created_at: datetime
+    why: Gap
+    searched: list[str]  # the words that the assistant looked for in the knowledge
+    ruled_out: list[str]  # causes, each with why it was wrong
+    tags: list[str]  # of the knowledge that was used, empty: all
+
+
+class AnalysisOut(AnalysisRow):
+    tags: list[str]  # of the knowledge that was used, empty: all
+    error: str | None
+    steps: list[AnalysisStep]
+    most_steps: int
+    result: dict | None  # see agent.py
+    ruled_out: dict[int, RuledOut]  # by the number of the cause
+
+
+class StandardQuestionIn(BaseModel):
+    measurement_id: str
+    question: str = Field(max_length=2000)
+    expected: str = Field(max_length=4000)  # the confirmed answer
+    tags: KnowledgeTags = []
+
+
+class StandardQuestionOut(StandardQuestionIn):
+    id: str
+    filename: str
+    by: str
+
+
+class StandardTestIn(BaseModel):
+    where: AiWhere = ""
+    note: str = Field(default="", max_length=200)
+
+
+class StandardTestRow(BaseModel):
+    id: str
+    by: str
+    mine: bool
+    note: str
+    model: str
+    entries: int  # of the knowledge at that time
+    created_at: datetime
+    questions: int
+    verdicts: dict[Verdict, int]  # what is missing up to `questions` has no answer yet
+
+
+class StandardAnswer(BaseModel):
+    id: str  # of the analysis
+    measurement_id: str
+    filename: str
+    question: str
+    expected: str
+    verdict: Verdict | None
+    why: str
+    by: str | None  # who has corrected the verdict of the AI
+    before: Verdict | None  # of the same question in the test before
+    result: dict | None  # see agent.py
+
+
+class StandardTestOut(StandardTestRow):
+    answers: list[StandardAnswer]
+    problem: str | None  # why it does not go on
+
+
+class StandardTestNext(StandardTestOut):
+    wait: bool  # a moment before the next request
+
+
+class StandardVerdict(BaseModel):
+    verdict: Literal[Verdict.RIGHT, Verdict.NAMED, Verdict.WRONG]
+
+
+class StandardOut(BaseModel):
+    questions: list[StandardQuestionOut]
+    tests: list[StandardTestRow]
+
+
+class AnalysisNext(AnalysisOut):
+    wait: bool  # a moment before the next request
+
+
 class BookmarkIn(BaseModel):
     start_ns: int = Field(ge=0, le=2**62)
     end_ns: int = Field(ge=0, le=2**62)
@@ -1334,7 +1588,7 @@ class BusComparison(BaseModel):
 
 
 class UsedIn(BaseModel):
-    kind: Literal["display", "check", "vehicle"]
+    kind: Literal["display", "check", "case", "vehicle"]
     name: str
 
 
@@ -1361,6 +1615,7 @@ class DatabaseRename(DatabasesCompared):
 class DatabaseRenamed(BaseModel):
     displays: int
     checks: int
+    cases: int  # patterns of solved cases
 
 
 class FitSign(BaseModel):

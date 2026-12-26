@@ -40,6 +40,10 @@ def _strict(schema: dict) -> None:
         x.pop("default", None)
 
 
+class Unreadable(ServiceError):
+    """The AI has answered, but not what it was asked for. Another try can help."""
+
+
 class Answer(BaseModel):
     """Without an enforced schema, a model can forget a field that has a default, or add one."""
 
@@ -58,7 +62,7 @@ class Asker:
     """For the report of the administrators."""
 
     user_id: str
-    kind: Literal["search", "vehicle", "find"]
+    kind: Literal["search", "vehicle", "find", "assistant"]
 
 
 def available() -> bool:
@@ -219,9 +223,9 @@ def _read[T: Answer](said: bytes, answer: type[T]) -> T:
         cut = '"finish_reason":"length"' in said.decode("utf-8", "replace").replace(" ", "")
         kind = "wrong fields" if isinstance(e, ValidationError) else type(e).__name__
         log.warning("The answer of the AI cannot be read (%s, cut off: %s)", kind, cut)
-        raise ServiceError(
-            502,
-            "The answer of the AI was cut off, because it was too long. Tell an administrator."
-            if cut
-            else "The AI gave an answer that cannot be read. Try again.",
-        ) from e
+        if cut:
+            raise ServiceError(
+                502,
+                "The answer of the AI was cut off, because it was too long. Tell an administrator.",
+            ) from e
+        raise Unreadable(502, "The AI gave an answer that cannot be read. Try again.") from e

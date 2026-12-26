@@ -76,22 +76,25 @@ export interface CheckResult {
 export type CheckItem = { name: string; problem?: string } & (
   | { kind: 'bus'; counts: Partial<Record<FindingKind, number>>; limit: number }
   | ({ kind: 'search'; id: string; total?: number; total_ns?: number; first_ns?: number | null } & Partial<PatternResult>)
+  | { kind: 'cases'; found: FoundCase[]; checked: number; unchecked: number }
   | { kind: 'job' }
 )
+/** A solved case whose pattern is in the recording. */
+export interface FoundCase { id: string; name: string; total: number; total_ns: number; first_ns: number }
 /** What a search with a name pattern has found: the signals that made it true, and how many were looked at. */
 interface PatternResult { signals: string[]; more: number; checked: number; unchecked: number }
 export type FindingKind = 'timing' | 'counter' | 'checksum' | 'invalid' | 'error' | 'state' | 'dbc'
 export interface BusRule { on: boolean; kinds: FindingKind[]; limit: number }
 export interface NamedSignal { name: string; group: string; source: string }
 /** A search for events that belongs to the workspace. Signals have names, because every recording has other IDs. */
-export interface SearchCheck {
-  name: string
+export interface SearchCheck extends NamedSearch { name: string }
+export interface NamedSearch {
   conditions: (Compared & { signal?: NamedSignal | null })[]
   match: 'all' | 'any'
   min_duration_ns: number
   computed: { name: string; unit: string; formula: string; inputs: Record<string, NamedSignal> }[]
 }
-export interface Checks { bus: BusRule; searches: (SearchCheck & { id: string })[]; recordings: number; outdated: number }
+export interface Checks { bus: BusRule; searches: (SearchCheck & { id: string })[]; cases: number; recordings: number; outdated: number }
 
 export type BulkAction = 'move' | 'folder' | 'keep' | 'release' | 'check' | 'delete' | 'restore' | 'remove'
 export interface BulkResult { done: string[]; problems: { id: string; filename: string | null; detail: string }[] }
@@ -167,7 +170,7 @@ export interface ReportDay { day: string; uploads: number; recordings: number | 
 /** `failed` of the questions had no useful answer. For `uncounted` ones the endpoint has not said the tokens. */
 export interface AiNumbers { questions: number; failed: number; uncounted: number; prompt_tokens: number; answer_tokens: number; seconds: number }
 export interface AiDay extends AiNumbers { day: string }
-export interface AiUse extends AiNumbers { kind: 'search' | 'vehicle' | 'find'; model: string }
+export interface AiUse extends AiNumbers { kind: 'search' | 'vehicle' | 'find' | 'assistant'; model: string }
 /** `people` by the ID of the user */
 export interface AiReport { since: string | null; history: AiDay[]; uses: AiUse[]; people: Record<string, AiNumbers>; suggestions: Record<By, { kept: number; changed: number }> }
 export interface Report {
@@ -533,6 +536,72 @@ export interface AiFoundList { found: AiFound[]; listed: number; of: number }
 /** object.{n}.distance_x is one input for `count` objects. */
 export interface AiInput { input: string; name: string; count: number }
 export interface AiVehicle { signals: Record<string, string>; found: AiInput[]; listed: number; of: number }
+
+/** What a workspace knows, for the assistant and for people. A document is a file, whose text was taken over. */
+export type KnowledgeKind = 'document' | 'case' | 'rule'
+export interface KnowledgeEntry {
+  id: string
+  kind: KnowledgeKind
+  title: string
+  filename: string | null // of a document
+  pages: number | null
+  size: number // letters
+  details: { symptom?: string; cause?: string; fix?: string; text?: string; recording?: { id: string; filename: string } } // what was typed
+  pattern: NamedSearch | null // of a case, to find it in new recordings
+  tags: string[]
+  outdated: boolean // people still find it, the assistant not
+  state: 'waiting' | 'ready' | 'failed' // waiting: a document that the server reads soon
+  error: string | null
+  by: string
+  updated_at: string
+}
+export interface Passage { number: number; page: number | null; heading: string; text: string }
+export interface KnowledgeText extends KnowledgeEntry { parts: Passage[] }
+export interface KnowledgeHit extends Passage { entry: KnowledgeEntry }
+export interface KnowledgeInput { kind: 'case' | 'rule'; title: string; symptom?: string; cause?: string; fix?: string; text?: string; pattern?: NamedSearch | null; measurement_id?: string; analysis_id?: string; tags?: string[]; outdated?: boolean }
+/** Solved cases whose pattern is in a recording. */
+export interface KnownProblems { checking: boolean; found: { entry: KnowledgeEntry; total: number; total_ns: number; first_ns: number }[] }
+/** What the knowledge could not answer. nothing: nothing in it has helped, wrong: people have ruled out all causes. */
+export interface OpenQuestion { id: string; measurement_id: string; filename: string; question: string; by: string; created_at: string; why: 'nothing' | 'wrong'; searched: string[]; ruled_out: string[]; tags: string[] }
+
+/** A question whose answer people have confirmed. Tests ask the assistant all of them. */
+export interface StandardInput { measurement_id: string; question: string; expected: string; tags: string[] }
+export interface StandardQuestion extends StandardInput { id: string; filename: string; by: string }
+/** right: the first cause or the answer itself, named: among the other causes, none: skipped without an answer */
+export type Verdict = 'right' | 'named' | 'wrong' | 'none'
+export interface StandardTestRow { id: string; by: string; mine: boolean; note: string; model: string; entries: number; created_at: string; questions: number; verdicts: Record<Verdict, number> }
+export interface StandardAnswer { id: string; measurement_id: string; filename: string; question: string; expected: string; verdict: Verdict | null; why: string; by: string | null; before: Verdict | null; result: AnalysisResult | null }
+export interface StandardTest extends StandardTestRow { answers: StandardAnswer[]; problem: string | null }
+
+/** A question to the assistant about a recording. The browser asks for each step. */
+export type AnalysisState = 'running' | 'done' | 'stopped' | 'failed'
+export interface AnalysisRow { id: string; question: string; state: AnalysisState; by: string; mine: boolean; created_at: string }
+export interface AnalysisStep {
+  id: string // E1, as the evidence of the causes calls it
+  title: string
+  why: string
+  detail: string
+  state: 'waiting' | 'done'
+  text: string // exactly what the AI has got
+  signals: string[]
+  ranges: TimeRange[]
+  search?: (EventSearch & { total: number }) | null // of a search for events, which can become the pattern of a case
+  sources: { name: string; id: string; kind: KnowledgeKind; title: string; page: number | null; part: number }[]
+  recordings: { name: string; id: string; filename: string }[]
+}
+/** A search for events in this recording. */
+export interface EventSearch { conditions: { signal: string; operator: Operator; value: number }[]; match: 'all' | 'any'; least_ns: number }
+/** Something that one click does. */
+export type Offer = { title: string } & (
+  | { kind: 'signals'; signals: string[]; start_ns?: number; end_ns?: number }
+  | ({ kind: 'events' } & EventSearch)
+  | { kind: 'bookmark'; start_ns: number; end_ns: number }
+  | { kind: 'formula'; formula: string; unit: string; inputs: Record<string, string> })
+export interface Cause { title: string; why: string; likelihood: 'high' | 'medium' | 'low'; evidence: string[] }
+export interface Advice { kind: 'fix' | 'test'; text: string; why: string; evidence: string[] }
+export interface AnalysisResult { summary: string; causes: Cause[]; advice: Advice[]; offers: Offer[]; open: string[] }
+export interface Analysis extends AnalysisRow { tags: string[]; error: string | null; steps: AnalysisStep[]; most_steps: number; result: AnalysisResult | null; ruled_out: Record<number, { by: string; note: string; at: string }> }
+export interface AnalysisInput { question: string; where: string; tags: string[]; signals: string[]; start_ns?: number; end_ns?: number }
 export type Match =
   | { status: 'found'; how: 'same' | 'link'; signal: MatchedSignal }
   | { status: 'question'; suggestions: MatchedSignal[]; likely?: boolean }

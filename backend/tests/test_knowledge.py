@@ -1,0 +1,329 @@
+import hashlib
+import io
+import zipfile
+from pathlib import Path
+
+import pytest
+from conftest import API, wait_for
+from sqlalchemy import func, select, update
+
+from app.core.db import session_scope
+from app.decoders import documents
+from app.decoders.documents import InvalidDocument, Piece
+from app.domain.models import Knowledge, KnowledgeKind, KnowledgeWord, utcnow
+from app.processing import passages
+from app.services import knowledge
+from app.storage.local import get_storage
+
+URL = f"{API}/knowledge"
+W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+
+
+def pdf(*pages):
+    """As small as a PDF with one line on each page can be"""
+    kids = " ".join(f"{4 + 2 * i} 0 R" for i in range(len(pages)))
+    objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        f"<< /Type /Pages /Kids [{kids}] /Count {len(pages)} >>",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    for i, text in enumerate(pages):
+        said = f"BT /F1 12 Tf 72 700 Td ({text}) Tj ET"
+        objects.append(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+            f"/Resources << /Font << /F1 3 0 R >> >> /Contents {5 + 2 * i} 0 R >>"
+        )
+        objects.append(f"<< /Length {len(said)} >>\nstream\n{said}\nendstream")
+    out, places = b"%PDF-1.4\n", []
+    for i, x in enumerate(objects, 1):
+        places.append(len(out))
+        out += f"{i} 0 obj\n{x}\nendobj\n".encode()
+    table = "".join(f"{x:010} 00000 n \n" for x in places)
+    end = f"trailer << /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{len(out)}\n%%EOF"
+    return out + f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n{table}{end}".encode()
+
+
+def docx(body, start=""):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        xml = f'{start}<w:document xmlns:w="{W}"><w:body>{body}</w:body></w:document>'
+        z.writestr("word/document.xml", xml)
+    return out.getvalue()
+
+
+def paragraph(text, style=""):
+    kind = f'<w:pPr><w:pStyle w:val="{style}"/></w:pPr>' if style else ""
+    return f"<w:p>{kind}<w:r><w:t>{text}</w:t></w:r></w:p>"
+
+
+def send(client, name, content, status=201, **data):
+    r = client.post(f"{URL}/documents", files={"file": (name, content)}, data=data)
+    assert r.status_code == status, r.text
+    return r.json()
+
+
+def add(client, name, content, **data):
+    """Waits until it was read"""
+    x = send(client, name, content, **data)
+    assert (x["state"], x["pages"]) == ("waiting", None)
+    return wait_for(lambda: next((y for y in done(client) if y["id"] == x["id"]), None))
+
+
+def done(client):
+    return [x for x in client.get(URL).json() if x["state"] != "waiting"]
+
+
+def find(client, text, **params):
+    hits = client.get(f"{URL}/search", params={"text": text, **params}).json()
+    return [x["entry"]["title"] for x in hits]
+
+
+def write(client, status=201, **body):
+    r = client.post(URL, json=body)
+    assert r.status_code == status, r.text
+    return r.json()
+
+
+@pytest.fixture(autouse=True)
+def empty(client):
+    yield
+    for x in client.get(URL).json():
+        assert client.delete(f"{URL}/{x['id']}").status_code == 204
+
+
+def test_a_pdf_with_its_pages(client):
+    x = add(client, "Brake spec.pdf", pdf("Limits of the brake", "Bremsdruck at most 180 bar"))
+    assert (x["title"], x["pages"], x["kind"], x["by"]) == ("Brake spec", 2, "document", "Test")
+    parts = client.get(f"{URL}/{x['id']}").json()["parts"]
+    assert [(p["page"], p["text"]) for p in parts] == [
+        (1, "Limits of the brake"),
+        (2, "Bremsdruck at most 180 bar"),
+    ]
+    # In another language than the document
+    hit = client.get(f"{URL}/search", params={"text": "brake pressure"}).json()[0]
+    assert (hit["page"], hit["entry"]["id"]) == (2, x["id"])
+
+
+def test_a_word_file_with_headings_and_a_table():
+    cell = lambda x: f"<w:tc>{paragraph(x)}</w:tc>"  # noqa: E731
+    table = f"<w:tbl><w:tr>{cell('Sensor')}{cell('Limit')}</w:tr></w:tbl>"
+    body = paragraph("Pr\u00fcfung", "berschrift1") + paragraph("First &amp; second") + table
+    found = documents.read("a.docx", docx(body)).pieces
+    assert [(x.text, x.heading) for x in found] == [
+        ("Pr\u00fcfung", True), ("First & second", False), ("Sensor | Limit", False),
+    ]  # fmt: skip
+
+
+def test_markdown_and_old_texts():
+    found = documents.read("a.md", b"# Title\nSome text\n\n## Part ##\n\nMore").pieces
+    assert [(x.text, x.heading) for x in found] == [
+        ("Title", True), ("Some text", False), ("Part", True), ("More", False),
+    ]  # fmt: skip
+    assert documents.read("a.txt", "Prüfung".encode("cp1252")).pieces[0].text == "Prüfung"
+    assert documents.read("a.txt", "Prüfung".encode("utf-16")).pieces[0].text == "Prüfung"
+
+
+@pytest.mark.parametrize(
+    "name, content, problem",
+    [
+        ("a.pdf", b"no pdf", "damaged"),
+        ("a.pdf", pdf(""), "no text"),
+        ("a.docx", b"no zip", "damaged"),
+        ("a.docx", docx(paragraph("x"), '<!DOCTYPE a [<!ENTITY b "c">]>'), "damaged"),
+        ("a.txt", b" \n\n ", "no text"),
+    ],
+)
+def test_files_that_cannot_be_read(client, name, content, problem):
+    with pytest.raises(InvalidDocument, match=problem):
+        documents.read(name, content)
+    x = add(client, name, content)
+    assert x["state"] == "failed" and problem in x["error"]
+    assert find(client, "x") == []
+
+
+def test_long_texts_are_cut_at_sentences():
+    text = "A sentence about the brake. " * 100
+    found = passages.cut([Piece("Chapter", heading=True), Piece(text), Piece("Short"), Piece("x")])
+    assert all(len(p.text) <= passages.LONG and p.heading == "Chapter" for p in found)
+    assert all(p.text.endswith(".") for p in found[:-1])
+    assert "".join(p.text for p in found).count("sentence") == 100
+    assert found[-1].text.endswith("Short\n\nx")  # short ones stay together
+    assert len(passages.cut([Piece("a", 1), Piece("b", 2)])) == 2  # but not over pages
+    assert len("".join(p.text for p in passages.cut([Piece("x" * 5000)]))) == 5000
+
+
+def test_the_best_passage_comes_first(client):
+    write(client, kind="rule", title="Doors", text="A door warning during a drive is a loose plug.")
+    rule = write(client, kind="rule", title="Battery", text="Below 11.5 V, check the generator.")
+    case = write(
+        client, kind="case", title="P0562 on the test track", symptom="Lamp on, voltage 10.8 V",
+        cause="Generator belt was loose", fix="New belt",
+    )  # fmt: skip
+    find = lambda text: [  # noqa: E731
+        x["entry"]["id"] for x in client.get(f"{URL}/search", params={"text": text}).json()
+    ]
+    assert find("P0562") == [case["id"]]
+    assert set(find("Warum ist die Batteriespannung niedrig?")) == {rule["id"], case["id"]}
+    assert find("why is the") == find("") == []
+    assert find("100%_") == []
+
+
+def test_cases_and_rules_can_be_changed(client, mf4):
+    assert "symptom" in write(client, 400, kind="case", title="x", cause="y")["detail"]
+    assert "title" in write(client, 400, kind="rule", title=" ", text="y")["detail"]
+    body = {"kind": "case", "title": "Noise", "symptom": "a", "cause": "b"}
+    x = write(client, **body, measurement_id=mf4["id"])
+    assert x["details"]["recording"] == {"id": mf4["id"], "filename": mf4["filename"]}
+    r = client.put(f"{URL}/{x['id']}", json={**body, "cause": "Wheel bearing"}).json()
+    assert r["details"]["recording"]["id"] == mf4["id"]
+    text = client.get(f"{URL}/{x['id']}").json()["parts"][0]["text"]
+    # The name of the file is only for people: the text is what the AI gets.
+    assert text == "Symptom: a\n\nCause: Wheel bearing"
+    other = client.put(f"{URL}/{x['id']}", json={"kind": "rule", "title": "x", "text": "y"})
+    assert other.status_code == 400
+
+
+def test_a_document_is_there_once_and_can_be_renamed(client):
+    x = add(client, "old.txt", b"Something about tires")
+    again = send(client, "again.txt", b"Something about tires")
+    assert (again["new"], again["id"], again["title"]) == (False, x["id"], "old")
+    r = client.put(f"{URL}/{x['id']}/about", json={"title": "Steering manual"})
+    assert r.json()["title"] == "Steering manual"
+    hits = client.get(f"{URL}/search", params={"text": "Lenkung"}).json()
+    assert [h["entry"]["id"] for h in hits] == [x["id"]]
+
+
+def test_limits(client, monkeypatch):
+    monkeypatch.setattr("app.services.knowledge.MOST_BYTES", 10)
+    send(client, "a.txt", b"x" * 11, status=413)
+    assert "Only PDF" in send(client, "a.xlsx", b"", status=400)["detail"]
+    monkeypatch.setattr("app.services.knowledge.MOST_LETTERS", 20)
+    assert "Delete something" in write(client, 409, kind="rule", title="a", text="b" * 21)["detail"]
+    monkeypatch.setattr("app.services.knowledge.MOST", 1)
+    write(client, kind="rule", title="a", text="b")
+    assert "Delete one" in write(client, 409, kind="rule", title="a", text="b")["detail"]
+
+
+def test_a_document_that_failed_can_be_added_again(client):
+    first = add(client, "a.pdf", b"no pdf")
+    assert first["state"] == "failed"
+    assert add(client, "b.pdf", b"no pdf")["title"] == "b"
+    assert [x["title"] for x in client.get(URL).json()] == ["b"]
+
+
+def test_files_that_are_there_need_not_be_sent(client):
+    add(client, "a.txt", b"Tires")
+    add(client, "b.pdf", b"no pdf")
+    sums = [hashlib.sha256(x).hexdigest() for x in (b"Tires", b"no pdf", b"Doors")]
+    assert client.post(f"{URL}/known", json={"checksums": sums}).json() == sums[:1]
+
+
+def test_documents_wait_until_a_worker_reads_them(client, monkeypatch):
+    monkeypatch.setattr(knowledge, "send", lambda: None)  # the messages are lost
+    ids = [send(client, f"{i}.txt", f"Tire {i}".encode())["id"] for i in range(3)]
+    files = [get_storage().document_path(i) for i in ids]
+    assert client.get(f"{URL}/summary").json() == {
+        "waiting": 3,
+        "sets": [{"tags": [], "count": 0}],
+    }
+    assert find(client, "tire") == []
+    assert client.delete(f"{URL}/{ids[0]}").status_code == 204
+    assert [x.exists() for x in files] == [False, True, True]
+    # A worker that has stopped while it was reading this one
+    with session_scope() as s:
+        s.execute(update(Knowledge).where(Knowledge.id == ids[1]).values(busy_until=utcnow()))
+    monkeypatch.undo()
+    knowledge.send_waiting()
+    wait_for(lambda: len(done(client)) == 2)
+    assert set(find(client, "tire")) == {"1", "2"} and not any(x.exists() for x in files)
+    assert knowledge.read_next() is False
+
+
+def test_other_work_comes_between_many_documents(client, monkeypatch):
+    sent = []
+    monkeypatch.setattr(knowledge, "send", lambda: sent.append(1))
+    for i in range(2):
+        send(client, f"{i}.txt", f"Tire {i}".encode())
+    monkeypatch.setattr(knowledge, "AT_ONCE", -1)
+    knowledge.read_waiting()
+    assert (len(done(client)), len(sent)) == (1, 3)  # one for the rest
+    knowledge.read_waiting()
+    assert len(done(client)) == 2
+
+
+def test_a_file_that_stops_the_worker_is_given_up(client, monkeypatch):
+    monkeypatch.setattr(knowledge, "send", lambda: None)
+    x = send(client, "a.txt", b"Tire")
+    with session_scope() as s:
+        s.execute(update(Knowledge).where(Knowledge.id == x["id"]).values(tries=3))
+    assert knowledge.read_next()
+    assert "several times" in done(client)[0]["error"]
+
+
+def test_tags_and_what_is_outdated(client):
+    add(client, "Old limits.txt", b"Pressure 180 bar", tag=["ID.4", " Release  3 ", "id.4"])
+    new = add(client, "New limits.txt", b"Pressure 200 bar", tag=["Release 4"])
+    rule = write(client, kind="rule", title="For all", text="Pressure sensors drift")
+    old = next(x for x in client.get(URL).json() if x["title"] == "Old limits")
+    assert old["tags"] == ["ID.4", "Release 3"]
+    sets = client.get(f"{URL}/summary").json()["sets"]
+    assert sorted((x["tags"], x["count"]) for x in sets) == [
+        ([], 1), (["ID.4", "Release 3"], 1), (["Release 4"], 1),
+    ]  # fmt: skip
+    # People find what has the tag. The assistant also uses what is for everything.
+    assert find(client, "pressure", tag="release 3") == ["Old limits"]
+    assert find(client, "pressure", tag=["Release 3", "id.4"]) == ["Old limits"]
+    assert find(client, "pressure", tag=["Release 3", "Release 4"]) == []
+    with session_scope() as s:
+        space = s.get_one(Knowledge, new["id"]).workspace_id
+        ask = lambda *tags: {  # noqa: E731
+            x.entry.title for x in knowledge.search(s, space, "pressure", 6, tags, for_ai=True)
+        }
+        assert ask("Release 4") == {"New limits", "For all"}
+        assert ask() == {"Old limits", "New limits", "For all"}
+    body = {"ids": [old["id"], rule["id"]], "add": ["Brakes"], "remove": ["release 3"]}
+    assert client.post(f"{URL}/marks", json={**body, "outdated": True}).status_code == 204
+    now = {x["title"]: (x["tags"], x["outdated"]) for x in client.get(URL).json()}
+    assert now == {
+        "Old limits": (["ID.4", "Brakes"], True),
+        "New limits": (["Release 4"], False),
+        "For all": (["Brakes"], True),
+    }
+    with session_scope() as s:
+        found = knowledge.search(s, space, "pressure", 6, for_ai=True)
+        assert [x.entry.title for x in found] == ["New limits"]
+    assert len(find(client, "pressure")) == 3  # people still find it
+    chosen = {"ids": [old["id"], rule["id"]]}
+    assert client.post(f"{URL}/remove", json=chosen).status_code == 204
+    assert [x["title"] for x in client.get(URL).json()] == ["New limits"]
+
+
+def test_the_index_goes_with_its_entry(client):
+    x = write(client, kind="rule", title="Tires", text="Pressure " + "x" * 200)
+    assert find(client, "x" * 200) == ["Tires"]
+    client.put(f"{URL}/{x['id']}", json={"kind": "rule", "title": "Doors", "text": "Closed"})
+    assert find(client, "tires pressure") == []
+    client.delete(f"{URL}/{x['id']}")
+    with session_scope() as s:
+        rows = select(func.count()).where(KnowledgeWord.knowledge_id == x["id"])
+        assert s.scalar(rows) == 0
+
+
+def test_the_order_of_the_index_is_the_one_of_bm25():
+    texts = ["brake brake door", "brake", "door " * 50 + "brake", "tire"]
+    lengths, words = passages.counted(texts[:2])
+    more, others = passages.counted(texts[2:])
+    found = {"brake": [(0, words["brake"]), (1, others["brake"])], "window": []}
+    assert list(passages.ranked([lengths, more], found)) == [(0, 0), (0, 1), (1, 0)]
+    assert list(passages.ranked([], {"brake": []})) == []
+
+
+def test_the_template_has_the_fields_and_can_be_added():
+    """The file of Download template, see docs/manual/template.py"""
+    path = Path(__file__).parents[2] / "frontend/src/features/assistant/knowledge-template.docx"
+    pieces = documents.read(path.name, path.read_bytes()).pieces
+    names = [*knowledge.FIELDS[KnowledgeKind.CASE].values(), "Pattern in the recording", "Tags"]
+    (case,) = (x.text for x in pieces if x.text.startswith("Field | Example"))
+    assert [row.split(" | ")[0] for row in case.split("\n")] == ["Field", "Title", *names]
+    assert any(x.text.startswith("Title | Rule | Tags") for x in pieces)
+    assert {"Cases", "Case 1", "Rules"} <= {x.text for x in pieces if x.heading}

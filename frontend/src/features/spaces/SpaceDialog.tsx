@@ -9,8 +9,9 @@ import { offerUndo } from '../files/Trash'
 import { useMe } from '../login/Login'
 import { MembersOnly } from '../membership/Membership'
 import { useMay } from '../membership/state'
+import { KnowledgeDialog } from '../assistant/KnowledgeDialog'
 import { LearnedDialog } from './LearnedDialog'
-import { choose, joinAddress, linkTo, placeAddress, useChosen } from './spaces'
+import { canEdit, choose, joinAddress, linkTo, placeAddress, useChosen } from './spaces'
 
 /** Name, people and end of a workspace. Its owner and administrators can change them, others can leave. `people` are suggested as a new owner. */
 export function SpaceDialog({ space, open, onClose, people }: { space: Workspace; open: boolean; onClose: () => void; people?: PersonRow[] }) {
@@ -32,6 +33,7 @@ function Content({ space, done, people }: { space: Workspace; done: () => void; 
   const [edit, setEdit] = useState(false)
   const [heir, setHeir] = useState('')
   const [listing, setListing] = useState(false)
+  const [knowing, setKnowing] = useState(false)
   const members = useQuery({ queryKey: ['members', space.id], queryFn: () => api.members(space.id), staleTime: 0 })
   const refreshAll = (...kinds: string[]) => Promise.all(kinds.map((kind) => client.invalidateQueries({ queryKey: [kind] })))
   const refresh = () => refreshAll('members', 'workspaces', 'report')
@@ -125,7 +127,9 @@ function Content({ space, done, people }: { space: Workspace; done: () => void; 
           </form>
         </>
       )}
-      <div>
+      <div className="space-lists">
+        <button type="button" title="Documents, solved cases and rules. Everybody here can search them, and the assistant uses them" onClick={() => setKnowing(true)}>Knowledge</button>
+        <KnowledgeDialog space={space} edit={canEdit(space)} open={knowing} onClose={() => setKnowing(false)} />
         <button type="button" title="What people here have confirmed about signals, and what is suggested to everybody" onClick={() => setListing(true)}>Learned signals</button>
         <LearnedDialog space={space} open={listing} onClose={() => setListing(false)} />
       </div>

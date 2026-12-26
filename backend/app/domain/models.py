@@ -14,6 +14,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -78,6 +79,37 @@ class GroupState(StrEnum):
 class CheckState(StrEnum):
     PENDING = "PENDING"
     DONE = "DONE"
+
+
+class KnowledgeKind(StrEnum):
+    """See services/knowledge.py"""
+
+    DOCUMENT = "document"
+    CASE = "case"
+    RULE = "rule"
+
+
+class KnowledgeState(StrEnum):
+    WAITING = "waiting"  # a document that is not read yet
+    READY = "ready"
+    FAILED = "failed"
+
+
+class AnalysisState(StrEnum):
+    """Of a question to the assistant, see services/agent.py"""
+
+    RUNNING = "running"
+    DONE = "done"
+    STOPPED = "stopped"
+    FAILED = "failed"
+
+
+class Gap(StrEnum):
+    """Why the knowledge did not answer a question. See services/open_questions.py"""
+
+    NOTHING = "nothing"  # nothing in it helped
+    WRONG = "wrong"  # people have ruled out all causes
+    CLOSED = "closed"  # it was one of these, and somebody has dealt with it
 
 
 class FeedbackKind(StrEnum):
@@ -966,6 +998,150 @@ class Learned(Base):
     origin: Mapped[str] = mapped_column(String(8))  # hand, name, memory, ai or file
     details: Mapped[dict] = mapped_column(JSON)  # what its numbers and texts mean
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class Knowledge(Base):
+    """What a workspace knows about its vehicles: a document, a case that somebody has confirmed, or
+    a rule. See services/knowledge.py"""
+
+    __tablename__ = "knowledge"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", name="fk_knowledge_workspace", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(8))
+    title: Mapped[str] = mapped_column(String(200))
+    # Of a document. The file itself is not kept, only its text
+    filename: Mapped[str | None] = mapped_column(String(255))
+    checksum: Mapped[str | None] = mapped_column(String(64))
+    pages: Mapped[int | None] = mapped_column(Integer)
+    size: Mapped[int] = mapped_column(Integer)  # letters
+    details: Mapped[dict] = mapped_column(JSON, default=dict)  # what was typed in, by its field
+    tags: Mapped[list[str]] = mapped_column(JSON, default=list)
+    outdated: Mapped[bool] = mapped_column(default=False)  # people still find it, the assistant not
+    # Of a case: the event search that finds it in new recordings, see services/auto_checks.py
+    pattern: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+    state: Mapped[str] = mapped_column(String(8), default=KnowledgeState.READY)
+    error: Mapped[str | None] = mapped_column(Text)
+    tries: Mapped[int] = mapped_column(Integer, default=0)
+    busy_until: Mapped[datetime | None] = mapped_column(UtcDateTime)  # while it is read
+    # How many words each passage has, see processing/passages.py
+    lengths: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    added_by_id: Mapped[str] = mapped_column(ForeignKey("users.id", name="fk_knowledge_added_by"))
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, onupdate=utcnow)
+
+    added_by: Mapped[User] = relationship()
+
+
+class KnowledgePart(Base):
+    """A passage, which is what a search finds."""
+
+    __tablename__ = "knowledge_parts"
+
+    knowledge_id: Mapped[str] = mapped_column(
+        ForeignKey("knowledge.id", ondelete="CASCADE"), primary_key=True
+    )
+    number: Mapped[int] = mapped_column(Integer, primary_key=True)
+    page: Mapped[int | None] = mapped_column(Integer)
+    heading: Mapped[str] = mapped_column(String(200))
+    text: Mapped[str] = mapped_column(Text)
+
+
+class KnowledgeWord(Base):
+    """In which passages of an entry a word is, and how often. A search only reads the rows of its
+    own words, so it is fast with thousands of documents. See processing/passages.py"""
+
+    __tablename__ = "knowledge_words"
+
+    word: Mapped[str] = mapped_column(String(60), primary_key=True)
+    knowledge_id: Mapped[str] = mapped_column(
+        ForeignKey("knowledge.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    found: Mapped[bytes] = mapped_column(LargeBinary)
+
+
+class Verdict(StrEnum):
+    """How the answer to a standard question compares with what people have confirmed"""
+
+    RIGHT = "right"  # the first cause, or the answer itself
+    NAMED = "named"  # among the other causes
+    WRONG = "wrong"
+    NONE = "none"  # there was no answer, because a person has skipped it
+
+
+class StandardQuestion(Base):
+    """A question about a recording whose answer is known. See services/standard.py"""
+
+    __tablename__ = "standard_questions"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    measurement_id: Mapped[str] = mapped_column(
+        ForeignKey("measurements.id", ondelete="CASCADE"), index=True
+    )
+    question: Mapped[str] = mapped_column(Text)
+    expected: Mapped[str] = mapped_column(Text)  # the confirmed answer
+    tags: Mapped[list[str]] = mapped_column(JSON, default=list)  # of the knowledge that is used
+    added_by_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+    added_by: Mapped[User] = relationship()
+
+
+class StandardTest(Base):
+    """All standard questions, asked at one time. Its answers are analyses."""
+
+    __tablename__ = "standard_tests"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    note: Mapped[str] = mapped_column(String(200))  # what has changed since the last one
+    model: Mapped[str] = mapped_column(String(200))
+    entries: Mapped[int] = mapped_column(Integer)  # of the knowledge, at that time
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+    user: Mapped[User] = relationship()
+
+
+class Analysis(Base):
+    """A question about a recording, what the assistant has done for it, and its answer."""
+
+    __tablename__ = "analyses"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    measurement_id: Mapped[str] = mapped_column(
+        ForeignKey("measurements.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    question: Mapped[str] = mapped_column(Text)
+    # What the user was looking at, and what the AI may see
+    context: Mapped[dict] = mapped_column(JSON)
+    state: Mapped[str] = mapped_column(String(8), default=AnalysisState.RUNNING)
+    error: Mapped[str | None] = mapped_column(Text)
+    # The signals that the AI knows, by the short names that it uses: S1, S2
+    signals: Mapped[dict] = mapped_column(JSON, default=dict)
+    steps: Mapped[list] = mapped_column(JSON, default=list)
+    result: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+    # Causes that people know to be wrong: by their number in the result, who said it and why
+    ruled_out: Mapped[dict] = mapped_column(JSON, default=dict)
+    gap: Mapped[str | None] = mapped_column(String(8))  # see Gap
+    # Only in a test: the ID of the standard question, its answer, and the verdict
+    test_id: Mapped[str | None] = mapped_column(
+        ForeignKey("standard_tests.id", name="fk_analyses_test", ondelete="CASCADE"), index=True
+    )
+    test: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+    # One request at a time works on it. After this time, another one can go on
+    busy_until: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+    user: Mapped[User] = relationship()
 
 
 class CheckNames(Base):

@@ -28,7 +28,7 @@ export const rights = (limits: Limits): [what: string, visitor: Value, member: V
   ['Work in workspaces that others share', true, true],
   ['Share workspaces and recordings with others', false, true],
   ['Keep recordings with a pin', false, true],
-  ['Suggestions of the AI', false, true],
+  ['Suggestions of the AI, and questions to the assistant', false, true],
 ]
 
 /** What a visitor gets more, in a few words. */

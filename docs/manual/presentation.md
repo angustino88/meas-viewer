@@ -100,6 +100,14 @@ Turns raw data into gold
 
 ![](ai-find.png)
 
+# Ask why it happened
+
+- The assistant looks at the recording step by step
+- It knows the specifications and solved cases of your team
+- Every cause has its evidence, and every next step is one click
+
+![](assistant.png)
+
 # Work on it together
 
 - Everybody sees the same signals, time and panels, each on their own computer

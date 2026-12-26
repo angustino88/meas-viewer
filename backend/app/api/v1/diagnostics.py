@@ -1,8 +1,6 @@
 from fastapi import APIRouter, HTTPException, Response
-from sqlalchemy import select
 
 from app.api.deps import CurrentUser, Db, Storage, ready_measurement
-from app.domain.models import Job, JobState
 from app.services import diagnostics as service
 from app.services import jobs, names, uds_signals
 
@@ -31,21 +29,8 @@ def diagnostics(
         # As it was saved: reading and writing a long list again would only take time.
         return Response(result, media_type="application/json")
 
-    rows = s.scalars(
-        select(Job)
-        .where(Job.measurement_id == measurement_id, Job.kind == KIND)
-        .order_by(Job.created_at.desc())
-        .limit(20)
-    )
-    wanted = {"links": links, "names": files}
-    job = next((j for j in rows if j.payload == wanted), None)
-    if job and job.state == JobState.FAILED and not retry:
-        return {"status": "failed", "error": job.error}
-    # Two requests at the same moment can start it twice, with the same result.
-    if not job or job.state not in (JobState.QUEUED, JobState.RUNNING):
-        job = jobs.add_job(s, measurement_id, KIND, **wanted)
-        s.commit()
-        jobs.dispatch(job)
+    if error := jobs.ensure(s, measurement_id, KIND, retry, links=links, names=files):
+        return {"status": "failed", "error": error}
     response.status_code = 202
     return {"status": "pending"}
 

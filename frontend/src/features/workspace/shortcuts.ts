@@ -13,7 +13,10 @@ import { stepFile } from './openFiles'
 import { chooseSignals } from './signalFile'
 import { type ProbeName, PROBES, useWorkspace } from './store'
 
-export type BottomPanel = 'trace' | 'statistics' | 'events' | 'table' | 'bookmarks' | 'histogram' | 'spectrum' | 'xy' | 'vehicle' | 'video' | 'bus' | 'diagnostics'
+export type BottomPanel = 'trace' | 'statistics' | 'events' | 'table' | 'bookmarks' | 'histogram' | 'spectrum' | 'xy' | 'vehicle' | 'video' | 'bus' | 'diagnostics' | 'assistant'
+
+/** A computed signal that was proposed, for the user to check. */
+export interface FormulaDraft { name: string; unit: string; formula: string; inputs: Record<string, string> }
 
 /** Signals whose properties are open, and the legend row next to which they are shown. */
 interface Styling { ids: string[]; x: number; top: number; bottom: number }
@@ -32,7 +35,7 @@ interface Layout {
   live: boolean // the menu to work together with others
   exporting: boolean
   filming: boolean
-  computing: { signal: SignalInfo | null } | null // null inside: a new one
+  computing: { signal: SignalInfo | null; draft?: FormulaDraft } | null // null inside: a new one, which can have a draft
   comparing: boolean
   opening: boolean // more files next to this one
   marking: { bookmark: Bookmark | null } | null // as above
@@ -237,6 +240,7 @@ export const SHORTCUTS = {
       label: 'Vehicle and video side by side', show: 'Shift P', keys: ['shift+p'],
       run: () => useLayout.setState((x) => (isMoving(x.bottom) ? { together: !x.together } : { bottom: 'vehicle', together: true })),
     },
+    assistant: { label: 'Assistant: ask why something happens in this recording', show: 'Shift K', keys: ['shift+k'], run: () => useLayout.setState((x) => ({ bottom: x.bottom === 'assistant' ? null : 'assistant' })) },
     play: { label: 'Play or pause: P1 moves by itself', show: 'Shift Space', keys: ['shift+ '], run: togglePlay },
     sampleBack: { label: 'Probe to the previous sample', show: '<', keys: ['<'], run: (s) => stepSample(s, false) },
     sampleOn: { label: 'Probe to the next sample', show: '>', keys: ['>'], run: (s) => stepSample(s, true) },
@@ -283,7 +287,7 @@ const COMMANDS = Object.assign({}, ...Object.values(SHORTCUTS)) as Record<Comman
 export const allCommands = () => Object.entries(COMMANDS) as [Command, Shortcut][]
 const BY_KEY = new Map(Object.values(COMMANDS).flatMap((c) => c.keys.map((k) => [k, c] as const)))
 // Before the first signal is read, the length of a recording can be unknown.
-const ALWAYS = new Set([COMMANDS.help, COMMANDS.guide, COMMANDS.feedback, COMMANDS.import, COMMANDS.list, COMMANDS.search, COMMANDS.panel, COMMANDS.palette, COMMANDS.displays, COMMANDS.live, COMMANDS.compute, COMMANDS.compare, COMMANDS.openFiles, COMMANDS.nextFile, COMMANDS.lastFile, COMMANDS.xyPlot, COMMANDS.table, COMMANDS.histogram, COMMANDS.spectrum, COMMANDS.vehicle, COMMANDS.watch, COMMANDS.together])
+const ALWAYS = new Set([COMMANDS.help, COMMANDS.guide, COMMANDS.feedback, COMMANDS.import, COMMANDS.list, COMMANDS.search, COMMANDS.panel, COMMANDS.palette, COMMANDS.displays, COMMANDS.live, COMMANDS.compute, COMMANDS.assistant, COMMANDS.compare, COMMANDS.openFiles, COMMANDS.nextFile, COMMANDS.lastFile, COMMANDS.xyPlot, COMMANDS.table, COMMANDS.histogram, COMMANDS.spectrum, COMMANDS.vehicle, COMMANDS.watch, COMMANDS.together])
 
 function execute(command: Shortcut) {
   const s = useWorkspace.getState()
