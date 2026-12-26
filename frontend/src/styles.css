@@ -502,14 +502,17 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .segmented button:hover:not(:disabled) { border-color: transparent; color: var(--text); }
 .segmented [aria-pressed='true'], .segmented [aria-pressed='true']:hover:not(:disabled) { background: var(--plot); border-color: var(--on); color: var(--on-text); }
 .toggle[aria-pressed='true'], .toggle[aria-pressed='true']:hover:not(:disabled) { background: var(--on-soft); border-color: var(--on); color: var(--on-text); }
-.player { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; flex: none; min-height: 44px; padding: 5px 10px; background: var(--chrome); border-top: 1px solid var(--line); container-type: inline-size; }
-.player-buttons { display: flex; align-items: center; gap: 4px; }
-.player .play-button { width: 34px; height: 34px; margin: 0 2px; background: var(--strong); border-radius: 50%; color: var(--on-strong); }
+.player { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; flex: none; min-height: 32px; padding: 3px 10px; background: var(--chrome); border-top: 1px solid var(--line); container-type: inline-size; }
+.player-buttons { display: flex; align-items: center; gap: 2px; }
+.player :is(button, select, input) { height: 24px; font-size: 13px; }
+.player .icon-button { width: 24px; }
+.player .play-button { margin: 0 2px; background: var(--strong); border-radius: 50%; color: var(--on-strong); }
 .player .play-button.on { background: var(--on); color: var(--on-on); }
 .player .play-button:hover:not(:disabled) { background: var(--on); color: var(--on-on); }
 .play-button svg { fill: currentColor; }
 .play-button.on svg { stroke-width: 3; }
-.player .play-speed { width: 64px; margin-left: 6px; }
+.player .play-speed { width: 56px; margin-left: 4px; padding: 0 4px; }
+.player .probe-times { font-size: 13px; }
 @container (max-width: 760px) { .frequency { display: none; } }
 .probe-times { display: flex; align-items: center; gap: 16px; white-space: nowrap; }
 .probe-times b { font-weight: 600; }
