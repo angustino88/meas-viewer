@@ -64,6 +64,45 @@ The containers are called `meadas-frontend`, `meadas-backend`, `meadas-postgres`
 `docker logs meadas-backend`. `docker compose` takes the names of the services: `docker compose logs backend`, and `web` for the frontend. An update from an older version
 renames them and keeps the data.
 
+### Many people at once
+
+Any number of people can open the same recording. Each signal is converted once, for all of them. When many ask for the same view at the
+same moment, as in a [session](#working-together), it is read once in each process, and everybody gets this answer. Who may open the recording is still
+checked for every request.
+
+Reading a long time range with many samples needs memory. Only so many are read at once that it is enough. The others wait for
+their turn, and meanwhile everything else goes on. A view that nobody waits for any more, because everybody has zoomed on, is left out.
+
+The settings are for a PC with 64 GB and 8 CPU cores or more. For another one, change them in `.env`, then run `docker compose up -d`:
+
+| Memory of the PC | `API_PROCESSES` | `BACKEND_MEMORY` |
+|---|---|---|
+| 64 GB | 4 | 28g |
+| 48 GB | 2 | 14g |
+
+- Allow 7 GB for each process: 3 GB for long time ranges, 3 GB for DuckDB, and 1 GB for all else. More processes than half
+  of the CPU cores do not help.
+- The limits of all containers together are 56 GB, or 42 GB with two processes. They are not taken before they are needed.
+- **On Windows**, Docker with WSL2 only gets half of the memory. Write `[wsl2]` and `memory=58GB` into `%UserProfile%\.wslconfig`, then run
+  `wsl --shutdown` and start Docker Desktop again. `docker info` shows what it has as **Total Memory**.
+
+#### Load test
+
+How many people a PC can serve is measured with one command, in about 6 minutes. It makes recordings and up to 200 people of its own, in a separate
+database, and never touches those of the tool:
+
+```bash
+docker compose stop        # nobody can work meanwhile, and nothing disturbs the test
+docker compose -f docker-compose.loadtest.yml build
+docker compose -f docker-compose.loadtest.yml run --rm loadtest > load-test.md
+docker compose -f docker-compose.loadtest.yml down
+docker compose up -d
+```
+
+`load-test.md` is the report: the PC, the time of each kind of request, and the CPU cores and memory that the server needed for 10 to 200 people.
+Put `--processes 2` after `loadtest` for another number of `API_PROCESSES`. Allow 7 GB for each, and not more than 4 without a higher `mem_limit` in
+`docker-compose.loadtest.yml`. The browser, Nginx and the network are not part of it. The test itself is in `backend/tests/load.py`.
+
 ## Login and HTTPS
 
 1. **App registration** in the Microsoft Entra admin center:
@@ -1990,8 +2029,10 @@ Rules worth knowing before changing code:
   of people only for who works together in a session. Those of folders are chosen by people, and only on the page with all files. A button that only does something has no color, and no color stands without a text or symbol.
   Text has a contrast of 4.5:1 or more, and curves, icons, fields and filled buttons 3:1, as in WCAG 2.2. `frontend/src/colors.test.ts` measures it in both themes.
 - **Many requests at once** wait for their turn before they take a thread or a database connection (`core/db.py`), so they cannot block each other. A request gives its
-  connection back before its answer is sent. One that receives for long calls `give_back`. Each process of the API opens at most 35 connections, for two of them and the
-  workers PostgreSQL's usual limit of 100 is enough.
+  connection back before its answer is sent. One that receives for long calls `give_back`. Each process of the API opens at most 35 connections, so `docker-compose.dev.yml`
+  allows 200 in PostgreSQL.
+- **An endpoint that reads many samples** is marked with `@shared` and returns a `Read` (`api/reads.py`): what it does with the database comes first, also the
+  check of the access, and the rest is only done once for all who ask the same. `Read.facts` has to name everything that the answer depends on.
 - An API request never opens an original file. If a signal is not converted yet, a job is queued and the API answers 202.
 - BLF times are read relative to the start. Absolute epoch seconds in a float are only accurate to about 238 ns.
 - What the AI answers is only a suggestion. It chooses from a numbered list, `ai_signals.py` checks every choice, and nothing is saved before the user confirms it.
