@@ -1,5 +1,5 @@
 import type {
-  AccessRequest, AiFoundList, AiSignals, AiVehicle, Attachment, AuthConfig, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Duplicate, EventList, EventQuery, ExportRequest,
+  AccessRequest, AiFoundList, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Duplicate, EventList, EventQuery, ExportRequest, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
   Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ComparedFiles, KeptComparison, ReviewedFiles, Match, Folder, FoundPerson, LinkAccess, Room, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   NamedSignal, NamesSource, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows,
 } from './types'
@@ -77,6 +77,13 @@ const send = <T>(method: string, path: string, body?: unknown, signal?: AbortSig
       : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
   })
 
+function sendWith<T>(path: string, body: unknown, pictures: File[]): Promise<T> {
+  const form = new FormData()
+  form.append('body', JSON.stringify(body))
+  for (const x of pictures) form.append('pictures', x)
+  return request<T>(path, { method: 'POST', body: form })
+}
+
 function traceParams(filter: TraceFilter, extra: Record<string, number | string> = {}, sort: TraceSort = null): string {
   const p = new URLSearchParams()
   if (filter.channel !== null) p.set('channel', String(filter.channel))
@@ -126,6 +133,16 @@ export const api = {
 
   report: (days: number) => request<Report>(`/admin/report?days=${days}`),
   giveRole: (user: string, role: User['role']) => send<void>('PUT', `/admin/people/${user}/role`, { role }),
+  feedbackBoard: () => request<Board>('/admin/feedback'),
+  changeFeedback: (id: string, change: FeedbackChange) => send<void>('PATCH', `/admin/feedback/${id}`, change),
+  feedbackNews: () => request<FeedbackNews>('/feedback/news'),
+  ownFeedback: () => request<FeedbackRow[]>('/feedback'),
+  feedback: (number: number) => request<Feedback>(`/feedback/${number}`),
+  sendFeedback: (body: NewFeedback, pictures: File[]) => sendWith<Feedback>('/feedback', body, pictures),
+  answerFeedback: (id: string, text: string, pictures: File[]) => sendWith<Feedback>(`/feedback/${id}/comments`, { text }, pictures),
+  feedbackPicture: (id: string, picture: string) => `${BASE}/feedback/${id}/pictures/${picture}`,
+  seenFeedback: (id: string) => send<void>('PUT', `/feedback/${id}/seen`),
+  removeFeedback: (id: string) => send<void>('DELETE', `/feedback/${id}`),
   changeOwner: (id: string, username: string) => send<{ id: string; name: string; owner: string }>('PUT', `/admin/workspaces/${id}/owner`, { username }),
 
   /** `also` is a workspace of somebody else, which only administrators get. */

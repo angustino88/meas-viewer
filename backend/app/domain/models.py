@@ -61,6 +61,29 @@ class CheckState(StrEnum):
     DONE = "DONE"
 
 
+class FeedbackKind(StrEnum):
+    BUG = "bug"
+    FEATURE = "feature"
+    IMPROVEMENT = "improvement"
+    SUPPORT = "support"
+
+
+class FeedbackState(StrEnum):
+    """The columns of the board, in this order"""
+
+    NEW = "new"
+    PLANNED = "planned"
+    ACTIVE = "active"
+    DONE = "done"
+    DECLINED = "declined"
+
+
+class FeedbackPriority(StrEnum):
+    LOW = "low"
+    NORMAL = "normal"
+    HIGH = "high"
+
+
 class UtcDateTime(TypeDecorator):
     """Timezone-aware UTC on every database, including SQLite."""
 
@@ -491,6 +514,78 @@ class DatabaseComment(Base):
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
     user: Mapped[User] = relationship()
+
+
+class FeedbackNumber(Base):
+    """Gives each request its number. The rows stay when requests are deleted, so that a number is
+    never given again."""
+
+    __tablename__ = "feedback_numbers"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+
+class Feedback(Base):
+    """A bug, a wish or a question of somebody about the tool itself, for the administrators. See
+    services/feedback.py."""
+
+    __tablename__ = "feedback"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    number: Mapped[int] = mapped_column(unique=True)  # people see it as "#12"
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", name="fk_feedback_user"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(12))
+    title: Mapped[str] = mapped_column(String(120))
+    text: Mapped[str] = mapped_column(Text)
+    # Where the person was, as in the address: "#/m/…". Empty: they did not want to send it
+    page: Mapped[str] = mapped_column(String(500), default="")
+    about: Mapped[str] = mapped_column(String(500), default="")  # version of the tool, and browser
+    state: Mapped[str] = mapped_column(String(8), default=FeedbackState.NEW, index=True)
+    priority: Mapped[str] = mapped_column(String(8), default=FeedbackPriority.NORMAL)
+    assigned_to_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", name="fk_feedback_assigned_to")
+    )
+    unseen: Mapped[bool] = mapped_column(default=False)  # the person has not read the answer yet
+    waiting: Mapped[bool] = mapped_column(default=False)  # the person has written after the answer
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    # When something was written, or the state has changed
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+    user: Mapped[User] = relationship(foreign_keys=[user_id])
+    assigned_to: Mapped[User | None] = relationship(foreign_keys=[assigned_to_id])
+
+
+class FeedbackComment(Base):
+    __tablename__ = "feedback_comments"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    feedback_id: Mapped[str] = mapped_column(
+        ForeignKey("feedback.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", name="fk_feedback_comment_user"))
+    text: Mapped[str] = mapped_column(Text)  # can be empty when there are pictures
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+    user: Mapped[User] = relationship()
+
+
+class FeedbackPicture(Base):
+    """The file has the ID as its name, see storage/local.py."""
+
+    __tablename__ = "feedback_pictures"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    feedback_id: Mapped[str] = mapped_column(
+        ForeignKey("feedback.id", ondelete="CASCADE"), index=True
+    )
+    # None: it belongs to the request itself
+    comment_id: Mapped[str | None] = mapped_column(
+        ForeignKey("feedback_comments.id", ondelete="CASCADE")
+    )
+    position: Mapped[int] = mapped_column()
+    media_type: Mapped[str] = mapped_column(String(16))
 
 
 class ChannelGroup(Base):

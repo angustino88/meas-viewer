@@ -9,6 +9,7 @@ const RIGHTS: [what: string, admin: boolean, owner: boolean, edit: boolean, view
   ['Share a recording with everyone who can sign in', true, true, false, false],
   ['Change the owner of a workspace', true, false, false, false],
   ['See this report, and give roles', true, false, false, false],
+  ['Answer the feedback of everyone, and change its state', true, false, false, false],
 ]
 
 export const RolesDialog = ({ open, onClose }: { open: boolean; onClose: () => void }) => (

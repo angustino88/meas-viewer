@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import { api } from '../../api/client'
 import type { Bookmark, SignalInfo } from '../../api/types'
 import { stepEvent } from '../analysis/events'
+import { openFeedback } from '../feedback/state'
 import { betweenProbes, fit, fitBetweenProbes, goHome, goToData, moveCurves, roundAxes, saveHome, stackSignals, zoom } from '../graph/scaling'
 import { togglePlay } from '../analysis/play'
 import type { Pin } from '../trace/pins'
@@ -211,6 +212,7 @@ export const SHORTCUTS = {
     live: { label: 'Collaborate: work on this recording together', show: 'Shift J', keys: ['shift+j'], run: () => useLayout.setState((x) => ({ live: !x.live })) },
     compute: { label: 'New computed signal', show: 'U', keys: ['u'], run: () => useLayout.setState({ computing: { signal: null } }) },
     guide: { label: 'Guide: how to use this viewer', show: 'Shift F1', keys: ['shift+f1'], run: () => useLayout.setState({ guide: 'start' }) },
+    feedback: { label: 'Feedback: report a problem, or ask for something', show: 'F2', keys: ['f2'], run: () => openFeedback() },
     import: { label: 'Import a signal list', show: 'Shift W', keys: ['shift+w'], run: chooseSignals },
     export: { label: 'Export signals, or the list of them', show: 'W', keys: ['w'], run: (s) => s.panes.length && useLayout.setState({ exporting: true }) },
     compare: { label: 'Compare with another recording', show: 'Shift A', keys: ['shift+a'], run: () => useLayout.setState({ comparing: true }) },
@@ -272,7 +274,7 @@ const COMMANDS = Object.assign({}, ...Object.values(SHORTCUTS)) as Record<Comman
 export const allCommands = () => Object.entries(COMMANDS) as [Command, Shortcut][]
 const BY_KEY = new Map(Object.values(COMMANDS).flatMap((c) => c.keys.map((k) => [k, c] as const)))
 // Before the first signal is read, the length of a recording can be unknown.
-const ALWAYS = new Set([COMMANDS.help, COMMANDS.guide, COMMANDS.import, COMMANDS.list, COMMANDS.search, COMMANDS.panel, COMMANDS.palette, COMMANDS.displays, COMMANDS.live, COMMANDS.compute, COMMANDS.compare, COMMANDS.openFiles, COMMANDS.nextFile, COMMANDS.lastFile, COMMANDS.xyPlot, COMMANDS.table, COMMANDS.histogram, COMMANDS.spectrum, COMMANDS.vehicle])
+const ALWAYS = new Set([COMMANDS.help, COMMANDS.guide, COMMANDS.feedback, COMMANDS.import, COMMANDS.list, COMMANDS.search, COMMANDS.panel, COMMANDS.palette, COMMANDS.displays, COMMANDS.live, COMMANDS.compute, COMMANDS.compare, COMMANDS.openFiles, COMMANDS.nextFile, COMMANDS.lastFile, COMMANDS.xyPlot, COMMANDS.table, COMMANDS.histogram, COMMANDS.spectrum, COMMANDS.vehicle])
 
 function execute(command: Shortcut) {
   const s = useWorkspace.getState()

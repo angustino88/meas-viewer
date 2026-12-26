@@ -4,6 +4,7 @@ import { ApiError, api } from '../../api/client'
 import type { AuthConfig } from '../../api/types'
 import { leaveSettings, loadSettings, sendSettings } from '../../shared/settings'
 import { Notice, Spinner } from '../../shared/ui'
+import { forgetFeedback } from '../feedback/state'
 import { forgetUploads } from '../files/uploads'
 import { flushSession } from '../workspace/session'
 import { DriveScene } from './DriveScene'
@@ -77,6 +78,7 @@ export function UserMenu() {
   if (!user) return null
   async function signOut() {
     forgetUploads()
+    forgetFeedback()
     await Promise.all([flushSession(), leaveSettings()])
     await api.logout()
     location.hash = '#/'

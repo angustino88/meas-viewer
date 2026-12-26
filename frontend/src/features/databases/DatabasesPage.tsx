@@ -4,6 +4,7 @@ import { api } from '../../api/client'
 import type { Database, KeptComparison, PairsByHand } from '../../api/types'
 import { copyText } from '../../shared/clipboard'
 import { Icon, IconButton, Notice, Spinner, ThemeButton } from '../../shared/ui'
+import { FeedbackButton } from '../feedback/FeedbackButton'
 import { droppedFiles } from '../files/dropped'
 import { LiveBar } from '../live/LiveBar'
 import { CollaborateMenu } from '../live/LiveMenu'
@@ -176,6 +177,7 @@ export function DatabasesPage({ query }: { query: string }) {
         <h1>Meadas</h1>
         <span className="spacer" />
         <a className="button" href="#/manual/databases" target="_blank" title="The chapter about it, in a new tab"><Icon name="book" /> Manual</a>
+        <FeedbackButton />
         <ThemeButton />
         <UserMenu />
       </header>

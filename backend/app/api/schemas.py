@@ -6,7 +6,14 @@ from typing import Annotated, Any, Literal, Self, get_args
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, field_validator, model_validator
 
 from app.domain import buses
-from app.domain.models import CheckState, Measurement, SystemRole
+from app.domain.models import (
+    CheckState,
+    FeedbackKind,
+    FeedbackPriority,
+    FeedbackState,
+    Measurement,
+    SystemRole,
+)
 from app.processing.findings import KINDS
 from app.processing.vocabulary import AROUND
 from app.query.events import Operator
@@ -1320,3 +1327,81 @@ class AttachmentOut(BaseModel):
     warnings: list[str]
     same_as: str | None  # attached by itself, as in this recording
     cluster: str  # the bus in an ARXML file
+
+
+class FeedbackIn(BaseModel):
+    kind: FeedbackKind
+    title: str = Field(max_length=120)
+    text: str = Field(max_length=10_000)
+    page: str = Field("", max_length=500, pattern="^(#/.*)?$")  # it becomes a link
+    about: str = Field("", max_length=500)
+
+
+class FeedbackCommentIn(BaseModel):
+    text: str = Field(max_length=10_000)  # can be empty when there are pictures
+
+
+class FeedbackChange(BaseModel):
+    """Only what is in the request is changed, so these defaults are never used."""
+
+    kind: FeedbackKind = FeedbackKind.BUG
+    state: FeedbackState = FeedbackState.NEW
+    priority: FeedbackPriority = FeedbackPriority.NORMAL
+    assigned_to_id: str | None = None
+
+
+class FeedbackRow(BaseModel):
+    id: str
+    number: int  # people see it as "#12"
+    kind: FeedbackKind
+    title: str
+    state: FeedbackState
+    by: str
+    mine: bool
+    unseen: bool  # I have not read the answer yet. Always false for those of others
+    comments: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class BoardRow(FeedbackRow):
+    priority: FeedbackPriority
+    assigned_to_id: str | None
+    assigned_to: str | None
+    waiting: bool  # the person has written after the last answer
+
+
+class FeedbackCommentOut(BaseModel):
+    id: str
+    by: str
+    text: str
+    at: datetime
+    pictures: list[str]  # their IDs
+
+
+class FeedbackOut(FeedbackRow):
+    text: str
+    pictures: list[str]  # their IDs. Those of the comments are there
+    page: str
+    about: str
+    can_delete: bool
+    # Only for administrators, else None
+    priority: FeedbackPriority | None
+    assigned_to_id: str | None
+    said: list[FeedbackCommentOut]  # the oldest first
+
+
+class FeedbackNews(BaseModel):
+    answers: int  # own ones with an answer that is not read yet
+    board: int | None  # what is new or waits for an answer. None: not an administrator
+
+
+class Assignee(BaseModel):
+    id: str
+    name: str
+
+
+class Board(BaseModel):
+    rows: list[BoardRow]
+    older: int  # done or declined ones that are not in the rows
+    administrators: list[Assignee]

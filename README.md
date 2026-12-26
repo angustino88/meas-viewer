@@ -108,7 +108,7 @@ There are two roles in the whole system:
 | Role | Can do |
 |---|---|
 | **User** | Everyone who signs in. Has own workspaces, shares them, and opens those that others share |
-| **Administrator** | Also sees the [report](#administration), gives roles, changes the owner of a workspace, and can do everything in every workspace: open, change, delete and restore |
+| **Administrator** | Also sees the [report](#administration), answers the [feedback](#feedback) of everyone, gives roles, changes the owner of a workspace, and can do everything in every workspace: open, change, delete and restore |
 
 In each workspace, a user is **Owner**, **Can edit** or **Can view**, see [Workspaces](#workspaces).
 
@@ -319,6 +319,28 @@ Both lists and the AI usage can be saved as CSV, and the whole report can be pri
   what was asked or for which recording. All administrators see it, so tell the people who use the AI. Questions without a useful answer count too,
   because they can cost tokens. When there was no answer at all, the tokens are not known and count as 0.
 - **Last used** is when somebody of the workspace uploaded or opened a recording. Administrators who only look do not count.
+
+### Feedback
+
+![The board with the requests of everyone](docs/manual/pictures/feedback-board.webp)
+
+**Feedback**, at the top of every page and with `F2` in a recording, is for everyone: report a **Bug**, ask for a **New feature** or an
+**Improvement**, or get **Support**. **Your requests** has the answers and the state of each one.
+
+Administrators work on them on the board, under **Administration**, **Feedback board**. It has the columns **New**, **Planned**, **In progress**,
+**Done** and **Declined**. Drag a card to another column, or click it to answer and to choose the state, the priority, the kind, and who it is assigned to.
+
+- Only the person who has sent a request and the administrators can read it, because it can be about a private recording. The person does not see
+  the priority or who works on it.
+- Each request has a number, such as `#12`, which is also in its address: `#/feedback/12`. It is never given to another one, also when the request
+  is deleted. Numbers can be missing in between.
+- A request and each comment can have 5 pictures, 50 in all: PNG, JPEG or WebP, up to 5 MB each. The server looks into the file, not at its name.
+  Pictures are in the folder `feedback` of the data directory, and are deleted together with the request.
+- With the text, the browser sends the address of the page, the version of the tool and the name of the browser. The person can switch this off.
+- The number on the button says that there is something new. The tool sends no e-mails.
+- A person can have 100 open requests, with up to 500 comments each. The board shows all that are open or wait for an answer, and the last 200 of the others.
+- Who has sent a request can delete it as long as it is new and nobody has answered. Administrators can delete all of them.
+- Everything stays in the database of the server, and nothing is sent to anybody else, also not to GitHub.
 
 ### Automatic checks
 
@@ -1801,8 +1823,8 @@ Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
 | `backend/app/decoders` | DBC, ARXML, KCD and SYM files, matching and comparing them, J1939, fast NumPy decoder |
 | `backend/app/processing` | indexing, conversion, decoding, formulas, histograms, spectra, bus health, display downsampling |
 | `backend/app/query` | charts, probes, statistics, events, tables of samples, trace and export from Parquet |
-| `backend/app/services` | uploads, unpacking of ZIP files, jobs, computed signals, automatic checks, folders, sessions of people who work together, trash and cleanup, DBC and ARXML files, roles and the numbers for the report |
-| `frontend/src/features` | file list and uploads, workspaces, databases, checks, administration, graph window, workspace, analysis (events, bus health, formulas, table, histogram, spectrum, XY plot, vehicle), trace, working together, guide, user manual, login |
+| `backend/app/services` | uploads, unpacking of ZIP files, jobs, computed signals, automatic checks, folders, sessions of people who work together, trash and cleanup, DBC and ARXML files, feedback, roles and the numbers for the report |
+| `frontend/src/features` | file list and uploads, workspaces, databases, checks, administration, feedback, graph window, workspace, analysis (events, bus health, formulas, table, histogram, spectrum, XY plot, vehicle), trace, working together, guide, user manual, login |
 
 ### Uploads
 
@@ -1854,6 +1876,7 @@ Settings are environment variables that start with `MV_`, listed in `backend/app
 
 ## Not included yet
 
+- Files other than pictures in the feedback, and e-mails about an answer
 - Parking sensors that send one distance for each zone, such as ultrasonic ones. A warning of them can be shown
 - A map in the vehicle view, lane lines that are sent as points, and an export as ASAM OSI
 - XY plots and formulas over signals of different recordings, and conditions that combine signals of several recordings
