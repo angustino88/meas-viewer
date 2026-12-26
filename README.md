@@ -255,7 +255,13 @@ Attach `sample_network.arxml` to LIN 1, FlexRay 1 and Ethernet PDU 1.
 In it, `MotorPdu` has wrong checksums at 3.0 s and is missing once at 7.0 s.
 `diagnostics.blf` holds a tester that talks to four ECUs, see [Diagnostics](#diagnostics-uds). Its names are in `diagnostics_names.csv`,
 two of the ECUs are described in `diagnostics_vehicle.pdx`, and the gateway in `diagnostics_gateway.cdd`. All four are also in [`docs/example`](docs/example).
-`vehicle.avi` is what a camera in the car of `vehicle.blf` saw. Upload both, and open **Video**, see [Videos](#videos).
+The drives have [videos](#videos) too: `vehicle.avi` for `vehicle.blf`, and `city.mp4`, `motorway.mp4`, `country_road.mp4`, `roadworks.mp4` and
+`parking.mp4` for the recording with the same name. A camera behind the windscreen would have seen this at the same time: other cars,
+people, signs, traffic lights, brake lamps, fog and the low sun are where the signals say. The time and the speed are in each picture.
+Upload a recording and its video, and open **Side by side**.
+
+The generator draws them in simple shapes, so that it is done in about a minute. [`docs/example/film`](docs/example/film/README.md) says how to
+make videos of the same drives that look like those of a real camera. They are calculated with Blender, which takes some hours.
 `diagnostics_ethernet.blf` holds the same over Ethernet with two ECUs, and `diagnostics_ethernet_names.csv` its names, see [DoIP](#diagnostics-over-ethernet-doip).
 
 ```bash

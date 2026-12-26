@@ -1568,7 +1568,7 @@ These recordings are invented, so you can use them for training and demonstratio
 | `vehicle.blf` | Hard stop for a pedestrian, and a wheel locks (65 to 68). Parking backwards, while a car crosses behind (77 to 87) |
 | `city.blf` | A child runs onto the road, and the car brakes by itself (59 to 62). Red light and green arrow (28 to 35). Electric car |
 | `motorway.blf` | A car cuts in (37). A car in the blind spot (11). End of a traffic jam (60) |
-| `country_road.blf` | Overtaking (28). Deer on the road (54). Faults of the camera and the radar (40 to 66) |
+| `country_road.blf` | Overtaking (28). Fog (38 to 48). Deer on the road (54). Low sun (86 to 93). A train crosses (114). Faults of the camera and the radar (40 to 66) |
 | `roadworks.blf` | The car steers around a lost box (57 to 60). Leaves the lane (46). A car behind brakes late (94) |
 | `parking.blf` | Leaves a parking place (4 to 22). A door opens in front of a bicycle (59 to 62). Electric car |
 | `diagnostics.blf` | Needs no DBC file. Open **Diagnostics**, and choose `diagnostics_names.csv` in **Names**: 11 DTCs are read (12) and cleared (18), one of them comes back (27), an ECU does not answer (21), an answer with a lost frame (24.8), a software download (30 to 35) |

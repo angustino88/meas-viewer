@@ -1,6 +1,6 @@
 # How the sample videos are made
 
-The videos in the folder above show what a camera behind the windscreen would have seen during the sample recordings. Nothing was
+These scripts make videos that show what a camera behind the windscreen would have seen during the sample recordings. Nothing is
 filmed. `backend/app/samples*.py` calculate where everything is at each moment, and write it into the recordings as signals. The scripts
 here put the same things into a world in [Blender](https://www.blender.org), and calculate the light in it with Cycles. So a car, a
 person or a sign is in the video where the radar and the camera of the car say, at the same time.
