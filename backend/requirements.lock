@@ -144,6 +144,8 @@ pygments==2.21.1
     # via rich
 pyjwt==2.15.1
     # via meas-viewer-backend (pyproject.toml)
+pypdf==7.4.2
+    # via meas-viewer-backend (pyproject.toml)
 python-can==4.7.0
     # via
     #   meas-viewer-backend (pyproject.toml)

@@ -1,0 +1,566 @@
+"""What the assistant can do in a recording. See agent.py for how it uses these tools.
+
+Each tool calculates something from the original samples and writes the result as a text. The AI and
+the user get the same text, so everybody can see what the AI has seen. Samples and frames are never
+in it, nor the names of files: other recordings are R1, R2 and so on.
+
+A tool never waits: if signals have to be converted first, or a job has to run, it raises
+`Waiting`, and is started again some time later.
+"""
+
+import json
+import math
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, joinedload
+
+from app.domain import buses
+from app.domain.models import ChannelGroup, Check, Measurement, Signal, Status
+from app.processing import findings
+from app.processing.formula import FUNCTIONS, Formula, FormulaError
+from app.processing.names import same_state
+from app.processing.passages import words_of
+from app.query import hits, series
+from app.services import (
+    ai,
+    ai_signals,
+    auto_checks,
+    bus_health,
+    conversion,
+    diagnostics,
+    event_search,
+    jobs,
+    knowledge,
+    learned,
+    names,
+)
+from app.services.ai_signals import Text
+from app.services.errors import ServiceError
+from app.storage.local import LocalStorage
+
+MOST_SIGNALS = 10  # in one step
+MOST_FOUND = 30  # signals of one search
+MOST_CONDITIONS = 5
+MOST_EVENTS = 20
+MOST_MEASURED = 10  # events for which the values of other signals are told
+MOST_LINES = 40  # findings or trouble codes
+MOST_PASSAGES = 6
+MOST_RECORDINGS = 10
+MOST_CHECKS = 5
+END = 2**62
+OPERATORS = {"==": "=", "≤": "<=", "≥": ">=", "≠": "!=", "<>": "!=", "=<": "<=", "=>": ">="}
+
+
+class Waiting(Exception):
+    """Something has to be read or calculated first."""
+
+
+class Condition(ai.Answer):
+    signal: Text = ""
+    operator: Text = ""
+    value: Text = ""
+
+
+@dataclass
+class Result:
+    text: str
+    signals: list[str] = field(default_factory=list)  # IDs, for the graph
+    ranges: list[dict] = field(default_factory=list)  # times to look at
+    sources: list[dict] = field(default_factory=list)  # passages of the knowledge
+    recordings: list[dict] = field(default_factory=list)  # what R1 and R2 are
+
+
+def seconds(ns: int) -> str:
+    return f"{ns / 1e9:.3f}".rstrip("0").rstrip(".") + " s"
+
+
+def length_of(m: Measurement) -> str:
+    return f"{seconds(m.duration_ns)} long" if m.duration_ns else "of unknown length"
+
+
+def _number(x: float | None) -> str:
+    return "none" if x is None or not math.isfinite(x) else f"{x:.6g}"
+
+
+def _span(start: int, end: int) -> str:
+    return f"{seconds(start)} to {seconds(end)}" if end > start else f"at {seconds(start)}"
+
+
+def to_ns(value: float | None, usual: int) -> int:
+    return usual if value is None else min(max(round(value * 1e9), 0), END)
+
+
+class Tools:
+    """For one step. `known`: the signals by their short names, which can become more. `memo`: what
+    is already there of a result that needs several tries."""
+
+    def __init__(
+        self,
+        s: Session,
+        m: Measurement,
+        storage: LocalStorage,
+        workspace_id: str | None,
+        where: str,
+        known: dict[str, str],
+        memo: dict,
+    ):
+        self.s, self.m, self.storage, self.memo = s, m, storage, memo
+        self.workspace_id = workspace_id  # None: this user cannot see what else is in it
+        self.where, self.may_see, self.known = where, ai_signals.allowed(where), known
+        self.folder = storage.processed_dir(m.id)
+
+    # ------------------------------------------------------------ signals
+
+    def short(self, signal_id: str) -> str:
+        """S1 for the first signal that the AI gets to know"""
+        for name, i in self.known.items():
+            if i == signal_id:
+                return name
+        self.known[name := f"S{len(self.known) + 1}"] = signal_id
+        return name
+
+    def signal(self, text: str) -> Signal:
+        """Small models sometimes write the name instead of the short one."""
+        name = text.strip().split("|")[0].strip("[](),;: ")
+        said = name.split(" ")[0]
+        there = {i: k for k, i in self.known.items()}
+        found = {
+            x.id: x
+            for x in self.s.scalars(
+                select(Signal)
+                .join(ChannelGroup)
+                .where(ChannelGroup.measurement_id == self.m.id, Signal.id.in_(there))
+                .options(joinedload(Signal.group))
+            )
+        }
+        if x := found.get(self.known.get(said.upper(), "")):
+            return x
+        wanted = {name.casefold(), said.casefold(), name.partition(" ")[2].casefold()}
+        same = [x for x in found.values() if x.name.casefold() in wanted]
+        if len(same) != 1:
+            raise ServiceError(404, f"There is no signal “{name}”. Use find_signals first.")
+        return same[0]
+
+    def signals(self, texts: list[str]) -> list[Signal]:
+        found = {x.id: x for x in map(self.signal, texts[:MOST_SIGNALS])}
+        if not found:
+            raise ServiceError(400, "This action needs at least one signal, such as S1.")
+        return list(found.values())
+
+    def _read(self, signals: list[Signal]) -> dict[str, str]:
+        """Waits until they are converted. Returns why some of them have no values."""
+        conversion.request(self.s, signals)
+        states = {x.id: conversion.state_of(x) for x in signals}
+        if "pending" in states.values():
+            raise Waiting
+        why = {"failed": "could not be read", "empty": "has no samples in this recording"}
+        problems = {i: why.get(x, "has no numbers") for i, x in states.items() if x != "ready"}
+        return problems | {x.id: "has no numbers" for x in signals if x.kind == "text"}
+
+    def named(self, x: Signal) -> str:
+        return f"{self.short(x.id)} {x.name}" + (f" [{x.unit}]" if x.unit.strip() else "")
+
+    def find_signals(self, text: str) -> Result:
+        memory = learned.inputs(self.s, self.workspace_id)
+        found, of = ai_signals.by_words(
+            self.s, self.m.id, text, self.where, MOST_FOUND, memory
+        )  # fmt: skip
+        if not found:
+            return Result(
+                f"None of the {of} signals has one of these words in its name, message or comment. "
+                "Try other words, abbreviations or another language."
+            )
+        lines = ["signal|name|message|unit|comment|states|channel"]
+        for x, alike in found:
+            told = next((e for e in memory if e.known > 0 and e.number(x) is not None), None)
+            line = f"{self.short(x.id)}|{ai_signals.line_of(x)}"
+            line += f" (people have confirmed: this is {told.meaning})" if told else ""
+            line += f" (and {alike - 1} that only differ in numbers)" if alike > 1 else ""
+            lines.append(line)
+        return Result("\n".join(lines), [x.id for x, _ in found])
+
+    # ------------------------------------------------------------ values
+
+    def statistics(self, texts: list[str], start: int, end: int) -> Result:
+        signals = self.signals(texts)
+        problems = self._read(signals)
+        lines = []
+        for x in signals:
+            if x.id in problems:
+                lines.append(f"{self.named(x)}: {problems[x.id]}")
+                continue
+            path = self.folder / x.file
+            row = series.statistics(path, [x.column], start, end)[0]
+            if not row["count"]:
+                lines.append(f"{self.named(x)}: no valid samples in this time")
+                continue
+            invalid = f", {row['invalid']} invalid samples" if row["invalid"] else ""
+            if x.value_table:
+                some = series.shares(path, x.column, start, end, 8)
+                states = ", ".join(f"{_state(x, v)} {share:.1%}" for v, share in some)
+                lines.append(f"{self.named(x)}: share of the samples: {states}{invalid}")
+                continue
+            low, high = series.extremes(path, x.column, start, end)
+            lines.append(
+                f"{self.named(x)}: min {_number(row['min'])} at {seconds(low)}, "
+                f"max {_number(row['max'])} at {seconds(high)}, mean {_number(row['mean'])}, "
+                f"standard deviation {_number(row['deviation'])}, {row['count']} samples{invalid}"
+            )
+        last = min(end, self.m.duration_ns or end)
+        ranges = [{"start_ns": start, "end_ns": last}] if (start, end) != (0, END) else []
+        return Result("\n".join(lines), [x.id for x in signals], ranges)
+
+    # ------------------------------------------------------------ events
+
+    def conditions(self, given: list[Condition], read: bool = True) -> list[event_search.Condition]:
+        """Without reading the signals, the texts of the states of an MF4 file may be unknown."""
+        if not given:
+            raise ServiceError(400, "This action needs at least one condition.")
+        if len(given) > MOST_CONDITIONS:
+            raise ServiceError(400, f"Use at most {MOST_CONDITIONS} conditions.")
+        signals = [self.signal(c.signal) for c in given]
+        problems = self._read(signals) if read else {}
+        for x in signals:
+            if x.id in problems:
+                raise ServiceError(409, f"{x.name} {problems[x.id]}.")
+        return [
+            event_search.Condition(x, _operator(c.operator), _value(x, c))
+            for x, c in zip(signals, given, strict=True)
+        ]
+
+    def told(self, conditions: list[event_search.Condition], match: str) -> str:
+        parts = []
+        for c in conditions:
+            assert c.signal
+            name = self.named(c.signal).partition(" ")[2]
+            parts.append(
+                f"{name} is invalid" if c.operator == "invalid"
+                else f"{name} {c.operator} {_state(c.signal, c.value)}"
+            )  # fmt: skip
+        return (" and " if match == "all" else " or ").join(parts)
+
+    def _search(
+        self, m: Measurement, conditions: list[event_search.Condition], match: str, least_ns: int
+    ) -> event_search.Found:
+        found = event_search.search(
+            self.s, m.id, self.storage, conditions, match == "all", least_ns
+        )
+        if found is None:
+            raise Waiting
+        return found
+
+    def find_events(
+        self, given: list[Condition], match: str, least_ns: int, measured: list[str]
+    ) -> Result:
+        conditions = self.conditions(given)
+        others = self.signals(measured) if measured else []
+        problems = self._read(others) if others else {}
+        found = self._search(self.m, conditions, match, least_ns)
+        used = [c.signal.id for c in conditions if c.signal]
+        lines = [f"Searched: {self.told(conditions, match)}"]
+        if not len(found.starts):
+            return Result(f"{lines[0]}\nThis is never true in the recording.", used)
+        rows = found.listed(MOST_EVENTS)
+        lines.append(f"True {rows['total']} times, {seconds(rows['total_ns'])} in total.")
+        if rows["total"] > MOST_EVENTS:
+            lines.append(f"The first {MOST_EVENTS}:")
+        events = [
+            f"{i}. {_span(e['start_ns'], e['end_ns'])}" for i, e in enumerate(rows["events"], 1)
+        ]
+        first = slice(MOST_MEASURED)
+        for x in others:
+            if x.id in problems:
+                lines.insert(1, f"{self.named(x)}: {problems[x.id]}")
+                continue
+            v = hits.measure(
+                self.folder / x.file, x.column, found.starts[first], found.stops[first]
+            )
+            for i, (low, high) in enumerate(zip(v.lows, v.highs, strict=True)):
+                a, b = _state(x, float(low)), _state(x, float(high))
+                events[i] += f"; {self.short(x.id)} {x.name} " + (a if a == b else f"{a} to {b}")
+        return Result("\n".join([*lines, *events]), used + [x.id for x in others], rows["events"])
+
+    def other_recordings(self, given: list[Condition], match: str, least_ns: int) -> Result:
+        """The same search in the newest other recordings of the workspace that have signals with
+        the same name and unit."""
+        if not self.workspace_id:
+            raise ServiceError(403, "The user cannot open other recordings of this workspace.")
+        conditions = self.conditions(given)
+        there = [
+            Measurement.workspace_id == self.workspace_id,
+            Measurement.status == Status.READY,
+            Measurement.id != self.m.id,
+        ]
+        have = [
+            Measurement.id.in_(
+                select(ChannelGroup.measurement_id).join(Signal).where(Signal.name == name)
+            )
+            for name in {c.signal.name for c in conditions if c.signal}
+        ]
+        count = select(func.count()).select_from(Measurement)
+        among = self.s.scalar(count.where(*there)) or 0
+        fitting = self.s.scalar(count.where(*there, *have)) or 0
+        others = self.s.scalars(
+            select(Measurement)
+            .where(*there, *have)
+            .order_by(Measurement.created_at.desc(), Measurement.id)
+            .limit(MOST_RECORDINGS)
+        ).all()
+        if not among:
+            return Result("There are no other recordings in this workspace.")
+        done, waiting = self.memo.setdefault("found", {}), False
+        for m in others:
+            if m.id in done:
+                continue
+            try:
+                done[m.id] = self._in_other(m, conditions, match, least_ns)
+            except Waiting:
+                waiting = True
+        if waiting:
+            raise Waiting
+        lines = [f"Searched: {self.told(conditions, match)}"]
+        lines.append(f"{fitting} of {among} other recordings have signals with these names.")
+        if fitting > len(others):
+            lines.append(f"Only the newest {len(others)} of them were searched:")
+        for i, m in enumerate(others, 1):
+            lines.append(f"R{i} ({length_of(m)}): {done[m.id]}")
+        return Result(
+            "\n".join(lines),
+            [c.signal.id for c in conditions if c.signal],
+            recordings=[
+                {"name": f"R{i}", "id": m.id, "filename": m.filename}
+                for i, m in enumerate(others, 1)
+            ],
+        )
+
+    def _in_other(
+        self, m: Measurement, conditions: list[event_search.Condition], match: str, least_ns: int
+    ) -> str:
+        there = []
+        for c in conditions:
+            x = c.signal
+            assert x
+            ref = {"name": x.name, "group": x.group.name, "source": x.group.source}
+            other = auto_checks.find_signal(self.s, m.id, ref)
+            if other is None or other.unit.strip() != x.unit.strip():
+                return f"does not have the signal {x.name}"
+            there.append(event_search.Condition(other, c.operator, c.value))
+        try:
+            found = self._search(m, there, match, least_ns)
+        except ServiceError as e:
+            self.s.rollback()
+            return e.message
+        for c, other in zip(conditions, there, strict=True):
+            assert c.signal and other.signal
+            if c.signal.value_table and _state(c.signal, c.value) != _state(other.signal, c.value):
+                return f"{c.signal.name} has other states there, so it was not searched"
+        if not len(found.starts):
+            return "never true"
+        total = int((found.ends - found.starts).sum())
+        return (
+            f"true {len(found.starts)} times, {seconds(total)} in total, "
+            f"first at {seconds(int(found.starts[0]))}"
+        )
+
+    # ------------------------------------------------------------ the bus and the diagnostics
+
+    def bus_findings(self) -> Result:
+        if not self.m.frame_count:
+            raise ServiceError(409, "This recording has no frames of a bus.")
+        bus = bus_health.load(self.s, self.m.id, self.storage)
+        if bus is None:
+            if error := jobs.ensure(self.s, self.m.id, "bus"):
+                raise ServiceError(409, f"The bus health could not be calculated: {error}")
+            raise Waiting
+        rows = sorted(_bus_lines(bus, self.may_see), key=lambda x: x[0])
+        counts = ", ".join(f"{kind} {n}" for kind, n in findings.count(bus, 2).items())
+        lines = [f"Findings by kind: {counts or 'none'}"]
+        if len(rows) > MOST_LINES:
+            lines.append(f"The first {MOST_LINES} of {len(rows)} lines:")
+        lines += [text for _, _, text in rows[:MOST_LINES]]
+        return Result(
+            "\n".join(lines),
+            ranges=[{"start_ns": a, "end_ns": b} for a, b, _ in rows[:MOST_EVENTS]],
+        )
+
+    def trouble_codes(self) -> Result:
+        if not self.m.frame_count:
+            raise ServiceError(409, "This recording has no frames of a bus.")
+        files = names.numbers(self.s, self.m.id)
+        saved = diagnostics.load(self.m.id, (), files, self.storage)
+        if saved is None:
+            if error := jobs.ensure(self.s, self.m.id, "diagnostics", links="", names=files):
+                raise ServiceError(409, f"The diagnostics could not be read: {error}")
+            raise Waiting
+        found = json.loads(saved)
+        if not found["rows"]:
+            return Result("The recording has no diagnostic messages, so nothing about DTCs.")
+        ecus = [buses.ecu_name(x["channel"], x["can_id"], x["extended"]) for x in found["ids"]]
+        codes = [d for d in found["dtcs"] if d["fault"]]
+        lines = [
+            f"{len(found['rows'])} diagnostic messages, {len(found['dtcs'])} DTCs were read, "
+            f"{len(codes)} of them had a fault."
+        ]
+        ranges = []
+        for d in codes[:MOST_LINES]:
+            at = d["history"][0]["at_ns"]
+            text = f"{d['text']} {d['name'] or '(no description)'}, ECU {ecus[d['ecu']]}, "
+            text += f"first read at {seconds(at)} with status 0x{d['first_status']:02X}"
+            if d["cleared_ns"] is not None:
+                text += f", cleared at {seconds(d['cleared_ns'])}"
+            if d["back_ns"] is not None:
+                text += f", there again at {seconds(d['back_ns'])}"
+            lines.append(text)
+            ranges.append({"start_ns": at, "end_ns": at})
+        return Result("\n".join(lines), ranges=ranges[:MOST_EVENTS])
+
+    # ------------------------------------------------------------ the knowledge
+
+    def search_knowledge(self, text: str) -> Result:
+        if not self.workspace_id:
+            raise ServiceError(403, "The user cannot open the knowledge of this workspace.")
+        lines, sources = [], []
+        for hit in knowledge.search(self.s, self.workspace_id, text, MOST_PASSAGES):
+            x, p = hit.entry, hit.part
+            place = f", page {p.page}" if p.page else ""
+            place += f", chapter “{p.heading}”" if p.heading else ""
+            lines.append(f"K{len(lines) + 1} {x.kind} “{x.title}”{place}:\n{p.text}")
+            sources.append(
+                {
+                    "name": f"K{len(lines)}", "id": x.id, "kind": x.kind, "title": x.title,
+                    "page": p.page, "part": p.number,
+                }
+            )  # fmt: skip
+        checks = _fitting_checks(
+            auto_checks.searches(self.s, self.workspace_id), text, self.where, self.may_see
+        )
+        if checks:
+            lines.append("Event searches that people have saved as automatic checks:")
+            lines += [f"“{x.name}”: {_check_text(x.content)}" for x in checks]
+        if not lines:
+            return Result("Nothing in the knowledge has these words. Try other ones.")
+        return Result("\n\n".join(lines), sources=sources)
+
+    # ------------------------------------------------------------ what the assistant proposes
+
+    def formula(self, text: str) -> dict[str, str]:
+        """The signals in a formula, by the names in it"""
+        found = {name: self.signal(name).id for name in Formula(text).names}
+        if not found:
+            raise FormulaError("The formula needs at least one signal.")
+        return found
+
+
+FUNCTION_NAMES = ", ".join(sorted(FUNCTIONS))
+
+
+def _operator(text: str) -> event_search.events.Operator:
+    text = text.strip().lower()
+    text = OPERATORS.get(text, text)
+    if text not in ("<", "<=", "=", "!=", ">=", ">", "invalid"):
+        raise ServiceError(
+            400, f"There is no operator “{text}”. Use <, <=, =, !=, >=, > or invalid."
+        )
+    return text
+
+
+def _value(x: Signal, c: Condition) -> float:
+    if _operator(c.operator) == "invalid":
+        return 0.0
+    table = x.value_table or {}
+    same = next((k for k, v in table.items() if v.casefold() == c.value.strip().casefold()), None)
+    if same is None and (state := same_state(c.value, table)) is not None:
+        same = next(k for k, v in table.items() if v == state)
+    try:
+        value = float(c.value.replace(",", ".") if same is None else same)
+    except ValueError:
+        value = math.nan
+    if not math.isfinite(value):
+        raise ServiceError(400, f"{x.name} has no state “{c.value}”. Use a number.")
+    return value
+
+
+def _state(x: Signal, value: float) -> str:
+    """The number, with its text if it has one"""
+    if not math.isfinite(value):
+        return "none"
+    text = (x.value_table or {}).get(str(int(value)) if value.is_integer() else repr(value))
+    return f"{_number(value)} ({text})" if text else _number(value)
+
+
+def _bus_lines(bus: dict, may_see: Callable[[str, str], bool]) -> list[tuple[int, int, str]]:
+    """One line for each kind of finding of a message, with the first and the last time of it."""
+    rows: list[tuple[int, int, str]] = []
+
+    def add(about: str, what: str, places: list[dict], count: int | None = None) -> None:
+        if places:
+            start, end = places[0]["start_ns"], max(x["end_ns"] for x in places)
+            n = len(places) if count is None else count
+            rows.append((start, end, f"{about}: {what}, {n} times, {_span(start, end)}"))
+
+    for c in bus["channels"]:
+        name = buses.channel_name(c["channel"])
+        if not may_see("", name):
+            continue
+        add(name, "no frames from any message", c["silences"])
+        for x in c["errors"]["list"]:
+            types = ", ".join(t["type"] for t in x["types"])
+            ids = ", ".join(i["name"] or f"0x{i['can_id']:X}" for i in x["ids"][:5])
+            add(name, f"error frames ({types}{', of ' if ids else ''}{ids})", [x], x["count"])
+        states = [x for x in c["states"]["list"] if x["state"] != "unknown"]
+        for state in dict.fromkeys(x["state"] for x in states):
+            add(name, f"controller {state}", [x for x in states if x["state"] == state])
+    contents = [(m["name"] or f"0x{m['can_id']:X}", m) for m in bus["messages"]]
+    for name, m in [*contents, *((m["name"], m) for m in bus["pdus"])]:
+        channel = buses.channel_name(m["channel"])
+        if not may_see(name, channel):
+            continue
+        about = f"{name} on {channel}"
+        gaps = [x for x in m.get("gaps", ()) if x["missing"] >= 2]
+        add(about, f"gaps, up to {max((x['missing'] for x in gaps), default=0)} frames missing",
+            gaps)  # fmt: skip
+        if m.get("starts_late"):
+            rows.append((0, m["first_ns"], f"{about}: first frame only {_span(m['first_ns'], 0)}"))
+        if m.get("stops_early"):
+            rows.append((m["last_ns"], bus["duration_ns"],
+                         f"{about}: no more frames {_span(m['last_ns'], 0)}"))  # fmt: skip
+        for x in m["counters"]:
+            for key, what in (("stuck", "does not change"), ("jumps", "jumps"),
+                              ("lost", "says that frames are lost")):  # fmt: skip
+                add(about, f"live counter {x['signal']} {what}", x[key]["list"], x[key]["frames"])
+        for x in m["checksums"]:
+            wrong = x["wrong"]
+            add(about, f"checksum {x['signal']} is wrong", wrong["list"], wrong["frames"])
+        for x in m["invalid"]:
+            add(about, f"{x['signal']} is invalid", x["list"], x["frames"])
+    return rows
+
+
+def _check_text(content: dict) -> str:
+    parts = []
+    for c in content["conditions"]:
+        name = c["pattern"] or c["signal"]["name"]
+        value = c["text"] if c["text"] is not None else _number(c["value"])
+        parts.append(
+            f"{name} {c['operator']}" + (f" {value}" if c["operator"] != "invalid" else "")
+        )
+    return (" and " if content["match"] == "all" else " or ").join(parts)
+
+
+def _fitting_checks(
+    checks: list[Check], text: str, where: str, may_see: Callable[[str, str], bool]
+) -> list[Check]:
+    def allowed(c: dict) -> bool:
+        if c["pattern"]:
+            return not where  # nobody knows in which messages the signals are
+        return may_see(c["signal"]["group"], c["signal"]["source"])
+
+    wanted = set(words_of(text))
+    return [
+        x
+        for x in checks
+        if all(map(allowed, x.content["conditions"]))
+        and wanted & set(words_of(f"{x.name} {_check_text(x.content)}"))
+    ][:MOST_CHECKS]

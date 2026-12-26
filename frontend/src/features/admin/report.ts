@@ -96,7 +96,7 @@ export function sortSpaces(rows: WorkspaceRow[], by: SortBy, down: boolean): Wor
 export const isEmptyFirst = (w: WorkspaceRow) => w.first && !w.recordings && !w.members
 
 export const tokensOf = (x: AiNumbers) => x.prompt_tokens + x.answer_tokens
-export const USES: Record<AiUse['kind'], string> = { search: 'Search in other recordings', vehicle: 'Signals of the vehicle view', find: 'Search in the signal list' }
+export const USES: Record<AiUse['kind'], string> = { search: 'Search in other recordings', vehicle: 'Signals of the vehicle view', find: 'Search in the signal list', assistant: 'Assistant' }
 
 const FROM: Record<By, string> = { memory: 'Learned signals', name: 'Names and units', ai: 'AI' }
 /** How good the suggestions of the vehicle view were: what people have kept of them. */

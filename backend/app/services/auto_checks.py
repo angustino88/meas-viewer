@@ -247,10 +247,10 @@ def _conditions(
     s: Session, m: Measurement, content: dict, storage: LocalStorage
 ) -> list[event_search.Condition]:
     wanted = [c["signal"] for c in content["conditions"] if not c["pattern"]]
-    found = [_find(s, m.id, ref) for ref in wanted]
+    found = [find_signal(s, m.id, ref) for ref in wanted]
     if not all(found) and content["computed"]:
         _create_computed(s, m, content["computed"], storage)
-        found = [_find(s, m.id, ref) for ref in wanted]
+        found = [find_signal(s, m.id, ref) for ref in wanted]
     for ref, x in zip(wanted, found, strict=True):
         if x is None:
             raise ServiceError(404, f"This recording has no signal {ref['name']}.")
@@ -267,7 +267,7 @@ def _conditions(
     ]
 
 
-def _find(s: Session, measurement_id: str, ref: dict) -> Signal | None:
+def find_signal(s: Session, measurement_id: str, ref: dict) -> Signal | None:
     """The same rule as `findSignal` in the browser: another group is fine as long as the name is
     unique."""
     same = s.scalars(
@@ -303,7 +303,7 @@ def _create_computed(
         )
     }
     for c in definitions:
-        inputs = {alias: _find(s, m.id, ref) for alias, ref in c["inputs"].items()}
+        inputs = {alias: find_signal(s, m.id, ref) for alias, ref in c["inputs"].items()}
         if c["name"] in known or not all(inputs.values()):
             continue
         ids = {alias: x.id for alias, x in inputs.items()}

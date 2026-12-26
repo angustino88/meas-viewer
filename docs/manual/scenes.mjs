@@ -38,6 +38,20 @@ const pattern = (pattern, operator, value) => ({ signal: null, pattern, operator
 const events = (conditions, least = '0', match = 'all') => ({ events: { conditions, match, least, searched: true } })
 const layout = ({ inside }, state) => inside('features/workspace/shortcuts', ({ useLayout }, state) => useLayout.setState(state), state)
 
+const QUESTION = 'Why does the front left wheel lock when the car stops?'
+/** Asks the assistant, and waits for its report. It is there already when the picture is taken a second time. */
+async function analyzed({ page, button }) {
+  await page.waitForSelector('.assistant-list')
+  await page.waitForLoadState('networkidle')
+  const asked = page.locator('.assistant-list li button')
+  if (await asked.count()) await asked.first().click()
+  else {
+    await page.fill('#assistant-question', QUESTION)
+    await button('Ask the assistant').click()
+  }
+  await page.waitForSelector('.answer-report', { timeout: 60_000 })
+}
+
 /** Searches for hard braking in these recordings, or for something else. */
 async function searched(t, names, what = condition('LongAccel', '<', -3)) {
   await t.size(1240, 860)
@@ -711,6 +725,28 @@ export const SCENES = {
     await t.page.click('.ai-find button')
     await t.page.waitForSelector('.ai-answer li')
     return t.around('.browser', 0)
+  },
+  assistant: async (t) => {
+    await t.size(1440, 1000)
+    await t.open('vehicle', { lanes: [['WheelSpeedFL', 'WheelSpeedFR'], 'BrakePressure'], view: [62, 72], bottom: 'assistant', list: false })
+    await higher(t, 400)
+    await analyzed(t)
+  },
+  'assistant-ask': async (t) => {
+    await t.size(1240, 760)
+    await t.open('vehicle', { lanes: ['WheelSpeedFL', 'BrakePressure'], view: [62, 72], bottom: 'assistant', list: false })
+    await higher(t, 360)
+    await t.button('New question').click()
+    await t.page.fill('#assistant-question', QUESTION)
+    return t.around('.bottom', 0)
+  },
+  knowledge: async ({ files, page, around, button, size }) => {
+    await size(1240, 800)
+    await files('drives')
+    await button('Shared with 1').click()
+    await button('Knowledge').click()
+    await page.waitForSelector('.knowledge-dialog[open] li')
+    return around('.knowledge-dialog', 0)
   },
   'learned-signals': async ({ files, page, around, button, size }) => {
     await size(1240, 800)

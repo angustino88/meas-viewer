@@ -1,0 +1,209 @@
+import { useMutation } from '@tanstack/react-query'
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { api } from '../../api/client'
+import type { Analysis, AnalysisRow, AnalysisStep, Group, Offer } from '../../api/types'
+import { download } from '../../shared/download'
+import { formatSeconds } from '../../shared/format'
+import { Icon, type IconName, IconButton, Notice, Spinner } from '../../shared/ui'
+import { useAi } from '../analysis/ai'
+import { AiWhere } from '../analysis/AiWhere'
+import { reloadBookmarks } from '../analysis/bookmarks'
+import { useSpaces } from '../spaces/spaces'
+import { useLayout } from '../workspace/shortcuts'
+import { useWorkspace } from '../workspace/store'
+import { accept, askAssistant, caseOf, draw, forget, goTo, keep, LIKELIHOOD, lookingAt, OFFERS, offerText, STATES, timeOf, useAnalyses, useAnalysis, useAssistant } from './assistant'
+import { KnowledgeDialog, type KnowledgeView } from './KnowledgeDialog'
+import { reportName, reportPage } from './report'
+
+interface Place { measurementId: string; filename: string; groups: Group[]; canLog: boolean; mine: boolean; workspace: string | null }
+type OpenKnowledge = ((view: KnowledgeView) => void) | null
+
+/** Questions about the open recording, which an AI answers with the tools of this server. */
+export function AssistantPanel(place: Place) {
+  const { measurementId, mine, workspace } = place
+  const available = useAi()
+  const { shown } = useAssistant()
+  const { data: rows, error } = useAnalyses(measurementId)
+  const [knowing, setKnowing] = useState<KnowledgeView | null>(null)
+  const name = useSpaces().data?.find((w) => w.id === workspace)?.name ?? 'this workspace'
+  const show = (id: string | null) => useAssistant.setState({ shown: id })
+  return (
+    <div className="assistant">
+      <div className="assistant-list">
+        {available && <button type="button" aria-pressed={!shown} onClick={() => show(null)}><Icon name="plus" /> New question</button>}
+        {error && <Notice tone="error">{error.message}</Notice>}
+        <ul>{rows?.map((x) => <Row key={x.id} row={x} shown={shown === x.id} show={() => show(x.id)} />)}</ul>
+        {workspace && <button type="button" title="Documents, solved cases and rules of this workspace, which the assistant can use" onClick={() => setKnowing({ show: 'list' })}><Icon name="book" /> Knowledge</button>}
+      </div>
+      {shown ? <Answer key={shown} id={shown} place={place} know={workspace ? setKnowing : null} />
+        : available ? <Question {...place} /> : <p className="empty">{rows?.length ? 'Choose a question on the left.' : 'The assistant needs an AI, which is not set up on this server or not available to you.'}</p>}
+      {workspace && <KnowledgeDialog space={{ id: workspace, name }} edit={mine} open={!!knowing} onClose={() => setKnowing(null)} start={knowing ?? undefined} />}
+    </div>
+  )
+}
+
+const Row = ({ row, shown, show }: { row: AnalysisRow; shown: boolean; show: () => void }) => (
+  <li>
+    <button type="button" aria-pressed={shown} title={row.question} onClick={show}>
+      <span className="name">{row.question}</span>
+      <span className="muted small">{row.state !== 'done' && `${STATES[row.state]} · `}{!row.mine && `${row.by} · `}{new Date(row.created_at).toLocaleDateString('en-GB', { dateStyle: 'medium' })}</span>
+    </button>
+  </li>
+)
+
+const EXAMPLES = ['What is unusual in this recording?', 'Did this happen in other recordings too?']
+const OF_LOGS = 'Are there problems on the bus, and what can cause them?'
+
+function Question({ measurementId, canLog }: Place) {
+  const question = useAssistant((s) => s.question)
+  const set = (question: string) => useAssistant.setState({ question })
+  const ask = useMutation({ mutationFn: () => askAssistant(measurementId, question) })
+  useWorkspace((s) => s.view) // the text below follows the graph
+  const { signals, start_ns, end_ns } = lookingAt()
+  const blocked = !question.trim() || ask.isPending
+  const submit = (e?: FormEvent) => { e?.preventDefault(); if (!blocked) ask.mutate() }
+  return (
+    <form className="assistant-ask" onSubmit={submit}>
+      <label htmlFor="assistant-question"><b>What do you want to know about this recording?</b></label>
+      <textarea id="assistant-question" rows={3} maxLength={2000} value={question} placeholder="Why does the engine stall after 12 s?" onChange={(e) => set(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }} />
+      <div className="examples">{[...(canLog ? [OF_LOGS] : []), ...EXAMPLES].map((x) => <button key={x} type="button" className="link small" onClick={() => set(x)}>{x}</button>)}</div>
+      <div className="ask-row">
+        <AiWhere disabled={ask.isPending} />
+        <button type="submit" className="primary" disabled={blocked}>Ask the assistant</button>
+      </div>
+      {ask.error && <Notice tone="error">{ask.error.message}</Notice>}
+      <p className="muted small">It starts with what you look at: {signals.length ? `${signals.length} signal${signals.length === 1 ? '' : 's'} in the graph` : 'no signals in the graph'}, {start_ns === undefined ? 'the whole time' : timeOf({ start: start_ns, end: end_ns! })}.</p>
+      <p className="muted small">The AI of this server gets your question, the names of signals, passages of the knowledge, and results that Meadas calculates, such as the largest value or the time of an event. It gets no samples, no frames and no names of files.</p>
+    </form>
+  )
+}
+
+function Answer({ id, place, know }: { id: string; place: Place; know: OpenKnowledge }) {
+  const { measurementId, filename, groups, mine } = place
+  const { data: x, error } = useAnalysis(measurementId, id)
+  const available = useAi()
+  const problem = useAssistant((s) => s.problem)
+  const [open, setOpen] = useState<Set<string>>(new Set())
+  const list = useRef<HTMLDivElement>(null)
+  const stop = useMutation({ mutationFn: () => api.stopAnalysis(measurementId, id), onSuccess: (now) => keep(measurementId, now) })
+  const goOn = useMutation({ mutationFn: () => api.continueAnalysis(measurementId, id), onSuccess: (now) => keep(measurementId, now) })
+  const remove = useMutation({ mutationFn: () => forget(measurementId, id) })
+  const running = x?.state === 'running'
+  const count = x?.steps.length
+  useEffect(() => { if (running) list.current?.lastElementChild?.scrollIntoView({ block: 'nearest' }) }, [running, count])
+  if (error) return <div className="assistant-answer"><Notice tone="error">{error.message}</Notice></div>
+  if (!x) return <div className="assistant-answer"><Spinner label="Loading" /></div>
+  const toggle = (step: string, on: boolean) => setOpen((now) => { const next = new Set(now); if (on) next.add(step); else next.delete(step); return next })
+  /** The step that a cause relies on */
+  const evidence = (ids: string[]) => ids.map((step) => (
+    <button key={step} type="button" className="evidence" title={`Show what the assistant found in step ${step}`} onClick={() => {
+      toggle(step, true)
+      requestAnimationFrame(() => list.current?.querySelector(`[data-step="${CSS.escape(step)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+    }}>{step}</button>
+  ))
+  const waiting = x.steps.at(-1)?.state === 'waiting'
+  const failed = stop.error ?? goOn.error ?? remove.error
+  return (
+    <div className="assistant-answer">
+      <div className="answer-head">
+        <h3 title={x.question}>{x.question}</h3>
+        {x.mine && running && <button type="button" disabled={stop.isPending} onClick={() => stop.mutate()}>Stop</button>}
+        {x.mine && available && (x.state === 'stopped' || x.state === 'failed') && <button type="button" className="primary" disabled={goOn.isPending} onClick={() => goOn.mutate()}>Continue</button>}
+        {x.result && <button type="button" title="A page for a ticket or an e-mail, with all results that it relies on. It can be printed" onClick={() => download(new Blob([reportPage(x, filename, groups)], { type: 'text/html' }), reportName(filename, x.question))}><Icon name="download" /> Save report</button>}
+        {(x.mine || mine) && <IconButton icon="trash" label="Delete this question and its answer" disabled={remove.isPending} onClick={() => { if (confirm('Delete this question and its answer?')) remove.mutate() }} />}
+      </div>
+      {failed && <Notice tone="error">{failed.message}</Notice>}
+      {x.state === 'failed' && <Notice tone="error">{x.error}</Notice>}
+      {running && problem && <Notice tone="warning">{problem} It is tried again.</Notice>}
+      <div className={`answer-body ${x.result ? '' : 'alone'}`}>
+        {x.result && <Report x={x} place={place} evidence={evidence} know={know} />}
+        <section className="answer-steps" aria-label="What the assistant did">
+          <h4>What the assistant did</h4>
+          <div ref={list}>
+            {x.steps.map((s) => <Step key={s.id} step={s} open={open.has(s.id)} toggle={(on) => toggle(s.id, on)} groups={groups} know={know} />)}
+            {running && <p className="next-step"><Spinner label={!x.mine ? `${x.by} has asked this, and it is not finished` : waiting ? 'Reading the recording' : x.steps.length >= x.most_steps ? 'Writing the report' : 'The AI thinks about the next step'} /></p>}
+            {!running && !x.steps.length && <p className="muted">Nothing yet.</p>}
+          </div>
+        </section>
+      </div>
+    </div>
+  )
+}
+
+function Step({ step: s, open, toggle, groups, know }: { step: AnalysisStep; open: boolean; toggle: (open: boolean) => void; groups: Group[]; know: OpenKnowledge }) {
+  const few = s.signals.length > 0 && s.signals.length <= 10
+  return (
+    <details data-step={s.id} open={open} onToggle={(e) => { if (e.currentTarget.open !== open) toggle(e.currentTarget.open) }}>
+      <summary><span className="step-id">{s.id}</span> <span><b>{s.title}</b>{s.detail && ` ${s.detail}`}{s.why && <span className="muted small why">{s.why}</span>}</span></summary>
+      {s.state === 'waiting' ? <p className="muted small">The result is not there yet.</p> : <pre title="Exactly this was sent to the AI">{s.text}</pre>}
+      {(few || !!s.ranges.length) && (
+        <div className="step-links">
+          {few && <button type="button" onClick={() => draw(s.signals, groups)}><Icon name="plus" size={14} /> {s.signals.length === 1 ? 'Add the signal to the graph' : `Add ${s.signals.length} signals to the graph`}</button>}
+          {s.ranges.map((r, i) => <button key={i} type="button" title={`Go to ${timeOf({ start: r.start_ns, end: r.end_ns })}`} onClick={() => goTo(r)}>{formatSeconds(r.start_ns, 3)} s</button>)}
+        </div>
+      )}
+      {!!s.sources.length && <ul>{s.sources.map((k) => <li key={k.name}><span className="muted">{k.name}</span> {know ? <button type="button" className="link" onClick={() => know({ show: 'entry', id: k.id, part: k.part })}>{k.title}{k.page && `, page ${k.page}`}</button> : k.title}</li>)}</ul>}
+      {!!s.recordings.length && <ul>{s.recordings.map((r) => <li key={r.name}><span className="muted">{r.name}</span> <a href={`#/m/${r.id}`}>{r.filename}</a></li>)}</ul>}
+    </details>
+  )
+}
+
+const OFFER_ICONS: Record<Offer['kind'], IconName> = { signals: 'wave', events: 'search', bookmark: 'bookmark', formula: 'formula' }
+
+function Report({ x, place, evidence, know }: { x: Analysis; place: Place; evidence: (ids: string[]) => ReactNode; know: OpenKnowledge }) {
+  const { groups, mine, measurementId } = place
+  const { summary, causes, advice, offers, open } = x.result!
+  const texts = (kind: 'fix' | 'test') => advice.filter((a) => a.kind === kind)
+  const list = (title: string, items: typeof advice) => !!items.length && (
+    <section>
+      <h4>{title}</h4>
+      <ul>{items.map((a, i) => <li key={i}><b>{a.text}</b> {evidence(a.evidence)}{a.why && <p className="lines">{a.why}</p>}</li>)}</ul>
+    </section>
+  )
+  return (
+    <div className="answer-report">
+      <p className="lines">{summary}</p>
+      {!!causes.length && (
+        <section>
+          <h4>Possible causes</h4>
+          <ul>
+            {causes.map((c, i) => (
+              <li key={i}>
+                <span className={`likelihood ${c.likelihood}`}>{LIKELIHOOD[c.likelihood]}</span> <b>{c.title}</b> {evidence(c.evidence)}
+                {c.why && <p className="lines">{c.why}</p>}
+                {!c.evidence.length && <p className="muted small">Nothing in this recording shows it.</p>}
+                {mine && know && <button type="button" className="link small" title="Write it into the knowledge, so that the next analysis finds it" onClick={() => know({ show: 'form', fill: { ...caseOf(x.question, x.result!, i), measurement_id: measurementId } })}>This was it: save as case</button>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {!!offers.length && <section><h4>Next steps</h4><ul className="offers">{offers.map((o, i) => <OfferRow key={i} offer={o} groups={groups} mine={mine} measurementId={measurementId} />)}</ul></section>}
+      {list('Fixes', texts('fix'))}
+      {list('Further tests', texts('test'))}
+      {!!open.length && <section><h4>What is still open</h4><ul>{open.map((o, i) => <li key={i}>{o}</li>)}</ul></section>}
+      <p className="muted small">The AI can be wrong. Please check the steps that it relies on.</p>
+    </div>
+  )
+}
+
+function OfferRow({ offer, groups, mine, measurementId }: { offer: Offer; groups: Group[]; mine: boolean; measurementId: string }) {
+  const save = useMutation({
+    mutationFn: async ({ title, start_ns, end_ns }: Extract<Offer, { kind: 'bookmark' }>) => {
+      await api.saveBookmark(measurementId, { start_ns, end_ns, text: title })
+      await reloadBookmarks(measurementId)
+    },
+    onSuccess: () => useLayout.setState({ toast: 'Bookmark added' }),
+  })
+  const writes = offer.kind === 'bookmark' || offer.kind === 'formula'
+  return (
+    <li>
+      <button type="button" disabled={(writes && !mine) || save.isPending || save.isSuccess} title={writes && !mine ? 'You can only view this recording' : undefined}
+        onClick={() => { if (offer.kind === 'bookmark') { goTo(offer); save.mutate(offer) } else accept(offer, groups) }}>
+        <Icon name={save.isSuccess ? 'check' : OFFER_ICONS[offer.kind]} /> {OFFERS[offer.kind]}
+      </button>
+      <span><b>{offer.title}</b> <span className="muted small">{offerText(offer, groups)}</span>{save.error && <span className="error-text"> {save.error.message}</span>}</span>
+    </li>
+  )
+}

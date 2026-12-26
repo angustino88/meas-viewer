@@ -1,0 +1,139 @@
+"""The text of a document: PDF, Word, Markdown and plain text. Pictures in it are not read."""
+
+import io
+import re
+import time
+import zipfile
+from dataclasses import dataclass
+from xml.etree import ElementTree
+
+from pypdf import PdfReader
+from pypdf.errors import PyPdfError
+
+EXTENSIONS = (".pdf", ".docx", ".md", ".txt")
+MOST_PAGES = 1000
+MOST_SECONDS = 60  # for a PDF. A page usually takes some milliseconds
+MOST_XML = 50_000_000  # bytes of the text of a Word file, when it is unpacked
+_W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+
+
+class InvalidDocument(ValueError):
+    """The message is for the user."""
+
+
+@dataclass
+class Piece:
+    """A paragraph, or a heading for those that follow."""
+
+    text: str
+    page: int | None = None
+    heading: bool = False
+
+
+@dataclass
+class Document:
+    pieces: list[Piece]
+    pages: int | None = None
+
+
+def read(filename: str, content: bytes) -> Document:
+    name = filename.lower()
+    if name.endswith(".pdf"):
+        found = _pdf(content)
+    elif name.endswith(".docx"):
+        found = _docx(content)
+    elif name.endswith((".md", ".txt")):
+        found = _text(content, name.endswith(".md"))
+    else:
+        raise InvalidDocument("Only PDF, Word (.docx), Markdown and text files are supported.")
+    found.pieces = [x for x in found.pieces if x.text]
+    if not any(re.search(r"\w", x.text) for x in found.pieces):
+        raise InvalidDocument(
+            "This file has no text that can be read. A scanned document only has pictures of "
+            "its pages: run a text recognition (OCR) over it first."
+        )
+    return found
+
+
+def _paragraphs(text: str) -> list[str]:
+    # PostgreSQL cannot store the character 0, which some PDF files have in their texts.
+    parts = re.split(r"\n\s*\n", text.replace("\r\n", "\n").replace("\0", ""))
+    return [x for part in parts if (x := part.strip())]
+
+
+def _pdf(content: bytes) -> Document:
+    until = time.monotonic() + MOST_SECONDS
+    try:
+        reader = PdfReader(io.BytesIO(content))
+        if reader.is_encrypted and not reader.decrypt(""):
+            raise InvalidDocument("This PDF needs a password. Save it without one first.")
+        if (pages := len(reader.pages)) > MOST_PAGES:
+            raise InvalidDocument(f"A document can have {MOST_PAGES:,} pages. Split it first.")
+        pieces = []
+        for number, page in enumerate(reader.pages, 1):
+            pieces += [Piece(x, number) for x in _paragraphs(page.extract_text())]
+            if time.monotonic() > until:
+                raise InvalidDocument("This PDF takes too long to read. Split it first.")
+        return Document(pieces, pages)
+    except InvalidDocument:
+        raise
+    # A damaged file can fail in many ways, not only with the errors of the library.
+    except (PyPdfError, ArithmeticError, AttributeError, LookupError, OSError, RecursionError,
+            TypeError, ValueError, NotImplementedError) as e:  # fmt: skip
+        raise InvalidDocument("This PDF is damaged and cannot be read.") from e
+
+
+def _docx(content: bytes) -> Document:
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as z, z.open("word/document.xml") as f:
+            xml = f.read(MOST_XML + 1)
+        if len(xml) > MOST_XML:
+            raise InvalidDocument("This document is too long. Split it first.")
+        if b"<!DOCTYPE" in xml:  # Word never writes one, and it could define entities
+            raise InvalidDocument("This Word file is damaged and cannot be read.")
+        root = ElementTree.fromstring(xml)
+    except (zipfile.BadZipFile, KeyError, ElementTree.ParseError, NotImplementedError,
+            RuntimeError, OSError, EOFError) as e:  # fmt: skip
+        raise InvalidDocument("This Word file is damaged and cannot be read.") from e
+    pieces = []
+    body = root.find(f"{_W}body")
+    for x in body if body is not None else ():
+        if x.tag == f"{_W}tbl":
+            rows = (
+                " | ".join(" ".join(filter(None, map(_said, c.iter(f"{_W}p")))) for c in row)
+                for row in ([*r.iter(f"{_W}tc")] for r in x.iter(f"{_W}tr"))
+            )
+            pieces.append(Piece("\n".join(row for row in rows if row.strip(" |"))))
+        else:
+            for p in x.iter(f"{_W}p"):
+                style = p.find(f"{_W}pPr/{_W}pStyle")
+                name = (style.get(f"{_W}val") or "") if style is not None else ""
+                # In a German Word, the style is "berschrift1".
+                pieces.append(
+                    Piece(_said(p), heading=bool(re.match(r"(?i)heading|title|.?berschrift", name)))
+                )
+    return Document(pieces)
+
+
+def _said(p: ElementTree.Element) -> str:
+    texts = {f"{_W}tab": " ", f"{_W}br": "\n"}
+    said = (x.text or "" if x.tag == f"{_W}t" else texts.get(x.tag, "") for x in p.iter())
+    return "".join(said).strip()
+
+
+def _text(content: bytes, markdown: bool) -> Document:
+    if content.startswith((b"\xff\xfe", b"\xfe\xff")):
+        text = content.decode("utf-16", "replace")
+    else:
+        try:
+            text = content.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = content.decode("cp1252", "replace")
+    pieces = []
+    for paragraph in _paragraphs(text):
+        lines = paragraph.split("\n")
+        while markdown and lines and (m := re.match(r"#{1,6}\s+(.+)", lines[0])):
+            pieces.append(Piece(m[1].strip(" #"), heading=True))
+            del lines[0]
+        pieces.append(Piece("\n".join(lines).strip()))
+    return Document(pieces)

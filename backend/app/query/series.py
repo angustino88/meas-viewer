@@ -196,3 +196,33 @@ def statistics(path: Path, columns: list[str], start: int, end: int) -> list[dic
             }
         )
     return result
+
+
+def extremes(path: Path, column: str, start: int, end: int) -> tuple[int | None, int | None]:
+    """When the smallest and the largest value of [start, end] were there for the first time."""
+    v = f'"{column}"::DOUBLE'
+    ok = f"FILTER (isfinite({v}))"
+    return (
+        cursor()
+        .execute(
+            f"SELECT arg_min(t_ns, ({v}, t_ns)) {ok}, arg_max(t_ns, ({v}, -t_ns)) {ok} "
+            "FROM read_parquet($p) WHERE t_ns BETWEEN $a AND $b",
+            {"p": str(path), "a": start, "b": end},
+        )
+        .fetchone()
+    )
+
+
+def shares(path: Path, column: str, start: int, end: int, most: int) -> list[tuple[float, float]]:
+    """The most common values of a state in [start, end], each with its share of the samples."""
+    v = f'"{column}"::DOUBLE'
+    return (
+        cursor()
+        .execute(
+            f"SELECT {v} AS x, count(*) / sum(count(*)) OVER () AS n FROM read_parquet($p) "
+            f"WHERE t_ns BETWEEN $a AND $b AND isfinite({v}) "
+            "GROUP BY x ORDER BY n DESC, x LIMIT $m",
+            {"p": str(path), "a": start, "b": end, "m": most},
+        )
+        .fetchall()
+    )

@@ -55,6 +55,28 @@ def add_job(session: Session, measurement_id: str, kind: str, **payload) -> Job:
     return job
 
 
+def ensure(
+    session: Session, measurement_id: str, kind: str, retry: bool = False, **payload
+) -> str | None:
+    """Starts the job that calculates a result, if nobody has done it yet. Returns why it has
+    failed, or None when the result will be there soon. It commits."""
+    rows = session.scalars(
+        select(Job)
+        .where(Job.measurement_id == measurement_id, Job.kind == kind)
+        .order_by(Job.created_at.desc())
+        .limit(20)
+    )
+    job = next((j for j in rows if j.payload == payload), None)
+    if job and job.state == JobState.FAILED and not retry:
+        return job.error or "The job has failed."
+    # Two requests at the same moment can start it twice, with the same result.
+    if not job or job.state not in (JobState.QUEUED, JobState.RUNNING):
+        job = add_job(session, measurement_id, kind, **payload)
+        session.commit()
+        dispatch(job)
+    return None
+
+
 @lru_cache
 def _pools() -> dict[str, ThreadPoolExecutor]:
     threads = {"heavy": 2, "light": 2, "checks": 1}

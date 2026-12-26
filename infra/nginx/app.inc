@@ -26,7 +26,7 @@ location /api/ {
     proxy_request_buffering off;
     proxy_http_version 1.1;
 
-    # The AI is asked twice when a recording has very many signals, for up to 90 s each. First, the signals are read.
+    # Also the assistant, in ai/analyses. The AI is asked twice when a recording has very many signals, for up to 90 s each. First, the signals are read.
     location ~ ^/api/v1/measurements/[^/]+/ai/ {
         proxy_read_timeout 240s;
         proxy_pass http://backend:8000;

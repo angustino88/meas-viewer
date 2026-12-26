@@ -26,7 +26,48 @@ function lineOf(list, name) {
   return line && { signal: name, number: Number(line.split('|')[0]) }
 }
 
-function answer(question) {
+/** What the assistant does in its picture, step by step. The results are real: the tool calculates them. */
+const STEPS = [
+  () => ({ action: 'search_knowledge', text: 'wheel locks ABS slip braking', why: 'Has the team seen this before, and how much slip is allowed?' }),
+  () => ({ action: 'find_signals', text: 'wheel speed', why: 'The speeds of all wheels show which one locks.' }),
+  () => ({ action: 'find_signals', text: 'brake pressure', why: 'The pressure shows how hard the car brakes.' }),
+  (S) => ({
+    action: 'find_events', why: 'When is the front left wheel much slower than the front right one?',
+    conditions: [{ signal: S('WheelSpeedFL'), operator: '<', value: '10' }, { signal: S('WheelSpeedFR'), operator: '>', value: '12' }], signals: [S('BrakePressure'), S('WheelSpeedRL')],
+  }),
+  (S) => ({ action: 'statistics', signals: [S('BrakePressure'), S('BrakePedalPressure')], start_s: 65, end_s: 69, why: 'Is it the pressure of the driver alone?' }),
+  (S) => ({
+    action: 'other_recordings', why: 'Does it also happen on other drives with this car?',
+    conditions: [{ signal: S('WheelSpeedFL'), operator: '<', value: '10' }, { signal: S('WheelSpeedFR'), operator: '>', value: '12' }],
+  }),
+  () => ({ action: 'finish', why: 'The results answer the question.' }),
+]
+const REPORT = (S) => ({
+  summary: 'The front left wheel locks twice in the hard stop, at 66.5 s and at 67.1 s: it turns with less than 10 km/h, while the front right one still has more than 12 km/h. The ABS ends it each time after 0.2 s at most. It did not happen on the other drives.',
+  causes: [
+    { title: 'Less grip at the front left wheel', likelihood: 'medium', why: 'Only this wheel loses speed, although the brakes get the same pressure. The team has solved a case with the same picture: a worn tire.', evidence: ['E1', 'E4'] },
+    { title: 'The driver and the EBA brake harder than the road allows', likelihood: 'low', why: 'The pressure is high, but then the front right wheel should lock too.', evidence: ['E4', 'E5'] },
+  ],
+  advice: [
+    { kind: 'fix', text: 'Compare the front left tire with the right one, and replace both when the tread differs.', why: 'This has helped in the solved case.', evidence: ['E1'] },
+    { kind: 'test', text: 'Repeat the stop on the same road with the front wheels swapped.', why: 'If the right wheel locks then, it is the tire.', evidence: [] },
+  ],
+  offers: [
+    { kind: 'signals', title: 'Both front wheels in the hard stop', signals: [S('WheelSpeedFL'), S('WheelSpeedFR'), S('BrakePressure')], start_s: 65, end_s: 69 },
+    { kind: 'events', title: 'Every time this wheel locks', conditions: [{ signal: S('WheelSpeedFL'), operator: '<', value: '10' }, { signal: S('WheelSpeedFR'), operator: '>', value: '12' }] },
+    { kind: 'formula', title: 'Slip front left', formula: `100 * (1 - ${S('WheelSpeedFL')} / max(${S('WheelSpeedFR')}, 1))`, unit: '%' },
+  ],
+  open: ['The recording has no signal for the state of the road.'],
+})
+function assistant(question, reporting) {
+  const known = question.match(/^Signals so far: (.*)$/m)?.[1] ?? ''
+  const S = (name) => known.match(new RegExp(`(S\\d+) ${name}\\b`))?.[1] ?? name
+  if (reporting) return REPORT(S)
+  return STEPS[question.match(/^E\d+: /gm)?.length ?? 0](S)
+}
+
+function answer(question, instructions) {
+  if (question.startsWith('Question of the user:')) return assistant(question, instructions.includes('Now write the report'))
   const list = (question.split('Signals of the recording:')[1] ?? '').split('\n')
   if (question.startsWith('The user looks for:')) {
     const text = question.split('\n')[1]
@@ -50,8 +91,8 @@ export function startAi(port) {
   return createServer(async (request, response) => {
     let body = ''
     for await (const part of request) body += part
-    const question = JSON.parse(body).messages[1].content
-    const content = JSON.stringify(answer(question))
+    const [{ content: instructions }, { content: question }] = JSON.parse(body).messages
+    const content = JSON.stringify(answer(question, instructions))
     response.setHeader('Content-Type', 'application/json')
     response.end(JSON.stringify({ choices: [{ message: { content }, finish_reason: 'stop' }], usage: { prompt_tokens: Math.round(question.length / 3), completion_tokens: Math.round(content.length / 3) } }))
   }).listen(port, 'localhost')

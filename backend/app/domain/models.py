@@ -79,6 +79,23 @@ class CheckState(StrEnum):
     DONE = "DONE"
 
 
+class KnowledgeKind(StrEnum):
+    """See services/knowledge.py"""
+
+    DOCUMENT = "document"
+    CASE = "case"
+    RULE = "rule"
+
+
+class AnalysisState(StrEnum):
+    """Of a question to the assistant, see services/agent.py"""
+
+    RUNNING = "running"
+    DONE = "done"
+    STOPPED = "stopped"
+    FAILED = "failed"
+
+
 class FeedbackKind(StrEnum):
     BUG = "bug"
     FEATURE = "feature"
@@ -946,6 +963,73 @@ class Learned(Base):
     origin: Mapped[str] = mapped_column(String(8))  # hand, name, memory, ai or file
     details: Mapped[dict] = mapped_column(JSON)  # what its numbers and texts mean
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class Knowledge(Base):
+    """What a workspace knows about its vehicles: a document, a case that somebody has confirmed, or
+    a rule. See services/knowledge.py"""
+
+    __tablename__ = "knowledge"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", name="fk_knowledge_workspace", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(8))
+    title: Mapped[str] = mapped_column(String(200))
+    # Of a document. The file itself is not kept, only its text
+    filename: Mapped[str | None] = mapped_column(String(255))
+    checksum: Mapped[str | None] = mapped_column(String(64))
+    pages: Mapped[int | None] = mapped_column(Integer)
+    size: Mapped[int] = mapped_column(Integer)  # letters
+    details: Mapped[dict] = mapped_column(JSON, default=dict)  # what was typed in, by its field
+    added_by_id: Mapped[str] = mapped_column(ForeignKey("users.id", name="fk_knowledge_added_by"))
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, onupdate=utcnow)
+
+    added_by: Mapped[User] = relationship()
+
+
+class KnowledgePart(Base):
+    """A passage, which is what a search finds."""
+
+    __tablename__ = "knowledge_parts"
+
+    knowledge_id: Mapped[str] = mapped_column(
+        ForeignKey("knowledge.id", ondelete="CASCADE"), primary_key=True
+    )
+    number: Mapped[int] = mapped_column(Integer, primary_key=True)
+    page: Mapped[int | None] = mapped_column(Integer)
+    heading: Mapped[str] = mapped_column(String(200))
+    text: Mapped[str] = mapped_column(Text)
+    # Its words as they are compared, with a space around each, see processing/passages.py
+    words: Mapped[str] = mapped_column(Text)
+
+
+class Analysis(Base):
+    """A question about a recording, what the assistant has done for it, and its answer."""
+
+    __tablename__ = "analyses"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    measurement_id: Mapped[str] = mapped_column(
+        ForeignKey("measurements.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    question: Mapped[str] = mapped_column(Text)
+    # What the user was looking at, and what the AI may see
+    context: Mapped[dict] = mapped_column(JSON)
+    state: Mapped[str] = mapped_column(String(8), default=AnalysisState.RUNNING)
+    error: Mapped[str | None] = mapped_column(Text)
+    # The signals that the AI knows, by the short names that it uses: S1, S2
+    signals: Mapped[dict] = mapped_column(JSON, default=dict)
+    steps: Mapped[list] = mapped_column(JSON, default=list)
+    result: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+    # One request at a time works on it. After this time, another one can go on
+    busy_until: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+    user: Mapped[User] = relationship()
 
 
 class CheckNames(Base):

@@ -7,10 +7,12 @@ from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, field_validator,
 
 from app.domain import buses
 from app.domain.models import (
+    AnalysisState,
     CheckState,
     FeedbackKind,
     FeedbackPriority,
     FeedbackState,
+    KnowledgeKind,
     Measurement,
     RequestState,
     SystemRole,
@@ -353,7 +355,7 @@ class AiDay(AiNumbers):
 
 
 class AiUse(AiNumbers):
-    kind: Literal["search", "vehicle", "find"]
+    kind: Literal["search", "vehicle", "find", "assistant"]
     model: str
 
 
@@ -967,6 +969,96 @@ class AiVehicleQuery(BaseModel):
     part: Literal["car", "around"]
     # Those that are chosen already. They stay, and the AI is only asked for the others.
     signals: dict[VehicleRole | Around, str] = Field(default={}, max_length=MOST_AROUND_CAR)
+
+
+Paragraphs = Annotated[str, Field(max_length=10_000)]
+
+
+class KnowledgeIn(BaseModel):
+    """A case or a rule. The fields of a document come from its file."""
+
+    kind: Literal[KnowledgeKind.CASE, KnowledgeKind.RULE]
+    title: str = Field(max_length=200)
+    symptom: Paragraphs = ""  # of a case
+    cause: Paragraphs = ""
+    fix: Paragraphs = ""
+    text: Paragraphs = ""  # of a rule
+    measurement_id: str | None = None  # where the case was found
+
+
+class KnowledgeName(BaseModel):
+    title: str = Field(max_length=200)
+
+
+class KnowledgeOut(BaseModel):
+    id: str
+    kind: KnowledgeKind
+    title: str
+    filename: str | None
+    pages: int | None
+    size: int  # letters
+    details: dict
+    by: str
+    updated_at: datetime
+
+
+class PassageOut(BaseModel):
+    number: int
+    page: int | None
+    heading: str
+    text: str
+
+
+class KnowledgeText(KnowledgeOut):
+    parts: list[PassageOut]
+
+
+class KnowledgeHit(PassageOut):
+    entry: KnowledgeOut
+
+
+class AnalysisIn(BaseModel):
+    where: AiWhere = ""
+    question: str = Field(max_length=2000)
+    # What the user looks at: the signals in the graph, and the time if only a part is shown
+    signals: list[str] = Field(default=[], max_length=500)
+    start_ns: int | None = Field(default=None, ge=0, le=2**62)
+    end_ns: int | None = Field(default=None, ge=0, le=2**62)
+
+
+class AnalysisRow(BaseModel):
+    id: str
+    question: str
+    state: AnalysisState
+    by: str
+    mine: bool
+    created_at: datetime
+
+
+class AnalysisStep(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    id: str  # E1, as the evidence of the causes calls it
+    title: str
+    why: str
+    detail: str = ""
+    state: Literal["waiting", "done"]
+    text: str  # what the AI has got
+    signals: list[str]
+    ranges: list[dict]
+    sources: list[dict]
+    recordings: list[dict]
+
+
+class AnalysisOut(AnalysisRow):
+    error: str | None
+    steps: list[AnalysisStep]
+    most_steps: int
+    result: dict | None  # see agent.py
+
+
+class AnalysisNext(AnalysisOut):
+    wait: bool  # a moment before the next request
 
 
 class BookmarkIn(BaseModel):

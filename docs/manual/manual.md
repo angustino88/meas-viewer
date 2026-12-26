@@ -24,6 +24,7 @@ You need a current browser, such as Edge, Chrome or Firefox, and your company ac
 | See trouble codes (DTCs), and read other diagnostics of a tester | [Diagnostics](#diagnostics) |
 | See the car, the traffic and the driver assistance | [The vehicle view](#vehicle) |
 | Let an AI find signals | [AI suggestions](#ai) |
+| Ask why something happened, and collect what your team knows | [The assistant](#assistant), [Knowledge](#knowledge) |
 | Report a problem, ask for a feature, or get help | [Feedback](#feedback) |
 | Manage people, storage and the feedback of others | [Administration](#administration) |
 | Look something up | [Keys](#keys), [Limits](#limits), [Questions and answers](#faq) |
@@ -71,7 +72,7 @@ Everybody who signs in for the first time is a **Visitor**. A visitor can upload
 | Own workspaces | 1 | Up to 100 |
 | [Share](#share) workspaces and recordings with others | No | Yes |
 | [Keep](#expiry) recordings with a pin | No | Yes |
-| Suggestions of the [AI](#ai) | No | Yes |
+| Suggestions of the [AI](#ai), and questions to the [assistant](#assistant) | No | Yes |
 
 To become a member:
 
@@ -1281,13 +1282,94 @@ It finds signals, not events. For “when did the driver brake”, use [Events](
 The AI can be wrong and still give a good reason. Check its suggestions, above all the unit and the message.
 :::
 
-**What is sent to the AI:** your description, and the names, messages, units, comments and states of signals. **Never** samples, file names or people. With **Look only in** you limit which messages it may see: `ESP*, CAN 1` only sends these, and `-Diag*` leaves these out.
+**What is sent to the AI for these suggestions:** your description, and the names, messages, units, comments and states of signals. **Never** samples, file names or people. With **Look only in** you limit which messages it may see: `ESP*, CAN 1` only sends these, and `-Diag*` leaves these out.
 
 ## Learned signals {#learned}
 
 What people confirm with **Keep these signals** or in a search is remembered in the workspace and suggested to everybody there, also without an AI. You find the list under **Share**, **Learned signals**. You can take back what you said, and save or load the list as CSV.
 
 ![What people in this workspace have confirmed](learned-signals.png)
+
+# The assistant {#assistant}
+
+Ask a question about a recording, such as “Why does the front left wheel lock?”. The assistant looks at the recording step by step, reads what your team [knows](#knowledge), and proposes causes and what to do next. It is only there if your administrator has connected an AI, and only [members](#membership) can ask.
+
+![An example: the assistant has answered a question. What it answers depends on the AI that is connected](assistant.png)
+
+## Ask a question {#assistant-ask}
+
+1. Open the recording. A log needs its [DBC or ARXML file](#attach), else the assistant does not know the signals.
+2. Click **Assistant** in the lower panel, or press `Shift` `K`.
+3. Write what you want to know. Say what you have seen and when, for example “The engine stops at 80 s. Why?”.
+4. Click **Ask the assistant**.
+
+![A new question](assistant-ask.png)
+
+You see each step as it happens. This can take some minutes, and you can go on working. Leave the tab with the recording open: when you close it, the assistant waits until you open the recording again. **Stop** ends the work, and **Continue** goes on.
+
+The assistant knows which signals are in your graph and which time you look at. So zoom to the interesting place before you ask.
+
+## Read the answer {#assistant-answer}
+
+| Part | What it says |
+|---|---|
+| **Possible causes** | The most likely one first: **Likely**, **Possible** or **Less likely** |
+| **Next steps** | What you can do in Meadas with one click: **Show in graph**, **Search events**, **Add bookmark** or **Create signal** |
+| **Fixes** | What to change on the vehicle, in the software or in the DBC file |
+| **Further tests** | What to measure or check next |
+| **What is still open** | What the assistant could not check |
+| **What the assistant did** | Every step with its result |
+
+1. Click a number such as `E4` next to a cause. The step opens that the cause relies on.
+2. Click a time in this step to see it in the graph, or a source such as a document to read the passage.
+3. When you know what it really was, click **This was it: save as case** below the cause. Correct the text and click **Save**. The next question finds this case.
+
+**Save report** makes a page with the answer and all steps for a ticket or an e-mail. It opens in every browser and can be printed.
+
+::: note
+The assistant can be wrong and still sound sure. Check the steps before you change something on a vehicle.
+:::
+
+Everybody who can open the workspace can read the questions and answers of a recording. Only the person who asked can stop or continue. The bin deletes a question: this can be done by the person who asked, and by everyone who can edit the workspace.
+
+## What the assistant can do {#assistant-steps}
+
+It chooses from these steps, at most 12 for a question:
+
+- search the knowledge of the workspace
+- find signals by their names, messages and comments
+- minimum, maximum, mean and states of signals, also for a part of the time
+- search events, and read the values of other signals during them
+- search for the same in up to 10 other recordings of the workspace
+- read **Bus health** and the trouble codes of **Diagnostics**
+
+It works with the original samples. It does not look into the internet, and it changes nothing: only you add a signal, bookmark or case.
+
+**What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the times of events, faults on the bus, trouble codes, and passages of your knowledge. The texts of bookmarks are sent too, and the names of automatic checks that have found something. **Never** curves, single frames, file names, or who you are. Under **What the assistant did** you see the exact text of each result.
+
+With **Look only in** you limit which messages the assistant may see: `ESP*, CAN 1` only uses these, and `-Diag*` leaves these out.
+
+# Knowledge {#knowledge}
+
+Collect what your team knows in the workspace. Everybody there can search it, also without an AI, and the [assistant](#assistant) uses it and names its sources.
+
+![The knowledge of a workspace](knowledge.png)
+
+Open it with **Knowledge** in **Assistant**, or with **Knowledge** under **Share** of the workspace.
+
+| Click | To add |
+|---|---|
+| **Add documents** | Specifications, test procedures or manuals as PDF, Word (.docx), Markdown or text |
+| **New case** | A solved problem: symptom, cause and fix |
+| **New rule** | A limit or something that is good to know, such as “The supply voltage must stay above 11 V” |
+
+- Type words into the search to find the passage, with its page or chapter. Click it to read it in its document. **All entries** goes back to the list.
+- Meadas keeps only the text of a document. Pictures are not read, so a scanned PDF needs text recognition (OCR) first.
+- The pencil changes an entry, and the bin deletes it. Everybody who can edit the workspace can add, change and delete.
+
+::: tip
+Write rules with the names of the signals as in the recording. Then the assistant knows what to check.
+:::
 
 # Feedback {#feedback}
 
@@ -1416,6 +1498,7 @@ The installation, the login and all settings of the server are described in the 
 | `Shift` `V` / `Shift` `Space` | Vehicle / play and pause |
 | `S` | Displays |
 | `Shift` `B` | New bookmark |
+| `Shift` `K` | Assistant |
 | `W` / `Shift` `W` | Export / import a signal list |
 | `Shift` `S`, `Shift` `C`, `Shift` `R` | Save a picture, copy it, save a video |
 | `Shift` `A` / `Shift` `O` | Compare / open more files as tabs |
@@ -1442,6 +1525,9 @@ The installation, the login and all settings of the server are described in the 
 | Signals of one pattern in **Events** | 5,000 |
 | Windows that work together | 50 |
 | Values in one export | 10 million |
+| Questions to the assistant | 100 for each recording |
+| Knowledge of a workspace | 2,000 entries with 10 million letters together, about 4,000 pages |
+| A document in the knowledge | 20 MB, 1,000 pages |
 | Messages in **Diagnostics** | The first 100,000 |
 | Open requests of a person in **Feedback** | 100 |
 | Pictures in a request | 5 at once, 50 with all comments, 5 MB each |
@@ -1504,6 +1590,12 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 
 **The path of the car is mirrored, or the car drives forwards when it should go backwards.**
 : Under **Vehicle**, **Signals**, change **Positive yaw rate**, or click the pencil next to the gear and choose which number is reverse.
+
+**I do not see “Assistant”.**
+: It needs an AI that your administrator has connected, and you must be a [member](#membership). The [knowledge](#knowledge) works without it, under **Share** of the workspace.
+
+**The assistant does not find my signals.**
+: Attach a DBC or ARXML file first. Look also into **Look only in**: it hides all other messages. If the names are hard to guess, write them into your question, or add a rule such as “KBI_angez is the speed”.
 
 **3D is slow.**
 : It needs a graphics card. Use **Around the car** instead.

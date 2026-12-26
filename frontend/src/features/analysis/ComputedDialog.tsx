@@ -5,7 +5,7 @@ import type { Group, SignalInfo } from '../../api/types'
 import { Dialog } from '../../shared/ui'
 import { signalsOf } from '../workspace/compare'
 import { forgetResults, reloadGroups } from '../workspace/groups'
-import { useLayout } from '../workspace/shortcuts'
+import { type FormulaDraft, useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
 import { searchFor } from './events'
 import { FUNCTIONS, nameFor, resolveInputs } from './formula'
@@ -19,17 +19,17 @@ export function ComputedDialog({ measurementId, groups, mine }: { measurementId:
   const close = () => useLayout.setState({ computing: null })
   return (
     <Dialog title={computing?.signal ? 'Change computed signal' : 'New computed signal'} open={!!computing} onClose={close} className="computed-dialog">
-      {mine ? <Form key={computing?.signal?.id ?? 'new'} old={computing?.signal ?? null} measurementId={measurementId} groups={groups} done={close} />
+      {mine ? <Form key={computing?.signal?.id ?? 'new'} old={computing?.signal ?? null} draft={computing?.draft} measurementId={measurementId} groups={groups} done={close} />
         : <p>You can only view this recording, so you cannot add computed signals.</p>}
     </Dialog>
   )
 }
 
-function Form({ old, measurementId, groups, done }: { old: SignalInfo | null; measurementId: string; groups: Group[]; done: () => void }) {
-  const [name, setName] = useState(old?.name ?? '')
-  const [unit, setUnit] = useState(old?.unit ?? '')
-  const [formula, setFormula] = useState(old?.formula ?? '')
-  const [chosen, setChosen] = useState<Record<string, string>>(old?.inputs ?? {})
+function Form({ old, draft, measurementId, groups, done }: { old: SignalInfo | null; draft?: FormulaDraft; measurementId: string; groups: Group[]; done: () => void }) {
+  const [name, setName] = useState((old ?? draft)?.name ?? '')
+  const [unit, setUnit] = useState((old ?? draft)?.unit ?? '')
+  const [formula, setFormula] = useState((old ?? draft)?.formula ?? '')
+  const [chosen, setChosen] = useState<Record<string, string>>((old ?? draft)?.inputs ?? {})
   const [tried, setTried] = useState(false)
   const [quick, setQuick] = useState<{ finds: boolean; missing: string | null } | null>(null)
   const written = useRef({ name: '', unit: '', formula: '' }) // by a quick formula, and not by the user
@@ -93,7 +93,7 @@ function Form({ old, measurementId, groups, done }: { old: SignalInfo | null; me
 
   return (
     <form onSubmit={submit}>
-      {!old && <QuickFormulas measurementId={measurementId} groups={groups} onFill={onFill} />}
+      {!old && !draft && <QuickFormulas measurementId={measurementId} groups={groups} onFill={onFill} />}
       <div className="computed-names">
         <label>Name<input value={name} maxLength={200} placeholder="EnginePower" onChange={(e) => setName(e.target.value)} /></label>
         <label>Unit<input value={unit} maxLength={64} placeholder="kW" onChange={(e) => setUnit(e.target.value)} /></label>

@@ -25,6 +25,7 @@ dependencies = [
   "cantools>=46",
   "odxtools>=11.8",
   "pyjwt[crypto]>=2.10",
+  "pypdf>=7.0",
   "inflate64>=1.0",  # ZIP files that Windows makes from files above 2 GB
 ]
 

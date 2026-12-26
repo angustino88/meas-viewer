@@ -4,7 +4,7 @@ import can
 import pytest
 from conftest import API, signals_by_name, wait_for
 from sqlalchemy import func, select
-from test_ai import DBC, SPEED, TARGETS, YAW, endpoint, vehicle  # noqa: F401
+from test_ai import DBC, SPEED, TARGETS, YAW, vehicle
 from test_auth import entra, sign_in  # noqa: F401
 from test_workspaces import create, person, share
 

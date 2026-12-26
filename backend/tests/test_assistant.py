@@ -1,0 +1,421 @@
+"""The assistant, with an AI that answers what the test tells it to."""
+
+import json
+
+import pytest
+from conftest import API, signals_by_name, upload_ready, wait_for
+from sqlalchemy import select
+from test_admin import ADMIN, root  # noqa: F401
+from test_auth import entra, sign_in  # noqa: F401
+from test_workspaces import add, create, me, person, share
+
+from app.core.config import get_settings
+from app.core.db import session_scope
+from app.domain.models import Knowledge, KnowledgePart, utcnow
+from app.services import agent, agent_tools, ai, ai_signals, learned
+
+QUESTION = "Why does the driver brake?"
+
+
+def url(mid, *more):
+    return "/".join([f"{API}/measurements/{mid}/ai/analyses", *more])
+
+
+def ask(client, mid, status=201, **body):
+    r = client.post(url(mid), json={"question": QUESTION, **body})
+    assert r.status_code == status, r.text
+    return r.json()
+
+
+def step(client, mid, a):
+    r = client.post(url(mid, a["id"], "next"))
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def run(client, mid, a):
+    """Until there is an answer, as the browser does it"""
+
+    def done():
+        now = step(client, mid, a)
+        return now if now["state"] != "running" else None
+
+    return wait_for(done)
+
+
+def action(name, **fields):
+    return {"why": f"Because of {name}", "action": name, **fields}
+
+
+def report(**fields):
+    return {"summary": "The driver brakes.", **fields}
+
+
+FINISH = action("finish")
+
+
+def brake(value="Released", **more):
+    return {"signal": "S1", "operator": "=", "value": value, **more}
+
+
+@pytest.fixture
+def one_step(client, blf, endpoint):
+    """What the AI gets for one action, after it has found the signals with these words"""
+
+    def do(words, *actions):
+        endpoint.says(*([action("find_signals", text=words)] if words else []), *actions)
+        endpoint.says(FINISH, report())
+        return run(client, blf["id"], ask(client, blf["id"]))["steps"][1 if words else 0 :]
+
+    return do
+
+
+@pytest.fixture(autouse=True)
+def clean(client, blf):
+    yield
+    for a in client.get(url(blf["id"])).json():
+        assert client.delete(url(blf["id"], a["id"])).status_code == 204
+    for x in client.get(f"{API}/knowledge").json():
+        client.delete(f"{API}/knowledge/{x['id']}")
+
+
+def test_an_analysis_from_the_question_to_the_report(client, blf, endpoint):
+    rule = {"kind": "rule", "title": "Brake light", "text": "BrakeActive must be Pressed."}
+    client.post(f"{API}/knowledge", json=rule)
+    a = ask(client, blf["id"])
+    assert (a["state"], a["steps"], a["mine"], a["by"]) == ("running", [], True, "Test")
+    endpoint.says(
+        action("search_knowledge", text="Bremse"),
+        action("find_signals", text="brems speed"),
+        action("find_events", conditions=[brake()], signals=["S2"]),
+        FINISH,
+        report(
+            summary="S1 is pressed.",
+            causes=[
+                {"title": "Red light", "likelihood": "high", "evidence": ["E3 and E1", "E9"]},
+                {"title": "No reason", "likelihood": "high", "evidence": []},
+            ],
+            advice=[{"kind": "test", "text": "Record S2 again", "evidence": ["E3"]}],
+            offers=[
+                {"kind": "signals", "title": "Look", "signals": ["S1"], "start_s": 1, "end_s": 99},
+                {"kind": "events", "title": "Brakes", "conditions": [brake()], "least_s": 0.5},
+                {"kind": "bookmark", "title": "Here", "start_s": 2, "end_s": None},
+                {"kind": "formula", "title": "Twice", "formula": "S2 * 2", "unit": "km/h"},
+                {"kind": "formula", "title": "Bad", "formula": "S2 *", "unit": ""},
+                {"kind": "signals", "title": "Unknown", "signals": ["S99"]},
+            ],
+            open=["The pedal", ""],
+        ),
+    )
+    a = run(client, blf["id"], a)
+    assert a["state"] == "done" and a["error"] is None
+    known, found, events = a["steps"]
+    assert [x["id"] for x in a["steps"]] == ["E1", "E2", "E3"]
+    assert known["sources"][0]["title"] == "Brake light" and "must be Pressed" in known["text"]
+    ids = {n: x["id"] for (_, n), x in signals_by_name(client, blf["id"]).items()}
+    assert found["signals"][:2] == [ids["BrakeActive"], ids["VehicleSpeed"]], found["text"]
+    assert "S1|BrakeActive|VehicleMotion" in found["text"]
+    assert events["detail"] == "BrakeActive = Released; VehicleSpeed"
+    assert "BrakeActive = 0 (Released)" in events["text"] and events["ranges"]
+    assert "S2 VehicleSpeed" in events["text"]
+
+    r = a["result"]
+    assert r["summary"] == "BrakeActive is pressed."
+    assert r["causes"][0]["evidence"] == ["E3", "E1"] and r["causes"][0]["likelihood"] == "high"
+    assert r["causes"][1]["likelihood"] == "low", "nothing shows it"
+    assert r["advice"][0]["text"] == "Record VehicleSpeed again"
+    look, search, mark, formula, *rest = r["offers"]  # what cannot work is left out
+    assert rest == [] and r["open"] == ["The pedal"]
+    assert look["end_ns"] == client.get(f"{API}/measurements/{blf['id']}").json()["duration_ns"]
+    assert search["conditions"] == [{"signal": ids["BrakeActive"], "operator": "=", "value": 0.0}]
+    assert search["least_ns"] == 500_000_000
+    assert mark["start_ns"] == mark["end_ns"] == 2_000_000_000
+    assert formula["inputs"] == {"S2": ids["VehicleSpeed"]}
+
+    # The AI has got what the steps show, and never the name of the file.
+    assert events["text"] in endpoint.question()
+    assert not any("sample" in json.dumps(x["messages"][1]) for x in endpoint.asked[:3])
+    assert client.get(url(blf["id"], a["id"])).json()["result"] == r
+    # Another step after the end changes nothing.
+    assert step(client, blf["id"], a)["steps"] == a["steps"]
+
+
+def test_what_the_user_looks_at(client, blf, endpoint):
+    ids = {n: x["id"] for (_, n), x in signals_by_name(client, blf["id"]).items()}
+    where = {"signals": [ids["Gear"], ids["EngineTorque"]], "start_ns": 10**9, "end_ns": 3 * 10**9}
+    endpoint.says(action("statistics", signals=["S1", "S2"]), FINISH, report())
+    a = run(client, blf["id"], ask(client, blf["id"], **where))
+    assert "S1 Gear, S2 EngineTorque [Nm]" in endpoint.question(0)
+    assert "from 1 s to 3 s" in endpoint.question(0)
+    text = a["steps"][0]["text"]
+    assert "S1 Gear: share of the samples: " in text and "%" in text
+    assert "S2 EngineTorque [Nm]: min " in text and "standard deviation" in text
+
+
+def test_only_what_the_ai_may_see(client, blf, endpoint):
+    ids = {n: x["id"] for (_, n), x in signals_by_name(client, blf["id"]).items()}
+    endpoint.says(
+        action("find_signals", text="speed torque brake"), action("bus_findings"), FINISH, report()
+    )
+    a = ask(client, blf["id"], where="Engine*", signals=[ids["Gear"], ids["EngineSpeed"]])
+    a = run(client, blf["id"], a)
+    asked = " ".join(endpoint.question(i) for i in range(4))
+    assert "EngineTorque" in asked and "EngineSpeed" in asked
+    for hidden in ("Gear", "VehicleSpeed", "BrakeActive", "VehicleMotion", "Steering"):
+        assert hidden not in asked
+
+
+def test_statistics_of_a_part(one_step):
+    (whole, part) = one_step(
+        "speed",
+        action("statistics", signals=["VehicleSpeed"]),
+        action("statistics", signals=["S1"], start_s="2 s", end_s=4),
+    )
+    assert "VehicleSpeed" in whole["text"] and whole["ranges"] == []
+    assert part["ranges"] == [{"start_ns": 2 * 10**9, "end_ns": 4 * 10**9}]
+    assert part["detail"].endswith("2 s to 4 s") and part["text"] != whole["text"]
+
+
+def test_mistakes_are_told_to_the_ai(one_step):
+    steps = one_step(
+        "brake",
+        action("find_events", conditions=[brake("Flying")]),
+        action("find_events", conditions=[{"signal": "S77", "operator": "=", "value": "1"}]),
+        action("find_events", conditions=[{**brake(), "operator": "~"}]),
+        action("statistics", signals=["S1"], start_s=9, end_s=1),
+        action("find_events", conditions=[{**brake(), "operator": "=="}]),
+        action("dance"),
+        action("find_signals", text="xylophone"),
+    )
+    told = [x["text"] for x in steps]
+    assert "no state “Flying”" in told[0] and "no signal “S77”" in told[1]
+    assert "no operator" in told[2] and "before its start" in told[3]
+    assert "True " in told[4]
+    assert "no action “dance”" in told[5] and "None of the" in told[6]
+
+
+def test_the_bus_and_the_diagnostics(one_step):
+    bus, codes = one_step("", action("bus_findings"), action("trouble_codes"))
+    assert bus["text"].startswith("Findings by kind: ")
+    assert "diagnostic messages" in codes["text"]
+
+
+def test_trouble_codes_and_findings(client, samples, endpoint, tmp_path):
+    from pathlib import Path
+
+    folder = Path(__file__).parents[2] / "docs" / "example"
+    mid = upload_ready(client, folder / "diagnostics.blf")["id"]
+    endpoint.says(action("trouble_codes"), action("bus_findings"), FINISH, report())
+    codes, bus = run(client, mid, ask(client, mid))["steps"]
+    assert "had a fault" in codes["text"] and "ECU 0x" in codes["text"] and codes["ranges"]
+    assert "status 0x" in codes["text"]
+    assert bus["state"] == "done"
+
+
+def test_other_recordings_have_no_names_for_the_ai(client, blf, samples, endpoint):
+    other = upload_ready(client, samples / "sample.mf4")
+    endpoint.says(
+        action("find_signals", text="vehicle speed"),
+        action("other_recordings", conditions=[{"signal": "VehicleSpeed", "operator": ">=",
+                                                "value": "0"}]),
+        FINISH,
+        report(summary="Also in R1."),
+    )  # fmt: skip
+    a = run(client, blf["id"], ask(client, blf["id"]))
+    found = a["steps"][1]
+    names = {x["name"]: x for x in found["recordings"]}
+    mine = next(k for k, x in names.items() if x["id"] == other["id"])
+    assert f"{mine} (" in found["text"]
+    line = next(x for x in found["text"].splitlines() if x.startswith(mine))
+    assert "true 1 times" in line, line
+    assert not any(x["filename"] in found["text"] for x in names.values())
+    assert a["result"]["summary"] == f"Also in {names['R1']['filename']}."
+
+
+def test_only_some_of_many_recordings_are_searched(client, blf, samples, one_step, monkeypatch):
+    monkeypatch.setattr(agent_tools, "MOST_RECORDINGS", 1)
+    newest = [upload_ready(client, samples / "sample.mf4")["id"] for _ in range(2)][1]
+    (found,) = one_step("vehicle speed", action("other_recordings", conditions=[
+        {"signal": "VehicleSpeed", "operator": ">=", "value": "0"}]))  # fmt: skip
+    assert [x["id"] for x in found["recordings"]] == [newest]
+    assert "Only the newest 1 of them" in found["text"]
+
+
+def test_an_mf4_file(client, mf4, endpoint):
+    endpoint.says(
+        action("find_signals", text="knock"),
+        action("statistics", signals=["S1"]),
+        FINISH,
+        report(offers=[{"kind": "signals", "title": "See", "signals": ["S1"]}]),
+    )
+    a = run(client, mf4["id"], ask(client, mf4["id"]))
+    assert "KnockSensor [V]: min" in a["steps"][1]["text"]
+    assert len(a["result"]["offers"]) == 1
+    client.delete(url(mf4["id"], a["id"]))
+
+
+def test_it_ends_when_it_only_repeats_itself(client, blf, endpoint):
+    same = action("find_signals", text="brake")
+    endpoint.says(same, same, same, report())
+    a = run(client, blf["id"], ask(client, blf["id"]))
+    assert a["state"] == "done" and len(a["steps"]) == 3
+    assert "see E1" in a["steps"][1]["text"]
+
+
+def test_it_ends_after_all_steps(client, blf, endpoint, monkeypatch):
+    monkeypatch.setattr(agent, "MOST_STEPS", 2)
+    endpoint.says(*(action("find_signals", text=x) for x in ("brake", "gear")), report())
+    a = run(client, blf["id"], ask(client, blf["id"]))
+    assert a["state"] == "done" and len(a["steps"]) == a["most_steps"] == 2
+
+
+def test_answers_that_cannot_be_read(client, blf, endpoint):
+    endpoint.says("What?", FINISH, report())
+    assert run(client, blf["id"], ask(client, blf["id"]))["state"] == "done"
+    endpoint.says("What?", "I do not know")
+    a = run(client, blf["id"], ask(client, blf["id"]))
+    assert a["state"] == "failed" and "cannot be read" in a["error"]
+    endpoint.says(500, 500)
+    assert client.post(url(blf["id"], a["id"], "continue")).json()["state"] == "running"
+    assert "error (500)" in run(client, blf["id"], a)["error"]
+    # Small models leave out fields, or fill them with null.
+    client.post(url(blf["id"], a["id"], "continue"))
+    empty = {"action": "find_signals", "text": "brake", "signals": None, "conditions": None}
+    endpoint.says(empty, {"action": "finish"}, {"summary": "Yes.", "causes": None})
+    a = run(client, blf["id"], a)
+    assert a["state"] == "done" and a["result"]["causes"] == [] and a["error"] is None
+
+
+def test_stopping_while_the_ai_thinks(client, blf, endpoint):
+    a = ask(client, blf["id"])
+
+    def slow():
+        # Another request does not ask the AI a second time.
+        assert step(client, blf["id"], a)["wait"]
+        assert client.post(url(blf["id"], a["id"], "stop")).json()["state"] == "stopped"
+        return action("find_signals", text="brake")
+
+    endpoint.says(slow)
+    now = step(client, blf["id"], a)
+    assert (now["state"], now["steps"]) == ("stopped", [])
+    assert len(endpoint.asked) == 1
+    step(client, blf["id"], a)
+    assert len(endpoint.asked) == 1
+    client.post(url(blf["id"], a["id"], "continue"))
+    endpoint.says(FINISH, report())
+    assert run(client, blf["id"], a)["state"] == "done"
+
+
+def test_deleting_while_the_ai_thinks(client, blf, endpoint):
+    a = ask(client, blf["id"])
+    endpoint.says(lambda: client.delete(url(blf["id"], a["id"])) and FINISH, report())
+    assert client.post(url(blf["id"], a["id"], "next")).status_code == 404
+
+
+def test_a_busy_ai_is_asked_again(client, blf, endpoint, monkeypatch):
+    import threading
+
+    monkeypatch.setattr(ai, "_free", threading.BoundedSemaphore(1))
+    a = ask(client, blf["id"])
+    with ai._free:
+        now = step(client, blf["id"], a)
+    assert now["state"] == "running" and now["wait"]
+
+
+def test_long_results_have_room(client, blf, endpoint, monkeypatch):
+    monkeypatch.setattr(get_settings(), "ai_list_chars", 5000)
+    for i in range(6):
+        text = "Brake " + f"number{i} " * 100
+        client.post(f"{API}/knowledge", json={"kind": "rule", "title": f"R{i}", "text": text})
+    words = ("brake", "brake number1", "brake number2", "brake number3", "brake number4")
+    endpoint.says(*(action("search_knowledge", text=x) for x in words), FINISH, report())
+    a = run(client, blf["id"], ask(client, blf["id"]))
+    assert all("cut off" in x["text"] for x in a["steps"])
+    assert len(endpoint.question()) < 8000
+
+
+def test_questions_that_are_refused(client, blf, endpoint, monkeypatch):
+    assert "Enter a question" in ask(client, blf["id"], 400, question=" ")["detail"]
+    monkeypatch.setattr(agent, "MOST", 0)
+    assert "Delete one" in ask(client, blf["id"], 409)["detail"]
+    monkeypatch.setattr(get_settings(), "ai_base_url", "")
+    assert "No AI" in ask(client, blf["id"], 404)["detail"]
+
+
+@pytest.mark.usefixtures("entra")
+def test_who_can_see_and_change_it(samples, endpoint):
+    (ann, _), (bob, bobs), (eve, _) = person("Ann"), person("Bob"), person("Eve")
+    space = create(ann, "Cars")
+    m = add(ann, samples, space)
+    mid = m.rsplit("/", 1)[-1]
+    where = {"workspace": space}
+    x = ann.post(f"{API}/knowledge", json={"kind": "rule", "title": "Secret", "text": "Brake"},
+                 params=where).json()  # fmt: skip
+    a = ask(ann, mid)
+    for path in (url(mid), url(mid, a["id"]), f"{API}/knowledge/{x['id']}"):
+        assert bob.get(path).status_code == 404
+    assert bob.get(f"{API}/knowledge", params=where).status_code == 404
+
+    share(ann, space, bobs)
+    assert bob.get(url(mid)).json()[0]["mine"] is False
+    assert bob.get(f"{API}/knowledge", params=where).json()[0]["title"] == "Secret"
+    for path in ("next", "stop", "continue"):
+        assert bob.post(url(mid, a["id"], path)).status_code == 403
+    assert bob.delete(url(mid, a["id"])).status_code == 403
+    assert bob.delete(f"{API}/knowledge/{x['id']}").status_code == 403
+    body = {"kind": "rule", "title": "x", "text": "y"}
+    assert bob.post(f"{API}/knowledge", json=body, params=where).status_code == 403
+
+    # Everyone can open the recording now, but not what else is in the workspace.
+    assert ann.patch(m, json={"shared": True}).status_code == 200
+    assert eve.get(url(mid)).json() == []
+    assert eve.get(url(mid, a["id"])).status_code == 404
+    endpoint.says(action("search_knowledge", text="brake"), FINISH, report())
+    told = run(eve, mid, ask(eve, mid))["steps"][0]["text"]
+    assert "cannot open the knowledge" in told and "Secret" not in endpoint.question()
+    assert len(ann.get(url(mid)).json()) == 2 and len(eve.get(url(mid)).json()) == 1
+    ann.patch(m, json={"shared": False})
+
+
+@pytest.mark.usefixtures("entra")
+def test_visitors_can_read_but_not_ask(samples, endpoint):
+    visitor = sign_in("Vic", role=None)
+    mid = add(visitor, samples).rsplit("/", 1)[-1]
+    assert "Only members" in ask(visitor, mid, 403)["detail"]
+    assert visitor.get(url(mid)).json() == []
+
+
+def test_the_knowledge_goes_with_its_workspace(root):  # noqa: F811
+    (ann, _), (bob, bobs) = person("Ann"), person("Bob")
+    rule = {"kind": "rule", "title": "Rule", "text": "Brake"}
+    x = ann.post(f"{API}/knowledge", json=rule).json()
+    first = me(ann)
+    share(ann, first, bobs)
+    space = root.put(f"{ADMIN}/workspaces/{first}/owner", json={"username": bobs}).json()["id"]
+    assert ann.get(f"{API}/knowledge").json() == []
+    (moved,) = bob.get(f"{API}/knowledge", params={"workspace": space}).json()
+    assert moved["id"] == x["id"]
+    # Deleting it for good deletes the knowledge too.
+    assert bob.delete(f"{API}/workspaces/{space}").status_code == 202
+    assert bob.delete(f"{API}/trash/workspaces/{space}").status_code == 202
+
+    def gone():
+        with session_scope() as s:
+            parts = select(KnowledgePart).where(KnowledgePart.knowledge_id == x["id"])
+            return s.get(Knowledge, x["id"]) is None and s.scalar(parts) is None
+
+    wait_for(gone)
+
+
+def test_only_the_fitting_learned_names_help(client, blf):
+    """ "Wheel speed" does not mean everything that people have confirmed about speeds."""
+    rest = {"key": "", "kind": "input", "meaning_group": "", "meaning_unit": "", "details": {}}
+    rest |= {"group": "VehicleMotion", "source": "CAN 1", "unit": "", "updated_at": utcnow()}
+    known = [
+        learned.Entry(meaning="wheel_speed_fl", name="Gear", right=1, **rest),
+        learned.Entry(meaning="engine_speed", name="LongAccel", right=1, **rest),
+    ]
+    with session_scope() as s:
+        found, _ = ai_signals.by_words(s, blf["id"], "wheel speed", "", 10, known)
+        names = [x.name for x, _ in found]
+    assert "Gear" in names and "LongAccel" not in names

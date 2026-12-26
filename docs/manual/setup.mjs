@@ -196,8 +196,29 @@ export async function setup(folder, ann, bob, page) {
   return known
 }
 
+/** What the assistant can look up, see ai.mjs. */
+const SPECIFICATION = `# Brake test
+
+## Procedure
+Drive at 50 km/h on a dry road, and press the brake pedal as hard as possible until the car stands. Repeat it three times.
+
+## Slip of the wheels
+A wheel may lose more than 30 % of its speed for 0.3 s at most. Then the ABS must let some of the pressure out. All four wheels are measured with WheelSpeedFL, WheelSpeedFR, WheelSpeedRL and WheelSpeedRR.
+
+## Temperature
+Wait until the brakes are colder than 100 °C before the next stop.
+`
+
 /** What people have made in their recordings: which signals the vehicle view uses, a computed signal, displays and comments. */
 async function prepare(ann, page, ids, spaces) {
+  const file = { name: 'Brake test specification.md', mimeType: 'text/markdown', buffer: Buffer.from(SPECIFICATION) }
+  const document = await ann.request.post(`${API}/knowledge/documents?workspace=${spaces.drives}`, { multipart: { file }, headers: { Origin: WEB } })
+  if (!document.ok()) throw new Error(await document.text())
+  await ask(ann, 'POST', `/knowledge?workspace=${spaces.drives}`, {
+    kind: 'case', title: 'One front wheel locks before the other', symptom: 'In a hard stop only one front wheel locks, and the ABS works several times.',
+    cause: 'The tire of this wheel was worn, so it had less grip.', fix: 'New tires on both sides of the axle.', measurement_id: ids.roadworks,
+  })
+  await ask(ann, 'POST', `/knowledge?workspace=${spaces.drives}`, { kind: 'rule', title: 'Supply voltage', text: 'BatteryVoltage must stay between 11.5 V and 15 V while the engine runs.' })
   // As a person does it: load the mapping file, and keep it.
   const { open } = tools(page, { ids, spaces })
   await open('vehicle', { lanes: ['VehicleSpeed'], bottom: 'vehicle' })

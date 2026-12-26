@@ -1,5 +1,5 @@
 import type {
-  AccessRequest, AiFoundList, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Duplicate, EventList, EventQuery, ExportRequest, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
+  AccessRequest, AiFoundList, Analysis, AnalysisInput, AnalysisRow, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeText, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Duplicate, EventList, EventQuery, ExportRequest, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
   Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ComparedFiles, KeptComparison, ReviewedFiles, Match, Membership, MembershipRow, MailReport, Notifications, Topic, RoleChange, Folder, FoundPerson, LinkAccess, Room, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   NamedSignal, NamesSource, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows,
 } from './types'
@@ -273,6 +273,25 @@ export const api = {
   aiVehicle: (id: string, part: 'car' | 'around', signals: Record<string, string>, where: string) => send<AiVehicle>('POST', `${m(id)}/ai/vehicle`, { part, signals, where }),
   hits: (id: string, query: HitQuery, signal?: AbortSignal) =>
     send<HitList | { status: 'pending' }>('POST', `${m(id)}/hits`, query, signal),
+  analyses: (id: string) => request<AnalysisRow[]>(`${m(id)}/ai/analyses`),
+  analysis: (id: string, analysis: string) => request<Analysis>(`${m(id)}/ai/analyses/${analysis}`),
+  startAnalysis: (id: string, body: AnalysisInput) => send<Analysis>('POST', `${m(id)}/ai/analyses`, body),
+  /** One step, which takes as long as the AI thinks. `wait`: a moment before the next one. */
+  nextStep: (id: string, analysis: string) => send<Analysis & { wait: boolean }>('POST', `${m(id)}/ai/analyses/${analysis}/next`),
+  stopAnalysis: (id: string, analysis: string) => send<Analysis>('POST', `${m(id)}/ai/analyses/${analysis}/stop`),
+  continueAnalysis: (id: string, analysis: string) => send<Analysis>('POST', `${m(id)}/ai/analyses/${analysis}/continue`),
+  removeAnalysis: (id: string, analysis: string) => send<void>('DELETE', `${m(id)}/ai/analyses/${analysis}`),
+  knowledge: (workspace: string) => request<KnowledgeEntry[]>(at('/knowledge', workspace)),
+  searchKnowledge: (workspace: string, text: string) => request<KnowledgeHit[]>(`/knowledge/search?${new URLSearchParams({ workspace, text })}`),
+  readKnowledge: (entry: string) => request<KnowledgeText>(`/knowledge/${entry}`),
+  addDocument: (workspace: string, file: File) => {
+    const body = new FormData()
+    body.append('file', file)
+    return request<KnowledgeEntry>(at('/knowledge/documents', workspace), { method: 'POST', body })
+  },
+  saveKnowledge: (workspace: string, body: KnowledgeInput, entry?: string) => send<KnowledgeEntry>(entry ? 'PUT' : 'POST', entry ? `/knowledge/${entry}` : at('/knowledge', workspace), body),
+  renameDocument: (entry: string, title: string) => send<KnowledgeEntry>('PUT', `/knowledge/${entry}/title`, { title }),
+  removeKnowledge: (entry: string) => send<void>('DELETE', `/knowledge/${entry}`),
   learned: (workspace: string) => request<Learned[]>(`/learned?workspace=${workspace}`),
   importLearned: (workspace: string, signals: (LearnedSignal & { right: boolean })[]) => send<void>('POST', `/learned?workspace=${workspace}`, { signals }),
   forgetLearned: (workspace: string, key: string, mine: boolean) => send<void>('DELETE', `/learned/${key}?workspace=${workspace}&mine=${mine}`),
