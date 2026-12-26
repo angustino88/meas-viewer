@@ -36,6 +36,7 @@ from app.api.v1 import (
     trash,
     uploads,
     vehicle,
+    videos,
     workspaces,
 )
 from app.core.config import get_settings
@@ -122,6 +123,7 @@ for module in (
     search,
     trash,
     vehicle,
+    videos,
     workspaces,
 ):
     # Required for every endpoint here, so a new one cannot be public by accident.

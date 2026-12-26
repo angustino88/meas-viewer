@@ -16,6 +16,7 @@ You need a current browser, such as Edge, Chrome or Firefox, and your company ac
 |---|---|
 | See your first curves in five minutes | [First steps](#first-steps) |
 | Upload, sort and share recordings | [Recordings and workspaces](#recordings) |
+| Watch the video of a recording | [Watch the video](#watch) |
 | Zoom, measure and compare signals | [The graph](#graph), [Values of a signal](#values), [Several recordings](#several) |
 | Find something | [Computed signals](#computed), [Events](#events) |
 | Keep a view, or give results to others | [Keep and share your work](#keep) |
@@ -36,7 +37,7 @@ All recordings, people and numbers in the pictures are invented. You can try eve
 
 ## What you can open {#formats}
 
-A recording can have up to 10 GB, and a **ZIP** file can hold several of these files. Meadas never changes the file that you upload, and you can download it again as it was.
+A recording can have up to 10 GB, and a **ZIP** file can hold several of these files. Meadas never changes the recording that you upload, and you can download it again as it was.
 
 | File | What it is | Signals |
 |---|---|---|
@@ -44,6 +45,7 @@ A recording can have up to 10 GB, and a **ZIP** file can hold several of these f
 | **BS, BYTESOUP** | ByteSoup measurement, with the data structures of a software | Are in the file |
 | **BLF, ASC** | Log of a bus: CAN, CAN FD, LIN, FlexRay, Ethernet, for example from CANoe or CANalyzer | Need a DBC or ARXML file |
 | **DBC, ARXML, KCD, SYM** | Describe the messages and signals: ARXML of many buses of all kinds, the others of CAN. You can also [read and compare](#databases) them | |
+| **MP4, M4V, MOV, AVI, MKV, WEBM, WMV, MPG, MPEG** | The [video](#watch) of a recording, from a camera that ran at the same time | |
 
 In a ByteSoup file, each interface is a group in the list of signals, and each number in its data is a signal. The name says where it is, for example `position.lat` or `sensors[0]`. If a part repeats, `m_rest×12` stands for 12 times `m_rest`, and names of more than 512 characters have a `…` in the middle. Point at such a signal to see its whole name. States have numbers without texts, and no signal has a unit, because Meadas does not get them from the file. Arrays with more than 64 values, such as camera pictures, are not shown.
 
@@ -185,9 +187,10 @@ Click **Upload** and choose one or more files, or drop files and whole folders o
 | You closed the page, or the PC restarted | Press **Continue** in the list and choose the same file again. Only the missing parts are sent. An unfinished upload is kept for 24 hours |
 | The same file is there already | Meadas tells you before anything is sent. Choose **Open it** or **Upload anyway** |
 | The format is wrong | The file is refused after the first part, not at the end |
+| A video waits for its recording | Upload the recording with the same name, see [Watch the video](#watch) |
 
 ::: tip
-Put large recordings into a **ZIP file** first. They are often much smaller and upload faster. Each recording in the ZIP becomes a recording of its own, and DBC, ARXML, KCD and SYM files in it go to the library of the workspace. A ZIP inside of a ZIP, 7z and RAR files are not unpacked.
+Put large recordings into a **ZIP file** first. They are often much smaller and upload faster. Each recording in the ZIP becomes a recording of its own, videos go to their recordings, and DBC, ARXML, KCD and SYM files in it go to the library of the workspace. A ZIP inside of a ZIP, 7z and RAR files are not unpacked.
 :::
 
 ## Notes about a recording {#notes}
@@ -399,6 +402,28 @@ The player is below the graph. Its round button, the play button, moves P1 throu
 - It stops too when you move P1 yourself.
 - A value with **≈** is read from the curve while P1 moves. The exact one comes when it stands still.
 - The car in the panel **Vehicle** drives along, see [Play it](#play).
+- The video of the recording plays along, see [Watch the video](#watch).
+
+## Watch the video {#watch}
+
+When a camera has filmed the drive, Meadas shows its video below the graph. The video always shows the time of the probe.
+
+1. Give the video the same name as the recording, for example `drive_01.avi` and `drive_01.mf4`.
+2. Upload both, one after the other or together in a ZIP file. Meadas makes a video of it that every browser can play. That can take some minutes.
+3. Open the recording, and then the tab **Video** below the graph, or press `Shift` `M`.
+4. Move the probe. The video moves to the same time. Click the play button, and both play together.
+
+![The video shows what the camera saw at P1](video-panel.png)
+
+- With two probes, the video follows the one that you moved last.
+- **The names are different:** open the recording, then **Video**, and click **Add a video**. A video that is uploaded already is in the list there: click **Use it**.
+- **In a ZIP file:** a video and a recording that are alone in their folder belong together, whatever their names are.
+- **The video is too early or too late:** Meadas takes it that both were started at the same moment. If not, enter in **Video starts at** when the video begins, in seconds of the recording. If the camera was started first, enter a negative number, for example `-2.5`.
+- A recording has one video. **Replace** takes another one, and the bin removes it.
+
+::: note
+Meadas keeps only the video that it has made, without sound. Keep your original file. The video is deleted together with the recording.
+:::
 
 ## Change how a signal looks {#style}
 
@@ -1413,7 +1438,8 @@ The installation, the login and all settings of the server are described in the 
 | `Delete` / `Ctrl` `Z` | Remove the selected signals / bring them back |
 | `U` | New computed signal |
 | `J`, `Shift` `H`, `Shift` `Q`, `Shift` `L` | XY plot, histogram, spectrum, table |
-| `Shift` `V` / `Shift` `Space` | Vehicle / play and pause |
+| `Shift` `V` / `Shift` `M` | Vehicle / video of the recording |
+| `Shift` `Space` | Play and pause |
 | `S` | Displays |
 | `Shift` `B` | New bookmark |
 | `W` / `Shift` `W` | Export / import a signal list |
@@ -1430,7 +1456,8 @@ The installation, the login and all settings of the server are described in the 
 
 | What | Limit |
 |---|---|
-| Size of a recording, and of each file in a ZIP | 10 GB |
+| Size of a recording or video, and of each file in a ZIP | 10 GB |
+| Videos of a recording | 1 |
 | Files in a ZIP | 500 |
 | Storage of a person | 5 GB for a visitor, 50 GB for a member, 100 GB for an administrator, unless your server has other limits |
 | Own workspaces | 1 for a visitor, 100 for a member |
@@ -1462,6 +1489,12 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 
 **The wrong DBC file was attached by itself.**
 : Detach it. It does not come back in this recording, and new recordings do not get it on this channel until you attach it by hand again.
+
+**My video is “Waiting for the recording”.**
+: There is no recording with the same name in this workspace. Upload it, or open the right recording, then **Video**, and click **Use it**.
+
+**The video moves in steps when I drag the probe.**
+: The camera has saved a whole picture only every few seconds, and the browser has to calculate all others from it. Let go of the probe, and the right picture comes.
 
 **I have a new version of a DBC or ARXML file. What has changed?**
 : Open **Databases** above the list of files, and compare both, see [Compare two databases](#compare-databases).

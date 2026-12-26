@@ -268,6 +268,12 @@ export const SCENES = {
     await inside('features/analysis/play', ({ usePlay }) => usePlay.setState({ playing: true })) // P1 stands still for the picture
     return around('.graph', 0)
   },
+  'video-panel': async (t) => {
+    await t.size(1240, 900)
+    await t.open('vehicle', { lanes: ['VehicleSpeed', 'BrakePressure'], view: [50, 80], p1: 66.4, bottom: 'video', list: false })
+    await higher(t, 330)
+    await t.page.waitForFunction(() => { const v = document.querySelector('.watch video'); return v?.readyState >= 2 && !v.seeking && Math.abs(v.currentTime - 66.4) < 0.01 })
+  },
   samples: async ({ open, size, around, page }) => {
     await size(1240, 460)
     await open('mf4', { lanes: [['VehicleSpeed'], ['LongAccel']], view: [23.9, 24.15], p1: 24.02, list: false, select: ['VehicleSpeed', 'LongAccel'] })

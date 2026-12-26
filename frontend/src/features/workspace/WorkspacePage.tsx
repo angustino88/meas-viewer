@@ -24,6 +24,7 @@ import { resetXy } from '../analysis/xy'
 import { stopPlay } from '../analysis/play'
 import { resetVehicle } from '../analysis/vehicle'
 import { VehiclePanel } from '../analysis/VehiclePanel'
+import { VideoPanel } from '../analysis/VideoPanel'
 import { XyPanel } from '../analysis/XyPanel'
 import { FeedbackButton } from '../feedback/FeedbackButton'
 import { UploadsButton } from '../files/UploadList'
@@ -55,12 +56,12 @@ import { leaveSession, useSession } from './session'
 import { type BottomPanel, hint, openRecording, run, useLayout, useShortcuts } from './shortcuts'
 import { type Removed, useWorkspace } from './store'
 
-const TALL = new Set<BottomPanel>(['table', 'histogram', 'spectrum', 'xy', 'vehicle', 'diagnostics'])
+const TALL = new Set<BottomPanel>(['table', 'histogram', 'spectrum', 'xy', 'vehicle', 'video', 'diagnostics'])
 const sizes = { list: 264, tall: 45 } // px and %. As they were in the file before
 const TABS: { panel: BottomPanel; name: string; can?: true }[] = [ // `can`: only for CAN logs
   { panel: 'trace', name: 'Trace', can: true }, { panel: 'statistics', name: 'Statistics P1 to P2' }, { panel: 'events', name: 'Events' },
   { panel: 'table', name: 'Table' }, { panel: 'histogram', name: 'Histogram' }, { panel: 'spectrum', name: 'Spectrum' }, { panel: 'xy', name: 'XY plot' },
-  { panel: 'vehicle', name: 'Vehicle' }, { panel: 'bookmarks', name: 'Bookmarks' }, { panel: 'bus', name: 'Bus health', can: true },
+  { panel: 'vehicle', name: 'Vehicle' }, { panel: 'video', name: 'Video' }, { panel: 'bookmarks', name: 'Bookmarks' }, { panel: 'bus', name: 'Bus health', can: true },
   { panel: 'diagnostics', name: 'Diagnostics', can: true },
 ]
 
@@ -213,6 +214,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
                     {bottom === 'spectrum' && <div className="tab-body"><SpectrumPanel measurementId={id} groups={groups} /></div>}
                     {bottom === 'xy' && <div className="tab-body"><XyPanel measurementId={id} groups={groups} /></div>}
                     {bottom === 'vehicle' && <div className="tab-body"><VehiclePanel measurementId={id} groups={groups} start={m.start_time_ns} canLog={!!canLog} /></div>}
+                    {bottom === 'video' && <div className="tab-body"><VideoPanel m={m} /></div>}
                     {canLog && bottom === 'bus' && <div className="tab-body"><BusPanel measurementId={id} filename={m.filename} groups={groups} mine={m.mine} /></div>}
                     {canLog && bottom === 'diagnostics' && <div className="tab-body"><DiagnosticsPanel measurementId={id} filename={m.filename} mine={m.mine} /></div>}
                   </section>

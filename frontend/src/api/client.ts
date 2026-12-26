@@ -1,7 +1,7 @@
 import type {
   AccessRequest, AiFoundList, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Duplicate, EventList, EventQuery, ExportRequest, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
   Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ComparedFiles, KeptComparison, ReviewedFiles, Match, Membership, MembershipRow, MailReport, Notifications, Topic, RoleChange, Folder, FoundPerson, LinkAccess, Room, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
-  NamedSignal, NamesSource, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows,
+  NamedSignal, NamesSource, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows, VideoState,
 } from './types'
 
 const BASE = '/api/v1'
@@ -192,7 +192,7 @@ export const api = {
   retry: (id: string) => send<Measurement>('POST', `${m(id)}/retry`),
   usage: () => request<StorageUsage>('/storage/usage'),
 
-  startUpload: (body: { filename: string; size_bytes: number; fingerprint: string | null; allow_duplicate: boolean; workspace_id: string; folder_id: string | null }) =>
+  startUpload: (body: { filename: string; size_bytes: number; fingerprint: string | null; allow_duplicate: boolean; workspace_id: string; folder_id: string | null; video_of: string | null }) =>
     send<UploadState | Duplicate>('POST', '/measurements/uploads', body),
   uploadState: (id: string) => request<UploadState>(`/measurements/uploads/${id}`),
   completeUpload: (id: string) => send<Measurement>('POST', `/measurements/uploads/${id}/complete`),
@@ -246,6 +246,12 @@ export const api = {
     const name = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? `export.${body.format}`
     return { name, blob: await response.blob() }
   },
+
+  video: (id: string) => request<VideoState>(`${m(id)}/video`),
+  videoFile: (id: string, video: string) => `${BASE}${m(id)}/video/${video}`,
+  moveVideo: (id: string, start_ns: number) => send<VideoState>('PATCH', `${m(id)}/video`, { start_ns }),
+  takeVideo: (id: string, video_id: string) => send<VideoState>('POST', `${m(id)}/video`, { video_id }),
+  removeVideo: (id: string) => send<void>('DELETE', `${m(id)}/video`),
 
   bookmarks: (id: string) => request<Bookmark[]>(`${m(id)}/bookmarks`),
   saveBookmark: (id: string, body: { start_ns: number; end_ns: number; text: string }, bookmark?: string) =>

@@ -858,6 +858,19 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .palette [aria-selected='true'] { background: var(--select); }
 .palette .keys { display: flex; gap: 3px; margin-left: auto; }
 
+/* Video of the recording */
+.watch { display: flex; flex-direction: column; height: 100%; }
+.watch-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+.watch-start { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.watch-start input:not([type='checkbox']) { width: 92px; height: 26px; padding: 0 6px; text-align: right; }
+.watch-picture { position: relative; flex: 1; min-height: 0; background: #000; }
+.watch-picture video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.watch-picture p { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); max-width: 90%; padding: 5px 12px; background: var(--chrome); border: 1px solid var(--line); border-radius: 4px; }
+.watch-coming { display: flex; align-items: center; gap: 10px; flex: none; padding: 7px 12px; border-bottom: 1px solid var(--grid); }
+.watch-none { display: grid; justify-items: center; gap: 12px; padding: 24px 18px; overflow: auto; color: var(--text-2); text-align: center; }
+.watch-none ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.watch-none li { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+
 /* XY plot */
 .xy { display: flex; flex-direction: column; height: 100%; }
 .xy-tools { display: flex; align-items: center; gap: 8px; flex: none; padding: 7px 12px; border-bottom: 1px solid var(--grid); }

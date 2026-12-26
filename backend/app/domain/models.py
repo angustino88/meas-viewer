@@ -30,6 +30,7 @@ class Status(StrEnum):
     READY = "READY"
     FAILED = "FAILED"
     CANCELED = "CANCELED"
+    WAITING = "WAITING"  # a video whose recording is not there yet, see services/videos.py
     TRASHED = "TRASHED"  # was ready, and can be restored for some days
     DELETING = "DELETING"
 
@@ -376,6 +377,8 @@ class Measurement(Base):
     archive_id: Mapped[str | None] = mapped_column(String(32), index=True)
     archive_path: Mapped[str | None] = mapped_column(Text)  # "drives.zip/monday/a.mf4"
     archive_fingerprint: Mapped[str | None] = mapped_column(String(64), index=True)
+    # Only for videos on their way: the recording that gets it. Not a foreign key, as folder_id
+    video_of: Mapped[str | None] = mapped_column(String(32), index=True)
     status: Mapped[str] = mapped_column(String(12), index=True)
     progress: Mapped[float] = mapped_column(Float, default=0.0)
     error: Mapped[str | None] = mapped_column(Text)
@@ -402,9 +405,26 @@ class Measurement(Base):
     uploaded_by: Mapped[User] = relationship(foreign_keys=[uploaded_by_id])
     trashed_by: Mapped[User | None] = relationship(foreign_keys=[trashed_by_id])
     check: Mapped[CheckResult | None] = relationship(passive_deletes=True)
+    video: Mapped[Video | None] = relationship(passive_deletes=True)
     groups: Mapped[list[ChannelGroup]] = relationship(
         back_populates="measurement", cascade="all, delete-orphan", passive_deletes=True
     )
+
+
+class Video(Base):
+    """What a camera has recorded at the same time, see services/videos.py"""
+
+    __tablename__ = "videos"
+
+    measurement_id: Mapped[str] = mapped_column(
+        ForeignKey("measurements.id", ondelete="CASCADE"), primary_key=True
+    )
+    id: Mapped[str] = mapped_column(String(32))  # that it had while it was uploaded
+    filename: Mapped[str] = mapped_column(String(255))
+    fingerprint: Mapped[str | None] = mapped_column(String(64), index=True)  # of the upload
+    duration_ns: Mapped[int] = mapped_column(BigInteger)
+    # Time in the recording at which the video begins
+    start_ns: Mapped[int] = mapped_column(BigInteger, default=0)
 
 
 class UploadChunk(Base):

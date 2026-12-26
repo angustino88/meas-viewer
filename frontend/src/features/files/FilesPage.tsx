@@ -6,6 +6,7 @@ import { copyText } from '../../shared/clipboard'
 import { downloadFrom } from '../../shared/download'
 import { formatBytes, formatCount, formatSeconds, formatStart } from '../../shared/format'
 import { FormatBadge, Icon, IconButton, Notice, ThemeButton } from '../../shared/ui'
+import { isVideo } from '../../shared/videos'
 import { CheckCell } from '../checks/CheckCell'
 import { ChecksDialog } from '../checks/ChecksDialog'
 import { FeedbackButton } from '../feedback/FeedbackButton'
@@ -21,7 +22,7 @@ import { SpaceMenu } from '../spaces/SpaceMenu'
 import { canEdit, choose as chooseSpace, currentOf, EVERYONE, inSpace, linkTo, type Place, placeAddress, useChosen, useSpaces } from '../spaces/spaces'
 import { closeDeleted, openFile } from '../workspace/openFiles'
 import { useLayout } from '../workspace/shortcuts'
-import { origin } from './archive'
+import { nameOnly, origin } from './archive'
 import { droppedFiles } from './dropped'
 import { DropPlace, FolderDialog, FolderIcon, Folders, FolderTag } from './Folders'
 import { drag, listed, useFolders } from './folders'
@@ -80,7 +81,7 @@ export function FilesPage({ at }: { at: Place | null }) {
 
   // Uploads of this tab have their own row until the server is done with them.
   const own = new Set(uploads.map((u) => u.id))
-  const rows = current && files.data?.filter((m) => inSpace(m, current, spaces.data!) && !(own.has(m.id) && m.status !== 'READY' && m.status !== 'FAILED'))
+  const rows = current && files.data?.filter((m) => inSpace(m, current, spaces.data!) && !(own.has(m.id) && m.status !== 'READY' && m.status !== 'FAILED' && m.status !== 'WAITING'))
 
   const [search, setSearch] = useState('')
   const [sorting, setSorting] = useState<Sorting>({ by: 'created', down: true })
@@ -190,7 +191,7 @@ export function FilesPage({ at }: { at: Place | null }) {
           <button type="button" className="first-file" onClick={choose}>
             <Icon name="upload" size={28} />
             <strong>{folder ? 'This folder is empty. Drop a recording here, or click to choose one' : 'Drop a recording here, or click to choose one'}</strong>
-            <span>MF4, MDF, BLF, ASC or ByteSoup (BS), up to {limit}, also in ZIP files and whole folders. DBC, ARXML, KCD and SYM files go to the library of this workspace.</span>
+            <span>MF4, MDF, BLF, ASC or ByteSoup (BS), up to {limit}, also in ZIP files and whole folders. A video with the same name as a recording goes to it. DBC, ARXML, KCD and SYM files go to the library of this workspace.</span>
           </button>
         ) : found && !(found.length === 0 && shown!.folders.length > 0) && (
           <table className="file-table">
@@ -299,6 +300,7 @@ function FileRow({ m, space, home, open: openHome, folders, targets, choose, cho
           {m.status === 'READY'
             ? <button type="button" className="link" title="Open it in a tab" onClick={() => openFile(m)}>{m.filename}</button>
             : <span>{m.filename}</span>}
+          {m.video && <span className="tag" title={`${m.video.filename}. It is in the Video tab of the recording`}><Icon name="video" size={13} /> Video</span>}
           {home && openHome && <FolderTag of={home} open={openHome} />}
           {space && m.shared && <span className="tag shared">Shared with everyone</span>}
           {m.live.length > 0 && <a className="tag live" href={liveAddress(m.id)} title={`${m.live.join(', ')} ${m.live.length === 1 ? 'works' : 'work'} on this recording now. Click to work together`}><Icon name="live" size={13} /> Collaborating: {m.live.length > 2 ? `${m.live.length} people` : m.live.join(', ')}</a>}
@@ -318,7 +320,7 @@ function FileRow({ m, space, home, open: openHome, folders, targets, choose, cho
       <td><StatusCell m={m} refresh={refreshFiles} /></td>
       <td>{m.keep ? 'Kept' : m.expires_at ? new Date(m.expires_at).toLocaleDateString('en-GB', { dateStyle: 'medium' }) : '–'}</td>
       <td className="actions">
-        {!confirming && !moving && (m.status === 'READY' || m.status === 'FAILED') &&
+        {!confirming && !moving && (m.status === 'READY' || m.status === 'FAILED' || m.status === 'WAITING') &&
           <IconButton icon="download" label={`Download ${m.filename}`} disabled={save.isPending} onClick={() => save.mutate()} />}
         {!m.mine ? null : confirming ? (
           <>
@@ -370,11 +372,12 @@ function StatusCell({ m, refresh }: { m: Measurement; refresh: () => void }) {
       )
     case 'INDEXING':
       return (
-        <span className="status">{m.format === 'zip' ? 'Unpacking' : 'Reading'}
+        <span className="status">{m.format === 'zip' ? 'Unpacking' : isVideo(m.format) ? 'Converting' : 'Reading'}
           <span className="meter second"><i style={{ width: `${m.progress * 100}%` }} /></span>
           <span className="percent">{Math.floor(m.progress * 100)}%</span>
         </span>
       )
+    case 'WAITING': return <span className="muted" title="It goes to a recording with this name as soon as there is one. Or open a recording and choose it in the Video tab">Waiting for the recording {nameOnly(m.filename)}</span>
     case 'QUEUED': return <span>Waiting</span>
     case 'UPLOADING': return <span className="muted">{Math.floor(m.progress * 100)}% uploaded</span>
     case 'CANCELED': return <span className="muted">Stopped</span>

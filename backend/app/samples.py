@@ -33,6 +33,7 @@ from app import (
     samples_sensors,
     samples_traffic,
     samples_uds,
+    samples_video,
 )
 from app.samples_sight import AXLE, HEIGHTS, RANGE, sight
 
@@ -1246,6 +1247,9 @@ def write_all(folder: Path, seconds: float = 120) -> None:
         samples_network.write_container_log(folder / name, seconds, START.timestamp())
     (folder / "vehicle.dbc").write_text(VEHICLE_DBC)
     write_vehicle_log(folder / "vehicle.blf", seconds)
+    t = np.arange(0, seconds, 0.01)
+    d = vehicle_drive(t)
+    samples_video.write_video(folder / "vehicle.avi", t, d, vehicle_traffic(t, d))
 
 
 if __name__ == "__main__":

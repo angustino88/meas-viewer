@@ -108,7 +108,7 @@ export function applyPanels({ bottom, trace, events, bus, diagnostics, xy, histo
 }
 
 const OF_LOGS: BottomPanel[] = ['trace', 'bus', 'diagnostics']
-const PANELS: BottomPanel[] = [...OF_LOGS, 'statistics', 'events', 'table', 'bookmarks', 'histogram', 'spectrum', 'xy', 'vehicle']
+const PANELS: BottomPanel[] = [...OF_LOGS, 'statistics', 'events', 'table', 'bookmarks', 'histogram', 'spectrum', 'xy', 'vehicle', 'video']
 const OPERATORS: Operator[] = ['<', '<=', '=', '!=', '>=', '>', 'invalid']
 const VIEWS: BusView[] = ['findings', 'checks', 'messages', 'load']
 

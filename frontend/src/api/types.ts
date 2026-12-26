@@ -1,12 +1,12 @@
 /** All times are integer nanoseconds from the start of the measurement. */
 
-export type Status = 'UPLOADING' | 'QUEUED' | 'INDEXING' | 'READY' | 'FAILED' | 'CANCELED'
+export type Status = 'UPLOADING' | 'QUEUED' | 'INDEXING' | 'READY' | 'FAILED' | 'CANCELED' | 'WAITING' // the last one: a video whose recording is not there yet
 export type Method = 'previous' | 'nearest' | 'linear' | 'exact'
 
 export interface Measurement {
   id: string
   filename: string
-  format: 'mf4' | 'mdf' | 'blf' | 'asc' | 'bs' | 'bytesoup' | 'zip'
+  format: string // its extension: mf4, blf, zip, avi, …
   size_bytes: number
   processed_bytes: number
   status: Status
@@ -24,6 +24,7 @@ export interface Measurement {
   owner: string | null // of the workspace
   uploaded_by: string | null
   checks: CheckResult | null // null: nothing is checked
+  video: RecordingVideo | null
   archive_id: string | null // of the ZIP it came in
   archive_path: string | null // 'drives.zip/monday/a.mf4'
   created_at: string
@@ -99,6 +100,14 @@ export interface Trash {
   days: number
   workspaces: (Trashed & { name: string; recordings: number })[]
   recordings: (Trashed & { filename: string; format: string; workspace: string; trashed_by: string | null })[]
+}
+
+export interface RecordingVideo { id: string; filename: string; duration_ns: number; start_ns: number } // start_ns: time in the recording at which it begins
+export interface ComingVideo { id: string; filename: string; status: Status; progress: number; error: string | null }
+export interface VideoState {
+  video: RecordingVideo | null
+  coming: ComingVideo | null // on its way to this recording, or not usable
+  waiting: ComingVideo[] // in the workspace, without a recording of the same name
 }
 
 export interface AuthConfig { authority: string; client_id: string }

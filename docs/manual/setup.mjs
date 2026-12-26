@@ -29,8 +29,8 @@ async function until(check, what) {
   throw new Error(`Waited too long for ${what}`)
 }
 
-/** Uploads a recording and waits until it can be opened. */
-async function upload(context, space, file, name) {
+/** Uploads a recording and waits until it can be opened. A video is gone then, because it belongs to its recording. */
+async function upload(context, space, file, name, video = false) {
   const content = readFileSync(file)
   const state = await ask(context, 'POST', '/measurements/uploads', { filename: name, size_bytes: content.length, fingerprint: null, allow_duplicate: true, workspace_id: space })
   for (let i = 0; i < state.total_chunks; i++) {
@@ -39,7 +39,8 @@ async function upload(context, space, file, name) {
   }
   await ask(context, 'POST', `/measurements/uploads/${state.id}/complete`)
   await until(async () => {
-    const m = await ask(context, 'GET', `/measurements/${state.id}`)
+    const m = (await ask(context, 'GET', '/measurements')).find((x) => x.id === state.id)
+    if (!m) return video
     if (m.status === 'FAILED') throw new Error(`${name}: ${m.error}`)
     return m.status === 'READY'
   }, name)
@@ -157,6 +158,7 @@ export async function setup(folder, ann, bob, page) {
   ids.other = await upload(ann, other, join(EXAMPLE, 'motorway.blf'), 'other_car.blf')
   await attach(ann, other, ids.other, [[otherNames(), 1, 'other_car.dbc']])
   await written
+  await upload(ann, drives, join(samples, 'vehicle.avi'), 'vehicle.avi', true)
   ids.log = await upload(ann, engine, join(samples, 'sample.blf'), 'sample.blf')
   await attach(ann, engine, ids.log, buses)
   ids.mf4 = await upload(ann, engine, join(samples, 'sample.mf4'), 'sample.mf4')
