@@ -32,6 +32,9 @@ run, **Artifacts**.
    does not grow without need. The tests of `frontend` fail when one is missing.
 4. **Documents:** `npm run documents`. It fails when a picture or the target of a link is missing, or a picture is in no document.
 
+`npm run template` makes the Word file of **Download template** in the knowledge from `knowledge-template.md`. Run it and commit the file when the fields of a
+case or a rule have changed.
+
 The page in the tool reads `manual.md` with a few rules of its own (`frontend/src/features/manual/manual.ts`): headings with an
 `{#id}`, texts, lists, tables, pictures, `::: note`, `::: tip`, and questions with answers. Its tests fail on anything else.
 

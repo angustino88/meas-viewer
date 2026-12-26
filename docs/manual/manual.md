@@ -1465,6 +1465,19 @@ The same pattern can have another cause. The case is a suggestion, so check it b
 
 To change the pattern of a case, open a recording, search in **Events** for the new one, open the case under **Knowledge** in **Assistant**, and click the pencil. Recordings that are already there are searched when you click **Check all recordings again** in [Checks](#checks). A workspace can have 200 cases with a pattern. A case that is **Outdated** is not suggested.
 
+## Write entries without Meadas {#knowledge-template}
+
+Some colleagues do not work with Meadas, or have no connection to it. They can write in Word what they know.
+
+1. Click **Download template** in **Knowledge**. You get a Word file with an example, tables for cases and rules, and what to write into each field.
+2. Give it to your colleagues. They fill in one table for each solved problem, and one row for each limit.
+3. When it is back, click **New case** or **New rule**, and copy the texts into the fields with the same names.
+4. For a case with a **Pattern in the recording**, search for the pattern in **Events** first, then click **Save as case**. See [Recognize a solved problem in a new recording](#knowledge-pattern).
+
+::: note
+You can also add the filled in file with **Add documents**. Then the search and the assistant find its text, but it is a document: it has no pattern, so Meadas does not suggest it by itself. Delete the examples first.
+:::
+
 ## Add many documents {#knowledge-many}
 
 You can add a thousand documents at once.

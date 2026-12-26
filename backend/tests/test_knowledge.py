@@ -1,6 +1,7 @@
 import hashlib
 import io
 import zipfile
+from pathlib import Path
 
 import pytest
 from conftest import API, wait_for
@@ -9,7 +10,7 @@ from sqlalchemy import func, select, update
 from app.core.db import session_scope
 from app.decoders import documents
 from app.decoders.documents import InvalidDocument, Piece
-from app.domain.models import Knowledge, KnowledgeWord, utcnow
+from app.domain.models import Knowledge, KnowledgeKind, KnowledgeWord, utcnow
 from app.processing import passages
 from app.services import knowledge
 from app.storage.local import get_storage
@@ -315,3 +316,14 @@ def test_the_order_of_the_index_is_the_one_of_bm25():
     found = {"brake": [(0, words["brake"]), (1, others["brake"])], "window": []}
     assert list(passages.ranked([lengths, more], found)) == [(0, 0), (0, 1), (1, 0)]
     assert list(passages.ranked([], {"brake": []})) == []
+
+
+def test_the_template_has_the_fields_and_can_be_added():
+    """The file of Download template, see docs/manual/template.py"""
+    path = Path(__file__).parents[2] / "frontend/src/features/assistant/knowledge-template.docx"
+    pieces = documents.read(path.name, path.read_bytes()).pieces
+    names = [*knowledge.FIELDS[KnowledgeKind.CASE].values(), "Pattern in the recording", "Tags"]
+    (case,) = (x.text for x in pieces if x.text.startswith("Field | Example"))
+    assert [row.split(" | ")[0] for row in case.split("\n")] == ["Field", "Title", *names]
+    assert any(x.text.startswith("Title | Rule | Tags") for x in pieces)
+    assert {"Cases", "Case 1", "Rules"} <= {x.text for x in pieces if x.heading}

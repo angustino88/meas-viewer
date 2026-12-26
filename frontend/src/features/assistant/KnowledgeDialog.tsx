@@ -11,6 +11,7 @@ import { useLayout } from '../workspace/shortcuts'
 import { Standard, StandardForm, TestResult } from './Standard'
 import { choices, closeSending, type Filter, filtered, foldersOf, sendDocuments, stopSending, tagsIn, TYPES, usable, useSending } from './documents'
 import { type PatternChoice, patternOfEvents } from './pattern'
+import template from './knowledge-template.docx?url'
 
 /** A document has a file instead of a text. */
 type Fill = Omit<KnowledgeInput, 'kind'> & { kind: KnowledgeKind }
@@ -117,6 +118,7 @@ function List({ space, edit, text, setText, go }: { space: string; edit: boolean
       <p className="knowledge-more">
         {!!questions?.length && <button type="button" className="link" title="Questions to the assistant that this knowledge could not answer" onClick={() => go({ show: 'questions' })}>Open questions · {formatCount(questions.length)}</button>}
         <button type="button" className="link" title="Questions with a confirmed answer, to test how good the assistant is" onClick={() => go({ show: 'standard' })}>Standard questions</button>
+        <a href={template} download="Meadas knowledge template.docx" title="A Word file with the fields of cases and rules, to write them down without Meadas">Download template</a>
       </p>
       <SendingState space={space} />
       {busy && <p className="muted small" role="status">The server is reading {count(reading, 'document')}. You can close this page meanwhile.</p>}

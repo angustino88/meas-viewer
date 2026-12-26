@@ -834,6 +834,8 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .knowledge-list.questions { margin-top: 8px; }
 .knowledge-list.questions li { flex-direction: column; gap: 3px; padding: 9px 12px; }
 .knowledge-more { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.knowledge-more a { color: inherit; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
+.knowledge-more a:hover { text-decoration-color: currentColor; }
 .standard-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 6px; }
 .standard-head h3 { flex: 1; min-width: 200px; }
 .knowledge-list.standard { max-height: 32vh; margin-top: 8px; }

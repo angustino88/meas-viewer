@@ -1754,6 +1754,8 @@ Every workspace has a **Knowledge**: under **Share**, or in **Assistant**. It wo
 
 ![A new recording with the pattern of a solved case](docs/manual/pictures/known-problem.webp)
 
+- **Download template** gives a Word file with the fields of cases and rules, for people who write without Meadas. Its texts are copied into the forms by hand:
+  the file itself can only be added as a document, which has no pattern.
 - **Known problems:** a case can have a **pattern**, which is a search for events (up to 10 conditions, and how long they last). **Save as case** in **Events** takes the
   search there, and **This was it: save as case** an event search that is evidence of the cause. The [automatic checks](#automatic-checks) search every new recording of the
   workspace for up to 200 patterns, on all original samples and without an AI. A hit shows the case with its cause and fix above the graph, and
