@@ -129,3 +129,23 @@ def test_many_columns_give_the_same_result_as_single_ones(tmp_path):
         assert np.array_equal(alone.index, together[i].index)
         assert np.array_equal(alone.values, together[i].values, equal_nan=True)
         assert series.statistics(file, [names[i]], 50, 15_000)[0] == stats[i]
+
+
+def test_a_long_range_is_read_in_more_scans(tmp_path, monkeypatch):
+    """So one request does not need more memory for more signals. What it gives is the same."""
+    rng, n, names = np.random.default_rng(4), 10_000, [f"c{i}" for i in range(20)]
+    table = pa.table({"t_ns": np.arange(n), **{x: rng.normal(size=n) for x in names}})
+    file = tmp_path / "long.parquet"
+    pq.write_table(table, file, row_group_size=1000)
+    before = series.view(file, names, 0, n, 500)
+    assert series.memory_of_view(file, 20, 0, n) == 3 * 8 * n * 17
+    assert series.memory_of_view(file, 2, 0, n) == 3 * 8 * n * 3
+    assert series.memory_of_view(file, 2, 2500, 2600) == 3 * 8 * 1000 * 3  # one row group
+    assert series.memory_of_view(file, 2, n, 2 * n) == 0
+
+    monkeypatch.setattr(series, "SCAN_BYTES", 8 * n * 4)
+    assert series.memory_of_view(file, 20, 0, n) == 3 * 8 * n * 4
+    for a, b in zip(before, series.view(file, names, 0, n, 500), strict=True):
+        assert np.array_equal(a.t_ns, b.t_ns) and np.array_equal(a.values, b.values)
+    monkeypatch.setattr(series, "SCAN_BYTES", 1)  # longer than ever: one signal after the other
+    assert len(series.view(file, names, 0, n, 500)) == 20

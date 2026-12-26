@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import numpy as np
 import orjson
 from fastapi import APIRouter, HTTPException, Response
@@ -5,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
 from app.api.deps import CurrentUser, Db, Storage, ready_measurement
+from app.api.reads import Read, shared
 from app.api.schemas import EventQuery, ProbeQuery, SignalQuery, StatisticsQuery, StepQuery
 from app.core.config import get_settings
 from app.domain.models import ChannelGroup, Signal
@@ -56,6 +59,13 @@ def _empty(x: Signal) -> dict:
     }
 
 
+def _facts(x: Signal) -> tuple:
+    """What an answer with this signal depends on, see `Read`"""
+    state = conversion.state_of(x)
+    about = x.id, x.name, x.unit, x.kind, x.discrete, x.value_table, x.file, x.column
+    return *about, state, x.group.error
+
+
 def _by_file(signals: list[Signal]) -> list[tuple[str, list[Signal]]]:
     """Numeric signals that have data, grouped by the file they share."""
     files: dict[str, list[Signal]] = {}
@@ -66,9 +76,10 @@ def _by_file(signals: list[Signal]) -> list[tuple[str, list[Signal]]]:
 
 
 @router.post("/signals/query")
+@shared
 def query_signals(
     measurement_id: str, body: SignalQuery, s: Db, user: CurrentUser, storage: Storage
-) -> Response:
+) -> Response | Read:
     m = ready_measurement(s, measurement_id, user)
     roles.need_signals(user, len(set(body.signal_ids)))
     signals = _signals(s, measurement_id, body.signal_ids)
@@ -82,6 +93,18 @@ def query_signals(
 
     # The total is limited too: 100 signals with 4,000 points each would be slow to draw.
     limit = max(min(limit, get_settings().max_points_total // len(signals)), 200)
+    files = _by_file(signals)
+    memory = [series.memory_of_view(folder / f, len(x), start, end) for f, x in files]
+    return Read(
+        ("view", m.id, m.duration_ns, *map(_facts, signals), start, end, limit),
+        max(memory, default=0),  # one file after the other
+        lambda: _views(signals, folder, start, end, limit, m.duration_ns),
+    )
+
+
+def _views(
+    signals: list[Signal], folder: Path, start: int, end: int, limit: int, duration_ns: int | None
+) -> Response:
     result = {x.id: _not_ready(x) or _empty(x) for x in signals}
     for file, members in _by_file(signals):
         views = series.view(folder / file, [x.column for x in members], start, end, limit)
@@ -99,7 +122,7 @@ def query_signals(
             }
     result = list(result.values())
     pending = any(r["status"] == "pending" for r in result)
-    return _json({"duration_ns": m.duration_ns, "signals": result}, 202 if pending else 200)
+    return _json({"duration_ns": duration_ns, "signals": result}, 202 if pending else 200)
 
 
 def _probe_out(p: series.Probe, x: Signal) -> dict:
@@ -164,14 +187,23 @@ def step(measurement_id: str, body: StepQuery, s: Db, user: CurrentUser, storage
 
 
 @router.post("/statistics")
+@shared
 def statistics(
     measurement_id: str, body: StatisticsQuery, s: Db, user: CurrentUser, storage: Storage
-) -> Response:
+) -> Read:
     ready_measurement(s, measurement_id, user)
     folder = storage.processed_dir(measurement_id)
     start, end = sorted((body.start_ns, body.end_ns))
     roles.need_signals(user, len(set(body.signal_ids)))
     signals = _signals(s, measurement_id, body.signal_ids)
+    return Read(
+        ("statistics", measurement_id, *map(_facts, signals), start, end),
+        0,  # DuckDB has a limit of its own
+        lambda: _statistics(signals, folder, start, end),
+    )
+
+
+def _statistics(signals: list[Signal], folder: Path, start: int, end: int) -> Response:
     result = {x.id: _not_ready(x) or {"id": x.id, "status": "unsupported"} for x in signals}
     for file, members in _by_file(signals):
         rows = series.statistics(folder / file, [x.column for x in members], start, end)
