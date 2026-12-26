@@ -769,6 +769,24 @@ export const SCENES = {
     await page.waitForSelector('.knowledge-dialog[open] li')
     return around('.knowledge-dialog', 0)
   },
+  'assistant-wrong': async (t) => {
+    await t.size(1240, 900)
+    await t.open('vehicle', { lanes: ['WheelSpeedFL', 'BrakePressure'], view: [62, 72], bottom: 'assistant', list: false })
+    await higher(t, 480)
+    await analyzed(t)
+    await t.button('This was not it').first().click()
+    await t.page.fill('.cause-wrong input', 'The tire is new, and it still happens')
+    return t.around('.bottom', 0)
+  },
+  'open-questions': async ({ files, page, around, button, size }) => {
+    await size(1240, 800)
+    await files('drives')
+    await button('Shared with 1').click()
+    await button('Knowledge').click()
+    await page.getByRole('button', { name: /^Open questions/ }).click()
+    await page.waitForSelector('.questions li')
+    return around('.knowledge-dialog', 0)
+  },
   'knowledge-add': async ({ files, page, around, button, size }) => {
     await size(1240, 800)
     await files('drives')

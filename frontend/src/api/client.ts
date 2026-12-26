@@ -1,5 +1,5 @@
 import type {
-  AccessRequest, AiFoundList, Analysis, AnalysisInput, AnalysisRow, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeText, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Duplicate, EventList, EventQuery, ExportRequest, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
+  AccessRequest, AiFoundList, Analysis, AnalysisInput, AnalysisRow, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeText, OpenQuestion, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Duplicate, EventList, EventQuery, ExportRequest, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
   Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ComparedFiles, KeptComparison, ReviewedFiles, Match, Membership, MembershipRow, MailReport, Notifications, Topic, RoleChange, Folder, FoundPerson, LinkAccess, Room, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   NamedSignal, NamesSource, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows, VideoState,
 } from './types'
@@ -287,6 +287,9 @@ export const api = {
   stopAnalysis: (id: string, analysis: string) => send<Analysis>('POST', `${m(id)}/ai/analyses/${analysis}/stop`),
   continueAnalysis: (id: string, analysis: string) => send<Analysis>('POST', `${m(id)}/ai/analyses/${analysis}/continue`),
   removeAnalysis: (id: string, analysis: string) => send<void>('DELETE', `${m(id)}/ai/analyses/${analysis}`),
+  ruleOut: (id: string, analysis: string, cause: number, body: { ruled_out: boolean; note?: string }) => send<Analysis>('PUT', `${m(id)}/ai/analyses/${analysis}/causes/${cause}`, body),
+  openQuestions: (workspace: string) => request<OpenQuestion[]>(at('/knowledge/questions', workspace)),
+  closeQuestion: (workspace: string, analysis: string) => send<void>('POST', at(`/knowledge/questions/${analysis}/close`, workspace)),
   knowledge: (workspace: string) => request<KnowledgeEntry[]>(at('/knowledge', workspace)),
   searchKnowledge: (workspace: string, text: string, tags: string[]) => request<KnowledgeHit[]>(`/knowledge/search?${new URLSearchParams([['workspace', workspace], ['text', text], ...tags.map((x) => ['tag', x])])}`),
   knowledgeSummary: (workspace: string) => request<{ waiting: number; sets: { tags: string[]; count: number }[] }>(at('/knowledge/summary', workspace)),

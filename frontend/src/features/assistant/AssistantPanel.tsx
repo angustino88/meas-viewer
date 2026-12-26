@@ -1,7 +1,7 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import type { Analysis, AnalysisRow, AnalysisStep, Group, Offer } from '../../api/types'
+import type { Analysis, AnalysisRow, AnalysisStep, Cause, Group, Offer } from '../../api/types'
 import { download } from '../../shared/download'
 import { formatSeconds } from '../../shared/format'
 import { Icon, type IconName, IconButton, Notice, Spinner } from '../../shared/ui'
@@ -11,7 +11,7 @@ import { reloadBookmarks } from '../analysis/bookmarks'
 import { useSpaces } from '../spaces/spaces'
 import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
-import { accept, askAssistant, caseOf, draw, forget, goTo, keep, LIKELIHOOD, lookingAt, OFFERS, offerText, setAssistantTags, STATES, timeOf, useAnalyses, useAnalysis, useAssistant, useAssistantTags } from './assistant'
+import { accept, askAssistant, caseOf, draw, forget, goTo, keep, LIKELIHOOD, lookingAt, OFFERS, offerText, ruledOut, setAssistantTags, STATES, timeOf, useAnalyses, useAnalysis, useAssistant, useAssistantTags } from './assistant'
 import { KnowledgeDialog, type KnowledgeView, TagChips } from './KnowledgeDialog'
 import { reportName, reportPage } from './report'
 
@@ -174,6 +174,7 @@ const OFFER_ICONS: Record<Offer['kind'], IconName> = { signals: 'wave', events: 
 function Report({ x, place, evidence, know }: { x: Analysis; place: Place; evidence: (ids: string[]) => ReactNode; know: OpenKnowledge }) {
   const { groups, mine, measurementId } = place
   const { summary, causes, advice, offers, open } = x.result!
+  const from = { measurement_id: measurementId, analysis_id: x.id, tags: x.tags }
   const texts = (kind: 'fix' | 'test') => advice.filter((a) => a.kind === kind)
   const list = (title: string, items: typeof advice) => !!items.length && (
     <section>
@@ -189,14 +190,11 @@ function Report({ x, place, evidence, know }: { x: Analysis; place: Place; evide
           <h4>Possible causes</h4>
           <ul>
             {causes.map((c, i) => (
-              <li key={i}>
-                <span className={`likelihood ${c.likelihood}`}>{LIKELIHOOD[c.likelihood]}</span> <b>{c.title}</b> {evidence(c.evidence)}
-                {c.why && <p className="lines">{c.why}</p>}
-                {!c.evidence.length && <p className="muted small">Nothing in this recording shows it.</p>}
-                {mine && know && <button type="button" className="link small" title="Write it into the knowledge, so that the next analysis finds it" onClick={() => know({ show: 'form', fill: { ...caseOf(x.question, x.result!, i), measurement_id: measurementId } })}>This was it: save as case</button>}
-              </li>
+              <CauseRow key={i} cause={c} number={i} x={x} measurementId={measurementId} evidence={evidence(c.evidence)}
+                save={mine && know ? () => know({ show: 'form', fill: { ...caseOf(x.question, x.result!, i), ...from } }) : null} />
             ))}
           </ul>
+          {causes.every((_, i) => x.ruled_out[i]) && <p>None of these was it. Until somebody writes a case for it, the question is under <b>Open questions</b> in the knowledge.{mine && know && <> <button type="button" className="link" onClick={() => know({ show: 'form', fill: { kind: 'case', title: '', symptom: x.question, ...from } })}>I know what it was: write a case</button></>}</p>}
         </section>
       )}
       {!!offers.length && <section><h4>Next steps</h4><ul className="offers">{offers.map((o, i) => <OfferRow key={i} offer={o} groups={groups} mine={mine} measurementId={measurementId} />)}</ul></section>}
@@ -205,6 +203,38 @@ function Report({ x, place, evidence, know }: { x: Analysis; place: Place; evide
       {!!open.length && <section><h4>What is still open</h4><ul>{open.map((o, i) => <li key={i}>{o}</li>)}</ul></section>}
       <p className="muted small">The AI can be wrong. Please check the steps that it relies on.</p>
     </div>
+  )
+}
+
+/** `save`: writes it down as a case, for people who can edit the workspace. They can also say that it was wrong. */
+function CauseRow({ cause: c, number, x, measurementId, evidence, save }: { cause: Cause; number: number; x: Analysis; measurementId: string; evidence: ReactNode; save: (() => void) | null }) {
+  const client = useQueryClient()
+  const [note, setNote] = useState<string | null>(null) // null: the form is closed
+  const out = x.ruled_out[number]
+  const say = useMutation({
+    mutationFn: (ruled_out: boolean) => api.ruleOut(measurementId, x.id, number, { ruled_out, note: note ?? '' }),
+    onSuccess: (now) => { setNote(null); keep(measurementId, now); void client.invalidateQueries({ queryKey: ['knowledge'] }) },
+  })
+  return (
+    <li className={out ? 'ruled-out' : ''}>
+      <span className={`likelihood ${out ? 'low' : c.likelihood}`}>{out ? 'Ruled out' : LIKELIHOOD[c.likelihood]}</span> <b>{c.title}</b> {evidence}
+      {out && <p className="lines">{ruledOut(out)}</p>}
+      {c.why && <p className="lines">{c.why}</p>}
+      {!c.evidence.length && <p className="muted small">Nothing in this recording shows it.</p>}
+      {save && (out ? <button type="button" className="link small" disabled={say.isPending} onClick={() => say.mutate(false)}>Undo</button> : note === null ? (
+        <span className="cause-links">
+          <button type="button" className="link small" title="Write it into the knowledge, so that the next analysis finds it" onClick={save}>This was it: save as case</button>
+          <button type="button" className="link small" title="The next question about this recording looks for other causes" onClick={() => setNote('')}>This was not it</button>
+        </span>
+      ) : (
+        <form className="cause-wrong" onSubmit={(e) => { e.preventDefault(); say.mutate(true) }}>
+          <input autoFocus aria-label="How do you know?" placeholder="How do you know? For example: the tire is new" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setNote(null) } }} />
+          <button type="submit" className="primary" disabled={say.isPending}>Rule out</button>
+          <button type="button" onClick={() => setNote(null)}>Cancel</button>
+        </form>
+      ))}
+      {say.error && <Notice tone="error">{say.error.message}</Notice>}
+    </li>
   )
 }
 

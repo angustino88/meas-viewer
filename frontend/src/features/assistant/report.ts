@@ -1,5 +1,5 @@
 import type { Analysis, Group } from '../../api/types'
-import { LIKELIHOOD, OFFERS, offerText } from './assistant'
+import { LIKELIHOOD, OFFERS, offerText, ruledOut } from './assistant'
 
 const SIGNS: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
 /** Texts come from files, people and the AI, so nothing in them can be a part of the page. */
@@ -24,7 +24,7 @@ export function reportPage(x: Analysis, filename: string, groups: Group[]): stri
 ${x.tags.length ? `<p class="muted">Knowledge for ${e(x.tags.join(', '))}</p>
 ` : ''}<p class="muted">Written by an AI from the results below. It can be wrong, so please check it.</p>
 ${result ? `${lines(result.summary)}
-${part('Possible causes', result.causes.map((c) => `<h3>${e(c.title)} <span class="muted">(${LIKELIHOOD[c.likelihood].toLowerCase()})</span></h3>${lines(c.why)}${evidence(c.evidence)}`))}
+${part('Possible causes', result.causes.map((c, i) => `<h3>${e(c.title)} <span class="muted">(${x.ruled_out[i] ? 'ruled out' : LIKELIHOOD[c.likelihood].toLowerCase()})</span></h3>${x.ruled_out[i] ? `<p class="lines">${e(ruledOut(x.ruled_out[i]))}</p>` : ''}${lines(c.why)}${evidence(c.evidence)}`))}
 ${part('Fixes', advice('fix'))}
 ${part('Further tests', advice('test'))}
 ${part('To look at in Meadas', result.offers.map((o) => `<h3>${e(o.title)}</h3><p class="muted">${OFFERS[o.kind]}: ${e(offerText(o, groups))}</p>`))}

@@ -59,7 +59,16 @@ const REPORT = (S) => ({
   ],
   open: ['The recording has no signal for the state of the road.'],
 })
+/** A question that the knowledge cannot answer, for the list of open questions. */
+const UNKNOWN = {
+  steps: [{ action: 'search_knowledge', text: 'steering wheel vibration', why: 'Has the team seen this before?' }, { action: 'finish', why: 'The knowledge has nothing about it.' }],
+  report: {
+    summary: 'The recording does not show why the steering wheel vibrates.',
+    causes: [{ title: 'A front wheel is not balanced', likelihood: 'low', why: 'This is a usual cause at this speed.', evidence: [] }], advice: [], offers: [], open: [],
+  },
+}
 function assistant(question, reporting) {
+  if (question.includes('vibrate')) return reporting ? UNKNOWN.report : UNKNOWN.steps[question.match(/^E\d+: /gm)?.length ?? 0]
   const known = question.match(/^Signals so far: (.*)$/m)?.[1] ?? ''
   const S = (name) => known.match(new RegExp(`(S\\d+) ${name}\\b`))?.[1] ?? name
   if (reporting) return REPORT(S)

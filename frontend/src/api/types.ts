@@ -554,7 +554,9 @@ export interface KnowledgeEntry {
 export interface Passage { number: number; page: number | null; heading: string; text: string }
 export interface KnowledgeText extends KnowledgeEntry { parts: Passage[] }
 export interface KnowledgeHit extends Passage { entry: KnowledgeEntry }
-export interface KnowledgeInput { kind: 'case' | 'rule'; title: string; symptom?: string; cause?: string; fix?: string; text?: string; measurement_id?: string; tags?: string[]; outdated?: boolean }
+export interface KnowledgeInput { kind: 'case' | 'rule'; title: string; symptom?: string; cause?: string; fix?: string; text?: string; measurement_id?: string; analysis_id?: string; tags?: string[]; outdated?: boolean }
+/** What the knowledge could not answer. nothing: nothing in it has helped, wrong: people have ruled out all causes. */
+export interface OpenQuestion { id: string; measurement_id: string; filename: string; question: string; by: string; created_at: string; why: 'nothing' | 'wrong'; searched: string[]; ruled_out: string[]; tags: string[] }
 
 /** A question to the assistant about a recording. The browser asks for each step. */
 export type AnalysisState = 'running' | 'done' | 'stopped' | 'failed'
@@ -580,7 +582,7 @@ export type Offer = { title: string } & (
 export interface Cause { title: string; why: string; likelihood: 'high' | 'medium' | 'low'; evidence: string[] }
 export interface Advice { kind: 'fix' | 'test'; text: string; why: string; evidence: string[] }
 export interface AnalysisResult { summary: string; causes: Cause[]; advice: Advice[]; offers: Offer[]; open: string[] }
-export interface Analysis extends AnalysisRow { tags: string[]; error: string | null; steps: AnalysisStep[]; most_steps: number; result: AnalysisResult | null }
+export interface Analysis extends AnalysisRow { tags: string[]; error: string | null; steps: AnalysisStep[]; most_steps: number; result: AnalysisResult | null; ruled_out: Record<number, { by: string; note: string; at: string }> }
 export interface AnalysisInput { question: string; where: string; tags: string[]; signals: string[]; start_ns?: number; end_ns?: number }
 export type Match =
   | { status: 'found'; how: 'same' | 'link'; signal: MatchedSignal }

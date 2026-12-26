@@ -12,6 +12,7 @@ from app.domain.models import (
     FeedbackKind,
     FeedbackPriority,
     FeedbackState,
+    Gap,
     KnowledgeKind,
     KnowledgeState,
     Measurement,
@@ -1022,6 +1023,7 @@ class KnowledgeIn(BaseModel):
     fix: Paragraphs = ""
     text: Paragraphs = ""  # of a rule
     measurement_id: str | None = None  # where the case was found
+    analysis_id: str | None = None  # the open question that it answers
     tags: KnowledgeTags = []
     outdated: bool = False
 
@@ -1132,12 +1134,39 @@ class AnalysisStep(BaseModel):
     recordings: list[dict]
 
 
+class RuledOut(BaseModel):
+    by: str
+    note: str
+    at: datetime
+
+
+class RuleOutIn(BaseModel):
+    ruled_out: bool
+    note: str = Field(default="", max_length=500)
+
+
+class OpenQuestion(BaseModel):
+    """What the knowledge could not answer"""
+
+    id: str  # of the analysis
+    measurement_id: str
+    filename: str
+    question: str
+    by: str
+    created_at: datetime
+    why: Gap
+    searched: list[str]  # the words that the assistant looked for in the knowledge
+    ruled_out: list[str]  # causes, each with why it was wrong
+    tags: list[str]  # of the knowledge that was used, empty: all
+
+
 class AnalysisOut(AnalysisRow):
     tags: list[str]  # of the knowledge that was used, empty: all
     error: str | None
     steps: list[AnalysisStep]
     most_steps: int
     result: dict | None  # see agent.py
+    ruled_out: dict[int, RuledOut]  # by the number of the cause
 
 
 class AnalysisNext(AnalysisOut):

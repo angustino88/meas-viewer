@@ -4,9 +4,9 @@ services/agent.py. The proxy in front waits longer for addresses with /ai/."""
 from fastapi import APIRouter, Response
 
 from app.api.deps import CurrentUser, Db, Storage, needs, ready_measurement
-from app.api.schemas import AnalysisIn, AnalysisNext, AnalysisOut, AnalysisRow
+from app.api.schemas import AnalysisIn, AnalysisNext, AnalysisOut, AnalysisRow, RuleOutIn
 from app.domain.models import Analysis, User
-from app.services import agent, roles
+from app.services import agent, open_questions, roles
 
 router = APIRouter(prefix="/measurements/{measurement_id}/ai/analyses", tags=["ai"])
 FOR_MEMBERS = needs(roles.Feature.AI)
@@ -31,6 +31,7 @@ def _whole(a: Analysis, user: User) -> dict:
         "steps": a.steps,
         "most_steps": agent.MOST_STEPS,
         "result": a.result,
+        "ruled_out": a.ruled_out,
     }
 
 
@@ -83,6 +84,18 @@ def resume(measurement_id: str, analysis_id: str, s: Db, user: CurrentUser) -> A
     m = ready_measurement(s, measurement_id, user)
     a = agent.find(s, user, m, analysis_id, own=True)
     agent.go_on(s, a)
+    s.commit()
+    return AnalysisOut(**_whole(a, user))
+
+
+@router.put("/{analysis_id}/causes/{number}")
+def rule_out(
+    measurement_id: str, analysis_id: str, number: int, body: RuleOutIn, s: Db, user: CurrentUser
+) -> AnalysisOut:
+    """People know that this cause was wrong, or take that back."""
+    m = ready_measurement(s, measurement_id, user)
+    a = agent.find(s, user, m, analysis_id)
+    open_questions.rule_out(s, user, m, a, number, body.ruled_out, body.note)
     s.commit()
     return AnalysisOut(**_whole(a, user))
 

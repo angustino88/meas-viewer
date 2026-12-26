@@ -17,11 +17,12 @@ from app.api.schemas import (
     KnowledgeSet,
     KnowledgeSummary,
     KnowledgeText,
+    OpenQuestion,
     PassageOut,
 )
 from app.decoders.documents import EXTENSIONS
 from app.domain.models import Knowledge, KnowledgeKind, KnowledgePart, User
-from app.services import knowledge, workspaces
+from app.services import knowledge, open_questions, workspaces
 from app.services.workspaces import Role
 
 router = APIRouter(prefix="/knowledge", tags=["knowledge"])
@@ -66,6 +67,18 @@ def summary(s: Db, w: OpenWorkspace) -> KnowledgeSummary:
     waiting, together = knowledge.summary(s, w.id)
     sets = [KnowledgeSet(tags=list(tags), count=n) for tags, n in together.items()]
     return KnowledgeSummary(waiting=waiting, sets=sets)
+
+
+@router.get("/questions")
+def list_questions(s: Db, w: OpenWorkspace) -> list[OpenQuestion]:
+    """What the assistant could not answer with this knowledge"""
+    return [OpenQuestion(**x) for x in open_questions.listed(s, w.id)]
+
+
+@router.post("/questions/{analysis_id}/close", status_code=204)
+def close_question(analysis_id: str, s: Db, w: EditWorkspace) -> None:
+    open_questions.close(s, w.id, analysis_id)
+    s.commit()
 
 
 @router.post("/known")
@@ -120,6 +133,8 @@ def _save(
         s, workspace_id, user.id, KnowledgeKind(body.kind), body.title, texts, recording, x,
         body.tags, body.outdated,
     )  # fmt: skip
+    if body.analysis_id:
+        open_questions.close(s, workspace_id, body.analysis_id)
     s.commit()
     return KnowledgeOut(**_out(x))
 

@@ -34,7 +34,7 @@ from app.domain.models import (
     utcnow,
 )
 from app.processing.formula import FormulaError
-from app.services import agent_tools, ai
+from app.services import agent_tools, ai, open_questions
 from app.services.agent_tools import (
     FUNCTION_NAMES,
     Condition,
@@ -170,6 +170,7 @@ How to work:
 what fits.
 - Look at the time right before and during an event, and compare it with a time without it.
 - A limit from the knowledge is better than one that you assume.
+- Causes that people have ruled out for this recording were wrong. Look for others.
 - Do not do the same twice. If an action finds nothing, try other words or limits.
 - `why` says in one short sentence what you want to know with this step, in the language of the \
 question.
@@ -184,7 +185,7 @@ results do not answer the question, say so.
 - `causes`: possible causes, the most likely one first, at most 5. `likelihood` is high only if \
 the results prove it and nothing speaks against it. `why` says what speaks for and against it. \
 `evidence` lists the steps that show it, such as ["E2", "E5"]. If the question does not ask for a \
-cause, the list is empty.
+cause, the list is empty. Leave out what people have ruled out for this recording.
 - `advice`: at most 6. `kind` is "fix" for something to change on the vehicle, in the software or \
 in the DBC file, and "test" for a measurement or check to do next. Say exactly what, where and how.
 - `offers`: at most 5 things that the user can open in the tool with one click. `kind` is \
@@ -368,7 +369,8 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
             question = f"{about}\n\n{_told(steps)}"
             report = _ask(_WRITE, question, _Report, asker)
             result = _checked(report, steps, tools({}), m)
-            _save(s, analysis_id, state=AnalysisState.DONE, result=result, signals=known)
+            gap = open_questions.gap_of(steps, result) if place else None
+            _save(s, analysis_id, state=AnalysisState.DONE, result=result, signals=known, gap=gap)
             return False
         steps.append(_new_step(action, steps))
     step = steps[-1]
@@ -507,6 +509,9 @@ def _about(s: Session, m: Measurement, a: Analysis, tools: Tools) -> str:
             f"{seconds(b.start_ns)} to {seconds(b.end_ns)}: {' '.join(b.text.split())[:200]}"
             for b in marks
         ]
+    if tools.workspace_id and (wrong := open_questions.told(s, m, a)):
+        lines.append("Causes that people have ruled out for this recording:")
+        lines += wrong
     if a.steps:
         named = _signals(s, m, a.signals.values())
         lines.append(f"Signals so far: {', '.join(map(tools.named, named))[:8000] or 'none'}")

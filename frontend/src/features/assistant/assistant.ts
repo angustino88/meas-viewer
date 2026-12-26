@@ -176,6 +176,9 @@ export function accept(offer: Exclude<Offer, { kind: 'bookmark' }>, groups: Grou
   } else useLayout.setState({ computing: { signal: null, draft: readable(offer, groups) } })
 }
 
+/** Why a cause was wrong, as a person has said it. */
+export const ruledOut = ({ by, note }: Analysis['ruled_out'][number]) => `Not it, says ${by}${note ? `: ${note}` : '.'}`
+
 /** The start of a case for the knowledge. The user corrects it: only what was really the cause helps the next time. */
 export function caseOf(question: string, result: AnalysisResult, cause: number): KnowledgeInput {
   const { title, why } = result.causes[cause]!

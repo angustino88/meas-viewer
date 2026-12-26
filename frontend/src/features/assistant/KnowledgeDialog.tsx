@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import type { KnowledgeEntry, KnowledgeInput, KnowledgeKind, Passage } from '../../api/types'
+import type { KnowledgeEntry, KnowledgeInput, KnowledgeKind, OpenQuestion, Passage } from '../../api/types'
 import { formatBytes, formatCount } from '../../shared/format'
 import { Dialog, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { readTags } from '../files/folders'
@@ -9,11 +9,12 @@ import { choices, closeSending, type Filter, filtered, foldersOf, sendDocuments,
 
 /** A document has a file instead of a text. */
 type Fill = Omit<KnowledgeInput, 'kind'> & { kind: KnowledgeKind }
-/** What the window shows: all entries, one of them, files that were chosen, or a form. */
+/** What the window shows: all entries, one of them, files that were chosen, what the knowledge could not answer, or a form. */
 export type KnowledgeView =
   | { show: 'list' }
   | { show: 'entry'; id: string; part?: number }
   | { show: 'add'; files: File[] }
+  | { show: 'questions' }
   | { show: 'form'; old?: KnowledgeEntry; fill: Fill }
 
 const KINDS: Record<KnowledgeKind, string> = { document: 'Document', case: 'Case', rule: 'Rule' }
@@ -44,7 +45,8 @@ function Content({ space, edit, start }: { space: string; edit: boolean; start: 
       {view.show === 'list' ? <List space={space} edit={edit} text={text} setText={setText} go={setView} />
         : view.show === 'entry' ? <Entry key={view.id} id={view.id} part={view.part} edit={edit} go={setView} />
           : view.show === 'add' ? <Add space={space} files={view.files} done={back} />
-            : <Form space={space} old={view.old} fill={view.fill} done={(x) => setView({ show: 'entry', id: x.id })} />}
+            : view.show === 'questions' ? <Questions space={space} edit={edit} go={setView} />
+              : <Form space={space} old={view.old} fill={view.fill} done={(x) => setView({ show: 'entry', id: x.id })} />}
     </>
   )
 }
@@ -61,6 +63,7 @@ function List({ space, edit, text, setText, go }: { space: string; edit: boolean
   const found = useQuery({ queryKey: ['knowledge', space, 'search', wanted, filter.tags], queryFn: () => api.searchKnowledge(space, wanted, filter.tags), enabled: !!wanted, staleTime: 0, placeholderData: keepPreviousData })
   const busy = reading > 0
   useEffect(() => { if (!busy) void client.invalidateQueries({ queryKey: ['knowledge', space, 'list'] }) }, [busy, client, space])
+  const { data: questions } = useQuestions(space)
   const sending = useSending((s) => s.now?.running)
   const error = all.error ?? (wanted ? found.error : null)
   const searching = !!text.trim()
@@ -90,6 +93,7 @@ function List({ space, edit, text, setText, go }: { space: string; edit: boolean
           </>
         )}
       </div>
+      {!!questions?.length && <p><button type="button" className="link" title="Questions to the assistant that this knowledge could not answer" onClick={() => go({ show: 'questions' })}>Open questions · {formatCount(questions.length)}</button></p>}
       <SendingState space={space} />
       {busy && <p className="muted small" role="status">The server is reading {count(reading, 'document')}. You can close this page meanwhile.</p>}
       {error && <Notice tone="error">{error.message}</Notice>}
@@ -185,6 +189,45 @@ function Chosen({ space, of, all, choose }: { space: string; of: KnowledgeEntry[
       )}
       {error && <Notice tone="error">{error.message}</Notice>}
     </div>
+  )
+}
+
+const useQuestions = (space: string) => useQuery({ queryKey: ['knowledge', space, 'questions'], queryFn: () => api.openQuestions(space), staleTime: 0 })
+const WHY: Record<OpenQuestion['why'], string> = { nothing: 'Nothing in the knowledge has helped.', wrong: 'All causes that the assistant proposed were wrong.' }
+
+/** What is missing in the knowledge. A question leaves this list when somebody writes an entry for it, or closes it. */
+function Questions({ space, edit, go }: { space: string; edit: boolean; go: (view: KnowledgeView) => void }) {
+  const client = useQueryClient()
+  const { data, error } = useQuestions(space)
+  const close = useMutation({ mutationFn: (id: string) => api.closeQuestion(space, id), onSuccess: () => client.invalidateQueries({ queryKey: ['knowledge', space, 'questions'] }) })
+  const failed = error ?? close.error
+  return (
+    <>
+      <h3>Open questions</h3>
+      <p className="muted small">The assistant could not answer these with the knowledge of this workspace. Write down what you find out, so that the next answer is better.</p>
+      {failed && <Notice tone="error">{failed.message}</Notice>}
+      {!data && !error && <Spinner label="Loading" />}
+      {data?.length === 0 && <p className="empty">No question is open.</p>}
+      {!!data?.length && (
+        <ul className="knowledge-list questions">
+          {data.map((x) => (
+            <li key={x.id}>
+              <b className="lines">{x.question}</b>
+              <span className="muted small"><a href={`#/m/${x.measurement_id}`}>{x.filename}</a> · {x.by} · {date(x.created_at)}</span>
+              <span className="small">{WHY[x.why]}{x.searched.length > 0 && ` Searched: ${x.searched.join('; ')}.`}</span>
+              {x.ruled_out.length > 0 && <span className="small lines">Ruled out: {x.ruled_out.join('; ')}</span>}
+              {edit && (
+                <span className="question-actions">
+                  <button type="button" onClick={() => go({ show: 'form', fill: { kind: 'case', title: '', symptom: x.question, measurement_id: x.measurement_id, analysis_id: x.id, tags: x.tags } })}><Icon name="plus" /> Write a case</button>
+                  <button type="button" onClick={() => go({ show: 'form', fill: { kind: 'rule', title: '', analysis_id: x.id, tags: x.tags } })}><Icon name="plus" /> Write a rule</button>
+                  <button type="button" title="Take it off this list without writing something down" disabled={close.isPending} onClick={() => close.mutate(x.id)}>Close question</button>
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   )
 }
 
@@ -300,7 +343,7 @@ function Form({ space, old, fill, done }: { space: string; old?: KnowledgeEntry;
           {field('symptom', 'Symptom', 'How the problem was noticed, and in which signals or messages')}
           {field('cause', 'Cause', 'What was really wrong')}
           {field('fix', 'Fix', 'What has helped')}
-          {now.measurement_id && <p className="muted small">The case is linked to this recording. Please correct what the AI has written: the next analysis relies on it.</p>}
+          {now.measurement_id && <p className="muted small">The case is linked to {fill.cause ? 'this recording. Please correct what the AI has written: the next analysis relies on it.' : 'the recording of the question.'}</p>}
         </>
       ) : now.kind === 'rule' && field('text', 'Rule', 'BatteryVoltage must stay above 9 V while EngineState is Cranking.', 5)}
       <TagInput value={tags} set={setTags} known={tagsIn(summary?.sets ?? []).map((x) => x.tag)} hint="What it is for, such as the project, the vehicle and the version. Without a tag, it is for everything" />

@@ -431,3 +431,129 @@ def test_only_the_knowledge_of_the_chosen_tags_is_used(client, blf, endpoint):
     done = step(client, blf["id"], a)
     text = done["steps"][0]["text"]
     assert "“New” (Release 4)" in text and "Old" not in text
+
+
+def cause(client, mid, a, number=0, status=200, **body):
+    r = client.put(url(mid, a["id"], "causes", str(number)), json={"ruled_out": True, **body})
+    assert r.status_code == status, r.text
+    return r.json()
+
+
+def open_questions(client, **where):
+    r = client.get(f"{API}/knowledge/questions", params=where)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+CAUSES = [
+    {"title": "Worn tire", "likelihood": "high", "evidence": ["E1"]},
+    {"title": "Wet road", "likelihood": "low", "evidence": []},
+]
+LOOK = action("search_knowledge", text="brake light")
+
+
+def test_causes_that_were_wrong(client, blf, endpoint):
+    rule = {"kind": "rule", "title": "Brake light", "text": "BrakeActive must be Pressed."}
+    client.post(f"{API}/knowledge", json=rule)
+    mid = blf["id"]
+    a = ask(client, mid)
+    cause(client, mid, a, status=404)  # there is no answer yet
+    endpoint.says(LOOK, FINISH, report(causes=CAUSES))
+    a = run(client, mid, a)
+    assert a["ruled_out"] == {} and open_questions(client) == [], "the knowledge has helped"
+    cause(client, mid, a, 2, status=404)
+    a = cause(client, mid, a, note=" It was\nnew ")
+    assert a["ruled_out"]["0"]["by"] == "Test" and a["ruled_out"]["0"]["note"] == "It was\nnew"
+    assert open_questions(client) == [], "the other one can still be right"
+    cause(client, mid, a, 1)
+    (x,) = open_questions(client)
+    assert (x["id"], x["measurement_id"], x["question"]) == (a["id"], mid, QUESTION)
+    assert x["why"] == "wrong" and x["searched"] == ["brake light"]
+    assert x["ruled_out"] == ["Worn tire (It was\nnew)", "Wet road"]
+
+    # The next question about this recording knows it, in the steps and for the answer.
+    endpoint.says(FINISH, report())
+    run(client, mid, ask(client, mid))
+    for sent in endpoint.asked[-2:]:
+        told = sent["messages"][1]["content"]
+        assert "ruled out for this recording:\n- Worn tire (It was new)\n- Wet road" in told
+    # But not when the AI may only see other signals than before.
+    endpoint.says(FINISH, report())
+    run(client, mid, ask(client, mid, where="CAN 1"))
+    assert "Worn tire" not in endpoint.question()
+
+    assert cause(client, mid, a, 1, ruled_out=False)["ruled_out"].keys() == {"0"}
+    assert open_questions(client) == []
+
+
+def test_what_the_knowledge_could_not_answer(client, blf, endpoint):
+    rule = {"kind": "rule", "title": "Brake light", "text": "BrakeActive must be Pressed."}
+    client.post(f"{API}/knowledge", json=rule)
+    mid, no_proof = blf["id"], [{**CAUSES[0], "evidence": []}]
+
+    def asked(*said):
+        endpoint.says(*said)
+        return run(client, mid, ask(client, mid))["id"]
+
+    asked(LOOK, FINISH, report())  # it only asks for facts, and there were some
+    asked(FINISH, report(causes=no_proof))  # it has not looked
+    assert open_questions(client) == []
+    unused = asked(LOOK, FINISH, report(causes=no_proof))
+    # The second search is the same, so it is only told once.
+    endpoint.says(*[action("search_knowledge", text="xylophone")] * 2, FINISH, report())
+    nothing = run(client, mid, ask(client, mid, tags=["Release 4"]))["id"]
+    found = open_questions(client)
+    assert [x["id"] for x in found] == [nothing, unused]
+    assert [x["why"] for x in found] == ["nothing", "nothing"]
+    assert found[0]["searched"] == ["xylophone"]
+    assert [x["tags"] for x in found] == [["Release 4"], []]
+
+    # A case for it answers the question, and so does closing it.
+    case = {
+        "kind": "case",
+        "title": "Xylophone",
+        "symptom": "A",
+        "cause": "B",
+        "analysis_id": nothing,
+    }
+    assert client.post(f"{API}/knowledge", json=case).status_code == 201
+    assert [x["id"] for x in open_questions(client)] == [unused]
+    assert client.post(f"{API}/knowledge/questions/{unused}/close").status_code == 204
+    assert open_questions(client) == []
+    # It comes back when people find out that the answer was wrong.
+    cause(client, mid, {"id": unused})
+    assert [x["why"] for x in open_questions(client)] == ["wrong"]
+
+
+@pytest.mark.usefixtures("entra")
+def test_who_can_say_what_was_wrong(samples, endpoint):
+    (ann, _), (bob, bobs), (eve, _) = person("Ann"), person("Bob"), person("Eve")
+    space = create(ann, "Cars")
+    m = add(ann, samples, space)
+    mid, where = m.rsplit("/", 1)[-1], {"workspace": space}
+    endpoint.says(LOOK, FINISH, report(causes=CAUSES[:1]))
+    a = run(ann, mid, ask(ann, mid))
+    done = f"{API}/knowledge/questions/{a['id']}/close"
+    assert bob.get(f"{API}/knowledge/questions", params=where).status_code == 404
+    cause(bob, mid, a, status=404)
+
+    share(ann, space, bobs)
+    assert len(open_questions(bob, **where)) == 1
+    cause(bob, mid, a, status=403)
+    assert bob.post(done, params=where).status_code == 403
+    # From another workspace, nothing happens to it.
+    assert bob.post(done).status_code == 204
+    assert ann.post(done).status_code == 204
+    assert len(open_questions(ann, **where)) == 1
+    cause(ann, mid, a, note="Secret")
+
+    # Who only sees the recording does not learn what was said about it, and leaves no question.
+    assert ann.patch(m, json={"shared": True}).status_code == 200
+    endpoint.says(LOOK, FINISH, report(causes=CAUSES[:1]))
+    other = run(eve, mid, ask(eve, mid))
+    assert "Secret" not in json.dumps(endpoint.asked[-3:])
+    cause(eve, mid, other, status=403)
+    assert [x["id"] for x in open_questions(ann, **where)] == [a["id"]]
+    # In the trash, a recording takes its questions with it.
+    assert ann.delete(m).status_code in (202, 204)
+    assert open_questions(ann, **where) == []

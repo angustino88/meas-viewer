@@ -816,6 +816,9 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .knowledge-sending { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 8px 0; }
 .knowledge-sending progress { flex-basis: 100%; width: 100%; }
 .knowledge-sending .notice { flex-basis: 100%; }
+.knowledge-list.questions { margin-top: 8px; }
+.knowledge-list.questions li { flex-direction: column; gap: 3px; padding: 9px 12px; }
+.question-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .knowledge-list li + li { border-top: 1px solid var(--grid); }
 .knowledge-list .entry { display: block; width: 100%; height: auto; padding: 7px 10px; background: none; border: 0; border-radius: 0; text-align: left; white-space: normal; font-weight: 400; overflow-wrap: anywhere; }
 .knowledge-list .entry:hover { background: var(--raised); }
@@ -1206,6 +1209,10 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .likelihood.high { background: var(--strong); border-color: var(--strong); color: var(--on-strong); }
 .likelihood.low { color: var(--text-2); border-style: dashed; }
 .evidence { height: 20px; margin-left: 2px; padding: 0 5px; font-size: 13px; vertical-align: baseline; }
+.answer-report .ruled-out b { color: var(--text-2); text-decoration: line-through; }
+.cause-links { display: flex; flex-wrap: wrap; gap: 2px 16px; }
+.cause-wrong { display: flex; gap: 6px; margin-top: 4px; }
+.cause-wrong input { flex: 1; min-width: 0; }
 .offers li { display: grid; grid-template-columns: 130px 1fr; align-items: center; gap: 10px; }
 .offers li button { justify-content: flex-start; }
 .answer-steps details { border-top: 1px solid var(--grid); }

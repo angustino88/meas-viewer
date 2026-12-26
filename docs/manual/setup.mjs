@@ -231,6 +231,16 @@ async function prepare(ann, page, ids, spaces) {
     cause: 'The tire of this wheel was worn, so it had less grip.', fix: 'New tires on both sides of the axle.', measurement_id: ids.roadworks, tags: ['Model A'],
   })
   await ask(ann, 'POST', `/knowledge${know}`, { kind: 'rule', title: 'Supply voltage', text: 'BatteryVoltage must stay between 11.5 V and 15 V while the engine runs.' })
+  // Two questions that the knowledge could not answer. In one of them, a person knew that the cause was wrong.
+  const asked = async (question) => {
+    const all = `/measurements/${ids.motorway}/ai/analyses`
+    let a = await ask(ann, 'POST', all, { question })
+    while (a.state === 'running') a = await ask(ann, 'POST', `${all}/${a.id}/next`)
+    return `${all}/${a.id}`
+  }
+  await asked('Why does the steering wheel vibrate on a rough road?')
+  const wrong = await asked('Why does the steering wheel vibrate at 120 km/h?')
+  await ask(ann, 'PUT', `${wrong}/causes/0`, { ruled_out: true, note: 'The wheels were balanced the day before' })
   // As a person does it: load the mapping file, and keep it.
   const { open } = tools(page, { ids, spaces })
   await open('vehicle', { lanes: ['VehicleSpeed'], bottom: 'vehicle' })

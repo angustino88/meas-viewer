@@ -1367,6 +1367,7 @@ With **Knowledge for** you say which [tags](#knowledge-tags) count, such as your
 1. Click a number such as `E4` next to a cause. The step opens that the cause relies on.
 2. Click a time in this step to see it in the graph, or a source such as a document to read the passage.
 3. When you know what it really was, click **This was it: save as case** below the cause. Correct the text and click **Save**. The next question finds this case.
+4. When a cause is wrong, tell the assistant, see [below](#assistant-wrong).
 
 **Save report** makes a page with the answer and all steps for a ticket or an e-mail. It opens in every browser and can be printed.
 
@@ -1375,6 +1376,20 @@ The assistant can be wrong and still sound sure. Check the steps before you chan
 :::
 
 Everybody who can open the workspace can read the questions and answers of a recording. Only the person who asked can stop or continue. The bin deletes a question: this can be done by the person who asked, and by everyone who can edit the workspace.
+
+## When a cause is wrong {#assistant-wrong}
+
+You have checked a cause, and it was not the reason? Say so. Then the next question about this recording looks for others.
+
+1. Click **This was not it** below the cause.
+2. Write how you know it, for example “The tire is new”. You can also leave this empty.
+3. Click **Rule out**.
+
+![A cause was wrong](assistant-wrong.png)
+
+The cause is crossed out, with your name and your reason, also in **Save report**. **Undo** takes it back. Then ask again: click **New question**. The assistant only knows this for the same recording, because the same cause can be right in another one.
+
+When all causes are wrong, the question goes to the [open questions](#knowledge-questions). Everybody who can edit the workspace can rule out causes.
 
 ## What the assistant can do {#assistant-steps}
 
@@ -1389,7 +1404,7 @@ It chooses from these steps, at most 12 for a question:
 
 It works with the original samples. It does not look into the internet, and it changes nothing: only you add a signal, bookmark or case.
 
-**What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the times of events, faults on the bus, trouble codes, and passages of your knowledge with their titles and tags. The texts of bookmarks are sent too, and the names of automatic checks that have found something. **Never** curves, single frames, file names, or who you are. Under **What the assistant did** you see the exact text of each result.
+**What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the times of events, faults on the bus, trouble codes, and passages of your knowledge with their titles and tags. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, and the names of automatic checks that have found something. **Never** curves, single frames, file names, or who you are. Under **What the assistant did** you see the exact text of each result.
 
 With **Look only in** you limit which messages the assistant may see: `ESP*, CAN 1` only uses these, and `-Diag*` leaves these out.
 
@@ -1435,6 +1450,27 @@ A limit of one vehicle or version can be wrong for another one. Tags keep them a
 - Click tags above the list to see only the entries that have all of them. This works for the search too.
 - To change many entries, set the check marks on the left, or **Select all**. Then type a tag and click **Add tag**, or click a tag under **Take a tag away**.
 - **Mark as outdated** is for old versions. You still find them, but the [assistant](#assistant) does not use them any more. **Not outdated** takes this back.
+
+## Open questions {#knowledge-questions}
+
+This list shows what is missing in your knowledge. You only see **Open questions** above the entries if there is one.
+
+![Questions that the knowledge could not answer](open-questions.png)
+
+A question to the assistant gets on this list by itself when:
+
+- the assistant has searched the knowledge, but nothing there has helped, or
+- people have [ruled out](#assistant-wrong) all causes.
+
+1. Click **Open questions**.
+2. Find out what the answer is, for example from a colleague. Click the name of the recording to open it.
+3. Click **Write a case** for a problem that you have solved, or **Write a rule** for a limit. Click **Save**. The question leaves the list.
+
+**Close question** takes a question off the list without an entry, for example when it was only a test. The answer stays in the recording.
+
+::: tip
+Look at this list once a week with your team. It says what to write down next.
+:::
 
 ::: tip
 Write rules with the names of the signals as in the recording. Then the assistant knows what to check.

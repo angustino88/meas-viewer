@@ -1723,6 +1723,8 @@ on the original samples, and the AI gets the result. After 12 steps at most, or 
 
 - **The answer** has possible causes with how likely they are, fixes, further tests, what is still open, and up to 5 things to do with one click: show signals, search
   events, add a bookmark, or create a computed signal. Each cause names its steps (`E1`, `E2`), and each step shows its result and its sources.
+- **This was not it** below a cause, with a reason, rules it out. The AI gets the 20 newest of these causes with the next questions about the same recording, but not
+  about others, where the same cause can be right. After a question with **Look only in**, only what was ruled out under the same limit is told. Who can edit the workspace can rule out.
 - **What the server checks:** only steps, signals, formulas and times that exist are taken from the answer. It cannot check whether a conclusion is right, and small models are wrong more often.
 - **Nothing is changed by itself.** A bookmark, signal or case is only made when somebody clicks.
 - **It has no internet.** It only knows the recording, the workspace, and what the model has learned in its training.
@@ -1732,7 +1734,7 @@ on the original samples, and the AI gets the result. After 12 steps at most, or 
 - A recording has up to 100 questions. They are deleted with the recording.
 
 **What is sent:** the question, the format, length and number of signals, the time that is visible, signals in the graph with names, messages, units, comments and states, the texts
-of the first 20 bookmarks, the names of automatic checks with a hit, and the results in the table above. So, unlike the suggestions, it also sends single computed values, such as a maximum.
+of the first 20 bookmarks, causes that were ruled out with their reasons, the names of automatic checks with a hit, and the results in the table above. So, unlike the suggestions, it also sends single computed values, such as a maximum.
 **What is not sent:** curves and other lists of samples, frames, names of files (other recordings are called `R1`, `R2`) and of users. But the text of a bookmark, a document or
 a comment in the DBC file can have names in it. **Look only in** also holds for all steps: signals that it leaves out are not found, and findings about them are not told.
 
@@ -1761,6 +1763,8 @@ Every workspace has a **Knowledge**: under **Share**, or in **Assistant**. It wo
   documents (77 million letters) on PostgreSQL: below 0.1 s for a search, about 80 s to send and read all of them, and 280 MB in the database.
 - An entry has up to 10 **tags** of 30 characters, for the project, the vehicle and the version. When a folder is added, the names of its inner folders can
   become tags. A filter finds the entries with all chosen tags. The assistant also uses those without a tag, but never what is marked as **outdated**.
+- **Open questions** lists the newest 100 questions to the assistant that the knowledge could not answer: it was searched, but no cause or advice relies on
+  a passage of it, or people have ruled out all causes. A question leaves the list with a case or rule that is written for it, with **Close question**, or when it is deleted.
 - The assistant sends the passages that fit its search to the AI. Do not add documents that your AI endpoint must not see.
 
 ### End-to-end protection in an ARXML file

@@ -104,6 +104,14 @@ class AnalysisState(StrEnum):
     FAILED = "failed"
 
 
+class Gap(StrEnum):
+    """Why the knowledge did not answer a question. See services/open_questions.py"""
+
+    NOTHING = "nothing"  # nothing in it helped
+    WRONG = "wrong"  # people have ruled out all causes
+    CLOSED = "closed"  # it was one of these, and somebody has dealt with it
+
+
 class FeedbackKind(StrEnum):
     BUG = "bug"
     FEATURE = "feature"
@@ -1070,6 +1078,9 @@ class Analysis(Base):
     signals: Mapped[dict] = mapped_column(JSON, default=dict)
     steps: Mapped[list] = mapped_column(JSON, default=list)
     result: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+    # Causes that people know to be wrong: by their number in the result, who said it and why
+    ruled_out: Mapped[dict] = mapped_column(JSON, default=dict)
+    gap: Mapped[str | None] = mapped_column(String(8))  # see Gap
     # One request at a time works on it. After this time, another one can go on
     busy_until: Mapped[datetime | None] = mapped_column(UtcDateTime)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
