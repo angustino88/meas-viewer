@@ -7,6 +7,7 @@ import argparse
 import struct
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from math import ceil
 from pathlib import Path
 
 import can
@@ -793,6 +794,29 @@ def _vehicle_things(t: np.ndarray, d: dict[str, np.ndarray], traffic: list[dict]
         yield now, own, things, [{name: v[now] for name, v in one.items()} for one in traffic]
 
 
+def vehicle_scenes(t: np.ndarray, d: dict[str, np.ndarray]) -> list[samples_video.Scene]:
+    """What there is to see in the drive, for its video. One for each round of 100 s."""
+    found, traffic = [], vehicle_traffic(t, d)
+    for first in range(0, ceil(t[-1]), 100):
+        now = (t >= first) & (t < first + 100)
+        p, own = t[now] - first, {name: v[now] for name, v in d.items()}
+        way, road = np.cumsum(own["speed"] * 0.01), _road(p, own)
+        end = float(np.interp(min(68, p[-1]), p, way))
+        beside = samples_traffic.things(samples_traffic.Road(p, road, way, own), end, blind=False)
+        main = [{name: v[now] for name, v in one.items()} for one in traffic]
+        signs, lights = samples_sensors.stands(p, way)
+        lines, edges = samples_sensors.LINES, samples_sensors.EDGES
+        found.append(samples_video.Scene(
+            t=p, own=own, along=way, road=road, starts=first,
+            others=[x for x in main + beside if np.any(x["active"])],
+            signs=signs, lights=lights,
+            lines=[(side, 2 if name == "Left" else 1) for name, side in lines.items()],
+            edges={"Left": (edges["Left"], 3), "Right": (edges["Right"], 1)},
+            camera=(CAMERA["x"], CAMERA["z"] + AXLE), place=(end - 16, end - 5, 2.4),
+        ))  # fmt: skip
+    return found
+
+
 def vehicle_seen_by(
     t: np.ndarray, d: dict[str, np.ndarray], traffic: list[dict[str, np.ndarray]]
 ) -> dict[str, list[dict[str, np.ndarray]]]:
@@ -1248,8 +1272,7 @@ def write_all(folder: Path, seconds: float = 120) -> None:
     (folder / "vehicle.dbc").write_text(VEHICLE_DBC)
     write_vehicle_log(folder / "vehicle.blf", seconds)
     t = np.arange(0, seconds, 0.01)
-    d = vehicle_drive(t)
-    samples_video.write_video(folder / "vehicle.avi", t, d, vehicle_traffic(t, d))
+    samples_video.write_video(folder / "vehicle.avi", *vehicle_scenes(t, vehicle_drive(t)))
 
 
 if __name__ == "__main__":

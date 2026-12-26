@@ -1,0 +1,10 @@
+# What is downloaded or calculated here, about 5 GB
+assets/
+dl/
+env/
+frames/
+out/
+worlds/
+__pycache__/
+*.blend
+*.ass

@@ -5,14 +5,16 @@ They have the same messages as the vehicle sample, so the same DBC file and mapp
 Everything is invented. Each drive is a list of what the car and the others do at which second.
 """
 
+import os
 from collections.abc import Callable
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
 
-from app import samples_car, samples_functions, samples_sensors
+from app import samples_car, samples_functions, samples_sensors, samples_video
 from app.samples import (
     BUMPER,
     CAMERA,
@@ -30,7 +32,7 @@ from app.samples import (
     vehicle_wheels,
     write_drive,
 )
-from app.samples_sight import RANGE
+from app.samples_sight import AXLE, RANGE
 from app.samples_traffic import (
     BICYCLE,
     CAR,
@@ -867,6 +869,26 @@ SCENARIOS = {
 }
 
 
+def scene(name: str, trip: Trip) -> samples_video.Scene:
+    """What there is to see in a drive, for its video."""
+    plan, extra = trip.plan, {}
+    if name == "motorway":
+        extra["other_side"] = 13.1, 16.9, 20.7
+    elif name == "roadworks":
+        extra["other_side"] = 9.7, 13.25, 16.9
+    elif name == "country_road":
+        # The driver uses the fog lamps, and later the low sun makes it hard for the camera.
+        extra |= {"fog": plan.lamps["fog_front"][0], "sun": np.mean(plan.faults[-1][1:])}
+    elif name == "parking":
+        extra["bays"] = START - 40, START + 46
+    return samples_video.Scene(
+        t=trip.t, own=trip.own, along=trip.along, road=trip.road, others=trip.others,
+        signs=trip.camera.stands, lights=trip.camera.lamps, lines=plan.lines, edges=plan.edges,
+        camera=(CAMERA["x"], CAMERA["z"] + AXLE), signs_are=plan.signs_are,
+        no_lines=trip.no_lines, yellow=trip.yellow, **extra,
+    )  # fmt: skip
+
+
 def write_scenario(path: Path, plan: Scenario) -> None:
     trip = Trip(plan)
     wheels, lamps = vehicle_wheels(trip.t, trip.own, locks=False), vehicle_lamps(trip.t, plan.lamps)
@@ -877,6 +899,14 @@ def write_scenario(path: Path, plan: Scenario) -> None:
     write_drive(path, trip.t, trip.own, wheels, lamps, more, radar, trip, does, car)
 
 
+def _write_both(folder: Path, name: str) -> None:
+    plan = SCENARIOS[name]
+    write_scenario(folder / f"{name}.blf", plan)
+    samples_video.write_video(folder / f"{name}.mp4", scene(name, Trip(plan)))
+
+
 def write_all(folder: Path) -> None:
-    for name, plan in SCENARIOS.items():
-        write_scenario(folder / f"{name}.blf", plan)
+    """Each recording and its video. They need a while, so several are written at a time."""
+    with ProcessPoolExecutor(min(4, os.process_cpu_count() or 1)) as pool:
+        for done in [pool.submit(_write_both, folder, name) for name in SCENARIOS]:
+            done.result()
