@@ -126,6 +126,10 @@ Put `--processes 2` after `loadtest` for another number of `API_PROCESSES`. Allo
 
 The browser and the backend both need to reach `login.microsoftonline.com`.
 
+With HTTPS on port 443, the server sends `Strict-Transport-Security`: for a year, a browser that was here opens this name only with
+HTTPS, and does not let anybody skip a warning about the certificate. So renew it in time. This is for all ports of the name. Other
+tools without HTTPS need a name of their own then. With another `NGINX_HTTPS_PORT`, and for `localhost`, it is not sent.
+
 ### Company proxy
 
 If signing in ends with "The server cannot reach Microsoft to check the login", the reason is in `docker compose logs backend`.
@@ -158,8 +162,8 @@ In each workspace, a person is **Owner**, **Can edit** or **Can view**, see [Wor
 workspace cannot share it, and neither can a visitor who owns it.
 
 - **The first administrator** is set on the server: `ADMINS=["ann@example.com"]` in `.env`, then `docker compose up -d`. Several are
-  possible. The name is the one below your name when you click it at the top right. The object ID of the account in Entra ID
-  works too, and stays the same when a user name changes.
+  possible. The name is the one below your name when you click it at the top right. Better use the **object ID** of the account in Entra ID:
+  a user name can be given to another person later, who is then an administrator.
 - **All others** begin as visitors. An administrator can choose another role for them under **Administration**, **People and roles**. It works at once, without signing in again.
 - Nobody can use the tool without signing in, also not as a visitor: recordings are private, and a limit needs somebody whom it is for.
 - Who is in `ADMINS` stays an administrator until the name is removed there. The last administrator cannot give up the role.
@@ -326,6 +330,7 @@ mkdir -p data && alembic upgrade head
 python -m tests.fake_entra &    # stands in for Microsoft, so no app registration is needed
 export AAD_AUTHORITY=http://localhost:8765 AAD_CLIENT_ID=dev-client COOKIE_SECURE=false
 export ADMINS='["ann@example.com"]'
+export API_DOCS=true             # the list of all endpoints, which needs no login. Never on a real server
 export AAD_TENANT_ID=00000000-0000-0000-0000-000000000001
 uvicorn app.main:app --reload --reload-dir app    # http://localhost:8000/api/docs
 pytest
@@ -2033,6 +2038,8 @@ Rules worth knowing before changing code:
   allows 200 in PostgreSQL.
 - **An endpoint that reads many samples** is marked with `@shared` and returns a `Read` (`api/reads.py`): what it does with the database comes first, also the
   check of the access, and the rest is only done once for all who ask the same. `Read.facts` has to name everything that the answer depends on.
+- **Nothing out of a file is ever given to `eval`**, also not by a library. asammdf would do it with the formulas in MF4 and MDF files, so
+  `parsers/mdf_formula.py` calculates them. What it does not know is not shown, because the raw values would look like physical ones.
 - An API request never opens an original file. If a signal is not converted yet, a job is queued and the API answers 202.
 - BLF times are read relative to the start. Absolute epoch seconds in a float are only accurate to about 238 ns.
 - What the AI answers is only a suggestion. It chooses from a numbered list, `ai_signals.py` checks every choice, and nothing is saved before the user confirms it.
@@ -2066,6 +2073,7 @@ The tests use their own SQLite database, or the one in `TEST_DATABASE_URL`. They
 - XY plots and formulas over signals of different recordings, and conditions that combine signals of several recordings
 - Searching new recordings for a curve that looks similar
 - Raw CAN frames stored inside MF4 files (these groups are skipped with a note)
+- Formulas in MF4 and MDF files with other functions than those in `backend/app/parsers/mdf_formula.py`
 - J1939 messages longer than 8 bytes
 - LDF and FIBEX files. LIN and FlexRay need an ARXML file for their signals
 - Diagnostics on LIN and FlexRay, encrypted DoIP, and extended and mixed addressing on CAN

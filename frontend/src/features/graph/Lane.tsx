@@ -64,6 +64,7 @@ export function Lane({ measurementId, pane, height, legend, plot, axes, axis, ab
     const r = results.get(s.id)
     return r?.status === 'failed' ? [{ signal: s, error: r.error }] : []
   })
+  const unusable = visible.filter((s) => results.get(s.id)?.status === 'unsupported')
 
   function startResize(e: React.PointerEvent<HTMLDivElement>) {
     const { clientY, currentTarget, pointerId } = e
@@ -99,6 +100,7 @@ export function Lane({ measurementId, pane, height, legend, plot, axes, axis, ab
               <button type="button" onClick={() => api.retryGroup(f.signal.recording ?? measurementId, f.signal.groupId).catch(() => {}).then(() => query.refetch())}>Try again</button>
             </span>
           ))}
+          {unusable.map((s) => <span key={s.id} className="error-text">{s.name} cannot be shown: Meadas does not know this kind of value, or a formula in the file</span>)}
           {ready.filter((r) => !r.data.t_ns.length).map((r) => <span key={r.signal.id} className="muted">{r.signal.name} has no samples in this recording</span>)}
           {away && <button type="button" title={`${formatSeconds(away.start)} s to ${formatSeconds(away.end)} s`} onClick={() => rescale({ view: around(away) })}>Go to the data at {formatSeconds(away.start, 1)} s</button>}
           {note && !locked.size && <span className="muted">Not shown. Tick a signal in the legend to show it.</span>}

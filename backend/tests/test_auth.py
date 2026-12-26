@@ -247,3 +247,8 @@ def test_the_login_cannot_be_turned_off(entra, monkeypatch):
     with pytest.raises(RuntimeError, match="sign in"):
         Settings(aad_tenant_id="", aad_client_id="", _env_file=None).check_auth()
     assert browser().get(f"{API}/measurements").status_code == 401
+
+
+def test_the_list_of_endpoints_is_not_public():
+    for path in ("/api/docs", "/api/openapi.json", "/redoc", "/docs", "/openapi.json"):
+        assert browser().get(path).status_code == 404, path

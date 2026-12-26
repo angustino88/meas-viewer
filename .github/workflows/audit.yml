@@ -1,0 +1,38 @@
+# Known vulnerabilities in what the tool is made of. Also every week, because most of them are found later.
+name: Audit
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - backend/requirements.lock
+      - "**/package-lock.json"
+      - .github/workflows/audit.yml
+  schedule:
+    - cron: "17 4 * * 1"
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The lock has everything already, so nothing is installed here.
+      - run: pipx run pip-audit==2.10.1 --requirement backend/requirements.lock --no-deps --disable-pip
+
+  node:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        folder: [frontend, docs/manual]
+    defaults:
+      run:
+        working-directory: ${{ matrix.folder }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm audit

@@ -1,11 +1,11 @@
 from typing import Annotated
 from urllib.parse import urlsplit
 
-import orjson
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.core.db import get_session
+from app.core.json import dump
 from app.domain.models import Measurement, Status, User, Workspace
 from app.services import auth, roles, workspaces
 from app.services.workspaces import Access, Role
@@ -82,7 +82,7 @@ MOST_BYTES = 1_000_000
 
 def check_size(value) -> None:
     """For what belongs to the frontend, and is only kept here."""
-    if len(orjson.dumps(value)) > MOST_BYTES:
+    if len(dump(value)) > MOST_BYTES:
         raise HTTPException(413, "This is too large to be saved.")
 
 

@@ -9,6 +9,8 @@ import pyarrow as pa
 from asammdf import MDF
 from asammdf import Signal as MdfSignal
 
+from app.parsers import mdf_formula  # also makes asammdf use it
+
 TIME_SYNC = 1  # MDF4 channel sync type for time
 
 
@@ -71,6 +73,12 @@ class MdfReader:
             # MDF 3 only has time masters; MDF 4 also allows angle, distance and index.
             if getattr(group.channels[master], "sync_type", TIME_SYNC) != TIME_SYNC:
                 warnings.append(f"Group '{label}' is not recorded over time and is not shown.")
+                continue
+            if not mdf_formula.supported(group.channels[master].conversion):
+                warnings.append(
+                    f"The time of group '{label}' has a formula that is not supported, "
+                    "so the group is not shown."
+                )
                 continue
             names = {c.name for c in group.channels}
             if names & {"CAN_DataFrame", "CAN_RemoteFrame", "CAN_ErrorFrame", "LIN_Frame"}:
@@ -143,7 +151,7 @@ def _convert(index: int, sig: MdfSignal, order: np.ndarray | None, conversion) -
         samples = samples[order]
         mask = mask[order] if mask is not None else None
 
-    if samples.ndim != 1 or samples.dtype.names:
+    if samples.ndim != 1 or samples.dtype.names or not mdf_formula.supported(conversion):
         empty = pa.nulls(len(samples), pa.float64())
         return ConvertedChannel(index, empty, "unsupported", False, None)
     if samples.dtype.kind in "SUO":

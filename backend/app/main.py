@@ -83,12 +83,14 @@ async def lifespan(app: FastAPI):
     stop.set()
 
 
+_docs = get_settings().api_docs
 app = FastAPI(
     title="Meadas API",
     version="0.1.0",
     lifespan=lifespan,
-    docs_url="/api/docs",
-    openapi_url="/api/openapi.json",
+    docs_url="/api/docs" if _docs else None,
+    redoc_url=None,
+    openapi_url="/api/openapi.json" if _docs else None,
 )
 
 

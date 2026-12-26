@@ -1,11 +1,11 @@
 """Saved displays. The content belongs to the frontend; the server only keeps it."""
 
-import orjson
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import func, select, update
 
 from app.api.deps import CurrentUser, Db, EditWorkspace, OpenWorkspace
 from app.api.schemas import DisplayIn, DisplayOut, StandardIn
+from app.core.json import dump
 from app.domain.models import Display, utcnow
 from app.services import workspaces
 from app.services.workspaces import Role
@@ -27,7 +27,7 @@ def list_displays(s: Db, w: OpenWorkspace) -> list[DisplayOut]:
 @router.put("")
 def save_display(body: DisplayIn, s: Db, w: EditWorkspace) -> DisplayOut:
     """Create a display, or replace the one with this name."""
-    if len(orjson.dumps(body.content)) > MOST_BYTES:
+    if len(dump(body.content)) > MOST_BYTES:
         raise HTTPException(413, "This display is too large to be saved.")
     name = body.name.strip()
     if not name:

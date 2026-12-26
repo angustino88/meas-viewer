@@ -1,9 +1,32 @@
 # Security review
 
 A review of Meadas as it stands at commit `c83f76a`. It covers the backend API,
-the frontend, the container/infra setup, and the dependency tree. Nothing here
-changes the code; it records what was checked, what holds up, and what is worth
-tightening.
+the frontend, the container/infra setup, and the dependency tree. It records what
+was checked, what holds up, and what was worth tightening. The findings describe
+that commit; all five have been fixed since, see below.
+
+## What was done about the findings
+
+| # | Fix |
+|---|-----|
+| 1 | `orjson` is gone. There was no fixed release to pin, so `backend/app/core/json.py` uses the serializer of `pydantic-core`, which was there already. The answers are the same byte for byte. |
+| 2 | `backend/app/parsers/mdf_formula.py` calculates the formulas of MDF files with an allowlist of syntax tree nodes. asammdf no longer gives any text of a file to `numexpr`, and a test fails if a new version does. |
+| 3 | `/api/docs` and `/api/openapi.json` only exist with `API_DOCS=true`, for development. |
+| 4 | HSTS for one year, on port 443 only and not for `localhost`: it is valid for all ports of a host name, so it could lock out other tools on the same host. |
+| 5 | `.github/workflows/audit.yml` runs `pip-audit` and `npm audit` when dependencies change, on `main`, and every week. |
+
+Corrections to finding 2, found while fixing it: `sympy` is not installed, so its
+`lambdify` could not be reached. But the failure was worse than described: when
+`numexpr` refused a formula, such as `ln(X)`, asammdf returned the **raw** values, and
+they were shown as physical ones. A formula that is not supported now shows no values
+and says so. No exploit of `numexpr` 2.14.2 was found or tried.
+
+Of the minor points, the README and `.env.example` now recommend the object ID for
+`ADMINS`. `style-src 'unsafe-inline'` stays, because `react-resizable-panels` adds a
+`<style>` element at runtime. So does the relaxed check of company certificates.
+
+Dependabot alerts are a setting of the repository, which only its administrators can
+switch on.
 
 The headline: the application's own code is in good shape. Authentication,
 authorization, input validation and CSRF are done correctly and consistently,
