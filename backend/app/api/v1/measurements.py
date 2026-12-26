@@ -84,8 +84,6 @@ def download_original(
     """The file as it was uploaded, also one that could not be read."""
     m = find_measurement(s, measurement_id, user)
     path, name = storage.original_path(m.id, m.format), m.filename
-    # A large file takes minutes, and must not keep a database connection for so long.
-    s.close()
     if not path.is_file():
         raise HTTPException(409, "This file has not arrived completely.")
     return FileResponse(

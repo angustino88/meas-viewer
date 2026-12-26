@@ -7,6 +7,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from app.api.deps import CurrentUser, Db, Storage, editable_measurement, require_ready
 from app.api.schemas import ChunkOut, Duplicate, MeasurementOut, UploadRequest, UploadState
+from app.core.db import give_back
 from app.domain.models import Measurement, Status
 from app.services import folders, jobs, uploads, videos, workspaces
 from app.services.errors import ServiceError
@@ -70,10 +71,12 @@ async def put_chunk(
     measurement_id: str,
     index: int,
     request: Request,
+    s: Db,
     user: CurrentUser,
     content_digest: Annotated[str | None, Header()] = None,
 ) -> None:
     storage = request.app.state.storage
+    await give_back(s)  # a slow line takes minutes for a chunk
 
     def find(s) -> Measurement:
         return editable_measurement(s, measurement_id, user)

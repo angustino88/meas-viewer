@@ -69,8 +69,6 @@ def content(
     m = ready_measurement(s, measurement_id, user)
     path = storage.video_path(m.id, video_id)
     known = m.video is not None and m.video.id == video_id
-    # Playing takes minutes, and must not keep a database connection for so long.
-    s.close()
     if not known or not path.is_file():
         raise HTTPException(404, "This video does not exist any more.")
     headers = {"Cache-Control": "private, no-cache", "X-Accel-Buffering": "no"}
