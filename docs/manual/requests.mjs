@@ -34,7 +34,7 @@ export async function requests(page, person, picture) {
     '/feedback/news': { answers: person ? 1 : 0, board: person ? null : rows.filter((x) => x.state === 'new' || x.waiting).length },
     '/feedback': rows.filter((x) => x.mine),
     '/admin/feedback': { rows, older: 0, administrators: ['Ann Example', 'Carla Weber'].map((name) => ({ id: name, name })) },
-    [`/feedback/FB-${first.number}`]: first,
+    [`/feedback/${first.number}`]: first,
   }
   await page.route('**/api/v1/**', (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')

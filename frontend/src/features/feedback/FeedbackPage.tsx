@@ -11,7 +11,7 @@ import { openFeedback } from './state'
 const date = (text: string) => new Date(text).toLocaleDateString('en-GB', { dateStyle: 'medium' })
 
 /** What I have sent, and for administrators the board with the requests of everyone. */
-export function FeedbackPage({ board: wanted, name }: { board: boolean; name: string | null }) {
+export function FeedbackPage({ board: wanted, number }: { board: boolean; number: number | null }) {
   const admin = useMe().data?.user.role === 'admin'
   const board = wanted && admin
   const go = (address: string) => { location.hash = address }
@@ -40,12 +40,12 @@ export function FeedbackPage({ board: wanted, name }: { board: boolean; name: st
         </div>
         {board ? <BoardView open={(x) => go(addressOf(true, x))} /> : <Own open={(x) => go(addressOf(false, x))} />}
       </main>
-      <RequestDialog name={name} admin={admin} onClose={() => go(addressOf(board))} />
+      <RequestDialog number={number} admin={admin} onClose={() => go(addressOf(board))} />
     </div>
   )
 }
 
-function Own({ open }: { open: (name: string) => void }) {
+function Own({ open }: { open: (number: number) => void }) {
   const { data, error } = useOwn()
   if (error) return <Notice tone="error">{error.message}</Notice>
   if (!data) return <Spinner label="Loading" />
@@ -57,7 +57,7 @@ function Own({ open }: { open: (name: string) => void }) {
           {data.map((x) => (
             <tr key={x.id}>
               <td className="muted">{nameOf(x)}</td>
-              <td><button type="button" className="link feedback-title" onClick={() => open(nameOf(x))}>{x.title}</button>{x.unseen && <span className="count" title="The state has changed, or there is an answer">Updated</span>}</td>
+              <td><button type="button" className="link feedback-title" onClick={() => open(x.number)}>{x.title}</button>{x.unseen && <span className="count" title="The state has changed, or there is an answer">Updated</span>}</td>
               <td><span className="feedback-kind"><Icon name={KINDS[x.kind].icon} /> {KINDS[x.kind].label}</span></td>
               <td><StateTag state={x.state} /></td>
               <td className="right">{x.comments || '–'}</td>

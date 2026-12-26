@@ -532,7 +532,7 @@ class Feedback(Base):
     __tablename__ = "feedback"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
-    number: Mapped[int] = mapped_column(unique=True)  # people see it as "FB-12"
+    number: Mapped[int] = mapped_column(unique=True)  # people see it as "#12"
     user_id: Mapped[str] = mapped_column(
         ForeignKey("users.id", name="fk_feedback_user"), index=True
     )

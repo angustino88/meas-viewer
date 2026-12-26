@@ -46,9 +46,9 @@ def _text(text: str, what: str) -> str:
 
 
 def find(s: Session, user: User, feedback_id: str) -> Feedback:
-    """With the ID, or with the number that people see: "FB-12"."""
-    if number := re.fullmatch(r"FB-([0-9]{1,9})", feedback_id):
-        f = s.scalar(select(Feedback).where(Feedback.number == int(number[1])))
+    """With the ID, or with the number that people see."""
+    if re.fullmatch(r"[0-9]{1,9}", feedback_id):  # an ID has 32 characters
+        f = s.scalar(select(Feedback).where(Feedback.number == int(feedback_id)))
     else:
         f = s.get(Feedback, feedback_id)
     if f is None or not (f.user_id == user.id or roles.is_admin(user)):
@@ -183,7 +183,7 @@ def delete(s: Session, user: User, f: Feedback) -> list[str]:
     """The pictures whose files have to be deleted after the transaction."""
     if not can_delete(s, user, f):
         raise ServiceError(403, "Somebody works on it already, so only administrators delete it.")
-    log.info("User %s deleted the feedback FB-%s of user %s", user.id, f.number, f.user_id)
+    log.info("User %s deleted the feedback #%s of user %s", user.id, f.number, f.user_id)
     pictures = [x for x, _ in picture_ids(s, f)]
     s.delete(f)
     return pictures

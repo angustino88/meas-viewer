@@ -8,7 +8,7 @@ const BOARD = ['feedback', 'board']
 export const useNews = () => useQuery({ queryKey: ['feedback', 'news'], queryFn: api.feedbackNews, refetchInterval: 60_000, staleTime: 30_000 })
 export const useOwn = () => useQuery({ queryKey: ['feedback', 'own'], queryFn: api.ownFeedback, refetchInterval: 30_000, staleTime: 0 })
 export const useBoard = (enabled: boolean) => useQuery({ queryKey: BOARD, queryFn: api.feedbackBoard, refetchInterval: 30_000, staleTime: 0, enabled })
-export const useRequest = (name: string) => useQuery({ queryKey: ['feedback', 'one', name], queryFn: () => api.feedback(name), refetchInterval: 30_000, staleTime: 0 })
+export const useRequest = (number: number) => useQuery({ queryKey: ['feedback', 'one', number], queryFn: () => api.feedback(number), refetchInterval: 30_000, staleTime: 0 })
 
 /** Does something with requests, and reads everything again. */
 export function useAct() {

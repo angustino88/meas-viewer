@@ -715,7 +715,7 @@ export const SCENES = {
     await size(1240, 900)
     await open('mf4', { lanes: ['EngineSpeed', 'VehicleSpeed', 'EngineState', 'KnockSensor'] })
     const [first] = await requests(page, undefined, await page.screenshot())
-    await page.goto(`${WEB}/#/feedback/board/FB-${first.number}`)
+    await page.goto(`${WEB}/#/feedback/board/${first.number}`)
     await page.waitForSelector('.request li')
     return dialog()
   },

@@ -42,7 +42,7 @@ function Form() {
     <div className="feedback-form">
       <p className="feedback-sent" role="status"><span className="good"><Icon name="check" /></span> <span><b>{nameOf(sent)} “{sent.title}” was sent.</b> You find it and the answer under <b>Your requests</b>. A number on the button <b>Feedback</b> says when there is something new.</span></p>
       <footer>
-        <a href={addressOf(false, nameOf(sent))} onClick={closeFeedback}>Show it</a>
+        <a href={addressOf(false, sent.number)} onClick={closeFeedback}>Show it</a>
         <button type="button" className="primary" onClick={closeFeedback}>Close</button>
       </footer>
     </div>

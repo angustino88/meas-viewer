@@ -31,16 +31,16 @@ export function columnsOf(rows: BoardRow[], { search, kind, who }: BoardFilter):
   return entries(STATES).map(([state]) => ({ state, rows: found.filter((x) => x.state === state).sort(compare) }))
 }
 
-/** What people call a request. Not "#12", because that is a pull request on GitHub. */
-export const nameOf = ({ number }: { number: number }) => `FB-${number}`
-/** The name of a request when this is what somebody searches for: "fb-12", or only "12". */
-export const nameIn = (search: string) => { const found = /^(?:fb-?)?(\d{1,9})$/i.exec(search.trim()); return found && nameOf({ number: Number(found[1]) }) }
+/** What people see: "#12". */
+export const nameOf = ({ number }: { number: number }) => `#${number}`
+/** The number when this is all that somebody searches for: "#12" or "12". */
+export const numberIn = (search: string) => { const found = /^#?(\d{1,9})$/.exec(search.trim()); return found && Number(found[1]) }
 
-/** A request is in the address with its name, so that people can send it to an administrator. */
-export const addressOf = (board: boolean, name?: string) => `#/feedback${board ? '/board' : ''}${name ? `/${name}` : ''}`
-export function readFeedback(hash: string): { board: boolean; name: string | null } | null {
-  const found = /^#\/feedback(\/board)?(?:\/(FB-\d+))?$/.exec(hash)
-  return found && { board: !!found[1], name: found[2] ?? null }
+/** The number of a request is in its address, so that people can send it to an administrator. */
+export const addressOf = (board: boolean, number?: number) => `#/feedback${board ? '/board' : ''}${number ? `/${number}` : ''}`
+export function readFeedback(hash: string): { board: boolean; number: number | null } | null {
+  const found = /^#\/feedback(\/board)?(?:\/(\d{1,9}))?$/.exec(hash)
+  return found && { board: !!found[1], number: found[2] ? Number(found[2]) : null }
 }
 
 /** What is sent with the text. The server refuses a longer address, and a part of it would lead to another place. */

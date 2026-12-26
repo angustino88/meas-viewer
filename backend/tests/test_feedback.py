@@ -282,10 +282,10 @@ def test_numbers(root):  # noqa: F811
     assert ann.get(URL).json()[0]["number"] == card(root, first)["number"] == first["number"]
 
     # It is in the address of a request. Who may see it is the same as with the ID.
-    name = f"FB-{first['number']}"
+    name = str(first["number"])
     assert show(ann, {"id": name})["id"] == show(root, {"id": name})["id"] == first["id"]
     assert bob.get(f"{URL}/{name}").status_code == 404
-    for wrong in ("FB-0", "FB-", "FB-1x", "FB-" + "9" * 30, str(first["number"])):
+    for wrong in ("0", name + "x", "999999999", "9" * 30, "9" * 32):
         assert root.get(f"{URL}/{wrong}").status_code == 404
 
     root.delete(f"{URL}/{second['id']}")

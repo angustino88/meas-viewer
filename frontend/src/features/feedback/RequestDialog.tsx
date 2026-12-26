@@ -13,12 +13,12 @@ export const StateTag = ({ state }: { state: FeedbackState }) => (
 )
 
 /** One request with everything that was said about it. */
-export function RequestDialog({ name, admin, onClose }: { name: string | null; admin: boolean; onClose: () => void }) {
-  return <Dialog title={`Request ${name ?? ''}`} className="request-dialog" open={name !== null} onClose={onClose}>{name && <Loaded key={name} name={name} admin={admin} done={onClose} />}</Dialog>
+export function RequestDialog({ number, admin, onClose }: { number: number | null; admin: boolean; onClose: () => void }) {
+  return <Dialog title={number === null ? 'Request' : `Request ${nameOf({ number })}`} className="request-dialog" open={number !== null} onClose={onClose}>{number !== null && <Loaded key={number} number={number} admin={admin} done={onClose} />}</Dialog>
 }
 
-function Loaded({ name, admin, done }: { name: string; admin: boolean; done: () => void }) {
-  const { data, error } = useRequest(name)
+function Loaded({ number, admin, done }: { number: number; admin: boolean; done: () => void }) {
+  const { data, error } = useRequest(number)
   if (data) return <Content x={data} admin={admin} done={done} />
   return error ? <Notice tone="error">{error.message}</Notice> : <Spinner label="Loading" />
 }
