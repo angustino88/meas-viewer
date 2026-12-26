@@ -631,8 +631,6 @@ export interface BusHealth {
   status: 'ready'
   duration_ns: number
   window_ns: number
-  complete: boolean // false: read before error types and controller states were kept
-  timing_read: boolean // false: read before the bit timing was kept
   limits: number[] // missing frames in a row that can be chosen as the limit
   channels: BusChannel[]
   messages: BusMessage[]

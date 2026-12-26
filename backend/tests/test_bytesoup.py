@@ -259,13 +259,11 @@ def test_long_names_of_nested_types(client, recording):
     assert [x["values"][0] for x in result] == [1.5, 2, 3.5, 4, 5, 6]
 
 
-def test_recordings_with_the_full_names_of_the_first_version(recording):
+def test_signals_are_read_by_their_short_names(recording):
     path = recording(samples=[[STATE, START, nested("m_rest", 5, 7)]])
-    full = ".".join(["m_rest"] * 5)
     soup = ByteSoupReader(path)
-    for name in (full, "m_rest×5"):
-        ((_, (x,)),) = soup.read(STATE, [(0, name)], 1, START, 0, 10**9, lambda _: None)
-        assert x.values.to_pylist() == [7]
+    ((_, (x,)),) = soup.read(STATE, [(0, "m_rest×5")], 1, START, 0, 10**9, lambda _: None)
+    assert x.values.to_pylist() == [7]
     with pytest.raises(ValueError, match="not in this file"):
         list(soup.read(STATE, [(0, "gone")], 1, START, 0, 10**9, lambda _: None))
 

@@ -15,8 +15,8 @@ import { useWorkspace } from './store'
 
 /**
  * What the user has chosen in the panels below the graph, as a part of a display and of the last state of a
- * recording. Signals are described by their names, as in the graph. What is missing here was not used, or
- * was saved by an older version: it stays as it is.
+ * recording. Signals are described by their names, as in the graph. What is missing here was not used:
+ * it stays as it is.
  */
 export interface Panels {
   bottom?: BottomPanel | null

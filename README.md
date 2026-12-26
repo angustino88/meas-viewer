@@ -98,8 +98,6 @@ Who can do what:
 - Recordings, DBC and ARXML files are private, except for administrators. The owner can share a workspace with chosen people or with a link, see [Workspaces](#workspaces), or a single
   recording with everyone who can sign in, view only.
 - A session lasts 12 hours. An account that is disabled in Entra ID loses access when its session ends.
-- Files uploaded to an older version without login belong to nobody. They are hidden and expire normally, except
-  those with a pin.
 
 ## Roles
 
@@ -798,7 +796,6 @@ splits it, on CAN, FlexRay and in the PDUs of Ethernet, so that each PDU can be 
 - **Secured PDUs** are read without checking the authenticator. A container inside another container is not split.
 - **Bus health** checks the containers like other messages, but not their length. The counters, checksums and invalid values of each PDU
   are checked over all containers that carry it. It does not look for PDUs that are sent too rarely or never; a live counter shows lost ones.
-- ARXML files that were attached with an older version have no entries for these PDUs. Detach such a file and attach it again.
 
 ## LIN, FlexRay and Ethernet
 
@@ -823,7 +820,6 @@ These frames are read from BLF and ASC files, together with those of CAN. **Ch**
   counters and checksums, FlexRay slots are not compared with the cycle time and length of the ARXML file, and only CAN has a bus load.
 - **Search** takes a slot (`23`), a protocol (`UDP`) or a port (`30490`) too.
 - **Long frames** show their first 64 bytes in the row, and all of them when you open it.
-- Recordings that were uploaded before this was added have only their CAN frames. Upload them again to see the others.
 
 ## Trace
 
@@ -970,8 +966,7 @@ A display also has the choices in the panels below the graph, so a check is made
 | XY plot | Both signals and the time range |
 
 The panel that was open is opened too. Some things stay as they are: the graph when the display has no signals, **Events** and **XY plot**
-when they were not used, and all panels with displays that were saved before this was added. Save such a display again under the
-same name to add them. The columns of the trace are the same everywhere, so they are not in a display. Every recording also opens
+when they were not used. The columns of the trace are the same everywhere, so they are not in a display. Every recording also opens
 with these choices as you left it.
 
 **Bookmarks** belong to a recording. Who can edit it writes them, and everyone it is shared with sees them.
@@ -1429,7 +1424,6 @@ Some rows as an example:
 - `factor`, `offset`, `unit` and `values` are for what the DBC file does not say, or says differently: factor · value + offset, in this unit.
 - `values` gives numbers a meaning, as [the pencil](#what-the-numbers-mean) does. Types are `car`, `truck`, `motorcycle`, `bicycle` and `pedestrian`.
 - If all objects are in one message, leave out `{n}`: `sensor_data.moving_object.header.tracking_id` and so on.
-- Files with the names of earlier versions, such as `host.speed` and `object.{n}.distance_x`, can still be read.
 - Tables with `;`, `,` or tabs can be read, and numbers with a decimal comma. Save them in Excel as **CSV UTF-8**.
 
 ### The same search in many recordings
@@ -1500,8 +1494,6 @@ bus off, with the error counters (TxErr, RxErr). ASC files name these states. BL
 counters. A counter of 128 or more is error passive. In all other cases the state is unknown and the code is shown,
 because we found no public description of the codes. **A bus off in a BLF file therefore appears as "Unknown state"**;
 save the log as ASC to see its name.
-
-Files that were uploaded before error types and controller states were added lack them until they are uploaded again.
 
 Counters, checksums and invalid values need a DBC or ARXML file. **Only its signals are checked**, at the place that it gives. An ARXML file
 can also say how, see [below](#end-to-end-protection-in-an-arxml-file). Without that, the names decide:
@@ -1746,15 +1738,14 @@ within 50% of the median. The bus load needs the bit rate:
 | Neither | Choose it in the **Bus load** view | Estimated. The stuff bits are a guess, so the load can be off by about a tenth |
 
 A measured length that does not fit its frame is not used. A log has the sample point only as whole percent, and does not
-say the synchronization jump width (SJW). Files that were uploaded before this was added lack the bit timing until they are
-uploaded again.
+say the synchronization jump width (SJW).
 
 ### Diagnostics (UDS)
 
 ![Diagnostics of a tester and four ECUs](docs/diagnostics.png)
 
 **Messages** lists each request of a tester with the response of one ECU, for UDS (ISO 14229-1) on CAN, CAN FD and [Ethernet](#diagnostics-over-ethernet-doip). No DBC or ARXML
-file is needed, and it works for recordings that were uploaded before this was added too: only the stored frames are read.
+file is needed.
 
 | Step | How |
 |---|---|

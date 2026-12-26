@@ -1,9 +1,7 @@
 import { api } from '../../api/client'
 import type { Group, Method } from '../../api/types'
-import type { Pin } from '../trace/pins'
 import type { Panels } from './panels'
 import { comparedSources, findSignal, type Found, type SignalRef, signalsOf } from './compare'
-import type { BottomPanel } from './shortcuts'
 import { type AxisMode, MOST_SIGNALS, newPane, pickColor, type PlottedSignal, type ProbeCount, type ProbeName, type Range, useWorkspace, yKey } from './store'
 import { cleanStyle, DEFAULT_STYLE, type SignalStyle } from './style'
 
@@ -41,14 +39,11 @@ export interface Session extends Display {
   compared: { id: string; letter: string; filename: string; offset: number }[]
   view: Range | null
   probes: Record<ProbeName, number> | null
-  probeCount?: ProbeCount // not in older sessions
-  panels?: Panels
-  // Only in older sessions, now a part of the panels
-  bottom?: BottomPanel | null
-  pins?: Pin[]
+  probeCount: ProbeCount
+  panels: Panels
   begun?: boolean // something was in the graph, so the standard display does not open any more
   // Only in the copy of the browser
-  user?: string // whose it is. Not in older sessions
+  user?: string // whose it is
   sent?: boolean // the server has it too
 }
 

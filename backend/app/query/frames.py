@@ -507,8 +507,8 @@ def describe(row: dict, decoder: TraceDecoder) -> dict:
         "pdus": None,
         "pdu": row.get("pdu"),
         "j1939": None,
-        "error_type": can_errors.TYPES[row.get("error_type") or 0],
-        "error_place": can_errors.PLACES.get(row.get("error_place")),
+        "error_type": can_errors.TYPES[row["error_type"]],
+        "error_place": can_errors.PLACES.get(row["error_place"]),
         "route": network.route(bytes(row["data"])) if bus == buses.ETHERNET else None,
     }
     if match:

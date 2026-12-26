@@ -16,7 +16,7 @@ const channel = (c: Partial<BusChannel>): BusChannel =>
   ({ channel: 1, frames: 1, timing: { nominal: null, data: null, other_frames: 0 }, measured: 0, busy_ns: null, slow_bits: [0], fast_bits: null, silence_count: 0, silences: [], errors: { ...none, list: [] }, states: { count: 0, list: [] }, never_sent: null, ...c })
 const message = (m: Partial<BusMessage>): BusMessage =>
   ({ channel: 1, can_id: 0x100, extended: false, name: null, count: 100, first_ns: 0, last_ns: 9e9, cycle_ns: 10 * MS, jitter_ns: 0, lengths: [], expected: null, shortest_ns: 1, longest: null, gap_counts: [0, 0, 0], gaps: [], starts_late: false, stops_early: false, counters: [], checksums: [], dead_counters: [], unknown_counters: [], unknown_checksums: [], bad_formulas: [], misfits: [], invalid: [], ...m })
-const bus = (channels: BusChannel[], messages: BusMessage[] = [], pdus: BusPdu[] = []): BusHealth => ({ status: 'ready', duration_ns: 10e9, window_ns: 1e9, complete: true, timing_read: true, limits: [1, 2, 10], channels, messages, pdus })
+const bus = (channels: BusChannel[], messages: BusMessage[] = [], pdus: BusPdu[] = []): BusHealth => ({ status: 'ready', duration_ns: 10e9, window_ns: 1e9, limits: [1, 2, 10], channels, messages, pdus })
 
 it('lists what is unusual in the order of time', () => {
   const list = findingsOf(bus(

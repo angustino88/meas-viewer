@@ -227,8 +227,7 @@ class Workspace(Base):
     have several, and share each of them with chosen people.
 
     Everything else refers to its workspace, and not to a user. Without a reference it belongs
-    to nobody and is hidden: files from an older version that worked without login, and
-    recordings whose workspace was just deleted.
+    to nobody and is hidden, as a recording whose workspace was just deleted.
     """
 
     __tablename__ = "workspaces"
@@ -392,7 +391,6 @@ class Measurement(Base):
     auto_names: Mapped[bool] = mapped_column(default=True)  # the same for NamesFile
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     last_opened_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
-    # None: not known, because an older version has not kept it
     uploaded_by_id: Mapped[str | None] = mapped_column(
         ForeignKey("users.id", name="fk_measurement_uploaded_by")
     )

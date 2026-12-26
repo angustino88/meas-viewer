@@ -15,64 +15,64 @@ import { type FunctionName, FUNCTION_NAMES, FUNCTIONS, type Kind, KIND_NAMES, ty
  * With several sensors, the name of the sensor comes first: sensor_data.front_radar.moving_object. Inside of the viewer it
  * is front_radar/object. The functions of the car belong to no sensor: function.aeb.state.
  */
-const HOST: { input: string; role: VehicleRole; old: string; text: string }[] = [
-  { input: 'host_vehicle_data.vehicle_motion.velocity.x', role: 'speed', old: 'host.speed', text: 'Speed of the own car. The most accurate one that there is, from a bus or from a control unit' },
-  { input: 'host_vehicle_data.vehicle_motion.orientation_rate.yaw', role: 'yaw_rate', old: 'host.yaw_rate', text: 'Yaw rate' },
-  { input: 'host_vehicle_data.vehicle_motion.acceleration.x', role: 'acceleration_x', old: 'host.acceleration_x', text: 'Longitudinal acceleration, positive when the car speeds up. For the speed while all wheels slip' },
-  { input: 'host_vehicle_data.vehicle_motion.acceleration.y', role: 'acceleration_y', old: 'host.acceleration_y', text: 'Lateral acceleration. For the curves, when there is no yaw rate' },
-  { input: 'host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_1.rotation_rate', role: 'wheel_speed_fl', old: 'host.wheel_speed_fl', text: 'Front left wheel, as rotation or as speed. Two wheels of an axle are needed, all four are best' },
-  { input: 'host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_0.rotation_rate', role: 'wheel_speed_fr', old: 'host.wheel_speed_fr', text: 'Front right wheel' },
-  { input: 'host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_1.rotation_rate', role: 'wheel_speed_rl', old: 'host.wheel_speed_rl', text: 'Rear left wheel' },
-  { input: 'host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_0.rotation_rate', role: 'wheel_speed_rr', old: 'host.wheel_speed_rr', text: 'Rear right wheel' },
-  { input: 'host_vehicle_data.vehicle_steering.vehicle_steering_wheel.angle', role: 'steering', old: 'host.steering_wheel', text: 'Angle of the steering wheel' },
-  { input: 'host_vehicle_data.vehicle_steering.vehicle_steering_wheel.angular_speed', role: 'steering_speed', old: 'host.steering_speed', text: 'How fast the steering wheel is turned, in deg/s' },
-  { input: 'host_vehicle_data.vehicle_brake_system.pedal_position_brake', role: 'brake', old: 'host.brake', text: 'Brake pedal: its position, its pressure, or whether it is pressed. Values: 1=pressed' },
-  { input: 'host_vehicle_data.vehicle_brake_system.brake_pressure', role: 'brake_pressure', old: 'host.brake_pressure', text: 'Pressure in the brakes, in bar. It also rises when ACC or AEB brakes. Not from OSI' },
-  { input: 'host_vehicle_data.vehicle_brake_system.pedal_pressure', role: 'pedal_pressure', old: 'host.pedal_pressure', text: 'Brake pressure from the foot of the driver, in bar: often that of the master cylinder. Not from OSI' },
-  { input: 'host_vehicle_data.vehicle_powertrain.gear_transmission', role: 'gear', old: 'host.gear', text: 'Gear. Less than 0 is reverse, or Values: 7=reverse' },
-  { input: 'host_vehicle_data.vehicle_localization.geodetic_position.latitude', role: 'latitude', old: 'host.latitude', text: 'GPS latitude' },
-  { input: 'host_vehicle_data.vehicle_localization.geodetic_position.longitude', role: 'longitude', old: 'host.longitude', text: 'GPS longitude' },
+const HOST: { input: string; role: VehicleRole; text: string }[] = [
+  { input: 'host_vehicle_data.vehicle_motion.velocity.x', role: 'speed', text: 'Speed of the own car. The most accurate one that there is, from a bus or from a control unit' },
+  { input: 'host_vehicle_data.vehicle_motion.orientation_rate.yaw', role: 'yaw_rate', text: 'Yaw rate' },
+  { input: 'host_vehicle_data.vehicle_motion.acceleration.x', role: 'acceleration_x', text: 'Longitudinal acceleration, positive when the car speeds up. For the speed while all wheels slip' },
+  { input: 'host_vehicle_data.vehicle_motion.acceleration.y', role: 'acceleration_y', text: 'Lateral acceleration. For the curves, when there is no yaw rate' },
+  { input: 'host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_1.rotation_rate', role: 'wheel_speed_fl', text: 'Front left wheel, as rotation or as speed. Two wheels of an axle are needed, all four are best' },
+  { input: 'host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_0.rotation_rate', role: 'wheel_speed_fr', text: 'Front right wheel' },
+  { input: 'host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_1.rotation_rate', role: 'wheel_speed_rl', text: 'Rear left wheel' },
+  { input: 'host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_0.rotation_rate', role: 'wheel_speed_rr', text: 'Rear right wheel' },
+  { input: 'host_vehicle_data.vehicle_steering.vehicle_steering_wheel.angle', role: 'steering', text: 'Angle of the steering wheel' },
+  { input: 'host_vehicle_data.vehicle_steering.vehicle_steering_wheel.angular_speed', role: 'steering_speed', text: 'How fast the steering wheel is turned, in deg/s' },
+  { input: 'host_vehicle_data.vehicle_brake_system.pedal_position_brake', role: 'brake', text: 'Brake pedal: its position, its pressure, or whether it is pressed. Values: 1=pressed' },
+  { input: 'host_vehicle_data.vehicle_brake_system.brake_pressure', role: 'brake_pressure', text: 'Pressure in the brakes, in bar. It also rises when ACC or AEB brakes. Not from OSI' },
+  { input: 'host_vehicle_data.vehicle_brake_system.pedal_pressure', role: 'pedal_pressure', text: 'Brake pressure from the foot of the driver, in bar: often that of the master cylinder. Not from OSI' },
+  { input: 'host_vehicle_data.vehicle_powertrain.gear_transmission', role: 'gear', text: 'Gear. Less than 0 is reverse, or Values: 7=reverse' },
+  { input: 'host_vehicle_data.vehicle_localization.geodetic_position.latitude', role: 'latitude', text: 'GPS latitude' },
+  { input: 'host_vehicle_data.vehicle_localization.geodetic_position.longitude', role: 'longitude', text: 'GPS longitude' },
   // OSI has these names in LightState, but only for other vehicles. Those of the single lamps are not from OSI.
-  { input: 'host_vehicle_data.light_state.indicator_state', role: 'turn_signal', old: 'host.turn_signal', text: 'Turn signal as one state. Values: 0=off|1=left|2=right|3=hazard' },
-  { input: 'host_vehicle_data.light_state.indicator_left', role: 'turn_left', old: 'host.turn_left', text: 'Left turn lamp: whether it is on. If it flashes in the signal, it flashes in the picture. Not from OSI' },
-  { input: 'host_vehicle_data.light_state.indicator_right', role: 'turn_right', old: 'host.turn_right', text: 'Right turn lamp: whether it is on. Not from OSI' },
-  { input: 'host_vehicle_data.light_state.hazard_lights', role: 'hazard', old: 'host.hazard', text: 'Hazard lights: whether they are on. Not from OSI' },
-  { input: 'host_vehicle_data.light_state.head_light', role: 'low_beam', old: 'host.low_beam', text: 'Low beam: whether it is on. One signal for all headlights can be used for the low and the high beam. Values: 0=off|1=on' },
-  { input: 'host_vehicle_data.light_state.high_beam', role: 'high_beam', old: 'host.high_beam', text: 'High beam: whether it is on. Values: 0=off|1=on' },
-  { input: 'host_vehicle_data.light_state.front_fog_light', role: 'fog_front', old: 'host.fog_front', text: 'Front fog light: whether it is on' },
-  { input: 'host_vehicle_data.light_state.rear_fog_light', role: 'fog_rear', old: 'host.fog_rear', text: 'Rear fog light: whether it is on' },
-  { input: 'host_vehicle_data.light_state.brake_light_state', role: 'brake_light', old: 'host.brake_light', text: 'Brake light: whether it is on. It is also on when ACC or AEB brakes, and not the driver' },
-  { input: 'host_vehicle_data.vehicle_powertrain.motor.rpm', role: 'engine_speed', old: 'host.engine_speed', text: 'Speed of the engine, in rpm' },
-  { input: 'host_vehicle_data.instrument_cluster.power', role: 'power', old: 'host.power', text: 'Power of the electric motor in kW: positive while it drives, less than 0 while it charges the battery. Otherwise use the Factor -1. Not from OSI, as all the others of the dashboard' },
-  { input: 'host_vehicle_data.instrument_cluster.fuel_level', role: 'fuel_level', old: 'host.fuel_level', text: 'Fuel in the tank, in %. For litres, use the Unit % and the Factor 100 / size of the tank' },
-  { input: 'host_vehicle_data.instrument_cluster.battery_level', role: 'battery_level', old: 'host.battery_level', text: 'State of charge of the high voltage battery, in %. The one that the driver sees, if there is one' },
-  { input: 'host_vehicle_data.instrument_cluster.range', role: 'range', old: 'host.range', text: 'How far the car can still drive' },
-  { input: 'host_vehicle_data.instrument_cluster.odometer', role: 'odometer', old: 'host.odometer', text: 'Mileage: how far the car has driven in its life' },
-  { input: 'host_vehicle_data.instrument_cluster.outside_temperature', role: 'outside_temperature', old: 'host.outside_temperature', text: 'Temperature of the air outside' },
-  { input: 'host_vehicle_data.instrument_cluster.coolant_temperature', role: 'coolant_temperature', old: 'host.coolant_temperature', text: 'Temperature of the coolant of the engine' },
-  { input: 'host_vehicle_data.instrument_cluster.battery_temperature', role: 'battery_temperature', old: 'host.battery_temperature', text: 'Temperature of the high voltage battery' },
-  { input: 'host_vehicle_data.instrument_cluster.ready', role: 'ready', old: 'host.ready', text: 'Electric car: whether it is ready to drive. Values: 0=off|1=on' },
-  { input: 'host_vehicle_data.instrument_cluster.engine_warning', role: 'check_engine', old: 'host.check_engine', text: 'Engine warning lamp (MIL): whether it is on. Values: 0=off|1=on' },
-  { input: 'host_vehicle_data.instrument_cluster.oil_pressure_warning', role: 'oil_pressure', old: 'host.oil_pressure', text: 'Oil pressure warning lamp: whether it is on' },
-  { input: 'host_vehicle_data.instrument_cluster.coolant_warning', role: 'coolant_hot', old: 'host.coolant_hot', text: 'Warning lamp of the coolant temperature: whether it is on' },
-  { input: 'host_vehicle_data.instrument_cluster.charging_warning', role: 'charging', old: 'host.charging', text: 'Warning lamp of the 12 V battery or its charging: whether it is on' },
-  { input: 'host_vehicle_data.instrument_cluster.brake_warning', role: 'brake_system', old: 'host.brake_system', text: 'Brake warning lamp: whether it is on' },
-  { input: 'host_vehicle_data.instrument_cluster.parking_brake', role: 'parking_brake', old: 'host.parking_brake', text: 'Parking brake: whether it is applied' },
-  { input: 'host_vehicle_data.instrument_cluster.abs_warning', role: 'abs', old: 'host.abs', text: 'ABS warning lamp: whether it is on. Not whether the ABS works at this moment' },
-  { input: 'host_vehicle_data.instrument_cluster.esc_warning', role: 'esc', old: 'host.esc', text: 'ESC warning lamp: whether it is on' },
-  { input: 'host_vehicle_data.instrument_cluster.airbag_warning', role: 'airbag', old: 'host.airbag', text: 'Airbag warning lamp: whether it is on' },
-  { input: 'host_vehicle_data.instrument_cluster.seat_belt_warning', role: 'seat_belt', old: 'host.seat_belt', text: 'Seat belt warning lamp: on while it is not fastened. Values: 0=on|1=off for a signal that is 1 when it is fastened' },
-  { input: 'host_vehicle_data.instrument_cluster.tyre_pressure_warning', role: 'tyre_pressure', old: 'host.tyre_pressure', text: 'Tyre pressure warning lamp: whether it is on' },
-  { input: 'host_vehicle_data.instrument_cluster.low_fuel_warning', role: 'fuel_low', old: 'host.fuel_low', text: 'Low fuel warning lamp: whether it is on' },
-  { input: 'host_vehicle_data.instrument_cluster.door_open', role: 'door_open', old: 'host.door_open', text: 'Whether any door is open' },
-  { input: 'host_vehicle_data.instrument_cluster.door_front_left_open', role: 'door_fl', old: 'host.door_fl', text: 'Front left door: whether it is open. Values: 0=off|1=on, or 0=on|1=off for a signal that is 1 when it is closed' },
-  { input: 'host_vehicle_data.instrument_cluster.door_front_right_open', role: 'door_fr', old: 'host.door_fr', text: 'Front right door: whether it is open' },
-  { input: 'host_vehicle_data.instrument_cluster.door_rear_left_open', role: 'door_rl', old: 'host.door_rl', text: 'Rear left door: whether it is open' },
-  { input: 'host_vehicle_data.instrument_cluster.door_rear_right_open', role: 'door_rr', old: 'host.door_rr', text: 'Rear right door: whether it is open' },
-  { input: 'host_vehicle_data.instrument_cluster.trunk_open', role: 'trunk', old: 'host.trunk', text: 'Trunk: whether it is open' },
-  { input: 'host_vehicle_data.instrument_cluster.hood_open', role: 'hood', old: 'host.hood', text: 'Hood over the engine: whether it is open' },
-  { input: 'host_vehicle_data.instrument_cluster.power_limited', role: 'power_limited', old: 'host.power_limited', text: 'Electric car: whether its power is limited' },
-  { input: 'host_vehicle_data.instrument_cluster.electric_system_warning', role: 'ev_system', old: 'host.ev_system', text: 'Electric car: warning lamp of its electric system' },
+  { input: 'host_vehicle_data.light_state.indicator_state', role: 'turn_signal', text: 'Turn signal as one state. Values: 0=off|1=left|2=right|3=hazard' },
+  { input: 'host_vehicle_data.light_state.indicator_left', role: 'turn_left', text: 'Left turn lamp: whether it is on. If it flashes in the signal, it flashes in the picture. Not from OSI' },
+  { input: 'host_vehicle_data.light_state.indicator_right', role: 'turn_right', text: 'Right turn lamp: whether it is on. Not from OSI' },
+  { input: 'host_vehicle_data.light_state.hazard_lights', role: 'hazard', text: 'Hazard lights: whether they are on. Not from OSI' },
+  { input: 'host_vehicle_data.light_state.head_light', role: 'low_beam', text: 'Low beam: whether it is on. One signal for all headlights can be used for the low and the high beam. Values: 0=off|1=on' },
+  { input: 'host_vehicle_data.light_state.high_beam', role: 'high_beam', text: 'High beam: whether it is on. Values: 0=off|1=on' },
+  { input: 'host_vehicle_data.light_state.front_fog_light', role: 'fog_front', text: 'Front fog light: whether it is on' },
+  { input: 'host_vehicle_data.light_state.rear_fog_light', role: 'fog_rear', text: 'Rear fog light: whether it is on' },
+  { input: 'host_vehicle_data.light_state.brake_light_state', role: 'brake_light', text: 'Brake light: whether it is on. It is also on when ACC or AEB brakes, and not the driver' },
+  { input: 'host_vehicle_data.vehicle_powertrain.motor.rpm', role: 'engine_speed', text: 'Speed of the engine, in rpm' },
+  { input: 'host_vehicle_data.instrument_cluster.power', role: 'power', text: 'Power of the electric motor in kW: positive while it drives, less than 0 while it charges the battery. Otherwise use the Factor -1. Not from OSI, as all the others of the dashboard' },
+  { input: 'host_vehicle_data.instrument_cluster.fuel_level', role: 'fuel_level', text: 'Fuel in the tank, in %. For litres, use the Unit % and the Factor 100 / size of the tank' },
+  { input: 'host_vehicle_data.instrument_cluster.battery_level', role: 'battery_level', text: 'State of charge of the high voltage battery, in %. The one that the driver sees, if there is one' },
+  { input: 'host_vehicle_data.instrument_cluster.range', role: 'range', text: 'How far the car can still drive' },
+  { input: 'host_vehicle_data.instrument_cluster.odometer', role: 'odometer', text: 'Mileage: how far the car has driven in its life' },
+  { input: 'host_vehicle_data.instrument_cluster.outside_temperature', role: 'outside_temperature', text: 'Temperature of the air outside' },
+  { input: 'host_vehicle_data.instrument_cluster.coolant_temperature', role: 'coolant_temperature', text: 'Temperature of the coolant of the engine' },
+  { input: 'host_vehicle_data.instrument_cluster.battery_temperature', role: 'battery_temperature', text: 'Temperature of the high voltage battery' },
+  { input: 'host_vehicle_data.instrument_cluster.ready', role: 'ready', text: 'Electric car: whether it is ready to drive. Values: 0=off|1=on' },
+  { input: 'host_vehicle_data.instrument_cluster.engine_warning', role: 'check_engine', text: 'Engine warning lamp (MIL): whether it is on. Values: 0=off|1=on' },
+  { input: 'host_vehicle_data.instrument_cluster.oil_pressure_warning', role: 'oil_pressure', text: 'Oil pressure warning lamp: whether it is on' },
+  { input: 'host_vehicle_data.instrument_cluster.coolant_warning', role: 'coolant_hot', text: 'Warning lamp of the coolant temperature: whether it is on' },
+  { input: 'host_vehicle_data.instrument_cluster.charging_warning', role: 'charging', text: 'Warning lamp of the 12 V battery or its charging: whether it is on' },
+  { input: 'host_vehicle_data.instrument_cluster.brake_warning', role: 'brake_system', text: 'Brake warning lamp: whether it is on' },
+  { input: 'host_vehicle_data.instrument_cluster.parking_brake', role: 'parking_brake', text: 'Parking brake: whether it is applied' },
+  { input: 'host_vehicle_data.instrument_cluster.abs_warning', role: 'abs', text: 'ABS warning lamp: whether it is on. Not whether the ABS works at this moment' },
+  { input: 'host_vehicle_data.instrument_cluster.esc_warning', role: 'esc', text: 'ESC warning lamp: whether it is on' },
+  { input: 'host_vehicle_data.instrument_cluster.airbag_warning', role: 'airbag', text: 'Airbag warning lamp: whether it is on' },
+  { input: 'host_vehicle_data.instrument_cluster.seat_belt_warning', role: 'seat_belt', text: 'Seat belt warning lamp: on while it is not fastened. Values: 0=on|1=off for a signal that is 1 when it is fastened' },
+  { input: 'host_vehicle_data.instrument_cluster.tyre_pressure_warning', role: 'tyre_pressure', text: 'Tyre pressure warning lamp: whether it is on' },
+  { input: 'host_vehicle_data.instrument_cluster.low_fuel_warning', role: 'fuel_low', text: 'Low fuel warning lamp: whether it is on' },
+  { input: 'host_vehicle_data.instrument_cluster.door_open', role: 'door_open', text: 'Whether any door is open' },
+  { input: 'host_vehicle_data.instrument_cluster.door_front_left_open', role: 'door_fl', text: 'Front left door: whether it is open. Values: 0=off|1=on, or 0=on|1=off for a signal that is 1 when it is closed' },
+  { input: 'host_vehicle_data.instrument_cluster.door_front_right_open', role: 'door_fr', text: 'Front right door: whether it is open' },
+  { input: 'host_vehicle_data.instrument_cluster.door_rear_left_open', role: 'door_rl', text: 'Rear left door: whether it is open' },
+  { input: 'host_vehicle_data.instrument_cluster.door_rear_right_open', role: 'door_rr', text: 'Rear right door: whether it is open' },
+  { input: 'host_vehicle_data.instrument_cluster.trunk_open', role: 'trunk', text: 'Trunk: whether it is open' },
+  { input: 'host_vehicle_data.instrument_cluster.hood_open', role: 'hood', text: 'Hood over the engine: whether it is open' },
+  { input: 'host_vehicle_data.instrument_cluster.power_limited', role: 'power_limited', text: 'Electric car: whether its power is limited' },
+  { input: 'host_vehicle_data.instrument_cluster.electric_system_warning', role: 'ev_system', text: 'Electric car: warning lamp of its electric system' },
 ]
 export const inputOf = (role: VehicleRole) => HOST.find((x) => x.role === role)!.input
 const DATA = 'sensor_data'
@@ -333,11 +333,11 @@ function sensorIn(input: string): { sensor: string; rest: string } {
   return sensor ? { sensor, rest: rest! } : { sensor: '', rest: input }
 }
 
-/** The key of an input: speed, object.{n}.distance_x, lane.left.offset. The names of earlier versions are known too. */
+/** The key of an input: speed, object.{n}.distance_x, lane.left.offset. */
 export function keyOf(input: string): string | null {
   const { sensor, rest } = sensorIn(input)
   if (sensor && !isSensorName(sensor)) return null
-  const host = HOST.find((x) => x.input === input || x.old === input)
+  const host = HOST.find((x) => x.input === input)
   if (host) return host.role
   const [, called, says] = DOES.exec(input) ?? []
   if (called) {
@@ -345,8 +345,6 @@ export function keyOf(input: string): string | null {
     const value = Object.entries(valuesOf('function', n)).find(([, x]) => x.name === says)?.[0]
     return n && value ? keyFor('function', n, value) : null
   }
-  const [, old = '', name] = /^object(?:\.(\{n\}|\d{1,3}))?\.(\w+)$/.exec(rest) ?? []
-  if (name) return Object.hasOwn(KINDS.object.values, name) ? keyFor('object', old, name, sensor) : null
   const [, word, n = '', last] = THING.exec(rest) ?? []
   const numbered = n === N || /^\d/.test(n)
   for (const kind of SENSOR_KINDS) {

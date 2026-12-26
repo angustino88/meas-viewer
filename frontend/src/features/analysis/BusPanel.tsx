@@ -100,7 +100,6 @@ export function BusPanel({ measurementId, filename, groups, mine }: { measuremen
         {bus.view === 'findings' && isShortened(data, bus.limit) && <span className="muted small">Only the 100 longest of each kind and message are listed.</span>}
       </div>
       <CheckNamesDialog open={naming} onClose={() => setNaming(false)} measurementId={measurementId} groups={groups} />
-      {!data.complete && <Notice tone="warning">This file was read by an older version of the viewer. The types of error frames, some error frames and the state of the CAN controller can be missing. Upload it again to see them.</Notice>}
       {bus.view === 'findings' && <Findings all={findings} groups={groups} />}
       {bus.view === 'checks' && <Checks bus={data} groups={groups} measurementId={measurementId} mine={mine} />}
       {bus.view === 'messages' && <Messages bus={data} findings={findings} />}
@@ -326,7 +325,7 @@ function Loads({ bus }: { bus: BusHealth }) {
   return (
     <div className="loads">
       <p className="muted small">
-        {unknown && (bus.timing_read ? 'This log does not contain every bit rate, so please check those that can be chosen. ' : 'This file was read by an older version of the viewer. Upload it again to see the bit timing, if the log has it. Until then, please check the bit rate here. ')}
+        {unknown && 'This log does not contain every bit rate, so please check those that can be chosen. '}
         The load is computed for every {formatLength(bus.window_ns)}. {lengthText(channels)}{channels.length < bus.channels.length && ' Only CAN is shown: the logs do not say enough about the other buses.'}
       </p>
       {rows.map(({ c, nominal, data, load }) => (

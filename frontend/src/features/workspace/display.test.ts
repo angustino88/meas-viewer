@@ -111,8 +111,6 @@ it('takes the state of the server, unless it did not get the last changes', () =
   expect(choose(unsent, old, 'ann')).toBe(unsent)
   expect(choose(unsent, { at: 9 }, 'ann')).toEqual({ at: 9 })
   expect(choose(unsent, null, 'bob')).toBeNull() // of somebody else
-  expect(choose(late, null, 'bob')).toBe(late) // from before the server had them
-  expect(choose(late, old, 'bob')).toBe(old)
 })
 
 it('sends the last state to the server and remembers that it has arrived', async () => {
