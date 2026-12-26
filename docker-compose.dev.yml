@@ -1,5 +1,8 @@
 # Without HTTPS, for one PC:
 #   docker compose -f docker-compose.dev.yml up --build -d
+#
+# The containers have the name of the tool, see container_name. The project keeps its first name, because
+# Docker puts it before the names of the volumes: with another one, the server starts without its data.
 name: meas-viewer
 
 x-backend: &backend
@@ -49,6 +52,7 @@ x-after-migration: &after-migration
 
 services:
   web:
+    container_name: meadas-frontend # the service stays "web": a new service name leaves the old container on the port
     image: meas-viewer-web
     build:
       context: .
@@ -61,6 +65,7 @@ services:
         condition: service_healthy
 
   migrate:
+    container_name: meadas-migrate
     <<: *backend
     command: ["python", "-m", "alembic", "upgrade", "head"]
     restart: "no"
@@ -70,6 +75,7 @@ services:
 
   # Memory limits follow section 10.2 of the architecture (64 GB PC).
   backend:
+    container_name: meadas-backend
     <<: *backend
     depends_on: *after-migration
     mem_limit: 12g
@@ -81,6 +87,7 @@ services:
       start_period: 120s # a slow disk needs longer for the first start; ready earlier is healthy earlier
 
   worker-heavy: # unpacking, MF4 conversion, BLF/ASC indexing, and automatic checks when nothing else waits
+    container_name: meadas-worker-heavy
     <<: *backend
     command: ["python", "-m", "celery", "-A", "app.workers.celery_app", "worker", "-Q", "heavy,checks", "-c", "2", "-n", "heavy@%h", "-l", "info"]
     depends_on: *after-migration
@@ -88,18 +95,21 @@ services:
     stop_grace_period: 30s
 
   worker-light: # DBC decoding, deletion, maintenance
+    container_name: meadas-worker-light
     <<: *backend
     command: ["python", "-m", "celery", "-A", "app.workers.celery_app", "worker", "-Q", "light", "-c", "2", "-n", "light@%h", "-l", "info"]
     depends_on: *after-migration
     mem_limit: 8g
 
   beat:
+    container_name: meadas-beat
     <<: *backend
     command: ["python", "-m", "celery", "-A", "app.workers.celery_app", "beat", "-s", "/tmp/celerybeat-schedule", "-l", "info"]
     depends_on: *after-migration
     mem_limit: 512m
 
   redis:
+    container_name: meadas-redis
     image: redis:8-alpine
     command: ["redis-server", "--maxmemory-policy", "noeviction"]
     restart: unless-stopped
@@ -111,6 +121,7 @@ services:
       interval: 5s
 
   postgres:
+    container_name: meadas-postgres
     image: postgres:18-alpine
     restart: unless-stopped
     environment:
