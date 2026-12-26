@@ -17,7 +17,6 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
-    false,
     text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -240,13 +239,13 @@ class Workspace(Base):
     name: Mapped[str] = mapped_column(String(80))
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     trashed_at: Mapped[datetime | None] = mapped_column(UtcDateTime)  # deleted, can be restored
-    # When somebody has uploaded or opened a recording. None: not known
-    last_used_at: Mapped[datetime | None] = mapped_column(UtcDateTime, default=utcnow)
+    # When somebody has uploaded or opened a recording
+    last_used_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     # How the bus health of every recording is judged, see services/auto_checks.py
     bus_check: Mapped[dict | None] = mapped_column(JSON)
     # Whoever has this key in a link takes part by opening it. None: only chosen people
     link_key: Mapped[str | None] = mapped_column(String(32))
-    link_edit: Mapped[bool] = mapped_column(default=False, server_default=false())
+    link_edit: Mapped[bool] = mapped_column(default=False)
 
     owner: Mapped[User] = relationship()
 
@@ -310,7 +309,7 @@ class UsageDay(Base):
 
     day: Mapped[date] = mapped_column(Date, primary_key=True)
     workspace_id: Mapped[str] = mapped_column(String(32), primary_key=True)
-    uploads: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    uploads: Mapped[int] = mapped_column(Integer, default=0)
     # At the end of the day. None: not noted yet
     recordings: Mapped[int | None] = mapped_column(Integer)
     size_bytes: Mapped[int | None] = mapped_column(BigInteger)
@@ -391,7 +390,7 @@ class Measurement(Base):
     auto_names: Mapped[bool] = mapped_column(default=True)  # the same for NamesFile
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     last_opened_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
-    uploaded_by_id: Mapped[str | None] = mapped_column(
+    uploaded_by_id: Mapped[str] = mapped_column(
         ForeignKey("users.id", name="fk_measurement_uploaded_by")
     )
     trashed_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
@@ -400,7 +399,7 @@ class Measurement(Base):
     )
 
     workspace: Mapped[Workspace | None] = relationship()
-    uploaded_by: Mapped[User | None] = relationship(foreign_keys=[uploaded_by_id])
+    uploaded_by: Mapped[User] = relationship(foreign_keys=[uploaded_by_id])
     trashed_by: Mapped[User | None] = relationship(foreign_keys=[trashed_by_id])
     check: Mapped[CheckResult | None] = relationship(passive_deletes=True)
     groups: Mapped[list[ChannelGroup]] = relationship(
@@ -434,7 +433,7 @@ class BusDatabase(Base):
     message_count: Mapped[int] = mapped_column(Integer)
     has_j1939: Mapped[bool] = mapped_column(default=False)
     # Buses in an ARXML file, each with name, bus (index in buses.NAMES) and number of messages
-    clusters: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
+    clusters: Mapped[list] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
 
@@ -450,7 +449,7 @@ class DatabaseAttachment(Base):
     database_id: Mapped[str] = mapped_column(ForeignKey("bus_databases.id"))
     can_channel: Mapped[int] = mapped_column(Integer)
     j1939: Mapped[bool] = mapped_column(default=False)
-    cluster: Mapped[str] = mapped_column(String(255), default="", server_default="")  # ARXML only
+    cluster: Mapped[str] = mapped_column(String(255), default="")  # ARXML only
     matched_messages: Mapped[int] = mapped_column(Integer, default=0)
     warnings: Mapped[list] = mapped_column(JSON, default=list)
     # Attached by itself: the name of the recording that had the same DBC on this channel
@@ -478,7 +477,7 @@ class DatabaseChoice(Base):
     database_id: Mapped[str] = mapped_column(ForeignKey("bus_databases.id", ondelete="CASCADE"))
     can_channel: Mapped[int] = mapped_column(Integer)
     j1939: Mapped[bool] = mapped_column(default=False)
-    cluster: Mapped[str] = mapped_column(String(255), default="", server_default="")  # ARXML only
+    cluster: Mapped[str] = mapped_column(String(255), default="")  # ARXML only
     matched_messages: Mapped[int] = mapped_column(Integer, default=0)
     used_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
@@ -502,12 +501,12 @@ class NamesFile(Base):
     # Numbers of the ECUs that it names, see buses.ecu_number. Empty: a CSV file is for all of
     # them, and another one does not say it
     ecus: Mapped[list] = mapped_column(JSON, default=list)
-    format: Mapped[str] = mapped_column(String(8), default="csv", server_default="csv")
+    format: Mapped[str] = mapped_column(String(8), default="csv")
     # ECUs and their variants, see schemas.NamesLayer. Empty for a CSV file
-    layers: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
-    unread: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    layers: Mapped[list] = mapped_column(JSON, default=list)
+    unread: Mapped[int] = mapped_column(Integer, default=0)
     # As in NamesAttachment, for later recordings
-    choices: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
+    choices: Mapped[dict] = mapped_column(JSON, default=dict)
     # Later recordings get it by themselves: the name of the last one to which it was attached
     used_in: Mapped[str | None] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
@@ -525,7 +524,7 @@ class NamesAttachment(Base):
     same_as: Mapped[str | None] = mapped_column(String(255))  # attached by itself, as in this one
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     # What the user has chosen: number of an ECU: name of a layer, or empty for none
-    choices: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
+    choices: Mapped[dict] = mapped_column(JSON, default=dict)
 
     file: Mapped[NamesFile] = relationship()
 
@@ -779,7 +778,7 @@ class Display(Base):
     name: Mapped[str] = mapped_column(String(120))
     content: Mapped[dict] = mapped_column(JSON)
     # Opens by itself with every new recording. At most one in a workspace
-    standard: Mapped[bool] = mapped_column(default=False, server_default=false())
+    standard: Mapped[bool] = mapped_column(default=False)
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, onupdate=utcnow)
 
 
@@ -958,8 +957,8 @@ class CheckNames(Base):
     counters: Mapped[list] = mapped_column(JSON)
     checksums: Mapped[list] = mapped_column(JSON)
     # Checksum algorithms of the workspace, and which signals use them or a standard one
-    algorithms: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
-    uses: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
+    algorithms: Mapped[list] = mapped_column(JSON, default=list)
+    uses: Mapped[list] = mapped_column(JSON, default=list)
 
 
 class Job(Base):

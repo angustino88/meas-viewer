@@ -351,7 +351,7 @@ Administrators have **Administration** at the top of the list of files. It shows
 
 Both lists and the AI usage can be saved as CSV, and the whole report can be printed or saved as PDF.
 
-- Recordings expire, so the past cannot be counted later. The charts over time begin on the day of the update to this version.
+- Recordings expire, so the past cannot be counted later. The charts over time begin on the day when the server is started for the first time.
 - After **Make owner**, the owner until then can still edit the workspace. It counts for the storage limit of the new owner.
 - The first workspace of a person always stays. When it gets a new owner, its content goes to a new workspace of that person.
 - **AI usage** is kept for 400 days. For each day and person it has the number of questions, tokens and seconds, the use and the model, but not
@@ -1033,8 +1033,7 @@ are read, so `Pressed` and `Betaetigt` both switch the brake lights on.
 **What is suggested around the car.** Everything that the view can show, when the names are usual ones: other road users (`Obj01_DistX`),
 lane lines and road edges (`LaneLeft_C0`, `RoadEdgeRight_C0`), traffic signs (`Sign1_Type`), traffic lights (`TrafficLight1_Color`,
 `Ampel1_Farbe`), free space (`FreeSpace1_X`), the speed limit, the road, the state of the sensor, and the
-[functions of the car](#functions-of-the-car) (`AEB_Status`, `FcwWarning`). After an update of the viewer, click
-**Suggest** once for cars whose signals you have kept before.
+[functions of the car](#functions-of-the-car) (`AEB_Status`, `FcwWarning`).
 
 - Of several radars and cameras, only the one with the most signals is taken for the objects and for the state of the sensor. No name says
   where the others are on the car. Add them with [**New sensor**](#several-sensors) or a mapping file. When there are sensors with a name,

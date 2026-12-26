@@ -96,7 +96,7 @@ def report(
                 owner_username=w.owner.username,
                 uploads=uploads.get(w.id, 0),
                 created_at=w.created_at,
-                last_used_at=w.last_used_at or w.created_at,
+                last_used_at=w.last_used_at,
                 trashed_at=w.trashed_at,
                 gone_at=w.trashed_at and w.trashed_at + trash,
             )

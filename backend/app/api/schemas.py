@@ -73,7 +73,7 @@ class MeasurementOut(BaseModel):
     workspace_id: str | None
     folder_id: str | None  # also None when the user cannot open the workspace
     owner: str | None  # of the workspace
-    uploaded_by: str | None  # None: not known, or the user cannot open the workspace
+    uploaded_by: str | None  # None: the user cannot open the workspace
     checks: CheckResultOut | None  # None: nothing is checked
     archive_id: str | None  # of the ZIP it came in
     archive_path: str | None
@@ -98,7 +98,7 @@ class MeasurementOut(BaseModel):
                 "workspace_id": m.workspace_id if inside else None,
                 "folder_id": m.folder_id if inside else None,
                 "owner": m.workspace.owner.display_name if m.workspace else None,
-                "uploaded_by": m.uploaded_by.display_name if inside and m.uploaded_by else None,
+                "uploaded_by": m.uploaded_by.display_name if inside else None,
                 "checks": CheckResultOut.model_validate(m.check, from_attributes=True)
                 if inside and m.check
                 else None,
