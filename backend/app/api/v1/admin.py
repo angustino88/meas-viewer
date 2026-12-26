@@ -48,7 +48,7 @@ from app.services import (
     workspaces,
 )
 from app.services.errors import ServiceError
-from app.services.workspaces import Role
+from app.services.workspaces import EXAMPLES, Role
 
 # Required here for all of them, so that a new one cannot be open to everybody by accident.
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(administrator)])
@@ -59,7 +59,10 @@ def report(
     s: Db, admin: Admin, storage: Storage, days: Annotated[int, Query(ge=1, le=366)] = 30
 ) -> Report:
     settings = get_settings()
-    spaces = s.scalars(select(Workspace).options(joinedload(Workspace.owner))).all()
+    # Without the examples: they belong to nobody, and there is nothing to manage.
+    spaces = s.scalars(
+        select(Workspace).where(Workspace.id != EXAMPLES).options(joinedload(Workspace.owner))
+    ).all()
     sizes = workspaces.usage(s, [w.id for w in spaces])
     members = {
         workspace_id: n
@@ -109,7 +112,9 @@ def report(
         ).where(Measurement.workspace_id.is_(None), Measurement.status != Status.DELETING)
     ).one()
     in_use = [sizes.get(w.id, (0, 0)) for w in spaces if w.trashed_at is None]
-    people = s.scalars(select(User).order_by(func.lower(User.display_name), User.id))
+    people = s.scalars(
+        select(User).where(User.id != EXAMPLES).order_by(func.lower(User.display_name), User.id)
+    )
     return Report(
         days=days,
         ai=asked if asked["since"] or ai.available() else None,

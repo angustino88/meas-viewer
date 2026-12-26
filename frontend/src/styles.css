@@ -223,6 +223,8 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .space-menu h3 { padding: 10px 12px 2px; font-size: 13px; font-weight: 600; color: var(--text-2); }
 .space-menu ul { margin: 0; padding: 4px 0; list-style: none; }
 .space-menu .apart { border-top: 1px solid var(--line); }
+.space-menu .pinned { border-bottom: 1px solid var(--line); }
+.space-menu .pinned .name .icon, .space-menu .pinned .name svg { margin-right: 6px; vertical-align: -2px; }
 .space-menu li button { width: 100%; justify-content: flex-start; gap: 8px; padding: 0 12px 0 8px; background: none; border: 0; text-align: left; }
 .space-menu li button:hover { background: var(--raised); }
 .space-menu li button:focus-visible { outline-offset: -2px; }
@@ -316,6 +318,7 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .folder-card > button > span:last-child { display: grid; min-width: 0; line-height: 1.25; }
 .folder-card b { font-size: 15px; font-weight: 600; }
 .folder-card .tag.live { margin: 0; }
+.folder-card .pinned { display: inline-flex; padding: 0 8px; color: var(--text-2); }
 .folder-card .tags { display: flex; flex-basis: 100%; flex-wrap: wrap; gap: 4px; padding: 0 6px 5px 10px; }
 .folder-icon { display: inline-flex; flex: none; color: var(--folder); }
 .folder-icon path { fill: color-mix(in srgb, var(--folder) 28%, transparent); }

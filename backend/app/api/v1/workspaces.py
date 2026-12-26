@@ -20,7 +20,7 @@ from app.api.schemas import (
 from app.domain.models import User, Workspace, WorkspaceMember
 from app.services import jobs, notifications, roles, workspaces
 from app.services.errors import ServiceError
-from app.services.workspaces import Access, Role
+from app.services.workspaces import EXAMPLES, Access, Role
 
 router = APIRouter(tags=["workspaces"])
 FOR_SHARING = needs(roles.Feature.SHARE)
@@ -40,8 +40,12 @@ def _out(s: Db, user: User, ids: set[str]) -> list[WorkspaceOut]:
     rows = s.scalars(
         select(Workspace).where(Workspace.id.in_(ids)).options(joinedload(Workspace.owner))
     ).all()
-    # The first one of the user, the other own ones, then those of other people
-    rows = sorted(rows, key=lambda w: (w.id != user.id, w.owner_id != user.id, w.name.casefold()))
+
+    def order(w: Workspace) -> tuple:
+        """The first one of the user, the other own ones, those of other people, the examples"""
+        return w.id != user.id, w.id == EXAMPLES, w.owner_id != user.id, w.name.casefold()
+
+    rows = sorted(rows, key=order)
     result, new = [], workspaces.new_ones(s, user)
     for w in rows:
         recordings, size = usage.get(w.id, (0, 0))
@@ -54,6 +58,7 @@ def _out(s: Db, user: User, ids: set[str]) -> list[WorkspaceOut]:
                 mine=w.owner_id == user.id,
                 owner=w.owner.display_name,
                 first=w.id == w.owner_id,
+                examples=w.id == EXAMPLES,
                 recordings=recordings,
                 size_bytes=size,
                 members=members.get(w.id, 0),

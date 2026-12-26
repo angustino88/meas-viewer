@@ -62,6 +62,9 @@ class Settings(BaseSettings):
     # (original + Parquet + working space).
     space_factor: float = 2.5
 
+    # The workspace “Examples” for everyone, with the sample recordings, see services/examples.py
+    examples: bool = True
+
     expire_days: int = 14
     abandoned_upload_hours: int = 24
     trash_days: int = 7  # in which something deleted can be restored

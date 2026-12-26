@@ -301,6 +301,7 @@ class WorkspaceOut(BaseModel):
     mine: bool  # the user is the owner
     owner: str
     first: bool  # cannot be deleted
+    examples: bool = False  # the sample recordings: everyone can view them, nobody can change them
     recordings: int
     size_bytes: int  # with the converted data
     members: int  # besides the owner

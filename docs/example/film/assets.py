@@ -60,12 +60,10 @@ W += [
         "clean_asphalt",
         "concrete_pavement",
         "gravel_stones",
-        "grey_plaster",
         "leafy_grass",
         "rectangular_paving",
         "red_brick",
         "white_plaster_02",
-        "yellow_plaster",
     )
 ]
 W += [
@@ -75,9 +73,10 @@ W += [
         "fir_tree_01",
         "grass_bermuda_01",
         "grass_medium_01",
+        "island_tree_01",
         "island_tree_02",
-        "street_lamp_01",
         "tree_small_02",
+        "water_manhole_cover",
     )
 ]
 if __name__ == "__main__":

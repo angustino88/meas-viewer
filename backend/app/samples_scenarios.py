@@ -361,6 +361,13 @@ class Trip:
         return found
 
 
+# In a city: a car or a van that is parked, and how many of them are like this
+VAN = (5.4, 2.0)
+PARKED = [((4.4, 1.8), 4), ((3.8, 1.68), 4), ((4.7, 1.83), 4), ((4.5, 1.85), 3), (VAN, 1)]
+# What stands there. The size says what it is.
+TREE, LAMP, BIN, BOX = (0.3, 0.3), (0.2, 0.21), (0.5, 0.5), (0.92, 0.43)
+
+
 def followed(trip: Trip, distance: float = 3.5, seconds: float = 1.8) -> np.ndarray:
     """The way of a car ahead that ACC follows: so many metres, and the time gap that is set."""
     way = trip.along + BUMPER + SIZES[CAR][0] / 2 + distance
@@ -499,7 +506,8 @@ def _city_others(trip: Trip) -> list[dict]:
         found.append(waits | {"heading": np.full(len(t), h + np.pi), "crosses": False})
     found.append(road.thing(BICYCLE, trip.follow(49.5, 1.4, [(0, 4.2), (70, 4.2), (74, 0)]), -1.1,
                             active=t > 40))  # fmt: skip
-    for when in (6, 9, 21, 55, 57.5, 70, 72, 88, 91.5, 93.2):
+    for when in (6, 9, 21, 23.4, 55, 57.5, 65.8, 68, 70, 72, 82.8, 85.5, 88, 91.5, 93.2, 106,
+                 107.9):  # fmt: skip
         near = trip.at_time(when) - 7.5 * (t - when)
         found.append(road.thing(CAR, near, 3.3, True, active=np.abs(t - when) < 4.5))
     # Runs onto the road between two parked cars
@@ -520,17 +528,61 @@ def _city_others(trip: Trip) -> list[dict]:
         return [a for a in where if not any(x < a < y for x, y in free)]
 
     end = trip.along[-1] + 90
-    parked = beside(road, CAR, allowed(np.arange(180, end, 6.5)), -4.7)
-    parked = [x for x in parked if abs(x["along"][0] - child) > 3.4]
-    parked = [x for x in parked if not -6 < x["along"][0] - leaves[0] < 15]
-    parked += beside(road, CAR, allowed(np.arange(183, end, 8.5)), 6.2, True)
-    parked += beside(road, POST, allowed(np.arange(190, end, 24)), -6.2)
-    for k, a in enumerate(np.arange(190, end, 13)):
-        pace, side = (1.2 if k % 3 else -1.3), (-7.4 if k % 2 else 8.2)
-        way = a + pace * t  # walks over the crossings, and is not seen there
-        away = ~np.any([(way > x) & (way < y) for x, y in free], axis=0)
-        parked.append(road.thing(PEDESTRIAN, way, side * (1 if pace > 0 else 1.13), active=away))
+    parked = _city_street(road, allowed, end, (child, leaves[0]))
+    r = np.random.default_rng(3)
+    for k, a in enumerate(allowed(np.cumsum(r.uniform(8, 26, 90)) + 185)):
+        if a < end:
+            pace, side = r.uniform(1.0, 1.5) * (1 if k % 3 else -1), (-7.6 if k % 2 else 9.1)
+            way = a + pace * t  # walks over the crossings, and is not seen there
+            away = ~np.any([(way > x) & (way < y) for x, y in free], axis=0)
+            parked.append(road.thing(PEDESTRIAN, way, side + r.uniform(-0.6, 0.6), active=away))
     return found + [x for x in parked if road.alone(x).all() and road.missed(x)]
+
+
+def _city_street(road: Road, allowed: Callable, end: float, taken: tuple) -> list[dict]:
+    """What stands beside the road. The cars are in lanes for parking, 2.1 m wide, and not on the
+    pavement. After a few places there is a tree, and many places are free. On the pavement, close
+    to the curb, there are street lamps, bins, and boxes with cables."""
+    r, found = np.random.default_rng(12), []
+    child, leaves = taken
+
+    def put(kind: int, at: float, side: float, size=None, against=False) -> None:
+        if allowed([at]):
+            more = {"size": size} if size else {}
+            found.append(road.thing(kind, at, side, against, still=True, **more))
+
+    for middle, curb, first, chance in ((-4.7, -6.35, 181, 0.45), (6.2, 7.9, 186, 0.36)):
+        right, at, last = middle < 0, first, None
+        while at < end:
+            many = int(r.integers(3, 6))  # places from tree to tree
+            for k in range(many):
+                here = at + 3 + 6 * k + r.uniform(-0.45, 0.45)
+                if right and (abs(here - child) < 8 or -7 < here - leaves < 16):
+                    continue
+                if r.random() < chance:
+                    kinds = [k for k in range(len(PARKED)) if k != last]
+                    last = int(r.choice(kinds, p=_share(kinds)))
+                    size = PARKED[last][0]
+                    kind = TRUCK if size == VAN else CAR
+                    put(kind, here, middle + r.uniform(-0.07, 0.07), size, not right)
+            at += 6 * many + 2.4
+            if not right or (abs(at - 1.2 - child) > 8 and not -7 < at - 1.2 - leaves < 16):
+                put(POST, at - 1.2, middle, TREE)
+        for k, a in enumerate(np.arange(first + 9, end, 27)):
+            put(POST, a, curb, LAMP)
+            if k % 3 == 1:
+                put(POST, a + 1.6, curb, BIN)
+            if k % 4 == 2:
+                put(POST, a + 11, curb - 0.1 if right else curb + 0.1, BOX)
+    # The child comes from between these two.
+    put(CAR, child - 3.6, -4.68, PARKED[2][0])
+    put(CAR, child + 3.9, -4.74, PARKED[0][0])
+    return found
+
+
+def _share(kinds: list[int]) -> np.ndarray:
+    share = np.array([PARKED[k][1] for k in kinds], float)
+    return share / share.sum()
 
 
 def _second_light(trip: Trip) -> float:
@@ -821,7 +873,9 @@ def _parking_others(trip: Trip) -> list[dict]:
     parked = [slot - 0.85 - 2.2 - 0.95, slot + BUMPER + 2.2 + 3.35]
     parked += [parked[0] - 5.6, parked[1] + 5.7, parked[1] + 11.6, parked[1] + 17.4]
     found += beside(road, CAR, parked, -2.7)
-    found += beside(road, CAR, np.arange(stop - 14, slot + 60, 6.1), 7.1, True)
+    walk = trip.at_time(75) + 1.5  # where people cross, nobody parks
+    places = np.arange(stop - 14, slot + 60, 6.1)
+    found += beside(road, CAR, places[np.abs(places - walk) > 6], 7.1, True)
     for when, pace in ((49, 9), (58, 9), (66, 10), (74.5, 9), (104, 9)):
         near = trip.at_time(when) - pace * (t - when)
         found.append(road.thing(CAR, near, 3.6, True, active=np.abs(t - when) < 3.5))

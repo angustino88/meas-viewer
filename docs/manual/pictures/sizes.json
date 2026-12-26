@@ -39,6 +39,7 @@
   "dtcs": [1207, 521],
   "events": [1240, 800],
   "events-many": [1240, 780],
+  "examples": [1240, 700],
   "export": [480, 336],
   "feedback": [520, 465],
   "feedback-board": [1400, 560],
@@ -97,6 +98,6 @@
   "vehicle-signals": [1207, 624],
   "video": [520, 274],
   "video-panel": [1240, 900],
-  "workspaces": [1240, 760],
+  "workspaces": [1240, 900],
   "xy-plot": [1240, 820]
 }

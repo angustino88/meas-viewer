@@ -20,7 +20,7 @@ CODECS = {
     # The old codec is there on purpose. No browser can play it: the server converts it.
     ".avi": ["-c:v", "mpeg4", "-q:v", "6"],
     # The server only copies this one. With many whole pictures, it follows a probe fast.
-    ".mp4": ["-c:v", "libx264", "-preset", "slow", "-crf", "26", "-g", "15"],
+    ".mp4": ["-c:v", "libx264", "-preset", "slow", "-crf", "31", "-g", "15"],
 }
 FILMS = {"vehicle.avi": ("vehicle0", "vehicle1")} | {
     f"{name}.mp4": (name,) for name in ("city", "motorway", "country_road", "roadworks", "parking")
@@ -94,7 +94,7 @@ def make(folder: Path, name: str) -> None:
                 for i in range(len(world["t"])):
                     one = np.frombuffer(pipe.stdout.read(W * H * 3), np.uint8).reshape(H, W, 3)
                     one = (one + glare(world, i)) * SHADE[..., None]
-                    one = one + rng.normal(0, 1.6, (H, W, 1))  # the noise of a small camera
+                    one = one + rng.normal(0, 0.8, (H, W, 1))  # the noise of a small camera
                     out.stdin.write(np.clip(one, 0, 255).astype(np.uint8).tobytes())
         out.stdin.close()
         if out.wait():

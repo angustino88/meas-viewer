@@ -9,7 +9,8 @@
 People get in when the owner adds them, when they open a link that the owner has switched on, or
 when they ask for it and the owner agrees.
 
-Administrators can do in every workspace what its owner can do, see services/roles.py.
+Administrators can do in every workspace what its owner can do, see services/roles.py. The only
+exception is the one with the examples: everyone can view it, and nobody can change it.
 Everything in a workspace counts toward the storage limit of its owner.
 """
 
@@ -52,6 +53,9 @@ from app.storage.local import LocalStorage, get_storage
 log = logging.getLogger(__name__)
 
 FIRST_NAME = "My workspace"
+# The workspace with the sample recordings, and the owner of it, see services/examples.py. It is not
+# a random ID, so that it is always the same one, and nobody else can get it.
+EXAMPLES = "e" * 32
 MOST = 100  # per user
 MOST_MEMBERS = 200
 ASKED_FOR = timedelta(days=30)  # so long a question for access stays
@@ -79,12 +83,15 @@ class Access:
             .where(WorkspaceMember.user_id == user.id, not_deleted)
         ):
             self._roles[x.workspace_id] = Role.EDIT if x.can_edit else Role.VIEW
-        for x in s.scalars(select(Workspace.id).where(Workspace.owner_id == user.id, not_deleted)):
-            self._roles[x] = Role.OWNER
+        for x in s.scalars(
+            select(Workspace.id).where(Workspace.owner_id.in_([user.id, EXAMPLES]), not_deleted)
+        ):
+            self._roles[x] = Role.VIEW if x == EXAMPLES else Role.OWNER
         self._takes_part = set(self._roles)
         self._as_admin: set[str] = set()
         if roles.is_admin(user):
-            self._as_admin = set(s.scalars(select(Workspace.id).where(not_deleted)))
+            everything = select(Workspace.id).where(not_deleted, Workspace.id != EXAMPLES)
+            self._as_admin = set(s.scalars(everything))
             if also in self._as_admin:
                 self._roles[also] = Role.OWNER
 

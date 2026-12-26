@@ -44,6 +44,7 @@
 - **Login and roles:** everyone signs in with Microsoft Entra ID (Azure AD), as a visitor, a member or an administrator. Visitors ask for the membership in the tool, and an administrator answers. Files are private until their owner shares them; administrators can open everything
 - **Administration:** a report with charts about the disk, uploads, workspaces and people. Administrators manage workspaces, their owners and the roles there
 - **Workspaces:** several for each user, for example one per project, with their own recordings, DBC and ARXML files and displays. Share one with chosen people or with a link, to view or to edit. Who has no access can ask for it
+- **Examples:** a folder with sample recordings and videos, always at the top for everyone. Nobody can change or delete them
 - **Folders:** in a workspace, with a color and tags to filter by
 - **Cleanup:** files are deleted 14 days after they were last opened, unless you pin them; 5 GB for a visitor, 50 GB for a member. What you delete yourself can be restored for 7 days
 
@@ -164,6 +165,9 @@ browser gets the list of features to show what is possible, but the server decid
 
 ## Try it without real data
 
+Open **Examples**, the first folder above the recordings in every workspace. It has all recordings of [`docs/example`](docs/example) with their videos, DBC
+file and names, see [Examples](#examples). Nothing has to be uploaded or attached.
+
 The sample generator writes an MF4, a BLF, an ASC and DBC files, and other ones for the buses besides CAN. Attach `sample.dbc` to CAN 1 and
 `sample_j1939.dbc` to CAN 2. The CAN logs contain faults for the bus health: lost frames of `VehicleMotion` at
 63.2 s, a burst of error frames on CAN 2 at 80 s, and in `SteeringAngle` a counter that stands still at 70 s, wrong
@@ -260,8 +264,10 @@ The drives have [videos](#videos) too: `vehicle.avi` for `vehicle.blf`, and `cit
 people, signs, traffic lights, brake lamps, fog and the low sun are where the signals say. The time and the speed are in each picture.
 Upload a recording and its video, and open **Side by side**.
 
-The generator draws them in simple shapes, so that it is done in about a minute. [`docs/example/film`](docs/example/film/README.md) says how to
-make videos of the same drives that look like those of a real camera. They are calculated with Blender, which takes some hours.
+- **In [`docs/example`](docs/example)** the videos look like those of a real camera, but nothing in them was filmed. They are calculated
+  with Blender, which takes some hours. [`docs/example/film`](docs/example/film/README.md) says how, and names the sources.
+- **The generator** draws the same drives in simple shapes, so that it is done in about a minute.
+
 `diagnostics_ethernet.blf` holds the same over Ethernet with two ECUs, and `diagnostics_ethernet_names.csv` its names, see [DoIP](#diagnostics-over-ethernet-doip).
 
 ```bash
@@ -345,6 +351,22 @@ one. Click its name above the list of files to go to another one or to create on
   almost full, it is removed earlier. Recordings that nobody has opened for 14 days are deleted at once.
 - How you left the graph of a recording, the colors of signals, the columns of the trace, the grid and the way you search are kept on the server
   for you alone, so they are the same on every PC. Save a display to share them.
+
+### Examples
+
+![The examples, which everyone can open](docs/manual/pictures/examples.webp)
+
+The workspace **Examples** has the sample recordings for everyone who signs in, also for visitors. It is the first card above the recordings of every workspace, and the
+first line in the menu. Its address is the same on every server: `#/w/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee`.
+
+- **View only for everybody.** The server refuses each change, also from administrators: upload, move, rename, share, change the owner and delete. The report of the
+  administrators does not list it. People can download a recording and upload it to their own workspace.
+- **It fills itself.** The image of the backend has the files of `docs/example`. At each start and once an hour, the server adds what is missing. When an update brings
+  other files, the old ones are replaced. Otherwise nothing happens, so links to the examples go on working. The first time takes about a minute.
+- **Storage:** some 100 MB on the disk. They do not expire and count for nobody.
+- **Files:** a video belongs to the recording with the same name, a file with names to the recording whose name it begins with, such as `diagnostics_names.csv`
+  to `diagnostics.blf`, and the DBC file to CAN 1 of all of them.
+- **Without them:** `EXAMPLES=false` in `.env`, before the first start. Those that are there already stay.
 
 ### Administration
 

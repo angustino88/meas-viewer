@@ -36,6 +36,7 @@ export const TOPICS: Topic[] = [
       'Click the name above the list to choose a workspace or to create one, for example for each project. **Share** opens it for chosen people, or for everybody with a link.',
     ],
     tips: [
+      'No recording at hand? **Examples**, always the first folder, has sample recordings with videos. Everyone can open them, and nobody can change or delete them.',
       'Every new recording is checked by itself. The text below **Ready** says how much was found, in bold when there is something to look at, and a click shows what. **Checks** above the list says what is checked.',
       '**Become a member**, for visitors on this page and behind their name at the top right, asks an administrator for more storage, more signals at once, several workspaces, sharing, the pin and the AI.',
       'The bell at the top right says what is new: an answer, somebody who shares with you, or who asks you for something. Click your name beside it to choose which e-mails you get.',

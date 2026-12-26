@@ -137,6 +137,7 @@ export interface Workspace {
   mine: boolean // I am the owner
   owner: string
   first: boolean // cannot be deleted
+  examples: boolean // the sample recordings. Everyone can view them, and nobody can change them
   recordings: number
   size_bytes: number
   members: number // besides the owner

@@ -180,6 +180,7 @@ def test_the_engine_speed_as_a_curve(client, mid):
 def test_other_names_keep_the_signal(client, mid):
     client.put(url(mid, send(client)))
     listed(client, mid)
+    ready(client, mid)
     before = groups(client, mid)
     engine, vehicle = (g["signals"][0]["id"] for g in before.values())
     body = {"name": "Double", "unit": "", "formula": "2 * a", "inputs": {"a": engine}}
@@ -215,6 +216,7 @@ def test_other_names_keep_the_signal(client, mid):
 def test_a_job_with_old_names_does_not_win(client, mid, monkeypatch):
     client.put(url(mid, send(client)))
     listed(client, mid)
+    ready(client, mid)
     group = groups(client, mid)[ENGINE]
     storage, write = get_storage(), uds_signals._write
 
@@ -236,6 +238,7 @@ def test_data_that_do_not_fit(client, mid):
     text = HEAD + "DID,0xF40C,,Speed,3,1,0,,no\nDID,0xF189,,Version,4,1,0,,no\n"
     client.put(url(mid, send(client, text)))
     listed(client, mid)
+    ready(client, mid)
     found = {name: g["signals"][0]["id"] for (name, _), g in groups(client, mid).items()}
     assert set(found) == {"0xF40C Speed", "0xF189 Version"}
     speed, version = series(client, mid, found["0xF40C Speed"], found["0xF189 Version"])
@@ -254,6 +257,7 @@ def test_later_recordings_have_them_too(client, mid, samples):
 def test_the_messages_were_deleted(client, mid, monkeypatch):
     client.put(url(mid, send(client)))
     listed(client, mid)
+    ready(client, mid)
     path = diagnostics.messages_path(mid, get_storage())
     monkeypatch.setattr(diagnostics, "CHOICES", 1)
     listed(client, mid, "1-712.1-77C")
@@ -281,6 +285,7 @@ def test_a_search_that_has_failed(client, mid):
 def test_converted_signals_can_be_released(client, mid):
     client.put(url(mid, send(client)))
     listed(client, mid)
+    ready(client, mid)
     engine = groups(client, mid)[ENGINE]["signals"][0]["id"]
     before = series(client, mid, engine)
     with session_scope() as s:

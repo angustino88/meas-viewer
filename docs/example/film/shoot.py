@@ -177,7 +177,8 @@ rn.resolution_percentage = 100
 rn.image_settings.file_format = "PNG"
 sc.view_settings.view_transform = "AgX"
 sc.view_settings.look = "AgX - Medium High Contrast"
-sc.view_settings.exposure = float(opt.get("exp", 0.0))
+# between high houses it is darker, and a camera opens for that
+sc.view_settings.exposure = float(opt.get("exp", 0.55 if base == "city" else 0.0))
 print("built", len(D.objects), "objects", round(time.process_time()), "s cpu", flush=True)
 os.makedirs(R + "/out", exist_ok=True)
 if fog and W["sun"]:

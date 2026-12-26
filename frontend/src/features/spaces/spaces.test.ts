@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Measurement, Workspace } from '../../api/types'
-import { canEdit, choose, currentOf, EVERYONE, inSpace, joinAddress, placeAddress, readPlace, useChosen } from './spaces'
+import { canEdit, choose, currentOf, EVERYONE, examplesOf, inSpace, joinAddress, placeAddress, readPlace, useChosen } from './spaces'
 
 const space = (id: string, role: Workspace['role'] = 'owner') => ({ id, role, name: id }) as Workspace
 const recording = (workspace_id: string | null) => ({ workspace_id }) as Measurement
@@ -41,4 +41,13 @@ it('remembers the open folder while the workspace stays the same', () => {
   expect(useChosen.getState()).toEqual({ id: 'one', folder: 'folder' })
   choose('two')
   expect(useChosen.getState()).toEqual({ id: 'two', folder: null })
+})
+
+it('finds the examples, but does not begin with them', () => {
+  const examples = { ...space('e', 'view'), examples: true }
+  expect(examplesOf(spaces)).toBeUndefined()
+  expect(examplesOf([...spaces, examples])).toBe(examples)
+  expect(currentOf([...spaces, examples], null)).toBe(spaces[0])
+  expect(currentOf([...spaces, examples], 'e')).toBe(examples)
+  expect(canEdit(examples)).toBe(false)
 })

@@ -1,6 +1,6 @@
 # How the sample videos are made
 
-These scripts make videos that show what a camera behind the windscreen would have seen during the sample recordings. Nothing is
+The videos in the folder above show what a camera behind the windscreen would have seen during the sample recordings. Nothing was
 filmed. `backend/app/samples*.py` calculate where everything is at each moment, and write it into the recordings as signals. The scripts
 here put the same things into a world in [Blender](https://www.blender.org), and calculate the light in it with Cycles. So a car, a
 person or a sign is in the video where the radar and the camera of the car say, at the same time.
@@ -13,8 +13,8 @@ right places, in the simple pictures that the generator draws from the same worl
 Needs Python 3.13 for Blender, the backend as described under **Develop** in the main README, about 5 GB, and some hours: 7200 pictures,
 2 to 3 s each with 4 cores. No graphics card is needed.
 
-1. `python3.13 -m venv env && env/bin/pip install bpy==5.3.1`
-2. `python assets.py` downloads the surfaces, skies, trees and lamps into `assets/`.
+1. `python3.13 -m venv env && env/bin/pip install bpy==5.3.1 shapely==2.2.0`
+2. `python assets.py` downloads the surfaces, skies and trees into `assets/`.
 3. Unpack the other downloads:
 
    | Download | Into |
@@ -35,7 +35,9 @@ Needs Python 3.13 for Blender, the backend as described under **Develop** in the
 |---|---|
 | `export.py` | The world of a drive as numbers, for each picture |
 | `world.py` | Road, lines, land, trees and guard rails. It then runs the next ones |
-| `town.py` | Houses, street lamps and signs |
+| `street.py` | Streets in a town: lanes for parking, curbs, pavements, side streets, houses, trees and lamps |
+| `linden.py` | The trees of the streets |
+| `town.py` | Signs |
 | `things.py`, `shape.py` | Cars, trucks, the train, posts, traffic lights, and how all of them move |
 | `people.py` | People, bicycles, motorcycles and deer |
 | `shoot.py` | Sky, air and fog, the camera, and the pictures |
@@ -46,6 +48,6 @@ Needs Python 3.13 for Blender, the backend as described under **Develop** in the
 
 All of them are CC0, so the videos can be used and shared freely:
 
-- Surfaces, skies, trees, lamps and the box: [Poly Haven](https://polyhaven.com)
+- Surfaces, skies, trees, covers in the road and the box: [Poly Haven](https://polyhaven.com)
 - The car: the demo file "BMW27" of Mike Pan at [Blender](https://www.blender.org/download/demo-files/)
 - Bodies, clothes, skins and hair: [MakeHuman](https://www.makehumancommunity.org). The people do not exist.

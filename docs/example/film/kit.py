@@ -519,3 +519,76 @@ def truck(M, length, width, color_load):
                 M["black"],
             )
     return b.done("truck")
+
+
+def van(M, length=5.4, width=2.0):
+    """A van for parcels or tools: one body, with windows only in front."""
+    b = Build()
+    f, y = length / 2, width / 2
+    line = [(-f, 0.42), (-f, 1.7), (-f + 0.1, 2.12), (-f + 0.35, 2.2), (f - 1.75, 2.2),
+            (f - 1.4, 2.1), (f - 0.72, 1.32), (f - 0.14, 1.08), (f, 0.86), (f, 0.42)]  # fmt: skip
+    bm = bmesh.new()
+    sides = [[bm.verts.new((x, s * y, z)) for x, z in line] for s in (-1, 1)]
+    n = len(line)
+    bm.faces.new(sides[0])
+    bm.faces.new(sides[1][::-1])
+    for k in range(n):
+        bm.faces.new((sides[0][(k + 1) % n], sides[0][k], sides[1][k], sides[1][(k + 1) % n]))
+    for v in bm.verts:  # narrower to the roof
+        v.co.y *= 1 - 0.085 * max(0, v.co.z - 1.1)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    bmesh.ops.bevel(bm, geom=bm.edges[:], offset=0.07, segments=3, affect="EDGES", profile=0.5)
+    bm.verts.index_update()
+    b.raw([v.co[:] for v in bm.verts], [[v.index for v in q.verts] for q in bm.faces], M["cab"],
+          smooth=True)  # fmt: skip
+    bm.free()
+    at = lambda z: y * (1 - 0.085 * max(0, z - 1.1))
+    up = lambda k: (f - 1.4 + 0.68 * k + 0.012, 2.1 - 0.78 * k + 0.012)
+    (x0, z0), (x1, z1) = up(0.1), up(0.93)
+    b.raw([(x1, -at(z1) + 0.12, z1), (x1, at(z1) - 0.12, z1), (x0, at(z0) - 0.14, z0),
+           (x0, -at(z0) + 0.14, z0)], [(0, 1, 2, 3)], M["glass"])  # fmt: skip
+    for s in (-1, 1):
+        o = lambda z, d=0.008: s * (at(z) + d)
+        q = [(f - 2.15, o(1.3), 1.3), (f - 0.92, o(1.3), 1.3), (f - 1.5, o(1.95), 1.95),
+             (f - 2.15, o(1.95), 1.95)]  # fmt: skip
+        b.raw(q, [(0, 1, 2, 3)[::-s]], M["glass"])
+        for x in (f - 2.25, f - 1.02, -f + 1.4):  # doors
+            b.box(
+                (x - 0.006, x + 0.006),
+                sorted((s * (y - 0.02), o(0.6, 0.004))),
+                (0.55, 1.2),
+                M["black"],
+            )
+        b.box((-f + 0.3, f - 0.3), sorted((s * (y - 0.03), o(0.6, 0.02))), (0.62, 0.74), M["black"])
+        b.box(
+            (f - 1.12, f - 0.92),
+            sorted((s * (y + 0.02), s * (y + 0.24))),
+            (1.25, 1.55),
+            M["black"],
+            0.03,
+        )
+        b.box(
+            (-f - 0.015, -f + 0.05),
+            sorted((s * (y - 0.26), s * (y - 0.08))),
+            (0.95, 1.5),
+            M["tail"],
+        )
+        b.box(
+            (f - 0.2, f + 0.012),
+            sorted((s * (y - 0.42), s * (y - 0.1))),
+            (0.8, 0.98),
+            M["glass"],
+            0.02,
+        )
+        b.box((-f - 0.012, -f + 0.03), sorted((s * 0.1, s * 0.72)), (1.32, 1.9), M["glass"])
+        for x in (f - 0.95, -f + 1.0):
+            b.tube((x, s * (y - 0.32), 0.36), (x, o(0.4, 0.004), 0.36), 0.43, M["black"], 24)
+            b.ring((x, s * (y - 0.1), 0.34), (0, 1, 0), 0.24, 0.1, M["rubber"], 28, 8)
+            b.tube((x, s * (y - 0.2), 0.34), (x, s * (y - 0.03), 0.34), 0.21, M["rim"], 20)
+    b.box((-f - 0.012, -f + 0.02), (-0.008, 0.008), (0.6, 2.05), M["black"])
+    b.box((-f - 0.05, -f + 0.1), (-y + 0.06, y - 0.06), (0.4, 0.62), M["black"], 0.03)
+    b.box((f - 0.1, f + 0.05), (-y + 0.06, y - 0.06), (0.36, 0.68), M["black"], 0.03)
+    b.box((f - 0.02, f + 0.02), (-0.5, 0.5), (0.8, 0.92), M["black"])
+    b.box((-f - 0.02, -f + 0.02), (0.25, 0.77), (0.78, 0.89), M["plate"])
+    b.box((f + 0.04, f + 0.055), (-0.26, 0.26), (0.46, 0.57), M["plate"])
+    return b.done("van")

@@ -24,6 +24,7 @@ from app.services import (
     bus_health,
     databases,
     diagnostics,
+    examples,
     jobs,
     names,
     uds_signals,
@@ -31,6 +32,7 @@ from app.services import (
     videos,
 )
 from app.services.cleanup import mark_deleting
+from app.services.workspaces import EXAMPLES
 from app.storage.local import get_storage
 
 log = logging.getLogger(__name__)
@@ -103,7 +105,10 @@ def _run(job_id: str, measurement_id: str, kind: str, payload: dict) -> None:
         with session_scope() as s:
             m = s.get_one(Measurement, measurement_id)
             databases.attach_known(s, m, storage)
-            names.attach_known(s, m, storage)
+            if m.workspace_id == EXAMPLES:
+                examples.attach_names(s, m)
+            else:
+                names.attach_known(s, m, storage)
     elif kind == "unpack":
         archives.unpack(measurement_id, storage, report)
     elif kind == "video":

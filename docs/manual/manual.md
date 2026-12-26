@@ -32,7 +32,7 @@ You need a current browser, such as Edge, Chrome or Firefox, and your company ac
 Words in **bold** are written like this on the screen. Keys look like `Ctrl` `K`.
 
 ::: note
-All recordings, people and numbers in the pictures are invented. You can try everything with the same [sample recordings](#samples).
+All recordings, people and numbers in the pictures are invented. You can try everything with the same [sample recordings](#samples): click the folder **Examples** in Meadas.
 :::
 
 ## What you can open {#formats}
@@ -174,6 +174,8 @@ Each curve has its own color, and so has each person who [works together](#live)
 ![The folders and recordings of a workspace](files.png)
 
 The list shows for each recording when it was recorded and uploaded, its length and size, what the [automatic checks](#checks) have found, and when it will be deleted. Click the name of a column to sort. The search field above the list also finds the name of the person who uploaded a file, the ZIP file that it came from, and its folder.
+
+**Examples** is always the first folder, in every workspace. It has [sample recordings](#samples) with videos, to try everything before you upload a recording of your own.
 
 ## Upload {#upload}
 
@@ -1561,7 +1563,22 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 
 # Sample recordings {#samples}
 
-These recordings are invented, so you can use them for training and demonstrations. They are in the project, in the folder `docs/example`. Attach `vehicle.dbc` to **CAN 1**, open **Vehicle**, **Signals**, and load `docs/vehicle_mapping_example.csv`.
+Meadas has recordings to try everything. They are invented, so you can use them for training and demonstrations. Everyone can open them, also visitors.
+
+1. Click **Examples** above your recordings. It is always the first folder, and the first line in the menu with the workspaces.
+2. Click a recording. The DBC file and the names of the diagnostics are there already.
+3. **My recordings** takes you back.
+
+![The examples, which everyone can open](examples.png)
+
+Nobody can change, move or delete the examples, not even an administrator. They have no date in **Deleted on**, and do not count for your storage. To change something, for example to add bookmarks, download a recording with the arrow in its row and upload it to your own workspace.
+
+The first six recordings have a video. It shows the same drive through the windscreen:
+
+1. Open the recording and press `Shift` `P`. The car is on the left, and the video on the right.
+2. Move P1 to one of the times below, or click the play button.
+
+The videos are made by a computer. They show no real places and no real people.
 
 | Recording | Good places to look at, in seconds |
 |---|---|
@@ -1571,7 +1588,7 @@ These recordings are invented, so you can use them for training and demonstratio
 | `country_road.blf` | Overtaking (28). Fog (38 to 48). Deer on the road (54). Low sun (86 to 93). A train crosses (114). Faults of the camera and the radar (40 to 66) |
 | `roadworks.blf` | The car steers around a lost box (57 to 60). Leaves the lane (46). A car behind brakes late (94) |
 | `parking.blf` | Leaves a parking place (4 to 22). A door opens in front of a bicycle (59 to 62). Electric car |
-| `diagnostics.blf` | Needs no DBC file. Open **Diagnostics**, and choose `diagnostics_names.csv` in **Names**: 11 DTCs are read (12) and cleared (18), one of them comes back (27), an ECU does not answer (21), an answer with a lost frame (24.8), a software download (30 to 35) |
-| `diagnostics_ethernet.blf` | Diagnostics over Ethernet. Open **Diagnostics**, and choose `diagnostics_ethernet_names.csv` in **Names**: two DTCs are read (4) and cleared (5.4), one of them comes back (16.5), engine speed and vehicle speed as curves (7 to 16), an ECU that cannot be reached (20), an answer with a lost frame (21) |
+| `diagnostics.blf` | Needs no DBC file. Open **Diagnostics**: 11 DTCs are read (12) and cleared (18), one of them comes back (27), an ECU does not answer (21), an answer with a lost frame (24.8), a software download (30 to 35) |
+| `diagnostics_ethernet.blf` | Diagnostics over Ethernet. Open **Diagnostics**: two DTCs are read (4) and cleared (5.4), one of them comes back (16.5), engine speed and vehicle speed as curves (7 to 16), an ECU that cannot be reached (20), an answer with a lost frame (21) |
 
-For your own cars, there are empty mapping tables: `docs/vehicle_mapping_template.csv` for one sensor, and `docs/vehicle_mapping_template_sensors.csv` for several.
+The files are also in the project, in the folder `docs/example`. For your own cars, there are empty mapping tables: `docs/vehicle_mapping_template.csv` for one sensor, and `docs/vehicle_mapping_template_sensors.csv` for several.

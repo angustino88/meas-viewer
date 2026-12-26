@@ -467,6 +467,43 @@ class Film:
         self.stops = [x - 2.4 for x in self.walks]
         self.gaps = [*scene.no_lines, *((x - 2.6, x + 2) for x in self.walks)]
         self.stops += [at - 0.9 for at, _, kind, *_ in scene.signs if kind in (8, 9)]
+        self.lanes = self._lanes_to_park()
+
+    def _lanes_to_park(self) -> list[tuple[float, float, float, float]]:
+        """Cars that stand beyond the curb are in a lane for parking, and not on the pavement: from
+        and to, and from the right to the left."""
+        found = []
+        for side, edge in ((-1, -self.right), (1, self.left)):
+            if self.scene.edges["Left" if side > 0 else "Right"][1] != 1:
+                continue
+            at, wide = [], []
+            for one, facts in zip(self.scene.others, self.ways, strict=True):
+                if facts["kind"] not in (CAR, TRUCK) or "along" not in one:
+                    continue
+                if facts["crosses"] is not None:
+                    continue
+                n = len(self.scene.t)
+                along, beside = (np.broadcast_to(one[k], n) for k in ("along", "side"))
+                stands = facts["active"] & (np.abs(np.gradient(along)) < 1e-4)
+                stands &= (beside * side > edge) & (beside * side < edge + 4)
+                if self.scene.bays:
+                    a, b = self.scene.bays
+                    stands &= (along < a) | (along > b)
+                if stands.any():
+                    i, (length, width) = int(np.argmax(stands)), facts["size"]
+                    at.append((float(along[i]) - length / 2 - 1, float(along[i]) + length / 2 + 1))
+                    wide.append(abs(float(beside[i])) + width / 2 + 0.15)
+            parts: list[list[float]] = []
+            for a, b in sorted(at):
+                crossing = parts and any(parts[-1][1] - 2 < y and x < a + 2 for x, y in self.gaps)
+                if parts and a - parts[-1][1] < 26 and not crossing:
+                    parts[-1][1] = max(b, parts[-1][1])
+                else:
+                    parts.append([a, b])
+            for a, b in parts:
+                sides = sorted((side * edge, side * max(wide)))
+                found.append((a, b, *sides))
+        return found
 
     @staticmethod
     def _facts(one: dict) -> dict:
@@ -576,6 +613,9 @@ class Film:
             self._strip(along, right - 5.5, right, PAVED, ~free, True)
             if scene.edges["Left"][1] == 1:
                 self._strip(along, left, left + 5.5, PAVED, ~free, True)
+            for a, b, *sides in self.lanes:
+                if a < start + 104 + FAR and b > start:
+                    self._strip(np.linspace(a, b, int((b - a) / 4) + 2), *sides, ASPHALT)
         for (_, train), (x, y, h) in self.streets.items():
             self._street(x, y, h, train)
         if scene.other_side:

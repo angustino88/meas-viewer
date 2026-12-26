@@ -11,6 +11,8 @@ CARS = [
     ((0.25, 0.2, 0.13), 1),
     ((0.08, 0.13, 0.2), 1),
 ]
+# in a town: gray, black and white ones, and only now and then another color
+TOWN = [0, 1, 2, 3, 5, 6, 2, 1, 9, 0, 3, 2, 4, 6, 1, 0, 7, 2, 3, 1, 5, 0, 8, 2, 6, 3, 1]
 import shape
 
 CARM = shape.kinds(car(M).data, M)
@@ -80,8 +82,14 @@ for n_, th in enumerate(W["things"]):
     k, size = th["kind"], th["size"]
     r = np.random.default_rng(n_ + 11)
     if k == 1:
-        o = link(D.objects.new(f"car{n_}", CARM[(0, 1, 2, 1, 0, 2, 1)[n_ * 3 % 7]]))
+        body = (0, 1, 2, 1, 0, 2, 1)[n_ * 3 % 7]
+        body = {3.8: 1, 4.7: 3, 4.5: 2}.get(size[0], body)  # by its length
+        if town and size[0] == 4.4 and body == 0 and n_ % 3:
+            body = 3
+        o = link(D.objects.new(f"car{n_}", CARM[body]))
         c = CARS[int(r.integers(len(CARS)))][0]
+        if town:  # never the same color twice in a row
+            c = CARS[TOWN[n_ % len(TOWN)]][0]
         o.color = (*c, 1)
         o["brake"] = 0.0
         tall = (1.0, 1.03, 1.05)[n_ % 3]
@@ -125,6 +133,13 @@ for n_, th in enumerate(W["things"]):
                     b.tube((q, s * 0.7, 0.45), (q, s * 0.85, 0.45), 0.45, M["steel"], 24)
             trucks["train"] = b.done("train").data
         move(link(D.objects.new("train", trucks["train"])), th)
+    elif k == 2 and size == (5.4, 2.0):
+        if size not in trucks:
+            trucks[size] = van(M).data
+        o = link(D.objects.new(f"van{n_}", trucks[size]))
+        o.color = (*[(0.66, 0.66, 0.65), (0.05, 0.08, 0.15), (0.4, 0.41, 0.42)][n_ % 3], 1)
+        o["brake"] = 0.0
+        move(o, th)
     elif k == 2:
         if size not in trucks:
             trucks[size] = truck(M, *size, M["tarp"] if size[0] > 9 else M["white"]).data
@@ -151,6 +166,10 @@ for n_, th in enumerate(W["things"]):
             d = Vector(np.ptp(v_, 0))
             o.scale = (0.6 / max(d.x, 0.01), 1.1 / max(d.y, 0.01), 0.6 / max(d.z, 0.01))
             move(o, th)
+    elif k == 0 and size == (0.3, 0.3):
+        pass  # a tree, in street.py
+    elif k == 0 and town:
+        furniture(th)
     elif k == 0:
         if POSTM is None:
             b = Build()

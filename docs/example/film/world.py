@@ -74,7 +74,9 @@ def ribbon(n, at, r, l, z, m, only=None, cols=1, attrs=None):
     s = r[:, None] + (l - r)[:, None] * sd
     AT = np.repeat(at[:, None], cols + 1, 1)
     x, y, _ = place(AT, s)
-    v = np.stack([x, y, np.full_like(x, z)], -1).reshape(-1, 3)
+    if n == "road" and town:  # it can come to a place twice: then one part is a bit lower
+        z = -0.004 * (AT - at[0]) / (at[-1] - at[0])
+    v = np.stack([x, y, np.broadcast_to(z, x.shape)], -1).reshape(-1, 3)
     q = [
         (
             i * (cols + 1) + j,
@@ -141,14 +143,13 @@ def paved(n, r, l, side):
     )
 
 
-if kr == 1:
+if kr == 1 and not town:
     paved("pr", right - 5.4, right, -1)
-if kl == 1:
+if kl == 1 and not town:
     paved("pl", left, left + 5.4, 1)
 if W["bays"]:
     a, b = W["bays"]
     q = np.arange(a, b, 2.0)
-    ribbon("lot", q, -10.2, 12.2, -0.004, G["asphalt"], cols=20, attrs={"tracks": lambda s: s * 0})
     f0 = float(W["along"][0])
     for r, l, o in ((-7.6, -2.5, 1.35), (5.0, 10.1, 2.15)):
         for k in range(-11, 16):
@@ -223,7 +224,7 @@ for tr, x, y, h in W["streets"]:
                 M["steel"],
             )
             b.done("rail", True)
-    else:
+    elif not town:
         strip("street", -3.0, 3.0, -0.006, G["asphalt"])
 
 
@@ -381,7 +382,7 @@ outer = max(left, W["other_side"][-1] + 2.2 if W["other_side"] else 0, 12.2 if W
 inner = min(right - (5.4 if kr == 1 else 0), -10.2 if W["bays"] else 0)
 TREES = (
     []
-    if "notrees" in opt
+    if "notrees" in opt or town
     else models("tree_small_02", ["tree_small_02_LOD1"])
     + models("island_tree_02", ["island_tree_02_LOD1"])
     + models("fir_tree_01", ["fir_tree_01_a_LOD1", "fir_tree_01_b_LOD1", "fir_tree_01_c_LOD1"])
@@ -431,8 +432,6 @@ if TREES:
     elif base == "country_road":
         wood(260, 3, 8, (0, 1), 1.7, 2.8, clump=0.0)
         wood(3600, 30, 420, (0, 2, 3, 4, 1), 1.6, 3.0, clump=0.25)
-    else:
-        wood(3000, 45, 420, (0, 1, 2, 0), 1.6, 2.8, clump=-0.1)
 if "grass" in opt:
     tuft = models(
         "grass_medium_01",
@@ -571,6 +570,8 @@ if kr == 2:
 if kl == 2:
     rail(left, 1)
     rail(W["other_side"][0] - 1.1, -1)
+if town:
+    exec(open(R + "/street.py").read())
 exec(open(R + "/town.py").read())
 exec(open(R + "/things.py").read())
 exec(open(R + "/shoot.py").read())

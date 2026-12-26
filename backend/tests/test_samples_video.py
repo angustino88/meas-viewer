@@ -1,6 +1,7 @@
 """The videos of the samples show what the recordings say."""
 
 from functools import cache
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -11,6 +12,7 @@ from app.samples_scenarios import SCENARIOS, Trip, scene
 from app.samples_traffic import BICYCLE, CAR, PEDESTRIAN, POST, TRUCK
 from app.samples_video import HORIZON, RATE, ZOOM, Film, H, W, write_video
 
+FOLDER = Path(__file__).parents[2] / "docs" / "example"
 t = np.arange(0, 100, 0.01)
 
 
@@ -131,3 +133,10 @@ def test_a_video_has_the_length_of_its_recording(tmp_path, ending):
 
 def length(path):
     return video._about(path, path.suffix[1:])[2] / 1e9
+
+
+@pytest.mark.parametrize("name", ["vehicle.avi", *(f"{x}.mp4" for x in SCENARIOS)])
+def test_the_videos_in_the_repository_fit_to_the_recordings(name):
+    """After a change of a drive: docs/example/film/README.md says how to make them again."""
+    assert (FOLDER / name).with_suffix(".blf").exists()
+    assert length(FOLDER / name) == pytest.approx(120, abs=1 / RATE)

@@ -11,7 +11,8 @@ from test_vehicle import NS, around, attach, nothing_chosen  # noqa: F401
 
 from app import samples_car
 from app.samples import VEHICLE_DBC, vehicle_lamps
-from app.samples_scenarios import SCENARIOS, Trip, write_scenario
+from app.samples_scenarios import SCENARIOS, Trip, scene, write_scenario
+from app.samples_video import Film
 
 FOLDER = Path(__file__).parents[2] / "docs" / "example"
 SAME, ONCOMING, CROSSING = 1, 2, 3
@@ -346,3 +347,33 @@ def test_the_turn_signals_fit_to_the_drive(any_trip):
         for x in any_trip.radar():
             other = (x["valid"] > 0) & (x["class"] != 0)
             assert not (other & lamps["HighBeam"]).any()
+
+
+@pytest.mark.parametrize("name", ["city", "parking"])
+def test_parked_cars_are_in_a_lane_for_parking_and_people_walk_beside_it(name):
+    """Nobody parks on the pavement, and nobody walks or drives through a parked car."""
+    trip = Trip(SCENARIOS[name])
+    film = Film(scene(name, trip))
+    assert film.lanes
+    for a, b, right, left in film.lanes:
+        assert 1.9 < left - right < 2.6 and b > a
+        for one in trip.others:
+            if one["kind"] == 3 and not one["crosses"]:
+                along, side, active = (np.broadcast_to(one[k], len(trip.t))
+                                       for k in ("along", "side", "active"))  # fmt: skip
+                there = active & (along > a) & (along < b) & (np.abs(np.gradient(side)) < 1e-4)
+                assert not (there & (side > right) & (side < left)).any()
+    still = [x for x in trip.others if x["still"] and x["kind"] in (1, 2)]
+    boxes = [(x["x"][0], x["y"][0], x["heading"][0], *x["size"]) for x in still]
+    for k, one in enumerate(boxes):
+        for other in boxes[k + 1 :]:
+            if np.hypot(one[0] - other[0], one[1] - other[1]) < 7:
+                assert gap(one, other) > 0.2
+
+
+def test_the_street_in_the_city_has_free_places():
+    trip = Trip(SCENARIOS["city"])
+    parked = [x for x in trip.others if x["still"] and x["kind"] in (1, 2) and x["side"][0] < -4]
+    at = np.sort([x["along"][0] for x in parked])
+    assert np.diff(at).max() > 15 and np.median(np.diff(at)) > 7
+    assert len({x["size"] for x in parked}) > 3

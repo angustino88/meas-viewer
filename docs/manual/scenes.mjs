@@ -179,9 +179,16 @@ export const SCENES = {
     return { clip: { x: 0, y: 0, width: 1240, height: 272 } }
   },
   workspaces: async ({ files, size, page }) => {
-    await size(1240, 760)
+    await size(1240, 900)
     await files('drives')
     await page.click('.space-button')
+  },
+  examples: async ({ files, size, page }) => {
+    await size(1240, 700)
+    await files('drives')
+    await page.getByRole('button', { name: /^Examples/ }).click()
+    await page.getByRole('button', { name: 'My recordings' }).waitFor()
+    await page.waitForSelector('button:has-text("vehicle.blf")')
   },
   folder: async ({ files, page, dialog, button }) => {
     await files('drives')

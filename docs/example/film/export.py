@@ -73,6 +73,7 @@ def out(name, s):
         place=s.place,
         walks=f.walks,
         stops=f.stops,
+        lanes=f.lanes,
         streets=[(train, *map(float, p)) for (_, train), p in f.streets.items()],
         signs=[(*place(x[0], x[1]), *map(float, x[1:])) for x in s.signs],
         signs_are=s.signs_are,
