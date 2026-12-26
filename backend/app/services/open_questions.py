@@ -37,7 +37,7 @@ def rule_out(
     if not Access(s, user).can_edit(m.workspace_id):
         raise ServiceError(403, "Only people who can edit this workspace can do this.")
     s.refresh(a, with_for_update=True)  # two people can do it at the same time
-    if a.result is None or not 0 <= number < len(a.result["causes"]):
+    if a.test_id or a.result is None or not 0 <= number < len(a.result["causes"]):
         raise ServiceError(404, "This cause does not exist.")
     before = _all_wrong(a)
     others = {k: x for k, x in a.ruled_out.items() if k != str(number)}
@@ -68,7 +68,12 @@ def told(s: Session, m: Measurement, a: Analysis) -> list[str]:
     those of a question that could see others are left out."""
     rows = s.scalars(
         select(Analysis)
-        .where(Analysis.measurement_id == m.id, Analysis.id != a.id, Analysis.result.is_not(None))
+        .where(
+            Analysis.measurement_id == m.id,
+            Analysis.id != a.id,
+            Analysis.result.is_not(None),
+            Analysis.test_id.is_(None),
+        )
         .order_by(Analysis.created_at.desc())
     )
     where = a.context["where"]

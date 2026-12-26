@@ -1,5 +1,5 @@
 import type {
-  AccessRequest, AiFoundList, Analysis, AnalysisInput, AnalysisRow, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeText, OpenQuestion, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Duplicate, EventList, EventQuery, ExportRequest, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
+  AccessRequest, AiFoundList, Analysis, AnalysisInput, AnalysisRow, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeText, OpenQuestion, StandardInput, StandardQuestion, StandardTest, StandardTestRow, Verdict, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Duplicate, EventList, EventQuery, ExportRequest, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
   Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ComparedFiles, KeptComparison, ReviewedFiles, Match, Membership, MembershipRow, MailReport, Notifications, Topic, RoleChange, Folder, FoundPerson, LinkAccess, Room, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   NamedSignal, NamesSource, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows, VideoState,
 } from './types'
@@ -288,6 +288,15 @@ export const api = {
   continueAnalysis: (id: string, analysis: string) => send<Analysis>('POST', `${m(id)}/ai/analyses/${analysis}/continue`),
   removeAnalysis: (id: string, analysis: string) => send<void>('DELETE', `${m(id)}/ai/analyses/${analysis}`),
   ruleOut: (id: string, analysis: string, cause: number, body: { ruled_out: boolean; note?: string }) => send<Analysis>('PUT', `${m(id)}/ai/analyses/${analysis}/causes/${cause}`, body),
+  standard: (workspace: string) => request<{ questions: StandardQuestion[]; tests: StandardTestRow[] }>(at('/ai/standard', workspace)),
+  saveStandard: (workspace: string, body: StandardInput, id?: string) => send<StandardQuestion>(id ? 'PUT' : 'POST', at(`/ai/standard/questions${id ? `/${id}` : ''}`, workspace), body),
+  removeStandard: (workspace: string, id: string) => send<void>('DELETE', at(`/ai/standard/questions/${id}`, workspace)),
+  startTest: (workspace: string, body: { note: string; where: string }) => send<StandardTest>('POST', at('/ai/standard/tests', workspace), body),
+  test: (workspace: string, id: string) => request<StandardTest>(at(`/ai/standard/tests/${id}`, workspace)),
+  nextOfTest: (workspace: string, id: string) => send<StandardTest & { wait: boolean }>('POST', at(`/ai/standard/tests/${id}/next`, workspace)),
+  afterProblem: (workspace: string, id: string, what: 'again' | 'skip') => send<StandardTest>('POST', at(`/ai/standard/tests/${id}/${what}`, workspace)),
+  correctAnswer: (workspace: string, id: string, answer: string, verdict: Verdict) => send<StandardTest>('PUT', at(`/ai/standard/tests/${id}/answers/${answer}`, workspace), { verdict }),
+  removeTest: (workspace: string, id: string) => send<void>('DELETE', at(`/ai/standard/tests/${id}`, workspace)),
   openQuestions: (workspace: string) => request<OpenQuestion[]>(at('/knowledge/questions', workspace)),
   closeQuestion: (workspace: string, analysis: string) => send<void>('POST', at(`/knowledge/questions/${analysis}/close`, workspace)),
   knowledge: (workspace: string) => request<KnowledgeEntry[]>(at('/knowledge', workspace)),

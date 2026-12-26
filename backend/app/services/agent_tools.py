@@ -106,10 +106,13 @@ class Tools:
         known: dict[str, str],
         memo: dict,
         tags: Collection[str] = (),
+        testing: bool = False,
     ):
         self.s, self.m, self.storage, self.memo = s, m, storage, memo
         self.workspace_id = workspace_id  # None: this user cannot see what else is in it
         self.tags = tags  # of the knowledge that may be used
+        # In a test, a case from this recording would tell the answer
+        self.without = m.id if testing else None
         self.where, self.may_see, self.known = where, ai_signals.allowed(where), known
         self.folder = storage.processed_dir(m.id)
 
@@ -425,7 +428,7 @@ class Tools:
             raise ServiceError(403, "The user cannot open the knowledge of this workspace.")
         lines, sources = [], []
         for hit in knowledge.search(
-            self.s, self.workspace_id, text, MOST_PASSAGES, self.tags, for_ai=True
+            self.s, self.workspace_id, text, MOST_PASSAGES, self.tags, True, self.without
         ):
             x, p = hit.entry, hit.part
             place = f" ({', '.join(x.tags)})" if x.tags else ""

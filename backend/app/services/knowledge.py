@@ -399,10 +399,12 @@ def search(
     most: int,
     tags: Collection[str] = (),
     for_ai: bool = False,
+    without: str | None = None,
 ) -> list[Hit]:
     """The passages that fit best, at most two of each entry. With `tags` only entries that have all
     of them: with a vehicle and a version, nothing of its other versions. For the AI also those
-    without any tag, because they are for everything, but nothing that is outdated."""
+    without any tag, because they are for everything, but nothing that is outdated. `without`: not
+    the cases that were found in this recording."""
     wanted = list(dict.fromkeys(passages.words_of(text)))[:MOST_WORDS]
     if not workspace_id or not wanted:
         return []
@@ -418,6 +420,12 @@ def search(
         if (chosen <= {t.casefold() for t in x.tags} or (for_ai and not x.tags))
         and not (for_ai and x.outdated)
     ]
+    if without:
+        details = select(Knowledge.id, Knowledge.details).where(
+            Knowledge.workspace_id == workspace_id, Knowledge.kind == KnowledgeKind.CASE
+        )
+        own = {i for i, x in s.execute(details) if (x.get("recording") or {}).get("id") == without}
+        entries = [x for x in entries if x.id not in own]
     place = {x.id: i for i, x in enumerate(entries)}
     found: dict[str, list[tuple[int, bytes]]] = {w: [] for w in wanted}
     for word, entry_id, at in s.execute(

@@ -1,20 +1,24 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import type { KnowledgeEntry, KnowledgeInput, KnowledgeKind, OpenQuestion, Passage } from '../../api/types'
+import type { KnowledgeEntry, KnowledgeInput, KnowledgeKind, OpenQuestion, Passage, StandardInput, StandardQuestion } from '../../api/types'
 import { formatBytes, formatCount } from '../../shared/format'
 import { Dialog, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { readTags } from '../files/folders'
+import { Standard, StandardForm, TestResult } from './Standard'
 import { choices, closeSending, type Filter, filtered, foldersOf, sendDocuments, stopSending, tagsIn, TYPES, usable, useSending } from './documents'
 
 /** A document has a file instead of a text. */
 type Fill = Omit<KnowledgeInput, 'kind'> & { kind: KnowledgeKind }
-/** What the window shows: all entries, one of them, files that were chosen, what the knowledge could not answer, or a form. */
+/** What the window shows: all entries, one of them, files that were chosen, what the knowledge could not answer, the standard questions, or a form. */
 export type KnowledgeView =
   | { show: 'list' }
   | { show: 'entry'; id: string; part?: number }
   | { show: 'add'; files: File[] }
   | { show: 'questions' }
+  | { show: 'standard' }
+  | { show: 'standard-form'; old?: StandardQuestion; fill: StandardInput }
+  | { show: 'test'; id: string }
   | { show: 'form'; old?: KnowledgeEntry; fill: Fill }
 
 const KINDS: Record<KnowledgeKind, string> = { document: 'Document', case: 'Case', rule: 'Rule' }
@@ -27,26 +31,32 @@ const factsOf = (x: KnowledgeEntry) => [KINDS[x.kind], x.pages && `${formatCount
 const placeOf = ({ page, heading }: Passage) => [page && `Page ${page}`, heading].filter(Boolean).join(' · ')
 
 /** Documents, solved cases and rules of a workspace. Everybody there can read them, and who can edit can change them. */
-export function KnowledgeDialog({ space, edit, open, onClose, start = LIST }: { space: { id: string; name: string }; edit: boolean; open: boolean; onClose: () => void; start?: KnowledgeView }) {
+export function KnowledgeDialog({ space, edit, open, onClose, start = LIST, recording = '' }: { space: { id: string; name: string }; edit: boolean; open: boolean; onClose: () => void; start?: KnowledgeView; recording?: string }) {
   return (
     <Dialog title={`Knowledge of “${space.name}”`} open={open} onClose={onClose} className="knowledge-dialog">
-      <Content space={space.id} edit={edit} start={start} />
+      <Content space={space.id} edit={edit} start={start} recording={recording} />
     </Dialog>
   )
 }
 
-function Content({ space, edit, start }: { space: string; edit: boolean; start: KnowledgeView }) {
+/** `recording`: the one that is open, if there is one */
+function Content({ space, edit, start, recording }: { space: string; edit: boolean; start: KnowledgeView; recording: string }) {
   const [view, setView] = useState(start)
   const [text, setText] = useState('') // of the search, which is still there after an entry was read
   const back = () => setView(LIST)
+  const standard = () => setView({ show: 'standard' })
   return (
     <>
-      {view.show !== 'list' && <button type="button" className="link small" onClick={back}><Icon name="back" size={13} /> All entries</button>}
+      {view.show === 'test' || view.show === 'standard-form' ? <button type="button" className="link small" onClick={standard}><Icon name="back" size={13} /> Standard questions</button>
+        : view.show !== 'list' && <button type="button" className="link small" onClick={back}><Icon name="back" size={13} /> All entries</button>}
       {view.show === 'list' ? <List space={space} edit={edit} text={text} setText={setText} go={setView} />
         : view.show === 'entry' ? <Entry key={view.id} id={view.id} part={view.part} edit={edit} go={setView} />
           : view.show === 'add' ? <Add space={space} files={view.files} done={back} />
             : view.show === 'questions' ? <Questions space={space} edit={edit} go={setView} />
-              : <Form space={space} old={view.old} fill={view.fill} done={(x) => setView({ show: 'entry', id: x.id })} />}
+              : view.show === 'standard' ? <Standard space={space} edit={edit} recording={recording} go={setView} />
+                : view.show === 'standard-form' ? <StandardForm space={space} old={view.old} fill={view.fill} done={standard} />
+                  : view.show === 'test' ? <TestResult space={space} id={view.id} edit={edit} />
+                    : <Form space={space} old={view.old} fill={view.fill} done={(x) => setView({ show: 'entry', id: x.id })} />}
     </>
   )
 }
@@ -93,7 +103,10 @@ function List({ space, edit, text, setText, go }: { space: string; edit: boolean
           </>
         )}
       </div>
-      {!!questions?.length && <p><button type="button" className="link" title="Questions to the assistant that this knowledge could not answer" onClick={() => go({ show: 'questions' })}>Open questions · {formatCount(questions.length)}</button></p>}
+      <p className="knowledge-more">
+        {!!questions?.length && <button type="button" className="link" title="Questions to the assistant that this knowledge could not answer" onClick={() => go({ show: 'questions' })}>Open questions · {formatCount(questions.length)}</button>}
+        <button type="button" className="link" title="Questions with a confirmed answer, to test how good the assistant is" onClick={() => go({ show: 'standard' })}>Standard questions</button>
+      </p>
       <SendingState space={space} />
       {busy && <p className="muted small" role="status">The server is reading {count(reading, 'document')}. You can close this page meanwhile.</p>}
       {error && <Notice tone="error">{error.message}</Notice>}
@@ -272,7 +285,7 @@ function Add({ space, files, done }: { space: string; files: File[]; done: () =>
 }
 
 /** Tags with commas between them, and those that are used already. */
-function TagInput({ value, set, known, hint }: { value: string; set: (text: string) => void; known: string[]; hint: string }) {
+export function TagInput({ value, set, known, hint }: { value: string; set: (text: string) => void; known: string[]; hint: string }) {
   const now = readTags(value).map((x) => x.toLowerCase())
   const others = known.filter((x) => !now.includes(x.toLowerCase())).slice(0, 30)
   return (
@@ -305,6 +318,7 @@ function Entry({ id, part, edit, go }: { id: string; part?: number; edit: boolea
       <p className="knowledge-marks"><Marks of={x} /></p>
       {remove.error && <Notice tone="error">{remove.error.message}</Notice>}
       {x.error && <Notice tone="error">{x.error}</Notice>}
+      {edit && x.kind === 'case' && recording && <p><button type="button" className="link small" title="To test whether the assistant finds this cause by itself" onClick={() => go({ show: 'standard-form', fill: { measurement_id: recording.id, question: of.symptom ?? '', expected: of.cause ?? '', tags: x.tags } })}>Use as standard question</button></p>}
       <div className="text">
         {x.kind === 'document' ? x.parts.map((p) => (
           <section key={p.number} ref={p.number === part ? wanted : undefined} className={p.number === part ? 'wanted' : ''}>

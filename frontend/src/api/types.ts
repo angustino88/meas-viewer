@@ -558,6 +558,15 @@ export interface KnowledgeInput { kind: 'case' | 'rule'; title: string; symptom?
 /** What the knowledge could not answer. nothing: nothing in it has helped, wrong: people have ruled out all causes. */
 export interface OpenQuestion { id: string; measurement_id: string; filename: string; question: string; by: string; created_at: string; why: 'nothing' | 'wrong'; searched: string[]; ruled_out: string[]; tags: string[] }
 
+/** A question whose answer people have confirmed. Tests ask the assistant all of them. */
+export interface StandardInput { measurement_id: string; question: string; expected: string; tags: string[] }
+export interface StandardQuestion extends StandardInput { id: string; filename: string; by: string }
+/** right: the first cause or the answer itself, named: among the other causes, none: skipped without an answer */
+export type Verdict = 'right' | 'named' | 'wrong' | 'none'
+export interface StandardTestRow { id: string; by: string; mine: boolean; note: string; model: string; entries: number; created_at: string; questions: number; verdicts: Record<Verdict, number> }
+export interface StandardAnswer { id: string; measurement_id: string; filename: string; question: string; expected: string; verdict: Verdict | null; why: string; by: string | null; before: Verdict | null; result: AnalysisResult | null }
+export interface StandardTest extends StandardTestRow { answers: StandardAnswer[]; problem: string | null }
+
 /** A question to the assistant about a recording. The browser asks for each step. */
 export type AnalysisState = 'running' | 'done' | 'stopped' | 'failed'
 export interface AnalysisRow { id: string; question: string; state: AnalysisState; by: string; mine: boolean; created_at: string }

@@ -1472,6 +1472,47 @@ A question to the assistant gets on this list by itself when:
 Look at this list once a week with your team. It says what to write down next.
 :::
 
+## Test the assistant with standard questions {#knowledge-standard}
+
+Is the assistant better after you have added documents, or with another AI model? Do not guess: test it with problems whose cause you know.
+
+![The standard questions of a workspace, and the tests with them](standard-questions.png)
+
+**Collect the questions**
+
+1. Click **Standard questions** above the entries, and then **New standard question**. For a case that has a recording, open the case and click **Use as standard question**: most of the form is filled in then.
+2. Choose the **Recording**. It must be in this workspace.
+3. Write the **Question** as somebody would ask who does not know the answer yet.
+4. Write the **Confirmed answer**: the cause that you have proved.
+5. Enter **Tags** if only the knowledge of one vehicle or version counts. Click **Save**.
+
+Begin with 5 solved problems. 20 to 30 different ones say much more. A workspace can have 100.
+
+**Test**
+
+1. Click **Test the assistant**.
+2. Write what is new since the last test. You can also leave this empty.
+3. Click **Start test**. Keep the page open until the test is finished. You can close this window and go on working.
+
+A test asks the AI many times, which costs tokens. The number is there before you start. **Stop** interrupts the test, and **Continue** goes on, also on another day. Only the person who has started a test can continue it.
+
+![The result of a test. One question is answered better than in the test before](standard-test.png)
+
+| Verdict | What it means |
+|---|---|
+| **Right** | The first cause of the assistant, or its summary, is the confirmed answer |
+| **Among the causes** | Another cause in its list is the confirmed answer |
+| **Not found** | The assistant did not name it |
+| **Skipped** | There was a problem, and you clicked **Skip this question**. It does not count |
+
+- The AI compares the answers, and it can be wrong. Click **Answer of the assistant** to read the answer, and correct the **Verdict** there.
+- When you see “better than before” or “worse than before”, it is compared with the last test that had this question.
+- Do not change much at once. Test, add documents of one kind, and test again. Then you know what has helped.
+
+::: note
+The answers of an AI differ a little each time, so one or two questions more or less can be chance. And in a test the assistant does not get what would tell the answer: cases from the same recording, its bookmarks, and causes that were ruled out.
+:::
+
 ::: tip
 Write rules with the names of the signals as in the recording. Then the assistant knows what to check.
 :::

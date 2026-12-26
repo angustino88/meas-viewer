@@ -37,7 +37,7 @@ export function AssistantPanel(place: Place) {
       </div>
       {shown ? <Answer key={shown} id={shown} place={place} know={workspace ? setKnowing : null} />
         : available ? <Question {...place} /> : <p className="empty">{rows?.length ? 'Choose a question on the left.' : 'The assistant needs an AI, which is not set up on this server or not available to you.'}</p>}
-      {workspace && <KnowledgeDialog space={{ id: workspace, name }} edit={mine} open={!!knowing} onClose={() => setKnowing(null)} start={knowing ?? undefined} />}
+      {workspace && <KnowledgeDialog space={{ id: workspace, name }} edit={mine} open={!!knowing} onClose={() => setKnowing(null)} start={knowing ?? undefined} recording={measurementId} />}
     </div>
   )
 }

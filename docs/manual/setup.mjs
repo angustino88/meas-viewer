@@ -241,6 +241,24 @@ async function prepare(ann, page, ids, spaces) {
   await asked('Why does the steering wheel vibrate on a rough road?')
   const wrong = await asked('Why does the steering wheel vibrate at 120 km/h?')
   await ask(ann, 'PUT', `${wrong}/causes/0`, { ruled_out: true, note: 'The wheels were balanced the day before' })
+  // Standard questions, with a test before and one after somebody has written down a rule.
+  const standard = `/ai/standard`
+  for (const [recording, question, expected, ...tags] of [
+    ['vehicle', 'Why does the front left wheel lock when the car stops?', 'The front left tire is worn', 'Model A'],
+    ['motorway', 'Why does the steering wheel vibrate at 120 km/h?', 'A front tire has a flat spot after a hard stop'],
+    ['vehicle', 'Why does the ABS work several times in the hard stop?', 'The road is wet, so the tires have less grip than the brakes need'],
+  ]) await ask(ann, 'POST', `${standard}/questions${know}`, { measurement_id: ids[recording], question, expected, tags })
+  const tested = async (note) => {
+    let x = await ask(ann, 'POST', `${standard}/tests${know}`, { note })
+    while (x.answers.some((a) => !a.verdict)) {
+      if (x.problem) throw new Error(x.problem)
+      if (x.wait) await wait(300)
+      x = await ask(ann, 'POST', `${standard}/tests/${x.id}/next${know}`)
+    }
+  }
+  await tested('The first test')
+  await ask(ann, 'POST', `/knowledge${know}`, { kind: 'rule', title: 'Vibration of the steering wheel', text: 'A tire can have a flat spot after a hard stop. Then the steering wheel vibrates from 100 km/h on.' })
+  await tested('Rule about vibrations')
   // As a person does it: load the mapping file, and keep it.
   const { open } = tools(page, { ids, spaces })
   await open('vehicle', { lanes: ['VehicleSpeed'], bottom: 'vehicle' })

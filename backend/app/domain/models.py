@@ -1059,6 +1059,54 @@ class KnowledgeWord(Base):
     found: Mapped[bytes] = mapped_column(LargeBinary)
 
 
+class Verdict(StrEnum):
+    """How the answer to a standard question compares with what people have confirmed"""
+
+    RIGHT = "right"  # the first cause, or the answer itself
+    NAMED = "named"  # among the other causes
+    WRONG = "wrong"
+    NONE = "none"  # there was no answer, because a person has skipped it
+
+
+class StandardQuestion(Base):
+    """A question about a recording whose answer is known. See services/standard.py"""
+
+    __tablename__ = "standard_questions"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    measurement_id: Mapped[str] = mapped_column(
+        ForeignKey("measurements.id", ondelete="CASCADE"), index=True
+    )
+    question: Mapped[str] = mapped_column(Text)
+    expected: Mapped[str] = mapped_column(Text)  # the confirmed answer
+    tags: Mapped[list[str]] = mapped_column(JSON, default=list)  # of the knowledge that is used
+    added_by_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+    added_by: Mapped[User] = relationship()
+
+
+class StandardTest(Base):
+    """All standard questions, asked at one time. Its answers are analyses."""
+
+    __tablename__ = "standard_tests"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    note: Mapped[str] = mapped_column(String(200))  # what has changed since the last one
+    model: Mapped[str] = mapped_column(String(200))
+    entries: Mapped[int] = mapped_column(Integer)  # of the knowledge, at that time
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+    user: Mapped[User] = relationship()
+
+
 class Analysis(Base):
     """A question about a recording, what the assistant has done for it, and its answer."""
 
@@ -1081,6 +1129,11 @@ class Analysis(Base):
     # Causes that people know to be wrong: by their number in the result, who said it and why
     ruled_out: Mapped[dict] = mapped_column(JSON, default=dict)
     gap: Mapped[str | None] = mapped_column(String(8))  # see Gap
+    # Only in a test: the ID of the standard question, its answer, and the verdict
+    test_id: Mapped[str | None] = mapped_column(
+        ForeignKey("standard_tests.id", name="fk_analyses_test", ondelete="CASCADE"), index=True
+    )
+    test: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     # One request at a time works on it. After this time, another one can go on
     busy_until: Mapped[datetime | None] = mapped_column(UtcDateTime)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)

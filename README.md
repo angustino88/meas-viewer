@@ -1765,6 +1765,11 @@ Every workspace has a **Knowledge**: under **Share**, or in **Assistant**. It wo
   become tags. A filter finds the entries with all chosen tags. The assistant also uses those without a tag, but never what is marked as **outdated**.
 - **Open questions** lists the newest 100 questions to the assistant that the knowledge could not answer: it was searched, but no cause or advice relies on
   a passage of it, or people have ruled out all causes. A question leaves the list with a case or rule that is written for it, with **Close question**, or when it is deleted.
+- **Standard questions** are up to 100 questions about recordings of the workspace with the confirmed answer. **Test the assistant** asks all of them, and keeps the result with the AI
+  model, the number of entries and a note. Up to 50 tests are kept. The AI compares each answer with the confirmed one: **Right** is the first cause or the summary, **Among the
+  causes** a later one. People can correct this. So a test shows whether documents, another `AI_MODEL` or a new version make the answers better.
+  In a test, the assistant does not get cases from the same recording, its bookmarks and causes that were ruled out. The confirmed answer is only sent for the comparison.
+  Each question needs about 6 to 14 questions to the AI, one after the other, while the page is open. Who can edit the workspace and is a member can test.
 - The assistant sends the passages that fit its search to the AI. Do not add documents that your AI endpoint must not see.
 
 ### End-to-end protection in an ARXML file

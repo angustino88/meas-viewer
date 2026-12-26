@@ -787,6 +787,25 @@ export const SCENES = {
     await page.waitForSelector('.questions li')
     return around('.knowledge-dialog', 0)
   },
+  'standard-questions': async ({ files, page, around, button, size }) => {
+    await size(1240, 860)
+    await files('drives')
+    await button('Shared with 1').click()
+    await button('Knowledge').click()
+    await button('Standard questions').click()
+    await page.waitForSelector('.standard-tests')
+    return around('.knowledge-dialog', 0)
+  },
+  'standard-test': async ({ files, page, around, button, size }) => {
+    await size(1240, 960)
+    await files('drives')
+    await button('Shared with 1').click()
+    await button('Knowledge').click()
+    await button('Standard questions').click()
+    await page.locator('.standard-tests .link').first().click()
+    await page.locator('.answers summary').nth(1).click()
+    return around('.knowledge-dialog', 0)
+  },
   'knowledge-add': async ({ files, page, around, button, size }) => {
     await size(1240, 800)
     await files('drives')

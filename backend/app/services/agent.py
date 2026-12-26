@@ -218,7 +218,7 @@ def start(
         raise ServiceError(404, "No AI is set up on this server.")
     if not (question := question.strip()):
         raise ServiceError(400, "Enter a question.")
-    count = select(func.count()).where(Analysis.measurement_id == m.id)
+    count = select(func.count()).where(Analysis.measurement_id == m.id, Analysis.test_id.is_(None))
     if s.scalar(count) >= MOST:
         raise ServiceError(409, f"A recording can have {MOST} analyses. Delete one first.")
     a = Analysis(
@@ -256,7 +256,9 @@ def listed(s: Session, user: User, m: Measurement) -> list[Analysis]:
     return list(
         s.scalars(
             select(Analysis)
-            .where(Analysis.measurement_id == m.id, _visible(s, user, m))
+            .where(
+                Analysis.measurement_id == m.id, Analysis.test_id.is_(None), _visible(s, user, m)
+            )
             .options(joinedload(Analysis.user))
             .order_by(Analysis.created_at.desc(), Analysis.id)
         )
@@ -328,7 +330,7 @@ def advance(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalS
     except Exception:
         log.exception("A step of analysis %s failed", analysis_id)
         s.rollback()
-        problem = "Something went wrong in this step. Click Continue to try it again."
+        problem = "Something went wrong in this step. Try it again."
         _save(s, analysis_id, state=AnalysisState.FAILED, error=problem)
         return False
     finally:
@@ -352,9 +354,10 @@ def _save(s: Session, analysis_id: str, **values) -> None:
 def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalStorage) -> bool:
     analysis_id, steps, known = a.id, [dict(x) for x in a.steps], dict(a.signals)
     place, where = Access(s, user).memory(m), a.context["where"]
+    testing = a.test_id is not None
 
     def tools(memo: dict) -> Tools:
-        return Tools(s, m, storage, place, where, known, memo, a.context.get("tags", ()))
+        return Tools(s, m, storage, place, where, known, memo, a.context.get("tags", ()), testing)
 
     asker = ai.Asker(user.id, "assistant")
     if not steps or steps[-1]["state"] != "waiting":
@@ -364,12 +367,12 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
         action = None
         if left > 0 and sum(x.get("repeated", False) for x in steps) < MOST_REPEATED:
             question = f"{about}\n\n{_told(steps)}\n\nActions left before the report: {left}"
-            action = _ask(_WORK, question, _Action, asker)
+            action = ask_twice(_WORK, question, _Action, asker)
         if action is None or action.action == "finish":
             question = f"{about}\n\n{_told(steps)}"
-            report = _ask(_WRITE, question, _Report, asker)
+            report = ask_twice(_WRITE, question, _Report, asker)
             result = _checked(report, steps, tools({}), m)
-            gap = open_questions.gap_of(steps, result) if place else None
+            gap = open_questions.gap_of(steps, result) if place and not testing else None
             _save(s, analysis_id, state=AnalysisState.DONE, result=result, signals=known, gap=gap)
             return False
         steps.append(_new_step(action, steps))
@@ -381,7 +384,7 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
     return step["state"] == "waiting"
 
 
-def _ask[T: ai.Answer](rules: str, question: str, answer: type[T], asker: ai.Asker) -> T:
+def ask_twice[T: ai.Answer](rules: str, question: str, answer: type[T], asker: ai.Asker) -> T:
     """Small models now and then write something that cannot be read, so there is a second try."""
     try:
         return ai.ask(rules, question, answer, asker)
@@ -503,13 +506,15 @@ def _about(s: Session, m: Measurement, a: Analysis, tools: Tools) -> str:
         .order_by(Bookmark.start_ns)
         .limit(MOST_SHOWN)
     ).all()
-    if marks:
+    # What people have written about this recording can have the answer in it.
+    testing = a.test_id is not None
+    if marks and not testing:
         lines.append("Bookmarks of people:")
         lines += [
             f"{seconds(b.start_ns)} to {seconds(b.end_ns)}: {' '.join(b.text.split())[:200]}"
             for b in marks
         ]
-    if tools.workspace_id and (wrong := open_questions.told(s, m, a)):
+    if tools.workspace_id and not testing and (wrong := open_questions.told(s, m, a)):
         lines.append("Causes that people have ruled out for this recording:")
         lines += wrong
     if a.steps:

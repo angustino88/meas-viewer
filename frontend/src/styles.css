@@ -818,6 +818,22 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .knowledge-sending .notice { flex-basis: 100%; }
 .knowledge-list.questions { margin-top: 8px; }
 .knowledge-list.questions li { flex-direction: column; gap: 3px; padding: 9px 12px; }
+.knowledge-more { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.standard-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 6px; }
+.standard-head h3 { flex: 1; min-width: 200px; }
+.knowledge-list.standard { max-height: 32vh; margin-top: 8px; }
+.knowledge-list.standard.answers { max-height: 52vh; }
+.knowledge-list.standard li { padding: 7px 4px 7px 12px; }
+.knowledge-list.standard li > div { flex: 1; min-width: 0; }
+.knowledge-list.standard p { margin: 2px 0; overflow-wrap: anywhere; }
+.knowledge-list.standard summary { cursor: pointer; }
+.knowledge-list.standard select { margin: 0 8px 0 0; }
+.standard-tests { width: 100%; margin-top: 8px; border-collapse: collapse; }
+.standard-tests :is(th, td) { padding: 5px 10px 5px 0; border-bottom: 1px solid var(--grid); text-align: left; vertical-align: top; }
+.standard-tests th { font-weight: 600; }
+.verdict { padding: 1px 6px; border: 1px solid var(--edge); border-radius: 3px; font-size: 13px; }
+.verdict.right { background: var(--strong); border-color: var(--strong); color: var(--on-strong); }
+.verdict.wrong, .verdict.none { color: var(--text-2); border-style: dashed; }
 .question-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .knowledge-list li + li { border-top: 1px solid var(--grid); }
 .knowledge-list .entry { display: block; width: 100%; height: auto; padding: 7px 10px; background: none; border: 0; border-radius: 0; text-align: left; white-space: normal; font-weight: 400; overflow-wrap: anywhere; }

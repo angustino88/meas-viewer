@@ -18,6 +18,7 @@ from app.domain.models import (
     Measurement,
     RequestState,
     SystemRole,
+    Verdict,
 )
 from app.processing.findings import KINDS
 from app.processing.vocabulary import AROUND
@@ -1167,6 +1168,67 @@ class AnalysisOut(AnalysisRow):
     most_steps: int
     result: dict | None  # see agent.py
     ruled_out: dict[int, RuledOut]  # by the number of the cause
+
+
+class StandardQuestionIn(BaseModel):
+    measurement_id: str
+    question: str = Field(max_length=2000)
+    expected: str = Field(max_length=4000)  # the confirmed answer
+    tags: KnowledgeTags = []
+
+
+class StandardQuestionOut(StandardQuestionIn):
+    id: str
+    filename: str
+    by: str
+
+
+class StandardTestIn(BaseModel):
+    where: AiWhere = ""
+    note: str = Field(default="", max_length=200)
+
+
+class StandardTestRow(BaseModel):
+    id: str
+    by: str
+    mine: bool
+    note: str
+    model: str
+    entries: int  # of the knowledge at that time
+    created_at: datetime
+    questions: int
+    verdicts: dict[Verdict, int]  # what is missing up to `questions` has no answer yet
+
+
+class StandardAnswer(BaseModel):
+    id: str  # of the analysis
+    measurement_id: str
+    filename: str
+    question: str
+    expected: str
+    verdict: Verdict | None
+    why: str
+    by: str | None  # who has corrected the verdict of the AI
+    before: Verdict | None  # of the same question in the test before
+    result: dict | None  # see agent.py
+
+
+class StandardTestOut(StandardTestRow):
+    answers: list[StandardAnswer]
+    problem: str | None  # why it does not go on
+
+
+class StandardTestNext(StandardTestOut):
+    wait: bool  # a moment before the next request
+
+
+class StandardVerdict(BaseModel):
+    verdict: Literal[Verdict.RIGHT, Verdict.NAMED, Verdict.WRONG]
+
+
+class StandardOut(BaseModel):
+    questions: list[StandardQuestionOut]
+    tests: list[StandardTestRow]
 
 
 class AnalysisNext(AnalysisOut):

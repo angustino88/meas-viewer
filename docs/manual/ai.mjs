@@ -67,8 +67,22 @@ const UNKNOWN = {
     causes: [{ title: 'A front wheel is not balanced', likelihood: 'low', why: 'This is a usual cause at this speed.', evidence: [] }], advice: [], offers: [], open: [],
   },
 }
+const KNOWN = {
+  ...UNKNOWN.report, summary: 'The steering wheel probably vibrates because a front tire has a flat spot from the hard stop before.',
+  causes: [{ title: 'A front tire has a flat spot', likelihood: 'medium', why: 'The knowledge says that this happens after a hard stop.', evidence: ['E1'] }],
+}
+/** Compares an answer with the confirmed one, for the tests with standard questions. */
+function judge(question) {
+  const [confirmed, given] = question.split('Confirmed answer:')[1].split('Summary of the assistant:')
+  const words = [['worn', 'grip'], ['flat spot', 'flat spot'], ['road', 'road']].find(([x]) => confirmed.includes(x))
+  const cause = given.split('\n').findIndex((x) => /^\d\. /.test(x) && x.includes(words[1]))
+  const number = cause < 0 ? 0 : Number(given.split('\n')[cause][0])
+  return { cause: number, summary: false, why: number ? `Cause ${number} says the same in other words.` : 'No cause names the confirmed one.' }
+}
 function assistant(question, reporting) {
-  if (question.includes('vibrate')) return reporting ? UNKNOWN.report : UNKNOWN.steps[question.match(/^E\d+: /gm)?.length ?? 0]
+  // After somebody has written a rule about it, the answer is another one.
+  if (question.split('\n')[1].includes('vibrate') && question.includes('flat spot')) return reporting ? KNOWN : UNKNOWN.steps[1]
+  if (question.split('\n')[1].includes('vibrate')) return reporting ? UNKNOWN.report : UNKNOWN.steps[question.match(/^E\d+: /gm)?.length ?? 0]
   const known = question.match(/^Signals so far: (.*)$/m)?.[1] ?? ''
   const S = (name) => known.match(new RegExp(`(S\\d+) ${name}\\b`))?.[1] ?? name
   if (reporting) return REPORT(S)
@@ -76,6 +90,7 @@ function assistant(question, reporting) {
 }
 
 function answer(question, instructions) {
+  if (instructions.startsWith('You compare the answer')) return judge(question)
   if (question.startsWith('Question of the user:')) return assistant(question, instructions.includes('Now write the report'))
   const list = (question.split('Signals of the recording:')[1] ?? '').split('\n')
   if (question.startsWith('The user looks for:')) {
