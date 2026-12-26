@@ -1,7 +1,7 @@
 """Sends one e-mail through the mail server of the company, if this server is set up for it. Who
 gets one, and when it is tried again, is in services/notifications.py.
 
-The settings have the names that Lab Mango uses, with MV_ in front.
+The settings have the names that Lab Mango uses.
 """
 
 import smtplib
@@ -79,7 +79,7 @@ def send(mail: Mail) -> None:
         reason = f"The mail server refused the address: {code} {_text(said)}"
         raise (MailRefused if code >= 500 else MailFailed)(reason) from e
     except smtplib.SMTPAuthenticationError as e:
-        what = "MV_EMAIL_HOST_USER or MV_EMAIL_HOST_PASSWORD"
+        what = "EMAIL_HOST_USER or EMAIL_HOST_PASSWORD"
         raise MailFailed(f"The mail server refused {what}.") from e
     except smtplib.SMTPNotSupportedError as e:
         raise MailFailed(f"The mail server cannot do this: {e}") from e

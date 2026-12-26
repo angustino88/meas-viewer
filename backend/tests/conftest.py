@@ -7,13 +7,14 @@ from datetime import timedelta
 
 # Settings are read when the app is imported, so the environment comes first.
 _dir = tempfile.mkdtemp(prefix="meas-viewer-test-")
-os.environ["MV_DATA_DIR"] = _dir
-os.environ.setdefault("MV_DATABASE_URL", f"sqlite:///{_dir}/test.db")
-os.environ["MV_JOB_BACKEND"] = "thread"
-os.environ["MV_CHUNK_BYTES"] = "100000"
-os.environ["MV_DISK_BLOCK_PERCENT"] = "100"
-os.environ["MV_AI_BASE_URL"] = os.environ["MV_AI_MODEL"] = ""  # never asks a real AI
-os.environ["MV_AAD_TENANT_ID"], os.environ["MV_AAD_CLIENT_ID"] = str(uuid.uuid4()), "tests"
+os.environ["DATA_DIR"] = _dir
+# Not DATABASE_URL: it can be the one of another project, and the tests delete all tables.
+os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{_dir}/test.db"
+os.environ["JOB_BACKEND"] = "thread"
+os.environ["CHUNK_BYTES"] = "100000"
+os.environ["DISK_BLOCK_PERCENT"] = "100"
+os.environ["AI_BASE_URL"] = os.environ["AI_MODEL"] = ""  # never asks a real AI
+os.environ["AAD_TENANT_ID"], os.environ["AAD_CLIENT_ID"] = str(uuid.uuid4()), "tests"
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

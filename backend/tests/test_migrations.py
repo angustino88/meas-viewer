@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 def alembic(path, *args):
-    env = {**os.environ, "MV_DATABASE_URL": f"sqlite:///{path}", "MV_DATA_DIR": str(path.parent)}
+    env = {**os.environ, "DATABASE_URL": f"sqlite:///{path}", "DATA_DIR": str(path.parent)}
     command = [sys.executable, "-m", "alembic", *args]
     folder = Path(__file__).parent.parent
     r = subprocess.run(command, cwd=folder, env=env, capture_output=True, text=True)

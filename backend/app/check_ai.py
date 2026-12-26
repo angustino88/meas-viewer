@@ -42,7 +42,7 @@ def main() -> int:
         print(f"FAILED: {e}")
         return 1
     if not ai.available():
-        print("No AI is set up: MV_AI_BASE_URL and MV_AI_MODEL are empty.")
+        print("No AI is set up: AI_BASE_URL and AI_MODEL are empty.")
         return 1
     address = urlsplit(s.ai_base_url)
     proxy = getproxies().get(address.scheme)
@@ -69,7 +69,7 @@ def main() -> int:
         except ServiceError as e:
             print(f"FAILED: {e.message}")
             if "cut off" in e.message:
-                print("Set MV_AI_MAX_TOKENS higher: thinking before the answer counts too.")
+                print("Set AI_MAX_TOKENS higher: thinking before the answer counts too.")
             return 1
         print("OK, and the answer is right" if found else "OK, but the answer is WRONG")
     print("\nThe AI can be used.")

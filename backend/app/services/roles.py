@@ -15,7 +15,7 @@ Nobody loses anything that is there when a role is taken away: workspaces, share
 and recordings above the limit can still be opened. Only new ones are refused. To make things
 fewer, such as to stop sharing, is always allowed.
 
-Somebody named in MV_ADMINS is always an administrator, so there is a first one, and there is
+Somebody named in ADMINS is always an administrator, so there is a first one, and there is
 a way back when nobody is left. The role in the database is what was chosen in the tool.
 """
 

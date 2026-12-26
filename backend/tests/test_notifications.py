@@ -389,9 +389,9 @@ def test_the_settings():
     Settings(**good, email_host_user="a", email_host_password=SecretStr("b")).check_mail()
     Settings().check_mail()
     for wrong, what in (
-        ({"default_from_email": ""}, "MV_DEFAULT_FROM_EMAIL"),
-        ({"public_url": "meadas.example.com"}, "MV_PUBLIC_URL"),
-        ({"email_host_user": "a", "email_use_tls": False}, "MV_EMAIL_USE_TLS"),
+        ({"default_from_email": ""}, "DEFAULT_FROM_EMAIL"),
+        ({"public_url": "meadas.example.com"}, "PUBLIC_URL"),
+        ({"email_host_user": "a", "email_use_tls": False}, "EMAIL_USE_TLS"),
     ):
         with pytest.raises(RuntimeError, match=what):
             Settings(**{**good, **wrong}).check_mail()

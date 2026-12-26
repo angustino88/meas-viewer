@@ -11,9 +11,9 @@ GB = 1_000_000_000
 
 
 class Settings(BaseSettings):
-    """All settings can be overridden with MV_* environment variables."""
+    """Each setting is an environment variable with the same name in capital letters."""
 
-    model_config = SettingsConfigDict(env_prefix="MV_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     data_dir: Path = Path("./data")
     database_url: str = "sqlite:///./data/meas-viewer.db"
@@ -97,7 +97,7 @@ class Settings(BaseSettings):
         address = urlsplit(self.ai_base_url)
         if address.scheme not in ("http", "https") or not address.hostname or not self.ai_model:
             raise RuntimeError(
-                "Set both MV_AI_BASE_URL, such as http://ai.example.com:8000/v1, and MV_AI_MODEL, "
+                "Set both AI_BASE_URL, such as http://ai.example.com:8000/v1, and AI_MODEL, "
                 "or none of them. See “AI suggestions” in README.md."
             )
 
@@ -106,11 +106,11 @@ class Settings(BaseSettings):
             return
         address = urlsplit(self.public_url)
         problem = (
-            "Set MV_DEFAULT_FROM_EMAIL to the address that sends the e-mails."
+            "Set DEFAULT_FROM_EMAIL to the address that sends the e-mails."
             if "@" not in parseaddr(self.default_from_email)[1]
-            else "Set MV_PUBLIC_URL to the address of this tool, for the links in the e-mails."
+            else "Set PUBLIC_URL to the address of this tool, for the links in the e-mails."
             if address.scheme not in ("http", "https") or not address.hostname
-            else "The password for the e-mails needs encryption. Set MV_EMAIL_USE_TLS=true."
+            else "The password for the e-mails needs encryption. Set EMAIL_USE_TLS=true."
             if self.email_host_user and not self.email_use_tls
             else ""
         )
@@ -120,7 +120,7 @@ class Settings(BaseSettings):
     def check_auth(self) -> None:
         if not (self.aad_tenant_id and self.aad_client_id):
             raise RuntimeError(
-                "Set MV_AAD_TENANT_ID and MV_AAD_CLIENT_ID. Everyone has to sign in with "
+                "Set AAD_TENANT_ID and AAD_CLIENT_ID. Everyone has to sign in with "
                 "Microsoft, see “Login and HTTPS” in README.md."
             )
 

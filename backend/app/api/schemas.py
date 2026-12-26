@@ -324,7 +324,7 @@ class PersonRow(BaseModel):
     name: str
     username: str
     role: SystemRole
-    fixed: bool  # an administrator by MV_ADMINS, which cannot be changed in the tool
+    fixed: bool  # an administrator by ADMINS, which cannot be changed in the tool
     active: bool
     workspaces: int  # own ones
     used_bytes: int

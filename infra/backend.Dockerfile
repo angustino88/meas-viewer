@@ -17,6 +17,6 @@ RUN set -e; if ls /tmp/wheels/*.whl > /dev/null 2>&1; then \
 COPY backend/ .
 
 USER app
-ENV PYTHONUNBUFFERED=1 MV_DATA_DIR=/data MV_JOB_BACKEND=celery
+ENV PYTHONUNBUFFERED=1 DATA_DIR=/data JOB_BACKEND=celery
 VOLUME /data
 CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]

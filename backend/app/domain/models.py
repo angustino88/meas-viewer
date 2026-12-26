@@ -140,7 +140,7 @@ class User(Base):
     username: Mapped[str] = mapped_column(String(255))
     display_name: Mapped[str] = mapped_column(String(255))
     active: Mapped[bool] = mapped_column(default=True)
-    # As chosen in the tool. Ask services/roles.py, which also knows MV_ADMINS.
+    # As chosen in the tool. Ask services/roles.py, which also knows ADMINS.
     role: Mapped[str] = mapped_column(String(8), default=SystemRole.VISITOR)
     # Only when Microsoft says it. Ask services/notifications.py, which also knows the user name.
     email: Mapped[str | None] = mapped_column(String(255))

@@ -78,7 +78,7 @@ def waiting(s: Session) -> list[tuple[MembershipRequest, MembershipRequest | Non
         .options(joinedload(MembershipRequest.user))
         .order_by(MembershipRequest.created_at, MembershipRequest.id)
     ).all()
-    # Somebody can be in MV_ADMINS since then.
+    # Somebody can be in ADMINS since then.
     rows = [x for x in rows if roles.role_of(x.user) == SystemRole.VISITOR]
     before: dict[str, MembershipRequest] = {}
     for x in s.scalars(

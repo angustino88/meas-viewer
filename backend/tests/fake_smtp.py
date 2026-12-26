@@ -1,8 +1,8 @@
 """A mail server on this computer that only keeps what it gets: python -m tests.fake_smtp
 
 For development and for the tests. Start the API with
-  MV_EMAIL_HOST=localhost MV_EMAIL_PORT=8025 MV_EMAIL_USE_TLS=false
-  MV_DEFAULT_FROM_EMAIL=meadas@example.com MV_PUBLIC_URL=http://localhost:5173
+  EMAIL_HOST=localhost EMAIL_PORT=8025 EMAIL_USE_TLS=false
+  DEFAULT_FROM_EMAIL=meadas@example.com PUBLIC_URL=http://localhost:5173
 It prints every e-mail, and writes the last one as a page if you give it the name of a file.
 """
 
