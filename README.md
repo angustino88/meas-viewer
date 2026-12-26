@@ -40,11 +40,11 @@
 - **Databases:** look into DBC, ARXML, KCD and SYM files without a recording, and [compare two of them](#reading-and-comparing-them): new, removed, renamed and changed messages and signals, what that does to the values, and which displays and checks need the new names. Reviewed messages and comments are kept for the team
 - **J1939:** messages are matched by PGN, and each source address has its own signals
 - **Time:** whole nanoseconds everywhere
-- **Login and roles:** everyone signs in with Microsoft Entra ID (Azure AD), as a user or an administrator. Files are private until their owner shares them; administrators can open everything
+- **Login and roles:** everyone signs in with Microsoft Entra ID (Azure AD), as a visitor, a member or an administrator. Visitors ask for the membership in the tool, and an administrator answers. Files are private until their owner shares them; administrators can open everything
 - **Administration:** a report with charts about the disk, uploads, workspaces and people. Administrators manage workspaces, their owners and the roles there
 - **Workspaces:** several for each user, for example one per project, with their own recordings, DBC and ARXML files and displays. Share one with chosen people or with a link, to view or to edit. Who has no access can ask for it
 - **Folders:** in a workspace, with a color and tags to filter by
-- **Cleanup:** files are deleted 14 days after they were last opened, unless you pin them; 100 GB per user. What you delete yourself can be restored for 7 days
+- **Cleanup:** files are deleted 14 days after they were last opened, unless you pin them; 5 GB for a visitor, 50 GB for a member. What you delete yourself can be restored for 7 days
 
 ## Start with Docker
 
@@ -103,21 +103,53 @@ Who can do what:
 
 ## Roles
 
-There are two roles in the whole system:
+There are three roles in the whole system:
 
-| Role | Can do |
-|---|---|
-| **User** | Everyone who signs in. Has own workspaces, shares them, and opens those that others share |
-| **Administrator** | Also sees the [report](#administration), answers the [feedback](#feedback) of everyone, gives roles, changes the owner of a workspace, and can do everything in every workspace: open, change, delete and restore |
+| Role | Can do | Storage |
+|---|---|---|
+| **Visitor** | Everyone from the first sign-in on. Uploads, analyzes, compares and exports recordings in one own workspace, and works in those that others share | 5 GB |
+| **Member** | Also has several workspaces, shares them and single recordings, keeps recordings with a pin, and asks the [AI](#ai-suggestions) | 50 GB |
+| **Administrator** | Also answers who asks for the membership, sees the [report](#administration), answers the [feedback](#feedback) of everyone, gives roles, changes the owner of a workspace, and can do everything in every workspace: open, change, delete and restore | 100 GB |
 
-In each workspace, a user is **Owner**, **Can edit** or **Can view**, see [Workspaces](#workspaces).
+In each workspace, a person is **Owner**, **Can edit** or **Can view**, see [Workspaces](#workspaces). Both roles have to allow something: a member who can only view a
+workspace cannot share it, and neither can a visitor who owns it.
 
 - **The first administrator** is set on the server: `MV_ADMINS=["ann@example.com"]` in `.env`, then `docker compose up -d`. Several are
   possible. The name is the one that is shown when you point at your name at the top right. The object ID of the account in Entra ID
   works too, and stays the same when a user name changes.
-- **All others** get the role from an administrator, under **Administration**, **People and roles**. It works at once, without signing in again.
+- **All others** begin as visitors. An administrator can choose another role for them under **Administration**, **People and roles**. It works at once, without signing in again.
+- Nobody can use the tool without signing in, also not as a visitor: recordings are private, and a limit needs somebody whom it is for.
 - Who is in `MV_ADMINS` stays an administrator until the name is removed there. The last administrator cannot give up the role.
-- Administrators can open the recordings of everyone, so give this role to few people. New roles and owners are written to the log of the server.
+- Administrators can open the recordings of everyone, so give this role to few people. New roles and owners are written to the log of the server. The last 200 changes of roles
+  are also under **People and roles**, **Changes of roles**. The table `role_changes` has all of them.
+
+### Membership
+
+1. A visitor clicks **Become a member** at the top right, and writes what it is needed for. There can be one open request for each person, and it can be withdrawn.
+2. **Administration** shows a number to all administrators, and the request at the top of the page, with the last answer that this person got.
+3. An administrator makes the person a member, or declines and can say why. The first answer counts. The person sees it on the page with all files, and can ask again
+   after it was declined. The tool sends no e-mails.
+
+What happens in special cases:
+
+- **A member becomes a visitor again:** nothing is deleted. Workspaces, pins, shares and links stay as they are, and can be made fewer, but there can be no new ones. When
+  more is stored than the limit, all of it can still be opened and downloaded, but nothing can be added, also not by others in these workspaces.
+- **A visitor who can edit the workspace of a member** can upload into it. That counts for the owner. Keeping recordings and sharing still need a member.
+- **A new owner** of a workspace has to be a member.
+- **Update from a version without visitors:** who has signed in before the update becomes a member. The limit was 100 GB for everyone, so somebody can be above the new one.
+  The report shows who, under **To look at**. Set `MV_MEMBER_QUOTA_BYTES` to keep the old limit.
+
+| Setting | Bytes for all own workspaces of a person | Standard |
+|---|---|---|
+| `MV_VISITOR_QUOTA_BYTES` | Visitor | `5000000000` |
+| `MV_MEMBER_QUOTA_BYTES` | Member | `50000000000` |
+| `MV_ADMIN_QUOTA_BYTES` | Administrator | `100000000000` |
+
+The limit counts recordings and their converted data. A recording is accepted when its file still fits, and its converted data can then go a little above the limit. DBC, ARXML and
+diagnostic files, each up to 50 MB, and pictures in the feedback do not count.
+
+What a role can do is only in `backend/app/services/roles.py`. All other code asks for a feature, such as `roles.need(user, Feature.SHARE)`, and never for the role. The
+browser gets the list of features to show what is possible, but the server decides for each request.
 
 ## Try it without real data
 
@@ -243,7 +275,7 @@ npm run dev                                        # http://localhost:5173
 npm test
 ```
 
-The login is required here too. Anyone can sign in as anybody with `tests.fake_entra`, so never point a real server at it.
+The login is required here too. Ann is an administrator, and Bob and Carla begin as visitors. Anyone can sign in as anybody with `tests.fake_entra`, so never point a real server at it.
 
 ### The user manual
 
@@ -276,11 +308,11 @@ one. Click its name above the list of files to go to another one or to create on
 |---|---|
 | **Can view** | Open and download recordings, open displays, and see the results of the checks |
 | **Can edit** | Also upload, change, move, delete and restore recordings, folders, DBC and ARXML files, displays and checks, and teach the [learned signals](#learned-signals) |
-| **Owner** | Also share, rename, delete and restore the workspace, choose its standard display, and share a single recording with everyone |
+| **Owner** | Also share (only [members](#roles)), rename, delete and restore the workspace, choose its standard display, and share a single recording with everyone |
 
-- Files count for the limit of 100 GB of the workspace's owner, whoever has uploaded them. The limit is for all own workspaces together,
+- Files count for the [limit](#roles) of the workspace's owner, whoever has uploaded them. The limit is for all own workspaces together,
   and the menu shows the size of each one.
-- **Finding people:** from two letters on, up to 8 people are suggested whose name or user name has them. Only the owner of a workspace and administrators share it.
+- **Finding people:** for members, from two letters on, up to 8 people are suggested whose name or user name has them. Only the owner of a workspace and administrators share it.
 - **Link:** `#/w/<workspace>`, and `/f/<folder>` behind it for a folder. A link that lets people in also has a random key. Whoever opens it is added to the
   people of the workspace. It never takes away a right that somebody has already. When it is switched off, the key is deleted, and a new link gets another one.
 - **Asking for access:** who opens a workspace, recording or comparison that is not shared can ask. The answer to the person does not say if it exists. The owner
@@ -303,12 +335,13 @@ one. Click its name above the list of files to go to another one or to create on
 Administrators have **Administration** at the top of the list of files. It shows for the last 7, 30, 90 or 365 days:
 
 - **Numbers:** disk, recordings, workspaces and people
+- **Asking for the membership:** visitors who want to be [members](#membership)
 - **To look at:** a disk or a person near the limit, owners who have not signed in for 90 days, and workspaces that nobody has used for 60 days
 - **Charts:** what is stored, uploads per day, the largest workspaces, and the workspaces with most uploads. Point at a day to read its value
 - **AI usage**, if the server has an [AI](#ai-suggestions): questions and tokens per day, the people with most tokens, what the AI was used for with which model, and how many
   suggestions people kept or changed
 - **Workspaces:** **Open** shows the recordings. **Manage** renames, shares or deletes a workspace, or changes its owner. Deleted ones can be restored
-- **People and roles:** the role, what each person stores, and the last sign-in
+- **People and roles:** the role, what each person stores of the limit, and the last sign-in. **Changes of roles** says who has given which role
 
 Both lists and the AI usage can be saved as CSV, and the whole report can be printed or saved as PDF.
 
@@ -1499,7 +1532,7 @@ MV_AI_MAX_TOKENS=16000
 docker compose exec backend python -m app.check_ai
 ```
 
-**Ask the AI** is in three places. It only suggests, and you decide:
+Members have **Ask the AI** in three places. It only suggests, and you decide:
 
 - **Search in other recordings**, when it asks which signals are the same. The suggestions are marked with `AI` and say why. None is chosen
   by itself: choose it if it is right, then click **Use and go on**. After that it is remembered.
@@ -1830,7 +1863,7 @@ Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
 | `backend/app/decoders` | DBC, ARXML, KCD and SYM files, matching and comparing them, J1939, fast NumPy decoder |
 | `backend/app/processing` | indexing, conversion, decoding, formulas, histograms, spectra, bus health, display downsampling |
 | `backend/app/query` | charts, probes, statistics, events, tables of samples, trace and export from Parquet |
-| `backend/app/services` | uploads, unpacking of ZIP files, jobs, computed signals, automatic checks, folders, sessions of people who work together, trash and cleanup, DBC and ARXML files, feedback, roles and the numbers for the report |
+| `backend/app/services` | uploads, unpacking of ZIP files, jobs, computed signals, automatic checks, folders, sessions of people who work together, trash and cleanup, DBC and ARXML files, feedback, roles, the membership and the numbers for the report |
 | `frontend/src/features` | file list and uploads, workspaces, databases, checks, administration, feedback, graph window, workspace, analysis (events, bus health, formulas, table, histogram, spectrum, XY plot, vehicle), trace, working together, guide, user manual, login |
 
 ### Uploads

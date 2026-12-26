@@ -102,7 +102,16 @@ export interface Trash {
 }
 
 export interface AuthConfig { authority: string; client_id: string }
-export interface User { id: string; name: string; username: string; role: 'admin' | 'user' }
+export type UserRole = 'admin' | 'member' | 'visitor'
+/** What not everybody can use, see services/roles.py. The browser asks for these and never for the role. */
+export type Feature = 'workspaces' | 'share' | 'keep' | 'ai'
+export interface User { id: string; name: string; username: string; role: UserRole; features: Feature[] }
+/** Of a visitor who wants to be a member. `answer` can be empty. */
+export interface MembershipRequest { state: 'waiting' | 'approved' | 'declined'; reason: string; answer: string; unseen: boolean; created_at: string; decided_at: string | null }
+export interface Membership { role: UserRole; visitor_bytes: number; member_bytes: number; admin_bytes: number; request: MembershipRequest | null }
+/** For administrators. `before` is the last answer that this person got. */
+export interface MembershipRow { id: string; user_id: string; name: string; username: string; reason: string; created_at: string; before: { state: 'approved' | 'declined'; answer: string; at: string; by: string } | null }
+export interface RoleChange { at: string; name: string; username: string; before: string; after: string; by: string }
 
 /** A place for recordings with their DBC files, displays and names of counters. */
 export interface Workspace {
@@ -136,7 +145,7 @@ export interface WorkspaceRow extends Workspace {
   trashed_at: string | null
   gone_at: string | null
 }
-export interface PersonRow { id: string; name: string; username: string; role: User['role']; fixed: boolean; active: boolean; workspaces: number; used_bytes: number; last_login_at: string }
+export interface PersonRow { id: string; name: string; username: string; role: User['role']; fixed: boolean; active: boolean; workspaces: number; used_bytes: number; quota_bytes: number; last_login_at: string }
 export interface ReportDay { day: string; uploads: number; recordings: number | null; size_bytes: number | null }
 /** `failed` of the questions had no useful answer. For `uncounted` ones the endpoint has not said the tokens. */
 export interface AiNumbers { questions: number; failed: number; uncounted: number; prompt_tokens: number; answer_tokens: number; seconds: number }
@@ -154,7 +163,6 @@ export interface Report {
   disk_warn_percent: number
   disk_block_percent: number
   trash_bytes: number
-  quota_bytes: number
   nobody_recordings: number
   nobody_bytes: number
   workspaces: WorkspaceRow[]

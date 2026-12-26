@@ -18,6 +18,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     false,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy.types import TypeDecorator
@@ -38,7 +39,16 @@ class SystemRole(StrEnum):
     """What somebody can do in the whole system, see services/roles.py"""
 
     ADMIN = "admin"
-    USER = "user"
+    MEMBER = "member"
+    VISITOR = "visitor"
+
+
+class RequestState(StrEnum):
+    """Of a visitor who wants to be a member, see services/membership.py"""
+
+    WAITING = "waiting"
+    APPROVED = "approved"
+    DECLINED = "declined"
 
 
 class JobState(StrEnum):
@@ -122,9 +132,57 @@ class User(Base):
     display_name: Mapped[str] = mapped_column(String(255))
     active: Mapped[bool] = mapped_column(default=True)
     # As chosen in the tool. Ask services/roles.py, which also knows MV_ADMINS.
-    role: Mapped[str] = mapped_column(String(8), default=SystemRole.USER, server_default="user")
+    role: Mapped[str] = mapped_column(String(8), default=SystemRole.VISITOR)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     last_login_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
+class MembershipRequest(Base):
+    """A visitor asks to be a member. Answered ones stay."""
+
+    __tablename__ = "membership_requests"
+    __table_args__ = (
+        Index(
+            "uq_membership_waiting",
+            "user_id",
+            unique=True,
+            sqlite_where=text("state = 'waiting'"),
+            postgresql_where=text("state = 'waiting'"),
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE", name="fk_membership_user"), index=True
+    )
+    reason: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(String(8), default=RequestState.WAITING, index=True)
+    answer: Mapped[str] = mapped_column(Text, default="")  # of the administrator, can be empty
+    unseen: Mapped[bool] = mapped_column(default=False)  # the person has not read the answer yet
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    decided_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    decided_by_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", name="fk_membership_decided_by")
+    )
+
+    user: Mapped[User] = relationship(foreign_keys=[user_id])
+    decided_by: Mapped[User | None] = relationship(foreign_keys=[decided_by_id])
+
+
+class RoleChange(Base):
+    """Who has given which role to whom. Rows are only added."""
+
+    __tablename__ = "role_changes"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", name="fk_role_change_user"))
+    by_id: Mapped[str] = mapped_column(ForeignKey("users.id", name="fk_role_change_by"))
+    before: Mapped[str] = mapped_column(String(8))
+    after: Mapped[str] = mapped_column(String(8))
+    at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, index=True)
+
+    user: Mapped[User] = relationship(foreign_keys=[user_id])
+    by: Mapped[User] = relationship(foreign_keys=[by_id])
 
 
 class Workspace(Base):

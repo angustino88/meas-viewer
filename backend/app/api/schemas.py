@@ -12,6 +12,7 @@ from app.domain.models import (
     FeedbackPriority,
     FeedbackState,
     Measurement,
+    RequestState,
     SystemRole,
 )
 from app.processing.findings import KINDS
@@ -326,6 +327,7 @@ class PersonRow(BaseModel):
     active: bool
     workspaces: int  # own ones
     used_bytes: int
+    quota_bytes: int
     last_login_at: datetime
 
 
@@ -373,7 +375,6 @@ class Report(BaseModel):
     disk_warn_percent: float
     disk_block_percent: float
     trash_bytes: int
-    quota_bytes: int
     # From a version without login: they belong to nobody and are hidden
     nobody_recordings: int
     nobody_bytes: int
@@ -383,6 +384,62 @@ class Report(BaseModel):
 
 class PersonRowRole(BaseModel):
     role: SystemRole
+
+
+class RoleChangeRow(BaseModel):
+    at: datetime
+    name: str
+    username: str
+    before: str
+    after: str
+    by: str
+
+
+class MembershipAsk(BaseModel):
+    reason: str = Field(max_length=1000)
+
+
+class MembershipRequestOut(BaseModel):
+    """What the person sees of the own request"""
+
+    state: RequestState
+    reason: str
+    answer: str
+    unseen: bool
+    created_at: datetime
+    decided_at: datetime | None
+
+
+class MembershipOut(BaseModel):
+    role: SystemRole  # so that the browser notices when it has changed
+    visitor_bytes: int
+    member_bytes: int
+    admin_bytes: int
+    request: MembershipRequestOut | None  # the last one
+
+
+class MembershipBefore(BaseModel):
+    state: RequestState
+    answer: str
+    at: datetime
+    by: str
+
+
+class MembershipRow(BaseModel):
+    """For the administrators"""
+
+    id: str
+    user_id: str
+    name: str
+    username: str
+    reason: str
+    created_at: datetime
+    before: MembershipBefore | None
+
+
+class MembershipAnswer(BaseModel):
+    approve: bool
+    answer: str = Field(default="", max_length=1000)
 
 
 class NewOwner(BaseModel):

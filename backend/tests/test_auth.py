@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from app.core.config import Settings, get_settings
 from app.core.db import session_scope
-from app.domain.models import User, UserSession, utcnow
+from app.domain.models import SystemRole, User, UserSession, utcnow
 from app.main import app
 from app.services import auth
 
@@ -48,11 +48,15 @@ def browser():
     return TestClient(app, base_url="https://testserver")
 
 
-def sign_in(name="Ann", secret=None, **claims):
+def sign_in(name="Ann", secret=None, role=SystemRole.MEMBER, **claims):
+    """A member, unless a test is about visitors. With None, the role stays as it is."""
     b, secret = browser(), secret or uuid.uuid4().hex * 2
     token = id_token(secret, name=name, **claims)
     r = b.post(f"{API}/auth/login", json={"id_token": token, "nonce_secret": secret})
     assert r.status_code == 200, r.text
+    if role:
+        with session_scope() as s:
+            s.get(User, r.json()["user"]["id"]).role = role
     return b
 
 
@@ -213,7 +217,7 @@ def test_nobody_gets_the_dbc_files_of_others_by_itself(entra, samples):
 def test_quota(entra, monkeypatch, samples):
     ann = sign_in()
     size = (samples / "sample.asc").stat().st_size
-    monkeypatch.setattr(entra, "quota_bytes", int(size * 1.5))
+    monkeypatch.setattr(entra, "member_quota_bytes", int(size * 1.5))
     upload(ann, samples / "sample.asc")
     body = {"filename": "b.asc", "size_bytes": size}
     r = ann.post(f"{API}/measurements/uploads", json=body)

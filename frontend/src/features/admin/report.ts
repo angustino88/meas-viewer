@@ -1,5 +1,6 @@
 import type { AiNumbers, AiReport, AiUse, By, PersonRow, Report, ReportDay, WorkspaceRow } from '../../api/types'
 import { formatBytes } from '../../shared/format'
+import { ROLES } from '../membership/membership'
 
 const DAY = 86_400_000
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -21,8 +22,8 @@ export function hints(report: Report, now = Date.now()): Hint[] {
     result.push({ tone: blocked ? 'error' : 'warning', text: `The disk is ${Math.round(used)}% full${blocked ? ', so new uploads are blocked' : ''}.` })
   }
   for (const p of report.people) {
-    const part = p.used_bytes / report.quota_bytes
-    if (part >= NEARLY_FULL) result.push({ tone: part >= 1 ? 'error' : 'warning', text: `${p.name} uses ${formatBytes(p.used_bytes)} of ${formatBytes(report.quota_bytes)}${part >= 1 ? ' and cannot upload any more' : ''}.` })
+    const part = p.used_bytes / p.quota_bytes
+    if (part >= NEARLY_FULL) result.push({ tone: part >= 1 ? 'error' : 'warning', text: `${p.name} uses ${formatBytes(p.used_bytes)} of ${formatBytes(p.quota_bytes)}${part >= 1 ? ' and cannot upload any more' : ''}.` })
   }
   const lastLogin = new Map(report.people.map((p) => [p.id, Date.parse(p.last_login_at)]))
   const ago = (time: number) => Math.floor((now - time) / DAY)
@@ -133,5 +134,5 @@ export const spacesTable = (report: Report): Cell[][] => safe([
 
 export const peopleTable = (report: Report): Cell[][] => safe([
   ['Name', 'User name', 'Role', 'Own workspaces', 'Used (bytes)', 'Limit (bytes)', 'Last sign-in', ...(report.ai ? AI_HEAD.map((x) => `AI in ${report.days} days: ${x}`) : [])],
-  ...report.people.map((p) => [p.name, p.username, p.role === 'admin' ? 'Administrator' : 'User', p.workspaces, p.used_bytes, report.quota_bytes, p.last_login_at, ...(report.ai ? aiCells(report.ai.people[p.id] ?? totalOf([])) : [])]),
+  ...report.people.map((p) => [p.name, p.username, ROLES[p.role], p.workspaces, p.used_bytes, p.quota_bytes, p.last_login_at, ...(report.ai ? aiCells(report.ai.people[p.id] ?? totalOf([])) : [])]),
 ])

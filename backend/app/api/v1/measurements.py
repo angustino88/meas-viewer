@@ -23,7 +23,16 @@ from app.api.schemas import (
     MeasurementPatch,
 )
 from app.core.config import get_settings
-from app.domain.models import ChannelGroup, Job, JobState, Measurement, Status, Workspace, utcnow
+from app.domain.models import (
+    ChannelGroup,
+    Job,
+    JobState,
+    Measurement,
+    Status,
+    User,
+    Workspace,
+    utcnow,
+)
 from app.services import (
     auto_checks,
     cleanup,
@@ -32,6 +41,7 @@ from app.services import (
     jobs,
     live,
     names,
+    roles,
     trash,
     uds_signals,
     workspaces,
@@ -119,9 +129,11 @@ def patch_measurement(
     m = editable_measurement(s, measurement_id, user)
     if body.shared is not None:
         workspaces.find(s, user, m.workspace_id, Role.OWNER)
+        if body.shared and not m.shared:
+            roles.need(user, roles.Feature.SHARE)
         m.shared = body.shared
     if body.keep is not None:
-        _keep(m, body.keep)
+        _keep(m, body.keep, user)
     check = None
     if body.workspace_id is not None:
         workspaces.move(s, m, user, body.workspace_id, storage)
@@ -192,10 +204,12 @@ def _change(body: Bulk, measurement_id: str, s: Db, user: CurrentUser, storage: 
         case "check":
             return auto_checks.request(s, require_ready(m))
         case "keep" | "release":
-            _keep(m, body.action == "keep")
+            _keep(m, body.action == "keep", user)
 
 
-def _keep(m: Measurement, keep: bool) -> None:
+def _keep(m: Measurement, keep: bool, user: User) -> None:
+    if keep and not m.keep:
+        roles.need(user, roles.Feature.KEEP)
     if m.keep and not keep:
         m.last_opened_at = utcnow()  # its time starts again
     m.keep = keep
@@ -264,5 +278,5 @@ def usage(s: Db, user: CurrentUser, storage: Storage) -> dict:
         "trash_days": settings.trash_days,
         "max_upload_bytes": settings.max_upload_bytes,
         "own_bytes": cleanup.used_by(s, user),
-        "quota_bytes": settings.quota_bytes,
+        "quota_bytes": roles.quota_of(user),
     }

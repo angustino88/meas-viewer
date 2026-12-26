@@ -7,6 +7,8 @@ import { formatBytes } from '../../shared/format'
 import { Dialog, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { offerUndo } from '../files/Trash'
 import { useMe } from '../login/Login'
+import { MembersOnly } from '../membership/Membership'
+import { useMay } from '../membership/state'
 import { LearnedDialog } from './LearnedDialog'
 import { choose, joinAddress, linkTo, placeAddress, useChosen } from './spaces'
 
@@ -24,6 +26,7 @@ function Content({ space, done, people }: { space: Workspace; done: () => void; 
   const me = useMe().data?.user
   const admin = me?.role === 'admin'
   const mine = space.role === 'owner' // as the owner or as an administrator
+  const sharing = useMay('share') && mine
   const [name, setName] = useState(space.name)
   const [username, setUsername] = useState('')
   const [edit, setEdit] = useState(false)
@@ -88,14 +91,15 @@ function Content({ space, done, people }: { space: Workspace; done: () => void; 
             <span className="name" title={x.username}>{x.name}{x.user_id === me?.id && ' (you)'} <span className="muted small">{x.username}</span></span>
             {mine ? (
               <>
-                <RoleSelect label={`What ${x.name} can do`} edit={x.can_edit} set={(can_edit) => share.mutate({ username: x.username, can_edit })} />
+                {sharing ? <RoleSelect label={`What ${x.name} can do`} edit={x.can_edit} set={(can_edit) => share.mutate({ username: x.username, can_edit })} /> : <span className="muted">{x.can_edit ? 'Can edit' : 'Can view'}</span>}
                 <IconButton icon="close" label={`Stop sharing with ${x.name}`} onClick={() => remove.mutate(x.user_id)} />
               </>
             ) : <span className="muted">{x.can_edit ? 'Can edit' : 'Can view'}</span>}
           </li>
         ))}
       </ul>
-      {mine && (
+      {mine && !sharing && <MembersOnly>Only members can share a workspace.</MembersOnly>}
+      {sharing && (
         <>
           <form onSubmit={add}>
             <input aria-label="Name of the person" placeholder="Name or user name of a person" autoComplete="off" value={username} onChange={(e) => { setUsername(e.target.value); share.reset() }} />
@@ -110,7 +114,7 @@ function Content({ space, done, people }: { space: Workspace; done: () => void; 
           <p className="muted small">They must have signed in here once. Who can edit may also upload, move and delete recordings. Everything in this workspace counts for {space.mine ? 'your storage limit' : `the storage limit of ${space.owner}`}.</p>
         </>
       )}
-      <SpaceLink space={space} mine={mine} refresh={refresh} />
+      <SpaceLink space={space} mine={mine} sharing={sharing} refresh={refresh} />
       {admin && (
         <>
           <h3>Change the owner</h3>
@@ -136,7 +140,7 @@ function Content({ space, done, people }: { space: Workspace; done: () => void; 
 }
 
 /** Without access, somebody with the link can ask for it. The owner can also let everybody in who has it. */
-function SpaceLink({ space, mine, refresh }: { space: Workspace; mine: boolean; refresh: () => Promise<unknown> }) {
+function SpaceLink({ space, mine, sharing, refresh }: { space: Workspace; mine: boolean; sharing: boolean; refresh: () => Promise<unknown> }) {
   const [copied, setCopied] = useState<string | null>(null) // or the link itself, when it could not be copied
   const set = useMutation({ mutationFn: (access: LinkAccess) => api.setLink(space.id, access), onSuccess: () => { setCopied(null); return refresh() } })
   const access: LinkAccess = !space.link_key ? 'off' : space.link_edit ? 'edit' : 'view'
@@ -145,17 +149,17 @@ function SpaceLink({ space, mine, refresh }: { space: Workspace; mine: boolean; 
     <>
       <h3>Link</h3>
       <div className="space-link">
-        {mine && (
+        {(sharing || (mine && access !== 'off')) && (
           <select aria-label="Who can open the link" value={access} disabled={set.isPending} onChange={(e) => set.mutate(e.target.value as LinkAccess)}>
             <option value="off">Only the people above can open it</option>
-            <option value="view">Everybody who signs in with it can view</option>
-            <option value="edit">Everybody who signs in with it can edit</option>
+            <option value="view" disabled={!sharing}>Everybody who signs in with it can view</option>
+            <option value="edit" disabled={!sharing}>Everybody who signs in with it can edit</option>
           </select>
         )}
         <button type="button" onClick={() => void copyText(link).then((ok) => setCopied(ok ? '' : link))}><Icon name="copy" /> {copied === '' ? 'Link copied' : 'Copy link'}</button>
       </div>
       {copied && <input readOnly aria-label="Link to this workspace" value={copied} onFocus={(e) => e.target.select()} />}
-      <p className="muted small">{access === 'off' ? 'Others can ask for access when they open it.' : 'Who opens it is added to the people above. When you switch it off, the link never works again, but the people stay.'}</p>
+      <p className="muted small">{access === 'off' ? (sharing ? 'Others can ask for access when they open it.' : 'It only opens for the people above.') : 'Who opens it is added to the people above. When you switch it off, the link never works again, but the people stay.'}</p>
       {set.error && <Notice tone="error">{set.error.message}</Notice>}
     </>
   )

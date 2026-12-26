@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useState } from 'react'
 import { api } from '../../api/client'
-import type { AiReport, PersonRow, Report, WorkspaceRow } from '../../api/types'
+import type { AiReport, PersonRow, Report, UserRole, WorkspaceRow } from '../../api/types'
 import { download } from '../../shared/download'
 import { formatBytes, formatCount } from '../../shared/format'
 import { printPage } from '../../shared/print'
@@ -10,11 +10,14 @@ import { csvText } from '../analysis/busTable'
 import { FeedbackButton } from '../feedback/FeedbackButton'
 import { refreshFiles, UndoBar, useUndo } from '../files/Trash'
 import { useMe, UserMenu } from '../login/Login'
+import { LIMIT, ROLES } from '../membership/membership'
+import { useMembership } from '../membership/state'
 import { SpaceDialog } from '../spaces/SpaceDialog'
 import { choose, placeAddress } from '../spaces/spaces'
 import { AiBars, DayChart, SizeBars, UploadBars } from './charts'
 import { aiTable, calendar, diskPercent, formatDay, hints, inUse, isEmptyFirst, largest, mostAi, mostUploads, peopleTable, type SortBy, sortSpaces, spacesTable, suggestionRows, tokensOf, totalOf, USES } from './report'
-import { RolesDialog } from './RolesDialog'
+import { MembershipRequests } from './MembershipRequests'
+import { ChangesDialog, RolesDialog } from './RolesDialog'
 
 const PERIODS = [7, 30, 90, 365]
 const date = (text: string) => new Date(text).toLocaleDateString('en-GB', { dateStyle: 'medium' })
@@ -46,6 +49,7 @@ export function AdminPage() {
           <span className="muted small printed">{new Date().toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</span>
           <button type="button" disabled={!report.data} title="On paper, or as a PDF file" onClick={() => printPage()}><Icon name="download" /> Print or save as PDF</button>
         </div>
+        <MembershipRequests />
         {report.error && <Notice tone="error">{report.error.message}</Notice>}
         {report.data ? <Content report={report.data} /> : !report.error && <Spinner label="Loading" />}
       </main>
@@ -126,6 +130,10 @@ function Tiles({ report }: { report: Report }) {
   const sum = (key: 'recordings' | 'size_bytes') => spaces.reduce((n, w) => n + w[key], 0)
   const used = diskPercent(report)
   const tone = used > report.disk_block_percent ? 'critical' : used > report.disk_warn_percent ? 'warning' : ''
+  const plural = (role: UserRole) => {
+    const n = report.people.filter((p) => p.role === role).length
+    return `${formatCount(n)} ${role}${n === 1 ? '' : 's'}`
+  }
   const recent = report.people.filter((p) => Date.now() - Date.parse(p.last_login_at) < report.days * 86_400_000).length
   return (
     <div className="tiles">
@@ -134,7 +142,7 @@ function Tiles({ report }: { report: Report }) {
       </Tile>
       <Tile label="Recordings" value={formatCount(sum('recordings'))} about={formatBytes(sum('size_bytes')) + (report.trash_bytes ? `, and ${formatBytes(report.trash_bytes)} deleted that can be restored` : '')} />
       <Tile label="Workspaces" value={formatCount(spaces.length)} about={`${formatCount(spaces.filter((w) => w.members).length)} shared`} />
-      <Tile label="People" value={formatCount(report.people.length)} about={`${formatCount(recent)} signed in within ${report.days} days`} />
+      <Tile label="People" value={formatCount(report.people.length)} about={`${plural('visitor')}, ${plural('member')}. ${formatCount(recent)} signed in within ${report.days} days`} />
     </div>
   )
 }
@@ -251,48 +259,53 @@ function People({ report }: { report: Report }) {
   const client = useQueryClient()
   const me = useMe().data?.user
   const [search, setSearch] = useState('')
-  const [roles, setRoles] = useState(false)
+  const [dialog, setDialog] = useState<'roles' | 'changes' | null>(null)
+  const limits = useMembership().data
   const give = useMutation({
     mutationFn: ({ person, role }: { person: PersonRow; role: PersonRow['role'] }) => api.giveRole(person.id, role),
     onSuccess: async (_, { person }) => {
       if (person.id === me?.id) { await client.invalidateQueries({ queryKey: ['me'] }); location.hash = '#/' }
     },
-    onSettled: () => client.invalidateQueries({ queryKey: ['report'] }),
+    onSettled: () => Promise.all(['report', 'membership-requests', 'role-changes'].map((key) => client.invalidateQueries({ queryKey: [key] }))),
   })
-  function set(person: PersonRow, role: PersonRow['role']) {
+  function set(person: PersonRow, role: UserRole) {
+    const limit = limits && formatBytes(limits[LIMIT[role]])
+    const less = `${role === 'visitor' ? 'a visitor, with one workspace, and without sharing, pins and the AI' : 'a member'}${limit ? `. The limit is ${limit}` : ''}. Nothing is deleted, also not what is above the limit.`
     const question = role === 'admin'
       ? `Make ${person.name} an administrator? Administrators can open, change and delete everything in all workspaces, and give roles to others.`
-      : person.id === me?.id ? 'Give up your own role as an administrator? Only another administrator can give it back.' : `${person.name} will be a user again, and lose access to the workspaces of others.`
-    if (confirm(question)) give.mutate({ person, role })
+      : person.id === me?.id ? 'Give up your own role as an administrator? Only another administrator can give it back.'
+        : person.role === 'admin' ? `${person.name} will lose access to the workspaces of others, and be ${less}`
+          : role === 'visitor' ? `${person.name} will be ${less}` : null
+    if (!question || confirm(question)) give.mutate({ person, role })
   }
-  const rows = report.people.filter((p) => `${p.name} ${p.username}`.toLowerCase().includes(search.trim().toLowerCase()))
+  const rows = report.people.filter((p) => `${p.name} ${p.username} ${ROLES[p.role]}`.toLowerCase().includes(search.trim().toLowerCase()))
   return (
     <section>
       <div className="files-head">
         <h3>People and roles</h3>
-        <label className="search"><Icon name="search" /><input type="search" aria-label="Search people" placeholder="Search people" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
-        <button type="button" onClick={() => setRoles(true)}>What the roles can do</button>
+        <label className="search"><Icon name="search" /><input type="search" aria-label="Search people" placeholder="Search a name or role" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
+        <button type="button" onClick={() => setDialog('roles')}>What the roles can do</button>
+        <button type="button" onClick={() => setDialog('changes')}>Changes of roles</button>
         <span className="spacer" />
         <button type="button" onClick={() => save('people', peopleTable(report))}><Icon name="download" /> Save as CSV</button>
       </div>
       {give.error && <Notice tone="error">{give.error.message}</Notice>}
       <table className="report-table">
-        <thead><tr><th>Name</th><th>Role</th><th className="right">Own workspaces</th><th>Stored, of {formatBytes(report.quota_bytes)}</th><th className="right">Last sign-in</th></tr></thead>
+        <thead><tr><th>Name</th><th>Role</th><th className="right">Own workspaces</th><th>Stored</th><th className="right">Last sign-in</th></tr></thead>
         <tbody>
           {rows.map((p) => {
-            const part = p.used_bytes / report.quota_bytes
+            const part = p.used_bytes / p.quota_bytes
             return (
               <tr key={p.id}>
                 <td><b>{p.name}</b>{p.id === me?.id && ' (you)'}{!p.active && ' (disabled)'}<div className="muted small">{p.username}</div></td>
                 <td>
-                  <select aria-label={`Role of ${p.name}`} value={p.role} disabled={p.fixed || give.isPending} onChange={(e) => set(p, e.target.value as PersonRow['role'])}>
-                    <option value="user">User</option>
-                    <option value="admin">Administrator</option>
+                  <select aria-label={`Role of ${p.name}`} value={p.role} disabled={p.fixed || give.isPending} onChange={(e) => set(p, e.target.value as UserRole)}>
+                    {(['visitor', 'member', 'admin'] as const).map((x) => <option key={x} value={x}>{ROLES[x]}</option>)}
                   </select>
                   {p.fixed && <div className="muted small">By the settings of the server</div>}
                 </td>
                 <td className="right">{p.workspaces}</td>
-                <td><span className={`meter ${part >= 1 ? 'critical' : part >= 0.8 ? 'warning' : ''}`}><i style={{ width: `${Math.min(100, part * 100)}%` }} /></span> {formatBytes(p.used_bytes)}</td>
+                <td><span className={`meter ${part >= 1 ? 'critical' : part >= 0.8 ? 'warning' : ''}`}><i style={{ width: `${Math.min(100, part * 100)}%` }} /></span> {formatBytes(p.used_bytes)} <span className="muted">of {formatBytes(p.quota_bytes)}</span></td>
                 <td className="right">{date(p.last_login_at)}</td>
               </tr>
             )
@@ -300,8 +313,9 @@ function People({ report }: { report: Report }) {
           {!rows.length && <tr><td colSpan={5} className="empty">Nobody matches “{search}”.</td></tr>}
         </tbody>
       </table>
-      <p className="muted hint">People are in this list after they have signed in for the first time.</p>
-      <RolesDialog open={roles} onClose={() => setRoles(false)} />
+      <p className="muted hint">People are in this list after they have signed in for the first time. Then they are visitors.</p>
+      <RolesDialog open={dialog === 'roles'} onClose={() => setDialog(null)} />
+      <ChangesDialog open={dialog === 'changes'} onClose={() => setDialog(null)} />
     </section>
   )
 }

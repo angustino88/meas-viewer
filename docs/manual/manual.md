@@ -58,6 +58,34 @@ In a ByteSoup file, each interface is a group in the list of signals, and each n
 
 You stay signed in for 12 hours. Your recordings are private until you share them. Only administrators can also open them.
 
+## Visitors and members {#membership}
+
+Everybody who signs in for the first time is a **Visitor**. A visitor can upload and analyze own recordings. An administrator can make you a **Member**, who can do more:
+
+| What | Visitor | Member |
+|---|---|---|
+| Storage for all own workspaces together | 5 GB | 50 GB |
+| Upload, analyze, compare and export recordings | Yes | Yes |
+| Work in workspaces that others share | Yes | Yes |
+| Own workspaces | 1 | Up to 100 |
+| [Share](#share) workspaces and recordings with others | No | Yes |
+| [Keep](#expiry) recordings with a pin | No | Yes |
+| Suggestions of the [AI](#ai), if your server has one | No | Yes |
+
+To become a member:
+
+1. Click **Become a member** at the top right.
+2. Write what you need it for, for example your project and how much data you have.
+3. Click **Ask for the membership**. The button at the top right now says **Membership requested**.
+
+![A visitor asks for the membership](membership.png)
+
+- An administrator reads it and answers. You find the answer on the page with all files. There is no e-mail.
+- When you are a member, everything works at once. You do not have to sign in again.
+- Click **Membership requested** to read your request again, or to take it back with **Withdraw the request**.
+- When it was declined, you see the reason if the administrator has written one, and you can ask again.
+- When somebody is made a visitor again, nothing is deleted: workspaces, pins and what is shared stay. When more is stored than the limit, everything can still be opened and downloaded, but nothing new can be uploaded.
+
 ## Your first curves in five minutes {#tour}
 
 1. **Upload.** Drop a recording anywhere on the page, or click **Upload**. The list shows how far it is.
@@ -141,9 +169,9 @@ When something in a file could not be read, the list says for example **Ready, 1
 Meadas is not an archive, so **keep your original files**.
 
 - A recording is deleted when nobody has opened it for **14 days**. The column **Deleted on** says when.
-- The **pin** in its row keeps it.
+- The **pin** in its row keeps it. Only [members](#membership) can set it.
 - What you delete yourself can be brought back for **7 days**: with **Undo** right away, or later with **Recently deleted** in the menu with the workspaces.
-- Each person has **100 GB** for all own workspaces together. The bar at the top right shows how much is used.
+- A visitor has **5 GB** for all own workspaces together, and a member **50 GB**. The bar at the top right shows how much is used.
 
 ![Recently deleted recordings can be restored](deleted-files.png)
 
@@ -181,7 +209,7 @@ Folders cannot be in other folders. People who can only view the workspace see t
 
 ## Workspaces {#workspaces}
 
-A workspace holds recordings together with their DBC and ARXML files, displays, checks, and the names of counters and checksums. Make one for each project or vehicle.
+A workspace holds recordings together with their DBC and ARXML files, displays, checks, and the names of counters and checksums. Make one for each project or vehicle. [Visitors](#membership) have one workspace.
 
 ![The menu with the workspaces](workspaces.png)
 
@@ -191,6 +219,8 @@ A workspace holds recordings together with their DBC and ARXML files, displays, 
 **New** marks a workspace that somebody has shared with you, until you open it. The name above the list also says how many are new.
 
 ## Share a workspace {#share}
+
+Only [members](#membership) can share. Visitors can open and use what others share with them.
 
 1. Click **Share** above the list. If the workspace is shared already, the button says with how many people.
 2. Choose **Can view** or **Can edit**.
@@ -1195,7 +1225,7 @@ A part without a signal is left out. Check the signals under **Signals**, **Dash
 
 # AI suggestions {#ai}
 
-If your administrator has connected an AI, it helps to find signals whose names are hard to guess. The buttons **Ask the AI** are only there in this case. It only suggests, and you decide.
+If your administrator has connected an AI, it helps to find signals whose names are hard to guess. The buttons **Ask the AI** are only there in this case, and only for [members](#membership). It only suggests, and you decide.
 
 ## Describe what you look for {#ai-find}
 
@@ -1264,17 +1294,34 @@ Each request has a number, such as **#12**. Name it when you talk to an administ
 
 # Administration {#administration}
 
-Administrators have **Administration** at the top of the list of files. It shows the disk, recordings, workspaces and people for the last 7 to 365 days, and what needs a look.
+Administrators have **Administration** at the top of the list of files. A number on it says how many people ask for the membership. The page shows the disk, recordings, workspaces and people for the last 7 to 365 days, and what needs a look.
 
 ![The report for administrators](report.png)
 
 - **To look at:** a disk or a person near the limit, owners who have not signed in for 90 days, and workspaces that nobody uses.
 - **AI usage:** questions and tokens per day, person and use, and how many suggestions people kept. It never says what was asked.
 - **Workspaces:** open, rename, share or delete each one, or give it a new owner.
-- **People and roles:** make somebody an administrator, and see who stores how much.
+- **People and roles:** the role of everybody, and who stores how much.
 - **Print or save as PDF**, or save the lists as CSV.
 
 ![Workspaces and people](report-lists.png)
+
+## Visitors, members and administrators {#give-roles}
+
+When a visitor [asks for the membership](#membership), the request is at the top of **Administration**.
+
+1. Read what the person needs it for. When the person has asked before, the last answer is below.
+2. Click **Make a member**. Or click **Decline**, write why, and click **Decline** again. The person sees what you write.
+
+![Two visitors ask for the membership](membership-requests.png)
+
+You can also choose the role of each person in the list **People and roles**, without a request:
+
+- **Visitor:** has less storage and only one workspace, and cannot share, keep recordings or ask the AI. Nothing is deleted when you make a member a visitor again. What this person has shared stays shared: open the workspace with **Manage** to end that.
+- **Member:** can use everything. An administrator who is made a member loses access to the workspaces of others.
+- **Administrator:** can also open, change and delete everything in all workspaces, and give roles. Give this role to few people. An administrator has 100 GB.
+
+**What the roles can do** shows all of this in a table. **Changes of roles** lists who has given which role to whom, and when. Search for a role, for example `visitor`, to see only these people.
 
 ## Feedback board {#feedback-board}
 
@@ -1342,7 +1389,8 @@ The installation, the login and all settings of the server are described in the 
 |---|---|
 | Size of a recording, and of each file in a ZIP | 10 GB |
 | Files in a ZIP | 500 |
-| Storage of a person | 100 GB, unless your administrator has set another limit |
+| Storage of a person | 5 GB for a visitor, 50 GB for a member, 100 GB for an administrator, unless your server has other limits |
+| Own workspaces | 1 for a visitor, 100 for a member |
 | Recordings that nobody opens | Deleted after 14 days, unless they have a pin |
 | Signals in the graph | 500 |
 | Files as tabs | 20 |
@@ -1383,6 +1431,12 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 
 **I do not see what the others see any more.**
 : You have changed something yourself, so the bar at the top says **You are working alone**. Click **Follow** there.
+
+**I cannot share, keep a recording or create a workspace.**
+: You are a visitor. Click **Become a member** at the top right, see [Visitors and members](#membership).
+
+**I cannot upload any more.**
+: Your storage is full. Delete recordings that you do not need any more. What is under **Recently deleted** does not count. In the workspace of somebody else, the storage of its owner counts. A visitor can also [become a member](#membership).
 
 **I cannot find a recording.**
 : It can be in a [folder](#folders) or in another [workspace](#workspaces). The search looks in all folders of the workspace that is open.

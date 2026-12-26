@@ -6,14 +6,15 @@ export function report(days = 30) {
   const now = Date.now()
   const ago = (n) => new Date(now - n * DAY).toISOString()
   const date = (n) => ago(n).slice(0, 10)
+  const LIMITS = { admin: 100, member: 50, visitor: 5 }
   // Name, role, used GB, last sign-in in days
   const people = [
-    ['Ann Example', 'admin', 6.2, 0], ['Bob Example', 'user', 0.4, 1], ['Carla Weber', 'user', 34, 2], ['David Kim', 'user', 82, 0], ['Elena Rossi', 'user', 32, 5],
-    ['Farid Haddad', 'user', 9.1, 3], ['Grace Lee', 'user', 9, 130], ['Henrik Olsen', 'user', 15, 9],
-  ].map(([name, role, gb, seen], i) => ({ id: `p${i}`, name, username: `${name.split(' ')[0].toLowerCase()}@example.com`, role, fixed: i === 0, active: true, workspaces: 1 + (i % 3), used_bytes: gb * GB, last_login_at: ago(seen) }))
+    ['Ann Example', 'admin', 6.2, 0], ['Bob Example', 'member', 0.4, 1], ['Carla Weber', 'member', 34, 2], ['David Kim', 'member', 44, 0], ['Elena Rossi', 'member', 32, 5],
+    ['Farid Haddad', 'member', 9.1, 3], ['Grace Lee', 'member', 9, 130], ['Henrik Olsen', 'member', 15, 9], ['Ines Costa', 'visitor', 1.2, 0], ['Jonas Brandt', 'visitor', 4.3, 1],
+  ].map(([name, role, gb, seen], i) => ({ id: `p${i}`, name, username: `${name.split(' ')[0].toLowerCase()}@example.com`, role, fixed: i === 0, active: true, workspaces: role === 'visitor' ? 1 : 1 + (i % 3), used_bytes: gb * GB, quota_bytes: LIMITS[role] * GB, last_login_at: ago(seen) }))
   // Name, owner, recordings, GB, uploads, members, last used in days
   const workspaces = [
-    ['Steering ECU', 3, 124, 82, 74, 4, 0], ['Powertrain', 2, 58, 34, 58, 3, 1], ['Battery ageing', 4, 41, 21, 41, 2, 2], ['Winter tests', 7, 27, 15, 3, 0, 9], ['ADAS drives', 4, 22, 11, 10, 5, 0],
+    ['Steering ECU', 3, 124, 44, 74, 4, 0], ['Powertrain', 2, 58, 34, 58, 3, 1], ['Battery ageing', 4, 41, 21, 41, 2, 2], ['Winter tests', 7, 27, 15, 3, 0, 9], ['ADAS drives', 4, 22, 11, 10, 5, 0],
     ['Noise and vibration', 6, 19, 9, 0, 1, 40], ['Test drives', 0, 12, 6.2, 12, 1, 0], ['HIL regression', 5, 33, 5, 99, 2, 1], ['Old prototypes', 5, 4, 4.1, 0, 0, 71], ['Snow days', 1, 1, 0.4, 1, 1, 3],
   ].map(([name, owner, recordings, gb, uploads, members, used], i) => ({
     id: `w${i}`, name, role: 'owner', mine: owner === 0, owner: people[owner].name, first: false, recordings, size_bytes: gb * GB, members, owner_id: people[owner].id, owner_username: people[owner].username,
@@ -34,7 +35,16 @@ export function report(days = 30) {
     suggestions: { name: { kept: 214, changed: 19 }, memory: { kept: 96, changed: 3 }, ai: { kept: 41, changed: 9 } },
   }
   return {
-    days, ai, since: date(90), history, disk_total: 500 * GB, disk_free: 292 * GB, disk_warn_percent: 80, disk_block_percent: 90, trash_bytes: 1.3 * GB, quota_bytes: 100 * GB,
+    days, ai, since: date(90), history, disk_total: 500 * GB, disk_free: 292 * GB, disk_warn_percent: 80, disk_block_percent: 90, trash_bytes: 1.3 * GB,
     nobody_recordings: 0, nobody_bytes: 0, workspaces, people,
   }
+}
+
+/** Two visitors who ask for the membership. */
+export function membershipRequests() {
+  const ago = (n) => new Date(Date.now() - n * DAY).toISOString()
+  return [
+    { id: '1', user_id: 'p9', name: 'Jonas Brandt', username: 'jonas@example.com', created_at: ago(2), reason: 'I need the recordings of the battery team.', before: null },
+    { id: '2', user_id: 'p8', name: 'Ines Costa', username: 'ines@example.com', created_at: ago(1), reason: 'Brake tests of the new prototype, about 20 GB in two weeks.\nI want to share them with my team.', before: { state: 'declined', answer: 'Please say how much storage you need.', at: ago(4), by: 'Ann Example' } },
+  ]
 }

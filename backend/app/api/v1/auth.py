@@ -20,6 +20,7 @@ def _user(user: User) -> dict:
         "name": user.display_name,
         "username": user.username,
         "role": roles.role_of(user),
+        "features": sorted(roles.features_of(user)),
     }
 
 

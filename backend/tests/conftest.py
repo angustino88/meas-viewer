@@ -19,7 +19,7 @@ import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app.core.db import get_engine, session_scope  # noqa: E402
-from app.domain.models import Base, User, UserSession, utcnow  # noqa: E402
+from app.domain.models import Base, SystemRole, User, UserSession, utcnow  # noqa: E402
 from app.main import app  # noqa: E402
 from app.samples import write_all  # noqa: E402
 from app.services import auth, workspaces  # noqa: E402
@@ -41,7 +41,13 @@ def client():
     Base.metadata.create_all(get_engine())
     token = uuid.uuid4().hex
     with session_scope() as s:
-        user = User(tenant_id="t", object_id="o", username="test@example.com", display_name="Test")
+        user = User(
+            tenant_id="t",
+            object_id="o",
+            username="test@example.com",
+            display_name="Test",
+            role=SystemRole.MEMBER,
+        )
         s.add(user)
         s.flush()
         workspaces.add_first(s, user)

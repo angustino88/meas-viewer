@@ -171,6 +171,7 @@ def clean_name(s: Session, owner: User, name: str, other_than: str = "") -> str:
 
 
 def create(s: Session, user: User, name: str) -> Workspace:
+    roles.need(user, roles.Feature.WORKSPACES)
     _check_count(s, user)
     w = Workspace(owner_id=user.id, name=clean_name(s, user, name))
     s.add(w)
@@ -444,6 +445,12 @@ def hand_over(s: Session, w: Workspace, username: str, by: User) -> Workspace:
     person, before = _person(s, username), w.owner
     if person.id == before.id:
         raise ServiceError(409, f"{person.display_name} is already the owner.")
+    if not roles.may(person, roles.Feature.WORKSPACES):
+        raise ServiceError(
+            409,
+            f"{person.display_name} is a visitor, and visitors have only one workspace. "
+            "Give this person the role Member first.",
+        )
     _check_count(s, person)
     name = f"{w.name} of {before.display_name}" if w.id == before.id else w.name
     name = _free_name(s, person, name)

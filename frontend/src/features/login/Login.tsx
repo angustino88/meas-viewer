@@ -5,6 +5,8 @@ import type { AuthConfig } from '../../api/types'
 import { leaveSettings, loadSettings, sendSettings } from '../../shared/settings'
 import { Notice, Spinner } from '../../shared/ui'
 import { forgetFeedback } from '../feedback/state'
+import { MembershipButton } from '../membership/Membership'
+import { ROLES } from '../membership/membership'
 import { forgetUploads } from '../files/uploads'
 import { flushSession } from '../workspace/session'
 import { DriveScene } from './DriveScene'
@@ -88,7 +90,8 @@ export function UserMenu() {
   }
   return (
     <div className="user">
-      <span title={user.username}>{user.name}</span>
+      <MembershipButton />
+      <span title={`${user.username}\n${ROLES[user.role]}`}>{user.name}</span>
       <button type="button" onClick={signOut}>Sign out</button>
     </div>
   )

@@ -16,10 +16,10 @@ pytestmark = pytest.mark.usefixtures("entra")
 WS = f"{API}/workspaces"
 
 
-def person(name):
+def person(name, **more):
     """A browser, and the user name that others enter to share with this person"""
     username = f"{name}-{uuid.uuid4().hex[:8]}@example.com"
-    return sign_in(name, preferred_username=username), username
+    return sign_in(name, preferred_username=username, **more), username
 
 
 def me(b):
@@ -277,14 +277,14 @@ def test_uploads_count_for_the_owner(entra, monkeypatch, samples):  # noqa: F811
     assert ed.get(f"{API}/storage/usage").json()["own_bytes"] == 0
     used = ann.get(f"{API}/storage/usage").json()["own_bytes"]
     assert used > 0
-    monkeypatch.setattr(entra, "quota_bytes", used + 5)
+    monkeypatch.setattr(entra, "member_quota_bytes", used + 5)
     body = {"filename": "b.asc", "size_bytes": 10, "workspace_id": project}
     r = ed.post(f"{API}/measurements/uploads", json=body)
     assert r.status_code == 413 and "for Ann, who owns this workspace" in r.json()["detail"]
     # Moving it to another workspace of Ann needs no room, but one of Ed does.
     assert ann.patch(m, json={"workspace_id": me(ann)}).status_code == 200
     ann.patch(m, json={"workspace_id": project})
-    monkeypatch.setattr(entra, "quota_bytes", used - 1)
+    monkeypatch.setattr(entra, "member_quota_bytes", used - 1)
     r = ed.patch(m, json={"workspace_id": me(ed)})
     assert r.status_code == 413 and "your limit" in r.json()["detail"]
     assert ann.get(m).json()["workspace_id"] == project

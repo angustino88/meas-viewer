@@ -205,6 +205,22 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .access-requests > div { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 6px 8px 6px 12px; }
 .access-requests > div + div { border-top: 1px solid var(--line); }
 .access-requests svg { flex: none; }
+/* Visitors and members */
+.members-only { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--on-soft); border-radius: 6px; }
+.members-only span { flex: 1; }
+.space-menu .members-only { border-radius: 0; }
+.membership-dialog { width: 560px; }
+.membership { display: grid; gap: 14px; }
+.membership form { display: grid; gap: 10px; }
+.membership label { display: grid; gap: 4px; font-weight: 500; }
+.membership textarea { font-weight: 400; }
+.membership blockquote, .asking blockquote { margin: 0; padding-left: 10px; border-left: 3px solid var(--line); white-space: pre-line; overflow-wrap: anywhere; }
+.membership footer { display: flex; justify-content: flex-end; gap: 8px; }
+.asking ul { margin: 6px 0 0; padding: 0; list-style: none; }
+.asking li { display: grid; gap: 6px; padding: 10px 0; border-top: 1px solid var(--grid); }
+.asking li:first-child { border-top: 0; }
+.asking li > div, .asking form { display: flex; align-items: center; gap: 8px; }
+.asking input { flex: 1; min-width: 0; }
 .no-access { background: var(--chrome); text-align: center; }
 .no-access p { max-width: 520px; }
 .no-access > div { display: flex; gap: 8px; }
@@ -1368,10 +1384,10 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .report-table .empty { text-align: center; }
 .roles-dialog { width: 780px; }
 .roles { display: grid; gap: 14px; }
-.roles table { border-collapse: collapse; }
-.roles th, .roles td { height: 36px; padding: 4px 8px; border-bottom: 1px solid var(--grid); text-align: center; }
-.roles th { font-weight: 600; font-size: 13px; color: var(--text-2); white-space: nowrap; }
-.roles th:first-child, .roles td:first-child { padding-left: 0; text-align: left; }
+.roles table, .membership table { width: 100%; border-collapse: collapse; }
+:is(.roles, .membership) :is(th, td) { height: 36px; padding: 4px 8px; border-bottom: 1px solid var(--grid); text-align: center; }
+:is(.roles, .membership) th { font-weight: 600; font-size: 13px; color: var(--text-2); white-space: nowrap; }
+:is(.roles, .membership) :is(th, td):first-child { padding-left: 0; text-align: left; }
 /* Feedback. A number that says there is something new is dark, because it is no problem and nothing is switched on. */
 .news-count { display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 6px; background: var(--strong); color: var(--on-strong); border-radius: 9px; font-size: 12px; font-weight: 600; line-height: 18px; text-align: center; white-space: nowrap; }
 .icon-button.feedback-button { position: relative; }

@@ -14,11 +14,15 @@ from app.api.schemas import (
     Board,
     BoardRow,
     FeedbackChange,
+    MembershipAnswer,
+    MembershipBefore,
+    MembershipRow,
     NewOwner,
     PersonRow,
     PersonRowRole,
     Report,
     ReportDay,
+    RoleChangeRow,
     WorkspaceRow,
 )
 from app.api.v1.feedback import row as feedback_row
@@ -30,7 +34,7 @@ from app.domain.models import (
     Workspace,
     WorkspaceMember,
 )
-from app.services import ai, cleanup, feedback, roles, usage, workspaces
+from app.services import ai, cleanup, feedback, membership, roles, usage, workspaces
 from app.services.errors import ServiceError
 from app.services.workspaces import Role
 
@@ -103,7 +107,6 @@ def report(
         disk_warn_percent=settings.disk_warn_percent,
         disk_block_percent=settings.disk_block_percent,
         trash_bytes=cleanup.trash_bytes(s),
-        quota_bytes=settings.quota_bytes,
         nobody_recordings=nobody[0],
         nobody_bytes=int(nobody[1]),
         history=[ReportDay(**x) for x in usage.history(s, days, in_use)],
@@ -118,6 +121,7 @@ def report(
                 active=x.active,
                 workspaces=owned.get(x.id, 0),
                 used_bytes=used.get(x.id, 0),
+                quota_bytes=roles.quota_of(x),
                 last_login_at=x.last_login_at,
             )
             for x in people
@@ -131,6 +135,50 @@ def give_role(user_id: str, body: PersonRowRole, s: Db, admin: Admin) -> None:
     if user is None:
         raise ServiceError(404, "This person does not exist.")
     roles.give(s, admin, user, body.role)
+    s.commit()
+
+
+@router.get("/role-changes")
+def role_changes(s: Db) -> list[RoleChangeRow]:
+    return [
+        RoleChangeRow(
+            at=x.at,
+            name=x.user.display_name,
+            username=x.user.username,
+            before=x.before,
+            after=x.after,
+            by=x.by.display_name,
+        )
+        for x in roles.changes(s)
+    ]
+
+
+@router.get("/membership")
+def membership_requests(s: Db) -> list[MembershipRow]:
+    """Those that wait for an answer"""
+    return [
+        MembershipRow(
+            id=x.id,
+            user_id=x.user_id,
+            name=x.user.display_name,
+            username=x.user.username,
+            reason=x.reason,
+            created_at=x.created_at,
+            before=before
+            and MembershipBefore(
+                state=before.state,
+                answer=before.answer,
+                at=before.decided_at,
+                by=before.decided_by.display_name,
+            ),
+        )
+        for x, before in membership.waiting(s)
+    ]
+
+
+@router.put("/membership/{request_id}", status_code=204)
+def answer_membership(request_id: str, body: MembershipAnswer, s: Db, admin: Admin) -> None:
+    membership.answer(s, admin, request_id, body.approve, body.answer)
     s.commit()
 
 

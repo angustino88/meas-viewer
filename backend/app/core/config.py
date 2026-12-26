@@ -32,8 +32,11 @@ class Settings(BaseSettings):
     admins: list[str] = []
     session_hours: int = 12
     cookie_secure: bool = True
-    # Originals and converted data in all workspaces of one user.
-    quota_bytes: int = 100 * GB
+    # Originals and converted data in all workspaces of one person, by the role, see
+    # services/roles.py.
+    visitor_quota_bytes: int = Field(default=5 * GB, ge=0)
+    member_quota_bytes: int = Field(default=50 * GB, ge=0)
+    admin_quota_bytes: int = Field(default=100 * GB, ge=0)
 
     # "thread" runs jobs inside the API process: no Redis needed for development.
     job_backend: Literal["celery", "thread"] = "thread"

@@ -8,10 +8,10 @@ const space = (x: Partial<WorkspaceRow>): WorkspaceRow => ({
   id: x.name ?? 'w', name: 'W', role: 'owner', mine: false, owner: 'Ann', owner_id: 'ann', owner_username: 'ann@example.com', first: false,
   recordings: 1, size_bytes: 10, members: 0, uploads: 0, created_at: ago(200), last_used_at: ago(1), trashed_at: null, gone_at: null, is_new: false, link_key: null, link_edit: false, ...x,
 })
-const person = (x: Partial<PersonRow>): PersonRow => ({ id: 'ann', name: 'Ann', username: 'ann@example.com', role: 'user', fixed: false, active: true, workspaces: 1, used_bytes: 0, last_login_at: ago(1), ...x })
+const person = (x: Partial<PersonRow>): PersonRow => ({ id: 'ann', name: 'Ann', username: 'ann@example.com', role: 'member', fixed: false, active: true, workspaces: 1, used_bytes: 0, quota_bytes: 1000, last_login_at: ago(1), ...x })
 const report = (x: Partial<Report>): Report => ({
   days: 30, ai: null, since: '2026-12-01', history: [], disk_total: 100, disk_free: 50, disk_warn_percent: 80, disk_block_percent: 90,
-  trash_bytes: 0, quota_bytes: 1000, nobody_recordings: 0, nobody_bytes: 0, workspaces: [], people: [person({})], ...x,
+  trash_bytes: 0, nobody_recordings: 0, nobody_bytes: 0, workspaces: [], people: [person({})], ...x,
 })
 const texts = (x: Partial<Report>) => hints(report(x), NOW).map((h) => h.text)
 

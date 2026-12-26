@@ -38,7 +38,7 @@ export async function requests(page, person, picture) {
   }
   await page.route('**/api/v1/**', (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
-    if (person && path === '/auth/me') return route.fulfill({ json: { user: { id: 'bob', name: person, username: 'bob@example.com', role: 'user' } } })
+    if (person && path === '/auth/me') return route.fulfill({ json: { user: { id: 'bob', name: person, username: 'bob@example.com', role: 'member', features: ['workspaces', 'share', 'keep', 'ai'] } } })
     if (path.includes('/pictures/')) return route.fulfill({ contentType: 'image/png', body: picture })
     return answers[path] ? route.fulfill({ json: answers[path] }) : route.fallback()
   })

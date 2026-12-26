@@ -41,7 +41,7 @@ def authorize(
     tenant: str, client_id: str, redirect_uri: str, state: str, nonce: str, code_challenge: str
 ) -> HTMLResponse:
     links = ""
-    for name in ("Ann Example", "Bob Example"):
+    for name in ("Ann Example", "Bob Example", "Carla Example"):
         code = secrets.token_urlsafe()
         CODES[code] = {
             "tenant": tenant, "client_id": client_id, "redirect_uri": redirect_uri,

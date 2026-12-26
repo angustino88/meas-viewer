@@ -34,6 +34,15 @@ def administrator(user: CurrentUser) -> User:
 Admin = Annotated[User, Depends(administrator)]
 
 
+def needs(feature: roles.Feature):
+    """For endpoints that are not for every role"""
+
+    def check(user: CurrentUser) -> None:
+        roles.need(user, feature)
+
+    return Depends(check)
+
+
 def _listed(s: Db, user: CurrentUser, also: str | None = None) -> Access:
     return Access(s, user, also)
 

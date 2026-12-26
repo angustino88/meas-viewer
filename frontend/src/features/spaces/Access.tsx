@@ -3,6 +3,7 @@ import { type ReactNode, useEffect } from 'react'
 import { ApiError, api } from '../../api/client'
 import type { AccessRequest } from '../../api/types'
 import { Icon, Notice, Spinner } from '../../shared/ui'
+import { openMembership, useMay } from '../membership/state'
 import { choose, placeAddress } from './spaces'
 
 /** Whether the workspace of a link can be opened. An administrator can open all of them, but only sees them in the list then. */
@@ -64,8 +65,9 @@ export function AccessRequests() {
     mutationFn: ({ x, give }: { x: AccessRequest; give: 'view' | 'edit' | null }): Promise<unknown> => (give ? api.shareWorkspace(x.workspace_id, x.username, give === 'edit') : api.refuseAccess(x.workspace_id, x.user_id)),
     onSettled: () => Promise.all(['access-requests', 'workspaces', 'members'].map((key) => client.invalidateQueries({ queryKey: [key] }))),
   })
+  const sharing = useMay('share')
   if (!data?.length) return null
-  const button = (x: AccessRequest, text: ReactNode, give: 'view' | 'edit' | null) => <button type="button" disabled={answer.isPending} onClick={() => answer.mutate({ x, give })}>{text}</button>
+  const button = (x: AccessRequest, text: ReactNode, give: 'view' | 'edit' | null) => <button type="button" disabled={answer.isPending} title={give && !sharing ? 'Only members can share' : undefined} onClick={() => (give && !sharing ? openMembership() : answer.mutate({ x, give }))}>{text}</button>
   return (
     <section className="access-requests" aria-label="People who ask for access">
       {data.map((x) => (

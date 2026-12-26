@@ -20,6 +20,9 @@ x-backend: &backend
     MV_AAD_CLIENT_ID: ${MV_AAD_CLIENT_ID:?Set MV_AAD_CLIENT_ID in .env, see Login in README.md}
     MV_AAD_ALLOWED_DOMAINS: ${MV_AAD_ALLOWED_DOMAINS:-[]}
     MV_ADMINS: ${MV_ADMINS:-[]}
+    MV_VISITOR_QUOTA_BYTES: ${MV_VISITOR_QUOTA_BYTES:-5000000000}
+    MV_MEMBER_QUOTA_BYTES: ${MV_MEMBER_QUOTA_BYTES:-50000000000}
+    MV_ADMIN_QUOTA_BYTES: ${MV_ADMIN_QUOTA_BYTES:-100000000000}
     # The backend loads Microsoft's public keys. Set this behind a company proxy.
     HTTPS_PROXY: ${HTTPS_PROXY:-}
     NO_PROXY: ${NO_PROXY:-}
