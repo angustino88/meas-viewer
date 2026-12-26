@@ -13,7 +13,8 @@ from app.query.duck import cursor
 
 Method = Literal["previous", "nearest", "linear", "exact"]
 JS_SAFE_INT = 2**53
-COLUMNS_PER_SCAN = 16  # limits the memory of one request
+COLUMNS_PER_SCAN = 16
+SCAN_BYTES = 250_000_000  # of samples in one scan, so a very long range is read in more of them
 
 
 @dataclass
@@ -23,6 +24,18 @@ class View:
     index: np.ndarray  # position of each sample in the recording
     samples_in_range: int
     reduced: bool
+
+
+def _columns_at_once(samples: int) -> int:
+    fitting = SCAN_BYTES // (8 * max(samples, 1)) - 1  # one is for the times
+    return min(max(fitting, 1), COLUMNS_PER_SCAN)
+
+
+def memory_of_view(path: Path, columns: int, start: int, end: int) -> int:
+    """Bytes that `view` needs for a while: the samples of one scan, and twice as much for the
+    copies and marks that are made of them, as measured."""
+    samples = samples_in(path, start, end)
+    return 3 * 8 * samples * (1 + min(columns, _columns_at_once(samples)))
 
 
 def view(path: Path, columns: list[str], start: int, end: int, max_points: int) -> list[View]:
@@ -41,9 +54,9 @@ def view(path: Path, columns: list[str], start: int, end: int, max_points: int) 
         "WHERE t_ns >= $a",
         {"p": str(path), "a": lo},
     ).fetchone()[0]
-    result = []
-    for i in range(0, len(columns), COLUMNS_PER_SCAN):
-        part = columns[i : i + COLUMNS_PER_SCAN]
+    result, at_once = [], _columns_at_once(samples_in(path, lo, hi))
+    for i in range(0, len(columns), at_once):
+        part = columns[i : i + at_once]
         selected = ", ".join(f'"{c}"::DOUBLE AS v{k}' for k, c in enumerate(part))
         data = con.execute(
             # Files are written sorted by time and DuckDB keeps their order. Sorting again
@@ -65,6 +78,7 @@ class _Index:
     file: pq.ParquetFile
     first: np.ndarray
     last: np.ndarray
+    rows: np.ndarray
 
 
 @lru_cache(maxsize=256)
@@ -72,11 +86,21 @@ def _index(path: Path) -> _Index:
     """Time range of each row group, from the Parquet footer. Files are immutable."""
     file = pq.ParquetFile(path, memory_map=True)
     if not file.metadata.num_rows:
-        return _Index(file, np.array([]), np.array([]))
-    stats = [
-        file.metadata.row_group(i).column(0).statistics for i in range(file.metadata.num_row_groups)
-    ]
-    return _Index(file, np.array([s.min for s in stats]), np.array([s.max for s in stats]))
+        return _Index(file, np.array([]), np.array([]), np.array([], "int64"))
+    groups = [file.metadata.row_group(i) for i in range(file.metadata.num_row_groups)]
+    stats = [g.column(0).statistics for g in groups]
+    return _Index(
+        file,
+        np.array([s.min for s in stats]),
+        np.array([s.max for s in stats]),
+        np.array([g.num_rows for g in groups]),
+    )
+
+
+def samples_in(path: Path, start: int, end: int) -> int:
+    """At most this many are in the range."""
+    index = _index(path)
+    return int(index.rows[(index.first <= end) & (index.last >= start)].sum())
 
 
 def extent(path: Path) -> tuple[int, int] | None:

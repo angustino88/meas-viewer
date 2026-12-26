@@ -10,7 +10,8 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
 
-# For each process. PostgreSQL allows 100 connections, for two of the web server and the workers.
+# For each process. PostgreSQL allows 200 connections, see docker-compose.dev.yml: enough for four
+# of the API and the workers.
 REQUESTS = 30  # that use the database at the same time. The others wait for their turn
 KEPT, MOST = 10, REQUESTS + 5  # connections. The five are for what opens a session of its own
 _POOL = {"pool_size": KEPT, "max_overflow": MOST - KEPT}

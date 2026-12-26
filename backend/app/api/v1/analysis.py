@@ -1,6 +1,7 @@
 """Computed signals, the XY plot, histogram, spectrum, table of samples, and exports."""
 
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -16,6 +17,7 @@ from app.api.deps import (
     ready_measurement,
     require_ready,
 )
+from app.api.reads import Read, shared
 from app.api.schemas import (
     ComputedSignal,
     ExportRequest,
@@ -27,7 +29,7 @@ from app.api.schemas import (
     TableSeek,
     XyQuery,
 )
-from app.api.v1.signals import _json, _not_ready, _signals
+from app.api.v1.signals import _facts, _json, _not_ready, _signals
 from app.decoders import containers
 from app.domain.models import DatabaseAttachment, Signal, new_id
 from app.processing.checks import counter_range
@@ -42,6 +44,7 @@ router = APIRouter(prefix="/measurements/{measurement_id}", tags=["analysis"])
 
 XY_GRID = (640, 400)  # more points than this could not be told apart on the screen
 XY_SAMPLES = 20_000_000
+EACH = 150  # bytes for a sample while it is read and calculated with, as measured
 
 
 @router.post("/computed", status_code=201)
@@ -121,7 +124,10 @@ def _loaded(x: Signal) -> None:
 
 
 @router.post("/signals/xy")
-def xy(measurement_id: str, body: XyQuery, s: Db, user: CurrentUser, storage: Storage) -> Response:
+@shared
+def xy(
+    measurement_id: str, body: XyQuery, s: Db, user: CurrentUser, storage: Storage
+) -> Response | Read:
     """One signal over another one. Points that would cover each other are sent once."""
     ready_measurement(s, measurement_id, user)
     signals = {x.id: x for x in _signals(s, measurement_id, [body.x_id, body.y_id])}
@@ -134,8 +140,17 @@ def xy(measurement_id: str, body: XyQuery, s: Db, user: CurrentUser, storage: St
     folder = storage.processed_dir(measurement_id)
     pair = [signals[body.x_id], signals[body.y_id]]
     start, end = sorted((body.start_ns, body.end_ns))
-    if sum(export.count_samples(folder / x.file, start, end) for x in pair) > XY_SAMPLES:
+    samples = sum(export.count_samples(folder / x.file, start, end) for x in pair)
+    if samples > XY_SAMPLES:
         raise HTTPException(413, "This time range has too many samples. Zoom in first.")
+    return Read(
+        ("xy", measurement_id, *map(_facts, pair), start, end),
+        samples * EACH // 2,  # both signals are counted
+        lambda: _xy(pair, folder, start, end),
+    )
+
+
+def _xy(pair: list[Signal], folder: Path, start: int, end: int) -> Response:
     t, (a, b) = align(
         [read_series(folder / x.file, x.column, start, end, neighbours=True) for x in pair]
     )
@@ -172,14 +187,29 @@ def _distinct(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return np.sort(first)
 
 
-def _samples(m_id: str, x: Signal, start: int, end: int, storage, neighbours=True) -> Series:
-    path = storage.processed_dir(m_id) / x.file
-    if export.count_samples(path, start, end) > XY_SAMPLES:
+def _read_one(
+    what: tuple,
+    x: Signal,
+    path: Path,
+    start: int,
+    end: int,
+    neighbours: bool,
+    calculate: Callable[[Series], dict],
+) -> Read:
+    """`what`: everything that `calculate` depends on besides the samples"""
+    samples = export.count_samples(path, start, end)
+    if samples > XY_SAMPLES:
         raise HTTPException(413, "This time range has too many samples. Zoom in first.")
-    return read_series(path, x.column, start, end, neighbours=neighbours)
+
+    def answer() -> Response:
+        found = read_series(path, x.column, start, end, neighbours=neighbours)
+        return _json({"status": "ready", **calculate(found)})
+
+    return Read((what, str(path), _facts(x), start, end), samples * EACH, answer)
 
 
 @router.post("/signals/{signal_id}/histogram")
+@shared
 def histogram(
     measurement_id: str,
     signal_id: str,
@@ -187,7 +217,7 @@ def histogram(
     s: Db,
     user: CurrentUser,
     storage: Storage,
-) -> Response:
+) -> Response | Read:
     """How long the signal had which values. States have one bar each."""
     ready_measurement(s, measurement_id, user)
     x = _signals(s, measurement_id, [signal_id])[0]
@@ -196,12 +226,20 @@ def histogram(
     if x.file is None:
         return _json({"status": "pending"}, 202)
     start, end = sorted((body.start_ns, body.end_ns))
-    samples = _samples(measurement_id, x, start, end, storage)
-    states = bool(x.value_table) or x.discrete
-    return _json({"status": "ready", **distribution(samples, start, end, body.bars, states)})
+    states, bars = bool(x.value_table) or x.discrete, body.bars
+    return _read_one(
+        ("histogram", bars, states),
+        x,
+        storage.processed_dir(measurement_id) / x.file,
+        start,
+        end,
+        True,
+        lambda samples: distribution(samples, start, end, bars, states),
+    )
 
 
 @router.post("/signals/{signal_id}/spectrum")
+@shared
 def frequencies(
     measurement_id: str,
     signal_id: str,
@@ -209,7 +247,7 @@ def frequencies(
     s: Db,
     user: CurrentUser,
     storage: Storage,
-) -> Response:
+) -> Response | Read:
     """The amplitude of each frequency in the signal."""
     ready_measurement(s, measurement_id, user)
     x = _signals(s, measurement_id, [signal_id])[0]
@@ -220,12 +258,22 @@ def frequencies(
     if x.value_table:
         raise HTTPException(409, f"{x.name} has states, which have no frequencies.")
     start, end = sorted((body.start_ns, body.end_ns))
-    samples = _samples(measurement_id, x, start, end, storage, neighbours=False)
-    try:
-        result = spectrum(samples, body.smooth, body.low_hz, body.high_hz)
-    except SpectrumError as exc:
-        raise HTTPException(409, str(exc)) from None
-    return _json({"status": "ready", **result})
+
+    def calculate(samples: Series) -> dict:
+        try:
+            return spectrum(samples, body.smooth, body.low_hz, body.high_hz)
+        except SpectrumError as exc:
+            raise HTTPException(409, str(exc)) from None
+
+    return _read_one(
+        ("spectrum", body.smooth, body.low_hz, body.high_hz),
+        x,
+        storage.processed_dir(measurement_id) / x.file,
+        start,
+        end,
+        False,
+        calculate,
+    )
 
 
 def _row_source(s, measurement_id: str, body: TableRows) -> Signal:

@@ -86,12 +86,18 @@ services:
       postgres:
         condition: service_healthy
 
-  # Memory limits follow section 10.2 of the architecture (64 GB PC).
+  # The memory limits are for a PC with 64 GB: 56 GB together, the rest is for the system and its cache of
+  # files. Nothing is taken before it is needed. See "Many people at once" in README.md for a smaller one.
   backend:
     container_name: meadas-backend
     <<: *backend
+    environment:
+      <<: *environment
+      WEB_CONCURRENCY: ${API_PROCESSES:-4}
+      # Of each process, which also has 3 GB for long time ranges and 1 GB for all else
+      DUCKDB_MEMORY: 3GB
     depends_on: *after-migration
-    mem_limit: 12g
+    mem_limit: ${BACKEND_MEMORY:-28g}
     healthcheck:
       # Not with urllib: behind a company proxy, Docker sets http_proxy in the containers, and
       # urllib would then ask the proxy for localhost.
@@ -136,6 +142,7 @@ services:
   postgres:
     container_name: meadas-postgres
     image: postgres:18-alpine
+    command: ["postgres", "-c", "max_connections=200"] # each process of the API opens up to 35
     restart: unless-stopped
     environment:
       POSTGRES_USER: meas

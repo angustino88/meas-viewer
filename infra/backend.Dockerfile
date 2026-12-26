@@ -20,6 +20,7 @@ COPY backend/ .
 COPY docs/example /docs/example
 
 USER app
-ENV PYTHONUNBUFFERED=1 DATA_DIR=/data JOB_BACKEND=celery
+# WEB_CONCURRENCY: processes of the API. uvicorn reads it
+ENV PYTHONUNBUFFERED=1 DATA_DIR=/data JOB_BACKEND=celery WEB_CONCURRENCY=2
 VOLUME /data
-CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
+CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
