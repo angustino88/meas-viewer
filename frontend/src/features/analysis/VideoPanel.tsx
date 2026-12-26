@@ -11,8 +11,8 @@ import { PlayButton, PlaySpeed } from './PlayControls'
 import { usePlay } from './play'
 import { type Aim, aim, isBusy, reloadVideo, useVideo } from './watch'
 
-/** The video that was recorded together with the signals. It always shows the time of the active probe. */
-export function VideoPanel({ m }: { m: Measurement }) {
+/** The video that was recorded together with the signals. It shows the time of the active probe, or that of P1 `withCar`, because the car is always at P1. */
+export function VideoPanel({ m, withCar = false }: { m: Measurement; withCar?: boolean }) {
   const { data, error } = useVideo(m.id)
   const [problem, setProblem] = useState<string | null>(null)
   const files = useRef<HTMLInputElement>(null)
@@ -51,7 +51,7 @@ export function VideoPanel({ m }: { m: Measurement }) {
       {failed && <Notice tone="error">{failed}</Notice>}
       {sending ? <p className="watch-coming" role="status">Uploading {upload.file.name}, {Math.floor((upload.sent / upload.file.size) * 100)}%</p>
         : coming && <Coming video={coming} mine={m.mine} remove={() => act.mutate(() => api.remove(coming.id))} />}
-      {video ? <Picture key={video.id} measurementId={m.id} video={video} /> : (
+      {video ? <Picture key={video.id} measurementId={m.id} video={video} withCar={withCar} /> : (
         <div className="watch-none">
           <p>{m.mine ? 'Add the video that was recorded together with these signals. It then follows the probe.' : 'The owner has not added a video.'}</p>
           {m.mine && <button type="button" className="primary" disabled={busy} onClick={choose}>Add a video</button>}
@@ -97,7 +97,7 @@ function Start({ at, set }: { at: number; set: (ns: number) => void }) {
   )
 }
 
-function Picture({ measurementId, video }: { measurementId: string; video: RecordingVideo }) {
+function Picture({ measurementId, video, withCar }: { measurementId: string; video: RecordingVideo; withCar: boolean }) {
   const player = useRef<HTMLVideoElement>(null)
   const [place, setPlace] = useState<Aim['place']>('inside')
   const [broken, setBroken] = useState(false)
@@ -111,7 +111,7 @@ function Picture({ measurementId, video }: { measurementId: string; video: Recor
       const { probes, activeProbe } = useWorkspace.getState()
       const { playing, speed } = usePlay.getState()
       if (!probes || v.readyState === 0) return
-      const to = aim(probes[activeProbe], { start_ns, duration_ns }, v.currentTime, playing ? speed : null)
+      const to = aim(probes[withCar ? 'p1' : activeProbe], { start_ns, duration_ns }, v.currentTime, playing ? speed : null)
       setPlace(to.place)
       if (to.rate === null) { if (!v.paused) v.pause() } else {
         v.playbackRate = to.rate
@@ -124,7 +124,7 @@ function Picture({ measurementId, video }: { measurementId: string; video: Recor
     v.addEventListener('loadedmetadata', follow)
     v.addEventListener('seeked', follow)
     return () => { stops.forEach((stop) => stop()); v.removeEventListener('loadedmetadata', follow); v.removeEventListener('seeked', follow) }
-  }, [start_ns, duration_ns])
+  }, [start_ns, duration_ns, withCar])
   return (
     <div className="watch-picture">
       <video ref={player} src={api.videoFile(measurementId, video.id)} muted playsInline preload="auto" aria-label={`Video ${video.filename}`} onError={() => setBroken(true)} onLoadedData={() => setBroken(false)} />

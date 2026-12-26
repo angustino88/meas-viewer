@@ -416,6 +416,7 @@ When a camera has filmed the drive, Meadas shows its video below the graph. The 
 ![The video shows what the camera saw at P1](video-panel.png)
 
 - With two probes, the video follows the one that you moved last.
+- To see the car next to it, click **Side by side**, see [The vehicle and the video together](#side-by-side).
 - **The names are different:** open the recording, then **Video**, and click **Add a video**. A video that is uploaded already is in the list there: click **Use it**.
 - **In a ZIP file:** a video and a recording that are alone in their folder belong together, whatever their names are.
 - **The video is too early or too late:** Meadas takes it that both were started at the same moment. If not, enter in **Video starts at** when the video begins, in seconds of the recording. If the camera was started first, enter a negative number, for example `-2.5`.
@@ -1223,6 +1224,20 @@ You do this once for each kind of car.
 - Click the path or the graph to put P1 there.
 - `Shift` `R` saves it as a video.
 
+## The vehicle and the video together {#side-by-side}
+
+See what the sensors have sent, and next to it what the camera has filmed.
+
+1. Open **Vehicle** or **Video**.
+2. Click **Side by side** at the right of the tabs, or press `Shift` `P`. The car is on the left, and the [video](#watch) on the right.
+3. Click the play button below the graph. The curves, the car and the video play together.
+
+![The car on the left, and what the camera saw at the same time on the right](side-by-side.png)
+
+- Both show the time of P1, also when you move P2.
+- Drag the border between them to make one of them larger. When the car has enough room, the list with its values comes back.
+- Click **Side by side** again to see only one of them. A [display](#displays) remembers the choice.
+
 ## Four views {#views}
 
 **Path** shows the whole way that the car drove, and **Follow the car** the way close to it.
@@ -1438,7 +1453,7 @@ The installation, the login and all settings of the server are described in the 
 | `Delete` / `Ctrl` `Z` | Remove the selected signals / bring them back |
 | `U` | New computed signal |
 | `J`, `Shift` `H`, `Shift` `Q`, `Shift` `L` | XY plot, histogram, spectrum, table |
-| `Shift` `V` / `Shift` `M` | Vehicle / video of the recording |
+| `Shift` `V` / `Shift` `M` / `Shift` `P` | Vehicle / video of the recording / both side by side |
 | `Shift` `Space` | Play and pause |
 | `S` | Displays |
 | `Shift` `B` | New bookmark |

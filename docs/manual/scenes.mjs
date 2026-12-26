@@ -703,6 +703,14 @@ export const SCENES = {
   'vehicle-dashboard': (t) => vehicle(t, 'motorway', 34, { view: '3d', dashboard: true }),
   'vehicle-dashboard-large': (t) => vehicle(t, 'city', 60.4, { view: '3d', dashboard: true, large: true, height: 1050 }),
   'vehicle-doors': (t) => vehicle(t, 'vehicle', 96, { view: '3d', dashboard: true }),
+  'side-by-side': async (t) => {
+    await vehicle(t, 'vehicle', 66.4, { view: '3d', before: async () => {
+      await t.button('Side by side').click()
+      await t.page.waitForFunction(() => { const v = document.querySelector('.watch video'); return v?.readyState >= 2 && !v.seeking && Math.abs(v.currentTime - 66.4) < 0.01 })
+      await t.page.waitForSelector('.vehicle-main canvas')
+    } })
+    return t.around('.bottom', 0)
+  },
   'vehicle-signals': async (t) => {
     await vehicle(t, 'vehicle', 64, { view: 'around', height: 960 })
     await t.inside('features/analysis/vehicle', ({ useVehicle }) => useVehicle.setState({ editing: true }))

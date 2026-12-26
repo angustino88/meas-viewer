@@ -860,6 +860,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 
 /* Video of the recording */
 .watch { display: flex; flex-direction: column; height: 100%; }
+.watch .xy-tools { flex-wrap: wrap; }
 .watch-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
 .watch-start { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .watch-start input:not([type='checkbox']) { width: 92px; height: 26px; padding: 0 6px; text-align: right; }
@@ -891,7 +892,9 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 
 /* The car from above */
 .vehicle, .vehicle-main { display: flex; flex-direction: column; min-width: 0; }
-.vehicle { height: 100%; }
+.vehicle { height: 100%; container: vehicle / inline-size; }
+/* Next to the video there is no room for the values. The legend has them too, and a wider half brings them back. */
+@container vehicle (max-width: 720px) { .vehicle aside:not(:has(.vehicle-setup)) { display: none; } }
 .value-facts { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 0 0 0 auto; }
 .value-facts div { display: flex; gap: 6px; white-space: nowrap; }
 .value-facts dt { color: var(--text-2); }

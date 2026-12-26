@@ -574,6 +574,7 @@ recording shows it at the top. The cross hides it for this recording, in this br
 | Change to the next or previous open file | `Alt` `PageDown` and `Alt` `PageUp`, or click its tab |
 | Compare recordings | `Shift` `A` or **Compare** |
 | Watch the video of the recording | `Shift` `M` opens **Video**. It follows the probe that was moved last, and plays along with P1 |
+| See the car and the video together | `Shift` `P`, or **Side by side** next to the tabs of **Vehicle** and **Video**. Both follow P1 then. Displays and sessions remember it |
 | Write a comment | `Shift` `B` for P1 or P1 to P2. The **Bookmarks** tab lists all of them; click one to go there |
 | Work on the recording together with others | `Shift` `J` or **Collaborate**, see [Working together](#working-together) |
 | Take a picture of the graph | `Shift` `S` saves it, `Shift` `C` copies it |

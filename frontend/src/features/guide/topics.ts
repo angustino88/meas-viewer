@@ -187,6 +187,7 @@ export const TOPICS: Topic[] = [
       '**Around the car** shows other road users, lanes, traffic signs and lights. **3D** shows the same from behind, from the seat of the driver, from the side or from above: drag to turn it. **Path** shows the whole way: click it to put P1 there. Turn the mouse wheel to zoom.',
     ],
     tips: [
+      '**Side by side**, or `Shift` `P`, shows the video of the recording next to the car. Both play together.',
       '**Save mapping** gives a table for Excel with every input. Write the names of your signals in it, then use **Load mapping**. One row with `Obj{n}_DistX` is enough for all objects.',
       'For other road users, open **Other road users** under **Signals** and choose the signals of one object. The other objects are found by their names.',
       '**Functions of the car** has ACC, AEB, FCW, blind spot warning and others. What they do at P1 is written in the picture, and a warning lights up at its side of the car.',

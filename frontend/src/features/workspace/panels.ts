@@ -20,6 +20,7 @@ import { useWorkspace } from './store'
  */
 export interface Panels {
   bottom?: BottomPanel | null
+  together?: boolean // the vehicle and the video
   trace?: TraceState & { pins: Pin[] }
   events?: { conditions: { signal: SignalRef | null; pattern?: string | null; operator: Operator; value: string }[]; match: 'all' | 'any'; least: string; searched: boolean }
   bus?: { view: BusView; search: string; kind: Kind | null; channel: number | null; rates: Record<number, { nominal?: number; data?: number }>; limit?: number }
@@ -43,8 +44,8 @@ export function capturePanels(groups: Group[]): Panels {
     const found = byId.get(id ?? '')
     return found ? { name: found.signal.name, group: found.group.name, source: found.group.source } : null
   }
-  const { bottom, pins, canLog } = useLayout.getState()
-  const panels: Panels = { bottom }
+  const { bottom, together, pins, canLog } = useLayout.getState()
+  const panels: Panels = { bottom, together }
   if (canLog) {
     const { view, search, kind, channel, rates, limit } = useBus.getState()
     panels.trace = { ...useTrace.getState(), pins }
@@ -69,7 +70,7 @@ export function capturePanels(groups: Group[]): Panels {
 }
 
 /** Returns the names of signals that the recording does not have. */
-export function applyPanels({ bottom, trace, events, bus, diagnostics, xy, histogram, spectrum, table }: Panels, groups: Group[]): string[] {
+export function applyPanels({ bottom, together, trace, events, bus, diagnostics, xy, histogram, spectrum, table }: Panels, groups: Group[]): string[] {
   const missing: string[] = []
   const find = (ref: SignalRef | null) => {
     const found = ref && findSignal(ref, groups)
@@ -103,6 +104,7 @@ export function applyPanels({ bottom, trace, events, bus, diagnostics, xy, histo
   if (histogram) useHistogram.setState({ ...histogram, signal: find(histogram.signal)?.id ?? null, during })
   if (spectrum) useSpectrum.setState({ ...spectrum, signal: find(spectrum.signal)?.id ?? null, during })
   if (table) useTable.setState({ ...table, rowsOf: find(table.rowsOf)?.id ?? null })
+  if (together !== undefined) useLayout.setState({ together })
   if (bottom !== undefined && (canLog || !bottom || !OF_LOGS.includes(bottom))) useLayout.setState({ bottom })
   return missing
 }
@@ -125,6 +127,7 @@ export function parsePanels(value: unknown): Panels {
   const panels: Panels = {}
   const { bottom, trace, events, bus, diagnostics, xy, histogram, spectrum, table } = value
   if (bottom === null || PANELS.includes(bottom as BottomPanel)) panels.bottom = bottom as BottomPanel | null
+  if (typeof value.together === 'boolean') panels.together = value.together
   if (isObject(trace)) {
     const filter = isObject(trace.filter) ? trace.filter : {}
     const sorting = isObject(trace.sorting) ? trace.sorting : {}

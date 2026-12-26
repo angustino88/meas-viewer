@@ -23,6 +23,7 @@ interface Layout {
   canLog: boolean
   list: boolean
   bottom: BottomPanel | null
+  together: boolean // the vehicle and the video next to each other, when one of them is open
   help: boolean
   guide: string | null // the topic
   time: boolean
@@ -43,7 +44,9 @@ interface Layout {
   pins: Pin[] // rows of the trace that stay at the top
   tracing: { messages: string[] | null; t_ns: number } | null // what the trace shall show: this time, and only these messages
 }
-const closed = { help: false, guide: null, time: false, palette: false, displays: false, live: false, exporting: false, filming: false, computing: null, comparing: false, opening: false, legend: null, marking: null, listed: null, notice: null, toast: null, styling: null, pins: [], tracing: null }
+const closed = { together: false, help: false, guide: null, time: false, palette: false, displays: false, live: false, exporting: false, filming: false, computing: null, comparing: false, opening: false, legend: null, marking: null, listed: null, notice: null, toast: null, styling: null, pins: [], tracing: null }
+
+export const isMoving = (panel: BottomPanel | null) => panel === 'vehicle' || panel === 'video'
 
 /** What is open around the graph. */
 export const useLayout = create<Layout>()(() => ({ measurementId: '', canLog: false, list: true, bottom: null, ...closed }))
@@ -230,6 +233,10 @@ export const SHORTCUTS = {
     spectrum: { label: 'Spectrum: the frequencies in a signal', show: 'Shift Q', keys: ['shift+q'], run: () => useLayout.setState((x) => ({ bottom: x.bottom === 'spectrum' ? null : 'spectrum' })) },
     vehicle: { label: 'Vehicle from above', show: 'Shift V', keys: ['shift+v'], run: () => useLayout.setState((x) => ({ bottom: x.bottom === 'vehicle' ? null : 'vehicle' })) },
     watch: { label: 'Video of the recording', show: 'Shift M', keys: ['shift+m'], run: () => useLayout.setState((x) => ({ bottom: x.bottom === 'video' ? null : 'video' })) },
+    together: {
+      label: 'Vehicle and video side by side', show: 'Shift P', keys: ['shift+p'],
+      run: () => useLayout.setState((x) => (isMoving(x.bottom) ? { together: !x.together } : { bottom: 'vehicle', together: true })),
+    },
     play: { label: 'Play or pause: P1 moves by itself', show: 'Shift Space', keys: ['shift+ '], run: togglePlay },
     sampleBack: { label: 'Probe to the previous sample', show: '<', keys: ['<'], run: (s) => stepSample(s, false) },
     sampleOn: { label: 'Probe to the next sample', show: '>', keys: ['>'], run: (s) => stepSample(s, true) },
@@ -276,7 +283,7 @@ const COMMANDS = Object.assign({}, ...Object.values(SHORTCUTS)) as Record<Comman
 export const allCommands = () => Object.entries(COMMANDS) as [Command, Shortcut][]
 const BY_KEY = new Map(Object.values(COMMANDS).flatMap((c) => c.keys.map((k) => [k, c] as const)))
 // Before the first signal is read, the length of a recording can be unknown.
-const ALWAYS = new Set([COMMANDS.help, COMMANDS.guide, COMMANDS.feedback, COMMANDS.import, COMMANDS.list, COMMANDS.search, COMMANDS.panel, COMMANDS.palette, COMMANDS.displays, COMMANDS.live, COMMANDS.compute, COMMANDS.compare, COMMANDS.openFiles, COMMANDS.nextFile, COMMANDS.lastFile, COMMANDS.xyPlot, COMMANDS.table, COMMANDS.histogram, COMMANDS.spectrum, COMMANDS.vehicle, COMMANDS.watch])
+const ALWAYS = new Set([COMMANDS.help, COMMANDS.guide, COMMANDS.feedback, COMMANDS.import, COMMANDS.list, COMMANDS.search, COMMANDS.panel, COMMANDS.palette, COMMANDS.displays, COMMANDS.live, COMMANDS.compute, COMMANDS.compare, COMMANDS.openFiles, COMMANDS.nextFile, COMMANDS.lastFile, COMMANDS.xyPlot, COMMANDS.table, COMMANDS.histogram, COMMANDS.spectrum, COMMANDS.vehicle, COMMANDS.watch, COMMANDS.together])
 
 function execute(command: Shortcut) {
   const s = useWorkspace.getState()

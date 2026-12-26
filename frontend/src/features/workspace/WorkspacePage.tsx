@@ -53,7 +53,7 @@ import { ShortcutHelp } from './ShortcutHelp'
 import { TimeDialog } from './TimeDialog'
 import { OpenFilesDialog } from './FileTabs'
 import { leaveSession, useSession } from './session'
-import { type BottomPanel, hint, openRecording, run, useLayout, useShortcuts } from './shortcuts'
+import { type BottomPanel, hint, isMoving, openRecording, run, useLayout, useShortcuts } from './shortcuts'
 import { type Removed, useWorkspace } from './store'
 
 const TALL = new Set<BottomPanel>(['table', 'histogram', 'spectrum', 'xy', 'vehicle', 'video', 'diagnostics'])
@@ -76,7 +76,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
   const others = useQueries({ queries: compared.map((c) => ({ queryKey: ['channels', c.id], queryFn: () => api.channels(c.id), staleTime: Infinity })) })
   const length = useWorkspace((s) => s.duration)
   const empty = useWorkspace((s) => !s.panes.length)
-  const { list, bottom, notice, listed } = useLayout()
+  const { list, bottom, together, notice, listed } = useLayout()
   const setBottom = (bottom: BottomPanel | null) => useLayout.setState({ bottom })
 
   useEffect(() => {
@@ -132,6 +132,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
   const m = measurement.data
   const graph = <GraphWindow measurementId={id} canLog={!!canLog} needsDbc={!!canLog && channels.data?.length === 0} mine={m.mine} />
   const groups = channels.data ?? []
+  const vehicle = <VehiclePanel measurementId={id} groups={groups} start={m.start_time_ns} canLog={!!canLog} />
   const shown = compared.findIndex((c) => c.id === listed) // -1: the open recording
   const from = shown < 0 ? channels : others[shown]!
   return (
@@ -203,6 +204,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
                     <div className="tabs">
                       <Tabs canLog={!!canLog} open={bottom} />
                       {bottom === 'statistics' && <StatisticsTools measurementId={id} filename={m.filename} />}
+                      {isMoving(bottom) && <button type="button" className="toggle" aria-pressed={together} title={hint('together')} onClick={() => run('together')}>Side by side</button>}
                       <IconButton icon="close" label="Close panel" onClick={() => setBottom(null)} />
                     </div>
                     {canLog && <div className="tab-body" hidden={bottom !== 'trace'}><TracePanel m={m} groups={groups} shown={bottom === 'trace'} /></div>}
@@ -213,8 +215,17 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
                     {bottom === 'histogram' && <div className="tab-body"><HistogramPanel measurementId={id} groups={groups} /></div>}
                     {bottom === 'spectrum' && <div className="tab-body"><SpectrumPanel measurementId={id} groups={groups} /></div>}
                     {bottom === 'xy' && <div className="tab-body"><XyPanel measurementId={id} groups={groups} /></div>}
-                    {bottom === 'vehicle' && <div className="tab-body"><VehiclePanel measurementId={id} groups={groups} start={m.start_time_ns} canLog={!!canLog} /></div>}
-                    {bottom === 'video' && <div className="tab-body"><VideoPanel m={m} /></div>}
+                    {isMoving(bottom) && (
+                      <div className="tab-body">
+                        {!together ? (bottom === 'vehicle' ? vehicle : <VideoPanel m={m} />) : (
+                          <PanelGroup orientation="horizontal">
+                            <Panel id="vehicle" minSize={280}>{vehicle}</Panel>
+                            <Separator className="separator vertical" />
+                            <Panel id="video" minSize={280}><VideoPanel m={m} withCar /></Panel>
+                          </PanelGroup>
+                        )}
+                      </div>
+                    )}
                     {canLog && bottom === 'bus' && <div className="tab-body"><BusPanel measurementId={id} filename={m.filename} groups={groups} mine={m.mine} /></div>}
                     {canLog && bottom === 'diagnostics' && <div className="tab-body"><DiagnosticsPanel measurementId={id} filename={m.filename} mine={m.mine} /></div>}
                   </section>
