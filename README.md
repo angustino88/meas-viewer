@@ -1989,6 +1989,9 @@ Rules worth knowing before changing code:
 - Every color in the interface says something; the list is at the top of `frontend/src/styles.css`. The series colors are only for signals, and those
   of people only for who works together in a session. Those of folders are chosen by people, and only on the page with all files. A button that only does something has no color, and no color stands without a text or symbol.
   Text has a contrast of 4.5:1 or more, and curves, icons, fields and filled buttons 3:1, as in WCAG 2.2. `frontend/src/colors.test.ts` measures it in both themes.
+- **Many requests at once** wait for their turn before they take a thread or a database connection (`core/db.py`), so they cannot block each other. A request gives its
+  connection back before its answer is sent. One that receives for long calls `give_back`. Each process of the API opens at most 35 connections, for two of them and the
+  workers PostgreSQL's usual limit of 100 is enough.
 - An API request never opens an original file. If a signal is not converted yet, a job is queued and the API answers 202.
 - BLF times are read relative to the start. Absolute epoch seconds in a float are only accurate to about 238 ns.
 - What the AI answers is only a suggestion. It chooses from a numbered list, `ai_signals.py` checks every choice, and nothing is saved before the user confirms it.

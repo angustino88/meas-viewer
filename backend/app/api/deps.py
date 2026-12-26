@@ -11,7 +11,8 @@ from app.services import auth, roles, workspaces
 from app.services.workspaces import Access, Role
 from app.storage.local import LocalStorage, get_storage
 
-Db = Annotated[Session, Depends(get_session)]
+# "function": given back before the answer is sent. A video or a large file takes minutes.
+Db = Annotated[Session, Depends(get_session, scope="function")]
 Storage = Annotated[LocalStorage, Depends(get_storage)]
 
 
