@@ -17,8 +17,8 @@ function Lists() {
   const news = useNews().data
   return (
     <nav aria-label="Requests">
-      <a href={addressOf(false)} onClick={closeFeedback}>Your requests</a>{!!news?.answers && <span className="count" title={`${news.answers} updated`}>{news.answers}<span className="sr-only"> updated</span></span>}
-      {news && news.board !== null && <><a href={addressOf(true)} onClick={closeFeedback}>Board</a>{news.board > 0 && <span className="count" title={`${news.board} to look at`}>{news.board}<span className="sr-only"> to look at</span></span>}</>}
+      <a href={addressOf(false)} onClick={closeFeedback}>Your requests</a>{!!news?.answers && <span className="news-count" title={`${news.answers} updated`}>{news.answers}<span className="sr-only"> updated</span></span>}
+      {news && news.board !== null && <><a href={addressOf(true)} onClick={closeFeedback}>Board</a>{news.board > 0 && <span className="news-count" title={`${news.board} to look at`}>{news.board}<span className="sr-only"> to look at</span></span>}</>}
     </nav>
   )
 }

@@ -448,12 +448,12 @@ recording shows it at the top. The cross hides it for this recording, in this br
 | Scale one Y axis | Wheel over the axis; drag the axis to move it; double-click to fit |
 | Combine signals | Drag a signal from the list or legend onto a lane; drop it on the time axis for a new lane |
 | Use one or two probes | **1 probe** and **2 probes** in the toolbar, or `.` and `,`. The same one again switches the probes off. A new recording has one, and one that was opened before has those that were left |
-| Play the recording | The play button in the toolbar, or `Shift` `Space`, moves P1 at 0.1 to 10 times the recorded speed. The graph turns the page when P1 comes to its end |
-| Move a probe | Drag it, use the arrow keys, or type the time in the toolbar |
+| Play the recording | The round button in the player below the graph, or `Shift` `Space`, moves P1 at 0.1 to 10 times the recorded speed. The graph turns the page when P1 comes to its end |
+| Move a probe | Drag it, use the arrow keys, or type the time in the player below the graph |
 | Read a signal at a probe | Hold the probe and move up or down: the signal closest to the pointer shows its value, and the difference with two probes. With **Selected** (`O`), it is always the selected signal |
 | Move both probes | Hold one with the left button, and press the middle button too; or `Ctrl` `Shift` with the arrow keys |
 | See the exact samples | Select the signal and zoom in until its points appear (`M` switches them off), then point at one: value, time, index and distance to the previous sample |
-| Go from sample to sample | Select a signal, then `<` and `>` or the buttons in the toolbar |
+| Go from sample to sample | Select a signal, then `<` and `>` or the buttons on both sides of the play button |
 | Read one of many curves | Point at it: only this signal is highlighted, and only its value is shown |
 | Find a curve | Point at its row in the legend, or click the curve to jump to its row |
 | Find anything | `Ctrl` `K`, then type a command or the name of a signal |
@@ -940,8 +940,8 @@ pick **Any of the … signals that match**. Then type a state such as `Failed`, 
 
 ![The car with other road users and lane lines, linked to the graph](docs/vehicle.png)
 
-**Vehicle** shows the car at P1 on the path it drives. When P1 moves, the car moves, and the play button moves P1 by itself at
-0.1 to 10 times the recorded speed. The two buttons beside it move P1 one step back or on. **Step** says how far: by default
+**Vehicle** shows the car at P1 on the path it drives. When P1 moves, the car moves, and the play button below the graph moves P1 by itself at
+0.1 to 10 times the recorded speed. In full screen it is above the picture. The two buttons there move P1 one step back or on. **Step** says how far: by default
 about a 50th of the time that the graph shows, so zooming in gives finer steps, or a fixed time from 0.1 to 60 s. The front wheels turn with the steering, the brake lights are red while the brake is pressed, or as the signal **Brake light** says, because the car can also brake by itself,
 and white lights show the reverse gear. Turn the mouse wheel to zoom, drag to move the picture, and click the path to put P1 there.
 

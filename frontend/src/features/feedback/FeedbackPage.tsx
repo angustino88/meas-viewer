@@ -57,7 +57,7 @@ function Own({ open }: { open: (number: number) => void }) {
           {data.map((x) => (
             <tr key={x.id}>
               <td className="muted">{nameOf(x)}</td>
-              <td><button type="button" className="link feedback-title" onClick={() => open(x.number)}>{x.title}</button>{x.unseen && <span className="count" title="The state has changed, or there is an answer">Updated</span>}</td>
+              <td><button type="button" className="link feedback-title" onClick={() => open(x.number)}>{x.title}</button>{x.unseen && <span className="news-count" title="The state has changed, or there is an answer">Updated</span>}</td>
               <td><span className="feedback-kind"><Icon name={KINDS[x.kind].icon} /> {KINDS[x.kind].label}</span></td>
               <td><StateTag state={x.state} /></td>
               <td className="right">{x.comments || '–'}</td>

@@ -157,14 +157,16 @@ function PlayButtons() {
   return (
     <>
       <IconButton icon="stepBack" label={`P1 ${step ?? auto} s back`} onClick={() => stepPlay(-1)} />
-      <PlayButton />
+      <span className="full-only"><PlayButton /></span>
       <IconButton icon="stepOn" label={`P1 ${step ?? auto} s on`} onClick={() => stepPlay(1)} />
       <select aria-label="Step of the two buttons" title="How far the two step buttons move P1. Auto follows the zoom of the graph." value={step ?? ''} onChange={(e) => usePlay.setState({ step: Number(e.target.value) || null })}>
         <option value="">Step: auto ({auto} s)</option>
         {STEPS.map((s) => <option key={s} value={s}>Step: {s} s</option>)}
       </select>
-      <PlaySpeed />
-      <output className="vehicle-time" title="Time of P1">{t === undefined ? '–' : `${formatSeconds(t, 3)} s`}</output>
+      <span className="full-only">
+        <PlaySpeed />
+        <output className="vehicle-time" title="Time of P1">{t === undefined ? '–' : `${formatSeconds(t, 3)} s`}</output>
+      </span>
     </>
   )
 }

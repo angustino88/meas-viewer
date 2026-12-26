@@ -51,7 +51,7 @@ export const TOPICS: Topic[] = [
       'Search for a signal. `*alive*` finds every name with “alive” in it.',
       'Double-click a signal to draw it. Ctrl or Shift selects several.',
       'Drag **P1** to read the values there. **2 probes** in the toolbar adds **P2** and the difference.',
-      'The play button in the toolbar, or `Shift` `Space`, moves P1 through the recording.',
+      'The round play button below the graph, or `Shift` `Space`, moves P1 through the recording.',
       'The wheel zooms the time, dragging zooms to a rectangle, and a double-click shows everything again.',
     ],
     tips: ['The **+** next to the tabs opens more files. The tabs, or `Alt` `PageDown`, change the file, and the button with the numbers, such as **3 / 10**, lists all open files. With **Same signals and view**, the signals and the time stay the same.', 'Removed too much? `Ctrl` `Z` brings signals back.', '`Shift` `S` saves the graph as a picture, `Shift` `R` as a video in which P1 moves.', 'Names are cut? Drag the line between the names and the curves.', '`F` fits the curves into their lanes, `Backspace` goes back one zoom, and `F1` shows all keys.'],
@@ -180,7 +180,7 @@ export const TOPICS: Topic[] = [
       'Open **Vehicle**.',
       'Check the suggested signals, or load the mapping file of your car. The best path comes from GPS, the four wheel speeds and the yaw rate together. At least a speed or GPS is needed.',
       'Click **Keep these signals**. Later recordings with these names use them too.',
-      'Click the play button, or press `Shift` `Space`: P1 moves in the graph, and the car drives.',
+      'Click the play button below the graph, or press `Shift` `Space`: P1 moves in the graph, and the car drives.',
       '**Around the car** shows other road users, lanes, traffic signs and lights. **3D** shows the same from behind, from the seat of the driver, from the side or from above: drag to turn it. **Path** shows the whole way: click it to put P1 there. Turn the mouse wheel to zoom.',
     ],
     tips: [

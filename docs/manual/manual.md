@@ -74,8 +74,9 @@ You stay signed in for 12 hours. Your recordings are private until you share the
 |---|---|
 | Left | All signals of the recording. Search, then double-click one to draw it |
 | Top | The tabs with your open files. Below them **Find**, **Compare**, **Collaborate**, **Displays**, **Export**, **Import** and **Guide** |
-| Toolbar | Zoom, lanes, probes, bookmark, picture and video, the play button with its speed, and the time of the probes |
+| Toolbar | Zoom, lanes and probes. On the right, a bookmark, a picture and a video |
 | Middle | The legend with the values at the probes, the curves, and the overview of the whole recording |
+| Player | Below the overview: the play button with its speed, one sample back or on, and the times of the probes |
 | Below | Panels, one at a time: **Trace** and **Bus health** (only for logs), **Statistics**, **Events**, **Table**, **Histogram**, **Spectrum**, **XY plot**, **Vehicle** and **Bookmarks** |
 
 ## Help in the tool {#help}
@@ -291,7 +292,7 @@ Type words in any order into the search above the list. They can also be in the 
 A new recording opens with one probe, P1. When you open it again, it has the probes that you left.
 
 1. Click **1 probe** or **2 probes** in the toolbar, or press `.` or `,`. The same key again switches them off.
-2. Drag a probe, move it with the arrow keys and `Ctrl` (P1) or `Shift` (P2), or type the time into the toolbar.
+2. Drag a probe, move it with the arrow keys and `Ctrl` (P1) or `Shift` (P2), or type the time into the player below the graph.
 3. Read the values in the legend: at P1, at P2, and the difference.
 
 ![A hard stop: P1 at the first touch of the pedal, P2 when the car stands](probes.png)
@@ -301,19 +302,19 @@ A new recording opens with one probe, P1. When you open it again, it has the pro
 - To move both probes together, hold one with the left button and press the middle button too, or use `Ctrl` `Shift` and the arrow keys.
 - A probe between two samples shows the last sample. In the panel **Statistics**, **Probe between samples** changes this.
 
-**Go from sample to sample:** select a signal, then press `<` and `>`. When you zoom in far enough, every sample of the selected signals is a point. Point at one to see its value, time and number:
+**Go from sample to sample:** select a signal, then press `<` and `>`, or click the buttons on both sides of the play button. When you zoom in far enough, every sample of the selected signals is a point. Point at one to see its value, time and number:
 
 ![Each recorded sample is a point](samples.png)
 
 ## Play the recording {#play-graph}
 
-The play button in the toolbar moves P1 through the recording by itself, and the legend shows the values as they change.
+The player is below the graph. Its round button, the play button, moves P1 through the recording by itself, and the legend shows the values as they change.
 
 1. Put P1 where it shall begin.
-2. Click the play button, or press `Shift` `Space`. The same again pauses it.
+2. Click the round button, or press `Shift` `Space`. The same again pauses it.
 3. Choose the speed next to it. **1×** is as fast as it was recorded, **0.1×** is slow motion, and **10×** is the fastest.
 
-![P1 moves through a hard stop. The button at the left of P1 pauses it](play-graph.png)
+![P1 moves through a hard stop. The round button pauses it](play-graph.png)
 
 - When P1 comes to the end of the visible time, the graph goes on to the next part. Zoom in or out before, to see less or more of it.
 - At the end of the recording it stops. Click the button again to begin from the start.
@@ -1114,8 +1115,8 @@ You do this once for each kind of car.
 
 ## Play it {#play}
 
-- The play button, or `Shift` `Space`, moves P1 by itself, from slow motion to ten times the recorded speed. It is the same as [the one in the toolbar](#play-graph).
-- The buttons beside it go one step back or on. **Step** says how far.
+- The play button below the graph, or `Shift` `Space`, moves P1 by itself, see [Play the recording](#play-graph). In full screen, it is above the picture.
+- The two buttons above the picture go one step back or on. **Step** says how far.
 - Click the path or the graph to put P1 there.
 - `Shift` `R` saves it as a video.
 

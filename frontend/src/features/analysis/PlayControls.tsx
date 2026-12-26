@@ -6,7 +6,7 @@ import { SPEEDS, togglePlay, usePlay } from './play'
 export function PlayButton() {
   const playing = usePlay((s) => s.playing)
   const ready = useWorkspace((s) => !!s.full)
-  return <IconButton icon={playing ? 'pause' : 'play'} className={playing ? 'on' : ''} label={hint('play')} aria-pressed={playing} disabled={!ready} onClick={togglePlay} />
+  return <IconButton icon={playing ? 'pause' : 'play'} className={`play-button ${playing ? 'on' : ''}`} label={hint('play')} aria-pressed={playing} disabled={!ready} onClick={togglePlay} />
 }
 
 /** One speed for the graph and the vehicle, because both show the same P1. */
