@@ -273,3 +273,20 @@ def test_the_cleanup_keeps_pictures_that_are_used(client):
         os.utime(path, (old, old))
     cleanup.cleanup()
     assert used in files() and left.name not in files()
+
+
+def test_numbers(root):  # noqa: F811
+    (ann, _), (bob, _) = person("Ann"), person("Bob")
+    first, second = write(ann), write(bob)
+    assert second["number"] > first["number"]
+    assert ann.get(URL).json()[0]["number"] == card(root, first)["number"] == first["number"]
+
+    # It is in the address of a request. Who may see it is the same as with the ID.
+    name = f"FB-{first['number']}"
+    assert show(ann, {"id": name})["id"] == show(root, {"id": name})["id"] == first["id"]
+    assert bob.get(f"{URL}/{name}").status_code == 404
+    for wrong in ("FB-0", "FB-", "FB-1x", "FB-" + "9" * 30, str(first["number"])):
+        assert root.get(f"{URL}/{wrong}").status_code == 404
+
+    root.delete(f"{URL}/{second['id']}")
+    assert write(ann)["number"] > second["number"], "never the same again"

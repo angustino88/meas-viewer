@@ -3,7 +3,7 @@ import { Icon, Notice, Spinner, ThemeButton } from '../../shared/ui'
 import { useMe, UserMenu } from '../login/Login'
 import { BoardView } from './BoardView'
 import { FeedbackButton } from './FeedbackButton'
-import { addressOf, KINDS } from './feedback'
+import { addressOf, KINDS, nameOf } from './feedback'
 import { useOwn } from './queries'
 import { RequestDialog, StateTag } from './RequestDialog'
 import { openFeedback } from './state'
@@ -11,7 +11,7 @@ import { openFeedback } from './state'
 const date = (text: string) => new Date(text).toLocaleDateString('en-GB', { dateStyle: 'medium' })
 
 /** What I have sent, and for administrators the board with the requests of everyone. */
-export function FeedbackPage({ board: wanted, id }: { board: boolean; id: string | null }) {
+export function FeedbackPage({ board: wanted, name }: { board: boolean; name: string | null }) {
   const admin = useMe().data?.user.role === 'admin'
   const board = wanted && admin
   const go = (address: string) => { location.hash = address }
@@ -40,23 +40,24 @@ export function FeedbackPage({ board: wanted, id }: { board: boolean; id: string
         </div>
         {board ? <BoardView open={(x) => go(addressOf(true, x))} /> : <Own open={(x) => go(addressOf(false, x))} />}
       </main>
-      <RequestDialog id={id} admin={admin} onClose={() => go(addressOf(board))} />
+      <RequestDialog name={name} admin={admin} onClose={() => go(addressOf(board))} />
     </div>
   )
 }
 
-function Own({ open }: { open: (id: string) => void }) {
+function Own({ open }: { open: (name: string) => void }) {
   const { data, error } = useOwn()
   if (error) return <Notice tone="error">{error.message}</Notice>
   if (!data) return <Spinner label="Loading" />
   return (
     <>
       <table className="report-table">
-        <thead><tr><th>Request</th><th>Kind</th><th>State</th><th className="right">Comments</th><th className="right">Sent</th><th className="right">Last change</th></tr></thead>
+        <thead><tr><th>Number</th><th>Request</th><th>Kind</th><th>State</th><th className="right">Comments</th><th className="right">Sent</th><th className="right">Last change</th></tr></thead>
         <tbody>
           {data.map((x) => (
             <tr key={x.id}>
-              <td><button type="button" className="link feedback-title" onClick={() => open(x.id)}>{x.title}</button>{x.unseen && <span className="count" title="The state has changed, or there is an answer">Updated</span>}</td>
+              <td className="muted">{nameOf(x)}</td>
+              <td><button type="button" className="link feedback-title" onClick={() => open(nameOf(x))}>{x.title}</button>{x.unseen && <span className="count" title="The state has changed, or there is an answer">Updated</span>}</td>
               <td><span className="feedback-kind"><Icon name={KINDS[x.kind].icon} /> {KINDS[x.kind].label}</span></td>
               <td><StateTag state={x.state} /></td>
               <td className="right">{x.comments || '–'}</td>
@@ -64,7 +65,7 @@ function Own({ open }: { open: (id: string) => void }) {
               <td className="right">{date(x.updated_at)}</td>
             </tr>
           ))}
-          {!data.length && <tr><td colSpan={6} className="empty">You have not sent anything yet. Click <b>New request</b> to report a bug, to ask for a feature, or to get help.</td></tr>}
+          {!data.length && <tr><td colSpan={7} className="empty">You have not sent anything yet. Click <b>New request</b> to report a bug, to ask for a feature, or to get help.</td></tr>}
         </tbody>
       </table>
       <p className="muted hint">Only you and the administrators can see your requests.</p>

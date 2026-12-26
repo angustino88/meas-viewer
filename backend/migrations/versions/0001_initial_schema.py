@@ -582,8 +582,14 @@ def upgrade() -> None:
     )
     op.create_index(op.f("ix_signals_group_id"), "signals", ["group_id"], unique=False)
     op.create_table(
+        "feedback_numbers",
+        sa.Column("id", sa.Integer(), nullable=False),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_table(
         "feedback",
         sa.Column("id", sa.String(length=32), nullable=False),
+        sa.Column("number", sa.Integer(), nullable=False),
         sa.Column("user_id", sa.String(length=32), nullable=False),
         sa.Column("kind", sa.String(length=12), nullable=False),
         sa.Column("title", sa.String(length=120), nullable=False),
@@ -600,6 +606,7 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["assigned_to_id"], ["users.id"], name="fk_feedback_assigned_to"),
         sa.ForeignKeyConstraint(["user_id"], ["users.id"], name="fk_feedback_user"),
         sa.PrimaryKeyConstraint("id"),
+        sa.UniqueConstraint("number"),
     )
     op.create_index(op.f("ix_feedback_state"), "feedback", ["state"], unique=False)
     op.create_index(op.f("ix_feedback_user_id"), "feedback", ["user_id"], unique=False)
@@ -641,6 +648,7 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_feedback_user_id"), table_name="feedback")
     op.drop_index(op.f("ix_feedback_state"), table_name="feedback")
     op.drop_table("feedback")
+    op.drop_table("feedback_numbers")
     op.drop_index(op.f("ix_signals_group_id"), table_name="signals")
     op.drop_table("signals")
     op.drop_index(op.f("ix_live_people_user_id"), table_name="live_people")

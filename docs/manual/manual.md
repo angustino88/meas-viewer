@@ -1208,6 +1208,8 @@ Something is wrong, you miss something, or you do not know how to go on? Tell th
 
 **Feedback**, **Your requests** lists all that you have sent, and its state: **New**, **Planned**, **In progress**, **Done** or **Declined**. Click a title to read the answers, and to write a comment, also with pictures. Click a picture to see it in full size.
 
+Each request has a number, such as **FB-12**. Name it when you talk to an administrator, or send the address of the open request. A number is never used again.
+
 ![What you have sent, and how far it is](feedback-requests.png)
 
 - A number on the button **Feedback** says that something is new: an answer, or another state. In the list, these requests have the word **Updated**. There is no e-mail.
@@ -1236,7 +1238,7 @@ Administrators have **Administration** at the top of the list of files. It shows
 
 1. Drag a card to another column to change its state. The person sees it.
 2. Click a card to read it, and to answer. There you can also choose the **State**, the **Priority**, who it is **Assigned to**, and the **Kind**.
-3. Use the search, **Kind** and **Assigned to** above the board to see only some of the cards.
+3. Use the search, **Kind** and **Assigned to** above the board to see only some of the cards. The search also finds a number, such as `FB-12`.
 
 ![One request with its answers](feedback-request.png)
 
@@ -1244,7 +1246,7 @@ Administrators have **Administration** at the top of the list of files. It shows
 - The person sees the state and the comments, but not the priority and not who it is assigned to.
 - Only administrators can be chosen under **Assigned to**.
 - **The page where it was written** opens the same page, also a recording of this person.
-- The board shows the last 200 requests that are done or declined.
+- The board shows the last 200 requests that are done or declined. Search for the number of an older one, and click **Open** below the board.
 
 ## Settings of the server {#server-settings}
 

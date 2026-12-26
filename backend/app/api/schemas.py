@@ -1352,6 +1352,7 @@ class FeedbackChange(BaseModel):
 
 class FeedbackRow(BaseModel):
     id: str
+    number: int  # people see it as "FB-12"
     kind: FeedbackKind
     title: str
     state: FeedbackState

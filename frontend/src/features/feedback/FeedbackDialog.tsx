@@ -2,7 +2,7 @@ import { type FormEvent, useState } from 'react'
 import { api } from '../../api/client'
 import type { Feedback } from '../../api/types'
 import { Dialog, Icon, Notice } from '../../shared/ui'
-import { addressOf, entries, KINDS, whereFrom } from './feedback'
+import { addressOf, entries, KINDS, nameOf, whereFrom } from './feedback'
 import { PictureField } from './Pictures'
 import { useAct, useNews } from './queries'
 import { closeFeedback, forgetDraft, useFeedback, write } from './state'
@@ -40,9 +40,9 @@ function Form() {
   }
   if (sent) return (
     <div className="feedback-form">
-      <p className="feedback-sent" role="status"><span className="good"><Icon name="check" /></span> <span><b>“{sent.title}” was sent.</b> You find it and the answer under <b>Your requests</b>. A number on the button <b>Feedback</b> says when there is something new.</span></p>
+      <p className="feedback-sent" role="status"><span className="good"><Icon name="check" /></span> <span><b>{nameOf(sent)} “{sent.title}” was sent.</b> You find it and the answer under <b>Your requests</b>. A number on the button <b>Feedback</b> says when there is something new.</span></p>
       <footer>
-        <a href={addressOf(false, sent.id)} onClick={closeFeedback}>Show it</a>
+        <a href={addressOf(false, nameOf(sent))} onClick={closeFeedback}>Show it</a>
         <button type="button" className="primary" onClick={closeFeedback}>Close</button>
       </footer>
     </div>

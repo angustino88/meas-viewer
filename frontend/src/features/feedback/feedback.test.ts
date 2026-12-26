@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest'
 import type { BoardRow } from '../../api/types'
-import { addPictures, addressOf, columnsOf, newsText, NO_FILTER, readFeedback, STATES, whereFrom } from './feedback'
+import { addPictures, addressOf, columnsOf, nameIn, newsText, NO_FILTER, readFeedback, STATES, whereFrom } from './feedback'
 
 const row = (title: string, more: Partial<BoardRow> = {}): BoardRow => ({
-  id: title, kind: 'bug', title, state: 'new', by: 'Ann', mine: false, unseen: false, comments: 0, created_at: '2026-01-01', updated_at: '2026-01-01',
+  id: title, number: 1, kind: 'bug', title, state: 'new', by: 'Ann', mine: false, unseen: false, comments: 0, created_at: '2026-01-01', updated_at: '2026-01-01',
   priority: 'normal', assigned_to_id: null, assigned_to: null, waiting: false, ...more,
 })
 const titles = (rows: BoardRow[], filter = {}) => Object.fromEntries(columnsOf(rows, { ...NO_FILTER, ...filter }).filter((x) => x.rows.length).map((x) => [x.state, x.rows.map((r) => r.title)]))
@@ -20,8 +20,9 @@ it('shows the last one first when it is done', () => {
 })
 
 it('finds requests by their words, their kind and who works on them', () => {
-  const rows = [row('Dark curves', { by: 'Bob' }), row('Curves as PDF', { kind: 'feature', assigned_to_id: 'c', assigned_to: 'Carla', state: 'active' })]
+  const rows = [row('Dark curves', { by: 'Bob', number: 12 }), row('Curves as PDF', { kind: 'feature', assigned_to_id: 'c', assigned_to: 'Carla', state: 'active' })]
   expect(titles(rows, { search: ' curves  bob ' })).toEqual({ new: ['Dark curves'] })
+  expect(titles(rows, { search: 'fb-12' })).toEqual({ new: ['Dark curves'] })
   expect(titles(rows, { search: 'carla' })).toEqual({ active: ['Curves as PDF'] })
   expect(titles(rows, { kind: 'feature' })).toEqual({ active: ['Curves as PDF'] })
   expect(titles(rows, { who: 'c' })).toEqual({ active: ['Curves as PDF'] })
@@ -29,10 +30,14 @@ it('finds requests by their words, their kind and who works on them', () => {
 })
 
 it('has an address for the lists and each request', () => {
-  const id = 'a'.repeat(32)
-  for (const [board, one] of [[false, null], [true, null], [false, id], [true, id]] as const) expect(readFeedback(addressOf(board, one ?? undefined))).toEqual({ board, id: one })
+  for (const [board, one] of [[false, null], [true, null], [false, 'FB-12'], [true, 'FB-12']] as const) expect(readFeedback(addressOf(board, one ?? undefined))).toEqual({ board, name: one })
   expect(readFeedback('#/feedback/other')).toBeNull()
   expect(readFeedback('#/')).toBeNull()
+})
+
+it('knows when somebody searches for a number', () => {
+  for (const text of ['FB-12', ' fb-12 ', 'fb12', '12', '012']) expect(nameIn(text)).toBe('FB-12')
+  for (const text of ['', 'fb-', '12 V', 'curves 12']) expect(nameIn(text)).toBeNull()
 })
 
 it('sends only an address that the server takes', () => {

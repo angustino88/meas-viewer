@@ -166,6 +166,7 @@ export type FeedbackPriority = 'low' | 'normal' | 'high'
 /** A bug, a wish or a question of somebody about the tool. */
 export interface FeedbackRow {
   id: string
+  number: number
   kind: FeedbackKind
   title: string
   state: FeedbackState

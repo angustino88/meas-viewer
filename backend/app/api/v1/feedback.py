@@ -32,6 +32,7 @@ def row(f: Feedback, comments: int, user: User) -> dict:
     mine = f.user_id == user.id
     return {
         "id": f.id,
+        "number": f.number,
         "kind": f.kind,
         "title": f.title,
         "state": f.state,

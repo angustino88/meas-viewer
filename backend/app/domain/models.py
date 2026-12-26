@@ -516,6 +516,15 @@ class DatabaseComment(Base):
     user: Mapped[User] = relationship()
 
 
+class FeedbackNumber(Base):
+    """Gives each request its number. The rows stay when requests are deleted, so that a number is
+    never given again."""
+
+    __tablename__ = "feedback_numbers"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+
 class Feedback(Base):
     """A bug, a wish or a question of somebody about the tool itself, for the administrators. See
     services/feedback.py."""
@@ -523,6 +532,7 @@ class Feedback(Base):
     __tablename__ = "feedback"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    number: Mapped[int] = mapped_column(unique=True)  # people see it as "FB-12"
     user_id: Mapped[str] = mapped_column(
         ForeignKey("users.id", name="fk_feedback_user"), index=True
     )

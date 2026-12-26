@@ -27,14 +27,20 @@ const compare = (a: BoardRow, b: BoardRow) =>
 export function columnsOf(rows: BoardRow[], { search, kind, who }: BoardFilter): { state: FeedbackState; rows: BoardRow[] }[] {
   const words = search.trim().toLowerCase().split(/\s+/)
   const found = rows.filter((x) => (!kind || x.kind === kind) && (!who || (x.assigned_to_id ?? 'nobody') === who)
-    && words.every((word) => `${x.title} ${x.by} ${x.assigned_to ?? ''}`.toLowerCase().includes(word)))
+    && words.every((word) => `${nameOf(x)} ${x.title} ${x.by} ${x.assigned_to ?? ''}`.toLowerCase().includes(word)))
   return entries(STATES).map(([state]) => ({ state, rows: found.filter((x) => x.state === state).sort(compare) }))
 }
 
-export const addressOf = (board: boolean, id?: string) => `#/feedback${board ? '/board' : ''}${id ? `/${id}` : ''}`
-export function readFeedback(hash: string): { board: boolean; id: string | null } | null {
-  const found = /^#\/feedback(\/board)?(?:\/([0-9a-f]{32}))?$/.exec(hash)
-  return found && { board: !!found[1], id: found[2] ?? null }
+/** What people call a request. Not "#12", because that is a pull request on GitHub. */
+export const nameOf = ({ number }: { number: number }) => `FB-${number}`
+/** The name of a request when this is what somebody searches for: "fb-12", or only "12". */
+export const nameIn = (search: string) => { const found = /^(?:fb-?)?(\d{1,9})$/i.exec(search.trim()); return found && nameOf({ number: Number(found[1]) }) }
+
+/** A request is in the address with its name, so that people can send it to an administrator. */
+export const addressOf = (board: boolean, name?: string) => `#/feedback${board ? '/board' : ''}${name ? `/${name}` : ''}`
+export function readFeedback(hash: string): { board: boolean; name: string | null } | null {
+  const found = /^#\/feedback(\/board)?(?:\/(FB-\d+))?$/.exec(hash)
+  return found && { board: !!found[1], name: found[2] ?? null }
 }
 
 /** What is sent with the text. The server refuses a longer address, and a part of it would lead to another place. */

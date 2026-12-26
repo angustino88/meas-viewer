@@ -332,6 +332,8 @@ Administrators work on them on the board, under **Administration**, **Feedback b
 
 - Only the person who has sent a request and the administrators can read it, because it can be about a private recording. The person does not see
   the priority or who works on it.
+- Each request has a number, such as `FB-12`, which is also in its address: `#/feedback/FB-12`. It is never given to another one, also when the request
+  is deleted. Numbers can be missing in between.
 - A request and each comment can have 5 pictures, 50 in all: PNG, JPEG or WebP, up to 5 MB each. The server looks into the file, not at its name.
   Pictures are in the folder `feedback` of the data directory, and are deleted together with the request.
 - With the text, the browser sends the address of the page, the version of the tool and the name of the browser. The person can switch this off.

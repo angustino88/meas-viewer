@@ -2,7 +2,7 @@ import { type FormEvent, useEffect, useState } from 'react'
 import { api } from '../../api/client'
 import type { Feedback, FeedbackChange, FeedbackState } from '../../api/types'
 import { Dialog, Icon, Notice, Spinner } from '../../shared/ui'
-import { entries, KINDS, PRIORITIES, STATES } from './feedback'
+import { entries, KINDS, nameOf, PRIORITIES, STATES } from './feedback'
 import { PictureField, Pictures } from './Pictures'
 import { useAct, useBoard, useChange, useRequest } from './queries'
 
@@ -13,12 +13,12 @@ export const StateTag = ({ state }: { state: FeedbackState }) => (
 )
 
 /** One request with everything that was said about it. */
-export function RequestDialog({ id, admin, onClose }: { id: string | null; admin: boolean; onClose: () => void }) {
-  return <Dialog title="Request" className="request-dialog" open={id !== null} onClose={onClose}>{id && <Loaded key={id} id={id} admin={admin} done={onClose} />}</Dialog>
+export function RequestDialog({ name, admin, onClose }: { name: string | null; admin: boolean; onClose: () => void }) {
+  return <Dialog title={`Request ${name ?? ''}`} className="request-dialog" open={name !== null} onClose={onClose}>{name && <Loaded key={name} name={name} admin={admin} done={onClose} />}</Dialog>
 }
 
-function Loaded({ id, admin, done }: { id: string; admin: boolean; done: () => void }) {
-  const { data, error } = useRequest(id)
+function Loaded({ name, admin, done }: { name: string; admin: boolean; done: () => void }) {
+  const { data, error } = useRequest(name)
   if (data) return <Content x={data} admin={admin} done={done} />
   return error ? <Notice tone="error">{error.message}</Notice> : <Spinner label="Loading" />
 }
@@ -55,7 +55,7 @@ function Content({ x, admin, done }: { x: Feedback; admin: boolean; done: () => 
         <PictureField pictures={pictures} change={setPictures} />
         {error && <Notice tone="error">{error.message}</Notice>}
         <footer>
-          {x.can_delete ? <button type="button" className="danger" disabled={act.isPending} onClick={() => { if (confirm(`Delete “${x.title}” with all comments and pictures? This cannot be undone.`)) act.mutate(() => api.removeFeedback(x.id).then(done)) }}>Delete</button> : <span />}
+          {x.can_delete ? <button type="button" className="danger" disabled={act.isPending} onClick={() => { if (confirm(`Delete ${nameOf(x)} “${x.title}” with all comments and pictures? This cannot be undone.`)) act.mutate(() => api.removeFeedback(x.id).then(done)) }}>Delete</button> : <span />}
           <button type="submit" className="primary" disabled={empty || act.isPending}>Send</button>
         </footer>
       </form>

@@ -20,7 +20,7 @@ const ROWS = [
 export async function requests(page, person, picture) {
   const ago = (days) => new Date(Date.now() - days * DAY - 3_600_000).toISOString()
   const rows = ROWS.map(([kind, title, state, by, days, comments, more], i) => ({
-    id: String(i).padStart(32, '0'), kind, title, state, by, mine: by === person, unseen: by === person && i === 0, comments, created_at: ago(days), updated_at: ago(days / 2),
+    id: String(i).padStart(32, '0'), number: [21, 24, 20, 23, 14, 11, 16, 5, 8, 4, 2][i], kind, title, state, by, mine: by === person, unseen: by === person && i === 0, comments, created_at: ago(days), updated_at: ago(days / 2),
     priority: 'normal', assigned_to: null, assigned_to_id: more?.assigned_to ?? null, waiting: false, ...more,
   }))
   const first = {
@@ -34,7 +34,7 @@ export async function requests(page, person, picture) {
     '/feedback/news': { answers: person ? 1 : 0, board: person ? null : rows.filter((x) => x.state === 'new' || x.waiting).length },
     '/feedback': rows.filter((x) => x.mine),
     '/admin/feedback': { rows, older: 0, administrators: ['Ann Example', 'Carla Weber'].map((name) => ({ id: name, name })) },
-    [`/feedback/${first.id}`]: first,
+    [`/feedback/FB-${first.number}`]: first,
   }
   await page.route('**/api/v1/**', (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')

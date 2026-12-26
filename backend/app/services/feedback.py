@@ -7,6 +7,7 @@ new has to be read.
 """
 
 import logging
+import re
 from typing import Any
 
 from sqlalchemy import and_, func, or_, select
@@ -16,6 +17,7 @@ from app.core.config import get_settings
 from app.domain.models import (
     Feedback,
     FeedbackComment,
+    FeedbackNumber,
     FeedbackPicture,
     FeedbackState,
     User,
@@ -44,7 +46,11 @@ def _text(text: str, what: str) -> str:
 
 
 def find(s: Session, user: User, feedback_id: str) -> Feedback:
-    f = s.get(Feedback, feedback_id)
+    """With the ID, or with the number that people see: "FB-12"."""
+    if number := re.fullmatch(r"FB-([0-9]{1,9})", feedback_id):
+        f = s.scalar(select(Feedback).where(Feedback.number == int(number[1])))
+    else:
+        f = s.get(Feedback, feedback_id)
     if f is None or not (f.user_id == user.id or roles.is_admin(user)):
         raise ServiceError(404, "This request does not exist or was deleted.")
     return f
@@ -115,6 +121,10 @@ def create(
     mine = select(func.count()).select_from(Feedback).where(Feedback.user_id == user.id)
     if s.scalar(mine.where(Feedback.state.not_in(CLOSED))) >= MOST_OPEN:
         raise ServiceError(409, f"You can have {MOST_OPEN} open requests. Delete one first.")
+    number = FeedbackNumber()
+    s.add(number)
+    s.flush()
+    f.number = number.id
     s.add(f)
     s.flush()
     _add_pictures(s, storage, pictures, f, None)
@@ -173,7 +183,7 @@ def delete(s: Session, user: User, f: Feedback) -> list[str]:
     """The pictures whose files have to be deleted after the transaction."""
     if not can_delete(s, user, f):
         raise ServiceError(403, "Somebody works on it already, so only administrators delete it.")
-    log.info("User %s deleted the feedback %s of user %s", user.id, f.id, f.user_id)
+    log.info("User %s deleted the feedback FB-%s of user %s", user.id, f.number, f.user_id)
     pictures = [x for x, _ in picture_ids(s, f)]
     s.delete(f)
     return pictures
