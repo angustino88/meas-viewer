@@ -58,8 +58,8 @@ is required: without them, the server does not start. This setup has no HTTPS, s
 
 `COMPOSE_FILE` in `.env` chooses the setup: `docker-compose.dev.yml` without HTTPS, or `docker-compose.prod.yml` with it.
 
-The containers are called `meadas-web`, `meadas-backend`, `meadas-postgres` and so on, for example in `docker ps` and
-`docker logs meadas-backend`. `docker compose` takes the short names: `docker compose logs backend`. An update from an older version
+The containers are called `meadas-frontend`, `meadas-backend`, `meadas-postgres` and so on, for example in `docker ps` and
+`docker logs meadas-backend`. `docker compose` takes the names of the services: `docker compose logs backend`, and `web` for the frontend. An update from an older version
 renames them and keeps the data.
 
 ## Login and HTTPS

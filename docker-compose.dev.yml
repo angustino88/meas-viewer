@@ -52,7 +52,7 @@ x-after-migration: &after-migration
 
 services:
   web:
-    container_name: meadas-web
+    container_name: meadas-frontend # the service stays "web": a new service name leaves the old container on the port
     image: meas-viewer-web
     build:
       context: .
