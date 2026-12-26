@@ -12,7 +12,7 @@ export function FeedbackButton({ compact = false }: { compact?: boolean }) {
   return (
     <button type="button" className={`feedback-button ${compact ? 'icon-button' : ''}`} aria-label={`Feedback${what && `, ${what}`}`} title={what ? `${label}\n${what}` : label} onClick={openFeedback}>
       <Icon name="feedback" />{!compact && ' Feedback'}
-      {what && <span className="count" aria-hidden="true">{news!.answers + (news!.board ?? 0)}</span>}
+      {what && <span className="news-count" aria-hidden="true">{news!.answers + (news!.board ?? 0)}</span>}
     </button>
   )
 }

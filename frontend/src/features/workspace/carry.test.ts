@@ -52,11 +52,11 @@ beforeEach(() => {
 it('shows the same signals, look, time, probes, selection and panel in the next file', () => {
   draw(A, ...ALL)
   state().setStyle(['a-Speed'], { color: 5, width: 3, high: 9 })
-  useWorkspace.setState({ view: { start: 100, end: 300 }, probes: { p1: 150, p2: 250 }, probeCount: 1, selected: ['a-Gear', 'a-Speed'], active: 'a-Speed', grid: false })
+  useWorkspace.setState({ view: { start: 100, end: 300 }, probes: { p1: 150, p2: 250 }, probeCount: 1, selected: ['a-Gear', 'a-Speed'], active: 'a-Speed', yAxis: false })
   useLayout.setState({ bottom: 'histogram', legend: 333 })
   change(A, C)
   expect(lanes()).toEqual([['Speed'], ['Torque'], ['Gear']])
-  expect(state()).toMatchObject({ view: { start: 100, end: 300 }, probes: { p1: 150, p2: 250 }, probeCount: 1, selected: ['c-Gear', 'c-Speed'], active: 'c-Speed', grid: false })
+  expect(state()).toMatchObject({ view: { start: 100, end: 300 }, probes: { p1: 150, p2: 250 }, probeCount: 1, selected: ['c-Gear', 'c-Speed'], active: 'c-Speed', yAxis: false })
   expect(state().signals['c-Speed']).toMatchObject({ color: 5, style: { width: 3, high: 9 } })
   expect(useLayout.getState()).toMatchObject({ bottom: 'histogram', legend: 333 })
 })

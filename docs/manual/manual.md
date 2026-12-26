@@ -65,7 +65,7 @@ You stay signed in for 12 hours. Your recordings are private until you share the
 3. **Only for BLF and ASC:** click **Attach file** above the list of signals and choose the DBC or ARXML file for the channel. Later recordings with the same messages get the same file by themselves.
 4. **Draw.** Double-click a signal in the list on the left. Double-click some more: each one gets its own lane.
 5. **Zoom.** Turn the mouse wheel over the curves to change the time, or draw a rectangle around what you want to see. `F` fits everything again.
-6. **Measure.** Click **2 probes** and drag the lines **P1** and **P2**. The legend shows the values at both, and the difference.
+6. **Measure.** Drag the line **P1**: the legend shows the values there. Click **2 probes** and drag the lines **P1** and **P2** for the values at both, and the difference.
 7. **Go back** with the arrow at the top left. When you open the recording again, on any PC, it looks as you left it.
 
 ![A recording with four signals, two probes and the statistics between them](graph.png)
@@ -74,8 +74,9 @@ You stay signed in for 12 hours. Your recordings are private until you share the
 |---|---|
 | Left | All signals of the recording. Search, then double-click one to draw it |
 | Top | The tabs with your open files. Below them **Find**, **Compare**, **Collaborate**, **Displays**, **Export**, **Import** and **Guide** |
-| Toolbar | Zoom, lanes, probes, bookmark, picture and video |
+| Toolbar | Zoom, lanes, probes and the [grid](#grid). On the right, a bookmark, a picture and a video |
 | Middle | The legend with the values at the probes, the curves, and the overview of the whole recording |
+| Player | Below the overview: the play button with its speed, one sample back or on, and the times of the probes |
 | Below | Panels, one at a time: **Trace** and **Bus health** (only for logs), **Statistics**, **Events**, **Table**, **Histogram**, **Spectrum**, **XY plot**, **Vehicle** and **Bookmarks** |
 
 ## Help in the tool {#help}
@@ -286,10 +287,25 @@ Type words in any order into the search above the list. They can also be in the 
 
 ![Four wheel speeds and the yaw rate in one lane, stacked with B](stacked.png)
 
+## Change the grid {#grid}
+
+The grid is what you see behind the curves. Click the grid button in the toolbar and choose one:
+
+- **Lines**: thin lines, as at the beginning.
+- **Dashes**: broken lines.
+- **Dots**: only points, so that the curves stand out more.
+- **No grid**: nothing behind the curves.
+
+![Dots behind the curves, and the menu to change them](grid.png)
+
+`G` hides the grid and shows it again. Meadas keeps your choice for all recordings, on every PC. Other people do not see it.
+
 ## Measure with probes {#probes}
 
+A new recording opens with one probe, P1. When you open it again, it has the probes that you left.
+
 1. Click **1 probe** or **2 probes** in the toolbar, or press `.` or `,`. The same key again switches them off.
-2. Drag a probe, move it with the arrow keys and `Ctrl` (P1) or `Shift` (P2), or type the time into the toolbar.
+2. Drag a probe, move it with the arrow keys and `Ctrl` (P1) or `Shift` (P2), or type the time into the player below the graph.
 3. Read the values in the legend: at P1, at P2, and the difference.
 
 ![A hard stop: P1 at the first touch of the pedal, P2 when the car stands](probes.png)
@@ -299,9 +315,25 @@ Type words in any order into the search above the list. They can also be in the 
 - To move both probes together, hold one with the left button and press the middle button too, or use `Ctrl` `Shift` and the arrow keys.
 - A probe between two samples shows the last sample. In the panel **Statistics**, **Probe between samples** changes this.
 
-**Go from sample to sample:** select a signal, then press `<` and `>`. When you zoom in far enough, every sample of the selected signals is a point. Point at one to see its value, time and number:
+**Go from sample to sample:** select a signal, then press `<` and `>`, or click the buttons on both sides of the play button. When you zoom in far enough, every sample of the selected signals is a point. Point at one to see its value, time and number:
 
 ![Each recorded sample is a point](samples.png)
+
+## Play the recording {#play-graph}
+
+The player is below the graph. Its round button, the play button, moves P1 through the recording by itself, and the legend shows the values as they change.
+
+1. Put P1 where it shall begin.
+2. Click the round button, or press `Shift` `Space`. The same again pauses it.
+3. Choose the speed next to it. **1×** is as fast as it was recorded, **0.1×** is slow motion, and **10×** is the fastest.
+
+![P1 moves through a hard stop. The round button pauses it](play-graph.png)
+
+- When P1 comes to the end of the visible time, the graph goes on to the next part. Zoom in or out before, to see less or more of it.
+- At the end of the recording it stops. Click the button again to begin from the start.
+- It stops too when you move P1 yourself.
+- A value with **≈** is read from the curve while P1 moves. The exact one comes when it stands still.
+- The car in the panel **Vehicle** drives along, see [Play it](#play).
 
 ## Change how a signal looks {#style}
 
@@ -325,7 +357,7 @@ The panels below the graph show the original samples in other ways. **Histogram*
 
 ## Statistics {#statistics}
 
-Set P1 and P2. The panel **Statistics P1 to P2** shows the minimum, maximum, mean, RMS and standard deviation of every signal between them, and the number of samples. Click the name of a column to sort. The symbols at the right copy the table or save it as CSV.
+Click **2 probes**, and set P1 and P2. The panel **Statistics P1 to P2** shows the minimum, maximum, mean, RMS and standard deviation of every signal between them, and the number of samples. Click the name of a column to sort. The symbols at the right copy the table or save it as CSV.
 
 ![Statistics between the probes](statistics.png)
 
@@ -404,7 +436,7 @@ For example, `where(BrakePressed == 1, VehicleSpeed, 0)` is the speed while the 
 2. Choose a signal, a comparison and a value. For a state, choose its text, such as **Pressed**.
 3. **Add condition** adds more. Choose whether all of them must be true, or any.
 4. Enter how long it must last at least, or leave 0.
-5. Click **Search**, then click a result. P1 and P2 go to its start and end. `N` goes to the next one, `Shift` `N` to the one before.
+5. Click **Search**, then click a result. P1 goes to its start, and with **2 probes**, P2 goes to its end. `N` goes to the next one, `Shift` `N` to the one before.
 
 ![Hard braking in the city](events.png)
 
@@ -426,7 +458,7 @@ The same search works in any number of recordings, also of cars whose signals ha
 1. Write the conditions in **Events** and click **Search in other recordings**.
 2. Tick the recordings. **Also show** adds signals whose values you want to see in the results.
 3. Click **Search**. One table shows the hits of all recordings.
-4. Click a hit: its recording opens with the signals in the graph and P1 and P2 at this place.
+4. Click a hit: its recording opens with the signals in the graph and P1 at this place.
 
 ![Hard braking in six recordings](search.png)
 
@@ -456,13 +488,27 @@ Every recording that you open gets a tab at the top of the window. Click a tab t
 
 **The same signals in all files.** Tick **Same signals and view** at the right end of the tabs. Then the signals, the time range, the probes and the panel stay the same when you change the tab, and what you change in one file is changed in all of them. Without the tick, every file opens as you left it. When you tick several files in the list and click **Open together**, this is on from the start.
 
+**Many files.** The names of recordings are often long, and nearly the same. Then the tabs show only the part that is different, for example **…Run_03**. Point at a tab to see the whole name.
+
+The button with the numbers, for example **3 / 10**, says that the third of ten files is shown. Click it for a list of all open files with their whole names. Type a part of a name to find a file, and click it, or press `Enter`.
+
+![Ten files are open. The list shows their whole names](file-list.png)
+
 - `Alt` `PageDown` and `Alt` `PageUp` go to the next and the previous file.
+- The tabs have the order of the list of files. Click **File** above that list to sort it by name before you click **Open together**.
 - Up to 20 files can be open. When you open one more, the oldest tab closes.
 - Each window of the browser has its own tabs.
 
 ## Compare in one graph {#compare}
 
 **Compare**, or `Shift` `A`, draws the signals of up to three other recordings into the same lanes. The open recording is A, the others are B, C and D. MF4 files and bus logs can be mixed.
+
+1. Click **Compare**.
+2. Click the recording that you want to add. With the tick at **Draw the signals of the graph from it too**, its signals with the same names are drawn at once.
+
+![The window to choose a recording. Its last line leads to the tabs](compare-window.png)
+
+Do you want to see one file at a time, and switch between them? Click **Open as tabs** at the bottom of this window, and tick the files. See [Files as tabs](#tabs).
 
 ![The speed and acceleration of two drives in the same lanes](comparison.png)
 
@@ -830,7 +876,7 @@ The panel **Bus health** checks every frame of a log by itself. It needs a DBC o
 | **Controller** | The CAN controller of the logger was error passive or off the bus |
 | **Unlike database** | Another cycle time or length than the file says, a message that was never sent, or an ID that no file has |
 
-1. Click a row. P1 and P2 go to the start and the end.
+1. Click a row. P1 goes to the start, and with **2 probes**, P2 goes to the end.
 2. **Trace** shows the frames of this message at this time. **Draw** adds the signal to the graph.
 3. **Report from** says how many frames in a row must be missing until it counts.
 4. The arrow above the list saves it as CSV, for Excel or a report.
@@ -1082,8 +1128,8 @@ You do this once for each kind of car.
 
 ## Play it {#play}
 
-- The play button, or `Shift` `Space`, moves P1 by itself, from slow motion to ten times the recorded speed.
-- The buttons beside it go one step back or on. **Step** says how far.
+- The play button below the graph, or `Shift` `Space`, moves P1 by itself, see [Play the recording](#play-graph). In full screen, it is above the picture.
+- The two buttons above the picture go one step back or on. **Step** says how far.
 - Click the path or the graph to put P1 there.
 - `Shift` `R` saves it as a video.
 

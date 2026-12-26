@@ -20,6 +20,7 @@ it('moves the view to a bookmark only when it is needed', () => {
   expect(s()).toMatchObject({ view: { start: 10 * S, end: 20 * S }, probes: { p1: 12 * S, p2: 75 * S } })
   showBookmark(mark(50 * S))
   expect(s().view).toEqual({ start: 45 * S, end: 55 * S })
+  s().setProbeCount(2)
   showBookmark(mark(60 * S, 64 * S))
   expect(s().probes).toEqual({ p1: 60 * S, p2: 64 * S })
 })

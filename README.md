@@ -293,7 +293,7 @@ one. Click its name above the list of files to go to another one or to create on
 - In a shared workspace, the name below the upload date says who has uploaded a recording.
 - What is deleted stays under **Recently deleted** for 7 days (`MV_TRASH_DAYS`) and does not count for the limit. When the disk is
   almost full, it is removed earlier. Recordings that nobody has opened for 14 days are deleted at once.
-- How you left the graph of a recording, the colors of signals, the columns of the trace and the way you search are kept on the server
+- How you left the graph of a recording, the colors of signals, the columns of the trace, the grid and the way you search are kept on the server
   for you alone, so they are the same on every PC. Save a display to share them.
 
 ### Administration
@@ -447,12 +447,14 @@ recording shows it at the top. The cross hides it for this recording, in this br
 | Move in time | Shift+drag, Shift+wheel, or drag the window in the overview |
 | Scale one Y axis | Wheel over the axis; drag the axis to move it; double-click to fit |
 | Combine signals | Drag a signal from the list or legend onto a lane; drop it on the time axis for a new lane |
-| Use one or two probes | **1 probe** and **2 probes** in the toolbar, or `.` and `,`. The same one again switches the probes off |
-| Move a probe | Drag it, use the arrow keys, or type the time in the toolbar |
+| Use one or two probes | **1 probe** and **2 probes** in the toolbar, or `.` and `,`. The same one again switches the probes off. A new recording has one, and one that was opened before has those that were left |
+| Play the recording | The round button in the player below the graph, or `Shift` `Space`, moves P1 at 0.1 to 10 times the recorded speed. The graph turns the page when P1 comes to its end |
+| Move a probe | Drag it, use the arrow keys, or type the time in the player below the graph |
 | Read a signal at a probe | Hold the probe and move up or down: the signal closest to the pointer shows its value, and the difference with two probes. With **Selected** (`O`), it is always the selected signal |
 | Move both probes | Hold one with the left button, and press the middle button too; or `Ctrl` `Shift` with the arrow keys |
 | See the exact samples | Select the signal and zoom in until its points appear (`M` switches them off), then point at one: value, time, index and distance to the previous sample |
-| Go from sample to sample | Select a signal, then `<` and `>` or the buttons in the toolbar |
+| Go from sample to sample | Select a signal, then `<` and `>` or the buttons on both sides of the play button |
+| Change the grid | The grid button in the toolbar: **Lines**, **Dashes**, **Dots** or **No grid**. `G` hides it and shows it again. It is for all recordings, and also in saved images and videos |
 | Read one of many curves | Point at it: only this signal is highlighted, and only its value is shown |
 | Find a curve | Point at its row in the legend, or click the curve to jump to its row |
 | Find anything | `Ctrl` `K`, then type a command or the name of a signal |
@@ -476,7 +478,7 @@ recording shows it at the top. The cross hides it for this recording, in this br
 | Learn the viewer | **Guide** at the top right, or `Shift` `F1` |
 | Say which signals are counters or checksums | **Bus health**, then **Counter and CRC names** |
 | Find the same in other recordings | **Events**, **Search in other recordings**, tick the files, **Search**. Click a hit to open its recording there |
-| Find events | **Events** tab: choose signals and limits, then click a result to put P1 and P2 on it; `N` and `Shift` `N` go to the next and previous one |
+| Find events | **Events** tab: choose signals and limits, then click a result to put P1 on its start, and P2 on its end when two probes are on; `N` and `Shift` `N` go to the next and previous one |
 | Check many signals for a fault | **Events**: type `*_Status` as the signal and `Failed` as the value, see [Many signals at once](#many-signals-at-once) |
 | Draw many signals | Search, then **Add all matches**, or **Add all** on a group (up to 500 signals) |
 | See only some of them | Select them and press `-`; press `-` again to see all. `Shift` `-` shows the others in gray |
@@ -525,6 +527,10 @@ Every recording that you open gets a tab, and only one is shown at a time. **All
 Click a tab, or press `Alt` `PageDown` and `Alt` `PageUp`, to change to another one. The **+** next to the tabs (`Shift` `O`) opens more files.
 Up to 20 files can be open. One more closes the oldest tab. Closing a tab does not delete the file.
 
+Long names that are nearly the same are shortened in the tabs: what at least three quarters of the files share at the start is left out, and what all of these share at the end, so
+`2026-03-12_ProjectX_BrakeTest_Run_03.blf` is **…Run_03**. When all files have the same format, it is not repeated in each of these tabs. The button with the numbers, such as
+**3 / 10**, opens a list of all open files with their whole names and a search. The arrow keys and `Enter` work there too.
+
 Without the tick at **Same signals and view**, every file opens as you left it. With it, all files have one view. **Open together**, for files
 that are ticked in the list, switches it on, and so does the **+** when only one file is open. These things then go along to the next file: the signals with their lanes, colors, limits and Y axes that were scaled by hand, the time
 range, the probes, the selected signals, and the panel below with its choices. Whatever is changed in one file is changed in all of them.
@@ -547,7 +553,8 @@ To see several files in one graph, use **Compare**:
 
 ![The same signals of two test drives](docs/comparison.png)
 
-**Compare** draws the signals of up to three other recordings next to those of the open one, MF4 files and CAN logs mixed. The
+**Compare** draws the signals of up to three other recordings next to those of the open one, MF4 files and CAN logs mixed.
+**Open as tabs** in its window leads to [the tabs](#several-files-in-one-window) instead, to see one file at a time. The
 open recording is A, the others are B, C and D. Signals with the same name are added to the same lanes, and every other signal
 can be added from the list. Click a recording above the list to see its signals and to move it in time:
 
@@ -572,7 +579,7 @@ the others see the same. The [comparison of two databases](#reading-and-comparin
 
 | Seen by all | Own for each person |
 |---|---|
-| Signals, lanes, colors, limits and Y axes | Dark mode, and the size of the window and its panels |
+| Signals, lanes, colors, limits and Y axes | Dark mode, the grid, and the size of the window and its panels |
 | Time range, probes and selected signals | How far the lists, and the trace in fixed position, are scrolled |
 | The open panel and the choices in it | Dialogs, exports and videos |
 | Recordings to compare with | Columns of the trace |
@@ -919,7 +926,7 @@ To see which of many status signals has failed, type a name with `*` or `?` inst
 pick **Any of the … signals that match**. Then type a state such as `Failed`, or a number, and click **Search**.
 
 - **Signals** lists every signal that matches: how often the condition was true, when for the first time and how long in total, or **Never**.
-  A click puts P1 and P2 on the first time, the plus draws the signal, and the magnifier lists every time of this signal alone.
+  A click puts P1, and P2 when two probes are on, on the first time, the plus draws the signal, and the magnifier lists every time of this signal alone.
 - **Events** lists the time ranges in which at least one of them was true, with the names. Faults that overlap are one event.
   **For at least** is about this event, not about each signal.
 - **Not checked** says why a signal could not be answered, for example because it has no state `Failed` or no samples. It does not mean that it was fine.
@@ -934,8 +941,8 @@ pick **Any of the … signals that match**. Then type a state such as `Failed`, 
 
 ![The car with other road users and lane lines, linked to the graph](docs/vehicle.png)
 
-**Vehicle** shows the car at P1 on the path it drives. When P1 moves, the car moves, and the play button moves P1 by itself at
-0.1 to 10 times the recorded speed. The two buttons beside it move P1 one step back or on. **Step** says how far: by default
+**Vehicle** shows the car at P1 on the path it drives. When P1 moves, the car moves, and the play button below the graph moves P1 by itself at
+0.1 to 10 times the recorded speed. In full screen it is above the picture. The two buttons there move P1 one step back or on. **Step** says how far: by default
 about a 50th of the time that the graph shows, so zooming in gives finer steps, or a fixed time from 0.1 to 60 s. The front wheels turn with the steering, the brake lights are red while the brake is pressed, or as the signal **Brake light** says, because the car can also brake by itself,
 and white lights show the reverse gear. Turn the mouse wheel to zoom, drag to move the picture, and click the path to put P1 there.
 
@@ -1344,7 +1351,7 @@ Some rows as an example:
 
 Write the conditions in **Events**, click **Search in other recordings** and tick the files. The results have a row for each
 recording, with the number of hits, their total and longest duration and the range of the signals. Below it are the hits of
-the chosen recording. A click on one opens the recording with its signals in the graph, P1 and P2 on the hit, and the same
+the chosen recording. A click on one opens the recording with its signals in the graph, P1 on the hit, and the same
 search in its **Events**.
 
 - **Also show** adds signals that are not in the conditions, for example the gear or a temperature at that moment.

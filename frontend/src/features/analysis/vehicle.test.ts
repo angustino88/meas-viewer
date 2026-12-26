@@ -190,6 +190,18 @@ it('plays only to the end of a video, and turns the page there', () => {
   expect(usePlay.getState().playing).toBe(false)
 })
 
+it('turns the page while it plays, also when P1 begins outside of the view', () => {
+  const view = () => { const { start, end } = useWorkspace.getState().view!; return [start / 1e9, end / 1e9] }
+  useWorkspace.setState({ view: { start: 6e9, end: 7e9 } })
+  startPlay()
+  expect(view()).toEqual([1.9, 2.9])
+  usePlay.setState({ speed: 5 })
+  draw(170)
+  expect([p1(), view()]).toEqual([2.85e9, [1.9, 2.9]])
+  draw(190)
+  expect([p1(), view()]).toEqual([2.95e9, [2.85, 3.85]])
+})
+
 it('leaves P1 to the user', () => {
   startPlay()
   draw(100)

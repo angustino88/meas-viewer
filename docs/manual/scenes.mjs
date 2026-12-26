@@ -249,9 +249,22 @@ export const SCENES = {
     await open('mf4', { lanes: ['EngineSpeed', 'VehicleSpeed'], p1: 30, p2: 90, select: 'EngineSpeed', list: false })
     return around('.graph .toolbar, .toolbar', 0)
   },
+  grid: async ({ open, size, around, page, inside }) => {
+    await size(1240, 520)
+    await open('vehicle', { lanes: ['VehicleSpeed', 'BrakePressure', 'LongAccel'], view: [58, 76], p1: 66.9, list: false })
+    await inside('features/graph/grid', ({ useGrid }) => useGrid.setState({ grid: 'dots' })) // not saved: other pictures are taken at the same time
+    await page.getByRole('button', { name: /^Grid behind/ }).click()
+    return around('.graph', 0)
+  },
   probes: async ({ open, size, around }) => {
     await size(1240, 640)
     await open('vehicle', { lanes: [['VehicleSpeed'], ['BrakePressure', 'BrakePedalPressure'], ['LongAccel']], view: [58, 76], p1: 64.9, p2: 68.3, list: false, select: 'VehicleSpeed' })
+    return around('.graph', 0)
+  },
+  'play-graph': async ({ open, size, around, inside }) => {
+    await size(1240, 560)
+    await open('vehicle', { lanes: ['VehicleSpeed', 'BrakePressure', 'LongAccel'], view: [58, 76], p1: 66.9, list: false })
+    await inside('features/analysis/play', ({ usePlay }) => usePlay.setState({ playing: true })) // P1 stands still for the picture
     return around('.graph', 0)
   },
   samples: async ({ open, size, around, page }) => {
@@ -368,6 +381,21 @@ export const SCENES = {
     await settle()
     await open('city', { lanes: ['VehicleSpeed', 'LongAccel', 'BrakePressure'], view: [50, 75], p1: 60.9 })
   },
+  // Only the names in the window are changed, so that the other pictures do not need more recordings.
+  'file-list': async ({ size, page, open, inside, ids, settle, around }) => {
+    await size(1240, 640)
+    await open('city', { lanes: ['VehicleSpeed', 'LongAccel', 'BrakePressure'], view: [50, 75], p1: 60.9 })
+    await inside('features/workspace/openFiles', ({ useOpenFiles }, id) => useOpenFiles.setState((s) => ({
+      ...s, linked: true,
+      files: Array.from({ length: 10 }, (_, i) => ({ id: i === 2 ? id : String(i).repeat(32), filename: `2026-03-12_ProjectX_BrakeTest_Run_${String(i + 1).padStart(2, '0')}.blf`, format: 'blf' })),
+    })), ids.city)
+    await inside('api/queryClient', ({ queryClient }, id) => queryClient.setQueryData(['measurement', id], (m) => ({ ...m, filename: '2026-03-12_ProjectX_BrakeTest_Run_03.blf' })), ids.city)
+    await settle()
+    await page.locator('.file-tabs .count').click()
+    await page.waitForSelector('.open-list [role=option]')
+    const { clip } = await around(['.file-tabs', '.open-list'], 0)
+    return { clip: { ...clip, height: clip.height + 14 } }
+  },
   comparison: async ({ open, size, page, ids, settle }) => {
     await size(1240, 720)
     await open('motorway', { lanes: ['VehicleSpeed', 'LongAccel'], p1: 58, list: true })
@@ -381,6 +409,13 @@ export const SCENES = {
       useWorkspace.getState().select(null)
     }, ids.roadworks)
     await settle()
+  },
+  'compare-window': async (t) => {
+    await t.size(1240, 720)
+    await t.open('motorway', { lanes: ['VehicleSpeed', 'LongAccel'] })
+    await t.button('Compare').click()
+    await t.page.waitForSelector('dialog[open] .compare-list li')
+    return t.dialog()
   },
 
   // ------------------------------------------------------------------ keep and share

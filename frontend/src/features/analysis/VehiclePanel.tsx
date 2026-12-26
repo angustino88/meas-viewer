@@ -12,7 +12,8 @@ import { type Range, useWorkspace } from '../workspace/store'
 import { AroundList, FunctionChips, FunctionList } from './AroundList'
 import { clockAt, clusterOf, measured } from './cluster'
 import { Dashboard } from './Dashboard'
-import { autoStep, SPEEDS, STEPS, stepPlay, stopPlay, togglePlay, usePlay } from './play'
+import { autoStep, STEPS, stepPlay, usePlay } from './play'
+import { PlayButton, PlaySpeed } from './PlayControls'
 import { type Scene as Around, sceneAt } from './surroundings'
 import {
   adjustText, cameraAround, canMove, chosenSignals, type Camera, DASHBOARD_ROLES, type Draft, enlargeDashboard, fitCamera, LAMP_OF, lengthText, METHODS, partOf, pointAt, type Pose, poseAt, readout, ROLES, roundLength, showDashboard, toGround, toScreen, trustOf,
@@ -45,7 +46,6 @@ export function VehiclePanel({ measurementId, groups, start, canLog }: { measure
   const drawn = useWorkspace((s) => s.panes.length > 0)
   const view = useSettledView()
   const playing = usePlay((s) => s.playing)
-  useEffect(() => stopPlay, [])
 
   const wanted = current && canMove(signals)
     ? { ...partOf(current, groups, false), options: { ...current.options, path: path && path !== 'straight' ? path : current.options.path } } : null
@@ -151,22 +151,22 @@ export function VehiclePanel({ measurementId, groups, start, canLog }: { measure
 }
 
 function PlayButtons() {
-  const { playing, speed, step } = usePlay()
+  const step = usePlay((s) => s.step)
   const t = useWorkspace((s) => s.probes?.p1)
   const auto = useWorkspace((s) => autoStep(s.view))
   return (
     <>
       <IconButton icon="stepBack" label={`P1 ${step ?? auto} s back`} onClick={() => stepPlay(-1)} />
-      <IconButton icon={playing ? 'pause' : 'play'} className={playing ? 'on' : ''} label={hint('play')} aria-pressed={playing} onClick={togglePlay} />
+      <span className="full-only"><PlayButton /></span>
       <IconButton icon="stepOn" label={`P1 ${step ?? auto} s on`} onClick={() => stepPlay(1)} />
       <select aria-label="Step of the two buttons" title="How far the two step buttons move P1. Auto follows the zoom of the graph." value={step ?? ''} onChange={(e) => usePlay.setState({ step: Number(e.target.value) || null })}>
         <option value="">Step: auto ({auto} s)</option>
         {STEPS.map((s) => <option key={s} value={s}>Step: {s} s</option>)}
       </select>
-      <select aria-label="Speed of playing" value={speed} onChange={(e) => usePlay.setState({ speed: Number(e.target.value) })}>
-        {SPEEDS.map((s) => <option key={s} value={s}>{s}×</option>)}
-      </select>
-      <output className="vehicle-time" title="Time of P1">{t === undefined ? '–' : `${formatSeconds(t, 3)} s`}</output>
+      <span className="full-only">
+        <PlaySpeed />
+        <output className="vehicle-time" title="Time of P1">{t === undefined ? '–' : `${formatSeconds(t, 3)} s`}</output>
+      </span>
     </>
   )
 }

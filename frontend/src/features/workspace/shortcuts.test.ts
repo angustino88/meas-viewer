@@ -125,6 +125,7 @@ it('saves and restores home, and undoes several steps', () => {
 })
 
 it('moves the cursors separately and together', () => {
+  state().setProbeCount(2)
   expect(state().probes).toEqual({ p1: 250_000, p2: 750_000 })
   press('ctrl+ArrowRight'); press('shift+ArrowLeft'); press('ctrl+alt+ArrowRight')
   expect(state().probes).toEqual({ p1: 261_000, p2: 749_000 })
@@ -136,14 +137,15 @@ it('moves the cursors separately and together', () => {
 
 it('switches P1, or P1 and P2, on and off with the keys of CANape', () => {
   const count = (keys: string) => { press(keys); return state().probeCount }
-  expect(state().probeCount).toBe(2)
-  expect([count(','), count(','), count(',')]).toEqual([0, 2, 0])
+  expect(state().probeCount).toBe(1) // a new recording has one
+  expect([count(','), count(','), count(',')]).toEqual([2, 0, 2])
   expect([count('.'), count('.'), count('.')]).toEqual([1, 0, 1])
   expect([count(','), count('.')]).toEqual([2, 1]) // from one directly to the other
   expect(state()).toMatchObject({ activeProbe: 'p1', probes: { p1: 250_000, p2: 750_000 } })
 })
 
 it('moves only probes that are on', () => {
+  state().setProbeCount(2)
   const all = ['ctrl+ArrowRight', 'ctrl+alt+ArrowRight', 'shift+ArrowRight', 'alt+shift+ArrowRight', 'ctrl+shift+ArrowRight', 'ctrl+Home', 'ctrl+End', 'shift+Home', 'shift+End', 'c', 'i']
   const before = { probes: state().probes, view: state().view }
   press(',')
@@ -157,6 +159,7 @@ it('moves only probes that are on', () => {
 })
 
 it('shows probes in the view when they are switched on', () => {
+  state().setProbeCount(2)
   press(',')
   state().setView({ start: 200_000, end: 400_000 })
   press(',') // P1 is in the left half, so P2 comes to the right one

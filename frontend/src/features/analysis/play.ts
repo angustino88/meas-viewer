@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { type Range, useWorkspace } from '../workspace/store'
+import { clampRange, type Range, useWorkspace } from '../workspace/store'
 
 export const SPEEDS = [0.1, 0.25, 0.5, 1, 2, 5, 10]
 export const STEPS = [0.1, 0.5, 1, 2, 5, 10, 30, 60] // s
@@ -25,13 +25,11 @@ export function stopPlay() {
 function put(t: number) {
   useWorkspace.getState().setProbe('p1', Math.round(t), true)
   const s = useWorkspace.getState()
-  if (until === null) s.showProbe()
-  else if (s.view && s.probes!.p1 > s.view.end) { // in a video, a new page is easier to follow than many small moves
-    const span = s.view.end - s.view.start
-    const end = Math.min(s.probes!.p1 + span * 0.9, s.full!.end)
-    useWorkspace.setState({ view: { start: end - span, end } })
-  }
   mine = s.probes!.p1
+  if (!s.view || (mine >= s.view.start && mine <= s.view.end)) return
+  // A new page is easier to follow than many small moves, and shows what comes next.
+  const span = s.view.end - s.view.start
+  useWorkspace.setState({ view: clampRange({ start: mine - span * 0.1, end: mine + span * 0.9 }, s.full!), seeking: false })
 }
 
 function step(now: number) {

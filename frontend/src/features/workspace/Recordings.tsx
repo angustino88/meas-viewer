@@ -7,7 +7,7 @@ import { Dialog, FormatBadge, Icon, IconButton, Notice, Spinner } from '../../sh
 import { origin } from '../files/archive'
 import { also, spaceOf, useSpaces } from '../spaces/spaces'
 import { addRecording, drawSame, isCanLog, realOffset } from './compare'
-import { useLayout } from './shortcuts'
+import { hint, run, useLayout } from './shortcuts'
 import { type Compared, LETTERS, useWorkspace } from './store'
 
 /** The other files that this person can open and that fit the search. Those of the same workspace come first. */
@@ -32,11 +32,16 @@ export const FileFacts = ({ m, place }: { m: Measurement; place: string | null }
   </>
 )
 
-/** Chooses another recording to draw in the same graph. */
+/** Chooses another recording to draw in the same graph. Who wants to change between files instead finds the way to the tabs here. */
 export function CompareDialog({ measurementId }: { measurementId: string }) {
   const open = useLayout((s) => s.comparing)
   const close = () => useLayout.setState({ comparing: false })
-  return <Dialog title="Compare with another recording" open={open} onClose={close} className="compare-dialog"><Choose measurementId={measurementId} done={close} /></Dialog>
+  return (
+    <Dialog title="Compare with another recording" open={open} onClose={close} className="compare-dialog">
+      <Choose measurementId={measurementId} done={close} />
+      <p className="instead">Want to switch between files instead? <button type="button" className="link" title={hint('openFiles')} onClick={() => { close(); run('openFiles') }}>Open as tabs</button></p>
+    </Dialog>
+  )
 }
 
 function Choose({ measurementId, done }: { measurementId: string; done: () => void }) {

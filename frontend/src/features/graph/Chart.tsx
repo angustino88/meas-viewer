@@ -8,6 +8,7 @@ import { type PlottedSignal, PROBES, useWorkspace, yKey } from '../workspace/sto
 import { dashOf, isOutline, markerPath, stepped } from '../workspace/style'
 import { distance, eachPoint, type Frame, place, trace } from './curve'
 import { axisTextRoom, axisTextWidth } from './fit'
+import { dotTimes, useGrid } from './grid'
 import { type Touch, touchCurves, useHover } from './hover'
 import { hasPoints, nearestSample, pointRadius } from './samples'
 import { compact, rangeFor, scaleKey, shownAxes, ticksBetween } from './scales'
@@ -45,7 +46,7 @@ export function Chart({ paneId, signals, bands, data, source, plot, height, axes
   const theme = useTheme((s) => s.theme)
   const samples = useWorkspace((s) => s.samples)
   const yRanges = useWorkspace((s) => s.yRanges)
-  const gridOn = useWorkspace((s) => s.grid)
+  const gridKind = useGrid((s) => s.grid)
   // Kept as text, so that a new selection changes nothing while all signals are in color.
   const gray = useWorkspace((s) => (s.show === 'color' && s.selected.length ? signals.filter((x) => !s.selected.includes(x.id)).map((x) => x.id).join() : ''))
   const width = axes * size + plot + RIGHT
@@ -60,10 +61,15 @@ export function Chart({ paneId, signals, bands, data, source, plot, height, axes
   const latest = useRef({ data, plot, height, selected })
   latest.current = { data, plot, height, selected }
   // Rebuild the chart only when its structure changes, never for new data or a new range.
-  const structure = JSON.stringify([theme, axes, paneId, samples, shown, bands, gridOn, size, gray, signals.map((s) => [s.id, s.color, s.style, s.discrete, s.unit, s.value_table])])
+  const structure = JSON.stringify([theme, axes, paneId, samples, shown, bands, gridKind, size, gray, signals.map((s) => [s.id, s.color, s.style, s.discrete, s.unit, s.value_table])])
 
   useEffect(() => {
-    const grid = { stroke: cssVar('--grid'), width: 1 }
+    const gridOn = gridKind !== 'none'
+    const dots = gridKind === 'dots' ? gridDots(shown[0], () => latest.current.plot) : null
+    const grid: uPlot.Axis.Grid = {
+      show: gridOn, stroke: cssVar(gridKind === 'dashes' ? '--grid-mark' : '--grid'), width: 1,
+      ...(gridKind === 'dashes' && { dash: [4, 5].map((n) => n * uPlot.pxRatio) }),
+    }
     const font = `500 12px ${cssVar('--font')}`
     const ofKey = new Map(keys.map((key) => [key, signals.flatMap((s, i) => (keyOf(s) === key ? [i] : []))]))
     const curves = createCurves(signals, keyOf, bands, new Set(gray.split(',')), samples, () => latest.current)
@@ -90,7 +96,7 @@ export function Chart({ paneId, signals, bands, data, source, plot, height, axes
       axes: [
         {
           // Labels are drawn once for all lanes, by TimeAxis. Here only the grid lines.
-          grid: { ...grid, show: gridOn }, size: 0, gap: 0, ticks: { show: false }, font,
+          grid: { ...grid, show: gridOn && !dots }, size: 0, gap: 0, ticks: { show: false }, font,
           splits: (_u, _i, min, max) => timeTicks({ start: min * 1e9, end: max * 1e9 }, latest.current.plot).ticks.map((t) => t / 1e9),
           values: (_u, splits) => splits.map(() => ''),
         },
@@ -104,7 +110,7 @@ export function Chart({ paneId, signals, bands, data, source, plot, height, axes
             stroke: own ? textPaintOf(members[0]!) : line,
             border: { show: size > 0, stroke: own ? paintOf(members[0]!) : line, width: own ? 2 : 1 },
             ticks: { show: size > 0, stroke: own ? paintOf(members[0]!) : line, width: 1, size: 4 },
-            grid: { ...grid, show: gridOn && i === 0 },
+            grid: { ...grid, show: gridOn && i === 0, ...(dots && { filter: dots.filter }) },
             space: table ? 15 : 26,
             // A label at the edge of a lane would be cut in half.
             filter: (u, splits) => splits.map((v) => {
@@ -119,6 +125,7 @@ export function Chart({ paneId, signals, bands, data, source, plot, height, axes
       // Only there so that uPlot keeps a scale for every unit.
       series: [{}, ...keys.map((key): uPlot.Series => ({ scale: key, paths: () => null, points: { show: false } }))],
       plugins: [
+        ...(dots ? [dots.plugin] : []),
         curves.plugin,
         bandAxis(bands.map((id) => signals.find((s) => s.id === id)!), keyOf, () => latest.current.height, size, shown.length * size, gridOn),
         axisLabels(() => { const s = signals.find((x) => x.id === useHover.getState().id); return s && keyOf(s) }, size ? [
@@ -419,6 +426,32 @@ function createCurves(signals: PlottedSignal[], keyOf: (s: PlottedSignal) => str
 
 /** As much of the name of a state as fits on an axis. */
 const stateName = (table: Record<string, string>, value: number, axis: number) => shorten(table[value] ?? '', axisTextRoom(axis), axisTextWidth)
+
+/** Dots in place of the lines of the grid. Their rows are at the numbers of the axis, or evenly spread when no axis says where. */
+function gridDots(key: string | undefined, plot: () => number) {
+  let rows: number[] = []
+  const color = cssVar('--grid-dot')
+  const plugin: uPlot.Plugin = {
+    hooks: {
+      drawAxes: (u) => {
+        const { ctx, bbox } = u
+        const { min, max } = u.scales.x!
+        if (min == null || max == null) return
+        const heights = key ? rows.map((v) => u.valToPos(v, key, true)) : Array.from({ length: Math.floor(bbox.height / (28 * uPlot.pxRatio)) }, (_, i) => bbox.top + (i + 0.5) * 28 * uPlot.pxRatio)
+        const dot = Math.max(1, Math.round(1.6 * uPlot.pxRatio))
+        ctx.save()
+        ctx.fillStyle = color
+        for (const t of dotTimes({ start: min * 1e9, end: max * 1e9 }, plot())) {
+          const x = Math.round(u.valToPos(t / 1e9, 'x', true) - dot / 2)
+          for (const y of heights) ctx.fillRect(x, Math.round(y - dot / 2), dot, dot)
+        }
+        ctx.restore()
+      },
+    },
+  }
+  // uPlot asks which lines it shall draw, just before `drawAxes`: none, but this is where they are.
+  return { plugin, filter: (_u: uPlot, splits: number[]) => { rows = splits; return [] } }
+}
 
 /** The axis of stacked signals: one column, in which every signal has its part. */
 function bandAxis(signals: PlottedSignal[], keyOf: (s: PlottedSignal) => string, laneHeight: () => number, size: number, offset: number, gridOn: boolean): uPlot.Plugin {

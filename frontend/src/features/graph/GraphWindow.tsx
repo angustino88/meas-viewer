@@ -14,6 +14,7 @@ import { axisWidth, legendLayout, tableWidth, textWidth } from './fit'
 import { Lane } from './Lane'
 import { DRAG_TYPE } from './LegendRow'
 import { Overview } from './Overview'
+import { Player } from './Player'
 import { usePan } from './pan'
 import { ProbeLayer } from './ProbeLayer'
 import { SampleTip } from './SampleTip'
@@ -174,6 +175,7 @@ export function GraphWindow({ measurementId, canLog, needsDbc, mine }: { measure
       <SampleTip values={values} current={current} />
       <StylePanel mine={mine} />
       {!empty && <Overview measurementId={measurementId} left={left} width={plot} />}
+      <Player />
     </section>
   )
 }

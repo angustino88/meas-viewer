@@ -30,7 +30,6 @@ export interface Display {
   computed: SavedComputed[] // created in recordings that do not have them
   axisMode: AxisMode
   single: boolean
-  grid: boolean
   yAxis: boolean
   samples: boolean
   method: Method
@@ -111,8 +110,8 @@ export function capture(s: State, groups: Group[], others = comparedSources(), u
     }
   })
   for (const id of used) if (byId.has(id)) addComputed(byId.get(id)!)
-  const { axisMode, single, grid, yAxis, samples, method } = s
-  return { version: 1, panes: panes.filter((p) => p.signals.length), computed: [...computed.values()], axisMode, single, grid, yAxis, samples, method }
+  const { axisMode, single, yAxis, samples, method } = s
+  return { version: 1, panes: panes.filter((p) => p.signals.length), computed: [...computed.values()], axisMode, single, yAxis, samples, method }
 }
 
 /**
@@ -162,8 +161,8 @@ export function apply(display: Display, groups: Group[], others = comparedSource
     useWorkspace.setState({ signals, panes: [...old.panes, ...panes], yRanges, bands })
     return missing
   }
-  const { axisMode, single, grid, yAxis, samples, method } = display
-  useWorkspace.setState({ signals, panes, yRanges, bands, axisMode, single, grid, yAxis, samples, method, active: null, selected: [], show: 'all', history: [], home: null, removed: [] })
+  const { axisMode, single, yAxis, samples, method } = display
+  useWorkspace.setState({ signals, panes, yRanges, bands, axisMode, single, yAxis, samples, method, active: null, selected: [], show: 'all', history: [], home: null, removed: [] })
   return missing
 }
 
@@ -204,7 +203,7 @@ export function parseDisplay(value: unknown): Display | null {
     })),
     computed: Array.isArray(saved.computed) ? saved.computed.filter((c) => isObject(c) && typeof c.name === 'string' && typeof c.formula === 'string' && isObject(c.inputs) && Object.values(c.inputs).every(isRef)) : [],
     axisMode: saved.axisMode === 'x' || saved.axisMode === 'y' ? saved.axisMode : 'xy',
-    single: flag(saved.single, false), grid: flag(saved.grid, true), yAxis: flag(saved.yAxis, true), samples: flag(saved.samples, true),
+    single: flag(saved.single, false), yAxis: flag(saved.yAxis, true), samples: flag(saved.samples, true),
     method: ['previous', 'nearest', 'linear', 'exact'].includes(saved.method as string) ? saved.method! : 'previous',
   }
 }
