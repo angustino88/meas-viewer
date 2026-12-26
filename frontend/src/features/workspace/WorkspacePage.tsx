@@ -25,6 +25,7 @@ import { stopPlay } from '../analysis/play'
 import { resetVehicle } from '../analysis/vehicle'
 import { VehiclePanel } from '../analysis/VehiclePanel'
 import { XyPanel } from '../analysis/XyPanel'
+import { FeedbackButton } from '../feedback/FeedbackButton'
 import { UploadsButton } from '../files/UploadList'
 import { GraphWindow } from '../graph/GraphWindow'
 import { VideoDialog } from '../graph/VideoDialog'
@@ -152,6 +153,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
         <IconButton icon="sidebar" className={list ? 'on' : ''} label={hint('list')} aria-pressed={list} onClick={() => run('list')} />
         <IconButton icon="panel" className={bottom ? 'on' : ''} label={hint('panel')} aria-pressed={!!bottom} onClick={() => run('panel')} />
         <IconButton icon="keyboard" label={hint('help')} onClick={() => run('help')} />
+        <FeedbackButton compact />
         <ThemeButton />
         <UserMenu />
       </header>

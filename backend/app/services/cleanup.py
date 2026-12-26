@@ -12,6 +12,7 @@ from app.core.config import get_settings
 from app.core.db import session_scope
 from app.domain.models import (
     ChannelGroup,
+    FeedbackPicture,
     GroupState,
     Job,
     JobState,
@@ -168,8 +169,8 @@ def _remove_orphans() -> int:
     storage, removed = get_storage(), 0
     old = time.time() - 24 * 3600
     with session_scope() as s:
-        known = set(s.scalars(select(Measurement.id)))
-    for folder in ("uploads-tmp", "originals", "processed", "tmp"):
+        known = {*s.scalars(select(Measurement.id)), *s.scalars(select(FeedbackPicture.id))}
+    for folder in ("uploads-tmp", "originals", "processed", "feedback", "tmp"):
         for path in (storage.root / folder).iterdir():
             if path.name in known or path.stat().st_mtime > old:
                 continue

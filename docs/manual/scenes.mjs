@@ -6,6 +6,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { requests } from './requests.mjs'
 import { report } from './report.mjs'
 import { WEB, WORK } from './app.mjs'
 import { signIn } from './setup.mjs'
@@ -710,6 +711,41 @@ export const SCENES = {
     await button('Learned signals').click()
     await page.waitForSelector('.learned-dialog[open] tbody tr')
     return around('.learned-dialog', 0)
+  },
+
+  // ------------------------------------------------------------------ feedback
+  feedback: async ({ files, open, size, page, button, dialog }) => {
+    await size(1240, 800)
+    await requests(page, 'Bob Example')
+    await open('mf4', { lanes: ['EngineSpeed', 'VehicleSpeed', 'EngineState', 'KnockSensor'] })
+    const picture = await page.screenshot()
+    await files('drives')
+    await button(/^Feedback/, false).click()
+    await page.getByLabel('Pictures').setInputFiles({ name: 'export.png', mimeType: 'image/png', buffer: picture })
+    await page.getByLabel('Title').fill('The export stops at 80%')
+    await page.locator('.feedback-dialog textarea').fill('I have exported four signals of vehicle.blf as CSV. The bar stops at 80%, and nothing is saved.\nI expected a file.')
+    return dialog()
+  },
+  'feedback-requests': async ({ size, page, around }) => {
+    await size(1240, 500)
+    await requests(page, 'Bob Example')
+    await page.goto(`${WEB}/#/feedback`)
+    await page.waitForSelector('.feedback-title')
+    return around(['.appbar', '.feedback-page main'], 0)
+  },
+  'feedback-board': async ({ size, page }) => {
+    await size(1400, 560)
+    await requests(page)
+    await page.goto(`${WEB}/#/feedback/board`)
+    await page.waitForSelector('.board-card')
+  },
+  'feedback-request': async ({ open, size, page, dialog }) => {
+    await size(1240, 900)
+    await open('mf4', { lanes: ['EngineSpeed', 'VehicleSpeed', 'EngineState', 'KnockSensor'] })
+    const [first] = await requests(page, undefined, await page.screenshot())
+    await page.goto(`${WEB}/#/feedback/board/${first.number}`)
+    await page.waitForSelector('.request li')
+    return dialog()
   },
 
   // ------------------------------------------------------------------ administration

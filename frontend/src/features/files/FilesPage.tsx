@@ -8,6 +8,7 @@ import { formatBytes, formatCount, formatSeconds, formatStart } from '../../shar
 import { FormatBadge, Icon, IconButton, Notice, ThemeButton } from '../../shared/ui'
 import { CheckCell } from '../checks/CheckCell'
 import { ChecksDialog } from '../checks/ChecksDialog'
+import { FeedbackButton } from '../feedback/FeedbackButton'
 import { Guide } from '../guide/Guide'
 import { liveAddress } from '../live/state'
 import { useMe, UserMenu } from '../login/Login'
@@ -128,6 +129,7 @@ export function FilesPage({ at }: { at: Place | null }) {
         {admin && <button type="button" title="The report about all workspaces and people, and their roles" onClick={() => { location.hash = '#/admin' }}><Icon name="chart" /> Administration</button>}
         <button type="button" onClick={() => useLayout.setState({ guide: 'start' })}><Icon name="guide" /> Guide</button>
         <a className="button" href="#/manual" target="_blank" title="Everything step by step, in a new tab"><Icon name="book" /> Manual</a>
+        <FeedbackButton />
         <ThemeButton />
         <UserMenu />
       </header>

@@ -60,6 +60,9 @@ const ICONS = {
   scatter: 'M4 4v16h16M9 15h.010M12 11h.010M15 13h.010M13 7h.010M18 8h.010',
   compare: 'M3 8c3-4 5 4 9 0s6-4 9 0M3 16h4l2-3 4 6 2-3h6',
   comment: 'M4 5h16v11h-9l-4 4v-4H4z',
+  feedback: 'M4 5h16v11h-9l-4 4v-4H4zM12 7.500v3.500M12 13.500v.010',
+  bug: 'M8 10h8v5a4 4 0 01-8 0zM9.500 10V8.500a2.500 2.500 0 015 0V10M3.500 13H8M16 13h4.500M5 20l3.500-2.500M19 20l-3.500-2.500M5 6.500L8 10M19 6.500L16 10',
+  question: 'M12 3a9 9 0 100 18 9 9 0 000-18zM9.500 9.500a2.500 2.500 0 115 0c0 1.700-2.500 2-2.500 4M12 16.500v.010',
   bookmark: 'M7 4h10v16l-5-4-5 4z',
   full: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
   video: 'M4 7h11v10H4zM15 11l5-3v8l-5-3',
@@ -114,7 +117,8 @@ export const Spinner = ({ label }: { label: string }) => (
   <span className="spinner" role="status"><i aria-hidden="true" />{label}</span>
 )
 
-export function Dialog({ title, open, onClose, className = '', children }: { title: string; open: boolean; onClose: () => void; className?: string; children: ReactNode }) {
+/** `actions` are in the row of the title. */
+export function Dialog({ title, actions, open, onClose, className = '', children }: { title: string; actions?: ReactNode; open: boolean; onClose: () => void; className?: string; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const id = useId()
   useEffect(() => {
@@ -127,6 +131,7 @@ export function Dialog({ title, open, onClose, className = '', children }: { tit
       <div>
         <header>
           <h2 id={id}>{title}</h2>
+          {open && actions}
           <IconButton icon="close" label="Close" onClick={onClose} />
         </header>
         {open && children}

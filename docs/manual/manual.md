@@ -24,7 +24,8 @@ You need a current browser, such as Edge, Chrome or Firefox, and your company ac
 | See trouble codes (DTCs), and read other diagnostics of a tester | [Diagnostics](#diagnostics) |
 | See the car, the traffic and the driver assistance | [The vehicle view](#vehicle) |
 | Let an AI find signals | [AI suggestions](#ai) |
-| Manage people and storage | [Administration](#administration) |
+| Report a problem, ask for a feature, or get help | [Feedback](#feedback) |
+| Manage people, storage and the feedback of others | [Administration](#administration) |
 | Look something up | [Keys](#keys), [Limits](#limits), [Questions and answers](#faq) |
 
 Words in **bold** are written like this on the screen. Keys look like `Ctrl` `K`.
@@ -81,6 +82,7 @@ You stay signed in for 12 hours. Your recordings are private until you share the
 
 - **Guide**, at the top right or with `Shift` `F1`, explains the most common tasks step by step, with pictures.
 - **Manual**, at the top right of the list of files, opens this manual in a new tab. **More in the manual** in the guide goes to the chapter about the task. Search it at the top left, or save it with **Print or save as PDF**.
+- **Feedback**, at the top of every page, asks the administrators for help, and tells them what is wrong or missing. See [Feedback](#feedback).
 - `Ctrl` `K` finds every command and every signal by its name.
 - `F1` lists all keys. When you point at a button, you see its name and its key.
 
@@ -1208,6 +1210,44 @@ What people confirm with **Keep these signals** or in a search is remembered in 
 
 ![What people in this workspace have confirmed](learned-signals.png)
 
+# Feedback {#feedback}
+
+Something is wrong, you miss something, or you do not know how to go on? Tell the administrators, without leaving the page where you are.
+
+## Report or ask {#feedback-send}
+
+1. Click **Feedback** at the top of the page. In a recording, it is the speech bubble at the top right, or `F2`.
+2. Choose what it is about, see the table below.
+3. Enter a short **Title**, and answer the question below it.
+4. A picture often says more than words. Click **Add picture**, paste a screenshot with `Ctrl+V`, or drop a file on the page.
+5. Click **Send**.
+
+| Choose | When |
+|---|---|
+| **Bug** | Something is wrong, or does not work |
+| **New feature** | Meadas cannot do something that you need |
+| **Improvement** | Meadas can do it, but could do it better |
+| **Support** | You have a question, or need help |
+
+![The form for a bug, a wish or a question](feedback.png)
+
+- You can add 5 pictures at once: PNG, JPEG or WebP, with up to 5 MB each. Check first that they show nothing private. The small cross removes a picture again.
+- **Also send the page, version and browser** helps to find a bug. Point at it to see what is sent. From the address, administrators can open the same recording. Take the tick away if you do not want to send it.
+- You can close the form to look something up. What you have written is still there when you open it again, until you load the page again or sign out.
+- When a page could not be shown at all, click **Report this problem** there. The technical details are already in the form.
+
+## Your requests {#feedback-requests}
+
+**Feedback**, **Your requests** lists all that you have sent, and its state: **New**, **Planned**, **In progress**, **Done** or **Declined**. Click a title to read the answers, and to write a comment, also with pictures. Click a picture to see it in full size.
+
+Each request has a number, such as **#12**. Name it when you talk to an administrator, or send the address of the open request. A number is never used again.
+
+![What you have sent, and how far it is](feedback-requests.png)
+
+- A number on the button **Feedback** says that something is new: an answer, or another state. In the list, these requests have the word **Updated**. There is no e-mail.
+- Only you and the administrators can see your requests, the comments and the pictures.
+- You can delete a request as long as it is **New** and nobody has answered.
+
 # Administration {#administration}
 
 Administrators have **Administration** at the top of the list of files. It shows the disk, recordings, workspaces and people for the last 7 to 365 days, and what needs a look.
@@ -1221,6 +1261,26 @@ Administrators have **Administration** at the top of the list of files. It shows
 - **Print or save as PDF**, or save the lists as CSV.
 
 ![Workspaces and people](report-lists.png)
+
+## Feedback board {#feedback-board}
+
+**Feedback board**, at the top of **Administration**, has the [feedback](#feedback) of everyone. You also get there with **Feedback**, **Board**. The number on the button **Feedback** includes the requests that are new or wait for an answer.
+
+![The board with the requests of everyone](feedback-board.png)
+
+1. Drag a card to another column to change its state. The person sees it.
+2. Click a card to read it, and to answer. There you can also choose the **State**, the **Priority**, who it is **Assigned to**, and the **Kind**.
+3. Use the search, **Kind** and **Assigned to** above the board to see only some of the cards. The search also finds a number, such as `#12`.
+
+![One request with its answers](feedback-request.png)
+
+- **Waits for an answer** means that the person has written after your last answer. These cards come first in their column, then those with a high priority, then the oldest.
+- The person sees the state and the comments, but not the priority and not who it is assigned to.
+- Only administrators can be chosen under **Assigned to**.
+- **The page where it was written** opens the same page, also a recording of this person.
+- The board shows the last 200 requests that are done or declined. Search for the number of an older one, and click **Open** below the board.
+
+## Settings of the server {#server-settings}
 
 The installation, the login and all settings of the server are described in the file `README.md` of the project.
 
@@ -1260,6 +1320,7 @@ The installation, the login and all settings of the server are described in the 
 | `Alt` `PageDown` / `Alt` `PageUp` | Next / previous file |
 | `P` / `Ctrl` `Enter` | Lower panel / signal list on or off |
 | `F1` / `Shift` `F1` | All keys / guide |
+| `F2` | Feedback |
 
 # Limits {#limits}
 
@@ -1277,6 +1338,8 @@ The installation, the login and all settings of the server are described in the 
 | Windows that work together | 50 |
 | Values in one export | 10 million |
 | Messages in **Diagnostics** | The first 100,000 |
+| Open requests of a person in **Feedback** | 100 |
+| Pictures in a request | 5 at once, 50 with all comments, 5 MB each |
 | Stay signed in | 12 hours |
 
 Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and K-Line, raw CAN frames inside MF4 files, and J1939 messages longer than 8 bytes.

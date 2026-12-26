@@ -7,6 +7,7 @@ import { formatBytes, formatCount } from '../../shared/format'
 import { printPage } from '../../shared/print'
 import { Icon, Notice, Spinner, ThemeButton } from '../../shared/ui'
 import { csvText } from '../analysis/busTable'
+import { FeedbackButton } from '../feedback/FeedbackButton'
 import { refreshFiles, UndoBar, useUndo } from '../files/Trash'
 import { useMe, UserMenu } from '../login/Login'
 import { SpaceDialog } from '../spaces/SpaceDialog'
@@ -29,6 +30,7 @@ export function AdminPage() {
         <Icon name="wave" size={20} />
         <h1>Meadas</h1>
         <span className="spacer" />
+        <FeedbackButton />
         <ThemeButton />
         <UserMenu />
       </header>
@@ -39,6 +41,7 @@ export function AdminPage() {
           <label className="inline">Time
             <select value={days} onChange={(e) => setDays(Number(e.target.value))}>{PERIODS.map((n) => <option key={n} value={n}>Last {n} days</option>)}</select>
           </label>
+          <button type="button" title="What users have reported and asked for" onClick={() => { location.hash = '#/feedback/board' }}><Icon name="columns" /> Feedback board</button>
           <span className="spacer" />
           <span className="muted small printed">{new Date().toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</span>
           <button type="button" disabled={!report.data} title="On paper, or as a PDF file" onClick={() => printPage()}><Icon name="download" /> Print or save as PDF</button>
