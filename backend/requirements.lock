@@ -113,8 +113,6 @@ odxtools==11.8.0
     # via meas-viewer-backend (pyproject.toml)
 opentelemetry-api==1.46.2
     # via fastapi
-orjson==3.13.0
-    # via meas-viewer-backend (pyproject.toml)
 packaging==26.4
     # via
     #   deprecation

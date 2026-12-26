@@ -1,6 +1,5 @@
 """The same search in many recordings. The browser asks for one recording after the other."""
 
-import orjson
 from fastapi import APIRouter, HTTPException, Response
 from sqlalchemy import func, select
 
@@ -15,6 +14,7 @@ from app.api.schemas import (
     SignalLinkOut,
 )
 from app.api.v1.signals import _conditions, _json, _not_ready, _signals
+from app.core.json import dump
 from app.domain.models import SavedSearch, SignalLink, User, utcnow
 from app.query import hits
 from app.services import conversion, databases, event_search, learned, matching
@@ -181,7 +181,7 @@ def get_search(search_id: str, s: Db, user: CurrentUser) -> SavedSearchFull:
 @router.put("/searches")
 def save_search(body: DisplayIn, s: Db, user: CurrentUser) -> SavedSearchOut:
     """Create a search, or replace the one with this name."""
-    if len(orjson.dumps(body.content)) > MOST_BYTES:
+    if len(dump(body.content)) > MOST_BYTES:
         raise HTTPException(
             413, "There are too many results to save them. List fewer hits of each recording."
         )

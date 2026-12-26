@@ -1495,6 +1495,9 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 
 # Questions and answers {#faq}
 
+**The graph says that a signal of my MF4 file cannot be shown.**
+: Its values are of a kind that Meadas cannot draw, or the file calculates them with a formula that Meadas does not know. Meadas then shows nothing, because the numbers would be wrong. All other signals of the file work.
+
 **I see no signals in my BLF or ASC file.**
 : Attach a DBC or ARXML file, see [Attach a DBC or ARXML file](#attach). A log does not have the names of signals.
 

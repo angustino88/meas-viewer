@@ -1,7 +1,6 @@
 from pathlib import Path
 
 import numpy as np
-import orjson
 from fastapi import APIRouter, HTTPException, Response
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
@@ -10,6 +9,7 @@ from app.api.deps import CurrentUser, Db, Storage, ready_measurement
 from app.api.reads import Read, shared
 from app.api.schemas import EventQuery, ProbeQuery, SignalQuery, StatisticsQuery, StepQuery
 from app.core.config import get_settings
+from app.core.json import dump
 from app.domain.models import ChannelGroup, Signal
 from app.query import series
 from app.services import conversion, event_search, roles
@@ -35,9 +35,7 @@ def _signals(s, measurement_id: str, ids: list[str]) -> list[Signal]:
 
 
 def _json(content, status: int = 200) -> Response:
-    # orjson writes NumPy arrays directly, and NaN as null.
-    body = orjson.dumps(content, option=orjson.OPT_SERIALIZE_NUMPY)
-    return Response(body, status, media_type="application/json")
+    return Response(dump(content), status, media_type="application/json")
 
 
 def _not_ready(x: Signal) -> dict | None:

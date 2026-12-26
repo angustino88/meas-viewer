@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     admins: list[str] = []
     session_hours: int = 12
     cookie_secure: bool = True
+    # The list of all endpoints at /api/docs. Without a login, so only for development.
+    api_docs: bool = False
     # Originals and converted data in all workspaces of one person, by the role, see
     # services/roles.py.
     visitor_quota_bytes: int = Field(default=5 * GB, ge=0)
