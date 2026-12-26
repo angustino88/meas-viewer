@@ -135,8 +135,6 @@ What happens in special cases:
   more is stored than the limit, all of it can still be opened and downloaded, but nothing can be added, also not by others in these workspaces.
 - **A visitor who can edit the workspace of a member** can upload into it. That counts for the owner. Keeping recordings and sharing still need a member.
 - **A new owner** of a workspace has to be a member.
-- **Update from a version without visitors:** who has signed in before the update becomes a member. The limit was 100 GB for everyone, so somebody can be above the new one.
-  The report shows who, under **To look at**. Set `MEMBER_QUOTA_BYTES` to keep the old limit.
 
 | Setting | Bytes for all own workspaces of a person | Standard |
 |---|---|---|

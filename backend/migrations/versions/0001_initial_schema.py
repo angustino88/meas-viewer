@@ -71,7 +71,9 @@ def upgrade() -> None:
         sa.Column("username", sa.String(length=255), nullable=False),
         sa.Column("display_name", sa.String(length=255), nullable=False),
         sa.Column("active", sa.Boolean(), nullable=False),
-        sa.Column("role", sa.String(length=8), server_default="user", nullable=False),
+        sa.Column("role", sa.String(length=8), nullable=False),
+        sa.Column("email", sa.String(length=255), nullable=True),
+        sa.Column("no_mail", sa.JSON(), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("last_login_at", sa.DateTime(timezone=True), nullable=False),
         sa.PrimaryKeyConstraint("id"),
@@ -87,6 +89,68 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
     )
     op.create_index(op.f("ix_vehicle_setups_owner"), "vehicle_setups", ["owner"], unique=False)
+    op.create_table(
+        "membership_requests",
+        sa.Column("id", sa.String(length=32), nullable=False),
+        sa.Column("user_id", sa.String(length=32), nullable=False),
+        sa.Column("reason", sa.Text(), nullable=False),
+        sa.Column("state", sa.String(length=8), nullable=False),
+        sa.Column("answer", sa.Text(), nullable=False),
+        sa.Column("unseen", sa.Boolean(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("decided_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("decided_by_id", sa.String(length=32), nullable=True),
+        sa.ForeignKeyConstraint(
+            ["user_id"], ["users.id"], name="fk_membership_user", ondelete="CASCADE"
+        ),
+        sa.ForeignKeyConstraint(["decided_by_id"], ["users.id"], name="fk_membership_decided_by"),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(op.f("ix_membership_requests_state"), "membership_requests", ["state"])
+    op.create_index(op.f("ix_membership_requests_user_id"), "membership_requests", ["user_id"])
+    op.create_index(
+        "uq_membership_waiting",
+        "membership_requests",
+        ["user_id"],
+        unique=True,
+        sqlite_where=sa.text("state = 'waiting'"),
+        postgresql_where=sa.text("state = 'waiting'"),
+    )
+    op.create_table(
+        "notifications",
+        sa.Column("id", sa.String(length=32), nullable=False),
+        sa.Column("user_id", sa.String(length=32), nullable=False),
+        sa.Column("topic", sa.String(length=16), nullable=False),
+        sa.Column("about", sa.String(length=100), nullable=False),
+        sa.Column("title", sa.String(length=300), nullable=False),
+        sa.Column("text", sa.Text(), nullable=False),
+        sa.Column("link", sa.String(length=200), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("read_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("mail", sa.String(length=8), nullable=False),
+        sa.Column("mail_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("mail_tries", sa.Integer(), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["user_id"], ["users.id"], name="fk_notification_user", ondelete="CASCADE"
+        ),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(op.f("ix_notifications_about"), "notifications", ["about"])
+    op.create_index("ix_notifications_user", "notifications", ["user_id", "created_at"])
+    op.create_index("ix_notifications_mail", "notifications", ["mail", "mail_at"])
+    op.create_table(
+        "role_changes",
+        sa.Column("id", sa.String(length=32), nullable=False),
+        sa.Column("user_id", sa.String(length=32), nullable=False),
+        sa.Column("by_id", sa.String(length=32), nullable=False),
+        sa.Column("before", sa.String(length=8), nullable=False),
+        sa.Column("after", sa.String(length=8), nullable=False),
+        sa.Column("at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(["user_id"], ["users.id"], name="fk_role_change_user"),
+        sa.ForeignKeyConstraint(["by_id"], ["users.id"], name="fk_role_change_by"),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(op.f("ix_role_changes_at"), "role_changes", ["at"])
     op.create_table(
         "saved_searches",
         sa.Column("id", sa.String(length=32), nullable=False),
@@ -706,6 +770,16 @@ def downgrade() -> None:
     op.drop_table("user_sessions")
     op.drop_index(op.f("ix_saved_searches_owner_id"), table_name="saved_searches")
     op.drop_table("saved_searches")
+    op.drop_index(op.f("ix_role_changes_at"), table_name="role_changes")
+    op.drop_table("role_changes")
+    op.drop_index("ix_notifications_user", table_name="notifications")
+    op.drop_index("ix_notifications_mail", table_name="notifications")
+    op.drop_index(op.f("ix_notifications_about"), table_name="notifications")
+    op.drop_table("notifications")
+    op.drop_index("uq_membership_waiting", table_name="membership_requests")
+    op.drop_index(op.f("ix_membership_requests_user_id"), table_name="membership_requests")
+    op.drop_index(op.f("ix_membership_requests_state"), table_name="membership_requests")
+    op.drop_table("membership_requests")
     op.drop_index(op.f("ix_vehicle_setups_owner"), table_name="vehicle_setups")
     op.drop_table("vehicle_setups")
     op.drop_table("users")
