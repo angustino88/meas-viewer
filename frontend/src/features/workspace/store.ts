@@ -58,7 +58,6 @@ interface WorkspaceState extends Scaling {
   axisMode: AxisMode
   single: boolean // zoom, fit and home change only the Y axes of the selected signals
   show: 'all' | 'color' | 'only' // selected signals: as all others, in color, or only them
-  grid: boolean
   yAxis: boolean
   history: Scaling[] // for "back"
   home: Scaling | null
@@ -124,7 +123,7 @@ const initial = {
   signals: {}, panes: [], duration: null, compared: [], full: null, view: null, probes: null,
   probeCount: 1 as const, activeProbe: 'p1' as const, dragging: false, method: 'previous' as const,
   active: null, selected: [], yRanges: {}, bands: {}, history: [], home: null, spans: {}, seeking: true, removed: [], samples: true,
-  axisMode: 'xy' as const, single: false, show: 'all' as const, grid: true, yAxis: true,
+  axisMode: 'xy' as const, single: false, show: 'all' as const, yAxis: true,
 }
 
 /** Keep a range inside the recording without changing its length when possible. */

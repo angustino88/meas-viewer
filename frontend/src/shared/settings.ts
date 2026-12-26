@@ -4,8 +4,8 @@ import { api } from '../api/client'
  * What a user has set for all recordings. The server keeps it, so that it is the same on every PC. The browser has a
  * copy, which is read when the page starts and used when the server cannot be reached.
  */
-export type SettingKey = 'signal-styles' | 'trace-columns' | 'bus-missing-frames' | 'search' | 'ai-where'
-const KEYS: SettingKey[] = ['signal-styles', 'trace-columns', 'bus-missing-frames', 'search', 'ai-where']
+export type SettingKey = 'signal-styles' | 'trace-columns' | 'bus-missing-frames' | 'search' | 'ai-where' | 'grid'
+const KEYS: SettingKey[] = ['signal-styles', 'trace-columns', 'bus-missing-frames', 'search', 'ai-where', 'grid']
 const OWNER = 'settings-user' // whose copy it is
 const SOON = 1000
 const AGAIN = 15_000

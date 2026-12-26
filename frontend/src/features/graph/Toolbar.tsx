@@ -1,6 +1,7 @@
 import { IconButton, type IconName } from '../../shared/ui'
 import { type Command, hint, run } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
+import { GridMenu } from './GridMenu'
 import { dataTime } from './scaling'
 
 export const Tool = ({ icon, command, disabled }: { icon: IconName; command: Command; disabled?: boolean }) => (
@@ -50,6 +51,7 @@ export function Toolbar() {
       <div className="tool-group">
         <IconButton icon="only" className={show === 'only' ? 'on' : ''} aria-pressed={show === 'only'} label={hint('only')} disabled={!active} onClick={() => run('only')} />
         <IconButton icon="dots" className={samples ? 'on' : ''} aria-pressed={samples} label={hint('marks')} onClick={() => run('marks')} />
+        <GridMenu />
       </div>
       <span className="spacer" />
       <div className="tool-group">

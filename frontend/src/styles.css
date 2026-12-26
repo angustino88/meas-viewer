@@ -21,7 +21,7 @@
   --plot: #ffffff;
   --line: #ccd3da;
   --edge: #84909b; /* fields to fill in: 3:1 against everything around them */
-  --grid: #e6eaee;
+  --grid: #e6eaee; --grid-mark: #bcc5cd; --grid-dot: #909ca7; /* dashes and dots are less than a line, so they are darker */
   --text: #141b22;
   --text-2: #55616d;
   --strong: #1c2630; /* main button */
@@ -59,7 +59,7 @@
   --plot: #151b21;
   --line: #36424e;
   --edge: #6b7986;
-  --grid: #242d36;
+  --grid: #242d36; --grid-mark: #46535f; --grid-dot: #6b7986;
   --text: #e9eef2;
   --text-2: #a3afbb;
   --strong: #e9eef2;
@@ -502,6 +502,7 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .segmented button:hover:not(:disabled) { border-color: transparent; color: var(--text); }
 .segmented [aria-pressed='true'], .segmented [aria-pressed='true']:hover:not(:disabled) { background: var(--plot); border-color: var(--on); color: var(--on-text); }
 .toggle[aria-pressed='true'], .toggle[aria-pressed='true']:hover:not(:disabled) { background: var(--on-soft); border-color: var(--on); color: var(--on-text); }
+@container (max-width: 900px) { .toolbar .segmented button { padding: 0 6px; } }
 .player { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; flex: none; min-height: 32px; padding: 3px 10px; background: var(--chrome); border-top: 1px solid var(--line); container-type: inline-size; }
 .player-buttons { display: flex; align-items: center; gap: 2px; }
 .player :is(button, select, input) { height: 24px; font-size: 13px; }
@@ -1250,6 +1251,12 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .trace-sheet.fixed .columns-button { grid-column: 1 / 4; }
 .columns-menu button { justify-content: flex-start; gap: 8px; }
 .columns-menu i { width: 14px; display: grid; }
+.grid-menu { min-width: 150px; }
+.grid-menu button { height: 30px; }
+.grid-sample { flex: none; margin-right: 4px; background: var(--plot); border: 1px solid var(--line); border-radius: 2px; }
+.grid-sample path { fill: none; stroke: var(--grid-mark); }
+.grid-sample.dashes path { stroke: var(--text-2); stroke-dasharray: 3 3; }
+.grid-sample circle { fill: var(--text-2); }
 /* Pinned rows. They are above the parts of other rows that stay in place sideways. */
 .trace-item.pinned { display: contents; }
 .trace-item.pinned.last > .trace-row { border-bottom: 1px solid var(--text-2); }

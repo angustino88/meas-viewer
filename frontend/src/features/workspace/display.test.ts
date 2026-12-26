@@ -41,7 +41,7 @@ it('opens a display with another recording', () => {
   draw(one)
   const [lane] = state().panes
   state().setStyle(['1b'], { color: 5, width: 3 })
-  useWorkspace.setState({ yRanges: { [`${lane!.id}|unit:V`]: [0, 5], [`${lane!.id}|state:1s`]: [1, 6] }, bands: { [lane!.id]: ['1b', '1a'] }, grid: false })
+  useWorkspace.setState({ yRanges: { [`${lane!.id}|unit:V`]: [0, 5], [`${lane!.id}|state:1s`]: [1, 6] }, bands: { [lane!.id]: ['1b', '1a'] }, yAxis: false })
   const display = parseDisplay(JSON.parse(JSON.stringify(capture(state(), one))))!
 
   state().reset()
@@ -51,7 +51,7 @@ it('opens a display with another recording', () => {
   expect(state().yRanges).toEqual({ [`${id}|unit:V`]: [0, 5], [`${id}|state:2s`]: [1, 6] })
   expect(state().bands).toEqual({ [id]: ['2b', '2a'] })
   expect(state().signals['2b']).toMatchObject({ color: 5, style: { width: 3 }, groupId: '2g1' })
-  expect(state().grid).toBe(false)
+  expect(state().yAxis).toBe(false)
 })
 
 it('names what a recording does not have, and leaves empty lanes out', () => {
@@ -86,7 +86,7 @@ it('creates the computed signals of a display where they are missing', async () 
 
 it('does not trust what was saved', () => {
   for (const bad of [null, 1, [], {}, { version: 2, panes: [] }, { version: 1, panes: [{}] }, { version: 1, panes: [{ signals: [{ name: 'x' }] }] }]) expect(parseDisplay(bad)).toBeNull()
-  expect(parseDisplay({ version: 1, panes: [], method: 'x', grid: 'yes' })).toMatchObject({ method: 'previous', grid: true, computed: [] })
+  expect(parseDisplay({ version: 1, panes: [], method: 'x', yAxis: 'yes' })).toMatchObject({ method: 'previous', yAxis: true, computed: [] })
 })
 
 it('opens a recording as it was left', () => {

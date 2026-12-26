@@ -293,7 +293,7 @@ one. Click its name above the list of files to go to another one or to create on
 - In a shared workspace, the name below the upload date says who has uploaded a recording.
 - What is deleted stays under **Recently deleted** for 7 days (`MV_TRASH_DAYS`) and does not count for the limit. When the disk is
   almost full, it is removed earlier. Recordings that nobody has opened for 14 days are deleted at once.
-- How you left the graph of a recording, the colors of signals, the columns of the trace and the way you search are kept on the server
+- How you left the graph of a recording, the colors of signals, the columns of the trace, the grid and the way you search are kept on the server
   for you alone, so they are the same on every PC. Save a display to share them.
 
 ### Administration
@@ -454,6 +454,7 @@ recording shows it at the top. The cross hides it for this recording, in this br
 | Move both probes | Hold one with the left button, and press the middle button too; or `Ctrl` `Shift` with the arrow keys |
 | See the exact samples | Select the signal and zoom in until its points appear (`M` switches them off), then point at one: value, time, index and distance to the previous sample |
 | Go from sample to sample | Select a signal, then `<` and `>` or the buttons on both sides of the play button |
+| Change the grid | The grid button in the toolbar: **Lines**, **Dashes**, **Dots** or **No grid**. `G` hides it and shows it again. It is for all recordings, and also in saved images and videos |
 | Read one of many curves | Point at it: only this signal is highlighted, and only its value is shown |
 | Find a curve | Point at its row in the legend, or click the curve to jump to its row |
 | Find anything | `Ctrl` `K`, then type a command or the name of a signal |
@@ -578,7 +579,7 @@ the others see the same. The [comparison of two databases](#reading-and-comparin
 
 | Seen by all | Own for each person |
 |---|---|
-| Signals, lanes, colors, limits and Y axes | Dark mode, and the size of the window and its panels |
+| Signals, lanes, colors, limits and Y axes | Dark mode, the grid, and the size of the window and its panels |
 | Time range, probes and selected signals | How far the lists, and the trace in fixed position, are scrolled |
 | The open panel and the choices in it | Dialogs, exports and videos |
 | Recordings to compare with | Columns of the trace |

@@ -44,11 +44,11 @@ it('exports the selected signals, and adds them to the graph of another recordin
 
   open('two', two)
   add(two, 0, 0)
-  useWorkspace.setState({ grid: false })
+  useWorkspace.setState({ yAxis: false })
   await importSignals('two', file(text), true)
   expect(names()).toEqual([['Speed'], ['Torque'], ['Pressure']]) // what was there stays
   expect(state().signals['2c']).toMatchObject({ color: 5, style: { width: 3 } })
-  expect(state().grid).toBe(false)
+  expect(state().yAxis).toBe(false)
   expect(useLayout.getState()).toMatchObject({ toast: '2 signals added to the graph.', notice: null })
   await importSignals('two', file(text), true)
   expect(names()).toHaveLength(3)

@@ -171,8 +171,8 @@ export function arrive(c: Carried, id: string, groups: Group[], own: Partial<Ses
 export function bringBack(id: string, groups: Group[]) {
   const { lost, linked } = useOpenFiles.getState()
   if (!linked || !lost.panes.length || !filesWith(id).length) return
-  const { axisMode, single, grid, yAxis, samples, method } = useWorkspace.getState()
-  const display: Display = { version: 1, panes: lost.panes, computed: lost.computed, axisMode, single, grid, yAxis, samples, method }
+  const { axisMode, single, yAxis, samples, method } = useWorkspace.getState()
+  const display: Display = { version: 1, panes: lost.panes, computed: lost.computed, axisMode, single, yAxis, samples, method }
   const still = split(display, groups).lost
   const count = (x: Lost) => x.panes.reduce((n, p) => n + p.signals.length, 0)
   if (count(still) === count(lost)) return

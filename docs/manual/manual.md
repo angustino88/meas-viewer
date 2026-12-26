@@ -74,7 +74,7 @@ You stay signed in for 12 hours. Your recordings are private until you share the
 |---|---|
 | Left | All signals of the recording. Search, then double-click one to draw it |
 | Top | The tabs with your open files. Below them **Find**, **Compare**, **Collaborate**, **Displays**, **Export**, **Import** and **Guide** |
-| Toolbar | Zoom, lanes and probes. On the right, a bookmark, a picture and a video |
+| Toolbar | Zoom, lanes, probes and the [grid](#grid). On the right, a bookmark, a picture and a video |
 | Middle | The legend with the values at the probes, the curves, and the overview of the whole recording |
 | Player | Below the overview: the play button with its speed, one sample back or on, and the times of the probes |
 | Below | Panels, one at a time: **Trace** and **Bus health** (only for logs), **Statistics**, **Events**, **Table**, **Histogram**, **Spectrum**, **XY plot**, **Vehicle** and **Bookmarks** |
@@ -286,6 +286,19 @@ Type words in any order into the search above the list. They can also be in the 
 **Lanes** gives each signal its own lane, and **One lane** draws them over each other. `B` stacks the signals of a lane, so that none covers another one:
 
 ![Four wheel speeds and the yaw rate in one lane, stacked with B](stacked.png)
+
+## Change the grid {#grid}
+
+The grid is what you see behind the curves. Click the grid button in the toolbar and choose one:
+
+- **Lines**: thin lines, as at the beginning.
+- **Dashes**: broken lines.
+- **Dots**: only points, so that the curves stand out more.
+- **No grid**: nothing behind the curves.
+
+![Dots behind the curves, and the menu to change them](grid.png)
+
+`G` hides the grid and shows it again. Meadas keeps your choice for all recordings, on every PC. Other people do not see it.
 
 ## Measure with probes {#probes}
 

@@ -249,6 +249,13 @@ export const SCENES = {
     await open('mf4', { lanes: ['EngineSpeed', 'VehicleSpeed'], p1: 30, p2: 90, select: 'EngineSpeed', list: false })
     return around('.graph .toolbar, .toolbar', 0)
   },
+  grid: async ({ open, size, around, page, inside }) => {
+    await size(1240, 520)
+    await open('vehicle', { lanes: ['VehicleSpeed', 'BrakePressure', 'LongAccel'], view: [58, 76], p1: 66.9, list: false })
+    await inside('features/graph/grid', ({ useGrid }) => useGrid.setState({ grid: 'dots' })) // not saved: other pictures are taken at the same time
+    await page.getByRole('button', { name: /^Grid behind/ }).click()
+    return around('.graph', 0)
+  },
   probes: async ({ open, size, around }) => {
     await size(1240, 640)
     await open('vehicle', { lanes: [['VehicleSpeed'], ['BrakePressure', 'BrakePedalPressure'], ['LongAccel']], view: [58, 76], p1: 64.9, p2: 68.3, list: false, select: 'VehicleSpeed' })
