@@ -2,13 +2,14 @@
 
 from fastapi import APIRouter
 
-from app.api.deps import CurrentUser, Db, ready_measurement
+from app.api.deps import CurrentUser, Db, needs, ready_measurement
 from app.api.schemas import AiFindQuery, AiSignalsQuery, AiVehicleQuery
 from app.domain.models import Measurement, User
-from app.services import ai, ai_signals, learned
+from app.services import ai, ai_signals, learned, roles
 from app.services.workspaces import Access
 
 router = APIRouter(tags=["ai"])
+FOR_MEMBERS = needs(roles.Feature.AI)
 
 
 def _memory(s: Db, m: Measurement, user: User) -> list[learned.Entry]:
@@ -16,11 +17,11 @@ def _memory(s: Db, m: Measurement, user: User) -> list[learned.Entry]:
 
 
 @router.get("/ai")
-def state() -> dict:
-    return {"available": ai.available()}
+def state(user: CurrentUser) -> dict:
+    return {"available": ai.available() and roles.may(user, roles.Feature.AI)}
 
 
-@router.post("/measurements/{measurement_id}/ai/signals")
+@router.post("/measurements/{measurement_id}/ai/signals", dependencies=[FOR_MEMBERS])
 def find_signals(measurement_id: str, body: AiSignalsQuery, s: Db, user: CurrentUser) -> dict:
     """What the signals of another recording could be called in this one."""
     m = ready_measurement(s, measurement_id, user)
@@ -29,7 +30,7 @@ def find_signals(measurement_id: str, body: AiSignalsQuery, s: Db, user: Current
     )
 
 
-@router.post("/measurements/{measurement_id}/ai/find")
+@router.post("/measurements/{measurement_id}/ai/find", dependencies=[FOR_MEMBERS])
 def find_described(measurement_id: str, body: AiFindQuery, s: Db, user: CurrentUser) -> dict:
     """Signals that a user describes in own words."""
     m = ready_measurement(s, measurement_id, user)
@@ -37,7 +38,7 @@ def find_described(measurement_id: str, body: AiFindQuery, s: Db, user: CurrentU
     return ai_signals.find_described(s, m.id, body.text, asker, body.where, _memory(s, m, user))
 
 
-@router.post("/measurements/{measurement_id}/ai/vehicle")
+@router.post("/measurements/{measurement_id}/ai/vehicle", dependencies=[FOR_MEMBERS])
 def find_inputs(measurement_id: str, body: AiVehicleQuery, s: Db, user: CurrentUser) -> dict:
     """Signals for the inputs of the vehicle view that have none yet."""
     m = ready_measurement(s, measurement_id, user)

@@ -104,9 +104,8 @@ def show(feedback_id: str, s: Db, user: CurrentUser) -> FeedbackOut:
 @router.put("/{feedback_id}/seen", status_code=204)
 def seen(feedback_id: str, s: Db, user: CurrentUser) -> None:
     f = feedback.find(s, user, feedback_id)
-    if f.user_id == user.id:  # an administrator who reads it does not count
-        f.unseen = False
-        s.commit()
+    feedback.seen(s, user, f)
+    s.commit()
 
 
 @router.post("/{feedback_id}/comments", status_code=201)

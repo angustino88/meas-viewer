@@ -157,7 +157,7 @@ def test_settings(url, model, good):
     if good:
         s.check_ai()
     else:
-        with pytest.raises(RuntimeError, match="MV_AI_BASE_URL"):
+        with pytest.raises(RuntimeError, match="AI_BASE_URL"):
             s.check_ai()
 
 
@@ -581,7 +581,7 @@ def test_the_check_of_the_settings(endpoint, monkeypatch, capsys):
     with monkeypatch.context() as m:
         m.setattr(ai, "_post", lambda _: json.dumps(nothing).encode())
         assert check_ai.main() == 1
-    assert "MV_AI_MAX_TOKENS higher" in capsys.readouterr().out
+    assert "AI_MAX_TOKENS higher" in capsys.readouterr().out
     monkeypatch.setattr(get_settings(), "ai_base_url", "")
     monkeypatch.setattr(get_settings(), "ai_model", "")
     assert check_ai.main() == 1

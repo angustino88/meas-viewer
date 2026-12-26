@@ -75,8 +75,7 @@ export async function sendSession(keepalive: unknown = false) {
 
 /** The state to open. Clocks of two PCs differ, so they are only compared when the server did not get the last changes. */
 export function choose(copy: Partial<Session> | null, server: Partial<Session> | null, user: string | undefined): Partial<Session> | null {
-  // Older copies do not say whose they are. They are of the time before the server had any.
-  if (!copy || (copy.user ? copy.user !== user : server)) return server
+  if (!copy || copy.user !== user) return server // of somebody else
   return server && (copy.sent || Number(server.at) >= Number(copy.at)) ? server : copy
 }
 
@@ -102,7 +101,7 @@ export function restoreSession(saved: Partial<Session> | null, groups: Group[]) 
   const display = parseDisplay(saved)
   if (!saved || !display) return
   apply(display, groups)
-  const { full, view, probes, probeCount, bottom, pins, panels } = saved
+  const { full, view, probes, probeCount, panels } = saved
   // The length of an MF4 file can be known from the last time but not to the server yet.
   if (isRange(full) && isRange(view) && probes && Number.isFinite(probes.p1) && Number.isFinite(probes.p2)) {
     useWorkspace.getState().setDuration(full.end)
@@ -112,7 +111,7 @@ export function restoreSession(saved: Partial<Session> | null, groups: Group[]) 
     useWorkspace.setState({ view: clampRange(view, now!), activeProbe, seeking: false })
   }
   useWorkspace.getState().setProbeCount(probeCount === 0 || probeCount === 1 ? probeCount : 2)
-  applyPanels(parsePanels(panels ?? { bottom, trace: { pins } }), groups)
+  applyPanels(parsePanels(panels), groups)
 }
 
 let pending: (() => void) | null = null

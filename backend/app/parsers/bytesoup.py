@@ -365,8 +365,8 @@ class ByteSoupReader:
 
 
 def _paths(values: dict, names: list[str]) -> list[str]:
-    """The whole names of signals. The first version saved these, so they are found too."""
-    known = {short(x): x for x in values} | {x: x for x in values}
+    """The whole names of signals"""
+    known = {short(x): x for x in values}
     if missing := [x for x in names if x not in known]:
         raise ValueError(f"These signals are not in this file: {_listed(missing)}.")
     return [known[x] for x in names]

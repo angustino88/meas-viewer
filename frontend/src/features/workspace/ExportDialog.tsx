@@ -7,7 +7,7 @@ import { formatSeconds } from '../../shared/format'
 import { Dialog } from '../../shared/ui'
 import { useLayout } from './shortcuts'
 import { signalFileName, writeSignals } from './signalFile'
-import { type Range, useWorkspace } from './store'
+import { lockedIn, type Range, useWorkspace } from './store'
 
 interface Props { measurementId: string; filename: string; groups: Group[] }
 
@@ -25,17 +25,19 @@ const ABOUT = {
 }
 
 function Form({ measurementId, filename, groups, done }: Props & { done: () => void }) {
-  const { panes, selected: allSelected, view, full, probes, probeCount, signals, compared, duration } = useWorkspace.getState()
+  const { panes, selected: allSelected, view, full, probes, probeCount, signals, compared, duration, most } = useWorkspace.getState()
+  const locked = lockedIn({ panes, most })
   const drawn = panes.flatMap((p) => p.signals)
   // One file holds one recording. The times in it are those of the recording, not of the graph.
   const recordings = [{ id: null, letter: 'A', filename, offset: 0, duration }, ...compared].filter((r) => drawn.some((id) => signals[id]!.recording === r.id))
   const [letter, setLetter] = useState(recordings[0]!.letter)
   const from = recordings.find((r) => r.letter === letter)!
-  const own = (id: string) => signals[id]!.recording === from.id
+  const [format, setFormat] = useState<'csv' | 'mf4' | 'list'>('csv')
+  // A list has no samples, so it can name those that are locked too.
+  const own = (id: string) => signals[id]!.recording === from.id && (format === 'list' || !locked.has(id))
   const [all, selected] = [drawn.filter(own), allSelected.filter(own)]
   const [several, setOnly] = useState(selected.length > 1) // a single one is mostly just the last one clicked
   const only = several && selected.length > 0
-  const [format, setFormat] = useState<'csv' | 'mf4' | 'list'>('csv')
   const [range, setRange] = useState<'view' | 'probes' | 'full'>('view')
   const [raster, setRaster] = useState('')
   const ranges: Record<typeof range, Range> = {
@@ -111,7 +113,7 @@ function Form({ measurementId, filename, groups, done }: Props & { done: () => v
       )}
       <footer>
         <span className="error-text" role="alert">{problem ?? write.error?.message}</span>
-        <button type="submit" className="primary" disabled={write.isPending || !!problem}>{write.isPending ? 'Writing the file' : 'Download'}</button>
+        <button type="submit" className="primary" disabled={write.isPending || !!problem || !all.length}>{write.isPending ? 'Writing the file' : 'Download'}</button>
       </footer>
     </form>
   )

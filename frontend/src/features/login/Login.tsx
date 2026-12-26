@@ -2,15 +2,20 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useState } from 'react'
 import { ApiError, api } from '../../api/client'
 import type { AuthConfig } from '../../api/types'
-import { leaveSettings, loadSettings, sendSettings } from '../../shared/settings'
+import { loadSettings, sendSettings } from '../../shared/settings'
 import { Notice, Spinner } from '../../shared/ui'
-import { forgetFeedback } from '../feedback/state'
-import { forgetUploads } from '../files/uploads'
-import { flushSession } from '../workspace/session'
+import { MOST_SIGNALS, useWorkspace } from '../workspace/store'
 import { DriveScene } from './DriveScene'
 import { finishLogin, startLogin } from './entra'
 
-export const useMe = () => useQuery({ queryKey: ['me'], queryFn: api.me, staleTime: Infinity, retry: false })
+/** The graph has to know its limit before it draws anything. */
+const readMe = async () => {
+  const me = await api.me()
+  useWorkspace.setState({ most: me.user.signals ?? MOST_SIGNALS })
+  return me
+}
+const ME = { queryKey: ['me'], queryFn: readMe, staleTime: Infinity, retry: false }
+export const useMe = () => useQuery(ME)
 
 /** Shows the app to signed-in users only. */
 export function LoginGate({ children }: { children: ReactNode }) {
@@ -22,10 +27,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
     enabled: config.isSuccess,
     staleTime: Infinity, gcTime: Infinity, retry: false,
   })
-  const me = useQuery({
-    queryKey: ['me'], queryFn: api.me, staleTime: Infinity, retry: false,
-    enabled: login.isFetched,
-  })
+  const me = useQuery({ ...ME, enabled: login.isFetched })
 
   // Another PC can change them, so they are read again when the user comes back to this page.
   const user = me.data?.user.id
@@ -69,27 +71,5 @@ function LoginPage({ config, error }: { config: AuthConfig; error?: string }) {
         </button>
       </div>
     </main>
-  )
-}
-
-export function UserMenu() {
-  const client = useQueryClient()
-  const user = useMe().data?.user
-  if (!user) return null
-  async function signOut() {
-    forgetUploads()
-    forgetFeedback()
-    await Promise.all([flushSession(), leaveSettings()])
-    await api.logout()
-    location.hash = '#/'
-    // Nothing of this user may stay visible for the next one.
-    client.removeQueries({ predicate: (q) => !['auth-config', 'finish-login', 'me'].includes(q.queryKey[0] as string) })
-    client.resetQueries({ queryKey: ['me'] })
-  }
-  return (
-    <div className="user">
-      <span title={user.username}>{user.name}</span>
-      <button type="button" onClick={signOut}>Sign out</button>
-    </div>
   )
 }

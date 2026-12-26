@@ -89,7 +89,7 @@ it('leaves what was not used as it is', () => {
   expect(useXy.getState().x).toBe('bSpeed')
 
   choose(recording('b'))
-  applyPanels(parsePanels(undefined), recording('b')) // a display of an older version
+  applyPanels(parsePanels(undefined), recording('b')) // a display without panels
   expect(useTrace.getState().filter).toEqual(filter)
   expect(useLayout.getState().bottom).toBe('events')
 })
@@ -141,13 +141,6 @@ it('opens a recording with the panels as they were left', () => {
   expect(useTrace.getState().filter).toEqual(filter)
   expect(useBus.getState()).toMatchObject({ view: 'messages', limit: 3 }) // the limit is the same for all recordings
   expect(useLayout.getState()).toMatchObject({ bottom: 'events', pins })
-
-  // As an older version saved it
-  clear()
-  localStorage.setItem('session:old', JSON.stringify({ version: 1, panes: [], bottom: 'bus', pins }))
-  restoreSession(readSession('old'), groups)
-  expect(useLayout.getState()).toMatchObject({ bottom: 'bus', pins })
-  expect(useTrace.getState().filter).toEqual(NO_FILTER)
 })
 
 it('keeps the choice in the diagnostics, but nothing that is damaged', () => {

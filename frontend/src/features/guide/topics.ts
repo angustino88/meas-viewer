@@ -36,6 +36,8 @@ export const TOPICS: Topic[] = [
     ],
     tips: [
       'Every new recording is checked by itself. The text below **Ready** says how much was found, in bold when there is something to look at, and a click shows what. **Checks** above the list says what is checked.',
+      '**Become a member**, for visitors on this page and behind their name at the top right, asks an administrator for more storage, more signals at once, several workspaces, sharing, the pin and the AI.',
+      'The bell at the top right says what is new: an answer, somebody who shares with you, or who asks you for something. Click your name beside it to choose which e-mails you get.',
       '**New folder** makes a folder with a color and tags, which everybody in the workspace sees. Drag recordings into it. The search looks in all folders.',
       'Tick several recordings to move, keep or delete them together. **Recently deleted**, in the menu with the workspaces, brings them back.',
       'The arrow in the row of a recording downloads the file as it was uploaded. The viewer does not change it, but deletes it some time after it was last opened, so keep your original file.',

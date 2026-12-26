@@ -31,7 +31,8 @@ jobs:
       - run: pytest
       - name: Tests and migrations on PostgreSQL
         env:
-          MV_DATABASE_URL: postgresql+psycopg://postgres:test@localhost/postgres
+          DATABASE_URL: postgresql+psycopg://postgres:test@localhost/postgres
+          TEST_DATABASE_URL: postgresql+psycopg://postgres:test@localhost/postgres
         run: |
           alembic upgrade head
           alembic check
@@ -60,8 +61,8 @@ jobs:
       - name: Start everything and wait until it is healthy
         env:
           POSTGRES_PASSWORD: test
-          MV_AAD_TENANT_ID: 00000000-0000-0000-0000-000000000001
-          MV_AAD_CLIENT_ID: 00000000-0000-0000-0000-000000000002
+          AAD_TENANT_ID: 00000000-0000-0000-0000-000000000001
+          AAD_CLIENT_ID: 00000000-0000-0000-0000-000000000002
           COMPOSE_FILE: docker-compose.dev.yml
         run: |
           sed -i 's/mem_limit: .*/mem_limit: 2g/' docker-compose.dev.yml
@@ -76,8 +77,8 @@ jobs:
       - name: Again with HTTPS
         env:
           POSTGRES_PASSWORD: test
-          MV_AAD_TENANT_ID: 00000000-0000-0000-0000-000000000001
-          MV_AAD_CLIENT_ID: 00000000-0000-0000-0000-000000000002
+          AAD_TENANT_ID: 00000000-0000-0000-0000-000000000001
+          AAD_CLIENT_ID: 00000000-0000-0000-0000-000000000002
           CERTS_PATH: ./certs
           CERT_FILE: company.pem
           CERT_KEY_FILE: company.key

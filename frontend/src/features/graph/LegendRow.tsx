@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef } from 'react'
 import type { ProbeResult, ProbeValue } from '../../api/types'
 import { formatSeconds, formatValue } from '../../shared/format'
-import { IconButton } from '../../shared/ui'
+import { Icon, IconButton } from '../../shared/ui'
 import { previewValue } from '../workspace/data'
 import { Letter } from '../workspace/Letter'
 import { personStyle } from '../live/Person'
@@ -21,12 +21,12 @@ export function dragSignals(e: React.DragEvent, id: string, selected: string[]) 
   e.dataTransfer.effectAllowed = 'move'
 }
 
-interface Props { signal: PlottedSignal; active: boolean; selected: boolean; result?: ProbeResult; current: boolean }
+interface Props { signal: PlottedSignal; locked: boolean; active: boolean; selected: boolean; result?: ProbeResult; current: boolean }
 
 /** Where somebody is. A mark always counts, and a pointer only when it helps. */
 const placeOf = (p: Live['people'][number], l: Live, shown: boolean) => p.mark ?? (shown && helps(p, l) ? p.pointer : null)
 
-export const LegendRow = memo(function LegendRow({ signal: s, active, selected, result, current }: Props) {
+export const LegendRow = memo(function LegendRow({ signal: s, locked, active, selected, result, current }: Props) {
   const { select, selectTo, setVisible, remove } = useWorkspace.getState()
   const hot = useHover((h) => h.id === s.id)
   const pointers = usePointers((x) => x.shown)
@@ -50,21 +50,21 @@ export const LegendRow = memo(function LegendRow({ signal: s, active, selected, 
   }, [active])
 
   return (
-    <div ref={row} data-signal={s.id} className={`legend-row ${selected ? 'active' : ''} ${hot ? 'hot' : ''} ${pointed ? 'pointed' : ''} ${s.visible ? '' : 'off'}`} style={personStyle(pointed)} draggable
+    <div ref={row} data-signal={s.id} className={`legend-row ${selected ? 'active' : ''} ${hot ? 'hot' : ''} ${pointed ? 'pointed' : ''} ${s.visible && !locked ? '' : 'off'}`} style={personStyle(pointed)} draggable
       onClick={(e) => (e.shiftKey ? selectTo(s.id) : e.ctrlKey || e.metaKey ? select(s.id, true) : select(active ? null : s.id))}
       onMouseEnter={() => useHover.setState({ at: null, id: s.id })} onMouseLeave={() => useHover.setState({ id: null })}
       title={`${s.name}\n${s.group}\nClick to select, Ctrl or Shift for several\nDouble-click for its properties, drag to another lane`}
       onDoubleClick={() => { select(s.id); openStyle(s.id) }} onContextMenu={(e) => { e.preventDefault(); openStyle(s.id) }}
       onDragStart={(e) => dragSignals(e, s.id, useWorkspace.getState().selected)}>
-      <input type="checkbox" checked={s.visible} aria-label={`Show ${s.name}`} title={s.visible ? 'Untick to hide the signal' : 'Tick to show the signal'}
-        onClick={(e) => e.stopPropagation()} onChange={(e) => { setVisible([s.id], e.target.checked); e.target.blur() }} />
+      {locked ? <span className="locked" role="img" aria-label="Locked" title="Only for members. Remove another signal to see this one"><Icon name="lock" size={14} /></span> : <input type="checkbox" checked={s.visible} aria-label={`Show ${s.name}`} title={s.visible ? 'Untick to hide the signal' : 'Tick to show the signal'}
+        onClick={(e) => e.stopPropagation()} onChange={(e) => { setVisible([s.id], e.target.checked); e.target.blur() }} />}
       <button type="button" className="legend-color" aria-label={`Properties of ${s.name}`} title="Color, line, sample points and number format" onClick={(e) => { e.stopPropagation(); openStyle(s.id) }}>
         <Preview signal={s} points={points} />
       </button>
       <span className="legend-name"><Letter recording={s.recording} />{s.name}{s.unit && <small>{s.unit}</small>}</span>
-      {probeCount > 0 && <Value name="p1" s={s} exact={current && ready ? ready.p1 : null} />}
-      {probeCount === 2 && <Value name="p2" s={s} exact={current && ready ? ready.p2 : null} />}
-      {probeCount === 2 && <span className="legend-value">{current && ready ? short(ready.delta) : '–'}</span>}
+      {probeCount > 0 && !locked && <Value name="p1" s={s} exact={current && ready ? ready.p1 : null} />}
+      {probeCount === 2 && !locked && <Value name="p2" s={s} exact={current && ready ? ready.p2 : null} />}
+      {probeCount === 2 && !locked && <span className="legend-value">{current && ready ? short(ready.delta) : '–'}</span>}
       {by && <b className="pointed-by">{by}</b>}
       <span className="legend-actions">
         <IconButton icon="close" label={`Remove ${s.name}`} onClick={(e) => { e.stopPropagation(); remove(s.id) }} />

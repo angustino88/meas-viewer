@@ -152,7 +152,7 @@ def test_bus_load_from_the_measured_length(tmp_path):
     measured = {**fd, "length_ns": 212_000}
     r = analyze(log(tmp_path / "f", (1, 1, every(MS, S), measured)))
     [c] = r["channels"]
-    assert r["timing_read"] and c["measured"] == c["frames"] == 1000
+    assert c["measured"] == c["frames"] == 1000
     assert c["timing"]["nominal"] == {
         "rate": 500,
         "sample_point": 70,
@@ -203,15 +203,6 @@ def test_the_most_frequent_bit_timing_counts(tmp_path):
     )
     timing = analyze(path)["channels"][0]["timing"]
     assert timing["nominal"]["rate"] == 500 and timing["other_frames"] == 10
-
-
-def test_files_of_an_older_version_have_no_bit_timing(tmp_path):
-    path = log(tmp_path / "f", (1, 1, every(MS, S)))
-    table = pq.read_table(path)
-    pq.write_table(table.select(table.column_names[:-4]), path)
-    r = analyze(path)
-    assert not r["timing_read"] and r["channels"][0]["timing"]["nominal"] is None
-    assert r["channels"][0]["slow_bits"][0] == pytest.approx(123_000, rel=0.01)
 
 
 def test_batches_do_not_change_the_result(tmp_path):
@@ -309,7 +300,6 @@ def test_types_of_error_frames(tmp_path):
         (1, 0, every(500 * MS, 11 * S, 10 * S), unknown),
     )
     r = analyze(path, states=controller_states())
-    assert r["complete"]
     first, second = r["channels"][0]["errors"]["list"]
     assert first["types"] == [
         {"type": "Stuff error", "count": 143},
@@ -323,22 +313,12 @@ def test_types_of_error_frames(tmp_path):
     assert second["types"] == second["ids"] == []
     assert r["channels"][1]["errors"]["list"] == []
 
-    # A file that was read before the types were kept.
-    old = tmp_path / "old"
-    pq.write_table(pq.read_table(path).drop_columns(["error_type", "error_place"]), old)
-    result = analyze(old)
-    assert not result["complete"]
-    assert not analyze(path)["complete"]
-    assert result["channels"][0]["errors"]["frames"] == 155
-    assert result["channels"][0]["errors"]["list"][0]["types"] == []
-
 
 @pytest.mark.parametrize("fmt", ["blf", "asc"])
 def test_error_frames_in_the_trace(client, samples, tmp_path, fmt):
     from conftest import upload_ready
 
     from app.samples import write_can_log
-    from app.storage.local import get_storage
 
     write_can_log(tmp_path / f"x.{fmt}", 81)
     m = upload_ready(client, tmp_path / f"x.{fmt}")
@@ -366,16 +346,6 @@ def test_error_frames_in_the_trace(client, samples, tmp_path, fmt):
         assert states == [("passive", None), ("bus_off", None)]
     else:
         assert states == [("unknown", 104), ("passive", 0), ("unknown", 104)]
-    assert r["complete"]
-
-    # A file from before the types were kept still opens.
-    path = get_storage().frames_path(m["id"])
-    # Replaced, never written in place: the automatic check can be reading it.
-    older = path.with_suffix(".older")
-    pq.write_table(pq.read_table(path).drop_columns(["error_type", "error_place"]), older)
-    older.replace(path)
-    row = client.get(f"{url}/frames", params={"errors_only": True}).json()[0]
-    assert row["error"] and row["error_type"] is None and row["error_place"] is None
 
 
 def test_a_failed_analysis_can_run_again(client, samples, monkeypatch):

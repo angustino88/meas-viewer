@@ -9,7 +9,7 @@ from app.api.schemas import EventQuery, ProbeQuery, SignalQuery, StatisticsQuery
 from app.core.config import get_settings
 from app.domain.models import ChannelGroup, Signal
 from app.query import series
-from app.services import conversion, event_search
+from app.services import conversion, event_search, roles
 
 router = APIRouter(prefix="/measurements/{measurement_id}", tags=["signals"])
 MAX_EVENTS = 5000  # in one answer
@@ -70,6 +70,7 @@ def query_signals(
     measurement_id: str, body: SignalQuery, s: Db, user: CurrentUser, storage: Storage
 ) -> Response:
     m = ready_measurement(s, measurement_id, user)
+    roles.need_signals(user, len(set(body.signal_ids)))
     signals = _signals(s, measurement_id, body.signal_ids)
     conversion.request(s, signals)
     start = body.start_ns if body.start_ns is not None else 0
@@ -169,6 +170,7 @@ def statistics(
     ready_measurement(s, measurement_id, user)
     folder = storage.processed_dir(measurement_id)
     start, end = sorted((body.start_ns, body.end_ns))
+    roles.need_signals(user, len(set(body.signal_ids)))
     signals = _signals(s, measurement_id, body.signal_ids)
     result = {x.id: _not_ready(x) or {"id": x.id, "status": "unsupported"} for x in signals}
     for file, members in _by_file(signals):

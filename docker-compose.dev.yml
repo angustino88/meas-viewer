@@ -12,27 +12,39 @@ x-backend: &backend
     dockerfile: infra/backend.Dockerfile
   restart: unless-stopped
   environment: &environment
-    MV_DATABASE_URL: postgresql+psycopg://meas:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres/meas
-    MV_REDIS_URL: redis://redis:6379/0
-    MV_JOB_BACKEND: celery
-    MV_DATA_DIR: /data
-    MV_EXPIRE_DAYS: ${MV_EXPIRE_DAYS:-14}
-    MV_TRASH_DAYS: ${MV_TRASH_DAYS:-7}
+    DATABASE_URL: postgresql+psycopg://meas:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres/meas
+    REDIS_URL: redis://redis:6379/0
+    JOB_BACKEND: celery
+    DATA_DIR: /data
+    EXPIRE_DAYS: ${EXPIRE_DAYS:-14}
+    TRASH_DAYS: ${TRASH_DAYS:-7}
     # Everyone signs in with Microsoft. There is no mode without login.
-    MV_AAD_TENANT_ID: ${MV_AAD_TENANT_ID:?Set MV_AAD_TENANT_ID in .env, see Login in README.md}
-    MV_AAD_CLIENT_ID: ${MV_AAD_CLIENT_ID:?Set MV_AAD_CLIENT_ID in .env, see Login in README.md}
-    MV_AAD_ALLOWED_DOMAINS: ${MV_AAD_ALLOWED_DOMAINS:-[]}
-    MV_ADMINS: ${MV_ADMINS:-[]}
+    AAD_TENANT_ID: ${AAD_TENANT_ID:?Set AAD_TENANT_ID in .env, see Login in README.md}
+    AAD_CLIENT_ID: ${AAD_CLIENT_ID:?Set AAD_CLIENT_ID in .env, see Login in README.md}
+    AAD_ALLOWED_DOMAINS: ${AAD_ALLOWED_DOMAINS:-[]}
+    ADMINS: ${ADMINS:-[]}
+    VISITOR_QUOTA_BYTES: ${VISITOR_QUOTA_BYTES:-5000000000}
+    MEMBER_QUOTA_BYTES: ${MEMBER_QUOTA_BYTES:-50000000000}
+    ADMIN_QUOTA_BYTES: ${ADMIN_QUOTA_BYTES:-100000000000}
+    VISITOR_SIGNALS: ${VISITOR_SIGNALS:-10}
+    # Without a host there are no e-mails. See "Notifications and e-mail" in README.md.
+    EMAIL_HOST: ${EMAIL_HOST:-}
+    EMAIL_PORT: ${EMAIL_PORT:-25}
+    EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
+    EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
+    EMAIL_USE_TLS: ${EMAIL_USE_TLS:-true}
+    DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-}
+    PUBLIC_URL: ${PUBLIC_URL:-}
     # The backend loads Microsoft's public keys. Set this behind a company proxy.
     HTTPS_PROXY: ${HTTPS_PROXY:-}
     NO_PROXY: ${NO_PROXY:-}
-    MV_CA_FILE: /etc/company-ca.crt
+    CA_FILE: /etc/company-ca.crt
     # Without an address there is no AI. See "AI suggestions" in README.md.
-    MV_AI_BASE_URL: ${MV_AI_BASE_URL:-}
-    MV_AI_MODEL: ${MV_AI_MODEL:-}
-    MV_AI_API_KEY: ${MV_AI_API_KEY:-}
-    MV_AI_LIST_CHARS: ${MV_AI_LIST_CHARS:-40000}
-    MV_AI_MAX_TOKENS: ${MV_AI_MAX_TOKENS:-4000}
+    AI_BASE_URL: ${AI_BASE_URL:-}
+    AI_MODEL: ${AI_MODEL:-}
+    AI_API_KEY: ${AI_API_KEY:-}
+    AI_LIST_CHARS: ${AI_LIST_CHARS:-40000}
+    AI_MAX_TOKENS: ${AI_MAX_TOKENS:-4000}
   volumes:
     - ${DATA_PATH:-data}:/data
     - type: bind

@@ -5,8 +5,9 @@ import { BookmarkLayer } from '../analysis/BookmarkLayer'
 import { EventLayer } from '../analysis/EventLayer'
 import { findDragged } from '../workspace/compare'
 import { PointerLayer } from '../live/PointerLayer'
+import { MembersOnly } from '../membership/Membership'
 import { useProbeValues } from '../workspace/data'
-import { isResting, lanesInOrder, type Pane, useWorkspace } from '../workspace/store'
+import { isResting, lanesInOrder, lockedIn, type Pane, useWorkspace } from '../workspace/store'
 import { useAreaZoom } from './area'
 import { RIGHT } from './Chart'
 import { run, useLayout } from '../workspace/shortcuts'
@@ -31,12 +32,13 @@ const MOST_ROWS = 8 // a lane with more signals scrolls its legend
 const REST = 0.25 // of the height, at most, for lanes with nothing ticked, when they are listed. The others are below.
 
 export function GraphWindow({ measurementId, canLog, needsDbc, mine }: { measurementId: string; canLog: boolean; needsDbc: boolean; mine: boolean }) {
-  const { panes: allPanes, signals, bands, yAxis, show, selected } = useWorkspace(useShallow(({ panes, signals, bands, yAxis, show, selected }) => ({ panes, signals, bands, yAxis, show, selected })))
-  const drawnIds = (ids: string[]) => drawnIn({ signals, show, selected }, ids)
+  const { panes: allPanes, signals, bands, yAxis, show, selected, most } = useWorkspace(useShallow(({ panes, signals, bands, yAxis, show, selected, most }) => ({ panes, signals, bands, yAxis, show, selected, most })))
+  const lanesNow = { panes: allPanes, signals, most }, locked = lockedIn(lanesNow)
+  const drawnIds = (ids: string[]) => drawnIn({ ...lanesNow, show, selected }, ids)
   // With only the selected signals shown, lanes without one would be empty.
-  const ordered = lanesInOrder({ panes: allPanes, signals })
+  const ordered = lanesInOrder(lanesNow)
   const possible = show === 'only' && selected.length ? ordered.filter((p) => drawnIds(p.signals).length) : ordered
-  const drawn = possible.filter((p) => !isResting(p, signals)) // they stand first
+  const drawn = possible.filter((p) => !isResting(p, lanesNow)) // they stand first
   // Lanes with nothing ticked are one line together, so that the others have the space. It opens to tick them again.
   const [listed, setListed] = useState(false)
   const hidden = possible.slice(drawn.length).flatMap((p) => p.signals)
@@ -51,7 +53,7 @@ export function GraphWindow({ measurementId, canLog, needsDbc, mine }: { measure
   const column = useLayout((s) => s.legend)
   const letters = useWorkspace((s) => (s.compared.length ? 22 : 0)) // room for them
   const [target, setTarget] = useState<string | null>(null)
-  const { values, current } = useProbeValues(measurementId, allPanes.flatMap((p) => p.signals))
+  const { values, current } = useProbeValues(measurementId, allPanes.flatMap((p) => p.signals).filter((id) => !locked.has(id)))
   // The names of states can come with the values only, when the file was not read for them before.
   const texts = [...values.values()].flatMap((r) => (r.status === 'ready' ? [r.p1.text, r.p2.text] : [])).map((text) => (text ? textWidth(text) : 0))
   const longest = Math.max(0, ...texts, ...allPanes.flatMap((p) => p.signals).map((id) => tableWidth(signals[id]!.value_table)))
@@ -129,10 +131,13 @@ export function GraphWindow({ measurementId, canLog, needsDbc, mine }: { measure
   return (
     <section className="graph" aria-label="Graph">
       <Toolbar />
+      {locked.size > 0 && (
+        <MembersOnly about="signals"><b>{locked.size} {locked.size === 1 ? 'signal is' : 'signals are'} locked.</b> Visitors see the first {most} signals of a graph.</MembersOnly>
+      )}
       <div className="graph-stage" data-probes={probeCount} style={{ '--value': `${value}px` } as CSSProperties}>
         <div className="graph-head">
           <div className="legend-head" style={{ width: legend }}>
-            <AllVisible ids={allPanes.flatMap((p) => p.signals)} shown={(id) => signals[id]!.visible} set={setVisible} />
+            <AllVisible ids={allPanes.flatMap((p) => p.signals).filter((id) => !locked.has(id))} shown={(id) => signals[id]!.visible} set={setVisible} />
             <span>Signal</span>{probeCount > 0 && <span>P1</span>}{probeCount === 2 && <><span>P2</span><span>P2 − P1</span></>}
           </div>
         </div>

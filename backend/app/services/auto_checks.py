@@ -246,10 +246,9 @@ def _search(s: Session, m: Measurement, check: Check, storage: LocalStorage) -> 
 def _conditions(
     s: Session, m: Measurement, content: dict, storage: LocalStorage
 ) -> list[event_search.Condition]:
-    # Searches that were saved by an older version have no patterns.
-    wanted = [c["signal"] for c in content["conditions"] if not c.get("pattern")]
+    wanted = [c["signal"] for c in content["conditions"] if not c["pattern"]]
     found = [_find(s, m.id, ref) for ref in wanted]
-    if not all(found) and content.get("computed"):
+    if not all(found) and content["computed"]:
         _create_computed(s, m, content["computed"], storage)
         found = [_find(s, m.id, ref) for ref in wanted]
     for ref, x in zip(wanted, found, strict=True):
@@ -258,11 +257,11 @@ def _conditions(
     rest = iter(found)
     return [
         event_search.Condition(
-            None if c.get("pattern") else next(rest),
+            None if c["pattern"] else next(rest),
             c["operator"],
             c["value"],
-            c.get("pattern"),
-            c.get("text"),
+            c["pattern"],
+            c["text"],
         )
         for c in content["conditions"]
     ]

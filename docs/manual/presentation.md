@@ -112,7 +112,7 @@ Turns raw data into gold
 
 - A workspace for each project, with colored folders, private until it is shared with people or by a link
 - The same views, checks, comments and DBC files for all
-- Sign in with the company account
+- Sign in with the company account, try it at once as a visitor, and ask for the membership in the tool. The bell and an e-mail bring the answer
 
 ![](files.png)
 

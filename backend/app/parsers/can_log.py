@@ -33,13 +33,11 @@ FRAME_SCHEMA = pa.schema(
         ("remote", pa.bool_()),  # or another frame without data
         ("error", pa.bool_()),
         ("rx", pa.bool_()),
-        ("dlc", pa.uint16()),  # uint8 in files that were read before other buses than CAN
+        ("dlc", pa.uint16()),
         ("data", pa.binary()),
-        # Files that were read before these two existed do not have them.
         ("error_type", pa.uint8()),  # index in can_errors.TYPES
         ("error_place", pa.uint8()),  # key in can_errors.PLACES
-        # What the logger measured. Files that were read before these existed do not have
-        # them, and 0 means that the logger did not write it.
+        # What the logger measured. 0: it did not write this.
         ("length_ns", pa.uint32()),  # time on the bus, see bit_timing.PAUSE_BITS
         ("length_bits", pa.uint16()),  # only of frames that have no bit timing
         ("timing", pa.uint32()),  # of the bus, packed as in bit_timing.read

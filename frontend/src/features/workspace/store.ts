@@ -43,6 +43,8 @@ export const MOST_SIGNALS = 500 // the server answers for this many at once
 export const LETTERS = ['B', 'C', 'D'] // of the recordings to compare with
 
 interface WorkspaceState extends Scaling {
+  most: number // signals that this person can see at once. It belongs to the person, so `reset` keeps it
+  refused: number // how often more were wanted
   signals: Record<string, PlottedSignal>
   panes: Pane[]
   duration: number | null // of the open recording
@@ -112,11 +114,26 @@ interface WorkspaceState extends Scaling {
 const MIN_SPAN = 100 // ns
 let nextPane = 1
 export const newPane = (signals: string[], weight = 1): Pane => ({ id: `pane-${nextPane++}`, signals, weight })
-/** Whether nothing of a lane is ticked in the legend. */
-export const isResting = (pane: Pane, signals: Record<string, PlottedSignal>) => pane.signals.every((id) => !signals[id]!.visible)
-/** The lanes as they stand on the screen: those with nothing ticked come last, so that the others are together. */
-export const lanesInOrder = ({ panes, signals }: { panes: Pane[]; signals: Record<string, PlottedSignal> }) =>
-  [...panes.filter((p) => !isResting(p, signals)), ...panes.filter((p) => isResting(p, signals))]
+
+const NONE: ReadonlySet<string> = new Set()
+let known: { panes: Pane[]; most: number; locked: ReadonlySet<string> } = { panes: [], most: 0, locked: NONE }
+/**
+ * Signals beyond those that this person can see at once. They only come from others: with a display, a link or a live session.
+ * They stay in their lanes, so that nothing of it is lost, but nothing is read for them. The first ones are free.
+ */
+export function lockedIn({ panes, most }: { panes: Pane[]; most: number }): ReadonlySet<string> {
+  if (known.panes !== panes || known.most !== most) {
+    const ids = panes.flatMap((p) => p.signals)
+    known = { panes, most, locked: ids.length > most ? new Set(ids.slice(most)) : NONE }
+  }
+  return known.locked
+}
+
+type Lanes = Pick<WorkspaceState, 'panes' | 'signals' | 'most'>
+/** Whether a lane draws nothing, because nothing of it is ticked in the legend, or all of it is locked. */
+export const isResting = (pane: Pane, s: Lanes) => pane.signals.every((id) => !s.signals[id]!.visible || lockedIn(s).has(id))
+/** The lanes as they stand on the screen: those that draw nothing come last, so that the others are together. */
+export const lanesInOrder = (s: Lanes) => [...s.panes.filter((p) => !isResting(p, s)), ...s.panes.filter((p) => isResting(p, s))]
 const withoutEmpty = (panes: Pane[]) => panes.filter((p) => p.signals.length)
 
 const initial = {
@@ -250,7 +267,7 @@ function restored(s: WorkspaceState): Partial<WorkspaceState> {
 }
 
 export const useWorkspace = create<WorkspaceState>()((set) => ({
-  ...initial,
+  ...initial, most: MOST_SIGNALS, refused: 0,
   reset: () => set(initial),
   // The length of an MF4 file grows while its signals are read, and never shrinks.
   setDuration: (ns, recording) =>
@@ -355,16 +372,19 @@ export const useWorkspace = create<WorkspaceState>()((set) => ({
   setMethod: (method) => set({ method }),
   add: (signal, group, paneId, recording) =>
     set((s) => {
-      if (s.signals[signal.id] || Object.keys(s.signals).length >= MOST_SIGNALS) return s
+      if (s.signals[signal.id]) return s
+      if (Object.keys(s.signals).length >= s.most) return { refused: s.refused + 1 }
       const plotted = plot(signal, group, Object.values(s.signals), recording)
       const panes = paneId
         ? s.panes.map((p) => (p.id === paneId ? { ...p, signals: [...p.signals, signal.id] } : p))
         : [...s.panes, newPane([signal.id], signal.value_table ? 0.6 : 1)]
       return { signals: { ...s.signals, [signal.id]: plotted }, panes, active: signal.id, selected: [signal.id] }
     }),
-  // Together in one lane, because 100 lanes would not fit on the screen.
+  // Together in one lane, because 100 lanes would not fit on the screen. All or none for people who can see only a few.
   addMany: (items, paneId) =>
     set((s) => {
+      const wanted = new Set([...Object.keys(s.signals), ...items.map((x) => x.signal.id)]).size
+      if (s.most < MOST_SIGNALS && wanted > s.most) return { refused: s.refused + 1 }
       const signals = { ...s.signals }
       const ids: string[] = []
       for (const { signal, group, recording } of items) {

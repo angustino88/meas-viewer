@@ -12,12 +12,14 @@ from app.domain.models import (
     FeedbackPriority,
     FeedbackState,
     Measurement,
+    RequestState,
     SystemRole,
 )
 from app.processing.findings import KINDS
 from app.processing.vocabulary import AROUND
 from app.query.events import Operator
 from app.services.cleanup import expires_at
+from app.services.notifications import Topic
 from app.services.workspaces import Access, FolderColor, Role
 
 
@@ -71,7 +73,7 @@ class MeasurementOut(BaseModel):
     workspace_id: str | None
     folder_id: str | None  # also None when the user cannot open the workspace
     owner: str | None  # of the workspace
-    uploaded_by: str | None  # None: not known, or the user cannot open the workspace
+    uploaded_by: str | None  # None: the user cannot open the workspace
     checks: CheckResultOut | None  # None: nothing is checked
     archive_id: str | None  # of the ZIP it came in
     archive_path: str | None
@@ -96,7 +98,7 @@ class MeasurementOut(BaseModel):
                 "workspace_id": m.workspace_id if inside else None,
                 "folder_id": m.folder_id if inside else None,
                 "owner": m.workspace.owner.display_name if m.workspace else None,
-                "uploaded_by": m.uploaded_by.display_name if inside and m.uploaded_by else None,
+                "uploaded_by": m.uploaded_by.display_name if inside else None,
                 "checks": CheckResultOut.model_validate(m.check, from_attributes=True)
                 if inside and m.check
                 else None,
@@ -322,10 +324,11 @@ class PersonRow(BaseModel):
     name: str
     username: str
     role: SystemRole
-    fixed: bool  # an administrator by MV_ADMINS, which cannot be changed in the tool
+    fixed: bool  # an administrator by ADMINS, which cannot be changed in the tool
     active: bool
     workspaces: int  # own ones
     used_bytes: int
+    quota_bytes: int
     last_login_at: datetime
 
 
@@ -373,7 +376,6 @@ class Report(BaseModel):
     disk_warn_percent: float
     disk_block_percent: float
     trash_bytes: int
-    quota_bytes: int
     # From a version without login: they belong to nobody and are hidden
     nobody_recordings: int
     nobody_bytes: int
@@ -383,6 +385,100 @@ class Report(BaseModel):
 
 class PersonRowRole(BaseModel):
     role: SystemRole
+
+
+class RoleChangeRow(BaseModel):
+    at: datetime
+    name: str
+    username: str
+    before: str
+    after: str
+    by: str
+
+
+class MembershipAsk(BaseModel):
+    reason: str = Field(max_length=1000)
+
+
+class MembershipRequestOut(BaseModel):
+    """What the person sees of the own request"""
+
+    state: RequestState
+    reason: str
+    answer: str
+    unseen: bool
+    created_at: datetime
+    decided_at: datetime | None
+
+
+class MembershipOut(BaseModel):
+    role: SystemRole  # so that the browser notices when it has changed
+    visitor_bytes: int
+    member_bytes: int
+    admin_bytes: int
+    visitor_signals: int  # at once in the graph
+    request: MembershipRequestOut | None  # the last one
+
+
+class MembershipBefore(BaseModel):
+    state: RequestState
+    answer: str
+    at: datetime
+    by: str
+
+
+class MembershipRow(BaseModel):
+    """For the administrators"""
+
+    id: str
+    user_id: str
+    name: str
+    username: str
+    reason: str
+    created_at: datetime
+    before: MembershipBefore | None
+
+
+class MembershipAnswer(BaseModel):
+    approve: bool
+    answer: str = Field(default="", max_length=1000)
+
+
+class NotificationOut(BaseModel):
+    id: str
+    topic: str
+    title: str
+    text: str
+    link: str
+    at: datetime
+    read: bool
+
+
+class MailState(BaseModel):
+    address: str | None  # None: this person cannot get e-mails from this server
+    topics: dict[str, bool]
+
+
+class NotificationsOut(BaseModel):
+    unread: int
+    items: list[NotificationOut]
+    mail: MailState
+
+
+class ReadIn(BaseModel):
+    ids: list[str] | None = Field(default=None, max_length=100)  # None: all
+
+
+class MailChoice(BaseModel):
+    topic: Topic
+    wanted: bool
+
+
+class MailReport(BaseModel):
+    """For the administrators"""
+
+    sender: str | None  # None: this server sends no e-mails
+    problems: int
 
 
 class NewOwner(BaseModel):

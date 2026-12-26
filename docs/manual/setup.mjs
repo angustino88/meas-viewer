@@ -1,4 +1,4 @@
-/** Fills the empty tool with the sample recordings, two people and their workspaces. Everything in it is invented. */
+/** Fills the empty tool with the sample recordings, two members and their workspaces. Everything in it is invented. */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { API, PYTHON, ROOT, run, WEB } from './app.mjs'
@@ -119,6 +119,8 @@ export async function setup(folder, ann, bob, page) {
   const ids = {}
   const space = async (context, name) => (await ask(context, 'POST', '/workspaces', { name })).id
 
+  const { user } = await ask(bob, 'GET', '/auth/me')
+  await ask(ann, 'PUT', `/admin/people/${user.id}/role`, { role: 'member' })
   const drives = await space(ann, 'Test drives')
   const engine = await space(ann, 'Engine tests')
   const network = await space(ann, 'Networks')
@@ -185,6 +187,7 @@ export async function setup(folder, ann, bob, page) {
   const winter = await space(bob, 'Winter drives')
   await upload(bob, winter, join(EXAMPLE, 'country_road.blf'), 'snow_day_1.blf')
   await ask(bob, 'PUT', `/workspaces/${winter}/members`, { username: 'ann@example.com', can_edit: false })
+  for (const x of [ann, bob]) await ask(x, 'PUT', '/notifications/read', {}) // else the bell has a number in each picture
   const spaces = { drives, engine, network, other, winter, fresh, supplier }
   spaces.winter2 = await space(ann, 'Cold starts')
   await prepare(ann, page, ids, spaces)

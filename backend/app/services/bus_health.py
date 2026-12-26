@@ -167,8 +167,7 @@ def run(measurement_id: str, storage: LocalStorage, report: Report) -> None:
     folder, frames = storage.processed_dir(measurement_id), storage.frames_path(measurement_id)
 
     if not (folder / BUS).exists():
-        path = storage.states_path(measurement_id)
-        states = pq.read_table(path) if path.exists() else None
+        states = pq.read_table(storage.states_path(measurement_id))
         _save(bus.analyze(frames, report, states), measurement_id, BUS, storage, report)
     if not (folder / checks_name).exists():
         messages = json.loads((folder / BUS).read_text())["messages"]

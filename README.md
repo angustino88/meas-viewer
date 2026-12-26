@@ -40,16 +40,16 @@
 - **Databases:** look into DBC, ARXML, KCD and SYM files without a recording, and [compare two of them](#reading-and-comparing-them): new, removed, renamed and changed messages and signals, what that does to the values, and which displays and checks need the new names. Reviewed messages and comments are kept for the team
 - **J1939:** messages are matched by PGN, and each source address has its own signals
 - **Time:** whole nanoseconds everywhere
-- **Login and roles:** everyone signs in with Microsoft Entra ID (Azure AD), as a user or an administrator. Files are private until their owner shares them; administrators can open everything
+- **Login and roles:** everyone signs in with Microsoft Entra ID (Azure AD), as a visitor, a member or an administrator. Visitors ask for the membership in the tool, and an administrator answers. Files are private until their owner shares them; administrators can open everything
 - **Administration:** a report with charts about the disk, uploads, workspaces and people. Administrators manage workspaces, their owners and the roles there
 - **Workspaces:** several for each user, for example one per project, with their own recordings, DBC and ARXML files and displays. Share one with chosen people or with a link, to view or to edit. Who has no access can ask for it
 - **Folders:** in a workspace, with a color and tags to filter by
-- **Cleanup:** files are deleted 14 days after they were last opened, unless you pin them; 100 GB per user. What you delete yourself can be restored for 7 days
+- **Cleanup:** files are deleted 14 days after they were last opened, unless you pin them; 5 GB for a visitor, 50 GB for a member. What you delete yourself can be restored for 7 days
 
 ## Start with Docker
 
 ```bash
-cp .env.example .env      # set POSTGRES_PASSWORD, MV_AAD_TENANT_ID and MV_AAD_CLIENT_ID
+cp .env.example .env      # set POSTGRES_PASSWORD, AAD_TENANT_ID and AAD_CLIENT_ID
 docker compose up --build -d
 ```
 
@@ -74,8 +74,8 @@ renames them and keeps the data.
 3. **`.env`:**
 
    ```bash
-   MV_AAD_TENANT_ID=<directory (tenant) ID>
-   MV_AAD_CLIENT_ID=<application (client) ID>
+   AAD_TENANT_ID=<directory (tenant) ID>
+   AAD_CLIENT_ID=<application (client) ID>
    BIND_ADDRESS=0.0.0.0
    CERTS_PATH=/srv/meas-viewer-certs
    COMPOSE_FILE=docker-compose.prod.yml
@@ -97,31 +97,69 @@ The backend does not use the proxy settings of your PC, so set them in `.env`, t
 
 Who can do what:
 
-- Every member of the organization can sign in; guests cannot. `MV_AAD_ALLOWED_DOMAINS` limits it further.
+- Every member of the organization can sign in; guests cannot. `AAD_ALLOWED_DOMAINS` limits it further.
 - What somebody can do then depends on the [role](#roles).
 - Recordings, DBC and ARXML files are private, except for administrators. The owner can share a workspace with chosen people or with a link, see [Workspaces](#workspaces), or a single
   recording with everyone who can sign in, view only.
 - A session lasts 12 hours. An account that is disabled in Entra ID loses access when its session ends.
-- Files uploaded to an older version without login (`MV_AUTH=none`) belong to nobody. They are hidden and expire normally, except
-  those with a pin.
 
 ## Roles
 
-There are two roles in the whole system:
+There are three roles in the whole system:
 
-| Role | Can do |
-|---|---|
-| **User** | Everyone who signs in. Has own workspaces, shares them, and opens those that others share |
-| **Administrator** | Also sees the [report](#administration), answers the [feedback](#feedback) of everyone, gives roles, changes the owner of a workspace, and can do everything in every workspace: open, change, delete and restore |
+| Role | Can do | Storage |
+|---|---|---|
+| **Visitor** | Everyone from the first sign-in on. Uploads, analyzes, compares and exports recordings in one own workspace, and works in those that others share. Sees 10 signals at once in the graph | 5 GB |
+| **Member** | Also sees 500 signals at once, has several workspaces, shares them and single recordings, keeps recordings with a pin, and asks the [AI](#ai-suggestions) | 50 GB |
+| **Administrator** | Also answers who asks for the membership, sees the [report](#administration), answers the [feedback](#feedback) of everyone, gives roles, changes the owner of a workspace, and can do everything in every workspace: open, change, delete and restore | 100 GB |
 
-In each workspace, a user is **Owner**, **Can edit** or **Can view**, see [Workspaces](#workspaces).
+In each workspace, a person is **Owner**, **Can edit** or **Can view**, see [Workspaces](#workspaces). Both roles have to allow something: a member who can only view a
+workspace cannot share it, and neither can a visitor who owns it.
 
-- **The first administrator** is set on the server: `MV_ADMINS=["ann@example.com"]` in `.env`, then `docker compose up -d`. Several are
-  possible. The name is the one that is shown when you point at your name at the top right. The object ID of the account in Entra ID
+- **The first administrator** is set on the server: `ADMINS=["ann@example.com"]` in `.env`, then `docker compose up -d`. Several are
+  possible. The name is the one below your name when you click it at the top right. The object ID of the account in Entra ID
   works too, and stays the same when a user name changes.
-- **All others** get the role from an administrator, under **Administration**, **People and roles**. It works at once, without signing in again.
-- Who is in `MV_ADMINS` stays an administrator until the name is removed there. The last administrator cannot give up the role.
-- Administrators can open the recordings of everyone, so give this role to few people. New roles and owners are written to the log of the server.
+- **All others** begin as visitors. An administrator can choose another role for them under **Administration**, **People and roles**. It works at once, without signing in again.
+- Nobody can use the tool without signing in, also not as a visitor: recordings are private, and a limit needs somebody whom it is for.
+- Who is in `ADMINS` stays an administrator until the name is removed there. The last administrator cannot give up the role.
+- Administrators can open the recordings of everyone, so give this role to few people. New roles and owners are written to the log of the server. The last 200 changes of roles
+  are also under **People and roles**, **Changes of roles**. The table `role_changes` has all of them.
+
+### Membership
+
+1. A visitor clicks **Become a member** and writes what it is needed for. The button is on the page with all files, in the menu behind the own name, and wherever
+   something is only for members. There can be one open request for each person, and it can be withdrawn.
+2. All administrators get a [notification](#notifications-and-e-mail). **Administration** shows a number, and the request at the top of the page, with the last answer that this person got.
+3. An administrator makes the person a member, or declines and can say why. The first answer counts. The person gets a notification, sees the answer
+   on the page with all files too, and can ask again after it was declined.
+
+What happens in special cases:
+
+- **A member becomes a visitor again:** nothing is deleted. Workspaces, pins, shares and links stay as they are, and can be made fewer, but there can be no new ones. When
+  more is stored than the limit, all of it can still be opened and downloaded, but nothing can be added, also not by others in these workspaces.
+- **A visitor who can edit the workspace of a member** can upload into it. That counts for the owner. Keeping recordings and sharing still need a member.
+- **A new owner** of a workspace has to be a member.
+
+| Setting | Bytes for all own workspaces of a person | Standard |
+|---|---|---|
+| `VISITOR_QUOTA_BYTES` | Visitor | `5000000000` |
+| `MEMBER_QUOTA_BYTES` | Member | `50000000000` |
+| `ADMIN_QUOTA_BYTES` | Administrator | `100000000000` |
+
+Visitors see 10 signals at once in the graph. `VISITOR_SIGNALS` changes this number.
+
+- A visitor who adds more gets the window about the membership, and nothing is added.
+- A display, a link or a session of somebody else can have more. The first ones are shown, in the order of the lanes, and the others stay in the legend with a lock. Nothing of the
+  display is lost, and when one signal is removed, the next one is shown.
+- The curves, the statistics, the table and the export follow the limit. The trace, the search, the events and the vehicle view do not, because they need many signals to work at all.
+- The server refuses each request for curves, statistics, tables and exports with more signals than that. It does not add up requests, so this limit makes the difference
+  between the roles clear, but does not protect data: a visitor can look at all signals, one after the other.
+
+The limit of the storage counts recordings and their converted data. A recording is accepted when its file still fits, and its converted data can then go a little above the limit. DBC, ARXML and
+diagnostic files, each up to 50 MB, and pictures in the feedback do not count.
+
+What a role can do is only in `backend/app/services/roles.py`. All other code asks for a feature, such as `roles.need(user, Feature.SHARE)`, and never for the role. The
+browser gets the list of features to show what is possible, but the server decides for each request.
 
 ## Try it without real data
 
@@ -233,9 +271,9 @@ python -m venv .venv && . .venv/bin/activate
 pip install -r requirements.lock -e '.[dev]'
 mkdir -p data && alembic upgrade head
 python -m tests.fake_entra &    # stands in for Microsoft, so no app registration is needed
-export MV_AAD_AUTHORITY=http://localhost:8765 MV_AAD_CLIENT_ID=dev-client MV_COOKIE_SECURE=false
-export MV_ADMINS='["ann@example.com"]'
-export MV_AAD_TENANT_ID=00000000-0000-0000-0000-000000000001
+export AAD_AUTHORITY=http://localhost:8765 AAD_CLIENT_ID=dev-client COOKIE_SECURE=false
+export ADMINS='["ann@example.com"]'
+export AAD_TENANT_ID=00000000-0000-0000-0000-000000000001
 uvicorn app.main:app --reload --reload-dir app    # http://localhost:8000/api/docs
 pytest
 ```
@@ -247,7 +285,7 @@ npm run dev                                        # http://localhost:5173
 npm test
 ```
 
-The login is required here too. Anyone can sign in as anybody with `tests.fake_entra`, so never point a real server at it.
+The login is required here too. Ann is an administrator, and Bob and Carla begin as visitors. Anyone can sign in as anybody with `tests.fake_entra`, so never point a real server at it.
 
 ### The user manual
 
@@ -280,11 +318,11 @@ one. Click its name above the list of files to go to another one or to create on
 |---|---|
 | **Can view** | Open and download recordings, open displays, and see the results of the checks |
 | **Can edit** | Also upload, change, move, delete and restore recordings, folders, DBC and ARXML files, displays and checks, and teach the [learned signals](#learned-signals) |
-| **Owner** | Also share, rename, delete and restore the workspace, choose its standard display, and share a single recording with everyone |
+| **Owner** | Also share (only [members](#roles)), rename, delete and restore the workspace, choose its standard display, and share a single recording with everyone |
 
-- Files count for the limit of 100 GB of the workspace's owner, whoever has uploaded them. The limit is for all own workspaces together,
+- Files count for the [limit](#roles) of the workspace's owner, whoever has uploaded them. The limit is for all own workspaces together,
   and the menu shows the size of each one.
-- **Finding people:** from two letters on, up to 8 people are suggested whose name or user name has them. Only the owner of a workspace and administrators share it.
+- **Finding people:** for members, from two letters on, up to 8 people are suggested whose name or user name has them. Only the owner of a workspace and administrators share it.
 - **Link:** `#/w/<workspace>`, and `/f/<folder>` behind it for a folder. A link that lets people in also has a random key. Whoever opens it is added to the
   people of the workspace. It never takes away a right that somebody has already. When it is switched off, the key is deleted, and a new link gets another one.
 - **Asking for access:** who opens a workspace, recording or comparison that is not shared can ask. The answer to the person does not say if it exists. The owner
@@ -295,7 +333,7 @@ one. Click its name above the list of files to go to another one or to create on
 - A new workspace starts with a copy of the counter names and checksum algorithms of your first one.
 - Recordings that others share with everyone are in the menu under **Shared with everyone**.
 - In a shared workspace, the name below the upload date says who has uploaded a recording.
-- What is deleted stays under **Recently deleted** for 7 days (`MV_TRASH_DAYS`) and does not count for the limit. When the disk is
+- What is deleted stays under **Recently deleted** for 7 days (`TRASH_DAYS`) and does not count for the limit. When the disk is
   almost full, it is removed earlier. Recordings that nobody has opened for 14 days are deleted at once.
 - How you left the graph of a recording, the colors of signals, the columns of the trace, the grid and the way you search are kept on the server
   for you alone, so they are the same on every PC. Save a display to share them.
@@ -307,16 +345,17 @@ one. Click its name above the list of files to go to another one or to create on
 Administrators have **Administration** at the top of the list of files. It shows for the last 7, 30, 90 or 365 days:
 
 - **Numbers:** disk, recordings, workspaces and people
+- **Asking for the membership:** visitors who want to be [members](#membership)
 - **To look at:** a disk or a person near the limit, owners who have not signed in for 90 days, and workspaces that nobody has used for 60 days
 - **Charts:** what is stored, uploads per day, the largest workspaces, and the workspaces with most uploads. Point at a day to read its value
 - **AI usage**, if the server has an [AI](#ai-suggestions): questions and tokens per day, the people with most tokens, what the AI was used for with which model, and how many
   suggestions people kept or changed
 - **Workspaces:** **Open** shows the recordings. **Manage** renames, shares or deletes a workspace, or changes its owner. Deleted ones can be restored
-- **People and roles:** the role, what each person stores, and the last sign-in
+- **People and roles:** the role, what each person stores of the limit, and the last sign-in. **Changes of roles** says who has given which role
 
 Both lists and the AI usage can be saved as CSV, and the whole report can be printed or saved as PDF.
 
-- Recordings expire, so the past cannot be counted later. The charts over time begin on the day of the update to this version.
+- Recordings expire, so the past cannot be counted later. The charts over time begin on the day when the server is started for the first time.
 - After **Make owner**, the owner until then can still edit the workspace. It counts for the storage limit of the new owner.
 - The first workspace of a person always stays. When it gets a new owner, its content goes to a new workspace of that person.
 - **AI usage** is kept for 400 days. For each day and person it has the number of questions, tokens and seconds, the use and the model, but not
@@ -341,10 +380,54 @@ Administrators work on them on the board, under **Administration**, **Feedback b
 - A request and each comment can have 5 pictures, 50 in all: PNG, JPEG or WebP, up to 5 MB each. The server looks into the file, not at its name.
   Pictures are in the folder `feedback` of the data directory, and are deleted together with the request.
 - With the text, the browser sends the address of the page, the version of the tool and the name of the browser. The person can switch this off.
-- The number on the button says that there is something new. The tool sends no e-mails.
+- The number on the button says that there is something new. The bell and the [e-mails](#notifications-and-e-mail) say it too.
 - A person can have 100 open requests, with up to 500 comments each. The board shows all that are open or wait for an answer, and the last 200 of the others.
 - Who has sent a request can delete it as long as it is new and nobody has answered. Administrators can delete all of them.
 - Everything stays in the database of the server, and nothing is sent to anybody else, also not to GitHub.
+
+### Notifications and e-mail
+
+The **bell** at the top of every page has a number when there is something new. A click on a line opens what it is about.
+
+| About | Who hears of it | What |
+|---|---|---|
+| Membership | Administrators | Somebody asks for the membership |
+| | The person | The answer, and every other change of the role |
+| Workspaces and sharing | The person | A workspace was shared with them, or they are the owner now |
+| | The owner | Somebody asks for access |
+| Feedback | Administrators | A new request, or an answer of the person. When it is assigned to somebody, only this administrator |
+| | The person | An answer, or another state |
+
+- When one administrator has answered, the notification is read for the others too. Nobody is told what they did themselves.
+- The list shows the last 50. They are deleted after 90 days.
+
+**E-mails** are optional and go through the mail server of the company. The settings have the names that Lab Mango uses, so its values can be copied. Set them
+in `.env`, then run `docker compose up -d`:
+
+| Setting | Meaning | Standard |
+|---|---|---|
+| `EMAIL_HOST` | The mail server (SMTP). Empty: no e-mails | empty |
+| `EMAIL_PORT` | Its port | `25` |
+| `EMAIL_USE_TLS` | Encrypts with STARTTLS. The certificate of the server is checked, also against `COMPANY_CA_FILE` | `true` |
+| `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | Only if the mail server wants a login. This needs encryption | empty |
+| `DEFAULT_FROM_EMAIL` | The sender, for example `Meadas <meadas@example.com>` | needed with a host |
+| `PUBLIC_URL` | The address of this tool for the links, for example `https://meadas.example.com` | needed with a host |
+
+Then click **Send me a test** at the end of **Administration**. When the mail server does not take it, the reason is there. The backend does not start with settings that cannot work,
+and says which one is wrong.
+
+- An e-mail goes out one minute after the notification, and only when it was not read in the tool until then. There is at most one in an hour about the same thing.
+- Everyone chooses in the menu behind the own name about what to get e-mails.
+- The address is the user name of the login. When these are no mailboxes in your company, add the optional claim `email` for ID tokens to the app registration in Entra ID
+  (**Token configuration**). It is then used first, from the next sign-in on.
+- When the mail server is down, the e-mail is tried again after 2 and 10 minutes, and after 1, 4 and 12 hours. An address that does not exist is not tried again. **Administration**
+  shows how many have not arrived in the last 7 days. The log of the server has the reason, but no addresses.
+- An e-mail can come twice when the server is stopped at the wrong moment. Both have the same `Message-ID`.
+- E-mails have names of people, workspaces and recordings, the reason for a membership, and the titles of feedback. The text of feedback stays in the tool, because it can be
+  about a private recording.
+- Exchange Online: Microsoft plans to switch off passwords for sending by SMTP, for existing organizations at the end of December 2026
+  ([plan of Microsoft](https://techcommunity.microsoft.com/blog/exchange/updated-exchange-online-smtp-auth-basic-authentication-deprecation-timeline/4489835)). Use a mail server
+  inside the company that takes e-mails from this server without a login, as Lab Mango can.
 
 ### Automatic checks
 
@@ -640,7 +723,7 @@ Attaching says when a frame of the file could not be read.
 ### Reading and comparing them
 
 **Databases** above the list of files has the files of the workspace, or new ones from the PC, which go to its library. It needs no
-recording. A file has up to 50 MB (`MV_MAX_DATABASE_BYTES`). What is open is in the address, so a link, a reload and the back button work.
+recording. A file has up to 50 MB (`MAX_DATABASE_BYTES`). What is open is in the address, so a link, a reload and the back button work.
 
 ![Two versions of a DBC file](docs/manual/pictures/database-compare.webp)
 
@@ -715,7 +798,6 @@ splits it, on CAN, FlexRay and in the PDUs of Ethernet, so that each PDU can be 
 - **Secured PDUs** are read without checking the authenticator. A container inside another container is not split.
 - **Bus health** checks the containers like other messages, but not their length. The counters, checksums and invalid values of each PDU
   are checked over all containers that carry it. It does not look for PDUs that are sent too rarely or never; a live counter shows lost ones.
-- ARXML files that were attached with an older version have no entries for these PDUs. Detach such a file and attach it again.
 
 ## LIN, FlexRay and Ethernet
 
@@ -740,7 +822,6 @@ These frames are read from BLF and ASC files, together with those of CAN. **Ch**
   counters and checksums, FlexRay slots are not compared with the cycle time and length of the ARXML file, and only CAN has a bus load.
 - **Search** takes a slot (`23`), a protocol (`UDP`) or a port (`30490`) too.
 - **Long frames** show their first 64 bytes in the row, and all of them when you open it.
-- Recordings that were uploaded before this was added have only their CAN frames. Upload them again to see the others.
 
 ## Trace
 
@@ -887,8 +968,7 @@ A display also has the choices in the panels below the graph, so a check is made
 | XY plot | Both signals and the time range |
 
 The panel that was open is opened too. Some things stay as they are: the graph when the display has no signals, **Events** and **XY plot**
-when they were not used, and all panels with displays that were saved before this was added. Save such a display again under the
-same name to add them. The columns of the trace are the same everywhere, so they are not in a display. Every recording also opens
+when they were not used. The columns of the trace are the same everywhere, so they are not in a display. Every recording also opens
 with these choices as you left it.
 
 **Bookmarks** belong to a recording. Who can edit it writes them, and everyone it is shared with sees them.
@@ -957,8 +1037,7 @@ are read, so `Pressed` and `Betaetigt` both switch the brake lights on.
 **What is suggested around the car.** Everything that the view can show, when the names are usual ones: other road users (`Obj01_DistX`),
 lane lines and road edges (`LaneLeft_C0`, `RoadEdgeRight_C0`), traffic signs (`Sign1_Type`), traffic lights (`TrafficLight1_Color`,
 `Ampel1_Farbe`), free space (`FreeSpace1_X`), the speed limit, the road, the state of the sensor, and the
-[functions of the car](#functions-of-the-car) (`AEB_Status`, `FcwWarning`). After an update of the viewer, click
-**Suggest** once for cars whose signals you have kept before.
+[functions of the car](#functions-of-the-car) (`AEB_Status`, `FcwWarning`).
 
 - Of several radars and cameras, only the one with the most signals is taken for the objects and for the state of the sensor. No name says
   where the others are on the car. Add them with [**New sensor**](#several-sensors) or a mapping file. When there are sensors with a name,
@@ -1346,7 +1425,6 @@ Some rows as an example:
 - `factor`, `offset`, `unit` and `values` are for what the DBC file does not say, or says differently: factor · value + offset, in this unit.
 - `values` gives numbers a meaning, as [the pencil](#what-the-numbers-mean) does. Types are `car`, `truck`, `motorcycle`, `bicycle` and `pedestrian`.
 - If all objects are in one message, leave out `{n}`: `sensor_data.moving_object.header.tracking_id` and so on.
-- Files with the names of earlier versions, such as `host.speed` and `object.{n}.distance_x`, can still be read.
 - Tables with `;`, `,` or tabs can be read, and numbers with a decimal comma. Save them in Excel as **CSV UTF-8**.
 
 ### The same search in many recordings
@@ -1418,8 +1496,6 @@ counters. A counter of 128 or more is error passive. In all other cases the stat
 because we found no public description of the codes. **A bus off in a BLF file therefore appears as "Unknown state"**;
 save the log as ASC to see its name.
 
-Files that were uploaded before error types and controller states were added lack them until they are uploaded again.
-
 Counters, checksums and invalid values need a DBC or ARXML file. **Only its signals are checked**, at the place that it gives. An ARXML file
 can also say how, see [below](#end-to-end-protection-in-an-arxml-file). Without that, the names decide:
 
@@ -1471,11 +1547,11 @@ OpenAI (`POST …/v1/chat/completions`), as vLLM, Ollama, LiteLLM and most gatew
 
 | In `.env` | |
 |---|---|
-| `MV_AI_BASE_URL` | Address without `/chat/completions`, for example `http://ai.example.com:8000/v1`. It is the `base_url` of the OpenAI SDK. Empty: no AI, and the buttons are not there |
-| `MV_AI_MODEL` | Name of the model, as the endpoint calls it |
-| `MV_AI_API_KEY` | Only if the endpoint wants one. It stays on the server and is never sent to a browser |
-| `MV_AI_LIST_CHARS` | Length of the list of signals in one question. 40,000 characters are about 15,000 tokens. Use less for a model with a small context |
-| `MV_AI_MAX_TOKENS` | Most tokens of one answer, 4,000 if not set. More for a model that thinks before it answers. 0: no limit |
+| `AI_BASE_URL` | Address without `/chat/completions`, for example `http://ai.example.com:8000/v1`. It is the `base_url` of the OpenAI SDK. Empty: no AI, and the buttons are not there |
+| `AI_MODEL` | Name of the model, as the endpoint calls it |
+| `AI_API_KEY` | Only if the endpoint wants one. It stays on the server and is never sent to a browser |
+| `AI_LIST_CHARS` | Length of the list of signals in one question. 40,000 characters are about 15,000 tokens. Use less for a model with a small context |
+| `AI_MAX_TOKENS` | Most tokens of one answer, 4,000 if not set. More for a model that thinks before it answers. 0: no limit |
 | `NO_PROXY` | Host of the endpoint, if it is inside of the company but `HTTPS_PROXY` is set |
 
 Then run `docker compose up -d`. `localhost` is the container itself there: for a server on the same PC, use the name of the PC, or
@@ -1486,10 +1562,10 @@ Then run `docker compose up -d`. `localhost` is the container itself there: for 
 ```
 HTTPS_PROXY=http://proxy.example.com:8080
 COMPANY_CA_FILE=./certs/company-ca.crt
-MV_AI_BASE_URL=https://router.example.com/api/v3
-MV_AI_MODEL=name-of-the-model
-MV_AI_API_KEY=the token
-MV_AI_MAX_TOKENS=16000
+AI_BASE_URL=https://router.example.com/api/v3
+AI_MODEL=name-of-the-model
+AI_API_KEY=the token
+AI_MAX_TOKENS=16000
 ```
 
 - The viewer runs in a container, so it does not see the certificates of Windows. It needs the file.
@@ -1503,7 +1579,7 @@ MV_AI_MAX_TOKENS=16000
 docker compose exec backend python -m app.check_ai
 ```
 
-**Ask the AI** is in three places. It only suggests, and you decide:
+Members have **Ask the AI** in three places. It only suggests, and you decide:
 
 - **Search in other recordings**, when it asks which signals are the same. The suggestions are marked with `AI` and say why. None is chosen
   by itself: choose it if it is right, then click **Use and go on**. After that it is remembered.
@@ -1663,15 +1739,14 @@ within 50% of the median. The bus load needs the bit rate:
 | Neither | Choose it in the **Bus load** view | Estimated. The stuff bits are a guess, so the load can be off by about a tenth |
 
 A measured length that does not fit its frame is not used. A log has the sample point only as whole percent, and does not
-say the synchronization jump width (SJW). Files that were uploaded before this was added lack the bit timing until they are
-uploaded again.
+say the synchronization jump width (SJW).
 
 ### Diagnostics (UDS)
 
 ![Diagnostics of a tester and four ECUs](docs/diagnostics.png)
 
 **Messages** lists each request of a tester with the response of one ECU, for UDS (ISO 14229-1) on CAN, CAN FD and [Ethernet](#diagnostics-over-ethernet-doip). No DBC or ARXML
-file is needed, and it works for recordings that were uploaded before this was added too: only the stored frames are read.
+file is needed.
 
 | Step | How |
 |---|---|
@@ -1834,7 +1909,7 @@ Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
 | `backend/app/decoders` | DBC, ARXML, KCD and SYM files, matching and comparing them, J1939, fast NumPy decoder |
 | `backend/app/processing` | indexing, conversion, decoding, formulas, histograms, spectra, bus health, display downsampling |
 | `backend/app/query` | charts, probes, statistics, events, tables of samples, trace and export from Parquet |
-| `backend/app/services` | uploads, unpacking of ZIP files, jobs, computed signals, automatic checks, folders, sessions of people who work together, trash and cleanup, DBC and ARXML files, feedback, roles and the numbers for the report |
+| `backend/app/services` | uploads, unpacking of ZIP files, jobs, computed signals, automatic checks, folders, sessions of people who work together, trash and cleanup, DBC and ARXML files, feedback, roles, the membership and the numbers for the report |
 | `frontend/src/features` | file list and uploads, workspaces, databases, checks, administration, feedback, graph window, workspace, analysis (events, bus health, formulas, table, histogram, spectrum, XY plot, vehicle), trace, working together, guide, user manual, login |
 
 ### Uploads
@@ -1883,11 +1958,13 @@ Rules worth knowing before changing code:
   signals, as in a display. The server does not look into it, so another choice that all should see is only added there. A pointer is a
   part of its lane and the IDs of the signals (`features/live/pointer.ts`), because no two windows have the same size.
 
-Settings are environment variables that start with `MV_`, listed in `backend/app/core/config.py`.
+Settings are environment variables, listed in `backend/app/core/config.py`: `expire_days` there is `EXPIRE_DAYS` in `.env`.
+
+The tests use their own SQLite database, or the one in `TEST_DATABASE_URL`. They delete all tables in it.
 
 ## Not included yet
 
-- Files other than pictures in the feedback, and e-mails about an answer
+- Files other than pictures in the feedback
 - Parking sensors that send one distance for each zone, such as ultrasonic ones. A warning of them can be shown
 - A map in the vehicle view, lane lines that are sent as points, and an export as ASAM OSI
 - XY plots and formulas over signals of different recordings, and conditions that combine signals of several recordings

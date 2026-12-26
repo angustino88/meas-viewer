@@ -5,7 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload
 
-from app.api.deps import CurrentUser, Db, Listed
+from app.api.deps import CurrentUser, Db, Listed, needs
 from app.api.schemas import (
     AccessRequestIn,
     AccessRequestOut,
@@ -18,11 +18,12 @@ from app.api.schemas import (
     WorkspaceOut,
 )
 from app.domain.models import User, Workspace, WorkspaceMember
-from app.services import jobs, workspaces
+from app.services import jobs, notifications, roles, workspaces
 from app.services.errors import ServiceError
 from app.services.workspaces import Access, Role
 
 router = APIRouter(tags=["workspaces"])
+FOR_SHARING = needs(roles.Feature.SHARE)
 
 
 def _out(s: Db, user: User, ids: set[str]) -> list[WorkspaceOut]:
@@ -112,11 +113,11 @@ def list_members(workspace_id: str, s: Db, user: CurrentUser) -> list[MemberOut]
     return _members(s, workspaces.find(s, user, workspace_id))
 
 
-@router.put("/workspaces/{workspace_id}/members")
+@router.put("/workspaces/{workspace_id}/members", dependencies=[FOR_SHARING])
 def share_workspace(workspace_id: str, body: MemberIn, s: Db, user: CurrentUser) -> list[MemberOut]:
     """Add a person, or change what this person can do."""
     w = workspaces.find(s, user, workspace_id, Role.OWNER)
-    workspaces.share(s, w, body.username, body.can_edit)
+    workspaces.share(s, w, user, body.username, body.can_edit)
     s.commit()
     return _members(s, w)
 
@@ -130,13 +131,14 @@ def remove_member(workspace_id: str, user_id: str, s: Db, user: CurrentUser) -> 
     if member is None:
         raise ServiceError(404, "The workspace is not shared with this person.")
     s.delete(member)
+    notifications.settle(s, f"workspace:{w.id}", member.user)
     s.commit()
 
 
 # ---------------------------------------------------------------- finding the way to each other
 
 
-@router.get("/people")
+@router.get("/people", dependencies=[FOR_SHARING])
 def find_people(q: str, s: Db, user: CurrentUser) -> list[PersonOut]:
     """For the field in which the owner enters with whom to share"""
     return [
@@ -149,6 +151,8 @@ def find_people(q: str, s: Db, user: CurrentUser) -> list[PersonOut]:
 def set_link(workspace_id: str, body: LinkIn, s: Db, user: CurrentUser) -> WorkspaceOut:
     """Whether people get in by opening a link, and what they can do then"""
     w = workspaces.find(s, user, workspace_id, Role.OWNER)
+    if body.access != "off":
+        roles.need(user, roles.Feature.SHARE)
     workspaces.set_link(w, body.access)
     s.commit()
     return _out(s, user, {w.id})[0]

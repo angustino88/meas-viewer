@@ -28,7 +28,7 @@ from app.core.config import get_settings
 from app.core.db import session_scope
 from app.domain.models import Job, Measurement, Status, UploadChunk, User, Workspace, utcnow
 from app.parsers import bytesoup
-from app.services import jobs
+from app.services import jobs, roles
 from app.services.cleanup import empty_trash, trash_bytes, used_by
 from app.services.errors import ServiceError
 from app.storage.local import LocalStorage
@@ -149,6 +149,10 @@ def start(
     if size > limit:
         raise ServiceError(413, f"The file is larger than the limit of {limit / 1e9:g} GB.")
     check_room(s, w, user, size, storage)
+    # Files that are dropped together arrive at the same moment, and each of them would fit alone.
+    # So they are counted one after the other. An UPDATE for the same reason as in _lock.
+    s.execute(update(User).where(User.id == w.owner_id).values(id=User.id))
+    check_quota(s, w, size, user)
     m = Measurement(
         workspace_id=w.id,
         folder_id=folder_id,
@@ -181,16 +185,18 @@ def check_name(name: str) -> tuple[str, str]:
 
 def check_quota(s: Session, w: Workspace, size: int, user: User, what: str = "This file") -> None:
     """Files count for the owner of the workspace, and not for `user`, who has added them."""
-    quota = get_settings().quota_bytes
+    quota = roles.quota_of(w.owner)
     if used_by(s, w.owner) + size <= quota:
         return
-    whose, of = "your limit", ""
+    whose, of, more = "your limit", "", ""
     if user.id != w.owner_id:
         whose, of = "the limit", f" for {w.owner.display_name}, who owns this workspace"
+    elif (most := get_settings().member_quota_bytes) > quota:
+        more = f" Members have {most / 1e9:g} GB."
     raise ServiceError(
         413,
         f"{what} would exceed {whose} of {quota / 1e9:g} GB{of}. "
-        "Delete files you no longer need first.",
+        f"Delete files you no longer need first.{more}",
     )
 
 

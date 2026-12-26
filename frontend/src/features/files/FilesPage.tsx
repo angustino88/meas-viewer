@@ -11,7 +11,10 @@ import { ChecksDialog } from '../checks/ChecksDialog'
 import { FeedbackButton } from '../feedback/FeedbackButton'
 import { Guide } from '../guide/Guide'
 import { liveAddress } from '../live/state'
-import { useMe, UserMenu } from '../login/Login'
+import { useMe } from '../login/Login'
+import { UserMenu } from '../account/UserMenu'
+import { MembershipNotice } from '../membership/Membership'
+import { openMembership, useMay, useRequests } from '../membership/state'
 import { AccessRequests, NoAccess, useLinkedSpace } from '../spaces/Access'
 import { SpaceDialog } from '../spaces/SpaceDialog'
 import { SpaceMenu } from '../spaces/SpaceMenu'
@@ -42,6 +45,7 @@ export function FilesPage({ at }: { at: Place | null }) {
   const usage = useQuery({ queryKey: ['usage'], queryFn: api.usage, refetchInterval: 15_000 })
   const spaces = useSpaces()
   const admin = useMe().data?.user.role === 'admin'
+  const asking = useRequests(admin).data?.length ?? 0
   const chosen = useChosen((s) => s.id)
   // The link of somebody else can be for a workspace that is not in the list, or for one that this person cannot open.
   const foreign = at && at.space !== EVERYONE && spaces.data && !spaces.data.some((w) => w.id === at.space) ? at.space : null
@@ -111,7 +115,8 @@ export function FilesPage({ at }: { at: Place | null }) {
     bulk.mutate({ action, to })
   }
 
-  const limit = formatBytes(usage.data?.max_upload_bytes ?? 10e9)
+  // In the workspace of somebody else, the storage of that person counts.
+  const limit = formatBytes(Math.min(usage.data?.max_upload_bytes ?? 10e9, space?.mine ? usage.data?.quota_bytes ?? Infinity : Infinity))
   const days = usage.data?.expire_days ?? 14
   const nothing = !!folders.data && found?.length === 0 && !shown?.folders.length && !search && !tag && !uploads.some((u) => u.workspace === space?.id)
   const head = (by: Sorting['by'], label: string, right = false, before: ReactNode = null) => <SortHead by={by} right={right} sorting={sorting} set={setSorting} before={before}>{label}</SortHead>
@@ -126,7 +131,7 @@ export function FilesPage({ at }: { at: Place | null }) {
         <Icon name="wave" size={20} />
         <h1>Meadas</h1>
         <span className="spacer" />
-        {admin && <button type="button" title="The report about all workspaces and people, and their roles" onClick={() => { location.hash = '#/admin' }}><Icon name="chart" /> Administration</button>}
+        {admin && <button type="button" title="The report about all workspaces and people, and their roles" onClick={() => { location.hash = '#/admin' }}><Icon name="chart" /> Administration{asking > 0 && <span className="news-count" title={`${asking} ${asking === 1 ? 'person asks' : 'people ask'} for the membership`}>{asking}<span className="sr-only"> to answer</span></span>}</button>}
         <button type="button" onClick={() => useLayout.setState({ guide: 'start' })}><Icon name="guide" /> Guide</button>
         <a className="button" href="#/manual" target="_blank" title="Everything step by step, in a new tab"><Icon name="book" /> Manual</a>
         <FeedbackButton />
@@ -152,6 +157,7 @@ export function FilesPage({ at }: { at: Place | null }) {
             onChange={(e) => { start([...(e.target.files ?? [])]); e.target.value = '' }} />
         </div>
 
+        <MembershipNotice />
         <AccessRequests />
         {folder && (
           <DropPlace className="open-folder" put={editable ? (ids) => put(ids, null) : null}>
@@ -282,6 +288,7 @@ function FileRow({ m, space, home, open: openHome, folders, targets, choose, cho
   const save = useMutation({ mutationFn: () => api.original(m.id), onSuccess: (address) => downloadFrom(address, m.filename) })
   const moveTo = (to: Target) => act.mutate(() => api.change(m.id, to), { onSettled: () => setMoving(false) })
   const canLog = m.format === 'blf' || m.format === 'asc'
+  const sharing = useMay('share'), keeping = useMay('keep')
   return (
     <tr className={`${m.status === 'READY' ? 'ready' : ''} ${chosen ? 'chosen' : ''}`} draggable={!!dragged} onDragStart={(e) => { if (dragged) drag(e.dataTransfer, dragged()) }}>
       <td>
@@ -335,12 +342,12 @@ function FileRow({ m, space, home, open: openHome, folders, targets, choose, cho
               <IconButton icon="move" label="Move to a folder or another workspace" onClick={() => setMoving(true)} />}
             {space?.role === 'owner' && m.status === 'READY' &&
               <IconButton icon="share" className={m.shared ? 'on' : ''} aria-pressed={m.shared}
-                label={m.shared ? 'Stop sharing' : 'Share with everyone who can sign in (view only)'}
-                onClick={() => act.mutate(() => api.change(m.id, { shared: !m.shared }))} />}
+                label={m.shared ? 'Stop sharing' : `Share with everyone who can sign in (view only)${sharing ? '' : '. Only for members'}`}
+                onClick={() => !m.shared && !sharing ? openMembership('share') : act.mutate(() => api.change(m.id, { shared: !m.shared }))} />}
             {m.status === 'READY' &&
               <IconButton icon="pin" className={m.keep ? 'on' : ''} aria-pressed={m.keep}
-                label={m.keep ? 'Allow automatic deletion' : 'Keep this file'}
-                onClick={() => act.mutate(() => api.change(m.id, { keep: !m.keep }))} />}
+                label={m.keep ? 'Allow automatic deletion' : `Keep this file${keeping ? '' : '. Only for members'}`}
+                onClick={() => !m.keep && !keeping ? openMembership('keep') : act.mutate(() => api.change(m.id, { keep: !m.keep }))} />}
             <IconButton icon="trash" label={`Delete ${m.filename}`} disabled={act.isPending}
               onClick={() => (m.status === 'READY' ? act.mutate(() => api.remove(m.id).then(() => { closeDeleted(m.id); offerRestore([m]) })) : setConfirming(true))} />
           </>

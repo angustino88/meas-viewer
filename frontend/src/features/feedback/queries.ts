@@ -13,7 +13,7 @@ export const useRequest = (number: number) => useQuery({ queryKey: ['feedback', 
 /** Does something with requests, and reads everything again. */
 export function useAct() {
   const client = useQueryClient()
-  return useMutation({ mutationFn: (f: () => Promise<unknown>) => f(), onSettled: () => client.invalidateQueries({ queryKey: ['feedback'] }) })
+  return useMutation({ mutationFn: (f: () => Promise<unknown>) => f(), onSettled: () => Promise.all(['feedback', 'notifications'].map((key) => client.invalidateQueries({ queryKey: [key] }))) })
 }
 
 /** Changes a request on the board. A card moves at once, and goes back when the server refuses it. */

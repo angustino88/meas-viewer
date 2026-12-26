@@ -5,11 +5,14 @@ import type { Workspace } from '../../api/types'
 import { formatBytes } from '../../shared/format'
 import { Popup } from '../../shared/Popup'
 import { Icon } from '../../shared/ui'
+import { MembersOnly } from '../membership/Membership'
+import { useMay } from '../membership/state'
 import { EVERYONE, placeAddress } from './spaces'
 
 /** Chooses the workspace whose recordings are listed, and makes new ones. `shared` counts the recordings outside of them. */
 export function SpaceMenu({ spaces, current, shared, openTrash }: { spaces: Workspace[]; current: Workspace | typeof EVERYONE; shared: number; openTrash: () => void }) {
   const [open, setOpen] = useState(false)
+  const more = useMay('workspaces')
   const pick = (id: string) => { location.hash = placeAddress(id); setOpen(false) }
   const news = spaces.filter((w) => w.is_new && w !== current)
   const own = spaces.filter((w) => w.mine)
@@ -34,7 +37,7 @@ export function SpaceMenu({ spaces, current, shared, openTrash }: { spaces: Work
         {(shared > 0 || current === EVERYONE) && (
           <ul className="apart"><Row name="Shared with everyone" on={current === EVERYONE} pick={() => pick(EVERYONE)} about="" size={`${shared} recording${shared === 1 ? '' : 's'}`} /></ul>
         )}
-        <New done={pick} />
+        {more ? <New done={pick} /> : <MembersOnly about="workspaces">Members can have several workspaces, for example one for each project.</MembersOnly>}
         <button type="button" className="trash-button" onClick={() => { setOpen(false); openTrash() }}><Icon name="trash" /> Recently deleted</button>
       </div>
     </Popup>

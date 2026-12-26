@@ -56,7 +56,7 @@ def finished(url):
 
 def test_nothing_here_is_for_users(root):
     ann, _ = person("Ann")
-    assert role(ann) == "user" and role(root) == "admin"
+    assert role(ann) == "member" and role(root) == "admin"
     checked = 0
     for path, methods in app.openapi()["paths"].items():
         for method in methods if path.startswith(ADMIN) else ():
@@ -71,21 +71,21 @@ def test_an_administrator_gives_roles(root, entra, monkeypatch):  # noqa: F811
     assert role(ann) == "admin", "without signing in again"
     assert give(ann, me(bob), "boss").status_code == 422
     assert give(ann, "nobody", "admin").status_code == 404
-    r = give(ann, me(root), "user")
+    r = give(ann, me(root), "member")
     assert r.status_code == 409 and "settings of the server" in r.json()["detail"]
     people = {x["id"]: x for x in report(ann)["people"]}
     assert people[me(root)]["fixed"] and not people[me(ann)]["fixed"]
-    assert people[me(bob)]["role"] == "user"
+    assert people[me(bob)]["role"] == "member"
 
     # The last one stays
     monkeypatch.setattr(entra, "admins", [])
     with session_scope() as s:
-        s.query(User).filter(User.id != me(ann)).update({"role": "user"})
-    assert role(root) == "user" and root.get(f"{ADMIN}/report").status_code == 403
-    r = give(ann, me(ann), "user")
+        s.query(User).filter(User.id != me(ann)).update({"role": "member"})
+    assert role(root) == "member" and root.get(f"{ADMIN}/report").status_code == 403
+    r = give(ann, me(ann), "member")
     assert r.status_code == 409 and "at least one" in r.json()["detail"]
     give(ann, me(bob), "admin")
-    assert give(ann, me(ann), "user").status_code == 204
+    assert give(ann, me(ann), "member").status_code == 204
     assert ann.get(f"{ADMIN}/report").status_code == 403
 
 
@@ -94,7 +94,7 @@ def test_the_object_id_works_too(entra, monkeypatch):  # noqa: F811
     with session_scope() as s:
         monkeypatch.setattr(entra, "admins", ["", s.get(User, me(ann)).object_id])
     assert role(ann) == "admin"
-    assert role(sign_in("No name", preferred_username=None)) == "user", "an empty name is nobody"
+    assert role(sign_in("No name", preferred_username=None)) == "member", "an empty name is nobody"
 
 
 def test_an_administrator_can_do_everything_in_every_workspace(root, samples):
@@ -162,11 +162,11 @@ def test_the_owner_can_be_changed(root, samples, entra, monkeypatch):  # noqa: F
     url = f"{ADMIN}/workspaces/{project}/owner"
     assert root.put(url, json={"username": "who@example.com"}).status_code == 404
     assert root.put(url, json={"username": ann_name}).status_code == 409
-    monkeypatch.setattr(entra, "quota_bytes", 1000)
+    monkeypatch.setattr(entra, "member_quota_bytes", 1000)
     r = root.put(url, json={"username": bob_name})
     assert r.status_code == 413 and "for Bob" in r.json()["detail"]
     assert row(root, project)["owner"] == "Ann"
-    monkeypatch.setattr(entra, "quota_bytes", 10**11)
+    monkeypatch.setattr(entra, "member_quota_bytes", 10**11)
 
     r = root.put(url, json={"username": bob_name})
     assert r.json() == {"id": project, "name": "Project (2)", "owner": "Bob"}

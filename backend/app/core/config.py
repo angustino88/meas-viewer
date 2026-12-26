@@ -1,3 +1,4 @@
+from email.utils import parseaddr
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -10,9 +11,9 @@ GB = 1_000_000_000
 
 
 class Settings(BaseSettings):
-    """All settings can be overridden with MV_* environment variables."""
+    """Each setting is an environment variable with the same name in capital letters."""
 
-    model_config = SettingsConfigDict(env_prefix="MV_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     data_dir: Path = Path("./data")
     database_url: str = "sqlite:///./data/meas-viewer.db"
@@ -32,8 +33,24 @@ class Settings(BaseSettings):
     admins: list[str] = []
     session_hours: int = 12
     cookie_secure: bool = True
-    # Originals and converted data in all workspaces of one user.
-    quota_bytes: int = 100 * GB
+    # Originals and converted data in all workspaces of one person, by the role, see
+    # services/roles.py.
+    visitor_quota_bytes: int = Field(default=5 * GB, ge=0)
+    member_quota_bytes: int = Field(default=50 * GB, ge=0)
+    admin_quota_bytes: int = Field(default=100 * GB, ge=0)
+
+    # Signals that a visitor can show at once in the graph, and read or export in one request.
+    visitor_signals: int = Field(default=10, ge=1)
+
+    # E-mails go through the mail server of the company, see “Notifications and e-mail” in
+    # README.md. The names are those of Lab Mango. Without a host there are no e-mails.
+    email_host: str = ""
+    email_port: int = Field(default=25, ge=1, le=65535)
+    email_host_user: str = ""  # empty: the server needs no login
+    email_host_password: SecretStr = SecretStr("")
+    email_use_tls: bool = True  # STARTTLS
+    default_from_email: str = ""  # e.g. "Meadas <meadas@example.com>"
+    public_url: str = ""  # of this tool, for the links in the e-mails: "https://meadas.example.com"
 
     # "thread" runs jobs inside the API process: no Redis needed for development.
     job_backend: Literal["celery", "thread"] = "thread"
@@ -80,14 +97,30 @@ class Settings(BaseSettings):
         address = urlsplit(self.ai_base_url)
         if address.scheme not in ("http", "https") or not address.hostname or not self.ai_model:
             raise RuntimeError(
-                "Set both MV_AI_BASE_URL, such as http://ai.example.com:8000/v1, and MV_AI_MODEL, "
+                "Set both AI_BASE_URL, such as http://ai.example.com:8000/v1, and AI_MODEL, "
                 "or none of them. See “AI suggestions” in README.md."
             )
+
+    def check_mail(self) -> None:
+        if not self.email_host:
+            return
+        address = urlsplit(self.public_url)
+        problem = (
+            "Set DEFAULT_FROM_EMAIL to the address that sends the e-mails."
+            if "@" not in parseaddr(self.default_from_email)[1]
+            else "Set PUBLIC_URL to the address of this tool, for the links in the e-mails."
+            if address.scheme not in ("http", "https") or not address.hostname
+            else "The password for the e-mails needs encryption. Set EMAIL_USE_TLS=true."
+            if self.email_host_user and not self.email_use_tls
+            else ""
+        )
+        if problem:
+            raise RuntimeError(f"{problem} See “Notifications and e-mail” in README.md.")
 
     def check_auth(self) -> None:
         if not (self.aad_tenant_id and self.aad_client_id):
             raise RuntimeError(
-                "Set MV_AAD_TENANT_ID and MV_AAD_CLIENT_ID. Everyone has to sign in with "
+                "Set AAD_TENANT_ID and AAD_CLIENT_ID. Everyone has to sign in with "
                 "Microsoft, see “Login and HTTPS” in README.md."
             )
 

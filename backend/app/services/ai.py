@@ -20,8 +20,8 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import get_settings
+from app.core.tls import tls_context
 from app.services import usage
-from app.services.auth import tls_context
 from app.services.errors import ServiceError
 
 log = logging.getLogger(__name__)

@@ -20,6 +20,7 @@ celery_app.conf.update(
     timezone="UTC",
     beat_schedule={
         "reconcile-jobs": {"task": "reconcile", "schedule": 60.0},
+        "mail": {"task": "mail", "schedule": 60.0},
         "cleanup": {"task": "cleanup", "schedule": crontab(minute=20)},
     },
 )
@@ -37,6 +38,13 @@ def reconcile_task() -> None:
     from app.services.jobs import reconcile
 
     reconcile()
+
+
+@celery_app.task(name="mail")
+def mail_task() -> None:
+    from app.services.notifications import send_waiting
+
+    send_waiting()
 
 
 @celery_app.task(name="cleanup")

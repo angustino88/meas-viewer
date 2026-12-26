@@ -111,9 +111,7 @@ def analyze(path: Path, report: Report = lambda _: None, states: pa.Table | None
     found = {} if states is None else _find_states(states, end)
     channels = {number: _Channel() for number in found}
     messages: dict[int, _Message] = {}
-    # Files that were read by an older version have neither these nor the types of errors.
-    measured = MEASURED if "timing" in file.schema_arrow.names else []
-    for table in batches(file, [*BASE, "dlc", "rx", *measured], report):
+    for table in batches(file, [*BASE, "dlc", "rx", *MEASURED], report):
         for number in np.unique(table["channel"].to_numpy()).tolist():
             if number not in channels:
                 channels[number] = _Channel()
@@ -132,13 +130,11 @@ def analyze(path: Path, report: Report = lambda _: None, states: pa.Table | None
         if cycles:
             channel.silence_from = max(LEAST_SILENCE_NS, QUIET * min(cycles))
 
-    details = "error_type" in file.schema_arrow.names
-    columns = [*BASE, "fd", "brs", "dlc", "rx", *measured, *(["error_type"] if details else [])]
+    columns = [*BASE, "fd", "brs", "dlc", "rx", *MEASURED, "error_type"]
     for table in batches(file, columns, report):
         t = table["t_ns"].to_numpy()
         _measure_load(channels, table, window, windows)
-        if details:
-            _describe_errors(channels, table)
+        _describe_errors(channels, table)
         for number, rows in split(table, table["channel"].to_numpy()):
             _find_silences(channels[number], t[rows])
         for key, rows in split(table, keys(table)):
@@ -148,8 +144,6 @@ def analyze(path: Path, report: Report = lambda _: None, states: pa.Table | None
         "duration_ns": end,
         "window_ns": window,
         "limits": LIMITS,
-        "complete": details and states is not None,
-        "timing_read": bool(measured),
         "channels": [
             {**_channel_out(n, c, end, windows), "states": found.get(n, {"count": 0, "list": []})}
             for n, c in sorted(channels.items())
@@ -186,8 +180,7 @@ def _measure_channels(channels: dict[int, _Channel], table: pa.Table) -> None:
             c.first = low if c.first is None else min(c.first, low)
             c.last = max(c.last, high)
             c.frames += int(frames.sum())
-            if "timing" in table.column_names:
-                _count_timings(c, table.filter(pa.array(frames)))
+            _count_timings(c, table.filter(pa.array(frames)))
         c.errors.add(np.sort(t[mine & error]))
 
 
@@ -231,13 +224,12 @@ def _measure_load(
     number, error = table["channel"].to_numpy(), table["error"].to_numpy()
     at = table["t_ns"].to_numpy() // window
     slow, fast = _bits(table)
-    has_length = "length_ns" in table.column_names
     for n in np.unique(number[~error]).tolist():
         if buses.bus_of(n) != buses.CAN:
             continue
         c, mine = channels[n], (number == n) & ~error
         known = np.zeros(len(mine), dtype=bool)
-        if has_length and c.timing.nominal:
+        if c.timing.nominal:
             # Bits divided by kbit/s are milliseconds.
             pause = _pause(table) / c.timing.nominal.rate
             measured = table["length_ns"].to_numpy() / 1e6 + pause

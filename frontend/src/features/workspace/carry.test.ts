@@ -159,7 +159,7 @@ it('creates computed signals only where the user may', async () => {
   groups[A] = [...saved, group('ap', 'Power', [power], { kind: 'computed' })]
   state().add(power, groups[A]![1]!)
   const s = state()
-  leave(A, { ...capture(s, groups[A]!), at: 0, full: null, view: null, probes: s.probes, compared: [], panels: {} })
+  leave(A, { ...capture(s, groups[A]!), at: 0, full: null, view: null, probes: s.probes, probeCount: s.probeCount, compared: [], panels: {} })
   const carried = arriving(B)!
   const now = [...groups[B]!, group('bp', 'Power', [signal('b-P', 'Power')], { kind: 'computed' })]
   channels.mockResolvedValue(now)

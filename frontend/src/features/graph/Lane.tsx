@@ -5,7 +5,7 @@ import { formatSeconds } from '../../shared/format'
 import { IconButton, Spinner } from '../../shared/ui'
 import { useSeries, useSettledView } from '../workspace/data'
 import { LanePointers } from '../live/PointerLayer'
-import { type Pane, useWorkspace } from '../workspace/store'
+import { lockedIn, type Pane, useWorkspace } from '../workspace/store'
 import { around, isOutOfSight, spanOf } from '../workspace/where'
 import { Chart } from './Chart'
 import { LegendRow } from './LegendRow'
@@ -38,7 +38,10 @@ export function Lane({ measurementId, pane, height, legend, plot, axes, axis, ab
   const stacked = useWorkspace((s) => s.bands[pane.id])
   const { swapPanes, resizePane } = useWorkspace.getState()
   const signals = pane.signals.map((id) => all[id]!)
-  const visible = drawnIn({ signals: all, selected, show }, pane.signals).map((id) => all[id]!)
+  const panes = useWorkspace((s) => s.panes)
+  const most = useWorkspace((s) => s.most)
+  const locked = lockedIn({ panes, most })
+  const visible = drawnIn({ signals: all, selected, show, panes, most }, pane.signals).map((id) => all[id]!)
   const element = useRef<HTMLDivElement>(null)
   const near = useNear(element)
   const query = useSeries(measurementId, visible.map((s) => s.id), plot, near)
@@ -75,7 +78,7 @@ export function Lane({ measurementId, pane, height, legend, plot, axes, axis, ab
   return (
     <div ref={element} data-pane={pane.id} className={`lane ${resting ? 'rest' : ''} ${dropping ? 'dropping' : ''}`} style={{ height }} {...drop}>
       <div className="lane-legend" style={{ width: legend }}>
-        {signals.map((s) => <LegendRow key={s.id} signal={s} active={s.id === active} selected={selected.includes(s.id)} result={values.get(s.id)} current={current} />)}
+        {signals.map((s) => <LegendRow key={s.id} signal={s} locked={locked.has(s.id)} active={s.id === active} selected={selected.includes(s.id)} result={values.get(s.id)} current={current} />)}
       </div>
       <div className="lane-tools">
         {above && <IconButton icon="up" label="Move lane up" onClick={() => swapPanes(pane.id, above)} />}
@@ -98,7 +101,7 @@ export function Lane({ measurementId, pane, height, legend, plot, axes, axis, ab
           ))}
           {ready.filter((r) => !r.data.t_ns.length).map((r) => <span key={r.signal.id} className="muted">{r.signal.name} has no samples in this recording</span>)}
           {away && <button type="button" title={`${formatSeconds(away.start)} s to ${formatSeconds(away.end)} s`} onClick={() => rescale({ view: around(away) })}>Go to the data at {formatSeconds(away.start, 1)} s</button>}
-          {note && <span className="muted">Not shown. Tick a signal in the legend to show it.</span>}
+          {note && !locked.size && <span className="muted">Not shown. Tick a signal in the legend to show it.</span>}
         </div>
       </div>
       <div className="lane-resize" onPointerDown={startResize} title="Drag to change the height" />

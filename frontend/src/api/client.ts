@@ -1,6 +1,6 @@
 import type {
   AccessRequest, AiFoundList, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Duplicate, EventList, EventQuery, ExportRequest, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
-  Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ComparedFiles, KeptComparison, ReviewedFiles, Match, Folder, FoundPerson, LinkAccess, Room, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
+  Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ComparedFiles, KeptComparison, ReviewedFiles, Match, Membership, MembershipRow, MailReport, Notifications, Topic, RoleChange, Folder, FoundPerson, LinkAccess, Room, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   NamedSignal, NamesSource, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows,
 } from './types'
 
@@ -133,6 +133,19 @@ export const api = {
 
   report: (days: number) => request<Report>(`/admin/report?days=${days}`),
   giveRole: (user: string, role: User['role']) => send<void>('PUT', `/admin/people/${user}/role`, { role }),
+  roleChanges: () => request<RoleChange[]>('/admin/role-changes'),
+  membershipRequests: () => request<MembershipRow[]>('/admin/membership'),
+  answerMembership: (id: string, approve: boolean, answer: string) => send<void>('PUT', `/admin/membership/${id}`, { approve, answer }),
+  membership: () => request<Membership>('/membership'),
+  askForMembership: (reason: string) => send<Membership>('POST', '/membership', { reason }),
+  withdrawMembership: () => send<Membership>('DELETE', '/membership'),
+  notifications: () => request<Notifications>('/notifications'),
+  /** null: all of them */
+  readNotifications: (ids: string[] | null) => send<void>('PUT', '/notifications/read', { ids }),
+  chooseMail: (topic: Topic, wanted: boolean) => send<void>('PUT', '/notifications/mail', { topic, wanted }),
+  mailReport: () => request<MailReport>('/admin/mail'),
+  testMail: () => send<void>('POST', '/admin/mail/test'),
+  seenMembership: () => send<void>('PUT', '/membership/seen'),
   feedbackBoard: () => request<Board>('/admin/feedback'),
   changeFeedback: (id: string, change: FeedbackChange) => send<void>('PATCH', `/admin/feedback/${id}`, change),
   feedbackNews: () => request<FeedbackNews>('/feedback/news'),

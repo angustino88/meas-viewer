@@ -26,7 +26,9 @@ from app.api.v1 import (
     learned,
     live,
     measurements,
+    membership,
     names,
+    notifications,
     personal,
     reviews,
     search,
@@ -37,7 +39,7 @@ from app.api.v1 import (
     workspaces,
 )
 from app.core.config import get_settings
-from app.services.auth import tls_context
+from app.core.tls import tls_context
 from app.services.errors import ServiceError
 from app.storage.local import get_storage
 
@@ -49,12 +51,14 @@ def _development_loop(stop: threading.Event) -> None:
     """Does the work of Celery beat when jobs run inside this process."""
     from app.services.cleanup import cleanup
     from app.services.jobs import reconcile
+    from app.services.notifications import send_waiting
 
     ticks = 0
     while not stop.wait(30):
         ticks += 1
         try:
             reconcile()
+            send_waiting()
             if ticks % 120 == 0:
                 cleanup()
         except Exception:
@@ -65,6 +69,7 @@ def _development_loop(stop: threading.Event) -> None:
 async def lifespan(app: FastAPI):
     get_settings().check_auth()
     get_settings().check_ai()
+    get_settings().check_mail()
     tls_context()  # a company certificate that cannot be used is better noticed now than at a login
     app.state.storage = get_storage()
     stop = threading.Event()
@@ -109,7 +114,9 @@ for module in (
     kept_comparisons,
     learned,
     live,
+    membership,
     names,
+    notifications,
     personal,
     reviews,
     search,

@@ -7,7 +7,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { requests } from './requests.mjs'
-import { report } from './report.mjs'
+import { membershipRequests, notifications, report } from './report.mjs'
 import { WEB, WORK } from './app.mjs'
 import { signIn } from './setup.mjs'
 
@@ -104,12 +104,13 @@ async function reviewed({ page }, marks, comments = []) {
 }
 
 /** Bob, on a PC of his own. The picture is what he sees. */
-async function asBob(t, height) {
+const asBob = (t, height) => as(t, 'Bob Example', height)
+async function as(t, name, height) {
   const context = await t.page.context().browser().newContext({ viewport: { width: 1240, height }, deviceScaleFactor: 2, reducedMotion: 'reduce', locale: 'en-GB', timezoneId: 'UTC', colorScheme: 'light' })
   t.page.once('close', () => void context.close().catch(() => {})) // the browser can be closed already
-  const bob = await context.newPage()
-  await signIn(bob, 'Bob Example')
-  return bob
+  const page = await context.newPage()
+  await signIn(page, name)
+  return page
 }
 
 /** Ann starts to work on the open recording together with others, and Bob joins. */
@@ -753,6 +754,48 @@ export const SCENES = {
     await page.goto(`${WEB}/#/feedback/board/${first.number}`)
     await page.waitForSelector('.request li')
     return dialog()
+  },
+
+  // ------------------------------------------------------------------ membership
+  // Carla has never signed in before, so Carla is a visitor. Nothing is sent, else its number would be in other pictures.
+  membership: async (t) => {
+    const page = await as(t, 'Carla Example', 700)
+    await page.getByRole('button', { name: 'Become a member' }).first().click()
+    await page.getByLabel('What do you need it for?').fill('Brake tests of the new prototype, about 20 GB in two weeks.\nI want to share them with my team.')
+    return { page }
+  },
+  // Ann as a visitor, with a graph from before that has more signals than a visitor can see.
+  'signal-limit': async ({ page, size, open, inside, around }) => {
+    await size(1240, 760)
+    await open('vehicle', { lanes: [['VehicleSpeed'], ['LongAccel', 'LatAccel', 'YawRate'], ['WheelSpeedFL', 'WheelSpeedFR', 'WheelSpeedRL', 'WheelSpeedRR'], ['BrakePressure', 'BrakePedalPressure', 'SteeringWheelAngle', 'EngineSpeed']], p1: 64.9 })
+    await page.route('**/api/v1/membership', async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()), role: 'visitor', request: null } }))
+    await inside('features/workspace/store', ({ useWorkspace }, most) => useWorkspace.setState({ most }), 10)
+    await page.waitForSelector('.locked')
+    return around(['.explorer', '.graph'], 0)
+  },
+  notifications: async ({ page, size, around }) => {
+    await size(1240, 800)
+    await page.route('**/api/v1/notifications', (route) => route.fulfill({ json: notifications() }))
+    await page.goto(`${WEB}/#/`)
+    await page.locator('.bell .news-count').waitFor()
+    await page.locator('.bell').click()
+    return around(['.bell', '.notifications'], 14)
+  },
+  account: async (t) => {
+    const page = await as(t, 'Carla Example', 620)
+    await page.locator('.account-button').click()
+    await page.locator('.account-used').waitFor()
+    await page.locator('.account-mail').waitFor()
+    return { page, ...(await t.aroundIn(page, ['.account-button', '.account'], 14)) }
+  },
+  'membership-requests': async ({ page, size, around }) => {
+    await size(1240, 620)
+    await page.route('**/admin/report?*', (route) => route.fulfill({ json: report() }))
+    await page.route('**/admin/membership', (route) => route.fulfill({ json: membershipRequests() }))
+    await page.goto(`${WEB}/#/admin`)
+    await page.getByRole('button', { name: 'Decline the request of Jonas Brandt' }).click()
+    await page.getByLabel('Why, for Jonas Brandt').fill('Your team has a workspace already. Ask Carla Weber to share it.')
+    return around(['.appbar', '.asking'], 0)
   },
 
   // ------------------------------------------------------------------ administration

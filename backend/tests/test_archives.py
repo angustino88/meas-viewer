@@ -231,13 +231,13 @@ def test_recordings_belong_to_the_user_and_count_for_the_quota(
 ):
     ann, bob = sign_in("Ann"), sign_in("Bob")
     data = make_zip({"a.asc": b"date Mon Jan 1\n" + b" " * 1_000_000 + logs["asc"]})
-    monkeypatch.setattr(get_settings(), "quota_bytes", 1_000_000)
+    monkeypatch.setattr(get_settings(), "member_quota_bytes", 1_000_000)
     used = ann.get(f"{API}/storage/usage").json()["own_bytes"]
-    monkeypatch.setattr(get_settings(), "quota_bytes", used + 1_000_000)
+    monkeypatch.setattr(get_settings(), "member_quota_bytes", used + 1_000_000)
     mid, r = upload(ann, None, "large.zip", data)
     assert r.status_code == 202
     assert "exceed your limit" in failed(ann, mid)["error"]
-    monkeypatch.setattr(get_settings(), "quota_bytes", 100_000_000_000)
+    monkeypatch.setattr(get_settings(), "member_quota_bytes", 100_000_000_000)
     assert ann.post(f"{API}/measurements/{mid}/retry").status_code == 202
     wait_for(lambda: ann.get(f"{API}/measurements/{mid}").status_code == 404)
     assert len(children(ann, mid)) == 1 and not children(bob, mid)
