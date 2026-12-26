@@ -300,6 +300,7 @@ Every new recording is checked after the upload. The list shows how much was fou
 Click **Checks** above the list to choose what is checked in this workspace:
 
 - **Bus health of logs:** which kinds of findings count, and from how many missing frames in a row.
+- **Known problems:** the patterns of [solved cases](#knowledge-pattern). This is always on.
 - **Searches for events:** your own rules, for example a speed above 95 km/h. Make one in the panel **Events** with **Save as check**, see [Events](#events).
 
 ![The checks of a workspace](checks-dialog.png)
@@ -567,6 +568,8 @@ It never decides that alone, and it remembers your answer. Units are converted: 
 ## Let Meadas search by itself {#save-check}
 
 **Save as check** runs the search in every new recording of the workspace. The list of files then shows how often it was true, see [Automatic checks](#checks).
+
+**Save as case** also saves the cause and the fix. Meadas shows them when the same is in a new recording, see [Recognize a solved problem](#knowledge-pattern).
 
 # Several recordings {#several}
 
@@ -922,16 +925,16 @@ Your choice is remembered in this browser. For others, copy the address of the p
 
 ## Displays and checks with new names {#database-usage}
 
-Displays, checks and the vehicle view find signals by their names. When the new file has another name for one of them, the field **Used in this workspace** is yellow, and says how many they are.
+Displays, checks, [solved cases](#knowledge-pattern) and the vehicle view find signals by their names. When the new file has another name for one of them, the field **Used in this workspace** is yellow, and says how many they are.
 
 1. Click **Show where**. The list has each signal, its new name, and where it is used.
 2. Leave the tick at the signals that are right. Those that are only probably the same have no tick at first.
-3. Click **Use the new names**. The displays and checks of the workspace are changed.
+3. Click **Use the new names**. The displays, checks and cases of the workspace are changed.
 
 ![Which displays and checks use a signal with a new name](database-usage.png)
 
 ::: note
-After that, the displays and checks fit to recordings with the new file, and no longer to those with the old one. To take it back, swap the two files and do the same. In your vehicle view, choose the signals again yourself.
+After that, the displays, checks and cases fit to recordings with the new file, and no longer to those with the old one. To take it back, swap the two files and do the same. In your vehicle view, choose the signals again yourself.
 :::
 
 ## Which file fits to a recording {#database-fit}
@@ -1366,7 +1369,7 @@ With **Knowledge for** you say which [tags](#knowledge-tags) count, such as your
 
 1. Click a number such as `E4` next to a cause. The step opens that the cause relies on.
 2. Click a time in this step to see it in the graph, or a source such as a document to read the passage.
-3. When you know what it really was, click **This was it: save as case** below the cause. Correct the text and click **Save**. The next question finds this case.
+3. When you know what it really was, click **This was it: save as case** below the cause. Correct the text, check the [pattern](#knowledge-pattern), and click **Save**. The next question finds this case, and Meadas suggests it when a new recording has the same pattern.
 4. When a cause is wrong, tell the assistant, see [below](#assistant-wrong).
 
 **Save report** makes a page with the answer and all steps for a ticket or an e-mail. It opens in every browser and can be printed.
@@ -1404,7 +1407,7 @@ It chooses from these steps, at most 12 for a question:
 
 It works with the original samples. It does not look into the internet, and it changes nothing: only you add a signal, bookmark or case.
 
-**What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the times of events, faults on the bus, trouble codes, and passages of your knowledge with their titles and tags. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, and the names of automatic checks that have found something. **Never** curves, single frames, file names, or who you are. Under **What the assistant did** you see the exact text of each result.
+**What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the times of events, faults on the bus, trouble codes, and passages of your knowledge with their titles and tags. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. **Never** curves, single frames, file names, or who you are. Under **What the assistant did** you see the exact text of each result.
 
 With **Look only in** you limit which messages the assistant may see: `ESP*, CAN 1` only uses these, and `-Diag*` leaves these out.
 
@@ -1425,6 +1428,42 @@ Open it with **Knowledge** in **Assistant**, or with **Knowledge** under **Share
 
 - Type words into the search to find the passage, with its page or chapter. Click it to read it in its document. **All entries** goes back to the list.
 - The pencil in an entry changes it, and the bin deletes it. Everybody who can edit the workspace can add, change and delete.
+
+## Recognize a solved problem in a new recording {#knowledge-pattern}
+
+You have found out why something happened. Save the cause together with its **pattern**: the signals and values that belong to it. Then Meadas searches every new recording of the workspace for this pattern. When it is there, everybody who opens the recording sees your cause and fix. This needs no AI.
+
+![A new recording has the pattern of a solved case](known-problem.png)
+
+**Save the case with its pattern**
+
+1. Open the recording with the problem, and click **Events**.
+2. Search for the signs of the problem, for example battery voltage below 7 V **and** radar state = 0, for at least 0.5 s. Check that the results are the right places, and no others.
+3. Click **Save as case**.
+4. Enter the **Title**, the **Symptom**, the **Cause** and the **Fix**. The search is chosen under **Pattern in the recording**.
+5. Click **Save**.
+
+![A case with the search that finds it again](case-pattern.png)
+
+If the [assistant](#assistant-answer) has found the cause, click **This was it: save as case** instead. When a search for events is the evidence of this cause, it is chosen as the pattern. Check it before you save.
+
+**When the pattern is in another recording**
+
+- The list of files says **1 known problem**. When you open the recording, the case is above the graph.
+- **Show** finds the places in **Events**. **Read case** opens the whole case. **Ask the assistant** writes a question for you: does the same cause fit here?
+- The cross hides the known problems of this recording, and **Show a known problem** brings them back.
+
+::: note
+The same pattern can have another cause. The case is a suggestion, so check it before you change something on a vehicle.
+:::
+
+**A good pattern**
+
+- Use 2 to 4 conditions that are only true when the problem is there. With only one condition, such as speed below 10 km/h, nearly every recording has it.
+- Leave a little room: when the voltage fell to 6.8 V, search for below 7 V.
+- Signals are found by their names. A recording without these names cannot be searched, and Meadas does not compare the shape of curves.
+
+To change the pattern of a case, open a recording, search in **Events** for the new one, open the case under **Knowledge** in **Assistant**, and click the pencil. Recordings that are already there are searched when you click **Check all recordings again** in [Checks](#checks). A workspace can have 200 cases with a pattern. A case that is **Outdated** is not suggested.
 
 ## Add many documents {#knowledge-many}
 
@@ -1675,6 +1714,7 @@ The installation, the login and all settings of the server are described in the 
 | Values in one export | 10 million |
 | Questions to the assistant | 100 for each recording |
 | Knowledge of a workspace | 5,000 entries with 150 million letters together, about 60,000 pages |
+| Cases with a pattern in a workspace | 200 |
 | A document in the knowledge | 50 MB, 5,000 pages |
 | Messages in **Diagnostics** | The first 100,000 |
 | Open requests of a person in **Feedback** | 100 |

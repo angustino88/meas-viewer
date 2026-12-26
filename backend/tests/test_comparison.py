@@ -452,6 +452,11 @@ def test_displays_and_checks_get_the_new_names(client, files):
     conditions = [{"signal": ref("Pressure"), "operator": ">", "value": 80}]
     r = client.put(f"{API}/checks", json={"name": "Hard", "conditions": conditions})
     assert r.status_code == 200, r.text
+    case = {"kind": "case", "title": "Worn", "symptom": "x", "cause": "y"}
+    pattern = {"conditions": conditions}
+    r = client.post(f"{API}/knowledge", json={**case, "pattern": pattern})
+    assert r.status_code == 201, r.text
+    entry = f"{API}/knowledge/{r.json()['id']}"
 
     url = f"{API}/databases/compare/usage"
     found = {x["signal"]: x for x in client.get(url, params=files).json()}
@@ -460,12 +465,16 @@ def test_displays_and_checks_get_the_new_names(client, files):
     assert found["Pressure"]["places"] == [
         {"kind": "display", "name": "Brakes"},
         {"kind": "check", "name": "Hard"},
+        {"kind": "case", "name": "Worn"},
     ]
     assert found["Lost"]["new_signal"] is None
 
     chosen = [{"message": x["message"], "signal": x["signal"]} for x in found.values()]
     r = client.post(url, json={**files, "signals": chosen})
-    assert r.status_code == 200 and r.json() == {"displays": 1, "checks": 1}, r.text
+    assert r.status_code == 200 and r.json() == {"displays": 1, "checks": 1, "cases": 1}, r.text
+    now = client.get(entry).json()
+    assert now["pattern"]["conditions"][0]["signal"] == ref("BrakePressure")
+    assert "BrakePressure > 80" in now["parts"][-1]["text"], "the search finds the new name"
     (brakes,) = [x for x in client.get(f"{API}/displays").json() if x["name"] == "Brakes"]
     first, *rest = brakes["content"]["panes"][0]["signals"]
     assert first == {**ref("BrakePressure"), **more} and rest == [ref("Pedal"), ref("Lost", "Gone")]
@@ -477,10 +486,11 @@ def test_displays_and_checks_get_the_new_names(client, files):
     # The other way round it is taken back.
     back = {"before": files["after"], "after": files["before"]}
     body = {**back, "signals": [{"message": "Brake", "signal": "BrakePressure"}]}
-    assert client.post(url, json=body).json() == {"displays": 1, "checks": 1}
+    assert client.post(url, json=body).json() == {"displays": 1, "checks": 1, "cases": 1}
     (brakes,) = [x for x in client.get(f"{API}/displays").json() if x["name"] == "Brakes"]
     assert brakes["content"] == content
     client.delete(f"{API}/checks/{check['id']}")
+    client.delete(entry)
     for x in client.get(f"{API}/displays").json():
         client.delete(f"{API}/displays/{x['id']}")
 

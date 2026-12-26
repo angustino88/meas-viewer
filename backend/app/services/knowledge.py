@@ -34,6 +34,7 @@ from app.domain.models import (
     utcnow,
 )
 from app.processing import passages
+from app.services import auto_checks
 from app.services.errors import ServiceError
 from app.services.folders import clean_tags
 from app.storage.local import LocalStorage, get_storage
@@ -320,9 +321,21 @@ def save(
     x: Knowledge | None = None,
     tags: Iterable[str] = (),
     outdated: bool = False,
+    pattern: dict | None = None,
 ) -> Knowledge:
     """A case or a rule: a new one, or `x` with other texts. `recording`: where the case was found,
-    which only people see."""
+    which only people see. `pattern`: the search that finds a case in new recordings."""
+    if pattern and kind != KnowledgeKind.CASE:
+        raise ServiceError(400, "Only a case can have a pattern.")
+    before = x and _searched(x)
+    if pattern and not (x and x.pattern):
+        have = select(func.count()).where(
+            Knowledge.workspace_id == workspace_id, Knowledge.pattern.is_not(None)
+        )
+        if s.scalar(have) >= auto_checks.MOST_PATTERNS:
+            raise ServiceError(
+                409, f"{auto_checks.MOST_PATTERNS} cases have a pattern. Remove another one first."
+            )
     title, texts = _typed(kind, title, given)
     size = sum(map(len, texts.values()))
     if x is None:
@@ -338,10 +351,28 @@ def save(
     x.title, x.size, x.updated_at = title, size, utcnow()
     x.tags, x.outdated = clean_tags(tags), outdated
     x.details = texts | ({"recording": recording} if recording else {})
+    x.pattern = pattern
     s.flush()
-    _put(s, x, _pieces(kind, texts))
+    write(s, x)
+    if _searched(x) != before:
+        auto_checks.mark_stale(s, workspace_id)
     s.flush()
     return x
+
+
+def write(s: Session, x: Knowledge) -> None:
+    """The passages of a case or a rule, after it was changed. With the pattern, a search for one
+    of its signals finds the case too."""
+    kind = KnowledgeKind(x.kind)
+    pieces = _pieces(kind, {name: x.details.get(name, "") for name in FIELDS[kind]})
+    if x.pattern:
+        pieces.append(Piece(f"Pattern in the recording: {auto_checks.described(x.pattern)}"))
+    _put(s, x, pieces)
+
+
+def _searched(x: Knowledge) -> dict | None:
+    """What is searched in new recordings because of this entry"""
+    return None if x.outdated else x.pattern
 
 
 def describe(s: Session, x: Knowledge, title: str, tags: Iterable[str], outdated: bool) -> None:
@@ -374,7 +405,10 @@ def mark(
 ) -> None:
     gone = {x.casefold() for x in clean_tags(remove)}
     more = clean_tags(add)
-    for x in _chosen(s, workspace_id, ids):
+    chosen = _chosen(s, workspace_id, ids)
+    if outdated is not None and any(x.pattern and x.outdated != outdated for x in chosen):
+        auto_checks.mark_stale(s, workspace_id)
+    for x in chosen:
         x.tags = clean_tags([*(t for t in x.tags if t.casefold() not in gone), *more])
         if outdated is not None:
             x.outdated = outdated
@@ -383,6 +417,8 @@ def mark(
 def remove(s: Session, storage: LocalStorage, workspace_id: str, ids: Collection[str]) -> None:
     here = Knowledge.workspace_id == workspace_id, Knowledge.id.in_(ids)
     gone = list(s.scalars(select(Knowledge.id).where(*here)))
+    if s.scalar(select(Knowledge.id).where(*here, Knowledge.pattern.is_not(None)).limit(1)):
+        auto_checks.mark_stale(s, workspace_id)
     s.execute(delete(Knowledge).where(*here).execution_options(synchronize_session=False))
     s.commit()
     for i in gone:

@@ -76,22 +76,25 @@ export interface CheckResult {
 export type CheckItem = { name: string; problem?: string } & (
   | { kind: 'bus'; counts: Partial<Record<FindingKind, number>>; limit: number }
   | ({ kind: 'search'; id: string; total?: number; total_ns?: number; first_ns?: number | null } & Partial<PatternResult>)
+  | { kind: 'cases'; found: FoundCase[]; checked: number; unchecked: number }
   | { kind: 'job' }
 )
+/** A solved case whose pattern is in the recording. */
+export interface FoundCase { id: string; name: string; total: number; total_ns: number; first_ns: number }
 /** What a search with a name pattern has found: the signals that made it true, and how many were looked at. */
 interface PatternResult { signals: string[]; more: number; checked: number; unchecked: number }
 export type FindingKind = 'timing' | 'counter' | 'checksum' | 'invalid' | 'error' | 'state' | 'dbc'
 export interface BusRule { on: boolean; kinds: FindingKind[]; limit: number }
 export interface NamedSignal { name: string; group: string; source: string }
 /** A search for events that belongs to the workspace. Signals have names, because every recording has other IDs. */
-export interface SearchCheck {
-  name: string
+export interface SearchCheck extends NamedSearch { name: string }
+export interface NamedSearch {
   conditions: (Compared & { signal?: NamedSignal | null })[]
   match: 'all' | 'any'
   min_duration_ns: number
   computed: { name: string; unit: string; formula: string; inputs: Record<string, NamedSignal> }[]
 }
-export interface Checks { bus: BusRule; searches: (SearchCheck & { id: string })[]; recordings: number; outdated: number }
+export interface Checks { bus: BusRule; searches: (SearchCheck & { id: string })[]; cases: number; recordings: number; outdated: number }
 
 export type BulkAction = 'move' | 'folder' | 'keep' | 'release' | 'check' | 'delete' | 'restore' | 'remove'
 export interface BulkResult { done: string[]; problems: { id: string; filename: string | null; detail: string }[] }
@@ -544,6 +547,7 @@ export interface KnowledgeEntry {
   pages: number | null
   size: number // letters
   details: { symptom?: string; cause?: string; fix?: string; text?: string; recording?: { id: string; filename: string } } // what was typed
+  pattern: NamedSearch | null // of a case, to find it in new recordings
   tags: string[]
   outdated: boolean // people still find it, the assistant not
   state: 'waiting' | 'ready' | 'failed' // waiting: a document that the server reads soon
@@ -554,7 +558,9 @@ export interface KnowledgeEntry {
 export interface Passage { number: number; page: number | null; heading: string; text: string }
 export interface KnowledgeText extends KnowledgeEntry { parts: Passage[] }
 export interface KnowledgeHit extends Passage { entry: KnowledgeEntry }
-export interface KnowledgeInput { kind: 'case' | 'rule'; title: string; symptom?: string; cause?: string; fix?: string; text?: string; measurement_id?: string; analysis_id?: string; tags?: string[]; outdated?: boolean }
+export interface KnowledgeInput { kind: 'case' | 'rule'; title: string; symptom?: string; cause?: string; fix?: string; text?: string; pattern?: NamedSearch | null; measurement_id?: string; analysis_id?: string; tags?: string[]; outdated?: boolean }
+/** Solved cases whose pattern is in a recording. */
+export interface KnownProblems { checking: boolean; found: { entry: KnowledgeEntry; total: number; total_ns: number; first_ns: number }[] }
 /** What the knowledge could not answer. nothing: nothing in it has helped, wrong: people have ruled out all causes. */
 export interface OpenQuestion { id: string; measurement_id: string; filename: string; question: string; by: string; created_at: string; why: 'nothing' | 'wrong'; searched: string[]; ruled_out: string[]; tags: string[] }
 
@@ -579,13 +585,16 @@ export interface AnalysisStep {
   text: string // exactly what the AI has got
   signals: string[]
   ranges: TimeRange[]
+  search?: (EventSearch & { total: number }) | null // of a search for events, which can become the pattern of a case
   sources: { name: string; id: string; kind: KnowledgeKind; title: string; page: number | null; part: number }[]
   recordings: { name: string; id: string; filename: string }[]
 }
+/** A search for events in this recording. */
+export interface EventSearch { conditions: { signal: string; operator: Operator; value: number }[]; match: 'all' | 'any'; least_ns: number }
 /** Something that one click does. */
 export type Offer = { title: string } & (
   | { kind: 'signals'; signals: string[]; start_ns?: number; end_ns?: number }
-  | { kind: 'events'; conditions: { signal: string; operator: Operator; value: number }[]; match: 'all' | 'any'; least_ns: number }
+  | ({ kind: 'events' } & EventSearch)
   | { kind: 'bookmark'; start_ns: number; end_ns: number }
   | { kind: 'formula'; formula: string; unit: string; inputs: Record<string, string> })
 export interface Cause { title: string; why: string; likelihood: 'high' | 'medium' | 'low'; evidence: string[] }

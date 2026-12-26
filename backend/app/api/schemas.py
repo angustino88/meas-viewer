@@ -640,13 +640,16 @@ class NamedComputed(BaseModel):
     inputs: dict[str, SignalRef] = Field(max_length=100)
 
 
-class SearchCheck(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
+class NamedSearch(BaseModel):
     conditions: list[NamedCondition] = Field(min_length=1, max_length=10)
     match: Literal["all", "any"] = "all"
     min_duration_ns: int = Field(default=0, ge=0)
     # Created in recordings that do not have them, inputs first
     computed: list[NamedComputed] = Field(default=[], max_length=50)
+
+
+class SearchCheck(NamedSearch):
+    name: str = Field(min_length=1, max_length=120)
 
 
 class CheckOut(SearchCheck):
@@ -663,6 +666,7 @@ class BusRule(BaseModel):
 class ChecksOut(BaseModel):
     bus: BusRule
     searches: list[CheckOut]
+    cases: int  # solved ones with a pattern
     recordings: int
     outdated: int  # of them, never checked or not since the last change
 
@@ -1023,6 +1027,7 @@ class KnowledgeIn(BaseModel):
     cause: Paragraphs = ""
     fix: Paragraphs = ""
     text: Paragraphs = ""  # of a rule
+    pattern: NamedSearch | None = None  # of a case, to find it in new recordings
     measurement_id: str | None = None  # where the case was found
     analysis_id: str | None = None  # the open question that it answers
     tags: KnowledgeTags = []
@@ -1074,6 +1079,7 @@ class KnowledgeOut(BaseModel):
     pages: int | None
     size: int  # letters
     details: dict
+    pattern: dict | None
     tags: list[str]
     outdated: bool
     state: KnowledgeState
@@ -1099,6 +1105,20 @@ class KnowledgeText(KnowledgeOut):
 
 class KnowledgeHit(PassageOut):
     entry: KnowledgeOut
+
+
+class KnownProblem(BaseModel):
+    """A solved case whose pattern is in a recording"""
+
+    entry: KnowledgeOut
+    total: int
+    total_ns: int
+    first_ns: int
+
+
+class KnownProblems(BaseModel):
+    checking: bool  # the recording is still searched
+    found: list[KnownProblem]
 
 
 class AnalysisIn(BaseModel):
@@ -1131,6 +1151,7 @@ class AnalysisStep(BaseModel):
     text: str  # what the AI has got
     signals: list[str]
     ranges: list[dict]
+    search: dict | None = None  # of an event search, to use it as the pattern of a case
     sources: list[dict]
     recordings: list[dict]
 
@@ -1567,7 +1588,7 @@ class BusComparison(BaseModel):
 
 
 class UsedIn(BaseModel):
-    kind: Literal["display", "check", "vehicle"]
+    kind: Literal["display", "check", "case", "vehicle"]
     name: str
 
 
@@ -1594,6 +1615,7 @@ class DatabaseRename(DatabasesCompared):
 class DatabaseRenamed(BaseModel):
     displays: int
     checks: int
+    cases: int  # patterns of solved cases
 
 
 class FitSign(BaseModel):

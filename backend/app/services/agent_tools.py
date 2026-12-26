@@ -68,6 +68,7 @@ class Result:
     text: str
     signals: list[str] = field(default_factory=list)  # IDs, for the graph
     ranges: list[dict] = field(default_factory=list)  # times to look at
+    search: dict | None = None  # that found them, which can become the pattern of a case
     sources: list[dict] = field(default_factory=list)  # passages of the knowledge
     recordings: list[dict] = field(default_factory=list)  # what R1 and R2 are
 
@@ -285,7 +286,17 @@ class Tools:
             for i, (low, high) in enumerate(zip(v.lows, v.highs, strict=True)):
                 a, b = _state(x, float(low)), _state(x, float(high))
                 events[i] += f"; {self.short(x.id)} {x.name} " + (a if a == b else f"{a} to {b}")
-        return Result("\n".join([*lines, *events]), used + [x.id for x in others], rows["events"])
+        search = {
+            "conditions": [
+                {"signal": c.signal.id, "operator": c.operator, "value": c.value}
+                for c in conditions
+                if c.signal
+            ],
+            "match": match, "least_ns": least_ns, "total": rows["total"],
+        }  # fmt: skip
+        return Result(
+            "\n".join([*lines, *events]), used + [x.id for x in others], rows["events"], search
+        )
 
     def other_recordings(self, given: list[Condition], match: str, least_ns: int) -> Result:
         """The same search in the newest other recordings of the workspace that have signals with
@@ -446,7 +457,7 @@ class Tools:
         )
         if checks:
             lines.append("Event searches that people have saved as automatic checks:")
-            lines += [f"“{x.name}”: {_check_text(x.content)}" for x in checks]
+            lines += [f"“{x.name}”: {auto_checks.described(x.content)}" for x in checks]
         if not lines:
             return Result("Nothing in the knowledge has these words. Try other ones.")
         return Result("\n\n".join(lines), sources=sources)
@@ -546,29 +557,22 @@ def _bus_lines(bus: dict, may_see: Callable[[str, str], bool]) -> list[tuple[int
     return rows
 
 
-def _check_text(content: dict) -> str:
-    parts = []
-    for c in content["conditions"]:
-        name = c["pattern"] or c["signal"]["name"]
-        value = c["text"] if c["text"] is not None else _number(c["value"])
-        parts.append(
-            f"{name} {c['operator']}" + (f" {value}" if c["operator"] != "invalid" else "")
-        )
-    return (" and " if content["match"] == "all" else " or ").join(parts)
+def told_of(content: dict, where: str, may_see: Callable[[str, str], bool]) -> bool:
+    """Whether the AI may know the signals of this search"""
+    return all(
+        # Of a pattern, nobody knows in which messages the signals are
+        not where if c["pattern"] else may_see(c["signal"]["group"], c["signal"]["source"])
+        for c in content["conditions"]
+    )
 
 
 def _fitting_checks(
     checks: list[Check], text: str, where: str, may_see: Callable[[str, str], bool]
 ) -> list[Check]:
-    def allowed(c: dict) -> bool:
-        if c["pattern"]:
-            return not where  # nobody knows in which messages the signals are
-        return may_see(c["signal"]["group"], c["signal"]["source"])
-
     wanted = set(words_of(text))
     return [
         x
         for x in checks
-        if all(map(allowed, x.content["conditions"]))
-        and wanted & set(words_of(f"{x.name} {_check_text(x.content)}"))
+        if told_of(x.content, where, may_see)
+        and wanted & set(words_of(f"{x.name} {auto_checks.described(x.content)}"))
     ][:MOST_CHECKS]

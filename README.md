@@ -14,7 +14,7 @@
 - **Bus health:** lost frames, live counters, checksums (CRC), invalid values, error frames, cycle times and bus load
 - **Diagnostics:** UDS (ISO 14229-1) on CAN, CAN FD and Ethernet (DoIP): DTCs with their status, identifiers, sessions, routines and downloads, each request with its response and response time, without any file. Names and units of your ECUs come from a PDX, ODX-D, CDD or CSV file. Every DTC with its history: status changes, when it was cleared, and whether it came back. Values that a tester reads again and again are curves
 - **Assistant:** ask why something happened. With an own AI, it searches the recording and the knowledge of the team step by step, and proposes causes, next steps, fixes and tests, each with its evidence, see [The assistant](#the-assistant)
-- **Knowledge:** specifications, solved cases and rules of a workspace, to search and for the assistant
+- **Knowledge:** specifications, solved cases and rules of a workspace, to search and for the assistant. When the pattern of a solved case is in a new recording, its cause and fix are suggested, also without an AI
 - **Computed signals:** ready formulas for faults and common values, or your own ones over any signals, with derivative, integral, moving mean and conditions
 - **Table:** the recorded samples as rows, one for each sample or each change of a signal, with the values of the others at this time
 - **Histogram:** how long a signal had which values or was in which state, and a click lists every such time range
@@ -477,6 +477,7 @@ This is information, not a verdict: nearly every recording has findings, for exa
 |---|---|
 | Bus health of logs (BLF, ASC) | Findings of the kinds that you ticked. Values that are not available, and differences from the DBC or ARXML file, are very common, so they do not count at first |
 | Search for events | How often the conditions are true. Make one in the panel **Events** with **Save as check** |
+| Known problems | Which solved cases of the [knowledge](#knowledge) have their pattern in the recording |
 
 - Searches find signals by name, like displays. Computed signals that they need are created in the recording.
 - A search with a pattern such as `*_Status` looks at all signals with such a name in each recording, and the result names those that were found.
@@ -809,7 +810,7 @@ recording. A file has up to 50 MB (`MAX_DATABASE_BYTES`). What is open is in the
 - **Values** reads the same frames with both files, also when only one of them knows their ID. It has minimum, maximum and mean, and up to 160 points of a curve
   for up to 40 signals. Of more than 100,000 frames, only each second, third, … is read. Values in another unit are converted into that of the old file, and count
   as the same when they are. Limits of 0 to 0 are no limits. PDUs in containers have no values here.
-- **Used in this workspace:** displays, checks and your own vehicle view, by the rule with which they find signals. **Use the new names** changes displays and checks for everyone in the
+- **Used in this workspace:** displays, checks, patterns of solved cases and your own vehicle view, by the rule with which they find signals. **Use the new names** changes displays, checks and cases for everyone in the
   workspace, so it needs the right to edit. Checks have to run again after that. Searches in many recordings are not looked at, because they ask which
   signal is meant, and neither are patterns such as `Wheel*` nor what somebody has open in a recording.
 - **Check with a recording:** by the IDs that only one file knows, and by lengths and cycle times (10% apart, as in the bus health) where the files differ. A file fits better when
@@ -1734,7 +1735,7 @@ on the original samples, and the AI gets the result. After 12 steps at most, or 
 - A recording has up to 100 questions. They are deleted with the recording.
 
 **What is sent:** the question, the format, length and number of signals, the time that is visible, signals in the graph with names, messages, units, comments and states, the texts
-of the first 20 bookmarks, causes that were ruled out with their reasons, the names of automatic checks with a hit, and the results in the table above. So, unlike the suggestions, it also sends single computed values, such as a maximum.
+of the first 20 bookmarks, causes that were ruled out with their reasons, the names of automatic checks with a hit, up to 5 solved cases whose pattern is in the recording (title, pattern, symptom, cause and fix), and the results in the table above. So, unlike the suggestions, it also sends single computed values, such as a maximum.
 **What is not sent:** curves and other lists of samples, frames, names of files (other recordings are called `R1`, `R2`) and of users. But the text of a bookmark, a document or
 a comment in the DBC file can have names in it. **Look only in** also holds for all steps: signals that it leaves out are not found, and findings about them are not told.
 
@@ -1750,6 +1751,16 @@ Every workspace has a **Knowledge**: under **Share**, or in **Assistant**. It wo
 | **Document** | PDF, Word (`.docx`), Markdown or text (UTF-8), up to 50 MB and 5,000 pages. Many at once, or a whole folder |
 | **Case** | Symptom, cause and fix, with a link to the recording. **This was it: save as case** fills it in from an answer of the assistant |
 | **Rule** | A limit, or anything else that is good to know |
+
+![A new recording with the pattern of a solved case](docs/manual/pictures/known-problem.webp)
+
+- **Known problems:** a case can have a **pattern**, which is a search for events (up to 10 conditions, and how long they last). **Save as case** in **Events** takes the
+  search there, and **This was it: save as case** an event search that is evidence of the cause. The [automatic checks](#automatic-checks) search every new recording of the
+  workspace for up to 200 patterns, on all original samples and without an AI. A hit shows the case with its cause and fix above the graph, and
+  the list of files says **1 known problem**. The recording in which the case was found is left out.
+- Signals of a pattern are found by name, as in the checks. When one is missing, the case is counted as not searched. Curves are not compared by their shape.
+- After a pattern was added, changed or removed, older results are outdated until **Check all recordings again**. A changed pattern is not suggested before that. **Outdated** cases are not searched.
+- The assistant gets up to 5 of these cases, if their tags fit and **Look only in** allows their signals. It is told to check whether the cause fits here too.
 
 - Only the text of a document is kept, in the database, not the file. A scanned PDF has no text, so it needs text recognition first. Files with a password cannot be read.
 - The text is cut into passages of up to 1,200 letters, with their page or chapter. The search ranks them by words (BM25) and also finds other endings

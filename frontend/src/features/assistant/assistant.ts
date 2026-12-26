@@ -8,11 +8,12 @@ import { formatSeconds } from '../../shared/format'
 import { onSetting, readSetting, saveSetting } from '../../shared/settings'
 import { useAiWhere } from '../analysis/ai'
 import { showBookmark } from '../analysis/bookmarks'
-import { newCondition, OPERATORS, toQuery, useEvents } from '../analysis/events'
+import { OPERATORS, toQuery, useEvents } from '../analysis/events'
 import { aliasOf } from '../analysis/formula'
 import { signalsOf } from '../workspace/compare'
 import { type FormulaDraft, useLayout } from '../workspace/shortcuts'
 import { type Range, useWorkspace } from '../workspace/store'
+import { draftOf } from './pattern'
 
 /** The assistant answers a question about a recording in steps. This page asks for each of them, so a closed recording costs nothing. */
 const listKey = (measurementId: string) => ['analyses', measurementId]
@@ -167,9 +168,7 @@ export function accept(offer: Exclude<Offer, { kind: 'bookmark' }>, groups: Grou
     const { start_ns, end_ns } = offer
     if (start_ns !== undefined && end_ns !== undefined) goTo({ start_ns, end_ns })
   } else if (offer.kind === 'events') {
-    const known = signalsOf(groups)
-    const conditions = offer.conditions.map(({ signal, operator, value }) => ({ ...newCondition(known.get(signal)?.signal ?? null), operator, value: operator === 'invalid' ? '' : String(value) }))
-    const draft = { conditions, match: offer.match, least: offer.least_ns ? String(offer.least_ns / 1e9) : '' }
+    const draft = draftOf(offer, groups)
     const query = toQuery(draft) // a text when a signal is gone. Then the form shows what is missing
     useEvents.setState({ draft, query: typeof query === 'string' ? null : query, result: null, current: null })
     useLayout.setState({ bottom: 'events' })

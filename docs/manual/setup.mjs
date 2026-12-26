@@ -229,8 +229,12 @@ async function prepare(ann, page, ids, spaces) {
   await ask(ann, 'POST', `/knowledge${know}`, {
     kind: 'case', title: 'One front wheel locks before the other', symptom: 'In a hard stop only one front wheel locks, and the ABS works several times.',
     cause: 'The tire of this wheel was worn, so it had less grip.', fix: 'New tires on both sides of the axle.', measurement_id: ids.roadworks, tags: ['Model A'],
+    pattern: { match: 'all', min_duration_ns: 0, computed: [], conditions: [['WheelSpeedFL', '<', 10], ['WheelSpeedFR', '>', 12]].map(([name, operator, value]) => ({ signal: { name, group: 'WheelSpeeds', source: 'CAN 1' }, operator, value })) },
   })
   await ask(ann, 'POST', `/knowledge${know}`, { kind: 'rule', title: 'Supply voltage', text: 'BatteryVoltage must stay between 11.5 V and 15 V while the engine runs.' })
+  // The drives were checked before there was this case, so once more.
+  await ask(ann, 'POST', `/checks/run${know}`)
+  await until(async () => (await ask(ann, 'GET', `/measurements${know}`)).every((m) => m.checks?.state === 'DONE'), 'the checks')
   // Two questions that the knowledge could not answer. In one of them, a person knew that the cause was wrong.
   const asked = async (question) => {
     const all = `/measurements/${ids.motorway}/ai/analyses`

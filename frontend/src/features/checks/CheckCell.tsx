@@ -5,10 +5,11 @@ import type { BusRule, CheckItem, CheckResult, FindingKind, Measurement } from '
 import { Popup } from '../../shared/Popup'
 import { Spinner } from '../../shared/ui'
 import { useBus } from '../analysis/bus'
+import { hideNotes } from '../workspace/notes'
 import { applyPanels } from '../workspace/panels'
 import { openWith } from '../workspace/session'
 import { useLayout } from '../workspace/shortcuts'
-import { foundSomething, outcome, searchPanels, summary } from './checks'
+import { foundSomething, howOften, outcome, searchPanels, summary } from './checks'
 
 /** How much the automatic checks have found, and on a click what. `refresh` reads the list again. */
 export function CheckCell({ m, result, refresh }: { m: Measurement; result: CheckResult; refresh: () => void }) {
@@ -33,10 +34,12 @@ export function CheckCell({ m, result, refresh }: { m: Measurement; result: Chec
 
 function Item({ m, item }: { m: Measurement; item: CheckItem }) {
   const show = useMutation({ mutationFn: () => showItem(m, item) })
+  if (item.kind === 'cases' && !item.found.length && !item.unchecked) return null
   return (
     <li>
       <div><b>{item.kind === 'job' ? 'The checks stopped' : item.name}</b><div className="muted small">{outcome(item)}</div></div>
-      {item.kind !== 'job' && !item.problem && <button type="button" disabled={show.isPending} onClick={() => show.mutate()}>Show</button>}
+      {item.kind === 'cases' && item.found.map((x) => <div key={x.id} className="known"><b>{x.name}</b><div className="muted small">{howOften(x)}</div></div>)}
+      {item.kind !== 'job' && !item.problem && (item.kind !== 'cases' || item.found.length > 0) && <button type="button" disabled={show.isPending} onClick={() => show.mutate()}>Show</button>}
       {show.error && <p className="error-text small" role="alert">{show.error.message}</p>}
     </li>
   )
@@ -45,6 +48,7 @@ function Item({ m, item }: { m: Measurement; item: CheckItem }) {
 /** Opens the recording at the place where the user sees the same: in the bus health, or as a search for events. */
 async function showItem(m: Measurement, item: CheckItem) {
   if (item.kind === 'bus') return showBus(m.id, item)
+  if (item.kind === 'cases') { hideNotes(`known ${m.id}`, [], false); return openWith(m.id, () => undefined) } // they are shown above the graph
   if (item.kind !== 'search') return
   const check = (await api.checks(m.workspace_id!)).searches.find((x) => x.id === item.id)
   if (!check) throw new Error('This check was deleted.')

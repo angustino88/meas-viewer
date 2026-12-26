@@ -156,6 +156,7 @@ export const TOPICS: Topic[] = [
     tips: [
       'To check many signals at once, type a name such as `*_Status` instead of choosing a signal, and a state such as `Failed`. The result says for each signal how often it happened.',
       '**Save as check** runs the search in every new recording of the workspace, and the list of files shows how often it happens.',
+      '**Save as case** also saves the cause and the fix. When the same pattern is in a new recording, they are shown above its graph.',
       '**Search in other recordings** finds the same in as many files as you tick, also when their signals have other names or units.',
       '**Statistics P1 to P2** gives minimum, maximum and mean of this time.',
       '**Assistant** answers why something happened, if your server has an AI. It searches the recording and the **Knowledge** of your workspace, and shows what it relies on.',

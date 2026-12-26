@@ -481,6 +481,21 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .file-choice { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; cursor: pointer; }
 .file-choice:hover { background: var(--raised); }
 .workspace { display: flex; flex-direction: column; height: 100%; }
+.known-problems { display: grid; gap: 4px; max-height: 34vh; padding: 7px 12px; overflow-y: auto; background: var(--on-soft); border-bottom: 1px solid var(--line); }
+.known-problems header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.known-problems header .icon-button { width: 22px; height: 22px; margin-left: auto; }
+.known-problems ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.known-problems li { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 14px; padding-top: 5px; border-top: 1px solid var(--grid); }
+.known-problems li > div { flex: 1 1 420px; min-width: 0; overflow-wrap: anywhere; }
+.known-problems li p { display: -webkit-box; margin: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.known-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.known-problems > .link { justify-self: start; }
+.known-hidden { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 2px 12px; border: 0; border-radius: 0; border-bottom: 1px solid var(--line); background: var(--on-soft); }
+.check-items li .known { flex-basis: 100%; order: 1; padding-left: 12px; border-left: 3px solid var(--line); }
+.pattern-field { display: grid; gap: 5px; margin: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 5px; }
+.pattern-field p { margin: 0; }
+.knowledge-dialog .pattern-field label.check { align-items: center; }
+.knowledge-dialog .pattern-field label.check input { height: auto; margin: 0; }
 .workspace > .notice { border-radius: 0; }
 .workspace > .notice > div { min-width: 0; overflow-wrap: anywhere; } /* names can be very long */
 .workspace .body { flex: 1; min-height: 0; }

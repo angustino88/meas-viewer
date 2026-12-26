@@ -17,12 +17,14 @@ from app.api.schemas import (
     KnowledgeSet,
     KnowledgeSummary,
     KnowledgeText,
+    KnownProblem,
+    KnownProblems,
     OpenQuestion,
     PassageOut,
 )
 from app.decoders.documents import EXTENSIONS
-from app.domain.models import Knowledge, KnowledgeKind, KnowledgePart, User
-from app.services import knowledge, open_questions, workspaces
+from app.domain.models import CheckState, Knowledge, KnowledgeKind, KnowledgePart, User
+from app.services import auto_checks, knowledge, open_questions, workspaces
 from app.services.workspaces import Role
 
 router = APIRouter(prefix="/knowledge", tags=["knowledge"])
@@ -32,7 +34,7 @@ MOST_HITS = 20
 
 def _out(x: Knowledge) -> dict:
     fields = ("id", "kind", "title", "filename", "pages", "size", "details", "updated_at")
-    fields += ("tags", "outdated", "state", "error")
+    fields += ("pattern", "tags", "outdated", "state", "error")
     return {**{k: getattr(x, k) for k in fields}, "by": x.added_by.display_name}
 
 
@@ -131,7 +133,7 @@ def _save(
     texts = body.model_dump(include={"symptom", "cause", "fix", "text"})
     x = knowledge.save(
         s, workspace_id, user.id, KnowledgeKind(body.kind), body.title, texts, recording, x,
-        body.tags, body.outdated,
+        body.tags, body.outdated, body.pattern and body.pattern.model_dump(),
     )  # fmt: skip
     if body.analysis_id:
         open_questions.close(s, workspace_id, body.analysis_id)
@@ -142,6 +144,22 @@ def _save(
 @router.post("", status_code=201)
 def add(body: KnowledgeIn, s: Db, w: EditWorkspace, user: CurrentUser) -> KnowledgeOut:
     return _save(s, user, w.id, body)
+
+
+@router.get("/found/{measurement_id}")
+def found_in(measurement_id: str, s: Db, user: CurrentUser) -> KnownProblems:
+    """The solved cases whose pattern is in this recording"""
+    m = ready_measurement(s, measurement_id, user)
+    if not workspaces.Access(s, user).memory(m):
+        return KnownProblems(checking=False, found=[])
+    counts = ("total", "total_ns", "first_ns")
+    return KnownProblems(
+        checking=m.check is not None and m.check.state == CheckState.PENDING,
+        found=[
+            KnownProblem(entry=KnowledgeOut(**_out(x)), **{k: found[k] for k in counts})
+            for x, found in auto_checks.known_problems(s, m)
+        ],
+    )
 
 
 @router.get("/{entry_id}")

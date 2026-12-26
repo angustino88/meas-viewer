@@ -26,6 +26,7 @@ def _out(s: Db, w: Workspace) -> ChecksOut:
         searches=[
             CheckOut(id=x.id, name=x.name, **x.content) for x in auto_checks.searches(s, w.id)
         ],
+        cases=len(auto_checks.cases(s, w.id)),
         recordings=count,
         outdated=count - s.scalar(up_to_date),
     )

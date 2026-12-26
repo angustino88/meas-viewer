@@ -1,5 +1,5 @@
 import type {
-  AccessRequest, AiFoundList, Analysis, AnalysisInput, AnalysisRow, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeText, OpenQuestion, StandardInput, StandardQuestion, StandardTest, StandardTestRow, Verdict, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Duplicate, EventList, EventQuery, ExportRequest, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
+  AccessRequest, AiFoundList, Analysis, AnalysisInput, AnalysisRow, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeText, KnownProblems, OpenQuestion, StandardInput, StandardQuestion, StandardTest, StandardTestRow, Verdict, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Duplicate, EventList, EventQuery, ExportRequest, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
   Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ComparedFiles, KeptComparison, ReviewedFiles, Match, Membership, MembershipRow, MailReport, Notifications, Topic, RoleChange, Folder, FoundPerson, LinkAccess, Room, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   NamedSignal, NamesSource, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows, VideoState,
 } from './types'
@@ -299,6 +299,7 @@ export const api = {
   removeTest: (workspace: string, id: string) => send<void>('DELETE', at(`/ai/standard/tests/${id}`, workspace)),
   openQuestions: (workspace: string) => request<OpenQuestion[]>(at('/knowledge/questions', workspace)),
   closeQuestion: (workspace: string, analysis: string) => send<void>('POST', at(`/knowledge/questions/${analysis}/close`, workspace)),
+  knownProblems: (measurement: string) => request<KnownProblems>(`/knowledge/found/${measurement}`),
   knowledge: (workspace: string) => request<KnowledgeEntry[]>(at('/knowledge', workspace)),
   searchKnowledge: (workspace: string, text: string, tags: string[]) => request<KnowledgeHit[]>(`/knowledge/search?${new URLSearchParams([['workspace', workspace], ['text', text], ...tags.map((x) => ['tag', x])])}`),
   knowledgeSummary: (workspace: string) => request<{ waiting: number; sets: { tags: string[]; count: number }[] }>(at('/knowledge/summary', workspace)),
@@ -391,7 +392,7 @@ export const api = {
   compareBuses: (before: string, after: string) => request<BusComparison[]>(`/databases/compare/buses?${new URLSearchParams({ before, after })}`),
   lostSignals: (before: DatabaseBus, after: DatabaseBus, pairs: PairsByHand) => request<LostSignal[]>(`/databases/compare/usage?${both(before, after)}&${new URLSearchParams({ ...pairs })}`),
   renameSignals: (before: DatabaseBus, after: DatabaseBus, pairs: PairsByHand, signals: { message: string; signal: string }[]) =>
-    send<{ displays: number; checks: number }>('POST', '/databases/compare/usage', { ...Object.fromEntries(both(before, after)), ...pairs, signals }),
+    send<{ displays: number; checks: number; cases: number }>('POST', '/databases/compare/usage', { ...Object.fromEntries(both(before, after)), ...pairs, signals }),
   fitRecording: (id: string, before: DatabaseBus, after: DatabaseBus, channel: number | null) =>
     request<DatabaseFit>(`/databases/compare/recording/${id}?${both(before, after)}${channel === null ? '' : `&channel=${channel}`}`),
   readValues: (id: string, before: DatabaseBus, after: DatabaseBus, numbers: { before: number; after: number }, channel: number | null) =>

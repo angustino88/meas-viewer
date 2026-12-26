@@ -13,6 +13,7 @@ import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
 import { accept, askAssistant, caseOf, draw, forget, goTo, keep, LIKELIHOOD, lookingAt, OFFERS, offerText, ruledOut, setAssistantTags, STATES, timeOf, useAnalyses, useAnalysis, useAssistant, useAssistantTags } from './assistant'
 import { KnowledgeDialog, type KnowledgeView, TagChips } from './KnowledgeDialog'
+import { patternsOf } from './pattern'
 import { reportName, reportPage } from './report'
 
 interface Place { measurementId: string; filename: string; groups: Group[]; canLog: boolean; mine: boolean; workspace: string | null }
@@ -20,7 +21,7 @@ type OpenKnowledge = ((view: KnowledgeView) => void) | null
 
 /** Questions about the open recording, which an AI answers with the tools of this server. */
 export function AssistantPanel(place: Place) {
-  const { measurementId, mine, workspace } = place
+  const { measurementId, groups, mine, workspace } = place
   const available = useAi()
   const { shown } = useAssistant()
   const { data: rows, error } = useAnalyses(measurementId)
@@ -37,7 +38,7 @@ export function AssistantPanel(place: Place) {
       </div>
       {shown ? <Answer key={shown} id={shown} place={place} know={workspace ? setKnowing : null} />
         : available ? <Question {...place} /> : <p className="empty">{rows?.length ? 'Choose a question on the left.' : 'The assistant needs an AI, which is not set up on this server or not available to you.'}</p>}
-      {workspace && <KnowledgeDialog space={{ id: workspace, name }} edit={mine} open={!!knowing} onClose={() => setKnowing(null)} start={knowing ?? undefined} recording={measurementId} />}
+      {workspace && <KnowledgeDialog space={{ id: workspace, name }} edit={mine} open={!!knowing} onClose={() => setKnowing(null)} start={knowing ?? undefined} recording={measurementId} groups={groups} />}
     </div>
   )
 }
@@ -175,6 +176,11 @@ function Report({ x, place, evidence, know }: { x: Analysis; place: Place; evide
   const { groups, mine, measurementId } = place
   const { summary, causes, advice, offers, open } = x.result!
   const from = { measurement_id: measurementId, analysis_id: x.id, tags: x.tags }
+  /** The pattern that proves the cause is chosen at first. */
+  const writeCase = (i: number) => {
+    const patterns = patternsOf(x, i, groups)
+    know?.({ show: 'form', patterns, fill: { ...caseOf(x.question, x.result!, i), pattern: patterns[0]?.pattern, ...from } })
+  }
   const texts = (kind: 'fix' | 'test') => advice.filter((a) => a.kind === kind)
   const list = (title: string, items: typeof advice) => !!items.length && (
     <section>
@@ -191,7 +197,7 @@ function Report({ x, place, evidence, know }: { x: Analysis; place: Place; evide
           <ul>
             {causes.map((c, i) => (
               <CauseRow key={i} cause={c} number={i} x={x} measurementId={measurementId} evidence={evidence(c.evidence)}
-                save={mine && know ? () => know({ show: 'form', fill: { ...caseOf(x.question, x.result!, i), ...from } }) : null} />
+                save={mine && know ? () => writeCase(i) : null} />
             ))}
           </ul>
           {causes.every((_, i) => x.ruled_out[i]) && <p>None of these was it. Until somebody writes a case for it, the question is under <b>Open questions</b> in the knowledge.{mine && know && <> <button type="button" className="link" onClick={() => know({ show: 'form', fill: { kind: 'case', title: '', symptom: x.question, ...from } })}>I know what it was: write a case</button></>}</p>}

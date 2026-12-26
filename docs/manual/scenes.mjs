@@ -778,6 +778,19 @@ export const SCENES = {
     await t.page.fill('.cause-wrong input', 'The tire is new, and it still happens')
     return t.around('.bottom', 0)
   },
+  'known-problem': async (t) => {
+    await t.size(1240, 620)
+    await t.open('vehicle', { lanes: [['WheelSpeedFL', 'WheelSpeedFR'], 'BrakePressure'], view: [62, 72], bottom: null, list: false, known: true })
+    await t.page.waitForSelector('.known-problems li')
+  },
+  'case-pattern': async (t) => {
+    await t.size(1240, 960)
+    await t.open('vehicle', { lanes: ['WheelSpeedFL', 'WheelSpeedFR'], bottom: 'events', list: false, panels: events([condition('WheelSpeedFL', '<', 10), condition('WheelSpeedFR', '>', 12)]) })
+    await t.button('Save as case').click()
+    const texts = ['One front wheel locks before the other', 'In a hard stop only one front wheel locks, and the ABS works several times.', 'The tire of this wheel was worn, so it had less grip.', 'New tires on both sides of the axle.']
+    for (const [i, text] of texts.entries()) await t.page.locator('.knowledge-form').locator('input:not([type]), textarea').nth(i).fill(text)
+    return t.around('.knowledge-dialog[open]', 0)
+  },
   'open-questions': async ({ files, page, around, button, size }) => {
     await size(1240, 800)
     await files('drives')

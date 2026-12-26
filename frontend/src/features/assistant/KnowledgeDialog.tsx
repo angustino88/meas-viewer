@@ -1,12 +1,16 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import type { KnowledgeEntry, KnowledgeInput, KnowledgeKind, OpenQuestion, Passage, StandardInput, StandardQuestion } from '../../api/types'
+import type { Group, KnowledgeEntry, KnowledgeInput, KnowledgeKind, NamedSearch, OpenQuestion, Passage, StandardInput, StandardQuestion } from '../../api/types'
 import { formatBytes, formatCount } from '../../shared/format'
 import { Dialog, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
+import { describeSearch, searchPanels } from '../checks/checks'
 import { readTags } from '../files/folders'
+import { applyPanels } from '../workspace/panels'
+import { useLayout } from '../workspace/shortcuts'
 import { Standard, StandardForm, TestResult } from './Standard'
 import { choices, closeSending, type Filter, filtered, foldersOf, sendDocuments, stopSending, tagsIn, TYPES, usable, useSending } from './documents'
+import { type PatternChoice, patternOfEvents } from './pattern'
 
 /** A document has a file instead of a text. */
 type Fill = Omit<KnowledgeInput, 'kind'> & { kind: KnowledgeKind }
@@ -19,9 +23,10 @@ export type KnowledgeView =
   | { show: 'standard' }
   | { show: 'standard-form'; old?: StandardQuestion; fill: StandardInput }
   | { show: 'test'; id: string }
-  | { show: 'form'; old?: KnowledgeEntry; fill: Fill }
+  | { show: 'form'; old?: KnowledgeEntry; fill: Fill; patterns?: PatternChoice[] }
 
 const KINDS: Record<KnowledgeKind, string> = { document: 'Document', case: 'Case', rule: 'Rule' }
+const NONE: Group[] = []
 const LIST: KnowledgeView = { show: 'list' }
 const MOST_SHOWN = 200
 const MOST_FAILED = 20
@@ -31,16 +36,22 @@ const factsOf = (x: KnowledgeEntry) => [KINDS[x.kind], x.pages && `${formatCount
 const placeOf = ({ page, heading }: Passage) => [page && `Page ${page}`, heading].filter(Boolean).join(' · ')
 
 /** Documents, solved cases and rules of a workspace. Everybody there can read them, and who can edit can change them. */
-export function KnowledgeDialog({ space, edit, open, onClose, start = LIST, recording = '' }: { space: { id: string; name: string }; edit: boolean; open: boolean; onClose: () => void; start?: KnowledgeView; recording?: string }) {
+export function KnowledgeDialog({ space, edit, open, onClose, start = LIST, recording = '', groups = NONE }: { space: { id: string; name: string }; edit: boolean; open: boolean; onClose: () => void; start?: KnowledgeView; recording?: string; groups?: Group[] }) {
   return (
     <Dialog title={`Knowledge of “${space.name}”`} open={open} onClose={onClose} className="knowledge-dialog">
-      <Content space={space.id} edit={edit} start={start} recording={recording} />
+      <Content space={space.id} edit={edit} start={start} recording={recording} groups={groups} close={onClose} />
     </Dialog>
   )
 }
 
-/** `recording`: the one that is open, if there is one */
-function Content({ space, edit, start, recording }: { space: string; edit: boolean; start: KnowledgeView; recording: string }) {
+/** The pattern of a case in the panel Events of the open recording, already searched. */
+export function showPattern(pattern: NamedSearch, groups: Group[]) {
+  const missing = applyPanels(searchPanels(pattern), groups)
+  if (missing.length) useLayout.setState({ notice: `Not found: ${missing.join(', ')}.` })
+}
+
+/** `recording`: the one that is open, if there is one, with its `groups` */
+function Content({ space, edit, start, recording, groups, close }: { space: string; edit: boolean; start: KnowledgeView; recording: string; groups: Group[]; close: () => void }) {
   const [view, setView] = useState(start)
   const [text, setText] = useState('') // of the search, which is still there after an entry was read
   const back = () => setView(LIST)
@@ -50,13 +61,13 @@ function Content({ space, edit, start, recording }: { space: string; edit: boole
       {view.show === 'test' || view.show === 'standard-form' ? <button type="button" className="link small" onClick={standard}><Icon name="back" size={13} /> Standard questions</button>
         : view.show !== 'list' && <button type="button" className="link small" onClick={back}><Icon name="back" size={13} /> All entries</button>}
       {view.show === 'list' ? <List space={space} edit={edit} text={text} setText={setText} go={setView} />
-        : view.show === 'entry' ? <Entry key={view.id} id={view.id} part={view.part} edit={edit} go={setView} />
+        : view.show === 'entry' ? <Entry key={view.id} id={view.id} part={view.part} edit={edit} go={setView} search={recording ? (pattern) => { close(); showPattern(pattern, groups) } : null} />
           : view.show === 'add' ? <Add space={space} files={view.files} done={back} />
             : view.show === 'questions' ? <Questions space={space} edit={edit} go={setView} />
               : view.show === 'standard' ? <Standard space={space} edit={edit} recording={recording} go={setView} />
                 : view.show === 'standard-form' ? <StandardForm space={space} old={view.old} fill={view.fill} done={standard} />
                   : view.show === 'test' ? <TestResult space={space} id={view.id} edit={edit} />
-                    : <Form space={space} old={view.old} fill={view.fill} done={(x) => setView({ show: 'entry', id: x.id })} />}
+                    : <Form space={space} old={view.old} fill={view.fill} patterns={view.patterns} recording={recording} groups={groups} done={(x) => setView({ show: 'entry', id: x.id })} />}
     </>
   )
 }
@@ -296,7 +307,8 @@ export function TagInput({ value, set, known, hint }: { value: string; set: (tex
   )
 }
 
-function Entry({ id, part, edit, go }: { id: string; part?: number; edit: boolean; go: (view: KnowledgeView) => void }) {
+/** `search`: looks for the pattern in the open recording */
+function Entry({ id, part, edit, go, search }: { id: string; part?: number; edit: boolean; go: (view: KnowledgeView) => void; search: ((pattern: NamedSearch) => void) | null }) {
   const client = useQueryClient()
   const wanted = useRef<HTMLElement>(null)
   const { data: x, error } = useQuery({ queryKey: ['knowledge-entry', id], queryFn: () => api.readKnowledge(id), staleTime: 0 })
@@ -306,7 +318,7 @@ function Entry({ id, part, edit, go }: { id: string; part?: number; edit: boolea
   if (error) return <Notice tone="error">{error.message}</Notice>
   if (!x) return <Spinner label="Loading" />
   const { recording, text, ...of } = x.details
-  const change = () => go({ show: 'form', old: x, fill: { kind: x.kind, title: x.title, text, ...of, tags: x.tags, outdated: x.outdated } })
+  const change = () => go({ show: 'form', old: x, fill: { kind: x.kind, title: x.title, text, ...of, pattern: x.pattern, tags: x.tags, outdated: x.outdated } })
   return (
     <article className="knowledge-entry">
       <header>
@@ -327,22 +339,50 @@ function Entry({ id, part, edit, go }: { id: string; part?: number; edit: boolea
           </section>
         )) : x.kind === 'rule' ? <p className="lines">{text}</p>
           : ([['Symptom', of.symptom], ['Cause', of.cause], ['Fix', of.fix]] as const).filter(([, words]) => words).map(([name, words]) => <section key={name}><h4 className="muted small">{name}</h4><p className="lines">{words}</p></section>)}
+        {x.pattern && (
+          <section>
+            <h4 className="muted small">Pattern in the recording</h4>
+            <p className="lines">{describeSearch(x.pattern)}</p>
+            <p className="muted small">{x.outdated ? 'It is not searched any more, because the case is outdated.' : 'New recordings of this workspace are searched for it, and older ones after “Check all recordings again” in “Checks”.'}{search && <> <button type="button" className="link" onClick={() => search(x.pattern!)}>Search in this recording</button></>}</p>
+          </section>
+        )}
       </div>
     </article>
   )
 }
 
-function Form({ space, old, fill, done }: { space: string; old?: KnowledgeEntry; fill: Fill; done: (x: KnowledgeEntry) => void }) {
+/** With which search a case is found in new recordings. */
+function PatternField({ value, set, choices }: { value: NamedSearch | null; set: (pattern: NamedSearch | null) => void; choices: PatternChoice[] }) {
+  const now = value && describeSearch(value)
+  return (
+    <fieldset className="pattern-field">
+      <legend>Pattern in the recording</legend>
+      <p className="muted small">Meadas searches every new recording of this workspace for it, and suggests this case when it is there.</p>
+      {choices.map(({ from, pattern }) => {
+        const text = describeSearch(pattern)
+        return <label key={text} className="check"><input type="radio" name="pattern" checked={text === now} onChange={() => set(pattern)} /> <span>{text}<span className="muted small"> · {from}</span></span></label>
+      })}
+      {choices.length > 0 ? <label className="check"><input type="radio" name="pattern" checked={!value} onChange={() => set(null)} /> No pattern</label>
+        : <p className="muted small">To add one, open a recording with this problem, search for its signs in the panel <b>Events</b>, and choose <b>Save as case</b>. For a case that is already there, change it while this search is open.</p>}
+    </fieldset>
+  )
+}
+
+function Form({ space, old, fill, patterns = [], recording, groups, done }: { space: string; old?: KnowledgeEntry; fill: Fill; patterns?: PatternChoice[]; recording: string; groups: Group[]; done: (x: KnowledgeEntry) => void }) {
   const client = useQueryClient()
   const [now, setNow] = useState(fill)
   const [tags, setTags] = useState((fill.tags ?? []).join(', '))
+  const [choices] = useState((): PatternChoice[] => {
+    const all = [...(old?.pattern ? [{ from: 'As it is now', pattern: old.pattern }] : []), ...patterns, ...(recording && fill.kind === 'case' ? patternOfEvents(groups) : [])]
+    return all.filter((x, i) => all.findIndex((y) => describeSearch(y.pattern) === describeSearch(x.pattern)) === i)
+  })
   const { data: summary } = useQuery({ queryKey: ['knowledge', space, 'summary'], queryFn: () => api.knowledgeSummary(space), staleTime: 0 })
   const save = useMutation({
     mutationFn: () => {
       const { kind, title, outdated = false } = now, x = { ...now, tags: readTags(tags), outdated }
       return kind === 'document' ? api.describeDocument(old!.id, { title, tags: x.tags, outdated }) : api.saveKnowledge(space, { ...x, kind }, old?.id)
     },
-    onSuccess: async (x) => { await Promise.all([client.invalidateQueries({ queryKey: ['knowledge'] }), client.invalidateQueries({ queryKey: ['knowledge-entry', x.id] })]); done(x) },
+    onSuccess: async (x) => { await Promise.all([client.invalidateQueries({ queryKey: ['knowledge'] }), client.invalidateQueries({ queryKey: ['knowledge-entry', x.id] }), client.invalidateQueries({ queryKey: ['checks'] }), client.invalidateQueries({ queryKey: ['measurements'] })]); done(x) },
   })
   const field = (key: 'symptom' | 'cause' | 'fix' | 'text', label: string, placeholder: string, rows = 3) => (
     <label>{label}<textarea rows={rows} maxLength={10_000} placeholder={placeholder} value={now[key] ?? ''} onChange={(e) => setNow({ ...now, [key]: e.target.value })} /></label>
@@ -357,7 +397,8 @@ function Form({ space, old, fill, done }: { space: string; old?: KnowledgeEntry;
           {field('symptom', 'Symptom', 'How the problem was noticed, and in which signals or messages')}
           {field('cause', 'Cause', 'What was really wrong')}
           {field('fix', 'Fix', 'What has helped')}
-          {now.measurement_id && <p className="muted small">The case is linked to {fill.cause ? 'this recording. Please correct what the AI has written: the next analysis relies on it.' : 'the recording of the question.'}</p>}
+          <PatternField value={now.pattern ?? null} set={(pattern) => setNow({ ...now, pattern })} choices={choices} />
+          {now.measurement_id && <p className="muted small">The case is linked to {fill.cause ? 'this recording. Please correct what the AI has written: the next analysis relies on it.' : fill.analysis_id ? 'the recording of the question.' : 'this recording.'}</p>}
         </>
       ) : now.kind === 'rule' && field('text', 'Rule', 'BatteryVoltage must stay above 9 V while EngineState is Cranking.', 5)}
       <TagInput value={tags} set={setTags} known={tagsIn(summary?.sets ?? []).map((x) => x.tag)} hint="What it is for, such as the project, the vehicle and the version. Without a tag, it is for everything" />

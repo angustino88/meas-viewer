@@ -34,7 +34,7 @@ from app.domain.models import (
     utcnow,
 )
 from app.processing.formula import FormulaError
-from app.services import agent_tools, ai, open_questions
+from app.services import agent_tools, ai, auto_checks, open_questions
 from app.services.agent_tools import (
     FUNCTION_NAMES,
     Condition,
@@ -56,6 +56,7 @@ MOST_STEPS = 12
 MOST_REPEATED = 2  # steps that were done before. Then it does not know what else to do
 MOST = 100  # analyses of a recording
 MOST_SHOWN = 20  # signals of the graph, and bookmarks, that it knows from the start
+MOST_KNOWN = 5  # solved cases that it is told, because their pattern is there
 SHORTENED = 600  # letters of an old result, when all together are too long
 OF_ONE = 5  # one result can have this part of the question
 GIVE_UP = timedelta(minutes=10)  # so long a step waits for signals or a job
@@ -170,6 +171,8 @@ How to work:
 what fits.
 - Look at the time right before and during an event, and compare it with a time without it.
 - A limit from the knowledge is better than one that you assume.
+- If the pattern of a solved case is in this recording, check first whether its cause fits here \
+too. The same pattern can have another cause, so look for what speaks against it.
 - Causes that people have ruled out for this recording were wrong. Look for others.
 - Do not do the same twice. If an action finds nothing, try other words or limits.
 - `why` says in one short sentence what you want to know with this step, in the language of the \
@@ -500,6 +503,8 @@ def _about(s: Session, m: Measurement, a: Analysis, tools: Tools) -> str:
     for x in checked.items if checked else ():
         if x["kind"] == "search" and x.get("total") and not a.context["where"]:
             lines.append(f"The automatic check “{x['name']}” was true {x['total']} times.")
+    if tools.workspace_id:
+        lines += _known(s, m, a, tools)
     marks = s.scalars(
         select(Bookmark)
         .where(Bookmark.measurement_id == m.id)
@@ -521,6 +526,27 @@ def _about(s: Session, m: Measurement, a: Analysis, tools: Tools) -> str:
         named = _signals(s, m, a.signals.values())
         lines.append(f"Signals so far: {', '.join(map(tools.named, named))[:8000] or 'none'}")
     return "\n".join(lines)
+
+
+def _known(s: Session, m: Measurement, a: Analysis, tools: Tools) -> list[str]:
+    """Solved cases whose pattern is in this recording"""
+    wanted = {x.casefold() for x in a.context.get("tags", ())}
+    lines = []
+    for x, found in auto_checks.known_problems(s, m):
+        if x.tags and not wanted <= {t.casefold() for t in x.tags}:
+            continue
+        if not agent_tools.told_of(x.pattern, a.context["where"], tools.may_see):
+            continue
+        texts = (f"{k}: {' '.join(x.details[k].split())[:600]}" for k in ("symptom", "cause", "fix")
+                 if x.details.get(k))  # fmt: skip
+        lines.append(
+            f"- “{x.title}”. Its pattern “{found['pattern']}” is true {found['total']} times here, "
+            f"first at {seconds(found['first_ns'])}. {' '.join(texts)}"
+        )
+    if lines:
+        lines = lines[:MOST_KNOWN]
+        lines.insert(0, "Solved cases of the team whose pattern is in this recording:")
+    return lines
 
 
 def _signals(s: Session, m: Measurement, ids: Iterable[str]) -> list[Signal]:
