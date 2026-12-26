@@ -19,10 +19,11 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.domain.models import Job, JobState, Measurement, Status, utcnow
+from app.parsers import video
 
 log = logging.getLogger(__name__)
 
-HEAVY = {"ingest", "unpack", "convert"}
+HEAVY = {"ingest", "unpack", "convert", "video"}
 HEARTBEAT_SECONDS = 20
 LOST_AFTER = timedelta(minutes=5)
 MAX_ATTEMPTS = 3
@@ -44,6 +45,8 @@ def queue_for(kind: str) -> str:
 
 def first_job(fmt: str) -> str:
     """What has to be done with an uploaded file."""
+    if fmt in video.FORMATS:
+        return "video"
     return "unpack" if fmt == "zip" else "ingest"
 
 

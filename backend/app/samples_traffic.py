@@ -72,8 +72,9 @@ class Road:
         return not (near & one["active"]).any()
 
 
-def things(road: Road, end: float) -> list[dict]:
-    """The car stops at `end`, at the traffic light."""
+def things(road: Road, end: float, blind: bool = True) -> list[dict]:
+    """The car stops at `end`, at the traffic light. Without `blind`, also what is there while the
+    radar sees nothing."""
     p, way = road.p, road.way
     speed = road.own["speed"]
     found = []
@@ -93,7 +94,7 @@ def things(road: Road, end: float) -> list[dict]:
     # Waits at the light on the other side of the road
     found += [road.thing(CAR, end + 23 + 7 * k, 3.5, True) for k in range(4)]
 
-    blind = (p > 86) & (p < 92)  # the radar sees nothing
+    hidden = (p > 86) & (p < 92) & blind  # the radar sees nothing
     last = end + 115
     beside = [
         *(road.thing(CAR, a, -7.4, still=True) for a in np.arange(12, last, 11.5)),
@@ -109,7 +110,7 @@ def things(road: Road, end: float) -> list[dict]:
         one = road.thing(BICYCLE, a + 4.5 * p, 8.2)
         beside.append(one | {"active": one["active"] & road.alone(one)})
     found += [x for x in beside if road.missed(x)]
-    return [x | {"active": x["active"] & ~blind} for x in found]
+    return [x | {"active": x["active"] & ~hidden} for x in found]
 
 
 def into_places(

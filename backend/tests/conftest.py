@@ -11,6 +11,7 @@ os.environ["DATA_DIR"] = _dir
 # Not DATABASE_URL: it can be the one of another project, and the tests delete all tables.
 os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{_dir}/test.db"
 os.environ["JOB_BACKEND"] = "thread"
+os.environ["EXAMPLES"] = "false"  # see test_examples.py
 os.environ["CHUNK_BYTES"] = "100000"
 os.environ["DISK_BLOCK_PERCENT"] = "100"
 os.environ["AI_BASE_URL"] = os.environ["AI_MODEL"] = ""  # never asks a real AI

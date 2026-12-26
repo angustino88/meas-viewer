@@ -38,6 +38,7 @@ from app.api.v1 import (
     trash,
     uploads,
     vehicle,
+    videos,
     workspaces,
 )
 from app.core.config import get_settings
@@ -51,10 +52,12 @@ log = logging.getLogger(__name__)
 
 def _development_loop(stop: threading.Event) -> None:
     """Does the work of Celery beat when jobs run inside this process."""
+    from app.services import examples
     from app.services.cleanup import cleanup
     from app.services.jobs import reconcile
     from app.services.notifications import send_waiting
 
+    examples.fill()
     ticks = 0
     while not stop.wait(30):
         ticks += 1
@@ -63,6 +66,7 @@ def _development_loop(stop: threading.Event) -> None:
             send_waiting()
             if ticks % 120 == 0:
                 cleanup()
+                examples.fill()
         except Exception:
             log.exception("Background maintenance failed")
 
@@ -126,6 +130,7 @@ for module in (
     search,
     trash,
     vehicle,
+    videos,
     workspaces,
 ):
     # Required for every endpoint here, so a new one cannot be public by accident.

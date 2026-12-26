@@ -72,6 +72,8 @@ humanfriendly==10.1
     # via bincopy
 idna==3.22
     # via anyio
+imageio-ffmpeg==0.8.2
+    # via meas-viewer-backend (pyproject.toml)
 inflate64==1.0.4
     # via meas-viewer-backend (pyproject.toml)
 isal==1.9.1

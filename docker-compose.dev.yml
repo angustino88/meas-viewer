@@ -16,6 +16,7 @@ x-backend: &backend
     REDIS_URL: redis://redis:6379/0
     JOB_BACKEND: celery
     DATA_DIR: /data
+    EXAMPLES: ${EXAMPLES:-true}
     EXPIRE_DAYS: ${EXPIRE_DAYS:-14}
     TRASH_DAYS: ${TRASH_DAYS:-7}
     # Everyone signs in with Microsoft. There is no mode without login.

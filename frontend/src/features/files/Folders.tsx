@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { type CSSProperties, type DragEvent, type FormEvent, type ReactNode, useState } from 'react'
 import { api } from '../../api/client'
-import type { Folder, FolderColor, Measurement } from '../../api/types'
+import type { Folder, FolderColor, Measurement, Workspace } from '../../api/types'
 import { Dialog, Icon, IconButton, Notice } from '../../shared/ui'
 import { allTags, COLORS, colorOf, dropped, isDragged, readTags } from './folders'
 import { recordings, refreshFiles } from './Trash'
@@ -21,11 +21,24 @@ export function DropPlace({ className = '', put, children }: { className?: strin
   )
 }
 
-interface Props { folders: Folder[]; all: Folder[]; files: Measurement[]; tag: string | null; setTag: (tag: string | null) => void; open: (f: Folder) => void; edit: ((f: Folder) => void) | null; put: (ids: string[], f: Folder) => void }
-/** The folders of a workspace. `folders` are those that fit to the search and the tag. */
-export function Folders({ folders, all, files, tag, setTag, open, edit, put }: Props) {
+/** Always the first one. It is a workspace, but looks like a folder, because it is there to be opened in the same way. */
+export const ExamplesCard = ({ space, open }: { space: Workspace; open: () => void }) => (
+  <li style={colored({ color: 'grey' })}>
+    <div className="folder-card">
+      <button type="button" title="Sample recordings with videos, to try everything. Everyone can open them, and nobody can change or delete them" onClick={open}>
+        <FolderIcon of={{ color: 'grey' }} size={26} />
+        <span><b className="name">{space.name}</b><span className="muted small">{recordings(space.recordings)}, for everyone</span></span>
+      </button>
+      <span className="pinned" title="Always here"><Icon name="pin" /></span>
+    </div>
+  </li>
+)
+
+interface Props { pinned: ReactNode; folders: Folder[]; all: Folder[]; files: Measurement[]; tag: string | null; setTag: (tag: string | null) => void; open: (f: Folder) => void; edit: ((f: Folder) => void) | null; put: (ids: string[], f: Folder) => void }
+/** The folders of a workspace, and `pinned` before them. `folders` are those that fit to the search and the tag. */
+export function Folders({ pinned, folders, all, files, tag, setTag, open, edit, put }: Props) {
   const tags = allTags(all)
-  if (!all.length) return null
+  if (!all.length && !pinned) return null
   const inside = new Map<string | null, Measurement[]>()
   for (const m of files) inside.set(m.folder_id, [...inside.get(m.folder_id) ?? [], m])
   return (
@@ -37,6 +50,7 @@ export function Folders({ folders, all, files, tag, setTag, open, edit, put }: P
         </div>
       )}
       <ul>
+        {pinned}
         {folders.map((f) => {
           const content = inside.get(f.id) ?? []
           const live = [...new Set(content.flatMap((m) => m.live))]

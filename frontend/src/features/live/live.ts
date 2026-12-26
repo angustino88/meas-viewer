@@ -9,6 +9,7 @@ import { useEvents } from '../analysis/events'
 import { stopPlay } from '../analysis/play'
 import { useHistogram, useSpectrum, useTable } from '../analysis/values'
 import { useVehicle } from '../analysis/vehicle'
+import { reloadVideo } from '../analysis/watch'
 import { useXy } from '../analysis/xy'
 import { useTrace, useTracePlace } from '../trace/state'
 import { forgetResults, reloadGroups } from '../workspace/groups'
@@ -46,7 +47,7 @@ function recording(id: string): Shared<Look> {
     },
     begin: () => { stopPlay(); void flushSession() },
     own: (from) => { if (from) keepSession(); else void flushSession() },
-    changed: { bookmarks: () => void reloadBookmarks(id), signals: () => signalsChanged(id) },
+    changed: { bookmarks: () => void reloadBookmarks(id), video: () => void reloadVideo(id), signals: () => signalsChanged(id) },
     watch: (changed) => [useWorkspace, useLayout, useTrace, useTracePlace, useEvents, useBus, useDiagnostics, useXy, useHistogram, useSpectrum, useTable, useVehicle].map((store) => store.subscribe(changed)),
     pointer: pointerNow,
     marks: { on: '.graph-stage', name: ({ signal, t }) => [useWorkspace.getState().signals[signal ?? '']?.name ?? 'a place', t !== null && `at ${formatSeconds(t, 3)} s`].filter(Boolean).join(' ') },

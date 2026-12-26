@@ -8,7 +8,7 @@ import { USUAL, useColumns } from '../trace/columns'
 import { NO_FILTER, resetTrace, useTrace } from '../trace/state'
 import { applyPanels, capturePanels, panelSignals, parsePanels, refsOf } from './panels'
 import { readSession, restoreSession, saveSession } from './session'
-import { openRecording, useLayout } from './shortcuts'
+import { openRecording, run, useLayout } from './shortcuts'
 
 vi.mock('../../api/client', () => ({ api: {}, ApiError: Error }))
 
@@ -61,6 +61,20 @@ it('keeps a name pattern, which fits other recordings too', () => {
   clear()
   expect(applyPanels(saved, recording('b'))).toEqual([])
   expect(useEvents.getState().query?.conditions).toEqual([{ pattern: '*_Status', operator: '=', value: 0, text: 'Failed' }])
+})
+
+it('keeps the vehicle and the video side by side', () => {
+  run('together')
+  expect(useLayout.getState()).toMatchObject({ bottom: 'vehicle', together: true })
+  const saved = parsePanels(stored(capturePanels([])))
+  clear()
+  expect(useLayout.getState().together).toBe(false)
+  applyPanels(saved, [])
+  expect(useLayout.getState()).toMatchObject({ bottom: 'vehicle', together: true })
+  applyPanels(parsePanels({ bottom: 'video' }), []) // saved before there was a choice
+  expect(useLayout.getState()).toMatchObject({ bottom: 'video', together: true })
+  run('together')
+  expect(useLayout.getState()).toMatchObject({ bottom: 'video', together: false })
 })
 
 it('names missing signals, and does not search without them', () => {

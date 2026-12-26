@@ -15,6 +15,9 @@ RUN set -e; if ls /tmp/wheels/*.whl > /dev/null 2>&1; then \
       python -c "import bytesoup_reader"; \
     fi
 COPY backend/ .
+# The sample recordings, for the workspace “Examples”. The address is the same as in the project,
+# seen from here, see app/services/examples.py.
+COPY docs/example /docs/example
 
 USER app
 ENV PYTHONUNBUFFERED=1 DATA_DIR=/data JOB_BACKEND=celery

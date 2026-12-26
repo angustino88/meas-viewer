@@ -296,6 +296,7 @@ def upgrade() -> None:
         sa.Column("archive_id", sa.String(length=32), nullable=True),
         sa.Column("archive_path", sa.Text(), nullable=True),
         sa.Column("archive_fingerprint", sa.String(length=64), nullable=True),
+        sa.Column("video_of", sa.String(length=32), nullable=True),
         sa.Column("status", sa.String(length=12), nullable=False),
         sa.Column("progress", sa.Float(), nullable=False),
         sa.Column("error", sa.Text(), nullable=True),
@@ -334,6 +335,7 @@ def upgrade() -> None:
     )
     op.create_index(op.f("ix_measurements_folder_id"), "measurements", ["folder_id"], unique=False)
     op.create_index(op.f("ix_measurements_status"), "measurements", ["status"], unique=False)
+    op.create_index(op.f("ix_measurements_video_of"), "measurements", ["video_of"], unique=False)
     op.create_index(
         op.f("ix_measurements_workspace_id"), "measurements", ["workspace_id"], unique=False
     )
@@ -589,6 +591,18 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("measurement_id", "index"),
     )
     op.create_table(
+        "videos",
+        sa.Column("measurement_id", sa.String(length=32), nullable=False),
+        sa.Column("id", sa.String(length=32), nullable=False),
+        sa.Column("filename", sa.String(length=255), nullable=False),
+        sa.Column("fingerprint", sa.String(length=64), nullable=True),
+        sa.Column("duration_ns", sa.BigInteger(), nullable=False),
+        sa.Column("start_ns", sa.BigInteger(), nullable=False),
+        sa.ForeignKeyConstraint(["measurement_id"], ["measurements.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("measurement_id"),
+    )
+    op.create_index(op.f("ix_videos_fingerprint"), "videos", ["fingerprint"], unique=False)
+    op.create_table(
         "channel_groups",
         sa.Column("id", sa.String(length=32), nullable=False),
         sa.Column("measurement_id", sa.String(length=32), nullable=False),
@@ -719,6 +733,8 @@ def downgrade() -> None:
     op.drop_table("live_people")
     op.drop_index("ix_group_measurement", table_name="channel_groups")
     op.drop_table("channel_groups")
+    op.drop_index(op.f("ix_videos_fingerprint"), table_name="videos")
+    op.drop_table("videos")
     op.drop_table("upload_chunks")
     op.drop_index(op.f("ix_recording_views_measurement_id"), table_name="recording_views")
     op.drop_table("recording_views")
@@ -747,6 +763,7 @@ def downgrade() -> None:
     op.drop_table("workspace_members")
     op.drop_table("names_files")
     op.drop_index(op.f("ix_measurements_workspace_id"), table_name="measurements")
+    op.drop_index(op.f("ix_measurements_video_of"), table_name="measurements")
     op.drop_index(op.f("ix_measurements_status"), table_name="measurements")
     op.drop_index(op.f("ix_measurements_folder_id"), table_name="measurements")
     op.drop_index(op.f("ix_measurements_fingerprint"), table_name="measurements")

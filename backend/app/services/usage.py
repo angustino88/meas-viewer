@@ -33,13 +33,19 @@ def _save(s: Session, rows: list[dict], change, table: type[Base] = UsageDay) ->
 
 
 def count_upload(s: Session, workspace_id: str) -> None:
+    if workspace_id == workspaces.EXAMPLES:
+        return  # nobody has uploaded them
     row = {"day": today(), "workspace_id": workspace_id, "uploads": 1}
     _save(s, [row], lambda _: {"uploads": UsageDay.uploads + 1})
 
 
 def note_sizes() -> None:
     with session_scope() as s:
-        ids = s.scalars(select(Workspace.id).where(Workspace.trashed_at.is_(None))).all()
+        ids = s.scalars(
+            select(Workspace.id).where(
+                Workspace.trashed_at.is_(None), Workspace.id != workspaces.EXAMPLES
+            )
+        ).all()
         sizes, day = workspaces.usage(s, ids), today()
         # Not too many at once: a statement can only have so many values.
         for i in range(0, len(ids), 500):

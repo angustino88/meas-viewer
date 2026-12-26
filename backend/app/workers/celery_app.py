@@ -1,5 +1,6 @@
 from celery import Celery
 from celery.schedules import crontab
+from celery.signals import beat_init
 
 from app.core.config import get_settings
 
@@ -22,8 +23,15 @@ celery_app.conf.update(
         "reconcile-jobs": {"task": "reconcile", "schedule": 60.0},
         "mail": {"task": "mail", "schedule": 60.0},
         "cleanup": {"task": "cleanup", "schedule": crontab(minute=20)},
+        "examples": {"task": "examples", "schedule": crontab(minute=40)},
     },
 )
+
+
+@beat_init.connect
+def at_start(**_) -> None:
+    """There is only one beat, so the examples are there soon after the first start."""
+    celery_app.send_task("examples")
 
 
 @celery_app.task(name="run_job")
@@ -52,3 +60,10 @@ def cleanup_task() -> None:
     from app.services.cleanup import cleanup
 
     cleanup()
+
+
+@celery_app.task(name="examples")
+def examples_task() -> None:
+    from app.services.examples import fill
+
+    fill()

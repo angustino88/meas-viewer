@@ -49,6 +49,10 @@ class LocalStorage:
         """States of the CAN controllers"""
         return self.processed_dir(measurement_id) / "states.parquet"
 
+    def video_path(self, measurement_id: str, video_id: str) -> Path:
+        """With the converted data, so that it counts for the storage and is deleted with it."""
+        return self.processed_dir(measurement_id) / f"video-{video_id}.mp4"
+
     def publish(self, tmp: Path, measurement_id: str, relative: str) -> Path:
         """Move a finished file into place. Readers never see a partial file."""
         target = self.processed_dir(measurement_id) / relative

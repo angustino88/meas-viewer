@@ -1,6 +1,7 @@
 """Upload sessions: from the first request to a file that is ready to be processed.
 
-    start ──> chunks, in any order and in parallel ──> complete ──> ingest job (ZIP: unpack job)
+    start ──> chunks, in any order and in parallel ──> complete ──> ingest job
+                                                      (ZIP: unpack job, video: video job)
 
 Rules that make an interrupted or repeated upload harmless:
 
@@ -21,20 +22,30 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.db import session_scope
-from app.domain.models import Job, Measurement, Status, UploadChunk, User, Workspace, utcnow
-from app.parsers import bytesoup
+from app.domain.models import (
+    Job,
+    Measurement,
+    Status,
+    UploadChunk,
+    User,
+    Video,
+    Workspace,
+    utcnow,
+)
+from app.parsers import bytesoup, video
 from app.services import jobs, roles
 from app.services.cleanup import empty_trash, trash_bytes, used_by
 from app.services.errors import ServiceError
 from app.storage.local import LocalStorage
 
 RECORDINGS = {"mf4", "mdf", "blf", "asc"} | bytesoup.FORMATS
-FORMATS = RECORDINGS | {"zip"}  # a ZIP becomes recordings, see services/archives.py
+# A ZIP becomes recordings, see services/archives.py, and a video a part of one, see videos.py
+FORMATS = RECORDINGS | {"zip"} | video.FORMATS
 NO_BYTESOUP = "This server cannot read ByteSoup files, because bytesoup_reader is not installed."
 HEAD = 4096  # bytes needed to recognize a format
 SAMPLE = 1024 * 1024  # of each part that the fingerprint reads
@@ -72,6 +83,8 @@ def signature_ok(head: bytes, fmt: str) -> bool:
         return head.startswith(b"LOGG")
     if fmt == "zip":
         return head.startswith(b"PK\3\4")
+    if fmt in video.FORMATS:
+        return video.signature_ok(head, fmt)
     if fmt in bytesoup.FORMATS:
         return True  # not documented for us, so only bytesoup_reader can tell, when it is processed
     # ASC is plain text that starts with a date line, sometimes after comments.
@@ -116,12 +129,16 @@ def _same_file(s: Session, workspace: str, mark: str, size: int, states: list[St
 
 
 def find_duplicate(s: Session, workspace: str, mark: str, size: int) -> Measurement | None:
-    """The same file, already in the same workspace. For a ZIP, a recording from it."""
-    states = [Status.READY, Status.QUEUED, Status.INDEXING]
-    return _same_file(s, workspace, mark, size, states) or s.scalar(
+    """The same file, already in the same workspace. For a ZIP, a recording from it, and for a
+    video the one that it belongs to."""
+    states = [Status.READY, Status.QUEUED, Status.INDEXING, Status.WAITING]
+    if found := _same_file(s, workspace, mark, size, states):
+        return found
+    with_video = Measurement.video.has(Video.fingerprint == mark)
+    return s.scalar(
         select(Measurement)
         .where(
-            Measurement.archive_fingerprint == mark,
+            or_(Measurement.archive_fingerprint == mark, with_video),
             Measurement.workspace_id == workspace,
             Measurement.status.in_(states),
         )
@@ -143,6 +160,7 @@ def start(
     mark: str | None,
     storage: LocalStorage,
     folder_id: str | None = None,
+    video_of: str | None = None,
 ) -> Measurement:
     filename, fmt = check_name(name)
     limit = get_settings().max_upload_bytes
@@ -161,6 +179,7 @@ def start(
         size_bytes=size,
         chunk_bytes=get_settings().chunk_bytes,
         fingerprint=mark,
+        video_of=video_of,
         status=Status.UPLOADING,
         uploaded_by_id=user.id,
     )
@@ -176,7 +195,7 @@ def check_name(name: str) -> tuple[str, str]:
     fmt = filename.rsplit(".", 1)[-1].lower()
     if fmt not in FORMATS:
         raise ServiceError(
-            400, "Only MF4, MDF, BLF, ASC, BS, BYTESOUP and ZIP files are supported."
+            400, "Only MF4, MDF, BLF, ASC, BS, BYTESOUP and ZIP files and videos are supported."
         )
     if fmt in bytesoup.FORMATS and not bytesoup.available():
         raise ServiceError(400, NO_BYTESOUP)

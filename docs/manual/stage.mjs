@@ -7,6 +7,9 @@ export async function settle(page) {
   await page.waitForLoadState('networkidle').catch(() => {}) // the page asks for news now and then
   await page.waitForFunction(() => ![...document.querySelectorAll('.spinner')].some((x) => x.getClientRects().length), null, { polling: 200, timeout: 60_000 })
   await page.waitForTimeout(350)
+  // Else the message of a page that has failed would be a picture of the manual. The reason is in the log.
+  const failed = await page.evaluate(() => [...document.querySelectorAll('.center details pre')].find((x) => x.parentElement.parentElement.innerText.includes('could not be shown'))?.textContent)
+  if (failed) throw new Error(`The page has failed. ${failed.replaceAll('\n', ' ')}`)
 }
 
 /** The space around some elements, for a picture that shows only them. */

@@ -126,7 +126,11 @@ def _endpoints(
 
 
 def _recording(s: Db, room: str) -> dict[str, str]:
-    return {"bookmarks": live.bookmarks_stamp(s, room), "signals": live.signals_stamp(s, room)}
+    return {
+        "bookmarks": live.bookmarks_stamp(s, room),
+        "signals": live.signals_stamp(s, room),
+        "video": live.video_stamp(s, room),
+    }
 
 
 def _comparison(s: Db, room: str) -> dict[str, str]:

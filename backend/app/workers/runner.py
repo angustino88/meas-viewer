@@ -24,12 +24,15 @@ from app.services import (
     bus_health,
     databases,
     diagnostics,
+    examples,
     jobs,
     names,
     uds_signals,
     usage,
+    videos,
 )
 from app.services.cleanup import mark_deleting
+from app.services.workspaces import EXAMPLES
 from app.storage.local import get_storage
 
 log = logging.getLogger(__name__)
@@ -71,7 +74,7 @@ def run_job(job_id: str) -> None:
 
 def mark_failed(s: Session, job: Job, error: str) -> None:
     job.state, job.error, job.finished_at = JobState.FAILED, error[:2000], utcnow()
-    if job.kind in ("ingest", "unpack"):
+    if job.kind in ("ingest", "unpack", "video"):
         m = s.get(Measurement, job.measurement_id)
         if m and m.status in (Status.QUEUED, Status.INDEXING):
             m.status, m.error = Status.FAILED, error[:2000]
@@ -93,18 +96,23 @@ def _run(job_id: str, measurement_id: str, kind: str, payload: dict) -> None:
         if m is None or m.status in (Status.CANCELED, Status.DELETING):
             raise jobs.JobCanceled
         fmt = m.format
-        if kind in ("ingest", "unpack"):
+        if kind in ("ingest", "unpack", "video"):
             m.status, m.progress = Status.INDEXING, 0.0
-    report = jobs.progress_reporter(measurement_id, job_id)
+    report, added = jobs.progress_reporter(measurement_id, job_id), False
 
     if kind == "ingest":
         ingest(measurement_id, fmt, storage, report)
         with session_scope() as s:
             m = s.get_one(Measurement, measurement_id)
             databases.attach_known(s, m, storage)
-            names.attach_known(s, m, storage)
+            if m.workspace_id == EXAMPLES:
+                examples.attach_names(s, m)
+            else:
+                names.attach_known(s, m, storage)
     elif kind == "unpack":
         archives.unpack(measurement_id, storage, report)
+    elif kind == "video":
+        added = videos.add(measurement_id, storage, report)
     elif kind == "convert":
         convert_group(measurement_id, fmt, payload["group_id"], payload["signals"], storage, report)
     elif kind == "decode":
@@ -138,8 +146,11 @@ def _run(job_id: str, measurement_id: str, kind: str, payload: dict) -> None:
                 m.workspace.last_used_at = utcnow()
                 usage.count_upload(s, m.workspace_id)
             following = [auto_checks.request(s, m), uds_signals.prepare(s, m, storage)]
+            following += videos.give_to(s, m)
         elif kind == "unpack":
             following = [mark_deleting(s, m)]  # its recordings are complete, so it is not needed
+        elif kind == "video":  # as with a ZIP: it is a part of its recording now
+            following = [mark_deleting(s, m) if added else videos.wait(s, m)]
         elif group := s.get(ChannelGroup, payload.get("group_id", "")):
             # The names of a DID can have changed since then. Another job is there for them.
             if kind != "uds" or all(x.file for x in group.signals):

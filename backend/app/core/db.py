@@ -1,21 +1,29 @@
-from collections.abc import Iterator
+import asyncio
+from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager
 from functools import lru_cache
 
+import anyio
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
+
+# For each process. PostgreSQL allows 100 connections, for two of the web server and the workers.
+REQUESTS = 30  # that use the database at the same time. The others wait for their turn
+KEPT, MOST = 10, REQUESTS + 5  # connections. The five are for what opens a session of its own
+_POOL = {"pool_size": KEPT, "max_overflow": MOST - KEPT}
 
 
 @lru_cache
 def get_engine() -> Engine:
     url = get_settings().database_url
     if not url.startswith("sqlite"):
-        return create_engine(url, pool_pre_ping=True)
+        return create_engine(url, pool_pre_ping=True, **_POOL)
 
     get_settings().data_dir.mkdir(parents=True, exist_ok=True)
-    engine = create_engine(url, connect_args={"check_same_thread": False, "timeout": 30})
+    engine = create_engine(url, connect_args={"check_same_thread": False, "timeout": 30}, **_POOL)
 
     @event.listens_for(engine, "connect")
     def _pragmas(conn, _record):
@@ -42,7 +50,35 @@ def session_scope() -> Iterator[Session]:
             raise
 
 
-def get_session() -> Iterator[Session]:
-    """FastAPI dependency. Endpoints commit explicitly."""
-    with _factory()() as session:
+@lru_cache
+def _turns() -> asyncio.Semaphore:
+    return asyncio.Semaphore(REQUESTS)
+
+
+async def get_session() -> AsyncIterator[Session]:
+    """FastAPI dependency. Endpoints commit explicitly.
+
+    A request needs a thread several times, and keeps its connection in between. When all threads
+    wait for a connection, no request can go on and give one back. So a request waits here, where
+    it has neither, until there is a connection for it.
+    """
+    turns = _turns()
+    await turns.acquire()
+    session = _factory()()
+    session.info["turns"] = turns
+    try:
         yield session
+    finally:
+        await give_back(session)
+
+
+async def give_back(session: Session) -> None:
+    """The connection and the turn, before the end of a request that goes on for long."""
+    turns = session.info.pop("turns", None)
+    if turns is None:
+        return
+    try:
+        with anyio.CancelScope(shield=True):
+            await run_in_threadpool(session.close)
+    finally:
+        turns.release()

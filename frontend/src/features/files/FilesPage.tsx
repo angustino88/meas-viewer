@@ -6,6 +6,7 @@ import { copyText } from '../../shared/clipboard'
 import { downloadFrom } from '../../shared/download'
 import { formatBytes, formatCount, formatSeconds, formatStart } from '../../shared/format'
 import { FormatBadge, Icon, IconButton, Notice, ThemeButton } from '../../shared/ui'
+import { isVideo } from '../../shared/videos'
 import { CheckCell } from '../checks/CheckCell'
 import { ChecksDialog } from '../checks/ChecksDialog'
 import { FeedbackButton } from '../feedback/FeedbackButton'
@@ -18,12 +19,12 @@ import { openMembership, useMay, useRequests } from '../membership/state'
 import { AccessRequests, NoAccess, useLinkedSpace } from '../spaces/Access'
 import { SpaceDialog } from '../spaces/SpaceDialog'
 import { SpaceMenu } from '../spaces/SpaceMenu'
-import { canEdit, choose as chooseSpace, currentOf, EVERYONE, inSpace, linkTo, type Place, placeAddress, useChosen, useSpaces } from '../spaces/spaces'
+import { canEdit, choose as chooseSpace, currentOf, EVERYONE, examplesOf, inSpace, linkTo, type Place, placeAddress, useChosen, useSpaces } from '../spaces/spaces'
 import { closeDeleted, openFile } from '../workspace/openFiles'
 import { useLayout } from '../workspace/shortcuts'
-import { origin } from './archive'
+import { nameOnly, origin } from './archive'
 import { droppedFiles } from './dropped'
-import { DropPlace, FolderDialog, FolderIcon, Folders, FolderTag } from './Folders'
+import { DropPlace, ExamplesCard, FolderDialog, FolderIcon, Folders, FolderTag } from './Folders'
 import { drag, listed, useFolders } from './folders'
 import { MoveSelect, type Target } from './MoveSelect'
 import { toggle } from './select'
@@ -60,6 +61,7 @@ export function FilesPage({ at }: { at: Place | null }) {
   }, [currentId, at?.space, at?.folder])
   const space = current && current !== EVERYONE ? current : null
   const editable = !!space && canEdit(space)
+  const examples = examplesOf(spaces.data ?? [])
   const isNew = space?.is_new ? space.id : null
   useEffect(() => { if (isNew) void api.seenWorkspace(isNew).then(refreshFiles) }, [isNew])
   const folders = useFolders(space?.id)
@@ -80,7 +82,7 @@ export function FilesPage({ at }: { at: Place | null }) {
 
   // Uploads of this tab have their own row until the server is done with them.
   const own = new Set(uploads.map((u) => u.id))
-  const rows = current && files.data?.filter((m) => inSpace(m, current, spaces.data!) && !(own.has(m.id) && m.status !== 'READY' && m.status !== 'FAILED'))
+  const rows = current && files.data?.filter((m) => inSpace(m, current, spaces.data!) && !(own.has(m.id) && m.status !== 'READY' && m.status !== 'FAILED' && m.status !== 'WAITING'))
 
   const [search, setSearch] = useState('')
   const [sorting, setSorting] = useState<Sorting>({ by: 'created', down: true })
@@ -142,7 +144,7 @@ export function FilesPage({ at }: { at: Place | null }) {
       <main>
         <div className="files-head">
           {spaces.data && current ? <SpaceMenu spaces={spaces.data} current={current} openTrash={() => setDialog('trash')} shared={files.data?.filter((m) => inSpace(m, EVERYONE, spaces.data!)).length ?? 0} /> : <h2>Recordings</h2>}
-          {space && <button type="button" onClick={() => setSettings(true)}><Icon name="share" /> {!space.mine ? (space.role === 'owner' ? `Workspace of ${space.owner}` : `Shared by ${space.owner}`) : space.members ? `Shared with ${space.members}` : 'Share'}</button>}
+          {space && space !== examples && <button type="button" onClick={() => setSettings(true)}><Icon name="share" /> {!space.mine ? (space.role === 'owner' ? `Workspace of ${space.owner}` : `Shared by ${space.owner}`) : space.members ? `Shared with ${space.members}` : 'Share'}</button>}
           {space && <button type="button" title="What is checked in every new recording" onClick={() => setDialog('checks')}><Icon name="checks" /> Checks</button>}
           {space && <button type="button" title="Open and compare DBC, ARXML, KCD and SYM files" onClick={() => { location.hash = '#/databases' }}><Icon name="table" /> Databases</button>}
           <label className="search">
@@ -159,6 +161,12 @@ export function FilesPage({ at }: { at: Place | null }) {
 
         <MembershipNotice />
         <AccessRequests />
+        {space && space === examples && (
+          <div className="open-folder">
+            <button type="button" onClick={() => { location.hash = placeAddress(spaces.data![0]!.id) }}><Icon name="back" /> My recordings</button>
+            <span className="muted">Invented drives, to try everything. Everyone can open them, and nobody can change or delete them. Download one and upload it to your workspace to change it.</span>
+          </div>
+        )}
         {folder && (
           <DropPlace className="open-folder" put={editable ? (ids) => put(ids, null) : null}>
             <button type="button" title="Back to all folders. Drop recordings here to take them out of this one" onClick={() => go(null)}><Icon name="back" /> All folders</button>
@@ -183,14 +191,14 @@ export function FilesPage({ at }: { at: Place | null }) {
         {bulk.error && <Notice tone="error">{bulk.error.message}</Notice>}
 
         <UploadList />
-        {space && rows && shown && <Folders folders={shown.folders} all={folder && !search ? [] : folders.data ?? []} files={rows} tag={tag} setTag={setTag} open={go} edit={editable ? (f) => setMaking({ of: f, ids: [] }) : null} put={put} />}
+        {space && rows && shown && <Folders pinned={examples && space !== examples && !folder && !search && !tag && <ExamplesCard space={examples} open={() => { location.hash = placeAddress(examples.id) }} />} folders={shown.folders} all={folder && !search ? [] : folders.data ?? []} files={rows} tag={tag} setTag={setTag} open={go} edit={editable ? (f) => setMaking({ of: f, ids: [] }) : null} put={put} />}
         {selected.length > 0 && <SelectionBar files={selected} folders={folders.data?.filter((f) => f.id !== folder?.id) ?? []} targets={targets} busy={bulk.isPending} act={act} newFolder={() => setMaking({ of: 'new', ids: selected.map((m) => m.id) })} clear={() => setChosenIds(new Set())} />}
 
         {nothing && !editable ? <p className="empty">There are no recordings here.</p> : nothing ? (
           <button type="button" className="first-file" onClick={choose}>
             <Icon name="upload" size={28} />
             <strong>{folder ? 'This folder is empty. Drop a recording here, or click to choose one' : 'Drop a recording here, or click to choose one'}</strong>
-            <span>MF4, MDF, BLF, ASC or ByteSoup (BS), up to {limit}, also in ZIP files and whole folders. DBC, ARXML, KCD and SYM files go to the library of this workspace.</span>
+            <span>MF4, MDF, BLF, ASC or ByteSoup (BS), up to {limit}, also in ZIP files and whole folders. A video with the same name as a recording goes to it. DBC, ARXML, KCD and SYM files go to the library of this workspace.</span>
           </button>
         ) : found && !(found.length === 0 && shown!.folders.length > 0) && (
           <table className="file-table">
@@ -207,9 +215,9 @@ export function FilesPage({ at }: { at: Place | null }) {
             </tbody>
           </table>
         )}
-        <p className="muted hint">
+        {space !== examples && <p className="muted hint">
           Drop files or folders anywhere on this page to upload them. A ZIP uploads faster and can hold several recordings. You can work with other recordings meanwhile. They are deleted {days} days after they were last opened, so keep your originals. What you delete yourself can be restored for {usage.data?.trash_days ?? 7} days.
-        </p>
+        </p>}
       </main>
       <Guide />
       {space && <FolderDialog of={making?.of ?? null} workspace={space.id} all={folders.data ?? []} onClose={() => setMaking(null)}
@@ -260,7 +268,7 @@ function Capacity({ usage, space }: { usage: StorageUsage; space: Workspace | nu
   const { own_bytes: used, quota_bytes: total } = usage
   const tone = usage.blocked ? 'critical' : usage.warning ? 'warning' : ''
   return (
-    <div className="capacity" title={`${space && !space.mine ? `Files in this workspace count for ${space.owner}, not for you.\n` : 'All your workspaces together\n'}Server disk: ${formatBytes(usage.free_bytes)} free of ${formatBytes(usage.total_bytes)}`}>
+    <div className="capacity" title={`${space?.examples ? 'The examples do not count for you.\n' : space && !space.mine ? `Files in this workspace count for ${space.owner}, not for you.\n` : 'All your workspaces together\n'}Server disk: ${formatBytes(usage.free_bytes)} free of ${formatBytes(usage.total_bytes)}`}>
       <span>Your files <b>{formatBytes(used)}</b> of {formatBytes(total)}</span>
       <span className={`meter ${tone}`}><i style={{ width: `${Math.min(100, (used / total) * 100)}%` }} /></span>
     </div>
@@ -299,6 +307,7 @@ function FileRow({ m, space, home, open: openHome, folders, targets, choose, cho
           {m.status === 'READY'
             ? <button type="button" className="link" title="Open it in a tab" onClick={() => openFile(m)}>{m.filename}</button>
             : <span>{m.filename}</span>}
+          {m.video && <span className="tag" title={`${m.video.filename}. It is in the Video tab of the recording`}><Icon name="video" size={13} /> Video</span>}
           {home && openHome && <FolderTag of={home} open={openHome} />}
           {space && m.shared && <span className="tag shared">Shared with everyone</span>}
           {m.live.length > 0 && <a className="tag live" href={liveAddress(m.id)} title={`${m.live.join(', ')} ${m.live.length === 1 ? 'works' : 'work'} on this recording now. Click to work together`}><Icon name="live" size={13} /> Collaborating: {m.live.length > 2 ? `${m.live.length} people` : m.live.join(', ')}</a>}
@@ -318,7 +327,7 @@ function FileRow({ m, space, home, open: openHome, folders, targets, choose, cho
       <td><StatusCell m={m} refresh={refreshFiles} /></td>
       <td>{m.keep ? 'Kept' : m.expires_at ? new Date(m.expires_at).toLocaleDateString('en-GB', { dateStyle: 'medium' }) : '–'}</td>
       <td className="actions">
-        {!confirming && !moving && (m.status === 'READY' || m.status === 'FAILED') &&
+        {!confirming && !moving && (m.status === 'READY' || m.status === 'FAILED' || m.status === 'WAITING') &&
           <IconButton icon="download" label={`Download ${m.filename}`} disabled={save.isPending} onClick={() => save.mutate()} />}
         {!m.mine ? null : confirming ? (
           <>
@@ -370,11 +379,12 @@ function StatusCell({ m, refresh }: { m: Measurement; refresh: () => void }) {
       )
     case 'INDEXING':
       return (
-        <span className="status">{m.format === 'zip' ? 'Unpacking' : 'Reading'}
+        <span className="status">{m.format === 'zip' ? 'Unpacking' : isVideo(m.format) ? 'Converting' : 'Reading'}
           <span className="meter second"><i style={{ width: `${m.progress * 100}%` }} /></span>
           <span className="percent">{Math.floor(m.progress * 100)}%</span>
         </span>
       )
+    case 'WAITING': return <span className="muted" title="It goes to a recording with this name as soon as there is one. Or open a recording and choose it in the Video tab">Waiting for the recording {nameOnly(m.filename)}</span>
     case 'QUEUED': return <span>Waiting</span>
     case 'UPLOADING': return <span className="muted">{Math.floor(m.progress * 100)}% uploaded</span>
     case 'CANCELED': return <span className="muted">Stopped</span>

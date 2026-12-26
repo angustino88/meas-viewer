@@ -3,6 +3,7 @@ import { ApiError, api } from '../../api/client'
 import { queryClient } from '../../api/queryClient'
 import type { Measurement, UploadState } from '../../api/types'
 import { fingerprint } from './digest'
+import { VIDEOS } from '../../shared/videos'
 import { DATABASES } from '../trace/databases'
 import { persist, transfer } from './transfer'
 
@@ -25,6 +26,7 @@ export interface Upload {
   file: File
   workspace: string // where it goes, also when the user looks at another one meanwhile
   folder: string | null
+  videoOf: string | null // the recording that gets this video. null: the server finds it by the name
   phase: Phase
   sent: number // bytes
   speed: number | null // bytes per second
@@ -34,7 +36,7 @@ export interface Upload {
 }
 
 const FILES = 2 // at the same time, so that a small file does not wait for a large one
-const FORMATS = ['mf4', 'mdf', 'blf', 'asc', 'bs', 'bytesoup', 'zip']
+const FORMATS = ['mf4', 'mdf', 'blf', 'asc', 'bs', 'bytesoup', 'zip', ...VIDEOS]
 export const ACCEPT = [...FORMATS, ...DATABASES].map((x) => `.${x}`).join(',')
 
 export const useUploads = create<{ uploads: Upload[]; open: boolean }>()(() => ({ uploads: [], open: false }))
@@ -73,21 +75,21 @@ export class Meter {
   reset() { this.samples = [] }
 }
 
-/** Takes recordings into the queue and DBC, ARXML, KCD and SYM files into the library of a workspace. Returns what was refused. */
-export async function addFiles(files: File[], workspace: string, folder: string | null = null): Promise<string[]> {
+/** Takes recordings and videos into the queue and DBC, ARXML, KCD and SYM files into the library of a workspace. Returns what was refused. */
+export async function addFiles(files: File[], workspace: string, folder: string | null = null, videoOf: string | null = null): Promise<string[]> {
   const typeOf = (f: File) => f.name.split('.').pop()!.toLowerCase()
   const known = (f: File) => useUploads.getState().uploads.some((u) =>
     (isUnfinished(u) || u.phase === 'paused') && u.workspace === workspace && u.file.name === f.name && u.file.size === f.size && u.file.lastModified === f.lastModified)
   const recordings = files.filter((f) => FORMATS.includes(typeOf(f)) && f.size > 0 && !known(f))
   const added = recordings.map((file): Upload => {
     const key = nextKey++
-    work.set(key, { controller: new AbortController(), confirmed: new Set(), allowDuplicate: false, meter: new Meter() })
-    return { key, file, workspace, folder, phase: 'queued', sent: 0, speed: null, error: null, id: null, duplicate: null }
+    work.set(key, { controller: new AbortController(), confirmed: new Set(), allowDuplicate: videoOf !== null, meter: new Meter() })
+    return { key, file, workspace, folder, videoOf, phase: 'queued', sent: 0, speed: null, error: null, id: null, duplicate: null }
   })
   if (added.length) useUploads.setState((s) => ({ uploads: [...s.uploads, ...added] }))
   pump()
 
-  const problems = files.filter((f) => !FORMATS.includes(typeOf(f)) && !DATABASES.includes(typeOf(f))).map((f) => `${f.name}: only MF4, MDF, BLF, ASC, BS, BYTESOUP, ZIP, DBC, ARXML, KCD and SYM files can be used`)
+  const problems = files.filter((f) => !FORMATS.includes(typeOf(f)) && !DATABASES.includes(typeOf(f))).map((f) => `${f.name}: only MF4, MDF, BLF, ASC, BS, BYTESOUP, ZIP, DBC, ARXML, KCD, SYM and video files can be used`)
   problems.push(...files.filter((f) => FORMATS.includes(typeOf(f)) && !f.size).map((f) => `${f.name} is empty`))
   for (const file of files.filter((f) => DATABASES.includes(typeOf(f)))) {
     try {
@@ -158,7 +160,7 @@ async function begin(key: number, file: File, workspace: string, w: Work, signal
       w.confirmed.clear() // finished, expired or deleted
     }
   }
-  const state = await persist(() => api.startUpload({ filename: file.name, size_bytes: file.size, fingerprint: mark, allow_duplicate: w.allowDuplicate, workspace_id: workspace, folder_id: find(key)?.folder ?? null }), signal, waiting)
+  const state = await persist(() => api.startUpload({ filename: file.name, size_bytes: file.size, fingerprint: mark, allow_duplicate: w.allowDuplicate, workspace_id: workspace, folder_id: find(key)?.folder ?? null, video_of: find(key)?.videoOf ?? null }), signal, waiting)
   if (!mark && state.status === 'uploading') remember(file, workspace, state.id)
   return state
 }

@@ -46,6 +46,9 @@ export function currentOf(spaces: Workspace[], id: string | null): Workspace | t
 export const inSpace = (m: Measurement, current: Workspace | typeof EVERYONE, spaces: Workspace[]) =>
   current === EVERYONE ? !spaces.some((w) => w.id === m.workspace_id) : m.workspace_id === current.id
 
+/** The sample recordings that come with Meadas. Not there when the server is set up without them. */
+export const examplesOf = (spaces: Workspace[]) => spaces.find((w) => w.examples)
+
 export const canEdit = (w: Workspace) => w.role !== 'view'
 
 /** The workspace of the open recording, or null when only the recording is shared. */
