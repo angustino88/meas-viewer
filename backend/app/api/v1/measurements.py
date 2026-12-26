@@ -64,6 +64,7 @@ def list_measurements(s: Db, access: Listed) -> list[MeasurementOut]:
             joinedload(Measurement.workspace).joinedload(Workspace.owner),
             joinedload(Measurement.uploaded_by),
             joinedload(Measurement.check),
+            joinedload(Measurement.video),
         )
         .order_by(Measurement.created_at.desc())
     )

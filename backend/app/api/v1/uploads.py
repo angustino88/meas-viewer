@@ -5,10 +5,10 @@ from typing import Annotated
 from fastapi import APIRouter, Header, Request, Response
 from fastapi.concurrency import run_in_threadpool
 
-from app.api.deps import CurrentUser, Db, Storage, editable_measurement
+from app.api.deps import CurrentUser, Db, Storage, editable_measurement, require_ready
 from app.api.schemas import ChunkOut, Duplicate, MeasurementOut, UploadRequest, UploadState
 from app.domain.models import Measurement, Status
-from app.services import folders, jobs, uploads, workspaces
+from app.services import folders, jobs, uploads, videos, workspaces
 from app.services.errors import ServiceError
 from app.services.workspaces import Access, Role
 
@@ -31,20 +31,29 @@ def start_upload(
     body: UploadRequest, response: Response, s: Db, user: CurrentUser, storage: Storage
 ) -> UploadState | Duplicate:
     """Start an upload, or continue one of the same file from any browser."""
-    uploads.check_name(body.filename)
-    w = workspaces.find(s, user, body.workspace_id or user.id, Role.EDIT)
+    _, fmt = uploads.check_name(body.filename)
+    space, folder_id = body.workspace_id, body.folder_id
+    if body.video_of:
+        if not videos.is_video(fmt):
+            raise ServiceError(400, "This file is not a video.")
+        m = require_ready(editable_measurement(s, body.video_of, user))
+        space, folder_id = m.workspace_id, m.folder_id
+    w = workspaces.find(s, user, space or user.id, Role.EDIT)
     mark, size = body.fingerprint, body.size_bytes
-    folder = folders.in_workspace(s, w.id, body.folder_id).id if body.folder_id else None
+    folder = folders.in_workspace(s, w.id, folder_id).id if folder_id else None
     if mark and not body.allow_duplicate and (m := uploads.find_duplicate(s, w.id, mark, size)):
         response.status_code = 200
         return Duplicate(measurement=MeasurementOut.of(m, Access(s, user)))
     if mark and (m := uploads.find_interrupted(s, w.id, mark, size)):
         response.status_code = 200
-        if folder and m.folder_id != folder:
+        if folder:
             m.folder_id = folder
-            s.commit()
+        if body.video_of:
+            m.video_of = body.video_of
+        s.commit()
         return _state(s, m)
-    return _state(s, uploads.start(s, w, user, body.filename, size, mark, storage, folder))
+    m = uploads.start(s, w, user, body.filename, size, mark, storage, folder, body.video_of)
+    return _state(s, m)
 
 
 @router.get("/{measurement_id}")

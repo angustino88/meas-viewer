@@ -16,6 +16,7 @@ You need a current browser, such as Edge, Chrome or Firefox, and your company ac
 |---|---|
 | See your first curves in five minutes | [First steps](#first-steps) |
 | Upload, sort and share recordings | [Recordings and workspaces](#recordings) |
+| Watch the video of a recording | [Watch the video](#watch) |
 | Zoom, measure and compare signals | [The graph](#graph), [Values of a signal](#values), [Several recordings](#several) |
 | Find something | [Computed signals](#computed), [Events](#events) |
 | Keep a view, or give results to others | [Keep and share your work](#keep) |
@@ -31,12 +32,12 @@ You need a current browser, such as Edge, Chrome or Firefox, and your company ac
 Words in **bold** are written like this on the screen. Keys look like `Ctrl` `K`.
 
 ::: note
-All recordings, people and numbers in the pictures are invented. You can try everything with the same [sample recordings](#samples).
+All recordings, people and numbers in the pictures are invented. You can try everything with the same [sample recordings](#samples): click the folder **Examples** in Meadas.
 :::
 
 ## What you can open {#formats}
 
-A recording can have up to 10 GB, and a **ZIP** file can hold several of these files. Meadas never changes the file that you upload, and you can download it again as it was.
+A recording can have up to 10 GB, and a **ZIP** file can hold several of these files. Meadas never changes the recording that you upload, and you can download it again as it was.
 
 | File | What it is | Signals |
 |---|---|---|
@@ -44,6 +45,7 @@ A recording can have up to 10 GB, and a **ZIP** file can hold several of these f
 | **BS, BYTESOUP** | ByteSoup measurement, with the data structures of a software | Are in the file |
 | **BLF, ASC** | Log of a bus: CAN, CAN FD, LIN, FlexRay, Ethernet, for example from CANoe or CANalyzer | Need a DBC or ARXML file |
 | **DBC, ARXML, KCD, SYM** | Describe the messages and signals: ARXML of many buses of all kinds, the others of CAN. You can also [read and compare](#databases) them | |
+| **MP4, M4V, MOV, AVI, MKV, WEBM, WMV, MPG, MPEG** | The [video](#watch) of a recording, from a camera that ran at the same time | |
 
 In a ByteSoup file, each interface is a group in the list of signals, and each number in its data is a signal. The name says where it is, for example `position.lat` or `sensors[0]`. If a part repeats, `m_rest×12` stands for 12 times `m_rest`, and names of more than 512 characters have a `…` in the middle. Point at such a signal to see its whole name. States have numbers without texts, and no signal has a unit, because Meadas does not get them from the file. Arrays with more than 64 values, such as camera pictures, are not shown.
 
@@ -173,6 +175,8 @@ Each curve has its own color, and so has each person who [works together](#live)
 
 The list shows for each recording when it was recorded and uploaded, its length and size, what the [automatic checks](#checks) have found, and when it will be deleted. Click the name of a column to sort. The search field above the list also finds the name of the person who uploaded a file, the ZIP file that it came from, and its folder.
 
+**Examples** is always the first folder, in every workspace. It has [sample recordings](#samples) with videos, to try everything before you upload a recording of your own.
+
 ## Upload {#upload}
 
 Click **Upload** and choose one or more files, or drop files and whole folders on the page. Two files are sent at the same time, and the others wait. You can work with other recordings meanwhile: the button at the top of every page shows the progress.
@@ -185,9 +189,10 @@ Click **Upload** and choose one or more files, or drop files and whole folders o
 | You closed the page, or the PC restarted | Press **Continue** in the list and choose the same file again. Only the missing parts are sent. An unfinished upload is kept for 24 hours |
 | The same file is there already | Meadas tells you before anything is sent. Choose **Open it** or **Upload anyway** |
 | The format is wrong | The file is refused after the first part, not at the end |
+| A video waits for its recording | Upload the recording with the same name, see [Watch the video](#watch) |
 
 ::: tip
-Put large recordings into a **ZIP file** first. They are often much smaller and upload faster. Each recording in the ZIP becomes a recording of its own, and DBC, ARXML, KCD and SYM files in it go to the library of the workspace. A ZIP inside of a ZIP, 7z and RAR files are not unpacked.
+Put large recordings into a **ZIP file** first. They are often much smaller and upload faster. Each recording in the ZIP becomes a recording of its own, videos go to their recordings, and DBC, ARXML, KCD and SYM files in it go to the library of the workspace. A ZIP inside of a ZIP, 7z and RAR files are not unpacked.
 :::
 
 ## Notes about a recording {#notes}
@@ -399,6 +404,29 @@ The player is below the graph. Its round button, the play button, moves P1 throu
 - It stops too when you move P1 yourself.
 - A value with **≈** is read from the curve while P1 moves. The exact one comes when it stands still.
 - The car in the panel **Vehicle** drives along, see [Play it](#play).
+- The video of the recording plays along, see [Watch the video](#watch).
+
+## Watch the video {#watch}
+
+When a camera has filmed the drive, Meadas shows its video below the graph. The video always shows the time of the probe.
+
+1. Give the video the same name as the recording, for example `drive_01.avi` and `drive_01.mf4`.
+2. Upload both, one after the other or together in a ZIP file. Meadas makes a video of it that every browser can play. That can take some minutes.
+3. Open the recording, and then the tab **Video** below the graph, or press `Shift` `M`.
+4. Move the probe. The video moves to the same time. Click the play button, and both play together.
+
+![The video shows what the camera saw at P1](video-panel.png)
+
+- With two probes, the video follows the one that you moved last.
+- To see the car next to it, click **Side by side**, see [The vehicle and the video together](#side-by-side).
+- **The names are different:** open the recording, then **Video**, and click **Add a video**. A video that is uploaded already is in the list there: click **Use it**.
+- **In a ZIP file:** a video and a recording that are alone in their folder belong together, whatever their names are.
+- **The video is too early or too late:** Meadas takes it that both were started at the same moment. If not, enter in **Video starts at** when the video begins, in seconds of the recording. If the camera was started first, enter a negative number, for example `-2.5`.
+- A recording has one video. **Replace** takes another one, and the bin removes it.
+
+::: note
+Meadas keeps only the video that it has made, without sound. Keep your original file. The video is deleted together with the recording.
+:::
 
 ## Change how a signal looks {#style}
 
@@ -1198,6 +1226,20 @@ You do this once for each kind of car.
 - Click the path or the graph to put P1 there.
 - `Shift` `R` saves it as a video.
 
+## The vehicle and the video together {#side-by-side}
+
+See what the sensors have sent, and next to it what the camera has filmed.
+
+1. Open **Vehicle** or **Video**.
+2. Click **Side by side** at the right of the tabs, or press `Shift` `P`. The car is on the left, and the [video](#watch) on the right.
+3. Click the play button below the graph. The curves, the car and the video play together.
+
+![The car on the left, and what the camera saw at the same time on the right](side-by-side.png)
+
+- Both show the time of P1, also when you move P2.
+- Drag the border between them to make one of them larger. When the car has enough room, the list with its values comes back.
+- Click **Side by side** again to see only one of them. A [display](#displays) remembers the choice.
+
 ## Four views {#views}
 
 **Path** shows the whole way that the car drove, and **Follow the car** the way close to it.
@@ -1413,7 +1455,8 @@ The installation, the login and all settings of the server are described in the 
 | `Delete` / `Ctrl` `Z` | Remove the selected signals / bring them back |
 | `U` | New computed signal |
 | `J`, `Shift` `H`, `Shift` `Q`, `Shift` `L` | XY plot, histogram, spectrum, table |
-| `Shift` `V` / `Shift` `Space` | Vehicle / play and pause |
+| `Shift` `V` / `Shift` `M` / `Shift` `P` | Vehicle / video of the recording / both side by side |
+| `Shift` `Space` | Play and pause |
 | `S` | Displays |
 | `Shift` `B` | New bookmark |
 | `W` / `Shift` `W` | Export / import a signal list |
@@ -1430,7 +1473,8 @@ The installation, the login and all settings of the server are described in the 
 
 | What | Limit |
 |---|---|
-| Size of a recording, and of each file in a ZIP | 10 GB |
+| Size of a recording or video, and of each file in a ZIP | 10 GB |
+| Videos of a recording | 1 |
 | Files in a ZIP | 500 |
 | Storage of a person | 5 GB for a visitor, 50 GB for a member, 100 GB for an administrator, unless your server has other limits |
 | Own workspaces | 1 for a visitor, 100 for a member |
@@ -1462,6 +1506,12 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 
 **The wrong DBC file was attached by itself.**
 : Detach it. It does not come back in this recording, and new recordings do not get it on this channel until you attach it by hand again.
+
+**My video is “Waiting for the recording”.**
+: There is no recording with the same name in this workspace. Upload it, or open the right recording, then **Video**, and click **Use it**.
+
+**The video moves in steps when I drag the probe.**
+: The camera has saved a whole picture only every few seconds, and the browser has to calculate all others from it. Let go of the probe, and the right picture comes.
 
 **I have a new version of a DBC or ARXML file. What has changed?**
 : Open **Databases** above the list of files, and compare both, see [Compare two databases](#compare-databases).
@@ -1513,17 +1563,32 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 
 # Sample recordings {#samples}
 
-These recordings are invented, so you can use them for training and demonstrations. They are in the project, in the folder `docs/example`. Attach `vehicle.dbc` to **CAN 1**, open **Vehicle**, **Signals**, and load `docs/vehicle_mapping_example.csv`.
+Meadas has recordings to try everything. They are invented, so you can use them for training and demonstrations. Everyone can open them, also visitors.
+
+1. Click **Examples** above your recordings. It is always the first folder, and the first line in the menu with the workspaces.
+2. Click a recording. The DBC file and the names of the diagnostics are there already.
+3. **My recordings** takes you back.
+
+![The examples, which everyone can open](examples.png)
+
+Nobody can change, move or delete the examples, not even an administrator. They have no date in **Deleted on**, and do not count for your storage. To change something, for example to add bookmarks, download a recording with the arrow in its row and upload it to your own workspace.
+
+The first six recordings have a video. It shows the same drive through the windscreen:
+
+1. Open the recording and press `Shift` `P`. The car is on the left, and the video on the right.
+2. Move P1 to one of the times below, or click the play button.
+
+The videos are made by a computer. They show no real places and no real people.
 
 | Recording | Good places to look at, in seconds |
 |---|---|
 | `vehicle.blf` | Hard stop for a pedestrian, and a wheel locks (65 to 68). Parking backwards, while a car crosses behind (77 to 87) |
 | `city.blf` | A child runs onto the road, and the car brakes by itself (59 to 62). Red light and green arrow (28 to 35). Electric car |
 | `motorway.blf` | A car cuts in (37). A car in the blind spot (11). End of a traffic jam (60) |
-| `country_road.blf` | Overtaking (28). Deer on the road (54). Faults of the camera and the radar (40 to 66) |
+| `country_road.blf` | Overtaking (28). Fog (38 to 48). Deer on the road (54). Low sun (86 to 93). A train crosses (114). Faults of the camera and the radar (40 to 66) |
 | `roadworks.blf` | The car steers around a lost box (57 to 60). Leaves the lane (46). A car behind brakes late (94) |
 | `parking.blf` | Leaves a parking place (4 to 22). A door opens in front of a bicycle (59 to 62). Electric car |
-| `diagnostics.blf` | Needs no DBC file. Open **Diagnostics**, and choose `diagnostics_names.csv` in **Names**: 11 DTCs are read (12) and cleared (18), one of them comes back (27), an ECU does not answer (21), an answer with a lost frame (24.8), a software download (30 to 35) |
-| `diagnostics_ethernet.blf` | Diagnostics over Ethernet. Open **Diagnostics**, and choose `diagnostics_ethernet_names.csv` in **Names**: two DTCs are read (4) and cleared (5.4), one of them comes back (16.5), engine speed and vehicle speed as curves (7 to 16), an ECU that cannot be reached (20), an answer with a lost frame (21) |
+| `diagnostics.blf` | Needs no DBC file. Open **Diagnostics**: 11 DTCs are read (12) and cleared (18), one of them comes back (27), an ECU does not answer (21), an answer with a lost frame (24.8), a software download (30 to 35) |
+| `diagnostics_ethernet.blf` | Diagnostics over Ethernet. Open **Diagnostics**: two DTCs are read (4) and cleared (5.4), one of them comes back (16.5), engine speed and vehicle speed as curves (7 to 16), an ECU that cannot be reached (20), an answer with a lost frame (21) |
 
-For your own cars, there are empty mapping tables: `docs/vehicle_mapping_template.csv` for one sensor, and `docs/vehicle_mapping_template_sensors.csv` for several.
+The files are also in the project, in the folder `docs/example`. For your own cars, there are empty mapping tables: `docs/vehicle_mapping_template.csv` for one sensor, and `docs/vehicle_mapping_template_sensors.csv` for several.

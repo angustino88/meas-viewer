@@ -25,6 +25,7 @@ dependencies = [
   "cantools>=46",
   "odxtools>=11.8",
   "pyjwt[crypto]>=2.10",
+  "imageio-ffmpeg>=0.6",  # with ffmpeg itself, for videos
   "inflate64>=1.0",  # ZIP files that Windows makes from files above 2 GB
 ]
 

@@ -196,7 +196,7 @@ def test_too_many_files(client, logs, monkeypatch):
 
 
 def test_a_crash_while_unpacking_leaves_no_second_copy(client, logs, monkeypatch):
-    original, calls = archives._add_recording, []
+    original, calls = archives._add_file, []
 
     def crash(reader, entry, *rest):
         calls.append(entry.name)
@@ -204,7 +204,7 @@ def test_a_crash_while_unpacking_leaves_no_second_copy(client, logs, monkeypatch
             raise RuntimeError("Power failure")
         original(reader, entry, *rest)
 
-    monkeypatch.setattr(archives, "_add_recording", crash)
+    monkeypatch.setattr(archives, "_add_file", crash)
     mid, _ = upload(
         client, None, "crash.zip", make_zip({"a.blf": logs["blf"], "b.blf": logs["blf"]})
     )

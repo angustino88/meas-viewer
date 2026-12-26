@@ -8,3 +8,4 @@ data
 backend/data
 .env
 docs/manual/build
+docs/example/film

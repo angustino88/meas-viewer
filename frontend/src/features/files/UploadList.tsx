@@ -4,9 +4,10 @@ import type { Measurement } from '../../api/types'
 import { formatBytes, formatWait } from '../../shared/format'
 import { Popup } from '../../shared/Popup'
 import { FormatBadge, Icon, IconButton } from '../../shared/ui'
+import { isVideo } from '../../shared/videos'
 import { also } from '../spaces/spaces'
 import { openFile } from '../workspace/openFiles'
-import { describe, type Unpacked, unpacked } from './archive'
+import { describe, nameOnly, type Unpacked, unpacked } from './archive'
 import { clearFinished, continueUpload, isUnfinished, pauseUpload, stopUpload, totals, type Upload, uploadAnyway, useUploads } from './uploads'
 
 const BUSY = new Set(['UPLOADING', 'QUEUED', 'INDEXING'])
@@ -37,7 +38,8 @@ export function UploadList() {
         {uploads.map((u) => {
           const m = files.data?.find((m) => m.id === u.id)
           const zip = !m && files.data && u.phase === 'sent' && typeOf(u) === 'zip' ? unpacked(u.id!, files.data) : null
-          return <UploadRow key={u.key} upload={u} m={m} zip={zip} />
+          const added = !m && files.data && u.phase === 'sent' && isVideo(typeOf(u)) ? { to: files.data.find((x) => x.video?.id === u.id) ?? null } : null
+          return <UploadRow key={u.key} u={u} m={m} zip={zip} added={added} />
         })}
       </ul>
     </section>
@@ -46,21 +48,21 @@ export function UploadList() {
 
 const typeOf = (u: Upload) => u.file.name.split('.').pop()!.toLowerCase()
 
-/** `m` is what the server has made of the upload. A ZIP disappears there for its recordings, `zip`. */
-interface Row { u: Upload; m?: Measurement; zip: Unpacked | null }
+/** `m` is what the server has made of the upload. A ZIP disappears there for its recordings, `zip`, and a video goes to its recording, `added`. */
+interface Row { u: Upload; m?: Measurement; zip: Unpacked | null; added: { to: Measurement | null } | null }
 
-function UploadRow({ upload: u, m, zip }: { upload: Upload; m?: Measurement; zip: Unpacked | null }) {
-  const part = u.phase === 'sent' ? (m?.status === 'READY' ? 1 : zip?.progress ?? m?.progress ?? 0) : u.file.size ? u.sent / u.file.size : 0
-  const moving = isUnfinished(u) || u.phase === 'paused' || (u.phase === 'sent' && m?.status !== 'READY' && m?.status !== 'FAILED' && !zip?.done)
+function UploadRow({ u, m, zip, added }: Row) {
+  const part = u.phase === 'sent' ? (m?.status === 'READY' || added ? 1 : zip?.progress ?? m?.progress ?? 0) : u.file.size ? u.sent / u.file.size : 0
+  const moving = isUnfinished(u) || u.phase === 'paused' || (u.phase === 'sent' && m?.status !== 'READY' && m?.status !== 'FAILED' && m?.status !== 'WAITING' && !zip?.done && !added)
   const failed = u.phase === 'failed' || m?.status === 'FAILED' || (zip?.done && zip.failed > 0)
-  const ready = u.phase === 'sent' && (m?.status === 'READY' || (zip?.done && !failed))
-  const stuck = u.phase === 'waiting' || u.phase === 'duplicate'
+  const ready = u.phase === 'sent' && (m?.status === 'READY' || added || (zip?.done && !failed))
+  const stuck = u.phase === 'waiting' || u.phase === 'duplicate' || m?.status === 'WAITING'
   return (
     <li className={`upload ${u.phase}`}>
       <FormatBadge format={typeOf(u)} />
       <div className="upload-main">
         <span className="name" title={u.file.name}>{u.file.name}</span>
-        <span className={`small ${failed ? 'error-text' : ready ? 'good' : stuck ? 'warned' : 'muted'}`} role="status"><Status u={u} m={m} zip={zip} /></span>
+        <span className={`small ${failed ? 'error-text' : ready ? 'good' : stuck ? 'warned' : 'muted'}`} role="status"><Status u={u} m={m} zip={zip} added={added} /></span>
       </div>
       {moving && u.phase !== 'queued' && (
         <>
@@ -68,12 +70,12 @@ function UploadRow({ upload: u, m, zip }: { upload: Upload; m?: Measurement; zip
           <span className="percent">{Math.floor(part * 100)}%</span>
         </>
       )}
-      <Actions u={u} m={m} zip={zip} />
+      <Actions u={u} m={m} zip={zip} added={added} />
     </li>
   )
 }
 
-function Status({ u, m, zip }: Row) {
+function Status({ u, m, zip, added }: Row) {
   switch (u.phase) {
     case 'queued': return <>Waiting for its turn, {formatBytes(u.file.size)}</>
     case 'checking': return <>Checking the file</>
@@ -86,14 +88,17 @@ function Status({ u, m, zip }: Row) {
       if (zip) return <>{describe(zip)}</>
       if (typeOf(u) === 'zip' && m?.status !== 'FAILED') return <>{m?.status === 'INDEXING' ? 'Unpacking the files' : 'Waiting to be unpacked'}</>
       if (m?.status === 'FAILED') return <>{m.error}</>
+      if (added) return <><Icon name="check" size={13} /> {added.to ? `The video of ${added.to.filename}` : 'Added to its recording'}</>
+      if (m?.status === 'WAITING') return <>Waiting for the recording {nameOnly(m.filename)}. Upload it too</>
+      if (isVideo(typeOf(u))) return <>{m?.status === 'INDEXING' ? 'Converting the video' : 'Waiting to be converted'}</>
       return <>{m?.status === 'READY' ? <><Icon name="check" size={13} /> Ready</> : m?.status === 'INDEXING' ? 'Reading the file' : 'Waiting to be read'}</>
   }
 }
 
-function Actions({ u, m, zip }: Row) {
+function Actions({ u, m, zip, added }: Row) {
   const open = (m: Measurement) => { openFile(m); useUploads.setState({ open: false }) }
   const stop = <IconButton icon="close" label={u.phase === 'sent' || u.phase === 'duplicate' ? 'Remove from this list' : 'Stop and delete this upload'} onClick={() => stopUpload(u.key)} />
-  const ready = [m, zip?.only].find((x) => x?.status === 'READY')
+  const ready = [m, zip?.only, added?.to].find((x) => x?.status === 'READY')
   switch (u.phase) {
     case 'checking': case 'uploading': case 'waiting':
       return <><IconButton icon="pause" label="Pause" onClick={() => pauseUpload(u.key)} />{stop}</>

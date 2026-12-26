@@ -31,6 +31,7 @@ class UploadRequest(BaseModel):
     allow_duplicate: bool = False
     workspace_id: str | None = None  # None: the first one of the user
     folder_id: str | None = None  # in this workspace
+    video_of: str | None = None  # the recording that gets this video. None: found by its name
 
 
 class ChunkOut(BaseModel):
@@ -51,6 +52,35 @@ class CheckResultOut(BaseModel):
     stale: bool  # the checks were changed since then
     items: list[dict]  # one for each check, see services/auto_checks.py
     checked_at: datetime | None
+
+
+class VideoOut(BaseModel):
+    id: str  # that it had while it was uploaded
+    filename: str
+    duration_ns: int
+    start_ns: int  # time in the recording at which it begins
+
+
+class VideoIn(BaseModel):
+    start_ns: int = Field(ge=-(2**53), le=2**53)
+
+
+class VideoTake(BaseModel):
+    video_id: str
+
+
+class ComingVideo(BaseModel):
+    id: str
+    filename: str
+    status: str
+    progress: float
+    error: str | None
+
+
+class VideoState(BaseModel):
+    video: VideoOut | None
+    coming: ComingVideo | None  # on its way to this recording, or not usable
+    waiting: list[ComingVideo]  # in the workspace, without a recording of the same name
 
 
 class MeasurementOut(BaseModel):
@@ -75,6 +105,7 @@ class MeasurementOut(BaseModel):
     owner: str | None  # of the workspace
     uploaded_by: str | None  # None: the user cannot open the workspace
     checks: CheckResultOut | None  # None: nothing is checked
+    video: VideoOut | None
     archive_id: str | None  # of the ZIP it came in
     archive_path: str | None
     created_at: datetime
@@ -102,6 +133,7 @@ class MeasurementOut(BaseModel):
                 "checks": CheckResultOut.model_validate(m.check, from_attributes=True)
                 if inside and m.check
                 else None,
+                "video": m.video and VideoOut.model_validate(m.video, from_attributes=True),
                 "live": (live or {}).get(m.id, []),
             }
         )
@@ -269,6 +301,7 @@ class WorkspaceOut(BaseModel):
     mine: bool  # the user is the owner
     owner: str
     first: bool  # cannot be deleted
+    examples: bool = False  # the sample recordings: everyone can view them, nobody can change them
     recordings: int
     size_bytes: int  # with the converted data
     members: int  # besides the owner

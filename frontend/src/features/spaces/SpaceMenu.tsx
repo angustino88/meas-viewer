@@ -5,9 +5,10 @@ import type { Workspace } from '../../api/types'
 import { formatBytes } from '../../shared/format'
 import { Popup } from '../../shared/Popup'
 import { Icon } from '../../shared/ui'
+import { recordings } from '../files/Trash'
 import { MembersOnly } from '../membership/Membership'
 import { useMay } from '../membership/state'
-import { EVERYONE, placeAddress } from './spaces'
+import { EVERYONE, examplesOf, placeAddress } from './spaces'
 
 /** Chooses the workspace whose recordings are listed, and makes new ones. `shared` counts the recordings outside of them. */
 export function SpaceMenu({ spaces, current, shared, openTrash }: { spaces: Workspace[]; current: Workspace | typeof EVERYONE; shared: number; openTrash: () => void }) {
@@ -16,12 +17,13 @@ export function SpaceMenu({ spaces, current, shared, openTrash }: { spaces: Work
   const pick = (id: string) => { location.hash = placeAddress(id); setOpen(false) }
   const news = spaces.filter((w) => w.is_new && w !== current)
   const own = spaces.filter((w) => w.mine)
-  const others = spaces.filter((w) => !w.mine && w.role !== 'owner')
+  const examples = examplesOf(spaces)
+  const others = spaces.filter((w) => !w.mine && w.role !== 'owner' && w !== examples)
   const looked = spaces.filter((w) => !w.mine && w.role === 'owner')
   const row = (w: Workspace) => (
     <Row key={w.id} name={w.name} on={w === current} isNew={w.is_new && w !== current} pick={() => pick(w.id)}
       about={!w.mine ? `${w.owner}${w.role === 'owner' ? '' : w.role === 'edit' ? ', can edit' : ', view only'}` : w.members ? `Shared with ${w.members}` : ''}
-      size={`${w.recordings} recording${w.recordings === 1 ? '' : 's'}, ${formatBytes(w.size_bytes)}`} />
+      size={`${recordings(w.recordings)}, ${formatBytes(w.size_bytes)}`} />
   )
   return (
     <Popup open={open} onClose={() => setOpen(false)} width={420} button={
@@ -30,12 +32,13 @@ export function SpaceMenu({ spaces, current, shared, openTrash }: { spaces: Work
       </button></h2>
     }>
       <div className="space-menu">
+        {examples && <ul className="pinned"><Row name={examples.name} pinned on={examples === current} pick={() => pick(examples.id)} about="For everyone, view only" size={recordings(examples.recordings)} /></ul>}
         <h3>My workspaces</h3>
         <ul>{own.map(row)}</ul>
         {others.length > 0 && <><h3>Shared with me</h3><ul>{others.map(row)}</ul></>}
         {looked.length > 0 && <><h3>Open as an administrator</h3><ul>{looked.map(row)}</ul></>}
         {(shared > 0 || current === EVERYONE) && (
-          <ul className="apart"><Row name="Shared with everyone" on={current === EVERYONE} pick={() => pick(EVERYONE)} about="" size={`${shared} recording${shared === 1 ? '' : 's'}`} /></ul>
+          <ul className="apart"><Row name="Shared with everyone" on={current === EVERYONE} pick={() => pick(EVERYONE)} about="" size={recordings(shared)} /></ul>
         )}
         {more ? <New done={pick} /> : <MembersOnly about="workspaces">Members can have several workspaces, for example one for each project.</MembersOnly>}
         <button type="button" className="trash-button" onClick={() => { setOpen(false); openTrash() }}><Icon name="trash" /> Recently deleted</button>
@@ -44,11 +47,11 @@ export function SpaceMenu({ spaces, current, shared, openTrash }: { spaces: Work
   )
 }
 
-const Row = ({ name, about, size, on, isNew = false, pick }: { name: string; about: string; size: string; on: boolean; isNew?: boolean; pick: () => void }) => (
+const Row = ({ name, about, size, on, isNew = false, pinned = false, pick }: { name: string; about: string; size: string; on: boolean; isNew?: boolean; pinned?: boolean; pick: () => void }) => (
   <li>
     <button type="button" aria-current={on || undefined} onClick={pick}>
       <span className="tick">{on && <Icon name="check" size={14} />}</span>
-      <span className="name" title={name}>{name}</span>
+      <span className="name" title={name}>{pinned && <Icon name="pin" size={14} />}{name}</span>
       {isNew && <span className="tag new">New</span>}
       {about && <span className="muted small about" title={about}>{about}</span>}
       <span className="muted small">{size}</span>

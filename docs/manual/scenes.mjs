@@ -179,9 +179,16 @@ export const SCENES = {
     return { clip: { x: 0, y: 0, width: 1240, height: 272 } }
   },
   workspaces: async ({ files, size, page }) => {
-    await size(1240, 760)
+    await size(1240, 900)
     await files('drives')
     await page.click('.space-button')
+  },
+  examples: async ({ files, size, page }) => {
+    await size(1240, 700)
+    await files('drives')
+    await page.getByRole('button', { name: /^Examples/ }).click()
+    await page.getByRole('button', { name: 'My recordings' }).waitFor()
+    await page.waitForSelector('button:has-text("vehicle.blf")')
   },
   folder: async ({ files, page, dialog, button }) => {
     await files('drives')
@@ -267,6 +274,12 @@ export const SCENES = {
     await open('vehicle', { lanes: ['VehicleSpeed', 'BrakePressure', 'LongAccel'], view: [58, 76], p1: 66.9, list: false })
     await inside('features/analysis/play', ({ usePlay }) => usePlay.setState({ playing: true })) // P1 stands still for the picture
     return around('.graph', 0)
+  },
+  'video-panel': async (t) => {
+    await t.size(1240, 900)
+    await t.open('vehicle', { lanes: ['VehicleSpeed', 'BrakePressure'], view: [50, 80], p1: 66.4, bottom: 'video', list: false })
+    await higher(t, 330)
+    await t.page.waitForFunction(() => { const v = document.querySelector('.watch video'); return v?.readyState >= 2 && !v.seeking && Math.abs(v.currentTime - 66.4) < 0.01 })
   },
   samples: async ({ open, size, around, page }) => {
     await size(1240, 460)
@@ -697,6 +710,14 @@ export const SCENES = {
   'vehicle-dashboard': (t) => vehicle(t, 'motorway', 34, { view: '3d', dashboard: true }),
   'vehicle-dashboard-large': (t) => vehicle(t, 'city', 60.4, { view: '3d', dashboard: true, large: true, height: 1050 }),
   'vehicle-doors': (t) => vehicle(t, 'vehicle', 96, { view: '3d', dashboard: true }),
+  'side-by-side': async (t) => {
+    await vehicle(t, 'vehicle', 66.4, { view: '3d', before: async () => {
+      await t.button('Side by side').click()
+      await t.page.waitForFunction(() => { const v = document.querySelector('.watch video'); return v?.readyState >= 2 && !v.seeking && Math.abs(v.currentTime - 66.4) < 0.01 })
+      await t.page.waitForSelector('.vehicle-main canvas')
+    } })
+    return t.around('.bottom', 0)
+  },
   'vehicle-signals': async (t) => {
     await vehicle(t, 'vehicle', 64, { view: 'around', height: 960 })
     await t.inside('features/analysis/vehicle', ({ useVehicle }) => useVehicle.setState({ editing: true }))

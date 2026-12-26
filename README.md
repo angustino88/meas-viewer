@@ -21,6 +21,7 @@
 - **XY plot:** one signal over another, linked to the probes
 - **Vehicle from above:** the car on the path it drives, with steering, brake lights, turn signals, headlights and gear, from the signals on the CAN bus, with everything that its radars and cameras see: other road users, lanes, traffic signs and lights. It can be played like a film, and a mapping file connects it to the signals of your cars
 - **Comparison:** up to four recordings in one graph, moved in time until they match
+- **Video of the recording:** a camera video next to the graph, always at the time of the probe. AVI, MP4, MOV, MKV, WMV and others are [converted](#videos)
 - **Bookmarks:** comments on a point in time or a time range, visible to everyone who can open the recording
 - **Collaborate:** work on a recording, or on the comparison of two databases, together, each on an own PC. Everyone sees the same, and where the others are. One person has control, and the others ask for it
 - **Pictures:** the graph as a PNG file or in the clipboard, with legend, values and probes
@@ -43,6 +44,7 @@
 - **Login and roles:** everyone signs in with Microsoft Entra ID (Azure AD), as a visitor, a member or an administrator. Visitors ask for the membership in the tool, and an administrator answers. Files are private until their owner shares them; administrators can open everything
 - **Administration:** a report with charts about the disk, uploads, workspaces and people. Administrators manage workspaces, their owners and the roles there
 - **Workspaces:** several for each user, for example one per project, with their own recordings, DBC and ARXML files and displays. Share one with chosen people or with a link, to view or to edit. Who has no access can ask for it
+- **Examples:** a folder with sample recordings and videos, always at the top for everyone. Nobody can change or delete them
 - **Folders:** in a workspace, with a color and tags to filter by
 - **Cleanup:** files are deleted 14 days after they were last opened, unless you pin them; 5 GB for a visitor, 50 GB for a member. What you delete yourself can be restored for 7 days
 
@@ -163,6 +165,9 @@ browser gets the list of features to show what is possible, but the server decid
 
 ## Try it without real data
 
+Open **Examples**, the first folder above the recordings in every workspace. It has all recordings of [`docs/example`](docs/example) with their videos, DBC
+file and names, see [Examples](#examples). Nothing has to be uploaded or attached.
+
 The sample generator writes an MF4, a BLF, an ASC and DBC files, and other ones for the buses besides CAN. Attach `sample.dbc` to CAN 1 and
 `sample_j1939.dbc` to CAN 2. The CAN logs contain faults for the bus health: lost frames of `VehicleMotion` at
 63.2 s, a burst of error frames on CAN 2 at 80 s, and in `SteeringAngle` a counter that stands still at 70 s, wrong
@@ -254,6 +259,15 @@ Attach `sample_network.arxml` to LIN 1, FlexRay 1 and Ethernet PDU 1.
 In it, `MotorPdu` has wrong checksums at 3.0 s and is missing once at 7.0 s.
 `diagnostics.blf` holds a tester that talks to four ECUs, see [Diagnostics](#diagnostics-uds). Its names are in `diagnostics_names.csv`,
 two of the ECUs are described in `diagnostics_vehicle.pdx`, and the gateway in `diagnostics_gateway.cdd`. All four are also in [`docs/example`](docs/example).
+The drives have [videos](#videos) too: `vehicle.avi` for `vehicle.blf`, and `city.mp4`, `motorway.mp4`, `country_road.mp4`, `roadworks.mp4` and
+`parking.mp4` for the recording with the same name. A camera behind the windscreen would have seen this at the same time: other cars,
+people, signs, traffic lights, brake lamps, fog and the low sun are where the signals say. The time and the speed are in each picture.
+Upload a recording and its video, and open **Side by side**.
+
+- **In [`docs/example`](docs/example)** the videos look like those of a real camera, but nothing in them was filmed. They are calculated
+  with Blender, which takes some hours. [`docs/example/film`](docs/example/film/README.md) says how, and names the sources.
+- **The generator** draws the same drives in simple shapes, so that it is done in about a minute.
+
 `diagnostics_ethernet.blf` holds the same over Ethernet with two ECUs, and `diagnostics_ethernet_names.csv` its names, see [DoIP](#diagnostics-over-ethernet-doip).
 
 ```bash
@@ -337,6 +351,22 @@ one. Click its name above the list of files to go to another one or to create on
   almost full, it is removed earlier. Recordings that nobody has opened for 14 days are deleted at once.
 - How you left the graph of a recording, the colors of signals, the columns of the trace, the grid and the way you search are kept on the server
   for you alone, so they are the same on every PC. Save a display to share them.
+
+### Examples
+
+![The examples, which everyone can open](docs/manual/pictures/examples.webp)
+
+The workspace **Examples** has the sample recordings for everyone who signs in, also for visitors. It is the first card above the recordings of every workspace, and the
+first line in the menu. Its address is the same on every server: `#/w/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee`.
+
+- **View only for everybody.** The server refuses each change, also from administrators: upload, move, rename, share, change the owner and delete. The report of the
+  administrators does not list it. People can download a recording and upload it to their own workspace.
+- **It fills itself.** The image of the backend has the files of `docs/example`. At each start and once an hour, the server adds what is missing. When an update brings
+  other files, the old ones are replaced. Otherwise nothing happens, so links to the examples go on working. The first time takes about a minute.
+- **Storage:** some 100 MB on the disk. They do not expire and count for nobody.
+- **Files:** a video belongs to the recording with the same name, a file with names to the recording whose name it begins with, such as `diagnostics_names.csv`
+  to `diagnostics.blf`, and the DBC file to CAN 1 of all of them.
+- **Without them:** `EXAMPLES=false` in `.env`, before the first start. Those that are there already stay.
 
 ### Administration
 
@@ -475,12 +505,28 @@ Recordings often become much smaller in a ZIP, and then upload faster. Choose on
 you like. The server unpacks them, and every MF4, MDF, BLF, ASC and ByteSoup file in them becomes a recording of its own.
 
 - Folders in the ZIP are fine. The list shows where a recording came from, for example `drives.zip/monday`, and the search finds it.
-- DBC, ARXML, KCD and SYM files in the ZIP go to the library of the workspace. Other files are ignored.
+- DBC, ARXML, KCD and SYM files in the ZIP go to the library of the workspace, and [videos](#videos) to their recordings. Other files are ignored.
 - The ZIP is deleted when everything is unpacked. If a file in it is damaged, protected with a password or not a real recording,
   the others are used anyway, and the ZIP stays in the list with the reason.
 - The ZIP and every file in it can have up to 10 GB, and a ZIP can hold up to 500 files. The unpacked size counts for your
   limit and the free disk space, so this is checked before unpacking.
 - A ZIP inside of a ZIP, 7z, RAR and GZ files are not unpacked.
+
+### Videos
+
+A recording can have one video (MP4, M4V, MOV, AVI, MKV, WEBM, WMV, MPG, MPEG). It is uploaded like a recording, with the same limits.
+
+- **Which recording:** the one with the same name without the extension, in the same workspace. Upper and lower case make no difference. If several
+  have the name, one without a video comes first, then one in the same folder, then the newest. If all have a video, the upload fails and says so.
+- **In a ZIP:** the recording with this name in the same folder, or, if a folder holds just one recording and one video, that one.
+- **Without a match** the video waits, also for a recording that comes later. **Video**, **Add a video** or **Use it** in an open recording
+  chooses by hand. **Replace** exchanges it.
+- **Conversion:** ffmpeg makes an MP4 file with H.264, because no browser plays AVI or WMV. H.264 is only copied, which takes seconds and
+  loses nothing. Anything else is encoded, which takes a part of the length of the video, and at most 2 hours. The time of each picture stays the same. Sound
+  is left out, and the uploaded file is deleted. The MP4 file counts for the storage and lives as long as the recording.
+- **Time:** second 0 of the video is second 0 of the recording. **Video starts at** moves it, also below 0, for everyone.
+- **While dragging,** a copied H.264 video with few key frames is slower than an encoded one, which has one every 15 pictures.
+- Compared recordings and saved videos of the graph (`Shift` `R`) do not show it.
 
 ### ByteSoup files
 
@@ -555,6 +601,8 @@ recording shows it at the top. The cross hides it for this recording, in this br
 | Look at the same signals in several files, one at a time | Tick the files in the list and **Open together**, or `Shift` `O`, see [Several files in one window](#several-files-in-one-window) |
 | Change to the next or previous open file | `Alt` `PageDown` and `Alt` `PageUp`, or click its tab |
 | Compare recordings | `Shift` `A` or **Compare** |
+| Watch the video of the recording | `Shift` `M` opens **Video**. It follows the probe that was moved last, and plays along with P1 |
+| See the car and the video together | `Shift` `P`, or **Side by side** next to the tabs of **Vehicle** and **Video**. Both follow P1 then. Displays and sessions remember it |
 | Write a comment | `Shift` `B` for P1 or P1 to P2. The **Bookmarks** tab lists all of them; click one to go there |
 | Work on the recording together with others | `Shift` `J` or **Collaborate**, see [Working together](#working-together) |
 | Take a picture of the graph | `Shift` `S` saves it, `Shift` `C` copies it |
@@ -1926,6 +1974,9 @@ the other parts, in parallel ────────────────▶
 - A part counts only after its checksum was right and it is safely on the disk. Every request can be repeated without harm.
 - The fingerprint is the SHA-256 of the size and 1 MiB from the start, middle and end, so it takes no time for 10 GB. It
   only finds candidates: before an upload continues, the browser compares the checksum of every part.
+- A video is a row in `measurements` until its `video` job is done. Then it is a row in `videos` with the ID of the upload, and its MP4 file
+  is next to the converted data of its recording. `WAITING` means that there is no recording for it yet: the end of each `ingest` job looks for
+  such videos. ffmpeg comes with the package `imageio-ffmpeg`, and `IMAGEIO_FFMPEG_EXE` names another one.
 - A ZIP is a row in `measurements` until its `unpack` job is done. Each file in it appears as a new row together with its
   `ingest` job, and remembers the ZIP in `archive_id`, `archive_path` and `archive_fingerprint`. A repeated job skips what is there.
 - A duplicate is only reported among the files of the same user, so nobody can find out what others have.
@@ -1964,6 +2015,7 @@ The tests use their own SQLite database, or the one in `TEST_DATABASE_URL`. They
 
 ## Not included yet
 
+- Several videos of one recording, for example from more than one camera, and their sound
 - Files other than pictures in the feedback
 - Parking sensors that send one distance for each zone, such as ultrasonic ones. A warning of them can be shown
 - A map in the vehicle view, lane lines that are sent as points, and an export as ASAM OSI

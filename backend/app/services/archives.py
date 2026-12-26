@@ -2,6 +2,7 @@
 
 - A recording appears only when its file is completely unpacked, together with its job.
 - The job can be repeated after a crash or an error: files that are already there are skipped.
+- A video belongs to the recording next to it, see _recording_of.
 - When everything is unpacked, the ZIP is deleted. When something could not be used, it stays
   in the list with the reason; the other files can be used anyway.
 """
@@ -18,7 +19,7 @@ from app.domain.models import Measurement, Status, Workspace, new_id
 from app.parsers import bytesoup
 from app.parsers.zip_file import Entry, UnpackError, ZipReader
 from app.processing.ingest import Report
-from app.services import databases, jobs, uploads
+from app.services import databases, jobs, uploads, videos
 from app.storage.local import LocalStorage
 
 PACKED = {"zip", "7z", "rar", "gz", "tar"}
@@ -52,8 +53,9 @@ def unpack(measurement_id: str, storage: LocalStorage, report: Report) -> None:
         entries = reader.entries()
         recordings = [e for e in entries if e.extension in uploads.RECORDINGS]
         libraries = [e for e in entries if f".{e.extension}" in databases.EXTENSIONS]
+        films = [e for e in entries if videos.is_video(e.extension)]
         packed = [e for e in entries if e.extension in PACKED]
-        total = len(recordings) + len(libraries) + len(packed)
+        total = len(recordings) + len(films) + len(libraries) + len(packed)
         if not total:
             raise UnpackError("There is no MF4, MDF, BLF, ASC, BS or BYTESOUP file in this ZIP.")
         limit = get_settings().max_archive_files
@@ -61,18 +63,22 @@ def unpack(measurement_id: str, storage: LocalStorage, report: Report) -> None:
             raise UnpackError(f"There are more than {limit} files in this ZIP. Split it.")
 
         problems = [f"{e.name} (packed again inside of the ZIP)" for e in packed]
+        # A film whose recording is there was used already, or is on its way.
         missing = [e for e in recordings if _path(archive, e) not in known]
-        _check_room(archive, sum(e.size for e in missing), storage)
-        progress = _Progress(sum(e.size for e in missing), report)
+        new_films = [e for e in films if not _used(archive, e, known)]
+        size = sum(e.size for e in missing + new_films)
+        _check_room(archive, size, storage)
+        progress = _Progress(size, report)
         for entry in libraries:
             try:
                 _add_database(reader, entry, archive, storage)
             except (UnpackError, InvalidDatabase) as exc:
                 problems.append(f"{entry.name} ({exc})")
-        for entry in missing:
+        for entry in missing + new_films:  # films last, so that their recordings are there
             report(None)  # stops here when the user has stopped it
             try:
-                _add_recording(reader, entry, archive, storage, progress)
+                of = _recording_of(entry, recordings, films, archive) if entry in films else None
+                _add_file(reader, entry, archive, storage, progress, of)
             except UnpackError as exc:
                 problems.append(f"{entry.name} ({exc})")
     finally:
@@ -86,6 +92,41 @@ def unpack(measurement_id: str, storage: LocalStorage, report: Report) -> None:
 
 def _path(archive: Measurement, entry: Entry) -> str:
     return f"{archive.filename}/{entry.path}"
+
+
+def _recording_of(
+    film: Entry, recordings: list[Entry], films: list[Entry], archive: Measurement
+) -> str | None:
+    """The recording in the same folder with the same name, or the only one next to the only film.
+    None: services/videos.py looks for one with the same name in the workspace."""
+
+    def beside(entries: list[Entry]) -> list[Entry]:
+        folder = film.path.rpartition("/")[0]
+        return [e for e in entries if e.path.rpartition("/")[0] == folder]
+
+    near = beside(recordings)
+    name = videos.base_name(film.name)
+    found = [e for e in near if videos.base_name(e.name) == name]
+    if not found and len(near) == len(beside(films)) == 1:
+        found = near
+    if not found:
+        return None
+    with session_scope() as s:
+        return s.scalar(
+            select(Measurement.id).where(
+                Measurement.archive_id == archive.id,
+                Measurement.archive_path == _path(archive, found[0]),
+            )
+        )
+
+
+def _used(archive: Measurement, film: Entry, known: set[str]) -> bool:
+    """After a crash: it is there, or it was added to a recording of this ZIP already."""
+    if _path(archive, film) in known:
+        return True
+    with session_scope() as s:
+        rows = select(Measurement).where(Measurement.archive_id == archive.id)
+        return any(m.video and m.video.filename == film.name[-255:] for m in s.scalars(rows))
 
 
 def _check_room(archive: Measurement, size: int, storage: LocalStorage) -> None:
@@ -105,12 +146,13 @@ def _add_database(
         databases.save_database(s, archive.workspace_id, entry.name[-255:], content, storage)
 
 
-def _add_recording(
+def _add_file(
     reader: ZipReader,
     entry: Entry,
     archive: Measurement,
     storage: LocalStorage,
     progress: _Progress,
+    video_of: str | None,
 ) -> None:
     if not entry.size:
         raise UnpackError("empty")
@@ -131,6 +173,7 @@ def _add_recording(
             size_bytes=entry.size,
             chunk_bytes=archive.chunk_bytes,
             fingerprint=uploads.fingerprint(tmp),
+            video_of=video_of,
             status=Status.QUEUED,
             uploaded_by_id=archive.uploaded_by_id,
             archive_id=archive.id,
@@ -143,7 +186,7 @@ def _add_recording(
     with session_scope() as s:
         s.add(m)
         s.flush()
-        job = jobs.add_job(s, m.id, "ingest")
+        job = jobs.add_job(s, m.id, jobs.first_job(fmt))
     jobs.dispatch(job)
 
 

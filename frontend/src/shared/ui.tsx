@@ -1,5 +1,6 @@
 import { type ButtonHTMLAttributes, type ReactNode, useEffect, useId, useRef } from 'react'
 import { useTheme } from './theme'
+import { isVideo } from './videos'
 
 const ICONS = {
   back: 'M15 5l-7 7 7 7',
@@ -102,10 +103,10 @@ export function ThemeButton() {
   return <IconButton icon={theme === 'dark' ? 'sun' : 'moon'} label={`Use ${theme === 'dark' ? 'light' : 'dark'} colors`} onClick={toggle} />
 }
 
-/** What a file contains: signals over time, frames of buses, or other files. */
+/** What a file contains: signals over time, frames of buses, a video, or other files. */
 export const FormatBadge = ({ format }: { format: string }) => (
-  <span className="format" title={format === 'zip' ? 'ZIP with recordings' : format === 'blf' || format === 'asc' ? 'Bus log' : 'Measurement file'}>
-    <Icon name={format === 'zip' ? 'box' : format === 'blf' || format === 'asc' ? 'frames' : 'wave'} size={15} />
+  <span className="format" title={format === 'zip' ? 'ZIP with recordings' : isVideo(format) ? 'Video of a recording' : format === 'blf' || format === 'asc' ? 'Bus log' : 'Measurement file'}>
+    <Icon name={format === 'zip' ? 'box' : isVideo(format) ? 'video' : format === 'blf' || format === 'asc' ? 'frames' : 'wave'} size={15} />
     {format === 'bytesoup' ? 'BS' : format.toUpperCase()}
   </span>
 )

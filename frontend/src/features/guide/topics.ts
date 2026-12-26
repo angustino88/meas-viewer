@@ -30,11 +30,13 @@ export const TOPICS: Topic[] = [
     id: 'start', title: 'Open a recording', picture: files, manual: 'recordings',
     steps: [
       'Click **Upload**, or drop files anywhere on the page: MF4, MDF, BLF, ASC or ByteSoup (BS), also in a ZIP file or a folder.',
+      'Is there a video of the drive? Give it the same name as the recording, and upload it too. It is then in the tab **Video** of the recording.',
       'When the file was read, click its name to open the recording. It gets a tab at the top, and **All files** goes back to the list.',
       'The pin keeps a recording. Others are deleted some time after they were last opened, see **Deleted on**.',
       'Click the name above the list to choose a workspace or to create one, for example for each project. **Share** opens it for chosen people, or for everybody with a link.',
     ],
     tips: [
+      'No recording at hand? **Examples**, always the first folder, has sample recordings with videos. Everyone can open them, and nobody can change or delete them.',
       'Every new recording is checked by itself. The text below **Ready** says how much was found, in bold when there is something to look at, and a click shows what. **Checks** above the list says what is checked.',
       '**Become a member**, for visitors on this page and behind their name at the top right, asks an administrator for more storage, more signals at once, several workspaces, sharing, the pin and the AI.',
       'The bell at the top right says what is new: an answer, somebody who shares with you, or who asks you for something. Click your name beside it to choose which e-mails you get.',
@@ -186,6 +188,7 @@ export const TOPICS: Topic[] = [
       '**Around the car** shows other road users, lanes, traffic signs and lights. **3D** shows the same from behind, from the seat of the driver, from the side or from above: drag to turn it. **Path** shows the whole way: click it to put P1 there. Turn the mouse wheel to zoom.',
     ],
     tips: [
+      '**Side by side**, or `Shift` `P`, shows the video of the recording next to the car. Both play together.',
       '**Save mapping** gives a table for Excel with every input. Write the names of your signals in it, then use **Load mapping**. One row with `Obj{n}_DistX` is enough for all objects.',
       'For other road users, open **Other road users** under **Signals** and choose the signals of one object. The other objects are found by their names.',
       '**Functions of the car** has ACC, AEB, FCW, blind spot warning and others. What they do at P1 is written in the picture, and a warning lights up at its side of the car.',

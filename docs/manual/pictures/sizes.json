@@ -39,6 +39,7 @@
   "dtcs": [1207, 521],
   "events": [1240, 800],
   "events-many": [1240, 780],
+  "examples": [1240, 700],
   "export": [480, 336],
   "feedback": [520, 465],
   "feedback-board": [1400, 560],
@@ -75,6 +76,7 @@
   "search-names": [1100, 289],
   "select-files": [1240, 560],
   "share": [560, 623],
+  "side-by-side": [1207, 598],
   "signal-limit": [1240, 684],
   "signal-properties": [1207, 484],
   "spectrum": [1240, 780],
@@ -95,6 +97,7 @@
   "vehicle-path": [1207, 564],
   "vehicle-signals": [1207, 624],
   "video": [520, 274],
-  "workspaces": [1240, 760],
+  "video-panel": [1240, 900],
+  "workspaces": [1240, 900],
   "xy-plot": [1240, 820]
 }

@@ -29,6 +29,7 @@ from app.domain.models import (
     NamesAttachment,
     Signal,
     User,
+    Video,
     utcnow,
 )
 from app.services.errors import ServiceError
@@ -227,6 +228,12 @@ def bookmarks_stamp(s: Session, measurement_id: str) -> str:
         )
     ).one()
     return f"{count} {last}"
+
+
+def video_stamp(s: Session, measurement_id: str) -> str:
+    """Another text when the video has come, was replaced, moved in time or removed."""
+    video = s.get(Video, measurement_id)
+    return f"{video.id} {video.start_ns}" if video else ""
 
 
 def signals_stamp(s: Session, measurement_id: str) -> str:

@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import type { Measurement } from '../../api/types'
 import { describe, origin, unpacked } from './archive'
 
-const file = (archive_id: string | null, status: string, progress = 0) => ({ id: status, archive_id, status, progress }) as Measurement
+const file = (archive_id: string | null, status: string, progress = 0) => ({ id: status, archive_id, status, progress, format: 'mf4' }) as Measurement
 
 it('names the place of a recording in its ZIP', () => {
   expect(origin({ archive_path: 'drives.zip/monday/a.mf4' })).toBe('drives.zip/monday')
@@ -19,6 +19,8 @@ it('follows the recordings of a ZIP until all of them are done', () => {
   const one = unpacked('zip', [file('zip', 'READY')])
   expect(one.only?.status).toBe('READY')
   expect(describe(one)).toBe('1 recording ready')
+  // Their videos are not recordings
+  expect(unpacked('zip', [file('zip', 'READY'), { ...file('zip', 'INDEXING'), format: 'avi' }])).toMatchObject({ count: 1, done: true })
   // Only DBC files in it, or the user has deleted the recordings since.
   expect(unpacked('zip', others)).toMatchObject({ count: 0, done: true, progress: 1 })
 })
