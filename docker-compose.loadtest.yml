@@ -1,0 +1,38 @@
+# How the server does on this PC when many people work at the same time. See "Load test" in README.md:
+#   docker compose -f docker-compose.loadtest.yml build
+#   docker compose -f docker-compose.loadtest.yml run --rm loadtest > load-test.md
+#   docker compose -f docker-compose.loadtest.yml down
+#
+# It has a name, a database and recordings of its own, and does not touch those of the tool.
+name: meadas-loadtest
+
+services:
+  loadtest:
+    image: meas-viewer-backend-loadtest
+    build:
+      context: .
+      dockerfile: infra/backend.Dockerfile
+    entrypoint: ["python", "-m", "tests.load"]
+    command: []
+    environment: # as in docker-compose.dev.yml
+      DATABASE_URL: postgresql+psycopg://meas:loadtest@postgres/meas
+      DUCKDB_MEMORY: 3GB
+    mem_limit: 30g # 28 GB for the server as in the tool, and the ones who ask
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:18-alpine
+    command: ["postgres", "-c", "max_connections=200"]
+    environment:
+      POSTGRES_USER: meas
+      POSTGRES_PASSWORD: loadtest # only reachable from the test
+      POSTGRES_DB: meas
+    tmpfs: /var/lib/postgresql # nothing stays, so no volume has to be deleted
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U meas"] # not while it is still being set up
+      interval: 2s

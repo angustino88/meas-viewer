@@ -86,6 +86,23 @@ The settings are for a PC with 64 GB and 8 CPU cores or more. For another one, c
 - **On Windows**, Docker with WSL2 only gets half of the memory. Write `[wsl2]` and `memory=58GB` into `%UserProfile%\.wslconfig`, then run
   `wsl --shutdown` and start Docker Desktop again. `docker info` shows what it has as **Total Memory**.
 
+#### Load test
+
+How many people a PC can serve is measured with one command, in about 6 minutes. It makes recordings and up to 200 people of its own, in a separate
+database, and never touches those of the tool:
+
+```bash
+docker compose stop        # nobody can work meanwhile, and nothing disturbs the test
+docker compose -f docker-compose.loadtest.yml build
+docker compose -f docker-compose.loadtest.yml run --rm loadtest > load-test.md
+docker compose -f docker-compose.loadtest.yml down
+docker compose up -d
+```
+
+`load-test.md` is the report: the PC, the time of each kind of request, and the CPU cores and memory that the server needed for 10 to 200 people.
+Put `--processes 2` after `loadtest` for another number of `API_PROCESSES`. Allow 7 GB for each, and not more than 4 without a higher `mem_limit` in
+`docker-compose.loadtest.yml`. The browser, Nginx and the network are not part of it. The test itself is in `backend/tests/load.py`.
+
 ## Login and HTTPS
 
 1. **App registration** in the Microsoft Entra admin center:
