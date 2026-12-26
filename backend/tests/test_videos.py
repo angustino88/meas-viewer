@@ -5,6 +5,7 @@ import subprocess
 import imageio_ffmpeg
 import pytest
 from conftest import API, upload, upload_ready, wait_for
+from test_admin import finished
 from test_archives import make_zip
 from test_auth import entra, sign_in  # noqa: F401
 from test_uploads import fingerprint_of
@@ -110,7 +111,9 @@ def test_a_waiting_video_can_be_given_to_a_recording(client, space, samples, avi
 
 def test_change_replace_and_remove(client, space, samples, avi, tmp_path):
     mid = send(client, "x.asc", (samples / "sample.asc").read_bytes(), workspace_id=space)
-    before = status(client, mid, "READY")
+    status(client, mid, "READY")
+    wait_for(lambda: finished(mid))  # the automatic checks go on after READY, and write files
+    before = client.get(f"{API}/measurements/{mid}").json()
     url = f"{API}/measurements/{mid}/video"
     assert client.patch(url, json={"start_ns": 1}).status_code == 404
     first = send(client, "front.avi", avi, video_of=mid)
