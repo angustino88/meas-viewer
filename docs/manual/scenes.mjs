@@ -7,7 +7,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { requests } from './requests.mjs'
-import { membershipRequests, report } from './report.mjs'
+import { membershipRequests, notifications, report } from './report.mjs'
 import { WEB, WORK } from './app.mjs'
 import { signIn } from './setup.mjs'
 
@@ -763,6 +763,30 @@ export const SCENES = {
     await page.getByRole('button', { name: 'Become a member' }).first().click()
     await page.getByLabel('What do you need it for?').fill('Brake tests of the new prototype, about 20 GB in two weeks.\nI want to share them with my team.')
     return { page }
+  },
+  // Ann as a visitor, with a graph from before that has more signals than a visitor can see.
+  'signal-limit': async ({ page, size, open, inside, around }) => {
+    await size(1240, 760)
+    await open('vehicle', { lanes: [['VehicleSpeed'], ['LongAccel', 'LatAccel', 'YawRate'], ['WheelSpeedFL', 'WheelSpeedFR', 'WheelSpeedRL', 'WheelSpeedRR'], ['BrakePressure', 'BrakePedalPressure', 'SteeringWheelAngle', 'EngineSpeed']], p1: 64.9 })
+    await page.route('**/api/v1/membership', async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()), role: 'visitor', request: null } }))
+    await inside('features/workspace/store', ({ useWorkspace }, most) => useWorkspace.setState({ most }), 10)
+    await page.waitForSelector('.locked')
+    return around(['.explorer', '.graph'], 0)
+  },
+  notifications: async ({ page, size, around }) => {
+    await size(1240, 800)
+    await page.route('**/api/v1/notifications', (route) => route.fulfill({ json: notifications() }))
+    await page.goto(`${WEB}/#/`)
+    await page.locator('.bell .news-count').waitFor()
+    await page.locator('.bell').click()
+    return around(['.bell', '.notifications'], 14)
+  },
+  account: async (t) => {
+    const page = await as(t, 'Carla Example', 620)
+    await page.locator('.account-button').click()
+    await page.locator('.account-used').waitFor()
+    await page.locator('.account-mail').waitFor()
+    return { page, ...(await t.aroundIn(page, ['.account-button', '.account'], 14)) }
   },
   'membership-requests': async ({ page, size, around }) => {
     await size(1240, 620)

@@ -2,7 +2,7 @@ import { Fragment, type MouseEvent, useEffect, useRef, useState } from 'react'
 import { printPage } from '../../shared/print'
 import { Icon, ThemeButton } from '../../shared/ui'
 import { FeedbackButton } from '../feedback/FeedbackButton'
-import { UserMenu } from '../login/Login'
+import { UserMenu } from '../account/UserMenu'
 import { pictureOf, SECTIONS } from './content'
 import { type Block, findSections, type Section } from './manual'
 

@@ -1,6 +1,6 @@
 /**
- * Starts Meadas on this computer for the pictures of the manual: the API, the web pages, a stand-in for the login of
- * Microsoft and one for the AI. Everything is in one folder, and nothing real is touched or asked.
+ * Starts Meadas on this computer for the pictures of the manual: the API, the web pages, stand-ins for the login of
+ * Microsoft, for the AI and for the mail server. Everything is in one folder, and nothing real is touched or asked.
  */
 import { spawn } from 'node:child_process'
 import { createWriteStream, existsSync } from 'node:fs'
@@ -13,7 +13,7 @@ export const WORK = join(BUILD, 'work')
 export const ROOT = join(import.meta.dirname, '..', '..')
 export const WEB = 'http://localhost:5173'
 export const API = `${WEB}/api/v1`
-const PORTS = { api: 8000, web: 5173, login: 8765, ai: 8766 }
+const PORTS = { api: 8000, web: 5173, login: 8765, ai: 8766, mail: 8025 }
 
 /** The Python that has the packages of the backend. */
 function python() {
@@ -64,6 +64,11 @@ export async function start(folder) {
     MV_AI_BASE_URL: `http://localhost:${PORTS.ai}/v1`,
     MV_AI_MODEL: 'example-model',
     MV_AI_API_KEY: '',
+    MV_EMAIL_HOST: 'localhost',
+    MV_EMAIL_PORT: String(PORTS.mail),
+    MV_EMAIL_USE_TLS: 'false',
+    MV_DEFAULT_FROM_EMAIL: 'Meadas <meadas@example.com>',
+    MV_PUBLIC_URL: WEB,
     NO_PROXY: 'localhost,127.0.0.1',
     no_proxy: 'localhost,127.0.0.1',
     TZ: 'UTC',
@@ -83,6 +88,7 @@ export async function start(folder) {
       throw new Error(`${PYTHON} cannot start the backend. Install it as README.md says under “Develop”, or name its Python in the variable PYTHON.`)
     })
     launch('login', PYTHON, ['-m', 'tests.fake_entra'], backend)
+    launch('mail', PYTHON, ['-m', 'tests.fake_smtp', join(folder, 'mail.html')], backend)
     launch('api', PYTHON, ['-m', 'uvicorn', 'app.main:app', '--port', String(PORTS.api)], backend)
     launch('web', process.execPath, [join('node_modules', 'vite', 'bin', 'vite.js'), '--port', String(PORTS.web), '--strictPort'], join(ROOT, 'frontend'))
     await Promise.all(Object.entries(PORTS).map(([name, port]) => until(() => answers(port), name)))

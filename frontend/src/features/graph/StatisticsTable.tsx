@@ -10,7 +10,7 @@ import { useSorted } from '../analysis/sorting'
 import { drawn, useStatistics } from '../workspace/data'
 import { Letter } from '../workspace/Letter'
 import { useLayout } from '../workspace/shortcuts'
-import { useWorkspace } from '../workspace/store'
+import { lockedIn, useWorkspace } from '../workspace/store'
 import { colorOf, isOutside } from '../workspace/style'
 import { NUMBERS, numbersOf, type Row, statisticsTable, TITLES } from './statistics'
 
@@ -31,8 +31,8 @@ function MethodSelect() {
 }
 
 function useRows(measurementId: string) {
-  const { signals, panes, two } = useWorkspace(useShallow(({ signals, panes, probeCount }) => ({ signals, panes, two: probeCount === 2 })))
-  const ids = useMemo(() => (two ? panes.flatMap((p) => p.signals) : []), [two, panes])
+  const { signals, panes, most, two } = useWorkspace(useShallow(({ signals, panes, most, probeCount }) => ({ signals, panes, most, two: probeCount === 2 })))
+  const ids = useMemo(() => (two ? panes.flatMap((p) => p.signals).filter((id) => !lockedIn({ panes, most }).has(id)) : []), [two, panes, most])
   const { values, current } = useStatistics(measurementId, ids)
   const rows = ids.map((id): Row => {
     const r = values.get(id)

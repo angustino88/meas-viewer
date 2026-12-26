@@ -14,6 +14,7 @@ from app.api.schemas import (
     Board,
     BoardRow,
     FeedbackChange,
+    MailReport,
     MembershipAnswer,
     MembershipBefore,
     MembershipRow,
@@ -33,8 +34,19 @@ from app.domain.models import (
     User,
     Workspace,
     WorkspaceMember,
+    new_id,
 )
-from app.services import ai, cleanup, feedback, membership, roles, usage, workspaces
+from app.services import (
+    ai,
+    cleanup,
+    feedback,
+    mail,
+    membership,
+    notifications,
+    roles,
+    usage,
+    workspaces,
+)
 from app.services.errors import ServiceError
 from app.services.workspaces import Role
 
@@ -182,6 +194,24 @@ def answer_membership(request_id: str, body: MembershipAnswer, s: Db, admin: Adm
     s.commit()
 
 
+@router.get("/mail")
+def mail_report(s: Db) -> MailReport:
+    sender = get_settings().default_from_email if mail.available() else None
+    return MailReport(sender=sender, problems=notifications.problems(s))
+
+
+@router.post("/mail/test", status_code=204)
+def test_mail(admin: Admin) -> None:
+    """To the administrator who asks, who sees at once why it does not work"""
+    if not mail.available():
+        raise ServiceError(409, "This server is not set up to send e-mails.")
+    to, text = notifications.address_of(admin) or "", "The e-mails of this server work."
+    try:
+        mail.send(mail.Mail(new_id(), to, "Test", "Test of Meadas", text, "#/admin"))
+    except (mail.MailFailed, mail.MailRefused) as e:
+        raise ServiceError(502, str(e)) from e
+
+
 @router.put("/workspaces/{workspace_id}/owner")
 def change_owner(workspace_id: str, body: NewOwner, s: Db, admin: Admin) -> dict:
     """Returns where the recordings are now, see workspaces.hand_over."""
@@ -206,7 +236,7 @@ def board(s: Db, admin: Admin) -> Board:
             for f, comments in rows
         ],
         older=older,
-        administrators=[Assignee(id=x.id, name=x.display_name) for x in feedback.administrators(s)],
+        administrators=[Assignee(id=x.id, name=x.display_name) for x in roles.administrators(s)],
     )
 
 

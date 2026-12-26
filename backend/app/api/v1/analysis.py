@@ -36,7 +36,7 @@ from app.processing.distribution import distribution
 from app.processing.formula import Series, align
 from app.processing.spectrum import SpectrumError, spectrum
 from app.query import export, table
-from app.services import computed, conversion, databases
+from app.services import computed, conversion, databases, roles
 
 router = APIRouter(prefix="/measurements/{measurement_id}", tags=["analysis"])
 
@@ -244,6 +244,7 @@ def table_rows(
 ) -> Response:
     """Some rows of the table of samples. Signals without a sample at the time hold their value."""
     ready_measurement(s, measurement_id, user)
+    roles.need_signals(user, len(set(body.signal_ids)))
     source = _row_source(s, measurement_id, body)
     signals = _signals(s, measurement_id, body.signal_ids)
     conversion.request(s, signals)
@@ -299,6 +300,7 @@ def export_signals(
     measurement_id: str, body: ExportRequest, s: Db, user: CurrentUser, storage: Storage
 ) -> FileResponse:
     m = ready_measurement(s, measurement_id, user)
+    roles.need_signals(user, len(set(body.signal_ids)))
     signals = _signals(s, measurement_id, body.signal_ids)
     for x in signals:
         _loaded(x)

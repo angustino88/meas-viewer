@@ -16,8 +16,8 @@ npm run build        # about 5 minutes. PYTHON=<path> if backend/.venv is not th
 ```
 
 It also needs the backend as described under **Develop** in the main README, and [pandoc](https://pandoc.org/installing.html).
-The ports 5173, 8000, 8765 and 8766 must be free. Nothing real is used: the script starts the tool with sample recordings,
-invented people, and a stand-in for the login and the AI. Its answers in the pictures are fixed, and written in `ai.mjs`.
+The ports 5173, 8000, 8025, 8765 and 8766 must be free. Nothing real is used: the script starts the tool with sample recordings,
+invented people, and stand-ins for the login, the AI and the mail server. Its answers in the pictures are fixed, and written in `ai.mjs`.
 
 GitHub builds the documents for each pull request and for `main`. Download them there: **Actions**, **Manual**, choose a
 run, **Artifacts**.

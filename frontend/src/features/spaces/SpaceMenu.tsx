@@ -37,7 +37,7 @@ export function SpaceMenu({ spaces, current, shared, openTrash }: { spaces: Work
         {(shared > 0 || current === EVERYONE) && (
           <ul className="apart"><Row name="Shared with everyone" on={current === EVERYONE} pick={() => pick(EVERYONE)} about="" size={`${shared} recording${shared === 1 ? '' : 's'}`} /></ul>
         )}
-        {more ? <New done={pick} /> : <MembersOnly>Members can have several workspaces, for example one for each project.</MembersOnly>}
+        {more ? <New done={pick} /> : <MembersOnly about="workspaces">Members can have several workspaces, for example one for each project.</MembersOnly>}
         <button type="button" className="trash-button" onClick={() => { setOpen(false); openTrash() }}><Icon name="trash" /> Recently deleted</button>
       </div>
     </Popup>

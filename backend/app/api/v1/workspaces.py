@@ -18,7 +18,7 @@ from app.api.schemas import (
     WorkspaceOut,
 )
 from app.domain.models import User, Workspace, WorkspaceMember
-from app.services import jobs, roles, workspaces
+from app.services import jobs, notifications, roles, workspaces
 from app.services.errors import ServiceError
 from app.services.workspaces import Access, Role
 
@@ -117,7 +117,7 @@ def list_members(workspace_id: str, s: Db, user: CurrentUser) -> list[MemberOut]
 def share_workspace(workspace_id: str, body: MemberIn, s: Db, user: CurrentUser) -> list[MemberOut]:
     """Add a person, or change what this person can do."""
     w = workspaces.find(s, user, workspace_id, Role.OWNER)
-    workspaces.share(s, w, body.username, body.can_edit)
+    workspaces.share(s, w, user, body.username, body.can_edit)
     s.commit()
     return _members(s, w)
 
@@ -131,6 +131,7 @@ def remove_member(workspace_id: str, user_id: str, s: Db, user: CurrentUser) -> 
     if member is None:
         raise ServiceError(404, "The workspace is not shared with this person.")
     s.delete(member)
+    notifications.settle(s, f"workspace:{w.id}", member.user)
     s.commit()
 
 

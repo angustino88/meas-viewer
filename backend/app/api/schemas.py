@@ -19,6 +19,7 @@ from app.processing.findings import KINDS
 from app.processing.vocabulary import AROUND
 from app.query.events import Operator
 from app.services.cleanup import expires_at
+from app.services.notifications import Topic
 from app.services.workspaces import Access, FolderColor, Role
 
 
@@ -415,6 +416,7 @@ class MembershipOut(BaseModel):
     visitor_bytes: int
     member_bytes: int
     admin_bytes: int
+    visitor_signals: int  # at once in the graph
     request: MembershipRequestOut | None  # the last one
 
 
@@ -440,6 +442,43 @@ class MembershipRow(BaseModel):
 class MembershipAnswer(BaseModel):
     approve: bool
     answer: str = Field(default="", max_length=1000)
+
+
+class NotificationOut(BaseModel):
+    id: str
+    topic: str
+    title: str
+    text: str
+    link: str
+    at: datetime
+    read: bool
+
+
+class MailState(BaseModel):
+    address: str | None  # None: this person cannot get e-mails from this server
+    topics: dict[str, bool]
+
+
+class NotificationsOut(BaseModel):
+    unread: int
+    items: list[NotificationOut]
+    mail: MailState
+
+
+class ReadIn(BaseModel):
+    ids: list[str] | None = Field(default=None, max_length=100)  # None: all
+
+
+class MailChoice(BaseModel):
+    topic: Topic
+    wanted: bool
+
+
+class MailReport(BaseModel):
+    """For the administrators"""
+
+    sender: str | None  # None: this server sends no e-mails
+    problems: int
 
 
 class NewOwner(BaseModel):

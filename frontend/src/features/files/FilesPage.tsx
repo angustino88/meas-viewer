@@ -11,7 +11,8 @@ import { ChecksDialog } from '../checks/ChecksDialog'
 import { FeedbackButton } from '../feedback/FeedbackButton'
 import { Guide } from '../guide/Guide'
 import { liveAddress } from '../live/state'
-import { useMe, UserMenu } from '../login/Login'
+import { useMe } from '../login/Login'
+import { UserMenu } from '../account/UserMenu'
 import { MembershipNotice } from '../membership/Membership'
 import { openMembership, useMay, useRequests } from '../membership/state'
 import { AccessRequests, NoAccess, useLinkedSpace } from '../spaces/Access'
@@ -342,11 +343,11 @@ function FileRow({ m, space, home, open: openHome, folders, targets, choose, cho
             {space?.role === 'owner' && m.status === 'READY' &&
               <IconButton icon="share" className={m.shared ? 'on' : ''} aria-pressed={m.shared}
                 label={m.shared ? 'Stop sharing' : `Share with everyone who can sign in (view only)${sharing ? '' : '. Only for members'}`}
-                onClick={() => !m.shared && !sharing ? openMembership() : act.mutate(() => api.change(m.id, { shared: !m.shared }))} />}
+                onClick={() => !m.shared && !sharing ? openMembership('share') : act.mutate(() => api.change(m.id, { shared: !m.shared }))} />}
             {m.status === 'READY' &&
               <IconButton icon="pin" className={m.keep ? 'on' : ''} aria-pressed={m.keep}
                 label={m.keep ? 'Allow automatic deletion' : `Keep this file${keeping ? '' : '. Only for members'}`}
-                onClick={() => !m.keep && !keeping ? openMembership() : act.mutate(() => api.change(m.id, { keep: !m.keep }))} />}
+                onClick={() => !m.keep && !keeping ? openMembership('keep') : act.mutate(() => api.change(m.id, { keep: !m.keep }))} />}
             <IconButton icon="trash" label={`Delete ${m.filename}`} disabled={act.isPending}
               onClick={() => (m.status === 'READY' ? act.mutate(() => api.remove(m.id).then(() => { closeDeleted(m.id); offerRestore([m]) })) : setConfirming(true))} />
           </>

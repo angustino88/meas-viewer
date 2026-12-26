@@ -1,5 +1,5 @@
 import { drawn } from '../workspace/data'
-import { clampRange, type Range, type Scaling, useWorkspace, yKey } from '../workspace/store'
+import { clampRange, lockedIn, type Range, type Scaling, useWorkspace, yKey } from '../workspace/store'
 import { around, together } from '../workspace/where'
 import { currentY, scaleKey } from './scales'
 
@@ -13,9 +13,10 @@ const usesX = (s: State) => s.axisMode !== 'y'
 const usesY = (s: State) => s.axisMode !== 'x'
 
 /** Signals of a lane that are drawn at the moment. */
-export function drawnIn(s: Pick<State, 'signals' | 'selected' | 'show'>, ids: string[]): string[] {
+export function drawnIn(s: Pick<State, 'signals' | 'selected' | 'show' | 'panes' | 'most'>, ids: string[]): string[] {
   const only = s.show === 'only' && s.selected.length > 0
-  return ids.filter((id) => s.signals[id]!.visible && (!only || s.selected.includes(id)))
+  const locked = lockedIn(s)
+  return ids.filter((id) => s.signals[id]!.visible && !locked.has(id) && (!only || s.selected.includes(id)))
 }
 
 /** The Y axes in use, each once, with the current signal mode. */
@@ -56,7 +57,7 @@ export function fit() {
 }
 
 /** The time with data of the selected signals, or of all when none is selected. null: they have none, or it is not read yet. */
-export function dataTime(s: Pick<State, 'panes' | 'signals' | 'selected' | 'show' | 'spans'>): Range | null {
+export function dataTime(s: Pick<State, 'panes' | 'most' | 'signals' | 'selected' | 'show' | 'spans'>): Range | null {
   const ids = s.panes.flatMap((p) => drawnIn(s, p.signals))
   const chosen = ids.filter((id) => s.selected.includes(id))
   return together((chosen.length ? chosen : ids).flatMap((id) => s.spans[id] ?? []))

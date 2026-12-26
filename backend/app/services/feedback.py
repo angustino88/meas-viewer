@@ -24,8 +24,9 @@ from app.domain.models import (
     new_id,
     utcnow,
 )
-from app.services import cleanup, roles
+from app.services import cleanup, notifications, roles
 from app.services.errors import ServiceError
+from app.services.notifications import Topic
 from app.storage.local import LocalStorage
 
 log = logging.getLogger(__name__)
@@ -128,7 +129,20 @@ def create(
     s.add(f)
     s.flush()
     _add_pictures(s, storage, pictures, f, None)
+    _tell_board(s, f, user, f"{user.display_name} has sent #{f.number}: {f.title}")
     return f
+
+
+def _about(f: Feedback, board: bool) -> str:
+    return f"{'board' if board else 'feedback'}:{f.id}"
+
+
+def _tell_board(s: Session, f: Feedback, by: User, title: str) -> None:
+    """The one who works on it, or all administrators"""
+    people = [f.assigned_to] if f.assigned_to else roles.administrators(s)
+    people = [x for x in people if x.id != by.id]
+    link = f"#/feedback/board/{f.number}"
+    notifications.tell(s, people, Topic.FEEDBACK, _about(f, True), title, link=link)
 
 
 def comments(s: Session, f: Feedback) -> list[FeedbackComment]:
@@ -148,14 +162,40 @@ def comment(
     s.add(c)
     s.flush()
     _add_pictures(s, storage, pictures, f, c.id)
-    _moved(f, user)
+    _moved(s, f, user, "There is an answer to")
 
 
-def _moved(f: Feedback, by: User) -> None:
-    """The other side has something to read. An administrator can also have own requests."""
+def _moved(s: Session, f: Feedback, by: User, what: str) -> None:
+    """The other side has something to read. An administrator can also have own requests.
+
+    What was said is not in the notification: it can be about a private recording, and an e-mail
+    leaves the server."""
     f.updated_at = utcnow()
     f.unseen = by.id != f.user_id
     f.waiting = not roles.is_admin(by)
+    if f.unseen:
+        title, link = f"{what} your request #{f.number}: {f.title}", f"#/feedback/{f.number}"
+        notifications.tell(s, [f.user], Topic.FEEDBACK, _about(f, False), title, link=link)
+    if f.waiting:
+        _tell_board(s, f, by, f"{by.display_name} has answered in #{f.number}: {f.title}")
+    else:
+        notifications.settle(s, _about(f, True))
+
+
+def seen(s: Session, user: User, f: Feedback) -> None:
+    for board in (False, True):
+        notifications.settle(s, _about(f, board), user)
+    if f.user_id == user.id:  # an administrator who reads it does not count
+        f.unseen = False
+
+
+_NOW = {
+    FeedbackState.NEW: "New again:",
+    FeedbackState.PLANNED: "Planned now:",
+    FeedbackState.ACTIVE: "In progress now:",
+    FeedbackState.DONE: "Done:",
+    FeedbackState.DECLINED: "Declined:",
+}
 
 
 def change(s: Session, by: User, f: Feedback, changes: dict[str, Any]) -> None:
@@ -164,7 +204,7 @@ def change(s: Session, by: User, f: Feedback, changes: dict[str, Any]) -> None:
         if user is None or not roles.is_admin(user):
             raise ServiceError(400, "Only administrators can work on a request.")
     if changes.get("state", f.state) != f.state:
-        _moved(f, by)
+        _moved(s, f, by, _NOW[changes["state"]])
     for key, value in changes.items():
         setattr(f, key, value)
 
@@ -185,6 +225,7 @@ def delete(s: Session, user: User, f: Feedback) -> list[str]:
         raise ServiceError(403, "Somebody works on it already, so only administrators delete it.")
     log.info("User %s deleted the feedback #%s of user %s", user.id, f.number, f.user_id)
     pictures = [x for x, _ in picture_ids(s, f)]
+    notifications.forget(s, _about(f, False), _about(f, True))
     s.delete(f)
     return pictures
 
@@ -217,11 +258,6 @@ def board(s: Session) -> tuple[list[tuple[Feedback, int]], int]:
     ]
     all_closed = s.scalar(select(func.count()).select_from(Feedback).where(closed))
     return rows + done, all_closed - len(done)
-
-
-def administrators(s: Session) -> list[User]:
-    people = s.scalars(select(User).where(User.active).order_by(func.lower(User.display_name)))
-    return [x for x in people if roles.is_admin(x)]
 
 
 def news(s: Session, user: User) -> tuple[int, int | None]:

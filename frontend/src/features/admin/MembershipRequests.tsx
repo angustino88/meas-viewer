@@ -3,6 +3,7 @@ import { type FormEvent, useState } from 'react'
 import { api } from '../../api/client'
 import type { MembershipRow } from '../../api/types'
 import { Notice } from '../../shared/ui'
+import { Avatar } from '../account/UserMenu'
 import { useRequests } from '../membership/state'
 
 const date = (text: string) => new Date(text).toLocaleDateString('en-GB', { dateStyle: 'medium' })
@@ -13,7 +14,7 @@ export function MembershipRequests() {
   const { data } = useRequests()
   const answer = useMutation({
     mutationFn: ({ id, approve, text = '' }: { id: string; approve: boolean; text?: string }) => api.answerMembership(id, approve, text),
-    onSettled: () => Promise.all(['membership-requests', 'report', 'role-changes'].map((key) => client.invalidateQueries({ queryKey: [key] }))),
+    onSettled: () => Promise.all(['membership-requests', 'report', 'role-changes', 'notifications'].map((key) => client.invalidateQueries({ queryKey: [key] }))),
   })
   if (!data?.length && !answer.error) return null
   return (
@@ -32,7 +33,7 @@ function Row({ x, busy, answer }: { x: MembershipRow; busy: boolean; answer: (ap
   return (
     <li>
       <div>
-        <b>{x.name}</b><span className="muted small">{x.username}, {date(x.created_at)}</span>
+        <Avatar name={x.name} /><b>{x.name}</b><span className="muted small">{x.username}, {date(x.created_at)}</span>
         <span className="spacer" />
         {!declining && <><button type="button" className="primary" aria-label={`Make ${x.name} a member`} disabled={busy} onClick={() => answer(true)}>Make a member</button><button type="button" aria-label={`Decline the request of ${x.name}`} disabled={busy} onClick={() => setDeclining(true)}>Decline</button></>}
       </div>

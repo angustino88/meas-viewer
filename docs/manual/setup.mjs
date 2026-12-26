@@ -187,6 +187,7 @@ export async function setup(folder, ann, bob, page) {
   const winter = await space(bob, 'Winter drives')
   await upload(bob, winter, join(EXAMPLE, 'country_road.blf'), 'snow_day_1.blf')
   await ask(bob, 'PUT', `/workspaces/${winter}/members`, { username: 'ann@example.com', can_edit: false })
+  for (const x of [ann, bob]) await ask(x, 'PUT', '/notifications/read', {}) // else the bell has a number in each picture
   const spaces = { drives, engine, network, other, winter, fresh, supplier }
   spaces.winter2 = await space(ann, 'Cold starts')
   await prepare(ann, page, ids, spaces)

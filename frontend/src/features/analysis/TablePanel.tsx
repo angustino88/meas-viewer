@@ -7,7 +7,7 @@ import { formatCount, formatSeconds, formatValue } from '../../shared/format'
 import { Notice, Spinner } from '../../shared/ui'
 import { signalsOf } from '../workspace/compare'
 import { drawn, useDebounced } from '../workspace/data'
-import { useWorkspace } from '../workspace/store'
+import { lockedIn, useWorkspace } from '../workspace/store'
 import { colorOf, isOutside, writeValue } from '../workspace/style'
 import { useTable } from './values'
 
@@ -21,9 +21,10 @@ const WINDOW = 500_000
 /** The recorded samples as rows: one for each sample of one signal, with the values that the others had then. */
 export function TablePanel({ measurementId, groups }: { measurementId: string; groups: Group[] }) {
   const { rowsOf, changes, follow } = useTable()
-  const { signals, panes, selected } = useWorkspace()
+  const { signals, panes, selected, most } = useWorkspace()
+  const locked = lockedIn({ panes, most })
   const known = signalsOf(groups)
-  const all = panes.flatMap((p) => p.signals).filter((id) => known.has(id))
+  const all = panes.flatMap((p) => p.signals).filter((id) => known.has(id) && !locked.has(id))
   const ids = all.slice(0, MOST_COLUMNS)
   const source = rowsOf && ids.includes(rowsOf) ? rowsOf : ids[0]
   if (!source) return <p className="empty">The samples of the signals in the graph appear here as a table.</p>
@@ -42,7 +43,7 @@ export function TablePanel({ measurementId, groups }: { measurementId: string; g
           </select>
         </label>
         <label className="check" title="Goes to the row at the active probe"><input type="checkbox" checked={follow} onChange={(e) => useTable.setState({ follow: e.target.checked })} />Link to probe</label>
-        <span className="muted small">Gray: no sample at this time, so the last value{all.length < panes.flatMap((p) => p.signals).length && '. Signals of compared recordings are not in the table'}{all.length > ids.length && `. Only the first ${MOST_COLUMNS} signals are shown`}</span>
+        <span className="muted small">Gray: no sample at this time, so the last value{all.length + locked.size < panes.flatMap((p) => p.signals).length && '. Signals of compared recordings are not in the table'}{all.length > ids.length && `. Only the first ${MOST_COLUMNS} signals are shown`}</span>
       </div>
       <Rows key={`${source} ${changes}`} measurementId={measurementId} what={what} ids={ids} follow={follow} selected={selected} />
     </div>

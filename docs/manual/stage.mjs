@@ -110,5 +110,5 @@ export function tools(page, { ids, spaces }) {
   }, { path, change: String(change), data })
 
   const button = (name, exact = true) => page.getByRole('button', { name, exact })
-  return { page, ids, spaces, size, files, open, inside, button, settle: () => settle(page), around: (selectors, edge) => around(page, selectors, edge), dialog: (edge = 0) => around(page, 'dialog[open]', edge) }
+  return { page, ids, spaces, size, files, open, inside, button, settle: () => settle(page), around: (selectors, edge) => around(page, selectors, edge), aroundIn: around, dialog: (edge = 0) => around(page, 'dialog[open]', edge) }
 }

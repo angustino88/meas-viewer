@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Icon, Notice, Spinner, ThemeButton } from '../../shared/ui'
-import { useMe, UserMenu } from '../login/Login'
+import { useMe } from '../login/Login'
+import { UserMenu } from '../account/UserMenu'
 import { BoardView } from './BoardView'
 import { FeedbackButton } from './FeedbackButton'
 import { addressOf, KINDS, nameOf } from './feedback'

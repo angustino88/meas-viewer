@@ -21,6 +21,7 @@ def _user(user: User) -> dict:
         "username": user.username,
         "role": roles.role_of(user),
         "features": sorted(roles.features_of(user)),
+        "signals": roles.signals_of(user),
     }
 
 

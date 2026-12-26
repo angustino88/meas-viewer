@@ -9,13 +9,15 @@ import { Icon, Notice, Spinner, ThemeButton } from '../../shared/ui'
 import { csvText } from '../analysis/busTable'
 import { FeedbackButton } from '../feedback/FeedbackButton'
 import { refreshFiles, UndoBar, useUndo } from '../files/Trash'
-import { useMe, UserMenu } from '../login/Login'
+import { useMe } from '../login/Login'
+import { UserMenu } from '../account/UserMenu'
 import { LIMIT, ROLES } from '../membership/membership'
 import { useMembership } from '../membership/state'
 import { SpaceDialog } from '../spaces/SpaceDialog'
 import { choose, placeAddress } from '../spaces/spaces'
 import { AiBars, DayChart, SizeBars, UploadBars } from './charts'
 import { aiTable, calendar, diskPercent, formatDay, hints, inUse, isEmptyFirst, largest, mostAi, mostUploads, peopleTable, type SortBy, sortSpaces, spacesTable, suggestionRows, tokensOf, totalOf, USES } from './report'
+import { MailState } from './MailState'
 import { MembershipRequests } from './MembershipRequests'
 import { ChangesDialog, RolesDialog } from './RolesDialog'
 
@@ -50,8 +52,10 @@ export function AdminPage() {
           <button type="button" disabled={!report.data} title="On paper, or as a PDF file" onClick={() => printPage()}><Icon name="download" /> Print or save as PDF</button>
         </div>
         <MembershipRequests />
+        <MailState late={false} />
         {report.error && <Notice tone="error">{report.error.message}</Notice>}
         {report.data ? <Content report={report.data} /> : !report.error && <Spinner label="Loading" />}
+        <MailState late />
       </main>
       <UndoBar />
     </div>

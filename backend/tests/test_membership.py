@@ -153,7 +153,7 @@ def test_an_administrator_agrees(root):  # noqa: F811
     vic, _ = visitor()
     assert vic.get(MINE).json() == {
         "role": "visitor", "visitor_bytes": 5e9, "member_bytes": 50e9, "admin_bytes": 100e9,
-        "request": None,
+        "visitor_signals": 10, "request": None,
     }  # fmt: skip
     assert ask(vic, "  ").status_code == 400
     r = ask(vic, " Brake tests ")
@@ -305,3 +305,31 @@ def test_requests_go_with_the_person(entra):  # noqa: F811
         s.flush()
         assert not s.query(MembershipRequest).filter_by(user_id=user).count()
         s.rollback()
+
+
+# ---------------------------------------------------------------- signals at once
+
+
+def test_a_visitor_asks_for_a_few_signals_at_once(samples, entra, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(entra, "visitor_signals", 2)
+    (vic, _), (ann, _) = visitor(), person("Ann")
+    assert vic.get(f"{API}/auth/me").json()["user"]["signals"] == 2
+    assert ann.get(f"{API}/auth/me").json()["user"]["signals"] is None
+    for b, most in ((vic, 2), (ann, 3)):
+        m = add(b, samples)
+        ids = [str(i) for i in range(3)]
+        for path, more in (
+            ("signals/query", {}),
+            ("statistics", {"start_ns": 0, "end_ns": 1}),
+            ("signals/table", {"rows_of": "0"}),
+            ("export", {"format": "csv", "start_ns": 0, "end_ns": 1}),
+        ):
+            for count in (2, 3):
+                r = b.post(f"{m}/{path}", json={"signal_ids": ids[:count], **more})
+                if count > most:
+                    assert r.status_code == 403 and "Visitors can use 2 signals" in r.text, path
+                else:  # there are no such signals, but the number was fine
+                    assert r.status_code not in (403, 405, 422), (path, r.text)
+        # The same one twice is one.
+        r = b.post(f"{m}/signals/query", json={"signal_ids": ["1", "2", "2"]})
+        assert r.status_code != 403

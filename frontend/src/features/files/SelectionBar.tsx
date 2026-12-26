@@ -20,7 +20,7 @@ export function SelectionBar({ files, folders, targets, busy, act, newFolder, cl
         move={(to) => act('folder_id' in to ? 'folder' : 'move', to)} />
       {files.every((m) => m.keep)
         ? <button type="button" disabled={busy} title="They are deleted again when nobody opens them" onClick={() => act('release')}><Icon name="pin" /> Do not keep</button>
-        : <button type="button" disabled={busy || !ready} title={`They are not deleted when nobody opens them${keeping ? '' : '. Only for members'}`} onClick={() => (keeping ? act('keep') : openMembership())}><Icon name="pin" /> Keep</button>}
+        : <button type="button" disabled={busy || !ready} title={`They are not deleted when nobody opens them${keeping ? '' : '. Only for members'}`} onClick={() => (keeping ? act('keep') : openMembership('keep'))}><Icon name="pin" /> Keep</button>}
       <button type="button" disabled={busy || !ready} onClick={() => act('check')}><Icon name="checks" /> Check again</button>
       <button type="button" className="danger" disabled={busy} onClick={() => act('delete')}><Icon name="trash" /> Delete</button>
       <button type="button" onClick={clear}>Clear selection</button>

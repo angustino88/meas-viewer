@@ -5,7 +5,7 @@ import { BookmarkStrip } from '../analysis/BookmarkLayer'
 import { EventStrip } from '../analysis/EventLayer'
 import { partsOf, readSeries } from '../workspace/data'
 import { Letter } from '../workspace/Letter'
-import { PROBES, type Range, useWorkspace } from '../workspace/store'
+import { lockedIn, PROBES, type Range, useWorkspace } from '../workspace/store'
 import { colorOf } from '../workspace/style'
 import { toTime, toX } from './time'
 
@@ -13,10 +13,10 @@ const HEIGHT = 38
 
 /** The whole recording with the visible part marked. Shows the selected signal. */
 export function Overview({ measurementId, left, width }: { measurementId: string; left: number; width: number }) {
-  const { full, view, signals, panes, active, probes, probeCount, compared } = useWorkspace()
+  const { full, view, signals, panes, active, probes, probeCount, compared, most } = useWorkspace()
   const { setView, fit } = useWorkspace.getState()
   const strip = useRef<HTMLDivElement>(null)
-  const id = active ?? panes[0]?.signals[0]
+  const id = active && !lockedIn({ panes, most }).has(active) ? active : panes[0]?.signals[0]
   const signal = id ? signals[id] : undefined
 
   const parts = id ? partsOf(measurementId, [id], signals, compared) : []

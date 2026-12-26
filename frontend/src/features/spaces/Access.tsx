@@ -63,11 +63,11 @@ export function AccessRequests() {
   const { data } = useQuery({ queryKey: ['access-requests'], queryFn: api.accessRequests, refetchInterval: 15_000 })
   const answer = useMutation({
     mutationFn: ({ x, give }: { x: AccessRequest; give: 'view' | 'edit' | null }): Promise<unknown> => (give ? api.shareWorkspace(x.workspace_id, x.username, give === 'edit') : api.refuseAccess(x.workspace_id, x.user_id)),
-    onSettled: () => Promise.all(['access-requests', 'workspaces', 'members'].map((key) => client.invalidateQueries({ queryKey: [key] }))),
+    onSettled: () => Promise.all(['access-requests', 'workspaces', 'members', 'notifications'].map((key) => client.invalidateQueries({ queryKey: [key] }))),
   })
   const sharing = useMay('share')
   if (!data?.length) return null
-  const button = (x: AccessRequest, text: ReactNode, give: 'view' | 'edit' | null) => <button type="button" disabled={answer.isPending} title={give && !sharing ? 'Only members can share' : undefined} onClick={() => (give && !sharing ? openMembership() : answer.mutate({ x, give }))}>{text}</button>
+  const button = (x: AccessRequest, text: ReactNode, give: 'view' | 'edit' | null) => <button type="button" disabled={answer.isPending} title={give && !sharing ? 'Only members can share' : undefined} onClick={() => (give && !sharing ? openMembership('share') : answer.mutate({ x, give }))}>{text}</button>
   return (
     <section className="access-requests" aria-label="People who ask for access">
       {data.map((x) => (

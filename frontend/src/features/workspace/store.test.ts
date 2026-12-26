@@ -1,6 +1,7 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Group, SignalInfo } from '../../api/types'
-import { clampRange, lanesInOrder, useWorkspace } from './store'
+import { drawnIn } from '../graph/scaling'
+import { clampRange, isResting, lanesInOrder, lockedIn, MOST_SIGNALS, useWorkspace } from './store'
 
 const group = { id: 'g', name: 'Group' } as Group
 const signal = (id: string) => ({ id, name: id }) as SignalInfo
@@ -175,4 +176,45 @@ it('does not bring back what is drawn again, or no longer exists', () => {
   expect(s().removed).toEqual([])
   s().remove('unknown')
   expect(s().removed).toEqual([])
+})
+
+describe('people who can see only some signals at once', () => {
+  const items = (n: number, from = 0) => Array.from({ length: n }, (_, i) => ({ signal: { id: `v${from + i}`, name: `v${from + i}`, unit: '', kind: 'numeric' } as never, group: { id: 'g', name: 'G' } as never }))
+  const s = useWorkspace.getState
+  beforeEach(() => { useWorkspace.setState({ most: 3, refused: 0 }); s().reset() })
+  afterEach(() => useWorkspace.setState({ most: MOST_SIGNALS }))
+  const count = () => Object.keys(s().signals).length
+
+  it('keeps the limit when a recording is closed', () => expect(s().most).toBe(3))
+
+  it('adds all or none, and says that more were wanted', () => {
+    s().addMany(items(4))
+    expect([count(), s().refused]).toEqual([0, 1])
+    s().addMany(items(3))
+    s().addMany(items(3)) // they are there already
+    expect([count(), s().refused]).toEqual([3, 1])
+    const [one] = items(1, 9)
+    s().add(one!.signal, one!.group)
+    expect([count(), s().refused]).toEqual([3, 2])
+    s().remove('v0')
+    s().add(one!.signal, one!.group)
+    expect([count(), s().refused]).toEqual([3, 2])
+  })
+
+  it('locks what is too much of a view of others, and frees it when there is room', () => {
+    useWorkspace.setState({ most: MOST_SIGNALS })
+    s().addMany(items(3))
+    s().addMany(items(2, 3))
+    expect(lockedIn(s()).size).toBe(0)
+    useWorkspace.setState({ most: 3 })
+    const second = s().panes[1]!
+    expect([...lockedIn(s())]).toEqual(['v3', 'v4'])
+    expect(isResting(second, s())).toBe(true)
+    expect(drawnIn(s(), ['v2', 'v3'])).toEqual(['v2'])
+    s().remove('v0')
+    expect([...lockedIn(s())]).toEqual(['v4'])
+    expect(isResting(s().panes[1]!, s())).toBe(false)
+    s().restore() // nothing is lost
+    expect(count()).toBe(5)
+  })
 })

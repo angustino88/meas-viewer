@@ -23,6 +23,15 @@ x-backend: &backend
     MV_VISITOR_QUOTA_BYTES: ${MV_VISITOR_QUOTA_BYTES:-5000000000}
     MV_MEMBER_QUOTA_BYTES: ${MV_MEMBER_QUOTA_BYTES:-50000000000}
     MV_ADMIN_QUOTA_BYTES: ${MV_ADMIN_QUOTA_BYTES:-100000000000}
+    MV_VISITOR_SIGNALS: ${MV_VISITOR_SIGNALS:-10}
+    # Without a host there are no e-mails. See "Notifications and e-mail" in README.md.
+    MV_EMAIL_HOST: ${MV_EMAIL_HOST:-}
+    MV_EMAIL_PORT: ${MV_EMAIL_PORT:-25}
+    MV_EMAIL_HOST_USER: ${MV_EMAIL_HOST_USER:-}
+    MV_EMAIL_HOST_PASSWORD: ${MV_EMAIL_HOST_PASSWORD:-}
+    MV_EMAIL_USE_TLS: ${MV_EMAIL_USE_TLS:-true}
+    MV_DEFAULT_FROM_EMAIL: ${MV_DEFAULT_FROM_EMAIL:-}
+    MV_PUBLIC_URL: ${MV_PUBLIC_URL:-}
     # The backend loads Microsoft's public keys. Set this behind a company proxy.
     HTTPS_PROXY: ${HTTPS_PROXY:-}
     NO_PROXY: ${NO_PROXY:-}

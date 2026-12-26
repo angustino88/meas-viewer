@@ -107,15 +107,15 @@ There are three roles in the whole system:
 
 | Role | Can do | Storage |
 |---|---|---|
-| **Visitor** | Everyone from the first sign-in on. Uploads, analyzes, compares and exports recordings in one own workspace, and works in those that others share | 5 GB |
-| **Member** | Also has several workspaces, shares them and single recordings, keeps recordings with a pin, and asks the [AI](#ai-suggestions) | 50 GB |
+| **Visitor** | Everyone from the first sign-in on. Uploads, analyzes, compares and exports recordings in one own workspace, and works in those that others share. Sees 10 signals at once in the graph | 5 GB |
+| **Member** | Also sees 500 signals at once, has several workspaces, shares them and single recordings, keeps recordings with a pin, and asks the [AI](#ai-suggestions) | 50 GB |
 | **Administrator** | Also answers who asks for the membership, sees the [report](#administration), answers the [feedback](#feedback) of everyone, gives roles, changes the owner of a workspace, and can do everything in every workspace: open, change, delete and restore | 100 GB |
 
 In each workspace, a person is **Owner**, **Can edit** or **Can view**, see [Workspaces](#workspaces). Both roles have to allow something: a member who can only view a
 workspace cannot share it, and neither can a visitor who owns it.
 
 - **The first administrator** is set on the server: `MV_ADMINS=["ann@example.com"]` in `.env`, then `docker compose up -d`. Several are
-  possible. The name is the one that is shown when you point at your name at the top right. The object ID of the account in Entra ID
+  possible. The name is the one below your name when you click it at the top right. The object ID of the account in Entra ID
   works too, and stays the same when a user name changes.
 - **All others** begin as visitors. An administrator can choose another role for them under **Administration**, **People and roles**. It works at once, without signing in again.
 - Nobody can use the tool without signing in, also not as a visitor: recordings are private, and a limit needs somebody whom it is for.
@@ -125,10 +125,11 @@ workspace cannot share it, and neither can a visitor who owns it.
 
 ### Membership
 
-1. A visitor clicks **Become a member** at the top right, and writes what it is needed for. There can be one open request for each person, and it can be withdrawn.
-2. **Administration** shows a number to all administrators, and the request at the top of the page, with the last answer that this person got.
-3. An administrator makes the person a member, or declines and can say why. The first answer counts. The person sees it on the page with all files, and can ask again
-   after it was declined. The tool sends no e-mails.
+1. A visitor clicks **Become a member** and writes what it is needed for. The button is on the page with all files, in the menu behind the own name, and wherever
+   something is only for members. There can be one open request for each person, and it can be withdrawn.
+2. All administrators get a [notification](#notifications-and-e-mail). **Administration** shows a number, and the request at the top of the page, with the last answer that this person got.
+3. An administrator makes the person a member, or declines and can say why. The first answer counts. The person gets a notification, sees the answer
+   on the page with all files too, and can ask again after it was declined.
 
 What happens in special cases:
 
@@ -145,7 +146,16 @@ What happens in special cases:
 | `MV_MEMBER_QUOTA_BYTES` | Member | `50000000000` |
 | `MV_ADMIN_QUOTA_BYTES` | Administrator | `100000000000` |
 
-The limit counts recordings and their converted data. A recording is accepted when its file still fits, and its converted data can then go a little above the limit. DBC, ARXML and
+Visitors see 10 signals at once in the graph. `MV_VISITOR_SIGNALS` changes this number.
+
+- A visitor who adds more gets the window about the membership, and nothing is added.
+- A display, a link or a session of somebody else can have more. The first ones are shown, in the order of the lanes, and the others stay in the legend with a lock. Nothing of the
+  display is lost, and when one signal is removed, the next one is shown.
+- The curves, the statistics, the table and the export follow the limit. The trace, the search, the events and the vehicle view do not, because they need many signals to work at all.
+- The server refuses each request for curves, statistics, tables and exports with more signals than that. It does not add up requests, so this limit makes the difference
+  between the roles clear, but does not protect data: a visitor can look at all signals, one after the other.
+
+The limit of the storage counts recordings and their converted data. A recording is accepted when its file still fits, and its converted data can then go a little above the limit. DBC, ARXML and
 diagnostic files, each up to 50 MB, and pictures in the feedback do not count.
 
 What a role can do is only in `backend/app/services/roles.py`. All other code asks for a feature, such as `roles.need(user, Feature.SHARE)`, and never for the role. The
@@ -370,10 +380,54 @@ Administrators work on them on the board, under **Administration**, **Feedback b
 - A request and each comment can have 5 pictures, 50 in all: PNG, JPEG or WebP, up to 5 MB each. The server looks into the file, not at its name.
   Pictures are in the folder `feedback` of the data directory, and are deleted together with the request.
 - With the text, the browser sends the address of the page, the version of the tool and the name of the browser. The person can switch this off.
-- The number on the button says that there is something new. The tool sends no e-mails.
+- The number on the button says that there is something new. The bell and the [e-mails](#notifications-and-e-mail) say it too.
 - A person can have 100 open requests, with up to 500 comments each. The board shows all that are open or wait for an answer, and the last 200 of the others.
 - Who has sent a request can delete it as long as it is new and nobody has answered. Administrators can delete all of them.
 - Everything stays in the database of the server, and nothing is sent to anybody else, also not to GitHub.
+
+### Notifications and e-mail
+
+The **bell** at the top of every page has a number when there is something new. A click on a line opens what it is about.
+
+| About | Who hears of it | What |
+|---|---|---|
+| Membership | Administrators | Somebody asks for the membership |
+| | The person | The answer, and every other change of the role |
+| Workspaces and sharing | The person | A workspace was shared with them, or they are the owner now |
+| | The owner | Somebody asks for access |
+| Feedback | Administrators | A new request, or an answer of the person. When it is assigned to somebody, only this administrator |
+| | The person | An answer, or another state |
+
+- When one administrator has answered, the notification is read for the others too. Nobody is told what they did themselves.
+- The list shows the last 50. They are deleted after 90 days.
+
+**E-mails** are optional and go through the mail server of the company. The settings have the names that Lab Mango uses, with `MV_` in front, so its values can be copied. Set them
+in `.env`, then run `docker compose up -d`:
+
+| Setting | Meaning | Standard |
+|---|---|---|
+| `MV_EMAIL_HOST` | The mail server (SMTP). Empty: no e-mails | empty |
+| `MV_EMAIL_PORT` | Its port | `25` |
+| `MV_EMAIL_USE_TLS` | Encrypts with STARTTLS. The certificate of the server is checked, also against `COMPANY_CA_FILE` | `true` |
+| `MV_EMAIL_HOST_USER`, `MV_EMAIL_HOST_PASSWORD` | Only if the mail server wants a login. This needs encryption | empty |
+| `MV_DEFAULT_FROM_EMAIL` | The sender, for example `Meadas <meadas@example.com>` | needed with a host |
+| `MV_PUBLIC_URL` | The address of this tool for the links, for example `https://meadas.example.com` | needed with a host |
+
+Then click **Send me a test** at the end of **Administration**. When the mail server does not take it, the reason is there. The backend does not start with settings that cannot work,
+and says which one is wrong.
+
+- An e-mail goes out one minute after the notification, and only when it was not read in the tool until then. There is at most one in an hour about the same thing.
+- Everyone chooses in the menu behind the own name about what to get e-mails.
+- The address is the user name of the login. When these are no mailboxes in your company, add the optional claim `email` for ID tokens to the app registration in Entra ID
+  (**Token configuration**). It is then used first, from the next sign-in on.
+- When the mail server is down, the e-mail is tried again after 2 and 10 minutes, and after 1, 4 and 12 hours. An address that does not exist is not tried again. **Administration**
+  shows how many have not arrived in the last 7 days. The log of the server has the reason, but no addresses.
+- An e-mail can come twice when the server is stopped at the wrong moment. Both have the same `Message-ID`.
+- E-mails have names of people, workspaces and recordings, the reason for a membership, and the titles of feedback. The text of feedback stays in the tool, because it can be
+  about a private recording.
+- Exchange Online: Microsoft plans to switch off passwords for sending by SMTP, for existing organizations at the end of December 2026
+  ([plan of Microsoft](https://techcommunity.microsoft.com/blog/exchange/updated-exchange-online-smtp-auth-basic-authentication-deprecation-timeline/4489835)). Use a mail server
+  inside the company that takes e-mails from this server without a login, as Lab Mango can.
 
 ### Automatic checks
 
@@ -1916,7 +1970,7 @@ Settings are environment variables that start with `MV_`, listed in `backend/app
 
 ## Not included yet
 
-- Files other than pictures in the feedback, and e-mails about an answer
+- Files other than pictures in the feedback
 - Parking sensors that send one distance for each zone, such as ultrasonic ones. A warning of them can be shown
 - A map in the vehicle view, lane lines that are sent as points, and an export as ASAM OSI
 - XY plots and formulas over signals of different recordings, and conditions that combine signals of several recordings

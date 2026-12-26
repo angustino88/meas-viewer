@@ -105,12 +105,19 @@ export interface AuthConfig { authority: string; client_id: string }
 export type UserRole = 'admin' | 'member' | 'visitor'
 /** What not everybody can use, see services/roles.py. The browser asks for these and never for the role. */
 export type Feature = 'workspaces' | 'share' | 'keep' | 'ai'
-export interface User { id: string; name: string; username: string; role: UserRole; features: Feature[] }
+export interface User { id: string; name: string; username: string; role: UserRole; features: Feature[]; signals: number | null } // null: as many signals at once as the graph can show
 /** Of a visitor who wants to be a member. `answer` can be empty. */
 export interface MembershipRequest { state: 'waiting' | 'approved' | 'declined'; reason: string; answer: string; unseen: boolean; created_at: string; decided_at: string | null }
-export interface Membership { role: UserRole; visitor_bytes: number; member_bytes: number; admin_bytes: number; request: MembershipRequest | null }
+export interface Membership { role: UserRole; visitor_bytes: number; member_bytes: number; admin_bytes: number; visitor_signals: number; request: MembershipRequest | null }
 /** For administrators. `before` is the last answer that this person got. */
 export interface MembershipRow { id: string; user_id: string; name: string; username: string; reason: string; created_at: string; before: { state: 'approved' | 'declined'; answer: string; at: string; by: string } | null }
+/** Behind the bell. `link` is an address in the tool, such as #/admin. */
+export interface Notification { id: string; topic: Topic; title: string; text: string; link: string; at: string; read: boolean }
+export type Topic = 'membership' | 'workspaces' | 'feedback'
+/** `address` is null when this person gets no e-mails from this server. */
+export interface Notifications { unread: number; items: Notification[]; mail: { address: string | null; topics: Record<Topic, boolean> } }
+/** For administrators. Without a sender, the server is not set up for e-mails. */
+export interface MailReport { sender: string | null; problems: number }
 export interface RoleChange { at: string; name: string; username: string; before: string; after: string; by: string }
 
 /** A place for recordings with their DBC files, displays and names of counters. */

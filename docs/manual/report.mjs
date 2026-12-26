@@ -40,6 +40,22 @@ export function report(days = 30) {
   }
 }
 
+/** What Ann finds behind the bell. */
+export function notifications() {
+  const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString()
+  const one = (id, topic, title, text, minutes, read) => ({ id, topic, title, text, link: '#/', at: ago(minutes), read })
+  return {
+    unread: 2,
+    items: [
+      one('1', 'membership', 'Ines Costa wants to become a member', 'Brake tests of the new prototype, about 20 GB in two weeks.', 4, false),
+      one('2', 'workspaces', 'Grace Lee asks for access to “Test drives”', 'To open city.blf.', 95, false),
+      one('3', 'workspaces', 'Bob Example shares “Winter drives” with you', 'You can view everything in this workspace.', 1500, true),
+      one('4', 'feedback', 'There is an answer to your request #12: The export of two signals stops', '', 4500, true),
+    ],
+    mail: { address: 'ann@example.com', topics: { membership: true, workspaces: true, feedback: true } },
+  }
+}
+
 /** Two visitors who ask for the membership. */
 export function membershipRequests() {
   const ago = (n) => new Date(Date.now() - n * DAY).toISOString()

@@ -14,8 +14,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from app.domain.models import MembershipRequest, RequestState, SystemRole, User, utcnow
-from app.services import roles
+from app.services import notifications, roles
 from app.services.errors import ServiceError
+from app.services.notifications import Topic
+
+
+def _about(user: User) -> str:
+    return f"membership:{user.id}"
 
 
 def latest(s: Session, user: User) -> MembershipRequest | None:
@@ -38,6 +43,9 @@ def ask(s: Session, user: User, reason: str) -> None:
     except IntegrityError as e:
         s.rollback()
         raise ServiceError(409, "You have already asked. An administrator will answer.") from e
+    title = f"{user.display_name} wants to become a member"
+    people = roles.administrators(s)
+    notifications.tell(s, people, Topic.MEMBERSHIP, _about(user), title, reason, "#/admin")
 
 
 def withdraw(s: Session, user: User) -> None:
@@ -49,6 +57,7 @@ def withdraw(s: Session, user: User) -> None:
     )
     if not found.rowcount:
         raise ServiceError(409, "This request was answered already.")
+    notifications.settle(s, _about(user))
 
 
 def seen(s: Session, user: User) -> None:
@@ -56,6 +65,8 @@ def seen(s: Session, user: User) -> None:
     s.execute(
         update(MembershipRequest).where(MembershipRequest.user_id == user.id).values(unseen=False)
     )
+    for about in (f"role:{user.id}", f"declined:{user.id}"):
+        notifications.settle(s, about, user)
 
 
 def waiting(s: Session) -> list[tuple[MembershipRequest, MembershipRequest | None]]:
@@ -100,6 +111,13 @@ def answer(s: Session, by: User, request_id: str, approve: bool, text: str) -> N
         raise ServiceError(
             409, "This request was withdrawn, or another administrator has answered it."
         )
+    user = s.get_one(User, s.get_one(MembershipRequest, request_id).user_id)
+    notifications.settle(s, _about(user))
     if approve:
-        request = s.get_one(MembershipRequest, request_id)
-        roles.give(s, by, s.get_one(User, request.user_id), SystemRole.MEMBER)
+        roles.give(s, by, user, SystemRole.MEMBER)
+        return
+    title = "Your request for the membership was declined"
+    said = text.strip() or "You can ask again, and write more about what you need it for."
+    notifications.tell(
+        s, [user], Topic.MEMBERSHIP, f"declined:{user.id}", title, said, "#/membership"
+    )

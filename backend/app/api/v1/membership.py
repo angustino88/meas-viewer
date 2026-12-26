@@ -19,6 +19,7 @@ def _out(s: Db, user: User) -> MembershipOut:
         visitor_bytes=settings.visitor_quota_bytes,
         member_bytes=settings.member_quota_bytes,
         admin_bytes=settings.admin_quota_bytes,
+        visitor_signals=settings.visitor_signals,
         request=request and MembershipRequestOut.model_validate(request, from_attributes=True),
     )
 

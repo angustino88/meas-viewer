@@ -51,6 +51,15 @@ class RequestState(StrEnum):
     DECLINED = "declined"
 
 
+class MailState(StrEnum):
+    """Of the e-mail for a notification, see services/notifications.py"""
+
+    NONE = "none"  # nobody wants or needs one
+    WAITING = "waiting"
+    SENT = "sent"
+    FAILED = "failed"
+
+
 class JobState(StrEnum):
     QUEUED = "QUEUED"
     RUNNING = "RUNNING"
@@ -133,6 +142,9 @@ class User(Base):
     active: Mapped[bool] = mapped_column(default=True)
     # As chosen in the tool. Ask services/roles.py, which also knows MV_ADMINS.
     role: Mapped[str] = mapped_column(String(8), default=SystemRole.VISITOR)
+    # Only when Microsoft says it. Ask services/notifications.py, which also knows the user name.
+    email: Mapped[str | None] = mapped_column(String(255))
+    no_mail: Mapped[list[str] | None] = mapped_column(JSON)  # topics about which it is not wanted
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     last_login_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
@@ -183,6 +195,31 @@ class RoleChange(Base):
 
     user: Mapped[User] = relationship(foreign_keys=[user_id])
     by: Mapped[User] = relationship(foreign_keys=[by_id])
+
+
+class Notification(Base):
+    """Something that a person should know, see services/notifications.py"""
+
+    __tablename__ = "notifications"
+    __table_args__ = (
+        Index("ix_notifications_user", "user_id", "created_at"),
+        Index("ix_notifications_mail", "mail", "mail_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE", name="fk_notification_user")
+    )
+    topic: Mapped[str] = mapped_column(String(16))
+    about: Mapped[str] = mapped_column(String(100), index=True)
+    title: Mapped[str] = mapped_column(String(300))
+    text: Mapped[str] = mapped_column(Text, default="")
+    link: Mapped[str] = mapped_column(String(200))  # in the tool, such as #/admin
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    read_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    mail: Mapped[str] = mapped_column(String(8), default=MailState.NONE)
+    mail_at: Mapped[datetime | None] = mapped_column(UtcDateTime)  # when it was or will be sent
+    mail_tries: Mapped[int] = mapped_column(default=0)
 
 
 class Workspace(Base):

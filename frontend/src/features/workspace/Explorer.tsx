@@ -18,6 +18,7 @@ import { type Item, listingOf, longest, readItem, toRows } from './rows'
 import { hint, run, useLayout } from './shortcuts'
 import { type Compared, MOST_SIGNALS, useWorkspace } from './store'
 import { colorOf } from './style'
+import { SignalsMeter } from '../membership/Membership'
 
 const NONE: Group[] = []
 
@@ -71,9 +72,10 @@ export function Explorer({ measurementId, recording: compared, groups, error, ca
   }
 
   function addChosen() {
+    const { refused } = useWorkspace.getState()
     if (toAdd.length === 1) add(toAdd[0]!.signal, toAdd[0]!.group, undefined, recording)
     else addMany(toAdd.map((x) => ({ ...x, recording })))
-    setChosen([])
+    if (useWorkspace.getState().refused === refused) setChosen([])
   }
 
   const virtual = useVirtualizer({ count: rows.length, getScrollElement: () => list.current, estimateSize: () => 25, overscan: 12 })
@@ -170,6 +172,7 @@ export function Explorer({ measurementId, recording: compared, groups, error, ca
           <button type="button" className="primary" onClick={addChosen}>Add {toAdd.length} to the graph</button>
         </div>
       )}
+      <SignalsMeter />
     </section>
   )
 }

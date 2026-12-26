@@ -1,3 +1,4 @@
+from email.utils import parseaddr
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -37,6 +38,19 @@ class Settings(BaseSettings):
     visitor_quota_bytes: int = Field(default=5 * GB, ge=0)
     member_quota_bytes: int = Field(default=50 * GB, ge=0)
     admin_quota_bytes: int = Field(default=100 * GB, ge=0)
+
+    # Signals that a visitor can show at once in the graph, and read or export in one request.
+    visitor_signals: int = Field(default=10, ge=1)
+
+    # E-mails go through the mail server of the company, see “Notifications and e-mail” in
+    # README.md. The names are those of Lab Mango. Without a host there are no e-mails.
+    email_host: str = ""
+    email_port: int = Field(default=25, ge=1, le=65535)
+    email_host_user: str = ""  # empty: the server needs no login
+    email_host_password: SecretStr = SecretStr("")
+    email_use_tls: bool = True  # STARTTLS
+    default_from_email: str = ""  # e.g. "Meadas <meadas@example.com>"
+    public_url: str = ""  # of this tool, for the links in the e-mails: "https://meadas.example.com"
 
     # "thread" runs jobs inside the API process: no Redis needed for development.
     job_backend: Literal["celery", "thread"] = "thread"
@@ -86,6 +100,22 @@ class Settings(BaseSettings):
                 "Set both MV_AI_BASE_URL, such as http://ai.example.com:8000/v1, and MV_AI_MODEL, "
                 "or none of them. See “AI suggestions” in README.md."
             )
+
+    def check_mail(self) -> None:
+        if not self.email_host:
+            return
+        address = urlsplit(self.public_url)
+        problem = (
+            "Set MV_DEFAULT_FROM_EMAIL to the address that sends the e-mails."
+            if "@" not in parseaddr(self.default_from_email)[1]
+            else "Set MV_PUBLIC_URL to the address of this tool, for the links in the e-mails."
+            if address.scheme not in ("http", "https") or not address.hostname
+            else "The password for the e-mails needs encryption. Set MV_EMAIL_USE_TLS=true."
+            if self.email_host_user and not self.email_use_tls
+            else ""
+        )
+        if problem:
+            raise RuntimeError(f"{problem} See “Notifications and e-mail” in README.md.")
 
     def check_auth(self) -> None:
         if not (self.aad_tenant_id and self.aad_client_id):

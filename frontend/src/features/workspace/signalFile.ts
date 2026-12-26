@@ -64,6 +64,7 @@ export async function importSignals(measurementId: string, file: { name: string;
 
   let groups = await readGroups(measurementId)
   if (!groups.length) throw new Error('This recording has no signals yet. For a bus log, attach its DBC or ARXML file first, then import the list again.')
+  const { most } = useWorkspace.getState()
   const before = Object.keys(useWorkspace.getState().signals).length
   let missing: string[]
   let unclear: string[] = []
@@ -77,7 +78,9 @@ export async function importSignals(measurementId: string, file: { name: string;
     const names = findNames(readLines(text), groups)
     if (useLayout.getState().measurementId !== measurementId) return
     ;({ missing, unclear } = names)
-    useWorkspace.getState().addMany(names.found.map((x) => ({ ...x, recording: null })))
+    const { signals } = useWorkspace.getState()
+    const found = names.found.filter((x) => !signals[x.signal.id])
+    useWorkspace.getState().addMany(found.slice(0, Math.max(0, most - before)).map((x) => ({ ...x, recording: null })))
   }
 
   const after = Object.keys(useWorkspace.getState().signals).length
@@ -85,7 +88,8 @@ export async function importSignals(measurementId: string, file: { name: string;
   const notes = [
     missing.length && `Not in this recording: ${some(missing)}.`,
     unclear.length && `In several messages: ${some(unclear)}. Write them as Message.Signal.`,
-    after >= MOST_SIGNALS && `The graph can show ${MOST_SIGNALS} signals. The others were left out.`,
+    after >= MOST_SIGNALS ? `The graph can show ${MOST_SIGNALS} signals. The others were left out.`
+      : after >= most && `Visitors can see ${most} signals at once. ${after > most ? 'The others are locked' : 'If there are more, they were left out'}.`,
   ].filter(Boolean)
   const result = added ? `${signalCount(added)} added to the graph.` : missing.length || unclear.length ? 'No signal was added.' : 'All signals of this file are in the graph already.'
   useLayout.setState(notes.length ? { notice: [result, ...notes].join(' '), toast: null } : { notice: null, toast: result })

@@ -44,8 +44,9 @@ from app.domain.models import (
     new_id,
     utcnow,
 )
-from app.services import cleanup, databases, names, roles, uploads
+from app.services import cleanup, databases, names, notifications, roles, uploads
 from app.services.errors import ServiceError
+from app.services.notifications import Topic
 from app.storage.local import LocalStorage, get_storage
 
 log = logging.getLogger(__name__)
@@ -205,6 +206,8 @@ def put_in_trash(s: Session, w: Workspace) -> list[Job]:
     if w.id == w.owner_id:
         raise ServiceError(409, "The first workspace of a person cannot be deleted.")
     w.trashed_at = utcnow()
+    asked = s.scalars(select(AccessRequest.user_id).where(AccessRequest.workspace_id == w.id))
+    notifications.forget(s, f"workspace:{w.id}", *(f"access:{w.id}:{x}" for x in asked))
     unfinished = select(Measurement).where(
         Measurement.workspace_id == w.id, Measurement.status == Status.UPLOADING
     )
@@ -313,13 +316,23 @@ def _person(s: Session, username: str) -> User:
     return person
 
 
-def share(s: Session, w: Workspace, username: str, can_edit: bool) -> None:
+def share(s: Session, w: Workspace, by: User, username: str, can_edit: bool) -> None:
     """Add a person, or change what this person can do."""
     person = _person(s, username)
     if person.id == w.owner_id:
         raise ServiceError(409, "The owner can already do everything in this workspace.")
+    is_new = s.get(WorkspaceMember, (w.id, person.id)) is None
     _member(s, w, person).can_edit = can_edit
     forget_request(s, w.id, person.id)
+    if is_new:
+        title = f"{by.display_name} shares “{w.name}” with you"
+        text = f"You can {'view and change' if can_edit else 'view'} everything in this workspace."
+        _tell(s, w, person, title, text)
+
+
+def _tell(s: Session, w: Workspace, person: User, title: str, text: str) -> None:
+    link = f"#/w/{w.id}"
+    notifications.tell(s, [person], Topic.WORKSPACES, f"workspace:{w.id}", title, text, link)
 
 
 def _member(s: Session, w: Workspace, person: User) -> WorkspaceMember:
@@ -380,6 +393,7 @@ def seen(s: Session, user: User, workspace_id: str) -> None:
     member = s.get(WorkspaceMember, (workspace_id, user.id))
     if member and member.seen_at is None:
         member.seen_at = utcnow()
+    notifications.settle(s, f"workspace:{workspace_id}", user)
 
 
 def new_ones(s: Session, user: User) -> set[str]:
@@ -408,6 +422,10 @@ def ask(s: Session, user: User, workspace_id: str | None, measurement_id: str | 
         known = AccessRequest(workspace_id=w.id, user_id=user.id)
         s.add(known)
     known.filename, known.created_at = m.filename if m else None, utcnow()
+    title = f"{user.display_name} asks for access to “{w.name}”"
+    text = f"To open {m.filename}." if m else ""
+    about = f"access:{w.id}:{user.id}"
+    notifications.tell(s, [w.owner], Topic.WORKSPACES, about, title, text, f"#/w/{w.id}")
 
 
 def requests(s: Session, user: User) -> list[AccessRequest]:
@@ -429,6 +447,7 @@ def forget_request(s: Session, workspace_id: str, user_id: str) -> None:
             AccessRequest.workspace_id == workspace_id, AccessRequest.user_id == user_id
         )
     )
+    notifications.settle(s, f"access:{workspace_id}:{user_id}")
 
 
 def forget_old_requests(s: Session) -> None:
@@ -479,5 +498,9 @@ def hand_over(s: Session, w: Workspace, username: str, by: User) -> Workspace:
     s.add(WorkspaceMember(workspace_id=w.id, user_id=before.id, can_edit=True, seen_at=utcnow()))
     s.flush()
     uploads.check_quota(s, w, 0, by, "This workspace")
+    if person.id != by.id:
+        title = f"{by.display_name} made you the owner of “{w.name}”"
+        text = f"It was the workspace of {before.display_name}. Its recordings count for you now."
+        _tell(s, w, person, title, text)
     log.warning("User %s made user %s the owner of workspace %s", by.id, person.id, w.id)
     return w

@@ -98,7 +98,7 @@ function Content({ space, done, people }: { space: Workspace; done: () => void; 
           </li>
         ))}
       </ul>
-      {mine && !sharing && <MembersOnly>Only members can share a workspace.</MembersOnly>}
+      {mine && !sharing && <MembersOnly about="share">Only members can share a workspace.</MembersOnly>}
       {sharing && (
         <>
           <form onSubmit={add}>

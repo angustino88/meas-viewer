@@ -22,7 +22,7 @@ a way back when nobody is left. The role in the database is what was chosen in t
 import logging
 from enum import StrEnum
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.config import get_settings
@@ -34,7 +34,9 @@ from app.domain.models import (
     User,
     utcnow,
 )
+from app.services import notifications
 from app.services.errors import ServiceError
+from app.services.notifications import Topic
 
 log = logging.getLogger(__name__)
 
@@ -90,9 +92,7 @@ def may(user: User, feature: Feature) -> bool:
 
 def need(user: User, feature: Feature) -> None:
     if not may(user, feature):
-        raise ServiceError(
-            403, f"Only members can {_WHAT[feature]}. Click “Become a member” to ask for it."
-        )
+        raise ServiceError(403, f"Only members can {_WHAT[feature]}. Become a member to do this.")
 
 
 def quota_of(user: User) -> int:
@@ -103,6 +103,46 @@ def quota_of(user: User) -> int:
         SystemRole.MEMBER: settings.member_quota_bytes,
         SystemRole.ADMIN: settings.admin_quota_bytes,
     }[role_of(user)]
+
+
+def signals_of(user: User) -> int | None:
+    """How many signals somebody can show at once. None: as many as the graph can."""
+    return get_settings().visitor_signals if role_of(user) == SystemRole.VISITOR else None
+
+
+def need_signals(user: User, count: int) -> None:
+    """For what the graph draws. Each request is looked at alone, so this keeps the interface
+    honest and an export small, but it does not count what was read before."""
+    if (most := signals_of(user)) is not None and count > most:
+        raise ServiceError(
+            403,
+            f"Visitors can use {most} {'signal' if most == 1 else 'signals'} at once. "
+            "Become a member for more.",
+        )
+
+
+def administrators(s: Session) -> list[User]:
+    people = s.scalars(select(User).where(User.active).order_by(func.lower(User.display_name)))
+    return [x for x in people if is_admin(x)]
+
+
+_NOW = {
+    SystemRole.VISITOR: "You are a visitor again",
+    SystemRole.MEMBER: "You are a member now",
+    SystemRole.ADMIN: "You are an administrator now",
+}
+
+
+def _tell(s: Session, user: User, role: SystemRole) -> None:
+    text = f"You have {quota_of(user) / 1e9:g} GB for your recordings. "
+    text += (
+        "Nothing was deleted. What you have shared or kept stays as it is."
+        if role == SystemRole.VISITOR
+        else "You can create workspaces, share them, and keep recordings."
+    )
+    notifications.tell(
+        s, [user], Topic.MEMBERSHIP, f"role:{user.id}", _NOW[role], text, "#/membership"
+    )
 
 
 def give(s: Session, by: User, user: User, role: SystemRole) -> None:
@@ -117,8 +157,11 @@ def give(s: Session, by: User, user: User, role: SystemRole) -> None:
     if user.role != role:
         log.warning("User %s gave user %s the role %s", by.id, user.id, role)
         s.add(RoleChange(user_id=user.id, by_id=by.id, before=user.role, after=role))
-    user.role = role
+        user.role = role
+        if user.id != by.id:
+            _tell(s, user, role)
     if role != SystemRole.VISITOR:  # then nobody has to answer the question any more
+        notifications.settle(s, f"membership:{user.id}")
         s.execute(
             update(MembershipRequest)
             .where(

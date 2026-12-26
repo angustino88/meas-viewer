@@ -65,26 +65,61 @@ Everybody who signs in for the first time is a **Visitor**. A visitor can upload
 | What | Visitor | Member |
 |---|---|---|
 | Storage for all own workspaces together | 5 GB | 50 GB |
+| [Signals](#signal-limit) at once in the graph | 10 | 500 |
 | Upload, analyze, compare and export recordings | Yes | Yes |
 | Work in workspaces that others share | Yes | Yes |
 | Own workspaces | 1 | Up to 100 |
 | [Share](#share) workspaces and recordings with others | No | Yes |
 | [Keep](#expiry) recordings with a pin | No | Yes |
-| Suggestions of the [AI](#ai), if your server has one | No | Yes |
+| Suggestions of the [AI](#ai) | No | Yes |
 
 To become a member:
 
-1. Click **Become a member** at the top right.
+1. Click **Become a member** on the page with all files. The button is also behind your name at the top right.
 2. Write what you need it for, for example your project and how much data you have.
-3. Click **Ask for the membership**. The button at the top right now says **Membership requested**.
+3. Click **Ask for the membership**. The window now shows how far your request is.
 
 ![A visitor asks for the membership](membership.png)
 
-- An administrator reads it and answers. You find the answer on the page with all files. There is no e-mail.
+- An administrator reads it and answers. You find the answer behind the [bell](#notifications) and on the page with all files.
 - When you are a member, everything works at once. You do not have to sign in again.
-- Click **Membership requested** to read your request again, or to take it back with **Withdraw the request**.
+- Click your name at the top right, then **Show the request**, to read your request again, or to take it back with **Withdraw the request**.
 - When it was declined, you see the reason if the administrator has written one, and you can ask again.
+- You can close the box with the button. It comes back after a month, or when your storage is nearly full.
 - When somebody is made a visitor again, nothing is deleted: workspaces, pins and what is shared stay. When more is stored than the limit, everything can still be opened and downloaded, but nothing new can be uploaded.
+
+## How many signals a visitor sees {#signal-limit}
+
+Below the list of signals, visitors see how many signals they have in the graph, for example **8 of 10 signals**.
+
+![The number of signals below the list, and signals that are locked](signal-limit.png)
+
+- When you add more, a window tells you about the limit, and nothing is added. Remove a signal to add another one.
+- A display, a link or a session of somebody else can have more signals. You see the first ones. The others have a lock in the legend. Remove a signal to see the next one.
+- **Statistics**, **Table** and **Export** only use the signals that you see. The search, **Trace**, **Events** and **Vehicle** work without this limit.
+
+## Notifications and your account {#notifications}
+
+The **bell** at the top right of every page has a number when there is something new for you. Click it to read what it is, and click a line to go there.
+
+![What is behind the bell](notifications.png)
+
+You hear when
+
+- somebody shares a workspace with you, or makes you its owner,
+- somebody asks you for access to your workspace,
+- an administrator answers your request for the membership, or changes your role,
+- your [feedback](#feedback-requests) has an answer or another state.
+
+**Mark all as read** takes the number away.
+
+Click your **name** next to the bell for your account:
+
+![Your account](account.png)
+
+- You see your role, and how much of your storage is used.
+- Below **E-mails to**, choose about what you want to get e-mails. This is only there when your server sends e-mails. You only get one when you have not read the notification in the tool within a minute.
+- **Sign out** ends your work on this PC. Your open files and displays are kept.
 
 ## Your first curves in five minutes {#tour}
 
@@ -1288,7 +1323,7 @@ Each request has a number, such as **#12**. Name it when you talk to an administ
 
 ![What you have sent, and how far it is](feedback-requests.png)
 
-- A number on the button **Feedback** says that something is new: an answer, or another state. In the list, these requests have the word **Updated**. There is no e-mail.
+- A number on the button **Feedback** says that something is new: an answer, or another state. In the list, these requests have the word **Updated**. You also find it behind the [bell](#notifications).
 - Only you and the administrators can see your requests, the comments and the pictures.
 - You can delete a request as long as it is **New** and nobody has answered.
 
@@ -1341,6 +1376,14 @@ You can also choose the role of each person in the list **People and roles**, wi
 - **The page where it was written** opens the same page, also a recording of this person.
 - The board shows the last 200 requests that are done or declined. Search for the number of an older one, and click **Open** below the board.
 
+## E-mails of the server {#server-mail}
+
+At the end of **Administration** you see whether the server sends e-mails, and from which address.
+
+- Click **Send me a test** to get an e-mail yourself. When the mail server does not take it, the reason is there.
+- When e-mails have not arrived in the last 7 days, this box is at the top of the page.
+- Without e-mails, people still find everything behind the [bell](#notifications). The file `README.md` of the project says how to set up the mail server.
+
 ## Settings of the server {#server-settings}
 
 The installation, the login and all settings of the server are described in the file `README.md` of the project.
@@ -1392,7 +1435,7 @@ The installation, the login and all settings of the server are described in the 
 | Storage of a person | 5 GB for a visitor, 50 GB for a member, 100 GB for an administrator, unless your server has other limits |
 | Own workspaces | 1 for a visitor, 100 for a member |
 | Recordings that nobody opens | Deleted after 14 days, unless they have a pin |
-| Signals in the graph | 500 |
+| Signals in the graph | 10 for a visitor, 500 for a member, unless your server has another limit |
 | Files as tabs | 20 |
 | Folders of a workspace | 500, each with up to 10 tags |
 | Recordings in one graph | 4 |
@@ -1433,7 +1476,13 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 : You have changed something yourself, so the bar at the top says **You are working alone**. Click **Follow** there.
 
 **I cannot share, keep a recording or create a workspace.**
-: You are a visitor. Click **Become a member** at the top right, see [Visitors and members](#membership).
+: You are a visitor. Click **Become a member**, see [Visitors and members](#membership).
+
+**Some signals in the graph have a lock.**
+: You are a visitor and see a limited number of signals at once, see [How many signals a visitor sees](#signal-limit). Remove a signal to see the next one, or ask for the membership.
+
+**I get no e-mails.**
+: Click your name at the top right. When **E-mails to** is missing there, your server does not send any. Else tick what you want to hear about. You get none when you have read the notification in the tool already.
 
 **I cannot upload any more.**
 : Your storage is full. Delete recordings that you do not need any more. What is under **Recently deleted** does not count. In the workspace of somebody else, the storage of its owner counts. A visitor can also [become a member](#membership).
