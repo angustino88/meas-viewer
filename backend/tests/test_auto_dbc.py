@@ -1,6 +1,7 @@
 """DBC files that are attached by themselves, as in an earlier recording."""
 
 import re
+import threading
 from concurrent.futures import ThreadPoolExecutor
 
 import can
@@ -10,7 +11,7 @@ from sqlalchemy import delete, event, select
 
 from app.core.db import get_engine, session_scope
 from app.domain.models import DatabaseChoice, Measurement
-from app.services import databases
+from app.services import databases, jobs
 
 CAR_A, CAR_B = range(0x100, 0x10A), [0x100, *range(0x300, 0x309)]  # 0x100 is in both
 
@@ -98,6 +99,9 @@ def test_opening_locks_in_one_order(client, tmp_path):
     changed = []
 
     def note(_connection, _cursor, statement, *_):
+        # A check that begins after the upload writes its progress at the same time.
+        if threading.current_thread().name.split("_")[0] in jobs._pools():
+            return
         if match := re.match(r"UPDATE (measurements|workspaces) ", statement):
             changed.append(match[1])
 
