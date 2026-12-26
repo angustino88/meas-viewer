@@ -37,7 +37,7 @@ export function CompareDialog({ measurementId }: { measurementId: string }) {
   const open = useLayout((s) => s.comparing)
   const close = () => useLayout.setState({ comparing: false })
   return (
-    <Dialog title="Compare in one graph" open={open} onClose={close} className="compare-dialog">
+    <Dialog title="Compare with another recording" open={open} onClose={close} className="compare-dialog">
       <Choose measurementId={measurementId} done={close} />
       <p className="instead">Want to switch between files instead? <button type="button" className="link" title={hint('openFiles')} onClick={() => { close(); run('openFiles') }}>Open as tabs</button></p>
     </Dialog>

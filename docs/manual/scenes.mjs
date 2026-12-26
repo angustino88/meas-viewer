@@ -384,7 +384,7 @@ export const SCENES = {
   'compare-window': async (t) => {
     await t.size(1240, 720)
     await t.open('motorway', { lanes: ['VehicleSpeed', 'LongAccel'] })
-    await t.button('Compare in one graph').click()
+    await t.button('Compare').click()
     await t.page.waitForSelector('dialog[open] .compare-list li')
     return t.dialog()
   },

@@ -1277,8 +1277,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 
 @media (max-width: 1250px) { .frequency { display: none; } }
 @media (max-width: 1680px) { .facts { display: none; } }
-@media (max-width: 1330px) { .appbar .find kbd { display: none; } .workspace .appbar > h1 { min-width: 80px; } } /* the name is in the tab too */
-@media (max-width: 1236px) { .appbar .more-words { display: none; } }
+@media (max-width: 1200px) { .appbar .find kbd { display: none; } }
 @media (max-width: 1040px) { .workspace .appbar > button, .workspace .appbar > .popup-anchor > button { gap: 0; font-size: 0; } }
 
 /* Administration */

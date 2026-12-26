@@ -96,7 +96,7 @@ function Choose({ shown, done }: { shown: Measurement; done: () => void }) {
       </ul>
       {found?.length === 0 && <p className="empty">{others!.length ? `No file matches “${search}”.` : 'There is no other recording. Upload one on the page with all files.'}</p>}
       <footer>
-        <span className="muted small">{chosen.length >= room ? `Up to ${MOST_FILES} files can be open together.` : 'To draw several files over each other, use “Compare in one graph”.'}</span>
+        <span className="muted small">{chosen.length >= room ? `Up to ${MOST_FILES} files can be open together.` : 'To draw several files in one graph, use Compare.'}</span>
         <button type="submit" className="primary" disabled={!chosen.length}>{chosen.length > 1 ? `Open ${chosen.length} files` : 'Open'}</button>
       </footer>
     </form>
