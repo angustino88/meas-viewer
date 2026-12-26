@@ -454,7 +454,14 @@ Every recording that you open gets a tab at the top of the window. Click a tab t
 
 **The same signals in all files.** Tick **Same signals and view** at the right end of the tabs. Then the signals, the time range, the probes and the panel stay the same when you change the tab, and what you change in one file is changed in all of them. Without the tick, every file opens as you left it. When you tick several files in the list and click **Open together**, this is on from the start.
 
+**Many files.** The names of recordings are often long, and nearly the same. Then the tabs show only the part that is different, for example **…Run_03**. Point at a tab to see the whole name.
+
+The button with the numbers, for example **3 / 10**, says that the third of ten files is shown. Click it for a list of all open files with their whole names. Type a part of a name to find a file, and click it, or press `Enter`.
+
+![Ten files are open. The list shows their whole names](file-list.png)
+
 - `Alt` `PageDown` and `Alt` `PageUp` go to the next and the previous file.
+- The tabs have the order of the list of files. Click **File** above that list to sort it by name before you click **Open together**.
 - Up to 20 files can be open. When you open one more, the oldest tab closes.
 - Each window of the browser has its own tabs.
 

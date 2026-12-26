@@ -52,7 +52,7 @@ export const TOPICS: Topic[] = [
       'Drag **P1** and **P2**. The columns show the values at both and the difference.',
       'The wheel zooms the time, dragging zooms to a rectangle, and a double-click shows everything again.',
     ],
-    tips: ['The **+** next to the tabs opens more files. The tabs, or `Alt` `PageDown`, change the file. With **Same signals and view**, the signals and the time stay the same.', 'Removed too much? `Ctrl` `Z` brings signals back.', '`Shift` `S` saves the graph as a picture, `Shift` `R` as a video in which P1 moves.', 'Names are cut? Drag the line between the names and the curves.', '`F` fits the curves into their lanes, `Backspace` goes back one zoom, and `F1` shows all keys.'],
+    tips: ['The **+** next to the tabs opens more files. The tabs, or `Alt` `PageDown`, change the file, and the button with the numbers, such as **3 / 10**, lists all open files. With **Same signals and view**, the signals and the time stay the same.', 'Removed too much? `Ctrl` `Z` brings signals back.', '`Shift` `S` saves the graph as a picture, `Shift` `R` as a video in which P1 moves.', 'Names are cut? Drag the line between the names and the curves.', '`F` fits the curves into their lanes, `Backspace` goes back one zoom, and `F1` shows all keys.'],
     open: { label: 'Search signals', run: command('search') },
   },
   {

@@ -39,6 +39,7 @@
   "events": [1240, 800],
   "events-many": [1240, 780],
   "export": [480, 336],
+  "file-list": [1240, 394],
   "file-tabs": [1240, 640],
   "files": [1240, 600],
   "find-signals": [264, 394],

@@ -503,6 +503,10 @@ Every recording that you open gets a tab, and only one is shown at a time. **All
 Click a tab, or press `Alt` `PageDown` and `Alt` `PageUp`, to change to another one. The **+** next to the tabs (`Shift` `O`) opens more files.
 Up to 20 files can be open. One more closes the oldest tab. Closing a tab does not delete the file.
 
+Long names that are nearly the same are shortened in the tabs: what at least three quarters of the files share at the start is left out, and what all of these share at the end, so
+`2026-03-12_ProjectX_BrakeTest_Run_03.blf` is **…Run_03**. When all files have the same format, it is not repeated in each of these tabs. The button with the numbers, such as
+**3 / 10**, opens a list of all open files with their whole names and a search. The arrow keys and `Enter` work there too.
+
 Without the tick at **Same signals and view**, every file opens as you left it. With it, all files have one view. **Open together**, for files
 that are ticked in the list, switches it on, and so does the **+** when only one file is open. These things then go along to the next file: the signals with their lanes, colors, limits and Y axes that were scaled by hand, the time
 range, the probes, the selected signals, and the panel below with its choices. Whatever is changed in one file is changed in all of them.
