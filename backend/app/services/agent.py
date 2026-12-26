@@ -46,6 +46,7 @@ from app.services.agent_tools import (
 )
 from app.services.ai_signals import Text
 from app.services.errors import ServiceError
+from app.services.folders import clean_tags
 from app.services.workspaces import Access
 from app.storage.local import LocalStorage
 
@@ -147,7 +148,8 @@ original samples, and you get its result in the next turn.
 
 Actions, and the fields that they use:
 - search_knowledge: `text` with the words to look for. Finds passages in the documents, confirmed \
-cases and rules of the team. Names of parts, symptoms and codes of errors work best.
+cases and rules of the team. Names of parts, symptoms and codes of errors work best. Tags in \
+brackets after a title say what it is for, such as a project, a vehicle or a version.
 - find_signals: `text` with words that the names, messages or comments of the wanted signals could \
 contain, also abbreviations and other languages, such as "brake brems pressure druck". One \
 topic at a time. The signals get short names such as S1, which the other actions need.
@@ -206,6 +208,7 @@ def start(
     m: Measurement,
     question: str,
     where: str,
+    tags: list[str],
     shown: list[str],
     start_ns: int | None,
     end_ns: int | None,
@@ -221,7 +224,7 @@ def start(
         measurement_id=m.id,
         user_id=user.id,
         question=question,
-        context={"where": where, "start_ns": start_ns, "end_ns": end_ns},
+        context={"where": where, "tags": clean_tags(tags), "start_ns": start_ns, "end_ns": end_ns},
         signals={},
         steps=[],
         state=AnalysisState.RUNNING,
@@ -350,7 +353,7 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
     place, where = Access(s, user).memory(m), a.context["where"]
 
     def tools(memo: dict) -> Tools:
-        return Tools(s, m, storage, place, where, known, memo)
+        return Tools(s, m, storage, place, where, known, memo, a.context.get("tags", ()))
 
     asker = ai.Asker(user.id, "assistant")
     if not steps or steps[-1]["state"] != "waiting":

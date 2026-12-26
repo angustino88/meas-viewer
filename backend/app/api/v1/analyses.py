@@ -26,6 +26,7 @@ def _row(a: Analysis, user: User) -> dict:
 def _whole(a: Analysis, user: User) -> dict:
     return {
         **_row(a, user),
+        "tags": a.context.get("tags", []),
         "error": a.error,
         "steps": a.steps,
         "most_steps": agent.MOST_STEPS,
@@ -44,7 +45,9 @@ def list_analyses(measurement_id: str, s: Db, user: CurrentUser) -> list[Analysi
 def ask(measurement_id: str, body: AnalysisIn, s: Db, user: CurrentUser) -> AnalysisOut:
     """Only keeps the question. The work begins with the first `next`."""
     m = ready_measurement(s, measurement_id, user)
-    a = agent.start(s, user, m, body.question, body.where, body.signals, body.start_ns, body.end_ns)
+    a = agent.start(
+        s, user, m, body.question, body.where, body.tags, body.signals, body.start_ns, body.end_ns
+    )
     s.commit()
     return AnalysisOut(**_whole(a, user))
 

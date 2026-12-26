@@ -11,8 +11,8 @@ from pypdf import PdfReader
 from pypdf.errors import PyPdfError
 
 EXTENSIONS = (".pdf", ".docx", ".md", ".txt")
-MOST_PAGES = 1000
-MOST_SECONDS = 60  # for a PDF. A page usually takes some milliseconds
+MOST_PAGES = 5000
+MOST_SECONDS = 600  # for a PDF. A page usually takes some milliseconds
 MOST_XML = 50_000_000  # bytes of the text of a Word file, when it is unpacked
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 

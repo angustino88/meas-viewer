@@ -4,11 +4,11 @@
  *
  * After a change of the interface: change the scene here, and the text in manual.md.
  */
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { requests } from './requests.mjs'
 import { membershipRequests, notifications, report } from './report.mjs'
-import { WEB, WORK } from './app.mjs'
+import { BUILD, WEB, WORK } from './app.mjs'
 import { signIn } from './setup.mjs'
 
 /** The lower panel, as high as possible, without the list of signals. */
@@ -767,6 +767,23 @@ export const SCENES = {
     await button('Shared with 1').click()
     await button('Knowledge').click()
     await page.waitForSelector('.knowledge-dialog[open] li')
+    return around('.knowledge-dialog', 0)
+  },
+  'knowledge-add': async ({ files, page, around, button, size }) => {
+    await size(1240, 800)
+    await files('drives')
+    await button('Shared with 1').click()
+    await button('Knowledge').click()
+    const folder = join(BUILD, 'Specifications')
+    for (const [i, name] of ['Brakes', 'Steering', 'Battery', 'Charging', 'Doors', 'Lights'].entries()) {
+      const place = join(folder, i < 4 ? 'Model A' : 'Model B', `Release ${i % 2 ? 5 : 4}`)
+      mkdirSync(place, { recursive: true })
+      writeFileSync(join(place, `${name}.md`), `# ${name}\n${'An example. '.repeat(20_000)}`)
+    }
+    const chosen = page.waitForEvent('filechooser')
+    await button('Add a folder').click()
+    await (await chosen).setFiles(folder)
+    await page.waitForSelector('.knowledge-form')
     return around('.knowledge-dialog', 0)
   },
   'learned-signals': async ({ files, page, around, button, size }) => {

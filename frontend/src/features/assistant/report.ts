@@ -21,7 +21,8 @@ export function reportPage(x: Analysis, filename: string, groups: Group[]): stri
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${e(x.question.slice(0, 80))}</title><style>${STYLE}</style></head><body>
 <h1>${e(x.question)}</h1>
 <p class="muted">Recording ${e(filename)} · asked by ${e(x.by)} · ${e(new Date(x.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }))}</p>
-<p class="muted">Written by an AI from the results below. It can be wrong, so please check it.</p>
+${x.tags.length ? `<p class="muted">Knowledge for ${e(x.tags.join(', '))}</p>
+` : ''}<p class="muted">Written by an AI from the results below. It can be wrong, so please check it.</p>
 ${result ? `${lines(result.summary)}
 ${part('Possible causes', result.causes.map((c) => `<h3>${e(c.title)} <span class="muted">(${LIKELIHOOD[c.likelihood].toLowerCase()})</span></h3>${lines(c.why)}${evidence(c.evidence)}`))}
 ${part('Fixes', advice('fix'))}

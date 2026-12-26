@@ -800,6 +800,22 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .knowledge-dialog { width: 860px; }
 .knowledge-dialog .lines, .assistant .lines { white-space: pre-line; overflow-wrap: anywhere; }
 .knowledge-list { max-height: 55vh; margin: 0; padding: 0; overflow: auto; border: 1px solid var(--line); border-radius: 4px; list-style: none; }
+.knowledge-list li { display: flex; align-items: flex-start; gap: 0; min-height: 0; padding: 0; }
+.knowledge-list li > input { margin: 11px 0 0 10px; }
+.knowledge-list .tag, .knowledge-marks .tag { margin-left: 6px; }
+.knowledge-marks { margin: 4px 0 0 -6px; }
+.knowledge-dialog .tag.outdated { background: var(--warning); color: var(--plot); }
+.knowledge-dialog .learned-tools { flex-wrap: wrap; }
+.knowledge-dialog .learned-tools input { flex-basis: 220px; }
+.knowledge-dialog .folder-tags:not(:empty) { max-height: 90px; margin: 8px 0; overflow: auto; }
+.knowledge-chosen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 34px; margin: 6px 0; padding-left: 11px; }
+.knowledge-chosen > label { display: flex; align-items: center; gap: 8px; margin-right: 8px; }
+.knowledge-dialog .knowledge-chosen form { display: flex; gap: 6px; }
+.knowledge-chosen form input { width: 180px; }
+.knowledge-chosen .folder-tags { flex-basis: 100%; }
+.knowledge-sending { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 8px 0; }
+.knowledge-sending progress { flex-basis: 100%; width: 100%; }
+.knowledge-sending .notice { flex-basis: 100%; }
 .knowledge-list li + li { border-top: 1px solid var(--grid); }
 .knowledge-list .entry { display: block; width: 100%; height: auto; padding: 7px 10px; background: none; border: 0; border-radius: 0; text-align: left; white-space: normal; font-weight: 400; overflow-wrap: anywhere; }
 .knowledge-list .entry:hover { background: var(--raised); }
@@ -812,8 +828,10 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .knowledge-entry section { padding: 6px 0; }
 .knowledge-entry section.wanted { margin: 0 -12px; padding: 6px 12px; background: var(--on-soft); }
 .knowledge-entry h4 { margin: 0; font-weight: 600; }
-.knowledge-form { display: grid; gap: 10px; margin-top: 6px; }
-.knowledge-form label { display: grid; gap: 3px; }
+.knowledge-dialog .knowledge-form { display: grid; gap: 10px; margin-top: 6px; }
+.knowledge-dialog .knowledge-form label { display: grid; gap: 3px; }
+.knowledge-dialog .knowledge-form label.check { display: flex; align-items: flex-start; gap: 8px; }
+.knowledge-dialog .knowledge-form label.check input { flex: none; margin-top: 3px; }
 .space-lists { display: flex; gap: 6px; }
 .names-dialog { width: 520px; }
 .names-dialog form { display: grid; gap: 12px; }
@@ -1165,12 +1183,14 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .assistant > .empty { flex: 1; }
 .assistant-ask { display: grid; align-content: start; gap: 8px; flex: 1; max-width: 760px; padding: 12px 16px; overflow: auto; }
 .assistant-ask p { margin: 0; }
+.assistant-ask .folder-tags { max-height: 90px; overflow: auto; }
 .assistant-ask textarea { width: 100%; }
 .examples { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .ask-row { display: flex; align-items: center; gap: 12px; }
 .ask-row .ai-where { flex: 1; margin: 0; }
 .assistant-answer { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .answer-head { display: flex; align-items: center; gap: 8px; flex: none; min-height: 38px; padding: 4px 8px 4px 16px; }
+.answer-tags { margin: 0; padding: 0 16px 6px; }
 .answer-head h3 { flex: 1; min-width: 0; margin: 0; overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
 .answer-body { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); flex: 1; min-height: 0; border-top: 1px solid var(--grid); }
 .answer-body.alone { grid-template-columns: minmax(0, 1fr); }

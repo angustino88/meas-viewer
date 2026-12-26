@@ -14,6 +14,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -86,6 +87,12 @@ class KnowledgeKind(StrEnum):
     DOCUMENT = "document"
     CASE = "case"
     RULE = "rule"
+
+
+class KnowledgeState(StrEnum):
+    WAITING = "waiting"  # a document that is not read yet
+    READY = "ready"
+    FAILED = "failed"
 
 
 class AnalysisState(StrEnum):
@@ -1003,6 +1010,14 @@ class Knowledge(Base):
     pages: Mapped[int | None] = mapped_column(Integer)
     size: Mapped[int] = mapped_column(Integer)  # letters
     details: Mapped[dict] = mapped_column(JSON, default=dict)  # what was typed in, by its field
+    tags: Mapped[list[str]] = mapped_column(JSON, default=list)
+    outdated: Mapped[bool] = mapped_column(default=False)  # people still find it, the assistant not
+    state: Mapped[str] = mapped_column(String(8), default=KnowledgeState.READY)
+    error: Mapped[str | None] = mapped_column(Text)
+    tries: Mapped[int] = mapped_column(Integer, default=0)
+    busy_until: Mapped[datetime | None] = mapped_column(UtcDateTime)  # while it is read
+    # How many words each passage has, see processing/passages.py
+    lengths: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
     added_by_id: Mapped[str] = mapped_column(ForeignKey("users.id", name="fk_knowledge_added_by"))
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, onupdate=utcnow)
 
@@ -1021,8 +1036,19 @@ class KnowledgePart(Base):
     page: Mapped[int | None] = mapped_column(Integer)
     heading: Mapped[str] = mapped_column(String(200))
     text: Mapped[str] = mapped_column(Text)
-    # Its words as they are compared, with a space around each, see processing/passages.py
-    words: Mapped[str] = mapped_column(Text)
+
+
+class KnowledgeWord(Base):
+    """In which passages of an entry a word is, and how often. A search only reads the rows of its
+    own words, so it is fast with thousands of documents. See processing/passages.py"""
+
+    __tablename__ = "knowledge_words"
+
+    word: Mapped[str] = mapped_column(String(60), primary_key=True)
+    knowledge_id: Mapped[str] = mapped_column(
+        ForeignKey("knowledge.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    found: Mapped[bytes] = mapped_column(LargeBinary)
 
 
 class Analysis(Base):

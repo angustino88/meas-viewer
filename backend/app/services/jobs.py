@@ -86,6 +86,11 @@ def _pools() -> dict[str, ThreadPoolExecutor]:
     return {q: ThreadPoolExecutor(n, thread_name_prefix=q) for q, n in threads.items()}
 
 
+def run_in_background(queue: str, work: Callable[[], object]) -> None:
+    """Without Celery, in the threads of this process"""
+    _pools()[queue].submit(work)
+
+
 def dispatch(job: Job) -> None:
     from app.workers.runner import run_job
 

@@ -34,7 +34,7 @@ def clean_tags(tags: Iterable[str]) -> list[str]:
                 raise ServiceError(400, f"A tag can have {LONGEST_TAG} characters.")
             found.setdefault(text.casefold(), text)
     if len(found) > MOST_TAGS:
-        raise ServiceError(400, f"A folder can have {MOST_TAGS} tags.")
+        raise ServiceError(400, f"At most {MOST_TAGS} tags are possible.")
     return list(found.values())
 
 

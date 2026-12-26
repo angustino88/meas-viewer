@@ -10,7 +10,15 @@ from app.core.config import get_settings
 class LocalStorage:
     def __init__(self, root: Path):
         self.root = root
-        for name in ("uploads-tmp", "originals", "processed", "databases", "feedback", "tmp"):
+        for name in (
+            "uploads-tmp",
+            "originals",
+            "processed",
+            "databases",
+            "feedback",
+            "knowledge",
+            "tmp",
+        ):
             (root / name).mkdir(parents=True, exist_ok=True)
 
     # uploads
@@ -85,6 +93,10 @@ class LocalStorage:
     def picture_path(self, picture_id: str) -> Path:
         """Of a picture in the feedback."""
         return self.root / "feedback" / picture_id
+
+    def document_path(self, entry_id: str) -> Path:
+        """Of a document of the knowledge, until its text was read."""
+        return self.root / "knowledge" / entry_id
 
     @property
     def tmp(self) -> Path:

@@ -419,3 +419,15 @@ def test_only_the_fitting_learned_names_help(client, blf):
         found, _ = ai_signals.by_words(s, blf["id"], "wheel speed", "", 10, known)
         names = [x.name for x, _ in found]
     assert "Gear" in names and "LongAccel" not in names
+
+
+def test_only_the_knowledge_of_the_chosen_tags_is_used(client, blf, endpoint):
+    for title, tag in (("Old", "Release 3"), ("New", "Release 4")):
+        rule = {"kind": "rule", "title": title, "text": f"Brake limit of {title}", "tags": [tag]}
+        client.post(f"{API}/knowledge", json=rule)
+    a = ask(client, blf["id"], tags=["release 4"])
+    assert a["tags"] == ["release 4"]
+    endpoint.says(action("search_knowledge", text="brake"), FINISH, report())
+    done = step(client, blf["id"], a)
+    text = done["steps"][0]["text"]
+    assert "“New” (Release 4)" in text and "Old" not in text

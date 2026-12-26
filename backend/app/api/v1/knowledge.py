@@ -1,13 +1,21 @@
 """What a workspace knows: documents, confirmed cases and rules. See services/knowledge.py."""
 
-from fastapi import APIRouter, HTTPException, UploadFile
+from typing import Annotated
 
-from app.api.deps import CurrentUser, Db, EditWorkspace, OpenWorkspace, ready_measurement
+from fastapi import APIRouter, Form, HTTPException, Query, UploadFile
+
+from app.api.deps import CurrentUser, Db, EditWorkspace, OpenWorkspace, Storage, ready_measurement
 from app.api.schemas import (
+    KnowledgeAbout,
+    KnowledgeAdded,
+    KnowledgeChosen,
+    KnowledgeFiles,
     KnowledgeHit,
     KnowledgeIn,
-    KnowledgeName,
+    KnowledgeMarks,
     KnowledgeOut,
+    KnowledgeSet,
+    KnowledgeSummary,
     KnowledgeText,
     PassageOut,
 )
@@ -23,6 +31,7 @@ MOST_HITS = 20
 
 def _out(x: Knowledge) -> dict:
     fields = ("id", "kind", "title", "filename", "pages", "size", "details", "updated_at")
+    fields += ("tags", "outdated", "state", "error")
     return {**{k: getattr(x, k) for k in fields}, "by": x.added_by.display_name}
 
 
@@ -44,14 +53,47 @@ def list_knowledge(s: Db, w: OpenWorkspace) -> list[KnowledgeOut]:
 
 
 @router.get("/search")
-def search(text: str, s: Db, w: OpenWorkspace) -> list[KnowledgeHit]:
-    """The same search as that of the assistant"""
-    hits = knowledge.search(s, w.id, text[:500], MOST_HITS)
+def search(
+    text: str, s: Db, w: OpenWorkspace, tag: Annotated[list[str] | None, Query()] = None
+) -> list[KnowledgeHit]:
+    """The search of the assistant, but also with what is outdated"""
+    hits = knowledge.search(s, w.id, text[:500], MOST_HITS, tag or ())
     return [KnowledgeHit(**_passage(x.part), entry=KnowledgeOut(**_out(x.entry))) for x in hits]
 
 
+@router.get("/summary")
+def summary(s: Db, w: OpenWorkspace) -> KnowledgeSummary:
+    waiting, together = knowledge.summary(s, w.id)
+    sets = [KnowledgeSet(tags=list(tags), count=n) for tags, n in together.items()]
+    return KnowledgeSummary(waiting=waiting, sets=sets)
+
+
+@router.post("/known")
+def known(body: KnowledgeFiles, s: Db, w: OpenWorkspace) -> list[str]:
+    return knowledge.known(s, w.id, body.checksums)
+
+
+@router.post("/marks", status_code=204)
+def mark(body: KnowledgeMarks, s: Db, w: EditWorkspace) -> None:
+    knowledge.mark(s, w.id, body.ids, body.add, body.remove, body.outdated)
+    s.commit()
+
+
+@router.post("/remove", status_code=204)
+def remove(body: KnowledgeChosen, s: Db, w: EditWorkspace, storage: Storage) -> None:
+    knowledge.remove(s, storage, w.id, body.ids)
+
+
 @router.post("/documents", status_code=201)
-def add_document(file: UploadFile, s: Db, w: EditWorkspace, user: CurrentUser) -> KnowledgeOut:
+def add_document(
+    file: UploadFile,
+    s: Db,
+    w: EditWorkspace,
+    user: CurrentUser,
+    storage: Storage,
+    tag: Annotated[list[str] | None, Form()] = None,
+) -> KnowledgeAdded:
+    """A worker reads it soon. The same file is only kept once."""
     name = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
     if not name.lower().endswith(EXTENSIONS):
         raise HTTPException(400, "Only PDF, Word (.docx), Markdown and text files are supported.")
@@ -59,9 +101,11 @@ def add_document(file: UploadFile, s: Db, w: EditWorkspace, user: CurrentUser) -
     if len(content) > knowledge.MOST_BYTES:
         megabytes = knowledge.MOST_BYTES // 1_000_000
         raise HTTPException(413, f"A document can have {megabytes} MB.")
-    x = knowledge.add_document(s, w.id, user.id, name, content)
+    x, new = knowledge.add_document(s, storage, w.id, user.id, name, content, tag or ())
     s.commit()
-    return KnowledgeOut(**_out(x))
+    if new:
+        knowledge.send()
+    return KnowledgeAdded(**_out(x), new=new)
 
 
 def _save(
@@ -73,8 +117,9 @@ def _save(
         recording = {"id": m.id, "filename": m.filename}
     texts = body.model_dump(include={"symptom", "cause", "fix", "text"})
     x = knowledge.save(
-        s, workspace_id, user.id, KnowledgeKind(body.kind), body.title, texts, recording, x
-    )
+        s, workspace_id, user.id, KnowledgeKind(body.kind), body.title, texts, recording, x,
+        body.tags, body.outdated,
+    )  # fmt: skip
     s.commit()
     return KnowledgeOut(**_out(x))
 
@@ -97,15 +142,15 @@ def change(entry_id: str, body: KnowledgeIn, s: Db, user: CurrentUser) -> Knowle
     return _save(s, user, x.workspace_id, body, x)
 
 
-@router.put("/{entry_id}/title")
-def rename(entry_id: str, body: KnowledgeName, s: Db, user: CurrentUser) -> KnowledgeOut:
+@router.put("/{entry_id}/about")
+def describe(entry_id: str, body: KnowledgeAbout, s: Db, user: CurrentUser) -> KnowledgeOut:
     x = _find(s, user, entry_id, Role.EDIT)
-    knowledge.rename(s, x, body.title)
+    knowledge.describe(s, x, body.title, body.tags, body.outdated)
     s.commit()
     return KnowledgeOut(**_out(x))
 
 
 @router.delete("/{entry_id}", status_code=204)
-def delete(entry_id: str, s: Db, user: CurrentUser) -> None:
-    s.delete(_find(s, user, entry_id, Role.EDIT))
-    s.commit()
+def delete(entry_id: str, s: Db, user: CurrentUser, storage: Storage) -> None:
+    x = _find(s, user, entry_id, Role.EDIT)
+    knowledge.remove(s, storage, x.workspace_id, [x.id])

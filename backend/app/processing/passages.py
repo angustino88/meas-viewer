@@ -6,14 +6,20 @@ Words are compared as in the names of signals, see names.py: "Bremsdruck" finds 
 import math
 import re
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
+
+import numpy as np
 
 from app.decoders.documents import Piece
 from app.processing.names import split_words, words
 
 LONG = 1200  # letters of a passage
+LONGEST = 60  # letters of a word. The rest of a longer one is not compared
+_SMALL = np.dtype("<u2")
+_MOST = 65_535
+MOST_PASSAGES = _MOST  # of an entry, because their numbers are stored as small ones
 _WORD = re.compile(r"\w+")
 # They are in every text, so they say nothing.
 _COMMON = set(
@@ -83,29 +89,47 @@ def _forms(word: str) -> tuple[str, ...]:
 
 
 def words_of(text: str) -> list[str]:
-    return [form for word in _WORD.findall(text.replace("_", " ")) for form in _forms(word)]
+    found = _WORD.findall(text.replace("_", " "))
+    return [form[:LONGEST] for word in found for form in _forms(word)]
 
 
-def stored(text: str) -> str:
-    """With a space around each word, so that a database can look for it."""
-    return f" {' '.join(words_of(text))} "
+def counted(texts: Sequence[str]) -> tuple[bytes, dict[str, bytes]]:
+    """The index of an entry: how many words each of its passages has, and for each word the numbers
+    of the passages that have it, each with how often it is there."""
+    lengths: list[int] = []
+    found: dict[str, list[int]] = {}
+    for number, text in enumerate(texts):
+        here = Counter(words_of(text))
+        lengths.append(here.total())
+        for word, times in here.items():
+            found.setdefault(word, []).extend((number, min(times, _MOST)))
+    packed = {word: np.array(x, _SMALL).tobytes() for word, x in found.items()}
+    return np.array(lengths, _SMALL).tobytes(), packed
 
 
-def ranked(wanted: Sequence[str], texts: Sequence[str], of: int, usual: float) -> list[int]:
-    """The numbers of the texts, the best one first (BM25), without those that have no wanted word.
+def ranked(
+    lengths: Sequence[bytes], found: Mapping[str, Sequence[tuple[int, bytes]]]
+) -> Iterator[tuple[int, int]]:
+    """The passages that have a wanted word, the best one first (BM25): the entry and its passage.
 
-    `texts` as they are stored: all that have one of the words. `of`: how many texts there are in
-    all, and `usual`: how many letters they have on average."""
-    counted = [Counter(x.split()) for x in texts]
-    having = {w: sum(w in x for x in counted) for w in wanted}
-    points = []
-    for i, (x, text) in enumerate(zip(counted, texts, strict=True)):
-        length = 1.2 * (0.25 + 0.75 * len(text) / max(usual, 1))
-        score = sum(
-            math.log(1 + (of - having[w] + 0.5) / (having[w] + 0.5)) * x[w] * 2.2 / (x[w] + length)
-            for w in having
-            if x[w]
-        )
-        if score:
-            points.append((-score, i))
-    return [i for _, i in sorted(points)]
+    `lengths`: of all entries that are searched. `found`: for each wanted word the entries that have
+    it, by their place in `lengths`."""
+    each = [np.frombuffer(x, _SMALL) for x in lengths]
+    starts = np.cumsum([0, *map(len, each)])
+    if not starts[-1]:
+        return
+    long = np.concatenate(each).astype(np.float32)
+    long = 1.2 * (0.25 + 0.75 * long / max(float(long.mean()), 1))
+    points = np.zeros(len(long), np.float32)
+    for rows in found.values():
+        if not rows:
+            continue
+        pairs = [np.frombuffer(x, _SMALL).reshape(-1, 2) for _, x in rows]
+        at = np.concatenate([starts[i] + x[:, 0] for (i, _), x in zip(rows, pairs, strict=True)])
+        times = np.concatenate([x[:, 1] for x in pairs]).astype(np.float32)
+        rare = math.log(1 + (len(long) - len(at) + 0.5) / (len(at) + 0.5))
+        points[at] += rare * times * 2.2 / (times + long[at])
+    there = np.flatnonzero(points)
+    for k in there[np.argsort(-points[there], kind="stable")]:
+        entry = int(np.searchsorted(starts, k, side="right")) - 1
+        yield entry, int(k - starts[entry])

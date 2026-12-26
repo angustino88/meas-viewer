@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import type { Analysis, AnalysisRow, AnalysisStep, Group, Offer } from '../../api/types'
@@ -11,8 +11,8 @@ import { reloadBookmarks } from '../analysis/bookmarks'
 import { useSpaces } from '../spaces/spaces'
 import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
-import { accept, askAssistant, caseOf, draw, forget, goTo, keep, LIKELIHOOD, lookingAt, OFFERS, offerText, STATES, timeOf, useAnalyses, useAnalysis, useAssistant } from './assistant'
-import { KnowledgeDialog, type KnowledgeView } from './KnowledgeDialog'
+import { accept, askAssistant, caseOf, draw, forget, goTo, keep, LIKELIHOOD, lookingAt, OFFERS, offerText, setAssistantTags, STATES, timeOf, useAnalyses, useAnalysis, useAssistant, useAssistantTags } from './assistant'
+import { KnowledgeDialog, type KnowledgeView, TagChips } from './KnowledgeDialog'
 import { reportName, reportPage } from './report'
 
 interface Place { measurementId: string; filename: string; groups: Group[]; canLog: boolean; mine: boolean; workspace: string | null }
@@ -54,10 +54,10 @@ const Row = ({ row, shown, show }: { row: AnalysisRow; shown: boolean; show: () 
 const EXAMPLES = ['What is unusual in this recording?', 'Did this happen in other recordings too?']
 const OF_LOGS = 'Are there problems on the bus, and what can cause them?'
 
-function Question({ measurementId, canLog }: Place) {
+function Question({ measurementId, canLog, workspace }: Place) {
   const question = useAssistant((s) => s.question)
   const set = (question: string) => useAssistant.setState({ question })
-  const ask = useMutation({ mutationFn: () => askAssistant(measurementId, question) })
+  const ask = useMutation({ mutationFn: () => askAssistant(measurementId, workspace, question) })
   useWorkspace((s) => s.view) // the text below follows the graph
   const { signals, start_ns, end_ns } = lookingAt()
   const blocked = !question.trim() || ask.isPending
@@ -68,14 +68,33 @@ function Question({ measurementId, canLog }: Place) {
       <textarea id="assistant-question" rows={3} maxLength={2000} value={question} placeholder="Why does the engine stall after 12 s?" onChange={(e) => set(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }} />
       <div className="examples">{[...(canLog ? [OF_LOGS] : []), ...EXAMPLES].map((x) => <button key={x} type="button" className="link small" onClick={() => set(x)}>{x}</button>)}</div>
+      {workspace && <KnowledgeTags workspace={workspace} />}
       <div className="ask-row">
         <AiWhere disabled={ask.isPending} />
         <button type="submit" className="primary" disabled={blocked}>Ask the assistant</button>
       </div>
       {ask.error && <Notice tone="error">{ask.error.message}</Notice>}
       <p className="muted small">It starts with what you look at: {signals.length ? `${signals.length} signal${signals.length === 1 ? '' : 's'} in the graph` : 'no signals in the graph'}, {start_ns === undefined ? 'the whole time' : timeOf({ start: start_ns, end: end_ns! })}.</p>
-      <p className="muted small">The AI of this server gets your question, the names of signals, passages of the knowledge, and results that Meadas calculates, such as the largest value or the time of an event. It gets no samples, no frames and no names of files.</p>
+      <p className="muted small">The AI of this server gets your question, the names of signals, passages of the knowledge with their titles and tags, and results that Meadas calculates, such as the largest value or the time of an event. It gets no samples, no frames and no names of files.</p>
     </form>
+  )
+}
+
+const NO_TAGS: string[] = []
+/** Limits differ between projects and versions, so the assistant can be told which ones count. */
+function KnowledgeTags({ workspace }: { workspace: string }) {
+  const { data } = useQuery({ queryKey: ['knowledge', workspace, 'summary'], queryFn: () => api.knowledgeSummary(workspace), staleTime: 0 })
+  const chosen = useAssistantTags((x) => x[workspace] ?? NO_TAGS)
+  const sets = data?.sets ?? []
+  if (!chosen.length && !sets.some((x) => x.tags.length && x.count)) return null
+  const general = sets.find((x) => !x.tags.length)?.count ?? 0
+  return (
+    <div className="folder-tags" role="group" aria-label="Tags of the knowledge that is used" title="With tags, the assistant only uses knowledge that has all of them, and what has no tag at all">
+      <span className="muted small">Knowledge for</span>
+      <button type="button" className="tag" aria-pressed={!chosen.length} onClick={() => setAssistantTags(workspace, [])}>Everything</button>
+      <TagChips of={sets} chosen={chosen} set={(tags) => setAssistantTags(workspace, tags)} />
+      {chosen.length > 0 && general > 0 && <span className="muted small">and {general} without a tag</span>}
+    </div>
   )
 }
 
@@ -113,6 +132,7 @@ function Answer({ id, place, know }: { id: string; place: Place; know: OpenKnowl
         {x.result && <button type="button" title="A page for a ticket or an e-mail, with all results that it relies on. It can be printed" onClick={() => download(new Blob([reportPage(x, filename, groups)], { type: 'text/html' }), reportName(filename, x.question))}><Icon name="download" /> Save report</button>}
         {(x.mine || mine) && <IconButton icon="trash" label="Delete this question and its answer" disabled={remove.isPending} onClick={() => { if (confirm('Delete this question and its answer?')) remove.mutate() }} />}
       </div>
+      {x.tags.length > 0 && <p className="muted small answer-tags">Knowledge for {x.tags.join(', ')}</p>}
       {failed && <Notice tone="error">{failed.message}</Notice>}
       {x.state === 'failed' && <Notice tone="error">{x.error}</Notice>}
       {running && problem && <Notice tone="warning">{problem} It is tried again.</Notice>}

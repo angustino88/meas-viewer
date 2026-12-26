@@ -1,12 +1,18 @@
+import hashlib
 import io
 import zipfile
 
 import pytest
-from conftest import API
+from conftest import API, wait_for
+from sqlalchemy import func, select, update
 
+from app.core.db import session_scope
 from app.decoders import documents
 from app.decoders.documents import InvalidDocument, Piece
+from app.domain.models import Knowledge, KnowledgeWord, utcnow
 from app.processing import passages
+from app.services import knowledge
+from app.storage.local import get_storage
 
 URL = f"{API}/knowledge"
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
@@ -49,10 +55,26 @@ def paragraph(text, style=""):
     return f"<w:p>{kind}<w:r><w:t>{text}</w:t></w:r></w:p>"
 
 
-def add(client, name, content, status=201):
-    r = client.post(f"{URL}/documents", files={"file": (name, content)})
+def send(client, name, content, status=201, **data):
+    r = client.post(f"{URL}/documents", files={"file": (name, content)}, data=data)
     assert r.status_code == status, r.text
     return r.json()
+
+
+def add(client, name, content, **data):
+    """Waits until it was read"""
+    x = send(client, name, content, **data)
+    assert (x["state"], x["pages"]) == ("waiting", None)
+    return wait_for(lambda: next((y for y in done(client) if y["id"] == x["id"]), None))
+
+
+def done(client):
+    return [x for x in client.get(URL).json() if x["state"] != "waiting"]
+
+
+def find(client, text, **params):
+    hits = client.get(f"{URL}/search", params={"text": text, **params}).json()
+    return [x["entry"]["title"] for x in hits]
 
 
 def write(client, status=201, **body):
@@ -108,13 +130,14 @@ def test_markdown_and_old_texts():
         ("a.docx", b"no zip", "damaged"),
         ("a.docx", docx(paragraph("x"), '<!DOCTYPE a [<!ENTITY b "c">]>'), "damaged"),
         ("a.txt", b" \n\n ", "no text"),
-        ("a.xlsx", b"", "Only PDF"),
     ],
 )
 def test_files_that_cannot_be_read(client, name, content, problem):
     with pytest.raises(InvalidDocument, match=problem):
         documents.read(name, content)
-    assert problem in add(client, name, content, status=400)["detail"]
+    x = add(client, name, content)
+    assert x["state"] == "failed" and problem in x["error"]
+    assert find(client, "x") == []
 
 
 def test_long_texts_are_cut_at_sentences():
@@ -161,8 +184,9 @@ def test_cases_and_rules_can_be_changed(client, mf4):
 
 def test_a_document_is_there_once_and_can_be_renamed(client):
     x = add(client, "old.txt", b"Something about tires")
-    assert "“old”" in add(client, "again.txt", b"Something about tires", status=409)["detail"]
-    r = client.put(f"{URL}/{x['id']}/title", json={"title": "Steering manual"})
+    again = send(client, "again.txt", b"Something about tires")
+    assert (again["new"], again["id"], again["title"]) == (False, x["id"], "old")
+    r = client.put(f"{URL}/{x['id']}/about", json={"title": "Steering manual"})
     assert r.json()["title"] == "Steering manual"
     hits = client.get(f"{URL}/search", params={"text": "Lenkung"}).json()
     assert [h["entry"]["id"] for h in hits] == [x["id"]]
@@ -170,9 +194,124 @@ def test_a_document_is_there_once_and_can_be_renamed(client):
 
 def test_limits(client, monkeypatch):
     monkeypatch.setattr("app.services.knowledge.MOST_BYTES", 10)
-    add(client, "a.txt", b"x" * 11, status=413)
+    send(client, "a.txt", b"x" * 11, status=413)
+    assert "Only PDF" in send(client, "a.xlsx", b"", status=400)["detail"]
     monkeypatch.setattr("app.services.knowledge.MOST_LETTERS", 20)
     assert "Delete something" in write(client, 409, kind="rule", title="a", text="b" * 21)["detail"]
     monkeypatch.setattr("app.services.knowledge.MOST", 1)
     write(client, kind="rule", title="a", text="b")
     assert "Delete one" in write(client, 409, kind="rule", title="a", text="b")["detail"]
+
+
+def test_a_document_that_failed_can_be_added_again(client):
+    first = add(client, "a.pdf", b"no pdf")
+    assert first["state"] == "failed"
+    assert add(client, "b.pdf", b"no pdf")["title"] == "b"
+    assert [x["title"] for x in client.get(URL).json()] == ["b"]
+
+
+def test_files_that_are_there_need_not_be_sent(client):
+    add(client, "a.txt", b"Tires")
+    add(client, "b.pdf", b"no pdf")
+    sums = [hashlib.sha256(x).hexdigest() for x in (b"Tires", b"no pdf", b"Doors")]
+    assert client.post(f"{URL}/known", json={"checksums": sums}).json() == sums[:1]
+
+
+def test_documents_wait_until_a_worker_reads_them(client, monkeypatch):
+    monkeypatch.setattr(knowledge, "send", lambda: None)  # the messages are lost
+    ids = [send(client, f"{i}.txt", f"Tire {i}".encode())["id"] for i in range(3)]
+    files = [get_storage().document_path(i) for i in ids]
+    assert client.get(f"{URL}/summary").json() == {
+        "waiting": 3,
+        "sets": [{"tags": [], "count": 0}],
+    }
+    assert find(client, "tire") == []
+    assert client.delete(f"{URL}/{ids[0]}").status_code == 204
+    assert [x.exists() for x in files] == [False, True, True]
+    # A worker that has stopped while it was reading this one
+    with session_scope() as s:
+        s.execute(update(Knowledge).where(Knowledge.id == ids[1]).values(busy_until=utcnow()))
+    monkeypatch.undo()
+    knowledge.send_waiting()
+    wait_for(lambda: len(done(client)) == 2)
+    assert set(find(client, "tire")) == {"1", "2"} and not any(x.exists() for x in files)
+    assert knowledge.read_next() is False
+
+
+def test_other_work_comes_between_many_documents(client, monkeypatch):
+    sent = []
+    monkeypatch.setattr(knowledge, "send", lambda: sent.append(1))
+    for i in range(2):
+        send(client, f"{i}.txt", f"Tire {i}".encode())
+    monkeypatch.setattr(knowledge, "AT_ONCE", -1)
+    knowledge.read_waiting()
+    assert (len(done(client)), len(sent)) == (1, 3)  # one for the rest
+    knowledge.read_waiting()
+    assert len(done(client)) == 2
+
+
+def test_a_file_that_stops_the_worker_is_given_up(client, monkeypatch):
+    monkeypatch.setattr(knowledge, "send", lambda: None)
+    x = send(client, "a.txt", b"Tire")
+    with session_scope() as s:
+        s.execute(update(Knowledge).where(Knowledge.id == x["id"]).values(tries=3))
+    assert knowledge.read_next()
+    assert "several times" in done(client)[0]["error"]
+
+
+def test_tags_and_what_is_outdated(client):
+    add(client, "Old limits.txt", b"Pressure 180 bar", tag=["ID.4", " Release  3 ", "id.4"])
+    new = add(client, "New limits.txt", b"Pressure 200 bar", tag=["Release 4"])
+    rule = write(client, kind="rule", title="For all", text="Pressure sensors drift")
+    old = next(x for x in client.get(URL).json() if x["title"] == "Old limits")
+    assert old["tags"] == ["ID.4", "Release 3"]
+    sets = client.get(f"{URL}/summary").json()["sets"]
+    assert sorted((x["tags"], x["count"]) for x in sets) == [
+        ([], 1), (["ID.4", "Release 3"], 1), (["Release 4"], 1),
+    ]  # fmt: skip
+    # People find what has the tag. The assistant also uses what is for everything.
+    assert find(client, "pressure", tag="release 3") == ["Old limits"]
+    assert find(client, "pressure", tag=["Release 3", "id.4"]) == ["Old limits"]
+    assert find(client, "pressure", tag=["Release 3", "Release 4"]) == []
+    with session_scope() as s:
+        space = s.get_one(Knowledge, new["id"]).workspace_id
+        ask = lambda *tags: {  # noqa: E731
+            x.entry.title for x in knowledge.search(s, space, "pressure", 6, tags, for_ai=True)
+        }
+        assert ask("Release 4") == {"New limits", "For all"}
+        assert ask() == {"Old limits", "New limits", "For all"}
+    body = {"ids": [old["id"], rule["id"]], "add": ["Brakes"], "remove": ["release 3"]}
+    assert client.post(f"{URL}/marks", json={**body, "outdated": True}).status_code == 204
+    now = {x["title"]: (x["tags"], x["outdated"]) for x in client.get(URL).json()}
+    assert now == {
+        "Old limits": (["ID.4", "Brakes"], True),
+        "New limits": (["Release 4"], False),
+        "For all": (["Brakes"], True),
+    }
+    with session_scope() as s:
+        found = knowledge.search(s, space, "pressure", 6, for_ai=True)
+        assert [x.entry.title for x in found] == ["New limits"]
+    assert len(find(client, "pressure")) == 3  # people still find it
+    chosen = {"ids": [old["id"], rule["id"]]}
+    assert client.post(f"{URL}/remove", json=chosen).status_code == 204
+    assert [x["title"] for x in client.get(URL).json()] == ["New limits"]
+
+
+def test_the_index_goes_with_its_entry(client):
+    x = write(client, kind="rule", title="Tires", text="Pressure " + "x" * 200)
+    assert find(client, "x" * 200) == ["Tires"]
+    client.put(f"{URL}/{x['id']}", json={"kind": "rule", "title": "Doors", "text": "Closed"})
+    assert find(client, "tires pressure") == []
+    client.delete(f"{URL}/{x['id']}")
+    with session_scope() as s:
+        rows = select(func.count()).where(KnowledgeWord.knowledge_id == x["id"])
+        assert s.scalar(rows) == 0
+
+
+def test_the_order_of_the_index_is_the_one_of_bm25():
+    texts = ["brake brake door", "brake", "door " * 50 + "brake", "tire"]
+    lengths, words = passages.counted(texts[:2])
+    more, others = passages.counted(texts[2:])
+    found = {"brake": [(0, words["brake"]), (1, others["brake"])], "window": []}
+    assert list(passages.ranked([lengths, more], found)) == [(0, 0), (0, 1), (1, 0)]
+    assert list(passages.ranked([], {"brake": []})) == []

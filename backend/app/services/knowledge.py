@@ -3,25 +3,49 @@
 There are documents, cases that somebody has confirmed, and rules. Each is cut into passages, and a
 search finds those with the same words. That needs no AI. The file of a document is not kept, only
 its text.
+
+A worker reads the documents one after the other, because a folder can have a thousand of them. The
+rows of the entries are the queue: a message only says that something waits, so a lost one does no
+harm (see `send_waiting`).
 """
 
 import hashlib
+import logging
 import re
-from collections.abc import Iterable
+import time
+from collections import Counter
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
+from datetime import timedelta
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, insert, or_, select, update
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.config import get_settings
+from app.core.db import session_scope
 from app.decoders import documents
 from app.decoders.documents import InvalidDocument, Piece
-from app.domain.models import Knowledge, KnowledgeKind, KnowledgePart, utcnow
+from app.domain.models import (
+    Knowledge,
+    KnowledgeKind,
+    KnowledgePart,
+    KnowledgeState,
+    KnowledgeWord,
+    utcnow,
+)
 from app.processing import passages
 from app.services.errors import ServiceError
+from app.services.folders import clean_tags
+from app.storage.local import LocalStorage, get_storage
 
-MOST = 2000  # in a workspace
-MOST_LETTERS = 10_000_000  # of all together, about 4,000 pages
-MOST_BYTES = 20_000_000  # of a file
+log = logging.getLogger(__name__)
+
+MOST = 5000  # in a workspace
+MOST_LETTERS = 150_000_000  # of all together, about 60,000 pages
+MOST_BYTES = 50_000_000  # of a file
+MOST_TRIES = 3
+READING = timedelta(minutes=20)  # then the worker has stopped, and another one tries it
+AT_ONCE = 30  # seconds for documents. Then a worker looks for recordings, which come first
 MOST_WORDS = 40  # of a search
 # What is typed in, by its kind, and how it is called in the text
 FIELDS = {
@@ -53,64 +77,216 @@ def parts(s: Session, x: Knowledge) -> list[KnowledgePart]:
     return list(s.scalars(rows.order_by(KnowledgePart.number)))
 
 
-def _check_room(s: Session, workspace_id: str, size: int, new: bool = True) -> None:
-    count, letters = s.execute(
-        select(func.count(), func.coalesce(func.sum(Knowledge.size), 0)).where(
-            Knowledge.workspace_id == workspace_id
-        )
-    ).one()
-    if new and count >= MOST:
+def summary(s: Session, workspace_id: str) -> tuple[int, Counter[tuple[str, ...]]]:
+    """How many documents are not read yet, and which tags are used together: each with the number
+    of entries that the assistant can use"""
+    waiting, together = 0, Counter[tuple[str, ...]]()
+    rows = select(Knowledge.tags, Knowledge.state, Knowledge.outdated)
+    for tags, state, outdated in s.execute(rows.where(Knowledge.workspace_id == workspace_id)):
+        waiting += state == KnowledgeState.WAITING
+        together[tuple(tags)] += state == KnowledgeState.READY and not outdated
+    return waiting, together
+
+
+def _check_count(s: Session, workspace_id: str) -> None:
+    here = select(func.count()).where(Knowledge.workspace_id == workspace_id)
+    if (s.scalar(here) or 0) >= MOST:
         raise ServiceError(409, f"The knowledge can have {MOST:,} entries. Delete one first.")
-    if letters + size > MOST_LETTERS:
+
+
+def _check_size(s: Session, workspace_id: str, more: int) -> None:
+    here = select(func.sum(Knowledge.size)).where(Knowledge.workspace_id == workspace_id)
+    if (s.scalar(here) or 0) + more > MOST_LETTERS:
         raise ServiceError(
             409,
             f"The knowledge of a workspace can have {MOST_LETTERS // 1_000_000} million letters, "
-            "about 4,000 pages. Delete something first.",
+            "about 60,000 pages. Delete something first.",
         )
 
 
 def _put(s: Session, x: Knowledge, pieces: Iterable[Piece]) -> None:
+    found = passages.cut(pieces)
+    if len(found) > passages.MOST_PASSAGES:
+        raise ServiceError(400, "This document is too long. Split it first.")
     s.execute(delete(KnowledgePart).where(KnowledgePart.knowledge_id == x.id))
-    for i, p in enumerate(passages.cut(pieces)):
-        # The title counts for each passage: it is often the only place with the name of a part.
-        words = passages.stored(f"{x.title} {p.heading} {p.text}")
-        s.add(
-            KnowledgePart(
-                knowledge_id=x.id, number=i, page=p.page, heading=p.heading, text=p.text,
-                words=words,
-            )
-        )  # fmt: skip
+    if found:
+        rows = [
+            {"knowledge_id": x.id, "number": i, "page": p.page, "heading": p.heading,
+             "text": p.text}
+            for i, p in enumerate(found)
+        ]  # fmt: skip
+        s.execute(insert(KnowledgePart), rows)
+    _index(s, x, found)
+
+
+def _index(s: Session, x: Knowledge, found: Iterable[passages.Passage | KnowledgePart]) -> None:
+    # The title counts for each passage: it is often the only place with the name of a part.
+    x.lengths, words = passages.counted([f"{x.title} {p.heading} {p.text}" for p in found])
+    s.execute(delete(KnowledgeWord).where(KnowledgeWord.knowledge_id == x.id))
+    rows = [{"word": w, "knowledge_id": x.id, "found": at} for w, at in words.items()]
+    if rows:
+        s.execute(insert(KnowledgeWord), rows)
+
+
+# ---------------------------------------------------------------- documents
+
+
+def known(s: Session, workspace_id: str, checksums: Collection[str]) -> list[str]:
+    """Which of these files are there already, so that nobody has to send them"""
+    rows = select(Knowledge.checksum).where(
+        Knowledge.workspace_id == workspace_id,
+        Knowledge.checksum.in_(checksums),
+        Knowledge.state != KnowledgeState.FAILED,
+    )
+    return [x for x in s.scalars(rows) if x]
 
 
 def add_document(
-    s: Session, workspace_id: str, user_id: str, filename: str, content: bytes
-) -> Knowledge:
+    s: Session,
+    storage: LocalStorage,
+    workspace_id: str,
+    user_id: str,
+    filename: str,
+    content: bytes,
+    tags: Iterable[str] = (),
+) -> tuple[Knowledge, bool]:
+    """The entry, and whether it is new. Then the file is kept until a worker has read it. Call
+    `send` after the transaction."""
     checksum = hashlib.sha256(content).hexdigest()
     here = Knowledge.workspace_id == workspace_id
-    if same := s.scalar(select(Knowledge).where(here, Knowledge.checksum == checksum).limit(1)):
-        raise ServiceError(409, f"This document is already there, as “{same.title}”.")
-    try:
-        found = documents.read(filename, content)
-    except InvalidDocument as e:
-        raise ServiceError(400, str(e)) from e
-    size = sum(len(p.text) for p in found.pieces)
-    _check_room(s, workspace_id, size)
+    for same in s.scalars(select(Knowledge).where(here, Knowledge.checksum == checksum)):
+        if same.state != KnowledgeState.FAILED:
+            return same, False
+        s.delete(same)  # it gets another chance
+    s.flush()
+    _check_count(s, workspace_id)
+    _check_size(s, workspace_id, 0)
+    total, free = storage.disk_usage()
+    if 100 * (1 - free / total) > get_settings().disk_block_percent:
+        raise ServiceError(507, "There is not enough free disk space on the server.")
     x = Knowledge(
         workspace_id=workspace_id,
         kind=KnowledgeKind.DOCUMENT,
         title=re.sub(r"\.\w+$", "", filename)[:200] or filename[:200],
         filename=filename[:255],
         checksum=checksum,
-        pages=found.pages,
-        size=size,
+        size=0,
         details={},
+        tags=clean_tags(tags),
+        state=KnowledgeState.WAITING,
         added_by_id=user_id,
     )
     s.add(x)
     s.flush()
-    _put(s, x, found.pieces)
-    s.flush()
-    return x
+    storage.document_path(x.id).write_bytes(content)
+    return x, True
+
+
+def send() -> None:
+    """Asks a worker to read what waits."""
+    try:
+        if get_settings().job_backend == "thread":
+            from app.services.jobs import run_in_background
+
+            run_in_background("checks", read_waiting)
+        else:
+            from app.workers.celery_app import read_documents_task
+
+            # Can wait: the worker first takes the recordings.
+            read_documents_task.apply_async(queue="checks", retry=False)
+    except Exception:
+        log.exception("Could not ask for a document to be read")  # send_waiting does it later
+
+
+def _free():
+    """Those that wait, and that nobody reads"""
+    now = utcnow()
+    return (
+        Knowledge.state == KnowledgeState.WAITING,
+        or_(Knowledge.busy_until.is_(None), Knowledge.busy_until < now),
+    )
+
+
+def send_waiting() -> None:
+    """When messages were lost: something waits, and nobody reads anything."""
+    with session_scope() as s:
+        busy = Knowledge.state == KnowledgeState.WAITING, Knowledge.busy_until > utcnow()
+        if s.scalar(select(Knowledge.id).where(*busy).limit(1)):
+            return
+        found = s.scalar(select(Knowledge.id).where(*_free()).limit(1))
+    if found:
+        send()
+
+
+def read_waiting() -> None:
+    """Reads one after the other. When it takes long, another message goes on with the rest."""
+    end = time.monotonic() + AT_ONCE
+    while read_next():
+        if time.monotonic() > end:
+            send()
+            return
+
+
+def read_next() -> bool:
+    """Reads one document. Returns whether there was one."""
+    if (entry_id := _claim()) is None:
+        return False
+    path = get_storage().document_path(entry_id)
+    try:
+        with session_scope() as s:
+            x = s.get_one(Knowledge, entry_id)
+            filename, tries = x.filename or "", x.tries
+        if tries > MOST_TRIES:
+            raise ServiceError(400, "The worker stopped several times while reading this file.")
+        found = documents.read(filename, path.read_bytes())
+        with session_scope() as s:
+            # Someone can have deleted it, or given it another title meanwhile.
+            if x := s.get(Knowledge, entry_id, with_for_update=True):
+                size = sum(len(p.text) for p in found.pieces)
+                _check_size(s, x.workspace_id, size)
+                _put(s, x, found.pieces)
+                x.size, x.pages = size, found.pages
+                x.state, x.busy_until = KnowledgeState.READY, None
+    except (InvalidDocument, ServiceError) as e:
+        _fail(entry_id, str(e))
+    except Exception:
+        log.exception("Document %s could not be read", entry_id)
+        _fail(entry_id, "Something went wrong while reading this file.")
+    path.unlink(missing_ok=True)
+    return True
+
+
+def _claim() -> str | None:
+    with session_scope() as s:
+        while entry_id := s.scalar(
+            select(Knowledge.id).where(*_free()).order_by(Knowledge.updated_at).limit(1)
+        ):
+            mine = s.execute(
+                update(Knowledge)
+                .where(Knowledge.id == entry_id, *_free())
+                .values(
+                    busy_until=utcnow() + READING,
+                    tries=Knowledge.tries + 1,
+                    updated_at=Knowledge.updated_at,
+                )
+                .execution_options(synchronize_session=False)
+            ).rowcount
+            s.commit()
+            if mine:
+                return entry_id
+    return None
+
+
+def _fail(entry_id: str, why: str) -> None:
+    with session_scope() as s:
+        s.execute(
+            update(Knowledge)
+            .where(Knowledge.id == entry_id)
+            .values(state=KnowledgeState.FAILED, error=why, busy_until=None)
+        )
+
+
+# ---------------------------------------------------------------- cases and rules
 
 
 def _typed(kind: KnowledgeKind, title: str, given: dict[str, str]) -> tuple[str, dict[str, str]]:
@@ -142,21 +318,25 @@ def save(
     given: dict[str, str],
     recording: dict | None = None,
     x: Knowledge | None = None,
+    tags: Iterable[str] = (),
+    outdated: bool = False,
 ) -> Knowledge:
     """A case or a rule: a new one, or `x` with other texts. `recording`: where the case was found,
     which only people see."""
     title, texts = _typed(kind, title, given)
     size = sum(map(len, texts.values()))
     if x is None:
-        _check_room(s, workspace_id, size)
+        _check_count(s, workspace_id)
+        _check_size(s, workspace_id, size)
         x = Knowledge(workspace_id=workspace_id, kind=kind, added_by_id=user_id)
         s.add(x)
     else:
         if x.kind != kind:
             raise ServiceError(400, "The kind of an entry cannot be changed.")
-        _check_room(s, workspace_id, size - x.size, new=False)
+        _check_size(s, workspace_id, size - x.size)
         recording = recording or x.details.get("recording")
     x.title, x.size, x.updated_at = title, size, utcnow()
+    x.tags, x.outdated = clean_tags(tags), outdated
     x.details = texts | ({"recording": recording} if recording else {})
     s.flush()
     _put(s, x, _pieces(kind, texts))
@@ -164,38 +344,99 @@ def save(
     return x
 
 
-def rename(s: Session, x: Knowledge, title: str) -> None:
-    """A document. Its words are searched with its title, so they are stored again."""
+def describe(s: Session, x: Knowledge, title: str, tags: Iterable[str], outdated: bool) -> None:
+    """A document, whose text stays as it is"""
     title = " ".join(title.split())
     if not title:
         raise ServiceError(400, "Enter a title.")
-    x.title = title
-    for p in parts(s, x):
-        p.words = passages.stored(f"{title} {p.heading} {p.text}")
+    x.tags, x.outdated = clean_tags(tags), outdated
+    if title != x.title:
+        x.title = title
+        if x.state == KnowledgeState.READY:
+            _index(s, x, parts(s, x))
 
 
-def search(s: Session, workspace_id: str | None, text: str, most: int) -> list[Hit]:
-    """The passages that fit best, at most two of each entry."""
+# ---------------------------------------------------------------- many at once
+
+
+def _chosen(s: Session, workspace_id: str, ids: Collection[str]) -> list[Knowledge]:
+    rows = select(Knowledge).where(Knowledge.workspace_id == workspace_id, Knowledge.id.in_(ids))
+    return list(s.scalars(rows))
+
+
+def mark(
+    s: Session,
+    workspace_id: str,
+    ids: Collection[str],
+    add: Iterable[str],
+    remove: Iterable[str],
+    outdated: bool | None,
+) -> None:
+    gone = {x.casefold() for x in clean_tags(remove)}
+    more = clean_tags(add)
+    for x in _chosen(s, workspace_id, ids):
+        x.tags = clean_tags([*(t for t in x.tags if t.casefold() not in gone), *more])
+        if outdated is not None:
+            x.outdated = outdated
+
+
+def remove(s: Session, storage: LocalStorage, workspace_id: str, ids: Collection[str]) -> None:
+    here = Knowledge.workspace_id == workspace_id, Knowledge.id.in_(ids)
+    gone = list(s.scalars(select(Knowledge.id).where(*here)))
+    s.execute(delete(Knowledge).where(*here).execution_options(synchronize_session=False))
+    s.commit()
+    for i in gone:
+        storage.document_path(i).unlink(missing_ok=True)
+
+
+# ---------------------------------------------------------------- the search
+
+
+def search(
+    s: Session,
+    workspace_id: str | None,
+    text: str,
+    most: int,
+    tags: Collection[str] = (),
+    for_ai: bool = False,
+) -> list[Hit]:
+    """The passages that fit best, at most two of each entry. With `tags` only entries that have all
+    of them: with a vehicle and a version, nothing of its other versions. For the AI also those
+    without any tag, because they are for everything, but nothing that is outdated."""
     wanted = list(dict.fromkeys(passages.words_of(text)))[:MOST_WORDS]
     if not workspace_id or not wanted:
         return []
-    here = select(KnowledgePart).join(Knowledge).where(Knowledge.workspace_id == workspace_id)
-    count, usual = s.execute(
-        here.with_only_columns(func.count(), func.avg(func.length(KnowledgePart.words)))
-    ).one()
-    has = [KnowledgePart.words.contains(f" {w} ", autoescape=True) for w in wanted]
+    chosen = {x.casefold() for x in tags}
     rows = s.execute(
-        here.with_only_columns(
-            KnowledgePart.knowledge_id, KnowledgePart.number, KnowledgePart.words
-        )
-        .where(or_(*has))
-        .order_by(KnowledgePart.knowledge_id, KnowledgePart.number)
+        select(Knowledge.id, Knowledge.tags, Knowledge.outdated, Knowledge.lengths)
+        .where(Knowledge.workspace_id == workspace_id, Knowledge.state == KnowledgeState.READY)
+        .order_by(Knowledge.updated_at.desc(), Knowledge.id)
     ).all()
-    chosen: list[tuple[str, int]] = []
-    for i in passages.ranked(wanted, [x.words for x in rows], count, float(usual or 0)):
-        key = rows[i].knowledge_id, rows[i].number
-        if sum(x[0] == key[0] for x in chosen) < 2:
-            chosen.append(key)
-        if len(chosen) == most:
+    entries = [
+        x
+        for x in rows
+        if (chosen <= {t.casefold() for t in x.tags} or (for_ai and not x.tags))
+        and not (for_ai and x.outdated)
+    ]
+    place = {x.id: i for i, x in enumerate(entries)}
+    found: dict[str, list[tuple[int, bytes]]] = {w: [] for w in wanted}
+    for word, entry_id, at in s.execute(
+        select(KnowledgeWord.word, KnowledgeWord.knowledge_id, KnowledgeWord.found)
+        .join(Knowledge)
+        .where(KnowledgeWord.word.in_(wanted), Knowledge.workspace_id == workspace_id)
+    ):
+        if (i := place.get(entry_id)) is not None:
+            found[word].append((i, at))
+    hits: list[Hit] = []
+    of_entry: Counter[int] = Counter()
+    for i, number in passages.ranked([x.lengths or b"" for x in entries], found):
+        if of_entry[i] == 2:
+            continue
+        of_entry[i] += 1
+        # It can have been deleted just now.
+        entry = s.get(Knowledge, entries[i].id)
+        if entry and (part := s.get(KnowledgePart, (entry.id, number))):
+            hits.append(Hit(entry, part))
+        if len(hits) == most:
             break
-    return [Hit(s.get_one(Knowledge, i), s.get_one(KnowledgePart, (i, n))) for i, n in chosen]
+    return hits

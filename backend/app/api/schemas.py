@@ -13,6 +13,7 @@ from app.domain.models import (
     FeedbackPriority,
     FeedbackState,
     KnowledgeKind,
+    KnowledgeState,
     Measurement,
     RequestState,
     SystemRole,
@@ -1007,6 +1008,10 @@ class AiVehicleQuery(BaseModel):
 Paragraphs = Annotated[str, Field(max_length=10_000)]
 
 
+KnowledgeTags = Annotated[list[Annotated[str, Field(max_length=100)]], Field(max_length=50)]
+KnowledgeIds = Annotated[list[Annotated[str, Field(max_length=32)]], Field(max_length=5000)]
+
+
 class KnowledgeIn(BaseModel):
     """A case or a rule. The fields of a document come from its file."""
 
@@ -1017,10 +1022,45 @@ class KnowledgeIn(BaseModel):
     fix: Paragraphs = ""
     text: Paragraphs = ""  # of a rule
     measurement_id: str | None = None  # where the case was found
+    tags: KnowledgeTags = []
+    outdated: bool = False
 
 
-class KnowledgeName(BaseModel):
+class KnowledgeAbout(BaseModel):
+    """Of a document"""
+
     title: str = Field(max_length=200)
+    tags: KnowledgeTags = []
+    outdated: bool = False
+
+
+class KnowledgeMarks(BaseModel):
+    """What changes for these entries. The rest stays."""
+
+    ids: KnowledgeIds
+    add: KnowledgeTags = []
+    remove: KnowledgeTags = []
+    outdated: bool | None = None
+
+
+class KnowledgeChosen(BaseModel):
+    ids: KnowledgeIds
+
+
+class KnowledgeFiles(BaseModel):
+    checksums: list[Annotated[str, Field(max_length=64)]] = Field(max_length=500)
+
+
+class KnowledgeSet(BaseModel):
+    """Tags that are used together"""
+
+    tags: list[str]
+    count: int  # of the entries that the assistant can use
+
+
+class KnowledgeSummary(BaseModel):
+    waiting: int  # documents that are not read yet
+    sets: list[KnowledgeSet]
 
 
 class KnowledgeOut(BaseModel):
@@ -1031,8 +1071,16 @@ class KnowledgeOut(BaseModel):
     pages: int | None
     size: int  # letters
     details: dict
+    tags: list[str]
+    outdated: bool
+    state: KnowledgeState
+    error: str | None
     by: str
     updated_at: datetime
+
+
+class KnowledgeAdded(KnowledgeOut):
+    new: bool  # False: the document was there already
 
 
 class PassageOut(BaseModel):
@@ -1052,6 +1100,7 @@ class KnowledgeHit(PassageOut):
 
 class AnalysisIn(BaseModel):
     where: AiWhere = ""
+    tags: KnowledgeTags = []  # only entries of the knowledge with all of them, or with none
     question: str = Field(max_length=2000)
     # What the user looks at: the signals in the graph, and the time if only a part is shown
     signals: list[str] = Field(default=[], max_length=500)
@@ -1084,6 +1133,7 @@ class AnalysisStep(BaseModel):
 
 
 class AnalysisOut(AnalysisRow):
+    tags: list[str]  # of the knowledge that was used, empty: all
     error: str | None
     steps: list[AnalysisStep]
     most_steps: int

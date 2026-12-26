@@ -12,7 +12,10 @@ from app.domain.models import RecordingView, UserSetting, utcnow
 
 router = APIRouter(tags=["personal"])
 
-Key = Literal["signal-styles", "trace-columns", "bus-missing-frames", "search", "ai-where", "grid"]
+Key = Literal[
+    "signal-styles", "trace-columns", "bus-missing-frames", "search", "ai-where", "grid",
+    "assistant-tags",
+]  # fmt: skip
 
 
 @router.get("/settings")

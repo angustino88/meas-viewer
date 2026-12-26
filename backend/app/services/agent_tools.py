@@ -10,7 +10,7 @@ A tool never waits: if signals have to be converted first, or a job has to run, 
 
 import json
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 
 from sqlalchemy import func, select
@@ -105,9 +105,11 @@ class Tools:
         where: str,
         known: dict[str, str],
         memo: dict,
+        tags: Collection[str] = (),
     ):
         self.s, self.m, self.storage, self.memo = s, m, storage, memo
         self.workspace_id = workspace_id  # None: this user cannot see what else is in it
+        self.tags = tags  # of the knowledge that may be used
         self.where, self.may_see, self.known = where, ai_signals.allowed(where), known
         self.folder = storage.processed_dir(m.id)
 
@@ -422,9 +424,12 @@ class Tools:
         if not self.workspace_id:
             raise ServiceError(403, "The user cannot open the knowledge of this workspace.")
         lines, sources = [], []
-        for hit in knowledge.search(self.s, self.workspace_id, text, MOST_PASSAGES):
+        for hit in knowledge.search(
+            self.s, self.workspace_id, text, MOST_PASSAGES, self.tags, for_ai=True
+        ):
             x, p = hit.entry, hit.part
-            place = f", page {p.page}" if p.page else ""
+            place = f" ({', '.join(x.tags)})" if x.tags else ""
+            place += f", page {p.page}" if p.page else ""
             place += f", chapter “{p.heading}”" if p.heading else ""
             lines.append(f"K{len(lines) + 1} {x.kind} “{x.title}”{place}:\n{p.text}")
             sources.append(

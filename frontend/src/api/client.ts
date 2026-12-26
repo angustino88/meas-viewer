@@ -288,15 +288,21 @@ export const api = {
   continueAnalysis: (id: string, analysis: string) => send<Analysis>('POST', `${m(id)}/ai/analyses/${analysis}/continue`),
   removeAnalysis: (id: string, analysis: string) => send<void>('DELETE', `${m(id)}/ai/analyses/${analysis}`),
   knowledge: (workspace: string) => request<KnowledgeEntry[]>(at('/knowledge', workspace)),
-  searchKnowledge: (workspace: string, text: string) => request<KnowledgeHit[]>(`/knowledge/search?${new URLSearchParams({ workspace, text })}`),
+  searchKnowledge: (workspace: string, text: string, tags: string[]) => request<KnowledgeHit[]>(`/knowledge/search?${new URLSearchParams([['workspace', workspace], ['text', text], ...tags.map((x) => ['tag', x])])}`),
+  knowledgeSummary: (workspace: string) => request<{ waiting: number; sets: { tags: string[]; count: number }[] }>(at('/knowledge/summary', workspace)),
   readKnowledge: (entry: string) => request<KnowledgeText>(`/knowledge/${entry}`),
-  addDocument: (workspace: string, file: File) => {
+  /** Which of these files, by their SHA-256, are there already */
+  knownDocuments: (workspace: string, checksums: string[]) => send<string[]>('POST', at('/knowledge/known', workspace), { checksums }),
+  addDocument: (workspace: string, file: File, tags: string[], signal: AbortSignal) => {
     const body = new FormData()
     body.append('file', file)
-    return request<KnowledgeEntry>(at('/knowledge/documents', workspace), { method: 'POST', body })
+    for (const x of tags) body.append('tag', x)
+    return request<KnowledgeEntry & { new: boolean }>(at('/knowledge/documents', workspace), { method: 'POST', body, signal })
   },
   saveKnowledge: (workspace: string, body: KnowledgeInput, entry?: string) => send<KnowledgeEntry>(entry ? 'PUT' : 'POST', entry ? `/knowledge/${entry}` : at('/knowledge', workspace), body),
-  renameDocument: (entry: string, title: string) => send<KnowledgeEntry>('PUT', `/knowledge/${entry}/title`, { title }),
+  describeDocument: (entry: string, body: { title: string; tags: string[]; outdated: boolean }) => send<KnowledgeEntry>('PUT', `/knowledge/${entry}/about`, body),
+  markKnowledge: (workspace: string, body: { ids: string[]; add?: string[]; remove?: string[]; outdated?: boolean }) => send<void>('POST', at('/knowledge/marks', workspace), body),
+  removeEntries: (workspace: string, ids: string[]) => send<void>('POST', at('/knowledge/remove', workspace), { ids }),
   removeKnowledge: (entry: string) => send<void>('DELETE', `/knowledge/${entry}`),
   learned: (workspace: string) => request<Learned[]>(`/learned?workspace=${workspace}`),
   importLearned: (workspace: string, signals: (LearnedSignal & { right: boolean })[]) => send<void>('POST', `/learned?workspace=${workspace}`, { signals }),

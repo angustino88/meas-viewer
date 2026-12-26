@@ -5,6 +5,7 @@ import { ApiError, api } from '../../api/client'
 import { queryClient } from '../../api/queryClient'
 import type { Analysis, AnalysisInput, AnalysisResult, AnalysisRow, Group, KnowledgeInput, Offer } from '../../api/types'
 import { formatSeconds } from '../../shared/format'
+import { onSetting, readSetting, saveSetting } from '../../shared/settings'
 import { useAiWhere } from '../analysis/ai'
 import { showBookmark } from '../analysis/bookmarks'
 import { newCondition, OPERATORS, toQuery, useEvents } from '../analysis/events'
@@ -25,6 +26,21 @@ interface AssistantState {
 const initial: AssistantState = { shown: null, question: '', problem: null }
 export const useAssistant = create<AssistantState>()(() => initial)
 export const resetAssistant = () => useAssistant.setState(initial)
+
+/** Of which tags the knowledge is that the assistant uses, by the workspace. Kept, because people stay with their project for long. */
+function savedTags(): Record<string, string[]> {
+  const x = readSetting('assistant-tags')
+  if (!x || typeof x !== 'object') return {}
+  return Object.fromEntries(Object.entries(x).filter(([, tags]) => Array.isArray(tags) && tags.every((t) => typeof t === 'string'))) as Record<string, string[]>
+}
+export const useAssistantTags = create(savedTags)
+onSetting('assistant-tags', () => useAssistantTags.setState(savedTags(), true))
+export function setAssistantTags(workspace: string, tags: string[]) {
+  const { [workspace]: _, ...others } = useAssistantTags.getState()
+  const next = tags.length ? { ...others, [workspace]: tags } : others
+  useAssistantTags.setState(next, true)
+  saveSetting('assistant-tags', next)
+}
 
 /** Those of others go on in their browsers. */
 const ofOthers = (x?: AnalysisRow) => x?.state === 'running' && !x.mine
@@ -90,8 +106,9 @@ export function lookingAt(): Pick<AnalysisInput, 'signals' | 'start_ns' | 'end_n
   return { signals: ids, ...(part && { start_ns: start, end_ns: end }) }
 }
 
-export async function askAssistant(measurementId: string, question: string) {
-  const now = await api.startAnalysis(measurementId, { question: question.trim(), where: useAiWhere.getState().where, ...lookingAt() })
+export async function askAssistant(measurementId: string, workspace: string | null, question: string) {
+  const tags = (workspace && useAssistantTags.getState()[workspace]) || []
+  const now = await api.startAnalysis(measurementId, { question: question.trim(), where: useAiWhere.getState().where, tags, ...lookingAt() })
   keep(measurementId, now)
   useAssistant.setState({ shown: now.id, question: '' })
 }

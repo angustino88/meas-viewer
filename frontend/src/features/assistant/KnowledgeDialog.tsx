@@ -2,18 +2,25 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import type { KnowledgeEntry, KnowledgeInput, KnowledgeKind, Passage } from '../../api/types'
-import { formatCount } from '../../shared/format'
+import { formatBytes, formatCount } from '../../shared/format'
 import { Dialog, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
+import { readTags } from '../files/folders'
+import { choices, closeSending, type Filter, filtered, foldersOf, sendDocuments, stopSending, tagsIn, TYPES, usable, useSending } from './documents'
 
-/** What the window shows: all entries, one of them, or a form for a case or a rule. */
+/** A document has a file instead of a text. */
+type Fill = Omit<KnowledgeInput, 'kind'> & { kind: KnowledgeKind }
+/** What the window shows: all entries, one of them, files that were chosen, or a form. */
 export type KnowledgeView =
   | { show: 'list' }
   | { show: 'entry'; id: string; part?: number }
-  | { show: 'form'; old?: KnowledgeEntry; fill: KnowledgeInput }
+  | { show: 'add'; files: File[] }
+  | { show: 'form'; old?: KnowledgeEntry; fill: Fill }
 
 const KINDS: Record<KnowledgeKind, string> = { document: 'Document', case: 'Case', rule: 'Rule' }
 const LIST: KnowledgeView = { show: 'list' }
 const MOST_SHOWN = 200
+const MOST_FAILED = 20
+const count = (n: number, one: string, more = `${one}s`) => `${formatCount(n)} ${n === 1 ? one : more}`
 const date = (text: string) => new Date(text).toLocaleDateString('en-GB', { dateStyle: 'medium' })
 const factsOf = (x: KnowledgeEntry) => [KINDS[x.kind], x.pages && `${formatCount(x.pages)} page${x.pages === 1 ? '' : 's'}`, x.by, date(x.updated_at)].filter(Boolean).join(' · ')
 const placeOf = ({ page, heading }: Passage) => [page && `Page ${page}`, heading].filter(Boolean).join(' · ')
@@ -36,7 +43,8 @@ function Content({ space, edit, start }: { space: string; edit: boolean; start: 
       {view.show !== 'list' && <button type="button" className="link small" onClick={back}><Icon name="back" size={13} /> All entries</button>}
       {view.show === 'list' ? <List space={space} edit={edit} text={text} setText={setText} go={setView} />
         : view.show === 'entry' ? <Entry key={view.id} id={view.id} part={view.part} edit={edit} go={setView} />
-          : <Form space={space} old={view.old} fill={view.fill} done={(x) => setView({ show: 'entry', id: x.id })} />}
+          : view.show === 'add' ? <Add space={space} files={view.files} done={back} />
+            : <Form space={space} old={view.old} fill={view.fill} done={(x) => setView({ show: 'entry', id: x.id })} />}
     </>
   )
 }
@@ -44,26 +52,30 @@ function Content({ space, edit, start }: { space: string; edit: boolean; start: 
 function List({ space, edit, text, setText, go }: { space: string; edit: boolean; text: string; setText: (text: string) => void; go: (view: KnowledgeView) => void }) {
   const client = useQueryClient()
   const [wanted, setWanted] = useState(text.trim())
+  const [filter, setFilter] = useState<Filter>({ tags: [], only: null })
+  const [chosen, setChosen] = useState<Set<string>>(new Set())
   useEffect(() => { const timer = setTimeout(() => setWanted(text.trim()), 250); return () => clearTimeout(timer) }, [text])
-  const all = useQuery({ queryKey: ['knowledge', space], queryFn: () => api.knowledge(space), staleTime: 0 })
-  const found = useQuery({ queryKey: ['knowledge', space, 'search', wanted], queryFn: () => api.searchKnowledge(space, wanted), enabled: !!wanted, staleTime: 0, placeholderData: keepPreviousData })
-  const refresh = () => client.invalidateQueries({ queryKey: ['knowledge', space] })
-  const add = useMutation({
-    mutationFn: async (files: File[]) => {
-      const failed: string[] = []
-      for (const file of files) await api.addDocument(space, file).catch((e: Error) => failed.push(`${file.name}: ${e.message}`))
-      if (failed.length) throw new Error(failed.join('\n'))
-      return files.length
-    },
-    onSettled: refresh,
-  })
-  const choose = () => {
-    const input = Object.assign(document.createElement('input'), { type: 'file', multiple: true, accept: '.pdf,.docx,.md,.txt' })
-    input.onchange = () => { if (input.files?.length) add.mutate([...input.files]) }
-    input.click()
-  }
+  const { data: summary } = useQuery({ queryKey: ['knowledge', space, 'summary'], queryFn: () => api.knowledgeSummary(space), staleTime: 0, refetchInterval: (q) => (q.state.data?.waiting ? 2000 : false) })
+  const reading = summary?.waiting ?? 0
+  const all = useQuery({ queryKey: ['knowledge', space, 'list'], queryFn: () => api.knowledge(space), staleTime: 0, refetchInterval: reading ? 10_000 : false })
+  const found = useQuery({ queryKey: ['knowledge', space, 'search', wanted, filter.tags], queryFn: () => api.searchKnowledge(space, wanted, filter.tags), enabled: !!wanted, staleTime: 0, placeholderData: keepPreviousData })
+  const busy = reading > 0
+  useEffect(() => { if (!busy) void client.invalidateQueries({ queryKey: ['knowledge', space, 'list'] }) }, [busy, client, space])
+  const sending = useSending((s) => s.now?.running)
   const error = all.error ?? (wanted ? found.error : null)
   const searching = !!text.trim()
+  const entries = all.data ?? []
+  const shown = filtered(entries, filter)
+  const marked = shown.filter((x) => chosen.has(x.id)) // what a filter hides is not changed
+  const failed = entries.filter((x) => x.state === 'failed').length
+  const outdated = entries.filter((x) => x.outdated).length
+  const choose = (folder: boolean) => {
+    const input = Object.assign(document.createElement('input'), { type: 'file', multiple: true, webkitdirectory: folder, accept: TYPES.join(',') })
+    input.onchange = () => { if (input.files?.length) go({ show: 'add', files: [...input.files] }) }
+    input.click()
+  }
+  const only = (what: 'outdated' | 'failed') => setFilter((x) => ({ ...x, only: x.only === what ? null : what }))
+  const toggle = (id: string, on: boolean) => setChosen((now) => { const next = new Set(now); if (on) next.add(id); else next.delete(id); return next })
   return (
     <>
       <p className="muted small">What people here know about their vehicles: specifications, solved cases and limits. Everybody in this workspace can search it. The assistant looks into it too, and names its sources.</p>
@@ -71,16 +83,21 @@ function List({ space, edit, text, setText, go }: { space: string; edit: boolean
         <input type="search" aria-label="Search the knowledge" placeholder="Search, for example: battery voltage at cold start" value={text} onChange={(e) => setText(e.target.value)} />
         {edit && (
           <>
-            <button type="button" title="PDF, Word (.docx), Markdown or text. Only the text is kept, not the file" disabled={add.isPending} onClick={choose}><Icon name="upload" /> Add documents</button>
-            <button type="button" title="A problem that was solved: how it was noticed, its cause and the fix" onClick={() => go({ show: 'form', fill: { kind: 'case', title: '' } })}><Icon name="plus" /> New case</button>
-            <button type="button" title="What must be true, such as a limit" onClick={() => go({ show: 'form', fill: { kind: 'rule', title: '' } })}><Icon name="plus" /> New rule</button>
+            <button type="button" title="PDF, Word (.docx), Markdown or text. Only the text is kept, not the file" disabled={sending} onClick={() => choose(false)}><Icon name="upload" /> Add documents</button>
+            <button type="button" title="All documents in a folder of your computer, also in the folders inside of it" disabled={sending} onClick={() => choose(true)}><Icon name="folder" /> Add a folder</button>
+            <button type="button" title="A problem that was solved: how it was noticed, its cause and the fix" onClick={() => go({ show: 'form', fill: { kind: 'case', title: '', tags: filter.tags } })}><Icon name="plus" /> New case</button>
+            <button type="button" title="What must be true, such as a limit" onClick={() => go({ show: 'form', fill: { kind: 'rule', title: '', tags: filter.tags } })}><Icon name="plus" /> New rule</button>
           </>
         )}
       </div>
-      {add.isPending && <Spinner label={`Reading ${add.variables.length === 1 ? add.variables[0]!.name : `${add.variables.length} documents`}`} />}
-      {add.isSuccess && <p className="muted small" role="status">{add.data === 1 ? 'The document was added.' : `${add.data} documents were added.`}</p>}
-      {add.error && <Notice tone="error"><span className="lines">{add.error.message}</span></Notice>}
+      <SendingState space={space} />
+      {busy && <p className="muted small" role="status">The server is reading {count(reading, 'document')}. You can close this page meanwhile.</p>}
       {error && <Notice tone="error">{error.message}</Notice>}
+      <div className="folder-tags" role="group" aria-label="Filter">
+        <TagChips of={entries} chosen={filter.tags} set={(tags) => setFilter((x) => ({ ...x, tags }))} />
+        {!searching && outdated > 0 && <button type="button" className="tag" aria-pressed={filter.only === 'outdated'} title="What the assistant does not use any more" onClick={() => only('outdated')}>Outdated · {formatCount(outdated)}</button>}
+        {!searching && failed > 0 && <button type="button" className="tag failed" aria-pressed={filter.only === 'failed'} title="Documents without a text, or damaged ones" onClick={() => only('failed')}>Not readable · {formatCount(failed)}</button>}
+      </div>
       {searching ? (
         <>
           {!found.data && !found.error && <Spinner label="Searching" />}
@@ -90,7 +107,7 @@ function List({ space, edit, text, setText, go }: { space: string; edit: boolean
               {found.data.map((x) => (
                 <li key={`${x.entry.id}/${x.number}`}>
                   <button type="button" className="entry" onClick={() => go({ show: 'entry', id: x.entry.id, part: x.number })}>
-                    <b>{x.entry.title}</b> <span className="muted small">{[KINDS[x.entry.kind], placeOf(x)].filter(Boolean).join(' · ')}</span>
+                    <b>{x.entry.title}</b> <span className="muted small">{[KINDS[x.entry.kind], placeOf(x)].filter(Boolean).join(' · ')}</span><Marks of={x.entry} />
                     <span className="small excerpt">{x.text}</span>
                   </button>
                 </li>
@@ -102,19 +119,124 @@ function List({ space, edit, text, setText, go }: { space: string; edit: boolean
         <>
           {!all.data && !all.error && <Spinner label="Loading" />}
           {all.data?.length === 0 && <p className="empty">{edit ? 'Nothing is here yet. Add a specification or a test report, or write down the first case.' : 'Nothing is here yet.'}</p>}
-          {!!all.data?.length && (
+          {entries.length > 0 && !shown.length && <p className="empty">Nothing fits to this filter.</p>}
+          {edit && shown.length > 0 && <Chosen space={space} of={marked} all={shown.length} choose={(on) => setChosen(new Set(on ? shown.map((x) => x.id) : []))} />}
+          {!!shown.length && (
             <ul className="knowledge-list">
-              {all.data.slice(0, MOST_SHOWN).map((x) => (
+              {shown.slice(0, MOST_SHOWN).map((x) => (
                 <li key={x.id}>
-                  <button type="button" className="entry" onClick={() => go({ show: 'entry', id: x.id })}><b>{x.title}</b> <span className="muted small">{factsOf(x)}</span></button>
+                  {edit && <input type="checkbox" aria-label={`Select ${x.title}`} checked={chosen.has(x.id)} onChange={(e) => toggle(x.id, e.target.checked)} />}
+                  <button type="button" className="entry" onClick={() => go({ show: 'entry', id: x.id })}>
+                    <b>{x.title}</b> <span className="muted small">{factsOf(x)}</span><Marks of={x} />
+                    {x.error && <span className="error-text small excerpt">{x.error}</span>}
+                  </button>
                 </li>
               ))}
             </ul>
           )}
-          {(all.data?.length ?? 0) > MOST_SHOWN && <p className="muted small">The first {MOST_SHOWN} of {formatCount(all.data!.length)}. Search for the others.</p>}
+          {shown.length > MOST_SHOWN && <p className="muted small">The first {MOST_SHOWN} of {formatCount(shown.length)}. Search for the others, or choose a tag.</p>}
         </>
       )}
     </>
+  )
+}
+
+const Marks = ({ of }: { of: KnowledgeEntry }) => (
+  <>
+    {of.state === 'waiting' && <span className="tag">Not read yet</span>}
+    {of.outdated && <span className="tag outdated">Outdated</span>}
+    {of.tags.map((x) => <span key={x} className="tag">{x}</span>)}
+  </>
+)
+
+/** Tags to choose from. An entry fits if it has all of the chosen ones. */
+export const TagChips = ({ of, chosen, set }: { of: { tags: string[]; count?: number }[]; chosen: string[]; set: (tags: string[]) => void }) =>
+  choices(of, chosen).map(({ tag, count }) => {
+    const others = chosen.filter((x) => x.toLowerCase() !== tag.toLowerCase()), on = others.length < chosen.length
+    return <button key={tag} type="button" className="tag" aria-pressed={on} onClick={() => set(on ? others : [...chosen, tag])}>{tag} · {formatCount(count)}</button>
+  })
+
+/** Changes many entries at once. */
+function Chosen({ space, of, all, choose }: { space: string; of: KnowledgeEntry[]; all: number; choose: (on: boolean) => void }) {
+  const client = useQueryClient()
+  const [tag, setTag] = useState('')
+  const box = useRef<HTMLInputElement>(null)
+  useEffect(() => { if (box.current) box.current.indeterminate = of.length > 0 && of.length < all }, [of.length, all])
+  const ids = of.map((x) => x.id)
+  const refresh = () => Promise.all([client.invalidateQueries({ queryKey: ['knowledge', space] }), client.invalidateQueries({ queryKey: ['knowledge-entry'] })])
+  const mark = useMutation({ mutationFn: (what: { add?: string[]; remove?: string[]; outdated?: boolean }) => api.markKnowledge(space, { ids, ...what }), onSuccess: () => { setTag(''); return refresh() } })
+  const remove = useMutation({ mutationFn: () => api.removeEntries(space, ids), onSuccess: () => { choose(false); return refresh() } })
+  const busy = mark.isPending || remove.isPending
+  const error = mark.error ?? remove.error
+  const asOutdated = of.some((x) => !x.outdated)
+  return (
+    <div className="knowledge-chosen">
+      <label><input ref={box} type="checkbox" checked={of.length > 0 && of.length === all} onChange={(e) => choose(e.target.checked)} /> {of.length ? `${formatCount(of.length)} of ${formatCount(all)} selected` : `Select all ${formatCount(all)}`}</label>
+      {of.length > 0 && (
+        <>
+          <form onSubmit={(e: FormEvent) => { e.preventDefault(); if (readTags(tag).length) mark.mutate({ add: readTags(tag) }) }}>
+            <input aria-label="Tag for the selected entries" placeholder="Tag, such as Release 4" value={tag} onChange={(e) => setTag(e.target.value)} />
+            <button type="submit" disabled={busy || !readTags(tag).length}>Add tag</button>
+          </form>
+          <button type="button" title={asOutdated ? 'People still find it, but the assistant does not use it any more' : 'The assistant uses it again'} disabled={busy} onClick={() => mark.mutate({ outdated: asOutdated })}>{asOutdated ? 'Mark as outdated' : 'Not outdated'}</button>
+          <button type="button" disabled={busy} onClick={() => { if (confirm(`Delete ${count(of.length, 'entry', 'entries')} for everyone in this workspace?`)) remove.mutate() }}><Icon name="trash" /> Delete</button>
+          {tagsIn(of).length > 0 && <div className="folder-tags"><span className="muted small">Take a tag away</span>{tagsIn(of).map((x) => <button key={x.tag} type="button" className="tag" title={`Take “${x.tag}” away from ${count(x.count, 'entry', 'entries')}`} disabled={busy} onClick={() => mark.mutate({ remove: [x.tag] })}>{x.tag} ×</button>)}</div>}
+        </>
+      )}
+      {error && <Notice tone="error">{error.message}</Notice>}
+    </div>
+  )
+}
+
+/** How far this page is with sending files. */
+function SendingState({ space }: { space: string }) {
+  const x = useSending((s) => s.now)
+  if (!x || x.space !== space) return x?.running ? <p className="muted small">Documents are being sent to another workspace.</p> : null
+  const done = x.sent + x.known + x.failed.length
+  const result = [`${count(x.sent, 'document')} sent`, x.known && `${formatCount(x.known)} already there`, x.failed.length && `${formatCount(x.failed.length)} not possible`].filter(Boolean).join(', ')
+  return (
+    <div className="knowledge-sending" role="status">
+      {x.running ? (
+        <>
+          <span>Sending {formatCount(done)} of {count(x.files, 'document')}. Keep this page open until then.</span><button type="button" className="link small" onClick={stopSending}>Stop</button>
+          <progress max={x.files} value={done} />
+          {x.waiting && <Notice tone="warning">The server cannot be reached. It goes on as soon as there is a connection.</Notice>}
+        </>
+      ) : <><span>{result}.</span><button type="button" className="link small" onClick={closeSending}>Close</button></>}
+      {x.stopped && <Notice tone="error">{x.stopped} {count(x.files - done, 'document')} not sent. To go on, choose the same files or folder again: what is there already is skipped.</Notice>}
+      {x.failed.length > 0 && <Notice tone="error"><span className="lines">{x.failed.slice(0, MOST_FAILED).map((f) => `${f.name}: ${f.why}`).join('\n')}{x.failed.length > MOST_FAILED && `\nand ${formatCount(x.failed.length - MOST_FAILED)} more`}</span></Notice>}
+    </div>
+  )
+}
+
+/** What is asked before files are sent. */
+function Add({ space, files, done }: { space: string; files: File[]; done: () => void }) {
+  const [tags, setTags] = useState('')
+  const [folders, setFolders] = useState(true)
+  const { documents, others } = usable(files)
+  const inside = tagsIn(documents.map((f) => ({ tags: foldersOf(f) })))
+  const { data: summary } = useQuery({ queryKey: ['knowledge', space, 'summary'], queryFn: () => api.knowledgeSummary(space), staleTime: 0 })
+  const bytes = documents.reduce((n, f) => n + f.size, 0)
+  return (
+    <form className="knowledge-form" onSubmit={(e: FormEvent) => { e.preventDefault(); void sendDocuments(space, documents, readTags(tags), folders); done() }}>
+      <h3>{documents.length === 1 ? documents[0]!.name : `Add ${count(documents.length, 'document')}`}</h3>
+      <p className="muted small">{formatBytes(bytes)}{others > 0 && `. ${count(others, 'other file')} cannot be used: only PDF, Word (.docx), Markdown and text files can be read`}.</p>
+      <TagInput value={tags} set={setTags} known={tagsIn(summary?.sets ?? []).map((x) => x.tag)} hint="What they are for, such as the project, the vehicle and the version" />
+      {inside.length > 0 && <label className="check"><input type="checkbox" checked={folders} onChange={(e) => setFolders(e.target.checked)} /> <span>Also use the names of the folders as tags: {inside.slice(0, 8).map((x) => x.tag).join(', ')}{inside.length > 8 && ` and ${inside.length - 8} more`}</span></label>}
+      <footer><button type="submit" className="primary" disabled={!documents.length}>Add {documents.length === 1 ? 'the document' : 'the documents'}</button></footer>
+    </form>
+  )
+}
+
+/** Tags with commas between them, and those that are used already. */
+function TagInput({ value, set, known, hint }: { value: string; set: (text: string) => void; known: string[]; hint: string }) {
+  const now = readTags(value).map((x) => x.toLowerCase())
+  const others = known.filter((x) => !now.includes(x.toLowerCase())).slice(0, 30)
+  return (
+    <div className="knowledge-tags">
+      <label>Tags<input value={value} placeholder="With commas between them, such as Model A, Release 3" title={hint} onChange={(e) => set(e.target.value)} /></label>
+      {others.length > 0 && <div className="folder-tags"><span className="muted small">Used here</span>{others.map((x) => <button key={x} type="button" className="tag" title={`Add the tag “${x}”`} onClick={() => set([...readTags(value), x].join(', '))}>{x}</button>)}</div>}
+    </div>
   )
 }
 
@@ -124,28 +246,22 @@ function Entry({ id, part, edit, go }: { id: string; part?: number; edit: boolea
   const { data: x, error } = useQuery({ queryKey: ['knowledge-entry', id], queryFn: () => api.readKnowledge(id), staleTime: 0 })
   const there = !!x
   useEffect(() => { void wanted.current?.scrollIntoView({ block: 'center' }) }, [there]) // some browsers return a promise
-  const refresh = () => Promise.all([client.invalidateQueries({ queryKey: ['knowledge'] }), client.invalidateQueries({ queryKey: ['knowledge-entry', id] })])
-  const rename = useMutation({ mutationFn: (title: string) => api.renameDocument(id, title), onSuccess: refresh })
   const remove = useMutation({ mutationFn: () => api.removeKnowledge(id), onSuccess: () => { go(LIST); return client.invalidateQueries({ queryKey: ['knowledge'] }) } })
   if (error) return <Notice tone="error">{error.message}</Notice>
   if (!x) return <Spinner label="Loading" />
   const { recording, text, ...of } = x.details
-  function change() {
-    if (x!.kind === 'document') {
-      const title = prompt('Title of this document', x!.title)?.trim()
-      if (title && title !== x!.title) rename.mutate(title)
-    } else go({ show: 'form', old: x, fill: { kind: x!.kind, title: x!.title, text, ...of } })
-  }
-  const problem = rename.error ?? remove.error
+  const change = () => go({ show: 'form', old: x, fill: { kind: x.kind, title: x.title, text, ...of, tags: x.tags, outdated: x.outdated } })
   return (
     <article className="knowledge-entry">
       <header>
         <h3>{x.title}</h3>
-        {edit && <IconButton icon="edit" label={x.kind === 'document' ? 'Change the title' : `Change this ${x.kind}`} disabled={rename.isPending} onClick={change} />}
+        {edit && <IconButton icon="edit" label={`Change this ${x.kind}`} onClick={change} />}
         {edit && <IconButton icon="trash" label={`Delete this ${x.kind}`} disabled={remove.isPending} onClick={() => { if (confirm(`Delete “${x.title}” for everyone in this workspace?`)) remove.mutate() }} />}
       </header>
       <p className="muted small">{factsOf(x)}{x.filename && ` · ${x.filename}`}{recording && <> · found in <a href={`#/m/${recording.id}`}>{recording.filename}</a></>}</p>
-      {problem && <Notice tone="error">{problem.message}</Notice>}
+      <p className="knowledge-marks"><Marks of={x} /></p>
+      {remove.error && <Notice tone="error">{remove.error.message}</Notice>}
+      {x.error && <Notice tone="error">{x.error}</Notice>}
       <div className="text">
         {x.kind === 'document' ? x.parts.map((p) => (
           <section key={p.number} ref={p.number === part ? wanted : undefined} className={p.number === part ? 'wanted' : ''}>
@@ -159,21 +275,26 @@ function Entry({ id, part, edit, go }: { id: string; part?: number; edit: boolea
   )
 }
 
-function Form({ space, old, fill, done }: { space: string; old?: KnowledgeEntry; fill: KnowledgeInput; done: (x: KnowledgeEntry) => void }) {
+function Form({ space, old, fill, done }: { space: string; old?: KnowledgeEntry; fill: Fill; done: (x: KnowledgeEntry) => void }) {
   const client = useQueryClient()
   const [now, setNow] = useState(fill)
+  const [tags, setTags] = useState((fill.tags ?? []).join(', '))
+  const { data: summary } = useQuery({ queryKey: ['knowledge', space, 'summary'], queryFn: () => api.knowledgeSummary(space), staleTime: 0 })
   const save = useMutation({
-    mutationFn: () => api.saveKnowledge(space, now, old?.id),
+    mutationFn: () => {
+      const { kind, title, outdated = false } = now, x = { ...now, tags: readTags(tags), outdated }
+      return kind === 'document' ? api.describeDocument(old!.id, { title, tags: x.tags, outdated }) : api.saveKnowledge(space, { ...x, kind }, old?.id)
+    },
     onSuccess: async (x) => { await Promise.all([client.invalidateQueries({ queryKey: ['knowledge'] }), client.invalidateQueries({ queryKey: ['knowledge-entry', x.id] })]); done(x) },
   })
   const field = (key: 'symptom' | 'cause' | 'fix' | 'text', label: string, placeholder: string, rows = 3) => (
     <label>{label}<textarea rows={rows} maxLength={10_000} placeholder={placeholder} value={now[key] ?? ''} onChange={(e) => setNow({ ...now, [key]: e.target.value })} /></label>
   )
-  const filled = now.title.trim() && (now.kind === 'rule' ? now.text?.trim() : now.symptom?.trim() || now.cause?.trim() || now.fix?.trim())
+  const filled = now.title.trim() && (now.kind === 'document' || (now.kind === 'rule' ? now.text?.trim() : now.symptom?.trim() || now.cause?.trim() || now.fix?.trim()))
   return (
     <form className="knowledge-form" onSubmit={(e: FormEvent) => { e.preventDefault(); if (filled) save.mutate() }}>
       <h3>{old ? `Change this ${now.kind}` : now.kind === 'case' ? 'New case' : 'New rule'}</h3>
-      <label>Title<input value={now.title} maxLength={200} placeholder={now.kind === 'case' ? 'Engine stalls at a cold start' : 'Voltage of the 12 V system'} onChange={(e) => setNow({ ...now, title: e.target.value })} /></label>
+      <label>Title<input value={now.title} maxLength={200} placeholder={now.kind === 'rule' ? 'Voltage of the 12 V system' : 'Engine stalls at a cold start'} onChange={(e) => setNow({ ...now, title: e.target.value })} /></label>
       {now.kind === 'case' ? (
         <>
           {field('symptom', 'Symptom', 'How the problem was noticed, and in which signals or messages')}
@@ -181,7 +302,9 @@ function Form({ space, old, fill, done }: { space: string; old?: KnowledgeEntry;
           {field('fix', 'Fix', 'What has helped')}
           {now.measurement_id && <p className="muted small">The case is linked to this recording. Please correct what the AI has written: the next analysis relies on it.</p>}
         </>
-      ) : field('text', 'Rule', 'BatteryVoltage must stay above 9 V while EngineState is Cranking.', 5)}
+      ) : now.kind === 'rule' && field('text', 'Rule', 'BatteryVoltage must stay above 9 V while EngineState is Cranking.', 5)}
+      <TagInput value={tags} set={setTags} known={tagsIn(summary?.sets ?? []).map((x) => x.tag)} hint="What it is for, such as the project, the vehicle and the version. Without a tag, it is for everything" />
+      {old && <label className="check"><input type="checkbox" checked={now.outdated ?? false} onChange={(e) => setNow({ ...now, outdated: e.target.checked })} /> Outdated: people still find it, but the assistant does not use it any more</label>}
       <footer>
         <span className="error-text" role="alert">{save.error?.message}</span>
         <button type="submit" className="primary" disabled={!filled || save.isPending}>Save</button>

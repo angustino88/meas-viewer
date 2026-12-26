@@ -213,14 +213,24 @@ Wait until the brakes are colder than 100 °C before the next stop.
 
 /** What people have made in their recordings: which signals the vehicle view uses, a computed signal, displays and comments. */
 async function prepare(ann, page, ids, spaces) {
-  const file = { name: 'Brake test specification.md', mimeType: 'text/markdown', buffer: Buffer.from(SPECIFICATION) }
-  const document = await ann.request.post(`${API}/knowledge/documents?workspace=${spaces.drives}`, { multipart: { file }, headers: { Origin: WEB } })
-  if (!document.ok()) throw new Error(await document.text())
-  await ask(ann, 'POST', `/knowledge?workspace=${spaces.drives}`, {
+  const know = `?workspace=${spaces.drives}`
+  const document = async (name, text, ...tags) => {
+    const body = new FormData()
+    body.append('file', new File([text], name))
+    for (const x of tags) body.append('tag', x)
+    const r = await ann.request.post(`${API}/knowledge/documents${know}`, { multipart: body, headers: { Origin: WEB } })
+    if (!r.ok()) throw new Error(await r.text())
+    return (await r.json()).id
+  }
+  const old = await document('Brake test specification 2025.md', SPECIFICATION.replace('30 %', '40 %'), 'Model A', 'Release 3')
+  await document('Brake test specification.md', SPECIFICATION, 'Model A', 'Release 4')
+  await ask(ann, 'POST', `/knowledge/marks${know}`, { ids: [old], outdated: true })
+  while ((await ask(ann, 'GET', `/knowledge/summary${know}`)).waiting) await wait(200)
+  await ask(ann, 'POST', `/knowledge${know}`, {
     kind: 'case', title: 'One front wheel locks before the other', symptom: 'In a hard stop only one front wheel locks, and the ABS works several times.',
-    cause: 'The tire of this wheel was worn, so it had less grip.', fix: 'New tires on both sides of the axle.', measurement_id: ids.roadworks,
+    cause: 'The tire of this wheel was worn, so it had less grip.', fix: 'New tires on both sides of the axle.', measurement_id: ids.roadworks, tags: ['Model A'],
   })
-  await ask(ann, 'POST', `/knowledge?workspace=${spaces.drives}`, { kind: 'rule', title: 'Supply voltage', text: 'BatteryVoltage must stay between 11.5 V and 15 V while the engine runs.' })
+  await ask(ann, 'POST', `/knowledge${know}`, { kind: 'rule', title: 'Supply voltage', text: 'BatteryVoltage must stay between 11.5 V and 15 V while the engine runs.' })
   // As a person does it: load the mapping file, and keep it.
   const { open } = tools(page, { ids, spaces })
   await open('vehicle', { lanes: ['VehicleSpeed'], bottom: 'vehicle' })

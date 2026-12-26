@@ -544,13 +544,17 @@ export interface KnowledgeEntry {
   pages: number | null
   size: number // letters
   details: { symptom?: string; cause?: string; fix?: string; text?: string; recording?: { id: string; filename: string } } // what was typed
+  tags: string[]
+  outdated: boolean // people still find it, the assistant not
+  state: 'waiting' | 'ready' | 'failed' // waiting: a document that the server reads soon
+  error: string | null
   by: string
   updated_at: string
 }
 export interface Passage { number: number; page: number | null; heading: string; text: string }
 export interface KnowledgeText extends KnowledgeEntry { parts: Passage[] }
 export interface KnowledgeHit extends Passage { entry: KnowledgeEntry }
-export interface KnowledgeInput { kind: 'case' | 'rule'; title: string; symptom?: string; cause?: string; fix?: string; text?: string; measurement_id?: string }
+export interface KnowledgeInput { kind: 'case' | 'rule'; title: string; symptom?: string; cause?: string; fix?: string; text?: string; measurement_id?: string; tags?: string[]; outdated?: boolean }
 
 /** A question to the assistant about a recording. The browser asks for each step. */
 export type AnalysisState = 'running' | 'done' | 'stopped' | 'failed'
@@ -576,8 +580,8 @@ export type Offer = { title: string } & (
 export interface Cause { title: string; why: string; likelihood: 'high' | 'medium' | 'low'; evidence: string[] }
 export interface Advice { kind: 'fix' | 'test'; text: string; why: string; evidence: string[] }
 export interface AnalysisResult { summary: string; causes: Cause[]; advice: Advice[]; offers: Offer[]; open: string[] }
-export interface Analysis extends AnalysisRow { error: string | null; steps: AnalysisStep[]; most_steps: number; result: AnalysisResult | null }
-export interface AnalysisInput { question: string; where: string; signals: string[]; start_ns?: number; end_ns?: number }
+export interface Analysis extends AnalysisRow { tags: string[]; error: string | null; steps: AnalysisStep[]; most_steps: number; result: AnalysisResult | null }
+export interface AnalysisInput { question: string; where: string; tags: string[]; signals: string[]; start_ns?: number; end_ns?: number }
 export type Match =
   | { status: 'found'; how: 'same' | 'link'; signal: MatchedSignal }
   | { status: 'question'; suggestions: MatchedSignal[]; likely?: boolean }

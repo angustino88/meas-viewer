@@ -1714,7 +1714,7 @@ on the original samples, and the AI gets the result. After 12 steps at most, or 
 
 | Step | What it does |
 |---|---|
-| **Search the knowledge** | The 6 best passages of the documents, cases and rules, and up to 5 fitting [automatic checks](#automatic-checks) with their conditions |
+| **Search the knowledge** | The 6 best passages of the documents, cases and rules with the tags under **Knowledge for**, and up to 5 fitting [automatic checks](#automatic-checks) with their conditions |
 | **Find signals** | Up to 30 signals by their names, messages and comments, also with [learned signals](#learned-signals) |
 | **Statistics** | Minimum and maximum with their times, mean and deviation, or the share of each state, of up to 10 signals |
 | **Search events** | Up to 5 conditions. The times of the first 20 events, with the values of other signals during the first 10 |
@@ -1745,7 +1745,7 @@ Every workspace has a **Knowledge**: under **Share**, or in **Assistant**. It wo
 
 | Kind | Content |
 |---|---|
-| **Document** | PDF, Word (`.docx`), Markdown or text (UTF-8), up to 20 MB and 1,000 pages. Several at once |
+| **Document** | PDF, Word (`.docx`), Markdown or text (UTF-8), up to 50 MB and 5,000 pages. Many at once, or a whole folder |
 | **Case** | Symptom, cause and fix, with a link to the recording. **This was it: save as case** fills it in from an answer of the assistant |
 | **Rule** | A limit, or anything else that is good to know |
 
@@ -1753,7 +1753,14 @@ Every workspace has a **Knowledge**: under **Share**, or in **Assistant**. It wo
 - The text is cut into passages of up to 1,200 letters, with their page or chapter. The search ranks them by words (BM25) and also finds other endings
   and parts of long words. It uses the same words in English and German for common parts, such as `brake` and `bremse`. There are no embeddings, so no other service is needed.
 - Everybody in the workspace can search and read it. Who can edit the workspace can add, change and delete. Workspaces do not share it, and it is deleted with the workspace.
-- A workspace has up to 2,000 entries with 10 million letters together. The same document is only added once.
+- A workspace has up to 5,000 entries with 150 million letters together, about 60,000 pages. The same document is only added once.
+- The browser sends the files, and the page has to stay open until then. A worker reads them (`checks`, when no recording is waiting) and goes on
+  after a restart. A file waits in `DATA_DIR/knowledge` until it was read. **Not readable** lists what had a problem. A folder that is chosen again
+  only sends what is missing.
+- An index in the database (table `knowledge_words`) has the passages of each word, so a search only reads its own words. Measured with 1,000 generated
+  documents (77 million letters) on PostgreSQL: below 0.1 s for a search, about 80 s to send and read all of them, and 280 MB in the database.
+- An entry has up to 10 **tags** of 30 characters, for the project, the vehicle and the version. When a folder is added, the names of its inner folders can
+  become tags. A filter finds the entries with all chosen tags. The assistant also uses those without a tag, but never what is marked as **outdated**.
 - The assistant sends the passages that fit its search to the AI. Do not add documents that your AI endpoint must not see.
 
 ### End-to-end protection in an ARXML file
@@ -2000,7 +2007,7 @@ one of the maker). DTCs that had a fault at any time come first. The history onl
 Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
                        │  └─── Redis ── Celery workers
                        │                  heavy: unpacking, MF4 and ByteSoup conversion, BLF/ASC indexing
-                       │                  checks: automatic checks, by the same workers when nothing heavy waits
+                       │                  checks: automatic checks and documents of the knowledge, by the same workers when nothing heavy waits
                        │                  light: DBC decoding, computed signals, bus health, cleanup
                        └── DuckDB ── Parquet on the local disk
 ```

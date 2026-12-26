@@ -1351,6 +1351,8 @@ You see each step as it happens. This can take some minutes, and you can go on w
 
 The assistant knows which signals are in your graph and which time you look at. So zoom to the interesting place before you ask.
 
+With **Knowledge for** you say which [tags](#knowledge-tags) count, such as your vehicle and its version. The assistant then only uses knowledge that has all of them, and what has no tag at all. This choice stays for your next questions in this workspace. You only see it if the knowledge has tags.
+
 ## Read the answer {#assistant-answer}
 
 | Part | What it says |
@@ -1387,7 +1389,7 @@ It chooses from these steps, at most 12 for a question:
 
 It works with the original samples. It does not look into the internet, and it changes nothing: only you add a signal, bookmark or case.
 
-**What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the times of events, faults on the bus, trouble codes, and passages of your knowledge. The texts of bookmarks are sent too, and the names of automatic checks that have found something. **Never** curves, single frames, file names, or who you are. Under **What the assistant did** you see the exact text of each result.
+**What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the times of events, faults on the bus, trouble codes, and passages of your knowledge with their titles and tags. The texts of bookmarks are sent too, and the names of automatic checks that have found something. **Never** curves, single frames, file names, or who you are. Under **What the assistant did** you see the exact text of each result.
 
 With **Look only in** you limit which messages the assistant may see: `ESP*, CAN 1` only uses these, and `-Diag*` leaves these out.
 
@@ -1402,12 +1404,37 @@ Open it with **Knowledge** in **Assistant**, or with **Knowledge** under **Share
 | Click | To add |
 |---|---|
 | **Add documents** | Specifications, test procedures or manuals as PDF, Word (.docx), Markdown or text |
+| **Add a folder** | All documents in a folder of your computer, also in the folders inside of it |
 | **New case** | A solved problem: symptom, cause and fix |
 | **New rule** | A limit or something that is good to know, such as “The supply voltage must stay above 11 V” |
 
 - Type words into the search to find the passage, with its page or chapter. Click it to read it in its document. **All entries** goes back to the list.
-- Meadas keeps only the text of a document. Pictures are not read, so a scanned PDF needs text recognition (OCR) first.
-- The pencil changes an entry, and the bin deletes it. Everybody who can edit the workspace can add, change and delete.
+- The pencil in an entry changes it, and the bin deletes it. Everybody who can edit the workspace can add, change and delete.
+
+## Add many documents {#knowledge-many}
+
+You can add a thousand documents at once.
+
+1. Click **Add a folder** and choose the folder.
+2. Enter **Tags** that all of these documents get, such as the project. You can also leave this empty.
+3. If there are folders inside, their names can become tags too, for example `Model A` and `Release 4`. Remove the check mark if you do not want this.
+4. Click **Add the documents**.
+
+![A folder was chosen: its inner folders become tags](knowledge-add.png)
+
+Keep the page open while it is sending. You can close this window and go on working. Then the server reads the documents by itself, and you can close the page too.
+
+- Did the connection break, or did you click **Stop**? Choose the same folder again. Documents that are there already are skipped.
+- **Not readable** shows the documents that had a problem, each with its reason. Meadas keeps only the text of a document. Pictures are not read, so a scanned PDF needs text recognition (OCR) first. Then add it again.
+
+## Tags and old versions {#knowledge-tags}
+
+A limit of one vehicle or version can be wrong for another one. Tags keep them apart.
+
+- Give an entry tags for its project, vehicle and version, with commas between them: `Model A, Release 4`. Without a tag, it is for everything.
+- Click tags above the list to see only the entries that have all of them. This works for the search too.
+- To change many entries, set the check marks on the left, or **Select all**. Then type a tag and click **Add tag**, or click a tag under **Take a tag away**.
+- **Mark as outdated** is for old versions. You still find them, but the [assistant](#assistant) does not use them any more. **Not outdated** takes this back.
 
 ::: tip
 Write rules with the names of the signals as in the recording. Then the assistant knows what to check.
@@ -1570,8 +1597,8 @@ The installation, the login and all settings of the server are described in the 
 | Windows that work together | 50 |
 | Values in one export | 10 million |
 | Questions to the assistant | 100 for each recording |
-| Knowledge of a workspace | 2,000 entries with 10 million letters together, about 4,000 pages |
-| A document in the knowledge | 20 MB, 1,000 pages |
+| Knowledge of a workspace | 5,000 entries with 150 million letters together, about 60,000 pages |
+| A document in the knowledge | 50 MB, 5,000 pages |
 | Messages in **Diagnostics** | The first 100,000 |
 | Open requests of a person in **Feedback** | 100 |
 | Pictures in a request | 5 at once, 50 with all comments, 5 MB each |

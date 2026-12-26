@@ -55,7 +55,7 @@ it('starts with what the user looks at', () => {
 })
 
 const analysis: Analysis = {
-  id: 'x', question: 'Why <b>slow</b>?', state: 'done', by: 'Ann', mine: true, created_at: '2026-12-01T10:00:00Z', error: null, most_steps: 12,
+  id: 'x', question: 'Why <b>slow</b>?', state: 'done', by: 'Ann', mine: true, created_at: '2026-12-01T10:00:00Z', tags: ['ID.4', '<b>'], error: null, most_steps: 12,
   steps: [{ id: 'E1', title: 'Statistics', why: 'To see it', detail: 'EngineSpeed', state: 'done', text: '<script>alert(1)</script>', signals: ['a'], ranges: [], sources: [], recordings: [{ name: 'R1', id: 'm2', filename: 'b&b.blf' }] }],
   result: {
     summary: 'It is "slow".', open: [], offers: [events],
@@ -69,6 +69,7 @@ it('makes a page of the report in which no text is code', () => {
   expect(page).not.toMatch(/<script|<b>slow|<i>/)
   for (const text of ['&lt;script&gt;', 'a&lt;i&gt;.blf', 'R1: b&amp;b.blf', 'Air leak <span class="muted">(likely)</span>', 'href="#E1"', 'No evidence in this recording.', 'Search events: Engine State = Running']) expect(page).toContain(text)
   expect(page.indexOf('Replace the hose')).toBeLessThan(page.indexOf('Further tests'))
+  expect(page).toContain('Knowledge for ID.4, &lt;b&gt;')
   expect(page).not.toContain('What is still open')
   expect(reportPage({ ...analysis, result: null }, 'a.blf', groups)).toContain('What the assistant has done')
   expect(reportName('drive.1.blf', 'Why does it  stall? Ü!')).toBe('drive.1_why_does_it_stall_ü.html')
