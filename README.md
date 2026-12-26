@@ -425,7 +425,8 @@ recording shows it at the top. The cross hides it for this recording, in this br
 | Move in time | Shift+drag, Shift+wheel, or drag the window in the overview |
 | Scale one Y axis | Wheel over the axis; drag the axis to move it; double-click to fit |
 | Combine signals | Drag a signal from the list or legend onto a lane; drop it on the time axis for a new lane |
-| Use one or two probes | **1 probe** and **2 probes** in the toolbar, or `.` and `,`. The same one again switches the probes off |
+| Use one or two probes | **1 probe** and **2 probes** in the toolbar, or `.` and `,`. The same one again switches the probes off. A new recording has one, and one that was opened before has those that were left |
+| Play the recording | The play button in the toolbar, or `Shift` `Space`, moves P1 at 0.1 to 10 times the recorded speed. The graph turns the page when P1 comes to its end |
 | Move a probe | Drag it, use the arrow keys, or type the time in the toolbar |
 | Read a signal at a probe | Hold the probe and move up or down: the signal closest to the pointer shows its value, and the difference with two probes. With **Selected** (`O`), it is always the selected signal |
 | Move both probes | Hold one with the left button, and press the middle button too; or `Ctrl` `Shift` with the arrow keys |
@@ -454,7 +455,7 @@ recording shows it at the top. The cross hides it for this recording, in this br
 | Learn the viewer | **Guide** at the top right, or `Shift` `F1` |
 | Say which signals are counters or checksums | **Bus health**, then **Counter and CRC names** |
 | Find the same in other recordings | **Events**, **Search in other recordings**, tick the files, **Search**. Click a hit to open its recording there |
-| Find events | **Events** tab: choose signals and limits, then click a result to put P1 and P2 on it; `N` and `Shift` `N` go to the next and previous one |
+| Find events | **Events** tab: choose signals and limits, then click a result to put P1 on its start, and P2 on its end when two probes are on; `N` and `Shift` `N` go to the next and previous one |
 | Check many signals for a fault | **Events**: type `*_Status` as the signal and `Failed` as the value, see [Many signals at once](#many-signals-at-once) |
 | Draw many signals | Search, then **Add all matches**, or **Add all** on a group (up to 500 signals) |
 | See only some of them | Select them and press `-`; press `-` again to see all. `Shift` `-` shows the others in gray |
@@ -902,7 +903,7 @@ To see which of many status signals has failed, type a name with `*` or `?` inst
 pick **Any of the … signals that match**. Then type a state such as `Failed`, or a number, and click **Search**.
 
 - **Signals** lists every signal that matches: how often the condition was true, when for the first time and how long in total, or **Never**.
-  A click puts P1 and P2 on the first time, the plus draws the signal, and the magnifier lists every time of this signal alone.
+  A click puts P1, and P2 when two probes are on, on the first time, the plus draws the signal, and the magnifier lists every time of this signal alone.
 - **Events** lists the time ranges in which at least one of them was true, with the names. Faults that overlap are one event.
   **For at least** is about this event, not about each signal.
 - **Not checked** says why a signal could not be answered, for example because it has no state `Failed` or no samples. It does not mean that it was fine.
@@ -1327,7 +1328,7 @@ Some rows as an example:
 
 Write the conditions in **Events**, click **Search in other recordings** and tick the files. The results have a row for each
 recording, with the number of hits, their total and longest duration and the range of the signals. Below it are the hits of
-the chosen recording. A click on one opens the recording with its signals in the graph, P1 and P2 on the hit, and the same
+the chosen recording. A click on one opens the recording with its signals in the graph, P1 on the hit, and the same
 search in its **Events**.
 
 - **Also show** adds signals that are not in the conditions, for example the gear or a temperature at that moment.

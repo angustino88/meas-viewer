@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { formatDelta, formatSeconds, parseSeconds } from '../../shared/format'
 import { IconButton, type IconName } from '../../shared/ui'
+import { PlayButton, PlaySpeed } from '../analysis/PlayControls'
 import { type Command, hint, run } from '../workspace/shortcuts'
 import { type ProbeName, useWorkspace } from '../workspace/store'
 import { dataTime } from './scaling'
@@ -58,14 +59,15 @@ export function Toolbar() {
         <Tool icon="video" command="video" disabled={empty} />
       </div>
       <span className="spacer" />
-      {probes && probeCount > 0 && (
-        <div className="probe-times">
+      <div className="probe-times">
+        <div className="tool-group play"><PlayButton /><PlaySpeed /></div>
+        {probes && probeCount > 0 && <>
           <ProbeTime name="p1" />
           {probeCount === 2 && <ProbeTime name="p2" />}
           {probeCount === 2 && <span title={`Time from P1 to P2${probes.p1 === probes.p2 ? '' : `, 1/Δt = ${frequency(probes.p2 - probes.p1)}`}`}><b>Δt</b> {formatDelta(probes.p2 - probes.p1)}</span>}
           {probeCount === 2 && probes.p1 !== probes.p2 && <span className="frequency" title="1 / Δt"><b>1/Δt</b> {frequency(probes.p2 - probes.p1)}</span>}
-        </div>
-      )}
+        </>}
+      </div>
     </div>
   )
 }

@@ -160,14 +160,14 @@ const done = (id: string) => ({
   problem: undefined, ...readHits(question, [is(mph), is(german), none], hits),
 }) as ReturnType<typeof useSearch.getState>['rows'][number]
 
-it('opens a hit with its signals, both probes and the same search in Events', () => {
+it('opens a hit with its signals, P1 and the same search in Events', () => {
   const there = [group('Stat', [signal('s2', 'VehSpd', 'mph'), signal('b2', 'Bremse', '', german.value_table)])]
   useSearch.setState({ question, rows: [done('x')], open: true })
   useLayout.setState({ bottom: null })
   setOpened('x', () => there)
   openHit(done('x'), 0)
   const { probes, signals } = useWorkspace.getState()
-  expect(probes).toEqual({ p1: 10 * S, p2: 14 * S })
+  expect(probes!.p1).toBe(10 * S)
   expect(Object.keys(signals)).toEqual(['s2', 'b2'])
   expect(useLayout.getState().bottom).toBe('events')
   expect(useEvents.getState().query!.conditions[1]).toEqual({ signal_id: 'b2', operator: '=', value: 2 })

@@ -74,12 +74,12 @@ it('forgets signals whose DBC file was detached', () => {
 
 it('leaves P2 off for those who work with one probe', () => {
   useWorkspace.getState().setDuration(100 * S)
-  useWorkspace.getState().setProbeCount(1)
   showRange({ start_ns: 50 * S, end_ns: 51 * S })
   expect(useWorkspace.getState()).toMatchObject({ probeCount: 1, probes: { p1: 50 * S, p2: 75 * S } })
 })
 
 it('puts the probes on an event, and undoes it in one step', () => {
+  useWorkspace.getState().setProbeCount(2)
   useEvents.setState({ result: found([10, 12], [50, 51]) })
   showEvent(1)
   const { probes, view, activeProbe } = useWorkspace.getState()

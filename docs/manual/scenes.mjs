@@ -253,6 +253,12 @@ export const SCENES = {
     await open('vehicle', { lanes: [['VehicleSpeed'], ['BrakePressure', 'BrakePedalPressure'], ['LongAccel']], view: [58, 76], p1: 64.9, p2: 68.3, list: false, select: 'VehicleSpeed' })
     return around('.graph', 0)
   },
+  'play-graph': async ({ open, size, around, inside }) => {
+    await size(1240, 560)
+    await open('vehicle', { lanes: ['VehicleSpeed', 'BrakePressure', 'LongAccel'], view: [58, 76], p1: 66.9, list: false })
+    await inside('features/analysis/play', ({ usePlay }) => usePlay.setState({ playing: true })) // P1 stands still for the picture
+    return around('.graph', 0)
+  },
   samples: async ({ open, size, around, page }) => {
     await size(1240, 460)
     await open('mf4', { lanes: [['VehicleSpeed'], ['LongAccel']], view: [23.9, 24.15], p1: 24.02, list: false, select: ['VehicleSpeed', 'LongAccel'] })

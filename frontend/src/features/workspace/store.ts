@@ -122,7 +122,7 @@ const withoutEmpty = (panes: Pane[]) => panes.filter((p) => p.signals.length)
 
 const initial = {
   signals: {}, panes: [], duration: null, compared: [], full: null, view: null, probes: null,
-  probeCount: 2 as const, activeProbe: 'p1' as const, dragging: false, method: 'previous' as const,
+  probeCount: 1 as const, activeProbe: 'p1' as const, dragging: false, method: 'previous' as const,
   active: null, selected: [], yRanges: {}, bands: {}, history: [], home: null, spans: {}, seeking: true, removed: [], samples: true,
   axisMode: 'xy' as const, single: false, show: 'all' as const, grid: true, yAxis: true,
 }
