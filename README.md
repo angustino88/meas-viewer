@@ -1830,9 +1830,11 @@ if there are several.
 **What is not sent:** samples, names of files and users. Signals that only differ in a number, such as those of 40 objects, are sent as
 one line. If the list is still too long, the viewer compares all signals and the AI only gets those that fit best. The viewer says how many. It
 looks for typical parts of names, such as `yaw`, `gier` and `psi`, in the names, messages and comments. For an input of the vehicle view it knows
-them, for other signals it asks the AI first. It also looks for names and comments that say it with whole words, in English or German: `xK_7` with
-the comment “Wheel speed front left”. Signals with cryptic names and no comment cannot be found this way. Every wanted signal gets the same share of the list, and signals whose unit does not
-fit are left out. This also works with a million signals: in a test, the viewer needed up to 12 s for 276,000 signals and 40 s for a million.
+them, for other signals it asks the AI first. It also looks for whole words, in English or German, in the name, message, comment (the description in a DBC, ARXML or measurement file) and
+texts of the states, also when only all of them together say it: `xK_7` with the comment “Wheel speed front left”, or with the states “Low beam off” and
+“Low beam on”. Of a long comment or a long list of states, the AI gets the part that fits. Signals with a cryptic name and nothing else that says
+what they are cannot be found this way. Every wanted signal gets the same share of the list, and signals whose unit does not
+fit are left out. This also works with a million signals: in a test, the viewer needed up to 17 s for 276,000 signals and 40 s for a million.
 
 **What it costs:** with the 40,000 characters, a question has at most about 15,000 tokens, however many signals the recording has.
 A search is one question for each recording or description, or two if the AI has to say how the names could look. **Ask the AI** in the vehicle view is two.

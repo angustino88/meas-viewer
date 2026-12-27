@@ -10,9 +10,10 @@ import math
 import re
 from bisect import bisect_right
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from itertools import accumulate, batched, islice
+from types import MappingProxyType
 from typing import Annotated, Literal
 
 from pydantic import BeforeValidator
@@ -46,7 +47,11 @@ MOST_ALIKE = 500  # signals of a message. The name of a larger one says too litt
 MOST_RANKED = 2000  # signals with the same piece
 MOST_IDS = 5000  # in one query
 MOST_SAYING = 5000  # signals with the most words of a phrase
+TOGETHER = 0.9  # when only the name, message, comment and states together say it
+MOST_STATES = 50  # texts of one signal
+MOST_OF_COMMENT = 80  # letters for the AI
 _DIGITS = re.compile(r"\d+")
+_SENTENCES = re.compile(r"[.;:!?\n]\s+|,\s+|\s[-–]\s|[()\n]")
 
 
 def _whole(number: object) -> int:
@@ -133,16 +138,27 @@ def _short(text: str, most: int) -> str:
     return text if len(text) <= most else text[: most - 1] + "…"
 
 
-def _written(line: Line, sources: bool) -> str:
+def _written(
+    line: Line,
+    sources: bool,
+    parts: Mapping[str, tuple[float, str]] = MappingProxyType({}),
+) -> str:
     x = next(iter(line.rows.values()))
-    texts = ", ".join(f"{k}={v}" for k, v in list((x.value_table or {}).items())[:8])
-    parts = [line.name, line.group, x.unit, _short(x.comment, 80), _short(texts, 120)]
+    comment, states = x.comment, list((x.value_table or {}).items())
+    # There is no room for all of a long comment or table, so the part that counts comes first.
+    part = max((parts[row.id] for row in line.rows.values() if row.id in parts), default=(0, ""))[1]
+    if len(comment) > MOST_OF_COMMENT and part in comment:
+        comment = part or comment
+    if part:
+        states.sort(key=lambda state: str(state[1]).strip() != part)
+    texts = ", ".join(f"{k}={v}" for k, v in states[:8])
+    told = [line.name, line.group, x.unit, _short(comment, MOST_OF_COMMENT), _short(texts, 120)]
     if sources:
-        parts.append(x.source)
+        told.append(x.source)
     if "" not in line.rows:
         numbers = sorted(map(int, line.rows))
-        parts[0] += f" ({{n}} is {numbers[0]} to {numbers[-1]})"
-    return "|".join(_short(p, 200) for p in parts).rstrip("|")
+        told[0] += f" ({{n}} is {numbers[0]} to {numbers[-1]})"
+    return "|".join(_short(p, 200) for p in told).rstrip("|")
 
 
 class _Where:
@@ -278,7 +294,7 @@ def listing(signals: _Signals, topics: list[_Topic], asker: ai.Asker) -> Listing
     lines = lines_of(found.with_alike({i for one in ranked for i in one}))
     at = {x.id: i for i, line in enumerate(lines) for x in line.rows.values()}
     in_lines = [[at[id] for i in one if (id := found.rows[i].id) in at] for one in ranked]
-    written = [_written(line, signals.sources) for line in lines]
+    written = [_written(line, signals.sources, found.parts) for line in lines]
     return _listed(signals, lines, written, _in_turn(in_lines))
 
 
@@ -326,8 +342,8 @@ def _where_in(texts: list[str], pieces: Iterable[str]) -> Iterator[tuple[str, in
 
 
 class _Hits:
-    """The signals that have one of the pieces, in the name or beside it: in the message or the
-    comment. The others are forgotten at once, because there can be a million."""
+    """The signals that have one of the pieces, in the name or beside it: in the message, the
+    comment or a state. The others are forgotten at once, because there can be a million."""
 
     def __init__(self, rows: Iterable[Row], pieces: set[str]):
         self.rows: list[Row] = []
@@ -335,6 +351,7 @@ class _Hits:
         self.inside: dict[str, list[int]] = defaultdict(list)
         self.beside: dict[str, list[int]] = defaultdict(list)
         self._words: dict[str, set[int]] = {}
+        self.parts: dict[str, tuple[float, str]] = {}  # that say best what is looked for
         long = [p for p in pieces if len(p) > 2]
         for part in batched(rows, PORTION, strict=False):
             self.all += len(part)
@@ -343,7 +360,7 @@ class _Hits:
                 # "ay" is a word of its own in "ESP_ay", but not in "Relay".
                 if len(p) > 2 or p in split_words(part[i].name):
                     hits.append((self.inside, p, i))
-            about = [f"{x.group} {x.comment}" for x in part]
+            about = [_beside(x) for x in part]
             # Often many have the same one, such as those of a task of a control unit.
             same: dict[str, list[int]] = defaultdict(list)
             for i, text in enumerate(about):
@@ -398,8 +415,8 @@ class _Hits:
         return [i for _, i in heapq.nsmallest(MOST_RANKED, several)]
 
     def saying(self, topic: _Topic, most: int) -> list[int]:
-        """The rows whose name or comment says it with whole words: "xK_7" with the comment
-        "Wheel speed front left". Each phrase in turn, because an object has many values."""
+        """The rows whose name, message, comment or states say it with whole words: "xK_7" with
+        the comment "Wheel speed front left". Each phrase in turn: an object has many values."""
         wanted = list(dict.fromkeys(filter(None, map(words_in, topic.phrases))))
         return list(islice(_in_turn([self._saying(x, topic.units) for x in wanted]), most))
 
@@ -420,11 +437,13 @@ class _Hits:
             unit = kind_of(x.unit)
             if units and unit and unit not in units:
                 continue
-            points = max(_says(rare, x.name), _says(rare, x.comment))
+            points, part = _best_said(rare, x)
             points += 0.1 if units and unit else 0
             shape = (*_shape(x), _DIGITS.sub("0", x.comment))
             if points > LEAST_SAID and (shape not in best or (-points, i) < best[shape]):
                 best[shape] = -points, i
+                if part and points > self.parts.get(x.id, (0.0, ""))[0]:
+                    self.parts[x.id] = points, part
         return [i for _, i in sorted(best.values())]
 
     def _having(self, word: str) -> set[int]:
@@ -440,12 +459,17 @@ class _Hits:
         return [x for x in self.rows if _shape(x) in shapes]
 
 
+def _beside(x: Row) -> str:
+    """All that is written about a signal, except for its name"""
+    return " ".join((x.group, x.comment, *_states_of(x)))
+
+
 def _shape(x: Row) -> tuple[str, str, str, str]:
     return _DIGITS.sub("0", x.name), _DIGITS.sub("0", x.group), x.source, x.unit
 
 
 def _points(x: Row, topic: _Topic, rare: dict[str, float]) -> float:
-    name, about = x.name.casefold(), f"{x.group} {x.comment}".casefold()
+    name, about = x.name.casefold(), _beside(x).casefold()
     inside = {p for p in rare if p in name}
     if any(len(p) < 3 for p in inside):
         words = split_words(x.name)
@@ -462,11 +486,40 @@ def _written_as(word: str) -> set[str]:
     return {p for p in some if not any(q != p and q in p for q in some)}
 
 
-def _says(wanted: dict[str, float], text: str) -> float:
-    """1 if the text has these words and no others, 0 if it has none of them. Another word that is
-    usual in names, such as torque, says that something else is meant. "Filtered" does not."""
-    there = {w for w in words_in(text) if not w.isdigit()}
-    if not (said := math.fsum(wanted[w] for w in there if w in wanted)):
+def _best_said(wanted: dict[str, float], x: Row) -> tuple[float, str]:
+    """How well a signal says it, and which part of its comment or which state does. The words can
+    be spread: WheelSpeed with the comment "Front left", or Blinker with the states left and right.
+    A long comment can say it in one of its sentences."""
+    name, states = _words_of(x.name), _states_of(x)
+    beside = _words_of(x.group).union(*map(_words_of, states))
+    best = max(_says(wanted, name), TOGETHER * _says(wanted, name, beside)), ""
+    comment = (x.comment, *_SENTENCES.split(x.comment)) if x.comment else ()
+    for part in dict.fromkeys((*comment, *states)):
+        there = _words_of(part)
+        points = max(_says(wanted, there), TOGETHER * _says(wanted, name | there, beside))
+        if points > best[0]:
+            best = points, part.strip()
+    return best
+
+
+def _states_of(x: Row) -> list[str]:
+    return list(map(str, islice((x.value_table or {}).values(), MOST_STATES)))
+
+
+def _words_of(text: str) -> frozenset[str]:
+    """Also of WheelSpeeds, as a message with all of them is called"""
+    some = (w for w in words_in(text) if not w.isdigit())
+    return frozenset(w[:-1] if w[-1] == "s" and is_usual(w[:-1]) else w for w in some)
+
+
+def _says(
+    wanted: dict[str, float], there: frozenset[str], beside: frozenset[str] = frozenset()
+) -> float:
+    """1 if these are the wanted words and no others, 0 if it is none of them. Another word that is
+    usual in names, such as torque, says that something else is meant. "Filtered" does not, and
+    the message, which is `beside`, has other signals too."""
+    said = math.fsum(points for w, points in wanted.items() if w in there or w in beside)
+    if not said:
         return 0.0
     others = math.fsum(0.5 if is_usual(w) else 0.1 for w in there if w not in wanted)
     return 2 * said / (math.fsum(wanted.values()) + said + others)

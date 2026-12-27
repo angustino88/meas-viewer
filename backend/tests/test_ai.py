@@ -394,6 +394,53 @@ def test_comments_that_say_it_are_shown(monkeypatch, endpoint):
     assert all(x in shown.text for x in says) and "T99" not in shown.text
 
 
+@pytest.mark.parametrize(
+    ("name", "group", "comment"),
+    [
+        ("WheelSpeed_q", "M", "Front left"),
+        ("vFL_q", "M", "Wheel speed"),
+        ("xK_q", "WheelSpeeds", "Front left"),
+        ("FrontLeft_q", "WheelSpeeds", ""),
+        (
+            "xK_q",
+            "M",
+            "This signal is sent by the brake control unit every 10 ms. It contains the wheel speed"
+            " at the front left, corrected with the tire radius, and is 0 if the voltage is low",
+        ),
+    ],
+)
+def test_the_name_message_and_comment_say_it_together(monkeypatch, name, group, comment):
+    monkeypatch.setattr(get_settings(), "ai_list_chars", 4000)
+    two = [f"{chr(97 + i % 26)}{chr(97 + i // 26)}" for i in range(500)]
+    rows = [row(i, f"WheelBeamSteer{x}", comment="Light wheel torque") for i, x in enumerate(two)]
+    rows.append(row("it", name, group, "km/h", comment))
+    shown = ai_signals.listing(Signals(rows), ai_signals._car_topics({}, {}), SOMEBODY)
+    assert name in {x.name for x in shown.lines}
+    # Of a long comment, the AI sees the sentence that says it.
+    assert len(comment) < 80 or "It contains the wheel speed at the front left" in shown.text
+
+
+@pytest.mark.parametrize(
+    ("name", "group", "states"),
+    [
+        ("xK_q", "M", ["Low beam off", "Low beam on"]),
+        ("xK_q", "Blinker", ["Off", "Left", "Right"]),
+        ("GearLever_q", "M", ["Park", "Reverse", "Neutral", "Drive"]),
+        ("xK_q", "M", [*(f"Reserved {x}" for x in "abcdefghijkl"), "High beam on"]),
+    ],
+)
+def test_the_texts_of_the_states_say_it_too(monkeypatch, name, group, states):
+    monkeypatch.setattr(get_settings(), "ai_list_chars", 4000)
+    two = [f"{chr(97 + i % 26)}{chr(97 + i // 26)}" for i in range(500)]
+    rows = [row(i, f"WheelBeamSteer{x}", comment="Light wheel torque") for i, x in enumerate(two)]
+    it = row("it", name, group)
+    it.value_table = {str(i): x for i, x in enumerate(states)}
+    shown = ai_signals.listing(Signals([*rows, it]), ai_signals._car_topics({}, {}), SOMEBODY)
+    assert name in {x.name for x in shown.lines}
+    # The AI only sees some of many states, but the one that says it.
+    assert states[-1] in shown.text
+
+
 def test_numbered_names_with_other_comments_stay_apart():
     rows = [row(i, f"T{i}", comment=f"Value {x}") for i, x in enumerate("abcdefgh")]
     assert len(ai_signals.lines_of(rows)) == 8
@@ -402,10 +449,14 @@ def test_numbered_names_with_other_comments_stay_apart():
 
 
 def test_words_of_a_phrase():
-    says, wanted = ai_signals._says, {"yaw": 0.8, "rate": 0.3}
-    assert says(wanted, "YawRate") == 1 and says(wanted, "Gierrate") == 1
-    assert says(wanted, "Yaw rate, filtered") > 0.9 > says(wanted, "Yaw rate, brake torque")
-    assert says(wanted, "yaw") > says(wanted, "rate") > says(wanted, "torque") == 0
+    wanted = {"yaw": 0.8, "rate": 0.3}
+
+    def says(text):
+        return ai_signals._says(wanted, ai_signals._words_of(text))
+
+    assert says("YawRate") == 1 and says("Gierrate") == 1
+    assert says("Yaw rate, filtered") > 0.9 > says("Yaw rate, brake torque")
+    assert says("yaw") > says("rate") > says("torque") == 0
 
 
 def test_a_recording_with_very_many_signals(client, drive, endpoint, monkeypatch):
