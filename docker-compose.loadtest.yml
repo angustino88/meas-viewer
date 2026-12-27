@@ -8,7 +8,7 @@ name: meadas-loadtest
 
 services:
   loadtest:
-    image: meas-viewer-backend-loadtest
+    image: meadas-backend-loadtest
     build:
       context: .
       dockerfile: infra/backend.Dockerfile

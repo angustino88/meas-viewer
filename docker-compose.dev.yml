@@ -14,7 +14,7 @@ x-company-ca: &company-ca
     create_host_path: false # a wrong path is an error, not a new folder
 
 x-backend: &backend
-  image: meas-viewer-backend
+  image: meadas-backend
   build:
     context: .
     dockerfile: infra/backend.Dockerfile
@@ -68,7 +68,7 @@ x-backend: &backend
 
 # See "Backup" in README.md. Both only run when they are asked for, see "profiles".
 x-backup: &backup
-  image: meas-viewer-backup
+  image: meadas-backup
   build:
     context: .
     dockerfile: infra/backup.Dockerfile
@@ -104,7 +104,7 @@ x-after-migration: &after-migration
 services:
   web:
     container_name: meadas-frontend # the service stays "web": a new service name leaves the old container on the port
-    image: meas-viewer-web
+    image: meadas-frontend
     build:
       context: .
       dockerfile: infra/web.Dockerfile
