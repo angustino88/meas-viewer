@@ -1,12 +1,13 @@
-import { useEffect } from 'react'
+import { useTitle } from '../../shared/title'
 import { Icon, Notice, Spinner, ThemeButton } from '../../shared/ui'
 import { useMe } from '../login/Login'
 import { UserMenu } from '../account/UserMenu'
+import { Brand } from '../spaces/Brand'
 import { BoardView } from './BoardView'
 import { FeedbackButton } from './FeedbackButton'
-import { addressOf, KINDS, nameOf } from './feedback'
+import { addressOf, nameOf } from './feedback'
 import { useOwn } from './queries'
-import { RequestDialog, StateTag } from './RequestDialog'
+import { KindTag, RequestDialog, StateTag } from './RequestDialog'
 import { openFeedback } from './state'
 
 const date = (text: string) => new Date(text).toLocaleDateString('en-GB', { dateStyle: 'medium' })
@@ -16,16 +17,11 @@ export function FeedbackPage({ board: wanted, number }: { board: boolean; number
   const admin = useMe().data?.user.role === 'admin'
   const board = wanted && admin
   const go = (address: string) => { location.hash = address }
-  useEffect(() => {
-    const before = document.title
-    document.title = `${board ? 'Feedback board' : 'Your requests'} · Meadas`
-    return () => { document.title = before }
-  }, [board])
+  useTitle(number !== null && `Request ${nameOf({ number })}`, board ? 'Feedback board' : 'Your requests')
   return (
     <div className="files feedback-page">
       <header className="appbar">
-        <Icon name="wave" size={20} />
-        <h1>Meadas</h1>
+        <Brand />
         <span className="spacer" />
         <FeedbackButton />
         <ThemeButton />
@@ -59,7 +55,7 @@ function Own({ open }: { open: (number: number) => void }) {
             <tr key={x.id}>
               <td className="muted">{nameOf(x)}</td>
               <td><button type="button" className="link feedback-title" onClick={() => open(x.number)}>{x.title}</button>{x.unseen && <span className="news-count" title="The state has changed, or there is an answer">Updated</span>}</td>
-              <td><span className="feedback-kind"><Icon name={KINDS[x.kind].icon} /> {KINDS[x.kind].label}</span></td>
+              <td><KindTag kind={x.kind} /></td>
               <td><StateTag state={x.state} /></td>
               <td className="right">{x.comments || '–'}</td>
               <td className="right">{date(x.created_at)}</td>

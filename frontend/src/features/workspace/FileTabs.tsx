@@ -118,20 +118,21 @@ function Choose({ shown, done }: { shown: Measurement; done: () => void }) {
   const [search, setSearch] = useState('')
   const [chosen, setChosen] = useState<string[]>([])
   const now = useOpenFiles((s) => (filesWith(shown.id, s).length ? s.files : null))
-  const { list, others, found, placeOf } = useOtherRecordings(shown.id, search, (m) => !!now?.some((f) => f.id === m.id))
-  const linked = useOpenFiles((s) => s.linked) || !now // the first one that is added here is linked, see addFiles
+  const { list, others, found, placeOf, bar, none } = useOtherRecordings(shown.id, search, (m) => !!now?.some((f) => f.id === m.id))
+  const [linked, setLinked] = useState(useOpenFiles.getState().linked && !!now)
   const room = MOST_FILES - (now?.length ?? 1)
   function submit(e: FormEvent) {
     e.preventDefault()
     const files = others?.filter((m) => chosen.includes(m.id)) ?? []
     if (!files.length) return
     done()
-    addFiles(shown, files)
+    addFiles(shown, files, linked)
   }
   return (
     <form className="compare-list" onSubmit={submit}>
-      <p>One file is shown at a time, and the tabs above change to another one. {linked ? 'The signals, the time and the panels stay the same.' : 'Every file opens as you have left it. To take the signals and the time along, tick “Same signals and view” there.'}</p>
+      <p>Each file gets a tab above, and one is shown at a time. To draw several files in one graph, use Compare.</p>
       <label className="search"><Icon name="search" /><input type="search" placeholder="Search files" aria-label="Search files" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
+      {bar}
       {list.error && <Notice tone="error">{list.error.message}</Notice>}
       {!list.data && !list.error && <Spinner label="Loading files" />}
       <ul>
@@ -147,9 +148,10 @@ function Choose({ shown, done }: { shown: Measurement; done: () => void }) {
           )
         })}
       </ul>
-      {found?.length === 0 && <p className="empty">{others!.length ? `No file matches “${search}”.` : 'There is no other recording. Upload one on the page with all files.'}</p>}
+      {found?.length === 0 && <p className="empty">{others!.length ? none : 'There is no other recording. Upload one on the page with all files.'}</p>}
       <footer>
-        <span className="muted small">{chosen.length >= room ? `Up to ${MOST_FILES} files can be open together.` : 'To draw several files in one graph, use Compare.'}</span>
+        <label className="inline" title="Signals, lanes, colors, limits, time, probes and panels go along to the other files. Without it, every file opens as you left it."><input type="checkbox" checked={linked} onChange={(e) => setLinked(e.target.checked)} /> Same signals and view</label>
+        {chosen.length >= room && <span className="muted small">Up to {MOST_FILES} files can be open.</span>}
         <button type="submit" className="primary" disabled={!chosen.length}>{chosen.length > 1 ? `Open ${chosen.length} files` : 'Open'}</button>
       </footer>
     </form>

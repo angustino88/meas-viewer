@@ -3,7 +3,7 @@ import { queryClient } from '../../api/queryClient'
 import type { Group, SignalInfo } from '../../api/types'
 import { arrive, arriving, bringBack, leave, prepare, rebase } from './carry'
 import { capture, type Session } from './display'
-import { addFiles, closeDeleted, closeFile, filesWith, keepOpen, openedFiles, openFile, openTogether, stepFile, useOpenFiles } from './openFiles'
+import { addFiles, closeDeleted, closeFile, filesWith, keepOpen, openedFiles, openFile, openInTabs, openTogether, stepFile, useOpenFiles } from './openFiles'
 import { openRecording, useLayout } from './shortcuts'
 import { useWorkspace } from './store'
 
@@ -181,7 +181,7 @@ it('steps through the open files, adds and closes them', () => {
   expect(filesWith(A).map((f) => f.id)).toEqual([A, C])
   closeFile(C)
   expect(filesWith(A)).toEqual([]) // open alone
-  addFiles(file(A), [file(A), file(C)])
+  addFiles(file(A), [file(A), file(C)], true)
   expect(filesWith(C).map((f) => f.id)).toEqual([A, C])
   expect(location.hash).toBe(`#/m/${C}`)
   queryClient.setQueryData(['me'], { user: { id: 'bob' } })
@@ -216,4 +216,29 @@ it('goes to all files when the last tab is closed', () => {
   openFile(file(A))
   closeFile(A)
   expect(location.hash).toBe('#/')
+})
+
+it('opens several files at once, each with its own view, next to those that are open', () => {
+  draw(A, ...ALL) // A, B and C are open together
+  openInTabs([B, C].map(file))
+  expect(location.hash).toBe(`#/m/${B}`)
+  expect(useOpenFiles.getState()).toMatchObject({ linked: false, files: [{ id: A }, { id: B }, { id: C }] })
+  expect(change(A, B)).toBeNull()
+
+  // The oldest make room, but none of those that were chosen.
+  const many = Array.from({ length: 19 }, (_, i) => file(`${i}`))
+  openInTabs([file(A), ...many])
+  expect(openedFiles().map((f) => f.id)).toEqual([A, ...many.map((f) => f.id)])
+  openInTabs([...many, file(B), file(C)]) // more than fit
+  expect(openedFiles().map((f) => f.id)).toEqual([...many.map((f) => f.id), B])
+})
+
+it('takes the view along to files that are added, only when this is wanted', () => {
+  useOpenFiles.setState({ files: [], linked: false })
+  addFiles(file(A), [file(B)], false)
+  draw(A, ...ALL)
+  expect(change(A, B)).toBeNull()
+  addFiles(file(B), [file(C)], true)
+  expect(useOpenFiles.getState()).toMatchObject({ linked: true, files: [{ id: A }, { id: B }, { id: C }] })
+  expect(change(B, C)).not.toBeNull()
 })

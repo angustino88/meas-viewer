@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { ApiError, api } from '../../api/client'
 import type { AuthConfig } from '../../api/types'
 import { loadSettings, sendSettings } from '../../shared/settings'
+import { useTitle } from '../../shared/title'
 import { Notice, Spinner } from '../../shared/ui'
 import { MOST_SIGNALS, useWorkspace } from '../workspace/store'
 import { DriveScene } from './DriveScene'
@@ -58,6 +59,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
 
 function LoginPage({ config, error }: { config: AuthConfig; error?: string }) {
   const [failure, setFailure] = useState(error)
+  useTitle('Sign in')
   return (
     <main className="login">
       <DriveScene />

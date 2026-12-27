@@ -5,6 +5,7 @@ import type { BulkAction, Folder, Measurement, StorageUsage, Workspace } from '.
 import { copyText } from '../../shared/clipboard'
 import { downloadFrom } from '../../shared/download'
 import { formatBytes, formatCount, formatSeconds, formatStart } from '../../shared/format'
+import { useTitle } from '../../shared/title'
 import { FormatBadge, Icon, IconButton, Notice, ThemeButton } from '../../shared/ui'
 import { isVideo } from '../../shared/videos'
 import { CheckCell } from '../checks/CheckCell'
@@ -17,6 +18,7 @@ import { UserMenu } from '../account/UserMenu'
 import { MembershipNotice } from '../membership/Membership'
 import { openMembership, useMay, useRequests } from '../membership/state'
 import { AccessRequests, NoAccess, useLinkedSpace } from '../spaces/Access'
+import { Brand } from '../spaces/Brand'
 import { SpaceDialog } from '../spaces/SpaceDialog'
 import { SpaceMenu } from '../spaces/SpaceMenu'
 import { canEdit, choose as chooseSpace, currentOf, EVERYONE, examplesOf, inSpace, linkTo, type Place, placeAddress, useChosen, useSpaces } from '../spaces/spaces'
@@ -26,6 +28,8 @@ import { nameOnly, origin } from './archive'
 import { droppedFiles } from './dropped'
 import { DropPlace, ExamplesCard, FolderDialog, FolderIcon, Folders, FolderTag } from './Folders'
 import { drag, listed, useFolders } from './folders'
+import { FilterBar, sortBy, useFileList } from './FilterBar'
+import { filterFiles, isFiltered, NO_FILTER, noFile } from './filter'
 import { MoveSelect, type Target } from './MoveSelect'
 import { toggle } from './select'
 import { SelectionBar } from './SelectionBar'
@@ -66,6 +70,7 @@ export function FilesPage({ at }: { at: Place | null }) {
   useEffect(() => { if (isNew) void api.seenWorkspace(isNew).then(refreshFiles) }, [isNew])
   const folders = useFolders(space?.id)
   const folder = at?.folder ? folders.data?.find((f) => f.id === at.folder) ?? null : null
+  useTitle(folder?.name, current === EVERYONE ? 'Shared with everyone' : current?.name ?? 'Recordings')
   const go = (to: Folder | null) => { location.hash = placeAddress(space!.id, to?.id) }
   const [tag, setTag] = useState<string | null>(null)
   /** What gets a new folder: nothing, or recordings that go into it. */
@@ -85,15 +90,17 @@ export function FilesPage({ at }: { at: Place | null }) {
   const rows = current && files.data?.filter((m) => inSpace(m, current, spaces.data!) && !(own.has(m.id) && m.status !== 'READY' && m.status !== 'FAILED' && m.status !== 'WAITING'))
 
   const [search, setSearch] = useState('')
-  const [sorting, setSorting] = useState<Sorting>({ by: 'created', down: true })
-  const shown = rows && !(space && folders.isPending) ? listed(folders.data ?? [], rows, { open: folder, tag, search }) : undefined
+  const { filter, sorting, space: filterOf } = useFileList()
+  const filtered = isFiltered(filter), fitting = rows && filterFiles(rows, filter)
+  useEffect(() => { if (currentId && currentId !== filterOf) useFileList.setState({ filter: NO_FILTER, space: currentId }) }, [currentId, filterOf])
+  const shown = rows && !(space && folders.isPending) ? listed(folders.data ?? [], fitting!, { open: folder, tag, search, filtered }) : undefined
   const found = shown && sortFiles(shown.files, sorting)
 
   const [chosenIds, setChosenIds] = useState<ReadonlySet<string>>(new Set())
   const last = useRef<string | null>(null)
   useEffect(() => { setChosenIds(new Set()); last.current = null }, [space?.id, folder?.id])
   useEffect(() => setTag(null), [space?.id])
-  const choosable = found?.filter((m) => m.mine) ?? []
+  const choosable = found?.filter(canChoose) ?? []
   const selected = choosable.filter((m) => chosenIds.has(m.id)) // not those that the search hides
   const select = (id: string, on: boolean, shift: boolean) => { setChosenIds((now) => toggle(now, choosable.map((m) => m.id), id, on, last.current, shift)); last.current = id }
   const [refused, setRefused] = useState<string | null>(null)
@@ -120,8 +127,8 @@ export function FilesPage({ at }: { at: Place | null }) {
   // In the workspace of somebody else, the storage of that person counts.
   const limit = formatBytes(Math.min(usage.data?.max_upload_bytes ?? 10e9, space?.mine ? usage.data?.quota_bytes ?? Infinity : Infinity))
   const days = usage.data?.expire_days ?? 14
-  const nothing = !!folders.data && found?.length === 0 && !shown?.folders.length && !search && !tag && !uploads.some((u) => u.workspace === space?.id)
-  const head = (by: Sorting['by'], label: string, right = false, before: ReactNode = null) => <SortHead by={by} right={right} sorting={sorting} set={setSorting} before={before}>{label}</SortHead>
+  const nothing = !!folders.data && found?.length === 0 && !shown?.folders.length && !search && !tag && !filtered && !uploads.some((u) => u.workspace === space?.id)
+  const head = (by: Sorting['by'], label: string, right = false, before: ReactNode = null) => <SortHead by={by} right={right} sorting={sorting} set={sortBy} before={before}>{label}</SortHead>
 
   if (linked.missing) return <NoAccess what="this workspace" of={{ workspace_id: foreign! }} />
   return (
@@ -130,8 +137,7 @@ export function FilesPage({ at }: { at: Place | null }) {
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false) }}
       onDrop={(e) => { e.preventDefault(); setOver(false); start(droppedFiles(e.dataTransfer)) }}>
       <header className="appbar">
-        <Icon name="wave" size={20} />
-        <h1>Meadas</h1>
+        <Brand />
         <span className="spacer" />
         {admin && <button type="button" title="The report about all workspaces and people, and their roles" onClick={() => { location.hash = '#/admin' }}><Icon name="chart" /> Administration{asking > 0 && <span className="news-count" title={`${asking} ${asking === 1 ? 'person asks' : 'people ask'} for the membership`}>{asking}<span className="sr-only"> to answer</span></span>}</button>}
         <button type="button" onClick={() => useLayout.setState({ guide: 'start' })}><Icon name="guide" /> Guide</button>
@@ -191,7 +197,8 @@ export function FilesPage({ at }: { at: Place | null }) {
         {bulk.error && <Notice tone="error">{bulk.error.message}</Notice>}
 
         <UploadList />
-        {space && rows && shown && <Folders pinned={examples && space !== examples && !folder && !search && !tag && <ExamplesCard space={examples} open={() => { location.hash = placeAddress(examples.id) }} />} folders={shown.folders} all={folder && !search ? [] : folders.data ?? []} files={rows} tag={tag} setTag={setTag} open={go} edit={editable ? (f) => setMaking({ of: f, ids: [] }) : null} put={put} />}
+        {space && rows && shown && <Folders pinned={examples && space !== examples && !folder && !search && !tag && !filtered && <ExamplesCard space={examples} open={() => { location.hash = placeAddress(examples.id) }} />} folders={shown.folders} all={folder && !search ? [] : folders.data ?? []} files={fitting!} tag={tag} setTag={setTag} open={go} edit={editable ? (f) => setMaking({ of: f, ids: [] }) : null} put={put} />}
+        {rows && found && (rows.length > 1 || filtered) && <FilterBar files={folder && !search ? rows.filter((m) => m.folder_id === folder.id) : rows} found={found.length} filter={filter} setFilter={(to) => useFileList.setState({ filter: to })} sorting={sorting} setSorting={sortBy} />}
         {selected.length > 0 && <SelectionBar files={selected} folders={folders.data?.filter((f) => f.id !== folder?.id) ?? []} targets={targets} busy={bulk.isPending} act={act} newFolder={() => setMaking({ of: 'new', ids: selected.map((m) => m.id) })} clear={() => setChosenIds(new Set())} />}
 
         {nothing && !editable ? <p className="empty">There are no recordings here.</p> : nothing ? (
@@ -211,7 +218,7 @@ export function FilesPage({ at }: { at: Place | null }) {
                 return <FileRow key={m.id} m={m} space={space} folders={folders.data?.filter((f) => f !== home) ?? []} home={home} open={home && home !== folder ? () => { setSearch(''); setTag(null); go(home) } : null} targets={targets} choose={choose} chosen={chosenIds.has(m.id)} select={select}
                   dragged={editable ? () => (chosenIds.has(m.id) ? selected.map((x) => x.id) : [m.id]) : null} newFolder={() => setMaking({ of: 'new', ids: [m.id] })} />
               })}
-              {found.length === 0 && search && <tr><td colSpan={9} className="empty">No file matches “{search}”.</td></tr>}
+              {found.length === 0 && (search || filtered) && <tr><td colSpan={9} className="empty">{noFile(search, filtered)}</td></tr>}
             </tbody>
           </table>
         )}
@@ -230,6 +237,9 @@ export function FilesPage({ at }: { at: Place | null }) {
     </div>
   )
 }
+
+/** What can only be viewed can still be opened together with others. */
+const canChoose = (m: Measurement) => m.mine || m.status === 'READY'
 
 /** For others in the workspace. */
 function CopyLink({ hash }: { hash: string }) {
@@ -301,11 +311,11 @@ function FileRow({ m, space, home, open: openHome, folders, targets, choose, cho
     <tr className={`${m.status === 'READY' ? 'ready' : ''} ${chosen ? 'chosen' : ''}`} draggable={!!dragged} onDragStart={(e) => { if (dragged) drag(e.dataTransfer, dragged()) }}>
       <td>
         <div className="file-name">
-          {m.mine && <input type="checkbox" aria-label={`Select ${m.filename}`} checked={chosen} onChange={(e) => select(m.id, e.target.checked, (e.nativeEvent as MouseEvent).shiftKey)} />}
+          {canChoose(m) && <input type="checkbox" aria-label={`Select ${m.filename}`} checked={chosen} onChange={(e) => select(m.id, e.target.checked, (e.nativeEvent as MouseEvent).shiftKey)} />}
           <FormatBadge format={m.format} />
           <div>
           {m.status === 'READY'
-            ? <button type="button" className="link" title="Open it in a tab" onClick={() => openFile(m)}>{m.filename}</button>
+            ? <a className="link" href={`#/m/${m.id}`} draggable={false} title="Open it in a tab. With Ctrl, in a new tab of the browser" onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); openFile(m) }}>{m.filename}</a>
             : <span>{m.filename}</span>}
           {m.video && <span className="tag" title={`${m.video.filename}. It is in the Video tab of the recording`}><Icon name="video" size={13} /> Video</span>}
           {home && openHome && <FolderTag of={home} open={openHome} />}
