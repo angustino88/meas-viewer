@@ -9,7 +9,8 @@ import { type Draft, ROLES } from './vehicle'
 import { KIND_NAMES, type KindName, KINDS, SIDES, valuesOf } from './vehicleInputs'
 
 /** Suggestions of an AI, which only some servers have. All of them are drafts that the user has to check. */
-export const useAi = () => !!useQuery({ queryKey: ['ai'], queryFn: api.ai, staleTime: Infinity }).data?.available
+export const useAiState = () => useQuery({ queryKey: ['ai'], queryFn: api.ai, staleTime: Infinity }).data
+export const useAi = () => !!useAiState()?.available
 
 /** The messages and channels that the AI may see, such as "ESP*, CAN 1, -Diag*". Kept, so that a confidential one stays out. */
 const saved = () => { const x = readSetting('ai-where'); return { where: typeof x === 'string' ? x : '' } }

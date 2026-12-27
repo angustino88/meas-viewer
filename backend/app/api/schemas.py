@@ -3,7 +3,15 @@ import re
 from datetime import date, datetime
 from typing import Annotated, Any, Literal, Self, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    FiniteFloat,
+    SecretStr,
+    field_validator,
+    model_validator,
+)
 
 from app.domain import buses
 from app.domain.models import (
@@ -221,6 +229,34 @@ class TrashOut(BaseModel):
     days: int
     workspaces: list[TrashedWorkspace]
     recordings: list[TrashedRecording]
+
+
+class AiOwnToken(BaseModel):
+    ending: str  # the last letters of it. The rest is never shown again
+    model: str
+    used: bool
+    outdated: bool  # the AI has another address since then
+
+
+class AiState(BaseModel):
+    available: bool
+    model: str = ""  # of the server
+    host: str = ""
+    own: AiOwnToken | None = None
+
+
+class AiTokenIn(BaseModel):
+    token: SecretStr = SecretStr("")  # empty: the saved one
+    model: str = Field(default="", max_length=180)  # empty: that of the server
+
+    @field_validator("model")
+    @classmethod
+    def _clean(cls, value: str) -> str:
+        return " ".join(value.split())
+
+
+class AiTokenUse(BaseModel):
+    used: bool
 
 
 class SettingIn(BaseModel):

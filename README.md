@@ -1760,6 +1760,16 @@ OpenAI (`POST …/v1/chat/completions`), as vLLM, Ollama, LiteLLM and most gatew
 Then run `docker compose up -d`. `localhost` is the container itself there: for a server on the same PC, use the name of the PC, or
 `host.docker.internal` with Docker Desktop. A certificate of the company is trusted with [`COMPANY_CA_FILE`](#company-proxy).
 
+**Own tokens:** a member can enter an own token for the same endpoint under the name at the top right, **AI**, **Change**, with another model if the token may use it. Both ways work side by side: each
+person chooses between the own token and `AI_API_KEY`, for the assistant and all suggestions. `AI_BASE_URL` and `AI_MODEL` are still needed. If only own tokens are to be used, leave `AI_API_KEY` empty:
+an endpoint that wants a key then refuses everybody without an own one.
+
+- A token is tried with a very short question before it is saved. It is only sent to `AI_BASE_URL`, and people cannot enter another address. After you change `AI_BASE_URL`, each token has to be entered again.
+- It is encrypted in the database. The key for this is made by the server in `ai-tokens.key` in the data folder, which a [backup](#backup) contains too. Without this file, people have to enter their tokens again.
+  The tool never shows a token again. But who can read the data folder and the database, or the bucket of the backup, has both parts and could decrypt it.
+- When a token fails, the person is told. The key of the server is never used instead.
+- The report in **Administration** shows these questions as `<model> (own token)`.
+
 **A model router of the company** works too. If it is only reached through the proxy, and needs the certificate of the company:
 
 ```

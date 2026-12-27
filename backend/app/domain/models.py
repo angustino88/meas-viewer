@@ -848,6 +848,22 @@ class UserSetting(Base):
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, onupdate=utcnow)
 
 
+class AiToken(Base):
+    """An own token of a person for the AI endpoint, see services/ai_tokens.py."""
+
+    __tablename__ = "ai_tokens"
+
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    token: Mapped[str] = mapped_column(Text)  # encrypted
+    ending: Mapped[str] = mapped_column(String(8))  # to recognize it
+    address: Mapped[str] = mapped_column(Text)  # of the endpoint for which it was entered
+    model: Mapped[str] = mapped_column(String(200))  # empty: that of the server
+    used: Mapped[bool]  # or the key of the server
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
 class RecordingView(Base):
     """How a user has left a recording: the graph and the panels below it."""
 

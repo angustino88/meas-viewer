@@ -121,6 +121,7 @@ Click your **name** next to the bell for your account:
 ![Your account](account.png)
 
 - You see your role, and how much of your storage is used.
+- Next to **AI**, you see with which token the AI is asked. **Change** lets you enter your [own token](#ai-token). This is only there for members, and when your administrator has connected an AI.
 - Below **E-mails to**, choose about what you want to get e-mails. This is only there when your server sends e-mails. You only get one when you have not read the notification in the tool within a minute.
 - **Sign out** ends your work on this PC. Your open files and displays are kept.
 
@@ -1411,6 +1412,21 @@ The AI can be wrong and still give a good reason. Check its suggestions, above a
 :::
 
 **What is sent to the AI for these suggestions:** your description, and the names, messages, units, comments and states of signals. **Never** samples, file names or people. With **Look only in** you limit which messages it may see: `ESP*, CAN 1` only sends these, and `-Diag*` leaves these out.
+
+## Your own token for the AI {#ai-token}
+
+Everybody shares the token of the server, and its limits. If you have a token of your own for the same AI, you can use it for your questions.
+
+1. Click your **name** at the top right. Next to **AI**, click **Change**.
+2. Choose **My own token**, and paste it into **Token**.
+3. You can enter another **Model**, for example a better one that your token may use. Leave it empty for the model of the server.
+4. Click **Save**. Meadas tries the token with a very short question. When the AI does not take it, you see why, and nothing is saved.
+
+![Your own token for the AI](ai-token.png)
+
+From then on, all your questions use it: the assistant, and everywhere where you click **Ask the AI**. Questions of others never do. To go back, choose **Token of the server**: your token stays saved for later. **Delete my token** removes it.
+
+The token is saved encrypted, and Meadas never shows it again. You only see its last letters. When it does not work any more, for example because its limit is reached, Meadas tells you, and does not use the token of the server by itself.
 
 ## Learned signals {#learned}
 

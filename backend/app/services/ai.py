@@ -13,6 +13,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Literal
 
@@ -21,7 +22,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import get_settings
 from app.core.tls import tls_context
-from app.services import usage
+from app.services import ai_tokens, usage
 from app.services.errors import ServiceError
 
 log = logging.getLogger(__name__)
@@ -65,6 +66,46 @@ class Asker:
     kind: Literal["search", "vehicle", "find", "assistant"]
 
 
+@dataclass(frozen=True)
+class _Access:
+    key: str
+    model: str
+    own: bool = False  # of the person who asks
+
+
+def _access(asker: Asker | None) -> _Access:
+    s = get_settings()
+    if asker and (own := ai_tokens.in_use(asker.user_id)):
+        return _Access(own.token, own.model or s.ai_model, own=True)
+    return _Access(s.ai_api_key.get_secret_value(), s.ai_model)
+
+
+def check(token: str, model: str) -> None:
+    """Asks a very short question, to see whether the endpoint takes this token and this model."""
+    if not available():
+        raise ServiceError(404, "No AI is set up on this server.")
+    access = _Access(token, model or get_settings().ai_model, own=True)
+    messages = [
+        {"role": "system", "content": "You answer with one word."},
+        {"role": "user", "content": "Answer only: OK"},
+    ]
+    body = {"model": access.model, "messages": messages}
+    if most := get_settings().ai_max_tokens:
+        body["max_tokens"] = most
+    with _place():
+        _asked(body, access)
+
+
+@contextmanager
+def _place():
+    if not _free.acquire(blocking=False):
+        raise ServiceError(503, "The AI is busy with other questions. Try again in a moment.")
+    try:
+        yield
+    finally:
+        _free.release()
+
+
 def available() -> bool:
     return bool(get_settings().ai_base_url)
 
@@ -73,6 +114,7 @@ def ask[T: Answer](instructions: str, question: str, answer: type[T], asker: Ask
     """Without an asker it is not counted, see check_ai.py."""
     if not available():
         raise ServiceError(404, "No AI is set up on this server.")
+    access = _access(asker)
     schema = answer.model_json_schema()
     # The schema is in the text too: some servers do not enforce it, and all models do better.
     rules = f"{instructions}\n\nAnswer only with JSON of this schema:\n{json.dumps(schema)}"
@@ -81,7 +123,7 @@ def ask[T: Answer](instructions: str, question: str, answer: type[T], asker: Ask
         "json_schema": {"name": "answer", "strict": True, "schema": schema},
     }
     body = {
-        "model": get_settings().ai_model,
+        "model": access.model,
         "response_format": enforced,
         "messages": [
             {"role": "system", "content": rules},
@@ -90,27 +132,27 @@ def ask[T: Answer](instructions: str, question: str, answer: type[T], asker: Ask
     }
     if most := get_settings().ai_max_tokens:
         body["max_tokens"] = most
-    if not _free.acquire(blocking=False):
-        raise ServiceError(503, "The AI is busy with other questions. Try again in a moment.")
-    start, said, failed = time.monotonic(), b"", True
-    try:
-        said = _asked(body)
-        result = _read(said, answer)
-        failed = False
-        return result
-    finally:
-        _free.release()
-        _count(said, failed, time.monotonic() - start, answer.__name__.strip("_"), asker)
+    with _place():
+        start, said, failed = time.monotonic(), b"", True
+        try:
+            said = _asked(body, access)
+            result = _read(said, answer)
+            failed = False
+            return result
+        finally:
+            seconds = time.monotonic() - start
+            _count(said, failed, seconds, answer.__name__.strip("_"), asker, access)
 
 
-def _asked(body: dict) -> bytes:
+def _asked(body: dict, access: _Access) -> bytes:
     try:
-        return _answer_to(body)
+        return _answer_to(body, access.key)
     except _Refused as e:
-        log.warning("The AI endpoint answered %s: %r", e.code, e.text)
-        raise ServiceError(
-            502, _REASONS.get(e.code, f"The AI reported an error ({e.code}).")
-        ) from e
+        # Some endpoints repeat the key, or a part of it, in their answer.
+        text = "(not shown, because an own token was used)" if access.own else repr(e.text)
+        log.warning("The AI endpoint answered %s: %s", e.code, text)
+        reasons = _REASONS | _REASONS_OWN if access.own else _REASONS
+        raise ServiceError(502, reasons.get(e.code, f"The AI reported an error ({e.code}).")) from e
     except TimeoutError as e:
         raise ServiceError(504, "The AI took too long to answer.") from e
     except (OSError, http.client.HTTPException) as e:  # also URLError
@@ -130,11 +172,21 @@ _REASONS = {
 }
 
 
-def _answer_to(body: dict) -> bytes:
+_CHANGE = "Change it under your name, or use the token of the server."
+_REASONS_OWN = {
+    401: f"The AI refused your own token. {_CHANGE}",
+    402: f"Your own token has no credit left. {_CHANGE}",
+    403: f"The AI refused your own token, or it may not use this model. {_CHANGE}",
+    404: f"The AI does not know this model, or your own token may not use it. {_CHANGE}",
+    429: "The limit of your own token is reached. Try again later, or use the token of the server.",
+}
+
+
+def _answer_to(body: dict, key: str) -> bytes:
     """Not every server knows all settings, so the question is asked again without them."""
     while True:
         try:
-            return _post(body)
+            return _post(body, key)
         except _Refused as e:
             # Which one means "I do not know response_format" depends on the server.
             if e.code not in (400, 422, 500, 501):
@@ -152,7 +204,9 @@ def _answer_to(body: dict) -> bytes:
 MOST_TOKENS = 100_000_000  # of one question. More is a mistake of the endpoint
 
 
-def _count(said: bytes, failed: bool, seconds: float, name: str, asker: Asker | None) -> None:
+def _count(
+    said: bytes, failed: bool, seconds: float, name: str, asker: Asker | None, access: _Access
+) -> None:
     """The tokens of each question, to see what it costs. An answer that cannot be read has cost
     some too. The log does not say who asked, and nothing says what was asked."""
     asked = answered = uncounted = 0
@@ -173,7 +227,8 @@ def _count(said: bytes, failed: bool, seconds: float, name: str, asker: Asker | 
         usage.count_ai(
             asker.user_id,
             asker.kind,
-            get_settings().ai_model,
+            # The report has a line for each model, so that it shows what the server has paid.
+            f"{access.model[:180]} (own token)" if access.own else access.model,
             failed=int(failed),
             uncounted=uncounted,
             prompt_tokens=asked,
@@ -194,10 +249,10 @@ class _Refused(Exception):
         super().__init__(e.code)
 
 
-def _post(body: dict) -> bytes:
+def _post(body: dict, key: str) -> bytes:
     s = get_settings()
     headers = {"Content-Type": "application/json", "Accept": "application/json"}
-    if key := s.ai_api_key.get_secret_value():
+    if key:
         headers["Authorization"] = f"Bearer {key}"
     request = urllib.request.Request(
         f"{s.ai_base_url.rstrip('/')}/chat/completions", json.dumps(body).encode(), headers

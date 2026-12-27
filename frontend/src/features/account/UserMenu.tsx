@@ -12,6 +12,7 @@ import { useMe } from '../login/Login'
 import { gains, ROLES, space } from '../membership/membership'
 import { MEMBERSHIP, openMembership, useMembership } from '../membership/state'
 import { flushSession } from '../workspace/session'
+import { AiAccess } from './AiToken'
 import { ABOUT, ago, initials, TOPICS, useNotifications, useRefreshBell } from './notifications'
 
 /** At the end of the bar on every page: what is new, and what belongs to the person. */
@@ -70,6 +71,7 @@ function Account() {
         <header><Avatar name={user.name} large /><div><b className="name">{user.name}</b><span className="muted small name" title={user.username}>{user.username}</span></div><span className="tag">{ROLES[user.role]}</span></header>
         <Used />
         <MembershipOffer onOpen={() => setOpen(false)} />
+        <AiAccess onOpen={() => setOpen(false)} />
         <Mails />
         <footer><SignOut /></footer>
       </section>

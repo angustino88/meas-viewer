@@ -1,11 +1,18 @@
 """Suggestions of the AI endpoint of the company. Without one, the browser does not offer them."""
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 
 from app.api.deps import CurrentUser, Db, needs, ready_measurement
-from app.api.schemas import AiFindQuery, AiSignalsQuery, AiVehicleQuery
+from app.api.schemas import (
+    AiFindQuery,
+    AiSignalsQuery,
+    AiState,
+    AiTokenIn,
+    AiTokenUse,
+    AiVehicleQuery,
+)
 from app.domain.models import Measurement, User
-from app.services import ai, ai_signals, learned, roles
+from app.services import ai, ai_signals, ai_tokens, learned, roles
 from app.services.workspaces import Access
 
 router = APIRouter(tags=["ai"])
@@ -17,8 +24,35 @@ def _memory(s: Db, m: Measurement, user: User) -> list[learned.Entry]:
 
 
 @router.get("/ai")
-def state(user: CurrentUser) -> dict:
-    return {"available": ai.available() and roles.may(user, roles.Feature.AI)}
+def state(s: Db, user: CurrentUser) -> AiState:
+    available = ai.available() and roles.may(user, roles.Feature.AI)
+    return AiState(available=available, **(ai_tokens.state(s, user.id) if available else {}))
+
+
+@router.put("/ai/token", dependencies=[FOR_MEMBERS])
+def save_token(body: AiTokenIn, s: Db, user: CurrentUser) -> AiState:
+    """Only if the AI takes it. Without a token, the saved one gets this model."""
+    token = ai_tokens.cleaned(body.token.get_secret_value()) or ai_tokens.saved(s, user.id)
+    s.commit()  # gives the connection to the database back while the AI is asked
+    ai.check(token, body.model)
+    ai_tokens.save(s, user.id, token, body.model)
+    s.commit()
+    return state(s, user)
+
+
+@router.put("/ai/token/used", dependencies=[FOR_MEMBERS])
+def choose_token(body: AiTokenUse, s: Db, user: CurrentUser) -> AiState:
+    ai_tokens.choose(s, user.id, body.used)
+    s.commit()
+    return state(s, user)
+
+
+# Also for somebody who is no member any more
+@router.delete("/ai/token", status_code=204)
+def remove_token(s: Db, user: CurrentUser) -> Response:
+    ai_tokens.remove(s, user.id)
+    s.commit()
+    return Response(status_code=204)
 
 
 @router.post("/measurements/{measurement_id}/ai/signals", dependencies=[FOR_MEMBERS])

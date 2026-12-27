@@ -195,6 +195,17 @@ button.danger { background: var(--critical-soft); border-color: var(--critical);
 .account-offer { display: grid; gap: 2px; background: var(--raised); }
 .account-offer b { font-weight: 600; }
 .account-offer button { margin-top: 8px; }
+.account-ai { display: flex; gap: 8px; align-items: baseline; }
+.account-ai span:nth-child(2) { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.ai-token-dialog { width: 520px; }
+.ai-token { display: grid; gap: 12px; }
+.ai-token p { margin: 0; overflow-wrap: anywhere; }
+.ai-token .choice { display: flex; gap: 10px; align-items: flex-start; }
+.ai-token .choice input { flex: none; margin-top: 4px; }
+.ai-token .choice span { display: grid; gap: 1px; overflow-wrap: anywhere; }
+.ai-token .choice b { font-weight: 600; }
+.ai-token .own { display: grid; gap: 10px; margin-left: 24px; }
+.ai-token .own label { display: grid; gap: 4px; font-weight: 500; }
 .account-mail { display: grid; gap: 5px; margin: 0; border: 0; }
 .account-mail legend { float: left; padding: 0; overflow-wrap: anywhere; } /* so that the line above it is not cut */
 .account-mail legend + * { clear: both; }

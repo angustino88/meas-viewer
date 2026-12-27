@@ -527,6 +527,8 @@ export interface MatchedSignal {
   people?: number // in the workspace who have confirmed it
 }
 /** From the AI, which also says how it knows it. */
+/** Whether there is an AI for this person, and with which token it is asked. */
+export interface AiState { available: boolean; model: string; host: string; own: { ending: string; model: string; used: boolean; outdated: boolean } | null }
 export interface AiSuggestion extends MatchedSignal { why: string }
 /** `listed` of all signals were shown to the AI. */
 export interface AiSignals { suggestions: AiSuggestion[][]; listed: number; of: number }

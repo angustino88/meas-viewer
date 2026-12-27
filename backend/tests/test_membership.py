@@ -123,8 +123,8 @@ def test_a_visitor_works_with_own_recordings_but_needs_a_member_for_the_rest(sam
 def test_every_endpoint_of_the_ai_is_for_members(entra, monkeypatch):  # noqa: F811
     (vic, _), (ann, _) = visitor(), person("Ann")
     monkeypatch.setattr(entra, "ai_base_url", "http://localhost:1/v1")
-    assert ann.get(f"{API}/ai").json() == {"available": True}
-    assert vic.get(f"{API}/ai").json() == {"available": False}
+    assert ann.get(f"{API}/ai").json()["available"] is True
+    assert vic.get(f"{API}/ai").json()["available"] is False
     from app.api.v1.ai import router
 
     asked = [r.path for r in router.routes if isinstance(r, APIRoute) and "POST" in r.methods]

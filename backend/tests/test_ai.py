@@ -79,7 +79,7 @@ def vehicle(client, mid, part, chosen=None, status=200, where=""):
 
 
 def test_nothing_is_offered_without_an_endpoint(client, drive):
-    assert client.get(f"{API}/ai").json() == {"available": False}
+    assert client.get(f"{API}/ai").json()["available"] is False
     assert "No AI" in signals(client, drive, YAW, status=404)["detail"]
 
 
@@ -101,7 +101,7 @@ def test_settings(url, model, good):
 
 
 def test_a_signal_with_another_name(client, drive, endpoint):
-    assert client.get(f"{API}/ai").json() == {"available": True}
+    assert client.get(f"{API}/ai").json()["available"] is True
 
     def answer():
         found = {**endpoint.line("PsiPunkt"), "n": "", "why": "Psi with a dot is the yaw rate"}
@@ -545,7 +545,7 @@ def test_the_use_is_counted_for_the_report(client, drive, endpoint, monkeypatch)
     for wrong in ({}, None, {"prompt_tokens": 1}, {"prompt_tokens": -1, "completion_tokens": 5},
                   {"prompt_tokens": 10**30, "completion_tokens": 5}):  # fmt: skip
         monkeypatch.setattr(
-            ai, "_post", lambda body, x=wrong: json.dumps(json.loads(post(body)) | {"usage": x})
+            ai, "_post", lambda *a, x=wrong: json.dumps(json.loads(post(*a)) | {"usage": x})
         )
         assert added("search", {"answers": []}) == (1, 0, 1, 0, 0), wrong
 
@@ -577,7 +577,7 @@ def test_the_check_of_the_settings(endpoint, monkeypatch, capsys):
     # A model that thinks can use up all of its tokens before it says anything.
     nothing = {"choices": [{"message": {"content": None}, "finish_reason": "length"}]}
     with monkeypatch.context() as m:
-        m.setattr(ai, "_post", lambda _: json.dumps(nothing).encode())
+        m.setattr(ai, "_post", lambda *_: json.dumps(nothing).encode())
         assert check_ai.main() == 1
     assert "AI_MAX_TOKENS higher" in capsys.readouterr().out
     monkeypatch.setattr(get_settings(), "ai_base_url", "")
