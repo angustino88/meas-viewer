@@ -1836,6 +1836,12 @@ texts of the states, also when only all of them together say it: `xK_7` with the
 what they are cannot be found this way. Every wanted signal gets the same share of the list, and signals whose unit does not
 fit are left out. This also works with a million signals: in a test, the viewer needed up to 17 s for 276,000 signals and 40 s for a million.
 
+**From an MF4 or MDF file** the viewer takes, for each signal: its name (`cn_tx_name`), its other name if it has one (`<display>`), its unit (`cn_md_unit`,
+or that of the conversion), its description (`cn_md_comment`, only the text in `<TX>` if it is XML), and the texts of its states (from the conversion).
+The message is the name of the channel group (`cg_tx_acq_name`, or the first line of its comment), and the channel is the name of its source (`cg_si_acq_source`).
+Tables with more than 100 states are only read when the signal is opened, and texts for a range of values, such as 4 to 255, are not used. Recordings
+from before this was added have to be uploaded again: until then, their states are only known for signals that were opened.
+
 **What it costs:** with the 40,000 characters, a question has at most about 15,000 tokens, however many signals the recording has.
 A search is one question for each recording or description, or two if the AI has to say how the names could look. **Ask the AI** in the vehicle view is two.
 Administrators see the tokens per day, person and use under [Administration](#administration). The log of the server has those of each question,

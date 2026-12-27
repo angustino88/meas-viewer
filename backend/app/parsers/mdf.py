@@ -1,5 +1,7 @@
 """MDF 3/4 reading with asammdf."""
 
+import html
+import re
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -10,6 +12,10 @@ from asammdf import MDF
 from asammdf import Signal as MdfSignal
 
 TIME_SYNC = 1  # MDF4 channel sync type for time
+# States of a signal that are kept with its name, to find it by them. All signals are sent to the
+# browser together. A longer table is only read when somebody opens the signal.
+MOST_STATES = 100
+_XML_TEXT = re.compile(r"<(?:\w+:)?TX\b[^>]*>(.*?)</(?:\w+:)?TX>", re.DOTALL)
 
 
 @dataclass
@@ -18,6 +24,7 @@ class MdfChannel:
     name: str
     unit: str
     comment: str
+    value_table: dict[str, str] | None = None
 
 
 @dataclass
@@ -80,7 +87,7 @@ class MdfReader:
                 )
                 continue
             channels = [
-                MdfChannel(ch, c.name, _unit(c), _text(getattr(c, "comment", "")))
+                MdfChannel(ch, c.name, _unit(c), _about(c), _few_states(c.conversion))
                 for ch, c in enumerate(group.channels)
                 if ch != master
             ]
@@ -99,7 +106,7 @@ class MdfReader:
     @staticmethod
     def _group_name(gp: int, group) -> str:
         cg = group.channel_group
-        name = getattr(cg, "acq_name", "") or _text(getattr(cg, "comment", ""))
+        name = getattr(cg, "acq_name", "") or _plain(getattr(cg, "comment", ""))
         return name.splitlines()[0][:200] if name else f"Group {gp + 1}"
 
     def read(
@@ -162,29 +169,61 @@ def _convert(index: int, sig: MdfSignal, order: np.ndarray | None, conversion) -
     return ConvertedChannel(index, pa.array(samples, mask=mask), "numeric", discrete, table)
 
 
-def _value_table(conversion) -> dict[str, str] | None:
-    """Value-to-text table (MDF4 conversion type 7, MDF3 type 11)."""
+def _value_table(conversion, most: int = 10_000) -> dict[str, str] | None:
+    """Value-to-text table (MDF 4 conversion type 7, MDF 3 type 11), or one of ranges with a single
+    number each (MDF 4 type 8, MDF 3 type 12)."""
     if conversion is None:
         return None
     table: dict[str, str] = {}
     blocks = getattr(conversion, "referenced_blocks", None) or {}
-    for i in range(10_000):
+
+    def one(name: str):
         try:
-            value = conversion[f"val_{i}"]
+            return conversion[name]
         except KeyError, AttributeError, TypeError:
-            try:
-                value = conversion[f"param_val_{i}"]
-            except KeyError, AttributeError, TypeError:
-                break
+            return None
+
+    for i in range(most):
+        first = last = next(
+            (v for x in ("val", "param_val") if (v := one(f"{x}_{i}")) is not None), None
+        )
+        if first is None:
+            first, last = one(f"lower_{i}"), one(f"upper_{i}")
         text = blocks.get(f"text_{i}")
         if text is None:
-            try:
-                text = conversion[f"text_{i}"]
-            except KeyError, AttributeError, TypeError:
-                break
-        if isinstance(text, bytes) and float(value).is_integer():
-            table[str(int(value))] = text.decode("utf-8", "replace").rstrip("\0 ")
+            text = one(f"text_{i}")
+        if first is None or last is None or text is None:
+            break
+        # A real range, such as 4 to 255, has no single number that the text could stand for.
+        if first == last and isinstance(text, bytes) and float(first).is_integer():
+            table[str(int(first))] = text.decode("utf-8", "replace").rstrip("\0 ")
     return table or None
+
+
+def _few_states(conversion) -> dict[str, str] | None:
+    table = _value_table(conversion, MOST_STATES + 1)
+    return table if table and len(table) <= MOST_STATES else None
+
+
+def _about(channel) -> str:
+    """The description, and the other name if it has one. MDF 3 has two places for the text."""
+    text = _plain(getattr(channel, "comment", "")) or _plain(getattr(channel, "description", ""))
+    others = [
+        name
+        for name, kind in (getattr(channel, "display_names", None) or {}).items()
+        if kind.startswith("display") and name != channel.name and name not in text
+    ]
+    return " ".join([text, *(f"({x})" for x in others)]).strip()
+
+
+def _plain(value) -> str:
+    """The text of a comment. MDF 4 often has it as XML, with other things around it."""
+    text = _text(value)
+    if not text.startswith("<"):
+        return text
+    if found := _XML_TEXT.search(text):
+        return html.unescape(found[1]).strip()
+    return "" if re.match(r"<(\?xml|(\w+:)?[A-Z]{2}comment)\b", text) else text
 
 
 def _text(value) -> str:

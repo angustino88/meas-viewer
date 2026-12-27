@@ -5,10 +5,12 @@ import can
 import numpy as np
 import pyarrow as pa
 import pytest
+from asammdf import MDF
+from asammdf import Signal as MdfSignal
 
 from app.domain.can_errors import ACTIVE, BUS_OFF, PASSIVE, PLACES, TYPES, UNKNOWN, WARNING
 from app.parsers.can_log import CanLogReader
-from app.parsers.mdf import MdfReader
+from app.parsers.mdf import MdfReader, _plain
 
 
 def blf_ticks(path) -> list[int]:
@@ -348,3 +350,57 @@ def test_a_damaged_mf4_gives_a_text_for_people(tmp_path, end):
     path.write_bytes(b"MDF     4.10    ".ljust(64, b"\0") + end)
     with pytest.raises(ValueError, match="damaged or incomplete"):
         MdfReader(path, tmp_path)
+
+
+@pytest.mark.parametrize("version", ["3.30", "4.10"])
+def test_what_an_mdf_file_says_about_its_signals(tmp_path, version):
+    t, v = np.arange(4.0), np.arange(4, dtype="u1")
+    states = {"val_0": 0, "text_0": b"Off", "val_1": 1, "text_1": b"Standby"}
+    many = {f"val_{i}": i for i in range(200)} | {f"text_{i}": b"Code %d" % i for i in range(200)}
+    names = {"ACC_Status": "display"}
+    mdf = MDF(version=version)
+    mdf.append(
+        [
+            MdfSignal(v, t, name="xK", comment="Cruise", conversion=states, display_names=names),
+            MdfSignal(v, t, name="xM", conversion=many),
+        ]
+    )
+    path = mdf.save(tmp_path / f"x.{'mdf' if version[0] == '3' else 'mf4'}")
+    mdf.close()
+    reader = MdfReader(path, tmp_path)
+    [group] = reader.catalog().groups
+    reader.close()
+    state, long = group.channels
+    assert state.comment == "Cruise (ACC_Status)"
+    assert state.value_table == {"0": "Off", "1": "Standby"}
+    assert (long.comment, long.value_table) == ("", None)  # read when the signal is opened
+
+
+def test_states_that_are_written_as_ranges(tmp_path):
+    ranges = {"lower_0": 0, "upper_0": 0, "text_0": b"Off", "lower_1": 1, "upper_1": 1}
+    ranges |= {"text_1": b"On", "lower_2": 2, "upper_2": 255, "text_2": b"Reserved"}
+    mdf = MDF(version="4.10")
+    v = np.arange(4, dtype="u1")
+    mdf.append([MdfSignal(v, np.arange(4.0), name="xR", conversion=ranges)])
+    path = mdf.save(tmp_path / "x.mf4")
+    mdf.close()
+    reader = MdfReader(path, tmp_path)
+    assert reader.catalog().groups[0].channels[0].value_table == {"0": "Off", "1": "On"}
+    [(_, [read])] = reader.read(0, [1], 4, 10**6)
+    reader.close()
+    assert read.value_table == {"0": "Off", "1": "On"} and read.values.to_pylist() == [0, 1, 2, 3]
+
+
+@pytest.mark.parametrize(
+    ("text", "plain"),
+    [
+        ("Speed < 5 km/h", "Speed < 5 km/h"),
+        ("<5 V is an error", "<5 V is an error"),
+        ("<CNcomment>\n<TX>Brake &lt; 5 bar</TX>\n<names/></CNcomment>", "Brake < 5 bar"),
+        ('<CNcomment xmlns="x"><TX xml:space="preserve">Two\nlines</TX></CNcomment>', "Two\nlines"),
+        ("<CNcomment><linker_name>a</linker_name></CNcomment>", ""),
+        (b"Old\0\0", "Old"),
+    ],
+)
+def test_the_text_of_a_comment(text, plain):
+    assert _plain(text) == plain

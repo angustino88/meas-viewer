@@ -1407,7 +1407,7 @@ It finds signals, not events. For “when did the driver brake”, use [Events](
 - **Search in other recordings:** when Meadas asks which signals are the same, **Ask the AI** adds suggestions, marked with `AI`, and says why.
 - **Vehicle → Signals:** **Ask the AI** fills in the inputs that have no signal yet.
 
-A recording can have more signals than the AI can read at once. Then Meadas compares all of them with what you look for, by name, message, unit, comment and the texts of the states, and shows the AI those that fit best. Below the answer you see how many. When a signal is missing, write its message into **Look only in** and ask again.
+A recording can have more signals than the AI can read at once. Then Meadas compares all of them with what you look for, by name, message, unit, comment and the texts of the states, and shows the AI those that fit best. Below the answer you see how many. When a signal is missing, write its message into **Look only in** and ask again. Descriptions and states come from the DBC or ARXML file, or from the MF4 file itself. When you uploaded an MF4 file with an older version of Meadas, upload it again, so that all its states are known.
 
 ::: note
 The AI can be wrong and still give a good reason. Check its suggestions, above all the unit and the message.

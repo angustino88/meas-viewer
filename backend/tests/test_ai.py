@@ -4,7 +4,10 @@ import json
 import threading
 
 import can
+import numpy as np
 import pytest
+from asammdf import MDF
+from asammdf import Signal as MdfSignal
 from conftest import API, signals_by_name, upload_ready, wait_for
 from pydantic import SecretStr
 from sqlalchemy.exc import OperationalError
@@ -728,3 +731,24 @@ def test_a_description_and_its_limits(client, drive, endpoint, monkeypatch, capl
     assert "secret" not in caplog.text
     with session_scope() as s:
         assert "find" in {x["kind"] for x in usage.ai(s, 1)["uses"]}
+
+
+def test_what_an_mf4_file_says_is_there_before_a_signal_is_opened(client, tmp_path, endpoint):
+    t, v = np.arange(4.0), np.arange(4, dtype="u1") % 2
+    states = {"val_0": 0, "text_0": b"Low beam off", "val_1": 1, "text_1": b"Low beam on"}
+    about = "<CNcomment><TX>Wheel speed front left</TX></CNcomment>"
+    mdf = MDF(version="4.10")
+    mdf.append(
+        [
+            MdfSignal(v, t, name="xK_a", conversion=states),
+            MdfSignal(v, t, name="xK_b", unit="km/h", comment=about),
+        ]
+    )
+    path = mdf.save(tmp_path / "about.mf4")
+    mdf.close()
+    mid = upload_ready(client, path)["id"]
+    endpoint.says({"found": []})
+    vehicle(client, mid, "car")
+    asked = endpoint.question()
+    assert "0=Low beam off, 1=Low beam on" in asked
+    assert "|Wheel speed front left" in asked and "CNcomment" not in asked
