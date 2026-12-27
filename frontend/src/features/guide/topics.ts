@@ -76,6 +76,7 @@ export const TOPICS: Topic[] = [
       'To see less, choose **Changed only** in the list with **All frames**, or **Changed, except counters and CRCs**.',
       '**Δt** is the time since the frame before, **Δt ID** since the frame before with the same ID. Shift+click a second row to measure the time between two frames.',
       'In **Fixed position**, the pin in front of a row keeps it at the top, also when the filter hides its message. The pins are kept for each recording.',
+      'The symbol with the arrow at the right end of the tabs opens the trace in its own window, for example next to **Diagnostics** or on a second screen.',
       '**Columns** above the rows, or a right-click on the header, chooses the columns: **Send node**, **Date and time**, **Data as text** and **Comment of the database** too.',
       '**Ch** is the channel: 1 for CAN, L1 for LIN, F1 for FlexRay, E1 for Ethernet. P1 has the PDUs and SOME/IP messages that are inside the frames of E1, and these have the signals.',
       'The ID of FlexRay is the slot, A or B, and the cycle in brackets. In **Fixed position**, all cycles of a message are one row.',
@@ -125,7 +126,7 @@ export const TOPICS: Topic[] = [
       'An ECU on CAN is missing? Enter its CAN IDs in **Identifiers**.',
     ],
     tips: [
-      '**Message** in the history opens the message with all its bytes, and **Trace** its frames.',
+      '**Message** in the history opens the message with all its bytes, and **Trace** its frames. The symbol next to **Trace** opens them in a second window, so that you see both. Then a click on a row in **Messages** moves the trace too.',
       '**not reported any more** means that the tester has asked for the DTC, and the ECU did not name it. **later not asked for** means that nobody knows.',
       '**Messages** also shows the bytes of each request and response. **Columns** above the list shows and hides columns, as in all tables. Drag the borders in the header to change their widths.',
       'In **Messages**, **Negative**, **No answer** and **Damaged** above the list say how many there are. Click one to see only these.',

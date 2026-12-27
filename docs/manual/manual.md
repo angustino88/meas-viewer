@@ -760,6 +760,23 @@ You do this once: later recordings with the same messages get the same files on 
 
 Shift+click a second row to measure the time between two frames. **Columns** shows more of them, such as **Send node**, **Date and time** and **Data as text**: see [Choose the columns](#columns).
 
+## The trace in its own window {#trace-window}
+
+See the trace and another panel at the same time, for example next to **Diagnostics** or on a second screen:
+
+1. Open **Trace**, and click the symbol with the arrow at the right end of the tabs. In **Diagnostics**, the same symbol is next to each **Trace** in the details.
+2. Put the new window next to the main window.
+3. Click a row in **Messages** of **Diagnostics**, or in **Bus health**. The trace goes to this time, and shows only the frames of this row. In **DTCs**, click **Trace** in the history.
+4. Click a row in the trace. P1 in the main window goes there.
+
+![Diagnostics in the main window, and the trace of the same message next to it](trace-window.png)
+
+Close the window, or click the symbol at its upper right, and the trace is back in the main window, at the same rows. When you set a filter in the trace yourself, it stays: then a click on a row only moves the trace to its time.
+
+::: tip
+`Ctrl` and a click on **Trace** in **Diagnostics** or **Bus health** also opens the window. If nothing opens, the browser has blocked it: allow pop-ups for the address of Meadas.
+:::
+
 ## Filter and find {#filter}
 
 | You want to | Do this |
@@ -1023,7 +1040,7 @@ The panel **Diagnostics** reads what a tester and the ECUs have said to each oth
 2. Each row is a request with the response of one ECU. Click a row: P1 goes there, and the details open on the right, with both messages.
 3. On the right, move the mouse over a line. Its bytes are marked.
 4. Click the small arrow in front of a DTC to see its status alone.
-5. **Trace** at the top of the details shows the frames of this ECU and the tester at this time. The symbol in the first column of the list does the same.
+5. **Trace** at the top of the details shows the frames of this ECU and the tester at this time. The symbol in the first column of the list does the same. When you come back to **Diagnostics**, the same row is still open. The symbol next to **Trace** opens the trace in [its own window](#trace-window), so that you see both.
 6. The cross at the top of the details closes them. Then the list has the whole width again.
 
 ![The answer with 11 DTCs. The bytes of the first one are marked](diagnostics.png)
@@ -1068,7 +1085,7 @@ Some data stay as bytes. A message does not say how long the data of an identifi
 
 1. Click **DTCs** in the panel **Diagnostics**. Codes that had a fault come first.
 2. Click a DTC. Its history is on the right: each new status, and when it was cleared.
-3. **Message** opens the message with all its bytes. **Trace** shows its frames.
+3. **Message** opens the message with all its bytes. **Trace** shows its frames, and the symbol next to it shows them in [a second window](#trace-window).
 4. Below the history, open the **Snapshots and extended data** that the tester has read.
 
 ![The history of a DTC that was cleared and came back](dtcs.png)

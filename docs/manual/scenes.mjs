@@ -590,6 +590,24 @@ export const SCENES = {
     await t.settle()
     await t.page.locator('.trace-row:has-text("VehicleMotion") button[aria-label="Show details"]').nth(0).click()
   },
+  'trace-window': async (t) => {
+    // Two windows cannot be in one picture, so both are taken and put next to each other.
+    await t.size(1060, 860)
+    await t.open('diagnostics', { bottom: 'diagnostics', list: false, lanes: [] })
+    await higher(t, 200)
+    await t.page.getByRole('button', { name: /^DTCs/ }).click()
+    await t.page.getByRole('row', { name: /P0301-00/ }).click()
+    const [win] = await Promise.all([t.page.context().waitForEvent('page'), t.page.locator('.dtc-history').getByRole('button', { name: /own window/ }).first().click()])
+    await win.setViewportSize({ width: 800, height: 520 })
+    await win.waitForSelector('.trace-row.selected')
+    await t.settleIn(win)
+    const taken = [await t.page.locator('.bottom').screenshot(), await win.screenshot()].map((png) => `data:image/png;base64,${png.toString('base64')}`)
+    await win.close()
+    const page = await t.page.context().newPage()
+    await page.setViewportSize({ width: 1240, height: 780 })
+    await page.setContent(`<style>body{margin:0;background:#dfe5ea}div{position:relative;width:1240px;height:640px}img{position:absolute;border:1px solid #8a97a3;border-radius:6px;box-shadow:0 6px 24px rgb(0 0 0/28%)}</style><div><img src="${taken[0]}" style="left:16px;top:16px;width:900px"><img src="${taken[1]}" style="right:16px;bottom:16px;width:720px"></div>`)
+    return { page, ...(await t.aroundIn(page, 'div', 0)) }
+  },
   'trace-fixed': async (t) => {
     await t.size(1240, 700)
     await t.open('log', { lanes: ['EngineSpeed'], bottom: 'trace', list: false, p1: 41.2, panels: { trace: { fixed: true, filter: { channel: null, direction: null, errorsOnly: false, search: '', messages: null, data: '', changed: '' }, typed: '', onlyFound: false, sorting: { all: null, fixed: null }, follow: true, pins: [] } } })

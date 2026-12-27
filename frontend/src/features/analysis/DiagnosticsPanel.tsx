@@ -15,7 +15,7 @@ import { curvesOf } from './didSignals'
 import { DtcList } from './DtcList'
 import { showRange } from './events'
 import { useSortedBy } from './listTable'
-import { useLayout } from '../workspace/shortcuts'
+import { followInTrace, showInTrace, wantsWindow } from '../trace/window'
 import { MOST_SIGNALS, useWorkspace } from '../workspace/store'
 
 /** Requests of a tester and the responses of the ECUs: UDS on CAN and Ethernet. Nothing has to be attached for it. */
@@ -37,9 +37,9 @@ function showExchange(r: Exchange) {
   if (probeCount === 1 && r.sid === 0x22 && r.state === 'positive') setProbe('p1', r.end_ns)
 }
 
-function showInTrace(r: Exchange) {
+function traceExchange(r: Exchange, inWindow: boolean) {
   showExchange(r)
-  useLayout.setState({ bottom: 'trace', tracing: { messages: r.messages, t_ns: r.start_ns } })
+  showInTrace(r.messages, r.start_ns, inWindow)
 }
 
 function Lists({ measurementId, filename, names }: { measurementId: string; filename: string; names: () => void }) {
@@ -47,6 +47,7 @@ function Lists({ measurementId, filename, names }: { measurementId: string; file
   const state = useDiagnostics()
   const { view, links, ecu, service } = state
   const [picked, setPicked] = useState<number | null>(null)
+  const [pickedDtc, setPickedDtc] = useState<number | null>(null)
   const [choosing, setChoosing] = useState(false)
   const queryKey = ['diagnostics', measurementId, links]
   const query = useQuery({
@@ -63,7 +64,7 @@ function Lists({ measurementId, filename, names }: { measurementId: string; file
   const counts = useMemo(() => resultCounts(all, state), [all, state])
   const allDtcs = useMemo(() => (data?.status === 'ready' ? dtcRows(data) : []), [data])
   const dtcs = useMemo(() => chosenDtcs(allDtcs, state), [allDtcs, state])
-  useEffect(() => setPicked(null), [data])
+  useEffect(() => { setPicked(null); setPickedDtc(null) }, [data])
   // A display can be from a recording with other ECUs.
   const ready = data?.status === 'ready'
   useEffect(() => {
@@ -149,7 +150,7 @@ function Lists({ measurementId, filename, names }: { measurementId: string; file
       {data.until_ns !== null && <Notice tone="warning">This recording has very many diagnostic messages. The list ends at {formatSeconds(data.until_ns, 3)} s.</Notice>}
       {data.encrypted && <Notice tone="warning">Some diagnostics over Ethernet are encrypted (DoIP with TLS). They cannot be read.</Notice>}
       {!all.length ? <p className="empty">No diagnostic messages (UDS on CAN or DoIP) were found. If you know which CAN identifiers they have, enter them in “Identifiers”.</p>
-        : codes ? <DtcList measurementId={measurementId} data={data} all={allDtcs} rows={dtcs} exchanges={all} open={open} />
+        : codes ? <DtcList measurementId={measurementId} data={data} all={allDtcs} rows={dtcs} exchanges={all} picked={pickedDtc} pick={setPickedDtc} open={open} />
         : !rows.length ? <p className="empty">No diagnostic message matches this filter.</p>
           : (
             <WithDetails open={!!current}>
@@ -202,13 +203,15 @@ function Exchanges({ rows: chosen, picked, pick }: { rows: Exchange[]; picked: n
   }, [chosen])
   const at = picked === null ? -1 : rows.findIndex((r) => r.row === picked)
   function show(i: number) {
-    pick(rows[i]!.row)
-    showExchange(rows[i]!)
+    const r = rows[i]!
+    pick(r.row)
+    showExchange(r)
+    followInTrace(r.messages, r.start_ns)
   }
   return (
     <ChosenList table={MESSAGE_LIST} fit={fit} label="Diagnostic messages" sorting={sorting} count={rows.length} selected={at < 0 ? null : at} pick={show}
       action={(i) => (
-        <IconButton icon="frames" label={`Show ${rows[i]!.service} in the trace`} onClick={() => { pick(rows[i]!.row); showInTrace(rows[i]!) }} />
+        <IconButton icon="frames" label={`Show ${rows[i]!.service} in the trace`} onClick={(e) => { pick(rows[i]!.row); traceExchange(rows[i]!, wantsWindow(e)) }} />
       )}
       cells={(i) => cellsOf(rows[i]!)} />
   )
@@ -219,7 +222,7 @@ function ExchangeDetails({ measurementId, links, of, close }: { measurementId: s
   const found = useQuery({ queryKey: ['diagnostic', measurementId, links, of.row], staleTime: Infinity, queryFn: () => api.diagnostic(measurementId, links, of.row) })
   const about = [`${startText(of)} s`, channelName(of.channel), of.ids, of.after_ns !== null && `answered after ${formatLength(of.after_ns)}`].filter(Boolean).join(' · ')
   return (
-    <Details label="Request and response" title={`${sidText(of.sid)} ${of.service}`} about={about} trace={() => showInTrace(of)} close={close}>
+    <Details label="Request and response" title={`${sidText(of.sid)} ${of.service}`} about={about} trace={(inWindow) => traceExchange(of, inWindow)} close={close}>
       {found.error ? <Notice tone="error">{found.error.message}</Notice> : !found.data ? <p className="empty"><Spinner label="Loading" /></p> : (
         <>
           <Curves measurementId={measurementId} of={of} />

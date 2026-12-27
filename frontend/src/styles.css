@@ -1356,6 +1356,8 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .diagnostics .row-place:hover .row-action .icon-button { color: var(--text); }
 .diagnostics .mark { display: inline-block; margin-right: 5px; vertical-align: -2px; line-height: 0; }
 .diagnostics .warning-mark { color: var(--warning); }
+.own-window { height: 100vh; }
+.trace-away p { margin: 0 0 10px; }
 .tools-end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .diagnostic-tools .ecus { max-width: 170px; }
 @media (max-width: 1360px) { /* one line without the list of signals */
@@ -1369,9 +1371,15 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .results b { font-weight: 600; }
 .results button:not([aria-pressed='true']):is(.has-negative, .has-none) b { color: var(--critical); }
 .results button:not([aria-pressed='true']).has-problem b { color: var(--warning); }
-.diagnostic { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--chrome); border-left: 1px solid var(--line); }
+.diagnostic { container: details / inline-size; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--chrome); border-left: 1px solid var(--line); }
 .diagnostic > header { display: flex; flex: none; align-items: center; gap: 6px; padding: 7px 8px 7px 14px; border-bottom: 1px solid var(--line); }
 .diagnostic > header > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+@container details (max-width: 330px) { /* room for the name of the service */
+  .diagnostic > header { gap: 2px; }
+  .diagnostic > header > button:not(.icon-button) { padding: 0 8px; }
+  .diagnostic > header > button:not(.icon-button) svg { display: none; }
+  .diagnostic > header > .icon-button { width: 24px; }
+}
 .diagnostic h3 { font-size: 15px; font-weight: 600; line-height: 1.3; }
 .diagnostic h4 { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
 .diagnostic-body { display: grid; align-content: start; gap: 10px; min-height: 0; padding: 10px; overflow: auto; }
@@ -1394,6 +1402,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .dtc-history li::before { content: ''; position: absolute; left: -6px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--strong); }
 .dtc-history .missing::before, .dtc-history .cleared::before, .dtc-history .group::before { background: var(--plot); box-shadow: inset 0 0 0 2px var(--strong); }
 .dtc-history button { margin-left: 6px; }
+.dtc-history .icon-button { width: 22px; height: 20px; margin: -3px 0 -3px 2px; vertical-align: middle; }
 .dtc-history p { margin: 2px 0 0; }
 .dtc-record { margin-bottom: 4px; font-size: 13px; }
 .dtc-record summary { cursor: pointer; }

@@ -2,6 +2,8 @@ import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNo
 import type { DiagnosticField, DiagnosticMessage } from '../../api/types'
 import { formatCount } from '../../shared/format'
 import { Icon, IconButton, Notice } from '../../shared/ui'
+import { InWindowButton } from '../trace/TraceWindow'
+import { wantsWindow } from '../trace/window'
 import { saveWidths, setDetailsWidth, useDetailsWidth } from './widths'
 
 const BYTES = 1024 // that are drawn one by one
@@ -34,12 +36,13 @@ export function WithDetails({ open, children }: { open: boolean; children: React
 }
 
 /** The right side: what was clicked, and what can be done with it. The rest scrolls below. */
-export function Details({ label, title, about, trace, close, children }: { label: string; title: ReactNode; about: ReactNode; trace?: () => void; close: () => void; children: ReactNode }) {
+export function Details({ label, title, about, trace, close, children }: { label: string; title: ReactNode; about: ReactNode; trace?: (inWindow: boolean) => void; close: () => void; children: ReactNode }) {
   return (
     <aside className="diagnostic" aria-label={label}>
       <header>
         <div><h3>{title}</h3><p className="muted small">{about}</p></div>
-        {trace && <button type="button" title="Only the frames of this ECU and the tester in the trace, at this time" onClick={trace}><Icon name="frames" /> Trace</button>}
+        {trace && <button type="button" title="Only the frames of this ECU and the tester in the trace, at this time" onClick={(e) => trace(wantsWindow(e))}><Icon name="frames" /> Trace</button>}
+        {trace && <InWindowButton show={() => trace(true)} />}
         <IconButton icon="close" label="Close the details" onClick={close} />
       </header>
       <div className="diagnostic-body">{children}</div>

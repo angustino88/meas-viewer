@@ -13,7 +13,7 @@ import { ChecksumDialog } from './ChecksumDialog'
 import { CheckNamesDialog } from './CheckNamesDialog'
 import { showRange } from './events'
 import { listTable, type TableColumn, useSortedBy } from './listTable'
-import { useLayout } from '../workspace/shortcuts'
+import { followInTrace, showInTrace, wantsWindow } from '../trace/window'
 import { useWorkspace } from '../workspace/store'
 
 const VIEWS: Record<BusView, string> = { findings: 'Findings', checks: 'Counters and CRCs', messages: 'Messages', load: 'Bus load' }
@@ -138,7 +138,7 @@ function Findings({ all, groups }: { all: Finding[]; groups: Group[] }) {
   if (!rows.length) return <p className="empty">No finding matches this filter.</p>
   const at = picked ? rows.indexOf(picked) : -1
   return (
-    <ChosenList table={FINDINGS} label="Findings" sorting={sorting} count={rows.length} selected={at < 0 ? null : at} pick={(i) => { setPicked(rows[i]!); showRange(rows[i]!) }}
+    <ChosenList table={FINDINGS} label="Findings" sorting={sorting} count={rows.length} selected={at < 0 ? null : at} pick={(i) => { setPicked(rows[i]!); goTo(rows[i]!.messages, rows[i]!) }}
       {...showing((i) => { const f = rows[i]!; return { ...f, message: f.name, at: f } }, groups, drawn, (i) => setPicked(rows[i]!))}
       cells={(i) => {
         const f = rows[i]!
@@ -148,6 +148,13 @@ function Findings({ all, groups }: { all: Finding[]; groups: Group[] }) {
         }
       }} />
   )
+}
+
+/** A click on a row: the probes go there, and the trace, if it is next to this list. */
+function goTo(messages: string[] | null, at: TimeRange | null) {
+  if (!at) return
+  showRange(at)
+  if (messages?.length !== 0) followInTrace(messages, at.start_ns)
 }
 
 /** Buttons that show what the row is about in the trace, and draw its signal if it is about one. Both go to the fault. */
@@ -181,10 +188,10 @@ function showing(about: (row: number) => { channel: number; message: string; pdu
 
 const TraceButton = ({ name, messages, at, pick }: { name: string; messages: string[] | null; at: TimeRange | null; pick: () => void }) => (
   messages?.length === 0 ? null : (
-    <button type="button" className="link" aria-label={`Show ${name || 'it'} in the trace`} onClick={() => {
+    <button type="button" className="link" aria-label={`Show ${name || 'it'} in the trace`} onClick={(e) => {
       pick()
       if (at) showRange(at)
-      useLayout.setState({ bottom: 'trace', tracing: { messages, t_ns: at?.start_ns ?? 0 } })
+      showInTrace(messages, at?.start_ns ?? 0, wantsWindow(e))
     }}>Trace</button>
   )
 )
@@ -214,7 +221,7 @@ function Checks({ bus, groups, measurementId, mine }: { bus: BusHealth; groups: 
   return (
     <>
       <p className="checks-sum small" role="status">{formatCount(rows.length)} signal{rows.length > 1 && 's'}: <b className={count('ok') === '0' ? '' : 'good'}>{count('ok')} OK</b>, <b className={count('wrong') === '0' ? '' : 'error-text'}>{count('wrong')} wrong</b>, <b className={count('lost') === '0' ? '' : 'error-text'}>{count('lost')} with lost frames</b>, <b>{count('unknown')} cannot be checked</b></p>
-      <ChosenList table={CHECKS} label="Counters and checksums" sorting={sorting} count={rows.length} selected={picked} pick={(i) => { setPicked(i); if (rows[i]!.first) showRange(rows[i]!.first!) }}
+      <ChosenList table={CHECKS} label="Counters and checksums" sorting={sorting} count={rows.length} selected={picked} pick={(i) => { setPicked(i); goTo(rows[i]!.messages, rows[i]!.first) }}
         {...showing((i) => { const c = rows[i]!; return { ...c, at: c.first } }, groups, drawn, setPicked, (i) => { const c = rows[i]!; return c.checksum && <button type="button" className="link" title="How this checksum is calculated, and another algorithm for it" aria-label={`Algorithm of ${c.signal}`} onClick={() => { setPicked(i); setShown(c.checksum) }}>Algorithm</button> })}
         cells={(i) => {
           const c = rows[i]!
@@ -296,7 +303,7 @@ function Messages({ bus, findings }: { bus: BusHealth; findings: Finding[] }) {
         {inside > 0 && <>, <b>{formatCount(inside)} PDU{inside > 1 && 's'} in containers</b></>}
         {bus.channels.some((c) => c.never_sent) && <>, <b>{formatCount(unknown)} of them not in a database</b>, <b>{formatCount(never)} only in the database</b></>}
       </p>
-      <ChosenList table={MESSAGES} label="Messages" sorting={sorting} count={rows.length} selected={picked} pick={(i) => { setPicked(i); const longest = rows[i]!.m?.longest; if (longest) showRange(longest) }}
+      <ChosenList table={MESSAGES} label="Messages" sorting={sorting} count={rows.length} selected={picked} pick={(i) => { setPicked(i); goTo(rows[i]!.messages, rows[i]!.m?.longest ?? null) }}
         action={(i) => { const { name, id, messages } = rows[i]!; return <TraceButton name={name ?? id} messages={messages} at={null} pick={() => setPicked(i)} /> }}
         cells={(i) => {
           const { m, pdu, channel, id, name, cycle_ns, findings: count } = rows[i]!

@@ -9,7 +9,8 @@ import { Details, Message, WithDetails } from './DiagnosticBytes'
 import { DTC_LIST, type DtcColumn, type DtcRow, type Exchange, historyOf, lastText, shortStatus, statusText, sourcesText, useDiagnostics } from './diagnostics'
 import { showRange } from './events'
 import { useSortedBy } from './listTable'
-import { useLayout } from '../workspace/shortcuts'
+import { InWindowButton } from '../trace/TraceWindow'
+import { showInTrace, wantsWindow } from '../trace/window'
 
 const time = (ns: number) => formatSeconds(Math.round(ns / 1e6) * 1e6, 3)
 
@@ -28,10 +29,9 @@ const cellsOf = (d: DtcRow, names: string[]): Record<DtcColumn, ReactNode> => ({
 })
 
 /** Every trouble code of each ECU, and what has become of it. */
-export function DtcList({ measurementId, data, all, rows: chosen, exchanges, open }: {
-  measurementId: string; data: Diagnostics; all: DtcRow[]; rows: DtcRow[]; exchanges: Exchange[]; open: (row: number) => void
+export function DtcList({ measurementId, data, all, rows: chosen, exchanges, picked, pick, open }: {
+  measurementId: string; data: Diagnostics; all: DtcRow[]; rows: DtcRow[]; exchanges: Exchange[]; picked: number | null; pick: (index: number | null) => void; open: (row: number) => void
 }) {
-  const [picked, setPicked] = useState<number | null>(null)
   const names = data.status_bits
   // The longest name of an ECU gets its place, up to a limit: "CAN 2, 0x18DAF110" fits.
   const fit = useMemo(() => ({ ecu: `${Math.min(Math.max(...all.map((d) => d.ecuText.length)), 20) * 6 + 6}px`, ...(all.some((d) => d.name) ? {} : { dtc: '84px' }) }), [all])
@@ -43,9 +43,9 @@ export function DtcList({ measurementId, data, all, rows: chosen, exchanges, ope
     <>
       {data.more_dtcs && <Notice tone="warning">This recording has very many DTCs. Only the first {formatCount(all.length)} are in the list.</Notice>}
       <WithDetails open={at >= 0}>
-        <ChosenList table={DTC_LIST} fit={fit} label="DTCs" sorting={sorting} count={rows.length} selected={at < 0 ? null : at} pick={(i) => setPicked(rows[i]!.index)}
+        <ChosenList table={DTC_LIST} fit={fit} label="DTCs" sorting={sorting} count={rows.length} selected={at < 0 ? null : at} pick={(i) => pick(rows[i]!.index)}
           cells={(i) => cellsOf(rows[i]!, names)} />
-        {at >= 0 && <History key={picked} measurementId={measurementId} of={rows[at]!} names={names} exchanges={exchanges} open={open} close={() => setPicked(null)} />}
+        {at >= 0 && <History key={picked} measurementId={measurementId} of={rows[at]!} names={names} exchanges={exchanges} open={open} close={() => pick(null)} />}
       </WithDetails>
     </>
   )
@@ -53,16 +53,16 @@ export function DtcList({ measurementId, data, all, rows: chosen, exchanges, ope
 
 function History({ measurementId, of, names, exchanges, open, close }: { measurementId: string; of: DtcRow; names: string[]; exchanges: Exchange[]; open: (row: number) => void; close: () => void }) {
   const history = useMemo(() => historyOf(of, names), [of, names])
-  const trace = (row: number) => {
+  const trace = (row: number, inWindow: boolean) => {
     showRange(exchanges[row]!)
-    useLayout.setState({ bottom: 'trace', tracing: { messages: exchanges[row]!.messages, t_ns: exchanges[row]!.start_ns } })
+    showInTrace(exchanges[row]!.messages, exchanges[row]!.start_ns, inWindow)
   }
   return (
     <Details label="History of the DTC" title={`${of.text} ${of.name}`} about={`${of.ecuText} · 0x${of.number.toString(16).toUpperCase().padStart(6, '0')}`} close={close}>
       <ol className="dtc-history">
         {history.map((e, i) => (
           <li key={i} className={e.kind}>
-            <div><b>{time(e.at_ns)} s</b> <button type="button" className="link" onClick={() => open(e.row)}>Message</button> <button type="button" className="link" onClick={() => trace(e.row)}>Trace</button></div>
+            <div><b>{time(e.at_ns)} s</b> <button type="button" className="link" onClick={() => open(e.row)}>Message</button> <button type="button" className="link" onClick={(click) => trace(e.row, wantsWindow(click))}>Trace</button><InWindowButton show={() => trace(e.row, true)} /></div>
             {e.text}
             {i === 0 && of.left_out > 0 && <p className="muted small">{formatCount(of.left_out)} entries after this one are not kept.</p>}
           </li>

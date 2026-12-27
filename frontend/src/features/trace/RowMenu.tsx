@@ -3,6 +3,7 @@ import type { Frame, Group, MessageChoice } from '../../api/types'
 import { copyText } from '../../shared/clipboard'
 import { channelName, idText } from '../../shared/buses'
 import { formatCount } from '../../shared/format'
+import { windowOf } from '../../shared/windows'
 import { usable } from '../workspace/compare'
 import { useLayout } from '../workspace/shortcuts'
 import { MOST_SIGNALS, useWorkspace } from '../workspace/store'
@@ -33,8 +34,9 @@ export function RowMenu({ at: { row, x, y }, groups, choice, onChoice, onStep, o
   const menu = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => placeMenu(menu.current!, x, y), [x, y, row])
   useEffect(() => { // the row stays, but the trace below would move away
-    addEventListener('wheel', onClose, { passive: true })
-    return () => removeEventListener('wheel', onClose)
+    const win = windowOf(menu.current!)
+    win.addEventListener('wheel', onClose, { passive: true })
+    return () => win.removeEventListener('wheel', onClose)
   }, [onClose])
 
   const key = keyOf(row)
