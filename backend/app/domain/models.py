@@ -782,7 +782,7 @@ class Signal(Base):
     comment: Mapped[str] = mapped_column(Text, default="")
     kind: Mapped[str] = mapped_column(String(12), default="numeric")  # numeric | text | unsupported
     # Its control unit or device, when an MF4 file says it for each signal and not for the group
-    origin: Mapped[str] = mapped_column(String(512), default="", server_default="")
+    origin: Mapped[str] = mapped_column(String(512), default="")
     # Discrete values are drawn as steps and never interpolated.
     discrete: Mapped[bool] = mapped_column(default=False)
     value_table: Mapped[dict | None] = mapped_column(JSON)
