@@ -7,7 +7,7 @@ const file = (filename: string, folder_id: string | null = null) => ({ filename,
 const winter = folder('w', 'Winter tests', 'Sweden', 'ABS'), brakes = folder('b', 'Brakes', 'abs')
 const files = [file('loose.blf'), file('ice.mf4', 'w'), file('stop.mf4', 'b'), file('lost.asc', 'deleted meanwhile')]
 const list = (asked: Partial<Parameters<typeof listed>[2]>) => {
-  const found = listed([winter, brakes], files, { open: null, tag: null, search: '', ...asked })
+  const found = listed([winter, brakes], files, { open: null, tag: null, search: '', filtered: false, ...asked })
   return [found.folders.map((f) => f.id).join(), found.files.map((m) => m.filename.split('.')[0]).join()]
 }
 
@@ -24,6 +24,13 @@ it('shows the folders and what is in none, or what is in one', () => {
 it('shows what belongs to a tag', () => {
   expect(list({ tag: 'ABS' })).toEqual(['w,b', 'ice,stop'])
   expect(list({ tag: 'sweden' })).toEqual(['w', 'ice'])
+})
+
+it('filters in all folders, and shows only those with something in it', () => {
+  const [ice] = files.filter((m) => m.filename === 'ice.mf4')
+  const found = (open: Folder | null) => listed([winter, brakes], [ice!], { open, tag: null, search: '', filtered: true })
+  expect(found(null)).toEqual({ folders: [winter], files: [ice] })
+  expect(found(brakes)).toEqual({ folders: [], files: [] })
 })
 
 it('searches in all folders, also when one is open', () => {

@@ -179,7 +179,9 @@ Each curve has its own color, and so has each person who [works together](#live)
 
 ![The folders and recordings of a workspace](files.png)
 
-The list shows for each recording when it was recorded and uploaded, its length and size, what the [automatic checks](#checks) have found, and when it will be deleted. Click the name of a column to sort. The search field above the list also finds the name of the person who uploaded a file, the ZIP file that it came from, and its folder.
+The list shows for each recording when it was recorded and uploaded, its length and size, what the [automatic checks](#checks) have found, and when it will be deleted. The search field above the list also finds the name of the person who uploaded a file, the ZIP file that it came from, and its folder.
+
+To find a recording among many, see [Filter and sort](#filter-files).
 
 **Examples** is always the first folder, in every workspace. It has [sample recordings](#samples) with videos, to try everything before you upload a recording of your own.
 
@@ -222,6 +224,25 @@ Meadas is not an archive, so **keep your original files**.
 ![Recently deleted recordings can be restored](deleted-files.png)
 
 Your administrator can set other times and sizes.
+
+## Filter and sort {#filter-files}
+
+The line above the list decides which recordings you see, and in which order.
+
+![Recordings of the last 30 days in which the checks have found something, sorted by name](filter-files.png)
+
+| Choose | To see |
+|---|---|
+| **Type** | Only one type of file, for example **BLF** or **MF4** |
+| **Uploaded** or **Recorded**, and a time next to it | Only the files of **Today**, the **Last 7 days**, the **Last 30 days** or the **Last 365 days**. With **Choose dates**, enter the first and the last day. One of them is enough |
+| **Checks** | Only recordings in which the [automatic checks](#checks) have found something, or nothing |
+| **Sort by** | The order: **Uploaded**, **Recorded**, **File name**, **Type**, **Length** or **Size**. The button next to it changes the direction, for example from **Newest first** to **Oldest first** |
+
+- You can use several filters and the search together. A filter that is on has a teal color, and the number next to it says how many files fit.
+- Filters go through all folders of the workspace. When a folder is open, they stay in this folder.
+- **Clear filters** shows everything again. Another workspace starts without filters too.
+- A click on the name of a column also sorts. Your browser remembers the order.
+- The same line is in the windows of **Compare** and of the **+** next to the tabs.
 
 ## Work with several recordings {#select}
 
@@ -621,7 +642,7 @@ The button with the numbers, for example **3 / 10**, says that the third of ten 
 ![Ten files are open. The list shows their whole names](file-list.png)
 
 - `Alt` `PageDown` and `Alt` `PageUp` go to the next and the previous file.
-- The tabs have the order of the list of files. Click **File** above that list to sort it by name before you click **Open in tabs**.
+- The tabs have the order of the list of files. Choose **File name** in **Sort by** to sort it by name before you click **Open in tabs**.
 - Up to 20 files can be open. When you open more, the oldest tabs close.
 - Each window of the browser has its own tabs.
 

@@ -105,10 +105,11 @@ export function ThemeButton() {
 }
 
 /** What a file contains: signals over time, frames of buses, a video, or other files. */
+export const formatName = (format: string) => (format === 'bytesoup' ? 'BS' : format.toUpperCase())
 export const FormatBadge = ({ format }: { format: string }) => (
   <span className="format" title={format === 'zip' ? 'ZIP with recordings' : isVideo(format) ? 'Video of a recording' : format === 'blf' || format === 'asc' ? 'Bus log' : 'Measurement file'}>
     <Icon name={format === 'zip' ? 'box' : isVideo(format) ? 'video' : format === 'blf' || format === 'asc' ? 'frames' : 'wave'} size={15} />
-    {format === 'bytesoup' ? 'BS' : format.toUpperCase()}
+    {formatName(format)}
   </span>
 )
 

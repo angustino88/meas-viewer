@@ -442,6 +442,7 @@ one. Click its name above the list of files to go to another one or to create on
 |---|---|
 | Share it | **Share**, then a part of the name of the person. They must have signed in here once |
 | Share it with a link | **Share**, **Link**. Choose if the link only leads there, or also lets everybody in who signs in, to view or to edit |
+| Find a recording among many | The line above the list: **Type**, the date of the upload or the recording, what the **Checks** have found, and **Sort by**. Filters go through all folders, or stay in the open one. The dates are those that the list shows: the days of bus logs are as in the file. The browser remembers the order, and the filters stay until the page is loaded again or another workspace is chosen |
 | Put recordings into a folder | **New folder**, then drag them there, or tick them and use **Move to** |
 | Download a recording | The arrow in its row. You get the file exactly as it was uploaded, also when it could not be read. For single signals, open it and use **Export** |
 | Move a recording to another workspace | The folder in its row. Bookmarks, computed signals, DBC and ARXML files go with it |

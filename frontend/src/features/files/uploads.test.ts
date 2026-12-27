@@ -119,6 +119,8 @@ it('sorts names as people do and files without a value last', () => {
   expect(by('name', false)).toEqual(['drive1', 'Drive2', 'drive10'])
   expect(by('length', false)).toEqual(['Drive2', 'drive1', 'drive10'])
   expect(by('length', true)).toEqual(['drive1', 'Drive2', 'drive10'])
+  const types = [['b', 'mf4'], ['c', 'blf'], ['a', 'mf4']].map(([filename, format]) => ({ filename, format })) as Measurement[]
+  expect(sortFiles(types, { by: 'format', down: true }).map((m) => m.filename)).toEqual(['a', 'b', 'c']) // the same type by name
 })
 
 it('sends each file to the workspace that was open when it was added', async () => {

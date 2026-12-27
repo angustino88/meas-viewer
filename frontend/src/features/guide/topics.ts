@@ -41,6 +41,7 @@ export const TOPICS: Topic[] = [
       '**Become a member**, for visitors on this page and behind their name at the top right, asks an administrator for more storage, more signals at once, several workspaces, sharing, the pin and the AI.',
       'The bell at the top right says what is new: an answer, somebody who shares with you, or who asks you for something. Click your name beside it to choose which e-mails you get.',
       '**New folder** makes a folder with a color and tags, which everybody in the workspace sees. Drag recordings into it. The search looks in all folders.',
+      'Above the list, show only one **Type**, some dates, or where the **Checks** have found something. **Sort by** changes the order.',
       'Tick several recordings to open them all at once with **Open in tabs**, or to move, keep or delete them together. **Recently deleted**, in the menu with the workspaces, brings them back.',
       'The arrow in the row of a recording downloads the file as it was uploaded. The viewer does not change it, but deletes it some time after it was last opened, so keep your original file.',
       '**Databases** above the list opens DBC, ARXML, KCD and SYM files, and shows what is different between two versions, also for only one node, and which displays and checks need new names. Colleagues can review it with comments, and **Collaborate** goes through it together.',

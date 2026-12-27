@@ -315,6 +315,12 @@ button.danger { background: var(--critical-soft); border-color: var(--critical);
 .no-access { background: var(--chrome); text-align: center; }
 .no-access p { max-width: 520px; }
 .no-access > div { display: flex; gap: 8px; }
+/* Filter and sort files */
+.file-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; color: var(--text-2); }
+.file-filter :is(label, span):not(.muted) { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; white-space: nowrap; }
+.file-filter :is(select, input, button) { color: var(--text); }
+.file-filter select.on { background: var(--on-soft); border-color: var(--on); }
+.file-filter .sorting { margin-left: auto; }
 /* Folders */
 .folders { display: grid; gap: 10px; }
 .folder-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
