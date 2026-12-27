@@ -1359,7 +1359,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .diagnostic-tools .ecus { max-width: 170px; }
 @media (max-width: 1360px) { /* one line without the list of signals */
   .diagnostic-tools, .diagnostic-tools .tools-end { gap: 6px; }
-  .trace-tools.diagnostic-tools .search input { width: 104px; }
+  .trace-tools.diagnostic-tools .search input { width: 120px; }
   .diagnostic-tools .ecus { width: 98px; }
   .trace-tools.diagnostic-tools .services { width: 110px; }
   .diagnostic-tools .tools-end button:not(.icon-button) { padding: 0 8px; }
