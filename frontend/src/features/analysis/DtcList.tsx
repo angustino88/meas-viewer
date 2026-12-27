@@ -4,14 +4,17 @@ import { api } from '../../api/client'
 import type { Diagnostics } from '../../api/types'
 import { formatCount, formatSeconds } from '../../shared/format'
 import { Notice, Spinner } from '../../shared/ui'
-import { Message } from './DiagnosticBytes'
+import { Details, Message } from './DiagnosticBytes'
 import { type DtcRow, type Exchange, historyOf, lastText, shortStatus, statusText, sourcesText, useDiagnostics } from './diagnostics'
 import { showRange } from './events'
 import { type Column, RowList } from './RowList'
 import { useSorted } from './sorting'
+import { useResized } from './widths'
 import { useLayout } from '../workspace/shortcuts'
 
 const time = (ns: number) => formatSeconds(Math.round(ns / 1e6) * 1e6, 3)
+
+const KEYS = ['ecu', 'dtc', 'first', 'last', 'changes', 'cleared', 'back']
 
 /** The longest name of an ECU gets its place, up to a limit: "CAN 2, 0x18DAF110" fits. */
 const columnsFor = (rows: DtcRow[]): Column[] => [
@@ -30,7 +33,7 @@ export function DtcList({ measurementId, data, all, rows: chosen, exchanges, ope
 }) {
   const [picked, setPicked] = useState<number | null>(null)
   const names = data.status_bits
-  const columns = useMemo(() => columnsFor(all), [all])
+  const { columns, resizing } = useResized('dtcs', KEYS, useMemo(() => columnsFor(all), [all]))
   const { rows, sorting } = useSorted(chosen, [(d) => d.ecuText, (d) => d.text, (d) => d.first_status, (d) => (d.last.kind === 'read' ? d.last.status : null), (d) => d.changes, (d) => d.cleared_ns, (d) => d.back_ns])
   if (!all.length) return <p className="empty">No response with the status of a DTC was found (service 0x19).</p>
   if (!rows.length) return <p className="empty">No DTC matches this filter.</p>
@@ -38,8 +41,8 @@ export function DtcList({ measurementId, data, all, rows: chosen, exchanges, ope
   return (
     <>
       {data.more_dtcs && <Notice tone="warning">This recording has very many DTCs. Only the first {formatCount(all.length)} are in the list.</Notice>}
-      <div className="diagnostics">
-        <RowList label="DTCs" columns={columns} sorting={sorting} count={rows.length} selected={at < 0 ? null : at} pick={(i) => setPicked(rows[i]!.index)}
+      <div className={`diagnostics ${at < 0 ? '' : 'with-details'}`}>
+        <RowList label="DTCs" columns={columns} wide resizing={resizing} sorting={sorting} count={rows.length} selected={at < 0 ? null : at} pick={(i) => setPicked(rows[i]!.index)}
           cells={(i) => {
             const d = rows[i]!
             return [
@@ -48,22 +51,20 @@ export function DtcList({ measurementId, data, all, rows: chosen, exchanges, ope
               d.changes || '–', d.cleared_ns === null ? '–' : time(d.cleared_ns), d.back_ns === null ? '–' : <span className="error-text">{time(d.back_ns)}</span>,
             ]
           }} />
-        <History key={picked} measurementId={measurementId} of={at < 0 ? null : rows[at]!} names={names} exchanges={exchanges} open={open} />
+        {at >= 0 && <History key={picked} measurementId={measurementId} of={rows[at]!} names={names} exchanges={exchanges} open={open} close={() => setPicked(null)} />}
       </div>
     </>
   )
 }
 
-function History({ measurementId, of, names, exchanges, open }: { measurementId: string; of: DtcRow | null; names: string[]; exchanges: Exchange[]; open: (row: number) => void }) {
-  const history = useMemo(() => (of ? historyOf(of, names) : []), [of, names])
-  if (!of) return <aside className="diagnostic"><p className="empty">Click a DTC to see its history.</p></aside>
+function History({ measurementId, of, names, exchanges, open, close }: { measurementId: string; of: DtcRow; names: string[]; exchanges: Exchange[]; open: (row: number) => void; close: () => void }) {
+  const history = useMemo(() => historyOf(of, names), [of, names])
   const trace = (row: number) => {
     showRange(exchanges[row]!)
     useLayout.setState({ bottom: 'trace', tracing: { messages: exchanges[row]!.messages, t_ns: exchanges[row]!.start_ns } })
   }
   return (
-    <aside className="diagnostic" aria-label="History of the DTC">
-      <h3>{of.text} {of.name} <span className="muted small">0x{of.number.toString(16).toUpperCase().padStart(6, '0')}, {of.ecuText}</span></h3>
+    <Details label="History of the DTC" title={`${of.text} ${of.name}`} about={`${of.ecuText} · 0x${of.number.toString(16).toUpperCase().padStart(6, '0')}`} close={close}>
       <ol className="dtc-history">
         {history.map((e, i) => (
           <li key={i} className={e.kind}>
@@ -76,11 +77,11 @@ function History({ measurementId, of, names, exchanges, open }: { measurementId:
       {of.unasked > 0 && <p className="muted small">After that, {of.unasked === 1 ? 'a list' : `${formatCount(of.unasked)} lists`} came without this DTC, but the tester had asked for other status bits. So nothing is known about it from then on.</p>}
       {of.records.length > 0 && (
         <>
-          <h3>Snapshots and extended data</h3>
+          <h4>Snapshots and extended data</h4>
           {of.records.map((row) => <Record key={row} measurementId={measurementId} of={exchanges[row]!} />)}
         </>
       )}
-    </aside>
+    </Details>
   )
 }
 

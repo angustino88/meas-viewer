@@ -6,7 +6,10 @@ import { formatCount } from '../../shared/format'
 import { keyOf } from '../trace/messages'
 import type { Cell } from './busTable'
 
-export const RESULTS = { negative: 'Negative responses', none: 'No answer', problem: 'Damaged or unusual' }
+export const RESULTS = { negative: 'Negative', none: 'No answer', problem: 'Damaged' }
+export const ABOUT_RESULTS: Record<DiagnosticResult, string> = {
+  negative: 'The ECU has refused the request', none: 'No final response was recorded', problem: 'Lost frames, wrong lengths, and responses without a request',
+}
 export type DiagnosticResult = keyof typeof RESULTS
 export const VIEWS = { messages: 'Messages', dtcs: 'DTCs' }
 export type DiagnosticView = keyof typeof VIEWS
@@ -83,6 +86,13 @@ export function chosenExchanges(all: Exchange[], { search, service, ecu, result,
     const text = words.length ? `${r.ids} ${sidText(r.sid)} ${r.service} ${r.asked} ${r.answered} ${r.numbers} ${r.problem ?? ''}`.toLowerCase() : ''
     return words.every((w) => text.includes(w))
   })
+}
+
+/** How many rows each result has, with all other filters. */
+export function resultCounts(all: Exchange[], state: Omit<DiagnosticsState, 'links' | 'view' | 'dtcs'>): Record<DiagnosticResult | 'all', number> {
+  const rows = chosenExchanges(all, { ...state, result: null })
+  const count = (result: DiagnosticResult) => rows.filter((r) => isResult(r, result)).length
+  return { all: rows.length, negative: count('negative'), none: count('none'), problem: count('problem') }
 }
 
 /** What can be chosen in the lists above the table. */

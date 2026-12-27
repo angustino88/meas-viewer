@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { DiagnosticRow, Diagnostics, Dtc, DtcEntry, NamesLayer } from '../../api/types'
 import { csvText } from './busTable'
-import { bytesText, choicesOf, chosenDtcs, chosenExchanges, diagnosticsTable, dtcRows, dtcsTable, ecusOf, exchangeColumns, exchangesOf, historyOf, lastText, layerNotice, layerOf, LINKS, linksOf, namesText, pairsOf, resetDiagnostics, resultText, sourcesText, useDiagnostics } from './diagnostics'
+import { bytesText, choicesOf, chosenDtcs, chosenExchanges, diagnosticsTable, dtcRows, dtcsTable, ecusOf, exchangeColumns, exchangesOf, historyOf, lastText, layerNotice, layerOf, LINKS, linksOf, namesText, pairsOf, resetDiagnostics, resultCounts, resultText, sourcesText, useDiagnostics } from './diagnostics'
 
 vi.mock('../../api/client', () => ({ api: {}, ApiError: Error }))
 beforeEach(resetDiagnostics)
@@ -58,6 +58,13 @@ it('filters the list', () => {
   expect(chosen({ result: 'negative' })).toEqual([2])
   expect(chosen({ result: 'none' })).toEqual([3, 6])
   expect(chosen({ result: 'problem' })).toEqual([5])
+})
+
+it('counts the results with the other filters', () => {
+  const counts = (patch: object) => resultCounts(all, { ...useDiagnostics.getInitialState(), ...patch })
+  expect(counts({})).toEqual({ all: 6, negative: 1, none: 2, problem: 1 })
+  expect(counts({ result: 'negative' })).toEqual(counts({})) // the others can still be chosen
+  expect(counts({ ecu: '1-77C' })).toEqual({ all: 3, negative: 1, none: 1, problem: 1 })
 })
 
 it('offers the services and ECUs that are there', () => {

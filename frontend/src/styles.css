@@ -1185,6 +1185,16 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .row-list span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-list b { font-weight: 600; }
 .row-list.stale .row { color: var(--text-2); }
+.row-list .begins { align-self: stretch; margin-left: -7px; padding-left: 7px; border-left: 1px solid var(--line); line-height: 25px; }
+.resizable .row-head > span { position: relative; display: flex; align-self: stretch; align-items: center; overflow: visible; }
+.resizable .row-head > .right { justify-content: flex-end; }
+.resizable .row-head > span > :first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.resizable .row-head .sort { display: block; max-width: 100%; }
+.resizable .row-head .sort svg { position: static; margin-left: 3px; vertical-align: -1px; }
+.column-border { position: absolute; z-index: 1; top: 0; right: -12px; bottom: 0; width: 11px; cursor: col-resize; touch-action: none; }
+.column-border::after { content: ''; position: absolute; top: 5px; bottom: 5px; left: 5px; width: 1px; background: var(--line); }
+span:has(+ .begins) > .column-border::after { background: none; } /* that column has a line of its own */
+.row-head > span > .column-border:is(:hover, :active, :focus-visible)::after { top: 0; bottom: 0; left: 4px; width: 3px; background: var(--text-2); }
 .row-list .bytes { font: 12.500px var(--mono); }
 
 .events { display: flex; height: 100%; }
@@ -1336,19 +1346,45 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .bus { display: flex; flex-direction: column; height: 100%; }
 .bus .trace-tools { flex: none; }
 .checks-sum { flex: none; padding: 5px 10px; }
-.diagnostics { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 32%); min-height: 0; }
+.diagnostics { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; }
+.diagnostics.with-details { grid-template-columns: minmax(0, 1fr) minmax(320px, 34%); }
 .diagnostics .row-list { min-width: 0; }
-.diagnostic { overflow: auto; padding: 6px 12px 12px; border-left: 1px solid var(--line); }
-.diagnostic h3 { margin: 8px 0 4px; font-size: 14px; }
-.diagnostic-bytes { margin: 0 0 6px; font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
+.diagnostics .row-head { font-weight: 600; background: var(--chrome); }
+.diagnostics .row-action .icon-button { width: 24px; height: 22px; color: var(--text-2); }
+.diagnostics .row-place:hover .row-action .icon-button { color: var(--text); }
+.diagnostics .mark { display: inline-block; margin-right: 5px; vertical-align: -2px; line-height: 0; }
+.diagnostics .warning-mark { color: var(--warning); }
+.tools-end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.diagnostic-tools .ecus { max-width: 170px; }
+@media (max-width: 1360px) { /* one line without the list of signals */
+  .diagnostic-tools, .diagnostic-tools .tools-end { gap: 6px; }
+  .trace-tools.diagnostic-tools .search input { width: 118px; }
+  .diagnostic-tools .ecus { width: 104px; }
+  .trace-tools.diagnostic-tools .services { width: 116px; }
+  .diagnostic-tools .segmented button { padding: 0 7px; }
+}
+.results b { font-weight: 600; }
+.results button:not([aria-pressed='true']):is(.has-negative, .has-none) b { color: var(--critical); }
+.results button:not([aria-pressed='true']).has-problem b { color: var(--warning); }
+.diagnostic { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--chrome); border-left: 1px solid var(--line); }
+.diagnostic > header { display: flex; flex: none; align-items: center; gap: 6px; padding: 7px 8px 7px 14px; border-bottom: 1px solid var(--line); }
+.diagnostic > header > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.diagnostic h3 { font-size: 15px; font-weight: 600; line-height: 1.3; }
+.diagnostic h4 { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+.diagnostic-body { display: grid; align-content: start; gap: 10px; min-height: 0; padding: 10px; overflow: auto; }
+.diagnostic-body > :is(p, h4) { margin: 0 4px; }
+.diagnostic-message { min-width: 0; padding: 9px 12px; background: var(--plot); border: 1px solid var(--line); border-radius: 6px; }
+.diagnostic-message > .small { margin-top: 6px; }
+.diagnostic-bytes { margin: 0 0 6px; padding: 5px; background: var(--chrome); border-radius: 4px; font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
 .diagnostic-bytes span:not(.muted) { display: inline-block; padding: 0 3px; border-radius: 2px; }
 .diagnostic-bytes .byte-found { background: var(--strong); color: var(--on-strong); }
-.diagnostic-curves { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.diagnostic-curves { display: flex; flex-wrap: wrap; gap: 6px; }
 .diagnostic-fields { margin: 0; padding: 0; list-style: none; font-size: 13px; }
-.diagnostic-fields li { padding: 2px 4px; overflow-wrap: anywhere; }
+.diagnostic-fields li { padding: 3px 4px; border-top: 1px solid var(--grid); overflow-wrap: anywhere; }
 .diagnostic-fields li:hover:not(:has(li:hover)) { background: var(--raised); }
+.diagnostic-fields li > .diagnostic-field { display: grid; grid-template-columns: minmax(80px, 32%) minmax(0, 1fr); gap: 10px; }
 .diagnostic-fields summary { cursor: pointer; }
-.diagnostic-fields .diagnostic-fields { padding-left: 18px; }
+.diagnostic-fields .diagnostic-fields { margin-top: 3px; padding-left: 18px; }
 .dtc-history { margin: 0; padding: 0; list-style: none; font-size: 13px; }
 .dtc-history li { position: relative; margin-left: 5px; padding: 0 4px 10px 16px; border-left: 2px solid var(--line); overflow-wrap: anywhere; }
 .dtc-history li:last-child { border-color: transparent; }
@@ -1358,7 +1394,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .dtc-history p { margin: 2px 0 0; }
 .dtc-record { margin-bottom: 4px; font-size: 13px; }
 .dtc-record summary { cursor: pointer; }
-.trace-tools .services { width: 190px; }
+.trace-tools .services { width: 170px; }
 .identifiers-dialog { width: 560px; }
 .uds-names-dialog { width: 620px; }
 .names-files { margin: 12px 0; padding: 0; list-style: none; }

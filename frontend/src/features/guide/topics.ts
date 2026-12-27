@@ -127,8 +127,8 @@ export const TOPICS: Topic[] = [
     tips: [
       '**Message** in the history opens the message with all its bytes, and **Trace** its frames.',
       '**not reported any more** means that the tester has asked for the DTC, and the ECU did not name it. **later not asked for** means that nobody knows.',
-      '**Messages** also shows the bytes of each request and response. **Choose columns** above the list shows and hides columns.',
-      'In **Messages**, **All results** finds negative responses, requests without an answer, and damaged messages.',
+      '**Messages** also shows the bytes of each request and response. **Choose columns** above the list shows and hides columns. Drag the borders in the header to change their widths.',
+      'In **Messages**, **Negative**, **No answer** and **Damaged** above the list say how many there are. Click one to see only these.',
       '**Names** reads a PDX, ODX-D or CDD file of your ECUs, or a CSV file, with the names of DIDs and DTCs and the units of the data. Without it, most data stay as bytes.',
       'With such a file, numbers that the tester has read are signals too. Click a response to 0x22 in **Messages**, then **Draw** above its bytes.',
     ],

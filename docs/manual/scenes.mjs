@@ -689,7 +689,7 @@ export const SCENES = {
     // The rows below the visible ones are drawn when somebody scrolls to them.
     await t.page.locator('.row-list').evaluate((list) => [list, ...list.querySelectorAll('*')].forEach((x) => (x.scrollTop = 1e6)))
     await t.page.getByRole('row', { name: /Not delivered/ }).click()
-    await t.page.waitForSelector('.diagnostic h3')
+    await t.page.waitForSelector('.diagnostic-message')
     return t.around('.bottom', 0)
   },
   'diagnostics-names': async (t) => {

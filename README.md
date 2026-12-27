@@ -468,7 +468,7 @@ one. Click its name above the list of files to go to another one or to create on
 - In a shared workspace, the name below the upload date says who has uploaded a recording.
 - What is deleted stays under **Recently deleted** for 7 days (`TRASH_DAYS`) and does not count for the limit. When the disk is
   almost full, it is removed earlier. Recordings that nobody has opened for 14 days are deleted at once.
-- How you left the graph of a recording, the colors of signals, the columns of the trace and of the diagnostics, the grid and the way you search are kept on the server
+- How you left the graph of a recording, the colors of signals, the columns of the trace and of the diagnostics with their widths, the grid and the way you search are kept on the server
   for you alone, so they are the same on every PC. Save a display to share them.
 
 ### Examples
@@ -2012,10 +2012,14 @@ file is needed.
 
 - **Columns:** **Choose columns** above the list, or a right-click on the header, shows and hides them. The choice holds for all recordings. **Request data** and **Response data**
   have the bytes of the messages without those of the transport protocol, at most the first 64. **Request length** and **Response length** are hidden at first. The CSV file always has all columns.
+- **Widths:** drag the right border of a column in the header, also in **DTCs**. A double-click fits the rows that are visible. With the keyboard: `Tab` to the border, `←` and `→`, and `Enter` to fit. The columns after it share the room
+  that is left. **Usual columns and widths** in the menu resets **Messages**. The widths hold for all recordings.
 - **Data that cannot be split:** a message does not say how long the data of an identifier or of a record are. They are only split where it is
   certain, for example after a VIN, or when a file in **Names** has the lengths. Otherwise the rest stays together, and a text says why.
 - **Status bits:** an ECU says which of the 8 bits it supports. **Status bits of the ECU** lists those that it does not, so a missing bit there does not mean "no".
-- **Damaged or unusual** are messages with lost frames, too few or too many bytes, and responses that nobody has asked for.
+- **Results:** **Negative**, **No answer** and **Damaged** above the list show only these rows. Their numbers follow the search and the other filters. A message can be in two of them.
+- **Damaged** are messages with lost frames, too few or too many bytes, and responses that nobody has asked for.
+- **Details:** a click on a row or a DTC opens them on the right. The list has the whole width while they are closed.
 - **Limits:** the first 100,000 messages of a recording, and the first 64 bytes of each block of a download.
 - Diagnostics with an address in the first byte of each frame (extended and mixed addressing) are not found.
 

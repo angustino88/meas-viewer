@@ -1007,10 +1007,11 @@ The panel **Diagnostics** reads what a tester and the ECUs have said to each oth
 ## Read requests and responses {#read-diagnostics}
 
 1. Open a BLF or ASC file, and click **Diagnostics** below the graph. **Messages** is open.
-2. Each row is a request with the response of one ECU. Click a row: P1 goes there, and the right side shows both messages.
+2. Each row is a request with the response of one ECU. Click a row: P1 goes there, and the details open on the right, with both messages.
 3. On the right, move the mouse over a line. Its bytes are marked.
 4. Click the small arrow in front of a DTC to see its status alone.
-5. **Trace** in the first column shows the frames of this ECU and the tester at this time.
+5. **Trace** at the top of the details shows the frames of this ECU and the tester at this time. The symbol in the first column of the list does the same.
+6. The cross at the top of the details closes them. Then the list has the whole width again.
 
 ![The answer with 11 DTCs. The bytes of the first one are marked](diagnostics.png)
 
@@ -1026,11 +1027,12 @@ The panel **Diagnostics** reads what a tester and the ECUs have said to each oth
 
 1. In **Messages**, click **Choose columns** above the list, or right-click the header of the list.
 2. Click a column to show or hide it. The menu stays open, so you can change several.
-3. **Usual columns** goes back to the start.
+3. To make a column wider or narrower, drag the line at its right end in the header. A double-click on the line fits the text that you see.
+4. **Usual columns and widths** in the menu goes back to the start.
 
 ![The menu with the columns of the list](diagnostics-columns.png)
 
-**Request length** and **Response length** show the number of bytes. They are hidden at first. When not all columns fit, scroll the list to the side.
+**Request length** and **Response length** show the number of bytes. They are hidden at first. When not all columns fit, scroll the list to the side. The list of **DTCs** has all columns, and you can drag their widths in the same way. Columns and widths are the same in all recordings.
 
 ::: tip
 The list shows the first 64 bytes of a message, and `…` when there are more. Click the row to see more of them on the right. To see the CAN frames as they were recorded, click **Trace**.
@@ -1042,10 +1044,13 @@ The list shows the first 64 bytes of a message, and `…` when there are more. C
 |---|---|
 | Find a DTC, an identifier or a word | Type it into the search: `P0301`, `VIN`, `0xF190`, `0x22`. With several words, all must fit |
 | See only one ECU or one service | Choose it in **All ECUs** or **All services** |
-| See what was refused | Choose **Negative responses** in **All results** |
-| See requests without an answer | Choose **No answer** in **All results** |
-| See messages with lost frames or wrong lengths | Choose **Damaged or unusual** in **All results** |
+| See what was refused | Click **Negative** above the list |
+| See requests without an answer | Click **No answer** |
+| See messages with lost frames or wrong lengths | Click **Damaged** |
+| See everything again | Click **All** |
 | Also see the service that only keeps the session open | Tick **Tester present** |
+
+The numbers next to **All**, **Negative**, **No answer** and **Damaged** say how many rows there are. They follow the search and the other choices.
 
 The arrow above the list saves its rows as CSV, always with all columns.
 
@@ -1092,7 +1097,7 @@ Newer cars often use Ethernet for diagnostics. If the BLF or ASC file has the Et
 |---|---|
 | `0x0E80 → 0x1001` | The tester `0x0E80` asks the ECU `0x1001` |
 | `0x0E80 → 0xE400, 0x1002` | The tester asks several ECUs at once with the address `0xE400`. This is the answer of `0x1002` |
-| **Not delivered**, with a reason | The car has refused the message. The ECU has never got it. **No answer** in **All results** finds these too |
+| **Not delivered**, with a reason | The car has refused the message. The ECU has never got it. **No answer** above the list finds these too |
 | **Some diagnostics over Ethernet are encrypted** | The tester uses a secure connection (TLS). Nobody can read it from a recording |
 
 ::: note

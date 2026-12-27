@@ -4,7 +4,7 @@ import { Icon } from '../../shared/ui'
 import { moveFocus, placeMenu } from './menu'
 
 /** Which columns a table has. It stays open, because often more than one is chosen. */
-export function ColumnsMenu<K extends string>({ of: { columns, usual, use, set }, at: { x, y }, onClose }: { of: ColumnChoice<K>; at: { x: number; y: number }; onClose: () => void }) {
+export function ColumnsMenu<K extends string>({ of: { columns, usual, use, set }, at: { x, y }, onClose, onUsual }: { of: ColumnChoice<K>; at: { x: number; y: number }; onClose: () => void; onUsual?: () => void }) {
   const menu = useRef<HTMLDivElement>(null)
   const shown = use((s) => s.shown)
   useLayoutEffect(() => placeMenu(menu.current!, x, y), [x, y])
@@ -25,7 +25,7 @@ export function ColumnsMenu<K extends string>({ of: { columns, usual, use, set }
         </button>
       ))}
       <hr />
-      <button type="button" role="menuitem" onClick={() => set(usual)}><i />Usual columns</button>
+      <button type="button" role="menuitem" onClick={() => { set(usual); onUsual?.() }}><i />{onUsual ? 'Usual columns and widths' : 'Usual columns'}</button>
     </div>
   )
 }
