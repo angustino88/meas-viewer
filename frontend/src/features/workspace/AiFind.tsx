@@ -41,7 +41,7 @@ export function AiFind({ measurementId, recording, text, items }: { measurementI
                 const active = !!plotted[signal.id]
                 return (
                   <li key={signal.id}>
-                    <span className="what" title={`${signal.name}\n${group.name}${group.source && ` · ${group.source}`}${signal.comment && `\n${signal.comment}`}`}><span className="name">{signal.name}</span> <span className="muted small">{signal.unit} {group.name}</span></span>
+                    <span className="what" title={`${signal.name}\n${group.name}${group.source && ` · ${group.source}`}${signal.comment && `\n${signal.comment}`}${signal.origin ? `\nFrom ${signal.origin}` : ''}`}><span className="name">{signal.name}</span> <span className="muted small">{signal.unit} {group.name}</span></span>
                     {usable(signal, group) && <IconButton icon={active ? 'close' : 'plus'} label={active ? `Remove ${signal.name} from the graph` : `Add ${signal.name} to the graph`} onClick={() => (active ? remove(signal.id) : add(signal, group, undefined, recording))} />}
                     <span className="why muted small">{why}{alike > 1 && ` (one of ${formatCount(alike)} that only differ in a number)`}</span>
                   </li>

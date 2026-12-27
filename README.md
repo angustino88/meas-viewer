@@ -1839,8 +1839,12 @@ fit are left out. This also works with a million signals: in a test, the viewer 
 **From an MF4 or MDF file** the viewer takes, for each signal: its name (`cn_tx_name`), its other name if it has one (`<display>`), its unit (`cn_md_unit`,
 or that of the conversion), its description (`cn_md_comment`, only the text in `<TX>` if it is XML), and the texts of its states (from the conversion).
 The message is the name of the channel group (`cg_tx_acq_name`, or the first line of its comment), and the channel is the name of its source (`cg_si_acq_source`).
-Tables with more than 100 states are only read when the signal is opened, and texts for a range of values, such as 4 to 255, are not used. Recordings
-from before this was added have to be uploaded again: until then, their states are only known for signals that were opened.
+Tables with more than 100 states are only read when the signal is opened. When a text stands for a range, such as 4 to 255, all whole numbers in it get this
+text, up to 256, but until the signal is opened only the first one of a long range. For numbers with decimals or a unit, such as a speed with
+254 = Error, the ranges are written into the description, so that the signal stays a curve. The source of a single signal (`cn_si_source`), such as its
+control unit, is shown when you point at it in the signal list. It counts for the search in comments and for **Look only in** too, but not for saved searches and
+learned signals, where only the message and the channel are known. Recordings
+from before this was added have to be uploaded again: until then, their sources are missing, and their states are only known for signals that were opened.
 
 **What it costs:** with the 40,000 characters, a question has at most about 15,000 tokens, however many signals the recording has.
 A search is one question for each recording or description, or two if the AI has to say how the names could look. **Ask the AI** in the vehicle view is two.

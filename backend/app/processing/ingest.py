@@ -72,6 +72,7 @@ def _read_catalog(
                     unit=c.unit,
                     comment=c.comment,
                     value_table=c.value_table,
+                    origin=c.origin,
                 )
                 for c in g.channels
             ]

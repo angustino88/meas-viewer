@@ -267,7 +267,7 @@ def start(
         .where(ChannelGroup.measurement_id == m.id, Signal.id.in_(shown), Signal.kind == "numeric")
         .options(joinedload(Signal.group))
     )
-    there = {x.id for x in rows if may_see(x.group.name, x.group.source)}
+    there = {x.id for x in rows if may_see(x.group.name, x.group.source, x.origin)}
     chosen = [i for i in dict.fromkeys(shown) if i in there][:MOST_SHOWN]
     a.signals = {f"S{n}": i for n, i in enumerate(chosen, 1)}
     s.add(a)
@@ -285,6 +285,15 @@ def _check_where(s: Session, m: Measurement, where: str) -> None:
         .distinct()
     ).all()
     if not groups or any(may_see(*x) for x in groups):
+        return
+    origins = s.execute(
+        select(ChannelGroup.name, ChannelGroup.source, Signal.origin)
+        .join(Signal)
+        .where(ChannelGroup.measurement_id == m.id, Signal.origin != "")
+        .where(ChannelGroup.sample_count > 0)
+        .distinct()
+    )
+    if any(may_see(*x) for x in origins):
         return
     # A question about a bus without a DBC file needs no signals.
     of = FrameIdSummary.measurement_id == m.id

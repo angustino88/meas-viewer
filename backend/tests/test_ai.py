@@ -6,7 +6,7 @@ import threading
 import can
 import numpy as np
 import pytest
-from asammdf import MDF
+from asammdf import MDF, Source
 from asammdf import Signal as MdfSignal
 from conftest import API, signals_by_name, upload_ready, wait_for
 from pydantic import SecretStr
@@ -752,3 +752,33 @@ def test_what_an_mf4_file_says_is_there_before_a_signal_is_opened(client, tmp_pa
     asked = endpoint.question()
     assert "0=Low beam off, 1=Low beam on" in asked
     assert "|Wheel speed front left" in asked and "CNcomment" not in asked
+
+
+def test_the_source_of_a_signal_limits_what_the_ai_sees(client, tmp_path, endpoint):
+    t = np.arange(4.0)
+    mdf = MDF(version="4.10")
+    ecus = [("xK_a", "ACC_ECU"), ("xK_b", "Brake_ECU"), ("xK_c", "Brake_ECU")]
+    mdf.append([MdfSignal(t, t, name=n, source=Source(x, "XCP", "", 1, 2)) for n, x in ecus])
+    path = mdf.save(tmp_path / "sources.mf4")
+    mdf.close()
+    mid = upload_ready(client, path)["id"]
+    origins = {x["origin"] for x in signals_by_name(client, mid).values()}
+    assert origins == {"ACC_ECU · XCP", "Brake_ECU · XCP"}
+
+    def seen(where):
+        endpoint.says({"found": []})
+        r = vehicle(client, mid, "car", where=where)
+        return r["of"], {x for x, _ in ecus if x in endpoint.question()}
+
+    assert seen("") == (3, {"xK_a", "xK_b", "xK_c"})
+    assert "ACC_ECU · XCP" in endpoint.question()
+    assert seen("ACC_ECU") == (1, {"xK_a"})
+    assert seen("-Brake*") == (1, {"xK_a"})
+    assert seen("XCP, -ACC*") == (2, {"xK_b", "xK_c"})
+
+
+def test_states_with_the_same_text_are_told_once():
+    x = row(1, "S")
+    x.value_table = {"0": "Off", "1": "On", **{str(i): "Reserved" for i in range(2, 256)}}
+    assert ai_signals._states_told(x) == "0=Off, 1=On, 2 to 255=Reserved"
+    assert ai_signals._states_told(x, "Reserved").startswith("2 to 255=Reserved, 0=Off")

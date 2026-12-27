@@ -159,13 +159,19 @@ class Tools:
     def signal_counts(self) -> tuple[int, int, int]:
         """All signals with samples, their groups, and how many of them the AI may see"""
         rows = self.s.execute(
-            select(ChannelGroup.name, ChannelGroup.source, func.count())
+            select(
+                ChannelGroup.id,
+                ChannelGroup.name,
+                ChannelGroup.source,
+                Signal.origin,
+                func.count(),
+            )
             .join(Signal)
             .where(ChannelGroup.measurement_id == self.m.id, ChannelGroup.sample_count > 0)
-            .group_by(ChannelGroup.id, ChannelGroup.name, ChannelGroup.source)
+            .group_by(ChannelGroup.id, ChannelGroup.name, ChannelGroup.source, Signal.origin)
         ).all()
-        seen = sum(n for name, source, n in rows if self.may_see(name, source))
-        return sum(n for *_, n in rows), len(rows), seen
+        seen = sum(n for _, *place, n in rows if self.may_see(*place))
+        return sum(n for *_, n in rows), len({x[0] for x in rows}), seen
 
     def hidden(self) -> str:
         """Else the AI says that signals or the DBC file are missing, which is wrong."""
@@ -481,7 +487,7 @@ class Tools:
             )
         else:
             found = self.s.scalars(there).all()
-        signals = [x for x in found if self.may_see(x.group.name, x.group.source)]
+        signals = [x for x in found if self.may_see(x.group.name, x.group.source, x.origin)]
         if not signals:
             raise ServiceError(404, f"There are no signals to compare. {self.hidden()}".strip())
         return signals

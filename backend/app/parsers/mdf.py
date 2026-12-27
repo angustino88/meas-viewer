@@ -1,6 +1,7 @@
 """MDF 3/4 reading with asammdf."""
 
 import html
+import math
 import re
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
@@ -15,6 +16,11 @@ TIME_SYNC = 1  # MDF4 channel sync type for time
 # States of a signal that are kept with its name, to find it by them. All signals are sent to the
 # browser together. A longer table is only read when somebody opens the signal.
 MOST_STATES = 100
+MOST_STATES_READ = 10_000
+MOST_OF_RANGE = 256  # numbers with the same text
+MOST_RANGES_TOLD = 20  # in a description
+ORIGIN_PARTS = " · "
+NO_SOURCE = "Channel inserted by Python Script"  # what asammdf writes if there is none
 _XML_TEXT = re.compile(r"<(?:\w+:)?TX\b[^>]*>(.*?)</(?:\w+:)?TX>", re.DOTALL)
 
 
@@ -25,6 +31,7 @@ class MdfChannel:
     unit: str
     comment: str
     value_table: dict[str, str] | None = None
+    origin: str = ""
 
 
 @dataclass
@@ -87,7 +94,7 @@ class MdfReader:
                 )
                 continue
             channels = [
-                MdfChannel(ch, c.name, _unit(c), _about(c), _few_states(c.conversion))
+                MdfChannel(ch, c.name, _unit(c), _about(c), _few_states(c), _origin(c))
                 for ch, c in enumerate(group.channels)
                 if ch != master
             ]
@@ -135,13 +142,12 @@ class MdfReader:
                 t_ns = t_ns[order]
             stored = self._mdf.groups[group].channels
             converted = [
-                _convert(ch, sig, order, stored[ch].conversion)
-                for ch, sig in zip(batch, signals, strict=True)
+                _convert(ch, sig, order, stored[ch]) for ch, sig in zip(batch, signals, strict=True)
             ]
             yield t_ns, converted
 
 
-def _convert(index: int, sig: MdfSignal, order: np.ndarray | None, conversion) -> ConvertedChannel:
+def _convert(index: int, sig: MdfSignal, order: np.ndarray | None, channel) -> ConvertedChannel:
     samples = np.asarray(sig.samples)
     mask = None
     if sig.invalidation_bits is not None:
@@ -164,45 +170,112 @@ def _convert(index: int, sig: MdfSignal, order: np.ndarray | None, conversion) -
         samples = samples.astype("float32")
     if not samples.dtype.isnative:
         samples = samples.astype(samples.dtype.newbyteorder("="))
-    table = _value_table(conversion)
+    table = _value_table(channel)
     discrete = table is not None or samples.dtype.kind in "iub"
     return ConvertedChannel(index, pa.array(samples, mask=mask), "numeric", discrete, table)
 
 
-def _value_table(conversion, most: int = 10_000) -> dict[str, str] | None:
-    """Value-to-text table (MDF 4 conversion type 7, MDF 3 type 11), or one of ranges with a single
-    number each (MDF 4 type 8, MDF 3 type 12)."""
+def _item(conversion, name: str):
+    try:
+        return conversion[name]
+    except KeyError, AttributeError, TypeError:
+        return None
+
+
+def _text_of(conversion, i: int):
+    text = (getattr(conversion, "referenced_blocks", None) or {}).get(f"text_{i}")
+    return _item(conversion, f"text_{i}") if text is None else text
+
+
+def _value_table(channel, most: int = MOST_STATES_READ) -> dict[str, str] | None:
+    """The texts of single values (MDF 4 conversion type 7, MDF 3 type 11) or of ranges (MDF 4
+    type 8, MDF 3 type 12). A range has too many numbers when the table gets longer than `most`:
+    then it is only there with its first one."""
+    conversion = channel.conversion
     if conversion is None:
         return None
+    if ranges := _ranges(conversion):
+        return _table_of(ranges, most) if _is_state(channel, ranges) else None
     table: dict[str, str] = {}
-    blocks = getattr(conversion, "referenced_blocks", None) or {}
-
-    def one(name: str):
-        try:
-            return conversion[name]
-        except KeyError, AttributeError, TypeError:
-            return None
-
     for i in range(most):
-        first = last = next(
-            (v for x in ("val", "param_val") if (v := one(f"{x}_{i}")) is not None), None
-        )
-        if first is None:
-            first, last = one(f"lower_{i}"), one(f"upper_{i}")
-        text = blocks.get(f"text_{i}")
-        if text is None:
-            text = one(f"text_{i}")
-        if first is None or last is None or text is None:
+        value = _item(conversion, f"val_{i}")
+        if value is None:
+            value = _item(conversion, f"param_val_{i}")
+        text = _text_of(conversion, i)
+        if value is None or text is None:
             break
-        # A real range, such as 4 to 255, has no single number that the text could stand for.
-        if first == last and isinstance(text, bytes) and float(first).is_integer():
-            table[str(int(first))] = text.decode("utf-8", "replace").rstrip("\0 ")
+        if isinstance(text, bytes) and float(value).is_integer():
+            table[str(int(value))] = _text(text)
     return table or None
 
 
-def _few_states(conversion) -> dict[str, str] | None:
-    table = _value_table(conversion, MOST_STATES + 1)
+def _ranges(conversion) -> list[tuple[float, float, str | None]]:
+    """From, to, and the text. None: not a text, but another conversion."""
+    found = []
+    for i in range(MOST_STATES_READ):
+        low, high = _item(conversion, f"lower_{i}"), _item(conversion, f"upper_{i}")
+        text = _text_of(conversion, i)
+        if low is None or high is None or text is None:
+            break
+        found.append((float(low), float(high), _text(text) if isinstance(text, bytes) else None))
+    return found
+
+
+def _is_whole(channel) -> bool:
+    """By the data type, which has other numbers in MDF 3. 2 and 3 are decimals there."""
+    newer = hasattr(channel, "sync_type")
+    return channel.data_type in ({0, 1, 2, 3} if newer else {0, 1, 9, 10, 13, 14})
+
+
+def _is_state(channel, ranges: list[tuple[float, float, str | None]]) -> bool:
+    """A speed with a text for 254 is still a number, and so is what is measured with decimals"""
+    default = (getattr(channel.conversion, "referenced_blocks", None) or {}).get("default_addr")
+    return (
+        _is_whole(channel)
+        and not _unit(channel)
+        and isinstance(default, bytes | None)
+        and all(text is not None for *_, text in ranges)
+    )
+
+
+def _table_of(ranges: list[tuple[float, float, str | None]], most: int) -> dict[str, str] | None:
+    table: dict[str, str] = {}
+    for n, (low, high, text) in enumerate(ranges):
+        ends = [x for x in (low, high) if math.isfinite(x)]
+        if not text or not ends:
+            continue
+        first, last = math.ceil(ends[0]), math.floor(ends[-1])
+        # Each of the ranges that follow needs a place too.
+        if last - first >= min(MOST_OF_RANGE, most - len(table) - (len(ranges) - n - 1)):
+            last = first
+        for value in range(first, last + 1):
+            table.setdefault(str(value), text)
+    return table or None
+
+
+def _few_states(channel) -> dict[str, str] | None:
+    table = _value_table(channel, MOST_STATES + 1)
     return table if table and len(table) <= MOST_STATES else None
+
+
+def _range_texts(channel) -> str:
+    """What the ranges of a number are called, for its description"""
+    ranges = _ranges(channel.conversion) if channel.conversion is not None else []
+    if not ranges or _is_state(channel, ranges):
+        return ""
+    some = [
+        f"{low:g}: {text}" if low == high else f"{low:g} to {high:g}: {text}"
+        for low, high, text in ranges
+        if text
+    ]
+    return ", ".join(some[:MOST_RANGES_TOLD])
+
+
+def _origin(channel) -> str:
+    """The control unit or device of this signal, and where it is in there"""
+    source = getattr(channel, "source", None)
+    parts = [_plain(getattr(source, x, "")) for x in ("name", "path")]
+    return ORIGIN_PARTS.join(dict.fromkeys(x for x in parts if x and x != NO_SOURCE))[:512]
 
 
 def _about(channel) -> str:
@@ -213,6 +286,8 @@ def _about(channel) -> str:
         for name, kind in (getattr(channel, "display_names", None) or {}).items()
         if kind.startswith("display") and name != channel.name and name not in text
     ]
+    if ranges := _range_texts(channel):
+        others.append(ranges)
     return " ".join([text, *(f"({x})" for x in others)]).strip()
 
 

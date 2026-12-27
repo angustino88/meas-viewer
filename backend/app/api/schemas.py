@@ -591,6 +591,7 @@ class SignalOut(BaseModel):
     kind: str
     discrete: bool
     value_table: dict[str, str] | None
+    origin: str
     formula: str | None  # computed signals only
     inputs: dict[str, str] | None
 

@@ -35,6 +35,7 @@ class Row:
     group: str
     source: str
     samples: int
+    origin: str = ""
 
 
 @dataclass
@@ -81,7 +82,7 @@ def each_row(s: Session, measurement_id: str, *where, portion: int | None = None
     rows = s.execute(
         select(
             Signal.id, Signal.name, Signal.unit, Signal.comment, Signal.kind, Signal.value_table,
-            ChannelGroup.name, ChannelGroup.source, ChannelGroup.sample_count,
+            ChannelGroup.name, ChannelGroup.source, ChannelGroup.sample_count, Signal.origin,
         )
         .join(ChannelGroup)
         .where(ChannelGroup.measurement_id == measurement_id, *where),

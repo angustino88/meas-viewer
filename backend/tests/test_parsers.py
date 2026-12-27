@@ -5,7 +5,7 @@ import can
 import numpy as np
 import pyarrow as pa
 import pytest
-from asammdf import MDF
+from asammdf import MDF, Source
 from asammdf import Signal as MdfSignal
 
 from app.domain.can_errors import ACTIVE, BUS_OFF, PASSIVE, PLACES, TYPES, UNKNOWN, WARNING
@@ -376,19 +376,60 @@ def test_what_an_mdf_file_says_about_its_signals(tmp_path, version):
     assert (long.comment, long.value_table) == ("", None)  # read when the signal is opened
 
 
-def test_states_that_are_written_as_ranges(tmp_path):
-    ranges = {"lower_0": 0, "upper_0": 0, "text_0": b"Off", "lower_1": 1, "upper_1": 1}
-    ranges |= {"text_1": b"On", "lower_2": 2, "upper_2": 255, "text_2": b"Reserved"}
-    mdf = MDF(version="4.10")
-    v = np.arange(4, dtype="u1")
-    mdf.append([MdfSignal(v, np.arange(4.0), name="xR", conversion=ranges)])
-    path = mdf.save(tmp_path / "x.mf4")
+def ranges(*rows):
+    return {
+        key: value
+        for i, (low, high, text) in enumerate(rows)
+        for key, value in ((f"lower_{i}", low), (f"upper_{i}", high), (f"text_{i}", text))
+    }
+
+
+@pytest.mark.parametrize("version", ["3.30", "4.10"])
+def test_states_that_are_written_as_ranges(tmp_path, version):
+    t, whole, decimals = np.arange(4.0), np.arange(4, dtype="u1"), np.arange(4.0) / 4
+    some = ranges((0, 0, b"Off"), (1, 3, b"On"), (4, 255, b"Reserved"))
+    error = ranges((254, 254, b"Error"), (255, 255, b"Not available"))
+    mdf = MDF(version=version)
+    mdf.append(
+        [
+            MdfSignal(whole, t, name="state", conversion=some),
+            MdfSignal(whole, t, name="speed", unit="km/h", conversion=error),
+            MdfSignal(
+                decimals, t, name="level", conversion=ranges((0, 0.5, b"Low"), (0.5, 1, b"High"))
+            ),
+        ]
+    )
+    path = mdf.save(tmp_path / f"x.{'mdf' if version[0] == '3' else 'mf4'}")
     mdf.close()
     reader = MdfReader(path, tmp_path)
-    assert reader.catalog().groups[0].channels[0].value_table == {"0": "Off", "1": "On"}
-    [(_, [read])] = reader.read(0, [1], 4, 10**6)
+    state, speed, level = reader.catalog().groups[0].channels
+    # All signals are listed together, so a long range is only there with its first number.
+    assert state.value_table == {"0": "Off", "1": "On", "2": "On", "3": "On", "4": "Reserved"}
+    # These are still numbers, but can be found by the texts.
+    assert (speed.value_table, level.value_table) == (None, None)
+    assert speed.comment == "(254: Error, 255: Not available)"
+    assert level.comment == "(0 to 0.5: Low, 0.5 to 1: High)"
+    [(_, [state, speed, level])] = reader.read(0, [1, 2, 3], 4, 10**6)
     reader.close()
-    assert read.value_table == {"0": "Off", "1": "On"} and read.values.to_pylist() == [0, 1, 2, 3]
+    assert len(state.value_table) == 256 and state.value_table["255"] == "Reserved"
+    assert state.values.to_pylist() == [0, 1, 2, 3] and state.discrete
+    assert (speed.value_table, level.value_table, level.discrete) == (None, None, False)
+
+
+@pytest.mark.parametrize("version", ["3.30", "4.10"])
+def test_the_source_of_each_signal(tmp_path, version):
+    t = np.arange(4.0)
+    mdf = MDF(version=version)
+    source = Source("ACC_ECU", "CAN1.ACC_Info", "", 1, 2)
+    mdf.append([MdfSignal(t, t, name="a", source=source), MdfSignal(t, t, name="b")])
+    path = mdf.save(tmp_path / f"x.{'mdf' if version[0] == '3' else 'mf4'}")
+    mdf.close()
+    reader = MdfReader(path, tmp_path)
+    assert [x.origin for x in reader.catalog().groups[0].channels] == [
+        "ACC_ECU · CAN1.ACC_Info",
+        "",
+    ]
+    reader.close()
 
 
 @pytest.mark.parametrize(

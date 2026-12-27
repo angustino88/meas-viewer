@@ -247,6 +247,7 @@ export interface SignalInfo {
   kind: 'numeric' | 'text' | 'unsupported'
   discrete: boolean
   value_table: Record<string, string> | null
+  origin?: string // its control unit, when an MF4 file says it for each signal
   formula: string | null // computed signals only
   inputs: Record<string, string> | null // name in the formula -> signal ID
 }

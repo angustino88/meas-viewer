@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 from app.api.schemas import WantedSignal
 from app.core.config import get_settings
 from app.domain.models import ChannelGroup, Signal
+from app.parsers.mdf import ORIGIN_PARTS
 from app.processing import wheels
 from app.processing.names import is_usual, similarity, spellings, split_words
 from app.processing.names import words as words_in
@@ -111,7 +112,7 @@ def _forms(x: Row) -> dict[tuple, str]:
         text = parts[0]
         for i, n in enumerate(numbers):
             text += ("{n}" if i in some else n) + parts[i + 1]
-        forms[text, x.source, x.unit, comment] = numbers[min(some)]
+        forms[text, x.source, x.origin, x.unit, comment] = numbers[min(some)]
     return forms
 
 
@@ -144,17 +145,14 @@ def _written(
     parts: Mapping[str, tuple[float, str]] = MappingProxyType({}),
 ) -> str:
     x = next(iter(line.rows.values()))
-    comment, states = x.comment, list((x.value_table or {}).items())
+    comment = x.comment
     # There is no room for all of a long comment or table, so the part that counts comes first.
     part = max((parts[row.id] for row in line.rows.values() if row.id in parts), default=(0, ""))[1]
     if len(comment) > MOST_OF_COMMENT and part in comment:
         comment = part or comment
-    if part:
-        states.sort(key=lambda state: str(state[1]).strip() != part)
-    texts = ", ".join(f"{k}={v}" for k, v in states[:8])
-    told = [line.name, line.group, x.unit, _short(comment, MOST_OF_COMMENT), _short(texts, 120)]
+    told = [line.name, line.group, x.unit, _short(comment, MOST_OF_COMMENT), _states_told(x, part)]
     if sources:
-        told.append(x.source)
+        told.append(_from(x))
     if "" not in line.rows:
         numbers = sorted(map(int, line.rows))
         told[0] += f" ({{n}} is {numbers[0]} to {numbers[-1]})"
@@ -162,29 +160,54 @@ def _written(
 
 
 class _Where:
-    """The messages and channels that the user lets the AI see, such as "ESP*, CAN 1, -Diag*"."""
+    """The messages, channels and control units that the user lets the AI see, such as
+    "ESP*, CAN 1, -Diag*"."""
 
     def __init__(self, typed: str):
         names = [x.strip() for x in typed.split(",") if x.strip(" -")]
         self.some = [wildcards.matcher(x) for x in names if not x.startswith("-")]
         self.never = [wildcards.matcher(x[1:]) for x in names if x.startswith("-")]
 
-    def __call__(self, group: str, source: str) -> bool:
+    def __call__(self, group: str, source: str, origin: str = "") -> bool:
+        names = (group, source, *(origin.split(ORIGIN_PARTS) if origin else ()))
+
         def has(patterns: list) -> bool:
-            return any(fits(group) or fits(source) for fits in patterns)
+            return any(fits(name) for fits in patterns for name in names)
 
         return (not self.some or has(self.some)) and not has(self.never)
 
 
-def allowed(where: str) -> Callable[[str, str], bool]:
-    """Whether the AI may see a message on a channel"""
+def allowed(where: str) -> Callable[..., bool]:
+    """Whether the AI may see a message on a channel, or a signal in it with its origin"""
     return _Where(where)
+
+
+def _from(x: Row) -> str:
+    """The channel, and the control unit if the file says it for each signal"""
+    return ", ".join(filter(None, (x.source, _short(x.origin, 60))))
+
+
+def _states_told(x: Row, first: str = "") -> str:
+    """ "0=Off, 1=On, 4 to 255=Reserved", with the one that counts first"""
+    states: list[list[str]] = []
+    for number, text in (x.value_table or {}).items():
+        if states and states[-1][2] == text and _follows(states[-1][1], number):
+            states[-1][1] = number
+        else:
+            states.append([number, number, text])
+    if first:
+        states.sort(key=lambda state: str(state[2]).strip() != first)
+    some = (f"{a if a == b else f'{a} to {b}'}={text}" for a, b, text in states[:8])
+    return _short(", ".join(some), 120)
+
+
+def _follows(a: str, b: str) -> bool:
+    return a.lstrip("-").isdigit() and b.lstrip("-").isdigit() and int(b) == int(a) + 1
 
 
 def line_of(x: Row) -> str:
     """As in the lists for the AI, with the channel"""
-    texts = ", ".join(f"{k}={v}" for k, v in list((x.value_table or {}).items())[:8])
-    parts = (x.name, x.group, x.unit, _short(x.comment, 120), _short(texts, 120), x.source)
+    parts = (x.name, x.group, x.unit, _short(x.comment, 120), _states_told(x), _from(x))
     return "|".join(_short(p, 200) for p in parts).rstrip("|")
 
 
@@ -195,16 +218,24 @@ class _Signals:
     def __init__(self, s: Session, measurement_id: str, where: _Where, without: dict[str, Row]):
         self.s, self.measurement_id, self.without = s, measurement_id, without
         counted = s.execute(
-            select(ChannelGroup.id, ChannelGroup.name, ChannelGroup.source, func.count())
+            select(
+                ChannelGroup.id,
+                ChannelGroup.name,
+                ChannelGroup.source,
+                Signal.origin,
+                func.count(),
+            )
             .join(Signal)
             .where(*self._usable())
-            .group_by(ChannelGroup.id, ChannelGroup.name, ChannelGroup.source)
+            .group_by(ChannelGroup.id, ChannelGroup.name, ChannelGroup.source, Signal.origin)
         ).all()
-        self.groups = [x for x in counted if where(x[1], x[2])]
-        self.all = len(self.groups) == len(counted)
-        self.sources = len({x[2] for x in self.groups}) > 1
-        taken = sum(where(x.group, x.source) and usable(x) for x in without.values())
-        self.count = sum(x[3] for x in self.groups) - taken
+        some = [x for x in counted if where(x[1], x[2], x[3])]
+        self.groups = list(dict.fromkeys(x[0] for x in some))
+        self.all = len(some) == len(counted)
+        self.places = {(x[1], x[2], x[3]) for x in some}
+        self.sources = len({x[2:4] for x in some}) > 1
+        taken = sum(where(x.group, x.source, x.origin) and usable(x) for x in without.values())
+        self.count = sum(x[4] for x in some) - taken
         s.commit()  # gives the connection to the database back while the AI thinks
 
     def _usable(self) -> tuple:
@@ -215,12 +246,11 @@ class _Signals:
         )
 
     def each(self) -> Iterator[Row]:
-        ids = [x[0] for x in self.groups]
-        parts = [[]] if self.all else batched(ids, MOST_IDS, strict=False)
+        parts = [[]] if self.all else batched(self.groups, MOST_IDS, strict=False)
         for part in parts:
             some = [Signal.group_id.in_(part)] if part else []
             for x in each_row(self.s, self.measurement_id, *self._usable(), *some, portion=PORTION):
-                if x.id not in self.without:
+                if x.id not in self.without and (x.group, x.source, x.origin) in self.places:
                     yield x
         self.s.commit()
 
@@ -461,11 +491,11 @@ class _Hits:
 
 def _beside(x: Row) -> str:
     """All that is written about a signal, except for its name"""
-    return " ".join((x.group, x.comment, *_states_of(x)))
+    return " ".join((x.group, x.origin, x.comment, *_states_of(x)))
 
 
-def _shape(x: Row) -> tuple[str, str, str, str]:
-    return _DIGITS.sub("0", x.name), _DIGITS.sub("0", x.group), x.source, x.unit
+def _shape(x: Row) -> tuple[str, ...]:
+    return _DIGITS.sub("0", x.name), _DIGITS.sub("0", x.group), x.source, x.origin, x.unit
 
 
 def _points(x: Row, topic: _Topic, rare: dict[str, float]) -> float:
@@ -491,7 +521,7 @@ def _best_said(wanted: dict[str, float], x: Row) -> tuple[float, str]:
     be spread: WheelSpeed with the comment "Front left", or Blinker with the states left and right.
     A long comment can say it in one of its sentences."""
     name, states = _words_of(x.name), _states_of(x)
-    beside = _words_of(x.group).union(*map(_words_of, states))
+    beside = _words_of(x.group).union(*map(_words_of, (x.origin, *states)))
     best = max(_says(wanted, name), TOGETHER * _says(wanted, name, beside)), ""
     comment = (x.comment, *_SENTENCES.split(x.comment)) if x.comment else ()
     for part in dict.fromkeys((*comment, *states)):
@@ -503,7 +533,7 @@ def _best_said(wanted: dict[str, float], x: Row) -> tuple[float, str]:
 
 
 def _states_of(x: Row) -> list[str]:
-    return list(map(str, islice((x.value_table or {}).values(), MOST_STATES)))
+    return list(islice(dict.fromkeys(map(str, (x.value_table or {}).values())), MOST_STATES))
 
 
 def _words_of(text: str) -> frozenset[str]:
@@ -996,7 +1026,7 @@ def find_inputs(
     found: list[dict] = []
     if shown.lines:
         question = f"Inputs:\n{inputs}\n\nSignals of the recording:\n{shown.text}"
-        if tell := {key: x for key, x in known.items() if let(x.group, x.source)}:
+        if tell := {key: x for key, x in known.items() if let(x.group, x.source, x.origin)}:
             question += f"\n\nChosen already, do not answer them again:\n{_already(tell)}"
         examples = _examples(_fitting(about.values(), shown.lines), let)
         question = question.replace("\n\nSignals of", f"{examples}\n\nSignals of", 1)
