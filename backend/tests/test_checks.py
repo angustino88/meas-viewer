@@ -6,10 +6,15 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from conftest import API, wait_for
+from sqlalchemy import select
 
+from app.core.db import session_scope
 from app.decoders.dbc import MessageMatcher
+from app.domain.models import Job, JobState
 from app.parsers.can_log import FRAME_SCHEMA
 from app.processing.checks import Names, analyze, name_pattern
+from app.services import bus_health
+from app.storage.local import get_storage
 
 MS = 1_000_000
 
@@ -434,6 +439,42 @@ def test_checks_of_a_file_follow_its_dbc(client, samples):
     assert (counter["signal"], counter["high"]) == ("AliveCounter", 14)
     assert checksum["wrong"]["frames"] == counter["stuck"]["frames"] == 0
     assert [x["signal"] for x in row["invalid"]] == ["Angle"]
+
+
+def _working(measurement_id):
+    with session_scope() as s:
+        states = JobState.QUEUED, JobState.RUNNING
+        jobs = select(Job.id).where(Job.measurement_id == measurement_id, Job.state.in_(states))
+        return s.scalars(jobs).all()
+
+
+def test_a_dbc_attached_during_the_analysis(client, samples, monkeypatch):
+    """The analysis had read the DBC files before, but saved its result as the one with the new
+    file. So there were no counters and checksums, until the files changed again."""
+    from conftest import upload_ready
+
+    m = upload_ready(client, samples / "sample.asc")
+    url = f"{API}/measurements/{m['id']}"
+    wait_for(lambda: not _working(m["id"]))  # the automatic checks do the same analysis
+    for x in client.get(f"{url}/databases").json():
+        client.delete(f"{url}/databases/{x['id']}")
+    dbc = (samples / "sample.dbc").read_bytes()
+    db = client.post(f"{API}/databases", files={"file": ("y.dbc", dbc)}).json()["id"]
+    decoder_of = bus_health.TraceDecoder
+
+    def attached_right_after(*args):
+        decoder = decoder_of(*args)
+        monkeypatch.setattr(bus_health, "TraceDecoder", decoder_of)
+        r = client.post(f"{url}/databases", json={"database_id": db, "can_channel": 1})
+        assert r.status_code == 201, r.text
+        return decoder
+
+    monkeypatch.setattr(bus_health, "TraceDecoder", attached_right_after)
+    bus_health.run(m["id"], get_storage(), lambda _: None)
+    r = wait_for(lambda: (x := client.get(f"{url}/bus-health")).status_code == 200 and x.json())
+    row = next(x for x in r["messages"] if x["can_id"] == 0x400)
+    assert row["name"] == "SteeringAngle"
+    assert one(row["checksums"])["signal"] == "SteeringCRC"
 
 
 @pytest.mark.parametrize(
