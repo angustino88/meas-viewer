@@ -51,3 +51,50 @@ GENERAL = frozenset(
 )
 
 PIECES = {name: frozenset(text.split()) for name, text in _PIECES.items()}
+
+# How a name or a comment says it with whole words. A piece such as "light" is in thousands of
+# them, but "low beam" together is in few. The usual abbreviations of names.py are known.
+_PHRASES = {
+    "speed": "vehicle speed|vehicle reference speed|ego speed|own speed",
+    "wheel_speed_fl": "wheel speed front left|wheel speed fl|wheel speed vl",
+    "wheel_speed_fr": "wheel speed front right|wheel speed fr|wheel speed vr",
+    "wheel_speed_rl": "wheel speed rear left|wheel speed rl|wheel speed hl",
+    "wheel_speed_rr": "wheel speed rear right|wheel speed rr|wheel speed hr",
+    "yaw_rate": "yaw rate|yaw speed|vehicle yaw rate",
+    "acceleration_x": "longitudinal acceleration|acceleration x",
+    "acceleration_y": "lateral acceleration|acceleration y",
+    "steering": "steering wheel angle|steering angle",
+    "brake": "brake pressure|brake pedal|brake pedal pressed|brake light switch|"
+    "master cylinder pressure|driver brakes|hauptbremszylinder druck",
+    "gear": "gear|engaged gear|selected gear|gear position|gear lever position|eingelegter gang|"
+    "fahrstufe|transmission range",
+    "latitude": "latitude|gps latitude|geografische breite|breitengrad",
+    "longitude": "longitude|gps longitude|geografische länge|geografische laenge|längengrad",
+    "turn_signal": "turn signal|turn indicator|blinker|fahrtrichtungsanzeiger",
+    "turn_left": "turn signal left|turn indicator left|turn lamp left|turn light left|"
+    "blinker links|fahrtrichtungsanzeiger links",
+    "turn_right": "turn signal right|turn indicator right|turn lamp right|turn light right|"
+    "blinker rechts|fahrtrichtungsanzeiger rechts",
+    "hazard": "hazard lights|hazard warning lights|hazard|warnblinker|warnblinkanlage",
+    "low_beam": "low beam|low beam headlight|dipped beam|abblendlicht",
+    "high_beam": "high beam|high beam headlight|main beam|fernlicht",
+    "fog_front": "front fog light|front fog lamp|fog light front|nebelscheinwerfer",
+    "fog_rear": "rear fog light|rear fog lamp|fog light rear|nebelschlusslicht|nebelschlussleuchte",
+    "object": "object distance x|object distance y|object longitudinal distance|"
+    "object lateral distance|obj dist x|obj dist y|object relative speed|object speed x|"
+    "obj vel x|obj vel y|object acceleration|object class|obj class|object type|object id|"
+    "object width|object length|object heading|object state|object probability of existence|"
+    "target distance|target relative speed|objekt abstand|objekt klasse",
+    "lane": "lane line distance left|lane line distance right|lane c0|lane c1|lane c2|lane c3|"
+    "lane heading angle|lane curvature|lane line type|lane line quality|lane width|"
+    "spur abstand|spur breite",
+    "sign": "traffic sign type|traffic sign value|traffic sign|sign class|verkehrszeichen",
+    "light": "traffic light|traffic light color|traffic light state|ampel",
+    "point": "free space point|freespace point|freespace boundary|free space distance",
+    "space": "free space valid|freespace valid|freespace confidence",
+    "limit": "speed limit|valid speed limit|tempolimit|geschwindigkeitsbegrenzung",
+    "road": "road curvature|curvature of road|road width|road heading|fahrbahn krümmung",
+    "health": "sensor blocked|sensor blind|sensor blindness|sensor status|radar status|"
+    "camera status|sensor misaligned|radar blind|camera blind|sensor failed",
+}
+PHRASES = {name: tuple(text.split("|")) for name, text in _PHRASES.items()}

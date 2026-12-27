@@ -376,6 +376,38 @@ def test_the_own_words_are_enough_when_the_ai_forgets_a_signal(monkeypatch, endp
     assert [x.name for x in shown.lines] == ["Gierrate"]
 
 
+def test_comments_that_say_it_are_shown(monkeypatch, endpoint):
+    """Of the inputs of the vehicle view too: the names only have numbers."""
+    monkeypatch.setattr(get_settings(), "ai_list_chars", 4000)
+    two = [f"{chr(97 + i % 26)}{chr(97 + i // 26)}" for i in range(500)]
+    # Each has a typical piece, so these alone would fill the list.
+    rows = [row(i, f"WheelBeamSteer{x}", comment="Light wheel torque") for i, x in enumerate(two)]
+    says = {
+        "Wheel speed front left, filtered": "km/h", "Raddrehzahl vorne rechts": "1/min",
+        "Yaw rate of the vehicle": "deg/s", "Lenkradwinkel": "deg", "Low beam headlight": "",
+    }  # fmt: skip
+    rows += [row(1000 + i, f"T{i}", "K", unit, x) for i, (x, unit) in enumerate(says.items())]
+    # The same words, but the unit says that it is something else.
+    rows.append(row("no", "T99", "K", "bar", "Yaw rate"))
+    shown = ai_signals.listing(Signals(rows), ai_signals._car_topics({}, {}), SOMEBODY)
+    assert shown.listed < 200 and not endpoint.asked
+    assert all(x in shown.text for x in says) and "T99" not in shown.text
+
+
+def test_numbered_names_with_other_comments_stay_apart():
+    rows = [row(i, f"T{i}", comment=f"Value {x}") for i, x in enumerate("abcdefgh")]
+    assert len(ai_signals.lines_of(rows)) == 8
+    rows = [row(i, f"Obj{i}_x", comment=f"Distance of object {i}") for i in range(8)]
+    assert len(ai_signals.lines_of(rows)) == 1
+
+
+def test_words_of_a_phrase():
+    says, wanted = ai_signals._says, {"yaw": 0.8, "rate": 0.3}
+    assert says(wanted, "YawRate") == 1 and says(wanted, "Gierrate") == 1
+    assert says(wanted, "Yaw rate, filtered") > 0.9 > says(wanted, "Yaw rate, brake torque")
+    assert says(wanted, "yaw") > says(wanted, "rate") > says(wanted, "torque") == 0
+
+
 def test_a_recording_with_very_many_signals(client, drive, endpoint, monkeypatch):
     """They are read in portions, and only what could be meant is kept."""
     monkeypatch.setattr(ai_signals, "MOST_LOADED", 10)
