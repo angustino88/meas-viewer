@@ -13,7 +13,8 @@ os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///
 os.environ["JOB_BACKEND"] = "thread"
 os.environ["EXAMPLES"] = "false"  # see test_examples.py
 os.environ["CHUNK_BYTES"] = "100000"
-os.environ["DISK_BLOCK_PERCENT"] = "100"
+# The tests must not depend on how full the disk of this computer is.
+os.environ["DISK_WARN_PERCENT"] = os.environ["DISK_BLOCK_PERCENT"] = "100"
 os.environ["AI_BASE_URL"] = os.environ["AI_MODEL"] = ""  # never asks a real AI
 os.environ["AAD_TENANT_ID"], os.environ["AAD_CLIENT_ID"] = str(uuid.uuid4()), "tests"
 
