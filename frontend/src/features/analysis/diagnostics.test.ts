@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { DiagnosticRow, Diagnostics, Dtc, DtcEntry, NamesLayer } from '../../api/types'
 import { csvText } from './busTable'
-import { bytesText, choicesOf, chosenDtcs, chosenExchanges, diagnosticsTable, dtcRows, dtcsTable, ecusOf, exchangeColumns, exchangesOf, historyOf, lastText, layerNotice, layerOf, LINKS, linksOf, namesText, pairsOf, resetDiagnostics, resultCounts, resultText, sourcesText, useDiagnostics } from './diagnostics'
+import { bytesText, choicesOf, chosenDtcs, chosenExchanges, diagnosticsTable, dtcRows, dtcsTable, ecusOf, exchangesOf, historyOf, lastText, layerNotice, layerOf, LINKS, linksOf, MESSAGE_LIST, namesText, pairsOf, resetDiagnostics, resultCounts, resultText, sourcesText, useDiagnostics } from './diagnostics'
 
 vi.mock('../../api/client', () => ({ api: {}, ApiError: Error }))
 beforeEach(resetDiagnostics)
@@ -92,7 +92,7 @@ it('shows the bytes of a message', () => {
 })
 
 it('hides columns, but not those that every row needs', () => {
-  const { read, set, use, usual } = exchangeColumns
+  const { read, set, use, usual } = MESSAGE_LIST.choice
   expect(usual).toEqual(expect.arrayContaining(['request-data', 'response-data']))
   expect(read(null)).toEqual(usual)
   set(['response-data', 'request-data'])

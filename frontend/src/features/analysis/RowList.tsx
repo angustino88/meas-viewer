@@ -9,15 +9,17 @@ export interface Column { title: string; width: string; right?: boolean; hint?: 
 /** The width of a table whose columns do not all fit, so that every row has the same one. */
 export const sheet = (columns: Column[]) => ({ '--sheet': `${columns.reduce((sum, c) => sum + parseFloat(/[\d.]+px/.exec(c.width)![0]) + 14, 10)}px` }) as CSSProperties
 
+export const gridOf = (columns: Column[]) => ({ gridTemplateColumns: columns.map((c) => c.width).join(' ') })
+
 interface Props {
   label: string
   columns: Column[]
   count: number
   cells: (row: number) => ReactNode[]
-  pick: (row: number) => void
+  pick: (row: number, e: MouseEvent) => void
   open?: (row: number) => void // double-click
   action?: (row: number) => ReactNode // a button in the first column, whose cell stays empty
-  selected?: number | null
+  selected?: number | null | ((row: number) => boolean) // a function when there can be several
   stale?: boolean
   sorting?: Sorting
   wide?: boolean // it can be scrolled sideways when the columns do not fit
@@ -29,26 +31,16 @@ interface Props {
 export function RowList({ label, columns, count, cells, pick, open, action, selected = null, stale, sorting, wide, resizing, onHeadMenu }: Props) {
   const body = useRef<HTMLDivElement>(null)
   const virtual = useVirtualizer({ count, getScrollElement: () => body.current, estimateSize: () => 26, scrollPaddingStart: 26, overscan: 10 })
-  const style = { gridTemplateColumns: columns.map((c) => c.width).join(' ') }
-  useEffect(() => { if (selected !== null && selected < count) virtual.scrollToIndex(selected) }, [selected])
+  const style = gridOf(columns)
+  useEffect(() => { if (typeof selected === 'number' && selected < count) virtual.scrollToIndex(selected) }, [typeof selected === 'number' && selected])
 
   return (
     <div className={`row-list ${stale ? 'stale' : ''} ${wide ? 'wide' : ''} ${resizing ? 'resizable' : ''}`} style={wide ? sheet(columns) : undefined} ref={body} role="table" aria-label={label} aria-rowcount={count}>
-      <div className="row-head" role="row" style={style} onContextMenu={onHeadMenu}>
-        {columns.map((c, i) => {
-          const on = sorting?.by?.by === i ? sorting.by : null
-          return (
-            <span key={c.title} role="columnheader" className={c.right ? 'right' : ''} title={c.hint} aria-sort={on ? (on.down ? 'descending' : 'ascending') : undefined}>
-              {sorting?.can(i) ? <button type="button" className="sort" title={[c.hint, 'Click to sort'].filter(Boolean).join('.\n')} onClick={() => sorting.click(i)}>{c.title}{on && <Icon name={on.down ? 'down' : 'up'} size={11} />}</button> : resizing ? <span>{c.title}</span> : c.title}
-              {resizing && <Border name={c.title} at={i} resizing={resizing} />}
-            </span>
-          )
-        })}
-      </div>
+      <ListHead columns={columns} sorting={sorting} resizing={resizing} onMenu={onHeadMenu} />
       <div style={{ height: virtual.getTotalSize(), position: 'relative' }}>
         {virtual.getVirtualItems().map(({ index, start }) => (
           <div key={index} className="row-place" style={{ transform: `translateY(${start}px)` }}>
-            <button type="button" role="row" className={`row ${index === selected ? 'active' : ''}`} style={style} onClick={() => pick(index)} onDoubleClick={open && (() => open(index))}>
+            <button type="button" role="row" className={`row ${(typeof selected === 'function' ? selected(index) : index === selected) ? 'active' : ''}`} style={style} onClick={(e) => pick(index, e)} onDoubleClick={open && (() => open(index))}>
               {cells(index).map((cell, i) => <span key={i} role="cell" className={columns[i]!.right ? 'right' : ''}>{cell}</span>)}
             </button>
             {action && <div className="row-action">{action(index)}</div>}
@@ -59,12 +51,31 @@ export function RowList({ label, columns, count, cells, pick, open, action, sele
   )
 }
 
+export function ListHead({ columns, sorting, resizing, onMenu }: { columns: Column[]; sorting?: Sorting; resizing?: Resizing; onMenu?: (e: MouseEvent) => void }) {
+  return (
+    <div className="row-head" role="row" style={gridOf(columns)} onContextMenu={onMenu}>
+      {columns.map((c, i) => {
+        const on = sorting?.by?.by === i ? sorting.by : null
+        return (
+          <span key={c.title} role="columnheader" className={c.right ? 'right' : ''} title={c.hint} aria-sort={on ? (on.down ? 'descending' : 'ascending') : undefined}>
+            {sorting?.can(i) ? <button type="button" className="sort" title={[c.hint, 'Click to sort'].filter(Boolean).join('.\n')} onClick={() => sorting.click(i)}>{c.title}{on && <Icon name={on.down ? 'down' : 'up'} size={11} />}</button> : resizing ? <span>{c.title}</span> : c.title}
+            {resizing && <Border name={c.title || 'the buttons'} at={i} resizing={resizing} />}
+          </span>
+        )
+      })}
+    </div>
+  )
+}
+
 const STEP = 10
 
-/** The right border of a column in the header: drag it, or double-click it to fit the rows that can be seen. */
-function Border({ name, at, resizing: { drag, done } }: { name: string; at: number; resizing: Resizing }) {
+/**
+ * The right border of a column in the header: drag it, or double-click it to fit the rows that can be seen.
+ * `rows`: the grids below the header that have the same columns. `before`: what these have before the first column.
+ */
+export function Border({ name, at, resizing: { drag, done }, rows = '.row', before = 0 }: { name: string; at: number; resizing: Resizing; rows?: string; before?: number }) {
   const from = useRef<{ x: number; now: number[] } | null>(null)
-  const measure = (e: { currentTarget: HTMLElement }) => getComputedStyle(e.currentTarget.closest('.row-head')!).gridTemplateColumns.split(' ').map(parseFloat)
+  const measure = (e: { currentTarget: HTMLElement }) => getComputedStyle(e.currentTarget.parentElement!.parentElement!).gridTemplateColumns.split(' ').slice(before).map(parseFloat)
   function start(e: PointerEvent<HTMLElement>) {
     if (e.button) return
     e.preventDefault() // it would select text
@@ -80,12 +91,14 @@ function Border({ name, at, resizing: { drag, done } }: { name: string; at: numb
   }
   function fit(e: { currentTarget: HTMLElement }) {
     const range = document.createRange()
-    const cells = e.currentTarget.closest('.row-list')!.querySelectorAll(`.row > :nth-child(${at + 1}), .row-head > :nth-child(${at + 1}) > :first-child`)
-    const wanted = Math.max(...[...cells].map((cell) => {
+    const table = e.currentTarget.closest('[role=table], [role=grid]')!
+    const cells = [e.currentTarget.parentElement!.firstElementChild!, ...table.querySelectorAll(`${rows} > :nth-child(${before + at + 1})`)]
+    const wanted = Math.max(...cells.map((cell) => {
       range.selectNodeContents(cell)
       return range.getBoundingClientRect().width
     }))
-    drag(measure(e), at, Math.ceil(wanted) + 4)
+    const { paddingLeft, paddingRight } = getComputedStyle(e.currentTarget.parentElement!)
+    drag(measure(e), at, Math.ceil(wanted + parseFloat(paddingLeft) + parseFloat(paddingRight)) + 4)
     done()
   }
   function onKey(e: KeyboardEvent<HTMLElement>) {

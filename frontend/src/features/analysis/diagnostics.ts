@@ -1,10 +1,10 @@
 import { create } from 'zustand'
 import type { DiagnosticRow, Diagnostics, Dtc, DtcEntry, NamesFile, NamesLayer, NamesSource } from '../../api/types'
-import { type ChoosableColumn, columnChoice } from '../../shared/columnChoice'
 import { busOf, CAN, channelCell, channelName, DOIP, doipFrames, ecuNumber, ecuNumberText, idText, isLogical } from '../../shared/buses'
 import { formatCount } from '../../shared/format'
 import { keyOf } from '../trace/messages'
 import type { Cell } from './busTable'
+import { listTable } from './listTable'
 
 export const RESULTS = { negative: 'Negative', none: 'No answer', problem: 'Damaged' }
 export const ABOUT_RESULTS: Record<DiagnosticResult, string> = {
@@ -116,33 +116,32 @@ export function resultText({ state, answered, sid, pending, refused }: Pick<Diag
 
 // Columns of the list
 
-export type ExchangeColumn = 'trace' | 'start' | 'channel' | 'ids' | 'service' | 'request' | 'request-data' | 'request-length' | 'response' | 'response-data' | 'response-length' | 'after'
-export const EXCHANGE_COLUMNS: Record<ExchangeColumn, ChoosableColumn> = {
-  trace: { name: 'Show in the trace', usual: true, always: true },
-  start: { name: 'Start', about: 'Time since the start of the recording', usual: true, always: true },
-  channel: { name: 'Channel', usual: true },
-  ids: { name: 'Request → response', about: 'CAN identifiers, or the addresses on Ethernet', usual: true },
-  service: { name: 'Service', usual: true },
-  request: { name: 'Request', about: 'What was asked for, in words', usual: true },
-  'request-data': { name: 'Request data', about: 'The bytes of the request, without those of the transport protocol', usual: true },
-  'request-length': { name: 'Request length', about: 'Number of bytes' },
-  response: { name: 'Response', about: 'The answer, in words', usual: true },
-  'response-data': { name: 'Response data', about: 'The bytes of the response, without those of the transport protocol', usual: true },
-  'response-length': { name: 'Response length', about: 'Number of bytes' },
-  after: { name: 'After', about: 'How long the ECU has needed', usual: true },
-}
-export const exchangeColumns = columnChoice('diagnostic-columns', EXCHANGE_COLUMNS)
-
-export type DtcColumn = 'ecu' | 'dtc' | 'first' | 'last' | 'changes' | 'cleared' | 'back'
-export const dtcColumns = columnChoice<DtcColumn>('dtc-columns', {
-  ecu: { name: 'ECU', usual: true },
-  dtc: { name: 'DTC', usual: true, always: true },
-  first: { name: 'First status', about: 'When the DTC was read for the first time', usual: true },
-  last: { name: 'Last status', about: 'What the recording says at its end', usual: true },
-  changes: { name: 'Changes', about: 'How often the status was another one than before', usual: true },
-  cleared: { name: 'Cleared', about: 'The last time that the ECU has cleared the DTC', usual: true },
-  back: { name: 'Back', about: 'When it had a fault again after that', usual: true },
+export const MESSAGE_LIST = listTable('messages', {
+  trace: { title: 'Trace', name: 'Show in the trace', width: '30px', hint: 'Only the frames of this ECU and the tester in the trace, at this time. On Ethernet: all frames of DoIP', always: true },
+  start: { title: 'Start (s)', width: '64px', right: true, about: 'Time since the start of the recording', always: true },
+  channel: { title: 'Ch', name: 'Channel', width: '16px', right: true },
+  ids: { title: 'Request → response', width: '172px', hint: 'CAN identifiers of the request and of the ECU that answers. On Ethernet, the addresses of the tester and the ECU' },
+  service: { title: 'Service', width: 'minmax(110px, 1.1fr)' },
+  request: { title: 'Request', width: 'minmax(100px, 1.3fr)', about: 'What was asked for, in words' },
+  'request-data': { title: 'Request data', width: 'minmax(116px, 0.7fr)', hint: 'The bytes of the request, without those of the transport protocol. At most the first 64' },
+  'request-length': { title: 'Req. len', name: 'Request length', width: '56px', right: true, hint: 'Number of bytes of the request', hidden: true },
+  response: { title: 'Response', width: 'minmax(120px, 2fr)', about: 'The answer, in words' },
+  'response-data': { title: 'Response data', width: 'minmax(150px, 1.4fr)', hint: 'The bytes of the response, without those of the transport protocol. At most the first 64' },
+  'response-length': { title: 'Resp. len', name: 'Response length', width: '62px', right: true, hint: 'Number of bytes of the response', hidden: true },
+  after: { title: 'After', width: '72px', right: true, hint: 'From the end of the request to the beginning of the final response. +1: the ECU has asked for more time once (NRC 0x78)' },
 })
+export type ExchangeColumn = keyof typeof MESSAGE_LIST.columns
+
+export const DTC_LIST = listTable('dtcs', {
+  ecu: { title: 'ECU', width: '126px', hint: 'CAN identifier of the ECU that has the DTC. On Ethernet its address' },
+  dtc: { title: 'DTC', width: 'minmax(100px, 2fr)', always: true },
+  first: { title: 'First status', width: 'minmax(110px, 1.5fr)', hint: 'When the DTC was read for the first time' },
+  last: { title: 'Last status', width: 'minmax(110px, 1.5fr)', hint: 'What the recording says at its end' },
+  changes: { title: 'Changes', width: '56px', right: true, hint: 'How often the status was another one than before' },
+  cleared: { title: 'Cleared (s)', width: '76px', right: true, hint: 'The last time that the ECU has cleared the DTC' },
+  back: { title: 'Back (s)', width: '64px', right: true, hint: 'When it had a fault again after that' },
+})
+export type DtcColumn = keyof typeof DTC_LIST.columns
 
 /** "22 F1 90", with … when the message has more bytes than these. */
 export function bytesText(data: string | null, length: number | null): string {

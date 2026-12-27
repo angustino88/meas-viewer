@@ -19,7 +19,10 @@ const table: TableState = { rowsOf: null, changes: false, follow: true }
 export const useHistogram = create<HistogramState>()(() => histogram)
 export const useSpectrum = create<SpectrumState>()(() => spectrum)
 export const useTable = create<TableState>()(() => table)
+/** Columns of the samples that are hidden. Another recording has other signals, so it begins with all of them. */
+export const useHiddenSamples = create<{ hidden: string[] }>()(() => ({ hidden: [] }))
 export function resetValues() {
+  useHiddenSamples.setState({ hidden: [] })
   useHistogram.setState(histogram)
   useSpectrum.setState(spectrum)
   useTable.setState(table)

@@ -36,6 +36,8 @@ export const COLUMNS: Record<ColumnKey, Column> = {
 export const isSortable = (key: ColumnKey): key is Sortable => !['clock', 'sender', 'text', 'comment'].includes(key)
 
 export const TRACE_COLUMNS = columnChoice('trace-columns', COLUMNS)
+/** Its name is for the widths. */
+export const TRACE = { name: 'trace', choice: TRACE_COLUMNS }
 export const { usual: USUAL, read: readColumns, use: useColumns } = TRACE_COLUMNS
 
 /** Those on the left, which stay in place, and the others. In fixed position no row is the frame before. */
@@ -46,7 +48,8 @@ export function split(shown: ColumnKey[], fixed: boolean): [ColumnKey[], ColumnK
 
 /** For CSS. The last column takes the room that is left. */
 export const widths = (keys: ColumnKey[], last = false) =>
-  keys.map((key, i) => (last && i === keys.length - 1 ? `minmax(${COLUMNS[key].width}, 1fr)` : COLUMNS[key].width)).join(' ')
+  keys.map((key, i) => ({ width: last && i === keys.length - 1 ? `minmax(${COLUMNS[key].width}, 1fr)` : COLUMNS[key].width }))
+export const gridText = (columns: { width: string }[]) => columns.map((c) => c.width).join(' ')
 
 const inMs = (ns: number | null | undefined) => (ns == null ? '' : (ns / 1e6).toFixed(3))
 

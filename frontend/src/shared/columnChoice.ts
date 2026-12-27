@@ -8,17 +8,22 @@ export interface ChoosableColumn {
   always?: true
 }
 
-/** The columns of a table that the user wants to see, in every recording. They keep the order of `columns`. */
-export function columnChoice<K extends string>(saved: SettingKey, columns: Record<K, ChoosableColumn>) {
+/**
+ * The columns of a table that the user wants to see, in every recording. They keep the order of `columns`.
+ * `table`: its name in a setting that has the columns of several tables.
+ */
+export function columnChoice<K extends string>(saved: SettingKey, columns: Record<K, ChoosableColumn>, table?: string) {
   const all = Object.keys(columns) as K[]
   const usual = all.filter((key) => columns[key].usual)
   const read = (keys: unknown): K[] => (Array.isArray(keys) ? all.filter((key) => columns[key].always || keys.includes(key)) : usual)
-  const use = create<{ shown: K[] }>()(() => ({ shown: read(readSetting(saved)) }))
-  onSetting(saved, () => use.setState({ shown: read(readSetting(saved)) }))
+  const tables = () => { const all = readSetting(saved); return all && typeof all === 'object' && !Array.isArray(all) ? all as Record<string, unknown> : {} }
+  const current = () => read(table === undefined ? readSetting(saved) : tables()[table])
+  const use = create<{ shown: K[] }>()(() => ({ shown: current() }))
+  onSetting(saved, () => use.setState({ shown: current() }))
   const set = (keys: K[]) => {
     const shown = read(keys)
     use.setState({ shown })
-    saveSetting(saved, shown)
+    saveSetting(saved, table === undefined ? shown : { ...tables(), [table]: shown })
   }
   return { columns, usual, read, use, set }
 }

@@ -642,6 +642,14 @@ export const SCENES = {
     await higher(t, 380)
     return t.around('.bottom', 0)
   },
+  columns: async (t) => {
+    await t.size(1240, 820)
+    await t.open('log', { lanes: ['VehicleSpeed'], bottom: 'bus', list: false, panels: { bus: { view: 'messages', search: '', kind: null, channel: null, rates: {} } } })
+    await higher(t, 200)
+    await t.page.locator('.bus').getByRole('button', { name: 'Columns', exact: true }).click()
+    await t.page.waitForSelector('.columns-menu')
+    return t.around('.bottom', 0)
+  },
   'bus-load': async (t) => {
     await t.size(1240, 780)
     await t.open('log', { lanes: ['VehicleSpeed'], bottom: 'bus', list: false, panels: { bus: { view: 'load', search: '', kind: null, channel: null, rates: {} } } })
@@ -672,14 +680,6 @@ export const SCENES = {
     await higher(t, 200)
     await t.page.getByRole('button', { name: /^DTCs/ }).click()
     await t.page.getByRole('row', { name: /P0301-00/ }).click()
-    return t.around('.bottom', 0)
-  },
-  'diagnostics-columns': async (t) => {
-    await t.size(1240, 820)
-    await t.open('diagnostics', { bottom: 'diagnostics', list: false, lanes: [] })
-    await higher(t, 200)
-    await t.page.locator('.diagnostic-tools').getByRole('button', { name: 'Columns' }).click()
-    await t.page.waitForSelector('.columns-menu')
     return t.around('.bottom', 0)
   },
   'diagnostics-ethernet': async (t) => {

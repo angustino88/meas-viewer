@@ -4,8 +4,8 @@ import { api } from '../api/client'
  * What a user has set for all recordings. The server keeps it, so that it is the same on every PC. The browser has a
  * copy, which is read when the page starts and used when the server cannot be reached.
  */
-export type SettingKey = 'signal-styles' | 'trace-columns' | 'bus-missing-frames' | 'search' | 'ai-where' | 'grid' | 'assistant-tags' | 'diagnostic-columns' | 'diagnostic-widths' | 'dtc-columns'
-const KEYS: SettingKey[] = ['signal-styles', 'trace-columns', 'bus-missing-frames', 'search', 'ai-where', 'grid', 'assistant-tags', 'diagnostic-columns', 'diagnostic-widths', 'dtc-columns']
+export type SettingKey = 'signal-styles' | 'trace-columns' | 'bus-missing-frames' | 'search' | 'ai-where' | 'grid' | 'assistant-tags' | 'table-columns' | 'column-widths'
+const KEYS: SettingKey[] = ['signal-styles', 'trace-columns', 'bus-missing-frames', 'search', 'ai-where', 'grid', 'assistant-tags', 'table-columns', 'column-widths']
 const OWNER = 'settings-user' // whose copy it is
 const SOON = 1000
 const AGAIN = 15_000
@@ -19,9 +19,9 @@ export function readSetting(key: SettingKey): unknown {
   try { return JSON.parse(read(key) ?? 'null') } catch { return null }
 }
 
-const changed = new Map<SettingKey, () => void>()
+const changed = new Map<SettingKey, (() => void)[]>()
 /** `apply` reads the setting again: another PC has changed it, or somebody else has signed in. */
-export const onSetting = (key: SettingKey, apply: () => void) => { changed.set(key, apply) }
+export const onSetting = (key: SettingKey, apply: () => void) => { changed.set(key, [...(changed.get(key) ?? []), apply]) }
 
 const unsent = new Map<SettingKey, unknown>()
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -70,7 +70,7 @@ export async function loadSettings(user: string): Promise<void> {
       write(key, text)
     } else if (copy === null) continue
     else if (ours) { unsent.set(key, readSetting(key)); continue } else write(key, null)
-    changed.get(key)?.()
+    changed.get(key)?.forEach((apply) => apply())
   }
   write(OWNER, user)
   if (unsent.size) later(SOON)

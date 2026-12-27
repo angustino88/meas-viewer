@@ -468,6 +468,19 @@ How long the signal had which values, or was in which state. Click a bar to list
 
 ![For how long the engine ran at which speed](histogram.png)
 
+## Choose the columns {#columns}
+
+All tables below the graph work in the same way: **Trace**, **Statistics P1 to P2**, **Events**, **Table**, **Histogram**, **Bookmarks**, **Bus health** and **Diagnostics**.
+
+1. Click **Columns** above the table, or right-click the header of the table.
+2. Click a column to show or hide it. The menu stays open, so you can change several. Columns in gray are always there.
+3. To make a column wider or narrower, drag its right end in the header. The lines there appear when the mouse is on the header. A double-click on a line fits the text that you see.
+4. **Usual columns and widths** in the menu goes back to the start.
+
+![The menu with the columns of a table](columns.png)
+
+When not all columns fit, scroll the table to the side. Every table has its own columns and widths, and Meadas remembers them for all recordings. Only in **Table**, all signals are there again when you open another recording. **Histogram** has columns when it shows states.
+
 ## Spectrum {#spectrum}
 
 Which frequencies are in the signal, for example of a vibration. The height is the amplitude in the unit of the signal: a sine of 3 V is a peak of 3 V. **Strongest** lists up to five frequencies that stand out of the noise.
@@ -745,7 +758,7 @@ You do this once: later recordings with the same messages get the same files on 
 | **Ch** | The channel: `1` is CAN 1, `L1` LIN, `F1` FlexRay, `E1` Ethernet and `P1` the PDUs in it |
 | **DLC**, **Len** | The code in the frame, and the number of bytes |
 
-Shift+click a second row to measure the time between two frames. The symbol at the left end of the header chooses more columns, such as **Send node**, **Date and time** and **Data as text**.
+Shift+click a second row to measure the time between two frames. **Columns** shows more of them, such as **Send node**, **Date and time** and **Data as text**: see [Choose the columns](#columns).
 
 ## Filter and find {#filter}
 
@@ -1023,16 +1036,7 @@ The panel **Diagnostics** reads what a tester and the ECUs have said to each oth
 | **Response** | The answer in a few words. A refusal is red, with its code (NRC) |
 | **After** | How long the ECU has needed. `+1`: it has asked once for more time |
 
-## Choose the columns {#diagnostic-columns}
-
-1. In **Messages** or **DTCs**, click **Columns** above the list, or right-click the header of the list.
-2. Click a column to show or hide it. The menu stays open, so you can change several.
-3. To make a column wider or narrower, drag its right end in the header. The lines there appear when the mouse is on the header. A double-click on a line fits the text that you see.
-4. **Usual columns and widths** in the menu goes back to the start.
-
-![The menu with the columns of the list](diagnostics-columns.png)
-
-**Request length** and **Response length** show the number of bytes. They are hidden at first. When not all columns fit, scroll the list to the side, or drag the border between the list and the details. Columns and widths are the same in all recordings.
+**Request length** and **Response length** show the number of bytes. They are hidden at first. [Choose the columns](#columns) says how to show, hide and drag columns. The border between the list and the details can be dragged too.
 
 ::: tip
 The list shows the first 64 bytes of a message, and `…` when there are more. Click the row to see more of them on the right. To see the CAN frames as they were recorded, click **Trace**.

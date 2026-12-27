@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { DecodedValue, Frame, Group } from '../../api/types'
 import { differences } from './differences'
 import { keyOf } from './messages'
-import { COLUMNS, readColumns, rowText, split, USUAL, widths } from './columns'
+import { COLUMNS, gridText, readColumns, rowText, split, USUAL, widths } from './columns'
 import { isPins, pinOf, withPins } from './pins'
 import { digitsOf, messageOf, placeIn, placeText } from './place'
 import { besideName, groupOf, groupsOf } from './row'
@@ -75,8 +75,8 @@ describe('columns', () => {
   it('have their widths, and the last one the rest', () => {
     const [naming, rest] = split(['time', 'gap', 'id', 'data', 'comment'], true)
     expect(naming).toEqual(['time', 'id'])
-    expect(widths(naming)).toBe(`104px ${COLUMNS.id.width}`)
-    expect(widths(rest, true)).toBe(`${COLUMNS.data.width} minmax(320px, 1fr)`)
+    expect(gridText(widths(naming))).toBe(`104px ${COLUMNS.id.width}`)
+    expect(gridText(widths(rest, true))).toBe(`${COLUMNS.data.width} minmax(320px, 1fr)`)
   })
 })
 
