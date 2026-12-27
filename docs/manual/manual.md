@@ -166,7 +166,8 @@ The tab of your browser says what is open: first the name of the recording, the 
 
 | Color | Meaning | For example |
 |---|---|---|
-| **Teal** | Switched on, chosen, or on its way | **Lanes** or **One lane** in the toolbar, the pin of a recording that is kept, the bar of an upload |
+| **Teal** | The main button of a page or a window, your initials and news, and what is switched on, chosen, or on its way | **Upload**, the number at the bell, **Lanes** or **One lane** in the toolbar, the pin of a recording that is kept, the bar of an upload |
+| **Violet** | The [membership](#membership) | The card **You use Meadas as a visitor**, and **Member** |
 | **Green** | Ready, or without a problem | **Ready**, **OK** in **Bus health** |
 | **Amber** | Look at this | A note about a recording, **You are working alone** |
 | **Red** | A problem, or something is deleted | **Wrong in 4 frames**, **Delete** |
@@ -174,7 +175,7 @@ The tab of your browser says what is open: first the name of the recording, the 
 | Any color of a request in the [feedback](#feedback) | Its state, and what kind of request it is | **Planned**, **New feature** |
 | Any color of a **folder** | Only what your team has chosen for it | A folder in the list of files |
 
-Each curve has its own color, and so has each person who [works together](#live) with you. Buttons without a color only do something when you click them. A color never stands alone: a text or a symbol always says the same.
+Each curve has its own color, and so has each person who [works together](#live) with you. The filled button is the main step, for example **Upload** or **Save**. Buttons without a color do something else when you click them. A color never stands alone: a text or a symbol always says the same.
 
 # Recordings and workspaces {#recordings}
 
