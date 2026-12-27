@@ -1415,7 +1415,7 @@ The AI can be wrong and still give a good reason. Check its suggestions, above a
 
 ## Your own token for the AI {#ai-token}
 
-Everybody shares the token of the server. Your administrator can set how much each member can use of it in a day. When you need more, you can use a token of your own for the same AI.
+Meadas provides a token for the AI, the **Token of the server**, so you do not need one. Your administrator can set how much each member can use of it in a day. What others use does not count for you. When you need more, you can use a token of your own for the same AI.
 
 1. Click your **name** at the top right. Next to **AI**, click **Change**. If there is a limit, a bar shows how much of it you have used today. It gets red when the limit is reached.
 2. Choose **My own token**, and paste it into **Token**.
