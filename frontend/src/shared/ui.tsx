@@ -76,6 +76,7 @@ const ICONS = {
   camera: 'M4 8h4l1.500-3h5L16 8h4v11H4zM12 10a3.300 3.300 0 100 6.600 3.300 3.300 0 000-6.600z',
   swap: 'M7 4v15M3.500 15.500L7 19l3.500-3.500M17 20V5M13.500 8.500L17 5l3.500 3.500',
   command: 'M5 7l5 5-5 5M12 18h7',
+  tabs: 'M3.500 19.500v-15h7V9h10v10.500zM10.500 4.500H17V9',
   columns: 'M4 5h16v14H4zM9.500 5v14M14.500 5v14',
   grip: 'M9 6v.5M15 6v.5M9 12v.5M15 12v.5M9 18v.5M15 18v.5',
 }
@@ -106,10 +107,11 @@ export function ThemeButton() {
 }
 
 /** What a file contains: signals over time, frames of buses, a video, or other files. */
+export const formatName = (format: string) => (format === 'bytesoup' ? 'BS' : format.toUpperCase())
 export const FormatBadge = ({ format }: { format: string }) => (
   <span className="format" title={format === 'zip' ? 'ZIP with recordings' : isVideo(format) ? 'Video of a recording' : format === 'blf' || format === 'asc' ? 'Bus log' : 'Measurement file'}>
     <Icon name={format === 'zip' ? 'box' : isVideo(format) ? 'video' : format === 'blf' || format === 'asc' ? 'frames' : 'wave'} size={15} />
-    {format === 'bytesoup' ? 'BS' : format.toUpperCase()}
+    {formatName(format)}
   </span>
 )
 

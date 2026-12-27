@@ -5,6 +5,7 @@ import type { AiReport, PersonRow, Report, UserRole, WorkspaceRow } from '../../
 import { download } from '../../shared/download'
 import { formatBytes, formatCount } from '../../shared/format'
 import { printPage } from '../../shared/print'
+import { useTitle } from '../../shared/title'
 import { Icon, Notice, Spinner, ThemeButton } from '../../shared/ui'
 import { csvText } from '../analysis/busTable'
 import { FeedbackButton } from '../feedback/FeedbackButton'
@@ -13,6 +14,7 @@ import { useMe } from '../login/Login'
 import { UserMenu } from '../account/UserMenu'
 import { LIMIT, ROLES } from '../membership/membership'
 import { useMembership } from '../membership/state'
+import { Brand } from '../spaces/Brand'
 import { SpaceDialog } from '../spaces/SpaceDialog'
 import { choose, placeAddress } from '../spaces/spaces'
 import { AiBars, DayChart, SizeBars, UploadBars } from './charts'
@@ -29,11 +31,11 @@ const save = (name: string, rows: Parameters<typeof csvText>[0]) => download(new
 export function AdminPage() {
   const [days, setDays] = useState(30)
   const report = useQuery({ queryKey: ['report', days], queryFn: () => api.report(days), refetchInterval: 60_000, placeholderData: keepPreviousData, staleTime: 0 })
+  useTitle('Administration')
   return (
     <div className="files admin">
       <header className="appbar">
-        <Icon name="wave" size={20} />
-        <h1>Meadas</h1>
+        <Brand />
         <span className="spacer" />
         <FeedbackButton />
         <ThemeButton />

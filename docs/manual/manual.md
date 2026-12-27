@@ -124,6 +124,10 @@ Click your **name** next to the bell for your account:
 - Below **E-mails to**, choose about what you want to get e-mails. This is only there when your server sends e-mails. You only get one when you have not read the notification in the tool within a minute.
 - **Sign out** ends your work on this PC. Your open files and displays are kept.
 
+Click **Meadas** at the top left of a page to go back to all files, at the start of your workspace. **All files** goes back to the folder that was open. In a recording there is only **All files**.
+
+The tab of your browser says what is open: first the name of the recording, the folder or the page, and then Meadas. This helps when you have several tabs, and in the history of the browser.
+
 ## Your first curves in five minutes {#tour}
 
 1. **Upload.** Drop a recording anywhere on the page, or click **Upload**. The list shows how far it is.
@@ -166,6 +170,7 @@ Click your **name** next to the bell for your account:
 | **Amber** | Look at this | A note about a recording, **You are working alone** |
 | **Red** | A problem, or something is deleted | **Wrong in 4 frames**, **Delete** |
 | **Red**, with the word **Collaborate** or **Collaborating** | Others work on this now. This is no problem, and you can join | **Collaborating** and a name next to a file |
+| Any color of a request in the [feedback](#feedback) | Its state, and what kind of request it is | **Planned**, **New feature** |
 | Any color of a **folder** | Only what your team has chosen for it | A folder in the list of files |
 
 Each curve has its own color, and so has each person who [works together](#live) with you. Buttons without a color only do something when you click them. A color never stands alone: a text or a symbol always says the same.
@@ -174,7 +179,9 @@ Each curve has its own color, and so has each person who [works together](#live)
 
 ![The folders and recordings of a workspace](files.png)
 
-The list shows for each recording when it was recorded and uploaded, its length and size, what the [automatic checks](#checks) have found, and when it will be deleted. Click the name of a column to sort. The search field above the list also finds the name of the person who uploaded a file, the ZIP file that it came from, and its folder.
+The list shows for each recording when it was recorded and uploaded, its length and size, what the [automatic checks](#checks) have found, and when it will be deleted. The search field above the list also finds the name of the person who uploaded a file, the ZIP file that it came from, and its folder.
+
+To find a recording among many, see [Filter and sort](#filter-files).
 
 **Examples** is always the first folder, in every workspace. It has [sample recordings](#samples) with videos, to try everything before you upload a recording of your own.
 
@@ -218,15 +225,37 @@ Meadas is not an archive, so **keep your original files**.
 
 Your administrator can set other times and sizes.
 
+## Filter and sort {#filter-files}
+
+The line above the list decides which recordings you see, and in which order.
+
+![Recordings of the last 30 days in which the checks have found something, sorted by name](filter-files.png)
+
+| Choose | To see |
+|---|---|
+| **Type** | Only one type of file, for example **BLF** or **MF4** |
+| **Uploaded** or **Recorded**, and a time next to it | Only the files of **Today**, the **Last 7 days**, the **Last 30 days** or the **Last 365 days**. With **Choose dates**, enter the first and the last day. One of them is enough |
+| **Checks** | Only recordings in which the [automatic checks](#checks) have found something, or nothing |
+| **Sort by** | The order: **Uploaded**, **Recorded**, **File name**, **Type**, **Length** or **Size**. The button next to it changes the direction, for example from **Newest first** to **Oldest first** |
+
+- You can use several filters and the search together. A filter that is on has a teal color, and the number next to it says how many files fit.
+- Filters go through all folders of the workspace. When a folder is open, they stay in this folder.
+- **Clear filters** shows everything again. Another workspace starts without filters too.
+- A click on the name of a column also sorts. Your browser remembers the order.
+- The same line is in the windows of **Compare** and of the **+** next to the tabs.
+
 ## Work with several recordings {#select}
 
 Tick the recordings in the list. With `Shift`, all up to the last one are ticked. Then you can:
 
-- **Open together:** look at them one after the other with the same signals, see [Files as tabs](#tabs)
+- **Open in tabs:** open all of them at once, each in its own tab with its own signals, see [Files as tabs](#tabs)
+- **Open with same signals:** look at them one after the other with the same signals and the same time
 - **Move to** a [folder](#folders), or another workspace. Bookmarks, computed signals, DBC files and names of the diagnostics go with them
 - **Keep** them, **Check again**, or **Delete** them
 
 ![Three recordings are ticked](select-files.png)
+
+In a workspace that you can only view, and in the examples, you can tick recordings too. Then there are only the buttons to open them.
 
 The symbols at the end of a row do the same for one recording. They can also download the original file, and share this one recording with everyone who can sign in, to view only.
 
@@ -592,11 +621,19 @@ Every recording that you open gets a tab at the top of the window. Click a tab t
 
 ![Three test drives as tabs, with the same signals](file-tabs.png)
 
-1. Click a file in the list. It opens in a tab.
-2. Click **All files**, and open the next one. Or click the **+** next to the tabs, and tick more files.
-3. The cross closes a tab. The file is not deleted.
+**Open several files at once:**
 
-**The same signals in all files.** Tick **Same signals and view** at the right end of the tabs. Then the signals, the time range, the probes and the panel stay the same when you change the tab, and what you change in one file is changed in all of them. Without the tick, every file opens as you left it. When you tick several files in the list and click **Open together**, this is on from the start.
+1. Tick the files in the list.
+2. Click **Open in tabs**. Each file gets its own tab, and the first one is shown. Files that were open before stay open.
+3. Click a tab to change to its file. The cross closes a tab. The file is not deleted.
+
+You can also click one file after the other in the list, or click the **+** next to the tabs and tick more files.
+
+**Each tab on its own.** Every file opens as you left it, with its own signals, time range and panels. What you change in one tab does not change the others.
+
+**The same signals in all files.** Tick **Same signals and view** at the right end of the tabs, or in the window of the **+**. Then the signals, the time range, the probes and the panel stay the same when you change the tab, and what you change in one file is changed in all of them. When you tick several files in the list and click **Open with same signals**, this is on from the start, and the files take the place of those that were open.
+
+**In a new tab of the browser.** Hold `Ctrl` and click the name of a file in the list. This helps when you have two screens.
 
 **Many files.** The names of recordings are often long, and nearly the same. Then the tabs show only the part that is different, for example **…Run_03**. Point at a tab to see the whole name.
 
@@ -605,8 +642,8 @@ The button with the numbers, for example **3 / 10**, says that the third of ten 
 ![Ten files are open. The list shows their whole names](file-list.png)
 
 - `Alt` `PageDown` and `Alt` `PageUp` go to the next and the previous file.
-- The tabs have the order of the list of files. Click **File** above that list to sort it by name before you click **Open together**.
-- Up to 20 files can be open. When you open one more, the oldest tab closes.
+- The tabs have the order of the list of files. Choose **File name** in **Sort by** to sort it by name before you click **Open in tabs**.
+- Up to 20 files can be open. When you open more, the oldest tabs close.
 - Each window of the browser has its own tabs.
 
 ## Compare in one graph {#compare}
@@ -1647,7 +1684,7 @@ Something is wrong, you miss something, or you do not know how to go on? Tell th
 
 ## Your requests {#feedback-requests}
 
-**Feedback**, **Your requests** lists all that you have sent, and its state: **New**, **Planned**, **In progress**, **Done** or **Declined**. Click a title to read the answers, and to write a comment, also with pictures. Click a picture to see it in full size.
+**Feedback**, **Your requests** lists all that you have sent, and its state: **New**, **Planned**, **In progress**, **Done** or **Declined**. Each kind and each state has its own color. Click a title to read the answers, and to write a comment, also with pictures. Click a picture to see it in full size.
 
 Each request has a number, such as **#12**. Name it when you talk to an administrator, or send the address of the open request. A number is never used again.
 
@@ -1693,6 +1730,8 @@ You can also choose the role of each person in the list **People and roles**, wi
 **Feedback board**, at the top of **Administration**, has the [feedback](#feedback) of everyone. You also get there with **Feedback**, **Board**. The number on the button **Feedback** includes the requests that are new or wait for an answer.
 
 ![The board with the requests of everyone](feedback-board.png)
+
+Each column has the color of its state. The label at the top of a card says the kind, also with a color: **Bug** is red, **New feature** pink, **Improvement** light green, and **Support** light blue.
 
 1. Drag a card to another column to change its state. The person sees it.
 2. Click a card to read it, and to answer. There you can also choose the **State**, the **Priority**, who it is **Assigned to**, and the **Kind**.

@@ -5,22 +5,28 @@ import type { Measurement } from '../../api/types'
 import { formatSeconds, formatStart, parseSeconds } from '../../shared/format'
 import { Dialog, FormatBadge, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { origin } from '../files/archive'
+import { filterFiles, isFiltered, NO_FILTER, noFile } from '../files/filter'
+import { FilterBar } from '../files/FilterBar'
+import { sortFiles, USUAL } from '../files/sort'
 import { also, spaceOf, useSpaces } from '../spaces/spaces'
 import { addRecording, drawSame, isCanLog, realOffset } from './compare'
 import { hint, run, useLayout } from './shortcuts'
 import { type Compared, LETTERS, useWorkspace } from './store'
 
-/** The other files that this person can open and that fit the search. Those of the same workspace come first. */
+/** The other files that this person can open and that fit the search and the filters of `bar`. Those of the same workspace come first. */
 export function useOtherRecordings(measurementId: string, search: string, taken: (m: Measurement) => boolean) {
   const list = useQuery({ queryKey: ['measurements'], queryFn: () => api.measurements(also()) })
   const spaces = useSpaces()
   const here = spaceOf(measurementId)
+  const [filter, setFilter] = useState(NO_FILTER)
+  const [sorting, setSorting] = useState(USUAL)
   const others = list.data?.filter((m) => m.status === 'READY' && m.id !== measurementId && !taken(m))
-    .sort((a, b) => Number(b.workspace_id === here) - Number(a.workspace_id === here))
   const placeOf = (m: Measurement) => (m.workspace_id === here ? null : spaces.data?.find((w) => w.id === m.workspace_id)?.name ?? m.owner)
   const words = search.toLowerCase().split(/\s+/).filter(Boolean)
-  const found = others?.filter((m) => words.every((w) => `${m.filename} ${m.archive_path ?? ''}`.toLowerCase().includes(w)))
-  return { list, others, found, placeOf }
+  const fitting = others && filterFiles(others, filter).filter((m) => words.every((w) => `${m.filename} ${m.archive_path ?? ''}`.toLowerCase().includes(w)))
+  const found = fitting && sortFiles(fitting, sorting).sort((a, b) => Number(b.workspace_id === here) - Number(a.workspace_id === here))
+  const bar = others && others.length > 1 && <FilterBar files={others} found={found!.length} {...{ filter, setFilter, sorting, setSorting }} />
+  return { list, others, found, placeOf, bar, none: noFile(search, isFiltered(filter)) }
 }
 
 export const FileFacts = ({ m, place }: { m: Measurement; place: string | null }) => (
@@ -49,7 +55,7 @@ function Choose({ measurementId, done }: { measurementId: string; done: () => vo
   const empty = useWorkspace((s) => !s.panes.length)
   const [search, setSearch] = useState('')
   const [same, setSame] = useState(true)
-  const { list, others, found, placeOf } = useOtherRecordings(measurementId, search, (m) => compared.some((c) => c.id === m.id))
+  const { list, others, found, placeOf, bar, none } = useOtherRecordings(measurementId, search, (m) => compared.some((c) => c.id === m.id))
   const add = useMutation({
     mutationFn: (m: Measurement) => addRecording(m.id),
     onSuccess: (_, m) => {
@@ -64,6 +70,7 @@ function Choose({ measurementId, done }: { measurementId: string; done: () => vo
   return (
     <div className="compare-list">
       <label className="search"><Icon name="search" /><input type="search" placeholder="Search files" aria-label="Search files" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
+      {bar}
       {list.error && <Notice tone="error">{list.error.message}</Notice>}
       {add.error && <Notice tone="error">{add.error.message}</Notice>}
       {!list.data && !list.error && <Spinner label="Loading files" />}
@@ -76,7 +83,7 @@ function Choose({ measurementId, done }: { measurementId: string; done: () => vo
           </li>
         ))}
       </ul>
-      {found?.length === 0 && <p className="empty">{others!.length ? `No file matches “${search}”.` : 'There is no other recording yet. Upload one on the page with all files.'}</p>}
+      {found?.length === 0 && <p className="empty">{others!.length ? none : 'There is no other recording yet. Upload one on the page with all files.'}</p>}
       <footer>
         {empty ? <span className="muted small">Draw signals first, and they are taken from the other recording too.</span>
           : <label className="inline"><input type="checkbox" checked={same} onChange={(e) => setSame(e.target.checked)} /> Draw the signals of the graph from it too</label>}

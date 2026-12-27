@@ -28,22 +28,23 @@ export function allTags(folders: Folder[]): string[] {
 }
 const has = (f: Folder, tag: string) => f.tags.some((x) => x.toLowerCase() === tag.toLowerCase())
 
-interface Asked { open: Folder | null; tag: string | null; search: string }
+interface Asked { open: Folder | null; tag: string | null; search: string; filtered: boolean }
 /**
  * What the page lists. In a folder, only what is in it. Without one, the folders, and the recordings that are in none.
  * A search goes through all folders of the workspace: whoever searches does not know where something is.
+ * So does a filter, unless a folder is open. `files` are those that fit to it, and only their folders are shown.
  */
-export function listed(folders: Folder[], files: Measurement[], { open, tag, search }: Asked): { folders: Folder[]; files: Measurement[] } {
+export function listed(folders: Folder[], files: Measurement[], { open, tag, search, filtered }: Asked): { folders: Folder[]; files: Measurement[] } {
   const words = search.trim().toLowerCase(), byId = new Map(folders.map((f) => [f.id, f]))
   const textOf = (f: Folder | undefined) => (f ? [f.name, ...f.tags].join(' ') : '')
   const folderOf = (m: Measurement) => byId.get(m.folder_id ?? '')
-  const tagged = folders.filter((f) => !tag || has(f, tag))
+  const tagged = folders.filter((f) => (!tag || has(f, tag)) && (!filtered || files.some((m) => m.folder_id === f.id)))
   if (words) return {
     folders: tagged.filter((f) => textOf(f).toLowerCase().includes(words)),
     files: files.filter((m) => (!tag || (folderOf(m) && has(folderOf(m)!, tag))) && `${m.filename} ${m.archive_path ?? ''} ${m.owner ?? ''} ${m.uploaded_by ?? ''} ${textOf(folderOf(m))}`.toLowerCase().includes(words)),
   }
   if (open) return { folders: [], files: files.filter((m) => m.folder_id === open.id) }
-  return { folders: tagged, files: files.filter((m) => (tag ? folderOf(m) && has(folderOf(m)!, tag) : !folderOf(m))) }
+  return { folders: tagged, files: files.filter((m) => (tag ? folderOf(m) && has(folderOf(m)!, tag) : filtered || !folderOf(m))) }
 }
 
 // Recordings are dragged from the list into a folder.

@@ -1,8 +1,10 @@
 import { Fragment, type MouseEvent, useEffect, useRef, useState } from 'react'
 import { printPage } from '../../shared/print'
+import { useTitle } from '../../shared/title'
 import { Icon, ThemeButton } from '../../shared/ui'
 import { FeedbackButton } from '../feedback/FeedbackButton'
 import { UserMenu } from '../account/UserMenu'
+import { Brand } from '../spaces/Brand'
 import { pictureOf, SECTIONS } from './content'
 import { type Block, findSections, type Section } from './manual'
 
@@ -23,11 +25,7 @@ export default function ManualPage({ section }: { section?: string }) {
   const found = findSections(SECTIONS, search)
 
   useEffect(() => { if (section) show(section) }, [section])
-  useEffect(() => {
-    const before = document.title
-    document.title = 'User manual · Meadas'
-    return () => { document.title = before }
-  }, [])
+  useTitle('User manual')
 
   /** The last heading that is above the upper part of the window. */
   function scrolled() {
@@ -40,8 +38,7 @@ export default function ManualPage({ section }: { section?: string }) {
   return (
     <div className="files manual" ref={page} onScroll={scrolled} onClick={follow}>
       <header className="appbar">
-        <Icon name="wave" size={20} />
-        <h1>Meadas</h1>
+        <Brand />
         <span className="spacer" />
         <FeedbackButton />
         <ThemeButton />

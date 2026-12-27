@@ -202,7 +202,7 @@ export const SCENES = {
     await files('drives')
     await page.getByRole('button', { name: /^Examples/ }).click()
     await page.getByRole('button', { name: 'My recordings' }).waitFor()
-    await page.waitForSelector('button:has-text("vehicle.blf")')
+    await page.waitForSelector('a:has-text("vehicle.blf")')
   },
   folder: async ({ files, page, dialog, button }) => {
     await files('drives')
@@ -217,7 +217,7 @@ export const SCENES = {
     await page.route('**/access-requests', (route) => route.fulfill({ json: [{ workspace_id: 'x', workspace: 'Engine tests', user_id: 'x', name: 'Carla Example', username: 'carla@example.com', filename: 'sample.mf4', at: '2026-03-12T10:20:00' }] }))
     await files('drives')
     await page.waitForSelector('.access-requests')
-    return { clip: { x: 0, y: 0, width: 1240, height: 330 } }
+    return { clip: { x: 0, y: 0, width: 1240, height: 298 } }
   },
   share: async ({ files, page, dialog, button }) => {
     await files('drives')
@@ -227,6 +227,15 @@ export const SCENES = {
     await page.fill('dialog[open] [aria-label="Name of the person"]', 'carla')
     await page.waitForSelector('dialog[open] .people li')
     return dialog()
+  },
+  'filter-files': async ({ files, size, page, around }) => {
+    await size(1240, 760)
+    await files('drives')
+    await page.getByLabel('When').selectOption('30')
+    await page.getByRole('combobox', { name: 'Checks' }).selectOption('some')
+    await page.getByLabel('Sort by').selectOption('name')
+    await page.evaluate(() => localStorage.removeItem('file-sorting')) // else the lists in the next pictures have this order too
+    return around(['.appbar', '.file-table'], 0)
   },
   'select-files': async ({ files, size, page }) => {
     await size(1240, 560)
@@ -404,7 +413,7 @@ export const SCENES = {
     await size(1240, 640)
     await files('drives')
     for (const name of ['motorway.blf', 'city.blf', 'country_road.blf']) await page.check(`[aria-label="Select ${name}"]`)
-    await button('Open together').click()
+    await button('Open with same signals').click()
     await page.waitForSelector('.file-tabs')
     await settle()
     await open('city', { lanes: ['VehicleSpeed', 'LongAccel', 'BrakePressure'], view: [50, 75], p1: 60.9 })

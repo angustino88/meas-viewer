@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { api } from '../../api/client'
-import type { Feedback, FeedbackChange, FeedbackState } from '../../api/types'
+import type { Feedback, FeedbackChange, FeedbackKind, FeedbackState } from '../../api/types'
 import { Dialog, Icon, Notice, Spinner } from '../../shared/ui'
 import { entries, KINDS, nameOf, PRIORITIES, STATES } from './feedback'
 import { PictureField, Pictures } from './Pictures'
@@ -10,6 +10,10 @@ const time = (text: string) => new Date(text).toLocaleString('en-GB', { dateStyl
 
 export const StateTag = ({ state }: { state: FeedbackState }) => (
   <span className={`feedback-state ${state}`}>{state === 'done' && <Icon name="check" size={14} />}{STATES[state]}</span>
+)
+
+export const KindTag = ({ kind }: { kind: FeedbackKind }) => (
+  <span className={`feedback-kind ${kind}`}><Icon name={KINDS[kind].icon} size={14} />{KINDS[kind].label}</span>
 )
 
 /** One request with everything that was said about it. */
@@ -40,7 +44,7 @@ function Content({ x, admin, done }: { x: Feedback; admin: boolean; done: () => 
   return (
     <div className="request">
       <h3>{x.title}</h3>
-      <p className="muted request-facts">{!admin && <span className="feedback-kind"><Icon name={KINDS[x.kind].icon} /> {KINDS[x.kind].label}</span>}<span>{x.mine ? 'You' : x.by}, {time(x.created_at)}</span>{!admin && <StateTag state={x.state} />}</p>
+      <p className="muted request-facts">{!admin && <KindTag kind={x.kind} />}<span>{x.mine ? 'You' : x.by}, {time(x.created_at)}</span>{!admin && <StateTag state={x.state} />}</p>
       {admin && <Work x={x} set={(what) => change.mutate({ id: x.id, change: what })} busy={change.isPending} />}
       <p className="request-text">{x.text}</p>
       <Pictures of={x.id} ids={x.pictures} />
