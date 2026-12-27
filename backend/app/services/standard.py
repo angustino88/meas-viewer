@@ -264,7 +264,7 @@ def _judge(s: Session, user: User, a: Analysis) -> bool:
     )
     s.commit()  # gives the connection to the database back while the AI thinks
     try:
-        said = agent.ask_twice(_JUDGE, text, _Verdict, ai.Asker(user.id, "assistant"))
+        said = agent.ask_twice(_JUDGE, text, _Verdict, ai.asker(user, "assistant"))
         failed = None
     except ServiceError as e:
         if e.status == 503:  # too many questions of others

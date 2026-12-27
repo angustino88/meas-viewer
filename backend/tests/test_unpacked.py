@@ -138,6 +138,7 @@ def test_the_ones_not_used_for_long_go_first(storage, monkeypatch):
 
 def test_nothing_is_unpacked_on_a_full_disk(storage, monkeypatch):
     path, _ = converted(storage)
+    monkeypatch.setattr(get_settings(), "disk_warn_percent", 80)
     monkeypatch.setattr(LocalStorage, "disk_usage", lambda _: (100 * N, 19 * N))
     unpacked.unpack(storage, path, ["f4"])
     assert not storage.unpacked_dir(path).exists()
@@ -178,6 +179,7 @@ def test_nothing_stays_of_a_deleted_recording(storage, monkeypatch):
 
 
 def test_they_go_first_when_the_disk_is_full(client, monkeypatch):
+    monkeypatch.setattr(get_settings(), "disk_warn_percent", 80)
     storage = get_storage()
     path, _ = converted(storage)
     try:

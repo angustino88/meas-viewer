@@ -32,6 +32,13 @@ location /api/ {
         proxy_pass http://backend:8000;
     }
 
+    # Nobody should try out here which of many tokens work.
+    location = /api/v1/ai/token {
+        limit_req zone=aitoken burst=5 nodelay;
+        limit_req_status 429;
+        proxy_pass http://backend:8000;
+    }
+
     location = /api/v1/auth/login {
         limit_req zone=login burst=10 nodelay;
         limit_req_status 429;

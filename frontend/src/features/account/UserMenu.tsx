@@ -5,13 +5,14 @@ import type { Notification, Topic } from '../../api/types'
 import { formatBytes } from '../../shared/format'
 import { Popup } from '../../shared/Popup'
 import { leaveSettings } from '../../shared/settings'
-import { Icon } from '../../shared/ui'
+import { Icon, Meter } from '../../shared/ui'
 import { forgetFeedback } from '../feedback/state'
 import { forgetUploads } from '../files/uploads'
 import { useMe } from '../login/Login'
 import { gains, ROLES, space } from '../membership/membership'
 import { MEMBERSHIP, openMembership, useMembership } from '../membership/state'
 import { flushSession } from '../workspace/session'
+import { AiAccess } from './AiToken'
 import { ABOUT, ago, initials, TOPICS, useNotifications, useRefreshBell } from './notifications'
 
 /** At the end of the bar on every page: what is new, and what belongs to the person. */
@@ -70,6 +71,7 @@ function Account() {
         <header><Avatar name={user.name} large /><div><b className="name">{user.name}</b><span className="muted small name" title={user.username}>{user.username}</span></div><span className="tag">{ROLES[user.role]}</span></header>
         <Used />
         <MembershipOffer onOpen={() => setOpen(false)} />
+        <AiAccess onOpen={() => setOpen(false)} />
         <Mails />
         <footer><SignOut /></footer>
       </section>
@@ -86,7 +88,7 @@ function Used() {
   return (
     <div className="account-used">
       <span>Storage</span><span><b>{formatBytes(data.own_bytes)}</b> of {space(data.quota_bytes)}</span>
-      <span className={`meter ${part >= 1 ? 'critical' : part >= 0.9 ? 'warning' : ''}`}><i style={{ width: `${Math.min(100, part * 100)}%` }} /></span>
+      <Meter part={part} />
     </div>
   )
 }

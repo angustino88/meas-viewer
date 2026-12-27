@@ -3,7 +3,15 @@ import re
 from datetime import date, datetime
 from typing import Annotated, Any, Literal, Self, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    FiniteFloat,
+    SecretStr,
+    field_validator,
+    model_validator,
+)
 
 from app.domain import buses
 from app.domain.models import (
@@ -221,6 +229,46 @@ class TrashOut(BaseModel):
     days: int
     workspaces: list[TrashedWorkspace]
     recordings: list[TrashedRecording]
+
+
+class AiOwnToken(BaseModel):
+    ending: str  # the last letters of it. The rest is never shown again
+    model: str
+    used: bool
+    used_at: datetime | None  # for a question
+    outdated: bool  # the AI has another address since then
+    until: datetime  # the sign-in ends
+
+
+class AiToday(BaseModel):
+    """Tokens of today with the key of the server"""
+
+    used: int
+    limit: int
+
+
+class AiState(BaseModel):
+    available: bool
+    model: str = ""  # of the server
+    host: str = ""
+    own_allowed: bool = False
+    hours: int = 0  # that a sign-in lasts at most, and with it the own token
+    own: AiOwnToken | None = None
+    day: AiToday | None = None  # without a limit, nothing
+
+
+class AiTokenIn(BaseModel):
+    token: SecretStr = SecretStr("")  # empty: that of before
+    model: str = Field(default="", max_length=180)  # empty: that of the server
+
+    @field_validator("model")
+    @classmethod
+    def _clean(cls, value: str) -> str:
+        return " ".join(value.split())
+
+
+class AiTokenUse(BaseModel):
+    used: bool
 
 
 class SettingIn(BaseModel):
@@ -543,6 +591,7 @@ class SignalOut(BaseModel):
     kind: str
     discrete: bool
     value_table: dict[str, str] | None
+    origin: str
     formula: str | None  # computed signals only
     inputs: dict[str, str] | None
 

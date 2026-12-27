@@ -1,5 +1,5 @@
 import type {
-  AccessRequest, AiFoundList, Analysis, AnalysisInput, AnalysisRow, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeText, KnownProblems, OpenQuestion, StandardInput, StandardQuestion, StandardTest, StandardTestRow, Verdict, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Duplicate, EventList, EventQuery, ExportRequest, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
+  AccessRequest, AiFoundList, AiState, Analysis, AnalysisInput, AnalysisRow, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeText, KnownProblems, OpenQuestion, StandardInput, StandardQuestion, StandardTest, StandardTestRow, Verdict, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Duplicate, EventList, EventQuery, ExportRequest, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
   Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ComparedFiles, KeptComparison, ReviewedFiles, Match, Membership, MembershipRow, MailReport, Notifications, Topic, RoleChange, Folder, FoundPerson, LinkAccess, Room, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   NamedSignal, NamesSource, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows, VideoState,
 } from './types'
@@ -273,7 +273,10 @@ export const api = {
     send<EventList | { status: 'pending' }>('POST', `${m(id)}/events`, query, signal),
   match: (id: string, signals: WantedSignal[], signal?: AbortSignal) =>
     send<{ status: 'ready'; signals: Match[] } | { status: 'pending' }>('POST', `${m(id)}/match`, { signals }, signal),
-  ai: () => request<{ available: boolean }>('/ai'),
+  ai: () => request<AiState>('/ai'),
+  saveAiToken: (body: { token: string; model: string }) => send<AiState>('PUT', '/ai/token', body),
+  useAiToken: (used: boolean) => send<AiState>('PUT', '/ai/token/used', { used }),
+  removeAiToken: () => send<void>('DELETE', '/ai/token'),
   aiSignals: (id: string, signals: WantedSignal[], where: string) => send<AiSignals>('POST', `${m(id)}/ai/signals`, { signals, where }),
   aiFind: (id: string, text: string, where: string) => send<AiFoundList>('POST', `${m(id)}/ai/find`, { text, where }),
   aiVehicle: (id: string, part: 'car' | 'around', signals: Record<string, string>, where: string) => send<AiVehicle>('POST', `${m(id)}/ai/vehicle`, { part, signals, where }),

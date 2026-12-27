@@ -10,9 +10,10 @@ import math
 import re
 from bisect import bisect_right
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
-from itertools import accumulate, batched
+from itertools import accumulate, batched, islice
+from types import MappingProxyType
 from typing import Annotated, Literal
 
 from pydantic import BeforeValidator
@@ -22,10 +23,11 @@ from sqlalchemy.orm import Session
 from app.api.schemas import WantedSignal
 from app.core.config import get_settings
 from app.domain.models import ChannelGroup, Signal
+from app.parsers.mdf import ORIGIN_PARTS
 from app.processing import wheels
-from app.processing.names import similarity, spellings, split_words
+from app.processing.names import is_usual, similarity, spellings, split_words
 from app.processing.names import words as words_in
-from app.processing.pieces import GENERAL, PIECES
+from app.processing.pieces import GENERAL, PHRASES, PIECES
 from app.processing.units import kind_of
 from app.processing.vocabulary import AROUND, LISTED, SIDES, VALUES, split
 from app.query import wildcards
@@ -36,6 +38,7 @@ from app.services.vehicle import ROLES
 
 MOST_SUGGESTED = 3
 MOST_FOUND = 5  # for a description
+LEAST_SAID = 0.5  # of a phrase and the words of a name or comment
 LIKELY = 0.8  # that a wanted signal is an input of the vehicle view
 LEAST_ALIKE = 5  # signals that only differ in one number become one line
 MOST_PARTS = 20  # for each wanted signal
@@ -44,7 +47,12 @@ PORTION = 10_000
 MOST_ALIKE = 500  # signals of a message. The name of a larger one says too little about each
 MOST_RANKED = 2000  # signals with the same piece
 MOST_IDS = 5000  # in one query
+MOST_SAYING = 5000  # signals with the most words of a phrase
+TOGETHER = 0.9  # when only the name, message, comment and states together say it
+MOST_STATES = 50  # texts of one signal
+MOST_OF_COMMENT = 80  # letters for the AI
 _DIGITS = re.compile(r"\d+")
+_SENTENCES = re.compile(r"[.;:!?\n]\s+|,\s+|\s[-–]\s|[()\n]")
 
 
 def _whole(number: object) -> int:
@@ -97,12 +105,14 @@ def _forms(x: Row) -> dict[tuple, str]:
         for n in set(numbers)
         if len(same := {i for i, other in enumerate(numbers) if other == n}) > 1
     ]
+    # T101 and T102 can be quite different things, and only their comments say so.
+    comment = _DIGITS.sub("0", x.comment)
     forms = {}
     for some in places:
         text = parts[0]
         for i, n in enumerate(numbers):
             text += ("{n}" if i in some else n) + parts[i + 1]
-        forms[text, x.source, x.unit] = numbers[min(some)]
+        forms[text, x.source, x.origin, x.unit, comment] = numbers[min(some)]
     return forms
 
 
@@ -129,42 +139,75 @@ def _short(text: str, most: int) -> str:
     return text if len(text) <= most else text[: most - 1] + "…"
 
 
-def _written(line: Line, sources: bool) -> str:
+def _written(
+    line: Line,
+    sources: bool,
+    parts: Mapping[str, tuple[float, str]] = MappingProxyType({}),
+) -> str:
     x = next(iter(line.rows.values()))
-    texts = ", ".join(f"{k}={v}" for k, v in list((x.value_table or {}).items())[:8])
-    parts = [line.name, line.group, x.unit, _short(x.comment, 80), _short(texts, 120)]
+    comment = x.comment
+    # There is no room for all of a long comment or table, so the part that counts comes first.
+    part = max((parts[row.id] for row in line.rows.values() if row.id in parts), default=(0, ""))[1]
+    if len(comment) > MOST_OF_COMMENT and part in comment:
+        comment = part or comment
+    told = [line.name, line.group, x.unit, _short(comment, MOST_OF_COMMENT), _states_told(x, part)]
     if sources:
-        parts.append(x.source)
+        told.append(_from(x))
     if "" not in line.rows:
         numbers = sorted(map(int, line.rows))
-        parts[0] += f" ({{n}} is {numbers[0]} to {numbers[-1]})"
-    return "|".join(_short(p, 200) for p in parts).rstrip("|")
+        told[0] += f" ({{n}} is {numbers[0]} to {numbers[-1]})"
+    return "|".join(_short(p, 200) for p in told).rstrip("|")
 
 
 class _Where:
-    """The messages and channels that the user lets the AI see, such as "ESP*, CAN 1, -Diag*"."""
+    """The messages, channels and control units that the user lets the AI see, such as
+    "ESP*, CAN 1, -Diag*"."""
 
     def __init__(self, typed: str):
         names = [x.strip() for x in typed.split(",") if x.strip(" -")]
         self.some = [wildcards.matcher(x) for x in names if not x.startswith("-")]
         self.never = [wildcards.matcher(x[1:]) for x in names if x.startswith("-")]
 
-    def __call__(self, group: str, source: str) -> bool:
+    def __call__(self, group: str, source: str, origin: str = "") -> bool:
+        names = (group, source, *(origin.split(ORIGIN_PARTS) if origin else ()))
+
         def has(patterns: list) -> bool:
-            return any(fits(group) or fits(source) for fits in patterns)
+            return any(fits(name) for fits in patterns for name in names)
 
         return (not self.some or has(self.some)) and not has(self.never)
 
 
-def allowed(where: str) -> Callable[[str, str], bool]:
-    """Whether the AI may see a message on a channel"""
+def allowed(where: str) -> Callable[..., bool]:
+    """Whether the AI may see a message on a channel, or a signal in it with its origin"""
     return _Where(where)
+
+
+def _from(x: Row) -> str:
+    """The channel, and the control unit if the file says it for each signal"""
+    return ", ".join(filter(None, (x.source, _short(x.origin, 60))))
+
+
+def _states_told(x: Row, first: str = "") -> str:
+    """ "0=Off, 1=On, 4 to 255=Reserved", with the one that counts first"""
+    states: list[list[str]] = []
+    for number, text in (x.value_table or {}).items():
+        if states and states[-1][2] == text and _follows(states[-1][1], number):
+            states[-1][1] = number
+        else:
+            states.append([number, number, text])
+    if first:
+        states.sort(key=lambda state: str(state[2]).strip() != first)
+    some = (f"{a if a == b else f'{a} to {b}'}={text}" for a, b, text in states[:8])
+    return _short(", ".join(some), 120)
+
+
+def _follows(a: str, b: str) -> bool:
+    return a.lstrip("-").isdigit() and b.lstrip("-").isdigit() and int(b) == int(a) + 1
 
 
 def line_of(x: Row) -> str:
     """As in the lists for the AI, with the channel"""
-    texts = ", ".join(f"{k}={v}" for k, v in list((x.value_table or {}).items())[:8])
-    parts = (x.name, x.group, x.unit, _short(x.comment, 120), _short(texts, 120), x.source)
+    parts = (x.name, x.group, x.unit, _short(x.comment, 120), _states_told(x), _from(x))
     return "|".join(_short(p, 200) for p in parts).rstrip("|")
 
 
@@ -175,16 +218,24 @@ class _Signals:
     def __init__(self, s: Session, measurement_id: str, where: _Where, without: dict[str, Row]):
         self.s, self.measurement_id, self.without = s, measurement_id, without
         counted = s.execute(
-            select(ChannelGroup.id, ChannelGroup.name, ChannelGroup.source, func.count())
+            select(
+                ChannelGroup.id,
+                ChannelGroup.name,
+                ChannelGroup.source,
+                Signal.origin,
+                func.count(),
+            )
             .join(Signal)
             .where(*self._usable())
-            .group_by(ChannelGroup.id, ChannelGroup.name, ChannelGroup.source)
+            .group_by(ChannelGroup.id, ChannelGroup.name, ChannelGroup.source, Signal.origin)
         ).all()
-        self.groups = [x for x in counted if where(x[1], x[2])]
-        self.all = len(self.groups) == len(counted)
-        self.sources = len({x[2] for x in self.groups}) > 1
-        taken = sum(where(x.group, x.source) and usable(x) for x in without.values())
-        self.count = sum(x[3] for x in self.groups) - taken
+        some = [x for x in counted if where(x[1], x[2], x[3])]
+        self.groups = list(dict.fromkeys(x[0] for x in some))
+        self.all = len(some) == len(counted)
+        self.places = {(x[1], x[2], x[3]) for x in some}
+        self.sources = len({x[2:4] for x in some}) > 1
+        taken = sum(where(x.group, x.source, x.origin) and usable(x) for x in without.values())
+        self.count = sum(x[4] for x in some) - taken
         s.commit()  # gives the connection to the database back while the AI thinks
 
     def _usable(self) -> tuple:
@@ -195,12 +246,11 @@ class _Signals:
         )
 
     def each(self) -> Iterator[Row]:
-        ids = [x[0] for x in self.groups]
-        parts = [[]] if self.all else batched(ids, MOST_IDS, strict=False)
+        parts = [[]] if self.all else batched(self.groups, MOST_IDS, strict=False)
         for part in parts:
             some = [Signal.group_id.in_(part)] if part else []
             for x in each_row(self.s, self.measurement_id, *self._usable(), *some, portion=PORTION):
-                if x.id not in self.without:
+                if x.id not in self.without and (x.group, x.source, x.origin) in self.places:
                     yield x
         self.s.commit()
 
@@ -213,6 +263,8 @@ class _Topic:
     own: Iterable[str]  # pieces of its own name, and the same words in other languages
     known: frozenset[str] = frozenset()  # that its name could contain. Without, the AI is asked
     units: tuple[str, ...] = ()  # what its unit measures, if this is known
+    words: frozenset[str] = frozenset()  # that a comment could have together, see _commented
+    phrases: tuple[str, ...] = ()  # that say it with whole words, see _Hits.saying
 
 
 class _Parts(ai.Answer):
@@ -262,12 +314,17 @@ def listing(signals: _Signals, topics: list[_Topic], asker: ai.Asker) -> Listing
         if sum(map(len, written)) + 8 * len(written) <= most:
             return _listed(signals, lines, written, range(len(lines)))
     pieces = _pieces(topics, asker)
-    found = _Hits(signals.each() if rows is None else rows, set().union(*pieces))
+    phrases = {
+        p for x in topics for text in x.phrases for w in words_in(text) for p in _written_as(w)
+    }
+    found = _Hits(signals.each() if rows is None else rows, phrases.union(*pieces))
+    # In turn, so that neither the typical pieces nor the clear words take all places of a topic.
     ranked = [found.ranked(x, p, most // 10) for x, p in zip(topics, pieces, strict=True)]
+    ranked += [found.saying(x, most // 10) for x in topics if x.phrases]
     lines = lines_of(found.with_alike({i for one in ranked for i in one}))
     at = {x.id: i for i, line in enumerate(lines) for x in line.rows.values()}
     in_lines = [[at[id] for i in one if (id := found.rows[i].id) in at] for one in ranked]
-    written = [_written(line, signals.sources) for line in lines]
+    written = [_written(line, signals.sources, found.parts) for line in lines]
     return _listed(signals, lines, written, _in_turn(in_lines))
 
 
@@ -315,30 +372,25 @@ def _where_in(texts: list[str], pieces: Iterable[str]) -> Iterator[tuple[str, in
 
 
 class _Hits:
-    """The signals that have one of the pieces, in the name or beside it: in the message or the
-    comment. The others are forgotten at once, because there can be a million."""
+    """The signals that have one of the pieces, in the name or beside it: in the message, the
+    comment or a state. The others are forgotten at once, because there can be a million."""
 
     def __init__(self, rows: Iterable[Row], pieces: set[str]):
         self.rows: list[Row] = []
         self.all = 0
         self.inside: dict[str, list[int]] = defaultdict(list)
         self.beside: dict[str, list[int]] = defaultdict(list)
+        self._words: dict[str, set[int]] = {}
+        self.parts: dict[str, tuple[float, str]] = {}  # that say best what is looked for
         long = [p for p in pieces if len(p) > 2]
         for part in batched(rows, PORTION, strict=False):
             self.all += len(part)
-            kept: dict[int, int] = {}
-
-            def keep(i: int, part=part, kept=kept) -> int:
-                if i not in kept:
-                    kept[i] = len(self.rows)
-                    self.rows.append(part[i])
-                return kept[i]
-
+            hits: list[tuple[dict[str, list[int]], str, int]] = []
             for p, i in _where_in([x.name for x in part], pieces):
                 # "ay" is a word of its own in "ESP_ay", but not in "Relay".
                 if len(p) > 2 or p in split_words(part[i].name):
-                    self.inside[p].append(keep(i))
-            about = [f"{x.group} {x.comment}" for x in part]
+                    hits.append((self.inside, p, i))
+            about = [_beside(x) for x in part]
             # Often many have the same one, such as those of a task of a control unit.
             same: dict[str, list[int]] = defaultdict(list)
             for i, text in enumerate(about):
@@ -347,7 +399,12 @@ class _Hits:
             for p, j in _where_in(texts, long):
                 if len(same[texts[j]]) <= MOST_ALIKE:
                     for i in same[texts[j]]:
-                        self.beside[p].append(keep(i))
+                        hits.append((self.beside, p, i))
+            # In the order of the recording. That of the pieces is another one in each process.
+            kept = {i: n for n, i in enumerate(sorted({i for *_, i in hits}), len(self.rows))}
+            self.rows += [part[i] for i in kept]
+            for where, p, i in hits:
+                where[p].append(kept[i])
 
     def ranked(self, topic: _Topic, pieces: set[str], most: int) -> list[int]:
         """The rows that could be this signal, the most likely ones first. Of those that only
@@ -361,14 +418,70 @@ class _Hits:
                 unit = kind_of(self.rows[i].unit)
                 if not topic.units or not unit or unit in topic.units:
                     some[i] = None
+        some |= dict.fromkeys(self._with_several(topic.words, hits))
         size = math.log(self.all + 1)
         rare = {p: 1 - math.log(n) / size for p, n in hits.items()}
         points: dict[tuple, tuple[float, int]] = {}
-        for i in some:
-            x = self.rows[i]
-            if (shape := _shape(x)) not in points:
-                points[shape] = -_points(x, topic, rare), i
+        for i in sorted(some):
+            x, shape = self.rows[i], _shape(self.rows[i])
+            if commented := _commented(x, topic, rare):
+                # T101 and T102 can be quite different things, and only their comments say so.
+                shape += (_DIGITS.sub("0", x.comment),)
+            if shape not in points:
+                points[shape] = -max(_points(x, topic, rare), commented), i
         return [i for _, i in heapq.nsmallest(most, points.values())]
+
+    def _with_several(self, wanted: frozenset[str], pieces: Iterable[str]) -> list[int]:
+        """The rows with the most of these words in the message or comment, at least two. A common
+        word alone can be beside so many signals that not all of them can be ranked."""
+        having: dict[str, set[int]] = defaultdict(set)
+        for p in pieces:
+            for word in words_in(p) & wanted:
+                having[word].update(self.beside[p])
+        if len(having) < 2:
+            return []
+        count = Counter(i for rows in having.values() for i in rows)
+        several = ((-n, i) for i, n in count.items() if n > 1)
+        return [i for _, i in heapq.nsmallest(MOST_RANKED, several)]
+
+    def saying(self, topic: _Topic, most: int) -> list[int]:
+        """The rows whose name, message, comment or states say it with whole words: "xK_7" with
+        the comment "Wheel speed front left". Each phrase in turn: an object has many values."""
+        wanted = list(dict.fromkeys(filter(None, map(words_in, topic.phrases))))
+        return list(islice(_in_turn([self._saying(x, topic.units) for x in wanted]), most))
+
+    def _saying(self, wanted: frozenset[str], units: tuple[str, ...]) -> list[int]:
+        """The rows with these words, those with the rare ones and with little else first"""
+        having = {word: rows for word in wanted if (rows := self._having(word))}
+        if not having:
+            return []
+        size = math.log(self.all + 1)
+        # "Yaw" says more than "rate". One that no signal has says that the others are not all.
+        rare = {w: 1.05 - math.log(len(having.get(w, ())) + 1) / size for w in wanted}
+        count = Counter(i for rows in having.values() for i in rows)
+        some = heapq.nsmallest(MOST_SAYING, ((-n, i) for i, n in count.items() if n > 1))
+        few = [i for w, rows in having.items() if len(rows) <= MOST_SAYING for i in rows]
+        best: dict[tuple, tuple[float, int]] = {}
+        for i in {i for _, i in some}.union(few):
+            x = self.rows[i]
+            unit = kind_of(x.unit)
+            if units and unit and unit not in units:
+                continue
+            points, part = _best_said(rare, x)
+            points += 0.1 if units and unit else 0
+            shape = (*_shape(x), _DIGITS.sub("0", x.comment))
+            if points > LEAST_SAID and (shape not in best or (-points, i) < best[shape]):
+                best[shape] = -points, i
+                if part and points > self.parts.get(x.id, (0.0, ""))[0]:
+                    self.parts[x.id] = points, part
+        return [i for _, i in sorted(best.values())]
+
+    def _having(self, word: str) -> set[int]:
+        """The rows with this word, however it is written"""
+        if word not in self._words:
+            some = [x[p] for p in _written_as(word) for x in (self.inside, self.beside)]
+            self._words[word] = set().union(*some)
+        return self._words[word]
 
     def with_alike(self, chosen: set[int]) -> list[Row]:
         """These rows, and those that only differ from them in numbers."""
@@ -376,12 +489,17 @@ class _Hits:
         return [x for x in self.rows if _shape(x) in shapes]
 
 
-def _shape(x: Row) -> tuple[str, str, str, str]:
-    return _DIGITS.sub("0", x.name), _DIGITS.sub("0", x.group), x.source, x.unit
+def _beside(x: Row) -> str:
+    """All that is written about a signal, except for its name"""
+    return " ".join((x.group, x.origin, x.comment, *_states_of(x)))
+
+
+def _shape(x: Row) -> tuple[str, ...]:
+    return _DIGITS.sub("0", x.name), _DIGITS.sub("0", x.group), x.source, x.origin, x.unit
 
 
 def _points(x: Row, topic: _Topic, rare: dict[str, float]) -> float:
-    name, about = x.name.casefold(), f"{x.group} {x.comment}".casefold()
+    name, about = x.name.casefold(), _beside(x).casefold()
     inside = {p for p in rare if p in name}
     if any(len(p) < 3 for p in inside):
         words = split_words(x.name)
@@ -390,6 +508,68 @@ def _points(x: Row, topic: _Topic, rare: dict[str, float]) -> float:
     if inside:
         points += max(rare[p] for p in inside) + _covered(x.name, inside)
     return points + max((rare[p] for p in rare if len(p) > 2 and p in about), default=0.0) / 2
+
+
+def _written_as(word: str) -> set[str]:
+    """What to look for: "beschl" is enough to find "beschleunigung" too."""
+    some = {p for p in spellings(word) if len(p) > 2}
+    return {p for p in some if not any(q != p and q in p for q in some)}
+
+
+def _best_said(wanted: dict[str, float], x: Row) -> tuple[float, str]:
+    """How well a signal says it, and which part of its comment or which state does. The words can
+    be spread: WheelSpeed with the comment "Front left", or Blinker with the states left and right.
+    A long comment can say it in one of its sentences."""
+    name, states = _words_of(x.name), _states_of(x)
+    beside = _words_of(x.group).union(*map(_words_of, (x.origin, *states)))
+    best = max(_says(wanted, name), TOGETHER * _says(wanted, name, beside)), ""
+    comment = (x.comment, *_SENTENCES.split(x.comment)) if x.comment else ()
+    for part in dict.fromkeys((*comment, *states)):
+        there = _words_of(part)
+        points = max(_says(wanted, there), TOGETHER * _says(wanted, name | there, beside))
+        if points > best[0]:
+            best = points, part.strip()
+    return best
+
+
+def _states_of(x: Row) -> list[str]:
+    return list(islice(dict.fromkeys(map(str, (x.value_table or {}).values())), MOST_STATES))
+
+
+def _words_of(text: str) -> frozenset[str]:
+    """Also of WheelSpeeds, as a message with all of them is called"""
+    some = (w for w in words_in(text) if not w.isdigit())
+    return frozenset(w[:-1] if w[-1] == "s" and is_usual(w[:-1]) else w for w in some)
+
+
+def _says(
+    wanted: dict[str, float], there: frozenset[str], beside: frozenset[str] = frozenset()
+) -> float:
+    """1 if these are the wanted words and no others, 0 if it is none of them. Another word that is
+    usual in names, such as torque, says that something else is meant. "Filtered" does not, and
+    the message, which is `beside`, has other signals too."""
+    said = math.fsum(points for w, points in wanted.items() if w in there or w in beside)
+    if not said:
+        return 0.0
+    others = math.fsum(0.5 if is_usual(w) else 0.1 for w in there if w not in wanted)
+    return 2 * said / (math.fsum(wanted.values()) + said + others)
+
+
+def _commented(x: Row, topic: _Topic, rare: dict[str, float]) -> float:
+    """A cryptic name can have a clear comment: "Wheel speed front left". It counts as much as a
+    name if it has several of the words. Each of them counts, and little else should be in it."""
+    if len(topic.words) < 2 or not x.comment:
+        return 0.0
+    there = words_in(x.comment)
+    if len(said := there & topic.words) < 2:
+        return 0.0
+    comment = x.comment.casefold()
+    best = dict.fromkeys(said, 0.0)
+    for p, points in rare.items():
+        if p in comment:
+            for word in words_in(p) & said:
+                best[word] = max(best[word], points)
+    return math.fsum(best.values()) + len(said) / len(there)
 
 
 def _covered(name: str, pieces: set[str]) -> float:
@@ -433,9 +613,29 @@ def by_words(
     if not pieces:
         return [], signals.count
     found = _Hits(signals.each(), pieces)
-    chosen = [found.rows[i] for i in found.ranked(_Topic(text, ()), pieces, most)]
+    # In turn, so that many good comments do not take the places of all good names.
+    ranked = [found.ranked(_Topic(text, (), words=x), pieces, most) for x in (frozenset(), meant)]
+    chosen = [found.rows[i] for i in islice(_in_turn(ranked), most)]
+    chosen = list({x.id: x for x in [*_exactly(found.rows, chosen, text), *chosen]}.values())[:most]
     alike = Counter(_shape(x) for x in found.rows)
     return [(x, alike[_shape(x)]) for x in chosen], signals.count
+
+
+def _exactly(rows: list[Row], chosen: list[Row], text: str) -> list[Row]:
+    """Of signals that only differ in a number, one stands for all. But who writes Obj2_Class, or
+    "class of object 2", wants this one."""
+    names = set(re.split(r"[\s,;]+", text.casefold()))
+    if same := [x for x in rows if x.name.casefold() in names]:
+        return same
+    numbers = set(map(int, _DIGITS.findall(text)))
+    if not numbers:
+        return []
+    found: dict[tuple, list[Row]] = {_shape(x): [] for x in chosen}
+    for x in rows:
+        like = found.get(_shape(x))
+        if like is not None and numbers <= set(map(int, _DIGITS.findall(f"{x.name} {x.group}"))):
+            like.append(x)
+    return [x for like in found.values() for x in like[:3]]
 
 
 # ---------------------------------------------------------------- what people have confirmed
@@ -573,6 +773,7 @@ def find(
             spellings(w.name) | _name_pieces(about),
             _known(w.name),
             (unit,) if (unit := kind_of(w.unit)) else (),
+            phrases=(w.name, *(PHRASES[role] if (role := _role(w.name)) else ())),
         )
         for w, about in zip(wanted, told, strict=True)
     ]
@@ -681,7 +882,7 @@ def find_described(
     text = _short(text, 500)
     # Short words are "the" or "of" more often than a part of a name.
     own = {p for p in spellings(text) if len(p) > 3} | _known(text)
-    shown = listing(signals, [_Topic(text, own)], asker) if text else Listing([])
+    shown = listing(signals, [_Topic(text, own, phrases=(text,))], asker) if text else Listing([])
     found: dict[str, dict] = {}
     if shown.lines:
         # Nobody knows yet what the text means, so it is told what is known about these lines.
@@ -825,7 +1026,7 @@ def find_inputs(
     found: list[dict] = []
     if shown.lines:
         question = f"Inputs:\n{inputs}\n\nSignals of the recording:\n{shown.text}"
-        if tell := {key: x for key, x in known.items() if let(x.group, x.source)}:
+        if tell := {key: x for key, x in known.items() if let(x.group, x.source, x.origin)}:
             question += f"\n\nChosen already, do not answer them again:\n{_already(tell)}"
         examples = _examples(_fitting(about.values(), shown.lines), let)
         question = question.replace("\n\nSignals of", f"{examples}\n\nSignals of", 1)
@@ -864,7 +1065,13 @@ def _of_car(chosen: dict[str, str]) -> str:
 
 def _car_topics(chosen: dict[str, str], about: dict[str, list[Entry]]) -> list[_Topic]:
     return [
-        _Topic(text, (), PIECES[role] | _name_pieces(about.get(role, ())), _CAR_UNITS.get(role, ()))
+        _Topic(
+            text,
+            (),
+            PIECES[role] | _name_pieces(about.get(role, ())),
+            _CAR_UNITS.get(role, ()),
+            phrases=PHRASES[role],
+        )
         for role, text in _CAR.items()
         if role not in chosen
     ]
@@ -876,7 +1083,7 @@ def _around_topics(told: set[str], about: dict[str, list[Entry]]) -> list[_Topic
     for meaning, entries in about.items():
         pieces[meaning.partition(".")[0]] |= _name_pieces(entries)
     return [
-        _Topic(text, (), PIECES[kind] | pieces[kind])
+        _Topic(text, (), PIECES[kind] | pieces[kind], phrases=PHRASES[kind])
         for kind, text in _THINGS.items()
         if kind not in told
     ]

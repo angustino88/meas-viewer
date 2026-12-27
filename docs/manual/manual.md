@@ -121,8 +121,9 @@ Click your **name** next to the bell for your account:
 ![Your account](account.png)
 
 - You see your role, and how much of your storage is used.
+- Next to **AI**, you see with which token the AI is asked, and a bar with how much of your daily limit is used, if there is one. **Change** lets you enter your [own token](#ai-token). This is only there for members, and when your administrator has connected an AI.
 - Below **E-mails to**, choose about what you want to get e-mails. This is only there when your server sends e-mails. You only get one when you have not read the notification in the tool within a minute.
-- **Sign out** ends your work on this PC. Your open files and displays are kept.
+- **Sign out** ends your work on this PC. Your open files and displays are kept, but not your own token for the AI.
 
 Click **Meadas** at the top left of a page to go back to all files, at the start of your workspace. **All files** goes back to the folder that was open. In a recording there is only **All files**.
 
@@ -1407,11 +1408,46 @@ It finds signals, not events. For “when did the driver brake”, use [Events](
 - **Search in other recordings:** when Meadas asks which signals are the same, **Ask the AI** adds suggestions, marked with `AI`, and says why.
 - **Vehicle → Signals:** **Ask the AI** fills in the inputs that have no signal yet.
 
+A recording can have more signals than the AI can read at once. Then Meadas compares all of them with what you look for, by name, message, unit, comment and the texts of the states, and shows the AI those that fit best. Below the answer you see how many. When a signal is missing, write its message into **Look only in** and ask again. Descriptions and states come from the DBC or ARXML file, or from the MF4 file itself. When you uploaded an MF4 file with an older version of Meadas, upload it again, so that all its states and sources are known.
+
+An MF4 file can say for each signal which control unit it comes from. Point at the signal in the list to see it: “From ACC_ECU”. You can write this name into **Look only in** too.
+
 ::: note
 The AI can be wrong and still give a good reason. Check its suggestions, above all the unit and the message.
 :::
 
 **What is sent to the AI for these suggestions:** your description, and the names, messages, units, comments and states of signals. **Never** samples, file names or people. With **Look only in** you limit which messages it may see: `ESP*, CAN 1` only sends these, and `-Diag*` leaves these out.
+
+## Your own token for the AI {#ai-token}
+
+Meadas provides a token for the AI, the **Token of the server**, so you do not need one. Your administrator can set how much each member can use of it in a day. What others use does not count for you. When you need more, you can use a token of your own for the same AI.
+
+1. Click your **name** at the top right. Next to **AI**, click **Change**. If there is a limit, a bar shows how much of it you have used today. It gets red when the limit is reached.
+2. Choose **My own token**, and paste it into **Token**.
+3. You can enter another **Model**, for example a better one that your token may use. Leave it empty for the model of the server.
+4. Click **Save**. Meadas tries the token with a very short question. When the AI does not take it, you see why, and nothing is kept.
+
+![Your own token for the AI](ai-token.png)
+
+From then on, all your questions use it: the assistant, and everywhere where you click **Ask the AI**. Questions of others never do. To go back, choose **Token of the server**. **Delete my token** removes yours at once.
+
+When your token does not work any more, for example because its limit is reached, Meadas tells you, and does not use the token of the server by itself.
+
+::: note
+You can only choose **My own token** when the AI of your server uses HTTPS. If not, ask your administrator.
+:::
+
+## How your token is protected {#ai-token-safe}
+
+- **Until you sign out:** Meadas keeps your token until you click **Sign out**, at most 12 hours. After the next sign-in, your questions use the token of the server until you enter yours again. You also enter it again in another browser.
+- **Encrypted:** the key to open it is in the sign-in of your browser. Nobody can read it from the files, the database or a backup of the server. Meadas only shows its last letters.
+- **For your questions only:** it is opened for each of your questions, and only sent to the AI that you see in the window. Who controls the server could read it at this moment, so only use it on a server that you trust.
+
+What you can do yourself:
+
+1. Create a separate token only for Meadas, and give it a spending limit and an end date, if your AI provider has this.
+2. Take a token of your company, not one of a private account.
+3. If you think that somebody else has it, revoke it at your AI provider. **Delete my token** only removes it from Meadas.
 
 ## Learned signals {#learned}
 
@@ -1437,6 +1473,10 @@ Ask a question about a recording, such as “Why does the front left wheel lock?
 You see each step as it happens. This can take some minutes, and you can go on working. Leave the tab with the recording open: when you close it, the assistant waits until you open the recording again. **Stop** ends the work, and **Continue** goes on.
 
 The assistant knows which signals are in your graph and which time you look at. So zoom to the interesting place before you ask.
+
+::: tip
+The assistant finds signals by their names and comments. When the names say little, such as `xK_x7`, it helps when the comment in the DBC file says what it is: “Wheel speed front left”. In a recording with very many signals, add the important ones to the graph before you ask, or use **Look only in**.
+:::
 
 With **Knowledge for** you say which [tags](#knowledge-tags) count, such as your vehicle and its version. The assistant then only uses knowledge that has all of them, and what has no tag at all. This choice stays for your next questions in this workspace. You only see it if the knowledge has tags.
 
@@ -1485,13 +1525,16 @@ It chooses from these steps, at most 12 for a question:
 - search the knowledge of the workspace
 - find signals by their names, messages and comments
 - minimum, maximum, mean and states of signals, also for a part of the time
+- list when a state changes, for example when the ACC goes from standby to active
+- compare a moment with the time right before it, for all signals of the recording. So it also finds a cause that nobody has asked for, such as a blind radar. In a recording with more than 2,000 signals, it first chooses which ones to compare
 - search events, and read the values of other signals during them
+- calculate with signals, and compare one with another: when is a wheel 8 km/h slower than the car?
 - search for the same in up to 10 other recordings of the workspace
 - read **Bus health** and the trouble codes of **Diagnostics**
 
-It works with the original samples. It does not look into the internet, and it changes nothing: only you add a signal, bookmark or case.
+After each step it notes for itself what speaks for and against each cause. It works with the original samples. It does not look into the internet, and it changes nothing: only you add a signal, bookmark or case.
 
-**What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the times of events, faults on the bus, trouble codes, and passages of your knowledge with their titles and tags. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. **Never** curves, single frames, file names, or who you are. Under **What the assistant did** you see the exact text of each result.
+**What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the lowest, highest and mean value before and during a moment, the times of events and of changes of states, faults on the bus, trouble codes, and passages of your knowledge with their titles and tags. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. **Never** curves, single frames, file names, or who you are. Under **What the assistant did** you see the exact text of each result.
 
 With **Look only in** you limit which messages the assistant may see: `ESP*, CAN 1` only uses these, and `-Diag*` leaves these out. Write names of messages or channels, not of signals. Meadas keeps this for all recordings, so check it before you ask about another one. When nothing in the recording fits, Meadas tells you, and the question is not asked. The answer and **Save report** show what was in this field.
 

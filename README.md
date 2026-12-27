@@ -1755,10 +1755,31 @@ OpenAI (`POST …/v1/chat/completions`), as vLLM, Ollama, LiteLLM and most gatew
 | `AI_API_KEY` | Only if the endpoint wants one. It stays on the server and is never sent to a browser |
 | `AI_LIST_CHARS` | Length of the list of signals in one question. 40,000 characters are about 15,000 tokens. Use less for a model with a small context |
 | `AI_MAX_TOKENS` | Most tokens of one answer, 4,000 if not set. More for a model that thinks before it answers. 0: no limit |
+| `AI_DAY_TOKENS` | Tokens that each member can use in a day with `AI_API_KEY`, questions and answers together. 0, if not set: no limit |
 | `NO_PROXY` | Host of the endpoint, if it is inside of the company but `HTTPS_PROXY` is set |
 
 Then run `docker compose up -d`. `localhost` is the container itself there: for a server on the same PC, use the name of the PC, or
 `host.docker.internal` with Docker Desktop. A certificate of the company is trusted with [`COMPANY_CA_FILE`](#company-proxy).
+
+**A limit for each member:** with `AI_DAY_TOKENS`, one person cannot use up the budget of all. One question to the assistant needs about 80,000 tokens, so 1,000,000 are about 12 questions. The
+day begins at 00:00 UTC. A question to the AI that has begun is finished, so somebody can get a bit over the limit. The assistant then stops, says why, and goes on with **Continue** the next day or
+with an own token. The limit is the same for administrators. It needs an endpoint that says how many tokens a question had: the log has `the endpoint does not say the tokens` otherwise.
+
+**Own tokens:** a member can enter an own token for the same endpoint under the name at the top right, **AI**, **Change**, with another model if the token may use it. Both ways work side by side: each
+person chooses between the own token and `AI_API_KEY`, for the assistant and all suggestions. `AI_BASE_URL` and `AI_MODEL` are still needed. If only own tokens are to be used, leave `AI_API_KEY` empty:
+an endpoint that wants a key then refuses everybody without an own one.
+
+- **Only with HTTPS:** `AI_BASE_URL` has to start with `https://`, or be on the same computer (`localhost`, `host.docker.internal`). Otherwise people cannot enter a token.
+- **Only until the sign-out**, at most 12 hours, and only in this browser. The token is encrypted in the database, with a key that is made from the cookie of the sign-in. The server has only a hash of
+  this cookie, so nobody can read the token from the database, the data folder or a [backup](#backup).
+- **What this does not prevent:** the server has to open the token for each question. Who controls the running server, or a proxy that looks into HTTPS, can read it then.
+- It is only sent to `AI_BASE_URL`, and people cannot enter another address. It is tried with a very short question first, and nginx only allows 10 tries a minute. After you change `AI_BASE_URL`, it
+  has to be entered again.
+- It is not in the log, and no copy of the memory is written after a crash.
+- When a token fails, the person is told. The key of the server is never used instead.
+- The report in **Administration** shows these questions as `<model> (own token)`.
+- **Which tokens:** they should belong to the company. With a token of a private account, names of signals and passages of the knowledge go to the AI under a private contract. A separate token for this
+  tool with a spending limit keeps the damage small if it is stolen.
 
 **A model router of the company** works too. If it is only reached through the proxy, and needs the certificate of the company:
 
@@ -1840,10 +1861,23 @@ For [the assistant](#the-assistant) there are other rules. For these suggestions
 **What is sent:** the description that you type, fitting [learned signals](#learned-signals), and names, messages, units, comments and the texts of states of the signals, and their channels
 if there are several.
 **What is not sent:** samples, names of files and users. Signals that only differ in a number, such as those of 40 objects, are sent as
-one line. If the list is still too long, the AI only gets the signals that could be meant, and the viewer says how many it has seen. It
+one line. If the list is still too long, the viewer compares all signals and the AI only gets those that fit best. The viewer says how many. It
 looks for typical parts of names, such as `yaw`, `gier` and `psi`, in the names, messages and comments. For an input of the vehicle view it knows
-them, for other signals it asks the AI first. Every wanted signal gets the same share of the list, and signals whose unit does not
-fit are left out. This also works with a million signals, but then the viewer needs some seconds to look through them.
+them, for other signals it asks the AI first. It also looks for whole words, in English or German, in the name, message, comment (the description in a DBC, ARXML or measurement file) and
+texts of the states, also when only all of them together say it: `xK_7` with the comment “Wheel speed front left”, or with the states “Low beam off” and
+“Low beam on”. Of a long comment or a long list of states, the AI gets the part that fits. Signals with a cryptic name and nothing else that says
+what they are cannot be found this way. Every wanted signal gets the same share of the list, and signals whose unit does not
+fit are left out. This also works with a million signals: in a test, the viewer needed up to 17 s for 276,000 signals and 40 s for a million.
+
+**From an MF4 or MDF file** the viewer takes, for each signal: its name (`cn_tx_name`), its other name if it has one (`<display>`), its unit (`cn_md_unit`,
+or that of the conversion), its description (`cn_md_comment`, only the text in `<TX>` if it is XML), and the texts of its states (from the conversion).
+The message is the name of the channel group (`cg_tx_acq_name`, or the first line of its comment), and the channel is the name of its source (`cg_si_acq_source`).
+Tables with more than 100 states are only read when the signal is opened. When a text stands for a range, such as 4 to 255, all whole numbers in it get this
+text, up to 256, but until the signal is opened only the first one of a long range. For numbers with decimals or a unit, such as a speed with
+254 = Error, the ranges are written into the description, so that the signal stays a curve. The source of a single signal (`cn_si_source`), such as its
+control unit, is shown when you point at it in the signal list. It counts for the search in comments and for **Look only in** too, but not for saved searches and
+learned signals, where only the message and the channel are known. Recordings
+from before this was added have to be uploaded again: until then, their sources are missing, and their states are only known for signals that were opened.
 
 **What it costs:** with the 40,000 characters, a question has at most about 15,000 tokens, however many signals the recording has.
 A search is one question for each recording or description, or two if the AI has to say how the names could look. **Ask the AI** in the vehicle view is two.
@@ -1903,10 +1937,21 @@ on the original samples, and the AI gets the result. After 12 steps at most, or 
 | **Search the knowledge** | The 6 best passages of the documents, cases and rules with the tags under **Knowledge for**, and up to 5 fitting [automatic checks](#automatic-checks) with their conditions |
 | **Find signals** | Up to 30 signals by their names, messages and comments, also with [learned signals](#learned-signals) |
 | **Statistics** | Minimum and maximum with their times, mean and deviation, or the share of each state, of up to 10 signals |
+| **Changes of states** | When each state began, up to 30 for each of up to 10 signals. Only of signals with states |
+| **What changed** | A moment compared with the same length of time before it, at least 1 s: up to 15 new states, 15 values that have moved in an unusual way, and 6 numbered signals, such as objects of a radar |
 | **Search events** | Up to 5 conditions. The times of the first 20 events, with the values of other signals during the first 10 |
 | **Other recordings** | The same conditions in the 10 newest other recordings of the workspace that have these signals |
 | **Bus health**, **Trouble codes** | What the panels with these names find, without the raw bytes |
 
+- **Find signals** ranks names first that the words explain well, and words that only few signals have count more. A comment with several of the words counts as much as
+  a name, so `xK_x7` with the comment "Wheel speed front left" is found too. Names and such comments take turns, so neither fills all 30 places. The AI only gets these, however many signals the recording has.
+  With a million signals, a search took 7 to 22 s in a test, and below 1 s with **Look only in** for a few messages.
+  Signals that only differ in a number are listed once, but `Cam_Obj2_Class` or "class of object 2" finds this one.
+- **Formulas:** in **Statistics**, **Changes of states** and the conditions, a formula can stand for a signal, such as `WheelSpeedFL - VehicleSpeed`, and a condition can compare two signals. They are
+  calculated for this step only, with the functions of [computed signals](#computed-signals-displays-and-export), from at most 10 million samples. The pattern of a case and the proposed event searches cannot have them.
+- **What changed** compares all signals, or the up to 300 that fit to some words if the assistant may see more than 2,000. It says how a signal differs from what it does in the 5 minutes before and after, so
+  a value that always moves like this is left out. It took 2 to 9 s for 1,500 signals in a test, most of it for reading signals for the first time.
+- **Notes:** with each step, the AI writes down what speaks for and against each cause, and gets these notes back with the next one. They are only for the AI, and are kept with the question.
 - **The answer** has possible causes with how likely they are, fixes, further tests, what is still open, and up to 5 things to do with one click: show signals, search
   events, add a bookmark, or create a computed signal. Each cause names its steps (`E1`, `E2`), and each step shows its result and its sources.
 - **This was not it** below a cause, with a reason, rules it out. The AI gets the 20 newest of these causes with the next questions about the same recording, but not
@@ -1920,7 +1965,7 @@ on the original samples, and the AI gets the result. After 12 steps at most, or 
 - A recording has up to 100 questions. They are deleted with the recording.
 
 **What is sent:** the question, the format, length and number of signals, the time that is visible, signals in the graph with names, messages, units, comments and states, the texts
-of the first 20 bookmarks, causes that were ruled out with their reasons, the names of automatic checks with a hit, up to 5 solved cases whose pattern is in the recording (title, pattern, symptom, cause and fix), and the results in the table above. So, unlike the suggestions, it also sends single computed values, such as a maximum.
+of the first 20 bookmarks, causes that were ruled out with their reasons, the names of automatic checks with a hit, up to 5 solved cases whose pattern is in the recording (title, pattern, symptom, cause and fix), and the results in the table above. So, unlike the suggestions, it also sends single computed values, such as a maximum, and the times when states change.
 **What is not sent:** curves and other lists of samples, frames, names of files (other recordings are called `R1`, `R2`) and of users. But the text of a bookmark, a document or
 a comment in the DBC file can have names in it. **Look only in** also holds for all steps: signals that it leaves out are not found, and findings about them are not told or counted.
 The AI is told how many signals are hidden, but not the text of the field, so that it does not take them for missing. A question is refused when no message and no channel of the recording fits.

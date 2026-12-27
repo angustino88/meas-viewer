@@ -111,6 +111,11 @@ def words(name: str) -> frozenset[str]:
     return frozenset([_CANONICAL.get(p, p) for p in useful])
 
 
+def is_usual(word: str) -> bool:
+    """Whether it is one of the words that are written out here, such as torque"""
+    return word in _WORDS
+
+
 def spellings(name: str) -> set[str]:
     """How the words of a name are written in other names too: yaw, gier and rate for YawRate."""
     found = words(name)

@@ -247,6 +247,7 @@ export interface SignalInfo {
   kind: 'numeric' | 'text' | 'unsupported'
   discrete: boolean
   value_table: Record<string, string> | null
+  origin?: string // its control unit, when an MF4 file says it for each signal
   formula: string | null // computed signals only
   inputs: Record<string, string> | null // name in the formula -> signal ID
 }
@@ -527,6 +528,8 @@ export interface MatchedSignal {
   people?: number // in the workspace who have confirmed it
 }
 /** From the AI, which also says how it knows it. */
+/** Whether there is an AI for this person, and with which token it is asked. */
+export interface AiState { available: boolean; model: string; host: string; own_allowed: boolean; hours: number; day: { used: number; limit: number } | null; own: { ending: string; model: string; used: boolean; used_at: string | null; outdated: boolean; until: string } | null }
 export interface AiSuggestion extends MatchedSignal { why: string }
 /** `listed` of all signals were shown to the AI. */
 export interface AiSignals { suggestions: AiSuggestion[][]; listed: number; of: number }

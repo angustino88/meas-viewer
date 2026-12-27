@@ -649,6 +649,7 @@ def upgrade() -> None:
         sa.Column("unit", sa.String(length=64), nullable=False),
         sa.Column("comment", sa.Text(), nullable=False),
         sa.Column("kind", sa.String(length=12), nullable=False),
+        sa.Column("origin", sa.String(length=512), nullable=False),
         sa.Column("discrete", sa.Boolean(), nullable=False),
         sa.Column("value_table", sa.JSON(), nullable=True),
         sa.Column("file", sa.String(length=255), nullable=True),
@@ -716,9 +717,144 @@ def upgrade() -> None:
     op.create_index(
         op.f("ix_feedback_pictures_feedback_id"), "feedback_pictures", ["feedback_id"], unique=False
     )
+    op.create_table(
+        "knowledge",
+        sa.Column("id", sa.String(length=32), nullable=False),
+        sa.Column("workspace_id", sa.String(length=32), nullable=False),
+        sa.Column("kind", sa.String(length=8), nullable=False),
+        sa.Column("title", sa.String(length=200), nullable=False),
+        sa.Column("filename", sa.String(length=255), nullable=True),
+        sa.Column("checksum", sa.String(length=64), nullable=True),
+        sa.Column("pages", sa.Integer(), nullable=True),
+        sa.Column("size", sa.Integer(), nullable=False),
+        sa.Column("details", sa.JSON(), nullable=False),
+        sa.Column("added_by_id", sa.String(length=32), nullable=False),
+        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("tags", sa.JSON(), nullable=False),
+        sa.Column("outdated", sa.Boolean(), nullable=False),
+        sa.Column("state", sa.String(length=8), nullable=False),
+        sa.Column("error", sa.Text(), nullable=True),
+        sa.Column("tries", sa.Integer(), nullable=False),
+        sa.Column("busy_until", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("lengths", sa.LargeBinary(), nullable=True),
+        sa.Column("pattern", sa.JSON(none_as_null=True), nullable=True),
+        sa.ForeignKeyConstraint(["added_by_id"], ["users.id"], name="fk_knowledge_added_by"),
+        sa.ForeignKeyConstraint(
+            ["workspace_id"],
+            ["workspaces.id"],
+            name="fk_knowledge_workspace",
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(op.f("ix_knowledge_workspace_id"), "knowledge", ["workspace_id"])
+    op.create_table(
+        "knowledge_parts",
+        sa.Column("knowledge_id", sa.String(length=32), nullable=False),
+        sa.Column("number", sa.Integer(), nullable=False),
+        sa.Column("page", sa.Integer(), nullable=True),
+        sa.Column("heading", sa.String(length=200), nullable=False),
+        sa.Column("text", sa.Text(), nullable=False),
+        sa.ForeignKeyConstraint(["knowledge_id"], ["knowledge.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("knowledge_id", "number"),
+    )
+    op.create_table(
+        "knowledge_words",
+        sa.Column("word", sa.String(length=60), nullable=False),
+        sa.Column("knowledge_id", sa.String(length=32), nullable=False),
+        sa.Column("found", sa.LargeBinary(), nullable=False),
+        sa.ForeignKeyConstraint(["knowledge_id"], ["knowledge.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("word", "knowledge_id"),
+    )
+    op.create_index(op.f("ix_knowledge_words_knowledge_id"), "knowledge_words", ["knowledge_id"])
+    op.create_table(
+        "standard_questions",
+        sa.Column("id", sa.String(length=32), nullable=False),
+        sa.Column("workspace_id", sa.String(length=32), nullable=False),
+        sa.Column("measurement_id", sa.String(length=32), nullable=False),
+        sa.Column("question", sa.Text(), nullable=False),
+        sa.Column("expected", sa.Text(), nullable=False),
+        sa.Column("tags", sa.JSON(), nullable=False),
+        sa.Column("added_by_id", sa.String(length=32), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(["added_by_id"], ["users.id"]),
+        sa.ForeignKeyConstraint(["measurement_id"], ["measurements.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["workspace_id"], ["workspaces.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    for column in ("measurement_id", "workspace_id"):
+        name = op.f(f"ix_standard_questions_{column}")
+        op.create_index(name, "standard_questions", [column])
+    op.create_table(
+        "standard_tests",
+        sa.Column("id", sa.String(length=32), nullable=False),
+        sa.Column("workspace_id", sa.String(length=32), nullable=False),
+        sa.Column("user_id", sa.String(length=32), nullable=False),
+        sa.Column("note", sa.String(length=200), nullable=False),
+        sa.Column("model", sa.String(length=200), nullable=False),
+        sa.Column("entries", sa.Integer(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(["user_id"], ["users.id"]),
+        sa.ForeignKeyConstraint(["workspace_id"], ["workspaces.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(op.f("ix_standard_tests_workspace_id"), "standard_tests", ["workspace_id"])
+    op.create_table(
+        "analyses",
+        sa.Column("id", sa.String(length=32), nullable=False),
+        sa.Column("measurement_id", sa.String(length=32), nullable=False),
+        sa.Column("user_id", sa.String(length=32), nullable=False),
+        sa.Column("question", sa.Text(), nullable=False),
+        sa.Column("context", sa.JSON(), nullable=False),
+        sa.Column("state", sa.String(length=8), nullable=False),
+        sa.Column("error", sa.Text(), nullable=True),
+        sa.Column("signals", sa.JSON(), nullable=False),
+        sa.Column("steps", sa.JSON(), nullable=False),
+        sa.Column("result", sa.JSON(), nullable=True),
+        sa.Column("busy_until", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("ruled_out", sa.JSON(), nullable=False),
+        sa.Column("gap", sa.String(length=8), nullable=True),
+        sa.Column("test_id", sa.String(length=32), nullable=True),
+        sa.Column("test", sa.JSON(none_as_null=True), nullable=True),
+        sa.ForeignKeyConstraint(["measurement_id"], ["measurements.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(
+            ["test_id"], ["standard_tests.id"], name="fk_analyses_test", ondelete="CASCADE"
+        ),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(op.f("ix_analyses_measurement_id"), "analyses", ["measurement_id"])
+    op.create_index(op.f("ix_analyses_user_id"), "analyses", ["user_id"])
+    op.create_index(op.f("ix_analyses_test_id"), "analyses", ["test_id"])
+    op.create_table(
+        "ai_tokens",
+        sa.Column("session_hash", sa.String(64), nullable=False),
+        sa.Column("token", sa.Text(), nullable=False),
+        sa.Column("ending", sa.String(8), nullable=False),
+        sa.Column("address", sa.Text(), nullable=False),
+        sa.Column("model", sa.String(200), nullable=False),
+        sa.Column("used", sa.Boolean(), nullable=False),
+        sa.Column("used_at", sa.DateTime(timezone=True), nullable=True),
+        sa.ForeignKeyConstraint(["session_hash"], ["user_sessions.token_hash"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("session_hash"),
+    )
 
 
 def downgrade() -> None:
+    op.drop_table("ai_tokens")
+    op.drop_index(op.f("ix_analyses_test_id"), table_name="analyses")
+    op.drop_index(op.f("ix_analyses_user_id"), table_name="analyses")
+    op.drop_index(op.f("ix_analyses_measurement_id"), table_name="analyses")
+    op.drop_table("analyses")
+    op.drop_table("standard_tests")
+    op.drop_table("standard_questions")
+    op.drop_index(op.f("ix_knowledge_words_knowledge_id"), table_name="knowledge_words")
+    op.drop_table("knowledge_words")
+    op.drop_table("knowledge_parts")
+    op.drop_index(op.f("ix_knowledge_workspace_id"), table_name="knowledge")
+    op.drop_table("knowledge")
     op.drop_index(op.f("ix_feedback_pictures_feedback_id"), table_name="feedback_pictures")
     op.drop_table("feedback_pictures")
     op.drop_index(op.f("ix_feedback_comments_feedback_id"), table_name="feedback_comments")

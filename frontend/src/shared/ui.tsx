@@ -148,3 +148,6 @@ export function Dialog({ title, actions, open, onClose, className = '', children
     </dialog>
   )
 }
+
+/** How much of a limit is used: 0 to 1, or more when it was exceeded */
+export const Meter = ({ part }: { part: number }) => <span className={`meter ${part >= 1 ? 'critical' : part >= 0.9 ? 'warning' : ''}`}><i style={{ width: `${Math.min(100, part * 100)}%` }} /></span>

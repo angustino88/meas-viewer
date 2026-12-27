@@ -76,7 +76,7 @@ it('says what was found as in the list', () => {
   expect(labelOf('limit.value')).toBe('Speed limit: Speed limit')
   expect(missedOf({ listed: 5, of: 5 })).toBeNull()
   expect(missedOf({ listed: 0, of: 0 })).toContain('Look only in')
-  expect(missedOf({ listed: 900, of: 45000 })).toContain('900 of 45,000')
+  expect(missedOf({ listed: 900, of: 45000 })).toMatch(/all 45,000 signals.* the 900 that fit best/)
 })
 
 it('shows the signals of the list that the AI has found, the best first', () => {

@@ -9,7 +9,9 @@ import { type Draft, ROLES } from './vehicle'
 import { KIND_NAMES, type KindName, KINDS, SIDES, valuesOf } from './vehicleInputs'
 
 /** Suggestions of an AI, which only some servers have. All of them are drafts that the user has to check. */
-export const useAi = () => !!useQuery({ queryKey: ['ai'], queryFn: api.ai, staleTime: Infinity }).data?.available
+/** `now`: asked again, for how much is used today and because the own token goes with the sign-in */
+export const useAiState = (now = false) => useQuery({ queryKey: ['ai'], queryFn: api.ai, staleTime: Infinity, refetchOnMount: now ? 'always' : true }).data
+export const useAi = () => !!useAiState()?.available
 
 /** The messages and channels that the AI may see, such as "ESP*, CAN 1, -Diag*". Kept, so that a confidential one stays out. */
 const saved = () => { const x = readSetting('ai-where'); return { where: typeof x === 'string' ? x : '' } }
@@ -92,6 +94,6 @@ export function labelOf(input: string): string {
 }
 export const signalOf = ({ name, count }: AiInput) => (count > 1 ? `${name}, ${count} signals` : name)
 
-/** Of a recording with very many signals, the AI is only shown those that could be meant. */
+/** Of a recording with very many signals, the AI is only shown those that fit best. */
 export const missedOf = ({ listed, of }: { listed: number; of: number }) =>
-  (!of ? 'The AI was not asked, because there is no signal that it may see. Check “Look only in”.' : listed < of ? `The recording has too many signals for one question. The AI has seen ${listed.toLocaleString('en')} of ${of.toLocaleString('en')}.` : null)
+  (!of ? 'The AI was not asked, because there is no signal that it may see. Check “Look only in”.' : listed < of ? `Meadas has compared all ${of.toLocaleString('en')} signals with what is looked for, and has shown the AI the ${listed.toLocaleString('en')} that fit best. If one is missing, write its message into “Look only in” and ask again.` : null)

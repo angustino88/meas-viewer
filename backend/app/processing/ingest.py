@@ -66,7 +66,14 @@ def _read_catalog(
                 sample_count=g.samples,
             )
             group.signals = [
-                Signal(source_index=c.index, name=c.name, unit=c.unit, comment=c.comment)
+                Signal(
+                    source_index=c.index,
+                    name=c.name,
+                    unit=c.unit,
+                    comment=c.comment,
+                    value_table=c.value_table,
+                    origin=c.origin,
+                )
                 for c in g.channels
             ]
             s.add(group)

@@ -34,7 +34,7 @@ export function listingOf(groups: Group[]): Listing {
   return listing
 }
 
-export const readItem = ({ signal: { name, unit, comment }, where }: Item): Searched => ({ name, context: `${where} ${unit}`, comment })
+export const readItem = ({ signal: { name, unit, comment, origin }, where }: Item): Searched => ({ name, context: `${where} ${unit}`, comment: origin ? `${comment} ${origin}` : comment })
 
 /** Some of the longest texts in the list, whose width is that of the list. Which of them is the widest depends on the letters. */
 export function longest(rows: Row[], most = 20): string[] {

@@ -4,7 +4,10 @@ import json
 import threading
 
 import can
+import numpy as np
 import pytest
+from asammdf import MDF, Source
+from asammdf import Signal as MdfSignal
 from conftest import API, signals_by_name, upload_ready, wait_for
 from pydantic import SecretStr
 from sqlalchemy.exc import OperationalError
@@ -79,7 +82,7 @@ def vehicle(client, mid, part, chosen=None, status=200, where=""):
 
 
 def test_nothing_is_offered_without_an_endpoint(client, drive):
-    assert client.get(f"{API}/ai").json() == {"available": False}
+    assert client.get(f"{API}/ai").json()["available"] is False
     assert "No AI" in signals(client, drive, YAW, status=404)["detail"]
 
 
@@ -101,7 +104,7 @@ def test_settings(url, model, good):
 
 
 def test_a_signal_with_another_name(client, drive, endpoint):
-    assert client.get(f"{API}/ai").json() == {"available": True}
+    assert client.get(f"{API}/ai").json()["available"] is True
 
     def answer():
         found = {**endpoint.line("PsiPunkt"), "n": "", "why": "Psi with a dot is the yaw rate"}
@@ -376,6 +379,89 @@ def test_the_own_words_are_enough_when_the_ai_forgets_a_signal(monkeypatch, endp
     assert [x.name for x in shown.lines] == ["Gierrate"]
 
 
+def test_comments_that_say_it_are_shown(monkeypatch, endpoint):
+    """Of the inputs of the vehicle view too: the names only have numbers."""
+    monkeypatch.setattr(get_settings(), "ai_list_chars", 4000)
+    two = [f"{chr(97 + i % 26)}{chr(97 + i // 26)}" for i in range(500)]
+    # Each has a typical piece, so these alone would fill the list.
+    rows = [row(i, f"WheelBeamSteer{x}", comment="Light wheel torque") for i, x in enumerate(two)]
+    says = {
+        "Wheel speed front left, filtered": "km/h", "Raddrehzahl vorne rechts": "1/min",
+        "Yaw rate of the vehicle": "deg/s", "Lenkradwinkel": "deg", "Low beam headlight": "",
+    }  # fmt: skip
+    rows += [row(1000 + i, f"T{i}", "K", unit, x) for i, (x, unit) in enumerate(says.items())]
+    # The same words, but the unit says that it is something else.
+    rows.append(row("no", "T99", "K", "bar", "Yaw rate"))
+    shown = ai_signals.listing(Signals(rows), ai_signals._car_topics({}, {}), SOMEBODY)
+    assert shown.listed < 200 and not endpoint.asked
+    assert all(x in shown.text for x in says) and "T99" not in shown.text
+
+
+@pytest.mark.parametrize(
+    ("name", "group", "comment"),
+    [
+        ("WheelSpeed_q", "M", "Front left"),
+        ("vFL_q", "M", "Wheel speed"),
+        ("xK_q", "WheelSpeeds", "Front left"),
+        ("FrontLeft_q", "WheelSpeeds", ""),
+        (
+            "xK_q",
+            "M",
+            "This signal is sent by the brake control unit every 10 ms. It contains the wheel speed"
+            " at the front left, corrected with the tire radius, and is 0 if the voltage is low",
+        ),
+    ],
+)
+def test_the_name_message_and_comment_say_it_together(monkeypatch, name, group, comment):
+    monkeypatch.setattr(get_settings(), "ai_list_chars", 4000)
+    two = [f"{chr(97 + i % 26)}{chr(97 + i // 26)}" for i in range(500)]
+    rows = [row(i, f"WheelBeamSteer{x}", comment="Light wheel torque") for i, x in enumerate(two)]
+    rows.append(row("it", name, group, "km/h", comment))
+    shown = ai_signals.listing(Signals(rows), ai_signals._car_topics({}, {}), SOMEBODY)
+    assert name in {x.name for x in shown.lines}
+    # Of a long comment, the AI sees the sentence that says it.
+    assert len(comment) < 80 or "It contains the wheel speed at the front left" in shown.text
+
+
+@pytest.mark.parametrize(
+    ("name", "group", "states"),
+    [
+        ("xK_q", "M", ["Low beam off", "Low beam on"]),
+        ("xK_q", "Blinker", ["Off", "Left", "Right"]),
+        ("GearLever_q", "M", ["Park", "Reverse", "Neutral", "Drive"]),
+        ("xK_q", "M", [*(f"Reserved {x}" for x in "abcdefghijkl"), "High beam on"]),
+    ],
+)
+def test_the_texts_of_the_states_say_it_too(monkeypatch, name, group, states):
+    monkeypatch.setattr(get_settings(), "ai_list_chars", 4000)
+    two = [f"{chr(97 + i % 26)}{chr(97 + i // 26)}" for i in range(500)]
+    rows = [row(i, f"WheelBeamSteer{x}", comment="Light wheel torque") for i, x in enumerate(two)]
+    it = row("it", name, group)
+    it.value_table = {str(i): x for i, x in enumerate(states)}
+    shown = ai_signals.listing(Signals([*rows, it]), ai_signals._car_topics({}, {}), SOMEBODY)
+    assert name in {x.name for x in shown.lines}
+    # The AI only sees some of many states, but the one that says it.
+    assert states[-1] in shown.text
+
+
+def test_numbered_names_with_other_comments_stay_apart():
+    rows = [row(i, f"T{i}", comment=f"Value {x}") for i, x in enumerate("abcdefgh")]
+    assert len(ai_signals.lines_of(rows)) == 8
+    rows = [row(i, f"Obj{i}_x", comment=f"Distance of object {i}") for i in range(8)]
+    assert len(ai_signals.lines_of(rows)) == 1
+
+
+def test_words_of_a_phrase():
+    wanted = {"yaw": 0.8, "rate": 0.3}
+
+    def says(text):
+        return ai_signals._says(wanted, ai_signals._words_of(text))
+
+    assert says("YawRate") == 1 and says("Gierrate") == 1
+    assert says("Yaw rate, filtered") > 0.9 > says("Yaw rate, brake torque")
+    assert says("yaw") > says("rate") > says("torque") == 0
+
+
 def test_a_recording_with_very_many_signals(client, drive, endpoint, monkeypatch):
     """They are read in portions, and only what could be meant is kept."""
     monkeypatch.setattr(ai_signals, "MOST_LOADED", 10)
@@ -391,6 +477,74 @@ def test_a_recording_with_very_many_signals(client, drive, endpoint, monkeypatch
     r = signals(client, drive, {"name": "Qqq", "group": "", "unit": ""})
     text = endpoint.question()
     assert "_ly" in text and "PsiPunkt" not in text and "KBI_angez" not in text
+
+
+def by_words(monkeypatch, rows, text, most=30):
+    """What the assistant finds in a recording with these signals, the best one first"""
+
+    class Signals:
+        def __init__(self, *_):
+            self.count = len(rows)
+
+        def each(self):
+            return iter(rows)
+
+    monkeypatch.setattr(ai_signals, "_Signals", Signals)
+    found, _ = ai_signals.by_words(None, "", text, "", most)
+    return [x.name for x, _ in found]
+
+
+def test_a_cryptic_name_with_a_clear_comment(monkeypatch):
+    """Many names have one of the words, and many comments too, but only one comment has all."""
+    letters = [f"{a}{b}{c}" for a in "abcdefghij" for b in "klmnopqrst" for c in "uvwxyzabcd"]
+    names = [row(i, f"Whl{x}_SpeedFront", comment=f"Task {x}") for i, x in enumerate(letters)]
+    beside = [row(f"b{i}", f"Q{x}", comment=f"speed {x}") for i, x in enumerate(letters * 3)]
+    for x in beside:  # they are not alike, and there are more than are ranked for one word
+        x.group = f"M{x.id}"
+    cryptic = row("this", "xK_x7", comment="Wheel speed front left")
+    rows = [*names, *beside, cryptic]
+    monkeypatch.setattr(ai_signals, "MOST_RANKED", 500)
+    assert "xK_x7" in by_words(monkeypatch, rows, "wheel speed front left")[:2]
+    assert "xK_x7" in by_words(monkeypatch, rows, "Raddrehzahl vorne links")[:2]
+    assert "xK_x7" in by_words(monkeypatch, rows, "wheel speed front left vl rad geschw")[:2]
+    # One common word says too little.
+    assert "xK_x7" not in by_words(monkeypatch, rows, "speed")
+
+
+def test_names_that_only_differ_in_a_number_with_their_own_comments(monkeypatch):
+    about = ["Oil temperature", "Wheel speed front left", "Wheel speed front right", "Oil level"]
+    rows = [row(i, f"T{101 + i}", comment=x) for i, x in enumerate(about)]
+    rows += [row(f"o{i}", f"Obj{i}_x", comment=f"Wheel speed of object {i}") for i in range(9)]
+    found = by_words(monkeypatch, rows, "wheel speed front left")
+    assert found[0] == "T102" and "T103" in found
+    assert sum(x.startswith("Obj") for x in found) == 1
+
+
+def test_the_signals_stay_in_the_order_of_the_recording():
+    """The order of the pieces is another one in each process, because they are a set."""
+    rows = [row(i, f"T{101 + i}", comment=x) for i, x in enumerate(("left", "wheel", "speed"))]
+    for pieces in (["speed", "wheel", "left"], ["wheel", "left", "speed"]):
+        found = ai_signals._Hits(rows, pieces)
+        assert [x.name for x in found.rows] == ["T101", "T102", "T103"]
+        assert found.beside == {"left": [0], "wheel": [1], "speed": [2]}
+
+
+def test_the_wanted_one_of_signals_that_only_differ_in_a_number(monkeypatch):
+    rows = [row(i, f"Cam_Obj{i}_Class", group=f"Cam_Obj{i}") for i in range(1, 5)]
+    rows += [row(f"c{i}", f"Cell_{i:03}_Volt", group="Cells") for i in range(1, 30)]
+    assert by_words(monkeypatch, rows, "cam_obj3_class")[0] == "Cam_Obj3_Class"
+    assert by_words(monkeypatch, rows, "class of the object 4")[0] == "Cam_Obj4_Class"
+    assert by_words(monkeypatch, rows, "cell voltage 17")[0] == "Cell_017_Volt"
+    assert by_words(monkeypatch, rows, "cell voltage")[0] == "Cell_001_Volt"
+    assert by_words(monkeypatch, rows, "cell voltage 99") == ["Cell_001_Volt"]
+
+
+def test_clear_comments_leave_places_for_names(monkeypatch):
+    letters = [f"{a}{b}" for a in "abcdefghij" for b in "klmnopqrst"]
+    rows = [row(i, f"x{x}", comment="Pressure of the brake") for i, x in enumerate(letters)]
+    rows += [row(f"n{i}", f"{x}_BrakePressure") for i, x in enumerate(letters)]
+    found = by_words(monkeypatch, rows, "brake pressure")
+    assert sum("BrakePressure" in x for x in found) == 15 and len(found) == 30
 
 
 def test_the_pieces_of_all_inputs_can_be_found():
@@ -486,7 +640,7 @@ def test_the_use_is_counted_for_the_report(client, drive, endpoint, monkeypatch)
     for wrong in ({}, None, {"prompt_tokens": 1}, {"prompt_tokens": -1, "completion_tokens": 5},
                   {"prompt_tokens": 10**30, "completion_tokens": 5}):  # fmt: skip
         monkeypatch.setattr(
-            ai, "_post", lambda body, x=wrong: json.dumps(json.loads(post(body)) | {"usage": x})
+            ai, "_post", lambda *a, x=wrong: json.dumps(json.loads(post(*a)) | {"usage": x})
         )
         assert added("search", {"answers": []}) == (1, 0, 1, 0, 0), wrong
 
@@ -518,7 +672,7 @@ def test_the_check_of_the_settings(endpoint, monkeypatch, capsys):
     # A model that thinks can use up all of its tokens before it says anything.
     nothing = {"choices": [{"message": {"content": None}, "finish_reason": "length"}]}
     with monkeypatch.context() as m:
-        m.setattr(ai, "_post", lambda _: json.dumps(nothing).encode())
+        m.setattr(ai, "_post", lambda *_: json.dumps(nothing).encode())
         assert check_ai.main() == 1
     assert "AI_MAX_TOKENS higher" in capsys.readouterr().out
     monkeypatch.setattr(get_settings(), "ai_base_url", "")
@@ -577,3 +731,54 @@ def test_a_description_and_its_limits(client, drive, endpoint, monkeypatch, capl
     assert "secret" not in caplog.text
     with session_scope() as s:
         assert "find" in {x["kind"] for x in usage.ai(s, 1)["uses"]}
+
+
+def test_what_an_mf4_file_says_is_there_before_a_signal_is_opened(client, tmp_path, endpoint):
+    t, v = np.arange(4.0), np.arange(4, dtype="u1") % 2
+    states = {"val_0": 0, "text_0": b"Low beam off", "val_1": 1, "text_1": b"Low beam on"}
+    about = "<CNcomment><TX>Wheel speed front left</TX></CNcomment>"
+    mdf = MDF(version="4.10")
+    mdf.append(
+        [
+            MdfSignal(v, t, name="xK_a", conversion=states),
+            MdfSignal(v, t, name="xK_b", unit="km/h", comment=about),
+        ]
+    )
+    path = mdf.save(tmp_path / "about.mf4")
+    mdf.close()
+    mid = upload_ready(client, path)["id"]
+    endpoint.says({"found": []})
+    vehicle(client, mid, "car")
+    asked = endpoint.question()
+    assert "0=Low beam off, 1=Low beam on" in asked
+    assert "|Wheel speed front left" in asked and "CNcomment" not in asked
+
+
+def test_the_source_of_a_signal_limits_what_the_ai_sees(client, tmp_path, endpoint):
+    t = np.arange(4.0)
+    mdf = MDF(version="4.10")
+    ecus = [("xK_a", "ACC_ECU"), ("xK_b", "Brake_ECU"), ("xK_c", "Brake_ECU")]
+    mdf.append([MdfSignal(t, t, name=n, source=Source(x, "XCP", "", 1, 2)) for n, x in ecus])
+    path = mdf.save(tmp_path / "sources.mf4")
+    mdf.close()
+    mid = upload_ready(client, path)["id"]
+    origins = {x["origin"] for x in signals_by_name(client, mid).values()}
+    assert origins == {"ACC_ECU · XCP", "Brake_ECU · XCP"}
+
+    def seen(where):
+        endpoint.says({"found": []})
+        r = vehicle(client, mid, "car", where=where)
+        return r["of"], {x for x, _ in ecus if x in endpoint.question()}
+
+    assert seen("") == (3, {"xK_a", "xK_b", "xK_c"})
+    assert "ACC_ECU · XCP" in endpoint.question()
+    assert seen("ACC_ECU") == (1, {"xK_a"})
+    assert seen("-Brake*") == (1, {"xK_a"})
+    assert seen("XCP, -ACC*") == (2, {"xK_b", "xK_c"})
+
+
+def test_states_with_the_same_text_are_told_once():
+    x = row(1, "S")
+    x.value_table = {"0": "Off", "1": "On", **{str(i): "Reserved" for i in range(2, 256)}}
+    assert ai_signals._states_told(x) == "0=Off, 1=On, 2 to 255=Reserved"
+    assert ai_signals._states_told(x, "Reserved").startswith("2 to 255=Reserved, 0=Off")

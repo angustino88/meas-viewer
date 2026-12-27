@@ -146,7 +146,7 @@ export function Explorer({ measurementId, recording: compared, groups, error, ca
                 <button type="button" className="signal-name" disabled={!possible} aria-pressed={isChosen.has(signal.id)}
                   onClick={(e) => choose(e, signal.id)} onDoubleClick={() => { if (!active) add(signal, group, undefined, recording); setChosen([]) }}
                   onKeyDown={(e) => { if (e.key === 'Enter' && toAdd.length) { e.preventDefault(); addChosen() } }}
-                  title={[signal.name, signal.formula ? `= ${signal.formula}` : signal.comment, possible ? (active ? 'Already in the graph' : 'Double-click to add it to the graph, or drag it onto a lane') : group.sample_count ? 'This kind of data cannot be drawn' : 'No samples'].filter(Boolean).join('\n')}>
+                  title={[signal.name, signal.formula ? `= ${signal.formula}` : signal.comment, signal.origin && `From ${signal.origin}`, possible ? (active ? 'Already in the graph' : 'Double-click to add it to the graph, or drag it onto a lane') : group.sample_count ? 'This kind of data cannot be drawn' : 'No samples'].filter(Boolean).join('\n')}>
                   <i className="mark" style={active ? { background: colorOf(active) } : undefined} />
                   <span className="name">{signal.name}</span>
                   <span className="muted small">{signal.unit}</span>
