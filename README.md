@@ -1755,20 +1755,31 @@ OpenAI (`POST …/v1/chat/completions`), as vLLM, Ollama, LiteLLM and most gatew
 | `AI_API_KEY` | Only if the endpoint wants one. It stays on the server and is never sent to a browser |
 | `AI_LIST_CHARS` | Length of the list of signals in one question. 40,000 characters are about 15,000 tokens. Use less for a model with a small context |
 | `AI_MAX_TOKENS` | Most tokens of one answer, 4,000 if not set. More for a model that thinks before it answers. 0: no limit |
+| `AI_DAY_TOKENS` | Tokens that each member can use in a day with `AI_API_KEY`, questions and answers together. 0, if not set: no limit |
 | `NO_PROXY` | Host of the endpoint, if it is inside of the company but `HTTPS_PROXY` is set |
 
 Then run `docker compose up -d`. `localhost` is the container itself there: for a server on the same PC, use the name of the PC, or
 `host.docker.internal` with Docker Desktop. A certificate of the company is trusted with [`COMPANY_CA_FILE`](#company-proxy).
 
+**A limit for each member:** with `AI_DAY_TOKENS`, one person cannot use up the budget of all. One question to the assistant needs about 80,000 tokens, so 1,000,000 are about 12 questions. The
+day begins at 00:00 UTC. A question to the AI that has begun is finished, so somebody can get a bit over the limit. The assistant then stops, says why, and goes on with **Continue** the next day or
+with an own token. The limit is the same for administrators. It needs an endpoint that says how many tokens a question had: the log has `the endpoint does not say the tokens` otherwise.
+
 **Own tokens:** a member can enter an own token for the same endpoint under the name at the top right, **AI**, **Change**, with another model if the token may use it. Both ways work side by side: each
 person chooses between the own token and `AI_API_KEY`, for the assistant and all suggestions. `AI_BASE_URL` and `AI_MODEL` are still needed. If only own tokens are to be used, leave `AI_API_KEY` empty:
 an endpoint that wants a key then refuses everybody without an own one.
 
-- A token is tried with a very short question before it is saved. It is only sent to `AI_BASE_URL`, and people cannot enter another address. After you change `AI_BASE_URL`, each token has to be entered again.
-- It is encrypted in the database. The key for this is made by the server in `ai-tokens.key` in the data folder, which a [backup](#backup) contains too. Without this file, people have to enter their tokens again.
-  The tool never shows a token again. But who can read the data folder and the database, or the bucket of the backup, has both parts and could decrypt it.
+- **Only with HTTPS:** `AI_BASE_URL` has to start with `https://`, or be on the same computer (`localhost`, `host.docker.internal`). Otherwise people cannot enter a token.
+- **Only until the sign-out**, at most 12 hours, and only in this browser. The token is encrypted in the database, with a key that is made from the cookie of the sign-in. The server has only a hash of
+  this cookie, so nobody can read the token from the database, the data folder or a [backup](#backup).
+- **What this does not prevent:** the server has to open the token for each question. Who controls the running server, or a proxy that looks into HTTPS, can read it then.
+- It is only sent to `AI_BASE_URL`, and people cannot enter another address. It is tried with a very short question first, and nginx only allows 10 tries a minute. After you change `AI_BASE_URL`, it
+  has to be entered again.
+- It is not in the log, and no copy of the memory is written after a crash.
 - When a token fails, the person is told. The key of the server is never used instead.
 - The report in **Administration** shows these questions as `<model> (own token)`.
+- **Which tokens:** they should belong to the company. With a token of a private account, names of signals and passages of the knowledge go to the AI under a private contract. A separate token for this
+  tool with a spending limit keeps the damage small if it is stolen.
 
 **A model router of the company** works too. If it is only reached through the proxy, and needs the certificate of the company:
 

@@ -64,6 +64,7 @@ export async function start(folder) {
     AI_BASE_URL: `http://localhost:${PORTS.ai}/v1`,
     AI_MODEL: 'example-model',
     AI_API_KEY: '',
+    AI_DAY_TOKENS: '1000000',
     EMAIL_HOST: 'localhost',
     EMAIL_PORT: String(PORTS.mail),
     EMAIL_USE_TLS: 'false',

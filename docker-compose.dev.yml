@@ -58,9 +58,11 @@ x-backend: &backend
     AI_API_KEY: ${AI_API_KEY:-}
     AI_LIST_CHARS: ${AI_LIST_CHARS:-40000}
     AI_MAX_TOKENS: ${AI_MAX_TOKENS:-4000}
+    AI_DAY_TOKENS: ${AI_DAY_TOKENS:-0}
   volumes:
     - ${DATA_PATH:-data}:/data
     - *company-ca
+  ulimits: { core: 0 } # after a crash, no copy of the memory on the disk: it can have tokens
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
 

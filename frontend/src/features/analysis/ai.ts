@@ -9,7 +9,8 @@ import { type Draft, ROLES } from './vehicle'
 import { KIND_NAMES, type KindName, KINDS, SIDES, valuesOf } from './vehicleInputs'
 
 /** Suggestions of an AI, which only some servers have. All of them are drafts that the user has to check. */
-export const useAiState = () => useQuery({ queryKey: ['ai'], queryFn: api.ai, staleTime: Infinity }).data
+/** `now`: asked again, for how much is used today and because the own token goes with the sign-in */
+export const useAiState = (now = false) => useQuery({ queryKey: ['ai'], queryFn: api.ai, staleTime: Infinity, refetchOnMount: now ? 'always' : true }).data
 export const useAi = () => !!useAiState()?.available
 
 /** The messages and channels that the AI may see, such as "ESP*, CAN 1, -Diag*". Kept, so that a confidential one stays out. */

@@ -951,7 +951,7 @@ export const SCENES = {
     await size(1240, 700)
     await page.route('**/api/v1/ai', async (route) => {
       const response = await route.fetch()
-      await route.fulfill({ response, json: { ...(await response.json()), host: 'ai.example.com' } })
+      await route.fulfill({ response, json: { ...(await response.json()), host: 'ai.example.com', day: { used: 230_000, limit: 1_000_000 } } })
     })
     await page.goto(`${WEB}/#/`)
     await page.locator('.account-button').click()

@@ -126,7 +126,7 @@ def login(s: Session, id_token: str, nonce_secret: str) -> tuple[User, str]:
     token = secrets.token_urlsafe(32)
     s.add(
         UserSession(
-            token_hash=_hash(token),
+            token_hash=hash_of(token),
             user_id=user.id,
             expires_at=now + timedelta(hours=get_settings().session_hours),
         )
@@ -135,7 +135,7 @@ def login(s: Session, id_token: str, nonce_secret: str) -> tuple[User, str]:
     return user, token
 
 
-def _hash(token: str) -> str:
+def hash_of(token: str) -> str:
     # The database only holds hashes, so a copy of it contains no usable session.
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -143,13 +143,13 @@ def _hash(token: str) -> str:
 def user_for(s: Session, token: str | None) -> User | None:
     if not token:
         return None
-    session = s.get(UserSession, _hash(token))
+    session = s.get(UserSession, hash_of(token))
     if session is None or session.expires_at < utcnow() or not session.user.active:
         return None
     return session.user
 
 
 def logout(s: Session, token: str | None) -> None:
-    if token and (session := s.get(UserSession, _hash(token))):
+    if token and (session := s.get(UserSession, hash_of(token))):
         s.delete(session)
         s.commit()

@@ -179,6 +179,8 @@ class User(Base):
     no_mail: Mapped[list[str] | None] = mapped_column(JSON)  # topics about which it is not wanted
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     last_login_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    # No column: that of the browser that asks now, see api/deps.py. It opens the own token.
+    cookie = ""
 
 
 class MembershipRequest(Base):
@@ -849,19 +851,20 @@ class UserSetting(Base):
 
 
 class AiToken(Base):
-    """An own token of a person for the AI endpoint, see services/ai_tokens.py."""
+    """An own token of a person for the AI endpoint. It goes with the sign-in, and only its cookie
+    can open it, see services/ai_tokens.py."""
 
     __tablename__ = "ai_tokens"
 
-    user_id: Mapped[str] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    session_hash: Mapped[str] = mapped_column(
+        ForeignKey("user_sessions.token_hash", ondelete="CASCADE"), primary_key=True
     )
     token: Mapped[str] = mapped_column(Text)  # encrypted
     ending: Mapped[str] = mapped_column(String(8))  # to recognize it
     address: Mapped[str] = mapped_column(Text)  # of the endpoint for which it was entered
     model: Mapped[str] = mapped_column(String(200))  # empty: that of the server
     used: Mapped[bool]  # or the key of the server
-    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    used_at: Mapped[datetime | None] = mapped_column(UtcDateTime)  # for a question
 
 
 class RecordingView(Base):

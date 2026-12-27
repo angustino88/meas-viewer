@@ -411,7 +411,7 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
     def tools(memo: dict) -> Tools:
         return Tools(s, m, storage, place, where, known, memo, a.context.get("tags", ()), testing)
 
-    asker = ai.Asker(user.id, "assistant")
+    asker = ai.asker(user, "assistant")
     if not steps or steps[-1]["state"] != "waiting":
         about = _about(s, m, a, tools({}))
         s.commit()  # gives the connection to the database back while the AI thinks

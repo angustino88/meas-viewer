@@ -20,6 +20,7 @@ def current_user(request: Request, s: Db) -> User:
     user = auth.user_for(s, request.cookies.get(auth.COOKIE))
     if user is None:
         raise HTTPException(401, "Please sign in.")
+    user.cookie = request.cookies[auth.COOKIE]
     return user
 
 

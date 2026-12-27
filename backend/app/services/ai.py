@@ -14,14 +14,16 @@ import time
 import urllib.error
 import urllib.request
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import get_settings
+from app.core.db import session_scope
 from app.core.tls import tls_context
+from app.domain.models import User
 from app.services import ai_tokens, usage
 from app.services.errors import ServiceError
 
@@ -60,23 +62,38 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 @dataclass(frozen=True)
 class Asker:
-    """For the report of the administrators."""
+    """For the report of the administrators, the limit of a day, and an own token."""
 
     user_id: str
     kind: Literal["search", "vehicle", "find", "assistant"]
+    cookie: str = field(default="", repr=False)  # opens the own token
+
+
+def asker(user: User, kind: str) -> Asker:
+    return Asker(user.id, kind, user.cookie)
 
 
 @dataclass(frozen=True)
 class _Access:
-    key: str
+    key: str = field(repr=False)
     model: str
     own: bool = False  # of the person who asks
 
 
 def _access(asker: Asker | None) -> _Access:
     s = get_settings()
-    if asker and (own := ai_tokens.in_use(asker.user_id)):
+    if asker and (own := ai_tokens.in_use(asker.cookie)):
         return _Access(own.token, own.model or s.ai_model, own=True)
+    if asker and s.ai_day_tokens:
+        with session_scope() as db:
+            used = usage.ai_today(db, asker.user_id)
+        if used >= s.ai_day_tokens:
+            also = "enter your own token under your name, or " if ai_tokens.allowed() else ""
+            raise ServiceError(
+                429,
+                f"You have used your {s.ai_day_tokens:,} tokens for the AI of today. To go on, "
+                f"{also}wait until tomorrow (00:00 UTC).",
+            )
     return _Access(s.ai_api_key.get_secret_value(), s.ai_model)
 
 
@@ -228,7 +245,7 @@ def _count(
             asker.user_id,
             asker.kind,
             # The report has a line for each model, so that it shows what the server has paid.
-            f"{access.model[:180]} (own token)" if access.own else access.model,
+            f"{access.model[:180]}{usage.OWN}" if access.own else access.model,
             failed=int(failed),
             uncounted=uncounted,
             prompt_tokens=asked,

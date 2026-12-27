@@ -98,6 +98,8 @@ class Settings(BaseSettings):
     ai_list_chars: int = Field(default=40_000, ge=2_000)
     # Tokens of one answer, with what the model thinks before it. 0: no limit is sent.
     ai_max_tokens: int = Field(default=4_000, ge=0)
+    # That one person can use in a day with the key of the server. 0: no limit
+    ai_day_tokens: int = Field(default=0, ge=0)
 
     def check_ai(self) -> None:
         if not (self.ai_base_url or self.ai_model):

@@ -1,4 +1,4 @@
-"""Own tokens of people for the AI endpoint
+"""Own tokens of people for the AI endpoint, each for one sign-in
 
 Revision ID: 0007
 Revises: 0006
@@ -16,15 +16,15 @@ depends_on = None
 def upgrade() -> None:
     op.create_table(
         "ai_tokens",
-        sa.Column("user_id", sa.String(32), nullable=False),
+        sa.Column("session_hash", sa.String(64), nullable=False),
         sa.Column("token", sa.Text(), nullable=False),
         sa.Column("ending", sa.String(8), nullable=False),
         sa.Column("address", sa.Text(), nullable=False),
         sa.Column("model", sa.String(200), nullable=False),
         sa.Column("used", sa.Boolean(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
-        sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
-        sa.PrimaryKeyConstraint("user_id"),
+        sa.Column("used_at", sa.DateTime(timezone=True), nullable=True),
+        sa.ForeignKeyConstraint(["session_hash"], ["user_sessions.token_hash"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("session_hash"),
     )
 
 

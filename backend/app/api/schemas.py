@@ -235,18 +235,30 @@ class AiOwnToken(BaseModel):
     ending: str  # the last letters of it. The rest is never shown again
     model: str
     used: bool
+    used_at: datetime | None  # for a question
     outdated: bool  # the AI has another address since then
+    until: datetime  # the sign-in ends
+
+
+class AiToday(BaseModel):
+    """Tokens of today with the key of the server"""
+
+    used: int
+    limit: int
 
 
 class AiState(BaseModel):
     available: bool
     model: str = ""  # of the server
     host: str = ""
+    own_allowed: bool = False
+    hours: int = 0  # that a sign-in lasts at most, and with it the own token
     own: AiOwnToken | None = None
+    day: AiToday | None = None  # without a limit, nothing
 
 
 class AiTokenIn(BaseModel):
-    token: SecretStr = SecretStr("")  # empty: the saved one
+    token: SecretStr = SecretStr("")  # empty: that of before
     model: str = Field(default="", max_length=180)  # empty: that of the server
 
     @field_validator("model")

@@ -121,9 +121,9 @@ Click your **name** next to the bell for your account:
 ![Your account](account.png)
 
 - You see your role, and how much of your storage is used.
-- Next to **AI**, you see with which token the AI is asked. **Change** lets you enter your [own token](#ai-token). This is only there for members, and when your administrator has connected an AI.
+- Next to **AI**, you see with which token the AI is asked, and how much of your daily limit is used, if there is one. **Change** lets you enter your [own token](#ai-token). This is only there for members, and when your administrator has connected an AI.
 - Below **E-mails to**, choose about what you want to get e-mails. This is only there when your server sends e-mails. You only get one when you have not read the notification in the tool within a minute.
-- **Sign out** ends your work on this PC. Your open files and displays are kept.
+- **Sign out** ends your work on this PC. Your open files and displays are kept, but not your own token for the AI.
 
 Click **Meadas** at the top left of a page to go back to all files, at the start of your workspace. **All files** goes back to the folder that was open. In a recording there is only **All files**.
 
@@ -1415,18 +1415,34 @@ The AI can be wrong and still give a good reason. Check its suggestions, above a
 
 ## Your own token for the AI {#ai-token}
 
-Everybody shares the token of the server, and its limits. If you have a token of your own for the same AI, you can use it for your questions.
+Everybody shares the token of the server. Your administrator can set how much each member can use of it in a day. When you need more, you can use a token of your own for the same AI.
 
-1. Click your **name** at the top right. Next to **AI**, click **Change**.
+1. Click your **name** at the top right. Next to **AI**, click **Change**. You also see there how much you have used today, if there is a limit.
 2. Choose **My own token**, and paste it into **Token**.
 3. You can enter another **Model**, for example a better one that your token may use. Leave it empty for the model of the server.
-4. Click **Save**. Meadas tries the token with a very short question. When the AI does not take it, you see why, and nothing is saved.
+4. Click **Save**. Meadas tries the token with a very short question. When the AI does not take it, you see why, and nothing is kept.
 
 ![Your own token for the AI](ai-token.png)
 
-From then on, all your questions use it: the assistant, and everywhere where you click **Ask the AI**. Questions of others never do. To go back, choose **Token of the server**: your token stays saved for later. **Delete my token** removes it.
+From then on, all your questions use it: the assistant, and everywhere where you click **Ask the AI**. Questions of others never do. To go back, choose **Token of the server**. **Delete my token** removes yours at once.
 
-The token is saved encrypted, and Meadas never shows it again. You only see its last letters. When it does not work any more, for example because its limit is reached, Meadas tells you, and does not use the token of the server by itself.
+When your token does not work any more, for example because its limit is reached, Meadas tells you, and does not use the token of the server by itself.
+
+::: note
+You can only choose **My own token** when the AI of your server uses HTTPS. If not, ask your administrator.
+:::
+
+## How your token is protected {#ai-token-safe}
+
+- **Until you sign out:** Meadas keeps your token until you click **Sign out**, at most 12 hours. After the next sign-in, your questions use the token of the server until you enter yours again. You also enter it again in another browser.
+- **Encrypted:** the key to open it is in the sign-in of your browser. Nobody can read it from the files, the database or a backup of the server. Meadas only shows its last letters.
+- **For your questions only:** it is opened for each of your questions, and only sent to the AI that you see in the window. Who controls the server could read it at this moment, so only use it on a server that you trust.
+
+What you can do yourself:
+
+1. Create a separate token only for Meadas, and give it a spending limit and an end date, if your AI provider has this.
+2. Take a token of your company, not one of a private account.
+3. If you think that somebody else has it, revoke it at your AI provider. **Delete my token** only removes it from Meadas.
 
 ## Learned signals {#learned}
 

@@ -17,6 +17,7 @@ from app.domain.models import AiUsageDay, Base, UsageDay, Workspace, utcnow
 from app.services import learned, workspaces
 
 KEEP_DAYS = 400
+OWN = " (own token)"  # after the model, for questions that the server has not paid
 
 
 def today() -> date:
@@ -129,6 +130,13 @@ def count_ai(user_id: str, kind: str, model: str, **numbers: float) -> None:
             lambda new: {x: getattr(AiUsageDay, x) + new.excluded[x] for x in _AI},
             AiUsageDay,
         )
+
+
+def ai_today(s: Session, user_id: str) -> int:
+    """The tokens that this person has used today with the key of the server"""
+    tokens = func.sum(AiUsageDay.prompt_tokens + AiUsageDay.answer_tokens)
+    mine = AiUsageDay.day == today(), AiUsageDay.user_id == user_id
+    return int(s.scalar(select(tokens).where(*mine, ~AiUsageDay.model.endswith(OWN))) or 0)
 
 
 def _ai_sums(s: Session, days: int, *by) -> list[dict]:

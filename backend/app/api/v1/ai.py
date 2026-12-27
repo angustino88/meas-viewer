@@ -11,8 +11,9 @@ from app.api.schemas import (
     AiTokenUse,
     AiVehicleQuery,
 )
+from app.core.config import get_settings
 from app.domain.models import Measurement, User
-from app.services import ai, ai_signals, ai_tokens, learned, roles
+from app.services import ai, ai_signals, ai_tokens, learned, roles, usage
 from app.services.workspaces import Access
 
 router = APIRouter(tags=["ai"])
@@ -25,24 +26,27 @@ def _memory(s: Db, m: Measurement, user: User) -> list[learned.Entry]:
 
 @router.get("/ai")
 def state(s: Db, user: CurrentUser) -> AiState:
-    available = ai.available() and roles.may(user, roles.Feature.AI)
-    return AiState(available=available, **(ai_tokens.state(s, user.id) if available else {}))
+    if not (ai.available() and roles.may(user, roles.Feature.AI)):
+        return AiState(available=False)
+    limit = get_settings().ai_day_tokens
+    day = {"used": usage.ai_today(s, user.id), "limit": limit} if limit else None
+    return AiState(available=True, day=day, **ai_tokens.state(s, user.cookie))
 
 
 @router.put("/ai/token", dependencies=[FOR_MEMBERS])
 def save_token(body: AiTokenIn, s: Db, user: CurrentUser) -> AiState:
-    """Only if the AI takes it. Without a token, the saved one gets this model."""
-    token = ai_tokens.cleaned(body.token.get_secret_value()) or ai_tokens.saved(s, user.id)
+    """Only if the AI takes it. Without a token, that of before gets this model."""
+    token = ai_tokens.entered(s, user.cookie, body.token.get_secret_value())
     s.commit()  # gives the connection to the database back while the AI is asked
     ai.check(token, body.model)
-    ai_tokens.save(s, user.id, token, body.model)
+    ai_tokens.save(s, user.cookie, token, body.model)
     s.commit()
     return state(s, user)
 
 
 @router.put("/ai/token/used", dependencies=[FOR_MEMBERS])
 def choose_token(body: AiTokenUse, s: Db, user: CurrentUser) -> AiState:
-    ai_tokens.choose(s, user.id, body.used)
+    ai_tokens.choose(s, user.cookie, body.used)
     s.commit()
     return state(s, user)
 
@@ -50,7 +54,7 @@ def choose_token(body: AiTokenUse, s: Db, user: CurrentUser) -> AiState:
 # Also for somebody who is no member any more
 @router.delete("/ai/token", status_code=204)
 def remove_token(s: Db, user: CurrentUser) -> Response:
-    ai_tokens.remove(s, user.id)
+    ai_tokens.remove(s, user.cookie)
     s.commit()
     return Response(status_code=204)
 
@@ -60,7 +64,7 @@ def find_signals(measurement_id: str, body: AiSignalsQuery, s: Db, user: Current
     """What the signals of another recording could be called in this one."""
     m = ready_measurement(s, measurement_id, user)
     return ai_signals.find(
-        s, m.id, body.signals, ai.Asker(user.id, "search"), body.where, _memory(s, m, user)
+        s, m.id, body.signals, ai.asker(user, "search"), body.where, _memory(s, m, user)
     )
 
 
@@ -68,7 +72,7 @@ def find_signals(measurement_id: str, body: AiSignalsQuery, s: Db, user: Current
 def find_described(measurement_id: str, body: AiFindQuery, s: Db, user: CurrentUser) -> dict:
     """Signals that a user describes in own words."""
     m = ready_measurement(s, measurement_id, user)
-    asker = ai.Asker(user.id, "find")
+    asker = ai.asker(user, "find")
     return ai_signals.find_described(s, m.id, body.text, asker, body.where, _memory(s, m, user))
 
 
@@ -76,7 +80,7 @@ def find_described(measurement_id: str, body: AiFindQuery, s: Db, user: CurrentU
 def find_inputs(measurement_id: str, body: AiVehicleQuery, s: Db, user: CurrentUser) -> dict:
     """Signals for the inputs of the vehicle view that have none yet."""
     m = ready_measurement(s, measurement_id, user)
-    asker = ai.Asker(user.id, "vehicle")
+    asker = ai.asker(user, "vehicle")
     return ai_signals.find_inputs(
         s, m.id, body.part, body.signals, asker, body.where, _memory(s, m, user)
     )

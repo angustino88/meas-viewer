@@ -5,7 +5,8 @@ import { api } from '../../api/client'
 import type { AiState } from '../../api/types'
 import { Dialog, Notice } from '../../shared/ui'
 import { useAiState } from '../analysis/ai'
-import { ending, tokenBody, whichToken } from './tokens'
+import { ago } from './notifications'
+import { ending, tokenBody, usedToday, whichToken } from './tokens'
 
 /** The window is there once, over all pages. */
 const useDialog = create<{ open: boolean }>()(() => ({ open: false }))
@@ -13,12 +14,14 @@ const close = () => useDialog.setState({ open: false })
 
 /** In the account, only where there is an AI. */
 export function AiAccess({ onOpen }: { onOpen: () => void }) {
-  const state = useAiState()
+  const state = useAiState(true)
   if (!state?.available) return null
+  const used = !state.own?.used && usedToday(state)
   return (
     <div className="account-ai">
       <span>AI</span><span>{whichToken(state)}</span>
       <button type="button" className="link" aria-label="Change the AI token" onClick={() => { onOpen(); useDialog.setState({ open: true }) }}>Change</button>
+      {used && <span className="muted small">{used}</span>}
     </div>
   )
 }
@@ -48,15 +51,24 @@ function Content({ state }: { state: AiState }) {
   }
   return (
     <form className="ai-token" onSubmit={submit}>
-      <p>Your questions go to the AI at <b>{state.host}</b>. Choose whose token pays for them.</p>
-      <label className="choice"><input type="radio" name="ai-token" checked={!mine} onChange={() => choose(false)} /><span><b>Token of the server</b><span className="muted small">Everybody shares it and its limits. Model: {state.model}</span></span></label>
-      <label className="choice"><input type="radio" name="ai-token" checked={mine} onChange={() => choose(true)} /><span><b>My own token</b><span className="muted small">Only for your questions, with your own limits</span></span></label>
+      <p>Your questions go to the AI at <b>{state.host}</b>. Choose whose token is used for them.</p>
+      <label className="choice"><input type="radio" name="ai-token" checked={!mine} onChange={() => choose(false)} /><span><b>Token of the server</b><span className="muted small">Everybody shares it. Model: {state.model}</span>{state.day && <span className="muted small">{usedToday(state)}</span>}</span></label>
+      <label className="choice"><input type="radio" name="ai-token" checked={mine} disabled={!state.own_allowed && !mine} onChange={() => choose(true)} /><span><b>My own token</b><span className="muted small">{state.own_allowed ? 'Only for your questions, with its own limits' : 'Not possible here: the AI of this server does not use HTTPS, so others could read your token on the way'}</span></span></label>
       {mine && (
         <div className="own">
           {own?.outdated && <Notice tone="warning">The AI has another address since you have entered your token. Enter it again.</Notice>}
-          <label>Token<input type="password" autoComplete="new-password" spellCheck={false} required={needed} value={token} placeholder={needed ? 'As you have got it for this AI' : `Saved: ${ending(own)}. Leave it empty to keep it`} onChange={(e) => setToken(e.target.value)} /></label>
+          <label>Token<input type="password" autoComplete="new-password" spellCheck={false} required={needed} value={token} placeholder={needed ? 'As you have got it for this AI' : `You have entered ${ending(own)}. Leave it empty to keep it`} onChange={(e) => setToken(e.target.value)} /></label>
           <label>Model<input autoComplete="off" spellCheck={false} maxLength={180} value={model} placeholder={`${state.model}, as on the server`} onChange={(e) => setModel(e.target.value)} /></label>
-          <span className="muted small">The token is saved encrypted, and Meadas never shows it again. It is only sent to {state.host}. Meadas tries it with a very short question before it is saved.</span>
+          {own?.used_at && <span className="muted small">Last used: {ago(own.used_at)}</span>}
+          <div className="promise small">
+            <b>How your token is protected</b>
+            <ul>
+              <li>It is only kept until you sign out, at most {state.hours} hours.</li>
+              <li>It is encrypted, and the key is in the sign-in of your browser. Nobody can read it from the files or a backup of the server.</li>
+              <li>It is only opened for your own questions, and only sent to {state.host}.</li>
+              <li>Use a separate token of your company with a spending limit. You can revoke it at your AI provider at any time.</li>
+            </ul>
+          </div>
         </div>
       )}
       {error && <Notice tone="error">{error.message}</Notice>}
