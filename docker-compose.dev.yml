@@ -47,6 +47,10 @@ x-backend: &backend
     # The backend loads Microsoft's public keys. Set this behind a company proxy.
     HTTPS_PROXY: ${HTTPS_PROXY:-}
     NO_PROXY: ${NO_PROXY:-}
+    # Docker can have an own proxy in ~/.docker/config.json. It sets these names in small letters, which
+    # would win over the two above.
+    https_proxy: ${HTTPS_PROXY:-}
+    no_proxy: ${NO_PROXY:-}
     CA_FILE: /etc/company-ca.crt
     # Without an address there is no AI. See "AI suggestions" in README.md.
     AI_BASE_URL: ${AI_BASE_URL:-}
