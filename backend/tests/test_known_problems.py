@@ -145,4 +145,4 @@ def test_the_assistant_gets_the_case(client, blf, endpoint):
     assert "cause: Old battery fix: A new one" in text
     assert "“Battery”" in told(tags=["Model A"])
     assert "“Battery”" not in told(tags=["Model B"])
-    assert "“Battery”" not in told(where="CAN 7"), "the AI may not know this signal"
+    assert "“Battery”" not in told(where="CAN 2"), "the AI may not know this signal"

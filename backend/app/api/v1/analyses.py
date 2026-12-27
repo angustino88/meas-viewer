@@ -27,6 +27,7 @@ def _whole(a: Analysis, user: User) -> dict:
     return {
         **_row(a, user),
         "tags": a.context.get("tags", []),
+        "where": a.context.get("where", "").strip(),
         "error": a.error,
         "steps": a.steps,
         "most_steps": agent.MOST_STEPS,

@@ -22,12 +22,14 @@ from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.config import get_settings
+from app.domain import buses
 from app.domain.models import (
     Analysis,
     AnalysisState,
     Bookmark,
     ChannelGroup,
     CheckResult,
+    FrameIdSummary,
     Measurement,
     Signal,
     User,
@@ -224,6 +226,7 @@ def start(
     count = select(func.count()).where(Analysis.measurement_id == m.id, Analysis.test_id.is_(None))
     if s.scalar(count) >= MOST:
         raise ServiceError(409, f"A recording can have {MOST} analyses. Delete one first.")
+    _check_where(s, m, where)
     a = Analysis(
         measurement_id=m.id,
         user_id=user.id,
@@ -246,6 +249,28 @@ def start(
     s.add(a)
     s.flush()
     return a
+
+
+def _check_where(s: Session, m: Measurement, where: str) -> None:
+    """It is kept for all recordings, so it is often from another one. Then the AI would find
+    nothing in all of its steps."""
+    may_see = agent_tools.ai_signals.allowed(where)
+    groups = s.execute(
+        select(ChannelGroup.name, ChannelGroup.source)
+        .where(ChannelGroup.measurement_id == m.id, ChannelGroup.sample_count > 0)
+        .distinct()
+    ).all()
+    if not groups or any(may_see(*x) for x in groups):
+        return
+    # A question about a bus without a DBC file needs no signals.
+    of = FrameIdSummary.measurement_id == m.id
+    channels = s.scalars(select(FrameIdSummary.can_channel).where(of).distinct())
+    if not any(may_see("", buses.channel_name(x)) for x in channels):
+        raise ServiceError(
+            400,
+            f"“Look only in” is “{where.strip()}”. No message or channel of this recording fits, "
+            "so the assistant would find no signals. Change it or leave it empty.",
+        )
 
 
 def _visible(s: Session, user: User, m: Measurement):
@@ -478,11 +503,7 @@ def _detail(x: _Action, tools: Tools) -> str:
 
 
 def _about(s: Session, m: Measurement, a: Analysis, tools: Tools) -> str:
-    count, groups = s.execute(
-        select(func.count(Signal.id), func.count(ChannelGroup.id.distinct()))
-        .join(ChannelGroup)
-        .where(ChannelGroup.measurement_id == m.id, ChannelGroup.sample_count > 0)
-    ).one()
+    count, groups, _ = tools.signal_counts
     lines = [
         f"Question of the user:\n{a.question}",
         "",
@@ -492,6 +513,8 @@ def _about(s: Session, m: Measurement, a: Analysis, tools: Tools) -> str:
     ]
     if m.frame_count and not count:
         lines.append("No DBC or ARXML file is attached, so there are no signals.")
+    if hidden := tools.hidden():
+        lines.append(hidden)
     view = a.context["start_ns"], a.context["end_ns"]
     if None not in view:
         lines.append(f"The user looks at the time from {seconds(view[0])} to {seconds(view[1])}.")

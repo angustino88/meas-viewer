@@ -1184,6 +1184,7 @@ class OpenQuestion(BaseModel):
 
 class AnalysisOut(AnalysisRow):
     tags: list[str]  # of the knowledge that was used, empty: all
+    where: str  # the messages and channels that the AI was allowed to see, empty: all
     error: str | None
     steps: list[AnalysisStep]
     most_steps: int

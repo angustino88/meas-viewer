@@ -55,7 +55,7 @@ it('starts with what the user looks at', () => {
 })
 
 const analysis: Analysis = {
-  id: 'x', question: 'Why <b>slow</b>?', state: 'done', by: 'Ann', mine: true, created_at: '2026-12-01T10:00:00Z', tags: ['ID.4', '<b>'], error: null, most_steps: 12, ruled_out: { 1: { by: 'Bob', note: 'The <i>pump</i> is new', at: '2026-12-02T10:00:00Z' } },
+  id: 'x', question: 'Why <b>slow</b>?', state: 'done', by: 'Ann', mine: true, created_at: '2026-12-01T10:00:00Z', tags: ['ID.4', '<b>'], where: 'ESP*, <b>', error: null, most_steps: 12, ruled_out: { 1: { by: 'Bob', note: 'The <i>pump</i> is new', at: '2026-12-02T10:00:00Z' } },
   steps: [{ id: 'E1', title: 'Statistics', why: 'To see it', detail: 'EngineSpeed', state: 'done', text: '<script>alert(1)</script>', signals: ['a'], ranges: [], sources: [], recordings: [{ name: 'R1', id: 'm2', filename: 'b&b.blf' }] }],
   result: {
     summary: 'It is "slow".', open: [], offers: [events],
@@ -70,6 +70,8 @@ it('makes a page of the report in which no text is code', () => {
   for (const text of ['&lt;script&gt;', 'a&lt;i&gt;.blf', 'R1: b&amp;b.blf', 'Air leak <span class="muted">(likely)</span>', 'href="#E1"', 'No evidence in this recording.', 'Search events: Engine State = Running']) expect(page).toContain(text)
   expect(page.indexOf('Replace the hose')).toBeLessThan(page.indexOf('Further tests'))
   expect(page).toContain('Knowledge for ID.4, &lt;b&gt;')
+  expect(page).toContain('Look only in ESP*, &lt;b&gt;')
+  expect(reportPage({ ...analysis, where: '' }, 'a.blf', groups)).not.toContain('Look only in')
   expect(page).toContain('Fuel <span class="muted">(ruled out)</span></h3><p class="lines">Not it, says Bob: The &lt;i&gt;pump&lt;/i&gt; is new</p>')
   expect(page).not.toContain('What is still open')
   expect(reportPage({ ...analysis, result: null }, 'a.blf', groups)).toContain('What the assistant has done')

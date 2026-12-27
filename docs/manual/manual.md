@@ -1438,7 +1438,7 @@ It works with the original samples. It does not look into the internet, and it c
 
 **What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the times of events, faults on the bus, trouble codes, and passages of your knowledge with their titles and tags. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. **Never** curves, single frames, file names, or who you are. Under **What the assistant did** you see the exact text of each result.
 
-With **Look only in** you limit which messages the assistant may see: `ESP*, CAN 1` only uses these, and `-Diag*` leaves these out.
+With **Look only in** you limit which messages the assistant may see: `ESP*, CAN 1` only uses these, and `-Diag*` leaves these out. Write names of messages or channels, not of signals. Meadas keeps this for all recordings, so check it before you ask about another one. When nothing in the recording fits, Meadas tells you, and the question is not asked. The answer and **Save report** show what was in this field.
 
 # Knowledge {#knowledge}
 
@@ -1831,7 +1831,7 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 : It needs an AI that your administrator has connected, and you must be a [member](#membership). The [knowledge](#knowledge) works without it, under **Share** of the workspace.
 
 **The assistant does not find my signals.**
-: Attach a DBC or ARXML file first. Look also into **Look only in**: it hides all other messages. If the names are hard to guess, write them into your question, or add a rule such as “KBI_angez is the speed”.
+: Attach a DBC or ARXML file first. Then look at the top of the answer: if it says **Look only in**, the assistant did not see the other messages. Click **New question**, empty this field, and ask again. If the names are hard to guess, write them into your question, or add a rule such as “KBI_angez is the speed”.
 
 **3D is slow.**
 : It needs a graphics card. Use **Around the car** instead.
