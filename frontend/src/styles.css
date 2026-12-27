@@ -1126,6 +1126,8 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .meanings { display: grid; gap: 4px; margin: 0 0 4px; padding: 6px 8px; background: var(--chrome); border: 1px solid var(--line); border-radius: 4px; }
 .meanings p { margin: 2px 0; }
 .meanings .vehicle-role > span:first-child { width: 96px; }
+.meanings .vehicle-role > small { margin: 0 0 2px; font-size: 13px; }
+.meanings .vehicle-role:has(> small) > input { flex: none; width: 70px; }
 .meaning { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 6px; align-items: center; }
 .meaning > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .meaning > select, .meaning > input { width: 100%; min-width: 0; }

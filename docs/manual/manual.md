@@ -1303,10 +1303,13 @@ You do this once for each kind of car.
 ![The signals of the car, and the picture that they give](vehicle-signals.png)
 
 - **Pencil:** what the numbers mean, for example that gear 7 is reverse. Factor, offset and unit are there too.
+- **Unit:** write the unit that the signal has, such as `mph`. Meadas converts it by itself. A unit that is not known or does not fit gets a red frame, and below it you see which ones are possible. A unit that fits but is not the right one, such as `mph` for `km/h`, cannot be found this way: check the values in the list.
 - **Other road users:** choose the signals of one object, such as `Obj01_DistX`. The other objects are found by themselves.
 - **New sensor:** one more radar or camera with its own signals and its place on the car.
 - **Save mapping** writes all inputs into a table for Excel. Fill in the names of your signals, and read it with **Load mapping**. This is the quickest way for a car with many signals. There are empty tables for it, see [Sample recordings](#samples).
 - If curves are mirrored, change **Positive yaw rate**.
+
+![The unit of a speed with a typing error](vehicle-unit.png)
 
 When a signal cannot be used, a message in **Vehicle** names it and says what you can do. Of a very long name you only see the end: point at it for the whole name. The cross closes the messages. The same ones do not come back while the recording is open, but new ones do.
 

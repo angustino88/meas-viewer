@@ -772,6 +772,16 @@ export const SCENES = {
     await t.inside('features/analysis/vehicle', ({ useVehicle }) => useVehicle.setState({ editing: true }))
     return t.around('.vehicle', 0)
   },
+  'vehicle-unit': async (t) => {
+    await vehicle(t, 'vehicle', 64, { view: 'around', height: 960 })
+    await t.inside('features/analysis/vehicle', ({ useVehicle }) => useVehicle.setState({ editing: true }))
+    await t.page.locator('.vehicle-setup .vehicle-role', { hasText: 'Speed' }).first().locator('button').first().click()
+    const unit = t.page.locator('.meanings').getByLabel('Unit')
+    await unit.fill('kmm/h')
+    await unit.press('Enter')
+    await t.page.waitForSelector('.meanings .error-text')
+    return t.around('.meanings', 8)
+  },
 
   // ------------------------------------------------------------------ AI
   'ai-find': async (t) => {

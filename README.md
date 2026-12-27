@@ -1474,6 +1474,9 @@ objects, signs and lines, the color of a light, and every other state.
 - For all objects of a sensor, and for all its lines, you choose it once.
 - **Another text…** is for states that are only shown, such as a zone.
 - Signals that are measured have a **factor**, an **offset** and a **unit** there, and numbers that are **invalid**, such as 4095.
+- **A wrong unit** is never guessed. It is marked in red, with the units that are possible. A signal that is measured, such as a speed, is then not
+  used. A brake counts as pressed above 0 instead of above 2 bar, how sure a sensor is is read as 0 to 1, and an age as cycles of the sensor.
+  Without any unit the usual one is used, which is shown there. `mph` where it should be `km/h` is a unit that fits, so it is not marked.
 - **The reverse gear without a text.** With a yaw rate and a steering wheel, the viewer looks for the gear in which the car turns against
   its steering wheel, and suggests it. It needs at least 2 s of turning backwards. It is only used after you click it.
 - **Keep these signals** remembers it for other recordings, and **Save mapping** writes it in the column `values`.
