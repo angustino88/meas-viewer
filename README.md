@@ -144,12 +144,10 @@ The backend does not use the proxy settings of your PC or your terminal, nor tho
 - **`BACKEND_HTTPS_PROXY`**: the address of the proxy, for example `http://proxy.example.com:8080`.
   `localhost` is the container itself there. For a proxy on the server, use the address that containers reach it at, often `http://172.17.0.1:3128`.
 - **`BACKEND_NO_PROXY`**: hosts that are reached without it, with commas between them. `example.com` includes `ai.example.com`, and `*.example.com` does not work.
-  Leave it empty if there are none, but keep the line.
+  Leave it empty if there are none.
 - **`COMPANY_CA_FILE`**: only if the log says `CERTIFICATE_VERIFY_FAILED`. The proxy then inspects HTTPS and replaces the certificate
   of Microsoft with one of the company. Put the **root certificate** of the company into the folder `certs`, which Git ignores, and set
   `COMPANY_CA_FILE=./certs/company-ca.crt`. Get the file from your IT department, because the server trusts everything it signs.
-
-An older `.env` has `HTTPS_PROXY` and `NO_PROXY` instead. They still work, but an `HTTPS_PROXY` in the terminal wins over them. Rename both to avoid this.
 
 Who can do what:
 
