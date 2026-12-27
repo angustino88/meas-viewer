@@ -1,10 +1,14 @@
-import type { AnalysisStep, Group } from '../../api/types'
+import type { AnalysisStep, Group, Outcome } from '../../api/types'
 import { formatSeconds } from '../../shared/format'
 import { Icon } from '../../shared/ui'
-import { draw, goTo, timeOf } from './assistant'
+import { draw, goTo, OUTCOMES, timeOf } from './assistant'
 import type { KnowledgeView } from './KnowledgeDialog'
+import { partsOf } from './results'
 
 export type OpenKnowledge = ((view: KnowledgeView) => void) | null
+
+/** Whether people have confirmed an answer, always with the word. */
+export const OutcomeTag = ({ outcome }: { outcome: Outcome }) => <span className={`tag outcome ${outcome}`}>{outcome === 'confirmed' && <Icon name="check" size={13} />}{OUTCOMES[outcome]}</span>
 
 /** What the assistant did, and exactly what it has got. `gone`: the recording was deleted, so there is nothing to show in it. */
 export function Step({ step: s, open, toggle, groups, know, gone = false }: { step: AnalysisStep; open: boolean; toggle: (open: boolean) => void; groups: Group[]; know: OpenKnowledge; gone?: boolean }) {
@@ -12,7 +16,7 @@ export function Step({ step: s, open, toggle, groups, know, gone = false }: { st
   return (
     <details data-step={s.id} open={open} onToggle={(e) => { if (e.currentTarget.open !== open) toggle(e.currentTarget.open) }}>
       <summary><span className="step-id">{s.id}</span> <span><b>{s.title}</b>{s.detail && ` ${s.detail}`}{s.why && <span className="muted small why">{s.why}</span>}</span></summary>
-      {s.state === 'waiting' ? <p className="muted small">The result is not there yet.</p> : <pre title="Exactly this was sent to the AI">{s.text}</pre>}
+      {s.state === 'waiting' ? <p className="muted small">The result is not there yet.</p> : open && <Result text={s.text} />}
       {!gone && (few || !!s.ranges.length) && (
         <div className="step-links">
           {few && <button type="button" onClick={() => draw(s.signals, groups)}><Icon name="plus" size={14} /> {s.signals.length === 1 ? 'Add the signal to the graph' : `Add ${s.signals.length} signals to the graph`}</button>}
@@ -24,3 +28,16 @@ export function Step({ step: s, open, toggle, groups, know, gone = false }: { st
     </details>
   )
 }
+
+const Result = ({ text }: { text: string }) => (
+  <div title="Exactly this was sent to the AI">
+    {partsOf(text).map((p, i) => (p.kind === 'text' ? <pre key={i}>{p.text}</pre> : (
+      <div key={i} className="step-table">
+        <table>
+          <thead><tr>{p.head.map((h) => <th key={h}>{h}</th>)}</tr></thead>
+          <tbody>{p.rows.map((r, n) => <tr key={n}>{r.map((c, k) => <td key={k}>{c}</td>)}</tr>)}</tbody>
+        </table>
+      </div>
+    )))}
+  </div>
+)

@@ -1497,13 +1497,37 @@ With **Knowledge for** you say which [tags](#knowledge-tags) count, such as your
 3. When you know what it really was, say so, see [Confirm the cause](#assistant-confirm).
 4. When a cause is wrong, tell the assistant, see [When a cause is wrong](#assistant-wrong).
 
-**Save report** makes a page with the answer and all steps for a ticket or an e-mail. It opens in every browser and can be printed.
+Next to the question, you see whether people have checked the answer: **Not confirmed**, **Confirmed**, **All causes wrong** or **No case needed**.
 
 ::: note
 The assistant can be wrong and still sound sure. Check the steps before you change something on a vehicle.
 :::
 
 Everybody who can open the workspace can read the questions and answers of a recording. Only the person who asked can stop or continue. The bin deletes a question: this can be done by the person who asked, and by everyone who can edit the workspace.
+
+## Make a report {#assistant-report}
+
+The report has everything on one page: for a ticket, an e-mail, a meeting or paper.
+
+1. Click **Report** next to the question. Meadas reads the curves, which can take a moment.
+2. Click **Save report** to get one file. It opens in every browser, also without Meadas.
+3. Or click **Print**. To get a PDF, choose “Save as PDF” as the printer.
+
+![The report of an answer](assistant-report.png)
+
+| Part | What it says |
+|---|---|
+| At the top | The recording, who asked, and whether people have confirmed the cause |
+| **Answer** and **Possible causes** | What was the real cause is first, what was ruled out is last |
+| **Curves** | The signals that the assistant wants to show, and the events that its causes rely on. Found events are shaded. The table below has the lowest and highest values of this part |
+| **Fixes**, **Further tests**, **What is still open** | The same as in the answer |
+| **What the assistant did** | Every step with its result. A click on `E4` goes to this step |
+
+There are up to 4 pictures with up to 8 signals each. **Open the recording in Meadas** only works for people who can open the recording. An answer in the [archive](#knowledge-archive) has a report too, but without curves, because its recording is gone.
+
+::: note
+The report has names of people, files and signals. Read it before you send it to somebody outside of your company.
+:::
 
 ## Confirm the cause {#assistant-confirm}
 
@@ -1533,7 +1557,7 @@ You have checked a cause, and it was not the reason? Say so. Then the next quest
 
 ![A cause was wrong](assistant-wrong.png)
 
-The cause is crossed out, with your name and your reason, also in **Save report**. **Undo** takes it back. Then ask again: click **New question**. The assistant only knows this for the same recording, because the same cause can be right in another one.
+The cause is crossed out, with your name and your reason, also in the [report](#assistant-report). **Undo** takes it back. Then ask again: click **New question**. The assistant only knows this for the same recording, because the same cause can be right in another one.
 
 When all causes are wrong, the question goes to the [open questions](#knowledge-questions). Everybody who can edit the workspace can rule out causes.
 
@@ -1737,7 +1761,7 @@ You see the question, the causes with what people have said about them, all step
 - Did you find out later what it was? Click **This was it: save as case**, or **It was something else: write a case**.
 - **No case needed** is for an answer that is not about a problem.
 - **Mark as outdated** puts an answer at the end of the list.
-- The button with the arrow saves the report. The bin deletes the answer for good: the person who asked can do this, and everybody who can edit the workspace.
+- **Report** shows the answer on one page, to print or save. The bin deletes the answer for good: the person who asked can do this, and everybody who can edit the workspace.
 
 ::: note
 The assistant never uses the archive, because an answer that nobody has checked can be wrong. It only learns from the cases that people write.

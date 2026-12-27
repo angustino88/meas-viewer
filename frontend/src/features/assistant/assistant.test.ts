@@ -4,7 +4,6 @@ import { useEvents } from '../analysis/events'
 import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
 import { accept, caseOf, lookingAt, offerText, readable } from './assistant'
-import { reportName, reportPage } from './report'
 
 vi.mock('../../api/client', () => ({ api: {}, ApiError: Error }))
 
@@ -63,21 +62,6 @@ const analysis: Analysis = {
     advice: [{ kind: 'test', text: 'Measure the pressure', why: '', evidence: [] }, { kind: 'fix', text: 'Replace the hose', why: '', evidence: [] }],
   },
 }
-
-it('makes a page of the report in which no text is code', () => {
-  const page = reportPage(analysis, 'a<i>.blf', groups)
-  expect(page).not.toMatch(/<script|<b>slow|<i>/)
-  for (const text of ['&lt;script&gt;', 'a&lt;i&gt;.blf', 'R1: b&amp;b.blf', 'Air leak <span class="muted">(likely)</span>', 'href="#E1"', 'No evidence in this recording.', 'Search events: Engine State = Running']) expect(page).toContain(text)
-  expect(page.indexOf('Replace the hose')).toBeLessThan(page.indexOf('Further tests'))
-  expect(page).toContain('Knowledge for ID.4, &lt;b&gt;')
-  expect(page).toContain('Look only in ESP*, &lt;b&gt;')
-  expect(reportPage({ ...analysis, where: '' }, 'a.blf', groups)).not.toContain('Look only in')
-  expect(page).toContain('Fuel <span class="muted">(ruled out)</span></h3><p class="lines">Not it, says Bob: The &lt;i&gt;pump&lt;/i&gt; is new</p>')
-  expect(page).not.toContain('What is still open')
-  expect(reportPage({ ...analysis, result: null }, 'a.blf', groups)).toContain('What the assistant has done')
-  expect(reportName('drive.1.blf', 'Why does it  stall? Ü!')).toBe('drive.1_why_does_it_stall_ü.html')
-  expect(reportName('drive.blf', '???')).toBe('drive_report.html')
-})
 
 it('starts a case with what was confirmed', () => {
   expect(caseOf(analysis, 0)).toEqual({

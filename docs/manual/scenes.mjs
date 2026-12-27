@@ -791,6 +791,14 @@ export const SCENES = {
     await higher(t, 400)
     await analyzed(t)
   },
+  'assistant-report': async (t) => {
+    await t.size(1240, 1500)
+    await t.open('vehicle', { lanes: ['WheelSpeedFL', 'BrakePressure'], view: [62, 72], bottom: 'assistant', list: false })
+    await analyzed(t)
+    await t.button('Report').click()
+    await t.page.frameLocator('.report-dialog iframe').locator('figure svg').waitFor({ timeout: 60_000 })
+    return t.dialog()
+  },
   'assistant-ask': async (t) => {
     await t.size(1240, 760)
     await t.open('vehicle', { lanes: ['WheelSpeedFL', 'BrakePressure'], view: [62, 72], bottom: 'assistant', list: false })

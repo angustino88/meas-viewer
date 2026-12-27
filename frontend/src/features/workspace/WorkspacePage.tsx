@@ -245,7 +245,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
                     )}
                     {canLog && used.bus && <div className="tab-body" hidden={bottom !== 'bus'}><BusPanel measurementId={id} filename={m.filename} groups={groups} mine={m.mine} /></div>}
                     {canLog && used.diagnostics && <div className="tab-body" hidden={bottom !== 'diagnostics'}><DiagnosticsPanel measurementId={id} filename={m.filename} mine={m.mine} /></div>}
-                    {bottom === 'assistant' && <div className="tab-body"><AssistantPanel measurementId={id} filename={m.filename} groups={groups} canLog={!!canLog} mine={m.mine} workspace={m.workspace_id} /></div>}
+                    {bottom === 'assistant' && <div className="tab-body"><AssistantPanel measurementId={id} recording={m} groups={groups} canLog={!!canLog} mine={m.mine} workspace={m.workspace_id} /></div>}
                   </section>
                 </Panel>
               </>

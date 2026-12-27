@@ -1961,7 +1961,9 @@ on the original samples, and the AI gets the result. After 12 steps at most, or 
 - **What the server checks:** only steps, signals, formulas and times that exist are taken from the answer. It cannot check whether a conclusion is right, and small models are wrong more often.
 - **Nothing is changed by itself.** A bookmark, signal or case is only made when somebody clicks.
 - **It has no internet.** It only knows the recording, the workspace, and what the model has learned in its training.
-- **Save report** writes one HTML file with the answer and all steps, without scripts or links to other servers.
+- **Report** opens the answer as one page, to read, **Print** or save with **Save report**: what people have confirmed, the causes, curves, fixes and all steps. The file is HTML with its pictures inside,
+  without scripts and without anything from other servers. Its only link to a server is the one that opens the recording in Meadas. The curves are up to 4 pictures with up to 8 signals each: first the signals that the AI wants to show,
+  then the events that a cause relies on, if they are not visible yet. They are read when the report is opened, for at most 60 s, and the AI does not get them. If they cannot be read, the report says why.
 - The browser asks for each step, so the assistant works while the recording is open in a tab. When it is closed, it goes on the next time that the person who asked opens the recording.
 - Everybody in the workspace can read the questions. Only who asked can stop and continue. Who asked, and who can edit the workspace, can delete.
 - A recording has up to 100 questions. When it is deleted for good, the answers go into the [archive](#knowledge) of the workspace as text.
@@ -1973,7 +1975,7 @@ of the first 20 bookmarks, causes that were ruled out with their reasons, the na
 **What is not sent:** curves and other lists of samples, frames, names of files (other recordings are called `R1`, `R2`) and of users. But the text of a bookmark, a document or
 a comment in the DBC file can have names in it. **Look only in** also holds for all steps: signals that it leaves out are not found, and findings about them are not told or counted.
 The AI is told how many signals are hidden, but not the text of the field, so that it does not take them for missing. A question is refused when no message and no channel of the recording fits.
-The answer and **Save report** show the text of the field.
+The answer and its report show the text of the field.
 
 **What it costs:** usually 5 to 13 questions to the AI, each with up to `AI_LIST_CHARS` characters of results. Old results are shortened when all together are longer. The
 [administration](#administration) lists it as **Assistant**. The model needs to follow a JSON schema and should be a larger one: small ones choose poor steps.

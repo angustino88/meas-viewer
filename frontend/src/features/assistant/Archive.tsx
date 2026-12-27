@@ -2,15 +2,14 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../../api/client'
 import type { KeptAnalysis, Outcome } from '../../api/types'
-import { download } from '../../shared/download'
 import { formatCount, formatSeconds, formatStart } from '../../shared/format'
 import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { groupsOf } from './archived'
 import { caseOf, LIKELIHOOD, offerText, OUTCOMES, ruledOut, timeOf } from './assistant'
 import { date, type KnowledgeView } from './KnowledgeDialog'
 import { patternsOf } from './pattern'
-import { reportName, reportPage } from './report'
-import { Step } from './Step'
+import { ReportButton } from './ReportButton'
+import { OutcomeTag, Step } from './Step'
 
 export interface ArchiveSearch { text: string; outcome: Outcome | null }
 type Go = (view: KnowledgeView) => void
@@ -69,7 +68,7 @@ export function Archived({ id, edit, go }: { id: string; edit: boolean; go: Go }
   const { recording: r, outcome } = x
   const { summary, causes, advice, offers, open: left } = x.result!
   const toggle = (step: string, on: boolean) => setOpen((now) => { const next = new Set(now); if (on) next.add(step); else next.delete(step); return next })
-  const evidence = (ids: string[]) => ids.map((step) => <button key={step} type="button" className="evidence" title={`Show what the assistant found in step ${step}`} onClick={() => {
+  const evidence = (ids: string[]) => ids.map((step) => <button key={step} type="button" className="evidence" title={`${x.steps.find((s) => s.id === step)?.title ?? 'Step'}: show what the assistant found`} onClick={() => {
     toggle(step, true)
     requestAnimationFrame(() => document.querySelector(`.archived [data-step="${CSS.escape(step)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
   }}>{step}</button>)
@@ -81,28 +80,31 @@ export function Archived({ id, edit, go }: { id: string; edit: boolean; go: Go }
     <article className="knowledge-entry archived">
       <header>
         <h3 className="lines">{x.question}</h3>
-        <IconButton icon="download" label="Save report" onClick={() => download(new Blob([reportPage(x, r.filename, groups)], { type: 'text/html' }), reportName(r.filename, x.question))} />
+        <ReportButton x={x} about={r} groups={groups} gone />
         {(edit || x.mine) && <IconButton icon="trash" label="Delete this answer" disabled={remove.isPending} onClick={() => { if (confirm('Delete this answer from the archive for everyone? It cannot be restored.')) remove.mutate() }} />}
       </header>
       <p className="muted small">{factsOf(x)}</p>
-      <p className="knowledge-marks"><span className="tag">{OUTCOMES[outcome]}</span>{x.outdated && <span className="tag outdated">Outdated</span>}{x.tags.map((t) => <span key={t} className="tag">{t}</span>)}</p>
+      <p className="knowledge-marks"><OutcomeTag outcome={outcome} />{x.outdated && <span className="tag outdated">Outdated</span>}{x.tags.map((t) => <span key={t} className="tag">{t}</span>)}</p>
       {failed && <Notice tone="error">{failed.message}</Notice>}
       {x.again && <p className="small">The same file is here again: <a href={`#/m/${x.again.id}`}>{x.again.filename}</a></p>}
       <div className="text answer-report">
-        <p className="lines">{summary}</p>
+        <p className="lines summary">{summary}</p>
         {!!causes.length && (
           <section>
             <h4>Possible causes</h4>
             {outcome === 'confirmed' && <p className="answer-outcome"><Icon name="check" size={14} /> <b>Confirmed.</b> {x.cause === null && 'It was something else. '}{x.case && <>See the case <button type="button" className="link" onClick={() => go({ show: 'entry', id: x.case!.id })}>{x.case.title}</button></>}</p>}
-            <ul>
+            <ul className="causes">
               {causes.map((c, i) => {
                 const out = x.ruled_out[i], was = outcome === 'confirmed' && x.cause === i
                 return (
                   <li key={i} className={out && !was ? 'ruled-out' : ''}>
-                    <span className={`likelihood ${was ? 'high' : out ? 'low' : c.likelihood}`}>{was ? 'This was it' : out ? 'Ruled out' : LIKELIHOOD[c.likelihood]}</span> <b>{c.title}</b> {evidence(c.evidence)}
-                    {out && <p className="lines">{ruledOut(out)}</p>}
-                    {c.why && <p className="lines">{c.why}</p>}
-                    {edit && !out && outcome !== 'confirmed' && <button type="button" className="link small" title="Write it into the knowledge, so that the next analysis finds it" onClick={() => writeCase(i)}>This was it: save as case</button>}
+                    <span className={`likelihood ${was ? 'was' : out ? 'low' : c.likelihood}`}>{was ? 'This was it' : out ? 'Ruled out' : LIKELIHOOD[c.likelihood]}</span>
+                    <div>
+                      <b>{c.title}</b> {evidence(c.evidence)}
+                      {out && <p className="lines">{ruledOut(out)}</p>}
+                      {c.why && <p className="lines">{c.why}</p>}
+                      {edit && !out && outcome !== 'confirmed' && <span className="cause-links"><button type="button" title="Write it into the knowledge, so that the next analysis finds it" onClick={() => writeCase(i)}><Icon name="check" size={14} /> This was it: save as case</button></span>}
+                    </div>
                   </li>
                 )
               })}
