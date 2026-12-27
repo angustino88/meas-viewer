@@ -90,7 +90,7 @@ export function Border({ name, at, resizing: { drag, done }, rows = '.row', befo
     from.current = null
   }
   function fit(e: { currentTarget: HTMLElement }) {
-    const range = document.createRange()
+    const range = e.currentTarget.ownerDocument.createRange()
     const table = e.currentTarget.closest('[role=table], [role=grid]')!
     const cells = [e.currentTarget.parentElement!.firstElementChild!, ...table.querySelectorAll(`${rows} > :nth-child(${before + at + 1})`)]
     const wanted = Math.max(...cells.map((cell) => {

@@ -1040,6 +1040,17 @@ click on **Δt ID** lists the longest gaps first: with one message chosen, these
 this message, and the list says which bytes and bits they are. Bytes count from 0, and bit 0 is the lowest of a byte. One digit is four
 bits, so a signal of one bit marks a whole digit. A second click takes the box away.
 
+**Its own window:** the symbol at the right end of the tabs opens the trace in a second window, for example on another screen. The symbol next to **Trace** in the details of
+**Diagnostics**, or `Ctrl`+click (`Cmd` on a Mac) on **Trace** there and in **Bus health**, does the same and shows these frames.
+
+- Both windows are one page: probes, filters, columns and bookmarks are the same. A click on a row in **Bus health** or in the **Messages** of **Diagnostics** moves the trace to its time. It shows the frames of this row too, as long as
+  the filter is still the one that such a row has set, and only with **Link to probe** in chronological order.
+- The trace goes back to its tab, at the same rows, when the window is closed. The window closes with the recording: also when another file is opened in the main window, or the page is loaded again.
+- There is one such window for each browser tab. If the browser blocks it, a note says so, and **Trace** opens in its tab.
+- The keys of the graph only work in the main window.
+
+**Coming back:** **Diagnostics** and **Bus health** keep the chosen row, its details, the order and the place in the list while another tab is open. They forget them when the panel is closed.
+
 **Pinned rows:** in fixed position, the pin in front of a row keeps it at the top. It stays there with every filter and sort order, and while the
 others are scrolled, as long as the pinned rows need less than half of the panel. They are in the order in which you pinned them,
 and are kept for each recording.

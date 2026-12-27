@@ -1,5 +1,8 @@
+import { usedWindow } from './windows'
+
 /** Without https, browsers only offer the old way to copy. */
 export async function copyText(text: string): Promise<boolean> {
+  const { navigator, document } = usedWindow() // a window without the focus must not copy
   try {
     await navigator.clipboard.writeText(text)
     return true

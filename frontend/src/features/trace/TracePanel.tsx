@@ -25,6 +25,7 @@ import { revealBytes } from './reveal'
 import { type MenuAt, RowMenu } from './RowMenu'
 import { nextSort } from './sort'
 import { changeFilter, changePlace, changeSorting, NO_FILTER, toggled, type TracePlace, useTrace, useTracePlace } from './state'
+import { BackButton } from './TraceWindow'
 import { canExpand, FrameDetails, idLength, nameLength, TraceRow, TraceSheet } from './TraceRow'
 
 const ROW = 23
@@ -108,7 +109,10 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
   const longestId = Math.max(0, ...items.map((i) => idLength(rowAt(i.index))))
   if (longestId > ids) setIds(longestId)
 
-  useEffect(() => {
+  const listed = useRef({ applied, sort })
+  useEffect(() => { // other rows. Not when the trace has just come here, from or into its own window
+    if (listed.current.applied === applied && listed.current.sort === sort) return
+    listed.current = { applied, sort }
     setBase(0)
     if (!led) changePlace({ open: [] })
     body.current?.scrollTo({ top: 0 })
@@ -432,6 +436,7 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
         <div className="tools-end">
           <span className="muted small">{fixed ? `${formatCount(top.length + rest.length)} rows${latest.data && top.length < pins.length ? `, ${pins.length - top.length} pinned without a frame yet,` : ''} at ${moment === null ? 'the end' : `${formatSeconds(moment)} s`}` : count.isFetching ? 'Counting…' : sort && blocks.some((b) => b.isLoading) ? 'Sorting…' : `${formatCount(total)}${filtered ? ` of ${formatCount(m.frame_count!)}` : ''} frames`}</span>
           <ColumnsButton of={TRACE} />
+          <BackButton />
         </div>
       </div>
       {!fixed && total > WINDOW && (

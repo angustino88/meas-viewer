@@ -45,6 +45,8 @@ import { NoAccess } from '../spaces/Access'
 import { choose } from '../spaces/spaces'
 import { resetTrace } from '../trace/state'
 import { TracePanel } from '../trace/TracePanel'
+import { OutButton, TraceIsAway, TraceWindow, WhereUsed } from '../trace/TraceWindow'
+import { closeTraceWindow, useTraceWindow } from '../trace/window'
 import { type Source } from './compare'
 import { DisplayMenu } from './DisplayMenu'
 import { Explorer } from './Explorer'
@@ -80,11 +82,15 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
   const others = useQueries({ queries: compared.map((c) => ({ queryKey: ['channels', c.id], queryFn: () => api.channels(c.id), staleTime: Infinity })) })
   const length = useWorkspace((s) => s.duration)
   const empty = useWorkspace((s) => !s.panes.length)
-  const { list, bottom, together, notice, listed } = useLayout()
+  const { list, bottom, together, notice, listed, marking } = useLayout()
+  const away = useTraceWindow((s) => !!s.win) // the trace
+  // These show a row in the trace. Then they are only hidden, so that they are as before when one comes back.
+  const [used, setUsed] = useState({ bus: false, diagnostics: false })
+  if ((bottom === 'bus' || bottom === 'diagnostics') && !used[bottom]) setUsed({ ...used, [bottom]: true })
   const setBottom = (bottom: BottomPanel | null) => useLayout.setState({ bottom })
 
   useEffect(() => {
-    const clear = () => { reset(); resetEvents(); resetBus(); resetDiagnostics(); resetXy(); resetValues(); resetVehicle(); stopPlay(); resetTrace(); resetLive(); resetAssistant() }
+    const clear = () => { reset(); resetEvents(); resetBus(); resetDiagnostics(); resetXy(); resetValues(); resetVehicle(); stopPlay(); closeTraceWindow(); resetTrace(); resetLive(); resetAssistant() }
     clear()
     return () => { void leaveSession(id); clear() }
   }, [id, reset])
@@ -212,10 +218,11 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
                     <div className="tabs">
                       <Tabs canLog={!!canLog} assistant={hasAi || asked} open={bottom} />
                       {bottom === 'statistics' && <StatisticsTools measurementId={id} filename={m.filename} />}
+                      {bottom === 'trace' && <OutButton />}
                       {isMoving(bottom) && <button type="button" className="toggle" aria-pressed={together} title={hint('together')} onClick={() => run('together')}>Side by side</button>}
                       <IconButton icon="close" label="Close panel" onClick={() => setBottom(null)} />
                     </div>
-                    {canLog && <div className="tab-body" hidden={bottom !== 'trace'}><TracePanel m={m} groups={groups} shown={bottom === 'trace'} /></div>}
+                    {canLog && <div className="tab-body" hidden={bottom !== 'trace'}>{away ? <TraceIsAway /> : <TracePanel m={m} groups={groups} shown={bottom === 'trace'} />}</div>}
                     {bottom === 'statistics' && <div className="tab-body"><StatisticsTable measurementId={id} /></div>}
                     {bottom === 'events' && <div className="tab-body"><EventsPanel measurementId={id} groups={channels.data} workspace={m.mine ? m.workspace_id : null} /></div>}
                     {bottom === 'bookmarks' && <div className="tab-body"><BookmarksPanel measurementId={id} mine={m.mine} /></div>}
@@ -234,8 +241,8 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
                         )}
                       </div>
                     )}
-                    {canLog && bottom === 'bus' && <div className="tab-body"><BusPanel measurementId={id} filename={m.filename} groups={groups} mine={m.mine} /></div>}
-                    {canLog && bottom === 'diagnostics' && <div className="tab-body"><DiagnosticsPanel measurementId={id} filename={m.filename} mine={m.mine} /></div>}
+                    {canLog && used.bus && <div className="tab-body" hidden={bottom !== 'bus'}><BusPanel measurementId={id} filename={m.filename} groups={groups} mine={m.mine} /></div>}
+                    {canLog && used.diagnostics && <div className="tab-body" hidden={bottom !== 'diagnostics'}><DiagnosticsPanel measurementId={id} filename={m.filename} mine={m.mine} /></div>}
                     {bottom === 'assistant' && <div className="tab-body"><AssistantPanel measurementId={id} filename={m.filename} groups={groups} canLog={!!canLog} mine={m.mine} workspace={m.workspace_id} /></div>}
                   </section>
                 </Panel>
@@ -244,6 +251,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
           </PanelGroup>
         </Panel>
       </PanelGroup>
+      {canLog && <TraceWindow title={`Trace of ${m.filename}`}><TracePanel m={m} groups={groups} shown /><Toast /></TraceWindow>}
       <Toast />
       <ShortcutHelp />
       <TimeDialog />
@@ -254,7 +262,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
       <OpenFilesDialog shown={m} />
       <SearchDialog measurementId={id} groups={groups} />
       <ComputedDialog measurementId={id} groups={groups} mine={m.mine} />
-      <BookmarkDialog measurementId={id} mine={m.mine} />
+      <WhereUsed of={marking}><BookmarkDialog measurementId={id} mine={m.mine} /></WhereUsed>
       <Palette sources={sources} />
     </div>
   )
