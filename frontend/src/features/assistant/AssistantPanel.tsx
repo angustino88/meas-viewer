@@ -134,6 +134,7 @@ function Answer({ id, place, know }: { id: string; place: Place; know: OpenKnowl
         {(x.mine || mine) && <IconButton icon="trash" label="Delete this question and its answer" disabled={remove.isPending} onClick={() => { if (confirm('Delete this question and its answer?')) remove.mutate() }} />}
       </div>
       {x.tags.length > 0 && <p className="muted small answer-tags">Knowledge for {x.tags.join(', ')}</p>}
+      {x.where && <p className="muted small answer-tags" title="The assistant did not see signals of other messages and channels">Look only in {x.where}</p>}
       {failed && <Notice tone="error">{failed.message}</Notice>}
       {x.state === 'failed' && <Notice tone="error">{x.error}</Notice>}
       {running && problem && <Notice tone="warning">{problem} It is tried again.</Notice>}

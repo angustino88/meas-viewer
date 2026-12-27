@@ -12,6 +12,7 @@ import json
 import math
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
+from functools import cached_property
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
@@ -119,6 +120,30 @@ class Tools:
 
     # ------------------------------------------------------------ signals
 
+    @cached_property
+    def signal_counts(self) -> tuple[int, int, int]:
+        """All signals with samples, their groups, and how many of them the AI may see"""
+        rows = self.s.execute(
+            select(ChannelGroup.name, ChannelGroup.source, func.count())
+            .join(Signal)
+            .where(ChannelGroup.measurement_id == self.m.id, ChannelGroup.sample_count > 0)
+            .group_by(ChannelGroup.id, ChannelGroup.name, ChannelGroup.source)
+        ).all()
+        seen = sum(n for name, source, n in rows if self.may_see(name, source))
+        return sum(n for *_, n in rows), len(rows), seen
+
+    def hidden(self) -> str:
+        """Else the AI says that signals or the DBC file are missing, which is wrong."""
+        count, _, seen = self.signal_counts
+        if seen == count:
+            return ""
+        some = f"only {seen}" if seen else "none"
+        return (
+            f"With “Look only in”, the user lets you see {some} of the {count} signals of this "
+            "recording. What you do not find can be among the hidden ones. Then say that “Look "
+            "only in” has to be changed, not that signals or a DBC file are missing."
+        )
+
     def short(self, signal_id: str) -> str:
         """S1 for the first signal that the AI gets to know"""
         for name, i in self.known.items():
@@ -174,10 +199,13 @@ class Tools:
             self.s, self.m.id, text, self.where, MOST_FOUND, memory
         )  # fmt: skip
         if not found:
-            return Result(
+            told = (
                 f"None of the {of} signals has one of these words in its name, message or comment. "
                 "Try other words, abbreviations or another language."
+                if of
+                else "There are no signals to search, so other words do not help."
             )
+            return Result(f"{told} {self.hidden()}".strip())
         lines = ["signal|name|message|unit|comment|states|channel"]
         for x, alike in found:
             told = next((e for e in memory if e.known > 0 and e.number(x) is not None), None)
@@ -390,9 +418,12 @@ class Tools:
             if error := jobs.ensure(self.s, self.m.id, "bus"):
                 raise ServiceError(409, f"The bus health could not be calculated: {error}")
             raise Waiting
-        rows = sorted(_bus_lines(bus, self.may_see), key=lambda x: x[0])
+        everything, bus = bus, _allowed(bus, self.may_see)
+        rows = sorted(_bus_lines(bus), key=lambda x: x[0])
         counts = ", ".join(f"{kind} {n}" for kind, n in findings.count(bus, 2).items())
         lines = [f"Findings by kind: {counts or 'none'}"]
+        if any(len(bus[x]) < len(everything[x]) for x in _BUS_PARTS):
+            lines.append("With “Look only in”, the user hides other messages or channels from you.")
         if len(rows) > MOST_LINES:
             lines.append(f"The first {MOST_LINES} of {len(rows)} lines:")
         lines += [text for _, _, text in rows[:MOST_LINES]]
@@ -509,7 +540,23 @@ def _state(x: Signal, value: float) -> str:
     return f"{_number(value)} ({text})" if text else _number(value)
 
 
-def _bus_lines(bus: dict, may_see: Callable[[str, str], bool]) -> list[tuple[int, int, str]]:
+_BUS_PARTS = ("channels", "messages", "pdus")
+
+
+def _allowed(bus: dict, may_see: Callable[[str, str], bool]) -> dict:
+    """Only the channels and messages that the AI may see, so that it is not told of others"""
+
+    def seen(x: dict, name: str) -> bool:
+        return may_see(name, buses.channel_name(x["channel"]))
+
+    return bus | {
+        "channels": [x for x in bus["channels"] if seen(x, "")],
+        "messages": [x for x in bus["messages"] if seen(x, x["name"] or f"0x{x['can_id']:X}")],
+        "pdus": [x for x in bus["pdus"] if seen(x, x["name"])],
+    }
+
+
+def _bus_lines(bus: dict) -> list[tuple[int, int, str]]:
     """One line for each kind of finding of a message, with the first and the last time of it."""
     rows: list[tuple[int, int, str]] = []
 
@@ -521,8 +568,6 @@ def _bus_lines(bus: dict, may_see: Callable[[str, str], bool]) -> list[tuple[int
 
     for c in bus["channels"]:
         name = buses.channel_name(c["channel"])
-        if not may_see("", name):
-            continue
         add(name, "no frames from any message", c["silences"])
         for x in c["errors"]["list"]:
             types = ", ".join(t["type"] for t in x["types"])
@@ -533,10 +578,7 @@ def _bus_lines(bus: dict, may_see: Callable[[str, str], bool]) -> list[tuple[int
             add(name, f"controller {state}", [x for x in states if x["state"] == state])
     contents = [(m["name"] or f"0x{m['can_id']:X}", m) for m in bus["messages"]]
     for name, m in [*contents, *((m["name"], m) for m in bus["pdus"])]:
-        channel = buses.channel_name(m["channel"])
-        if not may_see(name, channel):
-            continue
-        about = f"{name} on {channel}"
+        about = f"{name} on {buses.channel_name(m['channel'])}"
         gaps = [x for x in m.get("gaps", ()) if x["missing"] >= 2]
         add(about, f"gaps, up to {max((x['missing'] for x in gaps), default=0)} frames missing",
             gaps)  # fmt: skip

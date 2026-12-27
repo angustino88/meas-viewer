@@ -163,6 +163,59 @@ def test_only_what_the_ai_may_see(client, blf, endpoint):
     assert "EngineTorque" in asked and "EngineSpeed" in asked
     for hidden in ("Gear", "VehicleSpeed", "BrakeActive", "VehicleMotion", "Steering"):
         assert hidden not in asked
+    # Else it says that the DBC file is missing.
+    assert a["where"] == "Engine*" and "signals of this recording" in endpoint.question(0)
+    assert "Findings by kind: " in a["steps"][1]["text"]
+    assert "hides other messages" in a["steps"][1]["text"]
+
+
+def test_a_limit_that_hides_the_wanted_signal(client, blf, endpoint):
+    endpoint.says(action("find_signals", text="gear"), FINISH, report())
+    a = run(client, blf["id"], ask(client, blf["id"], where="Engine*"))
+    told = a["steps"][0]["text"]
+    assert told.startswith("None of the") and "“Look only in” has to be changed" in told
+    # The names in it can be confidential.
+    assert "Engine*" not in endpoint.question(0)
+    endpoint.says(action("find_signals", text="xylophone"), FINISH, report())
+    a = run(client, blf["id"], ask(client, blf["id"]))
+    assert a["where"] == "" and "Look only in" not in endpoint.question()
+
+
+def test_a_limit_from_another_recording(client, blf, endpoint):
+    r = client.post(url(blf["id"]), json={"question": QUESTION, "where": "ESP*, Nothing"})
+    assert r.status_code == 400 and "“Look only in” is “ESP*, Nothing”" in r.json()["detail"]
+    assert endpoint.asked == [] and client.get(url(blf["id"])).json() == []
+
+
+def test_when_the_status_of_the_acc_changes(client, endpoint):
+    """The sample recording, with the findings that the AI has taken for a missing DBC file"""
+    from pathlib import Path
+
+    folder = Path(__file__).parents[2] / "docs" / "example"
+    mid = upload_ready(client, folder / "vehicle.blf")["id"]
+    files = f"{API}/measurements/{mid}/databases"
+    for x in client.get(files).json():  # attached by itself, after another test had the same ID
+        client.delete(f"{files}/{x['id']}")
+    dbc = client.post(
+        f"{API}/databases", files={"file": ("vehicle.dbc", (folder / "vehicle.dbc").read_bytes())}
+    )
+    body = {"database_id": dbc.json()["id"], "can_channel": 1}
+    assert client.post(files, json=body).status_code == 201
+    active = {"signal": "ACC_Status", "operator": "=", "value": "Active"}
+    endpoint.says(
+        action("find_signals", text="ACC status"),
+        action("find_events", conditions=[active]),
+        *(action("bus_findings"), FINISH, report()),
+    )
+    found, events, bus = run(client, mid, ask(client, mid))["steps"]
+    assert "|ACC_Status|ACC_Info|" in found["text"] and "1=Standby, 2=Active" in found["text"]
+    assert [round(x["start_ns"] / 1e9, 1) for x in events["ranges"]] == [14.0, 43.0]
+    assert "invalid 416" in bus["text"]
+    # Findings about hidden messages are not counted either.
+    endpoint.says(action("bus_findings"), FINISH, report())
+    (bus,) = run(client, mid, ask(client, mid, where="ACC_Info"))["steps"]
+    assert bus["text"].startswith("Findings by kind: invalid 1\n") and "hides other" in bus["text"]
+    client.delete(f"{API}/measurements/{mid}")
 
 
 def test_statistics_of_a_part(one_step):

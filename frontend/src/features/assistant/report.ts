@@ -22,6 +22,7 @@ export function reportPage(x: Analysis, filename: string, groups: Group[]): stri
 <h1>${e(x.question)}</h1>
 <p class="muted">Recording ${e(filename)} · asked by ${e(x.by)} · ${e(new Date(x.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }))}</p>
 ${x.tags.length ? `<p class="muted">Knowledge for ${e(x.tags.join(', '))}</p>
+` : ''}${x.where ? `<p class="muted">Look only in ${e(x.where)}</p>
 ` : ''}<p class="muted">Written by an AI from the results below. It can be wrong, so please check it.</p>
 ${result ? `${lines(result.summary)}
 ${part('Possible causes', result.causes.map((c, i) => `<h3>${e(c.title)} <span class="muted">(${x.ruled_out[i] ? 'ruled out' : LIKELIHOOD[c.likelihood].toLowerCase()})</span></h3>${x.ruled_out[i] ? `<p class="lines">${e(ruledOut(x.ruled_out[i]))}</p>` : ''}${lines(c.why)}${evidence(c.evidence)}`))}

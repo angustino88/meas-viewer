@@ -600,7 +600,7 @@ export type Offer = { title: string } & (
 export interface Cause { title: string; why: string; likelihood: 'high' | 'medium' | 'low'; evidence: string[] }
 export interface Advice { kind: 'fix' | 'test'; text: string; why: string; evidence: string[] }
 export interface AnalysisResult { summary: string; causes: Cause[]; advice: Advice[]; offers: Offer[]; open: string[] }
-export interface Analysis extends AnalysisRow { tags: string[]; error: string | null; steps: AnalysisStep[]; most_steps: number; result: AnalysisResult | null; ruled_out: Record<number, { by: string; note: string; at: string }> }
+export interface Analysis extends AnalysisRow { tags: string[]; where: string; error: string | null; steps: AnalysisStep[]; most_steps: number; result: AnalysisResult | null; ruled_out: Record<number, { by: string; note: string; at: string }> }
 export interface AnalysisInput { question: string; where: string; tags: string[]; signals: string[]; start_ns?: number; end_ns?: number }
 export type Match =
   | { status: 'found'; how: 'same' | 'link'; signal: MatchedSignal }
