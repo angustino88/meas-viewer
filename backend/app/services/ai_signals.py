@@ -471,8 +471,26 @@ def by_words(
     # In turn, so that many good comments do not take the places of all good names.
     ranked = [found.ranked(_Topic(text, (), words=x), pieces, most) for x in (frozenset(), meant)]
     chosen = [found.rows[i] for i in islice(_in_turn(ranked), most)]
+    chosen = list({x.id: x for x in [*_exactly(found.rows, chosen, text), *chosen]}.values())[:most]
     alike = Counter(_shape(x) for x in found.rows)
     return [(x, alike[_shape(x)]) for x in chosen], signals.count
+
+
+def _exactly(rows: list[Row], chosen: list[Row], text: str) -> list[Row]:
+    """Of signals that only differ in a number, one stands for all. But who writes Obj2_Class, or
+    "class of object 2", wants this one."""
+    names = set(re.split(r"[\s,;]+", text.casefold()))
+    if same := [x for x in rows if x.name.casefold() in names]:
+        return same
+    numbers = set(map(int, _DIGITS.findall(text)))
+    if not numbers:
+        return []
+    found: dict[tuple, list[Row]] = {_shape(x): [] for x in chosen}
+    for x in rows:
+        like = found.get(_shape(x))
+        if like is not None and numbers <= set(map(int, _DIGITS.findall(f"{x.name} {x.group}"))):
+            like.append(x)
+    return [x for like in found.values() for x in like[:3]]
 
 
 # ---------------------------------------------------------------- what people have confirmed

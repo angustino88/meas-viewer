@@ -59,6 +59,7 @@ MOST_REPEATED = 2  # steps that were done before. Then it does not know what els
 MOST = 100  # analyses of a recording
 MOST_SHOWN = 20  # signals of the graph, and bookmarks, that it knows from the start
 MOST_KNOWN = 5  # solved cases that it is told, because their pattern is there
+MOST_NOTES = 2000  # letters
 SHORTENED = 600  # letters of an old result, when all together are too long
 OF_ONE = 5  # one result can have this part of the question
 GIVE_UP = timedelta(minutes=10)  # so long a step waits for signals or a job
@@ -67,6 +68,8 @@ ACTIONS = {
     "search_knowledge": "Search the knowledge",
     "find_signals": "Find signals",
     "statistics": "Statistics",
+    "state_changes": "Changes of states",
+    "what_changed": "What changed",
     "find_events": "Search events",
     "other_recordings": "Search other recordings",
     "bus_findings": "Bus health",
@@ -93,6 +96,7 @@ Match = Annotated[str, BeforeValidator(lambda x: "any" if x == "any" else "all")
 
 
 class _Action(ai.Answer):
+    notes: Text = ""  # first, so that it thinks before it chooses
     why: Text = ""
     action: Annotated[Text, Field(json_schema_extra={"enum": list(ACTIONS)})]
     text: Text = ""
@@ -156,27 +160,46 @@ brackets after a title say what it is for, such as a project, a vehicle or a ver
 - find_signals: `text` with words that the names, messages or comments of the wanted signals could \
 contain, also abbreviations and other languages, such as "brake brems pressure druck". One \
 topic at a time. The signals get short names such as S1, which the other actions need.
+Of signals that only differ in a number, one is listed for all. Search for the full name with the \
+other number to get another one.
 - statistics: `signals`, and `start_s` and `end_s` for a part of the recording. Minimum and \
 maximum with their times, mean and standard deviation, or how often each state was there.
+- state_changes: `signals` with states, and `start_s` and `end_s` for a part. When each state \
+began, such as from standby to active.
+- what_changed: `start_s` and `end_s` of the moment when something went wrong. Compares all \
+signals with the time right before it, and lists new states and the values that moved most, also \
+those that you did not think of. In a recording with very many signals, `text` says which ones to \
+compare.
 - find_events: `conditions`, each with `signal`, `operator` (<, <=, =, !=, >=, > or invalid) and \
-`value`, a number or the text of a state. `match` says whether all or any of them must be true, \
+`value`: a number, the text of a state, or another signal such as "S1" or "0.8 * S1". `match` says \
+whether all or any of them must be true, \
 and `least_s` for how long. With `signals`, it also tells the values of these during each event.
 - other_recordings: the same `conditions`, `match` and `least_s` in the newest other recordings of \
 the team, to see whether something is new or always there.
 - bus_findings: missing frames, wrong counters and checksums, invalid values and error frames.
 - trouble_codes: the DTCs that a tester has read during the recording.
+In statistics, state_changes and conditions, a formula can stand for a signal, such as "S2 - S1", \
+"abs(S3)", "derivative(S1)" or "true_for(S4 == 1)". Formulas know + - * / **, comparisons, and, \
+or, not, and {FUNCTION_NAMES}. In them, a state is its number.
 - finish: when you can answer the question, or when nothing more would help.
 
 How to work:
 - Begin with the knowledge, because the team may have seen this before. Then find the signals.
 - Think of several possible causes. For each, look for what would prove it wrong, not only for \
 what fits.
+- When you know the time of the problem, use what_changed there. What changed first is often \
+closer to the cause than what changed most.
+- A signal can be wrong itself. Compare it with others that measure the same or must fit to it, \
+such as the four wheel speeds, or a request and the actual value.
 - Look at the time right before and during an event, and compare it with a time without it.
 - A limit from the knowledge is better than one that you assume.
 - If the pattern of a solved case is in this recording, check first whether its cause fits here \
 too. The same pattern can have another cause, so look for what speaks against it.
 - Causes that people have ruled out for this recording were wrong. Look for others.
 - Do not do the same twice. If an action finds nothing, try other words or limits.
+- `notes` are only for you, and you get them back in the next turn: the possible causes, what \
+speaks for and against each one so far, and what is still to be checked. At most 6 short \
+sentences.
 - `why` says in one short sentence what you want to know with this step, in the language of the \
 question.
 - Fields that the action does not use stay empty.
@@ -195,7 +218,8 @@ cause, the list is empty. Leave out what people have ruled out for this recordin
 in the DBC file, and "test" for a measurement or check to do next. Say exactly what, where and how.
 - `offers`: at most 5 things that the user can open in the tool with one click. `kind` is \
 "signals" to see `signals` in the graph, with `start_s` and `end_s` for the time to look at, \
-"events" to search for `conditions`, "bookmark" to mark the time from `start_s` to `end_s` with \
+"events" to search for `conditions`, here only with signals, numbers and states, "bookmark" to \
+mark the time from `start_s` to `end_s` with \
 the title as its text, or "formula" for a new signal that is calculated with `formula`, such as \
 "S1 - S2", and has the `unit`. Formulas know + - * / **, comparisons, and, or, not, and \
 {FUNCTION_NAMES}. `title` says what it is good for. Use the short names of signals here, such as S1.
@@ -421,9 +445,10 @@ def ask_twice[T: ai.Answer](rules: str, question: str, answer: type[T], asker: a
 
 
 def _new_step(x: _Action, steps: list[dict]) -> dict:
-    asked = x.model_dump(exclude={"why"})
+    asked = x.model_dump(exclude={"notes", "why"})
     step = {
         "id": f"E{len(steps) + 1}", "action": x.action, "why": x.why.strip()[:500],
+        "notes": x.notes.strip()[:MOST_NOTES],
         "asked": asked, "title": ACTIONS.get(x.action, x.action[:40]), "state": "waiting",
         "since": utcnow().isoformat(), "memo": {}, **asdict(Result("")),
     }  # fmt: skip
@@ -445,6 +470,8 @@ def _carry_out(step: dict, tools: Tools) -> None:
         found = Result("This took too long, because the signals or the bus are still being read.")
     except ServiceError as e:
         found = Result(e.message)
+    finally:
+        tools.close()
     most = max(get_settings().ai_list_chars // OF_ONE, 1000)
     if len(found.text) > most:
         found.text = f"{found.text[:most]}\n… (cut off, because it is too long)"
@@ -463,6 +490,10 @@ def _run(x: _Action, tools: Tools) -> Result:
             return tools.find_signals(x.text)
         case "statistics":
             return tools.statistics(x.signals, start, end)
+        case "state_changes":
+            return tools.state_changes(x.signals, start, end)
+        case "what_changed":
+            return tools.what_changed(x.text, start, start + 10**9 if x.end_s is None else end)
         case "find_events":
             return tools.find_events(x.conditions, x.match, least, x.signals)
         case "other_recordings":
@@ -483,17 +514,26 @@ def _detail(x: _Action, tools: Tools) -> str:
         except ServiceError:
             return short
 
+    def value(text: str) -> str:
+        return re.sub(r"\bS\d+\b", lambda x: name(x[0]), text)
+
     if x.action in ("search_knowledge", "find_signals"):
         return x.text
     parts = []
     if x.conditions:
         word = " and " if x.match == "all" else " or "
         parts.append(
-            word.join(f"{name(c.signal)} {c.operator} {c.value}".strip() for c in x.conditions)
+            word.join(
+                f"{name(c.signal)} {c.operator} {value(c.value)}".strip() for c in x.conditions
+            )
         )
     if x.signals:
         parts.append(", ".join(map(name, x.signals)))
-    if x.action == "statistics" and (x.start_s is not None or x.end_s is not None):
+    if x.action == "what_changed" and x.text.strip():
+        parts.append(x.text.strip())
+    if x.action in ("statistics", "state_changes", "what_changed") and (
+        x.start_s is not None or x.end_s is not None
+    ):
         end = "the end" if x.end_s is None else seconds(to_ns(x.end_s, 0))
         parts.append(f"{seconds(to_ns(x.start_s, 0))} to {end}")
     return "; ".join(parts)
@@ -595,7 +635,8 @@ def _told(steps: list[dict]) -> str:
         room = max(room - len(text), 0)
         asked = f"{x['action']} ({x.get('detail', '')})" if x.get("detail") else x["action"]
         parts.append(f"{x['id']}: {asked}\nWhy: {x['why']}\nResult:\n{text}")
-    return "Steps so far:\n\n" + "\n\n".join(reversed(parts))
+    notes = f"\n\nYour notes so far:\n{last}" if (last := steps[-1].get("notes")) else ""
+    return "Steps so far:\n\n" + "\n\n".join(reversed(parts)) + notes
 
 
 # ---------------------------------------------------------------- the report
@@ -657,6 +698,8 @@ def _offer(x: _Offer, tools: Tools, m: Measurement) -> dict[str, Any]:
             return {"kind": x.kind, "signals": [y.id for y in tools.signals(x.signals)], **time}
         case "events":
             conditions = tools.conditions(x.conditions, read=False)
+            if tools.formulas:
+                raise ServiceError(400, "The event search has no formulas.")
             return {
                 "kind": x.kind,
                 "conditions": [

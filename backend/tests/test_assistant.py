@@ -1,6 +1,7 @@
 """The assistant, with an AI that answers what the test tells it to."""
 
 import json
+import re
 
 import pytest
 from conftest import API, signals_by_name, upload_ready, wait_for
@@ -216,6 +217,137 @@ def test_when_the_status_of_the_acc_changes(client, endpoint):
     (bus,) = run(client, mid, ask(client, mid, where="ACC_Info"))["steps"]
     assert bus["text"].startswith("Findings by kind: invalid 1\n") and "hides other" in bus["text"]
     client.delete(f"{API}/measurements/{mid}")
+
+
+def test_a_formula_instead_of_a_signal(one_step):
+    twice, plain, less, same, state = one_step(
+        "speed",
+        action("statistics", signals=["2 * VehicleSpeed", "S1"]),
+        action("statistics", signals=["S1 - VehicleSpeed"]),
+        action("find_events", signals=["S1 + 1"], conditions=[
+            {"signal": "S1", "operator": "<", "value": "S1 * 2 - 40"}]),
+        action("find_events", conditions=[{"signal": "S1 * 2 - S1", "operator": "=",
+                                           "value": "S1"}]),
+        action("statistics", signals=["S1 > 20"]),
+    )  # fmt: skip
+    doubled, single = (
+        [float(x) for x in re.findall(r"(?:min|max) (\S+) at", line)]
+        for line in twice["text"].splitlines()
+    )
+    assert doubled == [2 * x for x in single] and "2 * VehicleSpeed: min" in twice["text"]
+    assert len(twice["signals"]) == 1, "only signals that the graph can show"
+    assert plain["text"].startswith("S1 VehicleSpeed"), "a name with its short one is no formula"
+    assert "Searched: VehicleSpeed - (VehicleSpeed * 2 - 40) < 0" in less["text"]
+    assert less["detail"] == "VehicleSpeed < VehicleSpeed * 2 - 40; VehicleSpeed + 1"
+    assert less["ranges"] and less["search"] is None, "a pattern of a case has no formulas"
+    assert "; VehicleSpeed + 1 " in less["text"] and "True 1 times" in same["text"]
+    assert "(true) " in state["text"] and "(false) " in state["text"]
+
+
+def test_wrong_formulas_are_told_to_the_ai(one_step):
+    steps = one_step(
+        "speed",
+        action("statistics", signals=["S1 - S99"]),
+        action("statistics", signals=["abs(S1"]),
+        action("statistics", signals=["S1 - foo(S1) * S2"]),
+        action("find_events", conditions=[{"signal": "S1", "operator": "<", "value": "S99"}]),
+    )
+    told = [x["text"] for x in steps]
+    assert "no signal “S99”" in told[0] and "is not complete" in told[1]
+    assert "no function foo" in told[2] and "no state “S99”" in told[3]
+
+
+def test_formulas_in_other_recordings_and_proposals(client, blf, samples, endpoint):
+    upload_ready(client, samples / "sample.mf4")
+    faster = [{"signal": "VehicleSpeed * 2", "operator": ">=", "value": "VehicleSpeed"}]
+    endpoint.says(
+        action("find_signals", text="vehicle speed"),
+        action("other_recordings", conditions=faster),
+        FINISH,
+        report(offers=[{"kind": "events", "title": "Not possible", "conditions": faster}]),
+    )
+    a = run(client, blf["id"], ask(client, blf["id"]))
+    assert "true 1 times" in a["steps"][1]["text"], a["steps"][1]["text"]
+    assert a["result"]["offers"] == []
+    from app.api.deps import get_storage
+
+    assert not list(get_storage().tmp.glob("assistant-*"))
+
+
+def test_when_states_change(one_step):
+    changes, part = one_step(
+        "brake speed",
+        action("state_changes", signals=["BrakeActive", "VehicleSpeed", "VehicleSpeed > 20"]),
+        action("state_changes", signals=["BrakeActive"], start_s=1, end_s=1.5),
+    )
+    brakes, speed, fast = changes["text"].splitlines()
+    assert "S1 BrakeActive: " in brakes and "0 (Released) from " in brakes
+    assert "has no states" in speed and "VehicleSpeed > 20: changes" in fast
+    assert part["text"].count(" from ") == 1 and "from 1 s" in part["text"]
+    assert part["detail"] == "BrakeActive; 1 s to 1.5 s"
+
+
+@pytest.fixture(scope="module")
+def drive(client):
+    from pathlib import Path
+
+    folder = Path(__file__).parents[2] / "docs" / "example"
+    mid = upload_ready(client, folder / "vehicle.blf")["id"]
+    files = f"{API}/measurements/{mid}/databases"
+    if not client.get(files).json():
+        content = (folder / "vehicle.dbc").read_bytes()
+        dbc = client.post(f"{API}/databases", files={"file": ("vehicle.dbc", content)})
+        body = {"database_id": dbc.json()["id"], "can_channel": 1}
+        assert client.post(files, json=body).status_code == 201
+    yield mid
+    client.delete(f"{API}/measurements/{mid}")
+
+
+def test_what_has_changed_at_a_moment(client, drive, endpoint):
+    """The radar becomes blind, and all functions that need it stop. The AI has not asked for it."""
+    endpoint.says(
+        action("what_changed", start_s=86),
+        action("what_changed", text="camera temperature", start_s=50, end_s=50.5),
+        action("what_changed"),
+        action("find_signals", text="WheelSpeedFL VehicleSpeed"),
+        action("find_events", conditions=[
+            {"signal": "WheelSpeedFL", "operator": "<", "value": "VehicleSpeed - 8"}]),
+        *(FINISH, report()),
+    )  # fmt: skip
+    a = run(client, drive, ask(client, drive))
+    blind, hot, nothing, _, locked = a["steps"]
+    assert blind["detail"] == "86 s to the end" or blind["detail"] == "86 s to 87 s"
+    lines = blind["text"].splitlines()
+    assert lines[0].startswith("86 s to 87 s, compared with 85 s to 86 s.")
+    status = next(x for x in lines if "ACC_Status" in x)
+    assert "before 1 (Standby); 4 (Not available) from 86.054 s" in status
+    moved = lines[lines.index(next(x for x in lines if x.startswith("Values"))) + 1]
+    assert "Radar_Blind (RadarHeader): before 0; then 0 to 1" in moved
+    assert "Object_" not in blind["text"].split("Of numbered signals")[0]
+    assert "Cam_HighTemperature" in hot["text"] and "ACC_Status" not in hot["text"]
+    assert "needs `start_s`" in nothing["text"]
+    assert [round(x["start_ns"] / 1e9, 1) for x in locked["ranges"]] == [66.4, 67.1]
+
+
+def test_too_many_signals_to_compare(one_step, monkeypatch):
+    monkeypatch.setattr(agent_tools, "MOST_COMPARED", 2)
+    all_, some = one_step(
+        "", action("what_changed", start_s=2), action("what_changed", start_s=2, text="speed")
+    )
+    assert "too many to compare" in all_["text"] and "compared with" in some["text"]
+
+
+def test_the_ai_gets_its_notes_back(client, blf, endpoint):
+    endpoint.says(
+        {**action("find_signals", text="speed"), "notes": "1. The pedal is stuck."},
+        {**action("bus_findings"), "notes": "2. It is the driver."},
+        *(FINISH, report()),
+    )
+    a = run(client, blf["id"], ask(client, blf["id"]))
+    asked = [x["messages"][1]["content"] for x in endpoint.asked]
+    assert "Your notes so far" not in asked[0] and "The pedal is stuck." in asked[1]
+    assert "It is the driver." in asked[-1] and "The pedal is stuck." not in asked[-1]
+    assert a["state"] == "done"
 
 
 def test_statistics_of_a_part(one_step):

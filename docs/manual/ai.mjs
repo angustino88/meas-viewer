@@ -35,7 +35,7 @@ const STEPS = [
     action: 'find_events', why: 'When is the front left wheel much slower than the front right one?',
     conditions: [{ signal: S('WheelSpeedFL'), operator: '<', value: '10' }, { signal: S('WheelSpeedFR'), operator: '>', value: '12' }], signals: [S('BrakePressure'), S('WheelSpeedRL')],
   }),
-  (S) => ({ action: 'statistics', signals: [S('BrakePressure'), S('BrakePedalPressure')], start_s: 65, end_s: 69, why: 'Is it the pressure of the driver alone?' }),
+  () => ({ action: 'what_changed', start_s: 66.4, end_s: 67.2, why: 'What else is different at this moment, for example the brakes?' }),
   (S) => ({
     action: 'other_recordings', why: 'Does it also happen on other drives with this car?',
     conditions: [{ signal: S('WheelSpeedFL'), operator: '<', value: '10' }, { signal: S('WheelSpeedFR'), operator: '>', value: '12' }],

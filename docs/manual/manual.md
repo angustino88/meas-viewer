@@ -1488,13 +1488,16 @@ It chooses from these steps, at most 12 for a question:
 - search the knowledge of the workspace
 - find signals by their names, messages and comments
 - minimum, maximum, mean and states of signals, also for a part of the time
+- list when a state changes, for example when the ACC goes from standby to active
+- compare a moment with the time right before it, for all signals of the recording. So it also finds a cause that nobody has asked for, such as a blind radar. In a recording with more than 2,000 signals, it first chooses which ones to compare
 - search events, and read the values of other signals during them
+- calculate with signals, and compare one with another: when is a wheel 8 km/h slower than the car?
 - search for the same in up to 10 other recordings of the workspace
 - read **Bus health** and the trouble codes of **Diagnostics**
 
-It works with the original samples. It does not look into the internet, and it changes nothing: only you add a signal, bookmark or case.
+After each step it notes for itself what speaks for and against each cause. It works with the original samples. It does not look into the internet, and it changes nothing: only you add a signal, bookmark or case.
 
-**What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the times of events, faults on the bus, trouble codes, and passages of your knowledge with their titles and tags. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. **Never** curves, single frames, file names, or who you are. Under **What the assistant did** you see the exact text of each result.
+**What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the lowest, highest and mean value before and during a moment, the times of events and of changes of states, faults on the bus, trouble codes, and passages of your knowledge with their titles and tags. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. **Never** curves, single frames, file names, or who you are. Under **What the assistant did** you see the exact text of each result.
 
 With **Look only in** you limit which messages the assistant may see: `ESP*, CAN 1` only uses these, and `-Diag*` leaves these out. Write names of messages or channels, not of signals. Meadas keeps this for all recordings, so check it before you ask about another one. When nothing in the recording fits, Meadas tells you, and the question is not asked. The answer and **Save report** show what was in this field.
 

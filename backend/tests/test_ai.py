@@ -434,6 +434,16 @@ def test_names_that_only_differ_in_a_number_with_their_own_comments(monkeypatch)
     assert sum(x.startswith("Obj") for x in found) == 1
 
 
+def test_the_wanted_one_of_signals_that_only_differ_in_a_number(monkeypatch):
+    rows = [row(i, f"Cam_Obj{i}_Class", group=f"Cam_Obj{i}") for i in range(1, 5)]
+    rows += [row(f"c{i}", f"Cell_{i:03}_Volt", group="Cells") for i in range(1, 30)]
+    assert by_words(monkeypatch, rows, "cam_obj3_class")[0] == "Cam_Obj3_Class"
+    assert by_words(monkeypatch, rows, "class of the object 4")[0] == "Cam_Obj4_Class"
+    assert by_words(monkeypatch, rows, "cell voltage 17")[0] == "Cell_017_Volt"
+    assert by_words(monkeypatch, rows, "cell voltage")[0] == "Cell_001_Volt"
+    assert by_words(monkeypatch, rows, "cell voltage 99") == ["Cell_001_Volt"]
+
+
 def test_clear_comments_leave_places_for_names(monkeypatch):
     letters = [f"{a}{b}" for a in "abcdefghij" for b in "klmnopqrst"]
     rows = [row(i, f"x{x}", comment="Pressure of the brake") for i, x in enumerate(letters)]

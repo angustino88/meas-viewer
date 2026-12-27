@@ -1870,6 +1870,8 @@ on the original samples, and the AI gets the result. After 12 steps at most, or 
 | **Search the knowledge** | The 6 best passages of the documents, cases and rules with the tags under **Knowledge for**, and up to 5 fitting [automatic checks](#automatic-checks) with their conditions |
 | **Find signals** | Up to 30 signals by their names, messages and comments, also with [learned signals](#learned-signals) |
 | **Statistics** | Minimum and maximum with their times, mean and deviation, or the share of each state, of up to 10 signals |
+| **Changes of states** | When each state began, up to 30 for each of up to 10 signals. Only of signals with states |
+| **What changed** | A moment compared with the same length of time before it, at least 1 s: up to 15 new states, 15 values that have moved in an unusual way, and 6 numbered signals, such as objects of a radar |
 | **Search events** | Up to 5 conditions. The times of the first 20 events, with the values of other signals during the first 10 |
 | **Other recordings** | The same conditions in the 10 newest other recordings of the workspace that have these signals |
 | **Bus health**, **Trouble codes** | What the panels with these names find, without the raw bytes |
@@ -1877,6 +1879,12 @@ on the original samples, and the AI gets the result. After 12 steps at most, or 
 - **Find signals** ranks names first that the words explain well, and words that only few signals have count more. A comment with several of the words counts as much as
   a name, so `xK_x7` with the comment "Wheel speed front left" is found too. Names and such comments take turns, so neither fills all 30 places. The AI only gets these, however many signals the recording has.
   With a million signals, a search took 7 to 22 s in a test, and below 1 s with **Look only in** for a few messages.
+  Signals that only differ in a number are listed once, but `Cam_Obj2_Class` or "class of object 2" finds this one.
+- **Formulas:** in **Statistics**, **Changes of states** and the conditions, a formula can stand for a signal, such as `WheelSpeedFL - VehicleSpeed`, and a condition can compare two signals. They are
+  calculated for this step only, with the functions of [computed signals](#computed-signals-displays-and-export), from at most 10 million samples. The pattern of a case and the proposed event searches cannot have them.
+- **What changed** compares all signals, or the up to 300 that fit to some words if the assistant may see more than 2,000. It says how a signal differs from what it does in the 5 minutes before and after, so
+  a value that always moves like this is left out. It took 2 to 9 s for 1,500 signals in a test, most of it for reading signals for the first time.
+- **Notes:** with each step, the AI writes down what speaks for and against each cause, and gets these notes back with the next one. They are only for the AI, and are kept with the question.
 - **The answer** has possible causes with how likely they are, fixes, further tests, what is still open, and up to 5 things to do with one click: show signals, search
   events, add a bookmark, or create a computed signal. Each cause names its steps (`E1`, `E2`), and each step shows its result and its sources.
 - **This was not it** below a cause, with a reason, rules it out. The AI gets the 20 newest of these causes with the next questions about the same recording, but not
@@ -1890,7 +1898,7 @@ on the original samples, and the AI gets the result. After 12 steps at most, or 
 - A recording has up to 100 questions. They are deleted with the recording.
 
 **What is sent:** the question, the format, length and number of signals, the time that is visible, signals in the graph with names, messages, units, comments and states, the texts
-of the first 20 bookmarks, causes that were ruled out with their reasons, the names of automatic checks with a hit, up to 5 solved cases whose pattern is in the recording (title, pattern, symptom, cause and fix), and the results in the table above. So, unlike the suggestions, it also sends single computed values, such as a maximum.
+of the first 20 bookmarks, causes that were ruled out with their reasons, the names of automatic checks with a hit, up to 5 solved cases whose pattern is in the recording (title, pattern, symptom, cause and fix), and the results in the table above. So, unlike the suggestions, it also sends single computed values, such as a maximum, and the times when states change.
 **What is not sent:** curves and other lists of samples, frames, names of files (other recordings are called `R1`, `R2`) and of users. But the text of a bookmark, a document or
 a comment in the DBC file can have names in it. **Look only in** also holds for all steps: signals that it leaves out are not found, and findings about them are not told or counted.
 The AI is told how many signals are hidden, but not the text of the field, so that it does not take them for missing. A question is refused when no message and no channel of the recording fits.

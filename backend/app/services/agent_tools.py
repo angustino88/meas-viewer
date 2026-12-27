@@ -1,5 +1,8 @@
 """What the assistant can do in a recording. See agent.py for how it uses these tools.
 
+Instead of a signal, a step can have a formula with signals, such as S2 - S1. It is calculated for
+this step only, and is no signal of the recording.
+
 Each tool calculates something from the original samples and writes the result as a text. The AI and
 the user get the same text, so everybody can see what the AI has seen. Samples and frames are never
 in it, nor the names of files: other recordings are R1, R2 and so on.
@@ -10,20 +13,36 @@ A tool never waits: if signals have to be converted first, or a job has to run, 
 
 import json
 import math
+import re
+import tempfile
+from collections import Counter
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from functools import cached_property
+from itertools import groupby
+from pathlib import Path
 
+import numpy as np
+import pyarrow as pa
+import pyarrow.parquet as pq
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.domain import buses
-from app.domain.models import ChannelGroup, Check, Measurement, Signal, Status
+from app.domain.models import (
+    ChannelGroup,
+    Check,
+    GroupState,
+    Measurement,
+    Signal,
+    Status,
+)
 from app.processing import findings
+from app.processing.compute import read_series
 from app.processing.formula import FUNCTIONS, Formula, FormulaError
 from app.processing.names import same_state
 from app.processing.passages import words_of
-from app.query import hits, series
+from app.query import before_during, hits, series
 from app.services import (
     ai,
     ai_signals,
@@ -50,6 +69,15 @@ MOST_LINES = 40  # findings or trouble codes
 MOST_PASSAGES = 6
 MOST_RECORDINGS = 10
 MOST_CHECKS = 5
+MOST_CHANGES = 30  # of one state
+MOST_COMPARED = 2000  # signals, for what has changed
+MOST_BY_WORDS = 300  # of them, if there are more and it has said what to look for
+MOST_CHANGED = 15  # states, and as many values
+MOST_SAMPLES = 10_000_000  # that one step holds in the memory
+MOST_OF_MESSAGE = 4
+MOST_NUMBERED = 6
+OF_A_LIST = 4  # signals that only differ in numbers
+BEFORE = 1_000_000_000  # at least so long is looked at before a moment
 END = 2**62
 OPERATORS = {"==": "=", "≤": "<=", "≥": ">=", "≠": "!=", "<>": "!=", "=<": "<=", "=>": ">="}
 
@@ -117,6 +145,13 @@ class Tools:
         self.without = m.id if testing else None
         self.where, self.may_see, self.known = where, ai_signals.allowed(where), known
         self.folder = storage.processed_dir(m.id)
+        self.formulas: dict[str, tuple[Formula, dict[str, Signal]]] = {}  # by the ID of a result
+        self._tmp: tempfile.TemporaryDirectory | None = None
+
+    def close(self) -> None:
+        if self._tmp:
+            self._tmp.cleanup()
+            self._tmp = None
 
     # ------------------------------------------------------------ signals
 
@@ -166,6 +201,11 @@ class Tools:
                 .options(joinedload(Signal.group))
             )
         }
+        by_name = [x for x in found.values() if x.name.casefold() == name.casefold()]
+        if len(by_name) == 1:  # before a formula: a name can have a minus in it
+            return by_name[0]
+        if name.upper() not in self.known and (x := self._calculated(text.strip())):
+            return x
         if x := found.get(self.known.get(said.upper(), "")):
             return x
         wanted = {name.casefold(), said.casefold(), name.partition(" ")[2].casefold()}
@@ -173,6 +213,68 @@ class Tools:
         if len(same) != 1:
             raise ServiceError(404, f"There is no signal “{name}”. Use find_signals first.")
         return same[0]
+
+    def _calculated(self, text: str) -> Signal | None:
+        """The result of a formula with signals, or None if it is none."""
+        several = len(set(re.findall(r"\bS\d+\b", text))) > 1
+        try:
+            formula = Formula(text)
+        except FormulaError as e:
+            if (
+                several
+                or re.match(r"\w+\(", text)
+                and "S" in text
+                and text.split("(")[0] in FUNCTIONS
+            ):
+                raise ServiceError(400, f"“{text[:200]}”: {e}") from e
+            return None
+        if text.isidentifier() or not formula.names:
+            return None
+        inputs = {n: self.signal(n) for n in sorted(formula.names)}
+        if len(inputs) > len({x.id for x in inputs.values()}):
+            return None  # "S1 - VehicleSpeed" is only S1 with its name
+        for x in inputs.values():
+            if x.id in self.formulas:
+                raise ServiceError(400, "Write the whole formula with the short names of signals.")
+        return self._result_of(formula, inputs, text)
+
+    def _result_of(self, formula: Formula, inputs: dict[str, Signal], text: str) -> Signal:
+        """It is never added to the database."""
+        name = re.sub(r"[^\W\d]\w*", lambda x: inputs[x[0]].name if x[0] in inputs else x[0], text)
+        x = Signal(
+            id=f"formula {len(self.formulas)}", name=name, unit="", kind="numeric",
+            value_table={"0": "false", "1": "true"} if formula.is_state else None,
+        )  # fmt: skip
+        x.group = ChannelGroup(name="", source="", state=GroupState.READY, sample_count=1)
+        self.formulas[x.id] = formula, inputs
+        return x
+
+    def _calculate(self, x: Signal, folder: Path) -> None:
+        """Into a file, because everything here reads files."""
+        formula, inputs = self.formulas[x.id]
+        paths = {n: folder / i.file for n, i in inputs.items() if i.file}
+        if sum(pq.read_metadata(p).num_rows for p in paths.values()) > MOST_SAMPLES:
+            raise ServiceError(
+                400, f"The signals of “{x.name}” have too many samples to calculate."
+            )
+        try:
+            result = formula.evaluate(
+                {n: read_series(p, inputs[n].column) for n, p in paths.items()}
+            )
+        except FormulaError as e:
+            raise ServiceError(400, f"“{x.name}”: {e}") from e
+        if self._tmp is None:
+            self._tmp = tempfile.TemporaryDirectory(dir=self.storage.tmp, prefix="assistant-")
+        path = Path(self._tmp.name) / f"{x.id.replace(' ', '-')}.parquet"
+        values = pa.array(result.v, mask=~np.isfinite(result.v))
+        pq.write_table(pa.table({"t_ns": pa.array(result.t, pa.int64()), "value": values}), path)
+        x.file, x.column = str(path), "value"
+        x.group.sample_count = len(result.t)
+
+    def _real(self, signals: list[Signal]) -> list[Signal]:
+        """The signals of the recording, also those in formulas"""
+        each = [self.formulas[x.id][1].values() if x.id in self.formulas else [x] for x in signals]
+        return list({x.id: x for some in each for x in some}.values())
 
     def signals(self, texts: list[str]) -> list[Signal]:
         found = {x.id: x for x in map(self.signal, texts[:MOST_SIGNALS])}
@@ -182,16 +284,31 @@ class Tools:
 
     def _read(self, signals: list[Signal]) -> dict[str, str]:
         """Waits until they are converted. Returns why some of them have no values."""
-        conversion.request(self.s, signals)
-        states = {x.id: conversion.state_of(x) for x in signals}
+        real = self._real(signals)
+        conversion.request(self.s, real)
+        states = {x.id: conversion.state_of(x) for x in real}
         if "pending" in states.values():
             raise Waiting
         why = {"failed": "could not be read", "empty": "has no samples in this recording"}
         problems = {i: why.get(x, "has no numbers") for i, x in states.items() if x != "ready"}
-        return problems | {x.id: "has no numbers" for x in signals if x.kind == "text"}
+        problems |= {x.id: "has no numbers" for x in real if x.kind == "text"}
+        for x in signals:
+            if x.id not in self.formulas:
+                continue
+            bad = next((i for i in self.formulas[x.id][1].values() if i.id in problems), None)
+            if bad:
+                problems[x.id] = f"cannot be calculated, {bad.name} {problems[bad.id]}"
+            elif x.file is None:
+                self._calculate(x, self.folder)
+                if not x.group.sample_count:
+                    problems[x.id] = "has no values, its signals are never there at the same time"
+        return problems
+
+    def label(self, x: Signal) -> str:
+        return x.name if x.id in self.formulas else f"{self.short(x.id)} {x.name}"
 
     def named(self, x: Signal) -> str:
-        return f"{self.short(x.id)} {x.name}" + (f" [{x.unit}]" if x.unit.strip() else "")
+        return self.label(x) + _unit(x)
 
     def find_signals(self, text: str) -> Result:
         memory = learned.inputs(self.s, self.workspace_id)
@@ -244,7 +361,130 @@ class Tools:
             )
         last = min(end, self.m.duration_ns or end)
         ranges = [{"start_ns": start, "end_ns": last}] if (start, end) != (0, END) else []
-        return Result("\n".join(lines), [x.id for x in signals], ranges)
+        return Result("\n".join(lines), [x.id for x in self._real(signals)], ranges)
+
+    def state_changes(self, texts: list[str], start: int, end: int) -> Result:
+        """When each state begins. Only of states: the values of others would be the curve."""
+        signals = self.signals(texts)
+        problems = self._read(signals)
+        lines, ranges = [], []
+        for x in signals:
+            if x.id in problems or not x.value_table:
+                why = problems.get(x.id, "has no states. Use statistics or find_events")
+                lines.append(f"{self.named(x)}: {why}")
+                continue
+            path = self.folder / x.file
+            if pq.read_metadata(path).num_rows > MOST_SAMPLES:
+                lines.append(f"{self.named(x)}: has too many samples. Use find_events")
+                continue
+            times, values = before_during.changes(path, x.column, start, end)
+            if not len(times):
+                lines.append(f"{self.named(x)}: no samples in this time")
+                continue
+            told = [
+                f"{_state(x, float(v)) if math.isfinite(v) else 'invalid'} from {seconds(int(t))}"
+                for t, v in zip(times[:MOST_CHANGES], values[:MOST_CHANGES], strict=True)
+            ]
+            count = len(times) - 1
+            text = (
+                f"{self.named(x)}: changes {count} times: " if count else f"{self.named(x)}: only "
+            )
+            more = (
+                f", … (the first {MOST_CHANGES} of {len(times)})" if len(times) > len(told) else ""
+            )
+            lines.append(f"{text}{', '.join(told)}{more}")
+            ranges += [{"start_ns": int(t), "end_ns": int(t)} for t in times[1:]]
+        return Result("\n".join(lines), [x.id for x in self._real(signals)], ranges[:MOST_EVENTS])
+
+    def what_changed(self, text: str, start: int, end: int) -> Result:
+        """Compares a moment with the time before it, for all signals, or for those with these words
+        if there are too many."""
+        if not start:
+            raise ServiceError(400, "This action needs `start_s`, with some time before it.")
+        before = max(start - max(end - start, BEFORE), 0)
+        signals = self._to_compare(text)
+        problems = self._read(signals)
+        states: list[tuple[float, Signal, before_during.Change]] = []
+        values: list[tuple[float, Signal, before_during.Change]] = []
+        good = sorted((x for x in signals if x.id not in problems), key=lambda x: x.file or "")
+        for file, some in groupby(good, key=lambda x: x.file or ""):
+            by_column = {x.column: x for x in some}
+            found = before_during.compare(self.folder / file, list(by_column), before, start, end)
+            for column, c in found.items():
+                x = by_column[column]
+                known = {float(k) for k in x.value_table or ()}
+                if known and set(c.before) | set(c.during) <= known:
+                    if c.new and c.new_usual <= before_during.USUAL:
+                        states.append((c.new_usual, x, c))
+                elif c.score >= before_during.LEAST:
+                    values.append((-c.score, x, c))
+        lines = [f"{_span(start, end)}, compared with {_span(before, start)}. {len(good)} signals."]
+        listed = []
+
+        def tell(title: str, rows: list[tuple[float, Signal, before_during.Change]], most: int):
+            best = _first_of_each(rows)
+            if best:
+                lines.append(title)
+            shown = best[:most]
+            if rows is states:
+                shown.sort(key=lambda x: x[1].new_at)
+            for x, c, alike in shown:
+                if new := c.new if x.value_table and c.new_at else []:
+                    old, new = (", ".join(_state(x, v) for v in y[:4]) for y in (c.before, new))
+                    text = f"before {old}; {new} from {seconds(c.new_at)}"
+                else:
+                    text = f"before {c.told(0)}; then {c.told(1)}"
+                lines.append(f"{self.named(x)} ({x.group.name}): {text}{alike}")
+                listed.append(x)
+            if len(best) > most:
+                lines.append(f"… and {len(best) - most} more")
+
+        # The objects of a camera come and go all the time. Else they take all places.
+        slots = Counter(_without_numbers(x) for x in signals)
+        numbered = [x for x in states + values if slots[_without_numbers(x[1])] >= OF_A_LIST]
+        states[:] = [x for x in states if slots[_without_numbers(x[1])] < OF_A_LIST]
+        values[:] = [x for x in values if slots[_without_numbers(x[1])] < OF_A_LIST]
+        # From the clearest to the usual one, as with the values
+        numbered = [(x[2].new_usual - 1 if x[2].new else x[0], *x[1:]) for x in numbered]
+        tell("New states, the first one first:", states, MOST_CHANGED)
+        tell("Values that have moved in an unusual way, the clearest first:", values, MOST_CHANGED)
+        tell("Of numbered signals, such as a list of objects:", numbered, MOST_NUMBERED)
+        if not listed:
+            lines.append("Nothing unusual has changed.")
+        return Result(
+            "\n".join(lines), [x.id for x in listed], [{"start_ns": start, "end_ns": end}]
+        )
+
+    def _to_compare(self, text: str) -> list[Signal]:
+        count = self.signal_counts[2]
+        there = (
+            select(Signal)
+            .join(ChannelGroup)
+            .where(
+                ChannelGroup.measurement_id == self.m.id,
+                ChannelGroup.sample_count > 0,
+                Signal.kind == "numeric",
+            )
+            .options(joinedload(Signal.group))
+        )
+        if text.strip():
+            memory = learned.inputs(self.s, self.workspace_id)
+            rows, _ = ai_signals.by_words(
+                self.s, self.m.id, text, self.where, MOST_BY_WORDS, memory
+            )
+            found = self.s.scalars(there.where(Signal.id.in_([x.id for x, _ in rows]))).all()
+        elif count > MOST_COMPARED:
+            raise ServiceError(
+                400,
+                f"There are {count} signals, which are too many to compare. Say in `text` which "
+                "ones, such as “brake pressure”.",
+            )
+        else:
+            found = self.s.scalars(there).all()
+        signals = [x for x in found if self.may_see(x.group.name, x.group.source)]
+        if not signals:
+            raise ServiceError(404, f"There are no signals to compare. {self.hidden()}".strip())
+        return signals
 
     # ------------------------------------------------------------ events
 
@@ -259,16 +499,41 @@ class Tools:
         for x in signals:
             if x.id in problems:
                 raise ServiceError(409, f"{x.name} {problems[x.id]}.")
-        return [
-            event_search.Condition(x, _operator(c.operator), _value(x, c))
-            for x, c in zip(signals, given, strict=True)
-        ]
+        found = []
+        for x, c in zip(signals, given, strict=True):
+            if other := self._compared_with(x, c):
+                if read and (bad := self._read([other])):
+                    raise ServiceError(409, f"{other.name} {next(iter(bad.values()))}.")
+                found.append(event_search.Condition(other, _operator(c.operator), 0.0))
+            else:
+                found.append(event_search.Condition(x, _operator(c.operator), _value(x, c)))
+        return found
+
+    def _compared_with(self, x: Signal, c: Condition) -> Signal | None:
+        """The difference, if the value is another signal or a formula with some"""
+        if _operator(c.operator) == "invalid" or _number_of(x, c.value) is not None:
+            return None
+        try:
+            names = Formula(c.value).names
+            inputs = {n: self.signal(n) for n in names}
+        except FormulaError, ServiceError:
+            return None  # then it is a state that does not exist
+        if not inputs:
+            return None
+        left = c.signal.strip() if x.id in self.formulas else self.short(x.id)
+        if x.id in self.formulas:
+            inputs |= self.formulas[x.id][1]
+            left = f"({left})"
+        else:
+            inputs[left] = x
+        text = f"{left} - ({c.value.strip()})"
+        return self._result_of(Formula(text), inputs, text)
 
     def told(self, conditions: list[event_search.Condition], match: str) -> str:
         parts = []
         for c in conditions:
             assert c.signal
-            name = self.named(c.signal).partition(" ")[2]
+            name = c.signal.name + _unit(c.signal)
             parts.append(
                 f"{name} is invalid" if c.operator == "invalid"
                 else f"{name} {c.operator} {_state(c.signal, c.value)}"
@@ -292,7 +557,7 @@ class Tools:
         others = self.signals(measured) if measured else []
         problems = self._read(others) if others else {}
         found = self._search(self.m, conditions, match, least_ns)
-        used = [c.signal.id for c in conditions if c.signal]
+        used = [x.id for x in self._real([c.signal for c in conditions if c.signal])]
         lines = [f"Searched: {self.told(conditions, match)}"]
         if not len(found.starts):
             return Result(f"{lines[0]}\nThis is never true in the recording.", used)
@@ -313,8 +578,9 @@ class Tools:
             )
             for i, (low, high) in enumerate(zip(v.lows, v.highs, strict=True)):
                 a, b = _state(x, float(low)), _state(x, float(high))
-                events[i] += f"; {self.short(x.id)} {x.name} " + (a if a == b else f"{a} to {b}")
-        search = {
+                events[i] += f"; {self.label(x)} " + (a if a == b else f"{a} to {b}")
+        # Only what others can search for too can become the pattern of a case.
+        search = None if self.formulas.keys() & {c.signal.id for c in conditions if c.signal} else {
             "conditions": [
                 {"signal": c.signal.id, "operator": c.operator, "value": c.value}
                 for c in conditions
@@ -323,7 +589,10 @@ class Tools:
             "match": match, "least_ns": least_ns, "total": rows["total"],
         }  # fmt: skip
         return Result(
-            "\n".join([*lines, *events]), used + [x.id for x in others], rows["events"], search
+            "\n".join([*lines, *events]),
+            list(dict.fromkeys(used + [x.id for x in self._real(others)])),
+            rows["events"],
+            search,
         )
 
     def other_recordings(self, given: list[Condition], match: str, least_ns: int) -> Result:
@@ -332,6 +601,7 @@ class Tools:
         if not self.workspace_id:
             raise ServiceError(403, "The user cannot open other recordings of this workspace.")
         conditions = self.conditions(given)
+        used = self._real([c.signal for c in conditions if c.signal])
         there = [
             Measurement.workspace_id == self.workspace_id,
             Measurement.status == Status.READY,
@@ -341,7 +611,7 @@ class Tools:
             Measurement.id.in_(
                 select(ChannelGroup.measurement_id).join(Signal).where(Signal.name == name)
             )
-            for name in {c.signal.name for c in conditions if c.signal}
+            for name in {x.name for x in used}
         ]
         count = select(func.count()).select_from(Measurement)
         among = self.s.scalar(count.where(*there)) or 0
@@ -372,7 +642,7 @@ class Tools:
             lines.append(f"R{i} ({length_of(m)}): {done[m.id]}")
         return Result(
             "\n".join(lines),
-            [c.signal.id for c in conditions if c.signal],
+            [x.id for x in used],
             recordings=[
                 {"name": f"R{i}", "id": m.id, "filename": m.filename}
                 for i, m in enumerate(others, 1)
@@ -382,14 +652,18 @@ class Tools:
     def _in_other(
         self, m: Measurement, conditions: list[event_search.Condition], match: str, least_ns: int
     ) -> str:
-        there = []
-        for c in conditions:
-            x = c.signal
-            assert x
+        there, same = [], {}
+        for x in self._real([c.signal for c in conditions if c.signal]):
             ref = {"name": x.name, "group": x.group.name, "source": x.group.source}
             other = auto_checks.find_signal(self.s, m.id, ref)
             if other is None or other.unit.strip() != x.unit.strip():
                 return f"does not have the signal {x.name}"
+            same[x.id] = other
+        for c in conditions:
+            assert c.signal
+            other = same.get(c.signal.id) or self._calculated_in(m, c.signal, same)
+            if isinstance(other, str):
+                return other
             there.append(event_search.Condition(other, c.operator, c.value))
         try:
             found = self._search(m, there, match, least_ns)
@@ -407,6 +681,23 @@ class Tools:
             f"true {len(found.starts)} times, {seconds(total)} in total, "
             f"first at {seconds(int(found.starts[0]))}"
         )
+
+    def _calculated_in(self, m: Measurement, x: Signal, same: dict[str, Signal]) -> Signal | str:
+        """The same formula in another recording, or why this is not possible"""
+        formula, inputs = self.formulas[x.id]
+        others = {n: same[i.id] for n, i in inputs.items()}
+        conversion.request(self.s, list(others.values()))
+        for other in others.values():
+            if conversion.state_of(other) == "pending":
+                raise Waiting
+            if problem := event_search.problem_of(other):
+                return problem
+        result = self._result_of(formula, others, x.name)
+        try:
+            self._calculate(result, self.storage.processed_dir(m.id))
+        except ServiceError as e:
+            return e.message
+        return result if result.group.sample_count else "its signals are never there together"
 
     # ------------------------------------------------------------ the bus and the diagnostics
 
@@ -497,7 +788,7 @@ class Tools:
 
     def formula(self, text: str) -> dict[str, str]:
         """The signals in a formula, by the names in it"""
-        found = {name: self.signal(name).id for name in Formula(text).names}
+        found = {name: self.signal(name).id for name in Formula(text).names}  # only real signals
         if not found:
             raise FormulaError("The formula needs at least one signal.")
         return found
@@ -519,17 +810,27 @@ def _operator(text: str) -> event_search.events.Operator:
 def _value(x: Signal, c: Condition) -> float:
     if _operator(c.operator) == "invalid":
         return 0.0
-    table = x.value_table or {}
-    same = next((k for k, v in table.items() if v.casefold() == c.value.strip().casefold()), None)
-    if same is None and (state := same_state(c.value, table)) is not None:
-        same = next(k for k, v in table.items() if v == state)
-    try:
-        value = float(c.value.replace(",", ".") if same is None else same)
-    except ValueError:
-        value = math.nan
-    if not math.isfinite(value):
+    value = _number_of(x, c.value)
+    if value is None:
         raise ServiceError(400, f"{x.name} has no state “{c.value}”. Use a number.")
     return value
+
+
+def _number_of(x: Signal, text: str) -> float | None:
+    """Of a number, or of the text of a state"""
+    table = x.value_table or {}
+    same = next((k for k, v in table.items() if v.casefold() == text.strip().casefold()), None)
+    if same is None and (state := same_state(text, table)) is not None:
+        same = next(k for k, v in table.items() if v == state)
+    try:
+        value = float(text.replace(",", ".") if same is None else same)
+    except ValueError:
+        return None
+    return value if math.isfinite(value) else None
+
+
+def _unit(x: Signal) -> str:
+    return f" [{x.unit}]" if x.unit.strip() else ""
 
 
 def _state(x: Signal, value: float) -> str:
@@ -538,6 +839,29 @@ def _state(x: Signal, value: float) -> str:
         return "none"
     text = (x.value_table or {}).get(str(int(value)) if value.is_integer() else repr(value))
     return f"{_number(value)} ({text})" if text else _number(value)
+
+
+def _first_of_each(
+    rows: list[tuple[float, Signal, before_during.Change]],
+) -> list[tuple[Signal, before_during.Change, str]]:
+    """The best ones, but only one of signals that only differ in numbers, and few of a message."""
+    rows = sorted(rows, key=lambda x: (x[0], x[1].name))
+    alike = Counter(_without_numbers(x) for _, x, _ in rows)
+    of_message: Counter[str] = Counter()
+    chosen, seen = [], set()
+    for _, x, c in rows:
+        shape = _without_numbers(x)
+        if shape in seen or of_message[shape[1]] >= MOST_OF_MESSAGE:
+            continue
+        seen.add(shape)
+        of_message[shape[1]] += 1
+        others = alike[shape] - 1
+        chosen.append((x, c, f" (and {others} that only differ in numbers)" if others else ""))
+    return chosen
+
+
+def _without_numbers(x: Signal) -> tuple[str, str]:
+    return re.sub(r"\d+", "0", x.name), re.sub(r"\d+", "0", x.group.name)
 
 
 _BUS_PARTS = ("channels", "messages", "pdus")
