@@ -45,12 +45,14 @@ x-backend: &backend
     DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-}
     PUBLIC_URL: ${PUBLIC_URL:-}
     # The backend loads Microsoft's public keys. Set this behind a company proxy.
-    HTTPS_PROXY: ${HTTPS_PROXY:-}
-    NO_PROXY: ${NO_PROXY:-}
+    # Own names, because the terminal wins over .env and often has an HTTPS_PROXY that only works outside of
+    # containers. Without them, HTTPS_PROXY and NO_PROXY count, as in an older .env.
+    HTTPS_PROXY: ${BACKEND_HTTPS_PROXY-${HTTPS_PROXY:-}}
+    NO_PROXY: ${BACKEND_NO_PROXY-${NO_PROXY:-}}
     # Docker can have an own proxy in ~/.docker/config.json. It sets these names in small letters, which
     # would win over the two above.
-    https_proxy: ${HTTPS_PROXY:-}
-    no_proxy: ${NO_PROXY:-}
+    https_proxy: ${BACKEND_HTTPS_PROXY-${HTTPS_PROXY:-}}
+    no_proxy: ${BACKEND_NO_PROXY-${NO_PROXY:-}}
     CA_FILE: /etc/company-ca.crt
     # Without an address there is no AI. See "AI suggestions" in README.md.
     AI_BASE_URL: ${AI_BASE_URL:-}
