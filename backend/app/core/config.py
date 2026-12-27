@@ -68,6 +68,8 @@ class Settings(BaseSettings):
     expire_days: int = 14
     abandoned_upload_hours: int = 24
     trash_days: int = 7  # in which something deleted can be restored
+    # Answers of the assistant stay this long after their recording was deleted. 0: no limit
+    archive_days: int = Field(default=0, ge=0)
     disk_warn_percent: float = 80
     disk_block_percent: float = 90
 

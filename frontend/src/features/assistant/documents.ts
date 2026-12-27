@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { ApiError, api } from '../../api/client'
 import { queryClient } from '../../api/queryClient'
-import type { KnowledgeEntry } from '../../api/types'
+import type { KnowledgeEntry, KnowledgeKind } from '../../api/types'
 import { sha256Hex } from '../files/digest'
 import { persist } from '../files/transfer'
 
@@ -93,12 +93,12 @@ globalThis.addEventListener?.('beforeunload', (e) => { if (useSending.getState()
 
 // ---- What the list shows
 
-export interface Filter { tags: string[]; only: 'outdated' | 'failed' | null }
+export interface Filter { tags: string[]; only: 'outdated' | 'failed' | null; kind: KnowledgeKind | null }
 const isIn = (tag: string, tags: string[]) => tags.some((x) => x.toLowerCase() === tag.toLowerCase())
 /** All of them, so that a vehicle and a version leave out its other versions. */
 export const hasTags = (x: { tags: string[] }, tags: string[]) => tags.every((t) => isIn(t, x.tags))
-export const filtered = (all: KnowledgeEntry[], { tags, only }: Filter) =>
-  all.filter((x) => hasTags(x, tags) && (only === null || (only === 'failed' ? x.state === 'failed' : x.outdated)))
+export const filtered = (all: KnowledgeEntry[], { tags, only, kind }: Filter) =>
+  all.filter((x) => hasTags(x, tags) && (kind === null || x.kind === kind) && (only === null || (only === 'failed' ? x.state === 'failed' : x.outdated)))
 /** Each tag with how many entries have it. `count`: when an item stands for several entries */
 export function tagsIn(entries: { tags: string[]; count?: number }[]): { tag: string; count: number }[] {
   const found = new Map<string, { tag: string; count: number }>()

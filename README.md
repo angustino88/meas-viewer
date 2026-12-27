@@ -14,7 +14,7 @@
 - **Bus health:** lost frames, live counters, checksums (CRC), invalid values, error frames, cycle times and bus load
 - **Diagnostics:** UDS (ISO 14229-1) on CAN, CAN FD and Ethernet (DoIP): DTCs with their status, identifiers, sessions, routines and downloads, each request with its response and response time, without any file. Names and units of your ECUs come from a PDX, ODX-D, CDD or CSV file. Every DTC with its history: status changes, when it was cleared, and whether it came back. Values that a tester reads again and again are curves
 - **Assistant:** ask why something happened. With an own AI, it searches the recording and the knowledge of the team step by step, and proposes causes, next steps, fixes and tests, each with its evidence, see [The assistant](#the-assistant)
-- **Knowledge:** specifications, solved cases and rules of a workspace, to search and for the assistant. When the pattern of a solved case is in a new recording, its cause and fix are suggested, also without an AI
+- **Knowledge:** specifications, solved cases, rules and terms of a workspace, to search and for the assistant, with an overview for new colleagues. Answers of the assistant stay in an archive when their recording is deleted. When the pattern of a solved case is in a new recording, its cause and fix are suggested, also without an AI
 - **Computed signals:** ready formulas for faults and common values, or your own ones over any signals, with derivative, integral, moving mean and conditions
 - **Table:** the recorded samples as rows, one for each sample or each change of a signal, with the values of the others at this time
 - **Histogram:** how long a signal had which values or was in which state, and a click lists every such time range
@@ -473,7 +473,7 @@ one. Click its name above the list of files to go to another one or to create on
 - Recordings that others share with everyone are in the menu under **Shared with everyone**.
 - In a shared workspace, the name below the upload date says who has uploaded a recording.
 - What is deleted stays under **Recently deleted** for 7 days (`TRASH_DAYS`) and does not count for the limit. When the disk is
-  almost full, it is removed earlier. Recordings that nobody has opened for 14 days are deleted at once.
+  almost full, it is removed earlier. Recordings that nobody has opened for 14 days are deleted at once. Answers of the assistant stay in the [archive](#knowledge).
 - How you left the graph of a recording, the colors of signals, the columns of the tables with their widths, the grid and the way you search are kept on the server
   for you alone, so they are the same on every PC. Save a display to share them.
 
@@ -1964,10 +1964,12 @@ on the original samples, and the AI gets the result. After 12 steps at most, or 
 - **Save report** writes one HTML file with the answer and all steps, without scripts or links to other servers.
 - The browser asks for each step, so the assistant works while the recording is open in a tab. When it is closed, it goes on the next time that the person who asked opens the recording.
 - Everybody in the workspace can read the questions. Only who asked can stop and continue. Who asked, and who can edit the workspace, can delete.
-- A recording has up to 100 questions. They are deleted with the recording.
+- A recording has up to 100 questions. When it is deleted for good, the answers go into the [archive](#knowledge) of the workspace as text.
+- **Not confirmed:** an answer with causes waits until somebody writes a case for it, rules out all causes, or clicks **No case needed**. Until then the list of files says so for people who can edit,
+  and the overview of the knowledge lists it. The case and the answer are linked. When the case is deleted, the answer waits again.
 
 **What is sent:** the question, the format, length and number of signals, the time that is visible, signals in the graph with names, messages, units, comments and states, the texts
-of the first 20 bookmarks, causes that were ruled out with their reasons, the names of automatic checks with a hit, up to 5 solved cases whose pattern is in the recording (title, pattern, symptom, cause and fix), and the results in the table above. So, unlike the suggestions, it also sends single computed values, such as a maximum, and the times when states change.
+of the first 20 bookmarks, causes that were ruled out with their reasons, the names of automatic checks with a hit, up to 5 solved cases whose pattern is in the recording (title, pattern and all its texts), and the results in the table above. So, unlike the suggestions, it also sends single computed values, such as a maximum, and the times when states change.
 **What is not sent:** curves and other lists of samples, frames, names of files (other recordings are called `R1`, `R2`) and of users. But the text of a bookmark, a document or
 a comment in the DBC file can have names in it. **Look only in** also holds for all steps: signals that it leaves out are not found, and findings about them are not told or counted.
 The AI is told how many signals are hidden, but not the text of the field, so that it does not take them for missing. A question is refused when no message and no channel of the recording fits.
@@ -1983,12 +1985,22 @@ Every workspace has a **Knowledge**: under **Share**, or in **Assistant**. It wo
 | Kind | Content |
 |---|---|
 | **Document** | PDF, Word (`.docx`), Markdown or text (UTF-8), up to 50 MB and 5,000 pages. Many at once, or a whole folder |
-| **Case** | Symptom, cause and fix, with a link to the recording. **This was it: save as case** fills it in from an answer of the assistant |
+| **Case** | Symptom, cause, how it was proved, what it was not, fix and lesson learned, with a link to the recording. **This was it: save as case** fills it in from an answer of the assistant. Names of people who ruled out a cause are left out |
 | **Rule** | A limit, or anything else that is good to know |
+| **Term** | What an abbreviation or a word means |
 
 ![A new recording with the pattern of a solved case](docs/manual/pictures/known-problem.webp)
 
-- **Download template** gives a Word file with the fields of cases and rules, for people who write without Meadas. Its texts are copied into the forms by hand:
+- **Overview** is for new colleagues: entries that are marked with **Start here**, the 10 cases whose pattern was found in the most recordings, the 10 newest cases with a lesson, and
+  answers that nobody has confirmed. It also says how many answers people have checked, and in how many of them the assistant had named the cause.
+- **Seen in** a case, and the frequent problems, count each file once, also when it was uploaded again. They are kept in the table `case_sightings` when a recording is deleted, and
+  begin again when the pattern of the case is changed.
+- **Archive:** when a recording is deleted for good, its finished answers are kept as text in the table `kept_analyses`: the question with its tags, who asked and when, name, format, start and length of the
+  recording, the answer, all steps with their results, causes that were ruled out, and the names, units and messages of the signals. Not kept are the recording, curves, frames, videos, bookmarks,
+  questions without an answer, and questions that somebody has deleted. One answer with 6 steps needs about 30 kB. There is no limit of time. If your company has a rule about this, for example for
+  names of people, set `ARCHIVE_DAYS`. The archive is deleted with its workspace. The assistant never reads it, so that it does not take its own mistakes for facts.
+  Everybody in the workspace can read it. Who can edit can mark an answer as outdated and write a case for it. Who asked, and who can edit, can delete it.
+- **Download template** gives a Word file with the fields of cases, rules and terms, for people who write without Meadas. Its texts are copied into the forms by hand:
   the file itself can only be added as a document, which has no pattern.
 - **Known problems:** a case can have a **pattern**, which is a search for events (up to 10 conditions, and how long they last). **Save as case** in **Events** takes the
   search there, and **This was it: save as case** an event search that is evidence of the cause. The [automatic checks](#automatic-checks) search every new recording of the

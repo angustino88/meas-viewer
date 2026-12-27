@@ -87,6 +87,7 @@ class KnowledgeKind(StrEnum):
     DOCUMENT = "document"
     CASE = "case"
     RULE = "rule"
+    TERM = "term"  # an abbreviation or a word, and what it means here
 
 
 class KnowledgeState(StrEnum):
@@ -110,6 +111,16 @@ class Gap(StrEnum):
     NOTHING = "nothing"  # nothing in it helped
     WRONG = "wrong"  # people have ruled out all causes
     CLOSED = "closed"  # it was one of these, and somebody has dealt with it
+
+
+class Outcome(StrEnum):
+    """What people have said about the causes in an answer of the assistant. See
+    services/kept_analyses.py"""
+
+    OPEN = "open"  # nothing yet
+    CONFIRMED = "confirmed"  # there is a case for it
+    WRONG = "wrong"  # all of them were ruled out
+    SETTLED = "settled"  # there is nothing to confirm
 
 
 class FeedbackKind(StrEnum):
@@ -1041,6 +1052,8 @@ class Knowledge(Base):
     details: Mapped[dict] = mapped_column(JSON, default=dict)  # what was typed in, by its field
     tags: Mapped[list[str]] = mapped_column(JSON, default=list)
     outdated: Mapped[bool] = mapped_column(default=False)  # people still find it, the assistant not
+    # What new colleagues read first, see services/overview.py
+    start_here: Mapped[bool] = mapped_column(default=False)
     # Of a case: the event search that finds it in new recordings, see services/auto_checks.py
     pattern: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     state: Mapped[str] = mapped_column(String(8), default=KnowledgeState.READY)
@@ -1053,6 +1066,23 @@ class Knowledge(Base):
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, onupdate=utcnow)
 
     added_by: Mapped[User] = relationship()
+
+
+class CaseSighting(Base):
+    """A recording in which the pattern of a case was found. It stays when the recording is
+    deleted, so that people see how often a problem really happens."""
+
+    __tablename__ = "case_sightings"
+
+    knowledge_id: Mapped[str] = mapped_column(
+        ForeignKey("knowledge.id", ondelete="CASCADE"), primary_key=True
+    )
+    # The checksum of the file, so that one that was uploaded twice counts once
+    file: Mapped[str] = mapped_column(String(64), primary_key=True)
+    measurement_id: Mapped[str] = mapped_column(String(32), index=True)  # it can be gone
+    filename: Mapped[str] = mapped_column(String(255))
+    total: Mapped[int] = mapped_column(Integer)  # how often in this recording
+    seen_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
 
 class KnowledgePart(Base):
@@ -1152,6 +1182,11 @@ class Analysis(Base):
     # Causes that people know to be wrong: by their number in the result, who said it and why
     ruled_out: Mapped[dict] = mapped_column(JSON, default=dict)
     gap: Mapped[str | None] = mapped_column(String(8))  # see Gap
+    outcome: Mapped[str | None] = mapped_column(String(10))  # see Outcome. None: no answer yet
+    # The case that was written for it, and which cause of the answer it was, if it was one. Not a
+    # foreign key: SQLite can only add one by making the table again
+    case_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    cause: Mapped[int | None] = mapped_column(Integer)
     # Only in a test: the ID of the standard question, its answer, and the verdict
     test_id: Mapped[str | None] = mapped_column(
         ForeignKey("standard_tests.id", name="fk_analyses_test", ondelete="CASCADE"), index=True
@@ -1161,6 +1196,38 @@ class Analysis(Base):
     busy_until: Mapped[datetime | None] = mapped_column(UtcDateTime)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+    user: Mapped[User] = relationship()
+
+
+class KeptAnalysis(Base):
+    """An answer of the assistant whose recording was deleted for good, with everything that is
+    needed to read it without the recording. See services/kept_analyses.py"""
+
+    __tablename__ = "kept_analyses"
+    __table_args__ = (Index("ix_kept_analysis_list", "workspace_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)  # that it had before
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", name="fk_kept_analysis_workspace", ondelete="CASCADE")
+    )
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", name="fk_kept_analysis_user"))
+    question: Mapped[str] = mapped_column(Text)
+    context: Mapped[dict] = mapped_column(JSON)
+    # ID, name, format, start and length of the recording
+    recording: Mapped[dict] = mapped_column(JSON)
+    fingerprint: Mapped[str | None] = mapped_column(String(64))  # of its file, to find it again
+    signals: Mapped[list] = mapped_column(JSON)  # by their names, because their rows are gone
+    steps: Mapped[list] = mapped_column(JSON)
+    result: Mapped[dict] = mapped_column(JSON)
+    ruled_out: Mapped[dict] = mapped_column(JSON)
+    outcome: Mapped[str] = mapped_column(String(10))
+    case_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    cause: Mapped[int | None] = mapped_column(Integer)
+    outdated: Mapped[bool] = mapped_column(default=False)
+    text: Mapped[str] = mapped_column(Text)  # what a search looks through, in small letters
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)  # when it was asked
+    kept_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
     user: Mapped[User] = relationship()
 

@@ -1,0 +1,152 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useMemo, useState } from 'react'
+import { api } from '../../api/client'
+import type { KeptAnalysis, Outcome } from '../../api/types'
+import { download } from '../../shared/download'
+import { formatCount, formatSeconds, formatStart } from '../../shared/format'
+import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
+import { groupsOf } from './archived'
+import { caseOf, LIKELIHOOD, offerText, OUTCOMES, ruledOut, timeOf } from './assistant'
+import { date, type KnowledgeView } from './KnowledgeDialog'
+import { patternsOf } from './pattern'
+import { reportName, reportPage } from './report'
+import { Step } from './Step'
+
+export interface ArchiveSearch { text: string; outcome: Outcome | null }
+type Go = (view: KnowledgeView) => void
+
+/** What the assistant has found in recordings that are deleted. It does not use this itself: only what a person writes down as a case counts. */
+export function Archive({ space, search, setSearch, go }: { space: string; search: ArchiveSearch; setSearch: (x: ArchiveSearch) => void; go: Go }) {
+  const [wanted, setWanted] = useState(search.text.trim())
+  useEffect(() => { const timer = setTimeout(() => setWanted(search.text.trim()), 250); return () => clearTimeout(timer) }, [search.text])
+  const { data, error } = useQuery({ queryKey: ['knowledge', space, 'archive', wanted, search.outcome], queryFn: () => api.archive(space, wanted, search.outcome), staleTime: 0, placeholderData: keepPreviousData })
+  const counts = data?.counts ?? {}
+  return (
+    <>
+      <h3>Archive</h3>
+      <p className="muted small">When a recording is deleted, the answers of the assistant stay here as text{data && (data.days ? `, for ${formatCount(data.days)} days` : ', without a limit of time')}. The assistant does not use them: it only learns from what a person has written down as a case.</p>
+      <div className="learned-tools">
+        <input type="search" aria-label="Search the archive" placeholder="Search in questions, causes, signals, file names and people" value={search.text} onChange={(e) => setSearch({ ...search, text: e.target.value })} />
+      </div>
+      <div className="folder-tags" role="group" aria-label="Filter">
+        {(Object.keys(OUTCOMES) as Outcome[]).map((x) => (!!counts[x] || search.outcome === x) && (
+          <button key={x} type="button" className="tag" aria-pressed={search.outcome === x} onClick={() => setSearch({ ...search, outcome: search.outcome === x ? null : x })}>{OUTCOMES[x]} · {formatCount(counts[x] ?? 0)}</button>
+        ))}
+      </div>
+      {error && <Notice tone="error">{error.message}</Notice>}
+      {!data && !error && <Spinner label="Loading" />}
+      {data?.total === 0 && <p className="empty">{wanted || search.outcome ? 'Nothing in the archive fits to this.' : 'Nothing is here yet.'}</p>}
+      {!!data?.rows.length && (
+        <ul className="knowledge-list">
+          {data.rows.map((x) => (
+            <li key={x.id}>
+              <button type="button" className="entry" onClick={() => go({ show: 'archived', id: x.id })}>
+                <b>{x.question}</b> <span className="muted small">{[x.filename, x.by, date(x.created_at)].join(' · ')}</span>
+                <span className="tag">{OUTCOMES[x.outcome]}</span>{x.outdated && <span className="tag outdated">Outdated</span>}{x.tags.map((t) => <span key={t} className="tag">{t}</span>)}
+                <span className="small excerpt">{x.summary}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {data && data.total > data.rows.length && <p className="muted small">The first {formatCount(data.rows.length)} of {formatCount(data.total)}. Search for the others.</p>}
+    </>
+  )
+}
+
+/** One answer, with everything that it relies on. */
+export function Archived({ id, edit, go }: { id: string; edit: boolean; go: Go }) {
+  const client = useQueryClient()
+  const key = ['knowledge', 'archived', id]
+  const { data: x, error } = useQuery({ queryKey: key, queryFn: () => api.archived(id), staleTime: 0 })
+  const refresh = () => client.invalidateQueries({ queryKey: ['knowledge'] })
+  const change = useMutation({ mutationFn: (what: { outdated?: boolean; settled?: boolean }) => api.changeArchived(id, what), onSuccess: (now) => { client.setQueryData(key, now); return refresh() } })
+  const remove = useMutation({ mutationFn: () => api.removeArchived(id), onSuccess: () => { go({ show: 'archive' }); client.removeQueries({ queryKey: key }); return refresh() } })
+  const groups = useMemo(() => groupsOf(x?.signals ?? []), [x?.signals])
+  const [open, setOpen] = useState<Set<string>>(new Set())
+  if (error) return <Notice tone="error">{error.message}</Notice>
+  if (!x) return <Spinner label="Loading" />
+  const { recording: r, outcome } = x
+  const { summary, causes, advice, offers, open: left } = x.result!
+  const toggle = (step: string, on: boolean) => setOpen((now) => { const next = new Set(now); if (on) next.add(step); else next.delete(step); return next })
+  const evidence = (ids: string[]) => ids.map((step) => <button key={step} type="button" className="evidence" title={`Show what the assistant found in step ${step}`} onClick={() => {
+    toggle(step, true)
+    requestAnimationFrame(() => document.querySelector(`.archived [data-step="${CSS.escape(step)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+  }}>{step}</button>)
+  const from = { analysis_id: x.id, tags: x.tags }
+  const writeCase = (i: number) => { const patterns = patternsOf(x, i, groups); go({ show: 'form', patterns, fill: { ...caseOf(x, i), pattern: patterns[0]?.pattern, ...from } }) }
+  const list = (title: string, items: typeof advice) => !!items.length && <section><h4>{title}</h4><ul>{items.map((a, i) => <li key={i}><b>{a.text}</b> {evidence(a.evidence)}{a.why && <p className="lines">{a.why}</p>}</li>)}</ul></section>
+  const failed = change.error ?? remove.error
+  return (
+    <article className="knowledge-entry archived">
+      <header>
+        <h3 className="lines">{x.question}</h3>
+        <IconButton icon="download" label="Save report" onClick={() => download(new Blob([reportPage(x, r.filename, groups)], { type: 'text/html' }), reportName(r.filename, x.question))} />
+        {(edit || x.mine) && <IconButton icon="trash" label="Delete this answer" disabled={remove.isPending} onClick={() => { if (confirm('Delete this answer from the archive for everyone? It cannot be restored.')) remove.mutate() }} />}
+      </header>
+      <p className="muted small">{factsOf(x)}</p>
+      <p className="knowledge-marks"><span className="tag">{OUTCOMES[outcome]}</span>{x.outdated && <span className="tag outdated">Outdated</span>}{x.tags.map((t) => <span key={t} className="tag">{t}</span>)}</p>
+      {failed && <Notice tone="error">{failed.message}</Notice>}
+      {x.again && <p className="small">The same file is here again: <a href={`#/m/${x.again.id}`}>{x.again.filename}</a></p>}
+      <div className="text answer-report">
+        <p className="lines">{summary}</p>
+        {!!causes.length && (
+          <section>
+            <h4>Possible causes</h4>
+            {outcome === 'confirmed' && <p className="answer-outcome"><Icon name="check" size={14} /> <b>Confirmed.</b> {x.cause === null && 'It was something else. '}{x.case && <>See the case <button type="button" className="link" onClick={() => go({ show: 'entry', id: x.case!.id })}>{x.case.title}</button></>}</p>}
+            <ul>
+              {causes.map((c, i) => {
+                const out = x.ruled_out[i], was = outcome === 'confirmed' && x.cause === i
+                return (
+                  <li key={i} className={out && !was ? 'ruled-out' : ''}>
+                    <span className={`likelihood ${was ? 'high' : out ? 'low' : c.likelihood}`}>{was ? 'This was it' : out ? 'Ruled out' : LIKELIHOOD[c.likelihood]}</span> <b>{c.title}</b> {evidence(c.evidence)}
+                    {out && <p className="lines">{ruledOut(out)}</p>}
+                    {c.why && <p className="lines">{c.why}</p>}
+                    {edit && !out && outcome !== 'confirmed' && <button type="button" className="link small" title="Write it into the knowledge, so that the next analysis finds it" onClick={() => writeCase(i)}>This was it: save as case</button>}
+                  </li>
+                )
+              })}
+            </ul>
+            {edit && (outcome === 'open' || outcome === 'wrong') && <p><button type="button" className="link" onClick={() => go({ show: 'form', fill: { kind: 'case', title: '', symptom: x.question, ...from } })}>It was something else: write a case</button></p>}
+          </section>
+        )}
+        {list('Fixes', advice.filter((a) => a.kind === 'fix'))}
+        {list('Further tests', advice.filter((a) => a.kind === 'test'))}
+        {!!offers.length && <section><h4>What it wanted to show</h4><ul>{offers.map((o, i) => <li key={i}><b>{o.title}</b> <span className="muted small">{offerText(o, groups)}</span></li>)}</ul></section>}
+        {!!left.length && <section><h4>What is still open</h4><ul>{left.map((o, i) => <li key={i}>{o}</li>)}</ul></section>}
+        <section className="answer-steps">
+          <h4>What the assistant did</h4>
+          {x.steps.map((s) => <Step key={s.id} step={s} open={open.has(s.id)} toggle={(on) => toggle(s.id, on)} groups={groups} know={go} gone />)}
+        </section>
+        {!!x.signals.length && (
+          <details>
+            <summary>{formatCount(x.signals.length)} signal{x.signals.length === 1 ? '' : 's'} that it speaks of</summary>
+            <table className="standard-tests">
+              <thead><tr><th>In the steps</th><th>Signal</th><th>Unit</th><th>Message</th><th>From</th></tr></thead>
+              <tbody>{x.signals.map((s) => <tr key={s.id}><td>{s.short || '–'}</td><td>{s.name}</td><td>{s.unit || '–'}</td><td>{s.group}</td><td>{s.source}</td></tr>)}</tbody>
+            </table>
+          </details>
+        )}
+        <p className="muted small">The AI can be wrong. Please check the steps that it relies on.</p>
+      </div>
+      {edit && (
+        <p className="question-actions">
+          {(outcome === 'open' || (outcome === 'settled' && causes.length > 0)) && <button type="button" title="For an answer that is not about a problem" disabled={change.isPending} onClick={() => change.mutate({ settled: outcome === 'open' })}>{outcome === 'open' ? 'No case needed' : 'Not confirmed yet'}</button>}
+          <button type="button" title={x.outdated ? undefined : 'It stays here, but at the end of the list'} disabled={change.isPending} onClick={() => change.mutate({ outdated: !x.outdated })}>{x.outdated ? 'Not outdated' : 'Mark as outdated'}</button>
+        </p>
+      )}
+    </article>
+  )
+}
+
+function factsOf({ recording: r, by, created_at, kept_at, where, start_ns, end_ns }: KeptAnalysis): string {
+  const canLog = r.format === 'blf' || r.format === 'asc'
+  return [
+    `${r.filename}, deleted ${date(kept_at)}`,
+    r.start_time_ns && `measured ${formatStart(r.start_time_ns, !canLog)}`,
+    r.duration_ns !== null && `${formatSeconds(r.duration_ns, 1)} s long`,
+    `asked by ${by} on ${date(created_at)}`,
+    start_ns !== null && end_ns !== null && `about ${timeOf({ start: start_ns, end: end_ns })}`,
+    where && `look only in ${where}`,
+  ].filter(Boolean).join(' · ')
+}

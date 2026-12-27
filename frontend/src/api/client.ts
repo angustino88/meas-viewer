@@ -1,5 +1,5 @@
 import type {
-  AccessRequest, AiFoundList, AiState, Analysis, AnalysisInput, AnalysisRow, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeText, KnownProblems, OpenQuestion, StandardInput, StandardQuestion, StandardTest, StandardTestRow, Verdict, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Duplicate, EventList, EventQuery, ExportRequest, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
+  AccessRequest, AiFoundList, AiState, Analysis, AnalysisInput, AnalysisRow, KeptAnalysis, KeptList, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeOverview, KnowledgeText, Outcome, KnownProblems, OpenQuestion, StandardInput, StandardQuestion, StandardTest, StandardTestRow, Verdict, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Duplicate, EventList, EventQuery, ExportRequest, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
   Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ComparedFiles, KeptComparison, ReviewedFiles, Match, Membership, MembershipRow, MailReport, Notifications, Topic, RoleChange, Folder, FoundPerson, LinkAccess, Room, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   NamedSignal, NamesSource, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows, VideoState,
 } from './types'
@@ -291,6 +291,11 @@ export const api = {
   continueAnalysis: (id: string, analysis: string) => send<Analysis>('POST', `${m(id)}/ai/analyses/${analysis}/continue`),
   removeAnalysis: (id: string, analysis: string) => send<void>('DELETE', `${m(id)}/ai/analyses/${analysis}`),
   ruleOut: (id: string, analysis: string, cause: number, body: { ruled_out: boolean; note?: string }) => send<Analysis>('PUT', `${m(id)}/ai/analyses/${analysis}/causes/${cause}`, body),
+  settle: (id: string, analysis: string, settled: boolean) => send<Analysis>('PUT', `${m(id)}/ai/analyses/${analysis}/settled`, { settled }),
+  archive: (workspace: string, text: string, outcome: Outcome | null) => request<KeptList>(`/kept-analyses?${new URLSearchParams({ workspace, text, ...(outcome && { outcome }) })}`),
+  archived: (analysis: string) => request<KeptAnalysis>(`/kept-analyses/${analysis}`),
+  changeArchived: (analysis: string, body: { outdated?: boolean; settled?: boolean }) => send<KeptAnalysis>('PATCH', `/kept-analyses/${analysis}`, body),
+  removeArchived: (analysis: string) => send<void>('DELETE', `/kept-analyses/${analysis}`),
   standard: (workspace: string) => request<{ questions: StandardQuestion[]; tests: StandardTestRow[] }>(at('/ai/standard', workspace)),
   saveStandard: (workspace: string, body: StandardInput, id?: string) => send<StandardQuestion>(id ? 'PUT' : 'POST', at(`/ai/standard/questions${id ? `/${id}` : ''}`, workspace), body),
   removeStandard: (workspace: string, id: string) => send<void>('DELETE', at(`/ai/standard/questions/${id}`, workspace)),
@@ -300,6 +305,7 @@ export const api = {
   afterProblem: (workspace: string, id: string, what: 'again' | 'skip') => send<StandardTest>('POST', at(`/ai/standard/tests/${id}/${what}`, workspace)),
   correctAnswer: (workspace: string, id: string, answer: string, verdict: Verdict) => send<StandardTest>('PUT', at(`/ai/standard/tests/${id}/answers/${answer}`, workspace), { verdict }),
   removeTest: (workspace: string, id: string) => send<void>('DELETE', at(`/ai/standard/tests/${id}`, workspace)),
+  knowledgeOverview: (workspace: string) => request<KnowledgeOverview>(at('/knowledge/overview', workspace)),
   openQuestions: (workspace: string) => request<OpenQuestion[]>(at('/knowledge/questions', workspace)),
   closeQuestion: (workspace: string, analysis: string) => send<void>('POST', at(`/knowledge/questions/${analysis}/close`, workspace)),
   knownProblems: (measurement: string) => request<KnownProblems>(`/knowledge/found/${measurement}`),
@@ -316,7 +322,7 @@ export const api = {
     return request<KnowledgeEntry & { new: boolean }>(at('/knowledge/documents', workspace), { method: 'POST', body, signal })
   },
   saveKnowledge: (workspace: string, body: KnowledgeInput, entry?: string) => send<KnowledgeEntry>(entry ? 'PUT' : 'POST', entry ? `/knowledge/${entry}` : at('/knowledge', workspace), body),
-  describeDocument: (entry: string, body: { title: string; tags: string[]; outdated: boolean }) => send<KnowledgeEntry>('PUT', `/knowledge/${entry}/about`, body),
+  describeDocument: (entry: string, body: { title: string; tags: string[]; outdated: boolean; start_here: boolean }) => send<KnowledgeEntry>('PUT', `/knowledge/${entry}/about`, body),
   markKnowledge: (workspace: string, body: { ids: string[]; add?: string[]; remove?: string[]; outdated?: boolean }) => send<void>('POST', at('/knowledge/marks', workspace), body),
   removeEntries: (workspace: string, ids: string[]) => send<void>('POST', at('/knowledge/remove', workspace), { ids }),
   removeKnowledge: (entry: string) => send<void>('DELETE', `/knowledge/${entry}`),

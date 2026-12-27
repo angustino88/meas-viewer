@@ -1,8 +1,8 @@
 """What a workspace knows about its vehicles, for everybody in it and for the assistant.
 
-There are documents, cases that somebody has confirmed, and rules. Each is cut into passages, and a
-search finds those with the same words. That needs no AI. The file of a document is not kept, only
-its text.
+There are documents, cases that somebody has confirmed, rules, and terms. Each is cut into
+passages, and a search finds those with the same words. That needs no AI. The file of a document is
+not kept, only its text.
 
 A worker reads the documents one after the other, because a folder can have a thousand of them. The
 rows of the entries are the queue: a message only says that something waits, so a lost one does no
@@ -31,10 +31,12 @@ from app.domain.models import (
     KnowledgePart,
     KnowledgeState,
     KnowledgeWord,
+    Measurement,
+    Status,
     utcnow,
 )
 from app.processing import passages
-from app.services import auto_checks
+from app.services import auto_checks, kept_analyses
 from app.services.errors import ServiceError
 from app.services.folders import clean_tags
 from app.storage.local import LocalStorage, get_storage
@@ -50,9 +52,13 @@ AT_ONCE = 30  # seconds for documents. Then a worker looks for recordings, which
 MOST_WORDS = 40  # of a search
 # What is typed in, by its kind, and how it is called in the text
 FIELDS = {
-    KnowledgeKind.CASE: {"symptom": "Symptom", "cause": "Cause", "fix": "Fix"},
+    KnowledgeKind.CASE: {
+        "symptom": "Symptom", "cause": "Cause", "proof": "How it was proved",
+        "not_it": "What it was not", "fix": "Fix", "lesson": "Lesson learned",
+    },
     KnowledgeKind.RULE: {"text": ""},
-}
+    KnowledgeKind.TERM: {"text": ""},
+}  # fmt: skip
 NEEDED = {"symptom": "Describe the symptom.", "cause": "Enter the cause.", "text": "Enter a text."}
 
 
@@ -287,7 +293,7 @@ def _fail(entry_id: str, why: str) -> None:
         )
 
 
-# ---------------------------------------------------------------- cases and rules
+# ---------------------------------------------------------------- cases, rules and terms
 
 
 def _typed(kind: KnowledgeKind, title: str, given: dict[str, str]) -> tuple[str, dict[str, str]]:
@@ -322,12 +328,13 @@ def save(
     tags: Iterable[str] = (),
     outdated: bool = False,
     pattern: dict | None = None,
+    start_here: bool = False,
 ) -> Knowledge:
-    """A case or a rule: a new one, or `x` with other texts. `recording`: where the case was found,
-    which only people see. `pattern`: the search that finds a case in new recordings."""
+    """A case, a rule or a term: a new one, or `x` with other texts. `recording`: where the case was
+    found, which only people see. `pattern`: the search that finds a case in new recordings."""
     if pattern and kind != KnowledgeKind.CASE:
         raise ServiceError(400, "Only a case can have a pattern.")
-    before = x and _searched(x)
+    before, was = x and _searched(x), x and x.pattern
     if pattern and not (x and x.pattern):
         have = select(func.count()).where(
             Knowledge.workspace_id == workspace_id, Knowledge.pattern.is_not(None)
@@ -349,13 +356,15 @@ def save(
         _check_size(s, workspace_id, size - x.size)
         recording = recording or x.details.get("recording")
     x.title, x.size, x.updated_at = title, size, utcnow()
-    x.tags, x.outdated = clean_tags(tags), outdated
+    x.tags, x.outdated, x.start_here = clean_tags(tags), outdated, start_here
     x.details = texts | ({"recording": recording} if recording else {})
     x.pattern = pattern
     s.flush()
     write(s, x)
     if _searched(x) != before:
         auto_checks.mark_stale(s, workspace_id)
+    if was != pattern:
+        auto_checks.forget_sightings(s, x.id)
     s.flush()
     return x
 
@@ -375,16 +384,32 @@ def _searched(x: Knowledge) -> dict | None:
     return None if x.outdated else x.pattern
 
 
-def describe(s: Session, x: Knowledge, title: str, tags: Iterable[str], outdated: bool) -> None:
+def describe(
+    s: Session,
+    x: Knowledge,
+    title: str,
+    tags: Iterable[str],
+    outdated: bool,
+    start_here: bool = False,
+) -> None:
     """A document, whose text stays as it is"""
     title = " ".join(title.split())
     if not title:
         raise ServiceError(400, "Enter a title.")
-    x.tags, x.outdated = clean_tags(tags), outdated
+    x.tags, x.outdated, x.start_here = clean_tags(tags), outdated, start_here
     if title != x.title:
         x.title = title
         if x.state == KnowledgeState.READY:
             _index(s, x, parts(s, x))
+
+
+def still_there(s: Session, recordings: Iterable[str | None]) -> set[str]:
+    """Of the recordings that an entry names. One that was moved is still there, and whether
+    somebody can open it is checked when they do."""
+    rows = select(Measurement.id).where(
+        Measurement.id.in_(set(filter(None, recordings))), Measurement.status == Status.READY
+    )
+    return set(s.scalars(rows))
 
 
 # ---------------------------------------------------------------- many at once
@@ -419,6 +444,8 @@ def remove(s: Session, storage: LocalStorage, workspace_id: str, ids: Collection
     gone = list(s.scalars(select(Knowledge.id).where(*here)))
     if s.scalar(select(Knowledge.id).where(*here, Knowledge.pattern.is_not(None)).limit(1)):
         auto_checks.mark_stale(s, workspace_id)
+    kept_analyses.forget_cases(s, gone)
+    s.flush()
     s.execute(delete(Knowledge).where(*here).execution_options(synchronize_session=False))
     s.commit()
     for i in gone:

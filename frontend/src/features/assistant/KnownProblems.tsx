@@ -46,6 +46,7 @@ export function KnownProblems({ measurementId, workspace, groups, mine }: { meas
                   <b>{entry.title}</b> <span className="muted small">{howOften(times)}</span>
                   <p><span className="muted">Cause:</span> {entry.details.cause}</p>
                   {entry.details.fix && <p><span className="muted">Fix:</span> {entry.details.fix}</p>}
+                  {entry.details.lesson && <p><span className="muted">Lesson learned:</span> {entry.details.lesson}</p>}
                 </div>
                 <span className="known-links">
                   <button type="button" title="Search for the pattern in the panel Events" onClick={() => showPattern(entry.pattern!, groups)}>Show</button>

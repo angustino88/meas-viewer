@@ -134,7 +134,7 @@ def used_percent() -> float:
 
 
 def cleanup() -> dict[str, int]:
-    from app.services import live, notifications, usage, workspaces
+    from app.services import kept_analyses, live, notifications, usage, workspaces
 
     now = utcnow()
     with session_scope() as s:
@@ -155,6 +155,7 @@ def cleanup() -> dict[str, int]:
         live.forget_ended(s)
         workspaces.forget_old_requests(s)
         notifications.forget_old(s)
+        kept_analyses.forget_old(s)
     for measurement_id in expired:
         request_delete(measurement_id)
     result = {"expired": len(expired), "orphans": _remove_orphans(), "released": 0}

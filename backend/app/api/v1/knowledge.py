@@ -1,4 +1,5 @@
-"""What a workspace knows: documents, confirmed cases and rules. See services/knowledge.py."""
+"""What a workspace knows: documents, confirmed cases, rules and terms. See
+services/knowledge.py."""
 
 from typing import Annotated
 
@@ -6,6 +7,7 @@ from fastapi import APIRouter, Form, HTTPException, Query, UploadFile
 
 from app.api.deps import CurrentUser, Db, EditWorkspace, OpenWorkspace, Storage, ready_measurement
 from app.api.schemas import (
+    FrequentCase,
     KnowledgeAbout,
     KnowledgeAdded,
     KnowledgeChosen,
@@ -20,22 +22,63 @@ from app.api.schemas import (
     KnownProblem,
     KnownProblems,
     OpenQuestion,
+    Overview,
     PassageOut,
+    Sighting,
+    WaitingAnswer,
 )
 from app.decoders.documents import EXTENSIONS
-from app.domain.models import CheckState, Knowledge, KnowledgeKind, KnowledgePart, User
-from app.services import auto_checks, knowledge, open_questions, workspaces
+from app.domain.models import (
+    CheckState,
+    KeptAnalysis,
+    Knowledge,
+    KnowledgeKind,
+    KnowledgePart,
+    User,
+)
+from app.services import (
+    auto_checks,
+    kept_analyses,
+    knowledge,
+    open_questions,
+    overview,
+    workspaces,
+)
+from app.services.cleanup import expires_at
 from app.services.workspaces import Role
 
 router = APIRouter(prefix="/knowledge", tags=["knowledge"])
 
 MOST_HITS = 20
+MOST_SIGHTINGS = 20
 
 
 def _out(x: Knowledge) -> dict:
     fields = ("id", "kind", "title", "filename", "pages", "size", "details", "updated_at")
-    fields += ("pattern", "tags", "outdated", "state", "error")
+    fields += ("pattern", "tags", "outdated", "start_here", "state", "error")
     return {**{k: getattr(x, k) for k in fields}, "by": x.added_by.display_name}
+
+
+def _whole(s: Db, x: Knowledge) -> dict:
+    """With what people can read about it elsewhere"""
+    seen = auto_checks.sightings(s, x.id) if x.kind == KnowledgeKind.CASE else []
+    first = (x.details.get("recording") or {}).get("id")
+    shown = seen[:MOST_SIGHTINGS]
+    there = knowledge.still_there(s, [first, *(y.measurement_id for y in shown)])
+    return {
+        "recording_there": first in there,
+        "kept_analysis": kept_analyses.of_case(s, x),
+        "seen_in": len(seen),
+        "sightings": [
+            Sighting(
+                filename=y.filename,
+                measurement_id=y.measurement_id if y.measurement_id in there else None,
+                total=y.total,
+                seen_at=y.seen_at,
+            )
+            for y in shown
+        ],
+    }
 
 
 def _passage(p: KnowledgePart) -> dict:
@@ -69,6 +112,25 @@ def summary(s: Db, w: OpenWorkspace) -> KnowledgeSummary:
     waiting, together = knowledge.summary(s, w.id)
     sets = [KnowledgeSet(tags=list(tags), count=n) for tags, n in together.items()]
     return KnowledgeSummary(waiting=waiting, sets=sets)
+
+
+@router.get("/overview")
+def show_overview(s: Db, w: OpenWorkspace) -> Overview:
+    """What new colleagues read first, which problems happen often, and what is still to do"""
+    x = overview.of(s, w.id)
+    entries = {k: [KnowledgeOut(**_out(y)) for y in x.pop(k)] for k in ("start", "lessons")}
+    frequent = [
+        FrequentCase(entry=KnowledgeOut(**_out(y)), recordings=n, last_at=at)
+        for y, n, at in x.pop("frequent")
+    ]
+    waiting = [
+        WaitingAnswer(
+            id=a.id, measurement_id=m.id, filename=m.filename, question=a.question,
+            by=a.user.display_name, created_at=a.created_at, expires_at=expires_at(m),
+        )
+        for a, m in x.pop("waiting")
+    ]  # fmt: skip
+    return Overview(**x, **entries, frequent=frequent, waiting=waiting)
 
 
 @router.get("/questions")
@@ -130,13 +192,19 @@ def _save(
     if body.measurement_id:
         m = ready_measurement(s, body.measurement_id, user)
         recording = {"id": m.id, "filename": m.filename}
-    texts = body.model_dump(include={"symptom", "cause", "fix", "text"})
+    elif body.analysis_id and (y := s.get(KeptAnalysis, body.analysis_id)):
+        if y.workspace_id == workspace_id:
+            recording = {k: y.recording[k] for k in ("id", "filename")}
+    texts = body.model_dump(include=set().union(*knowledge.FIELDS.values()))
     x = knowledge.save(
         s, workspace_id, user.id, KnowledgeKind(body.kind), body.title, texts, recording, x,
-        body.tags, body.outdated, body.pattern and body.pattern.model_dump(),
+        body.tags, body.outdated, body.pattern and body.pattern.model_dump(), body.start_here,
     )  # fmt: skip
     if body.analysis_id:
         open_questions.close(s, workspace_id, body.analysis_id)
+        if x.kind == KnowledgeKind.CASE:
+            number = body.cause_number
+            kept_analyses.confirm(s, workspace_id, body.analysis_id, x.id, number)
     s.commit()
     return KnowledgeOut(**_out(x))
 
@@ -166,7 +234,7 @@ def found_in(measurement_id: str, s: Db, user: CurrentUser) -> KnownProblems:
 def read(entry_id: str, s: Db, user: CurrentUser) -> KnowledgeText:
     x = _find(s, user, entry_id)
     parts = [PassageOut(**_passage(p)) for p in knowledge.parts(s, x)]
-    return KnowledgeText(**_out(x), parts=parts)
+    return KnowledgeText(**_out(x), **_whole(s, x), parts=parts)
 
 
 @router.put("/{entry_id}")
@@ -178,7 +246,7 @@ def change(entry_id: str, body: KnowledgeIn, s: Db, user: CurrentUser) -> Knowle
 @router.put("/{entry_id}/about")
 def describe(entry_id: str, body: KnowledgeAbout, s: Db, user: CurrentUser) -> KnowledgeOut:
     x = _find(s, user, entry_id, Role.EDIT)
-    knowledge.describe(s, x, body.title, body.tags, body.outdated)
+    knowledge.describe(s, x, body.title, body.tags, body.outdated, body.start_here)
     s.commit()
     return KnowledgeOut(**_out(x))
 

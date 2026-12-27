@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { requests } from './requests.mjs'
 import { membershipRequests, notifications, report } from './report.mjs'
 import { BUILD, WEB, WORK } from './app.mjs'
-import { signIn } from './setup.mjs'
+import { QUESTION, signIn } from './setup.mjs'
 
 /** The lower panel, as high as possible, without the list of signals. */
 async function vehicle({ page, open, inside, size, settle, around }, name, second, { view = 'around', large = false, dashboard = false, height = 900, lanes = ['VehicleSpeed'], hidden = [], width = 1240, whole = false, select, before } = {}) {
@@ -38,18 +38,21 @@ const pattern = (pattern, operator, value) => ({ signal: null, pattern, operator
 const events = (conditions, least = '0', match = 'all') => ({ events: { conditions, match, least, searched: true } })
 const layout = ({ inside }, state) => inside('features/workspace/shortcuts', ({ useLayout }, state) => useLayout.setState(state), state)
 
-const QUESTION = 'Why does the front left wheel lock when the car stops?'
-/** Asks the assistant, and waits for its report. It is there already when the picture is taken a second time. */
-async function analyzed({ page, button }) {
+/** Shows the answer of the assistant, which is there since setup.mjs. */
+async function analyzed({ page }) {
   await page.waitForSelector('.assistant-list')
   await page.waitForLoadState('networkidle')
-  const asked = page.locator('.assistant-list li button')
-  if (await asked.count()) await asked.first().click()
-  else {
-    await page.fill('#assistant-question', QUESTION)
-    await button('Ask the assistant').click()
-  }
+  await page.locator('.assistant-list li button').first().click()
   await page.waitForSelector('.answer-report', { timeout: 60_000 })
+}
+
+/** The knowledge of the drives. */
+async function knowledge({ page, files, button, size }, height) {
+  await size(1240, height)
+  await files('drives')
+  await button('Shared with 1').click()
+  await button('Knowledge').click()
+  await page.waitForSelector('.knowledge-dialog[open] li')
 }
 
 /** Searches for hard braking in these recordings, or for something else. */
@@ -819,12 +822,38 @@ export const SCENES = {
     await t.page.waitForSelector('.known-problems li')
   },
   'case-pattern': async (t) => {
-    await t.size(1240, 960)
+    await t.size(1240, 1360)
     await t.open('vehicle', { lanes: ['WheelSpeedFL', 'WheelSpeedFR'], bottom: 'events', list: false, panels: events([condition('WheelSpeedFL', '<', 10), condition('WheelSpeedFR', '>', 12)]) })
     await t.button('Save as case').click()
-    const texts = ['One front wheel locks before the other', 'In a hard stop only one front wheel locks, and the ABS works several times.', 'The tire of this wheel was worn, so it had less grip.', 'New tires on both sides of the axle.']
+    const texts = ['One front wheel locks before the other', 'In a hard stop only one front wheel locks, and the ABS works several times.', 'The tire of this wheel was worn, so it had less grip.',
+      'With the front wheels swapped, the right wheel locked first.', 'The brake: both front wheels got the same pressure.', 'New tires on both sides of the axle.', 'When only one wheel locks, measure the tread of both tires first.']
     for (const [i, text] of texts.entries()) await t.page.locator('.knowledge-form').locator('input:not([type]), textarea').nth(i).fill(text)
     return t.around('.knowledge-dialog[open]', 0)
+  },
+  'knowledge-case': async ({ page, around, ...t }) => {
+    await knowledge({ page, ...t }, 1100)
+    await page.locator('.knowledge-dialog .entry', { hasText: 'One front wheel locks' }).click()
+    await page.waitForSelector('.sightings')
+    return around('.knowledge-dialog', 0)
+  },
+  'knowledge-overview': async ({ page, around, button, ...t }) => {
+    await knowledge({ page, button, ...t }, 1240)
+    await button('Overview').click()
+    await page.waitForSelector('.knowledge-overview')
+    return around('.knowledge-dialog', 0)
+  },
+  'knowledge-archive': async ({ page, around, button, ...t }) => {
+    await knowledge({ page, button, ...t }, 800)
+    await button(/^Archive/, false).click()
+    await page.waitForSelector('.knowledge-list li')
+    return around('.knowledge-dialog', 0)
+  },
+  'archived-answer': async ({ page, around, button, ...t }) => {
+    await knowledge({ page, button, ...t }, 900)
+    await button(/^Archive/, false).click()
+    await page.locator('.knowledge-dialog .entry', { hasText: 'third brake test' }).click()
+    await page.waitForSelector('.archived')
+    return around('.knowledge-dialog', 0)
   },
   'open-questions': async ({ files, page, around, button, size }) => {
     await size(1240, 800)

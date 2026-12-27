@@ -908,6 +908,17 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .knowledge-dialog .knowledge-form label { display: grid; gap: 3px; }
 .knowledge-dialog .knowledge-form label.check { display: flex; align-items: flex-start; gap: 8px; }
 .knowledge-dialog .knowledge-form label.check input { flex: none; margin-top: 3px; }
+.knowledge-overview h4 { margin: 16px 0 0; font-weight: 600; }
+.knowledge-overview section > p.small { margin: 0 0 5px; }
+.knowledge-overview .knowledge-list { max-height: 30vh; }
+.knowledge-overview .empty { margin: 0; padding: 6px 0; text-align: left; }
+.knowledge-entry .text :is(.sightings, .sightings li, section ul, section ul li, .answer-steps details ul) { display: block; min-height: 0; margin: 0; padding: 0; border: 0; list-style: none; }
+.knowledge-entry .text.answer-report section > ul > li { padding: 5px 0; border-top: 1px solid var(--grid); }
+.archived .text.answer-report { max-height: 62vh; }
+.archived .answer-report b { font-weight: 600; }
+.archived .answer-report p { margin: 2px 0; }
+.archived details > summary { cursor: pointer; }
+.answer-outcome { padding-bottom: 5px; }
 .space-lists { display: flex; gap: 6px; }
 .names-dialog { width: 520px; }
 .names-dialog form { display: grid; gap: 12px; }

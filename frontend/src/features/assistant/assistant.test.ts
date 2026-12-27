@@ -55,7 +55,7 @@ it('starts with what the user looks at', () => {
 })
 
 const analysis: Analysis = {
-  id: 'x', question: 'Why <b>slow</b>?', state: 'done', by: 'Ann', mine: true, created_at: '2026-12-01T10:00:00Z', tags: ['ID.4', '<b>'], where: 'ESP*, <b>', error: null, most_steps: 12, ruled_out: { 1: { by: 'Bob', note: 'The <i>pump</i> is new', at: '2026-12-02T10:00:00Z' } },
+  id: 'x', question: 'Why <b>slow</b>?', state: 'done', by: 'Ann', mine: true, created_at: '2026-12-01T10:00:00Z', tags: ['ID.4', '<b>'], where: 'ESP*, <b>', outcome: 'open', case: null, cause: null, error: null, most_steps: 12, ruled_out: { 1: { by: 'Bob', note: 'The <i>pump</i> is new', at: '2026-12-02T10:00:00Z' } },
   steps: [{ id: 'E1', title: 'Statistics', why: 'To see it', detail: 'EngineSpeed', state: 'done', text: '<script>alert(1)</script>', signals: ['a'], ranges: [], sources: [], recordings: [{ name: 'R1', id: 'm2', filename: 'b&b.blf' }] }],
   result: {
     summary: 'It is "slow".', open: [], offers: [events],
@@ -80,5 +80,13 @@ it('makes a page of the report in which no text is code', () => {
 })
 
 it('starts a case with what was confirmed', () => {
-  expect(caseOf(analysis.question, analysis.result!, 0)).toEqual({ kind: 'case', title: 'Air leak', symptom: 'Why <b>slow</b>?', cause: 'Air leak\nThe speed drops.', fix: 'Replace the hose' })
+  expect(caseOf(analysis, 0)).toEqual({
+    kind: 'case', title: 'Air leak', symptom: 'Why <b>slow</b>?', cause: 'Air leak\nThe speed drops.', fix: 'Replace the hose', cause_number: 0,
+    proof: 'Statistics: EngineSpeed', not_it: 'Fuel: The <i>pump</i> is new', // and not who has said it, because the AI reads it
+  })
+  const search = { conditions: [], match: 'all' as const, least_ns: 0, total: 3 }
+  const found = caseOf({ ...analysis, steps: [{ ...analysis.steps[0]!, search }], ruled_out: { 0: { by: 'Bob', note: '', at: '' } } }, 0)
+  expect([found.proof, found.not_it]).toEqual(['Statistics: EngineSpeed (found 3 times)', ''])
+  const sources = [{ name: 'K1', id: 'k', kind: 'case' as const, title: 'Air leak', page: null, part: 0 }]
+  expect(caseOf({ ...analysis, steps: [{ ...analysis.steps[0]!, sources }] }, 0).proof).toBe('') // of another vehicle
 })

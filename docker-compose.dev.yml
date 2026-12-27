@@ -27,6 +27,7 @@ x-backend: &backend
     EXAMPLES: ${EXAMPLES:-true}
     EXPIRE_DAYS: ${EXPIRE_DAYS:-14}
     TRASH_DAYS: ${TRASH_DAYS:-7}
+    ARCHIVE_DAYS: ${ARCHIVE_DAYS:-0}
     # Everyone signs in with Microsoft. There is no mode without login.
     AAD_TENANT_ID: ${AAD_TENANT_ID:?Set AAD_TENANT_ID in .env, see Login in README.md}
     AAD_CLIENT_ID: ${AAD_CLIENT_ID:?Set AAD_CLIENT_ID in .env, see Login in README.md}

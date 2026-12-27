@@ -9,10 +9,12 @@ there.
 """
 
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.db import session_scope
 from app.domain.models import (
+    CaseSighting,
     ChannelGroup,
     Check,
     CheckResult,
@@ -241,7 +243,7 @@ def _known(
 ) -> dict | None:
     """Which solved cases have their pattern in this recording. Most cases are about other signals
     than it has, so these are only counted."""
-    found, checked, unchecked, pending = [], 0, 0, False
+    found, absent, checked, unchecked, pending = [], [], 0, 0, False
     for x in known:
         if (x.details.get("recording") or {}).get("id") == m.id:
             continue  # it comes from here, which people know
@@ -255,12 +257,45 @@ def _known(
             if result["total"]:
                 pattern = described(x.pattern)
                 found.append({"id": x.id, "name": x.title, "pattern": pattern, **result})
+            else:
+                absent.append(x.id)
     if pending:
         return None
+    _note_sightings(s, m, found, absent)
     return {
         "kind": "cases", "name": "Known problems",
         "found": found, "checked": checked, "unchecked": unchecked,
     }  # fmt: skip
+
+
+def _note_sightings(s: Session, m: Measurement, found: list[dict], absent: list[str]) -> None:
+    """They stay when the recording is deleted. A case whose signals are missing now says nothing
+    new."""
+    file = m.fingerprint or m.id
+    here = CaseSighting.file == file, CaseSighting.knowledge_id.in_(absent)
+    s.execute(delete(CaseSighting).where(*here))
+    for x in found:
+        fields = {"measurement_id": m.id, "filename": m.filename, "total": x["total"]}
+        if row := s.get(CaseSighting, (x["id"], file)):
+            for name, value in fields.items():
+                setattr(row, name, value)
+            continue
+        try:
+            with s.begin_nested():
+                s.add(CaseSighting(knowledge_id=x["id"], file=file, **fields))
+        except IntegrityError:  # the case was deleted just now
+            continue
+    s.commit()
+
+
+def forget_sightings(s: Session, case_id: str) -> None:
+    """Its pattern is another one now. What was found with the old one says nothing about it."""
+    s.execute(delete(CaseSighting).where(CaseSighting.knowledge_id == case_id))
+
+
+def sightings(s: Session, case_id: str) -> list[CaseSighting]:
+    rows = select(CaseSighting).where(CaseSighting.knowledge_id == case_id)
+    return list(s.scalars(rows.order_by(CaseSighting.seen_at.desc(), CaseSighting.file)))
 
 
 def known_problems(s: Session, m: Measurement) -> list[tuple[Knowledge, dict]]:

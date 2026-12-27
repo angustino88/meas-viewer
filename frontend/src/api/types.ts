@@ -31,6 +31,7 @@ export interface Measurement {
   last_opened_at: string
   expires_at: string | null
   live: string[] // names of the people who look at it together now. Only in the list of recordings
+  unconfirmed: number // answers of the assistant that nobody has confirmed. Only in the list, for people who can edit
 }
 
 /** A place in the graph, said by what is there, because every window has other sizes. */
@@ -541,7 +542,9 @@ export interface AiInput { input: string; name: string; count: number }
 export interface AiVehicle { signals: Record<string, string>; found: AiInput[]; listed: number; of: number }
 
 /** What a workspace knows, for the assistant and for people. A document is a file, whose text was taken over. */
-export type KnowledgeKind = 'document' | 'case' | 'rule'
+export type KnowledgeKind = 'document' | 'case' | 'rule' | 'term'
+/** Of a case. proof: how the cause was proved, not_it: what was ruled out and why, lesson: what to do the next time */
+export interface CaseTexts { symptom?: string; cause?: string; proof?: string; not_it?: string; fix?: string; lesson?: string }
 export interface KnowledgeEntry {
   id: string
   kind: KnowledgeKind
@@ -549,19 +552,27 @@ export interface KnowledgeEntry {
   filename: string | null // of a document
   pages: number | null
   size: number // letters
-  details: { symptom?: string; cause?: string; fix?: string; text?: string; recording?: { id: string; filename: string } } // what was typed
+  details: CaseTexts & { text?: string; recording?: { id: string; filename: string } } // what was typed
   pattern: NamedSearch | null // of a case, to find it in new recordings
   tags: string[]
   outdated: boolean // people still find it, the assistant not
+  start_here: boolean // new colleagues read it first
   state: 'waiting' | 'ready' | 'failed' // waiting: a document that the server reads soon
   error: string | null
   by: string
   updated_at: string
 }
 export interface Passage { number: number; page: number | null; heading: string; text: string }
-export interface KnowledgeText extends KnowledgeEntry { parts: Passage[] }
+export interface KnowledgeText extends KnowledgeEntry {
+  parts: Passage[]
+  recording_there: boolean // the one in which a case was found
+  kept_analysis: string | null // the answer in the archive that a case is about
+  sightings: { filename: string; measurement_id: string | null; total: number; seen_at: string }[] // recordings with its pattern, the newest ones. null: deleted
+  seen_in: number // all of them
+}
 export interface KnowledgeHit extends Passage { entry: KnowledgeEntry }
-export interface KnowledgeInput { kind: 'case' | 'rule'; title: string; symptom?: string; cause?: string; fix?: string; text?: string; pattern?: NamedSearch | null; measurement_id?: string; analysis_id?: string; tags?: string[]; outdated?: boolean }
+/** `cause_number`: which cause of the answer `analysis_id` it was */
+export interface KnowledgeInput extends CaseTexts { kind: Exclude<KnowledgeKind, 'document'>; title: string; text?: string; pattern?: NamedSearch | null; measurement_id?: string; analysis_id?: string; cause_number?: number; tags?: string[]; outdated?: boolean; start_here?: boolean }
 /** Solved cases whose pattern is in a recording. */
 export interface KnownProblems { checking: boolean; found: { entry: KnowledgeEntry; total: number; total_ns: number; first_ns: number }[] }
 /** What the knowledge could not answer. nothing: nothing in it has helped, wrong: people have ruled out all causes. */
@@ -578,7 +589,9 @@ export interface StandardTest extends StandardTestRow { answers: StandardAnswer[
 
 /** A question to the assistant about a recording. The browser asks for each step. */
 export type AnalysisState = 'running' | 'done' | 'stopped' | 'failed'
-export interface AnalysisRow { id: string; question: string; state: AnalysisState; by: string; mine: boolean; created_at: string }
+/** What people have said about the causes of an answer. settled: there is nothing to confirm */
+export type Outcome = 'open' | 'confirmed' | 'wrong' | 'settled'
+export interface AnalysisRow { id: string; question: string; state: AnalysisState; by: string; mine: boolean; created_at: string; outcome: Outcome | null }
 export interface AnalysisStep {
   id: string // E1, as the evidence of the causes calls it
   title: string
@@ -603,7 +616,36 @@ export type Offer = { title: string } & (
 export interface Cause { title: string; why: string; likelihood: 'high' | 'medium' | 'low'; evidence: string[] }
 export interface Advice { kind: 'fix' | 'test'; text: string; why: string; evidence: string[] }
 export interface AnalysisResult { summary: string; causes: Cause[]; advice: Advice[]; offers: Offer[]; open: string[] }
-export interface Analysis extends AnalysisRow { tags: string[]; where: string; error: string | null; steps: AnalysisStep[]; most_steps: number; result: AnalysisResult | null; ruled_out: Record<number, { by: string; note: string; at: string }> }
+export interface Analysis extends AnalysisRow { tags: string[]; where: string; error: string | null; steps: AnalysisStep[]; most_steps: number; result: AnalysisResult | null; ruled_out: Record<number, { by: string; note: string; at: string }>; case: { id: string; title: string } | null; cause: number | null }
+
+/** Answers of the assistant whose recording was deleted. */
+export interface KeptRow { id: string; question: string; filename: string; by: string; mine: boolean; created_at: string; outcome: Outcome; outdated: boolean; tags: string[]; summary: string }
+export interface KeptList { rows: KeptRow[]; total: number; counts: Partial<Record<Outcome, number>>; days: number } // days: how long they stay, 0: no limit
+export interface KeptSignal { id: string; short: string; name: string; unit: string; group: string; source: string; value_table: Record<string, string> | null }
+export interface KeptAnalysis extends Analysis {
+  outcome: Outcome
+  recording: { id: string; filename: string; format: string; start_time_ns: string | null; duration_ns: number | null }
+  start_ns: number | null // what the user looked at
+  end_ns: number | null
+  signals: KeptSignal[]
+  outdated: boolean
+  kept_at: string
+  again: { id: string; filename: string } | null // the same file, uploaded again
+}
+
+/** The knowledge of a workspace at a glance. */
+export interface KnowledgeOverview {
+  counts: Partial<Record<KnowledgeKind, number>>
+  start: KnowledgeEntry[]
+  frequent: { entry: KnowledgeEntry; recordings: number; last_at: string }[]
+  lessons: KnowledgeEntry[]
+  waiting: { id: string; measurement_id: string; filename: string; question: string; by: string; created_at: string; expires_at: string | null }[]
+  waiting_total: number
+  archived: number
+  archived_open: number
+  solved: number // answers that people have checked: a cause was right, or all were wrong
+  named: number // in how many of them the assistant had named the cause
+}
 export interface AnalysisInput { question: string; where: string; tags: string[]; signals: string[]; start_ns?: number; end_ns?: number }
 export type Match =
   | { status: 'found'; how: 'same' | 'link'; signal: MatchedSignal }
