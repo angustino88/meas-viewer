@@ -22,6 +22,7 @@ import { readPattern } from './pattern'
 import { pinFilter, withPins } from './pins'
 import type { Place } from './place'
 import { revealBytes } from './reveal'
+import { rowHeight } from './rowHeight'
 import { type MenuAt, RowMenu } from './RowMenu'
 import { nextSort } from './sort'
 import { changeFilter, changePlace, changeSorting, NO_FILTER, toggled, type TracePlace, useTrace, useTracePlace } from './state'
@@ -83,7 +84,7 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
   })
   const shown = Math.min(WINDOW, Math.max(total - base, 0))
 
-  const virtual = useVirtualizer({ count: shown, getScrollElement: () => body.current, estimateSize: () => ROW, overscan: 10, scrollMargin: HEAD, scrollPaddingStart: HEAD })
+  const virtual = useVirtualizer<HTMLDivElement, HTMLElement>({ count: shown, getScrollElement: () => body.current, estimateSize: () => ROW, measureElement: rowHeight, overscan: 10, scrollMargin: HEAD, scrollPaddingStart: HEAD })
   const items = virtual.getVirtualItems()
   const firstBlock = Math.floor((base + (items[0]?.index ?? 0)) / BLOCK)
   const lastBlock = Math.floor((base + (items.at(-1)?.index ?? 0)) / BLOCK)
