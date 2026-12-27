@@ -26,7 +26,7 @@ const FOLDERS = ['grey', 'red', 'orange', 'yellow', 'green', 'blue', 'purple', '
 const TEXT: [string, string][] = [
   ...['text', 'text-2'].flatMap((x) => ['plot', 'chrome', 'raised', 'page', 'select'].map((on): [string, string] => [x, on])),
   ...['good', 'warning', 'critical', 'on-text'].flatMap((x) => ['plot', 'chrome'].map((on): [string, string] => [x, on])),
-  ...['text', 'text-2', 'on-text', 'good'].map((x): [string, string] => [x, 'on-faint']), ['on-on', 'on-hover'],
+  ['on-on', 'on-hover'], ['member', 'plot'], ['member', 'chrome'],
   ['on-on', 'on'], ...['text', 'text-2', 'on-text', 'good'].map((x): [string, string] => [x, 'on-soft']), ['on-live', 'live'], ['on-strong', 'strong'], ['on-good', 'good'],
   ['good', 'good-soft'], ['warning', 'warning-soft'], ['critical', 'critical-soft'], ['critical', 'warning-soft'],
   ...PEOPLE.map((x): [string, string] => ['on-person', x]),

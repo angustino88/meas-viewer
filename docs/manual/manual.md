@@ -165,7 +165,8 @@ The tab of your browser says what is open: first the name of the recording, the 
 
 | Color | Meaning | For example |
 |---|---|---|
-| **Teal** | The main button of a page or a window, you and your news, and what is switched on, chosen, or on its way | **Upload**, the number at the bell, **Lanes** or **One lane** in the toolbar, the pin of a recording that is kept, the bar of an upload |
+| **Teal** | The main button of a page or a window, your initials and news, and what is switched on, chosen, or on its way | **Upload**, the number at the bell, **Lanes** or **One lane** in the toolbar, the pin of a recording that is kept, the bar of an upload |
+| **Violet** | The [membership](#membership) | The card **You use Meadas as a visitor**, and **Member** |
 | **Green** | Ready, or without a problem | **Ready**, **OK** in **Bus health** |
 | **Amber** | Look at this | A note about a recording, **You are working alone** |
 | **Red** | A problem, or something is deleted | **Wrong in 4 frames**, **Delete** |
