@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import type { Database, KeptComparison, PairsByHand } from '../../api/types'
 import { copyText } from '../../shared/clipboard'
+import { useTitle } from '../../shared/title'
 import { Icon, IconButton, Notice, Spinner, ThemeButton } from '../../shared/ui'
 import { FeedbackButton } from '../feedback/FeedbackButton'
 import { droppedFiles } from '../files/dropped'
@@ -10,6 +11,7 @@ import { LiveBar } from '../live/LiveBar'
 import { CollaborateMenu } from '../live/LiveMenu'
 import { UserMenu } from '../account/UserMenu'
 import { NoAccess, useLinkedSpace } from '../spaces/Access'
+import { Brand } from '../spaces/Brand'
 import { canEdit, choose, currentOf, EVERYONE, useChosen, useSpaces } from '../spaces/spaces'
 import { ACCEPT_DATABASES, type BusChoice, busesOf, DATABASES } from '../trace/databases'
 import { addressOf, findBus, readAddress } from './address'
@@ -55,6 +57,8 @@ export function DatabasesPage({ query }: { query: string }) {
   const first = choices.find((c) => sameBus(c, found)) ?? null
   const other = first && findBus(files, asked.second, first)
   const second = choices.find((c) => sameBus(c, other)) ?? null
+  const fileOf = (x: BusChoice | null) => files.find((f) => f.id === x?.id)?.filename
+  useTitle([fileOf(first), fileOf(second)].filter(Boolean).join(' and '), 'Databases')
   const missing = library.isSuccess && !library.isFetching && ((asked.first && !first) || (asked.second && !second))
   // The link of somebody else can be for another workspace.
   const foreign = asked.space && spaces.data && !spaces.data.some((w) => w.id === asked.space) ? asked.space : null
@@ -173,8 +177,7 @@ export function DatabasesPage({ query }: { query: string }) {
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false) }}
       onDrop={async (e) => { e.preventDefault(); setOver(false); start(await droppedFiles(e.dataTransfer), first ? 'second' : 'first') }}>
       <header className="appbar">
-        <Icon name="wave" size={20} />
-        <h1>Meadas</h1>
+        <Brand />
         <span className="spacer" />
         <a className="button" href="#/manual/databases" target="_blank" title="The chapter about it, in a new tab"><Icon name="book" /> Manual</a>
         <FeedbackButton />

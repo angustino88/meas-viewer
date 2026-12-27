@@ -1,7 +1,8 @@
-import { useEffect } from 'react'
+import { useTitle } from '../../shared/title'
 import { Icon, Notice, Spinner, ThemeButton } from '../../shared/ui'
 import { useMe } from '../login/Login'
 import { UserMenu } from '../account/UserMenu'
+import { Brand } from '../spaces/Brand'
 import { BoardView } from './BoardView'
 import { FeedbackButton } from './FeedbackButton'
 import { addressOf, nameOf } from './feedback'
@@ -16,16 +17,11 @@ export function FeedbackPage({ board: wanted, number }: { board: boolean; number
   const admin = useMe().data?.user.role === 'admin'
   const board = wanted && admin
   const go = (address: string) => { location.hash = address }
-  useEffect(() => {
-    const before = document.title
-    document.title = `${board ? 'Feedback board' : 'Your requests'} · Meadas`
-    return () => { document.title = before }
-  }, [board])
+  useTitle(number !== null && `Request ${nameOf({ number })}`, board ? 'Feedback board' : 'Your requests')
   return (
     <div className="files feedback-page">
       <header className="appbar">
-        <Icon name="wave" size={20} />
-        <h1>Meadas</h1>
+        <Brand />
         <span className="spacer" />
         <FeedbackButton />
         <ThemeButton />

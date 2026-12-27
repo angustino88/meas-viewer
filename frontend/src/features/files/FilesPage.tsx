@@ -5,6 +5,7 @@ import type { BulkAction, Folder, Measurement, StorageUsage, Workspace } from '.
 import { copyText } from '../../shared/clipboard'
 import { downloadFrom } from '../../shared/download'
 import { formatBytes, formatCount, formatSeconds, formatStart } from '../../shared/format'
+import { useTitle } from '../../shared/title'
 import { FormatBadge, Icon, IconButton, Notice, ThemeButton } from '../../shared/ui'
 import { isVideo } from '../../shared/videos'
 import { CheckCell } from '../checks/CheckCell'
@@ -17,6 +18,7 @@ import { UserMenu } from '../account/UserMenu'
 import { MembershipNotice } from '../membership/Membership'
 import { openMembership, useMay, useRequests } from '../membership/state'
 import { AccessRequests, NoAccess, useLinkedSpace } from '../spaces/Access'
+import { Brand } from '../spaces/Brand'
 import { SpaceDialog } from '../spaces/SpaceDialog'
 import { SpaceMenu } from '../spaces/SpaceMenu'
 import { canEdit, choose as chooseSpace, currentOf, EVERYONE, examplesOf, inSpace, linkTo, type Place, placeAddress, useChosen, useSpaces } from '../spaces/spaces'
@@ -66,6 +68,7 @@ export function FilesPage({ at }: { at: Place | null }) {
   useEffect(() => { if (isNew) void api.seenWorkspace(isNew).then(refreshFiles) }, [isNew])
   const folders = useFolders(space?.id)
   const folder = at?.folder ? folders.data?.find((f) => f.id === at.folder) ?? null : null
+  useTitle(folder?.name, current === EVERYONE ? 'Shared with everyone' : current?.name ?? 'Recordings')
   const go = (to: Folder | null) => { location.hash = placeAddress(space!.id, to?.id) }
   const [tag, setTag] = useState<string | null>(null)
   /** What gets a new folder: nothing, or recordings that go into it. */
@@ -130,8 +133,7 @@ export function FilesPage({ at }: { at: Place | null }) {
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false) }}
       onDrop={(e) => { e.preventDefault(); setOver(false); start(droppedFiles(e.dataTransfer)) }}>
       <header className="appbar">
-        <Icon name="wave" size={20} />
-        <h1>Meadas</h1>
+        <Brand />
         <span className="spacer" />
         {admin && <button type="button" title="The report about all workspaces and people, and their roles" onClick={() => { location.hash = '#/admin' }}><Icon name="chart" /> Administration{asking > 0 && <span className="news-count" title={`${asking} ${asking === 1 ? 'person asks' : 'people ask'} for the membership`}>{asking}<span className="sr-only"> to answer</span></span>}</button>}
         <button type="button" onClick={() => useLayout.setState({ guide: 'start' })}><Icon name="guide" /> Guide</button>

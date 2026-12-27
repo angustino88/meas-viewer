@@ -446,6 +446,7 @@ one. Click its name above the list of files to go to another one or to create on
 | Download a recording | The arrow in its row. You get the file exactly as it was uploaded, also when it could not be read. For single signals, open it and use **Export** |
 | Move a recording to another workspace | The folder in its row. Bookmarks, computed signals, DBC and ARXML files go with it |
 | Change several recordings | Tick them, with `Shift` all up to the last one. Then move, keep, check or delete them together |
+| Go back to the start of the workspace | **Meadas** at the top left of a page. **All files** goes back to the folder that was open |
 | Rename or delete it | **Share**. Deleting takes all of its recordings with it. The first workspace stays |
 | Restore what was deleted | **Undo**, or later **Recently deleted** in the menu with the workspaces |
 
@@ -790,6 +791,9 @@ The trace, **Statistics P1 to P2**, **Events**, **Table**, the states in **Histo
 - CSV files and the copied statistics always have all columns. **Copy row** in the trace has those that are shown.
 
 ## Several files in one window
+
+The tab of the browser says what is open, with the most exact name first: `Brake_Test_03.mf4 · Meadas`, or the folder and the workspace, two databases that
+are compared, or the number of a request.
 
 ![Three test drives in tabs, with the same signals and time range](docs/manual/pictures/file-tabs.webp)
 
@@ -2206,7 +2210,7 @@ Rules worth knowing before changing code:
 
 - Charts may show reduced data. **Probes, statistics, events, tables, histograms, spectra, computed signals and exports always read the original samples.**
 - Every color in the interface says something; the list is at the top of `frontend/src/styles.css`. The series colors are only for signals, and those
-  of people only for who works together in a session. Those of folders are chosen by people, and only on the page with all files. A button that only does something has no color, and no color stands without a text or symbol.
+  of people only for who works together in a session. Those of folders are chosen by people, and only on the page with all files. Those of the feedback say its state and its kind, and are only on its pages. A button that only does something has no color, and no color stands without a text or symbol.
   Text has a contrast of 4.5:1 or more, and curves, icons, fields and filled buttons 3:1, as in WCAG 2.2. `frontend/src/colors.test.ts` measures it in both themes.
 - **Many requests at once** wait for their turn before they take a thread or a database connection (`core/db.py`), so they cannot block each other. A request gives its
   connection back before its answer is sent. One that receives for long calls `give_back`. Each process of the API opens at most 35 connections, so `docker-compose.dev.yml`

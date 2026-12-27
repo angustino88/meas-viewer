@@ -4,6 +4,7 @@ import { Group as PanelGroup, Panel, Separator, usePanelRef } from 'react-resiza
 import { ApiError, api } from '../../api/client'
 import type { Measurement } from '../../api/types'
 import { formatCount, formatSeconds, formatStart } from '../../shared/format'
+import { useTitle } from '../../shared/title'
 import { FormatBadge, Icon, IconButton, Notice, Spinner, ThemeButton } from '../../shared/ui'
 import { useAi } from '../analysis/ai'
 import { BusPanel } from '../analysis/BusPanel'
@@ -98,6 +99,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
   useEffect(() => { if (canLog !== null) openRecording(id, canLog) }, [id, canLog])
   const restored = useSession(id, channels.data) // after the effects above, which empty the graph
   const file = measurement.data
+  useTitle(file?.filename ?? 'Recording')
   useEffect(() => { if (restored && file) keepOpen(file) }, [restored, file?.id]) // not before, or it would get the view of another file
   useDidSignals(id, !!canLog, channels.data)
   useLiveSession(id, restored, live)

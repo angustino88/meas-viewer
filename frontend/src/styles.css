@@ -171,7 +171,7 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 
 .appbar { display: flex; align-items: center; gap: 8px; flex: none; height: 44px; padding: 0 10px; background: var(--chrome); border-bottom: 1px solid var(--line); }
 .appbar > :not(.spacer) { flex: none; }
-.appbar > h1 { flex: 0 1 auto !important; min-width: 120px; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.appbar > h1, .brand h1 { flex: 0 1 auto !important; min-width: 120px; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .facts { display: flex; gap: 18px; margin-left: 14px; white-space: nowrap; }
 .facts div { display: flex; gap: 6px; }
 .facts dt { color: var(--text-2); }
@@ -218,9 +218,10 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 /* Files */
 .files { position: relative; height: 100%; overflow: auto; background: var(--chrome); }
 .files .appbar { position: sticky; top: 0; z-index: 3; padding: 0 20px; }
-.files .appbar > h1, .welcome h1 { font-family: Michroma, var(--font); font-weight: 400; letter-spacing: .1em; text-transform: uppercase; } /* the name of the tool */
-.files .appbar > h1 { font-size: 19px; }
-.files .appbar > svg { width: 27px; height: 27px; }
+.brand h1, .welcome h1 { font-family: Michroma, var(--font); font-weight: 400; letter-spacing: .1em; text-transform: uppercase; } /* the name of the tool */
+.appbar > .brand { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 155px; border-radius: 4px; text-decoration: none; }
+.brand h1 { font-size: 19px; }
+.brand svg { flex: none; width: 27px; height: 27px; }
 .files main { display: grid; gap: 14px; max-width: 1240px; margin: 0 auto; padding: 26px 20px; }
 .files-head { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
 .files-head h2 { font-size: 24px; line-height: 1.2; }

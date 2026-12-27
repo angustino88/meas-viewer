@@ -124,6 +124,10 @@ Click your **name** next to the bell for your account:
 - Below **E-mails to**, choose about what you want to get e-mails. This is only there when your server sends e-mails. You only get one when you have not read the notification in the tool within a minute.
 - **Sign out** ends your work on this PC. Your open files and displays are kept.
 
+Click **Meadas** at the top left of a page to go back to all files, at the start of your workspace. In a recording, **All files** does this.
+
+The tab of your browser says what is open: first the name of the recording, the folder or the page, and then Meadas. This helps when you have several tabs, and in the history of the browser.
+
 ## Your first curves in five minutes {#tour}
 
 1. **Upload.** Drop a recording anywhere on the page, or click **Upload**. The list shows how far it is.
@@ -166,6 +170,7 @@ Click your **name** next to the bell for your account:
 | **Amber** | Look at this | A note about a recording, **You are working alone** |
 | **Red** | A problem, or something is deleted | **Wrong in 4 frames**, **Delete** |
 | **Red**, with the word **Collaborate** or **Collaborating** | Others work on this now. This is no problem, and you can join | **Collaborating** and a name next to a file |
+| Any color of a request in the [feedback](#feedback) | Its state, and what kind of request it is | **Planned**, **New feature** |
 | Any color of a **folder** | Only what your team has chosen for it | A folder in the list of files |
 
 Each curve has its own color, and so has each person who [works together](#live) with you. Buttons without a color only do something when you click them. A color never stands alone: a text or a symbol always says the same.
