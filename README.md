@@ -75,6 +75,11 @@ checked for every request.
 Reading a long time range with many samples needs memory. Only so many are read at once that it is enough. The others wait for
 their turn, and meanwhile everything else goes on. A view that nobody waits for any more, because everybody has zoomed on, is left out.
 
+Free memory makes it faster: the samples of signals that somebody looks at are also kept unpacked, in `unpacked` in the data folder. Linux holds these files
+in memory, once for all processes, and takes it back when something else needs it. The first view of a signal unpacks it, and the next ones are fast.
+`SAMPLE_CACHE_BYTES` in `.env` is the most that they use on the disk: 8 GB, which is about 30 hours of 16 signals with 1,000 Hz. `0` switches them off.
+The ones not used for the longest time go first, and all of them go when the disk is full. They do not count for the storage of anybody.
+
 The settings are for a PC with 64 GB and 8 CPU cores or more. For another one, change them in `.env`, then run `docker compose up -d`:
 
 | Memory of the PC | `API_PROCESSES` | `BACKEND_MEMORY` |
@@ -85,6 +90,7 @@ The settings are for a PC with 64 GB and 8 CPU cores or more. For another one, c
 - Allow 7 GB for each process: 3 GB for long time ranges, 3 GB for DuckDB, and 1 GB for all else. More processes than half
   of the CPU cores do not help.
 - The limits of all containers together are 56 GB, or 42 GB with two processes. They are not taken before they are needed.
+- The unpacked samples need nothing on top: they only use what is free within `BACKEND_MEMORY`.
 - **On Windows**, Docker with WSL2 only gets half of the memory. Write `[wsl2]` and `memory=58GB` into `%UserProfile%\.wslconfig`, then run
   `wsl --shutdown` and start Docker Desktop again. `docker info` shows what it has as **Total Memory**.
 
@@ -103,7 +109,8 @@ docker compose up -d
 
 `load-test.md` is the report: the PC, the time of each kind of request, and the CPU cores and memory that the server needed for 10 to 200 people.
 Put `--processes 2` after `loadtest` for another number of `API_PROCESSES`. Allow 7 GB for each, and not more than 4 without a higher `mem_limit` in
-`docker-compose.loadtest.yml`. The browser, Nginx and the network are not part of it. The test itself is in `backend/tests/load.py`.
+`docker-compose.loadtest.yml`. The browser, Nginx and the network are not part of it. **Memory** is without the files that Linux keeps in it, such as the unpacked samples.
+The test itself is in `backend/tests/load.py`.
 
 ## Login and HTTPS
 
@@ -2187,6 +2194,7 @@ Rules worth knowing before changing code:
   allows 200 in PostgreSQL.
 - **An endpoint that reads many samples** is marked with `@shared` and returns a `Read` (`api/reads.py`): what it does with the database comes first, also the
   check of the access, and the rest is only done once for all who ask the same. `Read.facts` has to name everything that the answer depends on.
+- **Unpacked samples** (`query/unpacked.py`) are only a copy for the charts. `series.view` has to give the same with and without them, which `test_unpacked.py` compares.
 - An API request never opens an original file. If a signal is not converted yet, a job is queued and the API answers 202.
 - BLF times are read relative to the start. Absolute epoch seconds in a float are only accurate to about 238 ns.
 - What the AI answers is only a suggestion. It chooses from a numbered list, `ai_signals.py` checks every choice, and nothing is saved before the user confirms it.

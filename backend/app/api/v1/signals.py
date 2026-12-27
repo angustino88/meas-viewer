@@ -11,7 +11,7 @@ from app.api.reads import Read, shared
 from app.api.schemas import EventQuery, ProbeQuery, SignalQuery, StatisticsQuery, StepQuery
 from app.core.config import get_settings
 from app.domain.models import ChannelGroup, Signal
-from app.query import series
+from app.query import series, unpacked
 from app.services import conversion, event_search, roles
 
 router = APIRouter(prefix="/measurements/{measurement_id}", tags=["signals"])
@@ -94,20 +94,28 @@ def query_signals(
     # The total is limited too: 100 signals with 4,000 points each would be slow to draw.
     limit = max(min(limit, get_settings().max_points_total // len(signals)), 200)
     files = _by_file(signals)
-    memory = [series.memory_of_view(folder / f, len(x), start, end) for f, x in files]
+    ready = {f: unpacked.find(storage, folder / f, [y.column for y in x]) for f, x in files}
+    memory = [series.memory_of_view(folder / f, len(x), start, end, ready[f]) for f, x in files]
     return Read(
         ("view", m.id, m.duration_ns, *map(_facts, signals), start, end, limit),
         max(memory, default=0),  # one file after the other
-        lambda: _views(signals, folder, start, end, limit, m.duration_ns),
+        lambda: _views(signals, folder, ready, start, end, limit, m.duration_ns),
     )
 
 
 def _views(
-    signals: list[Signal], folder: Path, start: int, end: int, limit: int, duration_ns: int | None
+    signals: list[Signal],
+    folder: Path,
+    ready: dict[str, series.Samples | None],
+    start: int,
+    end: int,
+    limit: int,
+    duration_ns: int | None,
 ) -> Response:
     result = {x.id: _not_ready(x) or _empty(x) for x in signals}
     for file, members in _by_file(signals):
-        views = series.view(folder / file, [x.column for x in members], start, end, limit)
+        columns = [x.column for x in members]
+        views = series.view(folder / file, columns, start, end, limit, ready[file])
         first, last = series.extent(folder / file) or (None, None)
         for x, v in zip(members, views, strict=True):
             values = np.where(np.isfinite(v.values), v.values, np.nan)

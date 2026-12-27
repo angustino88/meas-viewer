@@ -209,3 +209,4 @@ def remove_group_files(storage: LocalStorage, measurement_id: str, group: Channe
     folder = {"native": "groups"}.get(group.kind, group.kind)
     path: Path = storage.processed_dir(measurement_id) / folder / group.id
     shutil.rmtree(path, ignore_errors=True)
+    shutil.rmtree(storage.unpacked_dir(path), ignore_errors=True)

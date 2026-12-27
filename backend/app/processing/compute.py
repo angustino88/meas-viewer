@@ -16,7 +16,7 @@ from app.core.db import session_scope
 from app.domain.models import ChannelGroup, Signal
 from app.processing.formula import Formula, Series
 from app.processing.series import write_series
-from app.query.duck import cursor
+from app.query.series import around
 from app.storage.local import LocalStorage
 
 MAX_SAMPLES = 50_000_000  # of all inputs together, about 800 MB
@@ -49,17 +49,7 @@ def read_series(
     filters = None
     if start is not None and end is not None:
         if neighbours:
-            before, after = (
-                cursor()
-                .execute(
-                    "SELECT max(t_ns) FILTER (t_ns < $a), min(t_ns) FILTER (t_ns > $b) "
-                    "FROM read_parquet($p)",
-                    {"p": str(path), "a": start, "b": end},
-                )
-                .fetchone()
-            )
-            start = start if before is None else before
-            end = end if after is None else after
+            start, end = around(path, start, end)
         filters = [("t_ns", ">=", start), ("t_ns", "<=", end)]
     table = pq.read_table(path, columns=["t_ns", column], filters=filters)
     v = pc.cast(table[column], pa.float64(), safe=False).to_numpy()  # null becomes NaN

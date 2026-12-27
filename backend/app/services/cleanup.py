@@ -27,6 +27,7 @@ from app.domain.models import (
     utcnow,
 )
 from app.processing.series import remove_group_files
+from app.query import unpacked
 from app.services import jobs
 from app.storage.local import get_storage
 
@@ -157,7 +158,8 @@ def cleanup() -> dict[str, int]:
     for measurement_id in expired:
         request_delete(measurement_id)
     result = {"expired": len(expired), "orphans": _remove_orphans(), "released": 0}
-    full = used_percent() > get_settings().disk_warn_percent
+    warn = get_settings().disk_warn_percent
+    full = used_percent() > warn and not (unpacked.clear(get_storage()) and used_percent() <= warn)
     days = timedelta(days=0 if full else get_settings().trash_days)
     result["trashed"] = empty_trash(days)
     if full:
@@ -174,7 +176,8 @@ def _remove_orphans() -> int:
     with session_scope() as s:
         known = {*s.scalars(select(Measurement.id)), *s.scalars(select(FeedbackPicture.id))}
         known |= {*s.scalars(select(Knowledge.id).where(Knowledge.state == KnowledgeState.WAITING))}
-    for folder in ("uploads-tmp", "originals", "processed", "feedback", "knowledge", "tmp"):
+    names = ("uploads-tmp", "originals", "processed", "unpacked", "feedback", "knowledge", "tmp")
+    for folder in names:
         for path in (storage.root / folder).iterdir():
             if path.name in known or path.stat().st_mtime > old:
                 continue

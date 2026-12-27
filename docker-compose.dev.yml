@@ -128,6 +128,8 @@ services:
       WEB_CONCURRENCY: ${API_PROCESSES:-4}
       # Of each process, which also has 3 GB for long time ranges and 1 GB for all else
       DUCKDB_MEMORY: 3GB
+      # On the disk. Linux keeps them in the memory below as long as nothing else needs it
+      SAMPLE_CACHE_BYTES: ${SAMPLE_CACHE_BYTES:-8000000000}
     depends_on: *after-migration
     mem_limit: ${BACKEND_MEMORY:-28g}
     healthcheck:
