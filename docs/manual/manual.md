@@ -124,7 +124,7 @@ Click your **name** next to the bell for your account:
 - Below **E-mails to**, choose about what you want to get e-mails. This is only there when your server sends e-mails. You only get one when you have not read the notification in the tool within a minute.
 - **Sign out** ends your work on this PC. Your open files and displays are kept.
 
-Click **Meadas** at the top left of a page to go back to all files, at the start of your workspace. In a recording, **All files** does this.
+Click **Meadas** at the top left of a page to go back to all files, at the start of your workspace. **All files** goes back to the folder that was open. In a recording there is only **All files**.
 
 The tab of your browser says what is open: first the name of the recording, the folder or the page, and then Meadas. This helps when you have several tabs, and in the history of the browser.
 
