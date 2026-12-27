@@ -1761,6 +1761,27 @@ AI_MAX_TOKENS=16000
 docker compose exec backend python -m app.check_ai
 ```
 
+**To measure how good its answers are**, for example before you change the model, let it answer 12 questions about the
+[sample recordings](#try-it-without-real-data) as [the assistant](#the-assistant), such as "When does the ACC status change from standby to active?":
+
+```bash
+docker compose exec backend python -m app.benchmark_ai
+```
+
+It prints **RIGHT**, **WRONG** or **FAILED** for each question, with its seconds, steps and tokens, then how many are right. For a wrong answer it also shows what was wanted, the answer and the steps.
+
+| Option | What it does |
+|---|---|
+| `--model NAME` | Another model at the same address, to compare it with `AI_MODEL` |
+| `--repeat 3` | Asks everything 3 times. The answers differ a little each time, so one or two right answers more or less say nothing |
+| `--only acc-active hood` | Only these questions. `--list` shows all of them, and asks nothing |
+| `--at-once 1` | One question after the other, for an endpoint that is slow or refuses many requests. Usually 4, at most 8 |
+
+- An answer is right when it has the right numbers and names. Whether its reasons are right is not checked, so read some of the answers too.
+- Each question is up to 13 requests to the AI, which cost tokens. They are not in the **AI usage** of the [administration](#administration).
+- Only invented recordings are sent. The script has a database and files of its own, deletes them at the end, and does not touch the data of the server.
+- For your own recordings and knowledge, use **Standard questions** in the [knowledge](#knowledge).
+
 Members have **Ask the AI** in three places. It only suggests, and you decide:
 
 - **Search in other recordings**, when it asks which signals are the same. The suggestions are marked with `AI` and say why. None is chosen

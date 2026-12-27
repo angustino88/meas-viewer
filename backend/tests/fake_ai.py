@@ -15,6 +15,7 @@ class Endpoint:
 
     def __init__(self):
         self.answers, self.asked, self.headers, self.paths = [], [], [], []
+        self.now = threading.local()  # `body`: what an answer that is a function answers
 
     def says(self, *answers):
         self.answers += answers
@@ -35,7 +36,8 @@ def endpoint(monkeypatch):
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
-            it.asked.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            it.now.body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            it.asked.append(it.now.body)
             it.headers.append(dict(self.headers))
             it.paths.append(self.path)
             answer = it.answers.pop(0)
