@@ -148,7 +148,7 @@ Who can do what:
 
 ### Backup
 
-Every night, the recordings and the PostgreSQL database are copied to a bucket of [MinIO](https://github.com/minio/minio), or of another S3 storage. People can
+Every night, or as often as you want, the recordings and the PostgreSQL database are copied to a bucket of [MinIO](https://github.com/minio/minio), or of another S3 storage. People can
 work meanwhile. MinIO has to run on **another machine**: on the same disk, both are lost together.
 
 1. **Bucket and key:** create a bucket in MinIO, for example `meadas`, and a user or an access key with this policy. It needs no other rights:
@@ -166,7 +166,7 @@ work meanwhile. MinIO has to run on **another machine**: on the same disk, both 
    ```
 
 2. **`.env`:** the address is that of the API of MinIO, normally with port 9000, and not that of its web page. `localhost` does not work, because it is the container
-   itself. Put a key with a `$` or a `#` into single quotes.
+   itself. Put a key with a `$` or a `#` into single quotes, and also the schedule.
 
    ```bash
    COMPOSE_PROFILES=backup
@@ -174,29 +174,44 @@ work meanwhile. MinIO has to run on **another machine**: on the same disk, both 
    BACKUP_S3_BUCKET=meadas
    BACKUP_S3_ACCESS_KEY=<access key>
    BACKUP_S3_SECRET_KEY=<secret key>
-   BACKUP_TIME=02:30
+   BACKUP_SCHEDULE='30 2 * * *'
    BACKUP_TIMEZONE=Europe/Berlin
    BACKUP_KEEP_DAYS=14
    ```
 
 3. `docker compose up --build -d`, then look at the first backup with `docker compose logs -f backup`. It ends with `Backup … is complete`.
 
-- **When:** once a day after `BACKUP_TIME`. If there is no backup of today yet, for example because the PC was off at night, it starts at once. After an error, it tries again
-  every 15 minutes, and `docker ps` shows `meadas-backup` as **unhealthy**. Nobody gets an e-mail, so look at it from time to time.
-- **One more**, for example before an update: `docker compose exec backup backup now`. It then counts as the backup of this day.
+- **When:** `BACKUP_SCHEDULE` is a cron expression, see below. The first backup starts at once, and so does one that was missed, for example because the PC was off.
+  After an error, it tries again every 15 minutes, and `docker ps` shows `meadas-backup` as **unhealthy**. Nobody gets an e-mail, so look at it from time to time.
+- **One more**, for example before an update: `docker compose exec backup backup now`. The schedule goes on as before.
 - **In the bucket:** `database/` has a dump for each backup, `files/` the present files, and `deleted/` what was deleted or replaced since then. Only new and changed files are sent.
   After `BACKUP_KEEP_DAYS`, old dumps and deleted files are removed. A recording that somebody deletes for good is therefore still in the backup for this time.
 - **Not in the backup:** unfinished uploads and `.env`. Keep a copy of `.env` in a safe place, because without it a new server has no settings.
 - **HTTPS:** if a certificate authority of the company has signed the certificate of MinIO, set [`COMPANY_CA_FILE`](#company-proxy) to its root certificate.
   With `http://`, recordings and the key go through the network unencrypted. The proxy of the company is not used.
 
+The schedule has five fields: minute, hour, day of the month, month, and day of the week (0 or 7 is Sunday). `*` is each one, `*/2` every second one, `1-5` from
+1 to 5, and `8,12` both. The time zone is `BACKUP_TIMEZONE`. The log shows the time of the next backup.
+
+| `BACKUP_SCHEDULE` | Backup |
+|---|---|
+| `'30 2 * * *'` | every night at 02:30 |
+| `'0 */2 * * *'` | every 2 hours, at 00:00, 02:00, 04:00 and so on |
+| `'0 */6 * * *'` | every 6 hours |
+| `'0 8-18/2 * * 1-5'` | every 2 hours from 08:00 to 18:00, from Monday to Friday |
+| `'0 1 * * 0'` | every Sunday at 01:00 |
+
+- `*/2` in the **first** field is every 2 **minutes**, which is too often. For hours, it belongs into the second field.
+- Each backup has a whole dump of the database, but only the new and changed files. Two backups never run at the same time: what the schedule wants during a long one is left out.
+- With a day of the month and also a day of the week, one of them is enough, as always in cron.
+
 **Restore**, on the same or on a new server with the same `.env`. This replaces the present database, and files that differ. On a new server, do it **before** the first `docker compose up`,
 otherwise it makes a backup of an empty Meadas, and this is then the latest one:
 
 ```bash
 docker compose stop
-docker compose run --rm restore                     # lists the backups
-docker compose run --rm restore 2026-01-31T023000   # one of them, or: latest
+docker compose run --rm restore                      # lists the backups, with the time in UTC
+docker compose run --rm restore 2026-01-31T013000Z   # one of them, or: latest
 docker compose up -d
 ```
 
