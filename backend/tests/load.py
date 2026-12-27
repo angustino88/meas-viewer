@@ -309,7 +309,8 @@ def in_ms(value: float) -> str:
 
 
 def work(x: Setup, times: Times, token: str, seed: int, end: float) -> None:
-    """One person: zooms and reads values, scrolls the trace, and sometimes looks at everything."""
+    """One person: zooms and reads values, scrolls the trace, and sometimes looks at everything.
+    Each has a range of their own, so no answer is known already."""
     r, one, two = random.Random(seed), Browser(token), Browser(token)
     time.sleep(r.random() * THINK)
     while time.monotonic() < end:
@@ -318,9 +319,11 @@ def work(x: Setup, times: Times, token: str, seed: int, end: float) -> None:
             times.ask("Zoom", one, x.zoom(r, x.shown, r.choice([5, 20, 60, 300])))
             times.ask("Values at the probes", one, x.probes(r, x.shown))
         elif what < 0.72:
-            times.ask("Whole hour", one, x.view(x.shown))
+            times.ask("Whole hour", one, x.view(x.shown, r.randrange(SECOND)))
         elif what < 0.77:
-            times.ask("Statistics of the whole hour", one, x.statistics(x.shown))
+            times.ask(
+                "Statistics of the whole hour", one, x.statistics(x.shown, r.randrange(SECOND))
+            )
         else:
             row = r.randrange(FRAMES - 400)
             beside = threading.Thread(
@@ -527,6 +530,7 @@ def run(options: argparse.Namespace, folder: Path) -> None:
     print(f"| Processes of the API | {options.processes} |")
     print(f"| Memory for DuckDB, each process | {s.duckdb_memory} |")
     print(f"| Memory for long time ranges, each process | {s.read_memory_bytes / 1e9:g} GB |")
+    print(f"| Unpacked samples, all processes together | {s.sample_cache_bytes / 1e9:g} GB |")
     print(f"| Seconds for each number of people | {options.seconds} |")
     print(f"| Duration of the test | {(time.monotonic() - began) / 60:.0f} min |")
     for title, lines in parts:

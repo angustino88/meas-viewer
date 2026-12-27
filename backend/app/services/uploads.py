@@ -38,6 +38,7 @@ from app.domain.models import (
     utcnow,
 )
 from app.parsers import bytesoup, video
+from app.query import unpacked
 from app.services import jobs, roles
 from app.services.cleanup import empty_trash, trash_bytes, used_by
 from app.services.errors import ServiceError
@@ -249,6 +250,10 @@ def check_room(
 
     if enough(free):
         return
+    if unpacked.clear(storage):
+        total, free = storage.disk_usage()
+        if enough(free):
+            return
     if (trash := trash_bytes(s)) and enough(free + trash):
         empty_trash()
         raise ServiceError(

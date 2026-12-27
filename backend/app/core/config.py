@@ -75,6 +75,9 @@ class Settings(BaseSettings):
     duckdb_threads: int = 2
     # For the long time ranges that one process of the API reads at once, see api/reads.py.
     read_memory_bytes: int = Field(default=3 * GB, ge=1)
+    # Unpacked samples on the disk, which Linux keeps in the free memory. For all processes of the
+    # API together, see query/unpacked.py. 0: none.
+    sample_cache_bytes: int = Field(default=8 * GB, ge=0)
     # Sample memory allowed for one MF4 conversion batch.
     convert_batch_bytes: int = 3 * GB
     frame_batch: int = 100_000

@@ -14,6 +14,7 @@ class LocalStorage:
             "uploads-tmp",
             "originals",
             "processed",
+            "unpacked",
             "databases",
             "feedback",
             "knowledge",
@@ -57,6 +58,15 @@ class LocalStorage:
         """States of the CAN controllers"""
         return self.processed_dir(measurement_id) / "states.parquet"
 
+    @property
+    def unpacked(self) -> Path:
+        return self.root / "unpacked"
+
+    def unpacked_dir(self, path: Path) -> Path:
+        """For the samples of a converted file, see query/unpacked.py. They are only a copy, so they
+        do not count for the storage of anybody."""
+        return self.unpacked / path.relative_to(self.root / "processed").with_suffix("")
+
     def video_path(self, measurement_id: str, video_id: str) -> Path:
         """With the converted data, so that it counts for the storage and is deleted with it."""
         return self.processed_dir(measurement_id) / f"video-{video_id}.mp4"
@@ -74,7 +84,7 @@ class LocalStorage:
 
     def delete_measurement(self, measurement_id: str) -> None:
         self.upload_path(measurement_id).unlink(missing_ok=True)
-        for folder in ("originals", "processed"):
+        for folder in ("originals", "processed", "unpacked"):  # in this order, see unpacked.py
             shutil.rmtree(self.root / folder / measurement_id, ignore_errors=True)
 
     # databases
