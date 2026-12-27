@@ -1422,7 +1422,7 @@ The AI can be wrong and still give a good reason. Check its suggestions, above a
 
 Meadas provides a token for the AI, the **Token of the server**, so you do not need one. Your administrator can set how much each member can use of it in a day. What others use does not count for you. When you need more, you can use a token of your own for the same AI.
 
-1. Click your **name** at the top right. Next to **AI**, click **Change**. If there is a limit, a bar shows how much of it you have used today. It gets red when the limit is reached.
+1. Click your **name** at the top right. Next to **AI**, click **Change**. The choice with the colored frame is the one that is chosen, and shows its details. Below **Token of the server**, you see its **Model**. If there is a limit, a bar shows how much of it you have used today. It gets red when the limit is reached. Each day begins at 00:00 UTC.
 2. Choose **My own token**, and paste it into **Token**.
 3. You can enter another **Model**, for example a better one that your token may use. Leave it empty for the model of the server.
 4. Click **Save**. Meadas tries the token with a very short question. When the AI does not take it, you see why, and nothing is kept.

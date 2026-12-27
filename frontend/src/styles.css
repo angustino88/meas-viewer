@@ -108,8 +108,8 @@ h1, h2 { font-weight: 600; }
 a { color: inherit; }
 button, input, select, textarea { font: inherit; color: inherit; }
 textarea { padding: 6px 10px; background: var(--plot); border: 1px solid var(--line); border-radius: 4px; resize: vertical; }
-button, select, input:not([type='checkbox']) { height: 28px; padding: 0 10px; background: var(--plot); border: 1px solid var(--line); border-radius: 4px; }
-select, input:not([type='checkbox']), textarea { border-color: var(--edge); }
+button, select, input:not([type='checkbox'], [type='radio']) { height: 28px; padding: 0 10px; background: var(--plot); border: 1px solid var(--line); border-radius: 4px; }
+select, input:not([type='checkbox'], [type='radio']), textarea { border-color: var(--edge); }
 select { padding-right: 4px; }
 /* Never 13px with the weight 500: the font closes the gap below the dot there, and an i looks like an I. */
 button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; white-space: nowrap; font-weight: 500; }
@@ -206,18 +206,30 @@ button.danger { background: var(--critical-soft); border-color: var(--critical);
 .ai-today b { color: var(--text); font-weight: 600; }
 .ai-today .meter { grid-column: 1 / -1; width: 100%; }
 .account-ai > span:nth-child(2) { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
-.ai-token-dialog { width: 520px; }
-.ai-token { display: grid; gap: 12px; }
-.ai-token p { margin: 0; overflow-wrap: anywhere; }
-.ai-token .choice { display: flex; gap: 10px; align-items: flex-start; }
-.ai-token .choice input { flex: none; margin-top: 4px; }
-.ai-token .choice > span { display: grid; flex: 1; min-width: 0; gap: 1px; overflow-wrap: anywhere; }
-.ai-token .choice b { font-weight: 600; }
-.ai-token .own { display: grid; gap: 10px; margin-left: 24px; }
-.ai-token .promise { padding: 10px 12px; background: var(--raised); border-radius: 6px; }
-.ai-token .promise b { font-weight: 600; }
-.ai-token .promise ul { display: grid; gap: 3px; margin: 4px 0 0; padding-left: 18px; }
-.ai-token .own label { display: grid; gap: 4px; font-weight: 500; }
+.ai-token-dialog { width: 560px; }
+.ai-token { display: grid; gap: 14px; }
+.ai-token p { overflow-wrap: anywhere; }
+.ai-token b { font-weight: 600; }
+.ai-token .choices { display: grid; gap: 10px; }
+.ai-token .choice { min-width: 0; background: var(--plot); border: 1px solid var(--edge); border-radius: 6px; }
+.ai-token .choice:hover:not(:has(:disabled, > label :checked)) { border-color: var(--text-2); }
+.ai-token .choice:has(> label :checked) { border-color: var(--on-text); box-shadow: inset 0 0 0 1px var(--on-text); }
+.ai-token .choice > label { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 12px; padding: 12px 16px; overflow-wrap: anywhere; cursor: pointer; }
+.ai-token .choice > label:has(:disabled) { cursor: default; }
+.ai-token [type='radio'] { width: 16px; height: 16px; margin: 3px 0 0; }
+.ai-token .about { display: grid; gap: 2px; }
+.ai-token .about b { font-size: 16px; }
+.ai-token .model { display: flex; justify-content: space-between; gap: 16px; color: var(--text-2); overflow-wrap: anywhere; }
+.ai-token .model b { min-width: 0; color: var(--text); text-align: right; }
+.ai-token .ai-today .small { font-size: inherit; }
+.ai-token .ai-today .meter { height: 10px; background: var(--raised); border: 1px solid var(--edge); border-radius: 5px; }
+.ai-token .more { display: grid; gap: 10px; margin: 0 16px 14px 44px; padding-top: 12px; border-top: 1px solid var(--line); }
+.ai-token .more label { display: grid; gap: 4px; font-weight: 500; }
+.ai-token .more input { width: 100%; height: 32px; }
+.ai-token .promise { padding-top: 12px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.ai-token .promise h3 { font-size: 14px; font-weight: 600; }
+.ai-token .promise ul { display: grid; gap: 6px; margin: 6px 0 0; padding-left: 18px; }
+.ai-token footer button { height: 32px; padding: 0 14px; }
 .account-mail { display: grid; gap: 5px; margin: 0; border: 0; }
 .account-mail legend { float: left; padding: 0; overflow-wrap: anywhere; } /* so that the line above it is not cut */
 .account-mail legend + * { clear: both; }

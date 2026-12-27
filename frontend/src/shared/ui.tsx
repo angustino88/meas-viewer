@@ -133,7 +133,7 @@ export function Dialog({ title, actions, open, onClose, className = '', children
   useEffect(() => {
     if (!open) return dialog.current!.close()
     dialog.current!.showModal()
-    dialog.current!.querySelector<HTMLElement>('input, textarea')?.focus() // otherwise the close button gets it
+    dialog.current!.querySelector<HTMLElement>('input:not([type=radio]), input:checked, textarea')?.focus() // otherwise the close button gets it. Of radio buttons, the chosen one
   }, [open])
   return (
     <dialog ref={dialog} className={`dialog ${className}`} aria-labelledby={id} onClose={onClose} onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
