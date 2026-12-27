@@ -6,14 +6,14 @@ from datetime import timedelta
 import pytest
 from conftest import API, upload_ready
 from pydantic import SecretStr
-from sqlalchemy import select, text
+from sqlalchemy import select
 from test_admin import ADMIN, root  # noqa: F401
 from test_auth import entra, sign_in  # noqa: F401
 from test_workspaces import me, person
 
 from app.core.config import get_settings
 from app.core.db import session_scope
-from app.domain.models import AiToken, AiUsageDay, UserSession, utcnow
+from app.domain.models import AiToken, AiUsageDay, Base, UserSession, utcnow
 from app.services import ai, auth, cleanup, usage
 from app.services.errors import ServiceError
 
@@ -118,8 +118,8 @@ def test_the_server_alone_cannot_open_it(ann, endpoint):
     save(ann)
     cookie = ann.cookies.get(auth.COOKIE)
     with session_scope() as s:
-        tables = s.execute(text("SELECT name FROM sqlite_master WHERE type = 'table'")).scalars()
-        everything = str([s.execute(text(f"SELECT * FROM {x}")).all() for x in tables.all()])
+        everything = str([s.execute(select(x)).all() for x in Base.metadata.sorted_tables])
+    assert "abcd" in everything, "with the row of the token"
     assert TOKEN not in everything and cookie not in everything
     assert not any("key" in x.name for x in set(get_settings().data_dir.rglob("*")) - files)
     # The hash of another sign-in does not help
