@@ -434,6 +434,15 @@ def test_names_that_only_differ_in_a_number_with_their_own_comments(monkeypatch)
     assert sum(x.startswith("Obj") for x in found) == 1
 
 
+def test_the_signals_stay_in_the_order_of_the_recording():
+    """The order of the pieces is another one in each process, because they are a set."""
+    rows = [row(i, f"T{101 + i}", comment=x) for i, x in enumerate(("left", "wheel", "speed"))]
+    for pieces in (["speed", "wheel", "left"], ["wheel", "left", "speed"]):
+        found = ai_signals._Hits(rows, pieces)
+        assert [x.name for x in found.rows] == ["T101", "T102", "T103"]
+        assert found.beside == {"left": [0], "wheel": [1], "speed": [2]}
+
+
 def test_the_wanted_one_of_signals_that_only_differ_in_a_number(monkeypatch):
     rows = [row(i, f"Cam_Obj{i}_Class", group=f"Cam_Obj{i}") for i in range(1, 5)]
     rows += [row(f"c{i}", f"Cell_{i:03}_Volt", group="Cells") for i in range(1, 30)]

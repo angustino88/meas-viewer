@@ -327,18 +327,11 @@ class _Hits:
         long = [p for p in pieces if len(p) > 2]
         for part in batched(rows, PORTION, strict=False):
             self.all += len(part)
-            kept: dict[int, int] = {}
-
-            def keep(i: int, part=part, kept=kept) -> int:
-                if i not in kept:
-                    kept[i] = len(self.rows)
-                    self.rows.append(part[i])
-                return kept[i]
-
+            hits: list[tuple[dict[str, list[int]], str, int]] = []
             for p, i in _where_in([x.name for x in part], pieces):
                 # "ay" is a word of its own in "ESP_ay", but not in "Relay".
                 if len(p) > 2 or p in split_words(part[i].name):
-                    self.inside[p].append(keep(i))
+                    hits.append((self.inside, p, i))
             about = [f"{x.group} {x.comment}" for x in part]
             # Often many have the same one, such as those of a task of a control unit.
             same: dict[str, list[int]] = defaultdict(list)
@@ -348,7 +341,12 @@ class _Hits:
             for p, j in _where_in(texts, long):
                 if len(same[texts[j]]) <= MOST_ALIKE:
                     for i in same[texts[j]]:
-                        self.beside[p].append(keep(i))
+                        hits.append((self.beside, p, i))
+            # In the order of the recording. That of the pieces is another one in each process.
+            kept = {i: n for n, i in enumerate(sorted({i for *_, i in hits}), len(self.rows))}
+            self.rows += [part[i] for i in kept]
+            for where, p, i in hits:
+                where[p].append(kept[i])
 
     def ranked(self, topic: _Topic, pieces: set[str], most: int) -> list[int]:
         """The rows that could be this signal, the most likely ones first. Of those that only
@@ -366,7 +364,7 @@ class _Hits:
         size = math.log(self.all + 1)
         rare = {p: 1 - math.log(n) / size for p, n in hits.items()}
         points: dict[tuple, tuple[float, int]] = {}
-        for i in some:
+        for i in sorted(some):
             x, shape = self.rows[i], _shape(self.rows[i])
             if commented := _commented(x, topic, rare):
                 # T101 and T102 can be quite different things, and only their comments say so.
@@ -424,7 +422,7 @@ def _commented(x: Row, topic: _Topic, rare: dict[str, float]) -> float:
         if p in comment:
             for word in words_in(p) & said:
                 best[word] = max(best[word], points)
-    return sum(best.values()) + len(said) / len(there)
+    return math.fsum(best.values()) + len(said) / len(there)
 
 
 def _covered(name: str, pieces: set[str]) -> float:
