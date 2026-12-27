@@ -6,12 +6,13 @@ import type { Frame, Group, Measurement, TraceColumn, TraceFilter, TraceSort } f
 import { formatCount, formatSeconds, parseSeconds } from '../../shared/format'
 import { Icon, IconButton, Notice } from '../../shared/ui'
 import { useBookmarks } from '../analysis/bookmarks'
+import { ColumnsButton } from '../analysis/ChosenList'
 import { isLed, useLive } from '../live/state'
 import { useDebounced } from '../workspace/data'
 import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
 import { byteCount } from './bytes'
-import { useColumns } from './columns'
+import { TRACE, useColumns } from './columns'
 import { FixedTrace } from './FixedTrace'
 import { CompareFrames } from './CompareFrames'
 import { marksOf, openMark } from './marks'
@@ -428,7 +429,10 @@ export function TracePanel({ m, groups, shown: visible }: { m: Measurement; grou
           <input type="checkbox" checked={follow} onChange={(e) => { setOwnTime(target); useTrace.setState({ follow: e.target.checked }) }} />Link to probe
         </label>
         {!fixed && marked && selected && <span className="small" title="Between the two chosen rows">Δt <b>{(Math.abs(marked.t_ns - selected.t_ns) / 1e6).toFixed(3)} ms</b> <button type="button" className="link" onClick={() => setCompared([selected, marked])}>Compare</button></span>}
-        <span className="muted small">{fixed ? `${formatCount(top.length + rest.length)} rows${latest.data && top.length < pins.length ? `, ${pins.length - top.length} pinned without a frame yet,` : ''} at ${moment === null ? 'the end' : `${formatSeconds(moment)} s`}` : count.isFetching ? 'Counting…' : sort && blocks.some((b) => b.isLoading) ? 'Sorting…' : `${formatCount(total)}${filtered ? ` of ${formatCount(m.frame_count!)}` : ''} frames`}</span>
+        <div className="tools-end">
+          <span className="muted small">{fixed ? `${formatCount(top.length + rest.length)} rows${latest.data && top.length < pins.length ? `, ${pins.length - top.length} pinned without a frame yet,` : ''} at ${moment === null ? 'the end' : `${formatSeconds(moment)} s`}` : count.isFetching ? 'Counting…' : sort && blocks.some((b) => b.isLoading) ? 'Sorting…' : `${formatCount(total)}${filtered ? ` of ${formatCount(m.frame_count!)}` : ''} frames`}</span>
+          <ColumnsButton of={TRACE} />
+        </div>
       </div>
       {!fixed && total > WINDOW && (
         <div className="trace-window">

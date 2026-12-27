@@ -468,6 +468,19 @@ How long the signal had which values, or was in which state. Click a bar to list
 
 ![For how long the engine ran at which speed](histogram.png)
 
+## Choose the columns {#columns}
+
+All tables below the graph work in the same way: **Trace**, **Statistics P1 to P2**, **Events**, **Table**, **Histogram**, **Bookmarks**, **Bus health** and **Diagnostics**.
+
+1. Click **Columns** above the table, or right-click the header of the table.
+2. Click a column to show or hide it. The menu stays open, so you can change several. Columns in gray are always there.
+3. To make a column wider or narrower, drag its right end in the header. The lines there appear when the mouse is on the header. A double-click on a line fits the text that you see.
+4. **Usual columns and widths** in the menu goes back to the start.
+
+![The menu with the columns of a table](columns.png)
+
+When not all columns fit, scroll the table to the side. Every table has its own columns and widths, and Meadas remembers them for all recordings. Only in **Table**, all signals are there again when you open another recording. **Histogram** has columns when it shows states.
+
 ## Spectrum {#spectrum}
 
 Which frequencies are in the signal, for example of a vibration. The height is the amplitude in the unit of the signal: a sine of 3 V is a peak of 3 V. **Strongest** lists up to five frequencies that stand out of the noise.
@@ -745,7 +758,7 @@ You do this once: later recordings with the same messages get the same files on 
 | **Ch** | The channel: `1` is CAN 1, `L1` LIN, `F1` FlexRay, `E1` Ethernet and `P1` the PDUs in it |
 | **DLC**, **Len** | The code in the frame, and the number of bytes |
 
-Shift+click a second row to measure the time between two frames. The symbol at the left end of the header chooses more columns, such as **Send node**, **Date and time** and **Data as text**.
+Shift+click a second row to measure the time between two frames. **Columns** shows more of them, such as **Send node**, **Date and time** and **Data as text**: see [Choose the columns](#columns).
 
 ## Filter and find {#filter}
 
@@ -1007,10 +1020,11 @@ The panel **Diagnostics** reads what a tester and the ECUs have said to each oth
 ## Read requests and responses {#read-diagnostics}
 
 1. Open a BLF or ASC file, and click **Diagnostics** below the graph. **Messages** is open.
-2. Each row is a request with the response of one ECU. Click a row: P1 goes there, and the right side shows both messages.
+2. Each row is a request with the response of one ECU. Click a row: P1 goes there, and the details open on the right, with both messages.
 3. On the right, move the mouse over a line. Its bytes are marked.
 4. Click the small arrow in front of a DTC to see its status alone.
-5. **Trace** in the first column shows the frames of this ECU and the tester at this time.
+5. **Trace** at the top of the details shows the frames of this ECU and the tester at this time. The symbol in the first column of the list does the same.
+6. The cross at the top of the details closes them. Then the list has the whole width again.
 
 ![The answer with 11 DTCs. The bytes of the first one are marked](diagnostics.png)
 
@@ -1018,8 +1032,15 @@ The panel **Diagnostics** reads what a tester and the ECUs have said to each oth
 |---|---|
 | **Request → response** | The CAN IDs of the tester and of the ECU. On Ethernet: their addresses |
 | **Service** | What was asked for. `0x19` reads DTCs, `0x22` reads data, `0x14` clears DTCs |
+| **Request data**, **Response data** | The bytes of the message, such as `22 F1 90`. The bytes that only split a message into CAN frames are left out |
 | **Response** | The answer in a few words. A refusal is red, with its code (NRC) |
 | **After** | How long the ECU has needed. `+1`: it has asked once for more time |
+
+**Request length** and **Response length** show the number of bytes. They are hidden at first. [Choose the columns](#columns) says how to show, hide and drag columns. The border between the list and the details can be dragged too.
+
+::: tip
+The list shows the first 64 bytes of a message, and `…` when there are more. Click the row to see more of them on the right. To see the CAN frames as they were recorded, click **Trace**.
+:::
 
 ## Find a message {#find-diagnostics}
 
@@ -1027,12 +1048,15 @@ The panel **Diagnostics** reads what a tester and the ECUs have said to each oth
 |---|---|
 | Find a DTC, an identifier or a word | Type it into the search: `P0301`, `VIN`, `0xF190`, `0x22`. With several words, all must fit |
 | See only one ECU or one service | Choose it in **All ECUs** or **All services** |
-| See what was refused | Choose **Negative responses** in **All results** |
-| See requests without an answer | Choose **No answer** in **All results** |
-| See messages with lost frames or wrong lengths | Choose **Damaged or unusual** in **All results** |
+| See what was refused | Click **Negative** above the list |
+| See requests without an answer | Click **No answer** |
+| See messages with lost frames or wrong lengths | Click **Damaged** |
+| See everything again | Click **All** |
 | Also see the service that only keeps the session open | Tick **Tester present** |
 
-The arrow above the list saves what it shows as CSV.
+The numbers next to **All**, **Negative**, **No answer** and **Damaged** say how many rows there are. They follow the search and the other choices.
+
+The arrow above the list saves its rows as CSV, always with all columns.
 
 ::: note
 Some data stay as bytes. A message does not say how long the data of an identifier are, or what they mean. Meadas says so, and does not guess. A file with [names and units](#diagnostic-names) helps.
@@ -1077,7 +1101,7 @@ Newer cars often use Ethernet for diagnostics. If the BLF or ASC file has the Et
 |---|---|
 | `0x0E80 → 0x1001` | The tester `0x0E80` asks the ECU `0x1001` |
 | `0x0E80 → 0xE400, 0x1002` | The tester asks several ECUs at once with the address `0xE400`. This is the answer of `0x1002` |
-| **Not delivered**, with a reason | The car has refused the message. The ECU has never got it. **No answer** in **All results** finds these too |
+| **Not delivered**, with a reason | The car has refused the message. The ECU has never got it. **No answer** above the list finds these too |
 | **Some diagnostics over Ethernet are encrypted** | The tester uses a secure connection (TLS). Nobody can read it from a recording |
 
 ::: note
@@ -1187,7 +1211,12 @@ When you choose another file or variant, the curves change too. Look again at va
 
 ## When an ECU is missing {#diagnostic-ids}
 
-Meadas finds the CAN IDs by itself, from what the frames contain. To change them:
+Meadas finds the CAN IDs by itself, from what the frames contain:
+
+1. Nearly all frames of an ID must look like diagnostics: first the length, then a service of UDS. For example, `02 10 03` is a request with 2 bytes, for service `0x10`.
+2. The answer to a request has the number of the service plus `0x40`, so `0x10` is answered with `0x50`. The ID that gives the fitting answers belongs to the ID of the requests.
+
+To change them:
 
 1. Click **Identifiers**.
 2. Enter the ID of the requests and the ID of the responses of each ECU. **Add ECU** makes a new line.

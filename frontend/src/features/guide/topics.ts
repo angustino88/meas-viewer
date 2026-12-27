@@ -76,7 +76,7 @@ export const TOPICS: Topic[] = [
       'To see less, choose **Changed only** in the list with **All frames**, or **Changed, except counters and CRCs**.',
       '**Δt** is the time since the frame before, **Δt ID** since the frame before with the same ID. Shift+click a second row to measure the time between two frames.',
       'In **Fixed position**, the pin in front of a row keeps it at the top, also when the filter hides its message. The pins are kept for each recording.',
-      'The symbol at the left end of the header, or a right-click on the header, chooses the columns: **Send node**, **Date and time**, **Data as text** and **Comment of the database** too.',
+      '**Columns** above the rows, or a right-click on the header, chooses the columns: **Send node**, **Date and time**, **Data as text** and **Comment of the database** too.',
       '**Ch** is the channel: 1 for CAN, L1 for LIN, F1 for FlexRay, E1 for Ethernet. P1 has the PDUs and SOME/IP messages that are inside the frames of E1, and these have the signals.',
       'The ID of FlexRay is the slot, A or B, and the cycle in brackets. In **Fixed position**, all cycles of a message are one row.',
       'Click the name of a column to sort. **Δt ID** shows the longest gaps first. The third click goes back to the usual order.',
@@ -127,7 +127,8 @@ export const TOPICS: Topic[] = [
     tips: [
       '**Message** in the history opens the message with all its bytes, and **Trace** its frames.',
       '**not reported any more** means that the tester has asked for the DTC, and the ECU did not name it. **later not asked for** means that nobody knows.',
-      'In **Messages**, **All results** finds negative responses, requests without an answer, and damaged messages.',
+      '**Messages** also shows the bytes of each request and response. **Columns** above the list shows and hides columns, as in all tables. Drag the borders in the header to change their widths.',
+      'In **Messages**, **Negative**, **No answer** and **Damaged** above the list say how many there are. Click one to see only these.',
       '**Names** reads a PDX, ODX-D or CDD file of your ECUs, or a CSV file, with the names of DIDs and DTCs and the units of the data. Without it, most data stay as bytes.',
       'With such a file, numbers that the tester has read are signals too. Click a response to 0x22 in **Messages**, then **Draw** above its bytes.',
     ],

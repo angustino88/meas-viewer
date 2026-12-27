@@ -4,8 +4,12 @@ import { busOf, CAN, channelCell, channelName, DOIP, doipFrames, ecuNumber, ecuN
 import { formatCount } from '../../shared/format'
 import { keyOf } from '../trace/messages'
 import type { Cell } from './busTable'
+import { listTable } from './listTable'
 
-export const RESULTS = { negative: 'Negative responses', none: 'No answer', problem: 'Damaged or unusual' }
+export const RESULTS = { negative: 'Negative', none: 'No answer', problem: 'Damaged' }
+export const ABOUT_RESULTS: Record<DiagnosticResult, string> = {
+  negative: 'The ECU has refused the request', none: 'No final response was recorded', problem: 'Lost frames, wrong lengths, and responses without a request',
+}
 export type DiagnosticResult = keyof typeof RESULTS
 export const VIEWS = { messages: 'Messages', dtcs: 'DTCs' }
 export type DiagnosticView = keyof typeof VIEWS
@@ -84,6 +88,13 @@ export function chosenExchanges(all: Exchange[], { search, service, ecu, result,
   })
 }
 
+/** How many rows each result has, with all other filters. */
+export function resultCounts(all: Exchange[], state: Omit<DiagnosticsState, 'links' | 'view' | 'dtcs'>): Record<DiagnosticResult | 'all', number> {
+  const rows = chosenExchanges(all, { ...state, result: null })
+  const count = (result: DiagnosticResult) => rows.filter((r) => isResult(r, result)).length
+  return { all: rows.length, negative: count('negative'), none: count('none'), problem: count('problem') }
+}
+
 /** What can be chosen in the lists above the table. */
 export function choicesOf(all: Exchange[]): { services: { sid: number; name: string }[]; ecus: { key: string; name: string }[] } {
   const services = new Map(all.map((r) => [r.sid, r.service]))
@@ -103,15 +114,52 @@ export function resultText({ state, answered, sid, pending, refused }: Pick<Diag
   return answered || (state === 'negative' ? `Negative response to ${sidText(sid)}` : 'OK')
 }
 
+// Columns of the list
+
+export const MESSAGE_LIST = listTable('messages', {
+  trace: { title: 'Trace', name: 'Show in the trace', width: '30px', hint: 'Only the frames of this ECU and the tester in the trace, at this time. On Ethernet: all frames of DoIP', always: true },
+  start: { title: 'Start (s)', width: '64px', right: true, about: 'Time since the start of the recording', always: true },
+  channel: { title: 'Ch', name: 'Channel', width: '16px', right: true },
+  ids: { title: 'Request → response', width: '172px', hint: 'CAN identifiers of the request and of the ECU that answers. On Ethernet, the addresses of the tester and the ECU' },
+  service: { title: 'Service', width: 'minmax(110px, 1.1fr)' },
+  request: { title: 'Request', width: 'minmax(100px, 1.3fr)', about: 'What was asked for, in words' },
+  'request-data': { title: 'Request data', width: 'minmax(116px, 0.7fr)', hint: 'The bytes of the request, without those of the transport protocol. At most the first 64' },
+  'request-length': { title: 'Req. len', name: 'Request length', width: '56px', right: true, hint: 'Number of bytes of the request', hidden: true },
+  response: { title: 'Response', width: 'minmax(120px, 2fr)', about: 'The answer, in words' },
+  'response-data': { title: 'Response data', width: 'minmax(150px, 1.4fr)', hint: 'The bytes of the response, without those of the transport protocol. At most the first 64' },
+  'response-length': { title: 'Resp. len', name: 'Response length', width: '62px', right: true, hint: 'Number of bytes of the response', hidden: true },
+  after: { title: 'After', width: '72px', right: true, hint: 'From the end of the request to the beginning of the final response. +1: the ECU has asked for more time once (NRC 0x78)' },
+})
+export type ExchangeColumn = keyof typeof MESSAGE_LIST.columns
+
+export const DTC_LIST = listTable('dtcs', {
+  ecu: { title: 'ECU', width: '126px', hint: 'CAN identifier of the ECU that has the DTC. On Ethernet its address' },
+  dtc: { title: 'DTC', width: 'minmax(100px, 2fr)', always: true },
+  first: { title: 'First status', width: 'minmax(110px, 1.5fr)', hint: 'When the DTC was read for the first time' },
+  last: { title: 'Last status', width: 'minmax(110px, 1.5fr)', hint: 'What the recording says at its end' },
+  changes: { title: 'Changes', width: '56px', right: true, hint: 'How often the status was another one than before' },
+  cleared: { title: 'Cleared (s)', width: '76px', right: true, hint: 'The last time that the ECU has cleared the DTC' },
+  back: { title: 'Back (s)', width: '64px', right: true, hint: 'When it had a fault again after that' },
+})
+export type DtcColumn = keyof typeof DTC_LIST.columns
+
+/** "22 F1 90", with … when the message has more bytes than these. */
+export function bytesText(data: string | null, length: number | null): string {
+  if (data === null) return ''
+  const text = data.replace(/..(?=.)/g, '$& ')
+  return length! > data.length / 2 ? `${text} …` : text
+}
+
 /** As a table for another program. Times are plain numbers there. */
 export const diagnosticsTable = (rows: Exchange[], ids: Id[]): Cell[][] => {
   const name = (i: number | null) => (i === null ? null : idText(ids[i]!))
   return [
-    ['Start (s)', 'Channel', 'Request ID', 'Response ID', 'Service', 'Name', 'Request', 'Result', 'Response', 'Response time (ms)', 'Pending', 'Problem'],
+    ['Start (s)', 'Channel', 'Request ID', 'Response ID', 'Service', 'Name', 'Request', 'Result', 'Response', 'Response time (ms)', 'Pending', 'Problem', 'Request data', 'Request length', 'Response data', 'Response length'],
     ...rows.map((r) => [
       (r.start_ns / 1e9).toFixed(6), channelCell(r.channel), name(r.request_id), name(r.response_id), sidText(r.sid), r.service, r.asked,
       r.state === 'alone' ? 'without a request' : r.state === 'none' ? 'no answer' : r.state === 'silent' ? 'no answer wanted' : r.state === 'refused' ? `not delivered: ${r.refused}` : r.state,
       r.answered, r.after_ns === null ? null : r.after_ns / 1e6, r.pending, r.problem,
+      bytesText(r.asked_data, r.asked_length), r.asked_length, bytesText(r.answered_data, r.answered_length), r.answered_length,
     ]),
   ]
 }

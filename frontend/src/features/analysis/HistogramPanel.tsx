@@ -8,6 +8,8 @@ import { compact, ticksBetween } from '../graph/scales'
 import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
 import { colorOf } from '../workspace/style'
+import { ChosenList, ColumnsButton } from './ChosenList'
+import { listTable } from './listTable'
 import { findValues } from './events'
 import { RangeChoice, useRange, useSize } from './range'
 import { SignalPicker } from './SignalPicker'
@@ -43,6 +45,7 @@ export function HistogramPanel({ measurementId, groups }: { measurementId: strin
           <button type="button" aria-pressed={measure === 'samples'} title="How many samples have these values" onClick={() => useHistogram.setState({ measure: 'samples' })}>Samples</button>
         </div>
         {data && <Facts data={data} unit={signal!.unit} />}
+        {data?.kind === 'states' && data.bars.length > 0 && <div className="tools-end"><ColumnsButton of={STATES} /></div>}
       </div>
       {query.error ? <Notice tone="error">{query.error.message}</Notice>
         : !signal ? <p className="empty">Choose a signal, or select one in the graph, to see how long it had which values.</p>
@@ -82,29 +85,32 @@ function find(signal: SignalInfo, bar: HistogramBar, last: boolean) {
 /** The color of the signal, also when it is not in the graph. */
 const useColor = (id: string) => useWorkspace((s) => (s.signals[id] ? colorOf(s.signals[id]) : 'var(--series-1)'))
 
+const STATES = listTable('states', {
+  state: { title: 'Value', width: 'minmax(110px, 1.4fr)', about: 'The state, or the number of a signal without states', always: true },
+  share: { title: 'Share', width: '64px', right: true },
+  bar: { title: 'Bar', width: 'minmax(120px, 3fr)' },
+  time: { title: 'Time', width: '84px', right: true },
+  samples: { title: 'Samples', width: '84px', right: true },
+  times: { title: 'Times', width: '64px', right: true, hint: 'How many times the signal changed to it' },
+  longest: { title: 'Longest', width: '84px', right: true, hint: 'The longest time in one piece' },
+})
+
 function States({ data, signal, measure }: { data: HistogramData; signal: SignalInfo; measure: 'time' | 'samples' }) {
   const color = useColor(signal.id)
   const total = totalOf(data, measure)
   const most = Math.max(...data.bars.map((b) => shareOf(b, measure)), 1)
   return (
-    <div className="table-scroll">
-      <table className="data-table states">
-        <thead><tr><th>{signal.value_table ? 'State' : 'Value'}</th><th className="right">Share</th><th className="wide"><span className="sr-only">Bar</span></th><th className="right">Time</th><th className="right">Samples</th><th className="right" title="How many times the signal changed to it">Times</th><th className="right" title="The longest time in one piece">Longest</th></tr></thead>
-        <tbody>
-          {data.bars.map((b) => (
-            <tr key={b.low} onClick={() => find(signal, b, true)} title="Click to list every time range with it">
-              <td><button type="button" className="link">{barName(b, signal.value_table)}</button>{signal.value_table?.[b.low] !== undefined && <span className="muted small"> {b.low}</span>}</td>
-              <td className="right">{formatShare(shareOf(b, measure), total)}</td>
-              <td className="wide"><i style={{ width: `${(shareOf(b, measure) / most) * 100}%`, background: color }} /></td>
-              <td className="right">{formatLength(b.time_ns)}</td>
-              <td className="right">{formatCount(b.samples)}</td>
-              <td className="right">{formatCount(b.count!)}</td>
-              <td className="right">{formatLength(b.longest_ns!)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <ChosenList table={STATES} label="States" count={data.bars.length} pick={(i) => find(signal, data.bars[i]!, true)}
+      cells={(i) => {
+        const b = data.bars[i]!
+        const name = barName(b, signal.value_table)
+        return {
+          state: <span title={`${name}. Click to list every time range with it`}>{name}{signal.value_table?.[b.low] !== undefined && <span className="muted small"> {b.low}</span>}</span>,
+          share: formatShare(shareOf(b, measure), total),
+          bar: <i className="share-bar" style={{ width: `${(shareOf(b, measure) / most) * 100}%`, background: color }} />,
+          time: formatLength(b.time_ns), samples: formatCount(b.samples), times: formatCount(b.count!), longest: formatLength(b.longest_ns!),
+        }
+      }} />
   )
 }
 

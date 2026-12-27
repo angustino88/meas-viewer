@@ -14,7 +14,7 @@ import {
   type Answer, answerAll, type Ask, asksOf, describe, hasPattern, hitsCsv, type Measured, notesOf, openHit, parseSaved, type Question, questionFrom, recordingsCsv, type Row, showNumber,
   startSearch, stopSearch, toSaved, useSearch, type Wanted, wantedOf,
 } from './manySearch'
-import { type Column, RowList } from './RowList'
+import { type Column, RowList, sheet } from './RowList'
 import { SignalPicker } from './SignalPicker'
 import { useSorted } from './sorting'
 
@@ -267,8 +267,6 @@ const Conversion = ({ wanted, x }: { wanted: Wanted; x: MatchedSignal }) => (
 )
 
 const width = (title: string) => Math.min(Math.max(title.length * 8 + 16, 120), 260)
-/** The width of a table whose columns do not all fit, so that every row has the same one. */
-const sheet = (columns: Column[]) => ({ '--sheet': `${columns.reduce((sum, c) => sum + parseFloat(/[\d.]+px/.exec(c.width)![0]) + 14, 10)}px` }) as React.CSSProperties
 const titleOf = ({ name, unit }: Wanted) => (unit ? `${name} (${unit})` : name)
 const range = (v: Measured | null | undefined) => (!v || v.states || v.min === null || v.max === null ? '' : `${showNumber(v.min, 5)} … ${showNumber(v.max, 5)}`)
 

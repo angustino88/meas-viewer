@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { type FormEvent, useEffect, useMemo, useState } from 'react'
+import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from 'react'
 import { api } from '../../api/client'
 import type { Diagnostics } from '../../api/types'
 import { busOf, channelName, channelShort, DOIP } from '../../shared/buses'
@@ -7,14 +7,14 @@ import { download } from '../../shared/download'
 import { formatCount, formatLength, formatSeconds } from '../../shared/format'
 import { Dialog, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { csvText } from './busTable'
+import { ChosenList, ColumnsButton } from './ChosenList'
 import { NamesDialog } from './NamesDialog'
-import { Message } from './DiagnosticBytes'
-import { choicesOf, chosenDtcs, chosenExchanges, type DiagnosticResult, diagnosticsTable, type DiagnosticView, DTCS, type DtcFilter, dtcRows, dtcsTable, type Exchange, exchangesOf, linksOf, type Pair, pairsOf, RESULTS, resultText, sidText, sourcesText, useDiagnostics, VIEWS } from './diagnostics'
+import { Details, Message, WithDetails } from './DiagnosticBytes'
+import { ABOUT_RESULTS, bytesText, choicesOf, chosenDtcs, chosenExchanges, type DiagnosticResult, diagnosticsTable, DTC_LIST, type DiagnosticView, DTCS, type DtcFilter, dtcRows, dtcsTable, type Exchange, type ExchangeColumn, exchangesOf, linksOf, MESSAGE_LIST, type Pair, pairsOf, resultCounts, RESULTS, resultText, sidText, sourcesText, useDiagnostics, VIEWS } from './diagnostics'
 import { curvesOf } from './didSignals'
 import { DtcList } from './DtcList'
 import { showRange } from './events'
-import { type Column, RowList } from './RowList'
-import { useSorted } from './sorting'
+import { useSortedBy } from './listTable'
 import { useLayout } from '../workspace/shortcuts'
 import { MOST_SIGNALS, useWorkspace } from '../workspace/store'
 
@@ -37,6 +37,11 @@ function showExchange(r: Exchange) {
   if (probeCount === 1 && r.sid === 0x22 && r.state === 'positive') setProbe('p1', r.end_ns)
 }
 
+function showInTrace(r: Exchange) {
+  showExchange(r)
+  useLayout.setState({ bottom: 'trace', tracing: { messages: r.messages, t_ns: r.start_ns } })
+}
+
 function Lists({ measurementId, filename, names }: { measurementId: string; filename: string; names: () => void }) {
   const client = useQueryClient()
   const state = useDiagnostics()
@@ -55,6 +60,7 @@ function Lists({ measurementId, filename, names }: { measurementId: string; file
   const all = useMemo(() => (data?.status === 'ready' ? exchangesOf(data) : []), [data])
   const choices = useMemo(() => choicesOf(all), [all])
   const rows = useMemo(() => chosenExchanges(all, state), [all, state])
+  const counts = useMemo(() => resultCounts(all, state), [all, state])
   const allDtcs = useMemo(() => (data?.status === 'ready' ? dtcRows(data) : []), [data])
   const dtcs = useMemo(() => chosenDtcs(allDtcs, state), [allDtcs, state])
   useEffect(() => setPicked(null), [data])
@@ -83,7 +89,7 @@ function Lists({ measurementId, filename, names }: { measurementId: string; file
   if (data?.status !== 'ready') return <p className="empty"><Spinner label="Looking for diagnostics" /></p>
 
   const codes = view === 'dtcs'
-  const [shown, total] = codes ? [dtcs.length, allDtcs.length] : [rows.length, all.length]
+  const shown = codes ? dtcs.length : rows.length
   const save = () => download(new Blob([csvText(codes ? dtcsTable(dtcs, data.status_bits) : diagnosticsTable(rows, data.ids))], { type: 'text/csv' }), `${filename.replace(/\.[^.]*$/, '')}_${codes ? 'dtcs' : 'diagnostics'}.csv`)
   /** One message of the history of a DTC. No filter may hide it. */
   function open(row: number) {
@@ -94,7 +100,7 @@ function Lists({ measurementId, filename, names }: { measurementId: string; file
   const current = picked !== null && rows.some((r) => r.row === picked) ? all[picked]! : null
   return (
     <div className="bus">
-      <div className="trace-tools">
+      <div className="trace-tools diagnostic-tools">
         <div className="segmented" role="group" aria-label="View">
           {Object.entries(VIEWS).map(([key, label]) => (
             <button key={key} type="button" aria-pressed={view === key} onClick={() => useDiagnostics.setState({ view: key as DiagnosticView })}>{label}{key === 'dtcs' && ` (${formatCount(allDtcs.length)})`}</button>
@@ -102,10 +108,10 @@ function Lists({ measurementId, filename, names }: { measurementId: string; file
         </div>
         <label className="search">
           <Icon name="search" />
-          <input type="search" placeholder={codes ? 'DTC or ID' : 'DTC, DID, service or ID'} aria-label={codes ? 'Filter by DTC or identifier' : 'Filter by DTC, identifier or service'} value={state.search} onChange={(e) => useDiagnostics.setState({ search: e.target.value })} />
+          <input type="search" placeholder={codes ? 'DTC or ID' : 'DTC, DID, ID'} aria-label={codes ? 'Filter by DTC or identifier' : 'Filter by DTC, identifier or service'} value={state.search} onChange={(e) => useDiagnostics.setState({ search: e.target.value })} />
         </label>
         {choices.ecus.length > 1 && (
-          <select aria-label="ECU" value={ecu ?? ''} onChange={(e) => useDiagnostics.setState({ ecu: e.target.value || null })}>
+          <select className="ecus" aria-label="ECU" value={ecu ?? ''} onChange={(e) => useDiagnostics.setState({ ecu: e.target.value || null })}>
             <option value="">All ECUs</option>
             {choices.ecus.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}
           </select>
@@ -121,17 +127,23 @@ function Lists({ measurementId, filename, names }: { measurementId: string; file
               <option value="">All services</option>
               {choices.services.map((x) => <option key={x.sid} value={x.sid}>{x.name}</option>)}
             </select>
-            <select aria-label="Result" value={state.result ?? ''} onChange={(e) => useDiagnostics.setState({ result: (e.target.value || null) as DiagnosticResult | null })}>
-              <option value="">All results</option>
-              {Object.entries(RESULTS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-            </select>
+            <div className="segmented results" role="group" aria-label="Result">
+              <button type="button" aria-pressed={!state.result} title={`${formatCount(all.length)} in the whole recording`} onClick={() => useDiagnostics.setState({ result: null })}>All <b>{formatCount(counts.all)}</b></button>
+              {(Object.keys(RESULTS) as DiagnosticResult[]).map((key) => (
+                <button key={key} type="button" className={counts[key] ? `has-${key}` : ''} aria-pressed={state.result === key} disabled={!counts[key] && state.result !== key} title={ABOUT_RESULTS[key]}
+                  onClick={() => useDiagnostics.setState({ result: state.result === key ? null : key })}>{RESULTS[key]} <b>{formatCount(counts[key])}</b></button>
+              ))}
+            </div>
             <label className="inline" title="Testers send this service all the time, so that the ECU stays in its session"><input type="checkbox" checked={state.present} onChange={(e) => useDiagnostics.setState({ present: e.target.checked })} /> Tester present</label>
           </>
         )}
-        <button type="button" title="Which CAN identifiers are used for diagnostics" onClick={() => setChoosing(true)}>Identifiers{links && ' (own)'}</button>
-        <button type="button" title="Names and units of DIDs and DTCs, from a description of the ECUs or a CSV file" onClick={names}>Names{!!used.data?.length && ` (${used.data.length})`}</button>
-        <IconButton icon="download" label="Save this list as a CSV file" disabled={!shown} onClick={save} />
-        <span className="muted small" role="status">{formatCount(shown)} of {formatCount(total)} {codes ? 'DTCs' : 'rows'}</span>
+        <div className="tools-end">
+          {codes && <span className="muted small" role="status">{formatCount(shown)} of {formatCount(allDtcs.length)} DTCs</span>}
+          <button type="button" title="Which CAN identifiers are used for diagnostics" onClick={() => setChoosing(true)}>Identifiers{links && ' (own)'}</button>
+          <button type="button" title="Names and units of DIDs and DTCs, from a description of the ECUs or a CSV file" onClick={names}>Names{!!used.data?.length && ` (${used.data.length})`}</button>
+          {codes ? <ColumnsButton of={DTC_LIST} /> : <ColumnsButton of={MESSAGE_LIST} />}
+          <IconButton icon="download" label="Save this list as a CSV file" disabled={!shown} onClick={save} />
+        </div>
       </div>
       <IdentifiersDialog open={choosing} onClose={() => setChoosing(false)} data={data} own={!!links} />
       {data.until_ns !== null && <Notice tone="warning">This recording has very many diagnostic messages. The list ends at {formatSeconds(data.until_ns, 3)} s.</Notice>}
@@ -140,31 +152,53 @@ function Lists({ measurementId, filename, names }: { measurementId: string; file
         : codes ? <DtcList measurementId={measurementId} data={data} all={allDtcs} rows={dtcs} exchanges={all} open={open} />
         : !rows.length ? <p className="empty">No diagnostic message matches this filter.</p>
           : (
-            <div className="diagnostics">
+            <WithDetails open={!!current}>
               <Exchanges rows={rows} picked={picked} pick={setPicked} />
-              <Details measurementId={measurementId} links={links} of={current} data={data} />
-            </div>
+              {current && <ExchangeDetails key={current.row} measurementId={measurementId} links={links} of={current} close={() => setPicked(null)} />}
+            </WithDetails>
           )}
     </div>
   )
 }
 
-const columnsFor = (width: string, packed: boolean): Column[] => [
-  { title: 'Show', width: '40px', hint: 'Only the frames of this ECU and the tester in the trace, at this time. On Ethernet: all frames of DoIP' },
-  { title: 'Start (s)', width: '64px', right: true },
-  { title: 'Ch', width: packed ? '24px' : '16px', right: true },
-  { title: 'Request → response', width, hint: 'CAN identifiers of the request and of the ECU that answers. On Ethernet, the addresses of the tester and the ECU' },
-  { title: 'Service', width: 'minmax(90px, 1fr)' },
-  { title: 'Request', width: 'minmax(100px, 1.3fr)' },
-  { title: 'Response', width: 'minmax(120px, 1.7fr)' },
-  { title: 'After', width: '72px', right: true, hint: 'From the end of the request to the beginning of the final response. +1: the ECU has asked for more time once (NRC 0x78)' },
-]
+const SORTED_BY: Partial<Record<ExchangeColumn, (r: Exchange) => number | string | null>> = {
+  ids: (r) => r.ids, service: (r) => r.sid, request: (r) => r.asked || null, 'request-data': (r) => r.asked_data, 'request-length': (r) => r.asked_length,
+  response: (r) => resultText(r), 'response-data': (r) => r.answered_data, 'response-length': (r) => r.answered_length, after: (r) => r.after_ns,
+}
+
+const startText = (r: Exchange) => formatSeconds(Math.round(r.start_ns / 1e6) * 1e6, 3)
+const isWrong = (r: Exchange) => r.state === 'negative' || r.state === 'pending' || r.state === 'refused'
+const afterText = (r: Exchange) => (r.after_ns === null ? '–' : `${formatLength(r.after_ns)}${r.pending ? ` +${r.pending}` : ''}`)
+
+function cellsOf(r: Exchange): Record<ExchangeColumn, ReactNode> {
+  const result = resultText(r)
+  return {
+    trace: '', // it has a button
+    start: startText(r),
+    channel: <span title={channelName(r.channel)}>{channelShort(r.channel)}</span>,
+    ids: <span title={r.ids}>{r.ids}</span>,
+    service: <span title={r.service}><b>{sidText(r.sid)}</b> {r.service}</span>,
+    request: <span title={r.asked}>{r.request_id === null ? <span className="muted">not recorded</span> : r.asked}</span>,
+    'request-data': <Bytes text={bytesText(r.asked_data, r.asked_length)} />,
+    'request-length': r.asked_length ?? '–',
+    response: (
+      <span title={[result, r.problem].filter(Boolean).join('\n')} className={isWrong(r) ? 'error-text' : r.state === 'none' || r.state === 'silent' ? 'muted' : ''}>
+        {r.problem ? <span className="mark warning-mark" role="img" aria-label="Damaged"><Icon name="warning" size={13} /></span> : isWrong(r) && <span className="mark"><Icon name="close" size={12} /></span>}
+        {r.problem && !r.answered && r.state !== 'none' ? r.problem : result}
+      </span>
+    ),
+    'response-data': <Bytes text={bytesText(r.answered_data, r.answered_length)} />,
+    'response-length': r.answered_length ?? '–',
+    after: afterText(r),
+  }
+}
+const Bytes = ({ text }: { text: string }) => (text ? <span className="bytes" title={text}>{text}</span> : '–')
 
 function Exchanges({ rows: chosen, picked, pick }: { rows: Exchange[]; picked: number | null; pick: (row: number) => void }) {
-  const { rows, sorting } = useSorted(chosen, [null, null, null, (r) => r.ids, (r) => r.sid, (r) => r.asked || null, (r) => resultText(r), (r) => r.after_ns])
-  const columns = useMemo(() => {
-    const packed = chosen.some((r) => busOf(r.channel) === DOIP)
-    return columnsFor(chosen.some((r) => r.ecu.extended) ? '172px' : packed ? '126px' : '108px', packed)
+  const { rows, sorting } = useSortedBy(MESSAGE_LIST, chosen, SORTED_BY)
+  const fit = useMemo(() => {
+    const longest = chosen.reduce((most, r) => Math.max(most, r.ids.length), 0)
+    return { ids: `${Math.min(Math.max(longest * 6.2 + 8, 108), 172)}px`, ...(chosen.some((r) => busOf(r.channel) === DOIP) ? { channel: '24px' } : {}) }
   }, [chosen])
   const at = picked === null ? -1 : rows.findIndex((r) => r.row === picked)
   function show(i: number) {
@@ -172,47 +206,30 @@ function Exchanges({ rows: chosen, picked, pick }: { rows: Exchange[]; picked: n
     showExchange(rows[i]!)
   }
   return (
-    <RowList label="Diagnostic messages" columns={columns} sorting={sorting} count={rows.length} selected={at < 0 ? null : at} pick={show}
+    <ChosenList table={MESSAGE_LIST} fit={fit} label="Diagnostic messages" sorting={sorting} count={rows.length} selected={at < 0 ? null : at} pick={show}
       action={(i) => (
-        <button type="button" className="link" aria-label={`Show ${rows[i]!.service} in the trace`} onClick={() => {
-          show(i)
-          useLayout.setState({ bottom: 'trace', tracing: { messages: rows[i]!.messages, t_ns: rows[i]!.start_ns } })
-        }}>Trace</button>
+        <IconButton icon="frames" label={`Show ${rows[i]!.service} in the trace`} onClick={() => { pick(rows[i]!.row); showInTrace(rows[i]!) }} />
       )}
-      cells={(i) => {
-        const r = rows[i]!
-        const result = resultText(r)
-        const wrong = r.state === 'negative' || r.state === 'pending' || r.state === 'refused'
-        return [
-          '', formatSeconds(Math.round(r.start_ns / 1e6) * 1e6, 3), <span title={channelName(r.channel)}>{channelShort(r.channel)}</span>, <span title={r.ids}>{r.ids}</span>,
-          <span title={r.service}><b>{sidText(r.sid)}</b> {r.service}</span>, <span title={r.asked}>{r.request_id === null ? <span className="muted">not recorded</span> : r.asked}</span>,
-          <span title={[result, r.problem].filter(Boolean).join('\n')} className={wrong ? 'error-text' : r.state === 'none' || r.state === 'silent' ? 'muted' : ''}>
-            {r.problem && <span className="error-text" aria-label="Damaged or unusual"><Icon name="warning" size={13} /></span>} {r.problem && !r.answered && r.state !== 'none' ? r.problem : result}
-          </span>,
-          r.after_ns === null ? '–' : `${formatLength(r.after_ns)}${r.pending ? ` +${r.pending}` : ''}`,
-        ]
-      }} />
+      cells={(i) => cellsOf(rows[i]!)} />
   )
 }
 
 /** Both messages of a row, byte by byte. */
-function Details({ measurementId, links, of, data }: { measurementId: string; links: string; of: Exchange | null; data: Diagnostics }) {
-  const found = useQuery({
-    queryKey: ['diagnostic', measurementId, links, of?.row], enabled: !!of, staleTime: Infinity,
-    queryFn: () => api.diagnostic(measurementId, links, of!.row),
-  })
-  if (!of) return <aside className="diagnostic"><p className="empty">Click a row to see its bytes.</p></aside>
-  if (found.error) return <aside className="diagnostic"><Notice tone="error">{found.error.message}</Notice></aside>
-  if (!found.data) return <aside className="diagnostic"><p className="empty"><Spinner label="Loading" /></p></aside>
-  const { request, response, sources } = found.data
+function ExchangeDetails({ measurementId, links, of, close }: { measurementId: string; links: string; of: Exchange; close: () => void }) {
+  const found = useQuery({ queryKey: ['diagnostic', measurementId, links, of.row], staleTime: Infinity, queryFn: () => api.diagnostic(measurementId, links, of.row) })
+  const about = [`${startText(of)} s`, channelName(of.channel), of.ids, of.after_ns !== null && `answered after ${formatLength(of.after_ns)}`].filter(Boolean).join(' · ')
   return (
-    <aside className="diagnostic" aria-label="Request and response" key={of.row}>
-      <Curves measurementId={measurementId} of={of} />
-      {request && <Message title="Request" from={of.sides[0]} message={request} />}
-      {response ? <Message title="Response" from={of.sides[1]} message={response} /> : <p className="muted">{resultText(of)}</p>}
-      {data.links.length > 0 && of.pending > 0 && <p className="muted small">Before that, the ECU has asked for more time {of.pending === 1 ? 'once' : `${of.pending} times`} (NRC 0x78).</p>}
-      {sources.length > 0 && <p className="muted small">Names from {sourcesText(sources)}</p>}
-    </aside>
+    <Details label="Request and response" title={`${sidText(of.sid)} ${of.service}`} about={about} trace={() => showInTrace(of)} close={close}>
+      {found.error ? <Notice tone="error">{found.error.message}</Notice> : !found.data ? <p className="empty"><Spinner label="Loading" /></p> : (
+        <>
+          <Curves measurementId={measurementId} of={of} />
+          {found.data.request && <Message title="Request" from={of.sides[0]} message={found.data.request} />}
+          {found.data.response ? <Message title="Response" from={of.sides[1]} message={found.data.response} /> : <p className={isWrong(of) ? 'error-text' : 'muted'}>{resultText(of)}</p>}
+          {of.pending > 0 && <p className="muted small">Before that, the ECU has asked for more time {of.pending === 1 ? 'once' : `${of.pending} times`} (NRC 0x78).</p>}
+          {found.data.sources.length > 0 && <p className="muted small">Names from {sourcesText(found.data.sources)}</p>}
+        </>
+      )}
+    </Details>
   )
 }
 

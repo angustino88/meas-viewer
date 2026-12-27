@@ -5,7 +5,17 @@ import { formatLength, formatSeconds } from '../../shared/format'
 import { IconButton, Notice, Spinner } from '../../shared/ui'
 import { hint, run, useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
+import { ColumnsButton, useColumnsMenu } from './ChosenList'
+import { listTable, useListTable } from './listTable'
+import { gridOf, ListHead, sheet } from './RowList'
 import { reloadBookmarks, showBookmark, useBookmarks } from './bookmarks'
+
+const BOOKMARKS = listTable('bookmarks', {
+  start: { title: 'Start (s)', width: '110px', right: true, always: true },
+  length: { title: 'Length', width: '84px', right: true },
+  comment: { title: 'Comment', width: 'minmax(200px, 1fr)', always: true },
+  change: { title: 'Change', width: '72px', about: 'Change and delete. Only for the owner of the recording' },
+})
 
 /** All bookmarks of the recording. */
 export function BookmarksPanel({ measurementId, mine }: { measurementId: string; mine: boolean }) {
@@ -14,38 +24,41 @@ export function BookmarksPanel({ measurementId, mine }: { measurementId: string;
   const ready = useWorkspace((s) => !!s.probes)
   const remove = useMutation({ mutationFn: (b: Bookmark) => api.removeBookmark(measurementId, b.id), onSettled: () => reloadBookmarks(measurementId) })
   const problem = error ?? remove.error
+  const { keys, columns, resizing } = useListTable(BOOKMARKS, undefined, mine ? undefined : 'change')
+  const { menu, onHeadMenu } = useColumnsMenu(BOOKMARKS)
   return (
     <div className="bookmarks">
       <div className="results-head">
         {data && <b>{data.length} bookmark{data.length === 1 ? '' : 's'}</b>}
         <span className="spacer" />
         {mine && <button type="button" title={hint('bookmark')} disabled={!ready} onClick={() => run('bookmark')}>New bookmark</button>}
+        {!!data?.length && <ColumnsButton of={BOOKMARKS} />}
       </div>
       {problem && <Notice tone="error">{problem.message}</Notice>}
       {!data && !error && <Spinner label="Loading bookmarks" />}
       {data?.length === 0 && <p className="empty">{mine ? 'Write down what happens at P1, or between P1 and P2. Everyone you share the recording with sees it.' : 'The owner has not added any bookmarks.'}</p>}
       {!!data?.length && (
-        <div className="table-scroll">
-          <table className="data-table">
-            <thead><tr><th className="right">Start (s)</th><th className="right">Length</th><th>Comment</th><th aria-label="Actions" /></tr></thead>
-            <tbody>
-              {data.map((b) => (
-                <tr key={b.id} className={b.start_ns === p1 ? 'active' : ''}>
-                  <td className="right"><button type="button" className="link" title="Go there" onClick={() => showBookmark(b)}>{formatSeconds(b.start_ns, 6)}</button></td>
-                  <td className="right">{b.end_ns > b.start_ns ? formatLength(b.end_ns - b.start_ns) : '–'}</td>
-                  <td className="comment" onClick={() => showBookmark(b)}>{b.text}</td>
-                  <td className="actions">
-                    {mine && (
-                      <>
-                        <IconButton icon="edit" label="Change this bookmark" disabled={!ready} onClick={() => useLayout.setState({ marking: { bookmark: b } })} />
-                        <IconButton icon="trash" label="Delete this bookmark" disabled={remove.isPending} onClick={() => { if (confirm(`Delete the bookmark “${b.text.slice(0, 80)}”?`)) remove.mutate(b) }} />
-                      </>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="row-list wide resizable" style={sheet(columns)} role="table" aria-label="Bookmarks">
+          <ListHead columns={columns} resizing={resizing} onMenu={onHeadMenu} />
+          {data.map((b) => {
+            const cells = {
+              start: <button type="button" className="link" title="Go there" onClick={() => showBookmark(b)}>{formatSeconds(b.start_ns, 6)}</button>,
+              length: b.end_ns > b.start_ns ? formatLength(b.end_ns - b.start_ns) : '–',
+              comment: <span className="comment">{b.text}</span>,
+              change: mine && (
+                <>
+                  <IconButton icon="edit" label="Change this bookmark" disabled={!ready} onClick={(e) => { e.stopPropagation(); useLayout.setState({ marking: { bookmark: b } }) }} />
+                  <IconButton icon="trash" label="Delete this bookmark" disabled={remove.isPending} onClick={(e) => { e.stopPropagation(); if (confirm(`Delete the bookmark “${b.text.slice(0, 80)}”?`)) remove.mutate(b) }} />
+                </>
+              ),
+            }
+            return (
+              <div key={b.id} role="row" className={`row ${b.start_ns === p1 ? 'active' : ''}`} style={gridOf(columns)} onClick={() => showBookmark(b)}>
+                {keys.map((key, i) => <span key={key} role="cell" className={columns[i]!.right ? 'right' : ''}>{cells[key]}</span>)}
+              </div>
+            )
+          })}
+          {menu}
         </div>
       )}
     </div>

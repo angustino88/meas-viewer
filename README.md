@@ -468,7 +468,7 @@ one. Click its name above the list of files to go to another one or to create on
 - In a shared workspace, the name below the upload date says who has uploaded a recording.
 - What is deleted stays under **Recently deleted** for 7 days (`TRASH_DAYS`) and does not count for the limit. When the disk is
   almost full, it is removed earlier. Recordings that nobody has opened for 14 days are deleted at once.
-- How you left the graph of a recording, the colors of signals, the columns of the trace, the grid and the way you search are kept on the server
+- How you left the graph of a recording, the colors of signals, the columns of the tables with their widths, the grid and the way you search are kept on the server
   for you alone, so they are the same on every PC. Save a display to share them.
 
 ### Examples
@@ -774,6 +774,18 @@ selected in the graph, or one that you choose there, for the visible time or fro
 **Limits** belong to the properties of a signal, so they are kept by its name for every recording, and in displays and signal lists. Leave one empty when there is
 only the other. The curve, the values at the probes, the table, and the minimum and maximum in the statistics are red beyond them. A line can only be seen when the Y axis reaches it.
 
+### Columns of the tables
+
+The trace, **Statistics P1 to P2**, **Events**, **Table**, the states in **Histogram**, **Bookmarks**, the three lists of **Bus health** and both lists of **Diagnostics** work in the same way:
+
+- **Show and hide:** **Columns** above the table, or a right-click on its header. The columns that are gray in the menu are always there. A hidden column does not sort.
+- **Widths:** drag the right border of a column in the header. The borders appear when the mouse is there. A double-click fits the rows that are visible. With the keyboard: `Tab` to the border, `←` and `→`,
+  and `Enter` to fit. The columns after it share the room that is left, and the table can be scrolled to the side when they do not fit.
+- **Usual columns and widths** in the menu resets this table.
+- Each table has its own columns and widths. They hold for all recordings and on every PC. **Table** has a column for each signal: it keeps the width by the name of the signal, for the last 400 columns that were dragged,
+  but a hidden signal is there again in another recording. The signal that gives the rows cannot be hidden.
+- CSV files and the copied statistics always have all columns. **Copy row** in the trace has those that are shown.
+
 ## Several files in one window
 
 ![Three test drives in tabs, with the same signals and time range](docs/manual/pictures/file-tabs.webp)
@@ -1030,7 +1042,7 @@ bits, so a signal of one bit marks a whole digit. A second click takes the box a
 others are scrolled, as long as the pinned rows need less than half of the panel. They are in the order in which you pinned them,
 and are kept for each recording.
 
-**Columns:** the symbol at the left end of the header, or a right-click on the header, chooses them. The choice holds for all recordings.
+**Columns:** as in [all tables](#columns-of-the-tables). Those up to **Message** stay in place when the trace is scrolled to the side.
 Besides the usual ones there are:
 
 | Column | Shows |
@@ -1136,7 +1148,7 @@ A display also has the choices in the panels below the graph, so a check is made
 | XY plot | Both signals and the time range |
 
 The panel that was open is opened too. Some things stay as they are: the graph when the display has no signals, **Events** and **XY plot**
-when they were not used. The columns of the trace are the same everywhere, so they are not in a display. Every recording also opens
+when they were not used. The columns of the tables are the same everywhere, so they are not in a display. Every recording also opens
 with these choices as you left it.
 
 **Bookmarks** belong to a recording. Who can edit it writes them, and everyone it is shared with sees them.
@@ -2010,10 +2022,14 @@ file is needed.
 | 0x10, 0x11, 0x14, 0x27, 0x28, 0x31, 0x34 to 0x37, 0x3E, 0x85 | Every field |
 | Others, and OBD (0x01 to 0x0A) | The name and the bytes |
 
+- **Columns:** as in [all tables](#columns-of-the-tables). **Request data** and **Response data** have the bytes of the messages without those of the transport protocol, at most the first 64.
+  **Request length** and **Response length** are hidden at first. The border between the list and the details can be dragged too, and a double-click there goes back to the usual width.
 - **Data that cannot be split:** a message does not say how long the data of an identifier or of a record are. They are only split where it is
   certain, for example after a VIN, or when a file in **Names** has the lengths. Otherwise the rest stays together, and a text says why.
 - **Status bits:** an ECU says which of the 8 bits it supports. **Status bits of the ECU** lists those that it does not, so a missing bit there does not mean "no".
-- **Damaged or unusual** are messages with lost frames, too few or too many bytes, and responses that nobody has asked for.
+- **Results:** **Negative**, **No answer** and **Damaged** above the list show only these rows. Their numbers follow the search and the other filters. A message can be in two of them.
+- **Damaged** are messages with lost frames, too few or too many bytes, and responses that nobody has asked for.
+- **Details:** a click on a row or a DTC opens them on the right. The list has the whole width while they are closed.
 - **Limits:** the first 100,000 messages of a recording, and the first 64 bytes of each block of a download.
 - Diagnostics with an address in the first byte of each frame (extended and mixed addressing) are not found.
 

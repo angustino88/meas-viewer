@@ -642,6 +642,14 @@ export const SCENES = {
     await higher(t, 380)
     return t.around('.bottom', 0)
   },
+  columns: async (t) => {
+    await t.size(1240, 820)
+    await t.open('log', { lanes: ['VehicleSpeed'], bottom: 'bus', list: false, panels: { bus: { view: 'messages', search: '', kind: null, channel: null, rates: {} } } })
+    await higher(t, 200)
+    await t.page.locator('.bus').getByRole('button', { name: 'Columns', exact: true }).click()
+    await t.page.waitForSelector('.columns-menu')
+    return t.around('.bottom', 0)
+  },
   'bus-load': async (t) => {
     await t.size(1240, 780)
     await t.open('log', { lanes: ['VehicleSpeed'], bottom: 'bus', list: false, panels: { bus: { view: 'load', search: '', kind: null, channel: null, rates: {} } } })
@@ -681,7 +689,7 @@ export const SCENES = {
     // The rows below the visible ones are drawn when somebody scrolls to them.
     await t.page.locator('.row-list').evaluate((list) => [list, ...list.querySelectorAll('*')].forEach((x) => (x.scrollTop = 1e6)))
     await t.page.getByRole('row', { name: /Not delivered/ }).click()
-    await t.page.waitForSelector('.diagnostic h3')
+    await t.page.waitForSelector('.diagnostic-message')
     return t.around('.bottom', 0)
   },
   'diagnostics-names': async (t) => {

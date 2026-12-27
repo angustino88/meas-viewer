@@ -32,10 +32,11 @@ from app.services.errors import ServiceError
 from app.services.names import Used
 from app.storage.local import LocalStorage
 
-NAME = "uds-7"
+NAME = "uds-8"
 CHOICES = 10  # of identifiers and files with names, whose results are kept
 MOST_LINKS = 100
 TEXT = 300  # letters of a summary
+BYTES = 64  # of a message in the list. All of them come when it is opened
 
 _MESSAGE = pa.struct([("data", pa.binary()), ("length", pa.int64()), ("problem", pa.string())])
 _CONTENT = pa.schema(
@@ -193,6 +194,8 @@ def _row(x: Exchange, number: dict[Key, int], names: Names) -> dict:
         "service": uds.service_name(sid),
         "asked": asked.text[:TEXT] if asked else "",
         "answered": answered.text[:TEXT] if answered else "",
+        **_bytes("asked", x.request),
+        **_bytes("answered", x.response),
         "numbers": " ".join((asked or answered).numbers)[:TEXT] if asked or answered else "",
         "state": (state := _state(x)),
         "refused": x.request.refused if x.request and state == "refused" else None,
@@ -223,6 +226,14 @@ def _dtc(d: Dtc, number: dict[Key, int], names: Names) -> dict:
             {"row": e.row, "at_ns": e.at_ns, "kind": e.kind, "status": e.status, "group": e.group}
             for e in d.history
         ],
+    }
+
+
+def _bytes(side: str, m: isotp.Message | None) -> dict:
+    """The first bytes, and how many the message has."""
+    return {
+        f"{side}_data": m.data[:BYTES].hex().upper() if m else None,
+        f"{side}_length": m.length if m else None,
     }
 
 

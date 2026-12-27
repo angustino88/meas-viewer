@@ -4,15 +4,16 @@ import type { Method } from '../../api/types'
 import { copyText } from '../../shared/clipboard'
 import { download } from '../../shared/download'
 import { formatCount, formatValue } from '../../shared/format'
-import { Icon, IconButton } from '../../shared/ui'
+import { IconButton } from '../../shared/ui'
 import { csvText } from '../analysis/busTable'
-import { useSorted } from '../analysis/sorting'
+import { ChosenList, ColumnsButton } from '../analysis/ChosenList'
+import { listTable, useSortedBy } from '../analysis/listTable'
 import { drawn, useStatistics } from '../workspace/data'
 import { Letter } from '../workspace/Letter'
 import { useLayout } from '../workspace/shortcuts'
 import { lockedIn, useWorkspace } from '../workspace/store'
 import { colorOf, isOutside } from '../workspace/style'
-import { NUMBERS, numbersOf, type Row, statisticsTable, TITLES } from './statistics'
+import { NUMBERS, numbersOf, type Row, statisticsTable } from './statistics'
 
 
 const METHODS: Record<Method, string> = {
@@ -50,10 +51,29 @@ export function StatisticsTools({ measurementId, filename }: { measurementId: st
   return (
     <>
       <MethodSelect />
+      {rows.length > 0 && <ColumnsButton of={STATISTICS} />}
       <IconButton icon="copy" label="Copy the statistics" disabled={!ready} onClick={copy} />
       <IconButton icon="download" label="Save the statistics as CSV" disabled={!ready} onClick={() => download(new Blob([csvText(statisticsTable(rows))], { type: 'text/csv' }), `${filename.replace(/\.[^.]*$/, '')}_statistics.csv`)} />
     </>
   )
+}
+
+const NUMBER = { width: 'minmax(84px, 1fr)', right: true }
+const STATISTICS = listTable('statistics', {
+  signal: { title: 'Signal', width: 'minmax(170px, 2.4fr)', always: true },
+  unit: { title: 'Unit', width: '64px' },
+  min: { title: 'Min', ...NUMBER },
+  max: { title: 'Max', ...NUMBER },
+  mean: { title: 'Mean', ...NUMBER },
+  rms: { title: 'RMS', ...NUMBER },
+  deviation: { title: 'Std dev', ...NUMBER, hint: 'Standard deviation: how far the samples are from the mean' },
+  samples: { title: 'Samples', ...NUMBER },
+  invalid: { title: 'Invalid', ...NUMBER },
+})
+const numbers = <T,>(read: (at: number) => T) => Object.fromEntries(NUMBERS.map((key, i) => [key, read(i)])) as Record<(typeof NUMBERS)[number], T>
+const SORTED_BY = {
+  signal: (r: Row) => r.signal.name, unit: (r: Row) => r.signal.unit || null, ...numbers((i) => (r: Row) => numbersOf(r)[i]!),
+  samples: (r: Row) => r.result?.count ?? null, invalid: (r: Row) => r.result?.invalid ?? null,
 }
 
 /** Statistics between P1 and P2. */
@@ -61,41 +81,23 @@ export function StatisticsTable({ measurementId }: { measurementId: string }) {
   const { rows: all, current, two } = useRows(measurementId)
   const selected = useWorkspace((s) => s.selected)
   const { select, setProbeCount } = useWorkspace.getState()
-  const { rows, sorting } = useSorted(all, [
-    (r) => r.signal.name, (r) => r.signal.unit || null, ...NUMBERS.map((_, i) => (r: Row) => numbersOf(r)[i]!), (r) => r.result?.count ?? null, (r) => r.result?.invalid ?? null,
-  ])
+  const { rows, sorting } = useSortedBy(STATISTICS, all, SORTED_BY)
   if (!two) return <div className="empty"><p>Minimum, maximum, mean, RMS and standard deviation are calculated between two probes.</p><button type="button" onClick={() => setProbeCount(2)}>Use two probes</button></div>
   if (!all.length) return <p className="empty">Minimum, maximum, mean, RMS and standard deviation between P1 and P2 appear here when a signal is drawn.</p>
   return (
-    <div className="table-scroll">
-      <table className={`data-table ${current ? '' : 'stale'}`}>
-        <thead>
-          <tr>
-            {TITLES.map((title, i) => {
-              const on = sorting.by?.by === i ? sorting.by : null
-              return (
-                <th key={title} className={i > 1 ? 'right' : ''} aria-sort={on ? (on.down ? 'descending' : 'ascending') : undefined}>
-                  <button type="button" className="sort" title={title === 'Std dev' ? 'Standard deviation: how far the samples are from the mean.\nClick to sort' : 'Click to sort'} onClick={() => sorting.click(i)}>{title}{on && <Icon name={on.down ? 'down' : 'up'} size={11} />}</button>
-                </th>
-              )
-            })}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => {
-            const { signal: s, result: v, states } = row
-            return (
-              <tr key={s.id} className={selected.includes(s.id) ? 'active' : ''} onClick={(e) => select(s.id, e.ctrlKey || e.metaKey)}>
-                <td><i className="swatch" style={{ background: colorOf(s) }} /><Letter recording={s.recording} />{s.name}</td>
-                <td className="muted">{s.unit}</td>
-                {numbersOf(row).map((n, i) => <td key={i} className={`right ${i < 2 && isOutside(s.style, n) ? 'outside' : ''}`}>{(n !== null && states?.[n]) || formatValue(n, 6)}</td>)}
-                <td className="right">{v ? formatCount(v.count) : '–'}</td>
-                <td className="right">{v?.invalid ? formatCount(v.invalid) : '–'}</td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
+    <div className="statistics">
+      <ChosenList table={STATISTICS} label="Statistics" count={rows.length} stale={!current} sorting={sorting} selected={(i) => selected.includes(rows[i]!.signal.id)}
+        pick={(i, e) => select(rows[i]!.signal.id, e.ctrlKey || e.metaKey)}
+        cells={(i) => {
+          const { signal: s, result: v, states } = rows[i]!
+          const values = numbersOf(rows[i]!)
+          const cell = (n: number | null, at: number) => <span className={at < 2 && isOutside(s.style, n) ? 'outside' : ''}>{(n !== null && states?.[n]) || formatValue(n, 6)}</span>
+          return {
+            signal: <span title={s.name}><i className="swatch" style={{ background: colorOf(s) }} /><Letter recording={s.recording} />{s.name}</span>, unit: <span className="muted">{s.unit}</span>,
+            ...numbers((at) => cell(values[at]!, at)),
+            samples: v ? formatCount(v.count) : '–', invalid: v?.invalid ? formatCount(v.invalid) : '–',
+          }
+        }} />
     </div>
   )
 }

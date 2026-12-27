@@ -1,14 +1,16 @@
 import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query'
-import { type CSSProperties, type MouseEvent, type ReactNode, useCallback, useState } from 'react'
+import { type CSSProperties, type MouseEvent, type ReactNode, useMemo } from 'react'
 import { api } from '../../api/client'
 import type { ContainedPdu, DecodedValue, Frame, Group, Measurement, TraceColumn, TraceSort } from '../../api/types'
 import { channelName, idText } from '../../shared/buses'
 import { formatCount, formatValue } from '../../shared/format'
 import { Icon, Notice, Spinner } from '../../shared/ui'
+import { useColumnsMenu } from '../analysis/ChosenList'
+import { Border } from '../analysis/RowList'
+import { type Resizing, useResized, useWidths } from '../analysis/widths'
 import { useWorkspace } from '../workspace/store'
 import { byteCount, dataRuns, dataWidth, ROW_BYTES, rowData, type Run } from './bytes'
-import { cellText, type ColumnKey, COLUMNS, isSortable, split, useColumns, widths } from './columns'
-import { ColumnsMenu } from './ColumnsMenu'
+import { cellText, type ColumnKey, COLUMNS, gridText, isSortable, split, TRACE, useColumns, widths } from './columns'
 import { foundBytes } from './pattern'
 import { type Marks, markText } from './marks'
 import { digitsOf, messageOf, type Place, placeIn, placeText } from './place'
@@ -21,13 +23,16 @@ export const idLength = (row: Frame | undefined) => (row ? idText(row).length : 
 
 /** Header and rows, as wide as the longest data, so that all of it can be scrolled to. */
 export function TraceSheet({ groups, bytes, names, ids, fixed = false, sort, onSort, children }: { groups: Group[]; bytes: number; names: number; ids: number; fixed?: boolean; sort: TraceSort; onSort: (by: TraceColumn) => void; children: ReactNode }) {
-  const [naming, rest] = split(useColumns((s) => s.shown), fixed)
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
-  const closeMenu = useCallback(() => setMenu(null), [])
+  const shown = useColumns((s) => s.shown)
+  const [naming, rest, usualNaming, usualRest] = useMemo(() => { const [a, b] = split(shown, fixed); return [a, b, widths(a), widths(b, true)] }, [shown, fixed])
+  const left = useResized(TRACE.name, naming, usualNaming)
+  const right = useResized(TRACE.name, rest, usualRest)
+  const cut = useWidths((s) => s.widths['trace.data'] !== undefined || s.widths['trace.text'] !== undefined)
+  const { menu, onHeadMenu } = useColumnsMenu(TRACE)
   const messages = groups.filter((g) => g.kind === 'decoded')
   const j1939 = messages.some((g) => g.name.includes('(SA 0x'))
   const longest = Math.max(names, Math.max(0, ...messages.map((g) => g.name.length)) + (j1939 ? 16 : 0))
-  const head = (key: ColumnKey) => {
+  const head = (resizing: Resizing, rows: string, before: number) => (key: ColumnKey, at: number) => {
     const { label, right } = COLUMNS[key]
     const about = key === 'cycle' ? `${COLUMNS.cycle.about}${fixed ? ', and the same value of its multiplexer' : ': its cycle time'}` : COLUMNS[key].about
     const on = sort?.by === key
@@ -37,26 +42,23 @@ export function TraceSheet({ groups, bytes, names, ids, fixed = false, sort, onS
           <button type="button" className="sort" title={[about, 'Click to sort. The third click goes back to the usual order'].filter(Boolean).join('.\n')} onClick={() => onSort(key)}>
             {label}{on && <Icon name={sort.down ? 'down' : 'up'} size={11} />}
           </button>
-        ) : label}
+        ) : <span>{label}</span>}
+        <Border name={label} at={at} resizing={resizing} rows={rows} before={before} />
       </span>
     )
   }
   const style = {
     '--message': `${Math.min(Math.max(longest + 1, 9), 40)}ch`, '--chars': dataWidth(Math.min(bytes, ROW_BYTES)) + (bytes > ROW_BYTES ? 12 : 0), '--bytes': Math.min(bytes, ROW_BYTES), '--id': ids,
-    '--naming': widths(naming), '--rest': widths(rest, true),
+    '--naming': gridText(left.columns), '--rest': gridText(right.columns),
   } as CSSProperties
   return (
-    <div className={`trace-sheet ${fixed ? 'fixed' : ''}`} style={style}>
-      <div className="trace-row trace-head" role="row" onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }) }}>
-        <div className="trace-id">
-          <button type="button" className="columns-button" aria-label="Choose columns" title="Choose columns. A right-click on the header does the same" aria-haspopup="menu"
-            onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); setMenu({ x: box.left, y: box.bottom + 2 }) }}><Icon name="columns" size={15} /></button>
-          {naming.map(head)}
-        </div>
-        <div className="trace-rest">{rest.map(head)}</div>
+    <div className={`trace-sheet ${fixed ? 'fixed' : ''} ${cut ? 'cut' : ''}`} style={style}>
+      <div className="trace-row trace-head" role="row" onContextMenu={onHeadMenu}>
+        <div className="trace-id"><i className="trace-lead" />{naming.map(head(left.resizing, '.trace-item .trace-id', fixed ? 3 : 2))}</div>
+        <div className="trace-rest">{rest.map(head(right.resizing, '.trace-item .trace-rest', 0))}</div>
       </div>
       {children}
-      {menu && <ColumnsMenu key={`${menu.x}/${menu.y}`} at={menu} onClose={closeMenu} />}
+      {menu}
     </div>
   )
 }

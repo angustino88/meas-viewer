@@ -15,28 +15,28 @@ import { drawn } from '../workspace/data'
 import { type Item, listingOf, readItem } from '../workspace/rows'
 import { hint, run } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
+import { ChosenList, ColumnsButton } from './ChosenList'
 import { changeCondition, changeDraft, type Condition, namesOf, newCondition, OPERATORS, searchOnly, showEvent, showRange, takesText, toQuery, useEvents } from './events'
+import { listTable, useSortedBy } from './listTable'
 import { useSearch } from './manySearch'
-import { type Column, RowList } from './RowList'
 import { SignalPicker } from './SignalPicker'
-import { useSorted } from './sorting'
 
 const MOST_CONDITIONS = 10
-const COLUMNS: Column[] = [
-  { title: 'No.', width: '56px', right: true },
-  { title: 'Start (s)', width: '130px', right: true },
-  { title: 'End (s)', width: '130px', right: true },
-  { title: 'Duration', width: '110px', right: true },
-]
-const NAMES: Column = { title: 'Signals', width: 'minmax(160px, 1fr)', hint: 'Those for which the condition was true' }
-const CHECKED: Column[] = [
-  { title: '', width: '52px' },
-  { title: 'Signal', width: 'minmax(120px, 1.2fr)' },
-  { title: 'Found', width: 'minmax(175px, 1.4fr)', hint: 'How often the condition was true for this signal' },
-  { title: 'First at (s)', width: '95px', right: true },
-  { title: 'In total', width: '60px', right: true },
-  { title: 'Message', width: 'minmax(60px, 0.8fr)' },
-]
+const EVENTS = listTable('events', {
+  number: { title: 'No.', name: 'Number', width: '56px', right: true },
+  start: { title: 'Start (s)', width: '130px', right: true, always: true },
+  end: { title: 'End (s)', width: '130px', right: true },
+  duration: { title: 'Duration', width: '110px', right: true },
+  signals: { title: 'Signals', width: 'minmax(160px, 1fr)', hint: 'Those for which the condition was true', about: 'Those for which the condition was true. Only for a search in several signals' },
+})
+const CHECKED = listTable('checked-signals', {
+  draw: { title: '', name: 'Draw and search', width: '52px', always: true },
+  signal: { title: 'Signal', width: 'minmax(120px, 1.2fr)', always: true },
+  found: { title: 'Found', width: 'minmax(175px, 1.4fr)', hint: 'How often the condition was true for this signal' },
+  first: { title: 'First at (s)', width: '95px', right: true },
+  total: { title: 'In total', width: '60px', right: true },
+  message: { title: 'Message', width: 'minmax(60px, 0.8fr)' },
+})
 
 /** Finds the times at which conditions on signals are true. */
 export function EventsPanel({ measurementId, groups, workspace }: { measurementId: string; groups?: Group[]; workspace: string | null }) {
@@ -158,16 +158,17 @@ export function EventsPanel({ measurementId, groups, workspace }: { measurementI
               <IconButton icon="down" label={hint('nextEvent')} onClick={() => run('nextEvent')} />
             </>
           )}
+          {showSignals ? <ColumnsButton of={CHECKED} /> : !!result?.total && <ColumnsButton of={EVENTS} />}
         </div>
         {!result && !busy && !search.error && <p className="empty">Every time range in which the conditions are true appears here. Click one to put P1 and P2 on it.</p>}
         {showSignals && <CheckedList checked={checked} groups={groups ?? []} stale={stale} />}
         {result && result.total === 0 && !busy && !showSignals && <p className="empty">The conditions are never true in this recording{query?.min_duration_ns ? ' for that long' : ''}.</p>}
         {!!result?.total && !showSignals && (
-          <RowList label="Events" columns={checked ? [...COLUMNS, NAMES] : COLUMNS} count={result.events.length} selected={current} stale={stale} pick={showEvent}
+          <ChosenList table={EVENTS} without={checked ? undefined : 'signals'} label="Events" count={result.events.length} selected={current} stale={stale} pick={showEvent}
             cells={(i) => {
               const { start_ns, end_ns } = result.events[i]!
               const names = checked && namesOf(result.events[i]!, checked)
-              return [formatCount(i + 1), formatSeconds(start_ns, 6), formatSeconds(end_ns, 6), formatLength(end_ns - start_ns), ...(names ? [<span key="names" title={names.join('\n')}>{names.join(', ')}</span>] : [])]
+              return { number: formatCount(i + 1), start: formatSeconds(start_ns, 6), end: formatSeconds(end_ns, 6), duration: formatLength(end_ns - start_ns), signals: names && <span title={names.join('\n')}>{names.join(', ')}</span> }
             }} />
         )}
       </div>
@@ -181,13 +182,13 @@ function CheckedList({ checked, groups, stale }: { checked: CheckedSignal[]; gro
     const rank = (x: CheckedSignal) => (x.times ? 0 : x.problem ? 1 : 2)
     return [...checked].sort((a, b) => rank(a) - rank(b))
   }, [checked])
-  const { rows, sorting } = useSorted(ordered, [null, (x) => x.name, (x) => (x.problem ? null : x.times), (x) => x.first?.start_ns ?? null, (x) => (x.times ? x.total_ns : null), (x) => x.group])
+  const { rows, sorting } = useSortedBy(CHECKED, ordered, { signal: (x) => x.name, found: (x) => (x.problem ? null : x.times), first: (x) => x.first?.start_ns ?? null, total: (x) => (x.times ? x.total_ns : null), message: (x) => x.group })
   const [picked, setPicked] = useState<CheckedSignal | null>(null)
   const plotted = useWorkspace((s) => s.signals)
   const byId = signalsOf(groups)
   const at = picked ? rows.indexOf(picked) : -1
   return (
-    <RowList label="Signals" columns={CHECKED} count={rows.length} selected={at < 0 ? null : at} stale={stale} sorting={sorting}
+    <ChosenList table={CHECKED} label="Signals" count={rows.length} selected={at < 0 ? null : at} stale={stale} sorting={sorting}
       pick={(i) => { setPicked(rows[i]!); if (rows[i]!.first) showRange(rows[i]!.first!) }}
       action={(i) => {
         const x = rows[i]!
@@ -202,11 +203,11 @@ function CheckedList({ checked, groups, stale }: { checked: CheckedSignal[]; gro
       }}
       cells={(i) => {
         const { name, group, source, problem, times, total_ns, first } = rows[i]!
-        return [
-          '', <span title={name}>{name}</span>,
-          problem ? <span title={`${name} ${problem}`}>Not checked: {problem.replace(/\.$/, '')}</span> : times ? <b>{formatCount(times)} time{times === 1 ? '' : 's'}</b> : 'Never',
-          first && formatSeconds(first.start_ns, 6), times ? formatLength(total_ns) : '', <span className="muted" title={source}>{group}</span>,
-        ]
+        return {
+          draw: '', signal: <span title={name}>{name}</span>,
+          found: problem ? <span title={`${name} ${problem}`}>Not checked: {problem.replace(/\.$/, '')}</span> : times ? <b>{formatCount(times)} time{times === 1 ? '' : 's'}</b> : 'Never',
+          first: first && formatSeconds(first.start_ns, 6), total: times ? formatLength(total_ns) : '', message: <span className="muted" title={source}>{group}</span>,
+        }
       }} />
   )
 }

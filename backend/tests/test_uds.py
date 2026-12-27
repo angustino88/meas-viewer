@@ -397,6 +397,12 @@ def test_sample_recording(client, recording):
     }
     vin = next(r for r in rows if r["answered"].startswith("VIN"))
     assert vin["answered"] == "VIN = “XMD000SAMPLE00001”" and vin["sid"] == 0x22
+    assert vin["asked_data"] == "22F190" and vin["asked_length"] == 3
+    assert vin["answered_data"] == "62F190" + b"XMD000SAMPLE00001".hex().upper()
+    long = next(r for r in rows if r["asked_length"] == 128)  # a block of a download
+    assert len(long["asked_data"]) == 2 * 64
+    silent = next(r for r in rows if r["state"] == "none")
+    assert silent["answered_data"] is None and silent["answered_length"] is None
     assert vin["after_ns"] == pytest.approx(12 * MS, abs=0.01 * MS)
     slow = next(r for r in rows if r["pending"] and r["sid"] == 0x19)
     assert slow["answered"].startswith("11 DTCs: P0301-00")

@@ -1,22 +1,17 @@
-import { create } from 'zustand'
 import type { Frame, TraceColumn } from '../../api/types'
 import { busOf, channelShort, idText, LIN } from '../../shared/buses'
+import { type ChoosableColumn, columnChoice } from '../../shared/columnChoice'
 import { formatClock, formatSeconds } from '../../shared/format'
-import { onSetting, readSetting, saveSetting } from '../../shared/settings'
 import { byteCount, dlcCode, plainText } from './bytes'
 import { frameType, nameText } from './row'
 
 export type ColumnKey = TraceColumn | 'clock' | 'sender' | 'text' | 'comment'
 type Sortable = { [K in ColumnKey]: K extends TraceColumn ? K : never }[ColumnKey]
 
-interface Column {
+interface Column extends ChoosableColumn {
   label: string // in the header
-  name: string // in the menu
-  about?: string
   width: string
   right?: true
-  usual?: true // shown until the user chooses something else
-  always?: true
 }
 
 /** All columns in their order. The first ones stay in place when the data is scrolled sideways. */
@@ -40,22 +35,10 @@ export const COLUMNS: Record<ColumnKey, Column> = {
 }
 export const isSortable = (key: ColumnKey): key is Sortable => !['clock', 'sender', 'text', 'comment'].includes(key)
 
-const ALL = Object.keys(COLUMNS) as ColumnKey[]
-export const USUAL = ALL.filter((key) => COLUMNS[key].usual)
-
-const SAVED = 'trace-columns'
-export const readColumns = (keys: unknown): ColumnKey[] =>
-  (Array.isArray(keys) ? ALL.filter((key) => COLUMNS[key].always || keys.includes(key)) : USUAL)
-
-/** The columns that the user wants to see, in every recording. */
-export const useColumns = create<{ shown: ColumnKey[] }>()(() => ({ shown: readColumns(readSetting(SAVED)) }))
-onSetting(SAVED, () => useColumns.setState({ shown: readColumns(readSetting(SAVED)) }))
-
-export function setColumns(keys: ColumnKey[]) {
-  const shown = ALL.filter((key) => COLUMNS[key].always || keys.includes(key))
-  useColumns.setState({ shown })
-  saveSetting(SAVED, shown)
-}
+export const TRACE_COLUMNS = columnChoice('trace-columns', COLUMNS)
+/** Its name is for the widths. */
+export const TRACE = { name: 'trace', choice: TRACE_COLUMNS }
+export const { usual: USUAL, read: readColumns, use: useColumns } = TRACE_COLUMNS
 
 /** Those on the left, which stay in place, and the others. In fixed position no row is the frame before. */
 export function split(shown: ColumnKey[], fixed: boolean): [ColumnKey[], ColumnKey[]] {
@@ -65,7 +48,8 @@ export function split(shown: ColumnKey[], fixed: boolean): [ColumnKey[], ColumnK
 
 /** For CSS. The last column takes the room that is left. */
 export const widths = (keys: ColumnKey[], last = false) =>
-  keys.map((key, i) => (last && i === keys.length - 1 ? `minmax(${COLUMNS[key].width}, 1fr)` : COLUMNS[key].width)).join(' ')
+  keys.map((key, i) => ({ width: last && i === keys.length - 1 ? `minmax(${COLUMNS[key].width}, 1fr)` : COLUMNS[key].width }))
+export const gridText = (columns: { width: string }[]) => columns.map((c) => c.width).join(' ')
 
 const inMs = (ns: number | null | undefined) => (ns == null ? '' : (ns / 1e6).toFixed(3))
 

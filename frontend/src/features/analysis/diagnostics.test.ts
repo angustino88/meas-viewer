@@ -1,14 +1,14 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { DiagnosticRow, Diagnostics, Dtc, DtcEntry, NamesLayer } from '../../api/types'
 import { csvText } from './busTable'
-import { choicesOf, chosenDtcs, chosenExchanges, diagnosticsTable, dtcRows, dtcsTable, ecusOf, exchangesOf, historyOf, lastText, layerNotice, layerOf, LINKS, linksOf, namesText, pairsOf, resetDiagnostics, resultText, sourcesText, useDiagnostics } from './diagnostics'
+import { bytesText, choicesOf, chosenDtcs, chosenExchanges, diagnosticsTable, dtcRows, dtcsTable, ecusOf, exchangesOf, historyOf, lastText, layerNotice, layerOf, LINKS, linksOf, MESSAGE_LIST, namesText, pairsOf, resetDiagnostics, resultCounts, resultText, sourcesText, useDiagnostics } from './diagnostics'
 
 vi.mock('../../api/client', () => ({ api: {}, ApiError: Error }))
 beforeEach(resetDiagnostics)
 
 const id = (can_id: number, channel = 1) => ({ channel, can_id, extended: can_id > 0x7ff })
 const row = (request_id: number | null, response_id: number | null, sid: number, more: Partial<DiagnosticRow> = {}): DiagnosticRow => ({
-  request_id, response_id, sid, service: 'Service', asked: '', answered: '', numbers: '', state: 'positive', start_ns: 1e9, end_ns: 2e9, after_ns: 5e6, pending: 0, problem: null, refused: null, ...more,
+  request_id, response_id, sid, service: 'Service', asked: '', answered: '', asked_data: null, asked_length: null, answered_data: null, answered_length: null, numbers: '', state: 'positive', start_ns: 1e9, end_ns: 2e9, after_ns: 5e6, pending: 0, problem: null, refused: null, ...more,
 })
 const BITS = ['testFailed', 'testFailedThisOperationCycle', 'pendingDTC', 'confirmedDTC', 'testNotCompletedSinceLastClear', 'testFailedSinceLastClear', 'testNotCompletedThisOperationCycle', 'warningIndicatorRequested']
 const entry = (at: number, kind: DtcEntry['kind'], status: number | null = null, group: string | null = null): DtcEntry => ({ row: at, at_ns: at * 1e9, kind, status, group })
@@ -28,7 +28,7 @@ const data: Diagnostics = {
   links: [[0, 1], [0, 3], [2, 1], [4, 3], [5, null]],
   rows: [
     row(0, 1, 0x10, { asked: 'defaultSession' }),
-    row(2, 1, 0x19, { service: 'ReadDTCInformation', asked: 'reportDTCByStatusMask', answered: '2 DTCs: P0301-00, U0100-00', pending: 2 }),
+    row(2, 1, 0x19, { service: 'ReadDTCInformation', asked: 'reportDTCByStatusMask', answered: '2 DTCs: P0301-00, U0100-00', pending: 2, asked_data: '190208', asked_length: 3, answered_data: '5902FF', answered_length: 11 }),
     row(4, 3, 0x22, { state: 'negative', answered: '0x31 requestOutOfRange' }),
     row(4, null, 0x22, { state: 'none', after_ns: null }),
     row(0, null, 0x3e, { state: 'silent', after_ns: null }),
@@ -60,6 +60,13 @@ it('filters the list', () => {
   expect(chosen({ result: 'problem' })).toEqual([5])
 })
 
+it('counts the results with the other filters', () => {
+  const counts = (patch: object) => resultCounts(all, { ...useDiagnostics.getInitialState(), ...patch })
+  expect(counts({})).toEqual({ all: 6, negative: 1, none: 2, problem: 1 })
+  expect(counts({ result: 'negative' })).toEqual(counts({})) // the others can still be chosen
+  expect(counts({ ecu: '1-77C' })).toEqual({ all: 3, negative: 1, none: 1, problem: 1 })
+})
+
 it('offers the services and ECUs that are there', () => {
   const { services, ecus } = choicesOf(all)
   expect(services.map((x) => x.name)).toEqual(['0x10 Service', '0x19 ReadDTCInformation', '0x22 Service', '0x3E Service'])
@@ -74,8 +81,23 @@ it('says the result in words', () => {
 
 it('writes a table for another program', () => {
   const lines = csvText(diagnosticsTable([all[1]!, all[5]!], data.ids)).trim().split('\r\n')
-  expect(lines[1]).toBe('1.000000,1,0x7E0,0x7E8,0x19,ReadDTCInformation,reportDTCByStatusMask,positive,"2 DTCs: P0301-00, U0100-00",5,2,')
-  expect(lines[2]).toBe('1.000000,1,,0x77C,0x22,Service,,without a request,"VIN = “A, B”",,0,')
+  expect(lines[1]).toBe('1.000000,1,0x7E0,0x7E8,0x19,ReadDTCInformation,reportDTCByStatusMask,positive,"2 DTCs: P0301-00, U0100-00",5,2,,19 02 08,3,59 02 FF …,11')
+  expect(lines[2]).toBe('1.000000,1,,0x77C,0x22,Service,,without a request,"VIN = “A, B”",,0,,,,,')
+})
+
+it('shows the bytes of a message', () => {
+  expect(bytesText('22F190', 3)).toBe('22 F1 90')
+  expect(bytesText('62F1', 20)).toBe('62 F1 …')
+  expect(bytesText(null, null)).toBe('')
+})
+
+it('hides columns, but not those that every row needs', () => {
+  const { read, set, use, usual } = MESSAGE_LIST.choice
+  expect(usual).toEqual(expect.arrayContaining(['request-data', 'response-data']))
+  expect(read(null)).toEqual(usual)
+  set(['response-data', 'request-data'])
+  expect(use.getState().shown).toEqual(['trace', 'start', 'request-data', 'response-data'])
+  set(usual)
 })
 
 it('reads the identifiers of the user', () => {

@@ -8,11 +8,11 @@ import { formatCount, formatLength, formatSeconds } from '../../shared/format'
 import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { type BusState, type BusView, type Check, checksOf, type ChecksumOf, DATA, type Finding, findingsOf, gapCount, guessRate, hasOtherCycle, highest, isShortened, type Kind, KINDS, lengthText, loadOf, matches, type MessageRow, messagesOf, NOMINAL, rateText, setLimit, signalOf, timingText, UNKNOWN_CHECKSUM, UNKNOWN_COUNTER, useBus } from './bus'
 import { checksTable, csvText, findingsTable, messagesTable } from './busTable'
+import { ChosenList, ColumnsButton } from './ChosenList'
 import { ChecksumDialog } from './ChecksumDialog'
 import { CheckNamesDialog } from './CheckNamesDialog'
 import { showRange } from './events'
-import { type Column, RowList } from './RowList'
-import { useSorted } from './sorting'
+import { listTable, type TableColumn, useSortedBy } from './listTable'
 import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
 
@@ -94,10 +94,15 @@ export function BusPanel({ measurementId, filename, groups, mine }: { measuremen
             </label>}
           </>
         )}
-        {bus.view !== 'load' && mine && <button type="button" title="Which signals of the databases are live counters and checksums" onClick={() => setNaming(true)}>Counter and CRC names</button>}
-        {bus.view !== 'load' && <IconButton icon="download" label="Save this list as a CSV file" onClick={() => save(data)} />}
         {bus.view !== 'load' && data.messages.every((m) => m.name === null) && <span className="muted small">Attach a DBC or ARXML file to check live counters, checksums and values too.</span>}
         {bus.view === 'findings' && isShortened(data, bus.limit) && <span className="muted small">Only the 100 longest of each kind and message are listed.</span>}
+        {bus.view !== 'load' && (
+          <div className="tools-end">
+            {mine && <button type="button" title="Which signals of the databases are live counters and checksums" onClick={() => setNaming(true)}>Counter and CRC names</button>}
+            {bus.view === 'findings' ? <ColumnsButton of={FINDINGS} /> : bus.view === 'checks' ? <ColumnsButton of={CHECKS} /> : <ColumnsButton of={MESSAGES} />}
+            <IconButton icon="download" label="Save this list as a CSV file" onClick={() => save(data)} />
+          </div>
+        )}
       </div>
       <CheckNamesDialog open={naming} onClose={() => setNaming(false)} measurementId={measurementId} groups={groups} />
       {bus.view === 'findings' && <Findings all={findings} groups={groups} />}
@@ -108,36 +113,39 @@ export function BusPanel({ measurementId, filename, groups, mine }: { measuremen
   )
 }
 
-const SHOW: Column = { title: 'Show', width: '88px', hint: 'Trace: only this message in the trace, at this time. Draw: adds the signal to the graph and goes to the fault, as a double-click on the row does' }
+const SHOW: TableColumn = { title: 'Show', name: 'Show and draw', always: true, width: '88px', hint: 'Trace: only this message in the trace, at this time. Draw: adds the signal to the graph and goes to the fault, as a double-click on the row does' }
 
 const Channel = ({ of }: { of: number }) => <span title={channelName(of)}>{channelShort(of)}</span>
 
-const FINDINGS: Column[] = [
-  SHOW,
-  { title: 'Start (s)', width: '110px', right: true },
-  { title: 'Duration', width: '84px', right: true },
-  { title: 'Ch', width: '28px', right: true },
-  { title: 'ID', width: '92px' },
-  { title: 'Message', width: 'minmax(120px, 260px)' },
-  { title: 'Kind', width: '96px' },
-  { title: 'Finding', width: 'minmax(260px, 1fr)' },
-]
+const FINDINGS = listTable('findings', {
+  show: SHOW,
+  start: { title: 'Start (s)', width: '110px', right: true, always: true },
+  duration: { title: 'Duration', width: '84px', right: true },
+  channel: { title: 'Ch', name: 'Channel', width: '28px', right: true },
+  id: { title: 'ID', width: '92px' },
+  message: { title: 'Message', width: 'minmax(120px, 260px)' },
+  kind: { title: 'Kind', width: '96px' },
+  finding: { title: 'Finding', width: 'minmax(260px, 1fr)', always: true },
+})
 
 function Findings({ all, groups }: { all: Finding[]; groups: Group[] }) {
   const drawn = useWorkspace((s) => s.signals)
   const bus = useBus()
   const [picked, setPicked] = useState<Finding | null>(null)
-  const { rows, sorting } = useSorted(useMemo(() => chosenFindings(all, bus), [all, bus]),
-    [null, null, (f) => f.end_ns - f.start_ns, null, (f) => f.id || null, (f) => (f.id && f.name) || null, (f) => KINDS[f.kind], null])
+  const { rows, sorting } = useSortedBy(FINDINGS, useMemo(() => chosenFindings(all, bus), [all, bus]),
+    { duration: (f) => f.end_ns - f.start_ns, id: (f) => f.id || null, message: (f) => (f.id && f.name) || null, kind: (f) => KINDS[f.kind] })
   if (!all.length) return <p className="empty">Nothing unusual was found in what could be checked. The Messages view shows what that is.</p>
   if (!rows.length) return <p className="empty">No finding matches this filter.</p>
   const at = picked ? rows.indexOf(picked) : -1
   return (
-    <RowList label="Findings" columns={FINDINGS} sorting={sorting} count={rows.length} selected={at < 0 ? null : at} pick={(i) => { setPicked(rows[i]!); showRange(rows[i]!) }}
+    <ChosenList table={FINDINGS} label="Findings" sorting={sorting} count={rows.length} selected={at < 0 ? null : at} pick={(i) => { setPicked(rows[i]!); showRange(rows[i]!) }}
       {...showing((i) => { const f = rows[i]!; return { ...f, message: f.name, at: f } }, groups, drawn, (i) => setPicked(rows[i]!))}
       cells={(i) => {
         const f = rows[i]!
-        return ['', formatSeconds(f.start_ns, 6), f.end_ns > f.start_ns ? formatLength(f.end_ns - f.start_ns) : '–', <Channel of={f.channel} />, f.id, <b title={f.name}>{f.name}</b>, KINDS[f.kind], <span title={f.text}>{f.text}</span>]
+        return {
+          show: '', start: formatSeconds(f.start_ns, 6), duration: f.end_ns > f.start_ns ? formatLength(f.end_ns - f.start_ns) : '–', channel: <Channel of={f.channel} />, id: f.id,
+          message: <b title={f.name}>{f.name}</b>, kind: KINDS[f.kind], finding: <span title={f.text}>{f.text}</span>,
+        }
       }} />
   )
 }
@@ -181,16 +189,16 @@ const TraceButton = ({ name, messages, at, pick }: { name: string; messages: str
   )
 )
 
-const CHECKS: Column[] = [
-  { ...SHOW, width: '148px', hint: `${SHOW.hint}. Formula: how a checksum is calculated` },
-  { title: 'Ch', width: '28px', right: true },
-  { title: 'ID', width: '92px' },
-  { title: 'Message', width: 'minmax(110px, 1fr)' },
-  { title: 'Signal', width: 'minmax(130px, 1fr)' },
-  { title: 'Kind', width: '92px' },
-  { title: 'Checked as', width: 'minmax(110px, 0.8fr)', hint: 'The range of the counter, or the kind of checksum. “per” a multiplexer: each of its values is checked on its own' },
-  { title: 'Result', width: 'minmax(220px, 2fr)', hint: 'Click a row to go to the first fault' },
-]
+const CHECKS = listTable('checks', {
+  show: { ...SHOW, width: '148px', hint: `${SHOW.hint}. Formula: how a checksum is calculated` },
+  channel: { title: 'Ch', name: 'Channel', width: '28px', right: true },
+  id: { title: 'ID', width: '92px' },
+  message: { title: 'Message', width: 'minmax(110px, 1fr)' },
+  signal: { title: 'Signal', always: true, width: 'minmax(130px, 1fr)' },
+  kind: { title: 'Kind', width: '92px' },
+  how: { title: 'Checked as', width: 'minmax(110px, 0.8fr)', hint: 'The range of the counter, or the kind of checksum. “per” a multiplexer: each of its values is checked on its own' },
+  result: { title: 'Result', always: true, width: 'minmax(220px, 2fr)', hint: 'Click a row to go to the first fault' },
+})
 
 function Checks({ bus, groups, measurementId, mine }: { bus: BusHealth; groups: Group[]; measurementId: string; mine: boolean }) {
   const [shown, setShown] = useState<ChecksumOf | null>(null)
@@ -198,7 +206,7 @@ function Checks({ bus, groups, measurementId, mine }: { bus: BusHealth; groups: 
   const filter = useBus()
   const [picked, setPicked] = useState<number | null>(null)
   const all = useMemo(() => checksOf(bus), [bus])
-  const { rows, sorting } = useSorted(useMemo(() => chosenChecks(all, filter), [all, filter]), [null, null, (c) => c.id, (c) => c.message, (c) => c.signal, (c) => KINDS[c.kind], null, null])
+  const { rows, sorting } = useSortedBy(CHECKS, useMemo(() => chosenChecks(all, filter), [all, filter]), { id: (c) => c.id, message: (c) => c.message, signal: (c) => c.signal, kind: (c) => KINDS[c.kind] })
   useEffect(() => setPicked(null), [rows])
   if (!all.length) return <p className="empty">No signal of the attached databases is known as a counter or checksum by its name. “Counter and CRC names” can change that.</p>
   if (!rows.length) return <p className="empty">No counter or checksum matches this filter.</p>
@@ -206,34 +214,37 @@ function Checks({ bus, groups, measurementId, mine }: { bus: BusHealth; groups: 
   return (
     <>
       <p className="checks-sum small" role="status">{formatCount(rows.length)} signal{rows.length > 1 && 's'}: <b className={count('ok') === '0' ? '' : 'good'}>{count('ok')} OK</b>, <b className={count('wrong') === '0' ? '' : 'error-text'}>{count('wrong')} wrong</b>, <b className={count('lost') === '0' ? '' : 'error-text'}>{count('lost')} with lost frames</b>, <b>{count('unknown')} cannot be checked</b></p>
-      <RowList label="Counters and checksums" columns={CHECKS} sorting={sorting} count={rows.length} selected={picked} pick={(i) => { setPicked(i); if (rows[i]!.first) showRange(rows[i]!.first!) }}
+      <ChosenList table={CHECKS} label="Counters and checksums" sorting={sorting} count={rows.length} selected={picked} pick={(i) => { setPicked(i); if (rows[i]!.first) showRange(rows[i]!.first!) }}
         {...showing((i) => { const c = rows[i]!; return { ...c, at: c.first } }, groups, drawn, setPicked, (i) => { const c = rows[i]!; return c.checksum && <button type="button" className="link" title="How this checksum is calculated, and another algorithm for it" aria-label={`Algorithm of ${c.signal}`} onClick={() => { setPicked(i); setShown(c.checksum) }}>Algorithm</button> })}
         cells={(i) => {
           const c = rows[i]!
-          return ['', <Channel of={c.channel} />, c.id, <b>{c.message}</b>, c.signal, KINDS[c.kind], <span title={c.how}>{c.how}</span>, c.state === 'wrong' || c.state === 'lost' ? <b className="error-text" title={c.result}>{c.result}</b> : <span className={c.state === 'unknown' ? 'muted' : 'good'} title={c.result}>{c.result}</span>]
+          return {
+            show: '', channel: <Channel of={c.channel} />, id: c.id, message: <b title={c.message}>{c.message}</b>, signal: <span title={c.signal}>{c.signal}</span>, kind: KINDS[c.kind], how: <span title={c.how}>{c.how}</span>,
+            result: c.state === 'wrong' || c.state === 'lost' ? <b className="error-text" title={c.result}>{c.result}</b> : <span className={c.state === 'unknown' ? 'muted' : 'good'} title={c.result}>{c.result}</span>,
+          }
         }} />
       <ChecksumDialog of={shown} onClose={() => setShown(null)} measurementId={measurementId} groups={groups} mine={mine} />
     </>
   )
 }
 
-const MESSAGES: Column[] = [
-  { title: 'Show', width: '36px', hint: 'Only this message in the trace' },
-  { title: 'Ch', width: '24px', right: true },
-  { title: 'ID', width: '80px' },
-  { title: 'Message', width: 'minmax(110px, 1fr)' },
-  { title: 'Findings', width: '56px', right: true, hint: 'How many findings the list has for this message' },
-  { title: 'Frames', width: '60px', right: true },
-  { title: 'Cycle', width: '66px', right: true, hint: 'Average distance of two frames, without gaps' },
-  { title: 'Planned', width: '52px', right: true, hint: 'Cycle time that the DBC (GenMsgCycleTime) or the ARXML file gives' },
-  { title: 'Jitter', width: '56px', right: true, hint: 'Standard deviation of the cycle' },
-  { title: 'Shortest', width: '58px', right: true, hint: 'Shortest distance of two frames' },
-  { title: 'Longest', width: '58px', right: true, hint: 'Longest distance of two frames. Click a row to go there' },
-  { title: 'Gaps', width: '40px', right: true, hint: 'How often at least the chosen number of frames was missing, while the bus was active' },
-  { title: 'Counter', width: '60px', right: true, hint: 'Frames in which the live counter of the database stands still or jumps. “lost”: it is only wrong where frames are missing' },
-  { title: 'Checksum', width: '64px', right: true, hint: 'Frames in which the checksum of the database is wrong' },
-  { title: 'Invalid', width: '46px', right: true, hint: 'Signals with invalid values. This needs a DBC or ARXML file' },
-]
+const MESSAGES = listTable('bus-messages', {
+  show: { title: 'Show', name: 'Show in the trace', always: true, width: '36px', hint: 'Only this message in the trace' },
+  channel: { title: 'Ch', name: 'Channel', width: '24px', right: true },
+  id: { title: 'ID', width: '80px' },
+  message: { title: 'Message', always: true, width: 'minmax(110px, 1fr)' },
+  findings: { title: 'Findings', width: '56px', right: true, hint: 'How many findings the list has for this message' },
+  frames: { title: 'Frames', width: '60px', right: true },
+  cycle: { title: 'Cycle', width: '66px', right: true, hint: 'Average distance of two frames, without gaps' },
+  planned: { title: 'Planned', width: '52px', right: true, hint: 'Cycle time that the DBC (GenMsgCycleTime) or the ARXML file gives' },
+  jitter: { title: 'Jitter', width: '56px', right: true, hint: 'Standard deviation of the cycle' },
+  shortest: { title: 'Shortest', width: '58px', right: true, hint: 'Shortest distance of two frames' },
+  longest: { title: 'Longest', width: '58px', right: true, hint: 'Longest distance of two frames. Click a row to go there' },
+  gaps: { title: 'Gaps', width: '40px', right: true, hint: 'How often at least the chosen number of frames was missing, while the bus was active' },
+  counter: { title: 'Counter', width: '60px', right: true, hint: 'Frames in which the live counter of the database stands still or jumps. “lost”: it is only wrong where frames are missing' },
+  checksum: { title: 'Checksum', width: '64px', right: true, hint: 'Frames in which the checksum of the database is wrong' },
+  invalid: { title: 'Invalid', width: '46px', right: true, hint: 'Signals with invalid values. This needs a DBC or ARXML file' },
+})
 
 const Errors = ({ count, title }: { count: number; title: string }) => <span title={title} className={count ? 'error-text' : 'good'}>{count ? <b>{formatCount(count)}</b> : 'OK'}</span>
 /** A file describes the PDUs in frames of Ethernet, which have their own channel, and not these frames. */
@@ -268,10 +279,10 @@ function Messages({ bus, findings }: { bus: BusHealth; findings: Finding[] }) {
   const { limit } = filter
   const [picked, setPicked] = useState<number | null>(null)
   const all = useMemo(() => messagesOf(bus, findings), [bus, findings])
-  const { rows, sorting } = useSorted(useMemo(() => chosenMessages(all, filter), [all, filter]), [
-    null, null, (r) => r.id, (r) => r.name, (r) => r.findings, (r) => (r.m ?? r.pdu)?.count ?? 0, (r) => (r.m ?? r.pdu)?.cycle_ns ?? null, (r) => r.cycle_ns, (r) => r.m?.jitter_ns ?? null,
-    (r) => r.m?.shortest_ns ?? null, (r) => (r.m?.longest ? r.m.longest.end_ns - r.m.longest.start_ns : null), (r) => r.m && gapCount(r.m, bus, limit), null, null, (r) => (r.m ?? r.pdu)?.invalid.length ?? null,
-  ])
+  const { rows, sorting } = useSortedBy(MESSAGES, useMemo(() => chosenMessages(all, filter), [all, filter]), {
+    id: (r) => r.id, message: (r) => r.name, findings: (r) => r.findings, frames: (r) => (r.m ?? r.pdu)?.count ?? 0, cycle: (r) => (r.m ?? r.pdu)?.cycle_ns ?? null, planned: (r) => r.cycle_ns, jitter: (r) => r.m?.jitter_ns ?? null,
+    shortest: (r) => r.m?.shortest_ns ?? null, longest: (r) => (r.m?.longest ? r.m.longest.end_ns - r.m.longest.start_ns : null), gaps: (r) => r.m && gapCount(r.m, bus, limit), invalid: (r) => (r.m ?? r.pdu)?.invalid.length ?? null,
+  })
   useEffect(() => setPicked(null), [rows])
   if (!rows.length) return <p className="empty">No message matches this filter.</p>
   const length = (ns: number | null) => (ns === null ? '–' : formatLength(ns))
@@ -285,25 +296,29 @@ function Messages({ bus, findings }: { bus: BusHealth; findings: Finding[] }) {
         {inside > 0 && <>, <b>{formatCount(inside)} PDU{inside > 1 && 's'} in containers</b></>}
         {bus.channels.some((c) => c.never_sent) && <>, <b>{formatCount(unknown)} of them not in a database</b>, <b>{formatCount(never)} only in the database</b></>}
       </p>
-      <RowList label="Messages" columns={MESSAGES} sorting={sorting} count={rows.length} selected={picked} pick={(i) => { setPicked(i); const longest = rows[i]!.m?.longest; if (longest) showRange(longest) }}
+      <ChosenList table={MESSAGES} label="Messages" sorting={sorting} count={rows.length} selected={picked} pick={(i) => { setPicked(i); const longest = rows[i]!.m?.longest; if (longest) showRange(longest) }}
         action={(i) => { const { name, id, messages } = rows[i]!; return <TraceButton name={name ?? id} messages={messages} at={null} pick={() => setPicked(i)} /> }}
         cells={(i) => {
           const { m, pdu, channel, id, name, cycle_ns, findings: count } = rows[i]!
           const found = count ? <b className="error-text">{formatCount(count)}</b> : '–'
           const invalid = (list: BusMessage['invalid']) => (list.length ? <b className="error-text" title={list.map((s) => s.signal).join(', ')}>{list.length}</b> : '–')
+          const row = { show: '', channel: <Channel of={channel} />, id, findings: found, planned: '–', jitter: '–', shortest: '–', longest: '–', gaps: '–', counter: '–', checksum: '–', invalid: '–' }
+          const notCyclic = <span className="muted" title="Not sent in a fixed cycle">not cyclic</span>
           if (pdu) {
-            const cycle = pdu.cycle_ns === null ? <span className="muted" title="Not sent in a fixed cycle">not cyclic</span> : length(pdu.cycle_ns)
-            return ['', <Channel of={channel} />, <span title={id}>{id}</span>, <b title="A PDU in a container. The other columns are about whole frames">{name}</b>, found, formatCount(pdu.count), cycle, ...Array<string>(5).fill('–'), counterCell(pdu), checksumCell(pdu), invalid(pdu.invalid)]
+            return {
+              ...row, id: <span title={id}>{id}</span>, message: <b title="A PDU in a container. The other columns are about whole frames">{name}</b>, frames: formatCount(pdu.count),
+              cycle: pdu.cycle_ns === null ? notCyclic : length(pdu.cycle_ns), counter: counterCell(pdu), checksum: checksumCell(pdu), invalid: invalid(pdu.invalid),
+            }
           }
-          const wanted = cycle_ns === null ? '–' : length(cycle_ns)
-          if (!m) return ['', <Channel of={channel} />, id, <span className="muted" title="In the database, but not in this recording">{name}</span>, '–', <span className="muted">never</span>, '–', wanted, ...Array<string>(7).fill('–')]
+          const planned = length(cycle_ns)
+          if (!m) return { ...row, message: <span className="muted" title="In the database, but not in this recording">{name}</span>, findings: '–', frames: <span className="muted">never</span>, cycle: '–', planned }
           const gaps = gapCount(m, bus, limit)
-          return [
-            '', <Channel of={channel} />, id, <b>{name}</b>, found, formatCount(m.count),
-            m.cycle_ns === null ? <span className="muted" title="Not sent in a fixed cycle">not cyclic</span> : hasOtherCycle(m) ? <b className="error-text">{length(m.cycle_ns)}</b> : length(m.cycle_ns), wanted, length(m.jitter_ns),
-            length(m.shortest_ns), length(m.longest && m.longest.end_ns - m.longest.start_ns), gaps ? <b className="error-text">{formatCount(gaps)}</b> : '–',
-            counterCell(m), checksumCell(m), invalid(m.invalid),
-          ]
+          return {
+            ...row, message: <b title={name ?? undefined}>{name}</b>, frames: formatCount(m.count),
+            cycle: m.cycle_ns === null ? notCyclic : hasOtherCycle(m) ? <b className="error-text">{length(m.cycle_ns)}</b> : length(m.cycle_ns), planned, jitter: length(m.jitter_ns),
+            shortest: length(m.shortest_ns), longest: length(m.longest && m.longest.end_ns - m.longest.start_ns), gaps: gaps ? <b className="error-text">{formatCount(gaps)}</b> : '–',
+            counter: counterCell(m), checksum: checksumCell(m), invalid: invalid(m.invalid),
+          }
         }} />
     </>
   )
