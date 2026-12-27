@@ -5,7 +5,7 @@ import type { Notification, Topic } from '../../api/types'
 import { formatBytes } from '../../shared/format'
 import { Popup } from '../../shared/Popup'
 import { leaveSettings } from '../../shared/settings'
-import { Icon } from '../../shared/ui'
+import { Icon, Meter } from '../../shared/ui'
 import { forgetFeedback } from '../feedback/state'
 import { forgetUploads } from '../files/uploads'
 import { useMe } from '../login/Login'
@@ -88,7 +88,7 @@ function Used() {
   return (
     <div className="account-used">
       <span>Storage</span><span><b>{formatBytes(data.own_bytes)}</b> of {space(data.quota_bytes)}</span>
-      <span className={`meter ${part >= 1 ? 'critical' : part >= 0.9 ? 'warning' : ''}`}><i style={{ width: `${Math.min(100, part * 100)}%` }} /></span>
+      <Meter part={part} />
     </div>
   )
 }

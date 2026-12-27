@@ -195,15 +195,17 @@ button.danger { background: var(--critical-soft); border-color: var(--critical);
 .account-offer { display: grid; gap: 2px; background: var(--raised); }
 .account-offer b { font-weight: 600; }
 .account-offer button { margin-top: 8px; }
-.account-ai { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; }
-.account-ai .small { flex-basis: 100%; }
-.account-ai span:nth-child(2) { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.account-ai { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: baseline; }
+.ai-today { display: grid; flex-basis: 100%; grid-template-columns: 1fr auto; gap: 4px 8px; color: var(--text-2); }
+.ai-today b { color: var(--text); font-weight: 600; }
+.ai-today .meter { grid-column: 1 / -1; width: 100%; }
+.account-ai > span:nth-child(2) { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 .ai-token-dialog { width: 520px; }
 .ai-token { display: grid; gap: 12px; }
 .ai-token p { margin: 0; overflow-wrap: anywhere; }
 .ai-token .choice { display: flex; gap: 10px; align-items: flex-start; }
 .ai-token .choice input { flex: none; margin-top: 4px; }
-.ai-token .choice span { display: grid; gap: 1px; overflow-wrap: anywhere; }
+.ai-token .choice > span { display: grid; flex: 1; min-width: 0; gap: 1px; overflow-wrap: anywhere; }
 .ai-token .choice b { font-weight: 600; }
 .ai-token .own { display: grid; gap: 10px; margin-left: 24px; }
 .ai-token .promise { padding: 10px 12px; background: var(--raised); border-radius: 6px; }

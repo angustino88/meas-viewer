@@ -121,7 +121,7 @@ Click your **name** next to the bell for your account:
 ![Your account](account.png)
 
 - You see your role, and how much of your storage is used.
-- Next to **AI**, you see with which token the AI is asked, and how much of your daily limit is used, if there is one. **Change** lets you enter your [own token](#ai-token). This is only there for members, and when your administrator has connected an AI.
+- Next to **AI**, you see with which token the AI is asked, and a bar with how much of your daily limit is used, if there is one. **Change** lets you enter your [own token](#ai-token). This is only there for members, and when your administrator has connected an AI.
 - Below **E-mails to**, choose about what you want to get e-mails. This is only there when your server sends e-mails. You only get one when you have not read the notification in the tool within a minute.
 - **Sign out** ends your work on this PC. Your open files and displays are kept, but not your own token for the AI.
 
@@ -1417,7 +1417,7 @@ The AI can be wrong and still give a good reason. Check its suggestions, above a
 
 Everybody shares the token of the server. Your administrator can set how much each member can use of it in a day. When you need more, you can use a token of your own for the same AI.
 
-1. Click your **name** at the top right. Next to **AI**, click **Change**. You also see there how much you have used today, if there is a limit.
+1. Click your **name** at the top right. Next to **AI**, click **Change**. If there is a limit, a bar shows how much of it you have used today. It gets red when the limit is reached.
 2. Choose **My own token**, and paste it into **Token**.
 3. You can enter another **Model**, for example a better one that your token may use. Leave it empty for the model of the server.
 4. Click **Save**. Meadas tries the token with a very short question. When the AI does not take it, you see why, and nothing is kept.

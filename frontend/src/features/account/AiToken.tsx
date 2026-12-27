@@ -3,10 +3,11 @@ import { type FormEvent, useState } from 'react'
 import { create } from 'zustand'
 import { api } from '../../api/client'
 import type { AiState } from '../../api/types'
-import { Dialog, Notice } from '../../shared/ui'
+import { formatCount } from '../../shared/format'
+import { Dialog, Meter, Notice } from '../../shared/ui'
 import { useAiState } from '../analysis/ai'
 import { ago } from './notifications'
-import { ending, tokenBody, usedToday, whichToken } from './tokens'
+import { ending, tokenBody, whichToken } from './tokens'
 
 /** The window is there once, over all pages. */
 const useDialog = create<{ open: boolean }>()(() => ({ open: false }))
@@ -16,13 +17,24 @@ const close = () => useDialog.setState({ open: false })
 export function AiAccess({ onOpen }: { onOpen: () => void }) {
   const state = useAiState(true)
   if (!state?.available) return null
-  const used = !state.own?.used && usedToday(state)
   return (
     <div className="account-ai">
       <span>AI</span><span>{whichToken(state)}</span>
       <button type="button" className="link" aria-label="Change the AI token" onClick={() => { onOpen(); useDialog.setState({ open: true }) }}>Change</button>
-      {used && <span className="muted small">{used}</span>}
+      {!state.own?.used && <Today day={state.day} />}
     </div>
+  )
+}
+
+/** How much of the token of the server this member has used, when there is a limit */
+function Today({ day }: { day: AiState['day'] }) {
+  if (!day) return null
+  return (
+    <span className="ai-today" title="Each day begins at 00:00 UTC">
+      <span className="small">{day.used < day.limit ? 'Used today' : 'Limit reached'}</span>
+      <span className="small"><b>{formatCount(day.used)}</b> of {formatCount(day.limit)} tokens</span>
+      <Meter part={day.used / day.limit} />
+    </span>
   )
 }
 
@@ -52,7 +64,7 @@ function Content({ state }: { state: AiState }) {
   return (
     <form className="ai-token" onSubmit={submit}>
       <p>Your questions go to the AI at <b>{state.host}</b>. Choose whose token is used for them.</p>
-      <label className="choice"><input type="radio" name="ai-token" checked={!mine} onChange={() => choose(false)} /><span><b>Token of the server</b><span className="muted small">Everybody shares it. Model: {state.model}</span>{state.day && <span className="muted small">{usedToday(state)}</span>}</span></label>
+      <label className="choice"><input type="radio" name="ai-token" checked={!mine} onChange={() => choose(false)} /><span><b>Token of the server</b><span className="muted small">Everybody shares it. Model: {state.model}</span><Today day={state.day} /></span></label>
       <label className="choice"><input type="radio" name="ai-token" checked={mine} disabled={!state.own_allowed && !mine} onChange={() => choose(true)} /><span><b>My own token</b><span className="muted small">{state.own_allowed ? 'Only for your questions, with its own limits' : 'Not possible here: the AI of this server does not use HTTPS, so others could read your token on the way'}</span></span></label>
       {mine && (
         <div className="own">
