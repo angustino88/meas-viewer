@@ -1400,6 +1400,10 @@ You see each step as it happens. This can take some minutes, and you can go on w
 
 The assistant knows which signals are in your graph and which time you look at. So zoom to the interesting place before you ask.
 
+::: tip
+The assistant finds signals by their names and comments. When the names say little, such as `xK_x7`, it helps when the comment in the DBC file says what it is: “Wheel speed front left”. In a recording with very many signals, add the important ones to the graph before you ask, or use **Look only in**.
+:::
+
 With **Knowledge for** you say which [tags](#knowledge-tags) count, such as your vehicle and its version. The assistant then only uses knowledge that has all of them, and what has no tag at all. This choice stays for your next questions in this workspace. You only see it if the knowledge has tags.
 
 ## Read the answer {#assistant-answer}

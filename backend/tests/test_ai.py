@@ -393,6 +393,55 @@ def test_a_recording_with_very_many_signals(client, drive, endpoint, monkeypatch
     assert "_ly" in text and "PsiPunkt" not in text and "KBI_angez" not in text
 
 
+def by_words(monkeypatch, rows, text, most=30):
+    """What the assistant finds in a recording with these signals, the best one first"""
+
+    class Signals:
+        def __init__(self, *_):
+            self.count = len(rows)
+
+        def each(self):
+            return iter(rows)
+
+    monkeypatch.setattr(ai_signals, "_Signals", Signals)
+    found, _ = ai_signals.by_words(None, "", text, "", most)
+    return [x.name for x, _ in found]
+
+
+def test_a_cryptic_name_with_a_clear_comment(monkeypatch):
+    """Many names have one of the words, and many comments too, but only one comment has all."""
+    letters = [f"{a}{b}{c}" for a in "abcdefghij" for b in "klmnopqrst" for c in "uvwxyzabcd"]
+    names = [row(i, f"Whl{x}_SpeedFront", comment=f"Task {x}") for i, x in enumerate(letters)]
+    beside = [row(f"b{i}", f"Q{x}", comment=f"speed {x}") for i, x in enumerate(letters * 3)]
+    for x in beside:  # they are not alike, and there are more than are ranked for one word
+        x.group = f"M{x.id}"
+    cryptic = row("this", "xK_x7", comment="Wheel speed front left")
+    rows = [*names, *beside, cryptic]
+    monkeypatch.setattr(ai_signals, "MOST_RANKED", 500)
+    assert "xK_x7" in by_words(monkeypatch, rows, "wheel speed front left")[:2]
+    assert "xK_x7" in by_words(monkeypatch, rows, "Raddrehzahl vorne links")[:2]
+    assert "xK_x7" in by_words(monkeypatch, rows, "wheel speed front left vl rad geschw")[:2]
+    # One common word says too little.
+    assert "xK_x7" not in by_words(monkeypatch, rows, "speed")
+
+
+def test_names_that_only_differ_in_a_number_with_their_own_comments(monkeypatch):
+    about = ["Oil temperature", "Wheel speed front left", "Wheel speed front right", "Oil level"]
+    rows = [row(i, f"T{101 + i}", comment=x) for i, x in enumerate(about)]
+    rows += [row(f"o{i}", f"Obj{i}_x", comment=f"Wheel speed of object {i}") for i in range(9)]
+    found = by_words(monkeypatch, rows, "wheel speed front left")
+    assert found[0] == "T102" and "T103" in found
+    assert sum(x.startswith("Obj") for x in found) == 1
+
+
+def test_clear_comments_leave_places_for_names(monkeypatch):
+    letters = [f"{a}{b}" for a in "abcdefghij" for b in "klmnopqrst"]
+    rows = [row(i, f"x{x}", comment="Pressure of the brake") for i, x in enumerate(letters)]
+    rows += [row(f"n{i}", f"{x}_BrakePressure") for i, x in enumerate(letters)]
+    found = by_words(monkeypatch, rows, "brake pressure")
+    assert sum("BrakePressure" in x for x in found) == 15 and len(found) == 30
+
+
 def test_the_pieces_of_all_inputs_can_be_found():
     for name, pieces in ai_signals.PIECES.items():
         assert pieces and pieces == {p.casefold() for p in pieces}, name

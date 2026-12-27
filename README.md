@@ -1864,6 +1864,9 @@ on the original samples, and the AI gets the result. After 12 steps at most, or 
 | **Other recordings** | The same conditions in the 10 newest other recordings of the workspace that have these signals |
 | **Bus health**, **Trouble codes** | What the panels with these names find, without the raw bytes |
 
+- **Find signals** ranks names first that the words explain well, and words that only few signals have count more. A comment with several of the words counts as much as
+  a name, so `xK_x7` with the comment "Wheel speed front left" is found too. Names and such comments take turns, so neither fills all 30 places. The AI only gets these, however many signals the recording has.
+  With a million signals, a search took 7 to 22 s in a test, and below 1 s with **Look only in** for a few messages.
 - **The answer** has possible causes with how likely they are, fixes, further tests, what is still open, and up to 5 things to do with one click: show signals, search
   events, add a bookmark, or create a computed signal. Each cause names its steps (`E1`, `E2`), and each step shows its result and its sources.
 - **This was not it** below a cause, with a reason, rules it out. The AI gets the 20 newest of these causes with the next questions about the same recording, but not

@@ -12,7 +12,7 @@ from bisect import bisect_right
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
-from itertools import accumulate, batched
+from itertools import accumulate, batched, islice
 from typing import Annotated, Literal
 
 from pydantic import BeforeValidator
@@ -213,6 +213,7 @@ class _Topic:
     own: Iterable[str]  # pieces of its own name, and the same words in other languages
     known: frozenset[str] = frozenset()  # that its name could contain. Without, the AI is asked
     units: tuple[str, ...] = ()  # what its unit measures, if this is known
+    words: frozenset[str] = frozenset()  # that a comment could have together, see _commented
 
 
 class _Parts(ai.Answer):
@@ -361,14 +362,31 @@ class _Hits:
                 unit = kind_of(self.rows[i].unit)
                 if not topic.units or not unit or unit in topic.units:
                     some[i] = None
+        some |= dict.fromkeys(self._with_several(topic.words, hits))
         size = math.log(self.all + 1)
         rare = {p: 1 - math.log(n) / size for p, n in hits.items()}
         points: dict[tuple, tuple[float, int]] = {}
         for i in some:
-            x = self.rows[i]
-            if (shape := _shape(x)) not in points:
-                points[shape] = -_points(x, topic, rare), i
+            x, shape = self.rows[i], _shape(self.rows[i])
+            if commented := _commented(x, topic, rare):
+                # T101 and T102 can be quite different things, and only their comments say so.
+                shape += (_DIGITS.sub("0", x.comment),)
+            if shape not in points:
+                points[shape] = -max(_points(x, topic, rare), commented), i
         return [i for _, i in heapq.nsmallest(most, points.values())]
+
+    def _with_several(self, wanted: frozenset[str], pieces: Iterable[str]) -> list[int]:
+        """The rows with the most of these words in the message or comment, at least two. A common
+        word alone can be beside so many signals that not all of them can be ranked."""
+        having: dict[str, set[int]] = defaultdict(set)
+        for p in pieces:
+            for word in words_in(p) & wanted:
+                having[word].update(self.beside[p])
+        if len(having) < 2:
+            return []
+        count = Counter(i for rows in having.values() for i in rows)
+        several = ((-n, i) for i, n in count.items() if n > 1)
+        return [i for _, i in heapq.nsmallest(MOST_RANKED, several)]
 
     def with_alike(self, chosen: set[int]) -> list[Row]:
         """These rows, and those that only differ from them in numbers."""
@@ -390,6 +408,23 @@ def _points(x: Row, topic: _Topic, rare: dict[str, float]) -> float:
     if inside:
         points += max(rare[p] for p in inside) + _covered(x.name, inside)
     return points + max((rare[p] for p in rare if len(p) > 2 and p in about), default=0.0) / 2
+
+
+def _commented(x: Row, topic: _Topic, rare: dict[str, float]) -> float:
+    """A cryptic name can have a clear comment: "Wheel speed front left". It counts as much as a
+    name if it has several of the words. Each of them counts, and little else should be in it."""
+    if len(topic.words) < 2 or not x.comment:
+        return 0.0
+    there = words_in(x.comment)
+    if len(said := there & topic.words) < 2:
+        return 0.0
+    comment = x.comment.casefold()
+    best = dict.fromkeys(said, 0.0)
+    for p, points in rare.items():
+        if p in comment:
+            for word in words_in(p) & said:
+                best[word] = max(best[word], points)
+    return sum(best.values()) + len(said) / len(there)
 
 
 def _covered(name: str, pieces: set[str]) -> float:
@@ -433,7 +468,9 @@ def by_words(
     if not pieces:
         return [], signals.count
     found = _Hits(signals.each(), pieces)
-    chosen = [found.rows[i] for i in found.ranked(_Topic(text, ()), pieces, most)]
+    # In turn, so that many good comments do not take the places of all good names.
+    ranked = [found.ranked(_Topic(text, (), words=x), pieces, most) for x in (frozenset(), meant)]
+    chosen = [found.rows[i] for i in islice(_in_turn(ranked), most)]
     alike = Counter(_shape(x) for x in found.rows)
     return [(x, alike[_shape(x)]) for x in chosen], signals.count
 
