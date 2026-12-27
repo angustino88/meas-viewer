@@ -40,14 +40,23 @@ export function useResized(table: string, keys: string[], usual: Column[]): { co
   const columns = useMemo(() => usual.map((c, i) => (widths[names[i]!] === undefined ? c : { ...c, width: `${widths[names[i]!]}px` })), [usual, names, widths])
   const resizing = useMemo(() => ({
     drag: (now: number[], at: number, width: number) => useWidths.setState({ widths: dragged(useWidths.getState().widths, names, columns, now, at, width) }),
-    done: () => saveSetting(SAVED, useWidths.getState().widths),
+    done: saveWidths,
   }), [names, columns])
   return { columns, resizing }
 }
+
+const DETAILS = 'details' // the pane on the right of both lists
+/** How wide the details are, or null for the usual width. */
+export const useDetailsWidth = () => useWidths((s) => s.widths[DETAILS] ?? null)
+export function setDetailsWidth(width: number | null) {
+  const { [DETAILS]: _, ...others } = useWidths.getState().widths
+  useWidths.setState({ widths: width === null ? others : { ...others, [DETAILS]: clampWidth(Math.max(width, 280)) } })
+}
+export const saveWidths = () => saveSetting(SAVED, useWidths.getState().widths)
 
 /** Back to the usual widths of a table. */
 export function resetWidths(table: string) {
   const widths = Object.fromEntries(Object.entries(useWidths.getState().widths).filter(([name]) => !name.startsWith(`${table}.`)))
   useWidths.setState({ widths })
-  saveSetting(SAVED, widths)
+  saveWidths()
 }

@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { type MouseEvent, type ReactNode, useMemo, useState } from 'react'
 import { api } from '../../api/client'
 import type { Diagnostics } from '../../api/types'
 import { formatCount, formatSeconds } from '../../shared/format'
 import { Notice, Spinner } from '../../shared/ui'
-import { Details, Message } from './DiagnosticBytes'
-import { type DtcRow, type Exchange, historyOf, lastText, shortStatus, statusText, sourcesText, useDiagnostics } from './diagnostics'
+import { Details, Message, WithDetails } from './DiagnosticBytes'
+import { type DtcColumn, dtcColumns, type DtcRow, type Exchange, historyOf, lastText, shortStatus, statusText, sourcesText, useDiagnostics } from './diagnostics'
 import { showRange } from './events'
 import { type Column, RowList } from './RowList'
 import { useSorted } from './sorting'
@@ -14,45 +14,53 @@ import { useLayout } from '../workspace/shortcuts'
 
 const time = (ns: number) => formatSeconds(Math.round(ns / 1e6) * 1e6, 3)
 
-const KEYS = ['ecu', 'dtc', 'first', 'last', 'changes', 'cleared', 'back']
-
 /** The longest name of an ECU gets its place, up to a limit: "CAN 2, 0x18DAF110" fits. */
-const columnsFor = (rows: DtcRow[]): Column[] => [
-  { title: 'ECU', width: `${Math.min(Math.max(...rows.map((d) => d.ecuText.length)), 20) * 6 + 6}px`, hint: 'CAN identifier of the ECU that has the DTC. On Ethernet its address' },
-  { title: 'DTC', width: rows.some((d) => d.name) ? 'minmax(100px, 2fr)' : '84px' },
-  { title: 'First status', width: 'minmax(110px, 1.5fr)', hint: 'When the DTC was read for the first time' },
-  { title: 'Last status', width: 'minmax(110px, 1.5fr)', hint: 'What the recording says at its end' },
-  { title: 'Changes', width: '56px', right: true, hint: 'How often the status was another one than before' },
-  { title: 'Cleared (s)', width: '76px', right: true, hint: 'The last time that the ECU has cleared the DTC' },
-  { title: 'Back (s)', width: '64px', right: true, hint: 'When it had a fault again after that' },
-]
+const columnsFor = (rows: DtcRow[]): Record<DtcColumn, Column> => ({
+  ecu: { title: 'ECU', width: `${Math.min(Math.max(...rows.map((d) => d.ecuText.length)), 20) * 6 + 6}px`, hint: 'CAN identifier of the ECU that has the DTC. On Ethernet its address' },
+  dtc: { title: 'DTC', width: rows.some((d) => d.name) ? 'minmax(100px, 2fr)' : '84px' },
+  first: { title: 'First status', width: 'minmax(110px, 1.5fr)', hint: 'When the DTC was read for the first time' },
+  last: { title: 'Last status', width: 'minmax(110px, 1.5fr)', hint: 'What the recording says at its end' },
+  changes: { title: 'Changes', width: '56px', right: true, hint: 'How often the status was another one than before' },
+  cleared: { title: 'Cleared (s)', width: '76px', right: true, hint: 'The last time that the ECU has cleared the DTC' },
+  back: { title: 'Back (s)', width: '64px', right: true, hint: 'When it had a fault again after that' },
+})
+
+const SORTED_BY: Record<DtcColumn, (d: DtcRow) => number | string | null> = {
+  ecu: (d) => d.ecuText, dtc: (d) => d.text, first: (d) => d.first_status, last: (d) => (d.last.kind === 'read' ? d.last.status : null), changes: (d) => d.changes, cleared: (d) => d.cleared_ns, back: (d) => d.back_ns,
+}
+
+function cellOf(d: DtcRow, key: DtcColumn, names: string[]): ReactNode {
+  switch (key) {
+    case 'ecu': return <span title={d.ecuText}>{d.ecuText}</span>
+    case 'dtc': return <span title={`${d.text} ${d.name}`}><b>{d.text}</b> {d.name}</span>
+    case 'first': return <span title={statusText(d.first_status, names)}>{shortStatus(d.first_status, names)}</span>
+    case 'last': return <span title={lastText(d, names)} className={d.last.kind === 'read' ? '' : 'muted'}>{lastText(d, names, true)}</span>
+    case 'changes': return d.changes || '–'
+    case 'cleared': return d.cleared_ns === null ? '–' : time(d.cleared_ns)
+    case 'back': return d.back_ns === null ? '–' : <span className="error-text">{time(d.back_ns)}</span>
+  }
+}
 
 /** Every trouble code of each ECU, and what has become of it. */
-export function DtcList({ measurementId, data, all, rows: chosen, exchanges, open }: {
-  measurementId: string; data: Diagnostics; all: DtcRow[]; rows: DtcRow[]; exchanges: Exchange[]; open: (row: number) => void
+export function DtcList({ measurementId, data, all, rows: chosen, exchanges, open, onHeadMenu }: {
+  measurementId: string; data: Diagnostics; all: DtcRow[]; rows: DtcRow[]; exchanges: Exchange[]; open: (row: number) => void; onHeadMenu: (e: MouseEvent) => void
 }) {
   const [picked, setPicked] = useState<number | null>(null)
   const names = data.status_bits
-  const { columns, resizing } = useResized('dtcs', KEYS, useMemo(() => columnsFor(all), [all]))
-  const { rows, sorting } = useSorted(chosen, [(d) => d.ecuText, (d) => d.text, (d) => d.first_status, (d) => (d.last.kind === 'read' ? d.last.status : null), (d) => d.changes, (d) => d.cleared_ns, (d) => d.back_ns])
+  const keys = dtcColumns.use((s) => s.shown)
+  const { columns, resizing } = useResized('dtcs', keys, useMemo(() => { const of = columnsFor(all); return keys.map((key) => of[key]) }, [all, keys]))
+  const { rows, sorting } = useSorted(chosen, keys.map((key) => SORTED_BY[key]), keys)
   if (!all.length) return <p className="empty">No response with the status of a DTC was found (service 0x19).</p>
   if (!rows.length) return <p className="empty">No DTC matches this filter.</p>
   const at = rows.findIndex((d) => d.index === picked)
   return (
     <>
       {data.more_dtcs && <Notice tone="warning">This recording has very many DTCs. Only the first {formatCount(all.length)} are in the list.</Notice>}
-      <div className={`diagnostics ${at < 0 ? '' : 'with-details'}`}>
-        <RowList label="DTCs" columns={columns} wide resizing={resizing} sorting={sorting} count={rows.length} selected={at < 0 ? null : at} pick={(i) => setPicked(rows[i]!.index)}
-          cells={(i) => {
-            const d = rows[i]!
-            return [
-              <span title={d.ecuText}>{d.ecuText}</span>, <span title={`${d.text} ${d.name}`}><b>{d.text}</b> {d.name}</span>, <span title={statusText(d.first_status, names)}>{shortStatus(d.first_status, names)}</span>,
-              <span title={lastText(d, names)} className={d.last.kind === 'read' ? '' : 'muted'}>{lastText(d, names, true)}</span>,
-              d.changes || '–', d.cleared_ns === null ? '–' : time(d.cleared_ns), d.back_ns === null ? '–' : <span className="error-text">{time(d.back_ns)}</span>,
-            ]
-          }} />
+      <WithDetails open={at >= 0}>
+        <RowList label="DTCs" columns={columns} wide resizing={resizing} onHeadMenu={onHeadMenu} sorting={sorting} count={rows.length} selected={at < 0 ? null : at} pick={(i) => setPicked(rows[i]!.index)}
+          cells={(i) => keys.map((key) => cellOf(rows[i]!, key, names))} />
         {at >= 0 && <History key={picked} measurementId={measurementId} of={rows[at]!} names={names} exchanges={exchanges} open={open} close={() => setPicked(null)} />}
-      </div>
+      </WithDetails>
     </>
   )
 }

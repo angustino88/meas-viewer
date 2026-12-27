@@ -4,7 +4,7 @@ import { Icon } from '../../shared/ui'
 import type { Sorting } from './sorting'
 import type { Resizing } from './widths'
 
-export interface Column { title: string; width: string; right?: boolean; hint?: string; begins?: boolean /* a group of columns: there is a line before it */ }
+export interface Column { title: string; width: string; right?: boolean; hint?: string }
 
 /** The width of a table whose columns do not all fit, so that every row has the same one. */
 export const sheet = (columns: Column[]) => ({ '--sheet': `${columns.reduce((sum, c) => sum + parseFloat(/[\d.]+px/.exec(c.width)![0]) + 14, 10)}px` }) as CSSProperties
@@ -38,7 +38,7 @@ export function RowList({ label, columns, count, cells, pick, open, action, sele
         {columns.map((c, i) => {
           const on = sorting?.by?.by === i ? sorting.by : null
           return (
-            <span key={c.title} role="columnheader" className={look(c)} title={c.hint} aria-sort={on ? (on.down ? 'descending' : 'ascending') : undefined}>
+            <span key={c.title} role="columnheader" className={c.right ? 'right' : ''} title={c.hint} aria-sort={on ? (on.down ? 'descending' : 'ascending') : undefined}>
               {sorting?.can(i) ? <button type="button" className="sort" title={[c.hint, 'Click to sort'].filter(Boolean).join('.\n')} onClick={() => sorting.click(i)}>{c.title}{on && <Icon name={on.down ? 'down' : 'up'} size={11} />}</button> : resizing ? <span>{c.title}</span> : c.title}
               {resizing && <Border name={c.title} at={i} resizing={resizing} />}
             </span>
@@ -49,7 +49,7 @@ export function RowList({ label, columns, count, cells, pick, open, action, sele
         {virtual.getVirtualItems().map(({ index, start }) => (
           <div key={index} className="row-place" style={{ transform: `translateY(${start}px)` }}>
             <button type="button" role="row" className={`row ${index === selected ? 'active' : ''}`} style={style} onClick={() => pick(index)} onDoubleClick={open && (() => open(index))}>
-              {cells(index).map((cell, i) => <span key={i} role="cell" className={look(columns[i]!)}>{cell}</span>)}
+              {cells(index).map((cell, i) => <span key={i} role="cell" className={columns[i]!.right ? 'right' : ''}>{cell}</span>)}
             </button>
             {action && <div className="row-action">{action(index)}</div>}
           </div>
@@ -59,7 +59,6 @@ export function RowList({ label, columns, count, cells, pick, open, action, sele
   )
 }
 
-const look = ({ right, begins }: Column) => `${right ? 'right' : ''} ${begins ? 'begins' : ''}`.trim()
 const STEP = 10
 
 /** The right border of a column in the header: drag it, or double-click it to fit the rows that can be seen. */

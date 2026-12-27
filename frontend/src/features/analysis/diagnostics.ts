@@ -133,6 +133,17 @@ export const EXCHANGE_COLUMNS: Record<ExchangeColumn, ChoosableColumn> = {
 }
 export const exchangeColumns = columnChoice('diagnostic-columns', EXCHANGE_COLUMNS)
 
+export type DtcColumn = 'ecu' | 'dtc' | 'first' | 'last' | 'changes' | 'cleared' | 'back'
+export const dtcColumns = columnChoice<DtcColumn>('dtc-columns', {
+  ecu: { name: 'ECU', usual: true },
+  dtc: { name: 'DTC', usual: true, always: true },
+  first: { name: 'First status', about: 'When the DTC was read for the first time', usual: true },
+  last: { name: 'Last status', about: 'What the recording says at its end', usual: true },
+  changes: { name: 'Changes', about: 'How often the status was another one than before', usual: true },
+  cleared: { name: 'Cleared', about: 'The last time that the ECU has cleared the DTC', usual: true },
+  back: { name: 'Back', about: 'When it had a fault again after that', usual: true },
+})
+
 /** "22 F1 90", with … when the message has more bytes than these. */
 export function bytesText(data: string | null, length: number | null): string {
   if (data === null) return ''

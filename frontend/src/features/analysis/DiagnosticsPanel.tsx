@@ -8,8 +8,8 @@ import { formatCount, formatLength, formatSeconds } from '../../shared/format'
 import { Dialog, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { csvText } from './busTable'
 import { NamesDialog } from './NamesDialog'
-import { Details, Message } from './DiagnosticBytes'
-import { ABOUT_RESULTS, bytesText, choicesOf, chosenDtcs, chosenExchanges, type DiagnosticResult, diagnosticsTable, type DiagnosticView, DTCS, type DtcFilter, dtcRows, dtcsTable, type Exchange, type ExchangeColumn, exchangeColumns, exchangesOf, linksOf, type Pair, pairsOf, resultCounts, RESULTS, resultText, sidText, sourcesText, useDiagnostics, VIEWS } from './diagnostics'
+import { Details, Message, WithDetails } from './DiagnosticBytes'
+import { ABOUT_RESULTS, bytesText, choicesOf, chosenDtcs, chosenExchanges, type DiagnosticResult, diagnosticsTable, dtcColumns, type DiagnosticView, DTCS, type DtcFilter, dtcRows, dtcsTable, type Exchange, type ExchangeColumn, exchangeColumns, exchangesOf, linksOf, type Pair, pairsOf, resultCounts, RESULTS, resultText, sidText, sourcesText, useDiagnostics, VIEWS } from './diagnostics'
 import { curvesOf } from './didSignals'
 import { DtcList } from './DtcList'
 import { showRange } from './events'
@@ -52,6 +52,7 @@ function Lists({ measurementId, filename, names }: { measurementId: string; file
   const [choosing, setChoosing] = useState(false)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const closeMenu = useCallback(() => setMenu(null), [])
+  const onHeadMenu = (e: MouseEvent) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }) }
   const queryKey = ['diagnostics', measurementId, links]
   const query = useQuery({
     queryKey,
@@ -145,25 +146,24 @@ function Lists({ measurementId, filename, names }: { measurementId: string; file
           {codes && <span className="muted small" role="status">{formatCount(shown)} of {formatCount(allDtcs.length)} DTCs</span>}
           <button type="button" title="Which CAN identifiers are used for diagnostics" onClick={() => setChoosing(true)}>Identifiers{links && ' (own)'}</button>
           <button type="button" title="Names and units of DIDs and DTCs, from a description of the ECUs or a CSV file" onClick={names}>Names{!!used.data?.length && ` (${used.data.length})`}</button>
-          {!codes && (
-            <IconButton icon="columns" label="Choose columns" title="Choose columns. A right-click on the header does the same" aria-haspopup="menu"
-              onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); setMenu({ x: box.left, y: box.bottom + 2 }) }} />
-          )}
+          <button type="button" title="Show or hide columns. A right-click on the header does the same" aria-haspopup="menu"
+            onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); setMenu({ x: box.left, y: box.bottom + 2 }) }}>Columns</button>
           <IconButton icon="download" label="Save this list as a CSV file" disabled={!shown} onClick={save} />
         </div>
       </div>
-      {menu && <ColumnsMenu key={`${menu.x}/${menu.y}`} of={exchangeColumns} at={menu} onClose={closeMenu} onUsual={() => resetWidths('messages')} />}
+      {menu && !codes && <ColumnsMenu key={`${menu.x}/${menu.y}`} of={exchangeColumns} at={menu} onClose={closeMenu} onUsual={() => resetWidths('messages')} />}
+      {menu && codes && <ColumnsMenu key={`${menu.x}/${menu.y}`} of={dtcColumns} at={menu} onClose={closeMenu} onUsual={() => resetWidths('dtcs')} />}
       <IdentifiersDialog open={choosing} onClose={() => setChoosing(false)} data={data} own={!!links} />
       {data.until_ns !== null && <Notice tone="warning">This recording has very many diagnostic messages. The list ends at {formatSeconds(data.until_ns, 3)} s.</Notice>}
       {data.encrypted && <Notice tone="warning">Some diagnostics over Ethernet are encrypted (DoIP with TLS). They cannot be read.</Notice>}
       {!all.length ? <p className="empty">No diagnostic messages (UDS on CAN or DoIP) were found. If you know which CAN identifiers they have, enter them in “Identifiers”.</p>
-        : codes ? <DtcList measurementId={measurementId} data={data} all={allDtcs} rows={dtcs} exchanges={all} open={open} />
+        : codes ? <DtcList measurementId={measurementId} data={data} all={allDtcs} rows={dtcs} exchanges={all} open={open} onHeadMenu={onHeadMenu} />
         : !rows.length ? <p className="empty">No diagnostic message matches this filter.</p>
           : (
-            <div className={`diagnostics ${current ? 'with-details' : ''}`}>
-              <Exchanges rows={rows} picked={picked} pick={setPicked} onHeadMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }) }} />
+            <WithDetails open={!!current}>
+              <Exchanges rows={rows} picked={picked} pick={setPicked} onHeadMenu={onHeadMenu} />
               {current && <ExchangeDetails key={current.row} measurementId={measurementId} links={links} of={current} close={() => setPicked(null)} />}
-            </div>
+            </WithDetails>
           )}
     </div>
   )
@@ -179,12 +179,10 @@ const columnsFor = (width: string, packed: boolean): Record<ExchangeColumn, Colu
   'request-data': { title: 'Request data', width: 'minmax(116px, 0.7fr)', hint: 'The bytes of the request, without those of the transport protocol. At most the first 64' },
   'request-length': { title: 'Req. len', width: '56px', right: true, hint: 'Number of bytes of the request' },
   response: { title: 'Response', width: 'minmax(120px, 2fr)' },
-  'response-data': { title: 'Response data', width: 'minmax(180px, 1.3fr)', hint: 'The bytes of the response, without those of the transport protocol. At most the first 64' },
+  'response-data': { title: 'Response data', width: 'minmax(150px, 1.4fr)', hint: 'The bytes of the response, without those of the transport protocol. At most the first 64' },
   'response-length': { title: 'Resp. len', width: '62px', right: true, hint: 'Number of bytes of the response' },
   after: { title: 'After', width: '72px', right: true, hint: 'From the end of the request to the beginning of the final response. +1: the ECU has asked for more time once (NRC 0x78)' },
 })
-
-const groupOf = (key: ExchangeColumn) => (key.startsWith('request') ? 'request' : key.startsWith('response') ? 'response' : key === 'after' ? 'after' : '')
 
 const SORTED_BY: Record<ExchangeColumn, ((r: Exchange) => number | string | null) | null> = {
   trace: null, start: null, channel: null, ids: (r) => r.ids, service: (r) => r.sid, request: (r) => r.asked || null, 'request-data': (r) => r.asked_data, 'request-length': (r) => r.asked_length,
@@ -228,8 +226,7 @@ function Exchanges({ rows: chosen, picked, pick, onHeadMenu }: { rows: Exchange[
     const packed = chosen.some((r) => busOf(r.channel) === DOIP)
     const longest = chosen.reduce((most, r) => Math.max(most, r.ids.length), 0)
     const all = columnsFor(`${Math.min(Math.max(longest * 6.2 + 8, 108), 172)}px`, packed)
-    // A line before the request, before the response, and before what comes after them
-    return keys.map((key, i) => ({ ...all[key], begins: i > 0 && groupOf(key) !== groupOf(keys[i - 1]!) }))
+    return keys.map((key) => all[key])
   }, [chosen, keys])
   const { columns, resizing } = useResized('messages', keys, usual)
   const at = picked === null ? -1 : rows.findIndex((r) => r.row === picked)

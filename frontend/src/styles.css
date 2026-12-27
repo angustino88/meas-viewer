@@ -1185,17 +1185,16 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .row-list span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-list b { font-weight: 600; }
 .row-list.stale .row { color: var(--text-2); }
-.row-list .begins { align-self: stretch; margin-left: -7px; padding-left: 7px; border-left: 1px solid var(--line); line-height: 25px; }
 .resizable .row-head > span { position: relative; display: flex; align-self: stretch; align-items: center; overflow: visible; }
 .resizable .row-head > .right { justify-content: flex-end; }
 .resizable .row-head > span > :first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .resizable .row-head .sort { display: block; max-width: 100%; }
 .resizable .row-head .sort svg { position: static; margin-left: 3px; vertical-align: -1px; }
 .column-border { position: absolute; z-index: 1; top: 0; right: -12px; bottom: 0; width: 11px; cursor: col-resize; touch-action: none; }
-.column-border::after { content: ''; position: absolute; top: 5px; bottom: 5px; left: 5px; width: 1px; background: var(--line); }
-span:has(+ .begins) > .column-border::after { background: none; } /* that column has a line of its own */
+.column-border::after { content: ''; position: absolute; top: 5px; bottom: 5px; left: 5px; width: 1px; }
+.row-head:hover .column-border::after { background: var(--line); } /* only while the mouse is there: a table without lines is quieter */
 .row-head > span > .column-border:is(:hover, :active, :focus-visible)::after { top: 0; bottom: 0; left: 4px; width: 3px; background: var(--text-2); }
-.row-list .bytes { font: 12.500px var(--mono); }
+.row-list .bytes { color: var(--text-2); font: 12.500px var(--mono); }
 
 .events { display: flex; height: 100%; }
 .event-form { display: grid; align-content: start; gap: 6px; flex: none; width: 560px; max-width: 60%; padding: 8px 10px; overflow: auto; border-right: 1px solid var(--line); }
@@ -1346,8 +1345,10 @@ span:has(+ .begins) > .column-border::after { background: none; } /* that column
 .bus { display: flex; flex-direction: column; height: 100%; }
 .bus .trace-tools { flex: none; }
 .checks-sum { flex: none; padding: 5px 10px; }
-.diagnostics { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; }
-.diagnostics.with-details { grid-template-columns: minmax(0, 1fr) minmax(320px, 34%); }
+.diagnostics { position: relative; flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; }
+.diagnostics.with-details { grid-template-columns: minmax(300px, 1fr) minmax(280px, var(--details, 30%)); }
+.details-border { position: absolute; z-index: 2; top: 0; bottom: 0; right: calc(max(280px, min(var(--details, 30%), 100% - 300px)) - 4px); width: 8px; cursor: col-resize; touch-action: none; }
+.details-border:is(:hover, :active, :focus-visible) { background: linear-gradient(90deg, transparent 2px, var(--text-2) 2px 5px, transparent 5px); outline: 0; }
 .diagnostics .row-list { min-width: 0; }
 .diagnostics .row-head { font-weight: 600; background: var(--chrome); }
 .diagnostics .row-action .icon-button { width: 24px; height: 22px; color: var(--text-2); }
@@ -1358,10 +1359,11 @@ span:has(+ .begins) > .column-border::after { background: none; } /* that column
 .diagnostic-tools .ecus { max-width: 170px; }
 @media (max-width: 1360px) { /* one line without the list of signals */
   .diagnostic-tools, .diagnostic-tools .tools-end { gap: 6px; }
-  .trace-tools.diagnostic-tools .search input { width: 118px; }
-  .diagnostic-tools .ecus { width: 104px; }
-  .trace-tools.diagnostic-tools .services { width: 116px; }
-  .diagnostic-tools .segmented button { padding: 0 7px; }
+  .trace-tools.diagnostic-tools .search input { width: 104px; }
+  .diagnostic-tools .ecus { width: 98px; }
+  .trace-tools.diagnostic-tools .services { width: 110px; }
+  .diagnostic-tools .tools-end button:not(.icon-button) { padding: 0 8px; }
+  .diagnostic-tools .segmented button { padding: 0 6px; }
 }
 .results b { font-weight: 600; }
 .results button:not([aria-pressed='true']):is(.has-negative, .has-none) b { color: var(--critical); }

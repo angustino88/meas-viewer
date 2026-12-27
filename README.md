@@ -2010,10 +2010,11 @@ file is needed.
 | 0x10, 0x11, 0x14, 0x27, 0x28, 0x31, 0x34 to 0x37, 0x3E, 0x85 | Every field |
 | Others, and OBD (0x01 to 0x0A) | The name and the bytes |
 
-- **Columns:** **Choose columns** above the list, or a right-click on the header, shows and hides them. The choice holds for all recordings. **Request data** and **Response data**
+- **Columns:** **Columns** above the list, or a right-click on the header, shows and hides them, in **Messages** and in **DTCs**. The choice holds for all recordings. **Request data** and **Response data**
   have the bytes of the messages without those of the transport protocol, at most the first 64. **Request length** and **Response length** are hidden at first. The CSV file always has all columns.
-- **Widths:** drag the right border of a column in the header, also in **DTCs**. A double-click fits the rows that are visible. With the keyboard: `Tab` to the border, `←` and `→`, and `Enter` to fit. The columns after it share the room
-  that is left. **Usual columns and widths** in the menu resets **Messages**. The widths hold for all recordings.
+- **Widths:** drag the right border of a column in the header. The borders appear when the mouse is there. A double-click fits the rows that are visible. With the keyboard: `Tab` to the border, `←` and `→`, and `Enter` to fit. The columns after it share the room
+  that is left. **Usual columns and widths** in the menu resets the list that you see. The border between the list and the details can be dragged too,
+  and a double-click there goes back to the usual width. The widths hold for all recordings.
 - **Data that cannot be split:** a message does not say how long the data of an identifier or of a record are. They are only split where it is
   certain, for example after a VIN, or when a file in **Names** has the lengths. Otherwise the rest stays together, and a text says why.
 - **Status bits:** an ECU says which of the 8 bits it supports. **Status bits of the ECU** lists those that it does not, so a missing bit there does not mean "no".

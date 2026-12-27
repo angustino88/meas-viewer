@@ -1025,14 +1025,14 @@ The panel **Diagnostics** reads what a tester and the ECUs have said to each oth
 
 ## Choose the columns {#diagnostic-columns}
 
-1. In **Messages**, click **Choose columns** above the list, or right-click the header of the list.
+1. In **Messages** or **DTCs**, click **Columns** above the list, or right-click the header of the list.
 2. Click a column to show or hide it. The menu stays open, so you can change several.
-3. To make a column wider or narrower, drag the line at its right end in the header. A double-click on the line fits the text that you see.
+3. To make a column wider or narrower, drag its right end in the header. The lines there appear when the mouse is on the header. A double-click on a line fits the text that you see.
 4. **Usual columns and widths** in the menu goes back to the start.
 
 ![The menu with the columns of the list](diagnostics-columns.png)
 
-**Request length** and **Response length** show the number of bytes. They are hidden at first. When not all columns fit, scroll the list to the side. The list of **DTCs** has all columns, and you can drag their widths in the same way. Columns and widths are the same in all recordings.
+**Request length** and **Response length** show the number of bytes. They are hidden at first. When not all columns fit, scroll the list to the side, or drag the border between the list and the details. Columns and widths are the same in all recordings.
 
 ::: tip
 The list shows the first 64 bytes of a message, and `…` when there are more. Click the row to see more of them on the right. To see the CAN frames as they were recorded, click **Trace**.
