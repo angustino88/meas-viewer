@@ -5,6 +5,14 @@
 # Docker puts it before the names of the volumes: with another one, the server starts without its data.
 name: meas-viewer
 
+x-company-ca: &company-ca
+  type: bind
+  source: ${COMPANY_CA_FILE:-./infra/no-company-ca.crt} # an empty file
+  target: /etc/company-ca.crt
+  read_only: true
+  bind:
+    create_host_path: false # a wrong path is an error, not a new folder
+
 x-backend: &backend
   image: meas-viewer-backend
   build:
@@ -48,12 +56,36 @@ x-backend: &backend
     AI_MAX_TOKENS: ${AI_MAX_TOKENS:-4000}
   volumes:
     - ${DATA_PATH:-data}:/data
-    - type: bind
-      source: ${COMPANY_CA_FILE:-./infra/no-company-ca.crt} # an empty file
-      target: /etc/company-ca.crt
-      read_only: true
-      bind:
-        create_host_path: false # a wrong path is an error, not a new folder
+    - *company-ca
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+# See "Backup" in README.md. Both only run when they are asked for, see "profiles".
+x-backup: &backup
+  image: meas-viewer-backup
+  build:
+    context: .
+    dockerfile: infra/backup.Dockerfile
+  environment:
+    PGHOST: postgres
+    PGUSER: meas
+    PGPASSWORD: ${POSTGRES_PASSWORD}
+    PGDATABASE: meas
+    BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+    BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+    BACKUP_S3_ACCESS_KEY: ${BACKUP_S3_ACCESS_KEY:-}
+    BACKUP_S3_SECRET_KEY: ${BACKUP_S3_SECRET_KEY:-}
+    BACKUP_S3_REGION: ${BACKUP_S3_REGION:-us-east-1}
+    BACKUP_TIME: ${BACKUP_TIME:-02:30}
+    BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    TZ: ${BACKUP_TIMEZONE:-UTC}
+    # MinIO is in the own network. Behind a company proxy, Docker sets http_proxy in the containers.
+    NO_PROXY: "*"
+    no_proxy: "*"
+  depends_on:
+    postgres:
+      condition: service_healthy
+  mem_limit: 1g
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
 
@@ -154,6 +186,27 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U meas"]
       interval: 5s
+
+  backup: # every night, with COMPOSE_PROFILES=backup in .env
+    container_name: meadas-backup
+    <<: *backup
+    profiles: [backup]
+    restart: unless-stopped
+    volumes:
+      - ${DATA_PATH:-data}:/data:ro
+      - *company-ca
+    healthcheck:
+      test: ["CMD", "test", "!", "-e", "/tmp/backup-failed"] # unhealthy after a backup that failed
+      interval: 60s
+
+  restore: # only by hand: docker compose run --rm restore
+    <<: *backup
+    profiles: [restore]
+    entrypoint: ["backup", "restore"]
+    command: []
+    volumes:
+      - ${DATA_PATH:-data}:/data
+      - *company-ca
 
 volumes:
   data:

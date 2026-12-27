@@ -146,6 +146,62 @@ Who can do what:
   recording with everyone who can sign in, view only.
 - A session lasts 12 hours. An account that is disabled in Entra ID loses access when its session ends.
 
+### Backup
+
+Every night, the recordings and the PostgreSQL database are copied to a bucket of [MinIO](https://github.com/minio/minio), or of another S3 storage. People can
+work meanwhile. MinIO has to run on **another machine**: on the same disk, both are lost together.
+
+1. **Bucket and key:** create a bucket in MinIO, for example `meadas`, and a user or an access key with this policy. It needs no other rights:
+
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       {"Effect": "Allow", "Action": ["s3:ListBucket", "s3:GetBucketLocation"], "Resource": ["arn:aws:s3:::meadas"]},
+       {"Effect": "Allow",
+        "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"],
+        "Resource": ["arn:aws:s3:::meadas/*"]}
+     ]
+   }
+   ```
+
+2. **`.env`:** the address is that of the API of MinIO, normally with port 9000, and not that of its web page. `localhost` does not work, because it is the container
+   itself. Put a key with a `$` or a `#` into single quotes.
+
+   ```bash
+   COMPOSE_PROFILES=backup
+   BACKUP_S3_ENDPOINT=https://minio.example.com:9000
+   BACKUP_S3_BUCKET=meadas
+   BACKUP_S3_ACCESS_KEY=<access key>
+   BACKUP_S3_SECRET_KEY=<secret key>
+   BACKUP_TIME=02:30
+   BACKUP_TIMEZONE=Europe/Berlin
+   BACKUP_KEEP_DAYS=14
+   ```
+
+3. `docker compose up --build -d`, then look at the first backup with `docker compose logs -f backup`. It ends with `Backup … is complete`.
+
+- **When:** once a day after `BACKUP_TIME`. If there is no backup of today yet, for example because the PC was off at night, it starts at once. After an error, it tries again
+  every 15 minutes, and `docker ps` shows `meadas-backup` as **unhealthy**. Nobody gets an e-mail, so look at it from time to time.
+- **One more**, for example before an update: `docker compose exec backup backup now`. It then counts as the backup of this day.
+- **In the bucket:** `database/` has a dump for each backup, `files/` the present files, and `deleted/` what was deleted or replaced since then. Only new and changed files are sent.
+  After `BACKUP_KEEP_DAYS`, old dumps and deleted files are removed. A recording that somebody deletes for good is therefore still in the backup for this time.
+- **Not in the backup:** unfinished uploads and `.env`. Keep a copy of `.env` in a safe place, because without it a new server has no settings.
+- **HTTPS:** if a certificate authority of the company has signed the certificate of MinIO, set [`COMPANY_CA_FILE`](#company-proxy) to its root certificate.
+  With `http://`, recordings and the key go through the network unencrypted. The proxy of the company is not used.
+
+**Restore**, on the same or on a new server with the same `.env`. This replaces the present database, and files that differ. On a new server, do it **before** the first `docker compose up`,
+otherwise it makes a backup of an empty Meadas, and this is then the latest one:
+
+```bash
+docker compose stop
+docker compose run --rm restore                     # lists the backups
+docker compose run --rm restore 2026-01-31T023000   # one of them, or: latest
+docker compose up -d
+```
+
+If `DATA_PATH` is a new folder, first give it to user ID 10001, as `.env.example` says. Try a restore once on another PC before you need it.
+
 ## Roles
 
 There are three roles in the whole system:
