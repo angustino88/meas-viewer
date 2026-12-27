@@ -1481,6 +1481,8 @@ Ask a question about a recording, such as “Why does the front left wheel lock?
 
 You see each step as it happens. This can take some minutes, and you can go on working. Leave the tab with the recording open: when you close it, the assistant waits until you open the recording again. **Stop** ends the work, and **Continue** goes on.
 
+All questions about this recording are in the list on the left. When a long question does not fit, drag the line between the list and the question to make the list wider, or hold the mouse on the question to read all of it.
+
 The assistant knows which signals are in your graph and which time you look at. So zoom to the interesting place before you ask.
 
 ::: tip

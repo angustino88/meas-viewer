@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { Group as PanelGroup, Panel, Separator } from 'react-resizable-panels'
 import { api } from '../../api/client'
 import type { Analysis, AnalysisRow, AnalysisStep, Cause, Group, Offer } from '../../api/types'
 import { download } from '../../shared/download'
@@ -20,6 +21,8 @@ import { reportName, reportPage } from './report'
 interface Place { measurementId: string; filename: string; groups: Group[]; canLog: boolean; mine: boolean; workspace: string | null }
 type OpenKnowledge = ((view: KnowledgeView) => void) | null
 
+const list = { width: 220 } // px. As it was before another tab was open
+
 /** Questions about the open recording, which an AI answers with the tools of this server. */
 export function AssistantPanel(place: Place) {
   const { measurementId, groups, mine, workspace } = place
@@ -27,20 +30,28 @@ export function AssistantPanel(place: Place) {
   const { shown } = useAssistant()
   const { data: rows, error } = useAnalyses(measurementId)
   const [knowing, setKnowing] = useState<KnowledgeView | null>(null)
+  const [first] = useState(list.width)
   const name = useSpaces().data?.find((w) => w.id === workspace)?.name ?? 'this workspace'
   const show = (id: string | null) => useAssistant.setState({ shown: id })
   return (
-    <div className="assistant">
-      <div className="assistant-list">
-        {available && <button type="button" aria-pressed={!shown} onClick={() => show(null)}><Icon name="plus" /> New question</button>}
-        {error && <Notice tone="error">{error.message}</Notice>}
-        <ul>{rows?.map((x) => <Row key={x.id} row={x} shown={shown === x.id} show={() => show(x.id)} />)}</ul>
-        {workspace && <button type="button" title="Documents, solved cases and rules of this workspace, which the assistant can use" onClick={() => setKnowing({ show: 'list' })}><Icon name="book" /> Knowledge</button>}
-      </div>
-      {shown ? <Answer key={shown} id={shown} place={place} know={workspace ? setKnowing : null} />
-        : available ? <Question {...place} /> : <p className="empty">{rows?.length ? 'Choose a question on the left.' : 'The assistant needs an AI, which is not set up on this server or not available to you.'}</p>}
+    <>
+      <PanelGroup orientation="horizontal" className="assistant">
+        <Panel id="questions" defaultSize={first} minSize={160} maxSize="70%" onResize={(size, _id, before) => { if (before) list.width = size.inPixels }}>
+          <div className="assistant-list">
+            {available && <button type="button" aria-pressed={!shown} onClick={() => show(null)}><Icon name="plus" /> New question</button>}
+            {error && <Notice tone="error">{error.message}</Notice>}
+            <ul>{rows?.map((x) => <Row key={x.id} row={x} shown={shown === x.id} show={() => show(x.id)} />)}</ul>
+            {workspace && <button type="button" title="Documents, solved cases and rules of this workspace, which the assistant can use" onClick={() => setKnowing({ show: 'list' })}><Icon name="book" /> Knowledge</button>}
+          </div>
+        </Panel>
+        <Separator className="separator vertical" />
+        <Panel id="question" minSize={280}>
+          {shown ? <Answer key={shown} id={shown} place={place} know={workspace ? setKnowing : null} />
+            : available ? <Question {...place} /> : <p className="empty">{rows?.length ? 'Choose a question on the left.' : 'The assistant needs an AI, which is not set up on this server or not available to you.'}</p>}
+        </Panel>
+      </PanelGroup>
       {workspace && <KnowledgeDialog space={{ id: workspace, name }} edit={mine} open={!!knowing} onClose={() => setKnowing(null)} start={knowing ?? undefined} recording={measurementId} groups={groups} />}
-    </div>
+    </>
   )
 }
 

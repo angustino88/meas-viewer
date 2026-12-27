@@ -1289,21 +1289,20 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .results-head { display: flex; align-items: center; gap: 14px; flex: none; height: 34px; padding: 0 6px 0 12px; }
 .results-head b { font-weight: 600; }
 
-.assistant { display: flex; height: 100%; }
-.assistant-list { display: flex; flex-direction: column; gap: 6px; flex: none; width: 220px; padding: 8px; border-right: 1px solid var(--line); }
+.assistant-list { display: flex; flex-direction: column; gap: 6px; height: 100%; padding: 8px; }
 .assistant-list ul { flex: 1; min-height: 0; margin: 0 -8px; padding: 0 8px; overflow: auto; list-style: none; }
-.assistant-list li button { display: grid; justify-content: stretch; gap: 0; width: 100%; height: auto; padding: 4px 8px; background: none; border-color: transparent; text-align: left; font-weight: 400; }
+.assistant-list li button { display: grid; justify-content: stretch; gap: 0; width: 100%; height: auto; padding: 4px 8px; background: none; border-color: transparent; text-align: left; font-weight: 400; white-space: normal; overflow-wrap: anywhere; }
+.assistant-list li .name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; white-space: normal; }
 .assistant-list li button:hover { background: var(--raised); }
 .assistant-list [aria-pressed='true'], .assistant-list li [aria-pressed='true']:hover { background: var(--select); }
-.assistant > .empty { flex: 1; }
-.assistant-ask { display: grid; align-content: start; gap: 8px; flex: 1; max-width: 760px; padding: 12px 16px; overflow: auto; }
+.assistant-ask { display: grid; align-content: start; gap: 8px; max-width: 760px; padding: 12px 16px; }
 .assistant-ask p { margin: 0; }
 .assistant-ask .folder-tags { max-height: 90px; overflow: auto; }
 .assistant-ask textarea { width: 100%; }
 .examples { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .ask-row { display: flex; align-items: center; gap: 12px; }
 .ask-row .ai-where { flex: 1; margin: 0; }
-.assistant-answer { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.assistant-answer { display: flex; flex-direction: column; height: 100%; }
 .answer-head { display: flex; align-items: center; gap: 8px; flex: none; min-height: 38px; padding: 4px 8px 4px 16px; }
 .answer-tags { margin: 0; padding: 0 16px 6px; }
 .answer-head h3 { flex: 1; min-width: 0; margin: 0; overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }

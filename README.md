@@ -1970,6 +1970,8 @@ on the original samples, and the AI gets the result. After 12 steps at most, or 
 - The browser asks for each step, so the assistant works while the recording is open in a tab. When it is closed, it goes on the next time that the person who asked opens the recording.
 - Everybody in the workspace can read the questions. Only who asked can stop and continue. Who asked, and who can edit the workspace, can delete.
 - A recording has up to 100 questions. They are deleted with the recording.
+- The list of questions can be made wider with the line next to it, up to 70% of the panel. It shows three lines of a question, and all of it under the mouse. The width is
+  kept until the page is loaded again.
 
 **What is sent:** the question, the format, length and number of signals, the time that is visible, signals in the graph with names, messages, units, comments and states, the texts
 of the first 20 bookmarks, causes that were ruled out with their reasons, the names of automatic checks with a hit, up to 5 solved cases whose pattern is in the recording (title, pattern, symptom, cause and fix), and the results in the table above. So, unlike the suggestions, it also sends single computed values, such as a maximum, and the times when states change.
