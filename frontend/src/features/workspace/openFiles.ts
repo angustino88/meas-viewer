@@ -70,20 +70,32 @@ export function openFile(file: OpenFile) {
   show(file.id)
 }
 
-/** Opens files in place of those that were open, and shows the first one. */
+/** Opens several files at once, each as this user has left it, and shows the first of them. Those that are open already stay as long as there is room. */
+export function openInTabs(chosen: OpenFile[]) {
+  if (!chosen.length) return
+  const files = chosen.slice(0, MOST_FILES).map(plain)
+  const now = openedFiles()
+  const added = files.filter((f) => !now.some((x) => x.id === f.id))
+  // Those that were opened first make room, but none that was chosen.
+  const others = now.filter((f) => !files.some((x) => x.id === f.id))
+  const closed = others.slice(0, Math.max(now.length + added.length - MOST_FILES, 0))
+  useOpenFiles.setState({ files: [...now.filter((f) => !closed.includes(f)), ...added], linked: false, lost: NOTHING, user: me() })
+  show(files[0]!.id)
+}
+
+/** Opens files in place of those that were open, all with the same signals and view, and shows the first one. */
 export function openTogether(files: OpenFile[]) {
   if (!files.length) return
   useOpenFiles.setState({ files: files.slice(0, MOST_FILES).map(plain), linked: true, lost: NOTHING, user: me() })
   show(files[0]!.id)
 }
 
-/** Opens more files next to the shown one, and shows the first of them. */
-export function addFiles(shown: OpenFile, more: OpenFile[]) {
+/** Opens more files next to the shown one, and shows the first of them. `linked`: all with the same signals and view. */
+export function addFiles(shown: OpenFile, more: OpenFile[], linked: boolean) {
   const now = filesWith(shown.id)
   const added = more.filter((f) => f.id !== shown.id && !now.some((x) => x.id === f.id)).map(plain)
   if (!added.length) return
-  if (!now.length) useOpenFiles.setState({ files: [plain(shown)], linked: true, lost: NOTHING, user: me() })
-  useOpenFiles.setState((s) => ({ files: [...s.files, ...added].slice(0, MOST_FILES) }))
+  useOpenFiles.setState((s) => ({ files: [...(now.length ? now : [plain(shown)]), ...added].slice(0, MOST_FILES), linked, lost: linked && s.linked && now.length ? s.lost : NOTHING, user: me() }))
   show(added[0]!.id)
 }
 

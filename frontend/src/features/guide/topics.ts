@@ -41,7 +41,7 @@ export const TOPICS: Topic[] = [
       '**Become a member**, for visitors on this page and behind their name at the top right, asks an administrator for more storage, more signals at once, several workspaces, sharing, the pin and the AI.',
       'The bell at the top right says what is new: an answer, somebody who shares with you, or who asks you for something. Click your name beside it to choose which e-mails you get.',
       '**New folder** makes a folder with a color and tags, which everybody in the workspace sees. Drag recordings into it. The search looks in all folders.',
-      'Tick several recordings to move, keep or delete them together. **Recently deleted**, in the menu with the workspaces, brings them back.',
+      'Tick several recordings to open them all at once with **Open in tabs**, or to move, keep or delete them together. **Recently deleted**, in the menu with the workspaces, brings them back.',
       'The arrow in the row of a recording downloads the file as it was uploaded. The viewer does not change it, but deletes it some time after it was last opened, so keep your original file.',
       '**Databases** above the list opens DBC, ARXML, KCD and SYM files, and shows what is different between two versions, also for only one node, and which displays and checks need new names. Colleagues can review it with comments, and **Collaborate** goes through it together.',
       'Something is wrong or missing, or you need help? **Feedback**, at the top of every page, sends it to the administrators, also with pictures. You find their answers there under **Your requests**.',
@@ -58,7 +58,7 @@ export const TOPICS: Topic[] = [
       'The round play button below the graph, or `Shift` `Space`, moves P1 through the recording.',
       'The wheel zooms the time, dragging zooms to a rectangle, and a double-click shows everything again.',
     ],
-    tips: ['The **+** next to the tabs opens more files. The tabs, or `Alt` `PageDown`, change the file, and the button with the numbers, such as **3 / 10**, lists all open files. With **Same signals and view**, the signals and the time stay the same.', 'Removed too much? `Ctrl` `Z` brings signals back.', '`Shift` `S` saves the graph as a picture, `Shift` `R` as a video in which P1 moves.', 'Names are cut? Drag the line between the names and the curves.', '`F` fits the curves into their lanes, `Backspace` goes back one zoom, and `F1` shows all keys.'],
+    tips: ['The **+** next to the tabs opens more files. `Ctrl` and a click on a name in the list opens the file in a new tab of the browser. The tabs, or `Alt` `PageDown`, change the file, and the button with the numbers, such as **3 / 10**, lists all open files. With **Same signals and view**, the signals and the time stay the same.', 'Removed too much? `Ctrl` `Z` brings signals back.', '`Shift` `S` saves the graph as a picture, `Shift` `R` as a video in which P1 moves.', 'Names are cut? Drag the line between the names and the curves.', '`F` fits the curves into their lanes, `Backspace` goes back one zoom, and `F1` shows all keys.'],
     open: { label: 'Search signals', run: command('search') },
   },
   {

@@ -96,7 +96,7 @@ export function FilesPage({ at }: { at: Place | null }) {
   const last = useRef<string | null>(null)
   useEffect(() => { setChosenIds(new Set()); last.current = null }, [space?.id, folder?.id])
   useEffect(() => setTag(null), [space?.id])
-  const choosable = found?.filter((m) => m.mine) ?? []
+  const choosable = found?.filter(canChoose) ?? []
   const selected = choosable.filter((m) => chosenIds.has(m.id)) // not those that the search hides
   const select = (id: string, on: boolean, shift: boolean) => { setChosenIds((now) => toggle(now, choosable.map((m) => m.id), id, on, last.current, shift)); last.current = id }
   const [refused, setRefused] = useState<string | null>(null)
@@ -233,6 +233,9 @@ export function FilesPage({ at }: { at: Place | null }) {
   )
 }
 
+/** What can only be viewed can still be opened together with others. */
+const canChoose = (m: Measurement) => m.mine || m.status === 'READY'
+
 /** For others in the workspace. */
 function CopyLink({ hash }: { hash: string }) {
   const [copied, setCopied] = useState(false)
@@ -303,11 +306,11 @@ function FileRow({ m, space, home, open: openHome, folders, targets, choose, cho
     <tr className={`${m.status === 'READY' ? 'ready' : ''} ${chosen ? 'chosen' : ''}`} draggable={!!dragged} onDragStart={(e) => { if (dragged) drag(e.dataTransfer, dragged()) }}>
       <td>
         <div className="file-name">
-          {m.mine && <input type="checkbox" aria-label={`Select ${m.filename}`} checked={chosen} onChange={(e) => select(m.id, e.target.checked, (e.nativeEvent as MouseEvent).shiftKey)} />}
+          {canChoose(m) && <input type="checkbox" aria-label={`Select ${m.filename}`} checked={chosen} onChange={(e) => select(m.id, e.target.checked, (e.nativeEvent as MouseEvent).shiftKey)} />}
           <FormatBadge format={m.format} />
           <div>
           {m.status === 'READY'
-            ? <button type="button" className="link" title="Open it in a tab" onClick={() => openFile(m)}>{m.filename}</button>
+            ? <a className="link" href={`#/m/${m.id}`} draggable={false} title="Open it in a tab. With Ctrl, in a new tab of the browser" onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); openFile(m) }}>{m.filename}</a>
             : <span>{m.filename}</span>}
           {m.video && <span className="tag" title={`${m.video.filename}. It is in the Video tab of the recording`}><Icon name="video" size={13} /> Video</span>}
           {home && openHome && <FolderTag of={home} open={openHome} />}

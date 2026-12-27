@@ -445,7 +445,7 @@ one. Click its name above the list of files to go to another one or to create on
 | Put recordings into a folder | **New folder**, then drag them there, or tick them and use **Move to** |
 | Download a recording | The arrow in its row. You get the file exactly as it was uploaded, also when it could not be read. For single signals, open it and use **Export** |
 | Move a recording to another workspace | The folder in its row. Bookmarks, computed signals, DBC and ARXML files go with it |
-| Change several recordings | Tick them, with `Shift` all up to the last one. Then move, keep, check or delete them together |
+| Change several recordings | Tick them, with `Shift` all up to the last one. Then open, move, keep, check or delete them together. With **Can view**, they can be opened |
 | Go back to the start of the workspace | **Meadas** at the top left of a page. **All files** goes back to the folder that was open |
 | Rename or delete it | **Share**. Deleting takes all of its recordings with it. The first workspace stays |
 | Restore what was deleted | **Undo**, or later **Recently deleted** in the menu with the workspaces |
@@ -722,7 +722,8 @@ recording shows it at the top. The cross hides it for this recording, in this br
 | Find the frequency of a vibration | Select the signal and press `Shift` `Q` |
 | Read the samples as a table | `Shift` `L`. Click a row to put the probe on it |
 | See the car drive | `Shift` `V` opens **Vehicle**, `Shift` `Space` plays and pauses. Click the path to put P1 there |
-| Look at the same signals in several files, one at a time | Tick the files in the list and **Open together**, or `Shift` `O`, see [Several files in one window](#several-files-in-one-window) |
+| Open several files at once, each with its own signals | Tick the files in the list and **Open in tabs** |
+| Look at the same signals in several files, one at a time | Tick the files in the list and **Open with same signals**, or `Shift` `O`, see [Several files in one window](#several-files-in-one-window) |
 | Change to the next or previous open file | `Alt` `PageDown` and `Alt` `PageUp`, or click its tab |
 | Compare recordings | `Shift` `A` or **Compare** |
 | Watch the video of the recording | `Shift` `M` opens **Video**. It follows the probe that was moved last, and plays along with P1 |
@@ -800,14 +801,17 @@ are compared, or the number of a request.
 Every recording that you open gets a tab, and only one is shown at a time. **All files** is the first tab: it goes back to the list, and the others stay.
 Click a tab, or press `Alt` `PageDown` and `Alt` `PageUp`, to change to another one. The **+** next to the tabs (`Shift` `O`) opens more files.
 Up to 20 files can be open. One more closes the oldest tab. Closing a tab does not delete the file.
+`Ctrl` and a click on a name in the list opens the file in a new tab of the browser, which has its own files.
 
 Long names that are nearly the same are shortened in the tabs: what at least three quarters of the files share at the start is left out, and what all of these share at the end, so
 `2026-03-12_ProjectX_BrakeTest_Run_03.blf` is **…Run_03**. When all files have the same format, it is not repeated in each of these tabs. The button with the numbers, such as
 **3 / 10**, opens a list of all open files with their whole names and a search. The arrow keys and `Enter` work there too.
 
-Without the tick at **Same signals and view**, every file opens as you left it. With it, all files have one view. **Open together**, for files
-that are ticked in the list, switches it on, and so does the **+** when only one file is open. These things then go along to the next file: the signals with their lanes, colors, limits and Y axes that were scaled by hand, the time
+Without the tick at **Same signals and view**, every file opens as you left it. With it, all files have one view. These things then go along to the next file: the signals with their lanes, colors, limits and Y axes that were scaled by hand, the time
 range, the probes, the selected signals, and the panel below with its choices. Whatever is changed in one file is changed in all of them.
+
+For files that are ticked in the list, **Open in tabs** switches it off and keeps the tabs that are open, and **Open with same signals** switches it on and
+replaces them. The window of the **+** has the tick too.
 
 - Signals are found by their names, also between MF4 files and CAN logs. A CAN log needs its DBC or ARXML file for that.
 - The tabs say which signals the shown file does not have. They come back with the next file that has them.

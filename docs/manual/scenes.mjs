@@ -202,7 +202,7 @@ export const SCENES = {
     await files('drives')
     await page.getByRole('button', { name: /^Examples/ }).click()
     await page.getByRole('button', { name: 'My recordings' }).waitFor()
-    await page.waitForSelector('button:has-text("vehicle.blf")')
+    await page.waitForSelector('a:has-text("vehicle.blf")')
   },
   folder: async ({ files, page, dialog, button }) => {
     await files('drives')
@@ -404,7 +404,7 @@ export const SCENES = {
     await size(1240, 640)
     await files('drives')
     for (const name of ['motorway.blf', 'city.blf', 'country_road.blf']) await page.check(`[aria-label="Select ${name}"]`)
-    await button('Open together').click()
+    await button('Open with same signals').click()
     await page.waitForSelector('.file-tabs')
     await settle()
     await open('city', { lanes: ['VehicleSpeed', 'LongAccel', 'BrakePressure'], view: [50, 75], p1: 60.9 })

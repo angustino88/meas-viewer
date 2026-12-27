@@ -227,11 +227,14 @@ Your administrator can set other times and sizes.
 
 Tick the recordings in the list. With `Shift`, all up to the last one are ticked. Then you can:
 
-- **Open together:** look at them one after the other with the same signals, see [Files as tabs](#tabs)
+- **Open in tabs:** open all of them at once, each in its own tab with its own signals, see [Files as tabs](#tabs)
+- **Open with same signals:** look at them one after the other with the same signals and the same time
 - **Move to** a [folder](#folders), or another workspace. Bookmarks, computed signals, DBC files and names of the diagnostics go with them
 - **Keep** them, **Check again**, or **Delete** them
 
 ![Three recordings are ticked](select-files.png)
+
+In a workspace that you can only view, and in the examples, you can tick recordings too. Then there are only the buttons to open them.
 
 The symbols at the end of a row do the same for one recording. They can also download the original file, and share this one recording with everyone who can sign in, to view only.
 
@@ -597,11 +600,19 @@ Every recording that you open gets a tab at the top of the window. Click a tab t
 
 ![Three test drives as tabs, with the same signals](file-tabs.png)
 
-1. Click a file in the list. It opens in a tab.
-2. Click **All files**, and open the next one. Or click the **+** next to the tabs, and tick more files.
-3. The cross closes a tab. The file is not deleted.
+**Open several files at once:**
 
-**The same signals in all files.** Tick **Same signals and view** at the right end of the tabs. Then the signals, the time range, the probes and the panel stay the same when you change the tab, and what you change in one file is changed in all of them. Without the tick, every file opens as you left it. When you tick several files in the list and click **Open together**, this is on from the start.
+1. Tick the files in the list.
+2. Click **Open in tabs**. Each file gets its own tab, and the first one is shown. Files that were open before stay open.
+3. Click a tab to change to its file. The cross closes a tab. The file is not deleted.
+
+You can also click one file after the other in the list, or click the **+** next to the tabs and tick more files.
+
+**Each tab on its own.** Every file opens as you left it, with its own signals, time range and panels. What you change in one tab does not change the others.
+
+**The same signals in all files.** Tick **Same signals and view** at the right end of the tabs, or in the window of the **+**. Then the signals, the time range, the probes and the panel stay the same when you change the tab, and what you change in one file is changed in all of them. When you tick several files in the list and click **Open with same signals**, this is on from the start, and the files take the place of those that were open.
+
+**In a new tab of the browser.** Hold `Ctrl` and click the name of a file in the list. This helps when you have two screens.
 
 **Many files.** The names of recordings are often long, and nearly the same. Then the tabs show only the part that is different, for example **…Run_03**. Point at a tab to see the whole name.
 
@@ -610,8 +621,8 @@ The button with the numbers, for example **3 / 10**, says that the third of ten 
 ![Ten files are open. The list shows their whole names](file-list.png)
 
 - `Alt` `PageDown` and `Alt` `PageUp` go to the next and the previous file.
-- The tabs have the order of the list of files. Click **File** above that list to sort it by name before you click **Open together**.
-- Up to 20 files can be open. When you open one more, the oldest tab closes.
+- The tabs have the order of the list of files. Click **File** above that list to sort it by name before you click **Open in tabs**.
+- Up to 20 files can be open. When you open more, the oldest tabs close.
 - Each window of the browser has its own tabs.
 
 ## Compare in one graph {#compare}
