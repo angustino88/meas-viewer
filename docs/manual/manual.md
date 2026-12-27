@@ -1626,7 +1626,7 @@ Something is wrong, you miss something, or you do not know how to go on? Tell th
 
 ## Your requests {#feedback-requests}
 
-**Feedback**, **Your requests** lists all that you have sent, and its state: **New**, **Planned**, **In progress**, **Done** or **Declined**. Click a title to read the answers, and to write a comment, also with pictures. Click a picture to see it in full size.
+**Feedback**, **Your requests** lists all that you have sent, and its state: **New**, **Planned**, **In progress**, **Done** or **Declined**. Each kind and each state has its own color. Click a title to read the answers, and to write a comment, also with pictures. Click a picture to see it in full size.
 
 Each request has a number, such as **#12**. Name it when you talk to an administrator, or send the address of the open request. A number is never used again.
 
@@ -1672,6 +1672,8 @@ You can also choose the role of each person in the list **People and roles**, wi
 **Feedback board**, at the top of **Administration**, has the [feedback](#feedback) of everyone. You also get there with **Feedback**, **Board**. The number on the button **Feedback** includes the requests that are new or wait for an answer.
 
 ![The board with the requests of everyone](feedback-board.png)
+
+Each column has the color of its state. The label at the top of a card says the kind, also with a color: **Bug** is red, **New feature** pink, **Improvement** light green, and **Support** light blue.
 
 1. Drag a card to another column to change its state. The person sees it.
 2. Click a card to read it, and to answer. There you can also choose the **State**, the **Priority**, who it is **Assigned to**, and the **Kind**.

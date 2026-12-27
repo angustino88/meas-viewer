@@ -4,9 +4,9 @@ import { useMe } from '../login/Login'
 import { UserMenu } from '../account/UserMenu'
 import { BoardView } from './BoardView'
 import { FeedbackButton } from './FeedbackButton'
-import { addressOf, KINDS, nameOf } from './feedback'
+import { addressOf, nameOf } from './feedback'
 import { useOwn } from './queries'
-import { RequestDialog, StateTag } from './RequestDialog'
+import { KindTag, RequestDialog, StateTag } from './RequestDialog'
 import { openFeedback } from './state'
 
 const date = (text: string) => new Date(text).toLocaleDateString('en-GB', { dateStyle: 'medium' })
@@ -59,7 +59,7 @@ function Own({ open }: { open: (number: number) => void }) {
             <tr key={x.id}>
               <td className="muted">{nameOf(x)}</td>
               <td><button type="button" className="link feedback-title" onClick={() => open(x.number)}>{x.title}</button>{x.unseen && <span className="news-count" title="The state has changed, or there is an answer">Updated</span>}</td>
-              <td><span className="feedback-kind"><Icon name={KINDS[x.kind].icon} /> {KINDS[x.kind].label}</span></td>
+              <td><KindTag kind={x.kind} /></td>
               <td><StateTag state={x.state} /></td>
               <td className="right">{x.comments || '–'}</td>
               <td className="right">{date(x.created_at)}</td>

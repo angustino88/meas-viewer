@@ -523,6 +523,7 @@ Both lists and the AI usage can be saved as CSV, and the whole report can be pri
 
 Administrators work on them on the board, under **Administration**, **Feedback board**. It has the columns **New**, **Planned**, **In progress**,
 **Done** and **Declined**. Drag a card to another column, or click it to answer and to choose the state, the priority, the kind, and who it is assigned to.
+Each state and each kind has its own color, here and in **Your requests**: states are filled, kinds are light and have an icon.
 
 - Only the person who has sent a request and the administrators can read it, because it can be about a private recording. The person does not see
   the priority or who works on it.

@@ -7,6 +7,8 @@
  * - Amber and red (--warning, --critical): a problem.
  * - The colors of people belong to who works together in a session. They only fill labels with a name, never a curve.
  * - The colors of folders are chosen by people. They are only on the page with all files, where there are no curves.
+ * - The colors of feedback say its kind (--kind, light with an icon) and its state (--state, filled). They are only on the pages with
+ *   the feedback, where there are no curves. A bug is a problem, so it is red, and what is in progress or done is teal or green as everywhere.
  * Elsewhere there is no blue, because it looks like the first curve.
  * No color stands alone: there is always a text, an icon or a shape that says the same.
  * How well they can be read is tested in colors.test.ts: 4.5:1 for text, 3:1 for curves, icons, fields and what is filled.
@@ -50,6 +52,10 @@
   /* Folders, see features/files/folders.ts. Always with an icon and a name. */
   --folder-grey: #66727e; --folder-red: #c93a3a; --folder-orange: #c95502; --folder-yellow: #a07800;
   --folder-green: #1d7f3c; --folder-blue: #1f6fd0; --folder-purple: #6a4ce2; --folder-pink: #c4247f;
+  /* Feedback, see features/feedback/RequestDialog.tsx. Always with the word. */
+  --state-new: #1f6fd0; --state-planned: #6a4ce2; --state-declined: #5b6772; --on-state: #ffffff;
+  --kind-feature: #a51c69; --kind-feature-soft: #fbe2ef; --kind-improvement: #4d5a00; --kind-improvement-soft: #ebf1c8;
+  --kind-support: #1a5c93; --kind-support-soft: #dcebf9;
 }
 :root[data-theme='dark'], .login {
   color-scheme: dark;
@@ -81,6 +87,9 @@
   --person-5: #5fcf8d; --person-6: #d08a48; --on-person: #0f1419;
   --folder-grey: #97a4b1; --folder-red: #f2706c; --folder-orange: #ee8140; --folder-yellow: #dcb13c;
   --folder-green: #5cc078; --folder-blue: #5da2f2; --folder-purple: #a797f5; --folder-pink: #f06fb5;
+  --state-new: #5da2f2; --state-planned: #a797f5; --state-declined: #97a4b1; --on-state: #0f1419;
+  --kind-feature: #f58cc4; --kind-feature-soft: #45223a; --kind-improvement: #c9d65a; --kind-improvement-soft: #31371a;
+  --kind-support: #8fc3f5; --kind-support-soft: #1d3349;
 }
 
 * { box-sizing: border-box; }
@@ -1691,20 +1700,28 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .feedback-sent svg { margin-top: 2px; }
 .feedback-page main.wide { max-width: 1700px; }
 .feedback-title { font-weight: 600; white-space: normal; text-align: left; }
-.feedback-kind, .feedback-state { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; white-space: nowrap; }
-.feedback-state { padding: 0 8px; background: var(--raised); border-radius: 4px; font-size: 13px; font-weight: 600; line-height: 22px; }
-.feedback-state.active { background: var(--on-soft); color: var(--on-text); }
-.feedback-state.done { background: var(--good-soft); color: var(--good); }
+.feedback-kind, .feedback-state { display: inline-flex; align-items: center; gap: 5px; padding: 0 8px; border-radius: 4px; font-size: 13px; font-weight: 600; line-height: 22px; vertical-align: middle; white-space: nowrap; }
+.feedback-kind { padding-left: 6px; }
+.feedback-kind.bug { background: var(--critical-soft); color: var(--critical); }
+.feedback-kind.feature { background: var(--kind-feature-soft); color: var(--kind-feature); }
+.feedback-kind.improvement { background: var(--kind-improvement-soft); color: var(--kind-improvement); }
+.feedback-kind.support { background: var(--kind-support-soft); color: var(--kind-support); }
+:is(.feedback-state, .board section).new { --state: var(--state-new); }
+:is(.feedback-state, .board section).planned { --state: var(--state-planned); }
+:is(.feedback-state, .board section).active { --state: var(--on-text); }
+:is(.feedback-state, .board section).done { --state: var(--good); --on-state: var(--on-good); }
+:is(.feedback-state, .board section).declined { --state: var(--state-declined); }
+.feedback-state { background: var(--state); color: var(--on-state); }
 .board { display: grid; grid-template-columns: repeat(5, minmax(200px, 1fr)); gap: 12px; align-items: stretch; min-height: 300px; overflow-x: auto; }
-.board section { min-width: 0; padding: 10px; background: var(--raised); border: 1px solid transparent; border-radius: 6px; }
+.board section { min-width: 0; padding: 10px; background: var(--raised); border: 1px solid transparent; border-radius: 6px; box-shadow: inset 0 3px var(--state); }
 .board section.over { border: 1px dashed var(--text); }
-.board h3 { margin-bottom: 10px; font-size: 15px; font-weight: 600; }
-.board h3 .muted { margin-left: 4px; font-weight: 400; }
+.board h3 { display: flex; align-items: center; gap: 8px; margin: 3px 0 10px; font-size: 15px; font-weight: 600; }
+.board h3 .muted { font-weight: 400; }
 .board ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .board section > .link { margin-top: 10px; }
 .board-card { display: grid; justify-items: start; justify-content: stretch; gap: 4px; width: 100%; height: auto; padding: 9px 11px; border-radius: 6px; font-weight: 400; text-align: left; white-space: normal; overflow-wrap: anywhere; }
 .board-card b { font-weight: 600; }
-.board-kind { display: flex; align-items: center; gap: 5px; width: 100%; color: var(--text-2); font-size: 13px; }
+.board-kind { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; width: 100%; white-space: nowrap; color: var(--text-2); font-size: 13px; }
 .board-kind .high, .board-kind .low { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; }
 .board-kind .high { color: var(--warning); font-weight: 600; }
 .board-waiting { padding: 0 7px; background: var(--warning-soft); color: var(--warning); border-radius: 4px; font-size: 13px; font-weight: 600; }

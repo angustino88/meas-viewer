@@ -3,6 +3,7 @@ import type { BoardRow, FeedbackKind, FeedbackState } from '../../api/types'
 import { Icon, Notice, Spinner } from '../../shared/ui'
 import { type BoardFilter, columnsOf, entries, KINDS, nameOf, NO_FILTER, numberIn, STATES } from './feedback'
 import { useBoard, useChange } from './queries'
+import { KindTag, StateTag } from './RequestDialog'
 
 const TYPE = 'application/x-meadas-request' // so that nothing else can be dropped here
 const SHOWN = 15 // of what is done or declined, at first
@@ -43,11 +44,11 @@ export function BoardView({ open }: { open: (number: number) => void }) {
           const closed = state === 'done' || state === 'declined'
           const shown = closed && !all ? rows.slice(0, SHOWN) : rows
           return (
-            <section key={state} aria-label={STATES[state]} className={over === state ? 'over' : ''}
+            <section key={state} aria-label={STATES[state]} className={over === state ? `${state} over` : state}
               onDragOver={(e) => { if (e.dataTransfer.types.includes(TYPE)) { e.preventDefault(); setOver(state) } }}
               onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(null) }}
               onDrop={(e) => drop(e, state)}>
-              <h3>{STATES[state]} <span className="muted">{rows.length}</span></h3>
+              <h3><StateTag state={state} /> <span className="muted">{rows.length}</span></h3>
               <ul>{shown.map((x) => <li key={x.id}><Card x={x} open={open} /></li>)}</ul>
               {!rows.length && <p className="empty small">Nothing here</p>}
               {shown.length < rows.length && <button type="button" className="link small" onClick={() => setAll(true)}>Show {rows.length - shown.length} more</button>}
@@ -61,11 +62,10 @@ export function BoardView({ open }: { open: (number: number) => void }) {
 }
 
 function Card({ x, open }: { x: BoardRow; open: (number: number) => void }) {
-  const kind = KINDS[x.kind]
   return (
     <button type="button" className="board-card" draggable onClick={() => open(x.number)}
       onDragStart={(e) => { e.dataTransfer.setData(TYPE, x.id); e.dataTransfer.effectAllowed = 'move' }}>
-      <span className="board-kind"><Icon name={kind.icon} size={14} /> {kind.label} <span>{nameOf(x)}</span>{x.priority !== 'normal' && <span className={x.priority}><Icon name={x.priority === 'high' ? 'up' : 'down'} size={13} /> {x.priority === 'high' ? 'High' : 'Low'}</span>}</span>
+      <span className="board-kind"><KindTag kind={x.kind} /> <span>{nameOf(x)}</span>{x.priority !== 'normal' && <span className={x.priority}><Icon name={x.priority === 'high' ? 'up' : 'down'} size={13} /> {x.priority === 'high' ? 'High' : 'Low'}</span>}</span>
       <b>{x.title}</b>
       {x.waiting && <span className="board-waiting">Waits for an answer</span>}
       <span className="muted small">{x.by}, {date(x.created_at)}{x.comments > 0 && <span className="board-comments" title={`${x.comments} comment${x.comments === 1 ? '' : 's'}`}><Icon name="comment" size={13} /> {x.comments}</span>}</span>
