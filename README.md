@@ -139,11 +139,12 @@ The browser and the backend both need to reach `login.microsoftonline.com`.
 ### Company proxy
 
 If signing in ends with "The server cannot reach Microsoft to check the login", the reason is in `docker compose logs backend`.
-The backend does not use the proxy settings of your PC, nor those of Docker in `~/.docker/config.json`, so set them in `.env`, then run `docker compose up --build -d`:
+The backend does not use the proxy settings of your PC or your terminal, nor those of Docker in `~/.docker/config.json`, so set them in `.env`, then run `docker compose up --build -d`:
 
-- **`HTTPS_PROXY`**: the address of the proxy, for example `http://proxy.example.com:8080`.
+- **`BACKEND_HTTPS_PROXY`**: the address of the proxy, for example `http://proxy.example.com:8080`.
   `localhost` is the container itself there. For a proxy on the server, use the address that containers reach it at, often `http://172.17.0.1:3128`.
-- **`NO_PROXY`**: hosts that are reached without it, with commas between them. Leave it empty if there are none.
+- **`BACKEND_NO_PROXY`**: hosts that are reached without it, with commas between them. `example.com` includes `ai.example.com`, and `*.example.com` does not work.
+  Leave it empty if there are none.
 - **`COMPANY_CA_FILE`**: only if the log says `CERTIFICATE_VERIFY_FAILED`. The proxy then inspects HTTPS and replaces the certificate
   of Microsoft with one of the company. Put the **root certificate** of the company into the folder `certs`, which Git ignores, and set
   `COMPANY_CA_FILE=./certs/company-ca.crt`. Get the file from your IT department, because the server trusts everything it signs.
@@ -1757,7 +1758,7 @@ OpenAI (`POST …/v1/chat/completions`), as vLLM, Ollama, LiteLLM and most gatew
 | `AI_LIST_CHARS` | Length of the list of signals in one question. 40,000 characters are about 15,000 tokens. Use less for a model with a small context |
 | `AI_MAX_TOKENS` | Most tokens of one answer, 4,000 if not set. More for a model that thinks before it answers. 0: no limit |
 | `AI_DAY_TOKENS` | Tokens that each member can use in a day with `AI_API_KEY`, questions and answers together. 0, if not set: no limit |
-| `NO_PROXY` | Host of the endpoint, if it is inside of the company but `HTTPS_PROXY` is set |
+| `BACKEND_NO_PROXY` | Host of the endpoint, if it is reached without the [proxy](#company-proxy) but `BACKEND_HTTPS_PROXY` is set |
 
 Then run `docker compose up -d`. `localhost` is the container itself there: for a server on the same PC, use the name of the PC, or
 `host.docker.internal` with Docker Desktop. A certificate of the company is trusted with [`COMPANY_CA_FILE`](#company-proxy).
@@ -1785,7 +1786,7 @@ an endpoint that wants a key then refuses everybody without an own one.
 **A model router of the company** works too. If it is only reached through the proxy, and needs the certificate of the company:
 
 ```
-HTTPS_PROXY=http://proxy.example.com:8080
+BACKEND_HTTPS_PROXY=http://proxy.example.com:8080
 COMPANY_CA_FILE=./certs/company-ca.crt
 AI_BASE_URL=https://router.example.com/api/v3
 AI_MODEL=name-of-the-model
