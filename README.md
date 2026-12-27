@@ -1479,7 +1479,8 @@ objects, signs and lines, the color of a light, and every other state.
 - **Keep these signals** remembers it for other recordings, and **Save mapping** writes it in the column `values`.
 
 A number without a text is never guessed. For the color of a light, the reference point of an object and measured or predicted, the signal
-is not used until you choose a meaning, and a note says so.
+is not used until you choose a meaning, and a note says so. Notes and errors of the view can be closed: the same ones stay away until the
+recording is opened again. Without a picture of the car, a line still says that other signals are needed.
 
 #### Several sensors
 
@@ -1838,7 +1839,8 @@ there the answer is wrong when the AI gives one a high likelihood.
 - Only invented recordings are sent. The script has a database and files of its own, deletes them at the end, and does not touch the data of the server.
 - For your own recordings and knowledge, use **Standard questions** in the [knowledge](#knowledge).
 
-Members have **Ask the AI** in three places. It only suggests, and you decide:
+Members have **Ask the AI** in three places. It only suggests, and you decide. While it works, a moving bar and the seconds show that it still
+goes on. Where the system is set to show no animations, the bar only fades:
 
 - **Search in other recordings**, when it asks which signals are the same. The suggestions are marked with `AI` and say why. None is chosen
   by itself: choose it if it is right, then click **Use and go on**. After that it is remembered.

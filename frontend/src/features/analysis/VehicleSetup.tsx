@@ -4,10 +4,11 @@ import { api } from '../../api/client'
 import { queryClient } from '../../api/queryClient'
 import type { AiVehicle, Group, SensorOptions, SignalInfo, VehicleOptions, VehicleSetup as Setup } from '../../api/types'
 import { download } from '../../shared/download'
-import { IconButton, Notice, Spinner } from '../../shared/ui'
+import { IconButton, Notice } from '../../shared/ui'
 import { LearnedDialog } from '../spaces/LearnedDialog'
 import { canEdit, spaceOf, useSpaces } from '../spaces/spaces'
 import { signalsOf } from '../workspace/compare'
+import { AiWaiting } from './AiWaiting'
 import { AiWhere } from './AiWhere'
 import { askInputs, labelOf, missedOf, signalOf, useAi, withInputs } from './ai'
 import { MeaningEditor } from './MeaningEditor'
@@ -132,7 +133,7 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
           <ul>{known.map((x) => <li key={x.input}>{labelOf(x.input)}: {x.people === 1 ? '1 person' : `${x.people} people`}</li>)}</ul>
         </div>
       )}
-      {ai.isPending && <Spinner label="The AI looks for signals. This can take a minute" />}
+      {ai.isPending && <AiWaiting>{byAi ? 'Step 2 of 2: the AI looks for what is around the car' : 'Step 1 of 2: the AI looks for the signals of the car. This can take a minute'}</AiWaiting>}
       {byAi && (byAi.found.length > 0 || ai.isSuccess) && (
         <div className="mapping-problems ai-found" role="status">
           {(byAi.found.length > 0 || byAi.of > 0) && <b>{byAi.found.length ? 'The AI has added these signals. It can be wrong, so please check each one' : 'The AI has found no more signals'}</b>}
@@ -140,7 +141,7 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
           {missedOf(byAi) && <p className="muted small">{missedOf(byAi)}</p>}
         </div>
       )}
-      {failed && <Notice tone="error">{failed}</Notice>}
+      {failed && <Notice tone="error" onClose={() => { setError(null); for (const x of [keep, suggest, ai]) if (x.error) x.reset() }}>{failed}</Notice>}
       {problems.length > 0 && (
         <div className="mapping-problems">
           <b>{problems.length === 1 ? 'One line of the mapping was not used' : `${problems.length} lines of the mapping were not used`}</b>

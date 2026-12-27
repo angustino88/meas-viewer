@@ -6,6 +6,7 @@ import { download } from '../../shared/download'
 import { formatSeconds } from '../../shared/format'
 import { Icon, type IconName, IconButton, Notice, Spinner } from '../../shared/ui'
 import { useAi } from '../analysis/ai'
+import { AiWaiting } from '../analysis/AiWaiting'
 import { AiWhere } from '../analysis/AiWhere'
 import { reloadBookmarks } from '../analysis/bookmarks'
 import { useSpaces } from '../spaces/spaces'
@@ -144,7 +145,7 @@ function Answer({ id, place, know }: { id: string; place: Place; know: OpenKnowl
           <h4>What the assistant did</h4>
           <div ref={list}>
             {x.steps.map((s) => <Step key={s.id} step={s} open={open.has(s.id)} toggle={(on) => toggle(s.id, on)} groups={groups} know={know} />)}
-            {running && <p className="next-step"><Spinner label={!x.mine ? `${x.by} has asked this, and it is not finished` : waiting ? 'Reading the recording' : x.steps.length >= x.most_steps ? 'Writing the report' : 'The AI thinks about the next step'} /></p>}
+            {running && <div className="next-step"><AiWaiting timed={false}>{!x.mine ? `${x.by} has asked this, and it is not finished` : waiting ? 'Reading the recording' : x.steps.length >= x.most_steps ? 'Writing the report' : 'The AI thinks about the next step'}</AiWaiting></div>}
             {!running && !x.steps.length && <p className="muted">Nothing yet.</p>}
           </div>
         </section>

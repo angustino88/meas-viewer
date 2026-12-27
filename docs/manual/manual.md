@@ -1308,6 +1308,8 @@ You do this once for each kind of car.
 - **Save mapping** writes all inputs into a table for Excel. Fill in the names of your signals, and read it with **Load mapping**. This is the quickest way for a car with many signals. There are empty tables for it, see [Sample recordings](#samples).
 - If curves are mirrored, change **Positive yaw rate**.
 
+When a signal cannot be used, a message in **Vehicle** names it and says what you can do. Of a very long name you only see the end: point at it for the whole name. The cross closes the messages. The same ones do not come back while the recording is open, but new ones do.
+
 ## Play it {#play}
 
 - The play button below the graph, or `Shift` `Space`, moves P1 by itself, see [Play the recording](#play-graph). In full screen, it is above the picture.
@@ -1400,6 +1402,10 @@ If your administrator has connected an AI, it helps to find signals whose names 
 3. Check the answer. **+** adds a signal to the graph.
 
 ![An example: the AI has found three signals for a description. What it answers depends on the AI that is connected](ai-find.png)
+
+While you wait, a bar moves, and you see for how many seconds the AI has been working. This is the same everywhere where the AI looks for signals. It can take a minute, and you can go on working in the meantime.
+
+![The AI is looking for signals](ai-waiting.png)
 
 It finds signals, not events. For “when did the driver brake”, use [Events](#events).
 
@@ -1926,6 +1932,9 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 
 **The path of the car is mirrored, or the car drives forwards when it should go backwards.**
 : Under **Vehicle**, **Signals**, change **Positive yaw rate**, or click the pencil next to the gear and choose which number is reverse.
+
+**“Vehicle” says that there is no picture of the car.**
+: The message above it says why, for example that the signal for the speed has no numbers, only texts. Choose another one under **Signals**.
 
 **I do not see “Assistant”.**
 : It needs an AI that your administrator has connected, and you must be a [member](#membership). The [knowledge](#knowledge) works without it, under **Share** of the workspace.

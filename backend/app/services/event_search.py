@@ -94,7 +94,7 @@ def _reason(x: Signal) -> str | None:
     if state == "empty":
         return "has no samples in this recording."
     if state == "unsupported" or x.kind == "text":
-        return "has no numbers, so it cannot be searched."
+        return "has no numbers, only texts." if x.kind == "text" else "has no numbers."
     return None
 
 

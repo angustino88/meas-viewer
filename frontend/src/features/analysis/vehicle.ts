@@ -52,10 +52,11 @@ interface VehicleState {
   camera: Camera | null // null: everything fits
   camera3d: Camera3D | null // null: from behind the car
   hidden: string[] // sensors that are not drawn
+  closed: string[] // messages that somebody has closed. Another one is shown again
   dashboard: boolean
   large: boolean // the dashboard: with its road and its large dials
 }
-const initial: VehicleState = { draft: null, offered: null, problems: [], editing: false, path: null, whole: false, view: null, camera: null, camera3d: null, hidden: [], dashboard: true, large: false }
+const initial: VehicleState = { draft: null, offered: null, problems: [], editing: false, path: null, whole: false, view: null, camera: null, camera3d: null, hidden: [], closed: [], dashboard: true, large: false }
 
 const DASHBOARD = 'vehicle-dashboard'
 const LARGE = 'vehicle-dashboard-large'
@@ -116,6 +117,25 @@ export function partOf({ signals, adjust }: Pick<Draft, 'signals' | 'adjust'>, g
   const byId = signalsOf(groups)
   const keys = Object.keys(signals).filter((key) => key.includes('.') === around && byId.has(signals[key]!))
   return { signals: Object.fromEntries(keys.map((key) => [key, signals[key]!])), adjust: Object.fromEntries(keys.flatMap((key) => (adjust[key] ? [[key, adjust[key]]] : []))) }
+}
+
+const LONGEST_NAME = 44
+/** A message in parts, so that the names of signals in it stand out. Of a very long name only the end is shown: names from
+ *  software begin with the same words, and differ there. */
+export function messageParts(text: string, names: Iterable<string>): { text: string; name?: string }[] {
+  const parts: { text: string; name?: string }[] = []
+  const known = [...new Set(names)].filter(Boolean).sort((a, b) => b.length - a.length)
+  for (let rest = text; rest;) {
+    let [at, name] = [rest.length, '']
+    for (const x of known) {
+      const i = rest.indexOf(x)
+      if (i >= 0 && i < at) [at, name] = [i, x]
+    }
+    if (at) parts.push({ text: rest.slice(0, at) })
+    if (name) parts.push({ text: name.length > LONGEST_NAME ? `…${name.slice(1 - LONGEST_NAME)}` : name, name })
+    rest = rest.slice(at + name.length)
+  }
+  return parts
 }
 
 /** Everything as the file says it. */

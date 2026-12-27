@@ -6,6 +6,7 @@ import { createSearch, openEnds } from '../../shared/search'
 import { useHits } from '../../shared/useHits'
 import { type Item, listingOf, readItem } from '../workspace/rows'
 import { useWorkspace } from '../workspace/store'
+import { AiWaiting } from './AiWaiting'
 import { itemsOf, missedOf, useAi, useDescribed } from './ai'
 
 const HEIGHT = 260
@@ -171,7 +172,7 @@ export function SignalPicker({ groups, value, onPick, pattern = null, onPattern 
               })}
             </div>
           )}
-          {asked && ai.isPending ? <p className="muted">The AI looks for signals …</p>
+          {asked && ai.isPending ? <AiWaiting>The AI looks for signals</AiWaiting>
             : asked && ai.error ? <p className="error-text">{ai.error.message}</p>
             : answer ? <p className="muted">{missedOf(ai.data!) ?? (shown.length ? 'Suggested by the AI, which can be wrong.' : 'The AI has found nothing that fits.')}</p>
             : !shown.length && !busy && <p className="muted">No signal matches.</p>}

@@ -3,6 +3,7 @@
   "account": [347, 511],
   "ai-find": [264, 624],
   "ai-token": [560, 637],
+  "ai-waiting": [264, 177],
   "assistant": [1440, 1000],
   "assistant-ask": [1207, 398],
   "assistant-wrong": [1207, 418],

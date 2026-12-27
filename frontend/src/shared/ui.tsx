@@ -115,10 +115,12 @@ export const FormatBadge = ({ format }: { format: string }) => (
   </span>
 )
 
-export const Notice = ({ tone, children }: { tone: 'warning' | 'error'; children: ReactNode }) => (
+/** With `onClose` it can be closed. */
+export const Notice = ({ tone, children, onClose }: { tone: 'warning' | 'error'; children: ReactNode; onClose?: () => void }) => (
   <div className={`notice ${tone}`} role={tone === 'error' ? 'alert' : 'status'}>
     <Icon name="warning" />
     <div>{children}</div>
+    {onClose && <IconButton icon="close" label="Close this message" onClick={onClose} />}
   </div>
 )
 

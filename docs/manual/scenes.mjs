@@ -782,6 +782,15 @@ export const SCENES = {
     await t.page.waitForSelector('.ai-answer li')
     return t.around('.browser', 0)
   },
+  'ai-waiting': async (t) => {
+    await t.size(1240, 700)
+    await t.page.route('**/ai/find', () => {}) // it never answers
+    await t.open('vehicle', { lanes: ['VehicleSpeed'] })
+    await t.page.fill('.explorer .search input', 'how hard the driver brakes')
+    await t.page.click('.ai-find button')
+    await t.page.waitForSelector('.ai-waiting .seconds:has-text("4 s")')
+    return t.around(['.explorer .search', '.ai-answer'], 8)
+  },
   assistant: async (t) => {
     await t.size(1440, 1000)
     await t.open('vehicle', { lanes: [['WheelSpeedFL', 'WheelSpeedFR'], 'BrakePressure'], view: [62, 72], bottom: 'assistant', list: false })
