@@ -1474,12 +1474,16 @@ objects, signs and lines, the color of a light, and every other state.
 - For all objects of a sensor, and for all its lines, you choose it once.
 - **Another text…** is for states that are only shown, such as a zone.
 - Signals that are measured have a **factor**, an **offset** and a **unit** there, and numbers that are **invalid**, such as 4095.
+- **A wrong unit** is never guessed. It is marked in red, with the units that are possible. A signal that is measured, such as a speed, is then not
+  used. A brake counts as pressed above 0 instead of above 2 bar, how sure a sensor is is read as 0 to 1, and an age as cycles of the sensor.
+  Without any unit the usual one is used, which is shown there. `mph` where it should be `km/h` is a unit that fits, so it is not marked.
 - **The reverse gear without a text.** With a yaw rate and a steering wheel, the viewer looks for the gear in which the car turns against
   its steering wheel, and suggests it. It needs at least 2 s of turning backwards. It is only used after you click it.
 - **Keep these signals** remembers it for other recordings, and **Save mapping** writes it in the column `values`.
 
 A number without a text is never guessed. For the color of a light, the reference point of an object and measured or predicted, the signal
-is not used until you choose a meaning, and a note says so.
+is not used until you choose a meaning, and a note says so. Notes and errors of the view can be closed: the same ones stay away until the
+recording is opened again. Without a picture of the car, a line still says that other signals are needed.
 
 #### Several sensors
 
@@ -1838,7 +1842,8 @@ there the answer is wrong when the AI gives one a high likelihood.
 - Only invented recordings are sent. The script has a database and files of its own, deletes them at the end, and does not touch the data of the server.
 - For your own recordings and knowledge, use **Standard questions** in the [knowledge](#knowledge).
 
-Members have **Ask the AI** in three places. It only suggests, and you decide:
+Members have **Ask the AI** in three places. It only suggests, and you decide. While it works, a moving bar and the seconds show that it still
+goes on. Where the system is set to show no animations, the bar only fades:
 
 - **Search in other recordings**, when it asks which signals are the same. The suggestions are marked with `AI` and say why. None is chosen
   by itself: choose it if it is right, then click **Use and go on**. After that it is remembered.
@@ -1965,6 +1970,8 @@ on the original samples, and the AI gets the result. After 12 steps at most, or 
 - The browser asks for each step, so the assistant works while the recording is open in a tab. When it is closed, it goes on the next time that the person who asked opens the recording.
 - Everybody in the workspace can read the questions. Only who asked can stop and continue. Who asked, and who can edit the workspace, can delete.
 - A recording has up to 100 questions. They are deleted with the recording.
+- The list of questions can be made wider with the line next to it, up to 70% of the panel. It shows three lines of a question, and all of it under the mouse. The width is
+  kept until the page is loaded again.
 
 **What is sent:** the question, the format, length and number of signals, the time that is visible, signals in the graph with names, messages, units, comments and states, the texts
 of the first 20 bookmarks, causes that were ruled out with their reasons, the names of automatic checks with a hit, up to 5 solved cases whose pattern is in the recording (title, pattern, symptom, cause and fix), and the results in the table above. So, unlike the suggestions, it also sends single computed values, such as a maximum, and the times when states change.

@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { lazy, type PointerEvent, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { api } from '../../api/client'
+import { ApiError, api } from '../../api/client'
 import type { Adjust, Group, SignalInfo, SurroundingsData, VehicleData, VehicleMethod, VehicleRole } from '../../api/types'
 import { formatSeconds } from '../../shared/format'
 import { useTheme } from '../../shared/theme'
@@ -16,7 +16,7 @@ import { autoStep, STEPS, stepPlay, usePlay } from './play'
 import { PlayButton, PlaySpeed } from './PlayControls'
 import { type Scene as Around, sceneAt } from './surroundings'
 import {
-  adjustText, cameraAround, canMove, chosenSignals, type Camera, DASHBOARD_ROLES, type Draft, enlargeDashboard, fitCamera, LAMP_OF, lengthText, METHODS, partOf, pointAt, type Pose, poseAt, readout, ROLES, roundLength, showDashboard, toGround, toScreen, trustOf,
+  adjustText, cameraAround, canMove, chosenSignals, type Camera, DASHBOARD_ROLES, type Draft, enlargeDashboard, fitCamera, LAMP_OF, lengthText, messageParts, METHODS, namesOf, partOf, pointAt, type Pose, poseAt, readout, ROLES, roundLength, showDashboard, toGround, toScreen, trustOf,
   useVehicle, type View, zoomAt,
 } from './vehicle'
 import { drawScene, trueSize } from './vehicleDrawing'
@@ -38,7 +38,7 @@ const VIEWS: Record<View, { label: string; title: string }> = {
 
 /** The car from above at P1, on the path it drives. */
 export function VehiclePanel({ measurementId, groups, start, canLog }: { measurementId: string; groups: Group[]; start: string | null; canLog: boolean }) {
-  const { draft, editing, path, whole, view: chosenView, camera, camera3d, hidden, dashboard, large } = useVehicle()
+  const { draft, editing, path, whole, view: chosenView, camera, camera3d, hidden, closed, dashboard, large } = useVehicle()
   const setup = useQuery({ queryKey: ['vehicle-setup', measurementId], queryFn: () => api.vehicleSetup(measurementId), staleTime: Infinity, retry: false })
   const current: Draft | null = draft ?? setup.data ?? null
   const signals = useMemo(() => chosenSignals(current?.signals ?? {}, groups), [current, groups])
@@ -95,6 +95,7 @@ export function VehiclePanel({ measurementId, groups, start, canLog }: { measure
     const acceleration = pose && measured(close.values.acceleration_x?.[pose.index], signals.get('acceleration_x')?.unit ?? '', current.adjust.acceleration_x, pose.backwards)
     return clusterOf({ data: close, pose, ratio: current.options.ratio, gear: says, acceleration, clock: second === null ? null : clockAt(start, second * 1e9, !canLog), scene, known: FUNCTION_NAMES.filter((x) => Object.keys(others?.signals ?? {}).some((key) => key.startsWith(`function.${x}.`))) })
   }, [dashboard, close, current, pose, signals, scene, others, second, start, canLog])
+  const names = useMemo(() => Object.values(namesOf(current ?? { signals: {}, adjust: {} }, groups)).map((x) => x.name), [current, groups])
   const mode: View = chosenView ?? (sensors.length ? 'around' : 'path')
 
   if (setup.error) return <Notice tone="error">{setup.error.message}</Notice>
@@ -126,7 +127,12 @@ export function VehiclePanel({ measurementId, groups, start, canLog }: { measure
       <div className="vehicle-body">
         <div className="vehicle-main">
           {!wanted ? <p className="empty">Choose a signal for the speed, or the two GPS signals.</p>
-            : query.error ? <Notice tone="error">{query.error.message}</Notice>
+            : query.error ? (
+              <>
+                <Messages tone="error" texts={[query.error.message]} names={names} closed={closed} />
+                <p className="empty">There is no picture of the car.{query.error instanceof ApiError && [400, 409, 413].includes(query.error.status) && <> Choose other signals under <b>Signals</b>.</>}</p>
+              </>
+            )
             : !data ? <div className="empty"><Spinner label="Calculating the path" /></div>
             : mode === '3d' ? (
               <Suspense fallback={<div className="empty"><Spinner label="Loading 3D" /></div>}><Vehicle3D data={data} pose={pose} t={p1} scene={scene} sensors={sensors} /></Suspense>
@@ -137,7 +143,8 @@ export function VehiclePanel({ measurementId, groups, start, canLog }: { measure
               {[trustOf(data), ...data.notes, data.gaps > 0 && `The signals are missing in ${data.gaps === 1 ? 'one place' : `${data.gaps} places`}. After it, the path goes on where it stopped.`].filter(Boolean).join(' ')}
             </p>
           )}
-          {(seen.error || !!surroundings?.notes.length) && <Notice tone="error">{seen.error?.message ?? surroundings!.notes.join(' ')}</Notice>}
+          {seen.error ? <Messages tone="error" texts={[seen.error.message]} names={names} closed={closed} />
+            : <Messages tone="warning" texts={surroundings?.notes ?? []} names={names} closed={closed} />}
         </div>
         <aside>
           {open && <VehicleSetup measurementId={measurementId} groups={groups} setup={setup.data} current={current} />}
@@ -147,6 +154,19 @@ export function VehiclePanel({ measurementId, groups, start, canLog }: { measure
         </aside>
       </div>
     </div>
+  )
+}
+
+/** One line for each. Who closes them does not see the same ones again in this recording. */
+function Messages({ tone, texts, names, closed }: { tone: 'warning' | 'error'; texts: string[]; names: string[]; closed: string[] }) {
+  const open = texts.filter((x) => !closed.includes(x))
+  if (!open.length) return null
+  return (
+    <Notice tone={tone} onClose={() => useVehicle.setState({ closed: [...closed, ...open] })}>
+      <ul className="vehicle-messages">
+        {open.map((text) => <li key={text}>{messageParts(text, names).map((x, i) => (x.name ? <b key={i} title={x.name}>{x.text}</b> : x.text))}</li>)}
+      </ul>
+    </Notice>
   )
 }
 

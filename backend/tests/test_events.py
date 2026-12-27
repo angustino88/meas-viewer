@@ -280,6 +280,9 @@ def test_a_pattern_in_an_mf4_file(client, tmp_path):
         f"{API}/measurements/{mid}/events", json={"conditions": [{**FAILED, "pattern": "Word*"}]}
     )
     assert r.status_code == 409 and "Word_Status has no numbers" in r.json()["detail"]
+    speed = {"signals": {"speed": signals_by_name(client, mid)["Words", "Word_Status"]["id"]}}
+    r = client.post(f"{API}/measurements/{mid}/vehicle", json={**speed, "start_ns": 0, "end_ns": S})
+    assert (r.status_code, r.json()["detail"]) == (409, "Word_Status has no numbers, only texts.")
 
 
 def test_a_pattern_with_other_conditions(client, faults):

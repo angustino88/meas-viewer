@@ -394,6 +394,11 @@ def is_scaled(key: str) -> bool:
     )
 
 
+def how(key: str) -> object:
+    """What a value around the car is calculated with, see vocabulary. None: of the own car."""
+    return _about(key)[1]
+
+
 def alone(key: str, number: float, texts: bool) -> str:
     """How a number is read that has no known meaning. `texts`: other numbers of it have one."""
     about, how = _about(key)

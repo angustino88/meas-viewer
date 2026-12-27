@@ -7,6 +7,7 @@ import { formatCount, formatLength, formatSeconds, formatStart } from '../../sha
 import { Dialog, FormatBadge, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { also as alsoSpace, spaceOf, useSpaces } from '../spaces/spaces'
 import { isCanLog, readGroups, signalsOf } from '../workspace/compare'
+import { AiWaiting } from './AiWaiting'
 import { AiWhere } from './AiWhere'
 import { askAi, missedOf, type Said, sameSignal, suggestedBy, useAi, withAi } from './ai'
 import { useEvents } from './events'
@@ -189,7 +190,7 @@ function Questions() {
         <div className="ask-ai">
           <button type="button" title="The names, messages, units, comments and states of the signals are sent to the AI of this server, but no samples" disabled={ai.isPending} onClick={() => ai.mutate()}>Ask the AI</button>
           <AiWhere disabled={ai.isPending} />
-          {ai.isPending ? <Spinner label="The AI looks for these signals. This can take a minute" /> : ai.error ? <span className="error-text" role="alert">{ai.error.message}</span> : <span className="muted small">It can also find names that have nothing in common, and it can be wrong.</span>}
+          {ai.isPending ? <AiWaiting>The AI looks for these signals. This can take a minute</AiWaiting> : ai.error ? <span className="error-text" role="alert">{ai.error.message}</span> : <span className="muted small">It can also find names that have nothing in common, and it can be wrong.</span>}
         </div>
       )}
       <div className="question-list">

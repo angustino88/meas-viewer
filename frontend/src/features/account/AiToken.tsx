@@ -64,25 +64,44 @@ function Content({ state }: { state: AiState }) {
   return (
     <form className="ai-token" onSubmit={submit}>
       <p>Your questions go to the AI at <b>{state.host}</b>. Choose whose token is used for them.</p>
-      <label className="choice"><input type="radio" name="ai-token" checked={!mine} onChange={() => choose(false)} /><span><b>Token of the server</b><span className="muted small">Provided by Meadas. Model: {state.model}</span><Today day={state.day} /></span></label>
-      <label className="choice"><input type="radio" name="ai-token" checked={mine} disabled={!state.own_allowed && !mine} onChange={() => choose(true)} /><span><b>My own token</b><span className="muted small">{state.own_allowed ? 'Only for your questions, with its own limits' : 'Not possible here: the AI of this server does not use HTTPS, so others could read your token on the way'}</span></span></label>
-      {mine && (
-        <div className="own">
-          {own?.outdated && <Notice tone="warning">The AI has another address since you have entered your token. Enter it again.</Notice>}
-          <label>Token<input type="password" autoComplete="new-password" spellCheck={false} required={needed} value={token} placeholder={needed ? 'As you have got it for this AI' : `You have entered ${ending(own)}. Leave it empty to keep it`} onChange={(e) => setToken(e.target.value)} /></label>
-          <label>Model<input autoComplete="off" spellCheck={false} maxLength={180} value={model} placeholder={`${state.model}, as on the server`} onChange={(e) => setModel(e.target.value)} /></label>
-          {own?.used_at && <span className="muted small">Last used: {ago(own.used_at)}</span>}
-          <div className="promise small">
-            <b>How your token is protected</b>
-            <ul>
-              <li>It is only kept until you sign out, at most {state.hours} hours.</li>
-              <li>It is encrypted, and the key is in the sign-in of your browser. Nobody can read it from the files or a backup of the server.</li>
-              <li>It is only opened for your own questions, and only sent to {state.host}.</li>
-              <li>Use a separate token of your company with a spending limit. You can revoke it at your AI provider at any time.</li>
-            </ul>
-          </div>
+      <div className="choices" role="radiogroup" aria-label="Whose token is used">
+        <div className="choice">
+          <label>
+            <input type="radio" name="ai-token" checked={!mine} onChange={() => choose(false)} />
+            <span className="about"><b>Token of the server</b><span className="muted">Provided by Meadas</span></span>
+          </label>
+          {!mine && (
+            <div className="more">
+              <span className="model"><span>Model</span><b>{state.model}</b></span>
+              <Today day={state.day} />
+              {state.day && <span className="muted small">Each day begins at 00:00 UTC</span>}
+            </div>
+          )}
         </div>
-      )}
+        <div className="choice">
+          <label>
+            <input type="radio" name="ai-token" checked={mine} disabled={!state.own_allowed && !mine} onChange={() => choose(true)} />
+            <span className="about"><b>My own token</b><span className="muted">{state.own_allowed ? 'Only for your questions, with its own limits' : 'Not possible here: the AI of this server does not use HTTPS, so others could read your token on the way'}</span></span>
+          </label>
+          {mine && (
+            <div className="more">
+              {own?.outdated && <Notice tone="warning">The AI has another address since you have entered your token. Enter it again.</Notice>}
+              <label>Token<input type="password" autoComplete="new-password" spellCheck={false} required={needed} value={token} placeholder={needed ? 'As you have got it for this AI' : `You have entered ${ending(own)}. Leave it empty to keep it`} onChange={(e) => setToken(e.target.value)} /></label>
+              <label>Model<input autoComplete="off" spellCheck={false} maxLength={180} value={model} placeholder={`${state.model}, as on the server`} onChange={(e) => setModel(e.target.value)} /></label>
+              {own?.used_at && <span className="muted small">Last used: {ago(own.used_at)}</span>}
+              <div className="promise">
+                <h3>How your token is protected</h3>
+                <ul>
+                  <li><b>Kept until you sign out</b>, at most {state.hours} hours.</li>
+                  <li><b>Encrypted:</b> the key is in the sign-in of your browser. Nobody can read it from the files or a backup of the server.</li>
+                  <li><b>Only for your own questions,</b> and only sent to {state.host}.</li>
+                  <li><b>What you can do:</b> use a separate token of your company with a spending limit. You can revoke it at your AI provider at any time.</li>
+                </ul>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
       {error && <Notice tone="error">{error.message}</Notice>}
       <footer>
         {own ? <button type="button" disabled={busy} onClick={() => remove.mutate()}>Delete my token</button> : <span />}

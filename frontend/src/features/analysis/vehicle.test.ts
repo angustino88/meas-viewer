@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import type { Group, VehicleData, VehicleSetup } from '../../api/types'
 import { useWorkspace } from '../workspace/store'
 import { autoStep, startPlay, stepPlay, stopPlay, usePlay } from './play'
-import { adjustText, cameraAround, canMove, chosenSignals, firstOffered, fitCamera, knownInputs, lengthText, namesOf, offeredNames, ownSpeed, pointAt, partOf, poseAt, readout, roundLength, toGround, toScreen, trustOf, zoomAt } from './vehicle'
+import { adjustText, cameraAround, canMove, chosenSignals, firstOffered, fitCamera, knownInputs, lengthText, messageParts, namesOf, offeredNames, ownSpeed, pointAt, partOf, poseAt, readout, roundLength, toGround, toScreen, trustOf, zoomAt } from './vehicle'
 
 const data = (changes: Partial<VehicleData> = {}): VehicleData => ({
   status: 'ready', duration_ns: 3e9, method: 'yaw_rate', methods: ['yaw_rate'], notes: [], stops: 2, offset: 0.2, gaps: 0, t_ns: [1e9, 2e9, 3e9, 4e9], x: [0, 10, null, 20], y: [0, 0, null, 10],
@@ -18,6 +18,17 @@ it('remembers who has suggested a signal, for the learned signals', () => {
   expect(knownInputs(offered, { speed: 'another', gear: 'g' })).toEqual([])
   const groups = [{ name: 'M', source: 'CAN 1', signals: [{ id: 'v', name: 'Speed' }, { id: 'g', name: 'Gear' }] }] as unknown as Group[]
   expect(offeredNames(offered, groups)).toMatchObject({ speed: { name: 'Speed', group: 'M', source: 'CAN 1', by: 'memory' }, gear: { name: 'Gear', by: 'name' } })
+})
+
+it('shows the names of signals in a message, and only the end of a very long one', () => {
+  const long = `_g_${'PerObjectMapping_'.repeat(6)}._m_value._0_._m_Predicted`
+  const parts = messageParts(`radar: Say what the numbers of ${long} mean. Speed2 is not used.`, ['Speed', long, 'Speed2', ''])
+  expect(parts.map((x) => x.name)).toEqual([undefined, long, undefined, 'Speed2', undefined])
+  expect(parts[1]!.text).toHaveLength(44)
+  expect(parts[1]!.text).toMatch(/^….*_m_value\._0_\._m_Predicted$/)
+  expect(parts[3]!.text).toBe('Speed2')
+  expect(messageParts('No signal', [])).toEqual([{ text: 'No signal' }])
+  expect(messageParts('', ['Speed'])).toEqual([])
 })
 
 it('moves the car evenly between two points', () => {

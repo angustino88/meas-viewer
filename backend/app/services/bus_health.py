@@ -11,13 +11,12 @@ import re
 from pathlib import Path
 
 import pyarrow.parquet as pq
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.db import session_scope
 from app.decoders import containers
 from app.domain import buses
-from app.domain.models import CheckNames, DatabaseAttachment, Measurement, new_id
+from app.domain.models import CheckNames, Measurement, new_id
 from app.processing import bus, checks
 from app.processing.algorithms import KNOWN, Use, read_value
 from app.processing.formula import FormulaError
@@ -29,7 +28,7 @@ from app.services.errors import ServiceError
 from app.storage.local import LocalStorage
 
 BUS = "bus-7.json"
-CHECKS = "checks-9"
+CHECKS = "checks-10"
 
 
 def names_of(s: Session, workspace_id: str | None) -> checks.Names:
@@ -140,20 +139,12 @@ def names_for(s: Session, measurement_id: str) -> checks.Names:
     return names_of(s, s.get_one(Measurement, measurement_id).workspace_id)
 
 
-def _checks_name(s: Session, measurement_id: str) -> str:
-    rows = s.execute(
-        select(
-            DatabaseAttachment.can_channel,
-            DatabaseAttachment.database_id,
-            DatabaseAttachment.j1939,
-            DatabaseAttachment.cluster,
-        )
-        .where(DatabaseAttachment.measurement_id == measurement_id)
-        .order_by(DatabaseAttachment.created_at, DatabaseAttachment.id)
-    )
+def _checks_name(decoder: TraceDecoder, names: checks.Names) -> str:
+    """For exactly what this decoder has read. Another file can be attached at any moment, and a
+    result without it must not get the name of the one with it."""
+    chosen = [(a.can_channel, a.database_id, a.j1939, a.cluster) for a in decoder.attachments]
     # Without the bus of a DBC file, which has only one
-    chosen = [tuple(r) if r.cluster else tuple(r)[:-1] for r in rows]
-    text, names = repr(chosen), names_for(s, measurement_id)
+    text = repr([x if x[-1] else x[:-1] for x in chosen])
     if names != checks.Names():
         text += repr(names)
     return f"{CHECKS}-{hashlib.sha256(text.encode()).hexdigest()[:16]}.json"
@@ -162,8 +153,8 @@ def _checks_name(s: Session, measurement_id: str) -> str:
 def run(measurement_id: str, storage: LocalStorage, report: Report) -> None:
     with session_scope() as s:
         decoder = TraceDecoder(s, measurement_id, storage)
-        checks_name = _checks_name(s, measurement_id)
         names = names_for(s, measurement_id)
+    checks_name = _checks_name(decoder, names)
     folder, frames = storage.processed_dir(measurement_id), storage.frames_path(measurement_id)
 
     if not (folder / BUS).exists():
@@ -192,14 +183,15 @@ def _save(result, measurement_id: str, name: str, storage: LocalStorage, report:
 def load(s: Session, measurement_id: str, storage: LocalStorage) -> dict | None:
     """The whole result with the message names, or None when it must be computed first."""
     folder = storage.processed_dir(measurement_id)
+    decoder = TraceDecoder(s, measurement_id, storage)
+    checks_name = _checks_name(decoder, names_for(s, measurement_id))
     try:
         result = json.loads((folder / BUS).read_text())
-        found = json.loads((folder / _checks_name(s, measurement_id)).read_text())
+        found = json.loads((folder / checks_name).read_text())
     except FileNotFoundError:
         return None
     by_message = {(m["channel"], m["can_id"], m["extended"]): m for m in found["messages"]}
     result["pdus"] = found["pdus"]
-    decoder = TraceDecoder(s, measurement_id, storage)
 
     def name(*key) -> str | None:
         match = decoder.find(*key)

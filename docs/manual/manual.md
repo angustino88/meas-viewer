@@ -1303,10 +1303,15 @@ You do this once for each kind of car.
 ![The signals of the car, and the picture that they give](vehicle-signals.png)
 
 - **Pencil:** what the numbers mean, for example that gear 7 is reverse. Factor, offset and unit are there too.
+- **Unit:** write the unit that the signal has, such as `mph`. Meadas converts it by itself. A unit that is not known or does not fit gets a red frame, and below it you see which ones are possible. A unit that fits but is not the right one, such as `mph` for `km/h`, cannot be found this way: check the values in the list.
 - **Other road users:** choose the signals of one object, such as `Obj01_DistX`. The other objects are found by themselves.
 - **New sensor:** one more radar or camera with its own signals and its place on the car.
 - **Save mapping** writes all inputs into a table for Excel. Fill in the names of your signals, and read it with **Load mapping**. This is the quickest way for a car with many signals. There are empty tables for it, see [Sample recordings](#samples).
 - If curves are mirrored, change **Positive yaw rate**.
+
+![The unit of a speed with a typing error](vehicle-unit.png)
+
+When a signal cannot be used, a message in **Vehicle** names it and says what you can do. Of a very long name you only see the end: point at it for the whole name. The cross closes the messages. The same ones do not come back while the recording is open, but new ones do.
 
 ## Play it {#play}
 
@@ -1401,6 +1406,10 @@ If your administrator has connected an AI, it helps to find signals whose names 
 
 ![An example: the AI has found three signals for a description. What it answers depends on the AI that is connected](ai-find.png)
 
+While you wait, a bar moves, and you see for how many seconds the AI has been working. This is the same everywhere where the AI looks for signals. It can take a minute, and you can go on working in the meantime.
+
+![The AI is looking for signals](ai-waiting.png)
+
 It finds signals, not events. For “when did the driver brake”, use [Events](#events).
 
 ## Two more places {#ai-more}
@@ -1422,7 +1431,7 @@ The AI can be wrong and still give a good reason. Check its suggestions, above a
 
 Meadas provides a token for the AI, the **Token of the server**, so you do not need one. Your administrator can set how much each member can use of it in a day. What others use does not count for you. When you need more, you can use a token of your own for the same AI.
 
-1. Click your **name** at the top right. Next to **AI**, click **Change**. If there is a limit, a bar shows how much of it you have used today. It gets red when the limit is reached.
+1. Click your **name** at the top right. Next to **AI**, click **Change**. The choice with the colored frame is the one that is chosen, and shows its details. Below **Token of the server**, you see its **Model**. If there is a limit, a bar shows how much of it you have used today. It gets red when the limit is reached. Each day begins at 00:00 UTC.
 2. Choose **My own token**, and paste it into **Token**.
 3. You can enter another **Model**, for example a better one that your token may use. Leave it empty for the model of the server.
 4. Click **Save**. Meadas tries the token with a very short question. When the AI does not take it, you see why, and nothing is kept.
@@ -1471,6 +1480,8 @@ Ask a question about a recording, such as “Why does the front left wheel lock?
 ![A new question](assistant-ask.png)
 
 You see each step as it happens. This can take some minutes, and you can go on working. Leave the tab with the recording open: when you close it, the assistant waits until you open the recording again. **Stop** ends the work, and **Continue** goes on.
+
+All questions about this recording are in the list on the left. When a long question does not fit, drag the line between the list and the question to make the list wider, or hold the mouse on the question to read all of it.
 
 The assistant knows which signals are in your graph and which time you look at. So zoom to the interesting place before you ask.
 
@@ -1926,6 +1937,9 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 
 **The path of the car is mirrored, or the car drives forwards when it should go backwards.**
 : Under **Vehicle**, **Signals**, change **Positive yaw rate**, or click the pencil next to the gear and choose which number is reverse.
+
+**“Vehicle” says that there is no picture of the car.**
+: The message above it says why, for example that the signal for the speed has no numbers, only texts. Choose another one under **Signals**.
 
 **I do not see “Assistant”.**
 : It needs an AI that your administrator has connected, and you must be a [member](#membership). The [knowledge](#knowledge) works without it, under **Share** of the workspace.

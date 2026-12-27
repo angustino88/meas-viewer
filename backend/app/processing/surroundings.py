@@ -11,6 +11,7 @@ import numpy as np
 
 from app.processing import meanings
 from app.processing.formula import Series
+from app.processing.units import kind_of
 
 # What makes a lane line, and how much it can change from sample to sample: m, rad, 1/m, 1/m2, m
 SHAPE = {
@@ -79,7 +80,7 @@ def flag(s: Series, table: dict[str, str], key: str) -> Series:
 def share(s: Series, unit: str) -> Series:
     """0 to 1. Many sensors send per cent, and not all of them say so."""
     v = np.where(np.isfinite(s.v), s.v, np.nan)
-    percent = unit in ("%", "percent") or (not unit and np.nanmax(v, initial=0) > 1)
+    percent = kind_of(unit) == "share" or (not unit and np.nanmax(v, initial=0) > 1)
     return Series(s.t, v / 100 if percent else v)
 
 

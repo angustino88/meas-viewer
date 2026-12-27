@@ -228,7 +228,7 @@ export const api = {
   tableSeek: (id: string, body: TableRows & { t_ns: number }) => send<{ status: 'ready'; offset: number } | { status: 'pending' }>('POST', `${m(id)}/signals/table/seek`, body),
   vehicle: (id: string, body: VehicleQuery, signal?: AbortSignal) => send<VehicleData | { status: 'pending' }>('POST', `${m(id)}/vehicle`, body, signal),
   surroundings: (id: string, body: VehicleQuery, signal?: AbortSignal) => send<SurroundingsData | { status: 'pending' }>('POST', `${m(id)}/surroundings`, body, signal),
-  meanings: (id: string, body: { input: string; ids: string[]; values: Record<string, string>; signals: Record<string, string>; adjust: Record<string, Adjust> }, signal?: AbortSignal) =>
+  meanings: (id: string, body: { input: string; ids: string[]; values: Record<string, string>; unit: string; signals: Record<string, string>; adjust: Record<string, Adjust> }, signal?: AbortSignal) =>
     send<Meanings | { status: 'pending' }>('POST', `${m(id)}/meanings`, body, signal),
   vehicleSetup: (id: string, suggest = false) => request<VehicleSetup>(`${m(id)}/vehicle-setup${suggest ? '?suggest=true' : ''}`),
   saveVehicleSetup: (body: { signals: Record<string, NamedSignal>; options: VehicleOptions; measurement_id: string; offered: Record<string, NamedSignal & { by: By }> }) => send<void>('PUT', '/vehicle-setup', body),
