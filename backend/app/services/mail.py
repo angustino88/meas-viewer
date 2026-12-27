@@ -115,7 +115,7 @@ def _html(mail: Mail, link: str) -> str:
 font-family:'Segoe UI',Arial,Helvetica,sans-serif;">
 {table}"100%" style="background:#e4e8ec;"><tr><td align="center" style="padding:32px 12px;">
 {table}"600" style="max-width:600px;width:100%;background:#ffffff;border:1px solid #ccd3da;">
-<tr><td style="height:4px;line-height:4px;font-size:0;background:#1c2630;">&nbsp;</td></tr>
+<tr><td style="height:4px;line-height:4px;font-size:0;background:#087c88;">&nbsp;</td></tr>
 <tr><td style="padding:22px 32px 0;">{table}"100%"><tr>
 <td style="font-size:14px;font-weight:700;letter-spacing:.12em;">MEADAS</td>
 <td align="right" style="font-size:12px;font-weight:600;color:#55616d;">{escape(mail.topic)}</td>
@@ -123,7 +123,7 @@ font-family:'Segoe UI',Arial,Helvetica,sans-serif;">
 <tr><td style="padding:20px 32px 14px;">
 <h1 style="margin:0;font-size:21px;line-height:1.35;">{title}</h1></td></tr>
 {said}<tr><td style="padding:10px 32px 0;"><a href="{escape(link)}" style="display:inline-block;\
-background:#1c2630;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;\
+background:#087c88;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;\
 padding:11px 22px;border-radius:4px;">Open Meadas</a></td></tr>
 <tr><td style="padding:26px 32px 24px;"><p style="margin:0;padding-top:14px;\
 border-top:1px solid #ccd3da;color:#55616d;font-size:12px;line-height:1.6;">

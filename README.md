@@ -2228,7 +2228,7 @@ Rules worth knowing before changing code:
 
 - Charts may show reduced data. **Probes, statistics, events, tables, histograms, spectra, computed signals and exports always read the original samples.**
 - Every color in the interface says something; the list is at the top of `frontend/src/styles.css`. The series colors are only for signals, and those
-  of people only for who works together in a session. Those of folders are chosen by people, and only on the page with all files. Those of the feedback say its state and its kind, and are only on its pages. A button that only does something has no color, and no color stands without a text or symbol.
+  of people only for who works together in a session. Those of folders are chosen by people, and only on the page with all files. Those of the feedback say its state and its kind, and are only on its pages. Teal is the color of the tool: the main button, the initials and news of the user, and what is switched on, chosen or on its way. Violet is only for the membership. Both have the same hue in both themes. Any other button that only does something has no color, and no color stands without a text or symbol.
   Text has a contrast of 4.5:1 or more, and curves, icons, fields and filled buttons 3:1, as in WCAG 2.2. `frontend/src/colors.test.ts` measures it in both themes.
 - **Many requests at once** wait for their turn before they take a thread or a database connection (`core/db.py`), so they cannot block each other. A request gives its
   connection back before its answer is sent. One that receives for long calls `give_back`. Each process of the API opens at most 35 connections, so `docker-compose.dev.yml`
