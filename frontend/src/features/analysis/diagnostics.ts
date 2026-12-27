@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { DiagnosticRow, Diagnostics, Dtc, DtcEntry, NamesFile, NamesLayer, NamesSource } from '../../api/types'
+import { type ChoosableColumn, columnChoice } from '../../shared/columnChoice'
 import { busOf, CAN, channelCell, channelName, DOIP, doipFrames, ecuNumber, ecuNumberText, idText, isLogical } from '../../shared/buses'
 import { formatCount } from '../../shared/format'
 import { keyOf } from '../trace/messages'
@@ -103,15 +104,42 @@ export function resultText({ state, answered, sid, pending, refused }: Pick<Diag
   return answered || (state === 'negative' ? `Negative response to ${sidText(sid)}` : 'OK')
 }
 
+// Columns of the list
+
+export type ExchangeColumn = 'trace' | 'start' | 'channel' | 'ids' | 'service' | 'request' | 'request-data' | 'request-length' | 'response' | 'response-data' | 'response-length' | 'after'
+export const EXCHANGE_COLUMNS: Record<ExchangeColumn, ChoosableColumn> = {
+  trace: { name: 'Show in the trace', usual: true, always: true },
+  start: { name: 'Start', about: 'Time since the start of the recording', usual: true, always: true },
+  channel: { name: 'Channel', usual: true },
+  ids: { name: 'Request → response', about: 'CAN identifiers, or the addresses on Ethernet', usual: true },
+  service: { name: 'Service', usual: true },
+  request: { name: 'Request', about: 'What was asked for, in words', usual: true },
+  'request-data': { name: 'Request data', about: 'The bytes of the request, without those of the transport protocol', usual: true },
+  'request-length': { name: 'Request length', about: 'Number of bytes' },
+  response: { name: 'Response', about: 'The answer, in words', usual: true },
+  'response-data': { name: 'Response data', about: 'The bytes of the response, without those of the transport protocol', usual: true },
+  'response-length': { name: 'Response length', about: 'Number of bytes' },
+  after: { name: 'After', about: 'How long the ECU has needed', usual: true },
+}
+export const exchangeColumns = columnChoice('diagnostic-columns', EXCHANGE_COLUMNS)
+
+/** "22 F1 90", with … when the message has more bytes than these. */
+export function bytesText(data: string | null, length: number | null): string {
+  if (data === null) return ''
+  const text = data.replace(/..(?=.)/g, '$& ')
+  return length! > data.length / 2 ? `${text} …` : text
+}
+
 /** As a table for another program. Times are plain numbers there. */
 export const diagnosticsTable = (rows: Exchange[], ids: Id[]): Cell[][] => {
   const name = (i: number | null) => (i === null ? null : idText(ids[i]!))
   return [
-    ['Start (s)', 'Channel', 'Request ID', 'Response ID', 'Service', 'Name', 'Request', 'Result', 'Response', 'Response time (ms)', 'Pending', 'Problem'],
+    ['Start (s)', 'Channel', 'Request ID', 'Response ID', 'Service', 'Name', 'Request', 'Result', 'Response', 'Response time (ms)', 'Pending', 'Problem', 'Request data', 'Request length', 'Response data', 'Response length'],
     ...rows.map((r) => [
       (r.start_ns / 1e9).toFixed(6), channelCell(r.channel), name(r.request_id), name(r.response_id), sidText(r.sid), r.service, r.asked,
       r.state === 'alone' ? 'without a request' : r.state === 'none' ? 'no answer' : r.state === 'silent' ? 'no answer wanted' : r.state === 'refused' ? `not delivered: ${r.refused}` : r.state,
       r.answered, r.after_ns === null ? null : r.after_ns / 1e6, r.pending, r.problem,
+      bytesText(r.asked_data, r.asked_length), r.asked_length, bytesText(r.answered_data, r.answered_length), r.answered_length,
     ]),
   ]
 }

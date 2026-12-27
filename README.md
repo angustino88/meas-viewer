@@ -468,7 +468,7 @@ one. Click its name above the list of files to go to another one or to create on
 - In a shared workspace, the name below the upload date says who has uploaded a recording.
 - What is deleted stays under **Recently deleted** for 7 days (`TRASH_DAYS`) and does not count for the limit. When the disk is
   almost full, it is removed earlier. Recordings that nobody has opened for 14 days are deleted at once.
-- How you left the graph of a recording, the colors of signals, the columns of the trace, the grid and the way you search are kept on the server
+- How you left the graph of a recording, the colors of signals, the columns of the trace and of the diagnostics, the grid and the way you search are kept on the server
   for you alone, so they are the same on every PC. Save a display to share them.
 
 ### Examples
@@ -1136,7 +1136,7 @@ A display also has the choices in the panels below the graph, so a check is made
 | XY plot | Both signals and the time range |
 
 The panel that was open is opened too. Some things stay as they are: the graph when the display has no signals, **Events** and **XY plot**
-when they were not used. The columns of the trace are the same everywhere, so they are not in a display. Every recording also opens
+when they were not used. The columns of the trace and of the diagnostics are the same everywhere, so they are not in a display. Every recording also opens
 with these choices as you left it.
 
 **Bookmarks** belong to a recording. Who can edit it writes them, and everyone it is shared with sees them.
@@ -2010,6 +2010,8 @@ file is needed.
 | 0x10, 0x11, 0x14, 0x27, 0x28, 0x31, 0x34 to 0x37, 0x3E, 0x85 | Every field |
 | Others, and OBD (0x01 to 0x0A) | The name and the bytes |
 
+- **Columns:** **Choose columns** above the list, or a right-click on the header, shows and hides them. The choice holds for all recordings. **Request data** and **Response data**
+  have the bytes of the messages without those of the transport protocol, at most the first 64. **Request length** and **Response length** are hidden at first. The CSV file always has all columns.
 - **Data that cannot be split:** a message does not say how long the data of an identifier or of a record are. They are only split where it is
   certain, for example after a VIN, or when a file in **Names** has the lengths. Otherwise the rest stays together, and a text says why.
 - **Status bits:** an ECU says which of the 8 bits it supports. **Status bits of the ECU** lists those that it does not, so a missing bit there does not mean "no".

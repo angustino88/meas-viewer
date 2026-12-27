@@ -34,6 +34,7 @@
   "databases": [1240, 640],
   "deleted-files": [720, 156],
   "diagnostics": [1207, 521],
+  "diagnostics-columns": [1207, 521],
   "diagnostics-curves": [1240, 860],
   "diagnostics-ethernet": [1207, 521],
   "diagnostics-identifiers": [560, 452],

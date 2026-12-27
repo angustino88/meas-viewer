@@ -1185,6 +1185,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .row-list span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-list b { font-weight: 600; }
 .row-list.stale .row { color: var(--text-2); }
+.row-list .bytes { font: 12.500px var(--mono); }
 
 .events { display: flex; height: 100%; }
 .event-form { display: grid; align-content: start; gap: 6px; flex: none; width: 560px; max-width: 60%; padding: 8px 10px; overflow: auto; border-right: 1px solid var(--line); }
@@ -1423,7 +1424,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .search-results { display: flex; flex-direction: column; height: calc(100vh - 150px); }
 .search-results .results-head { padding: 0; }
 .search-results .row-list { flex: 1 1 0; background: var(--plot); border: 1px solid var(--line); }
-:is(.search-results, .hits) > .row-list :is(.row, .row-head) { min-width: var(--sheet); }
+:is(.search-results, .hits) > .row-list :is(.row, .row-head), .row-list.wide :is(.row, .row-head) { min-width: var(--sheet); }
 .hits { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
 .hits > p { padding: 10px 0 6px; }
 .warning-text { display: inline-flex; align-items: center; gap: 5px; }

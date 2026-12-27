@@ -724,6 +724,10 @@ export interface DiagnosticRow extends TimeRange {
   service: string
   asked: string
   answered: string
+  asked_data: string | null // hexadecimal, the first 64 bytes of the message
+  asked_length: number | null // of all its bytes
+  answered_data: string | null
+  answered_length: number | null
   numbers: string // "0xF190 0xF40C": of the identifiers and routines, whose names are in the texts
   state: 'positive' | 'negative' | 'pending' | 'silent' | 'none' | 'alone' | 'refused' // silent: no answer wanted. alone: a response without a request. refused: not given to the ECU
   refused: string | null // why

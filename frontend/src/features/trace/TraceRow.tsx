@@ -7,7 +7,7 @@ import { formatCount, formatValue } from '../../shared/format'
 import { Icon, Notice, Spinner } from '../../shared/ui'
 import { useWorkspace } from '../workspace/store'
 import { byteCount, dataRuns, dataWidth, ROW_BYTES, rowData, type Run } from './bytes'
-import { cellText, type ColumnKey, COLUMNS, isSortable, split, useColumns, widths } from './columns'
+import { cellText, type ColumnKey, COLUMNS, isSortable, split, TRACE_COLUMNS, useColumns, widths } from './columns'
 import { ColumnsMenu } from './ColumnsMenu'
 import { foundBytes } from './pattern'
 import { type Marks, markText } from './marks'
@@ -56,7 +56,7 @@ export function TraceSheet({ groups, bytes, names, ids, fixed = false, sort, onS
         <div className="trace-rest">{rest.map(head)}</div>
       </div>
       {children}
-      {menu && <ColumnsMenu key={`${menu.x}/${menu.y}`} at={menu} onClose={closeMenu} />}
+      {menu && <ColumnsMenu key={`${menu.x}/${menu.y}`} of={TRACE_COLUMNS} at={menu} onClose={closeMenu} />}
     </div>
   )
 }

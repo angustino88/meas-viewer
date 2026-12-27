@@ -674,6 +674,14 @@ export const SCENES = {
     await t.page.getByRole('row', { name: /P0301-00/ }).click()
     return t.around('.bottom', 0)
   },
+  'diagnostics-columns': async (t) => {
+    await t.size(1240, 820)
+    await t.open('diagnostics', { bottom: 'diagnostics', list: false, lanes: [] })
+    await higher(t, 200)
+    await t.button('Choose columns').click()
+    await t.page.waitForSelector('.columns-menu')
+    return t.around('.bottom', 0)
+  },
   'diagnostics-ethernet': async (t) => {
     await t.size(1240, 820)
     await t.open('ethernet', { bottom: 'diagnostics', list: false, lanes: [] })

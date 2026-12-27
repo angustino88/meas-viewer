@@ -1,9 +1,12 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { type ReactNode, useEffect, useRef } from 'react'
+import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useRef } from 'react'
 import { Icon } from '../../shared/ui'
 import type { Sorting } from './sorting'
 
 export interface Column { title: string; width: string; right?: boolean; hint?: string }
+
+/** The width of a table whose columns do not all fit, so that every row has the same one. */
+export const sheet = (columns: Column[]) => ({ '--sheet': `${columns.reduce((sum, c) => sum + parseFloat(/[\d.]+px/.exec(c.width)![0]) + 14, 10)}px` }) as CSSProperties
 
 interface Props {
   label: string
@@ -16,18 +19,20 @@ interface Props {
   selected?: number | null
   stale?: boolean
   sorting?: Sorting
+  wide?: boolean // it can be scrolled sideways when the columns do not fit
+  onHeadMenu?: (e: MouseEvent) => void // right-click on the header
 }
 
 /** A long table that only renders the visible rows. Every row is a button. */
-export function RowList({ label, columns, count, cells, pick, open, action, selected = null, stale, sorting }: Props) {
+export function RowList({ label, columns, count, cells, pick, open, action, selected = null, stale, sorting, wide, onHeadMenu }: Props) {
   const body = useRef<HTMLDivElement>(null)
   const virtual = useVirtualizer({ count, getScrollElement: () => body.current, estimateSize: () => 26, scrollPaddingStart: 26, overscan: 10 })
   const style = { gridTemplateColumns: columns.map((c) => c.width).join(' ') }
   useEffect(() => { if (selected !== null && selected < count) virtual.scrollToIndex(selected) }, [selected])
 
   return (
-    <div className={`row-list ${stale ? 'stale' : ''}`} ref={body} role="table" aria-label={label} aria-rowcount={count}>
-      <div className="row-head" role="row" style={style}>
+    <div className={`row-list ${stale ? 'stale' : ''} ${wide ? 'wide' : ''}`} style={wide ? sheet(columns) : undefined} ref={body} role="table" aria-label={label} aria-rowcount={count}>
+      <div className="row-head" role="row" style={style} onContextMenu={onHeadMenu}>
         {columns.map((c, i) => {
           const on = sorting?.by?.by === i ? sorting.by : null
           return (

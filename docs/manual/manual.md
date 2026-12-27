@@ -1018,8 +1018,23 @@ The panel **Diagnostics** reads what a tester and the ECUs have said to each oth
 |---|---|
 | **Request → response** | The CAN IDs of the tester and of the ECU. On Ethernet: their addresses |
 | **Service** | What was asked for. `0x19` reads DTCs, `0x22` reads data, `0x14` clears DTCs |
+| **Request data**, **Response data** | The bytes of the message, such as `22 F1 90`. The bytes that only split a message into CAN frames are left out |
 | **Response** | The answer in a few words. A refusal is red, with its code (NRC) |
 | **After** | How long the ECU has needed. `+1`: it has asked once for more time |
+
+## Choose the columns {#diagnostic-columns}
+
+1. In **Messages**, click **Choose columns** above the list, or right-click the header of the list.
+2. Click a column to show or hide it. The menu stays open, so you can change several.
+3. **Usual columns** goes back to the start.
+
+![The menu with the columns of the list](diagnostics-columns.png)
+
+**Request length** and **Response length** show the number of bytes. They are hidden at first. When not all columns fit, scroll the list to the side.
+
+::: tip
+The list shows the first 64 bytes of a message, and `…` when there are more. Click the row to see more of them on the right. To see the CAN frames as they were recorded, click **Trace**.
+:::
 
 ## Find a message {#find-diagnostics}
 
@@ -1032,7 +1047,7 @@ The panel **Diagnostics** reads what a tester and the ECUs have said to each oth
 | See messages with lost frames or wrong lengths | Choose **Damaged or unusual** in **All results** |
 | Also see the service that only keeps the session open | Tick **Tester present** |
 
-The arrow above the list saves what it shows as CSV.
+The arrow above the list saves its rows as CSV, always with all columns.
 
 ::: note
 Some data stay as bytes. A message does not say how long the data of an identifier are, or what they mean. Meadas says so, and does not guess. A file with [names and units](#diagnostic-names) helps.
@@ -1187,7 +1202,12 @@ When you choose another file or variant, the curves change too. Look again at va
 
 ## When an ECU is missing {#diagnostic-ids}
 
-Meadas finds the CAN IDs by itself, from what the frames contain. To change them:
+Meadas finds the CAN IDs by itself, from what the frames contain:
+
+1. Nearly all frames of an ID must look like diagnostics: first the length, then a service of UDS. For example, `02 10 03` is a request with 2 bytes, for service `0x10`.
+2. The answer to a request has the number of the service plus `0x40`, so `0x10` is answered with `0x50`. The ID that gives the fitting answers belongs to the ID of the requests.
+
+To change them:
 
 1. Click **Identifiers**.
 2. Enter the ID of the requests and the ID of the responses of each ECU. **Add ECU** makes a new line.

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { type FormEvent, useEffect, useMemo, useState } from 'react'
+import { type FormEvent, type MouseEvent, type ReactNode, useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '../../api/client'
 import type { Diagnostics } from '../../api/types'
 import { busOf, channelName, channelShort, DOIP } from '../../shared/buses'
@@ -9,12 +9,13 @@ import { Dialog, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { csvText } from './busTable'
 import { NamesDialog } from './NamesDialog'
 import { Message } from './DiagnosticBytes'
-import { choicesOf, chosenDtcs, chosenExchanges, type DiagnosticResult, diagnosticsTable, type DiagnosticView, DTCS, type DtcFilter, dtcRows, dtcsTable, type Exchange, exchangesOf, linksOf, type Pair, pairsOf, RESULTS, resultText, sidText, sourcesText, useDiagnostics, VIEWS } from './diagnostics'
+import { bytesText, choicesOf, chosenDtcs, chosenExchanges, type DiagnosticResult, diagnosticsTable, type DiagnosticView, DTCS, type DtcFilter, dtcRows, dtcsTable, type Exchange, type ExchangeColumn, exchangeColumns, exchangesOf, linksOf, type Pair, pairsOf, RESULTS, resultText, sidText, sourcesText, useDiagnostics, VIEWS } from './diagnostics'
 import { curvesOf } from './didSignals'
 import { DtcList } from './DtcList'
 import { showRange } from './events'
 import { type Column, RowList } from './RowList'
 import { useSorted } from './sorting'
+import { ColumnsMenu } from '../trace/ColumnsMenu'
 import { useLayout } from '../workspace/shortcuts'
 import { MOST_SIGNALS, useWorkspace } from '../workspace/store'
 
@@ -43,6 +44,8 @@ function Lists({ measurementId, filename, names }: { measurementId: string; file
   const { view, links, ecu, service } = state
   const [picked, setPicked] = useState<number | null>(null)
   const [choosing, setChoosing] = useState(false)
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const closeMenu = useCallback(() => setMenu(null), [])
   const queryKey = ['diagnostics', measurementId, links]
   const query = useQuery({
     queryKey,
@@ -130,9 +133,14 @@ function Lists({ measurementId, filename, names }: { measurementId: string; file
         )}
         <button type="button" title="Which CAN identifiers are used for diagnostics" onClick={() => setChoosing(true)}>Identifiers{links && ' (own)'}</button>
         <button type="button" title="Names and units of DIDs and DTCs, from a description of the ECUs or a CSV file" onClick={names}>Names{!!used.data?.length && ` (${used.data.length})`}</button>
+        {!codes && (
+          <IconButton icon="columns" label="Choose columns" title="Choose columns. A right-click on the header does the same" aria-haspopup="menu"
+            onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); setMenu({ x: box.left, y: box.bottom + 2 }) }} />
+        )}
         <IconButton icon="download" label="Save this list as a CSV file" disabled={!shown} onClick={save} />
         <span className="muted small" role="status">{formatCount(shown)} of {formatCount(total)} {codes ? 'DTCs' : 'rows'}</span>
       </div>
+      {menu && <ColumnsMenu key={`${menu.x}/${menu.y}`} of={exchangeColumns} at={menu} onClose={closeMenu} />}
       <IdentifiersDialog open={choosing} onClose={() => setChoosing(false)} data={data} own={!!links} />
       {data.until_ns !== null && <Notice tone="warning">This recording has very many diagnostic messages. The list ends at {formatSeconds(data.until_ns, 3)} s.</Notice>}
       {data.encrypted && <Notice tone="warning">Some diagnostics over Ethernet are encrypted (DoIP with TLS). They cannot be read.</Notice>}
@@ -141,7 +149,7 @@ function Lists({ measurementId, filename, names }: { measurementId: string; file
         : !rows.length ? <p className="empty">No diagnostic message matches this filter.</p>
           : (
             <div className="diagnostics">
-              <Exchanges rows={rows} picked={picked} pick={setPicked} />
+              <Exchanges rows={rows} picked={picked} pick={setPicked} onHeadMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }) }} />
               <Details measurementId={measurementId} links={links} of={current} data={data} />
             </div>
           )}
@@ -149,49 +157,74 @@ function Lists({ measurementId, filename, names }: { measurementId: string; file
   )
 }
 
-const columnsFor = (width: string, packed: boolean): Column[] => [
-  { title: 'Show', width: '40px', hint: 'Only the frames of this ECU and the tester in the trace, at this time. On Ethernet: all frames of DoIP' },
-  { title: 'Start (s)', width: '64px', right: true },
-  { title: 'Ch', width: packed ? '24px' : '16px', right: true },
-  { title: 'Request → response', width, hint: 'CAN identifiers of the request and of the ECU that answers. On Ethernet, the addresses of the tester and the ECU' },
-  { title: 'Service', width: 'minmax(90px, 1fr)' },
-  { title: 'Request', width: 'minmax(100px, 1.3fr)' },
-  { title: 'Response', width: 'minmax(120px, 1.7fr)' },
-  { title: 'After', width: '72px', right: true, hint: 'From the end of the request to the beginning of the final response. +1: the ECU has asked for more time once (NRC 0x78)' },
-]
+const columnsFor = (width: string, packed: boolean): Record<ExchangeColumn, Column> => ({
+  trace: { title: 'Show', width: '40px', hint: 'Only the frames of this ECU and the tester in the trace, at this time. On Ethernet: all frames of DoIP' },
+  start: { title: 'Start (s)', width: '64px', right: true },
+  channel: { title: 'Ch', width: packed ? '24px' : '16px', right: true },
+  ids: { title: 'Request → response', width, hint: 'CAN identifiers of the request and of the ECU that answers. On Ethernet, the addresses of the tester and the ECU' },
+  service: { title: 'Service', width: 'minmax(90px, 1fr)' },
+  request: { title: 'Request', width: 'minmax(100px, 1.3fr)' },
+  'request-data': { title: 'Request data', width: 'minmax(110px, 1fr)', hint: 'The bytes of the request, without those of the transport protocol. At most the first 64' },
+  'request-length': { title: 'Req. len', width: '56px', right: true, hint: 'Number of bytes of the request' },
+  response: { title: 'Response', width: 'minmax(120px, 1.7fr)' },
+  'response-data': { title: 'Response data', width: 'minmax(180px, 1.5fr)', hint: 'The bytes of the response, without those of the transport protocol. At most the first 64' },
+  'response-length': { title: 'Resp. len', width: '62px', right: true, hint: 'Number of bytes of the response' },
+  after: { title: 'After', width: '72px', right: true, hint: 'From the end of the request to the beginning of the final response. +1: the ECU has asked for more time once (NRC 0x78)' },
+})
 
-function Exchanges({ rows: chosen, picked, pick }: { rows: Exchange[]; picked: number | null; pick: (row: number) => void }) {
-  const { rows, sorting } = useSorted(chosen, [null, null, null, (r) => r.ids, (r) => r.sid, (r) => r.asked || null, (r) => resultText(r), (r) => r.after_ns])
+const SORTED_BY: Record<ExchangeColumn, ((r: Exchange) => number | string | null) | null> = {
+  trace: null, start: null, channel: null, ids: (r) => r.ids, service: (r) => r.sid, request: (r) => r.asked || null, 'request-data': (r) => r.asked_data, 'request-length': (r) => r.asked_length,
+  response: (r) => resultText(r), 'response-data': (r) => r.answered_data, 'response-length': (r) => r.answered_length, after: (r) => r.after_ns,
+}
+
+function cellOf(r: Exchange, key: ExchangeColumn): ReactNode {
+  switch (key) {
+    case 'trace': return '' // it has a button
+    case 'start': return formatSeconds(Math.round(r.start_ns / 1e6) * 1e6, 3)
+    case 'channel': return <span title={channelName(r.channel)}>{channelShort(r.channel)}</span>
+    case 'ids': return <span title={r.ids}>{r.ids}</span>
+    case 'service': return <span title={r.service}><b>{sidText(r.sid)}</b> {r.service}</span>
+    case 'request': return <span title={r.asked}>{r.request_id === null ? <span className="muted">not recorded</span> : r.asked}</span>
+    case 'request-data': return <Bytes text={bytesText(r.asked_data, r.asked_length)} />
+    case 'request-length': return r.asked_length ?? '–'
+    case 'response': {
+      const result = resultText(r)
+      const wrong = r.state === 'negative' || r.state === 'pending' || r.state === 'refused'
+      return (
+        <span title={[result, r.problem].filter(Boolean).join('\n')} className={wrong ? 'error-text' : r.state === 'none' || r.state === 'silent' ? 'muted' : ''}>
+          {r.problem && <span className="error-text" aria-label="Damaged or unusual"><Icon name="warning" size={13} /></span>} {r.problem && !r.answered && r.state !== 'none' ? r.problem : result}
+        </span>
+      )
+    }
+    case 'response-data': return <Bytes text={bytesText(r.answered_data, r.answered_length)} />
+    case 'response-length': return r.answered_length ?? '–'
+    case 'after': return r.after_ns === null ? '–' : `${formatLength(r.after_ns)}${r.pending ? ` +${r.pending}` : ''}`
+  }
+}
+const Bytes = ({ text }: { text: string }) => (text ? <span className="bytes" title={text}>{text}</span> : '–')
+
+function Exchanges({ rows: chosen, picked, pick, onHeadMenu }: { rows: Exchange[]; picked: number | null; pick: (row: number) => void; onHeadMenu: (e: MouseEvent) => void }) {
+  const keys = exchangeColumns.use((s) => s.shown)
+  const { rows, sorting } = useSorted(chosen, keys.map((key) => SORTED_BY[key]), keys)
   const columns = useMemo(() => {
     const packed = chosen.some((r) => busOf(r.channel) === DOIP)
-    return columnsFor(chosen.some((r) => r.ecu.extended) ? '172px' : packed ? '126px' : '108px', packed)
-  }, [chosen])
+    const all = columnsFor(chosen.some((r) => r.ecu.extended) ? '172px' : packed ? '126px' : '108px', packed)
+    return keys.map((key) => all[key])
+  }, [chosen, keys])
   const at = picked === null ? -1 : rows.findIndex((r) => r.row === picked)
   function show(i: number) {
     pick(rows[i]!.row)
     showExchange(rows[i]!)
   }
   return (
-    <RowList label="Diagnostic messages" columns={columns} sorting={sorting} count={rows.length} selected={at < 0 ? null : at} pick={show}
+    <RowList label="Diagnostic messages" columns={columns} wide onHeadMenu={onHeadMenu} sorting={sorting} count={rows.length} selected={at < 0 ? null : at} pick={show}
       action={(i) => (
         <button type="button" className="link" aria-label={`Show ${rows[i]!.service} in the trace`} onClick={() => {
           show(i)
           useLayout.setState({ bottom: 'trace', tracing: { messages: rows[i]!.messages, t_ns: rows[i]!.start_ns } })
         }}>Trace</button>
       )}
-      cells={(i) => {
-        const r = rows[i]!
-        const result = resultText(r)
-        const wrong = r.state === 'negative' || r.state === 'pending' || r.state === 'refused'
-        return [
-          '', formatSeconds(Math.round(r.start_ns / 1e6) * 1e6, 3), <span title={channelName(r.channel)}>{channelShort(r.channel)}</span>, <span title={r.ids}>{r.ids}</span>,
-          <span title={r.service}><b>{sidText(r.sid)}</b> {r.service}</span>, <span title={r.asked}>{r.request_id === null ? <span className="muted">not recorded</span> : r.asked}</span>,
-          <span title={[result, r.problem].filter(Boolean).join('\n')} className={wrong ? 'error-text' : r.state === 'none' || r.state === 'silent' ? 'muted' : ''}>
-            {r.problem && <span className="error-text" aria-label="Damaged or unusual"><Icon name="warning" size={13} /></span>} {r.problem && !r.answered && r.state !== 'none' ? r.problem : result}
-          </span>,
-          r.after_ns === null ? '–' : `${formatLength(r.after_ns)}${r.pending ? ` +${r.pending}` : ''}`,
-        ]
-      }} />
+      cells={(i) => keys.map((key) => cellOf(rows[i]!, key))} />
   )
 }
 
