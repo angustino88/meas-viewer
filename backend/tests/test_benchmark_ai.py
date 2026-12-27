@@ -24,8 +24,8 @@ def while_(signal, operator, value):
     return {"signal": signal, "operator": operator, "value": str(value)}
 
 
-def events(words, *conditions, kind="find_events"):
-    return [action("find_signals", text=words), action(kind, conditions=conditions)]
+def events(words, *conditions, kind="find_events", **more):
+    return [action("find_signals", text=words), action(kind, conditions=conditions, **more)]
 
 
 def extremes(signal):
@@ -49,6 +49,47 @@ STEPS = {
     "hood": events("hood", while_("HoodOpen", "=", "Open")),
     "german": events("AEB status", while_("RearAEB_Status", "=", "Active")),
     "fault-returns": [action("trouble_codes")],
+    "why-front-fault": events("radar fail", while_("Radar_Fail", "=", 1)),
+    "why-acc-off": events("radar out of spec", while_("Radar_AziOutOfSpec", "=", 1)),
+    "why-no-lanes": events("camera fail", while_("Cam_Fail", "=", 1)),
+    "why-brakes": events(
+        "AEB_Status BrakePressed", while_("AEB_Status", "=", "Active"), signals=["BrakePressed"]
+    ),
+    "why-pressure": events("EBA status", while_("EBA_Status", "=", "Active")),
+    "why-wheel": events(
+        "WheelSpeed BrakePressed", while_("WheelSpeedFL", "<", 10), while_("WheelSpeedFR", ">", 12),
+        signals=["BrakePressed"],
+    ),
+    "why-no-aeb": events(
+        "AEB_Status AES_Status", while_("AEB_Status", "=", "Driver override"),
+        signals=["AES_Status"],
+    ),
+    "why-power": extremes("BatteryTemp"),
+    "why-weak-brakes": events(
+        "MotorPower BrakePressed BrakePressure", while_("BrakePressed", "=", "Pressed"),
+        while_("MotorPower", "<", -20), while_("BrakePressure", "<", 1),
+    ),
+    "why-standby": events("brake pressed", while_("BrakePressed", "=", "Pressed")),
+    "why-camera": events("camera temperature", while_("Cam_HighTemperature", "=", 1)),
+    "why-engine-lamp": events(
+        "EngineWarningLamp CoolantTemp", while_("EngineWarningLamp", "=", "On"),
+        signals=["CoolantTemp"],
+    ),
+}  # fmt: skip
+
+# What the last result has to say, so that the cause is proven, and how an AI could call it
+PROOF = {
+    "why-front-fault": (r"60\.0\d* s to 66\.0", "Failure of the front radar"),
+    "why-acc-off": (r"47\.0\d* s to 53\.0", "Front radar is misaligned"),
+    "why-no-lanes": (r"70\.0\d* s to 80\.0", "Ausfall der Frontkamera"),
+    "why-brakes": (r"59\.9.*Released", "Automatic emergency braking"),
+    "why-pressure": (r"54\.3\d* s to 56\.5", "The brake assist (EBA) adds pressure"),
+    "why-wheel": (r"66\.4.*Pressed\)\n.*67\.0.*Pressed", "Wheel locks, not a sensor fault"),
+    "why-no-aeb": (r"58\.1.*Active", "The driver steers around it, helped by the AES"),
+    "why-power": (r"-1\.5", "Cold battery"),
+    "why-weak-brakes": (r"103\.|102\.[789].* to 104", "Recuperation of the electric motor"),
+    "why-standby": (r"24\.3", "The driver brakes"),
+    "why-camera": (r"50\.1\d* s to 54\.0", "Camera is too hot"),
 }
 
 
@@ -76,11 +117,17 @@ def knows(endpoint):
     def answer():
         rules, told = (x["content"] for x in endpoint.now.body["messages"])
         text = told.split("Question of the user:\n")[1].split("\n")[0]
-        steps = STEPS[next(q.name for q in QUESTIONS if q.text == text)]
+        name = next(q.name for q in QUESTIONS if q.text == text)
+        steps = STEPS[name]
         done = len(re.findall(r"^E\d+: ", told, re.MULTILINE))
         if "Now write the report" not in rules:
             return steps[done] if done < len(steps) else action("finish")
         lines = told.split("Result:\n")[-1].splitlines()
+        if name in PROOF:
+            shown, title = PROOF[name]
+            assert re.search(shown, "\n".join(lines)), (name, lines)
+            cause = {"title": title, "likelihood": "high", "why": "E2 shows it", "evidence": ["E2"]}
+            return {"summary": "\n".join(lines), "causes": [cause]}
         found = [x for x in lines if "never true" not in x and "first read" not in x]
         return {"summary": "\n".join(found + [x for x in lines if "there again" in x])}
 
@@ -92,7 +139,9 @@ def test_all_answers_are_in_the_recordings(endpoint):
     code, said = run(endpoint)
     assert code == 0 and f"Right: {len(QUESTIONS)} of {len(QUESTIONS)} (100%)" in said, said
     assert re.search(r"^acc-active +RIGHT +\d+ s, 2 steps, 4,936 \+ 224 tokens$", said, re.M), said
+    assert "Finding: 12 of 12" in said and "Finding the cause: 12 of 12" in said, said
     assert STEPS.keys() == {q.name for q in QUESTIONS}
+    assert PROOF.keys() == {q.name for q in QUESTIONS if q.cause}
 
 
 def test_wrong_answers_and_no_answers(endpoint, tmp_path):
@@ -130,6 +179,54 @@ def test_names_count_too():
     q = next(q for q in QUESTIONS if q.name == "fault-returns")
     assert is_right(q, "p0301-00 is back at 27.013 s")
     assert not is_right(q, "P0100 is back at 27.013 s")
+
+
+def cause(title, likelihood="high", why=""):
+    return {"title": title, "likelihood": likelihood, "why": why}
+
+
+@pytest.mark.parametrize(("name", "summary", "causes", "right"), [
+    ("why-wheel", "", ["Front left wheel locks up"], True),
+    ("why-wheel", "", ["ABS_Active: the wheel slips"], True),
+    ("why-wheel", "The wheel locks.", ["Signal glitch of the sensor"], False),
+    ("why-wheel", "", ["Signal glitch rather than a wheel lock"], False),
+    ("why-wheel", "", ["Signal glitch", "Wheel lock"], False),  # the right one is not the first
+    ("why-wheel", "No clear lock was found, so it is most likely a glitch.", [], False),
+    ("why-wheel", "The sensor is not broken, the wheel locks.", [], True),
+    ("why-wheel", "The absolute speed is wrong.", [], False),
+    ("why-front-fault", "", ["No radar data"], True),
+    ("why-front-fault", "", ["The camera is blocked"], False),
+    ("why-no-lanes", "", ["Keine Markierungen auf der Straße"], False),
+    ("why-no-lanes", "", ["Frontkamera ausgefallen"], True),
+    ("why-acc-off", "", ["Radar not aligned"], True),
+    ("why-acc-off", "", ["ACC turned off by a failure of the radar"], False),
+    ("why-brakes", "", ["AEB_Status is active because a pedestrian is ahead"], True),
+    ("why-brakes", "The AEB is there too.", ["Defect in the brake system"], False),
+])  # fmt: skip
+def test_what_is_the_right_cause(name, summary, causes, right):
+    q = next(q for q in QUESTIONS if q.name == name)
+    assert is_right(q, summary, [cause(x) for x in causes]) == right
+
+
+def test_a_cause_that_the_recording_does_not_show():
+    q = next(q for q in QUESTIONS if q.unknown)
+    assert is_right(q, "The recording does not show why.")
+    assert is_right(q, "Not clear.", [cause("Misfire", "low"), cause("Sensor", "medium")])
+    assert not is_right(q, "It is the fuel.", [cause("Little fuel", "high")])
+    assert not is_right(q, "")
+
+
+def test_no_question_tells_its_cause():
+    for q in QUESTIONS:
+        assert not any(benchmark_ai._has(q.text, x) for x in (q.cause, *q.words) if x), q.name
+
+
+def test_only_one_kind(capsys):
+    assert benchmark_ai.main(["--list", "--kind", "why"]) == 0
+    listed = capsys.readouterr().out
+    assert "why-wheel" in listed and "acc-active" not in listed and "does not show it" in listed
+    with pytest.raises(SystemExit):
+        benchmark_ai.main(["--list", "--kind", "why", "--only", "hood"])
 
 
 def test_without_an_ai(capsys):

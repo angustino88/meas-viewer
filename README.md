@@ -1761,23 +1761,35 @@ AI_MAX_TOKENS=16000
 docker compose exec backend python -m app.check_ai
 ```
 
-**To measure how good its answers are**, for example before you change the model, let it answer 12 questions about the
-[sample recordings](#try-it-without-real-data) as [the assistant](#the-assistant), such as "When does the ACC status change from standby to active?":
+**To measure how good its answers are**, for example before you change the model, let it answer 24 questions about the
+[sample recordings](#try-it-without-real-data) as [the assistant](#the-assistant):
 
 ```bash
 docker compose exec backend python -m app.benchmark_ai
 ```
 
-It prints **RIGHT**, **WRONG** or **FAILED** for each question, with its seconds, steps and tokens, then how many are right. For a wrong answer it also shows what was wanted, the answer and the steps.
+It prints **RIGHT**, **WRONG** or **FAILED** for each question, with its seconds, steps and tokens, then how many are right. For a wrong answer it also shows what was wanted, the answer, the causes and the steps.
+
+There are two kinds of questions, and each has its own result at the end:
+
+| Kind | Example | Right when |
+|---|---|---|
+| `find` (12) | When does the ACC status change from standby to active? | The answer has the right numbers and names |
+| `why` (12) | At 66.5 s, the speed of the front left wheel falls for a moment. Is its sensor broken, or is there another cause? | The **first** cause of the report is the right one |
+
+The questions of the kind `why` only tell what somebody has noticed. The AI has to find the cause in other signals. Often there is a wrong one that looks
+right, such as another fault some seconds before, or there is no fault at all. For one question the recording does not show the cause:
+there the answer is wrong when the AI gives one a high likelihood.
 
 | Option | What it does |
 |---|---|
 | `--model NAME` | Another model at the same address, to compare it with `AI_MODEL` |
 | `--repeat 3` | Asks everything 3 times. The answers differ a little each time, so one or two right answers more or less say nothing |
 | `--only acc-active hood` | Only these questions. `--list` shows all of them, and asks nothing |
+| `--kind why` | Only the questions about causes, or with `find` only the others |
 | `--at-once 1` | One question after the other, for an endpoint that is slow or refuses many requests. Usually 4, at most 8 |
 
-- An answer is right when it has the right numbers and names. Whether its reasons are right is not checked, so read some of the answers too.
+- The script looks for words and numbers, and no other AI judges the answers. A cause in unusual words can count as wrong, and whether the reasons for a right one are good is not checked. So read some of the answers too.
 - Each question is up to 13 requests to the AI, which cost tokens. They are not in the **AI usage** of the [administration](#administration).
 - Only invented recordings are sent. The script has a database and files of its own, deletes them at the end, and does not touch the data of the server.
 - For your own recordings and knowledge, use **Standard questions** in the [knowledge](#knowledge).
