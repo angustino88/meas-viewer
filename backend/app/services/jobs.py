@@ -91,6 +91,12 @@ def run_in_background(queue: str, work: Callable[[], object]) -> None:
     _pools()[queue].submit(work)
 
 
+def stop_background() -> None:
+    """At the end of a script: starts nothing more, and waits for what is running."""
+    for pool in _pools().values():
+        pool.shutdown(wait=True, cancel_futures=True)
+
+
 def dispatch(job: Job) -> None:
     from app.workers.runner import run_job
 
