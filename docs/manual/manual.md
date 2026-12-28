@@ -1308,6 +1308,17 @@ You do this once for each kind of car.
 
 ![The signals of the car, and the picture that they give](vehicle-signals.png)
 
+**More room.** Click **Large window** above the list. All inputs are then side by side, in several columns.
+
+![The signals of the car in the large window](vehicle-signals-large.png)
+
+- **Check the picture** goes back to the car. What you have changed stays, but it is not kept until you click **Keep these signals**.
+- `Esc` or the cross goes back too.
+
+**Find one input.** Write a part of its name into **Find an input or a signal**, such as `steering`. Only the inputs that fit are shown, also those in closed groups. The name of a chosen signal works too: it shows what the signal is used for.
+
+![Only the inputs about steering](vehicle-signals-find.png)
+
 - **Pencil:** what the numbers mean, for example that gear 7 is reverse. Factor, offset and unit are there too.
 - **Unit:** write the unit that the signal has, such as `mph`. Meadas converts it by itself. A unit that is not known or does not fit gets a red frame, and below it you see which ones are possible. A unit that fits but is not the right one, such as `mph` for `km/h`, cannot be found this way: check the values in the list.
 - **Other road users:** choose the signals of one object, such as `Obj01_DistX`. The other objects are found by themselves.

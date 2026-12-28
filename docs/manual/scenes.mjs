@@ -775,6 +775,19 @@ export const SCENES = {
     await t.inside('features/analysis/vehicle', ({ useVehicle }) => useVehicle.setState({ editing: true }))
     return t.around('.vehicle', 0)
   },
+  'vehicle-signals-large': async (t) => {
+    await vehicle(t, 'vehicle', 64, { view: 'around', height: 860 })
+    await t.inside('features/analysis/vehicle', ({ useVehicle }) => useVehicle.setState({ editing: true }))
+    await t.button('Large window').click()
+    return t.dialog()
+  },
+  'vehicle-signals-find': async (t) => {
+    await vehicle(t, 'vehicle', 64, { view: 'around', height: 860 })
+    await t.inside('features/analysis/vehicle', ({ useVehicle }) => useVehicle.setState({ editing: true }))
+    await t.page.getByLabel('Find an input or a signal').fill('steering')
+    await t.page.waitForSelector('.vehicle-setup.finding')
+    return t.around('.vehicle aside', 0)
+  },
   'vehicle-unit': async (t) => {
     await vehicle(t, 'vehicle', 64, { view: 'around', height: 960 })
     await t.inside('features/analysis/vehicle', ({ useVehicle }) => useVehicle.setState({ editing: true }))

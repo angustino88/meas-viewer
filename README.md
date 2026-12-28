@@ -1252,6 +1252,10 @@ and white lights show the reverse gear. Turn the mouse wheel to zoom, drag to mo
 **Keep these signals**: they are used for every later recording that has all of these names. Units are converted. The texts of states
 are read, so `Pressed` and `Betaetigt` both switch the brake lights on.
 
+- **Large window** shows the same list above everything, with as many columns as fit. **Check the picture**, `Esc` or the cross goes back, and changes that are not kept yet stay.
+- **Find an input or a signal** shows only the inputs that have all words in their name, their group, their description, their name in the mapping file or
+  their chosen signal: `lamps beam` finds both beams, and `aeb state` the state of the AEB. Closed groups are searched too. Of numbered things, such as `Obj07_DistX`, only the first signal counts.
+
 **What is suggested around the car.** Everything that the view can show, when the names are usual ones: other road users (`Obj01_DistX`),
 lane lines and road edges (`LaneLeft_C0`, `RoadEdgeRight_C0`), traffic signs (`Sign1_Type`), traffic lights (`TrafficLight1_Color`,
 `Ampel1_Farbe`), free space (`FreeSpace1_X`), the speed limit, the road, the state of the sensor, and the

@@ -1142,8 +1142,32 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .car-lamp.fog_rear { background: #e5231b; box-shadow: none; }
 .car-lamp.brake_light { background: #e5231b; }
 .brake-lamp { display: inline-block; width: 9px; height: 9px; margin-right: 6px; background: #e5231b; border-radius: 50%; }
-.vehicle-setup { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
-.vehicle-setup + .vehicle-values { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--grid); }
+.vehicle aside:has(.vehicle-setup) { width: clamp(330px, 34%, 460px); } /* long names of signals */
+/* In the panel it is a part of the page. As a large window, the browser puts the same element above everything. */
+.vehicle-setup-box { display: block; position: static; width: auto; max-width: none; height: auto; max-height: none; margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: visible; }
+.vehicle-setup-box:modal { position: fixed; width: min(1480px, 100vw - 40px); height: calc(100vh - 40px); margin: auto; background: var(--plot); border: 1px solid var(--line); border-radius: 6px; overflow: auto; }
+.vehicle-setup-box::backdrop { background: rgb(0 0 0 / 45%); }
+.vehicle-setup, .vehicle-inputs, .vehicle-input { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.vehicle-inputs { align-items: start; }
+.vehicle-inputs:empty { display: none; }
+.vehicle-find { position: sticky; top: -8px; z-index: 2; display: flex; align-items: center; gap: 6px; margin-top: -8px; padding: 8px 0 6px; background: var(--plot); }
+.vehicle-find h2 { margin-right: 14px; font-size: 18px; }
+.vehicle-find input { flex: 1; min-width: 0; }
+.vehicle-setup-box:modal .vehicle-setup { min-height: 100%; align-content: start; gap: 10px; padding: 0 20px; }
+.vehicle-setup-box:modal .vehicle-find { top: 0; margin: 0; padding: 14px 0 8px; }
+.vehicle-setup-box:modal .vehicle-find input { flex: 0 1 420px; margin-right: auto; }
+.vehicle-setup-box:modal .vehicle-inputs { grid-template-columns: repeat(auto-fill, minmax(min(400px, 100%), 1fr)); gap: 8px 32px; }
+.vehicle-setup-box:modal .vehicle-inputs > :is(p, details, .vehicle-parts) { grid-column: 1 / -1; }
+.vehicle-setup-box:modal .vehicle-files button { flex: none; padding: 0 14px; }
+.vehicle-setup-box:modal .vehicle-role > span:first-child { width: 168px; }
+.vehicle-setup-box:modal .vehicle-role > small { margin-left: 174px; }
+.vehicle-setup-box:modal .meanings .vehicle-role > small { margin-left: 0; }
+.vehicle-setup-box:modal form.vehicle-role { max-width: 560px; }
+.vehicle-setup-box:modal .meanings form.vehicle-role { max-width: none; }
+.vehicle-setup-box:modal .vehicle-buttons { bottom: 0; align-self: end; }
+.vehicle-nothing, .finding .vehicle-inputs > p, .finding :is(details, section):not(:has(.vehicle-role)) { display: none; }
+.finding:not(:has(.vehicle-role)) .vehicle-nothing { display: block; }
+.vehicle-setup-box + .vehicle-values { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--grid); }
 .vehicle-role { display: flex; align-items: center; gap: 6px; }
 .vehicle-role > span:first-child { flex: none; width: 104px; }
 .vehicle-role > select { flex: 1; min-width: 0; }
