@@ -71,6 +71,7 @@ class Question:
     cause: str = ""  # "a|b": the first cause has one of them. Capitals: only as a whole word
     unknown: bool = False  # the recording does not show the cause
     file: str = ""  # of the source code, where the cause is
+    lines: tuple[int, int] = (1, 1_000_000)  # from and to, in this file
 
     @property
     def kind(self) -> str:
@@ -165,6 +166,16 @@ QUESTIONS = (
              "From 60 to 66 s, FCW_Status is Fault, but the camera works. Is the software right?",
              cause="Fcw_HasFault|OR|operator|both|either|instead of AND|logic|condition|FCW-12",
              file="Fcw/Fcw.c"),
+    # Each of the three scenarios sets the same variable, at another place.
+    Question("code-which-turn", "vehicle.blf",
+             "FCW_Status becomes Active at 65.1 s. The software sets this at several places, for "
+             "different scenarios. Which one was it?",
+             cause="turn|Scenario 2|Fcw_CheckSide|TurnSignal", file="Fcw/Fcw.c", lines=(38, 45)),
+    Question("code-which-ahead", "country_road.blf",
+             "FCW_Status becomes Active at 92.6 s. The software sets this at several places, for "
+             "different scenarios. Which one was it?",
+             cause="ahead|Scenario 1|Fcw_CheckAhead|own lane|TTC", file="Fcw/Fcw.c",
+             lines=(22, 32)),
 )  # fmt: skip
 
 KINDS = {"find": "Finding", "why": "Finding the cause", "code": "Finding it in the code"}
@@ -206,7 +217,8 @@ def is_right(
     if q.cause and not _names(place, named, q.cause):
         return False
     if q.file and with_code:
-        return any(x["path"] == q.file for c in causes[:1] for x in c.get("places", ()))
+        return any(x["path"] == q.file and q.lines[0] <= x["line"] <= q.lines[1]
+                   for c in causes[:1] for x in c.get("places", ()))  # fmt: skip
     there = [float(x.replace(",", ".")) for x in re.findall(r"(?<![\w.,])\d+(?:[.,]\d+)?", answer)]
     return all(any(abs(x - n) <= off for x in there) for n, off in q.numbers) and all(
         _has(answer, w) for w in q.words

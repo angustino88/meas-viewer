@@ -13,6 +13,19 @@ void Assist_ReceiveSensors(void)
   (void)Rte_Write_PP_Sensors_State(&Sensors);
 }
 
+/* Messages with the lights, the steering wheel and the speed */
+void Assist_ReceiveTrip(void)
+{
+  Assist_TripType Trip;
+  float32 Angle = 0.0f;
+
+  (void)Com_ReceiveSignal(ComConf_ComSignal_TurnSignal, &Trip.TurnSignal);
+  (void)Com_ReceiveSignal(ComConf_ComSignal_SteeringWheelAngle, &Angle);
+  (void)Com_ReceiveSignal(ComConf_ComSignal_VehicleSpeed, &Trip.Speed);
+  Trip.SteeringAngle = (Angle < 0.0f) ? -Angle : Angle;
+  (void)Rte_Write_PP_Trip_State(&Trip);
+}
+
 /* BrakeAssist 0x501 and ACC_Info 0x500, every 50 ms */
 void Assist_SendStates(void)
 {

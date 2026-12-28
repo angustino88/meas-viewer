@@ -26,7 +26,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from app.core.config import get_settings
 from app.domain.models import Analysis, CodeVersion, User, Workspace, utcnow
 from app.parsers.zip_file import UnpackError, ZipReader
-from app.processing import code_scan, names
+from app.processing import code_scan, code_writes, names
 from app.processing.passages import words_of
 from app.services import ai_tokens, uploads
 from app.services.errors import ServiceError
@@ -52,11 +52,17 @@ _SECRET = re.compile(
 )
 
 MOST_PLACES = 20  # of a search
-LINES_OF_PLACE = 3
+LINES_OF_PLACE = 5
+LONGEST_LINE = 200
 MOST_WORDS = 10
 MOST_HITS = 3000  # of one word
 MOST_SIMILAR = 5
 MOST_CONSTANTS = 30
+MOST_SETTERS = 200  # places that set a name
+MOST_CALLED = 30  # functions whose calls are looked for
+ENOUGH_CALLS = 20
+MOST_CALLS = 5  # of a function, whose conditions are told
+CALLS_ABOVE = 2  # and those of the functions that call this one
 MOST_CALLERS = 10
 ABOVE = 15  # lines of a comment above a function, where its requirement often is
 AROUND = 30  # lines around one that is in no function
@@ -236,7 +242,7 @@ def remove(s: Session, storage: LocalStorage, x: CodeVersion) -> None:
     used = Analysis.context["code"]["id"].as_string() == x.id
     for a in s.scalars(select(Analysis).where(used)):
         a.steps = without_code(a.steps, DELETED)
-        if a.result and a.result.get("logic"):
+        if a.result:
             a.result = without_logic(a.result)
             flag_modified(a, "result")
     _delete(s, storage, x)
@@ -252,21 +258,30 @@ def forget_unfinished(s: Session) -> None:
 
 DELETED = "The source code was deleted."
 NOT_YOURS = "Only people who can edit the workspace can see source code."
-STEPS = ("find_in_code", "read_code", "check_logic")
+STEPS = ("find_in_code", "read_code", "check_logic", "where_set", "who_set")
 
 
 def without_code(steps: list[dict], why: str) -> list[dict]:
     """For who may not see it, for the archive, and after it was deleted. The places stay."""
     return [
-        x | {"text": why, "logic": [c | {"code": ""} for c in x.get("logic", ())]}
+        without_logic(x) | {"text": why}
         if x.get("places") or x.get("logic") or x.get("action") in STEPS
         else x
         for x in steps
     ]
 
 
-def without_logic(result: dict) -> dict:
-    return result | {"logic": [c | {"code": ""} for c in result.get("logic", ())]}
+def without_logic(x: dict) -> dict:
+    """Of a step or a result: the lines and values are from the code, the formulas are not."""
+
+    def blank(rows: Iterable[dict]) -> list[dict]:
+        return [row | {"code": ""} for row in rows]
+
+    left = {"logic": blank(x.get("logic", ()))}
+    if of := x.get("setters"):
+        places = [p | {"checks": blank(p["checks"]), "sets": ""} for p in blank(of["places"])]
+        left["setters"] = of | {"places": places}
+    return x | left
 
 
 def hidden(s: Session, user: User, a: Analysis) -> str:
@@ -305,6 +320,8 @@ class Place:
     function: str = ""
     writes: bool = False
     lines: list[tuple[int, str]] = field(default_factory=list)
+    written: set[int] = field(default_factory=set)  # the lines where something is written
+    more: int = 0  # lines that are not listed
 
 
 @dataclass
@@ -419,16 +436,27 @@ def _search(db: sqlite3.Connection, wanted: list[str], most: int) -> Found:
                 best[n] = max(best.get(n, 0), score)
                 place = places.setdefault(key, Place(path, line, inside[0] if inside else ""))
                 place.writes |= writes
+                if writes:
+                    place.written.add(line)
                 if (line, whole) not in place.lines:
                     place.lines.append((line, whole))
     rare = [1 / (1 + math.log1p(c)) for c in count]
     order = sorted(
         points,
-        key=lambda k: (-sum(rare[n] * p for n, p in points[k].items()), places[k].path, k[1]),
+        key=lambda k: (
+            -sum(rare[n] * p for n, p in points[k].items()),
+            -len(places[k].written),
+            places[k].path,
+            k[1],
+        ),
     )
     chosen = [places[k] for k in order[:most]]
     for x in chosen:
-        x.lines = [(n, t.strip()[:200]) for n, t in sorted(x.lines)[:LINES_OF_PLACE]]
+        # Where it is written says more than where it is read, so these lines are never left out
+        # for the others.
+        lines = sorted(x.lines, key=lambda y: (y[0] not in x.written, y[0]))[:LINES_OF_PLACE]
+        x.more = len(x.lines) - len(lines)
+        x.lines = [(n, t.strip()[:LONGEST_LINE]) for n, t in sorted(lines)]
         x.line = x.lines[0][0]
     return Found(chosen, len(order) - len(chosen))
 
@@ -447,6 +475,150 @@ def _worth(line: str, start: int, end: int, path: str) -> tuple[float, bool]:
     score = 1.0 + whole + 1.5 * writes - 0.7 * comment
     header = path.rpartition(".")[2].lower() not in ("c", "cc", "cpp", "cxx")
     return score * (0.6 if header else 1), writes
+
+
+# ---------------------------------------------------------------- where something is set
+
+
+@dataclass
+class Setter:
+    """`fits`: whether it can give the wanted value. A calculated one can be anything."""
+
+    number: int  # from 1, always the same for this name
+    path: str
+    write: code_writes.Write
+    code: str
+    fits: bool = True
+
+
+@dataclass
+class Setters:
+    name: str
+    rows: list[Setter]
+    first: list[Setter]  # what it is from the start
+    calls: list[tuple[str, code_writes.Call]]  # of the functions, with their files
+    constants: list[tuple[str, str, str]]
+    more: int = 0  # places that were not looked at
+    similar: list[str] = field(default_factory=list)
+
+
+def setters(path: Path, text: str, value: str = "", calls: bool = True) -> Setters:
+    """Every place that sets a name, such as "Fcw_State_en", or only those in one file: "State in
+    Fcw/Fcw.c". `value`: a constant of the code or a number."""
+    asked = re.fullmatch(r"\s*[`\"'“]*([A-Za-z_]\w*)[`\"'”]*(?:\s+in\s+(\S+))?\s*", text)
+    if not asked:
+        raise ServiceError(
+            400, f"“{text[:100]}” is not one name, such as Fcw_State_en or State in Fcw/Fcw.c."
+        )
+    name, within = asked[1], asked[2]
+    found = Setters(name, [], [], [], [])
+    nearest = 0  # the file whose constants count first
+    with _open(path) as db:
+        only = _file(db, within)[0] if within else None
+        rows = db.execute(
+            "SELECT id, path, text FROM files WHERE instr(text, ?) > 0 AND (? IS NULL OR id = ?) "
+            "ORDER BY path", (name, only, only),
+        )  # fmt: skip
+        for file, where, whole in rows:
+            if where.rpartition(".")[2].lower() not in code_scan.CODE:
+                continue
+            code = code_writes.Code(whole)
+            lines = None
+            for w in code.writes(name):
+                lines = lines or whole.split("\n")
+                x = Setter(0, where, w, lines[w.line - 1].strip()[:LONGEST_LINE])
+                if w.how == "first":
+                    found.first.append(x)
+                elif len(found.rows) == MOST_SETTERS:
+                    found.more += 1
+                else:
+                    x.number = len(found.rows) + 1
+                    found.rows.append(x)
+                    nearest = nearest or file
+        if not found.rows:
+            found.similar = _similar(db, name)
+        elif value.strip():
+            _compare_values(db, found.rows, value)
+        if not calls:
+            return found
+        functions = [_short(x.write.function) for x in found.rows if x.fits and x.write.function]
+        for _ in range(CALLS_ABOVE):
+            known = {c.name for _, c in found.calls}
+            above = _calls(db, [f for f in dict.fromkeys(functions) if f not in known])
+            found.calls += above
+            functions = [_short(c.function) for _, c in above]
+        guards = [g.text for x in found.rows if x.fits for g in x.write.guards]
+        guards += [g.text for _, c in found.calls for g in c.guards]
+        shown = set(re.findall(r"[A-Za-z_]\w*", " ".join(guards)))
+        found.constants = list(_constants(db, shown, nearest))[:MOST_CONSTANTS]
+    return found
+
+
+def _short(name: str) -> str:
+    return name.rpartition("::")[2].lstrip("~")
+
+
+def _calls(db: sqlite3.Connection, names: list[str]) -> list[tuple[str, code_writes.Call]]:
+    """At most some for each function, those with conditions first"""
+    left = set(names[:MOST_CALLED])
+    found: dict[str, list[tuple[str, code_writes.Call]]] = {}
+    for path, text in db.execute("SELECT path, text FROM files ORDER BY path"):
+        here = [f for f in left if f in text]
+        if not here or path.rpartition(".")[2].lower() not in code_scan.CODE:
+            continue
+        pattern = re.compile(rf"\b({'|'.join(map(re.escape, here))})\s*\(")
+        if not pattern.search(text):
+            continue
+        for c in code_writes.Code(text).calls(pattern):
+            some = found.setdefault(c.name, [])
+            some.append((path, c))
+            if len(some) >= ENOUGH_CALLS:  # a name that is everywhere says little
+                left.discard(c.name)
+    return [x for name in sorted(found)
+            for x in sorted(found[name], key=lambda y: not y[1].guards)[:MOST_CALLS]]  # fmt: skip
+
+
+_CONSTANT = re.compile(r"[-+]?[\w.:]+")
+_LITERAL = re.compile(r"([-+]?(?:0[xX][0-9a-fA-F]+|\d+\.?\d*(?:[eE][-+]?\d+)?|\.\d+))[uUlLfF]*")
+_NAMED = {"true": 1.0, "false": 0.0, "TRUE": 1.0, "FALSE": 0.0}
+
+
+def _number(text: str) -> float | None:
+    if text in _NAMED:
+        return _NAMED[text]
+    if not (m := _LITERAL.fullmatch(text)):
+        return None
+    return float(int(m[1], 16)) if "x" in m[1].lower() else float(m[1])
+
+
+def _numbers(db: sqlite3.Connection, text: str, deep: int = 3) -> set[float] | None:
+    """What a constant can be, by the build. None: it is no constant."""
+    text = code_writes.plain(text)
+    if not _CONSTANT.fullmatch(text):
+        return None
+    if (number := _number(text)) is not None:
+        return {number}
+    rows = db.execute("SELECT value FROM constants WHERE name = ?", (_short(text),)).fetchall()
+    if not rows:
+        return None
+    if not deep:
+        return set()
+    return {n for v in {v for (v,) in rows} for n in _numbers(db, v, deep - 1) or ()}
+
+
+def _compare_values(db: sqlite3.Connection, rows: list[Setter], value: str) -> None:
+    wanted = code_writes.plain(value)
+    numbers = _numbers(db, wanted)
+    if numbers is None:
+        raise ServiceError(
+            400, f"The code has no constant “{value.strip()[:100]}”. Give `value` as it is in the "
+                 "code, such as ASSIST_ACTIVE, or as a number.",
+        )  # fmt: skip
+    for x in rows:
+        if x.write.how == "set" and _short(code_writes.plain(x.write.value)) != _short(wanted):
+            own = _numbers(db, x.write.value)
+            # A constant whose number is not known can still be the same one under another name.
+            x.fits = not (own and numbers) or bool(own & numbers)
 
 
 # ---------------------------------------------------------------- reading

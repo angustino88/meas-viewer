@@ -30,4 +30,19 @@ typedef struct
   boolean RadarBlind;
 } Assist_SensorsType;
 
+typedef enum
+{
+  TURN_OFF = 0,
+  TURN_LEFT,
+  TURN_RIGHT
+} Assist_TurnType;
+
+/* What the driver does */
+typedef struct
+{
+  Assist_TurnType TurnSignal;
+  float32 SteeringAngle; /* deg, without its sign */
+  float32 Speed;         /* km/h */
+} Assist_TripType;
+
 #endif

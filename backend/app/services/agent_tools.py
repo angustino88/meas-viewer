@@ -71,6 +71,8 @@ MOST_PASSAGES = 6
 MOST_RECORDINGS = 10
 MOST_CHECKS = 5
 MOST_CHECKS_OF_CODE = 10
+MOST_CHECKS_OF_PLACES = 60
+MOST_GUARDS = 10  # conditions of a place that are told
 MOST_NEAR = 200_000_000  # ns
 MOST_TRUE = 5  # times that are told of a condition
 MOST_CHANGES = 30  # of one state
@@ -115,6 +117,7 @@ class Result:
     recordings: list[dict] = field(default_factory=list)  # what R1 and R2 are
     places: list[dict] = field(default_factory=list)  # lines of the source code
     logic: list[dict] = field(default_factory=list)  # conditions of it, calculated here
+    setters: dict | None = None  # who can have set something, see `who_set`
 
 
 def seconds(ns: int) -> str:
@@ -154,11 +157,13 @@ class Tools:
         testing: bool = False,
         code: Path | None = None,
         read: Collection[tuple[str, int, int]] = (),
+        listed: Collection[str] = (),
     ):
         self.s, self.m, self.storage, self.memo = s, m, storage, memo
         self.workspace_id = workspace_id  # None: this user cannot see what else is in it
         self.tags = tags  # of the knowledge that may be used
         self.code, self.has_read = code, read  # the source code, and which lines the AI has seen
+        self.listed = listed  # names whose places it knows
         # In a test, a case from this recording would tell the answer
         self.without = m.id if testing else None
         self.where, self.may_see, self.known = where, ai_signals.allowed(where), known
@@ -831,6 +836,8 @@ class Tools:
             lines.append(f"{x.path}{f', in {x.function}' if x.function else ''}"
                          f"{' (something is written here)' if x.writes else ''}:")  # fmt: skip
             lines += [f"{n}: {code}" for n, code in x.lines]
+            if x.more:
+                lines.append(f"… and {x.more} more lines of it have these names.")
         if found.more:
             lines.append(f"… and {found.more} more places. More exact names give fewer.")
         return Result("\n".join(lines), places=[_place(x.path, x.line, x.line, x.function)
@@ -868,29 +875,12 @@ class Tools:
         """Whether conditions of the code were true at a moment, from the recorded samples"""
         if not checks:
             raise ServiceError(400, "This action needs at least one entry in `checks`.")
-        rows, known = [], []
+        rows = []
         for c in checks[:MOST_CHECKS_OF_CODE]:
             path, line = self.line_that_was_read(c.place)
-            row = _place(path, line, line, "") | {
-                "code": source_code.line_of(self._code(), path, line), "formula": "",
-                "state": "unknown", "why": c.missing.strip()[:200], "signals": [], "at_ns": at,
-                "ranges": [], "values": [],
-            }  # fmt: skip
-            rows.append(row)
-            if text := c.formula.strip():
-                known.append((row, self._condition(text), text))
-        problems = self._read([x for _, x, _ in known]) if known else {}
-        usable, near = [], 0
-        for row, x, text in known:
-            real = self._real([x])
-            row["formula"], row["signals"] = x.name, [y.id for y in real]
-            if x.id in problems:
-                row["why"] = f"{x.name} {problems[x.id]}"
-            else:
-                cycle = self._values_at(row, real, at)
-                near = max(near, cycle)
-                self._judge(row, x, at, cycle)
-                usable.append(text)
+            rows.append(_row(path, line, source_code.line_of(self._code(), path, line), c, at))
+        usable, near = self._calculate_checks(rows, checks, at)
+        usable = [x for x in usable if x]
         lines = [f"At {seconds(at)}:"]
         lines += [_told_of(n, row) for n, row in enumerate(rows, 1)]
         if len(usable) > 1:
@@ -908,6 +898,150 @@ class Tools:
             places=[{k: r[k] for k in ("path", "line", "end", "function")} for r in rows],
             logic=rows,
         )  # fmt: skip
+
+    def _calculate_checks(
+        self, rows: list[dict], checks: list[CodeCheck], at: int, cycle: int = 0
+    ) -> tuple[list[str], int]:
+        """Fills the rows of these checks. Returns the formulas that can be used, or nothing at
+        their place, and how old a value can be."""
+        known = [(row, self._condition(text), text, n) for n, (row, c) in enumerate(
+            zip(rows, checks, strict=False)) if (text := c.formula.strip())]  # fmt: skip
+        problems = self._read([x for _, x, _, _ in known]) if known else {}
+        usable, near = [""] * len(rows), cycle
+        for row, x, text, n in known:
+            real = self._real([x])
+            row["formula"], row["signals"] = x.name, [y.id for y in real]
+            if x.id in problems:
+                row["why"] = f"{x.name} {problems[x.id]}"
+            else:
+                own = max(self._values_at(row, real, at), cycle)
+                near = max(near, own)
+                self._judge(row, x, at, own)
+                usable[n] = text
+        return usable, near
+
+    def where_set(self, text: str, value: str, letters: int) -> Result:
+        """Every place that sets a name, with the conditions to get there"""
+        found = source_code.setters(self._code(), text, value)
+        if not found.rows:
+            return Result(_not_set(found))
+        fitting = [x for x in found.rows if x.fits]
+        value = value.strip()
+        lines = [f"{found.name} is set at {_count(len(found.rows) + found.more, 'place')}"
+                 + (f", {len(fitting)} of them can give it {value}" if value else "")
+                 + ". One is only reached when all its conditions are true:"]  # fmt: skip
+        room = letters * 2 // 3 - len(lines[0])
+        shown = []
+        for x in fitting:
+            told = _setter_told(x)
+            room -= len(told)
+            if room < 0:
+                break
+            shown.append(x)
+            lines.append(told)
+        if left := len(fitting) - len(shown):
+            lines.append(
+                f"… and {left} more places, from P{fitting[len(shown)].number} on. There is no "
+                f"room for them. Ask for one file: “{found.name} in "
+                f"{fitting[len(shown)].path}”."
+            )
+        if found.more:
+            lines.append(f"{found.more} further places were not looked at.")
+        if others := [x for x in found.rows if not x.fits]:
+            some = ", ".join(f"P{x.number} {x.path}:{x.write.line} ({x.write.value})"
+                             for x in others[:20])  # fmt: skip
+            more = f" and {len(others) - 20} more" if len(others) > 20 else ""
+            lines.append(f"These give it another value: {some}{more}")
+        for x in found.first[:5]:
+            lines.append(f"From the start: {x.path}:{x.write.line} {x.write.value}")
+        for path, c in found.calls:
+            when = "; ".join(g.told() for g in c.guards[-MOST_GUARDS:]) or "without a condition"
+            lines.append(f"{c.name} is called at {path}:{c.line} in {c.function}: {when}")
+        if found.constants:
+            some = ", ".join(f"{n} = {v} ({at})" for n, v, at in found.constants)
+            lines.append(f"Constants, as they are in the code: {some}")
+        lines.append("Not in this list: what is written through a pointer or as a part of a copy.")
+        return Result("\n".join(lines), places=[
+            _place(x.path, x.write.line, x.write.line, x.write.function) for x in shown
+        ])  # fmt: skip
+
+    def who_set(
+        self, text: str, value: str, checks: list[CodeCheck], at: int, signals: list[str]
+    ) -> Result:
+        """Which of all places can have set a name at a moment. Those that the AI has not checked
+        are in the result too, so that none of them is forgotten."""
+        if " ".join(text.split()) not in self.listed:
+            raise ServiceError(400, f"Use where_set with `text` “{text[:100]}” first.")
+        found = source_code.setters(self._code(), text, value, calls=False)
+        if not found.rows:
+            raise ServiceError(400, _not_set(found))
+        rows, of = [], []
+        for c in checks[:MOST_CHECKS_OF_PLACES]:
+            x = _setter_of(found, c.place)
+            rows.append(_row(x.path, x.write.line, x.code, c, at) | {"function": x.write.function})
+            of.append(x.number)
+        # The bus tells of a change later than it was decided, up to one cycle.
+        shown = self._real(self.signals(signals)) if signals else []
+        problems = self._read(shown) if shown else {}
+        cycle = max((self._cycle_of(x) for x in shown if x.id not in problems), default=0)
+        usable, near = self._calculate_checks(rows, checks, at, min(cycle, MOST_NEAR))
+        places = [
+            self._verdict(x, [(rows[n], usable[n]) for n in range(len(rows)) if of[n] == x.number],
+                          at, near) for x in found.rows
+        ]  # fmt: skip
+        value = value.strip()[:100]
+        lines = [f"{found.name} is set at {_count(len(places) + found.more, 'place')}. "
+                 f"At {seconds(at)}{f', for {value}' if value else ''}:"]  # fmt: skip
+        for x, p in zip(found.rows, places, strict=True):
+            if p["state"] != "other":
+                lines += _verdict_told(x, p)
+        if others := [f"P{x.number}" for x in found.rows if not x.fits]:
+            lines.append(f"Another value: {', '.join(others)}")
+        if found.more:
+            lines.append(f"{found.more} further places were not looked at.")
+        lines.append(_left_told(places))
+        used = list(dict.fromkeys(i for r in rows for i in r["signals"]))
+        # Those that are left first, and those with another value last
+        order = sorted(range(len(places)), key=lambda n: _ORDER.index(places[n]["state"]))
+        return Result(
+            "\n".join(lines), used, [{"start_ns": at, "end_ns": at}],
+            places=[{k: p[k] for k in ("path", "line", "end", "function")} for p in places],
+            setters={"name": found.name, "value": value, "at_ns": at,
+                     "more": found.more, "places": [places[n] for n in order]},
+        )  # fmt: skip
+
+    def _verdict(
+        self, x: source_code.Setter, checks: list[tuple[dict, str]], at: int, near: int
+    ) -> dict:
+        """`near`: a condition that was true shortly before or after this moment counts too."""
+        place = _place(x.path, x.write.line, x.write.line, x.write.function) | {
+            "code": x.code, "sets": x.write.value[:100], "why": "",
+            "checks": [r for r, _ in checks],
+        }  # fmt: skip
+        states = [r["state"] for r, _ in checks]
+        usable = [text for _, text in checks if text]
+        if not x.fits:
+            return place | {"state": "other"}
+        if "false" in states:
+            return place | {"state": "out"}
+        if len(usable) > 1:
+            together = self.signal(" and ".join(f"({text})" for text in usable))
+            row = {"state": "unknown", "ranges": [], "why": ""}
+            if not self._read([together]):
+                self._judge(row, together, at, near)
+            if row["state"] == "false":
+                return place | {"state": "out", "why": "Its conditions were not true together."}
+        if "unknown" in states:
+            return place | {"state": "unknown"}
+        if x.write.how in ("macro", "branch") and not checks:
+            where = "a macro" if x.write.how == "macro" else "another branch of an #if"
+            return place | {"state": "unchecked", "why": f"It is in {where}."}
+        if x.write.guards and not checks:
+            return place | {"state": "unchecked"}
+        if len(checks) < (all_of_them := len(x.write.guards)):
+            why = f"Only {len(checks)} of its {all_of_them} conditions in the code were checked."
+            return place | {"state": "can", "why": why}
+        return place | {"state": "can"}
 
     def _condition(self, text: str) -> Signal:
         """Stricter than elsewhere: "S1 !=" must not become the signal S1, which would be true."""
@@ -932,6 +1066,12 @@ class Tools:
                 value = _state(x, float(s.v[i - 1])) + _unit(x)
                 row["values"].append({"signal": x.id, "name": x.name, "value": value})
         return min(longest, MOST_NEAR)
+
+    def _cycle_of(self, x: Signal) -> int:
+        path = self.folder / x.file
+        if pq.read_metadata(path).num_rows > MOST_SAMPLES:
+            return 0
+        return _cycle(read_series(path, x.column).t)
 
     def _judge(self, row: dict, x: Signal, at: int, cycle: int) -> None:
         """`cycle`: how old a value on the bus can be"""
@@ -987,6 +1127,94 @@ def _state_told(row: dict) -> str:
     state = "changes right here, so it is unclear" if row["state"] == "unclear" else row["state"]
     times = ", ".join(_span(x["start_ns"], x["end_ns"]) for x in row["ranges"])
     return f"{state}. {f'It is true: {times}' if times else 'It is never true in the recording'}"
+
+
+def _row(path: str, line: int, code: str, c: CodeCheck, at: int) -> dict:
+    """A condition of the code, before it is calculated"""
+    return _place(path, line, line, "") | {
+        "code": code, "formula": "", "state": "unknown", "why": c.missing.strip()[:200],
+        "signals": [], "at_ns": at, "ranges": [], "values": [],
+    }  # fmt: skip
+
+
+def _count(n: int, what: str) -> str:
+    return f"{n} {what}{'s' * (n != 1)}"
+
+
+def _not_set(found: source_code.Setters) -> str:
+    text = f"Nothing in the source code sets “{found.name}” directly. "
+    if found.first:
+        text += f"It only has a value from the start: {found.first[0].write.value}. "
+    if found.similar:
+        text += f"Names with the same words: {', '.join(found.similar)}. "
+    return text + "Look for its other names with find_in_code. It can also be set by a pointer."
+
+
+_HOW = {"sent": "sends it on, with", "passed": "can be set by", "set": "="}
+
+
+def _setter_told(x: source_code.Setter) -> str:
+    w = x.write
+    if w.how == "macro":
+        what = "in a macro: see who uses it"
+    elif w.how == "branch":
+        what = f"= {w.value}, in another branch of an #if, so its conditions are not known"
+    else:
+        what = f"{_HOW[w.how]} {w.value}"
+    function = f" in {w.function}" if w.function else ""
+    lines = [f"P{x.number} {x.path}:{w.line}{function}: {what}"]
+    if (left := len(w.guards) - MOST_GUARDS) > 0:
+        lines.append(f"  … {_count(left, 'condition')} before these, see the code")
+    lines += [f"  {g.line}: {g.told()}" for g in w.guards[-MOST_GUARDS:]]
+    if not w.guards and w.how not in ("macro", "branch"):
+        lines.append("  always, when the function runs")
+    return "\n".join(lines)
+
+
+def _setter_of(found: source_code.Setters, text: str) -> source_code.Setter:
+    if (m := re.search(r"\bP(\d+)\b", text)) and 0 < int(m[1]) <= len(found.rows):
+        return found.rows[int(m[1]) - 1]
+    raise ServiceError(
+        400, f"“{text[:100]}” is none of the places that where_set has listed, such as P1."
+    )
+
+
+_ORDER = ("can", "unknown", "unchecked", "out", "other")
+_VERDICTS = {"can": "can have set it", "unknown": "not known", "unchecked": "NOT CHECKED",
+             "out": "ruled out"}  # fmt: skip
+
+
+def _verdict_told(x: source_code.Setter, p: dict) -> list[str]:
+    lines = [f"P{x.number} {x.path}:{x.write.line} `{x.code}`: {_VERDICTS[p['state']]}"
+             + (f". {p['why']}" if p["why"] else "")]  # fmt: skip
+    for r in p["checks"]:
+        values = ", ".join(f"{v['name']} is {v['value']}" for v in r["values"])
+        if r["formula"]:
+            lines.append(f"  {r['formula']}{f' ({values})' if values else ''}: {_state_told(r)}")
+        else:
+            lines.append(f"  {r['why'] or 'A condition'}: unknown, not in the recording")
+    if p["state"] == "unchecked":
+        lines += [f"  {g.line}: {g.told()}" for g in x.write.guards[-MOST_GUARDS:]]
+    return lines
+
+
+def _left_told(places: list[dict]) -> str:
+    count = Counter(p["state"] for p in places)
+    if count["unchecked"]:
+        return (f"{_count(count['unchecked'], 'place')} not checked, so this is not complete. Use "
+                "who_set again with the conditions of all places.")  # fmt: skip
+    if not count["can"] and not count["unknown"]:
+        return ("All places are ruled out, so something does not fit: a formula, the moment, the "
+                "version of the software, or it is set through a pointer.")  # fmt: skip
+    if count["can"] + count["unknown"] == 1:
+        left = next(f"P{n}" for n, p in enumerate(places, 1) if p["state"] in ("can", "unknown"))
+        if count["can"]:
+            return f"Only {left} is left."
+        return (f"Only {left} is left, because the others are ruled out. But not all of its own "
+                "conditions are known, so say what has to be recorded to be sure.")  # fmt: skip
+    return ("More than one place is left. If they run one after the other, the last one counts. "
+            "One whose conditions have become true right here fits better than one where they were "
+            "true long before.")  # fmt: skip
 
 
 def _told_of(number: int, row: dict) -> str:

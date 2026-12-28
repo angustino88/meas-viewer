@@ -23,7 +23,7 @@ _COMMENT = re.compile(r"//[^\n]*|/\*.*?(?:\*/|\Z)", re.DOTALL)
 _VISIBLE = re.compile(r"[^\n]")
 _AUTOSAR = re.compile(r"\bFUNC(?:_P2VAR|_P2CONST|_P2FUNC)?\s*\([^()]*\)")
 _TOKEN = re.compile(r"[{}();=]|[A-Za-z_~][\w:~]*")
-_NO_FUNCTION = frozenset("if for while switch return sizeof do else catch".split())
+NO_FUNCTION = frozenset("if for while switch return sizeof do else catch".split())
 _DEFINE = re.compile(r"^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)[ \t]+(\S[^\n]*)$", re.MULTILINE)
 _CONST = re.compile(r"\bconst\b[^;=(){}]*?\b([A-Za-z_]\w*)\s*=\s*([^;{}]+);")
 _ENUM = re.compile(r"\benum\b[^;{}()]*\{([^{}]*)\}")
@@ -61,10 +61,15 @@ def _blank(m: re.Match[str]) -> str:
     return _VISIBLE.sub(" ", m[0])
 
 
+def without_comments(text: str) -> str:
+    """Also without texts in quotes. Each place stays where it was."""
+    return _NO_CODE.sub(_blank, text)
+
+
 def code_only(text: str) -> str:
     """Without comments, texts, and the lines of the preprocessor with their other branches"""
     lines, others, goes_on = [], [], False
-    for line in _NO_CODE.sub(_blank, text).split("\n"):
+    for line in without_comments(text).split("\n"):
         start = line.lstrip()
         if goes_on or start.startswith("#"):
             if not goes_on:
@@ -94,7 +99,7 @@ def functions(text: str) -> list[Function]:
         match m[0]:
             case "(":
                 if not (round_ or inside or named or is_value) and last:
-                    named = None if last[0] in _NO_FUNCTION else last
+                    named = None if last[0] in NO_FUNCTION else last
                 round_ += 1
             case ")":
                 round_ = max(round_ - 1, 0)

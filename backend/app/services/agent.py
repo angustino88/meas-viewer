@@ -89,6 +89,8 @@ ACTIONS = {
     "find_in_code": "Search the code",
     "read_code": "Read the code",
     "check_logic": "Check the logic",
+    "where_set": "Where it is set",
+    "who_set": "Who has set it",
     "finish": "Write the report",
 }
 _OF_CODE = source_code.STEPS
@@ -135,6 +137,7 @@ class _CodeAction(_Action):
 
     action: Annotated[Text, Field(json_schema_extra={"enum": list(ACTIONS)})]
     checks: Checks = []
+    value: Text = ""
 
 
 class _Cause(ai.Answer):
@@ -286,7 +289,19 @@ lines with their numbers, who calls the function, and the values of its constant
 false or unclear. When the recording does not have a variable, leave `formula` empty, and write \
 its name into `missing`. `match` says whether all or any of them must be true. Use one check for \
 each part of a condition, so that it is clear which part has decided.
+- where_set: `text` with one name in the code, such as "Fcw_State_en", or "State in Fcw/Fcw.c" for \
+one file, and `value` with the constant or number that it got, such as "ASSIST_ACTIVE". Lists \
+every place that sets it as P1, P2 and so on, each with all conditions to get there, and the \
+conditions under which its function is called.
+- who_set: the same `text` and `value` after where_set, `start_s` with the moment when it changed, \
+`signals` with the signal that shows it on the bus, and `checks` for all places that can give this \
+value: `place` is "P1", and `formula` or `missing` as in check_logic, one check for each \
+condition. Says which places can have set it, which are ruled out, and which are not known.
 How to work with the code:
+- When something is set at more than one place, for example in different scenarios, never choose \
+the one that looks right. Use where_set and who_set, and give the conditions of every place, also \
+those of the calls. If more than one is left, say so, and which variable has to be recorded.
+- The name on the bus is often only sent on. Then follow it back to the variable with find_in_code.
 - First find out what happens in the recording and when. Then look for the code that writes this \
 signal or state, and follow it back to its conditions.
 - Never say that a condition was true or false before check_logic has shown it.
@@ -306,9 +321,12 @@ value of a constant, "vehicle" for parts, sensors and wiring, "bus" for the comm
 DBC file, and "design" if everything works as it was meant. `places` lists the lines that show \
 it, such as ["Brake/Abs.c:120"], only of code that you have read. For a fault in the software, \
 `why` also says which lines are wrong and why, and a "fix" in `advice` says how to change them.
-- `logic` is the step with check_logic that explains the answer best, such as "E7", or empty.
-- What check_logic could not calculate goes into `advice` as a "test": say which variable to \
-record."""
+- `logic` is the step with check_logic or who_set that explains the answer best, such as "E7", or \
+empty.
+- If the question is which place has set something, the answer comes from who_set: name the place \
+only as sure when it is the only one that is left.
+- What check_logic or who_set could not calculate goes into `advice` as a "test": say which \
+variable to record."""
 
 
 # ---------------------------------------------------------------- questions
@@ -514,7 +532,9 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
     def tools(memo: dict) -> Tools:
         tags = a.context.get("tags", ())
         read = _read_lines(steps)
-        return Tools(s, m, storage, place, where, known, memo, tags, testing, path, read)
+        listed = {" ".join(x["asked"]["text"].split()) for x in steps
+                  if x["action"] == "where_set" and x.get("places")}  # fmt: skip
+        return Tools(s, m, storage, place, where, known, memo, tags, testing, path, read, listed)
 
     asker = ai.asker(user, "assistant")
     if not steps or steps[-1]["state"] != "waiting":
@@ -562,7 +582,7 @@ def _read_lines(steps: list[dict]) -> list[tuple[str, int, int]]:
     return [
         (p["path"], p["line"], p["end"])
         for x in steps
-        if x["action"] == "read_code"
+        if x["action"] in ("read_code", "where_set")
         for p in x.get("places", ())
     ]
 
@@ -641,9 +661,13 @@ def _run(x: _CodeAction, tools: Tools) -> Result:
             return tools.find_in_code(x.text)
         case "read_code":
             return tools.read_code(x.text, _most_letters())
-        case "check_logic":
+        case "where_set":
+            return tools.where_set(x.text, x.value, _most_letters())
+        case "check_logic" | "who_set":
             if x.start_s is None:
                 raise ServiceError(400, "This action needs `start_s`, the moment to look at.")
+            if x.action == "who_set":
+                return tools.who_set(x.text, x.value, x.checks, start, x.signals)
             return tools.check_logic(x.checks, x.match, start)
     raise ServiceError(400, f"There is no action “{x.action[:40]}”.")
 
@@ -662,6 +686,10 @@ def _detail(x: _CodeAction, tools: Tools) -> str:
 
     if x.action in ("search_knowledge", "find_signals", "find_in_code", "read_code"):
         return x.text
+    if x.action in ("where_set", "who_set"):
+        text = f"{x.text.strip()} = {x.value.strip()}" if x.value.strip() else x.text.strip()
+        at = "" if x.start_s is None else f" at {seconds(to_ns(x.start_s, 0))}"
+        return text + at * (x.action == "who_set")
     if x.action == "check_logic":
         count = len(x.checks[: agent_tools.MOST_CHECKS_OF_CODE])
         return f"{count} condition{'s' * (count != 1)} at {seconds(to_ns(x.start_s, 0))}"
@@ -824,9 +852,10 @@ def _checked(r: _Report, steps: list[dict], tools: Tools, m: Measurement) -> dic
         causes.append(cause)
     logic = {}
     if isinstance(r, _CodeReport):
-        there = [x for x in steps if x.get("logic")]
-        best = next((x for x in there if x["id"] in proof([r.logic])), there[-1] if there else None)
-        logic = {"logic": best["logic"] if best else []}
+        for key in ("logic", "setters"):
+            there = [x for x in steps if x.get(key)]
+            best = next((x for x in there if x["id"] in proof([r.logic])), there and there[-1])
+            logic[key] = best[key] if best else ([] if key == "logic" else None)
     offers = []
     for x in r.offers[:5]:
         try:

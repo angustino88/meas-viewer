@@ -1280,6 +1280,7 @@ class AnalysisStep(BaseModel):
     recordings: list[dict]
     places: list[dict] = []  # lines of the source code
     logic: list[dict] = []  # conditions of the source code, calculated on the recording
+    setters: dict | None = None  # which places of it can have set something at a moment
 
 
 class RuledOut(BaseModel):

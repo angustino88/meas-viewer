@@ -2,6 +2,7 @@
 
 import io
 import json
+import re
 import zipfile
 from pathlib import Path
 
@@ -14,7 +15,7 @@ from test_workspaces import create, person, share
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.domain.models import Analysis, CodeVersion, Measurement
-from app.processing import code_scan
+from app.processing import code_scan, code_writes
 from app.services import kept_analyses, source_code
 from app.storage.local import get_storage
 
@@ -103,7 +104,7 @@ def search(client, x, text):
 
 
 def test_a_folder_and_a_zip_are_the_same(client, code):
-    assert (code["files"], code["skipped"]) == (9, {}) and code["functions"] == 10
+    assert (code["files"], code["skipped"]) == (9, {}) and code["functions"] == 13
     zipped = send(client, packed(folder(SOFTWARE)), version="2.0")
     assert {k: zipped[k] for k in ("files", "lines", "functions", "size_bytes")} == {
         k: code[k] for k in ("files", "lines", "functions", "size_bytes")
@@ -209,7 +210,7 @@ def drives(client):
         f"{API}/databases", files={"file": ("vehicle.dbc", (EXAMPLE / "vehicle.dbc").read_bytes())}
     ).json()
     found = {}
-    for name in ("roadworks", "country_road"):
+    for name in ("roadworks", "country_road", "vehicle"):
         mid = found[name] = upload_ready(client, EXAMPLE / f"{name}.blf")["id"]
         files = f"{API}/measurements/{mid}/databases"
         for x in client.get(files).json():
@@ -371,6 +372,192 @@ def test_code_does_not_stay_in_answers(client, drives, code, endpoint, allowed):
         x = s.get_one(Analysis, a["id"])
         assert "AesState" not in json.dumps([x.steps, x.result]), "also not in the database"
         assert s.get(CodeVersion, code["id"]) is None
+
+
+WRITES = """static T St = OFF;
+#define SET_IT(x) \\
+  do { St = (x); } while (0)
+void A(const S *s)
+{
+  if (s->bad) { return; }
+  ENTER_CRITICAL()
+  if ((s->a > 1) /* limit */ && b)
+  {
+    St = ACTIVE; // St = NOTHING;
+  }
+  else if (c) St = WAIT;
+  else
+  {
+    if (d) { if (e) return; }
+    St = (T)(f ? ACTIVE : (g ? WAIT : OFF));
+  }
+  switch (scn)
+  {
+  case ONE:
+  case TWO:
+    if (h) break;
+    St = ACTIVE;
+    break;
+  case THREE: { St = FAULT; return; }
+  default:
+    St++;
+  }
+  for (i = 0; i < 3; i++) { if (x[i]) { s->St[i].v = i; break; } }
+#if NEW
+  St = NEW1;
+#else
+  St = OLD1;
+#endif
+  Read(&St);
+  Rte_Write_PP_St(Other);
+  (void)Com_SendSignal(ComConf_ComSignal_St, &St);
+  if (St == ACTIVE || St <= 3) { log(St, "St = 1"); }
+}
+void B(void) { if (q) A(p); }
+"""
+
+
+def test_where_something_is_set():
+    code = code_writes.Code(WRITES)
+    found = [(w.line, w.how, w.value) for w in code.writes("St")]
+    assert found == [
+        (1, "first", "OFF"), (3, "macro", "(x)"), (10, "set", "ACTIVE"), (12, "set", "WAIT"),
+        (16, "set", "ACTIVE"), (16, "set", "WAIT"), (16, "set", "OFF"), (23, "set", "ACTIVE"),
+        (25, "set", "FAULT"), (27, "set", "++"), (29, "set", "i"), (31, "set", "NEW1"),
+        (33, "branch", "OLD1"), (35, "passed", "Read(…)"), (36, "sent", "Other"),
+        (37, "sent", "&St"),
+    ]  # fmt: skip
+    told = {w.line: [g.told() for g in w.guards] for w in code.writes("St")}
+    safe, first = "not (s->bad)", "(s->a > 1) && b"
+    assert told[10] == [safe, first]
+    assert told[12] == [safe, f"not ({first})", "c"]
+    # The last of the three values of this line
+    assert told[16] == [
+        safe,
+        f"not ({first})",
+        "not (c)",
+        "not ((d) and (e))",
+        "not (f)",
+        "not (g)",
+    ]
+    assert told[23][-2:] == ["scn is ONE or TWO", "not (h)"]
+    assert told[25][-1] == "scn is THREE"
+    assert told[27][-1] == "scn is none of the other cases"
+    assert told[29][-2:] == ["for (i = 0; i < 3; i++)", "x[i]"]
+    assert "not (scn is THREE)" in told[31], "this case has a return"
+    assert told[33] == [] and {w.function for w in code.writes("St")} == {"", "A"}
+    (call,) = code.calls(re.compile(r"\b(A)\s*\("))
+    assert (call.function, call.line, call.guards[0].text) == ("B", 40, "q")
+
+
+@pytest.mark.parametrize("text", ["", "}", "void f(void) {", "void f() { if (a St = 1; }",
+                                  "void f() { switch (a) { case 1: St = 1", "St = ",
+                                  "void f() " + "{ if (a) " * 3000 + "St = 1;"])  # fmt: skip
+def test_broken_code_is_no_problem(text):
+    assert all(w.line == 1 for w in code_writes.Code(text).writes("St"))
+
+
+SCENARIOS = {  # the drive, the moment, and what each place says for the three scenarios
+    "a": ("country_road", 92.6, ["can", "out", "out"]),  # cyclists ahead
+    "b": ("vehicle", 65.1, ["out", "can", "out"]),  # turns right, and somebody crosses the road
+    "c": ("country_road", 53.7, ["out", "out", "unknown"]),  # deer from the side
+}
+
+
+AHEAD = line("Fcw/Fcw.c", "Fcw_State_en = ASSIST_ACTIVE")
+
+
+def conditions():
+    ahead, turn, side = "P1", "P2", "P3"
+    return [
+        {"place": ahead, "formula": "AEB_TTC < 3"},
+        {"place": turn, "formula": "TurnSignal != 0 and abs(SteeringWheelAngle) > 90"},
+        {"place": turn, "formula": "AEB_TTC < 4"},
+        {"place": side, "formula": "not (TurnSignal != 0 and abs(SteeringWheelAngle) > 90)"},
+        {"place": side, "missing": "PathIsCrossed"},
+        {"place": side, "formula": "VehicleSpeed < 75"},
+    ]
+
+
+NEEDED = action("find_signals",
+                text="FCW_Status AEB_TTC TurnSignal SteeringWheelAngle VehicleSpeed")  # fmt: skip
+
+
+@pytest.mark.parametrize("which", SCENARIOS)
+def test_which_of_many_places_has_set_it(client, drives, code, endpoint, allowed, which):
+    """The FCW gets active in three scenarios, each with its own place in the code."""
+    drive, at, expected = SCENARIOS[which]
+    of = {"text": "Fcw_State_en", "value": "ASSIST_ACTIVE"}
+    endpoint.says(
+        NEEDED,
+        action("where_set", **of),
+        action("who_set", **of, start_s=at, signals=["FCW_Status"], checks=conditions()[:1]),
+        action("who_set", **of, start_s=at, signals=["FCW_Status"], checks=conditions()),
+        FINISH,
+        report(logic="E4", causes=[{"title": "This place", "likelihood": "high",
+                                    "evidence": ["E4"], "area": "software",
+                                    "places": [AHEAD]}]),
+    )  # fmt: skip
+    a = run(client, drives[drive], ask(client, drives[drive], code=code["id"]))
+    assert a["state"] == "done", a["error"]
+    _, listed, some, whole = a["steps"]
+    assert "set at 5 places, 3 of them can give it ASSIST_ACTIVE" in listed["text"], listed["text"]
+    for text in ("38: not ((Trip->TurnSignal != TURN_OFF)", "FCW_TTC_TURN = (4.0f)",
+                 "Fcw_CheckSide is called at Fcw/Fcw.c:75 in Fcw_MainFunction: not (Fcw_HasFault",
+                 "These give it another value: P4", "through a pointer"):  # fmt: skip
+        assert text in listed["text"]
+    # What the AI forgets is not lost.
+    assert "2 places not checked" in some["text"] and "NOT CHECKED\n  38: (Trip" in some["text"]
+    found = whole["setters"]
+    assert (found["name"], found["value"]) == ("Fcw_State_en", "ASSIST_ACTIVE")
+    states = {p["line"]: p["state"] for p in found["places"]}
+    assert [states[n] for n in sorted(states)] == [*expected, "other", "other"]
+    assert found["places"][0]["state"] in ("can", "unknown"), "the one that is left is the first"
+    assert found["places"][0]["checks"][0]["values"]
+    assert "Only P" in whole["text"] and ("has to be recorded" in whole["text"]) == (which == "c")
+    r = a["result"]
+    assert r["setters"] == found and r["logic"] == []
+    assert r["causes"][0]["places"], "a place that where_set has shown counts as read"
+    # Without the code, the verdicts stay.
+    hidden = source_code.without_logic(r)["setters"]
+    assert "ASSIST" not in json.dumps(hidden["places"]) and "AEB_TTC" in json.dumps(hidden)
+
+
+def test_where_set_and_who_set_say_what_is_wrong(client, drives, code, endpoint, allowed):
+    mid = drives["roadworks"]
+    of = {"text": "Fcw_State_en", "value": "ASSIST_ACTIVE"}
+    endpoint.says(
+        action("who_set", **of, start_s=57.4),
+        action("where_set", text="two names"),
+        action("where_set", text="FcwStateEn"),
+        action("where_set", text="Fcw_State_en", value="Active"),
+        action("where_set", text="Fcw_State_en in Acc/Acc.c"),
+        action("where_set", text="FCW_Status"),
+        action("where_set", **of),
+        action("who_set", **of),
+        action("who_set", **of, start_s=57.4, checks=[{"place": "P9", "formula": "1 == 1"}]),
+        action("who_set", **of, start_s=57.4, checks=[
+            {"place": f"P{n}", "missing": "Ttc"} for n in (1, 2, 3)]),
+        action("find_signals", text="AEB_TTC"),
+        action("who_set", **of, start_s=58, checks=[{"place": "P2", "formula": "AEB_TTC < 4"}]),
+        FINISH, report(),
+    )  # fmt: skip
+    a = run(client, mid, ask(client, mid, code=code["id"]))
+    text = [x["text"] for x in a["steps"]]
+    assert "Use where_set" in text[0] and "is not one name" in text[1]
+    assert "same words: Fcw_State_en" in text[2] and "no constant “Active”" in text[3]
+    assert "Nothing in the source code sets" in text[4]
+    assert "sends it on, with &State" in text[5], "the way back to the variable"
+    assert "`start_s`" in text[7] and "“P9” is none of the places" in text[8]
+    assert "More than one place is left" in text[9]
+    assert "Only 1 of its 2 conditions in the code were checked" in text[11], text[11]
+    assert [x["title"] for x in a["steps"][-4:-2]] == ["Who has set it"] * 2
+    client.delete(f"{API}/code/{code['id']}")
+    with session_scope() as s:
+        x = s.get_one(Analysis, a["id"])
+        for y in [*x.steps, x.result]:
+            left = [k for k, v in y.items() if "= ASSIST_ACTIVE;" in json.dumps(v)]
+            assert not left, (y.get("action"), y.get("id"), left)
 
 
 def test_unfinished_ones_are_forgotten(client):
