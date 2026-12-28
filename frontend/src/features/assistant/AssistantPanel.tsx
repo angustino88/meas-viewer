@@ -10,7 +10,7 @@ import { AiWhere } from '../analysis/AiWhere'
 import { reloadBookmarks } from '../analysis/bookmarks'
 import { chooseCode, type CodeView, nameOf, type OpenCode, useCode, useCodeChoice, whyNoCode } from '../code/code'
 import { CodeDialog } from '../code/CodeDialog'
-import { CausePlaces, Logic } from '../code/Logic'
+import { CausePlaces, Logic, WhoSet } from '../code/Logic'
 import { useSpaces } from '../spaces/spaces'
 import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
@@ -204,7 +204,7 @@ const OFFER_ICONS: Record<Offer['kind'], IconName> = { signals: 'wave', events: 
 
 function Report({ x, place, evidence, know, read }: { x: Analysis; place: Place; evidence: (ids: string[]) => ReactNode; know: OpenKnowledge; read: OpenCode }) {
   const { groups, mine, measurementId } = place
-  const { summary, causes, advice, offers, open, logic } = x.result!
+  const { summary, causes, advice, offers, open, logic, setters } = x.result!
   const from = { measurement_id: measurementId, analysis_id: x.id, tags: x.tags }
   /** The pattern that proves the cause is chosen at first. */
   const writeCase = (i: number) => {
@@ -243,6 +243,7 @@ function Report({ x, place, evidence, know, read }: { x: Analysis; place: Place;
           {x.outcome === 'wrong' && <p>None of these was it. Until somebody writes a case for it, the question is under <b>Open questions</b> in the knowledge.{mine && know && <> <button type="button" className="link" onClick={() => know({ show: 'form', fill: { kind: 'case', title: '', symptom: x.question, ...from } })}>I know what it was: write a case</button></>}</p>}
         </section>
       )}
+      {setters && <section><h4>Who has set it</h4><WhoSet setters={setters} code={x.code} read={read} groups={groups} /></section>}
       {!!logic?.length && <section><h4>Logic in the code</h4><Logic checks={logic} code={x.code} read={read} groups={groups} /></section>}
       {!!offers.length && <section><h4>Next steps</h4><ul className="offers">{offers.map((o, i) => <OfferRow key={i} offer={o} groups={groups} mine={mine} measurementId={measurementId} />)}</ul></section>}
       {list('Fixes', texts('fix'))}

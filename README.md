@@ -1842,7 +1842,7 @@ AI_MAX_TOKENS=16000
 docker compose exec backend python -m app.check_ai
 ```
 
-**To measure how good its answers are**, for example before you change the model, let it answer 26 questions about the
+**To measure how good its answers are**, for example before you change the model, let it answer 28 questions about the
 [sample recordings](#try-it-without-real-data) as [the assistant](#the-assistant):
 
 ```bash
@@ -1857,13 +1857,14 @@ There are three kinds of questions, and each has its own result at the end:
 |---|---|---|
 | `find` (12) | When does the ACC status change from standby to active? | The answer has the right numbers and names |
 | `why` (12) | At 66.5 s, the speed of the front left wheel falls for a moment. Is its sensor broken, or is there another cause? | The **first** cause of the report is the right one |
-| `code` (2) | From 60 to 66 s, FCW_Status is Fault, but the camera works. Is the software right? | The first cause is the right one, and names a line of the right file |
+| `code` (4) | From 60 to 66 s, FCW_Status is Fault, but the camera works. Is the software right? | The first cause is the right one, and names a line of the right file |
 
 The questions of the kind `why` only tell what somebody has noticed. The AI has to find the cause in other signals. Often there is a wrong one that looks
 right, such as another fault some seconds before, or there is no fault at all. For one question the recording does not show the cause:
 there the answer is wrong when the AI gives one a high likelihood.
 
-The questions of the kind `code` are about the invented software in `docs/example/software`, which the AI gets whatever `AI_SOURCE_CODE` says. One is about a fault in it, and in the other one it works as it was meant.
+The questions of the kind `code` are about the invented software in `docs/example/software`, which the AI gets whatever `AI_SOURCE_CODE` says. One is about a fault in it, and in another one it works as it was meant. In
+two of them, three scenarios set the same state, and only the line of the right one counts.
 
 | Option | What it does |
 |---|---|
@@ -2035,7 +2036,11 @@ administrator sets `AI_SOURCE_CODE`. Without it, or without an AI, people can st
 | **Search the code** | Up to 20 functions with these names or words, also a part of a name with `*`, or an ID as `0x501` and `1281`. Functions that write the name come first. Without a hit, names with the same words, such as `Aeb_State_en` for `AebStateEn` |
 | **Read the code** | A function by its name or the one around a place such as `Aeb/Aeb.c:27`, with the comment above it, who calls it, and the values of its constants |
 | **Check the logic** | Up to 10 conditions of the code at one moment. The AI writes each one as a formula with signals, and the server calculates it on the original samples: true, false, unclear or not known, the values of the signals, and when it was true |
+| **Where it is set** | All places that set a variable, up to 200, found by the server and not by the AI. Each one with all conditions to get there, from `if`, `else`, `switch` and an earlier `return`, and with the conditions under which its function is called, two calls up. With a value, such as `ASSIST_ACTIVE`, the ones that set another value are only named |
+| **Who has set it** | The conditions of all these places at the moment when the state changed, up to 60, calculated as in **Check the logic**. Each place can have set it, is ruled out, is not known, or was not checked |
 
+- **Who has set it** in the answer has all places, also those that the AI has not checked. A place is ruled out when one of its conditions is never true within one cycle around the moment, or when they are not true together. When more than one is left, the server does not choose.
+  What is written through a pointer, with `memcpy` or as a part of a copied structure is not found. Conditions in a macro, and those of another branch of an `#if`, are not known, and the answer says so.
 - **What the server checks:** the AI can only check and name lines that it has read. The text of the line comes from the file and not from the AI, so people can compare it with the formula. A cause in the software without such a line is never **Likely**.
   Whether the formula says the same as the line, the server cannot check.
 - **Unclear** is a condition that changes within one cycle of its slowest signal (200 ms at most) before or after the moment. The software has calculated with values that are a bit older than those on the bus.
@@ -2043,14 +2048,14 @@ administrator sets `AI_SOURCE_CODE`. Without it, or without an AI, people can st
   those whose names say that they have passwords or keys in them are left out. From a folder, they are not even sent to the server. A version does not change after its import. It counts for the storage of the owner of the workspace.
 - **Languages:** functions and constants are found in C and C++, also with the macros of AUTOSAR such as `FUNC(void, BRK_CODE)`. This is a scanner and no compiler: it does not know which `#if` was built, and a function that is made by a macro is not found.
   Other texts, such as A2L, XML, Python and Markdown, can be searched and read.
-- **Speed:** in a test, the server read 76 MB of C and C++ (5,600 files) in 14 s, and a search in them took 0.4 to 1.7 s.
+- **Speed:** in a test, the server read 76 MB of C and C++ (5,600 files) in 14 s, and a search in them took 0.4 to 1.7 s. All places of a variable took 0.3 s, and 3 to 6 s for a name that is in very many files, such as `status_`.
 - **Nothing of it is ever built or run**, and names of files are never used as paths. Each version is one SQLite file in `DATA_DIR/code`, which is in the backup.
 - **Who can see it:** only who can edit the workspace. Others can read the answers, but instead of the code in the steps they see why it is not there. **Save report**, the archive and the comparison of standard questions have no code. The AI can speak about the code in its own texts, and everybody
   in the workspace can read these.
 - **Deleting a version** also deletes its code from all answers. The places and results stay.
 - **What is sent to the AI:** the project and version, and with each step the lines that it has found or read, with the names of the files. **Look only in** limits the signals, not the code.
 - **To try it:** `docs/example/software` has the invented software of a control unit, which fits to the [sample recordings](#try-it-without-real-data). Nobody can edit the workspace **Examples**, so upload `country_road.blf` with `vehicle.dbc` into an own workspace, import the folder `driver-assistance`, and ask:
-  "The camera works. Why does the FCW report a fault from 60 s on?"
+  "The camera works. Why does the FCW report a fault from 60 s on?" or "The FCW warns at 53.7 s, but nothing is ahead. Which place in the software has set it?"
 
 ### Knowledge
 

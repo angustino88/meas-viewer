@@ -614,6 +614,7 @@ export interface AnalysisStep {
   recordings: { name: string; id: string; filename: string }[]
   places?: CodePlace[] // lines of the source code that it has found or read
   logic?: LogicCheck[]
+  setters?: Setters | null
 }
 /** Lines of the source code: from `line` to `end` */
 export interface CodePlace { path: string; line: number; end: number; function: string }
@@ -644,7 +645,10 @@ export type Offer = { title: string } & (
   | { kind: 'formula'; formula: string; unit: string; inputs: Record<string, string> })
 export interface Cause { title: string; why: string; likelihood: 'high' | 'medium' | 'low'; evidence: string[]; area?: CauseArea | ''; places?: { path: string; line: number }[] }
 export interface Advice { kind: 'fix' | 'test'; text: string; why: string; evidence: string[] }
-export interface AnalysisResult { summary: string; causes: Cause[]; advice: Advice[]; offers: Offer[]; open: string[]; logic?: LogicCheck[] }
+export type SetterState = 'can' | 'unknown' | 'unchecked' | 'out' | 'other'
+/** Every place of the source code that sets something, and whether it can have done it at a moment. `more`: places that were not looked at */
+export interface Setters { name: string; value: string; at_ns: number; more: number; places: { path: string; line: number; end: number; function: string; code: string; sets: string; state: SetterState; why: string; checks: LogicCheck[] }[] }
+export interface AnalysisResult { summary: string; causes: Cause[]; advice: Advice[]; offers: Offer[]; open: string[]; logic?: LogicCheck[]; setters?: Setters | null }
 /** code.hidden: why this user cannot see it, or nothing */
 export interface Analysis extends AnalysisRow { tags: string[]; where: string; code: { id: string; project: string; version: string; hidden: string } | null; error: string | null; steps: AnalysisStep[]; most_steps: number; result: AnalysisResult | null; ruled_out: Record<number, { by: string; note: string; at: string }>; case: { id: string; title: string } | null; cause: number | null }
 

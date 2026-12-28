@@ -2211,4 +2211,10 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .logic-state { display: inline-flex; align-items: center; justify-self: start; align-self: start; gap: 3px; padding: 1px 6px; border: 1px solid var(--edge); border-radius: 3px; font-size: 13px; }
 .logic-state.true { background: var(--strong); border-color: var(--strong); color: var(--on-strong); }
 .logic-state:is(.unclear, .unknown) { color: var(--text-2); border-style: dashed; }
+.logic-state.can { background: var(--strong); border-color: var(--strong); color: var(--on-strong); }
+.logic-state.unchecked { color: var(--text-2); border-style: dashed; }
+.logic-state.out { color: var(--text-2); }
+.logic .setter { grid-template-columns: 128px minmax(0, 1fr); }
+.setter ul { margin-top: 4px; }
+.setter .logic-state.true { background: none; border-color: var(--edge); color: inherit; }
 @media (max-width: 800px) { .code-browse { grid-template-columns: minmax(0, 1fr); grid-template-rows: 40% minmax(0, 1fr); } }

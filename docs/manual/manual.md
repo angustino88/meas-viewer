@@ -1570,6 +1570,7 @@ With **Knowledge for** you say which [tags](#knowledge-tags) count, such as your
 | **Possible causes** | The most likely one first: **Likely**, **Possible** or **Less likely** |
 | **Next steps** | What you can do in Meadas with one click: **Show in graph**, **Search events**, **Add bookmark** or **Create signal** |
 | **Logic in the code** | Only with [source code](#assistant-code): which of its conditions were true |
+| **Who has set it** | Only with source code: which of all places in the software can have set a state |
 | **Fixes** | What to change on the vehicle, in the software or in the DBC file |
 | **Further tests** | What to measure or check next |
 | **What is still open** | What the assistant could not check |
@@ -1685,6 +1686,25 @@ The answer has two more things:
 Check the lines before you change the software. The values of constants are from the code: a calibration in the vehicle can be different. The assistant can also translate a condition in a wrong way, so compare the line with the signals below it.
 :::
 
+**When several places set the same value:** a state such as “FCW is active” is often set at many places in the software, one for each scenario. Then ask for the place, and name the moment when the state changes: “The FCW warns at 53.7 s, but nothing is ahead. Which place in the software has set it?”
+
+![All places that can have set the state](assistant-setters.png)
+
+Meadas looks up all places that set it, so the assistant cannot stop at the first one that looks right. **Who has set it** shows each of them, with the conditions to get there:
+
+| Word | What it says |
+|---|---|
+| **Can have set it** | Nothing in the recording speaks against this place |
+| **Not known** | The recording does not have all of its variables, and the others fit. The line says which one to record |
+| **Ruled out** | At least one of its conditions was false at this moment, or they were not true together |
+| **Not checked** | The assistant has not checked this place. Ask again, and name it |
+
+The line above says how many are left. When only one **Can have set it** and all others are **Ruled out**, it is very probably this place. Otherwise record what is **Not known**, and ask again. Places that set another value are in the last line.
+
+::: note
+Meadas does not see everything that sets a variable: a value that is written through a pointer, or copied together with others, is not in the list. When all places are **Ruled out**, look for such a line, and check the version of the software.
+:::
+
 **Read the code yourself:** click **Source code** and a version. Search for a signal, a function or the ID of a message, such as `FCW_Status`, `Fcw_*` or `0x501`. Functions that write the signal come first, and are marked with **writes**. This also works without an AI.
 
 ![The search in the source code](code-search.png)
@@ -1706,7 +1726,7 @@ It chooses from these steps, at most 12 for a question:
 - calculate with signals, and compare one with another: when is a wheel 8 km/h slower than the car?
 - search for the same in up to 10 other recordings of the workspace
 - read **Bus health** and the trouble codes of **Diagnostics**
-- with [source code](#assistant-code): search the code, read functions, and check their conditions with the recording. A question can then have 16 steps
+- with [source code](#assistant-code): search the code, read functions, check their conditions with the recording, and find out which of several places has set a state. A question can then have 16 steps
 
 After each step it notes for itself what speaks for and against each cause. It works with the original samples. It does not look into the internet, and it changes nothing: only you add a signal, bookmark or case.
 

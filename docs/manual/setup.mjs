@@ -203,6 +203,7 @@ export async function setup(folder, ann, bob, page) {
 
 export const QUESTION = 'Why does the front left wheel lock when the car stops?'
 export const CODE_QUESTION = 'The camera works. Why does the FCW report a fault from 60 s on?'
+export const PLACE_QUESTION = 'The FCW warns at 53.7 s, but nothing is ahead. Which place in the software has set it?'
 export const SOFTWARE = join(EXAMPLE, 'software', 'driver-assistance')
 /** What the assistant can look up, see ai.mjs. */
 const SPECIFICATION = `# Brake test
@@ -272,7 +273,8 @@ async function prepare(ann, page, ids, spaces) {
   const wrong = await asked('Why does the steering wheel vibrate at 120 km/h?')
   await ask(ann, 'PUT', `${wrong}/causes/0`, { ruled_out: true, note: 'The wheels were balanced the day before' })
   await asked(QUESTION, ids.vehicle)
-  await asked(CODE_QUESTION, ids.country_road, { code: await software(ann, spaces.drives) })
+  const code = await software(ann, spaces.drives)
+  for (const x of [PLACE_QUESTION, CODE_QUESTION]) await asked(x, ids.country_road, { code })
   // The archive: one answer is confirmed, and one is not.
   const analysis_id = (await asked('Why does the front left wheel lock in the third brake test?', lost[0])).split('/').at(-1)
   await ask(ann, 'PUT', `/knowledge/${solvedId}`, { ...solved, analysis_id, cause_number: 0 })

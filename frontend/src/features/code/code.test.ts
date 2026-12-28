@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { AiState, Analysis, LogicCheck } from '../../api/types'
+import type { AiState, Analysis, LogicCheck, Setters, SetterState } from '../../api/types'
 import { reportPage } from '../assistant/report'
-import { batches, guess, importCode, stopImport, usable, useImporting, whyNoCode, whyUnknown } from './code'
+import { batches, guess, importCode, left, stopImport, usable, useImporting, whyNoCode, whyUnknown } from './code'
 
 const { api } = vi.hoisted(() => ({ api: { beginCode: vi.fn(), sendCode: vi.fn(), finishCode: vi.fn() } }))
 vi.mock('../../api/client', () => ({ api, ApiError: Error }))
@@ -72,6 +72,26 @@ it('leaves the code out of a saved report', () => {
   const page = reportPage(x, { id: 'm', filename: 'a.blf', format: 'blf', start_time_ns: null, duration_ns: 1e9 }, [])
   expect(page).not.toContain('SECRET')
   for (const text of ['Assist 1 &lt;b&gt;', 'Works as designed: Aeb/Aeb.c:14', 'AES_Status != 2', 'AES_Status: 2 (Active)', 'The recording does not have Inhibit_b.', 'Places: Aeb/Aeb.c:14']) expect(page).toContain(text)
+})
+
+const setters = (states: SetterState[], more = 0): Setters => ({ name: 'Fcw_State', value: 'ACTIVE', at_ns: 65.1e9, more, places: states.map((state, i) => ({ path: 'Fcw/Fcw.c', line: 10 + i, end: 10 + i, function: 'Fcw_<Side>', code: 'Fcw_State = SECRET;', sets: 'SECRET', state, why: '', checks: state === 'out' ? [check({})] : [] })) })
+
+it('says how many places are left', () => {
+  expect(left(setters(['can', 'out', 'other']))).toBe('2 places can set it. Only one can have done it.')
+  expect(left(setters(['unknown', 'out']))).toContain('Only one is left, but not all of its conditions')
+  expect(left(setters(['can', 'unknown', 'unchecked']))).toContain('3 are left')
+  expect(left(setters(['out']))).toMatch(/^1 place can set it. None of them fits/)
+  expect(left(setters(['can'], 9))).toBe('10 places can set it. 9 of them were not looked at, so this is not complete.')
+})
+
+it('shows all places in a saved report, without the code', () => {
+  const x = {
+    id: 'x', question: 'Which place?', by: 'Ann', created_at: '2026-12-01T10:00:00Z', tags: [], where: '', outcome: 'open', cause: null, ruled_out: {}, code: { id: 'v', project: 'Assist', version: '1', hidden: '' }, steps: [],
+    result: { summary: 'S', advice: [], offers: [], open: [], logic: [], causes: [], setters: setters(['can', 'out', 'other']) },
+  } as unknown as Analysis
+  const page = reportPage(x, { id: 'm', filename: 'a.blf', format: 'blf', start_time_ns: null, duration_ns: 1e9 }, [])
+  expect(page).not.toContain('SECRET')
+  for (const text of ['Who has set it', 'Fcw_State = ACTIVE', 'Can have set it', 'Ruled out', 'Another value', 'Fcw/Fcw.c:11', 'Fcw_&lt;Side&gt;', 'False: AES_Status != 2. AES_Status: 2 (Active)']) expect(page).toContain(text)
 })
 
 it('says why a condition is not known', () => {

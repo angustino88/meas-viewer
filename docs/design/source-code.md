@@ -158,6 +158,8 @@ Question ─▶ find_signals, what_changed        what happens in the recording
 | **Search the code** | Names or words, `*` allowed. No regular expressions, because a bad one can block the server | Up to 20 places with file, line and function. First where something is written, then where it is read |
 | **Read the code** | A function, or a file with a line | The lines with their numbers, who calls it, and the constants in it with values: `AEB_TTC_BRAKE = 1.4 (Aeb_Cfg.h:22)` |
 | **Check the logic** | Up to 10 conditions, each with its place and formula, and a time | True, false or unknown for each, and when it changes |
+| **Where it is set** | A variable, and the value that it got | Every place that sets it, with all conditions to get there. The server finds them, so the AI cannot forget one |
+| **Who has set it** | The conditions of these places as formulas, and a time | For each place: can have set it, ruled out, not known or not checked |
 
 With source code, a question can have 16 steps instead of 12. Without it, nothing changes, also not what is sent.
 
@@ -189,12 +191,14 @@ Internal variables in an MF4 file that was recorded with XCP often have the name
 | Table `code_links` | Project, signal, name in the code, who confirmed it |
 | `DATA_DIR/code/<id>` | The text and the index of one version |
 | `Analysis.context["code"]` | Which version a question has used |
+| `Analysis.result["setters"]` | All places that set something, with their result. Optional too |
 | `Analysis.result["logic"]` | Conditions with place, formula and result. It is an optional field, so old answers stay readable |
 
 ### What changes in the project
 
 | Part | Change |
 |---|---|
+| `backend/app/processing/code_writes.py` | New: where something is set, and under which conditions |
 | `backend/app/processing/code_scan.py`, `services/source_code.py`, `api/v1/source_code.py` | New: the scanner, import and search, the API |
 | `services/agent.py`, `services/agent_tools.py` | The three steps, `logic` in the report, the check of places |
 | `services/cleanup.py`, `services/kept_analyses.py`, the backup | Delete, keep and copy the code correctly |
@@ -253,6 +257,7 @@ Each one is a pull request that is useful by itself.
 1. **Import and search:** scanner, storage, rights, import of a folder or a ZIP, viewer. Works without an AI.
 2. **The assistant reads code:** *Search the code*, *Read the code*, places in causes, `AI_SOURCE_CODE`.
 3. **Check the logic:** the third step and **Logic** in the answer. This is the main benefit, so 2 should not stay without it for long.
+   **Who has set it** was added after this: a state such as "FCW is active" is set by several scenarios, and the first place that fits does not have to be the right one.
 4. **Links:** confirm which signal is which variable, and **Show in code** in the menu of a signal.
 5. **Later, if needed:** compare two versions ("what changed since it worked?"), Git instead of a ZIP, A2L files for internal variables.
 

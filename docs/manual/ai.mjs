@@ -83,6 +83,31 @@ const IN_CODE = {
     offers: [], open: ['The recording does not say why the radar has failed.'], logic: 'E5',
   },
 }
+/** A question about a state that three scenarios set, each at its own place */
+const WARNS = { text: 'Fcw_State_en', value: 'ASSIST_ACTIVE' }
+const WHICH_PLACE = {
+  steps: [
+    () => ({ action: 'find_signals', text: 'FCW_Status AEB_TTC TurnSignal SteeringWheelAngle VehicleSpeed', why: 'The state of the FCW, and what it can depend on.' }),
+    () => ({ action: 'where_set', ...WARNS, why: 'Which places can make the FCW active?' }),
+    (S) => {
+      const turns = `${S('TurnSignal')} != 0 and abs(${S('SteeringWheelAngle')}) > 90`
+      return {
+        action: 'who_set', ...WARNS, start_s: 53.7, signals: [S('FCW_Status')], why: 'Which of the three places fits to this moment?',
+        checks: [
+          { place: 'P1', formula: `${S('AEB_TTC')} < 3` }, { place: 'P2', formula: turns }, { place: 'P2', formula: `${S('AEB_TTC')} < 4` },
+          { place: 'P3', formula: `not (${turns})` }, { place: 'P3', formula: `${S('VehicleSpeed')} < 75` }, { place: 'P3', missing: 'PathIsCrossed' },
+        ],
+      }
+    },
+    () => ({ action: 'finish', why: 'The results answer the question.' }),
+  ],
+  report: {
+    summary: 'Three places in the software can make the FCW active. Only one is left for 53.7 s: the scenario in which somebody runs onto the road from the side. Nothing was ahead in the own lane, and the car did not turn. To be sure, record PathIsCrossed, because it has started this warning.',
+    causes: [{ title: 'The scenario for somebody from the side has set it', likelihood: 'medium', area: 'design', places: ['Fcw/Fcw.c:49'], why: 'It is the only place that the recording does not rule out. It does not use the time to the object ahead, so that one can be empty.', evidence: ['E2', 'E3'] }],
+    advice: [{ kind: 'test', text: 'Record PathIsCrossed with XCP, and repeat the drive.', why: 'The recording does not have this result of the sensor fusion.', evidence: ['E3'] }],
+    offers: [], open: ['Whether somebody was really at the side of the road.'], logic: 'E3',
+  },
+}
 /** A question that the knowledge cannot answer, for the list of open questions. */
 const UNKNOWN = {
   steps: [{ action: 'search_knowledge', text: 'steering wheel vibration', why: 'Has the team seen this before?' }, { action: 'finish', why: 'The knowledge has nothing about it.' }],
@@ -109,6 +134,7 @@ function assistant(question, reporting) {
   if (question.split('\n')[1].includes('vibrate')) return reporting ? UNKNOWN.report : UNKNOWN.steps[question.match(/^E\d+: /gm)?.length ?? 0]
   const known = question.match(/^Signals so far: (.*)$/m)?.[1] ?? ''
   const S = (name) => known.match(new RegExp(`(S\\d+) ${name}\\b`))?.[1] ?? name
+  if (question.split('\n')[1].includes('Which place')) return reporting ? WHICH_PLACE.report : WHICH_PLACE.steps[question.match(/^E\d+: /gm)?.length ?? 0](S)
   if (question.split('\n')[1].includes('FCW')) return reporting ? IN_CODE.report : IN_CODE.steps[question.match(/^E\d+: /gm)?.length ?? 0](S)
   if (reporting) return REPORT(S)
   return STEPS[question.match(/^E\d+: /gm)?.length ?? 0](S)

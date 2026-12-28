@@ -907,6 +907,16 @@ export const SCENES = {
     await analyzed(t)
     await t.page.waitForSelector('.logic li')
   },
+  'assistant-setters': async (t) => {
+    await t.size(1440, 1160)
+    await t.open('country_road', { lanes: ['FCW_Status', 'AEB_TTC', 'VehicleSpeed'], view: [48, 60], p1: 53.71, bottom: 'assistant', list: false })
+    await higher(t, 560)
+    await t.page.waitForSelector('.assistant-list')
+    await t.page.waitForLoadState('networkidle')
+    await t.page.locator('.assistant-list li button', { hasText: 'Which place' }).first().click()
+    await t.page.waitForSelector('.setters .setter')
+    await t.page.locator('.answer-report section', { hasText: 'Who has set it' }).evaluate((x) => x.scrollIntoView())
+  },
   'code-search': async (t) => {
     await t.size(1240, 860)
     await t.open('country_road', { lanes: ['FCW_Status'], bottom: 'assistant', list: false })

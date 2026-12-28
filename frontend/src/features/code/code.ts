@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { create } from 'zustand'
 import { api } from '../../api/client'
 import { queryClient } from '../../api/queryClient'
-import type { AiState, CauseArea, CodeVersion, LogicCheck } from '../../api/types'
+import type { AiState, CauseArea, CodeVersion, LogicCheck, SetterState, Setters } from '../../api/types'
 import { onSetting, readSetting, saveSetting } from '../../shared/settings'
 import { persist } from '../files/transfer'
 
@@ -18,6 +18,19 @@ export const nameOf = (x: { project: string; version: string }) => `${x.project}
 
 export const AREAS: Record<CauseArea, string> = { software: 'Software', calibration: 'Calibration', vehicle: 'Vehicle or wiring', bus: 'Bus or database', design: 'Works as designed' }
 export const LOGIC: Record<LogicCheck['state'], string> = { true: 'True', false: 'False', unclear: 'Unclear', unknown: 'Not known' }
+export const SETTERS: Record<SetterState, string> = { can: 'Can have set it', unknown: 'Not known', unchecked: 'Not checked', out: 'Ruled out', other: 'Another value' }
+/** Fcw_State_en = ASSIST_ACTIVE */
+export const setName = (x: Setters) => (x.value ? `${x.name} = ${x.value}` : x.name)
+/** What the checks of all places mean together */
+export function left(x: Setters): string {
+  const count = (...states: SetterState[]) => x.places.filter((p) => states.includes(p.state)).length
+  const can = count('can'), open = count('unknown', 'unchecked')
+  const total = can + open + count('out') + x.more, all = `${total} ${total === 1 ? 'place' : 'places'} can set it.`
+  if (x.more) return `${all} ${x.more} of them were not looked at, so this is not complete.`
+  if (!can && !open) return `${all} None of them fits, so a condition, the moment or the version of the software can be wrong, or it is set in a way that the search does not see.`
+  if (can + open === 1) return `${all} ${can ? 'Only one can have done it.' : 'Only one is left, but not all of its conditions are in the recording.'}`
+  return `${all} ${can + open} are left. To tell them apart, record what is not known.`
+}
 export const whyUnknown = (x: LogicCheck) => (x.state === 'unclear' ? 'It changes at this moment, so the control unit can have seen the value before or after.' : x.state === 'unknown' ? x.why && !x.why.includes(' ') ? `The recording does not have ${x.why}.` : x.why || 'The recording does not have it.' : '')
 
 /** Why the assistant cannot use source code here, or nothing */
