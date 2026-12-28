@@ -3,6 +3,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { api } from '../../api/client'
 import type { KeptAnalysis, Outcome } from '../../api/types'
 import { formatCount, formatSeconds, formatStart } from '../../shared/format'
+import { nameOf } from '../code/code'
+import { CausePlaces, Logic, RuleCheck, WhoSet } from '../code/Logic'
 import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { groupsOf } from './archived'
 import { caseOf, LIKELIHOOD, offerText, OUTCOMES, ruledOut, timeOf } from './assistant'
@@ -66,7 +68,7 @@ export function Archived({ id, edit, go }: { id: string; edit: boolean; go: Go }
   if (error) return <Notice tone="error">{error.message}</Notice>
   if (!x) return <Spinner label="Loading" />
   const { recording: r, outcome } = x
-  const { summary, causes, advice, offers, open: left } = x.result!
+  const { summary, causes, advice, offers, open: left, logic, setters, rule } = x.result!
   const toggle = (step: string, on: boolean) => setOpen((now) => { const next = new Set(now); if (on) next.add(step); else next.delete(step); return next })
   const evidence = (ids: string[]) => ids.map((step) => <button key={step} type="button" className="evidence" title={`${x.steps.find((s) => s.id === step)?.title ?? 'Step'}: show what the assistant found`} onClick={() => {
     toggle(step, true)
@@ -84,6 +86,7 @@ export function Archived({ id, edit, go }: { id: string; edit: boolean; go: Go }
         {(edit || x.mine) && <IconButton icon="trash" label="Delete this answer" disabled={remove.isPending} onClick={() => { if (confirm('Delete this answer from the archive for everyone? It cannot be restored.')) remove.mutate() }} />}
       </header>
       <p className="muted small">{factsOf(x)}</p>
+      {x.code && <p className="muted small">Source code {nameOf(x.code)}</p>}
       <p className="knowledge-marks"><OutcomeTag outcome={outcome} />{x.outdated && <span className="tag outdated">Outdated</span>}{x.tags.map((t) => <span key={t} className="tag">{t}</span>)}</p>
       {failed && <Notice tone="error">{failed.message}</Notice>}
       {x.again && <p className="small">The same file is here again: <a href={`#/m/${x.again.id}`}>{x.again.filename}</a></p>}
@@ -100,7 +103,7 @@ export function Archived({ id, edit, go }: { id: string; edit: boolean; go: Go }
                   <li key={i} className={out && !was ? 'ruled-out' : ''}>
                     <span className={`likelihood ${was ? 'was' : out ? 'low' : c.likelihood}`}>{was ? 'This was it' : out ? 'Ruled out' : LIKELIHOOD[c.likelihood]}</span>
                     <div>
-                      <b>{c.title}</b> {evidence(c.evidence)}
+                      <b>{c.title}</b> {evidence(c.evidence)}<CausePlaces cause={c} code={x.code} read={null} />
                       {out && <p className="lines">{ruledOut(out)}</p>}
                       {c.why && <p className="lines">{c.why}</p>}
                       {edit && !out && outcome !== 'confirmed' && <span className="cause-links"><button type="button" title="Write it into the knowledge, so that the next analysis finds it" onClick={() => writeCase(i)}><Icon name="check" size={14} /> This was it: save as case</button></span>}
@@ -112,13 +115,16 @@ export function Archived({ id, edit, go }: { id: string; edit: boolean; go: Go }
             {edit && (outcome === 'open' || outcome === 'wrong') && <p><button type="button" className="link" onClick={() => go({ show: 'form', fill: { kind: 'case', title: '', symptom: x.question, ...from } })}>It was something else: write a case</button></p>}
           </section>
         )}
+        {rule && <section><h4>Rule and recording</h4><RuleCheck rule={rule} code={x.code} read={null} groups={groups} gone /></section>}
+        {setters && <section><h4>Who has set it</h4><WhoSet setters={setters} code={x.code} read={null} groups={groups} gone /></section>}
+        {!!logic?.length && <section><h4>Logic in the code</h4><Logic checks={logic} code={x.code} read={null} groups={groups} gone /></section>}
         {list('Fixes', advice.filter((a) => a.kind === 'fix'))}
         {list('Further tests', advice.filter((a) => a.kind === 'test'))}
         {!!offers.length && <section><h4>What it wanted to show</h4><ul>{offers.map((o, i) => <li key={i}><b>{o.title}</b> <span className="muted small">{offerText(o, groups)}</span></li>)}</ul></section>}
         {!!left.length && <section><h4>What is still open</h4><ul>{left.map((o, i) => <li key={i}>{o}</li>)}</ul></section>}
         <section className="answer-steps">
           <h4>What the assistant did</h4>
-          {x.steps.map((s) => <Step key={s.id} step={s} open={open.has(s.id)} toggle={(on) => toggle(s.id, on)} groups={groups} know={go} gone />)}
+          {x.steps.map((s) => <Step key={s.id} step={s} open={open.has(s.id)} toggle={(on) => toggle(s.id, on)} groups={groups} know={go} code={x.code} gone />)}
         </section>
         {!!x.signals.length && (
           <details>

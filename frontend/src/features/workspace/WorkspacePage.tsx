@@ -29,6 +29,7 @@ import { VehiclePanel } from '../analysis/VehiclePanel'
 import { VideoPanel } from '../analysis/VideoPanel'
 import { XyPanel } from '../analysis/XyPanel'
 import { resetAssistant, useAnalyses, useAssistantSteps } from '../assistant/assistant'
+import { CodeWindow } from '../code/CodeWindow'
 import { AssistantPanel } from '../assistant/AssistantPanel'
 import { KnownProblems } from '../assistant/KnownProblems'
 import { FeedbackButton } from '../feedback/FeedbackButton'
@@ -187,6 +188,7 @@ export function WorkspacePage({ id, live }: { id: string; live: boolean }) {
           <IconButton icon="close" label="Close this message" onClick={() => useLayout.setState({ notice: null })} />
         </div>
       )}
+      {m.workspace_id && <CodeWindow key={`code-${id}`} recording={id} workspace={m.workspace_id} groups={groups} mine={m.mine} />}
       {m.workspace_id && <KnownProblems key={id} measurementId={id} workspace={m.workspace_id} groups={groups} mine={m.mine} />}
       <PanelGroup orientation="horizontal" className="body">
         <Panel id="browser" panelRef={browser} defaultSize={width} minSize={190} maxSize="80%" collapsible collapsedSize={30}

@@ -1569,6 +1569,9 @@ With **Knowledge for** you say which [tags](#knowledge-tags) count, such as your
 |---|---|
 | **Possible causes** | The most likely one first: **Likely**, **Possible** or **Less likely** |
 | **Next steps** | What you can do in Meadas with one click: **Show in graph**, **Search events**, **Add bookmark** or **Create signal** |
+| **Logic in the code** | Only with [source code](#assistant-code): which of its conditions were true |
+| **Who has set it** | Only with source code: which of all places in the software can have set a state |
+| **Rule and recording** | Only with source code: every time when the car did not follow a rule from the software or its requirement |
 | **Fixes** | What to change on the vehicle, in the software or in the DBC file |
 | **Further tests** | What to measure or check next |
 | **What is still open** | What the assistant could not check |
@@ -1608,7 +1611,7 @@ The report has everything on one page: for a ticket, an e-mail, a meeting or pap
 There are up to 4 pictures with up to 8 signals each. **Open the recording in Meadas** only works for people who can open the recording. An answer in the [archive](#knowledge-archive) has a report too, but without curves, because its recording is gone.
 
 ::: note
-The report has names of people, files and signals. Read it before you send it to somebody outside of your company.
+The report has names of people, files and signals. Lines of the source code are left out, but the assistant can speak about them in its texts. Read it before you send it to somebody outside of your company.
 :::
 
 ## Confirm the cause {#assistant-confirm}
@@ -1643,6 +1646,156 @@ The cause is crossed out, with your name and your reason, also in the [report](#
 
 When all causes are wrong, the question goes to the [open questions](#knowledge-questions). Everybody who can edit the workspace can rule out causes.
 
+## Debug with the source code {#assistant-code}
+
+A recording shows what has happened. The software of the control unit says why. Give both to the assistant: it searches the code like a colleague in an editor, and Meadas checks the conditions of the code with the recording. So you see whether it is a fault in the software, and in which line.
+
+The code belongs to a workspace, like the recordings. Import it once, and use it with all recordings there. You need the right to edit the workspace. Only people who can edit it see the code. To try it first, use the [sample software](#samples-code) in **Examples**: there is nothing to import.
+
+**Import the software once:**
+
+1. Click **Source code** in **Assistant**, or under **Share** of the workspace.
+2. Click **Import a folder**, and choose the folder of the project. **Import a ZIP file** does the same with a ZIP.
+3. Enter **Project** and **Version**. Take the version that was in the vehicle when it was recorded.
+4. Click **Import**. Keep the page open until it says that the version was imported.
+
+![Before the import](code-import.png)
+
+Files that are no source code stay on your computer, and so do files whose names say that they have passwords or keys in them. Meadas only reads the code as text. It never builds or runs it. A version does not change: import the next one with another **Version**.
+
+**Use it in more than one workspace:** you do not have to import it again.
+
+1. Click **Source code** in the workspace where it was imported.
+2. Click **Share** next to the project, and choose the other workspace.
+
+![Sharing a project with another workspace](code-share.png)
+
+Now everybody who can edit the other workspace can read the code there, and ask the assistant about it. This is true for all versions of the project, also for those that you import later. You must be able to edit both workspaces.
+
+- The code stays in its own workspace. Only people who can edit that one can import and delete versions, or choose the signal of a variable. What they choose counts everywhere.
+- To stop it, click the cross next to the name of the workspace. The other workspace can also stop it: click **Stop using it here**. Answers of the assistant stay there, but the people do not see the code in them any more.
+- When you delete a version, it is gone in all workspaces.
+- When you move a recording to a workspace that does not have the code, the assistant cannot use the code for it there.
+
+**Ask about the recording:**
+
+1. Go to the place in the graph where something is wrong.
+2. Open **Assistant**, and choose the version under **Source code**.
+3. Say what you have seen and when, for example “The camera works. Why does the FCW report a fault from 60 s on?”.
+4. Click **Ask the assistant**.
+
+![The answer with the conditions of the code](assistant-code.png)
+
+The answer has two more things:
+
+- Below a cause, you see where it is: **Software**, **Calibration**, **Vehicle or wiring**, **Bus or database** or **Works as designed**. Click a place such as `Fcw/Fcw.c:10` to read this line.
+- **Logic in the code** lists the conditions that have decided. Meadas has calculated them with the samples of the recording, not the AI:
+
+| Word | What it says |
+|---|---|
+| **True**, **False** | The condition at this moment, with the values of its signals. Click a time to see it in the graph |
+| **Unclear** | It changes right at this moment. The control unit can have seen the value before or after |
+| **Not known** | The recording does not have this variable. Record it the next time, for example with XCP |
+
+::: note
+Check the lines before you change the software. The values of constants are from the code: a calibration in the vehicle can be different. The assistant can also translate a condition in a wrong way, so compare the line with the signals below it.
+:::
+
+**When several places set the same value:** a state such as “FCW is active” is often set at many places in the software, one for each scenario. Then ask for the place, and name the moment when the state changes: “The FCW warns at 53.7 s, but nothing is ahead. Which place in the software has set it?”
+
+![All places that can have set the state](assistant-setters.png)
+
+Meadas looks up all places that set it, so the assistant cannot stop at the first one that looks right. **Who has set it** shows each of them, with the conditions to get there:
+
+| Word | What it says |
+|---|---|
+| **Can have set it** | Nothing in the recording speaks against this place |
+| **Not known** | The recording does not have all of its variables, and the others fit. The line says which one to record |
+| **Ruled out** | At least one of its conditions was false at this moment, or they were not true together |
+| **Not checked** | The assistant has not checked this place. Ask again, and name it |
+
+The line above says how many are left. When only one **Can have set it** and all others are **Ruled out**, it is very probably this place. Otherwise record what is **Not known**, and ask again. Places that set another value are in the last line.
+
+::: note
+Meadas does not see everything that sets a variable: a value that is written through a pointer, or copied together with others, is not in the list. When all places are **Ruled out**, look for such a line, and check the version of the software.
+:::
+
+**When you do not know the time of the problem:** ask about the whole recording, for example “Does the FCW ever report a fault when it should still work?”. The assistant takes the conditions from the code, or from the requirement in its comments. Then Meadas compares them with what was recorded, from the first to the last second.
+
+![Every time when the recording does not follow the rule](assistant-rule.png)
+
+**Rule and recording** in the answer has the rule, and says whether it is from **The code** or from **The requirement**. Below, it lists each time when the car did not follow it. Click a time to see it in the graph, with all signals of the conditions:
+
+| Word | What it says |
+|---|---|
+| **Against the rule** | It has happened, but the conditions say no |
+| **Missing** | The conditions say yes, but it has not happened |
+
+- **The recording always follows the rule**: the conditions explain everything in this recording.
+- When it always follows the code, but not the requirement, the fault is in the software. When it does not follow the code, another place sets the state, or the vehicle has another version or calibration.
+- **Neither of them was ever true**: this drive says nothing about it. Use a recording in which it happens.
+- When a variable was not recorded, or a message was lost, Meadas says for how long it is **not known**. This is never counted as a fault.
+- Very short differences are left out, because the bus always tells of a decision a bit later.
+
+**Read the code yourself:** click **Source code** and a version. Search for a signal, a function or the ID of a message, such as `FCW_Status`, `Fcw_*` or `0x501`. Functions that write the signal come first, and are marked with **writes**. This also works without an AI.
+
+![The search in the source code](code-search.png)
+
+The code has colors, as in an editor. Move through it like this:
+
+| To do this | Do this |
+|---|---|
+| See what a name is | Click it. On the left, you see where it is defined, and each line that uses it. All of them are marked in the code |
+| Go to the definition | Hold `Ctrl` (`⌘` on a Mac) and click the name |
+| Go back | Click the arrow above the code. The other arrow goes forward again |
+| Go to a function of this file | Choose it in the list above the code |
+| Search again | Click the cross next to the name |
+
+![A name in the code, with its definition and its uses](code-names.png)
+
+**only in** next to a name says where it has this meaning. Two functions can each have their own `Ttc`, and Meadas does not mix them. **writes** marks the lines where it gets a value.
+
+**See the values of the recording in the code:** switch on P1 in the graph, and put it on the moment that you are interested in. Then open the code next to the recording. At the end of a line, you see which value its variables had at P1, as in a debugger.
+
+![The code with the values at P1](code-values.png)
+
+For this, Meadas must know which signal a variable is. A click on the variable shows it on the left:
+
+| Text | How Meadas knows the signal |
+|---|---|
+| **The code says it** | The software sends or receives the signal with this variable. The place is next to it |
+| **The recording has a signal with this name** | For example a variable that was recorded with XCP |
+| **Confirmed by** | Somebody of your team has chosen it |
+
+When nothing is there, or the wrong signal, tell Meadas once:
+
+1. Click the variable in the code.
+2. Click **Choose its signal**, or **Choose another signal**.
+3. Enter a part of the name of the signal, and click it in the list.
+
+This counts for the whole project, also for its next versions and in every workspace that uses it. The assistant uses it too. **Delete this link** takes it back. You need the right to edit the workspace where the code was imported.
+
+**From a signal to the code:** right-click a signal in the graph, and click **Show in the source code**. The code opens with its variable: which lines write it, and which ones use it. When Meadas does not know the variable, it searches for the name of the signal.
+
+![The properties of a signal, with the way to the code](signal-in-code.png)
+
+**Compare two versions:** “With version 2.3 it still worked.” Then look at what has changed since then:
+
+1. Import both versions with the same **Project**.
+2. Click **Source code**, and then **Compare** next to the newer version.
+3. Choose the older one under **Compared with**.
+4. Click a change on the left. The old lines are red with a **-**, the new ones are green with a **+**.
+
+![What has changed between two versions](code-compare.png)
+
+Changes with signals of this recording are at the top, because you can check them right here. The list has functions, constants with their old and new value, and what is outside of functions. Changes of only comments or spaces are not in it. **Whole file** shows all changes of this file, and **Open in the code** goes to the new lines.
+
+The assistant can do this too. Choose the newer version under **Source code**, and ask for example: “FCW_Status is Fault from 60 to 66 s. This was not so with version 2.3. Which change is the reason?” It looks through the changes, and Meadas compares the old and the new conditions with the whole recording. **Rule and recording** then says **The version before**.
+
+The bin deletes a version. The answers stay, but without the code in them.
+
+Is **Source code** missing in the question? Then your server does not allow the assistant to read code, or you use [your own token](#ai-token) and the server only allows its own. The window **Source code** says which one it is.
+
 ## What the assistant can do {#assistant-steps}
 
 It chooses from these steps, at most 12 for a question:
@@ -1656,10 +1809,11 @@ It chooses from these steps, at most 12 for a question:
 - calculate with signals, and compare one with another: when is a wheel 8 km/h slower than the car?
 - search for the same in up to 10 other recordings of the workspace
 - read **Bus health** and the trouble codes of **Diagnostics**
+- with [source code](#assistant-code): search the code, read functions, check their conditions with the recording, find out which of several places has set a state, and compare it with an older version. A question can then have 16 steps
 
 After each step it notes for itself what speaks for and against each cause. It works with the original samples. It does not look into the internet, and it changes nothing: only you add a signal, bookmark or case.
 
-**What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the lowest, highest and mean value before and during a moment, the times of events and of changes of states, faults on the bus, trouble codes, and passages of your knowledge with their titles and tags. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. **Never** curves, single frames, file names, or who you are. Under **What the assistant did** you see the exact text of each result.
+**What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the lowest, highest and mean value before and during a moment, the times of events and of changes of states, faults on the bus, trouble codes, and passages of your knowledge with their titles and tags. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. When you choose a version under **Source code**, the parts of the code that it searches and reads are sent too, with the names of these files, and also those of the older version when it compares both. **Never** curves, single frames, names of recordings, or who you are. Under **What the assistant did** you see the exact text of each result.
 
 With **Look only in** you limit which messages the assistant may see: `ESP*, CAN 1` only uses these, and `-Diag*` leaves these out. Write names of messages or channels, not of signals. Meadas keeps this for all recordings, so check it before you ask about another one. When nothing in the recording fits, Meadas tells you, and the question is not asked. The answer and **Save report** show what was in this field.
 
@@ -2056,6 +2210,7 @@ The installation, the login and all settings of the server are described in the 
 | Windows that work together | 50 |
 | Values in one export | 10 million |
 | Questions to the assistant | 100 for each recording |
+| Source code of a workspace | 50 versions, each with up to 50,000 files and 100 MB. A ZIP file can have 50 MB, and a source file 2 MB |
 | Answers in the [archive](#knowledge-archive) | No limit |
 | Knowledge of a workspace | 5,000 entries with 150 million letters together, about 60,000 pages |
 | Cases with a pattern in a workspace | 200 |
@@ -2178,3 +2333,26 @@ The videos are made by a computer. They show no real places and no real people.
 | `diagnostics_ethernet.blf` | Diagnostics over Ethernet. Open **Diagnostics**: two DTCs are read (4) and cleared (5.4), one of them comes back (16.5), engine speed and vehicle speed as curves (7 to 16), an ECU that cannot be reached (20), an answer with a lost frame (21) |
 
 The files are also in the project, in the folder `docs/example`. For your own cars, there are empty mapping tables: `docs/vehicle_mapping_template.csv` for one sensor, and `docs/vehicle_mapping_template_sensors.csv` for several.
+
+## Try the source code {#samples-code}
+
+**Examples** also has the software of an invented control unit, **Driver assistance 2.4.1**. It is written in C and fits to the recordings. The version before, **2.3**, is there too, to compare them. Everyone can read it, and who can use the AI can ask about it.
+
+1. Open one of the recordings below in **Examples**, and click **Assistant**.
+2. Under **Source code**, choose **Driver assistance 2.4.1**.
+3. Enter a question from the table, and click **Ask the assistant**.
+4. Compare the answer with the last column. So you see how good your AI is.
+
+![A question about the sample software](examples-code.png)
+
+| Recording | Question | The right answer |
+|---|---|---|
+| `country_road.blf` | The camera works. Why does the FCW report a fault from 60 s on? | A fault in the software: `Fcw/Fcw.c:10` has “or” instead of “and” |
+| `country_road.blf` | The FCW warns at 53.7 s, but nothing is ahead. Which place in the software has set it? | Only `Fcw/Fcw.c:49` is left, for somebody from the side. To be sure, `PathIsCrossed` must be recorded |
+| `country_road.blf` | FCW_Status becomes Active at 92.6 s. Which place in the software has set it? | `Fcw/Fcw.c:30`, for something ahead |
+| `country_road.blf` | Does the FCW ever report a fault when it should still work? | Yes, from 60 to 66 s: only the radar has failed. `Fcw/Fcw.c:10` has “or” instead of “and” |
+| `country_road.blf` | FCW_Status is Fault from 60 to 66 s. This was not so with version 2.3. Which change is the reason? | `Fcw_HasFault` had “and” in version 2.3. The other changes, such as the new limit `FCW_TTC_EARLY`, have nothing to do with it |
+| `vehicle.blf` | FCW_Status becomes Active at 65.1 s. Which place in the software has set it? | `Fcw/Fcw.c:43`, because the car turns |
+| `roadworks.blf` | Why does the AEB not brake at 58.2 s? | It works as it was meant: the driver steers around the box with the help of the AES, so the AEB waits (`Aeb/Aeb.c:14`) |
+
+Click **Source code** below the questions to search and read the code yourself. This also works without an AI. Everybody can see the questions that you ask in the examples.

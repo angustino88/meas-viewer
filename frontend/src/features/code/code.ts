@@ -1,0 +1,219 @@
+import { useQuery } from '@tanstack/react-query'
+import { create } from 'zustand'
+import { api } from '../../api/client'
+import { queryClient } from '../../api/queryClient'
+import type { AiState, CauseArea, CodeChange, CodeLink, CodeVersion, LogicCheck, Rule, SetterState, Setters } from '../../api/types'
+import { formatCount, formatSeconds } from '../../shared/format'
+import { onSetting, readSetting, saveSetting } from '../../shared/settings'
+import { persist } from '../files/transfer'
+
+/** The source code of control units, which people import and the assistant reads. Only who can edit the workspace sees it. */
+
+/** A name in the code, and where somebody has clicked it: each function can have its own `i` */
+export interface Named { name: string; path: string; line: number }
+
+/** What the window shows: all versions, files that were chosen, a version, with a place in it, or what has changed since the version `before`. `end`: the last marked line, `text`: to search for, `named`: to show what it is */
+export type CodeView = { show: 'list' } | { show: 'add'; files: File[] } | { show: 'code'; id: string; name?: string; path?: string; line?: number; end?: number; text?: string; named?: Named } | { show: 'compare'; id: string; before?: string }
+export type OpenCode = ((view: CodeView) => void) | null
+
+/** The window with the code next to the open recording, which several parts of the page can open. `place`: null if there is no code for this user */
+export const useCodeWindow = create<{ view: CodeView | null; place: { recording: string; workspace: string } | null }>()(() => ({ view: null, place: null }))
+export const openCode = (view: CodeView) => useCodeWindow.setState({ view })
+
+const codeKey = (workspace: string) => ['code', workspace]
+export const useCode = (workspace: string, enabled = true) => useQuery({ queryKey: codeKey(workspace), queryFn: () => api.code(workspace), staleTime: 0, enabled })
+export const count = (n: number, one: string, more = `${one}s`) => `${formatCount(n)} ${n === 1 ? one : more}`
+export const nameOf = (x: { project: string; version: string }) => `${x.project} ${x.version}`
+
+export const AREAS: Record<CauseArea, string> = { software: 'Software', calibration: 'Calibration', vehicle: 'Vehicle or wiring', bus: 'Bus or database', design: 'Works as designed' }
+export const LOGIC: Record<LogicCheck['state'], string> = { true: 'True', false: 'False', unclear: 'Unclear', unknown: 'Not known' }
+export const SETTERS: Record<SetterState, string> = { can: 'Can have set it', unknown: 'Not known', unchecked: 'Not checked', out: 'Ruled out', other: 'Another value' }
+/** Fcw_State_en = ASSIST_ACTIVE */
+export const setName = (x: Setters) => (x.value ? `${x.name} = ${x.value}` : x.name)
+/** What the checks of all places mean together */
+export function left(x: Setters): string {
+  const count = (...states: SetterState[]) => x.places.filter((p) => states.includes(p.state)).length
+  const can = count('can'), open = count('unknown', 'unchecked')
+  const total = can + open + count('out') + x.more, all = `${total} ${total === 1 ? 'place' : 'places'} can set it.`
+  if (x.more) return `${all} ${x.more} of them were not looked at, so this is not complete.`
+  if (!can && !open) return `${all} None of them fits, so a condition, the moment or the version of the software can be wrong, or it is set in a way that the search does not see.`
+  if (can + open === 1) return `${all} ${can ? 'Only one can have done it.' : 'Only one is left, but not all of its conditions are in the recording.'}`
+  return `${all} ${can + open} are left. To tell them apart, record what is not known.`
+}
+export const whyUnknown = (x: LogicCheck) => (x.state === 'unclear' ? 'It changes at this moment, so the control unit can have seen the value before or after.' : x.state === 'unknown' ? x.why && !x.why.includes(' ') ? `The recording does not have ${x.why}.` : x.why || 'The recording does not have it.' : '')
+
+export const KINDS: Record<Rule['differences'][number]['kind'], string> = { more: 'Against the rule', less: 'Missing' }
+export const ORIGINS: Record<Rule['origin'], string> = { code: 'The code', requirement: 'The requirement', before: 'The version before', '': 'The rule' }
+/** What the comparison of a rule and the whole recording means */
+export function ruleSays(x: Rule): string {
+  const s = (ns: number) => `${formatSeconds(ns, 1)} s`
+  const missing = x.unknown_ns > x.delay_ns ? ` Not known for ${s(x.unknown_ns)}, because something was not recorded then.` : ''
+  if (x.state === 'unknown') return 'This cannot be compared, because the recording does not have what decides.'
+  if (x.state === 'untested') return `Neither of them was ever true, so this recording does not say whether the software is right.${missing}`
+  if (x.state === 'fits') return `The recording always follows the rule.${missing}`
+  return `The recording does not follow the rule ${x.total === 1 ? 'once' : `${x.total} times`}, for ${s(x.different_ns)} in total.${x.different_ns > x.same_ns ? ' That is most of the time, so a condition is probably missing.' : ''}${missing}`
+}
+
+/** Why the assistant cannot use source code here, or nothing */
+export const whyNoCode = (ai: AiState | undefined) =>
+  (!ai?.available ? 'The assistant needs an AI, which is not set up on this server or not available to you.'
+    : ai.source_code === 'off' ? 'On this server, the assistant may not read source code. An administrator can allow it.'
+      : ai.source_code === 'server' && ai.own?.used ? 'Source code is only sent with the token of the server, and you use your own token now.' : '')
+
+/** Two workspaces can have a project with the same name, which is not the same project. */
+export const projectOf = (x: CodeVersion) => `${x.home.id}:${x.project}`
+/** The versions by project, the one with the newest version first */
+export function byProject(all: CodeVersion[]): CodeVersion[][] {
+  const found = new Map<string, CodeVersion[]>()
+  for (const x of all) found.set(projectOf(x), [...(found.get(projectOf(x)) ?? []), x])
+  return [...found.values()]
+}
+/** As in a list: with the workspace that it comes from, if it is another one */
+export const nameIn = (x: CodeVersion, workspace: string) => (x.home.id === workspace ? nameOf(x) : `${nameOf(x)}, from ${x.home.name}`)
+
+// ---- Two versions
+
+const numbers = (x: CodeVersion) => (x.version.match(/\d+/g) ?? []).map(Number)
+/** Which one is older, by the numbers: 2.10 is after 2.9. Somebody can import the old one later. */
+function byVersion(a: CodeVersion, b: CodeVersion): number {
+  const [x, y] = [numbers(a), numbers(b)]
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if (x[i] !== y[i]) return (x[i] ?? -1) - (y[i] ?? -1)
+  return Date.parse(a.created_at) - Date.parse(b.created_at)
+}
+/** The other versions of the same project: first the one right before this one, as on the server */
+export function versionsBefore(x: CodeVersion, all: CodeVersion[]): CodeVersion[] {
+  const others = all.filter((o) => o.id !== x.id && projectOf(o) === projectOf(x)).sort(byVersion)
+  return [...others.filter((o) => byVersion(o, x) < 0).reverse(), ...others.filter((o) => byVersion(o, x) >= 0)]
+}
+
+/** (2.7f) → (3.0f), or how many lines, and where */
+export function changeSays(x: CodeChange): string {
+  const at = `${x.path || x.old_path}:${x.path ? x.line : x.old_line}`
+  if (x.what === 'constant') return `${[x.old_value, x.value].filter(Boolean).join(' → ')} · ${at}`
+  const lines = [x.added && `+${x.added}`, x.removed && `−${x.removed}`].filter(Boolean).join(' ')
+  return `${x.what === 'function' ? 'Function' : x.kind === 'changed' ? 'Outside of functions' : 'File'}, ${lines} ${x.added + x.removed === 1 ? 'line' : 'lines'} · ${at}`
+}
+
+/** The signals of the recording that are in the lines of a change */
+export function signalsIn(x: CodeChange, links: CodeLink[]): string[] {
+  const inside = x.what === 'function' ? x.name : ''
+  return [...new Set(x.names.flatMap((n) => { const link = linkOf(links, n, x.path || x.old_path, inside); return link?.signal ? [link.signal_name] : [] }))]
+}
+export function isAbout(x: CodeChange, signals: string[], text: string): boolean {
+  const there = [x.name, x.path || x.old_path, ...x.names, ...signals].map((t) => t.toLowerCase())
+  return text.toLowerCase().split(/\s+/).every((w) => there.some((t) => t.includes(w)))
+}
+
+// ---- Which signal a variable is
+
+export const linksOf = (id: string, recording: string) => ({ queryKey: ['code-links', id, recording], queryFn: () => api.codeLinks(id, recording), staleTime: 60_000 })
+/** The one that counts for a name at this place, as on the server: people first, then the smallest part of the code that says it */
+export function linkOf(links: CodeLink[], name: string, path: string, inside: string): CodeLink | undefined {
+  const worth = (x: CodeLink) => (x.how === 'people' ? 4 : 0) + (x.function ? 2 : 0) + (x.path ? 1 : 0)
+  return links.filter((x) => x.name === name && (!x.path || x.path === path) && (!x.function || x.function === inside)).sort((a, b) => worth(b) - worth(a))[0]
+}
+export const howKnown = (x: CodeLink) => (x.how === 'people' ? `Confirmed by ${x.by}` : x.how === 'code' ? `The code says it, at ${x.place}` : 'The recording has a signal with this name')
+
+/** Where to begin for a signal: its variable, or a search for its name */
+export async function showInCode(version: CodeVersion, recording: string, signal: { id: string; name: string }) {
+  const links = await queryClient.fetchQuery(linksOf(version.id, recording)).catch(() => [])
+  const found = links.filter((x) => x.signal === signal.id).sort((a, b) => Number(b.how === 'people') - Number(a.how === 'people'))[0]
+  openCode({ show: 'code', id: version.id, name: nameOf(version), text: signal.name, ...(found && { named: { name: found.name, path: found.path || found.place.split(':')[0]!, line: 1 } }) })
+}
+
+/** Which version the assistant uses, by the workspace. Kept, because people stay with their project for long. */
+function savedChoice(): Record<string, string> {
+  const x = readSetting('assistant-code')
+  if (!x || typeof x !== 'object') return {}
+  return Object.fromEntries(Object.entries(x).filter(([, id]) => typeof id === 'string')) as Record<string, string>
+}
+export const useCodeChoice = create(savedChoice)
+onSetting('assistant-code', () => useCodeChoice.setState(savedChoice(), true))
+export function chooseCode(workspace: string, id: string) {
+  const { [workspace]: _, ...others } = useCodeChoice.getState()
+  const next = id ? { ...others, [workspace]: id } : others
+  useCodeChoice.setState(next, true)
+  saveSetting('assistant-code', next)
+}
+
+// ---- Import
+
+// As on the server, which checks them again. What is left out here never leaves this computer.
+const TYPES = new Set('c h cc cpp cxx hh hpp hxx inl inc s asm py m txt md rst cmake mk cfg ini json yaml yml xml a2l ld dbc rs java cs'.split(' '))
+const FOLDERS = new Set(['.git', '.svn', '.hg', 'node_modules', '__pycache__', '.venv', '.idea', '.vs'])
+const SECRET = /(^|\/)(\.env[^/]*|id_rsa[^/]*|id_ed25519[^/]*|\.netrc|\.npmrc|[^/]*(secret|credential|passwor)[^/]*\.(txt|json|ya?ml|ini|cfg|xml))$/i
+const MOST_FILE = 2_000_000
+export const MOST_ZIP = 50_000_000
+const BATCH = { files: 200, bytes: 8_000_000 }
+
+export const pathOf = (file: File) => file.webkitRelativePath || file.name
+export const isZip = (files: File[]) => files.length === 1 && /\.zip$/i.test(files[0]!.name)
+
+export interface Usable { files: File[]; others: number; secret: number; large: number }
+/** What is sent of a folder */
+export function usable(files: File[]): Usable {
+  const x: Usable = { files: [], others: 0, secret: 0, large: 0 }
+  for (const file of files) {
+    const path = pathOf(file), name = path.split('/').at(-1)!.toLowerCase()
+    if (path.split('/').slice(0, -1).some((f) => FOLDERS.has(f))) x.others++
+    else if (SECRET.test(path)) x.secret++
+    else if (name !== 'makefile' && !(name.includes('.') && TYPES.has(name.split('.').at(-1)!))) x.others++
+    else if (file.size > MOST_FILE) x.large++
+    else x.files.push(file)
+  }
+  return x
+}
+
+/** Thousands of small files, some of them in each request */
+export function batches(files: File[]): File[][] {
+  const found: File[][] = []
+  let bytes = 0
+  for (const file of files) {
+    const last = found.at(-1)
+    if (!last || last.length >= BATCH.files || bytes + file.size > BATCH.bytes) { found.push([file]); bytes = file.size } else { last.push(file); bytes += file.size }
+  }
+  return found
+}
+
+/** What the folder and its name say: assist-2.4.1 is version 2.4.1 of assist. */
+export function guess(files: File[]): { project: string; version: string } {
+  const name = isZip(files) ? files[0]!.name.replace(/\.zip$/i, '') : files[0] ? pathOf(files[0]).split('/')[0]! : ''
+  const found = /^(.+?)[-_ ]v?(\d+(?:[._]\d+)*\w*)$/i.exec(name)
+  return { project: found ? found[1]! : name, version: found ? found[2]! : '' }
+}
+
+export interface Importing { space: string; name: string; sent: number; of: number; waiting: boolean; error: string | null; running: boolean }
+export const useImporting = create<{ now: Importing | null }>()(() => ({ now: null }))
+const change = (to: Partial<Importing>) => useImporting.setState(({ now }) => ({ now: now && { ...now, ...to } }))
+let control = new AbortController()
+
+/** Returns the new version, or nothing if it was stopped or did not work. What was sent until then is not kept. */
+export async function importCode(space: string, files: File[], about: { project: string; version: string }): Promise<CodeVersion | null> {
+  if (useImporting.getState().now?.running) return null
+  control = new AbortController()
+  const { signal } = control
+  useImporting.setState({ now: { space, name: nameOf(about), sent: 0, of: files.length, waiting: false, error: null, running: true } })
+  const ask = <T>(run: () => Promise<T>) => persist(run, signal, (waiting) => change({ waiting }))
+  try {
+    const { id } = await api.beginCode(space, about)
+    let sent = 0
+    for (const some of batches(files)) {
+      // Otherwise a file that is gone looks like a lost connection.
+      await Promise.all(some.map((f) => f.slice(0, 1).arrayBuffer())).catch(() => { throw new Error('A file can no longer be read. It was moved, changed or deleted. Choose the folder again.') })
+      await ask(() => api.sendCode(id, some.map((file) => ({ path: pathOf(file), file })), signal))
+      change({ sent: sent += some.length })
+    }
+    const done = await api.finishCode(id, signal)
+    change({ running: false })
+    void queryClient.invalidateQueries({ queryKey: codeKey(space) })
+    return done
+  } catch (error) {
+    if (signal.aborted) useImporting.setState({ now: null })
+    else change({ running: false, waiting: false, error: error instanceof Error ? error.message : String(error) })
+    return null
+  }
+}
+export const stopImport = () => control.abort()
+export const closeImport = () => useImporting.setState({ now: null })
+
+globalThis.addEventListener?.('beforeunload', (e) => { if (useImporting.getState().now?.running) e.preventDefault() })

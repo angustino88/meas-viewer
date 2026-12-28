@@ -1,5 +1,6 @@
-import type { Analysis, Cause, Group, KeptAnalysis } from '../../api/types'
+import type { Analysis, AnalysisStep, Cause, Group, KeptAnalysis, LogicCheck, Rule, Setters } from '../../api/types'
 import { formatSeconds, formatStart } from '../../shared/format'
+import { AREAS, KINDS, left, LOGIC, nameOf, ORIGINS, ruleSays, setName, SETTERS, whyUnknown } from '../code/code'
 import { LIKELIHOOD, OFFERS, offerText, OUTCOMES, ruledOut, timeOf } from './assistant'
 import { escape as e } from './html'
 import { partsOf } from './results'
@@ -51,6 +52,17 @@ function resultOf(text: string, recordings: { name: string; filename: string }[]
     + (left.length ? `<ul>${left.map((r) => `<li>${e(r.name)}: ${e(r.filename)}</li>`).join('')}</ul>` : '')
 }
 
+/** The conditions of the source code without the code, because a report can go to anybody. */
+const logicOf = (checks: LogicCheck[]) => `<table><thead><tr><th>At ${e(formatSeconds(checks[0]!.at_ns, 3))} s</th><th>Condition</th><th>Values</th><th>Place in the code</th></tr></thead><tbody>${checks.map((c) =>
+  `<tr><td>${LOGIC[c.state]}</td><td>${e([c.formula, whyUnknown(c)].filter(Boolean).join('. '))}</td><td>${c.values.map((v) => e(`${v.name}: ${v.value}`)).join('<br>')}</td><td>${e(`${c.path}:${c.line}`)}</td></tr>`).join('')}</tbody></table>`
+const settersOf = (x: Setters) => `<p><b>${e(setName(x))}</b> at ${e(formatSeconds(x.at_ns, 3))} s. ${e(left(x))}</p><table><thead><tr><th>Place in the code</th><th>Result</th><th>Conditions</th></tr></thead><tbody>${x.places.map((p) =>
+  `<tr><td>${e(`${p.path}:${p.line}`)}${p.function && `<br><span class="muted">${e(p.function)}</span>`}</td><td>${SETTERS[p.state]}</td><td>${[e(p.why), ...p.checks.map((c) => e(`${LOGIC[c.state]}: ${[c.formula, whyUnknown(c), c.values.map((v) => `${v.name}: ${v.value}`).join(', ')].filter(Boolean).join('. ')}`))].filter(Boolean).join('<br>')}</td></tr>`).join('')}</tbody></table>`
+const ruleOf = (x: Rule) => `<p><b>${e(ruleSays(x))}</b></p><table><tbody><tr><th>${ORIGINS[x.origin]}</th><td>${x.checks.map((c, i) => `${i ? (x.match === 'all' ? 'and ' : 'or ') : ''}${e(c.formula || `${c.why || 'A condition'}, not recorded`)} <span class="muted">${e(`${c.path}:${c.line}`)}</span>`).join('<br>')}</td></tr><tr><th>The recording</th><td>${e(x.seen)}</td></tr></tbody></table>`
+  + (x.differences.length ? `<table><thead><tr><th>Time</th><th>Difference</th><th>Values</th></tr></thead><tbody>${x.differences.map((d) => `<tr><td>${e(timeOf({ start: d.start_ns, end: d.end_ns }))}</td><td>${KINDS[d.kind]}</td><td>${d.values.map((v) => e(`${v.name}: ${v.value}`)).join('<br>')}</td></tr>`).join('')}</tbody></table>` : '')
+const stepResult = (s: AnalysisStep) => (s.logic?.length ? logicOf(s.logic) : s.setters ? settersOf(s.setters) : s.rule ? ruleOf(s.rule)
+  : s.places?.length ? `<p class="muted">The code is not in this report. Places: ${s.places.map((p) => e(`${p.path}:${p.line}`)).join(', ')}</p>`
+    : resultOf(s.text, s.recordings))
+
 /** The report of the assistant as one page that everybody can open, print or attach to a ticket. `curves` are finished figures, see curves.ts. `link`: where the recording can be opened. */
 export function reportPage(x: Analysis, about: About, groups: Group[], curves: string[] = [], link = ''): string {
   const { result, steps } = x
@@ -67,11 +79,12 @@ export function reportPage(x: Analysis, about: About, groups: Group[], curves: s
     ['About', kept && kept.start_ns !== null && kept.end_ns !== null && timeOf({ start: kept.start_ns, end: kept.end_ns })],
     ['Knowledge for', x.tags.join(', ')],
     ['Look only in', x.where],
+    ['Source code', x.code && nameOf(x.code)],
   ]
   const rank = (i: number) => (i === confirmed ? 0 : x.ruled_out[i] ? 2 : 1)
   const cause = ([c, i]: [Cause, number]) => {
     const was = i === confirmed, out = !was && x.ruled_out[i]
-    return `<li${out ? ' class="out"' : ''}><span class="badge ${was ? 'was' : out ? 'low' : c.likelihood}">${was ? 'This was it' : out ? 'Ruled out' : LIKELIHOOD[c.likelihood]}</span><div><h3>${e(c.title)}</h3>${out ? lines(ruledOut(out)) : ''}${lines(c.why)}${evidence(c.evidence, '<p class="evidence muted">Nothing in this recording shows it.</p>')}</div></li>`
+    return `<li${out ? ' class="out"' : ''}><span class="badge ${was ? 'was' : out ? 'low' : c.likelihood}">${was ? 'This was it' : out ? 'Ruled out' : LIKELIHOOD[c.likelihood]}</span><div><h3>${e(c.title)}</h3>${out ? lines(ruledOut(out)) : ''}${c.area ? `<p class="muted">${AREAS[c.area]}${c.places?.length ? `: ${c.places.map((p) => e(`${p.path}:${p.line}`)).join(', ')}` : ''}</p>` : ''}${lines(c.why)}${evidence(c.evidence, '<p class="evidence muted">Nothing in this recording shows it.</p>')}</div></li>`
   }
   const advice = (kind: 'fix' | 'test') => result!.advice.filter((a) => a.kind === kind).map((a) => `<li><h3>${e(a.text)}</h3>${lines(a.why)}${evidence(a.evidence)}</li>`)
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${e(x.question.slice(0, 80))}</title><style>${STYLE}</style></head><body>
@@ -83,12 +96,15 @@ ${outcomeOf(x)}
 ${kept ? `<p class="muted">The recording was deleted on ${e(day(kept.kept_at))}, so there are no curves.${kept.outdated ? ' Somebody has marked this answer as outdated.' : ''}</p>` : ''}
 ${result ? `<h2>Answer</h2><p class="answer lines">${e(result.summary)}</p>
 ${part('Possible causes', result.causes.map((c, i): [Cause, number] => [c, i]).sort((a, b) => rank(a[1]) - rank(b[1])).map(cause), 'causes')}
+${part('Rule and recording', result.rule ? [ruleOf(result.rule)] : [])}
+${part('Who has set it', result.setters ? [settersOf(result.setters)] : [])}
+${part('Logic in the code', result.logic?.length ? [logicOf(result.logic)] : [])}
 ${part('Curves', curves)}
 ${part('Fixes', advice('fix'), 'advice')}
 ${part('Further tests', advice('test'), 'advice')}
 ${part('What is still open', result.open.map((o) => `<li>${e(o)}</li>`), 'advice')}
 ${part('To look at in Meadas', result.offers.map((o) => `<li><h3>${e(o.title)}</h3><p class="muted">${OFFERS[o.kind]}: ${e(offerText(o, groups))}</p></li>`), 'advice')}` : ''}
-${part('What the assistant did', steps.map((s) => `<section class="step" id="${e(s.id)}"><h3>${e(s.id)} ${e(s.title)}${s.detail && `: <span>${e(s.detail)}</span>`}</h3>${s.why ? `<p class="muted lines">${e(s.why)}</p>` : ''}${resultOf(s.text, s.recordings)}${s.sources.length ? `<p class="muted evidence">Sources: ${s.sources.map((k) => `${e(k.name)} ${e(k.title)}${k.page ? `, page ${k.page}` : ''}`).join('; ')}</p>` : ''}</section>`))}
+${part('What the assistant did', steps.map((s) => `<section class="step" id="${e(s.id)}"><h3>${e(s.id)} ${e(s.title)}${s.detail && `: <span>${e(s.detail)}</span>`}</h3>${s.why ? `<p class="muted lines">${e(s.why)}</p>` : ''}${stepResult(s)}${s.sources.length ? `<p class="muted evidence">Sources: ${s.sources.map((k) => `${e(k.name)} ${e(k.title)}${k.page ? `, page ${k.page}` : ''}`).join('; ')}</p>` : ''}</section>`))}
 </body></html>`
 }
 

@@ -110,6 +110,10 @@ class Settings(BaseSettings):
     # That one person can use in a day with the key of the server. 0: no limit
     ai_day_tokens: int = Field(default=0, ge=0)
 
+    # Whether the assistant may read source code and send parts of it to the AI: "off", "server"
+    # only with the key of the server, or "all" also with the own token of a person.
+    ai_source_code: Literal["off", "server", "all"] = "off"
+
     @property
     def authors(self) -> list[str]:
         return [name.strip() for name in self.tool_author.split(";") if name.strip()]

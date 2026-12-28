@@ -257,6 +257,7 @@ class AiToday(BaseModel):
 
 class AiState(BaseModel):
     available: bool
+    source_code: Literal["off", "server", "all"] = "off"  # whether it may read source code
     model: str = ""  # of the server
     host: str = ""
     own_allowed: bool = False
@@ -1200,8 +1201,133 @@ class KnownProblems(BaseModel):
     found: list[KnownProblem]
 
 
+class CodeIn(BaseModel):
+    project: str = Field(max_length=100)
+    version: str = Field(max_length=100)
+
+
+class CodeWorkspace(BaseModel):
+    id: str
+    name: str
+
+
+class CodeOut(CodeIn):
+    """One version of the source code of a control unit"""
+
+    id: str
+    home: CodeWorkspace  # where it was imported. Others can use it when the project is shared
+    can_edit: bool
+    shared_with: list[CodeWorkspace]  # the whole project. Empty for who cannot edit it
+    files: int
+    lines: int
+    functions: int
+    size_bytes: int
+    skipped: dict[str, int]  # why files were left out, and how many
+    by: str
+    created_at: datetime
+
+
+class CodePlaceLine(BaseModel):
+    line: int
+    text: str
+
+
+class CodePlace(BaseModel):
+    path: str
+    line: int
+    function: str
+    writes: bool  # something that was looked for gets a value here
+    lines: list[CodePlaceLine]
+
+
+class CodeFound(BaseModel):
+    places: list[CodePlace]
+    more: int
+    similar: dict[str, list[str]]  # names that were searched instead of a wanted one
+
+
+class CodeFunction(BaseModel):
+    name: str
+    line: int
+    end: int
+
+
+class CodeFile(BaseModel):
+    path: str
+    text: str
+    functions: list[CodeFunction]
+
+
+class CodeUse(BaseModel):
+    path: str
+    line: int
+    text: str
+    function: str
+    writes: bool
+    kind: Literal["", "function", "constant", "variable", "type"]  # only of a definition
+
+
+class CodeLinkIn(BaseModel):
+    """A variable is this signal, in one file or everywhere"""
+
+    name: str = Field(max_length=200)
+    path: str = Field(default="", max_length=500)
+    signal_name: str = Field(max_length=512)
+    group: str = Field(max_length=255)
+
+
+class CodeLinkOut(CodeLinkIn):
+    id: str | None  # of what people have said, to delete it
+    function: str  # the only one where it is meant, or everywhere
+    signal: str | None  # its ID in the recording, if it is there
+    how: Literal["people", "code", "name"]
+    place: str  # in the code, that says it
+    by: str
+
+
+class CodeChange(BaseModel):
+    """What is different to another version. Without `path` it is gone, without `old_path` new."""
+
+    kind: Literal["changed", "added", "removed"]
+    what: Literal["function", "constant", "file"]
+    name: str
+    path: str
+    line: int
+    old_path: str
+    old_line: int
+    value: str  # of a constant
+    old_value: str
+    added: int  # lines
+    removed: int
+    names: list[str]  # in the lines that are different
+
+
+class CodeChanges(BaseModel):
+    changes: list[CodeChange]
+    more: int  # that are not listed
+
+
+class CodeDifferenceLine(BaseModel):
+    """Of both versions, or only of the old (-) or the new one (+)"""
+
+    mark: Literal[" ", "-", "+"]
+    old: int | None
+    new: int | None
+    text: str
+
+
+class CodeName(BaseModel):
+    """What a name in the code is"""
+
+    definitions: list[CodeUse]
+    uses: list[CodeUse]
+    more: bool  # there are more uses
+    within: str  # the function or the file where it has this meaning, or nothing: everywhere
+
+
 class AnalysisIn(BaseModel):
     where: AiWhere = ""
+    code: str | None = Field(default=None, max_length=32)  # source code that the AI may read
     tags: KnowledgeTags = []  # only entries of the knowledge with all of them, or with none
     question: str = Field(max_length=2000)
     # What the user looks at: the signals in the graph, and the time if only a part is shown
@@ -1234,6 +1360,11 @@ class AnalysisStep(BaseModel):
     search: dict | None = None  # of an event search, to use it as the pattern of a case
     sources: list[dict]
     recordings: list[dict]
+    places: list[dict] = []  # lines of the source code
+    logic: list[dict] = []  # conditions of the source code, calculated on the recording
+    setters: dict | None = None  # which places of it can have set something at a moment
+    rule: dict | None = None  # when the whole recording did something else than the code says
+    compared: dict | None = None  # the other version of the source code
 
 
 class RuledOut(BaseModel):
@@ -1271,9 +1402,17 @@ class OpenQuestion(BaseModel):
     tags: list[str]  # of the knowledge that was used, empty: all
 
 
+class AnalysisCode(BaseModel):
+    id: str
+    project: str
+    version: str
+    hidden: str  # why this user cannot see it, or nothing
+
+
 class AnalysisOut(AnalysisRow):
     tags: list[str]  # of the knowledge that was used, empty: all
     where: str  # the messages and channels that the AI was allowed to see, empty: all
+    code: AnalysisCode | None  # the source code that the AI could read
     error: str | None
     steps: list[AnalysisStep]
     most_steps: int

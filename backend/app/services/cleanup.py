@@ -12,6 +12,7 @@ from app.core.config import get_settings
 from app.core.db import session_scope
 from app.domain.models import (
     ChannelGroup,
+    CodeVersion,
     FeedbackPicture,
     GroupState,
     Job,
@@ -48,7 +49,12 @@ def used_by(s: Session, user: User) -> int:
     """Bytes that count toward the quota of a user: everything in the own workspaces, but not
     what is in the trash. That is only there as long as the disk has room for it."""
     total = func.sum(Measurement.size_bytes + Measurement.processed_bytes)
-    return int(
+    code = s.scalar(
+        select(func.coalesce(func.sum(CodeVersion.size_bytes), 0))
+        .join(Workspace, CodeVersion.workspace_id == Workspace.id)
+        .where(Workspace.owner_id == user.id, Workspace.trashed_at.is_(None))
+    )
+    return int(code) + int(
         s.scalar(
             select(func.coalesce(total, 0))
             .join(Workspace, Measurement.workspace_id == Workspace.id)
@@ -134,7 +140,7 @@ def used_percent() -> float:
 
 
 def cleanup() -> dict[str, int]:
-    from app.services import kept_analyses, live, notifications, usage, workspaces
+    from app.services import kept_analyses, live, notifications, source_code, usage, workspaces
 
     now = utcnow()
     with session_scope() as s:
@@ -156,6 +162,7 @@ def cleanup() -> dict[str, int]:
         workspaces.forget_old_requests(s)
         notifications.forget_old(s)
         kept_analyses.forget_old(s)
+        source_code.forget_unfinished(s)
     for measurement_id in expired:
         request_delete(measurement_id)
     result = {"expired": len(expired), "orphans": _remove_orphans(), "released": 0}
@@ -177,8 +184,9 @@ def _remove_orphans() -> int:
     with session_scope() as s:
         known = {*s.scalars(select(Measurement.id)), *s.scalars(select(FeedbackPicture.id))}
         known |= {*s.scalars(select(Knowledge.id).where(Knowledge.state == KnowledgeState.WAITING))}
-    names = ("uploads-tmp", "originals", "processed", "unpacked", "feedback", "knowledge", "tmp")
-    for folder in names:
+        known |= set(s.scalars(select(CodeVersion.id)))
+    names = ("uploads-tmp", "originals", "processed", "unpacked", "feedback", "knowledge", "code")
+    for folder in (*names, "tmp"):
         for path in (storage.root / folder).iterdir():
             if path.name in known or path.stat().st_mtime > old:
                 continue

@@ -10,6 +10,7 @@ import { useMe } from '../login/Login'
 import { MembersOnly } from '../membership/Membership'
 import { useMay } from '../membership/state'
 import { KnowledgeDialog } from '../assistant/KnowledgeDialog'
+import { CodeDialog } from '../code/CodeDialog'
 import { LearnedDialog } from './LearnedDialog'
 import { canEdit, choose, joinAddress, linkTo, placeAddress, useChosen } from './spaces'
 
@@ -34,6 +35,7 @@ function Content({ space, done, people }: { space: Workspace; done: () => void; 
   const [heir, setHeir] = useState('')
   const [listing, setListing] = useState(false)
   const [knowing, setKnowing] = useState(false)
+  const [coding, setCoding] = useState(false)
   const members = useQuery({ queryKey: ['members', space.id], queryFn: () => api.members(space.id), staleTime: 0 })
   const refreshAll = (...kinds: string[]) => Promise.all(kinds.map((kind) => client.invalidateQueries({ queryKey: [kind] })))
   const refresh = () => refreshAll('members', 'workspaces', 'report')
@@ -130,6 +132,8 @@ function Content({ space, done, people }: { space: Workspace; done: () => void; 
       <div className="space-lists">
         <button type="button" title="Documents, solved cases and rules. Everybody here can search them, and the assistant uses them" onClick={() => setKnowing(true)}>Knowledge</button>
         <KnowledgeDialog space={space} edit={canEdit(space)} open={knowing} onClose={() => setKnowing(false)} />
+        {canEdit(space) && <button type="button" title="The software of the control units, which the assistant can read to find out why something has happened" onClick={() => setCoding(true)}>Source code</button>}
+        {canEdit(space) && <CodeDialog space={space} open={coding} onClose={() => setCoding(false)} />}
         <button type="button" title="What people here have confirmed about signals, and what is suggested to everybody" onClick={() => setListing(true)}>Learned signals</button>
         <LearnedDialog space={space} open={listing} onClose={() => setListing(false)} />
       </div>

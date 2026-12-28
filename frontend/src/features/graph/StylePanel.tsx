@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { IconButton } from '../../shared/ui'
+import { ShowInCode } from '../code/CodeWindow'
 import { findValues } from '../analysis/events'
 import { useLayout } from '../workspace/shortcuts'
 import { COLORS, useWorkspace } from '../workspace/store'
@@ -87,6 +88,7 @@ export function StylePanel({ mine }: { mine: boolean }) {
           useLayout.setState({ styling: null, bottom: 'events' })
         }}>Find every time beyond the limits</button>
       )}
+      {ids.length === 1 && !first.recording && !first.formula && <ShowInCode signal={first} />}
       <footer>
         <span className="muted small">Kept in this browser, by signal name</span>
         <button type="button" onClick={() => setStyle(ids, null)}>Reset</button>

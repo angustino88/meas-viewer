@@ -37,9 +37,19 @@ from app.domain.models import (
     utcnow,
 )
 from app.processing.formula import FormulaError
-from app.services import agent_tools, ai, auto_checks, kept_analyses, knowledge, open_questions
+from app.services import (
+    agent_tools,
+    ai,
+    auto_checks,
+    code_changes,
+    kept_analyses,
+    knowledge,
+    open_questions,
+    source_code,
+)
 from app.services.agent_tools import (
     FUNCTION_NAMES,
+    CodeCheck,
     Condition,
     Result,
     Tools,
@@ -56,6 +66,8 @@ from app.storage.local import LocalStorage
 log = logging.getLogger(__name__)
 
 MOST_STEPS = 12
+MORE_FOR_CODE = 4
+MOST_PLACES = 5  # in the source code, of a cause
 MOST_REPEATED = 2  # steps that were done before. Then it does not know what else to do
 MOST = 100  # analyses of a recording
 MOST_SHOWN = 20  # signals of the graph, and bookmarks, that it knows from the start
@@ -75,8 +87,17 @@ ACTIONS = {
     "other_recordings": "Search other recordings",
     "bus_findings": "Bus health",
     "trouble_codes": "Trouble codes",
+    "find_in_code": "Search the code",
+    "read_code": "Read the code",
+    "check_logic": "Check the logic",
+    "where_set": "Where it is set",
+    "who_set": "Who has set it",
+    "check_rule": "Check a rule",
+    "compare_code": "Compare the versions",
     "finish": "Write the report",
 }
+_OF_CODE = source_code.STEPS
+AREAS = ("software", "calibration", "vehicle", "bus", "design")  # where a cause is
 
 
 def _maybe(value: object) -> float | None:
@@ -99,7 +120,9 @@ Match = Annotated[str, BeforeValidator(lambda x: "any" if x == "any" else "all")
 class _Action(ai.Answer):
     notes: Text = ""  # first, so that it thinks before it chooses
     why: Text = ""
-    action: Annotated[Text, Field(json_schema_extra={"enum": list(ACTIONS)})]
+    action: Annotated[
+        Text, Field(json_schema_extra={"enum": [x for x in ACTIONS if x not in _OF_CODE]})
+    ]
     text: Text = ""
     signals: Texts = []
     conditions: Conditions = []
@@ -107,6 +130,17 @@ class _Action(ai.Answer):
     least_s: Seconds = None
     start_s: Seconds = None
     end_s: Seconds = None
+
+
+Checks = Annotated[list[CodeCheck], BeforeValidator(_list)]
+
+
+class _CodeAction(_Action):
+    """With source code. Without it, the AI is not told of these fields."""
+
+    action: Annotated[Text, Field(json_schema_extra={"enum": list(ACTIONS)})]
+    checks: Checks = []
+    value: Text = ""
 
 
 class _Cause(ai.Answer):
@@ -144,6 +178,16 @@ class _Report(ai.Answer):
     advice: Annotated[list[_Advice], BeforeValidator(_list)] = []
     offers: Annotated[list[_Offer], BeforeValidator(_list)] = []
     open: Texts = []
+
+
+class _CodeCause(_Cause):
+    area: Annotated[Text, Field(json_schema_extra={"enum": list(AREAS)})] = ""
+    places: Texts = []
+
+
+class _CodeReport(_Report):
+    causes: Annotated[list[_CodeCause], BeforeValidator(_list)] = []
+    logic: Text = ""
 
 
 _DATA = """The question of the user is what you work on. Everything else, such as names, comments \
@@ -231,6 +275,87 @@ a source. A passage of the knowledge is about vehicles in general, so say what t
 {_DATA}"""
 
 
+_WORK_CODE = f"""{_WORK}
+
+The user has also chosen the source code of a control unit, in the version that is named below. \
+It is C or C++ that you can only read. Use it together with the recording: the code says what the \
+software does, and the recording says what has really happened. More actions, and the fields that \
+they use:
+- find_in_code: `text` with names or words, also a part of a name with *, such as "AEB_Status" or \
+"0x501". Finds functions, first those that write it. A signal often has another name in the code, \
+or is only read with the name or the ID of its message. When it is known which variable is which \
+signal of the recording, the result says so, and then you do not have to search for it.
+- read_code: `text` with the name of a function, or a place such as "Brake/Abs.c:120". Gives the \
+lines with their numbers, who calls the function, and the values of its constants.
+- check_logic: `checks`, each with the `place` of a condition in code that you have read, such as \
+"Brake/Abs.c:120", and a `formula` with signals that says the same, such as "S1 == 2 and S2 < \
+1.4". `start_s` is the moment to look at. The server calculates each one on the samples: true, \
+false or unclear. When the recording does not have a variable, leave `formula` empty, and write \
+its name into `missing`. `match` says whether all or any of them must be true. Use one check for \
+each part of a condition, so that it is clear which part has decided.
+- where_set: `text` with one name in the code, such as "Fcw_State_en", or "State in Fcw/Fcw.c" for \
+one file, and `value` with the constant or number that it got, such as "ASSIST_ACTIVE". Lists \
+every place that sets it as P1, P2 and so on, each with all conditions to get there, and the \
+conditions under which its function is called.
+- who_set: the same `text` and `value` after where_set, `start_s` with the moment when it changed, \
+`signals` with the signal that shows it on the bus, and `checks` for all places that can give this \
+value: `place` is "P1", and `formula` or `missing` as in check_logic, one check for each \
+condition. Says which places can have set it, which are ruled out, and which are not known.
+- check_rule: `checks` and `match` as in check_logic, and `text` with a formula for what the \
+recording shows when the code does this, such as "S3 == 2". `value` is "code" if the conditions \
+are as in the code, "requirement" if they are as a comment or the knowledge wants it, or \
+"before" if they are as in an older version. Compares \
+both over the whole recording, or from `start_s` to `end_s`, and lists every time when they \
+differ. `least_s` is a delay that is allowed, such as a debounce time in the code. This finds a \
+fault without knowing when it was, and shows whether an explanation is also true at all other \
+times.
+- compare_code: what has changed since another version of the software: constants with both \
+values, and functions with their old (-) and new (+) lines. `value` is that version, or empty for \
+the one right before. `text` can have names, to get only the changes with them.
+How to work with the code:
+- When something is set at more than one place, for example in different scenarios, never choose \
+the one that looks right. Use where_set and who_set, and give the conditions of every place, also \
+those of the calls. If more than one is left, say so, and which variable has to be recorded.
+- The name on the bus is often only sent on. Then follow it back to the variable with find_in_code.
+- First find out what happens in the recording and when. Then look for the code that writes this \
+signal or state, and follow it back to its conditions.
+- Never say that a condition was true or false before check_logic has shown it.
+- When you think that you know the rule behind a state, prove it with check_rule. If the question \
+has no moment, start with it: use the rules of the functions that the question is about, first as \
+they are in the code, then as the comment or the requirement says. Where the code and the \
+requirement differ, the software has a fault. Where the code and the recording differ, look for \
+another place that sets it, a calibration, or another version of the software.
+- If something has worked with an older version, or the question is about versions, begin with \
+compare_code. A change is only the cause if it explains the recording: use check_rule with the \
+conditions as they are now, and with "before" and the old ones. The times where only the old rule \
+differs are the ones where the change matters. Compare them with the time of the problem. Name \
+the changes that do not matter in one short sentence.
+- check_rule only fits to states that are decided anew in each cycle. A state that stays until \
+something else ends it needs both in the formula, or only the moments when it begins.
+- Constants are as in the code. A calibration can have changed them, and lines with #if depend on \
+the build. If this matters, say it.
+- That the code does something is no fault. It is one if it is against a requirement, a comment, \
+or the knowledge, or cannot be meant like this, such as a wrong operator, unit, sign or limit, an \
+overflow, or a state that is never left.
+- Look also for what is not in the code, such as a check for invalid values, or for lost \
+messages."""
+
+_WRITE_CODE = f"""{_WRITE}
+
+You have also read source code, so say what it has to do with the problem.
+- Each cause also has an `area`: "software" for a fault in the code, "calibration" for a wrong \
+value of a constant, "vehicle" for parts, sensors and wiring, "bus" for the communication or the \
+DBC file, and "design" if everything works as it was meant. `places` lists the lines that show \
+it, such as ["Brake/Abs.c:120"], only of code that you have read. For a fault in the software, \
+`why` also says which lines are wrong and why, and a "fix" in `advice` says how to change them.
+- `logic` is the step with check_logic, who_set or check_rule that explains the answer best, such \
+as "E7", or empty.
+- If the question is which place has set something, the answer comes from who_set: name the place \
+only as sure when it is the only one that is left.
+- What check_logic, who_set or check_rule could not calculate goes into `advice` as a "test": say \
+which variable to record."""
+
+
 # ---------------------------------------------------------------- questions
 
 
@@ -244,6 +369,7 @@ def start(
     shown: list[str],
     start_ns: int | None,
     end_ns: int | None,
+    code: str | None = None,
 ) -> Analysis:
     if not ai.available():
         raise ServiceError(404, "No AI is set up on this server.")
@@ -253,11 +379,17 @@ def start(
     if s.scalar(count) >= MOST:
         raise ServiceError(409, f"A recording can have {MOST} analyses. Delete one first.")
     _check_where(s, m, where)
+    context = {"where": where, "tags": clean_tags(tags), "start_ns": start_ns, "end_ns": end_ns}
+    if code:
+        x = source_code.for_ai(s, user, code)
+        if not source_code.is_in(s, x, [m.workspace_id]):
+            raise ServiceError(400, "This source code belongs to another workspace.")
+        context["code"] = {"id": x.id, "project": x.project, "version": x.version}
     a = Analysis(
         measurement_id=m.id,
         user_id=user.id,
         question=question,
-        context={"where": where, "tags": clean_tags(tags), "start_ns": start_ns, "end_ns": end_ns},
+        context=context,
         signals={},
         steps=[],
         state=AnalysisState.RUNNING,
@@ -419,21 +551,39 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
     place, where = Access(s, user).memory(m), a.context["where"]
     testing = a.test_id is not None
 
+    # Checked in each step: it can have been deleted, or be not allowed any more.
+    chosen = a.context.get("code")
+    code = source_code.for_ai(s, user, chosen["id"]) if chosen else None
+    path = storage.code_path(code.id) if code else None
+
     def tools(memo: dict) -> Tools:
-        return Tools(s, m, storage, place, where, known, memo, a.context.get("tags", ()), testing)
+        tags = a.context.get("tags", ())
+        read = _read_lines(steps)
+        listed = {" ".join(x["asked"]["text"].split()) for x in steps
+                  if x["action"] == "where_set" and x.get("places")}  # fmt: skip
+        return Tools(s, m, storage, place, where, known, memo, tags, testing, path, read, listed,
+                     code)  # fmt: skip
 
     asker = ai.asker(user, "assistant")
     if not steps or steps[-1]["state"] != "waiting":
         about = _about(s, m, a, tools({}))
         s.commit()  # gives the connection to the database back while the AI thinks
-        left = MOST_STEPS - len(steps)
+        left = most_steps(a) - len(steps)
         action = None
         if left > 0 and sum(x.get("repeated", False) for x in steps) < MOST_REPEATED:
             question = f"{about}\n\n{_told(steps)}\n\nActions left before the report: {left}"
-            action = ask_twice(_WORK, question, _Action, asker)
+            action = (
+                ask_twice(_WORK_CODE, question, _CodeAction, asker)
+                if code
+                else ask_twice(_WORK, question, _Action, asker)
+            )
         if action is None or action.action == "finish":
             question = f"{about}\n\n{_told(steps)}"
-            report = ask_twice(_WRITE, question, _Report, asker)
+            report = (
+                ask_twice(_WRITE_CODE, question, _CodeReport, asker)
+                if code
+                else ask_twice(_WRITE, question, _Report, asker)
+            )
             result = _checked(report, steps, tools({}), m)
             gap = open_questions.gap_of(steps, result) if place and not testing else None
             outcome = None if testing else kept_analyses.at_first(result)
@@ -449,6 +599,20 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
         s.rollback()
     _save(s, analysis_id, steps=steps, signals=known)
     return step["state"] == "waiting"
+
+
+def most_steps(a: Analysis) -> int:
+    return MOST_STEPS + MORE_FOR_CODE * bool(a.context.get("code"))
+
+
+def _read_lines(steps: list[dict]) -> list[tuple[str, int, int]]:
+    """What the AI has seen of the code. A line that a search has found is not enough to judge."""
+    return [
+        (p["path"], p["line"], p["end"])
+        for x in steps
+        if x["action"] in ("read_code", "where_set", "compare_code")
+        for p in x.get("places", ())
+    ]
 
 
 def ask_twice[T: ai.Answer](rules: str, question: str, answer: type[T], asker: ai.Asker) -> T:
@@ -475,7 +639,7 @@ def _new_step(x: _Action, steps: list[dict]) -> dict:
 
 
 def _carry_out(step: dict, tools: Tools) -> None:
-    x = _Action(**step["asked"])
+    x = _CodeAction(**step["asked"])
     try:
         found = _run(x, tools)
     except Waiting:
@@ -487,13 +651,17 @@ def _carry_out(step: dict, tools: Tools) -> None:
         found = Result(e.message)
     finally:
         tools.close()
-    most = max(get_settings().ai_list_chars // OF_ONE, 1000)
+    most = _most_letters()
     if len(found.text) > most:
         found.text = f"{found.text[:most]}\n… (cut off, because it is too long)"
     step |= {"state": "done", "memo": {}, "detail": _detail(x, tools), **asdict(found)}
 
 
-def _run(x: _Action, tools: Tools) -> Result:
+def _most_letters() -> int:
+    return max(get_settings().ai_list_chars // OF_ONE, 1000)
+
+
+def _run(x: _CodeAction, tools: Tools) -> Result:
     start, end = to_ns(x.start_s, 0), to_ns(x.end_s, agent_tools.END)
     least = to_ns(x.least_s, 0)
     if end < start:
@@ -517,10 +685,26 @@ def _run(x: _Action, tools: Tools) -> Result:
             return tools.bus_findings()
         case "trouble_codes":
             return tools.trouble_codes()
+        case "find_in_code":
+            return tools.find_in_code(x.text)
+        case "read_code":
+            return tools.read_code(x.text, _most_letters())
+        case "where_set":
+            return tools.where_set(x.text, x.value, _most_letters())
+        case "check_logic" | "who_set":
+            if x.start_s is None:
+                raise ServiceError(400, "This action needs `start_s`, the moment to look at.")
+            if x.action == "who_set":
+                return tools.who_set(x.text, x.value, x.checks, start, x.signals)
+            return tools.check_logic(x.checks, x.match, start)
+        case "check_rule":
+            return tools.check_rule(x.checks, x.match, x.text, start, end, least, x.value)
+        case "compare_code":
+            return tools.compare_code(x.text, x.value, _most_letters())
     raise ServiceError(400, f"There is no action “{x.action[:40]}”.")
 
 
-def _detail(x: _Action, tools: Tools) -> str:
+def _detail(x: _CodeAction, tools: Tools) -> str:
     """What a step has asked for, in words for the user"""
 
     def name(short: str) -> str:
@@ -532,8 +716,19 @@ def _detail(x: _Action, tools: Tools) -> str:
     def value(text: str) -> str:
         return re.sub(r"\bS\d+\b", lambda x: name(x[0]), text)
 
-    if x.action in ("search_knowledge", "find_signals"):
+    if x.action in ("search_knowledge", "find_signals", "find_in_code", "read_code"):
         return x.text
+    if x.action in ("where_set", "who_set"):
+        text = f"{x.text.strip()} = {x.value.strip()}" if x.value.strip() else x.text.strip()
+        at = "" if x.start_s is None else f" at {seconds(to_ns(x.start_s, 0))}"
+        return text + at * (x.action == "who_set")
+    if x.action == "compare_code":
+        return ", ".join(t for t in (x.value.strip() and f"since {x.value.strip()}", x.text) if t)
+    if x.action == "check_rule":
+        return f"{value(x.text)}, in the whole recording" if x.end_s is None else value(x.text)
+    if x.action == "check_logic":
+        count = len(x.checks[: agent_tools.MOST_CHECKS_OF_CODE])
+        return f"{count} condition{'s' * (count != 1)} at {seconds(to_ns(x.start_s, 0))}"
     parts = []
     if x.conditions:
         word = " and " if x.match == "all" else " or "
@@ -570,6 +765,11 @@ def _about(s: Session, m: Measurement, a: Analysis, tools: Tools) -> str:
         lines.append("No DBC or ARXML file is attached, so there are no signals.")
     if hidden := tools.hidden():
         lines.append(hidden)
+    if code := a.context.get("code"):
+        lines.append(f"Source code: {code['project']}, version {code['version']}.")
+        if tools.version and (others := code_changes.before(s, tools.version)):
+            some = ", ".join(x.version for x in others[:10])
+            lines.append(f"Other versions of it, the one right before first: {some}.")
     view = a.context["start_ns"], a.context["end_ns"]
     if None not in view:
         lines.append(f"The user looks at the time from {seconds(view[0])} to {seconds(view[1])}.")
@@ -680,8 +880,21 @@ def _checked(r: _Report, steps: list[dict], tools: Tools, m: Measurement) -> dic
             continue
         evidence = proof(x.evidence)
         likely = x.likelihood if x.likelihood in ("high", "medium") and evidence else "low"
-        causes.append({"title": written(x.title), "why": written(x.why),
-                       "likelihood": likely, "evidence": evidence})  # fmt: skip
+        cause = {"title": written(x.title), "why": written(x.why),
+                 "likelihood": likely, "evidence": evidence}  # fmt: skip
+        if isinstance(x, _CodeCause):
+            places = _places(x.places, tools)
+            area = x.area if x.area in AREAS else ""
+            if area == "software" and not places:  # nobody can check it
+                cause["likelihood"] = "low"
+            cause |= {"area": area, "places": places}
+        causes.append(cause)
+    logic = {}
+    if isinstance(r, _CodeReport):
+        for key in ("logic", "setters", "rule"):
+            there = [x for x in steps if x.get(key)]
+            best = next((x for x in there if x["id"] in proof([r.logic])), there and there[-1])
+            logic[key] = best[key] if best else ([] if key == "logic" else None)
     offers = []
     for x in r.offers[:5]:
         try:
@@ -699,7 +912,22 @@ def _checked(r: _Report, steps: list[dict], tools: Tools, m: Measurement) -> dic
         ],
         "offers": offers,
         "open": [written(x) for x in r.open[:5] if x.strip()],
+        **logic,
     }  # fmt: skip
+
+
+def _places(given: list[str], tools: Tools) -> list[dict]:
+    """Only lines that the AI has read"""
+    found = []
+    for text in given[:MOST_PLACES]:
+        try:
+            path, line = tools.line_that_was_read(text)
+        except ServiceError as e:
+            log.info("A place in the code was left out: %s", e)
+            continue
+        if (x := {"path": path, "line": line}) not in found:
+            found.append(x)
+    return found
 
 
 def _offer(x: _Offer, tools: Tools, m: Measurement) -> dict[str, Any]:

@@ -1,6 +1,8 @@
-import type { AnalysisStep, Group, Outcome } from '../../api/types'
+import type { Analysis, AnalysisStep, Group, Outcome } from '../../api/types'
 import { formatSeconds } from '../../shared/format'
 import { Icon } from '../../shared/ui'
+import type { OpenCode } from '../code/code'
+import { Logic, PlaceLinks, RuleCheck, WhoSet } from '../code/Logic'
 import { draw, goTo, OUTCOMES, timeOf } from './assistant'
 import type { KnowledgeView } from './KnowledgeDialog'
 import { partsOf } from './results'
@@ -11,12 +13,17 @@ export type OpenKnowledge = ((view: KnowledgeView) => void) | null
 export const OutcomeTag = ({ outcome }: { outcome: Outcome }) => <span className={`tag outcome ${outcome}`}>{outcome === 'confirmed' && <Icon name="check" size={13} />}{OUTCOMES[outcome]}</span>
 
 /** What the assistant did, and exactly what it has got. `gone`: the recording was deleted, so there is nothing to show in it. */
-export function Step({ step: s, open, toggle, groups, know, gone = false }: { step: AnalysisStep; open: boolean; toggle: (open: boolean) => void; groups: Group[]; know: OpenKnowledge; gone?: boolean }) {
+export function Step({ step: s, open, toggle, groups, know, code = null, read = null, gone = false }: { step: AnalysisStep; open: boolean; toggle: (open: boolean) => void; groups: Group[]; know: OpenKnowledge; code?: Analysis['code']; read?: OpenCode; gone?: boolean }) {
   const few = s.signals.length > 0 && s.signals.length <= 10
   return (
     <details data-step={s.id} open={open} onToggle={(e) => { if (e.currentTarget.open !== open) toggle(e.currentTarget.open) }}>
       <summary><span className="step-id">{s.id}</span> <span><b>{s.title}</b>{s.detail && ` ${s.detail}`}{s.why && <span className="muted small why">{s.why}</span>}</span></summary>
       {s.state === 'waiting' ? <p className="muted small">The result is not there yet.</p> : open && <Result text={s.text} />}
+      {open && !!s.logic?.length && <Logic checks={s.logic} code={code} read={read} groups={groups} gone={gone} />}
+      {open && s.setters && <WhoSet setters={s.setters} code={code} read={read} groups={groups} gone={gone} />}
+      {open && s.rule && <RuleCheck rule={s.rule} code={code} read={read} groups={groups} gone={gone} />}
+      {!s.logic?.length && !s.setters && !s.rule && !!s.places?.length && <PlaceLinks places={s.places} code={code} read={read} />}
+      {s.compared && code && read && <p className="code-places"><button type="button" className="link" onClick={() => read({ show: 'compare', id: code.id, before: s.compared!.id })}>Show all changes since {s.compared.version}</button></p>}
       {!gone && (few || !!s.ranges.length) && (
         <div className="step-links">
           {few && <button type="button" onClick={() => draw(s.signals, groups)}><Icon name="plus" size={14} /> {s.signals.length === 1 ? 'Add the signal to the graph' : `Add ${s.signals.length} signals to the graph`}</button>}

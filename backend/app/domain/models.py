@@ -1068,6 +1068,78 @@ class Knowledge(Base):
     added_by: Mapped[User] = relationship()
 
 
+class CodeVersion(Base):
+    """The source code of a control unit, as it was at one version. Its files are in one file of the
+    storage. See services/source_code.py"""
+
+    __tablename__ = "code_versions"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "project", "version", name="uq_code_version"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", name="fk_code_version_workspace", ondelete="CASCADE")
+    )
+    project: Mapped[str] = mapped_column(String(100))
+    version: Mapped[str] = mapped_column(String(100))
+    ready: Mapped[bool] = mapped_column(default=False)  # else files are still sent
+    files: Mapped[int] = mapped_column(Integer, default=0)
+    lines: Mapped[int] = mapped_column(Integer, default=0)
+    functions: Mapped[int] = mapped_column(Integer, default=0)
+    size_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
+    skipped: Mapped[dict] = mapped_column(JSON, default=dict)  # why, and how many files
+    added_by_id: Mapped[str] = mapped_column(ForeignKey("users.id", name="fk_code_version_user"))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+    added_by: Mapped[User] = relationship()
+
+
+class CodeShare(Base):
+    """A project of the source code can also be used in another workspace: all of its versions,
+    also later ones. They stay in the workspace where they were imported."""
+
+    __tablename__ = "code_shares"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "project", "target_id", name="uq_code_share"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", name="fk_code_share_workspace", ondelete="CASCADE")
+    )
+    project: Mapped[str] = mapped_column(String(100))
+    target_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", name="fk_code_share_target", ondelete="CASCADE"), index=True
+    )
+    by_id: Mapped[str] = mapped_column(ForeignKey("users.id", name="fk_code_share_user"))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
+class CodeLink(Base):
+    """What people have said: a variable of the source code is a signal. For all versions of a
+    project. See services/code_links.py"""
+
+    __tablename__ = "code_links"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "project", "name", "path", name="uq_code_link"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", name="fk_code_link_workspace", ondelete="CASCADE")
+    )
+    project: Mapped[str] = mapped_column(String(100))
+    name: Mapped[str] = mapped_column(String(200))
+    path: Mapped[str] = mapped_column(String(500))  # the file where it is meant, or everywhere
+    signal_name: Mapped[str] = mapped_column(String(512))
+    group_name: Mapped[str] = mapped_column(String(255))
+    by_id: Mapped[str] = mapped_column(ForeignKey("users.id", name="fk_code_link_user"))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+    by: Mapped[User] = relationship()
+
+
 class CaseSighting(Base):
     """A recording in which the pattern of a case was found. It stays when the recording is
     deleted, so that people see how often a problem really happens."""

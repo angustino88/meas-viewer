@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { requests } from './requests.mjs'
 import { membershipRequests, notifications, report } from './report.mjs'
 import { BUILD, WEB, WORK } from './app.mjs'
-import { QUESTION, signIn } from './setup.mjs'
+import { PLACE_QUESTION, QUESTION, signIn, SOFTWARE } from './setup.mjs'
 
 /** The lower panel, as high as possible, without the list of signals. */
 async function vehicle({ page, open, inside, size, settle, around }, name, second, { view = 'around', large = false, dashboard = false, height = 900, lanes = ['VehicleSpeed'], hidden = [], width = 1240, whole = false, select, before } = {}) {
@@ -899,6 +899,113 @@ export const SCENES = {
     await t.button('This was not it').first().click()
     await t.page.fill('.cause-wrong input', 'The tire is new, and it still happens')
     return t.around('.bottom', 0)
+  },
+  'assistant-code': async (t) => {
+    await t.size(1440, 1160)
+    await t.open('country_road', { lanes: ['FCW_Status', ['Radar_Fail', 'Cam_Fail']], view: [54, 72], p1: 61, bottom: 'assistant', list: false })
+    await higher(t, 420)
+    await analyzed(t)
+    await t.page.waitForSelector('.logic li')
+  },
+  'assistant-setters': async (t) => {
+    await t.size(1440, 1160)
+    await t.open('country_road', { lanes: ['FCW_Status', 'AEB_TTC', 'VehicleSpeed'], view: [48, 60], p1: 53.71, bottom: 'assistant', list: false })
+    await higher(t, 560)
+    await t.page.waitForSelector('.assistant-list')
+    await t.page.waitForLoadState('networkidle')
+    await t.page.locator('.assistant-list li button', { hasText: 'Which place' }).first().click()
+    await t.page.waitForSelector('.setters .setter')
+    await t.page.locator('.answer-report section', { hasText: 'Who has set it' }).evaluate((x) => x.scrollIntoView())
+  },
+  'assistant-rule': async (t) => {
+    await t.size(1440, 1120)
+    await t.open('country_road', { lanes: ['FCW_Status', ['Radar_Fail', 'Cam_Fail']], bottom: 'assistant', list: false })
+    await higher(t, 520)
+    await t.page.waitForSelector('.assistant-list')
+    await t.page.waitForLoadState('networkidle')
+    await t.page.locator('.assistant-list li button', { hasText: 'ever report' }).first().click()
+    await t.page.waitForSelector('.rule li')
+    await t.page.locator('.answer-report section', { hasText: 'Rule and recording' }).evaluate((x) => x.scrollIntoView())
+  },
+  'examples-code': async (t) => {
+    await t.size(1240, 780)
+    await t.open('sample', { lanes: ['FCW_Status', 'AEB_TTC'], view: [48, 60], p1: 53.71, bottom: 'assistant', list: false })
+    await higher(t, 360)
+    await t.page.getByLabel('Source code', { exact: true }).selectOption({ label: 'Driver assistance 2.4.1' })
+    await t.page.fill('#assistant-question', PLACE_QUESTION)
+    await t.page.locator('.assistant-ask b', { hasText: 'parts of the source code' }).waitFor()
+    return t.around('.bottom', 0)
+  },
+  'code-names': async (t) => {
+    await t.size(1240, 860)
+    await t.open('country_road', { lanes: ['FCW_Status'], bottom: 'assistant', list: false })
+    await t.button('Source code').click()
+    await t.page.locator('.code-dialog[open] .entry').first().click()
+    await t.page.fill('.code-find input', 'Fcw_CheckAhead')
+    await t.page.locator('.code-hits > button', { hasText: 'Fcw_CheckAhead' }).first().click()
+    await t.page.locator('.code-line.marked').waitFor()
+    await t.page.locator('.code-line [data-name="Fcw_State_en"]').first().click()
+    await t.page.locator('.code-hits h4', { hasText: 'use it' }).waitFor()
+    await t.page.locator('.code-hits > button', { hasText: 'Fcw/Fcw.c:30' }).click()
+  },
+  'code-values': async (t) => {
+    await t.size(1240, 860)
+    await t.open('country_road', { lanes: ['FCW_Status', ['Radar_Fail', 'Cam_Fail'], 'AEB_TTC'], view: [54, 72], p1: 61, list: false })
+    await t.page.locator('.legend-row', { hasText: 'FCW_Status' }).click({ button: 'right' })
+    await t.button('Show in the source code').click()
+    await t.page.locator('.code-signal', { hasText: 'at P1' }).waitFor()
+    await t.page.locator('.code-hits > button', { hasText: 'Fcw/Fcw.c:69' }).click()
+    await t.page.locator('.code-value', { hasText: 'Fault' }).first().waitFor()
+    return t.around('.code-dialog[open]', 0)
+  },
+  'code-compare': async (t) => {
+    await t.size(1240, 860)
+    await t.open('country_road', { lanes: ['FCW_Status', ['Radar_Fail', 'Cam_Fail']], view: [54, 72], bottom: 'assistant', list: false })
+    await t.button('Source code').click()
+    await t.page.locator('.code-dialog[open]').getByRole('button', { name: 'Compare' }).first().click()
+    await t.page.locator('.code-hits button', { hasText: 'Radar_Fail' }).first().click()
+    await t.page.locator('.code-line.minus').first().waitFor()
+    return t.around('.code-dialog[open]', 0)
+  },
+  'signal-in-code': async (t) => {
+    await t.size(1240, 860)
+    await t.open('country_road', { lanes: ['FCW_Status', ['Radar_Fail', 'Cam_Fail']], view: [54, 72], p1: 61, list: false })
+    await t.page.locator('.legend-row', { hasText: 'FCW_Status' }).click({ button: 'right' })
+    await t.button('Show in the source code').waitFor()
+    return t.around('.style-panel', 12)
+  },
+  'code-search': async (t) => {
+    await t.size(1240, 860)
+    await t.open('country_road', { lanes: ['FCW_Status'], bottom: 'assistant', list: false })
+    await t.button('Source code').click()
+    await t.page.locator('.code-dialog[open] .entry').first().click()
+    await t.page.fill('.code-find input', 'FCW_Status Fcw_State_en')
+    await t.page.locator('.code-hits > button', { hasText: 'Fcw_MainFunction' }).click()
+    await t.page.waitForSelector('.code-line.marked')
+    return t.around('.code-dialog[open]', 0)
+  },
+  'code-share': async ({ files, page, around, button, size }) => {
+    await size(1240, 800)
+    await files('drives')
+    await button('Shared with 1').click()
+    await button('Source code').click()
+    await page.locator('.code-shares').waitFor()
+    await page.locator('.code-project').getByRole('button', { name: 'Share', exact: true }).click()
+    await page.locator('.code-share select').waitFor()
+    return around('.code-dialog[open]', 0)
+  },
+  'code-import': async ({ files, page, around, button, size }) => {
+    await size(1240, 800)
+    await files('drives')
+    await button('Shared with 1').click()
+    await button('Source code').click()
+    await page.waitForSelector('.code-dialog[open] .entry')
+    const chosen = page.waitForEvent('filechooser')
+    await button('Import a folder').click()
+    await (await chosen).setFiles(SOFTWARE)
+    await page.getByLabel('Project').fill('Driver assistance')
+    await page.getByLabel('Version').fill('2.5.0')
+    return around('.code-dialog[open]', 0)
   },
   'known-problem': async (t) => {
     await t.size(1240, 620)
