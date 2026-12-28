@@ -27,11 +27,12 @@ def _user(user: User) -> dict:
 
 @router.get("/config")
 def config() -> dict:
-    """What the browser needs to start a login. None of this is secret."""
+    """What the start page needs, also to start a login. None of this is secret."""
     s = get_settings()
     return {
         "authority": f"{s.aad_authority}/{s.aad_tenant_id}",
         "client_id": s.aad_client_id,
+        "author": s.tool_author,
     }
 
 

@@ -15,6 +15,7 @@ import { readFeedback } from './features/feedback/feedback'
 import { reportCrash } from './features/feedback/state'
 import { FilesPage } from './features/files/FilesPage'
 import { LoginGate } from './features/login/Login'
+import { AboutDialog } from './features/account/About'
 import { AiTokenDialog } from './features/account/AiToken'
 import { MembershipDialog } from './features/membership/Membership'
 import { FileTabs } from './features/workspace/FileTabs'
@@ -56,7 +57,7 @@ await document.fonts.load("500 12px 'Barlow Semi Condensed'").catch(() => {})
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <LoginGate><App /><FeedbackDialog /><MembershipDialog /><AiTokenDialog /></LoginGate>
+      <LoginGate><App /><FeedbackDialog /><MembershipDialog /><AiTokenDialog /><AboutDialog /></LoginGate>
     </QueryClientProvider>
   </StrictMode>,
 )

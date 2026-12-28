@@ -12,6 +12,7 @@ import { useMe } from '../login/Login'
 import { gains, ROLES, space } from '../membership/membership'
 import { MEMBERSHIP, openMembership, useMembership } from '../membership/state'
 import { flushSession } from '../workspace/session'
+import { AboutButton } from './About'
 import { AiAccess } from './AiToken'
 import { ABOUT, ago, initials, TOPICS, useNotifications, useRefreshBell } from './notifications'
 
@@ -73,7 +74,7 @@ function Account() {
         <MembershipOffer onOpen={() => setOpen(false)} />
         <AiAccess onOpen={() => setOpen(false)} />
         <Mails />
-        <footer><SignOut /></footer>
+        <footer><AboutButton onOpen={() => setOpen(false)} /><SignOut /></footer>
       </section>
     </Popup>
   )

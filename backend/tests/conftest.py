@@ -16,6 +16,7 @@ os.environ["CHUNK_BYTES"] = "100000"
 # The tests must not depend on how full the disk of this computer is.
 os.environ["DISK_WARN_PERCENT"] = os.environ["DISK_BLOCK_PERCENT"] = "100"
 os.environ["AI_BASE_URL"] = os.environ["AI_MODEL"] = ""  # never asks a real AI
+os.environ["TOOL_AUTHOR"] = ""  # see test_auth.py
 os.environ["AAD_TENANT_ID"], os.environ["AAD_CLIENT_ID"] = str(uuid.uuid4()), "tests"
 
 import pytest  # noqa: E402

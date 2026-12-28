@@ -114,7 +114,8 @@ export interface VideoState {
   waiting: ComingVideo[] // in the workspace, without a recording of the same name
 }
 
-export interface AuthConfig { authority: string; client_id: string }
+/** `author`: who made the tool. Empty: nothing is shown. */
+export interface AuthConfig { authority: string; client_id: string; author: string }
 export type UserRole = 'admin' | 'member' | 'visitor'
 /** What not everybody can use, see services/roles.py. The browser asks for these and never for the role. */
 export type Feature = 'workspaces' | 'share' | 'keep' | 'ai'

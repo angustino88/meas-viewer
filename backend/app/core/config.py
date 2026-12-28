@@ -1,10 +1,10 @@
 from email.utils import parseaddr
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, StringConstraints
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 GB = 1_000_000_000
@@ -51,6 +51,12 @@ class Settings(BaseSettings):
     email_use_tls: bool = True  # STARTTLS
     default_from_email: str = ""  # e.g. "Meadas <meadas@example.com>"
     public_url: str = ""  # of this tool, for the links in the e-mails: "https://meadas.example.com"
+
+    # Who made this tool, for the start page, “About Meadas” and the manual. Everybody can read it,
+    # also without a login. Empty: nothing is shown.
+    tool_author: Annotated[
+        str, StringConstraints(strip_whitespace=True, max_length=100, pattern=r"^[^\r\n]*$")
+    ] = ""
 
     # "thread" runs jobs inside the API process: no Redis needed for development.
     job_backend: Literal["celery", "thread"] = "thread"

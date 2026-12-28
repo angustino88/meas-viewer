@@ -3,6 +3,7 @@ import { printPage } from '../../shared/print'
 import { useTitle } from '../../shared/title'
 import { Icon, ThemeButton } from '../../shared/ui'
 import { FeedbackButton } from '../feedback/FeedbackButton'
+import { useAuthor } from '../login/Login'
 import { UserMenu } from '../account/UserMenu'
 import { Brand } from '../spaces/Brand'
 import { pictureOf, SECTIONS } from './content'
@@ -20,6 +21,7 @@ function follow(e: MouseEvent) {
 /** The whole user manual on one page, so that the browser can search and print all of it. */
 export default function ManualPage({ section }: { section?: string }) {
   const page = useRef<HTMLDivElement>(null)
+  const author = useAuthor()
   const [search, setSearch] = useState('')
   const [reading, setReading] = useState(SECTIONS[0]!)
   const found = findSections(SECTIONS, search)
@@ -59,7 +61,7 @@ export default function ManualPage({ section }: { section?: string }) {
         </aside>
         <article>
           <div className="manual-head">
-            <h2>User manual</h2>
+            <div><h2>User manual</h2>{author && <p className="muted">Meadas, created by {author}</p>}</div>
             <button type="button" title="On paper, or as a PDF file" onClick={() => printPage(page.current!)}><Icon name="download" /> Print or save as PDF</button>
           </div>
           {SECTIONS.map((s) => {
