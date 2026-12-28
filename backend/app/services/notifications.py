@@ -5,8 +5,9 @@ that was rolled back, and nothing is lost when the mail server is down: `send_wa
 minute and tries again later.
 
 `about` says what it is about, such as "membership:<user>". It keeps people from getting the same
-thing twice: one that is unread is changed instead, and when somebody has answered a question, it is
-read for all others too. What was read within the first minute needs no e-mail.
+thing twice: one that is unread is changed or replaced instead, and when somebody has answered a
+question, it is read for all others too. What was read within the first minute needs no e-mail, and
+what stays unread gets another one when something new happens, but not within an hour.
 """
 
 import logging
@@ -68,9 +69,7 @@ def tell(
             Notification.user_id == user.id, Notification.about == about
         )
         latest = s.scalar(same.order_by(Notification.created_at.desc()).limit(1))
-        if latest and latest.read_at is None:
-            latest.title, latest.text, latest.link, latest.created_at = title, text, link, now
-            continue
+        unread = latest is not None and latest.read_at is None
         recent = same.where(Notification.mail == MailState.SENT, Notification.mail_at > now - QUIET)
         by_mail = (
             mail.available()
@@ -78,6 +77,14 @@ def tell(
             and address_of(user) is not None
             and s.scalar(recent.limit(1)) is None
         )
+        if unread and (latest.mail == MailState.WAITING or not by_mail):
+            latest.title, latest.text, latest.link, latest.created_at = title, text, link, now
+            continue
+        if unread:
+            # Its e-mail was sent long ago, or there was none, for example before the mail server
+            # was set up. A new row and not the same again: a mail server can drop an e-mail whose
+            # Message-ID it has seen.
+            s.delete(latest)
         s.add(
             Notification(
                 user_id=user.id,

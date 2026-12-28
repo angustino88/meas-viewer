@@ -299,6 +299,29 @@ def test_not_too_many_about_the_same(smtp):
     assert deliver() == 1
 
 
+def test_what_is_still_unread_does_not_stop_the_next_email(smtp):
+    ann, _ = person("Ann")
+    tell(ann, title="One")
+    assert deliver() == 1
+    tell(ann, title="Two")  # within the hour
+    assert deliver() == 0 and unread(ann) == ["Two"]
+    later(hours=1)
+    tell(ann, title="Three")
+    tell(ann, title="Four")  # it waits already
+    assert deliver() == 1 and unread(ann) == ["Four"]
+    assert [m["Subject"] for m in smtp.mails] == ["One", "Four"]
+    assert len({m["Message-ID"] for m in smtp.mails}) == 2
+
+
+def test_unread_from_before_the_mail_server(entra, request):  # noqa: F811
+    ann, _ = person("Ann")
+    tell(ann, title="One")
+    assert states(ann) == ["none"]
+    request.getfixturevalue("smtp")
+    tell(ann, title="Two")
+    assert deliver() == 1 and unread(ann) == ["Two"] and states(ann) == ["sent"]
+
+
 def test_the_address(smtp):
     ann = sign_in("Ann", preferred_username="ann@corp.internal.net", email=" ann@example.com ")
     assert bell(ann)["mail"]["address"] == "ann@example.com"
