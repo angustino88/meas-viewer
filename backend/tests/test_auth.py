@@ -61,14 +61,16 @@ def sign_in(name="Ann", secret=None, role=SystemRole.MEMBER, **claims):
     return b
 
 
-def test_the_start_page_gets_the_author(entra, monkeypatch):
-    def author():
-        return browser().get(f"{API}/auth/config").json()["author"]
+def test_the_start_page_gets_the_authors(entra, monkeypatch):
+    def authors(setting):
+        monkeypatch.setattr(entra, "tool_author", Settings(tool_author=setting).tool_author)
+        return browser().get(f"{API}/auth/config").json()["authors"]
 
-    assert author() == ""  # nothing is shown
-    monkeypatch.setattr(entra, "tool_author", Settings(tool_author="  Ann Example ").tool_author)
-    assert author() == "Ann Example"
-    for wrong in ("x" * 101, "Ann\nExample"):
+    assert authors("") == authors(" ; ") == []  # nothing is shown
+    assert authors("  Ann Example ") == ["Ann Example"]
+    # A comma belongs to the person
+    assert authors("Ann Example, Testing;Bob Example ;") == ["Ann Example, Testing", "Bob Example"]
+    for wrong in ("x" * 1001, "Ann\nExample"):
         with pytest.raises(ValidationError):
             Settings(tool_author=wrong)
 

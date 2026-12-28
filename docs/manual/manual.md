@@ -59,7 +59,7 @@ In a ByteSoup file, each interface is a group in the list of signals, and each n
 
 ![The start page](login.png)
 
-At the bottom of the page, **Developed by** says who made Meadas, when your administrator has entered a name.
+At the bottom of the page, **Developed by** says who made Meadas, when your administrator has entered this. With many people, the first ones are there.
 
 You stay signed in for 12 hours. Your recordings are private until you share them. Only administrators can also open them.
 
@@ -125,7 +125,7 @@ Click your **name** next to the bell for your account:
 - You see your role, and how much of your storage is used.
 - Next to **AI**, you see with which token the AI is asked, and a bar with how much of your daily limit is used, if there is one. **Change** lets you enter your [own token](#ai-token). This is only there for members, and when your administrator has connected an AI.
 - Below **E-mails to**, choose about what you want to get e-mails. This is only there when your server sends e-mails. You only get one when you have not read the notification in the tool within a minute.
-- **About Meadas** says who made the tool and which **Version** it is, and opens this manual. The version is the day and time when it was built. This is only there when your administrator has entered a name.
+- **About Meadas** names everybody who made the tool, says which **Version** it is, and opens this manual. The version is the day and time when it was built. This is only there when your administrator has entered who made it.
 - **Sign out** ends your work on this PC. Your open files and displays are kept, but not your own token for the AI.
 
 ![Who made Meadas, and which version it is](about.png)

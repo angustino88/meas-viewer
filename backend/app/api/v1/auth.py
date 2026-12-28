@@ -32,7 +32,7 @@ def config() -> dict:
     return {
         "authority": f"{s.aad_authority}/{s.aad_tenant_id}",
         "client_id": s.aad_client_id,
-        "author": s.tool_author,
+        "authors": s.authors,
     }
 
 

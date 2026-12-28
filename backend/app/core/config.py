@@ -53,9 +53,9 @@ class Settings(BaseSettings):
     public_url: str = ""  # of this tool, for the links in the e-mails: "https://meadas.example.com"
 
     # Who made this tool, for the start page, “About Meadas” and the manual. Everybody can read it,
-    # also without a login. Empty: nothing is shown.
+    # also without a login. Several people with ";" between them. Empty: nothing is shown.
     tool_author: Annotated[
-        str, StringConstraints(strip_whitespace=True, max_length=100, pattern=r"^[^\r\n]*$")
+        str, StringConstraints(strip_whitespace=True, max_length=1000, pattern=r"^[^\r\n]*$")
     ] = ""
 
     # "thread" runs jobs inside the API process: no Redis needed for development.
@@ -108,6 +108,10 @@ class Settings(BaseSettings):
     ai_max_tokens: int = Field(default=4_000, ge=0)
     # That one person can use in a day with the key of the server. 0: no limit
     ai_day_tokens: int = Field(default=0, ge=0)
+
+    @property
+    def authors(self) -> list[str]:
+        return [name.strip() for name in self.tool_author.split(";") if name.strip()]
 
     def check_ai(self) -> None:
         if not (self.ai_base_url or self.ai_model):

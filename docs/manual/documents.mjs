@@ -21,7 +21,7 @@ const PICTURES = join(BUILD, 'pictures')
 const TEXT_MM = 174 // width of the text on a page, as in manual.css
 const HIGH_MM = 104 // a higher picture would leave most of a page empty
 const MM = 25.4 / 96
-const AUTHOR = (process.env.TOOL_AUTHOR ?? '').trim() // for the first page, as on the server. Empty: no author
+const AUTHOR = (process.env.TOOL_AUTHOR ?? '').split(';').map((x) => x.trim()).filter(Boolean).join(' · ') // for the first page, as on the server. Empty: no author
 const DATE = new Date().toLocaleDateString('en-GB', { dateStyle: 'long' })
 
 const manual = readFileSync(join(HERE, 'manual.md'), 'utf8')

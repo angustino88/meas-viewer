@@ -251,8 +251,9 @@ button.danger { background: var(--critical-soft); border-color: var(--critical);
 .about-banner p { position: relative; font-size: 15px; }
 .about-banner .tool { margin-bottom: 6px; color: #fff; font: 400 30px/1.2 Michroma, var(--font); letter-spacing: .1em; text-transform: uppercase; }
 .about-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 24px; margin: 20px 0; font-size: 15px; overflow-wrap: anywhere; }
+.about-facts dd { grid-column: 2; margin: 0; }
+.about-facts dd + dd { margin-top: -6px; } /* people of one list */
 .about-facts dt { color: var(--text-2); }
-.about-facts dd { margin: 0; }
 .about-facts b { font-weight: 600; }
 .dialog.about-dialog footer { justify-content: flex-end; padding-top: 14px; border-top: 1px solid var(--line); }
 .account-mail { display: grid; gap: 5px; margin: 0; border: 0; }

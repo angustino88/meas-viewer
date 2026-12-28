@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { formatBuilt } from '../../shared/format'
 import { Dialog, Icon } from '../../shared/ui'
-import { useAuthor } from '../login/Login'
+import { useAuthors } from '../login/Login'
 
 /** The window is there once, over all pages. */
 const useDialog = create<{ open: boolean }>()(() => ({ open: false }))
@@ -16,13 +16,13 @@ const CURVES = [
 
 /** In the account, only where the server says who made the tool. */
 export function AboutButton({ onOpen }: { onOpen: () => void }) {
-  if (!useAuthor()) return null
+  if (!useAuthors().length) return null
   return <button type="button" onClick={() => { onOpen(); useDialog.setState({ open: true }) }}>About Meadas</button>
 }
 
 export function AboutDialog() {
   const { open } = useDialog()
-  const author = useAuthor()
+  const authors = useAuthors()
   return (
     <Dialog title="About Meadas" className="about-dialog" open={open} onClose={close}>
       <div className="about-banner">
@@ -33,7 +33,7 @@ export function AboutDialog() {
         <p>Measurement Data Analysis System</p>
       </div>
       <dl className="about-facts">
-        <dt>Developed by</dt><dd><b>{author}</b></dd>
+        <dt>Developed by</dt>{authors.map((name, i) => <dd key={i}><b>{name}</b></dd>)}
         <dt>Version</dt><dd>{formatBuilt(__BUILT__)}</dd>
       </dl>
       <footer><a className="button" href="#/manual" target="_blank" title="Everything step by step, in a new tab"><Icon name="book" /> Manual</a></footer>
