@@ -10,8 +10,8 @@ says whether it looks like a fault in the software, and where.
 
 ## The proposal in short
 
-1. **Source code** becomes a part of a workspace. Somebody imports a ZIP with a project and a version. Meadas only reads it, and
-   never builds or runs it.
+1. **Source code** becomes a part of a workspace. Somebody opens a folder, as in VS Code, or a ZIP, with a project and a version. Meadas
+   only reads it, and never builds or runs it.
 2. **The assistant gets two more steps**, *Search the code* and *Read the code*. It uses them together with the steps that it has
    today, so there is no second AI feature.
 3. **Conditions from the code are calculated on the recording.** The AI translates an `if` into a formula with signals, and the
@@ -87,7 +87,8 @@ enough, see [From a signal to the code](#from-a-signal-to-the-code).
 
 **Source code** is next to **Knowledge**, in **Assistant** and under **Share**.
 
-1. Click **Import source code** and choose a ZIP, for example from `git archive`.
+1. Click **Open folder** and choose the folder of the project, or **Import ZIP**, for example from `git archive`. Of a folder, the browser
+   only sends the source files. When it is chosen again, it only sends what has changed.
 2. Enter the **Project** (`Brake ECU`) and the **Version** (`4.12.0`).
 3. Meadas says what it has read: `1,204 files, 310,000 lines, 8,140 functions`, and what it has left out and why.
 
@@ -202,6 +203,22 @@ Source code is more sensitive than anything that Meadas has today, so it gets st
 
 **Look only in** limits signals, not code. The AI can read the name of a hidden signal in the code, and the interface has to say this.
 
+## As in VS Code, with the own AI endpoint
+
+VS Code can use an [own endpoint](https://code.visualstudio.com/docs/agent-customization/model-providers) as its AI. The model does not get the project. It asks for a search or a file,
+the editor carries that out, and only the result goes to the endpoint. This design works the same way:
+
+| | VS Code | Meadas |
+|---|---|---|
+| The AI | Own endpoint in the settings | The same `AI_BASE_URL` and `AI_MODEL` as today |
+| Who searches and reads the code | The editor, on the PC | The server of Meadas, in its copy of the folder |
+| What the AI gets | The parts that it asks for | The parts that it asks for, at most 8,000 characters in a step by default |
+| What the model must be able to do | Tool calling, for agents | Only answer with JSON, as today. So also models without tool calling work |
+| What it knows besides the code | Files of the project | The recording, buses, trouble codes and the knowledge |
+| Can change the code | Yes | No |
+
+The endpoint does not have to know the source code, and it needs no access to a Git server.
+
 ## What was not chosen
 
 | Alternative | Why not |
@@ -211,13 +228,14 @@ Source code is more sensitive than anything that Meadas has today, so it gets st
 | libclang | Exact, but it needs all headers and build settings, which people usually do not have at hand |
 | Embeddings | Another service and another index, with little gain for an agent |
 | Send the whole project to the AI | Too large, too expensive, and more code leaves than needed |
+| Leave the folder on the PC, and let the browser read it for each step | Nothing would be stored on the server. But the function for it is [missing in Firefox and Safari](https://caniuse.com/mdn-api_window_showdirectorypicker), colleagues could not open the places in an answer, and the code would be gone with the next version. Possible later for code that may not be stored |
 | Only export evidence for a coding tool on the PC | Useful as an addition, but then nobody else in the team sees the answer, and the logic is not checked on the samples |
 
 ## Steps to build it
 
 Each one is a pull request that is useful by itself.
 
-1. **Import and search:** scanner, storage, rights, import of a ZIP, viewer. Works without an AI.
+1. **Import and search:** scanner, storage, rights, import of a folder or a ZIP, viewer. Works without an AI.
 2. **The assistant reads code:** *Search the code*, *Read the code*, places in causes, `AI_SOURCE_CODE`.
 3. **Check the logic:** the third step and **Logic** in the answer. This is the main benefit, so 2 should not stay without it for long.
 4. **Links:** confirm which signal is which variable, and **Show in code** in the menu of a signal.
@@ -236,8 +254,8 @@ questions are asked with and without the code. If 2 and 3 do not give clearly mo
 - **The AI translates a condition wrongly.** So the original line and the formula are both shown next to the result.
 - **Generated code** from Simulink has names such as `rtb_Switch`, which say little. The answers will be weaker there.
 
-## Open questions
+## Decided
 
-1. **May source code be sent to the AI endpoint?** If not, only step 1 is useful, or a model on an own server is needed.
-2. **Which code is it mostly?** C by hand, AUTOSAR, or generated from Simulink. This decides what the invented project looks like, and whether A2L has to come earlier.
-3. **Who may see it?** Proposed: people who can edit the workspace.
+1. **The AI:** the endpoint of the company that is already set up, used as in VS Code. An administrator still has to switch it on for code with `AI_SOURCE_CODE`.
+2. **The code:** mostly C and C++. So the invented project is written in C, and A2L and Simulink stay in step 5.
+3. **Who may see it:** only people who can edit the workspace.
