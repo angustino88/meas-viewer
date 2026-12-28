@@ -337,6 +337,7 @@ def test_without_source_code_nothing_changes(client, blf, endpoint, code, allowe
     assert a["code"] is None and a["most_steps"] == 12 and "logic" not in a["result"]
     assert "No source code was chosen" in a["steps"][0]["text"]
     assert not any("find_in_code" in json.dumps(x) for x in endpoint.asked[:1])
+    client.delete(url(blf["id"], a["id"]))  # other tests have the same recording
 
 
 def test_the_server_can_forbid_it(client, blf, endpoint, code, monkeypatch):
