@@ -25,7 +25,7 @@ from app.domain.models import Signal
 from app.processing import meanings, motion, reverse, surroundings, vocabulary, wheels
 from app.processing.compute import read_columns, read_series
 from app.processing.formula import Series, held
-from app.processing.units import convert
+from app.processing.units import convert, kind_of, like
 from app.query import export
 from app.services import conversion, event_search, learned, vehicle
 from app.services.workspaces import Access
@@ -73,6 +73,42 @@ def _unit(role: str, x: Signal, adjust: dict) -> str:
     own = adjust.get(role) or Adjust()
     unit = own.unit.strip() or x.unit.strip()
     return "" if unit in ("-", "1", "[-]") else unit
+
+
+def _units_of(role: str) -> tuple[str, str, str] | None:
+    """What it is calculated with, as in the vocabulary. None: it can be used with any unit."""
+    found = UNITS.get(role) or vocabulary.INSTRUMENTS.get(role) or meanings.how(role)
+    return found if isinstance(found, tuple) else None
+
+
+def _unit_problem(role: str, signals: list[Signal], own: str) -> str:
+    """What is wrong with the unit, for the field in which it is written. "": nothing."""
+    adjust, units = {role: Adjust(unit=own)}, _units_of(role)
+    if units:
+        fits = like(units[0])
+        if role in wheels.WHEELS:  # they can also be sent as turns
+            fits += [*like("rpm"), *like("rad/s")]
+        for unit in dict.fromkeys(_unit(role, x, adjust) for x in signals):
+            if unit and not any(convert(unit, x) for x in fits):
+                can = f"Possible: {', '.join(fits)}."
+                if own.strip():
+                    return f"“{unit}” does not fit, so this signal cannot be used. {can}"
+                return f"“{unit}” in the file does not fit. Enter the right unit. {can}"
+        return ""
+    # Without the right one, these are only read in another way. In files it can be any word.
+    if not own.strip() or not (unit := _unit(role, signals[0], adjust)):
+        return ""
+    if role == "brake" and kind_of(unit) is None:
+        return (
+            f"“{unit}” is not known, so the brake counts as pressed at every value above 0."
+            f" For a pressure: {', '.join(like('bar'))}."
+        )
+    how = meanings.how(role)
+    if how == vocabulary.SHARE and kind_of(unit) != "share":
+        return f"“{unit}” is not known here, so the numbers are read as 0 to 1. Possible: %."
+    if how == vocabulary.AGE and not convert(unit, "s") and not unit.lower().startswith("cycle"):
+        return f"“{unit}” is no time, so the numbers are read as cycles. Possible: s, ms."
+    return ""
 
 
 def _scale(
@@ -229,6 +265,7 @@ def get_meanings(
                 "alone": meanings.alone(body.input, value, texts),
             }
         )
+    units, adjust = _units_of(body.input), {body.input: Adjust(unit=body.unit)}
     guess = None
     if drive and not many and not _backwards(in_file | user_, here):
         guess = _reverse_gear(folder, by_id, body, drive)
@@ -242,6 +279,10 @@ def get_meanings(
             "scaled": meanings.is_scaled(body.input),
             "many": many,
             "unit": next((x.unit for x in signals if x.unit), ""),
+            "unit_problem": _unit_problem(body.input, signals, body.unit),
+            "unit_usual": ""
+            if any(_unit(body.input, x, adjust) for x in signals) or not units
+            else units[1],
             "numbers": numbers,
             "reverse": guess,
         }
@@ -399,6 +440,8 @@ def get_vehicle(
         elif role == "brake":
             own = body.adjust.get(role) or Adjust()
             braking = _is_on(own.unit or x.unit, texts[role], v, own)
+            if problem := _unit_problem(role, [x], own.unit):
+                notes.append(f"{x.name}: {problem}")
         elif role == "gear" and back:
             backwards = np.isin(v, back)
     lamps = _lamps(signals, values, texts, notes)

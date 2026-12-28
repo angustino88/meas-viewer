@@ -775,6 +775,16 @@ export const SCENES = {
     await t.inside('features/analysis/vehicle', ({ useVehicle }) => useVehicle.setState({ editing: true }))
     return t.around('.vehicle', 0)
   },
+  'vehicle-unit': async (t) => {
+    await vehicle(t, 'vehicle', 64, { view: 'around', height: 960 })
+    await t.inside('features/analysis/vehicle', ({ useVehicle }) => useVehicle.setState({ editing: true }))
+    await t.page.locator('.vehicle-setup .vehicle-role', { hasText: 'Speed' }).first().locator('button').first().click()
+    const unit = t.page.locator('.meanings').getByLabel('Unit')
+    await unit.fill('kmm/h')
+    await unit.press('Enter')
+    await t.page.waitForSelector('.meanings .error-text')
+    return t.around('.meanings', 8)
+  },
 
   // ------------------------------------------------------------------ AI
   'ai-find': async (t) => {
@@ -784,6 +794,15 @@ export const SCENES = {
     await t.page.click('.ai-find button')
     await t.page.waitForSelector('.ai-answer li')
     return t.around('.browser', 0)
+  },
+  'ai-waiting': async (t) => {
+    await t.size(1240, 700)
+    await t.page.route('**/ai/find', () => {}) // it never answers
+    await t.open('vehicle', { lanes: ['VehicleSpeed'] })
+    await t.page.fill('.explorer .search input', 'how hard the driver brakes')
+    await t.page.click('.ai-find button')
+    await t.page.waitForSelector('.ai-waiting .seconds:has-text("4 s")')
+    return t.around(['.explorer .search', '.ai-answer'], 8)
   },
   assistant: async (t) => {
     await t.size(1440, 1000)

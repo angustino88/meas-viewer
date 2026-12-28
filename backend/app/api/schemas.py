@@ -954,6 +954,7 @@ class MeaningsQuery(BaseModel):
     input: VehicleRole | Around
     ids: list[str] = Field(min_length=1, max_length=1000)
     values: dict[str, str] = Field(default={}, max_length=200)  # as the user has written them
+    unit: str = Field(default="", max_length=32)  # this too
     signals: dict[VehicleRole, str] = {}  # of the own car, to find the reverse gear
     adjust: dict[VehicleRole, Adjust] = {}
 

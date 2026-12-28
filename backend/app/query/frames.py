@@ -33,13 +33,13 @@ class TraceDecoder:
     """Resolves identifiers against every DBC attached to a measurement."""
 
     def __init__(self, s: Session, measurement_id: str, storage: LocalStorage):
-        attachments = s.scalars(
+        self.attachments = s.scalars(
             select(DatabaseAttachment)
             .where(DatabaseAttachment.measurement_id == measurement_id)
             .order_by(DatabaseAttachment.created_at, DatabaseAttachment.id)
         ).all()
         self._matchers: dict[int, list[MessageMatcher]] = {}
-        for a in attachments:
+        for a in self.attachments:
             matcher, channel = matcher_for(s, a.id, storage)
             self._matchers.setdefault(channel, []).append(matcher)
         self._cache: dict[tuple, Match | None] = {}

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { formatCount } from '../../shared/format'
-import { IconButton, Spinner } from '../../shared/ui'
+import { IconButton } from '../../shared/ui'
 import { itemsOf, missedOf, useAiWhere, useDescribed } from '../analysis/ai'
+import { AiWaiting } from '../analysis/AiWaiting'
 import { AiWhere } from '../analysis/AiWhere'
 import { usable } from './compare'
 import type { Item } from './rows'
@@ -32,7 +33,7 @@ export function AiFind({ measurementId, recording, text, items }: { measurementI
             <b title={ask.variables}>AI: {ask.variables.trim()}</b>
             {!ask.isPending && <IconButton icon="close" label="Close the answer of the AI" onClick={ask.reset} />}
           </div>
-          {ask.isPending && <Spinner label="The AI looks for signals" />}
+          {ask.isPending && <AiWaiting>The AI looks for signals</AiWaiting>}
           {ask.error && <p className="error-text">{ask.error.message}</p>}
           {found && !found.length && !!ask.data.of && <p className="muted small">The AI has found nothing that fits. Try other words.</p>}
           {!!found?.length && (

@@ -115,10 +115,12 @@ export const FormatBadge = ({ format }: { format: string }) => (
   </span>
 )
 
-export const Notice = ({ tone, children }: { tone: 'warning' | 'error'; children: ReactNode }) => (
+/** With `onClose` it can be closed. */
+export const Notice = ({ tone, children, onClose }: { tone: 'warning' | 'error'; children: ReactNode; onClose?: () => void }) => (
   <div className={`notice ${tone}`} role={tone === 'error' ? 'alert' : 'status'}>
     <Icon name="warning" />
     <div>{children}</div>
+    {onClose && <IconButton icon="close" label="Close this message" onClick={onClose} />}
   </div>
 )
 
@@ -133,7 +135,7 @@ export function Dialog({ title, actions, open, onClose, className = '', children
   useEffect(() => {
     if (!open) return dialog.current!.close()
     dialog.current!.showModal()
-    dialog.current!.querySelector<HTMLElement>('input, textarea')?.focus() // otherwise the close button gets it
+    dialog.current!.querySelector<HTMLElement>('input:not([type=radio]), input:checked, textarea')?.focus() // otherwise the close button gets it. Of radio buttons, the chosen one
   }, [open])
   // React also tells a dialog when another one inside of it is closed.
   return (

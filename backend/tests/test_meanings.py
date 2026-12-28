@@ -259,6 +259,46 @@ def test_the_numbers_of_a_signal(client, tmp_path):
     assert client.post(f"{API}/measurements/{mid}/meanings", json=body).status_code == 422
 
 
+def test_a_wrong_unit_is_said(client, tmp_path):
+    """Before, a wrong unit of the brake changed what counts as pressed, and nobody was told."""
+    frames = [(i / 100, 1299, bytes([36, 1, 1, 0])) for i in range(300)]
+    mid = log(client, tmp_path / "units.blf", DBC.replace("1202", "1299"), frames)
+    ids = {name: x["id"] for (_, name), x in signals_by_name(client, mid).items()}
+
+    def said(key, name, unit=""):
+        r = meanings_of(client, mid, key, [ids[name]], unit=unit)
+        return r["unit_problem"], r["unit_usual"]
+
+    for unit in ("", "KMH", "mph", " m / s", "-"):
+        assert said("speed", "v_Fzg", unit) == ("", "km/h" if unit == "-" else "")
+    assert said("speed", "v_Fzg", "abc") == (
+        "“abc” does not fit, so this signal cannot be used. Possible: m/s, km/h, mph, kn.",
+        "",
+    )
+    assert said("speed", "Gang") == ("", "km/h")
+    # A wheel can be sent as turns, a speed cannot.
+    assert said("wheel_speed_fl", "v_Fzg", "rpm")[0] == ""
+    assert "does not fit" in said("speed", "v_Fzg", "rpm")[0]
+    # The file can have a unit that does not fit too.
+    assert said("yaw_rate", "v_Fzg")[0].startswith("“km/h” in the file does not fit.")
+    assert said("engine_speed", "v_Fzg", "1/min")[0] == ""
+    # Everything that is known can be the way of a pedal.
+    assert said("brake", "Bremse", "bar") == said("brake", "Bremse", "%") == ("", "")
+    assert "pressed at every value above 0" in said("brake", "Bremse", "barr")[0]
+    assert said("object.1.distance_x", "Gang") == ("", "m")
+    assert said("object.1.existence", "Gang", "[%]")[0] == ""
+    assert "0 to 1" in said("object.1.existence", "Gang", "km")[0]
+    assert said("object.1.age", "Gang", "cycles")[0] == said("object.1.age", "Gang", "ms")[0] == ""
+    assert "read as cycles" in said("object.1.age", "Gang", "bar")[0]
+    assert said("object.1.rcs", "Gang", "dBsm") == ("", "")  # shown as it is
+
+    chosen = {"speed": ids["v_Fzg"], "brake": ids["Bremse"]}
+    r = ask(client, mid, chosen, adjust={"brake": {"unit": "bar"}})
+    assert not any(r["braking"]) and r["notes"] == []  # 1 bar
+    r = ask(client, mid, chosen, adjust={"brake": {"unit": "barr"}})
+    assert all(r["braking"]) and r["notes"][0].startswith("Bremse: “barr” is not known")
+
+
 def test_a_reverse_gear_is_suggested(client, tmp_path):
     """The gear has no texts. The car says it, but the path does not change by itself."""
     path = "nameless.blf"

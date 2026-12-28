@@ -388,6 +388,8 @@ export interface Meanings {
   scaled: boolean // a factor, an offset and a unit can matter
   many: boolean // too many different numbers for a state
   unit: string
+  unit_problem: string // what is wrong with the unit that is used, '' when it fits
+  unit_usual: string // what is used when there is no unit at all
   numbers: MeaningOfNumber[]
   reverse: string | null // the number that seems to be the reverse gear
 }

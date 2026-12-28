@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { api } from '../../api/client'
 import type { Adjust, Group, MeaningOfNumber, Meanings } from '../../api/types'
 import { Notice, Spinner } from '../../shared/ui'
@@ -18,7 +18,7 @@ export function MeaningEditor({ measurementId, input, label, groups, current, on
   const ids = [...new Set(keys.map((key) => current.signals[key]!))].slice(0, 1000)
   const car = partOf(current, groups, false)
   const only = <T,>(all: Record<string, T>) => Object.fromEntries(Object.entries(all).filter(([role]) => input === 'gear' && (role === 'steering' || role === 'yaw_rate')))
-  const body = { input, ids, values: adjust.values, signals: only(car.signals), adjust: only(car.adjust) }
+  const body = { input, ids, values: adjust.values, unit: adjust.unit, signals: only(car.signals), adjust: only(car.adjust) }
   const { data, error } = useQuery({
     queryKey: ['meanings', measurementId, body],
     queryFn: ({ signal }) => api.meanings(measurementId, body, signal),
@@ -50,7 +50,7 @@ export function MeaningEditor({ measurementId, input, label, groups, current, on
         <>
           <Field label="Factor" title="factor × value + offset" value={String(adjust.factor)} read={(text) => { const n = numberIn(text); return n || null }} onChange={(factor) => onChange({ ...adjust, factor })} />
           <Field label="Offset" title="factor × value + offset, in the unit below" value={String(adjust.offset)} read={numberIn} onChange={(offset) => onChange({ ...adjust, offset })} />
-          <Field label="Unit" title="The unit after the factor and the offset. Empty: as in the file" value={adjust.unit} placeholder={data.unit || 'none'} read={(text) => text.trim().slice(0, 32)} onChange={(unit) => onChange({ ...adjust, unit })} />
+          <Field label="Unit" title="The unit after the factor and the offset. Empty: as in the file" value={adjust.unit} placeholder={data.unit || 'none'} problem={data.unit_problem} note={data.unit_usual && `Without a unit, ${data.unit_usual} is used`} read={(text) => text.trim().slice(0, 32)} onChange={(unit) => onChange({ ...adjust, unit })} />
         </>
       )}
       {keys.length > 1 && <p className="muted small">For {keys.length} signals of the same kind.</p>}
@@ -98,13 +98,16 @@ function NewNumber({ state, taken, onAdd }: { state: boolean; taken: string[]; o
 }
 
 /** It counts when it is finished, because every change is calculated and drawn. */
-function Field<T extends string | number>({ label, title, value, placeholder, read, onChange }: { label: string; title: string; value: string; placeholder?: string; read: (text: string) => T | null; onChange: (value: T) => void }) {
+function Field<T extends string | number>({ label, title, value, placeholder, problem, note, read, onChange }: { label: string; title: string; value: string; placeholder?: string; problem?: string; note?: string; read: (text: string) => T | null; onChange: (value: T) => void }) {
   const [text, setText] = useState<string | null>(null) // null: not being typed
+  const id = useId()
+  const says = text === null ? problem || note : '' // it is about the value before
   const done = () => { const v = text === null ? null : read(text); setText(null); if (v !== null && String(v) !== value) onChange(v) }
   return (
     <label className="vehicle-role" title={title}>
       <span>{label}</span>
-      <input value={text ?? value} placeholder={placeholder} aria-invalid={text !== null && read(text) === null} onChange={(e) => setText(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === 'Enter') done() }} />
+      <input value={text ?? value} placeholder={placeholder} aria-invalid={text === null ? !!problem : read(text) === null} aria-describedby={says ? id : undefined} onChange={(e) => setText(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === 'Enter') done() }} />
+      {says && <small id={id} className={problem ? 'error-text' : 'muted'} role={problem ? 'alert' : undefined}>{says}</small>}
     </label>
   )
 }

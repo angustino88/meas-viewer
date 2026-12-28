@@ -84,6 +84,11 @@ def kind_of(unit: str) -> str | None:
     return found and found[0]
 
 
+def like(unit: str) -> list[str]:
+    """All units that can be converted into this one, each with its usual spelling."""
+    return [names.split()[0] for names in _KINDS[kind_of(unit) or ""]]
+
+
 def convert(unit: str, wanted: str) -> tuple[float, float] | None:
     """Factor and offset from one unit to another, None if that is not possible or not known."""
     if unit.strip() == wanted.strip():

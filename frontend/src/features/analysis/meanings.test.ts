@@ -3,7 +3,7 @@ import type { MeaningOfNumber, Meanings } from '../../api/types'
 import { unknownOf, withoutChoice } from './meanings'
 
 const one = (more: Partial<MeaningOfNumber>): MeaningOfNumber => ({ number: '1', here: true, text: '', means: '', own: '', alone: '', ...more })
-const all = (numbers: MeaningOfNumber[], more: Partial<Meanings> = {}): Meanings => ({ status: 'ready', choices: [], understood: true, state: true, free: false, scaled: false, many: false, unit: '', numbers, reverse: null, ...more })
+const all = (numbers: MeaningOfNumber[], more: Partial<Meanings> = {}): Meanings => ({ status: 'ready', choices: [], understood: true, state: true, free: false, scaled: false, many: false, unit: '', unit_problem: '', unit_usual: '', numbers, reverse: null, ...more })
 
 it('says how a number is read when nobody chose a meaning', () => {
   const used = all([])
