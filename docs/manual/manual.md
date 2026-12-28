@@ -124,7 +124,7 @@ Click your **name** next to the bell for your account:
 
 - You see your role, and how much of your storage is used.
 - Next to **AI**, you see with which token the AI is asked, and a bar with how much of your daily limit is used, if there is one. **Change** lets you enter your [own token](#ai-token). This is only there for members, and when your administrator has connected an AI.
-- Below **E-mails to**, choose about what you want to get e-mails. This is only there when your server sends e-mails. You only get one when you have not read the notification in the tool within a minute.
+- Below **E-mails to**, choose about what you want to get e-mails. This is only there when your server sends e-mails. You only get one when you have not read the notification in the tool within a minute, and at most one in an hour about the same thing.
 - **About Meadas** names everybody who made the tool, says which **Version** it is, and opens this manual. The version is the day and time when it was built. This is only there when your administrator has entered who made it.
 - **Sign out** ends your work on this PC. Your open files and displays are kept, but not your own token for the AI.
 
@@ -1990,6 +1990,7 @@ Each column has the color of its state. The label at the top of a card says the 
 At the end of **Administration** you see whether the server sends e-mails, and from which address.
 
 - Click **Send me a test** to get an e-mail yourself. When the mail server does not take it, the reason is there.
+- The test comes at once. All other e-mails come one or two minutes after something has happened. When only the test arrives, ask the person who runs the server: the file `README.md` of the project says what to look at.
 - When e-mails have not arrived in the last 7 days, this box is at the top of the page.
 - Without e-mails, people still find everything behind the [bell](#notifications). The file `README.md` of the project says how to set up the mail server.
 
@@ -2105,7 +2106,7 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 : You are a visitor and see a limited number of signals at once, see [How many signals a visitor sees](#signal-limit). Remove a signal to see the next one, or ask for the membership.
 
 **I get no e-mails.**
-: Click your name at the top right. When **E-mails to** is missing there, your server does not send any. Else tick what you want to hear about. You get none when you have read the notification in the tool already.
+: Click your name at the top right. When **E-mails to** is missing there, your server does not send any. Else tick what you want to hear about. You get none when you have read the notification in the tool already, or when somebody else has answered the request. Look into the folder for junk e-mails too.
 
 **I cannot upload any more.**
 : Your storage is full. Delete recordings that you do not need any more. What is under **Recently deleted** does not count. In the workspace of somebody else, the storage of its owner counts. A visitor can also [become a member](#membership).
