@@ -188,6 +188,10 @@ Each curve has its own color, and so has each person who [works together](#live)
 
 The list shows for each recording when it was recorded and uploaded, its length and size, what the [automatic checks](#checks) have found, and when it will be deleted. The search field above the list also finds the name of the person who uploaded a file, the ZIP file that it came from, and its folder.
 
+**Rename a recording:** click the pencil in its row, enter the new name, and click **Rename**. The end of the name, such as `.mf4`, stays. **Undo** gives the old name back. You need the right to edit the workspace. Everybody in the workspace sees the new name, and a download has it too. What was saved before with the old name, such as an answer in the archive, keeps the old name.
+
+![A recording gets a new name](rename.png)
+
 To find a recording among many, see [Filter and sort](#filter-files).
 
 **Examples** is always the first folder, in every workspace. It has [sample recordings](#samples) with videos, to try everything before you upload a recording of your own.

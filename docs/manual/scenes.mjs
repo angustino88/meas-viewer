@@ -151,6 +151,12 @@ export const SCENES = {
   cover: (t) => cover(t, 794, 1123),
   'cover-wide': (t) => cover(t, 1280, 720),
   files: async ({ files, size }) => { await size(1240, 600); await files('drives') },
+  rename: async ({ files, size, page }) => {
+    await size(1240, 600)
+    await files('drives')
+    await page.getByRole('button', { name: 'Rename city.blf' }).click()
+    await page.getByLabel('New name of city.blf').fill('city_wet_road_2')
+  },
   guide: async ({ files, size, button, page, dialog }) => {
     await size(1240, 600)
     await files('drives')

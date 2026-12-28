@@ -95,6 +95,18 @@ def test_a_video_waits_for_its_recording(client, space, samples, avi):
     assert state_of(client, mid)["video"]["id"] == vid
 
 
+def test_a_waiting_video_goes_to_a_recording_with_a_new_name(client, space, samples, avi):
+    mid = send(client, "wrong.asc", (samples / "sample.asc").read_bytes(), workspace_id=space)
+    vid = send(client, "right.avi", avi, workspace_id=space)
+    status(client, mid, "READY")
+    status(client, vid, "WAITING")
+    r = client.patch(f"{API}/measurements/{vid}", json={"name": "wrong"})
+    assert r.status_code == 409, "it is no recording"
+    assert client.patch(f"{API}/measurements/{mid}", json={"name": "Right"}).status_code == 200
+    status(client, vid, "GONE")
+    assert state_of(client, mid)["video"]["id"] == vid
+
+
 def test_a_waiting_video_can_be_given_to_a_recording(client, space, samples, avi):
     mid = send(client, "one.asc", (samples / "sample.asc").read_bytes(), workspace_id=space)
     status(client, mid, "READY")

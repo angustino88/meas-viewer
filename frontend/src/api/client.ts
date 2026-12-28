@@ -183,7 +183,7 @@ export const api = {
 
   measurements: (also: string | null) => request<Measurement[]>(plus('/measurements', also)),
   open: (id: string) => send<Measurement>('POST', `${m(id)}/open`),
-  change: (id: string, patch: { keep?: boolean; shared?: boolean; workspace_id?: string; folder_id?: string }) => send<Measurement>('PATCH', m(id), patch),
+  change: (id: string, patch: { keep?: boolean; shared?: boolean; workspace_id?: string; folder_id?: string; name?: string }) => send<Measurement>('PATCH', m(id), patch),
   remove: (id: string) => send<void>('DELETE', m(id)),
   bulk: (ids: string[], action: BulkAction, to: { workspace_id?: string; folder_id?: string } = {}) => send<BulkResult>('POST', '/measurements/bulk', { ids, action, ...to }),
   trash: (also: string | null) => request<Trash>(plus('/trash', also)),

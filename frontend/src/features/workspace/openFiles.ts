@@ -115,6 +115,9 @@ const without = (...ids: string[]) => useOpenFiles.setState((s) => ({ files: s.f
 /** Files that were deleted have no tab any more. */
 export const closeDeleted = without
 
+/** Its tab gets the new name too. */
+export const nameFile = (id: string, filename: string) => useOpenFiles.setState((s) => ({ files: s.files.map((f) => (f.id === id ? { ...f, filename } : f)) }))
+
 /** The next or the previous file. After the last one comes the first one. */
 export function stepFile(by: -1 | 1) {
   const files = filesWith(shownFile())

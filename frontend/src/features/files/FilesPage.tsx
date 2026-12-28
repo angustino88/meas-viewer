@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
+import { queryClient } from '../../api/queryClient'
 import type { BulkAction, Folder, Measurement, StorageUsage, Workspace } from '../../api/types'
 import { copyText } from '../../shared/clipboard'
 import { downloadFrom } from '../../shared/download'
@@ -25,7 +26,7 @@ import { Brand } from '../spaces/Brand'
 import { SpaceDialog } from '../spaces/SpaceDialog'
 import { SpaceMenu } from '../spaces/SpaceMenu'
 import { canEdit, choose as chooseSpace, currentOf, EVERYONE, examplesOf, inSpace, linkTo, type Place, placeAddress, titleOfSpace, useChosen, useSpaces } from '../spaces/spaces'
-import { closeDeleted, openFile } from '../workspace/openFiles'
+import { closeDeleted, nameFile, openFile } from '../workspace/openFiles'
 import { useLayout } from '../workspace/shortcuts'
 import { nameOnly, origin } from './archive'
 import { type Chosen, droppedWithCode, sorted } from './dropped'
@@ -270,6 +271,33 @@ function offerRestore(files: Measurement[]) {
   if (ready.length) void refreshFiles().then(() => offerUndo(`${ready.length === 1 ? `“${ready[0]!.filename}” was deleted` : `${recordings(ready.length)} were deleted`}${open ? `, with ${unconfirmed(open)}` : ''}.`, () => restore(ready.map((m) => m.id))))
 }
 
+async function rename(m: Measurement, name: string) {
+  const { filename } = await api.change(m.id, { name })
+  nameFile(m.id, filename)
+  queryClient.setQueryData<Measurement>(['measurement', m.id], (open) => open && { ...open, filename })
+  await refreshFiles()
+  return filename
+}
+
+/** In place of the name. The extension stays, because it says what is in the file. */
+function Rename({ m, done }: { m: Measurement; done: () => void }) {
+  const [name, setName] = useState(nameOnly(m.filename))
+  const save = useMutation({
+    mutationFn: () => rename(m, name),
+    onSuccess: (now) => { done(); if (now !== m.filename) offerUndo(`“${m.filename}” is now “${now}”.`, () => rename(m, nameOnly(m.filename))) },
+  })
+  const submit = (e: FormEvent) => { e.preventDefault(); if (name.trim() && !save.isPending) save.mutate() }
+  return (
+    <form className="rename" onSubmit={submit} onKeyDown={(e) => { if (e.key === 'Escape') done() }}>
+      <input autoFocus aria-label={`New name of ${m.filename}`} maxLength={250} value={name} onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} />
+      <span className="muted">{m.filename.slice(nameOnly(m.filename).length)}</span>
+      <button type="submit" className="primary" disabled={!name.trim() || save.isPending}>Rename</button>
+      <button type="button" onClick={done}>Cancel</button>
+      {save.error && <span className="error-text small">{save.error.message}</span>}
+    </form>
+  )
+}
+
 function SelectAll({ some, all, set }: { some: boolean; all: boolean; set: (on: boolean) => void }) {
   const box = useRef<HTMLInputElement>(null)
   useEffect(() => { box.current!.indeterminate = some && !all }, [some, all])
@@ -317,19 +345,20 @@ interface RowProps {
 function FileRow({ m, space, home, open: openHome, folders, targets, choose, chosen, select, dragged, newFolder }: RowProps) {
   const [confirming, setConfirming] = useState(false)
   const [moving, setMoving] = useState(false)
+  const [renaming, setRenaming] = useState(false)
   const act = useMutation({ mutationFn: (f: () => Promise<unknown>) => f(), onSettled: refreshFiles })
   const save = useMutation({ mutationFn: () => api.original(m.id), onSuccess: (address) => downloadFrom(address, m.filename) })
   const moveTo = (to: Target) => act.mutate(() => api.change(m.id, to), { onSettled: () => setMoving(false) })
   const canLog = m.format === 'blf' || m.format === 'asc'
   const sharing = useMay('share'), keeping = useMay('keep')
   return (
-    <tr className={`${m.status === 'READY' ? 'ready' : ''} ${chosen ? 'chosen' : ''}`} draggable={!!dragged} onDragStart={(e) => { if (dragged) drag(e.dataTransfer, dragged()) }}>
+    <tr className={`${m.status === 'READY' ? 'ready' : ''} ${chosen ? 'chosen' : ''}`} draggable={!!dragged && !renaming} onDragStart={(e) => { if (dragged) drag(e.dataTransfer, dragged()) }}>
       <td>
         <div className="file-name">
           {canChoose(m) && <input type="checkbox" aria-label={`Select ${m.filename}`} checked={chosen} onChange={(e) => select(m.id, e.target.checked, (e.nativeEvent as MouseEvent).shiftKey)} />}
           <FormatBadge format={m.format} />
           <div>
-          {m.status === 'READY'
+          {renaming ? <Rename m={m} done={() => setRenaming(false)} /> : m.status === 'READY'
             ? <a className="link" href={`#/m/${m.id}`} draggable={false} title="Open it in a tab. With Ctrl, in a new tab of the browser" onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); openFile(m) }}>{m.filename}</a>
             : <span>{m.filename}</span>}
           {m.video && <span className="tag" title={`${m.video.filename}. It is in the Video tab of the recording`}><Icon name="video" size={13} /> Video</span>}
@@ -372,6 +401,7 @@ function FileRow({ m, space, home, open: openHome, folders, targets, choose, cho
               <button type="button" onClick={() => act.mutate(() => api.cancel(m.id))}>Stop</button>}
             {(m.status === 'FAILED' || m.status === 'CANCELED') &&
               <IconButton icon="retry" label="Process again" onClick={() => act.mutate(() => api.retry(m.id))} />}
+            {m.status === 'READY' && !renaming && <IconButton icon="edit" label={`Rename ${m.filename}`} onClick={() => setRenaming(true)} />}
             {m.status === 'READY' &&
               <IconButton icon="move" label="Move to a folder or another workspace" onClick={() => setMoving(true)} />}
             {space?.role === 'owner' && m.status === 'READY' &&

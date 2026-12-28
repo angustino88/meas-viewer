@@ -172,6 +172,7 @@ class MeasurementPatch(BaseModel):
     shared: bool | None = None
     workspace_id: str | None = None  # move it there
     folder_id: str | None = None  # put it there. Empty: into no folder
+    name: str | None = Field(None, max_length=255)  # without the extension, which stays
 
 
 class Bulk(BaseModel):

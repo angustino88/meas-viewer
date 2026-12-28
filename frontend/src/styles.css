@@ -457,6 +457,9 @@ button.danger { background: var(--critical-soft); border-color: var(--critical);
 .file-table td:first-child:not(.empty) { min-width: 220px; }
 .file-name { display: flex; align-items: center; gap: 10px; overflow-wrap: anywhere; }
 .file-table .link { font-size: 15px; font-weight: 600; white-space: normal; text-align: left; }
+.file-name .rename { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.file-name .rename input { flex: 1 1 150px; min-width: 0; }
+.file-name .rename .error-text { flex-basis: 100%; }
 .file-table .actions { text-align: right; white-space: nowrap; }
 .file-table .actions > * { margin-left: 2px; vertical-align: middle; }
 .status { display: inline-flex; align-items: center; gap: 8px; }
