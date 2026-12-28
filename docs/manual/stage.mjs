@@ -30,6 +30,13 @@ export function tools(page, { ids, spaces }) {
 
   async function files(space = 'drives') {
     await page.addInitScript((id) => localStorage.setItem('workspace', id), spaces[space] ?? space)
+    // Answers that nobody has confirmed are in the list too. The overview of the knowledge shows them, and here they would be in each picture.
+    await page.route(/\/api\/v1\/measurements(\?.*)?$/, async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback()
+      const response = await route.fetch()
+      const rows = await response.json()
+      return route.fulfill({ response, json: Array.isArray(rows) ? rows.map((x) => ({ ...x, unconfirmed: 0 })) : rows })
+    })
     await page.goto(WEB)
     await page.waitForSelector('.file-table, .first-file')
     await settle(page)

@@ -929,6 +929,17 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .knowledge-dialog .knowledge-form label { display: grid; gap: 3px; }
 .knowledge-dialog .knowledge-form label.check { display: flex; align-items: flex-start; gap: 8px; }
 .knowledge-dialog .knowledge-form label.check input { flex: none; margin-top: 3px; }
+.knowledge-overview h4 { margin: 16px 0 0; font-weight: 600; }
+.knowledge-overview section > p.small { margin: 0 0 5px; }
+.knowledge-overview .knowledge-list { max-height: 30vh; }
+.knowledge-overview .empty { margin: 0; padding: 6px 0; text-align: left; }
+.knowledge-entry .text :is(.sightings, .sightings li, section ul, section ul li, .answer-steps details ul) { display: block; min-height: 0; margin: 0; padding: 0; border: 0; list-style: none; }
+.knowledge-entry .text.answer-report section > ul > li { padding: 5px 0; border-top: 1px solid var(--grid); }
+.archived .text.answer-report { max-height: 62vh; }
+.archived .answer-report b { font-weight: 600; }
+.archived .answer-report p { margin: 2px 0; }
+.archived details > summary { cursor: pointer; }
+.answer-outcome { padding-bottom: 5px; }
 .space-lists { display: flex; gap: 6px; }
 .names-dialog { width: 520px; }
 .names-dialog form { display: grid; gap: 12px; }
@@ -1316,12 +1327,18 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .answer-body ul { margin: 0; padding: 0; list-style: none; }
 .answer-report li { padding: 5px 0; border-top: 1px solid var(--grid); }
 .answer-body b { font-weight: 600; }
-.likelihood { padding: 1px 6px; border: 1px solid var(--edge); border-radius: 3px; font-size: 13px; }
+.causes > li, .knowledge-entry .text.answer-report .causes > li { display: grid; grid-template-columns: 86px minmax(0, 1fr); align-items: start; column-gap: 10px; }
+.answer-report .summary { font-size: 16px; }
+.likelihood { justify-self: start; padding: 1px 6px; border: 1px solid var(--edge); border-radius: 3px; font-size: 13px; }
 .likelihood.high { background: var(--strong); border-color: var(--strong); color: var(--on-strong); }
+.likelihood.was { background: var(--good); border-color: var(--good); color: var(--on-good); }
 .likelihood.low { color: var(--text-2); border-style: dashed; }
 .evidence { height: 20px; margin-left: 2px; padding: 0 5px; font-size: 13px; vertical-align: baseline; }
 .answer-report .ruled-out b { color: var(--text-2); text-decoration: line-through; }
-.cause-links { display: flex; flex-wrap: wrap; gap: 2px 16px; }
+.cause-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+.cause-links button { height: 26px; padding: 0 9px; font-size: 13px; }
+.tag.outcome { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+.tag.outcome.confirmed { background: var(--good-soft); color: var(--good); }
 .cause-wrong { display: flex; gap: 6px; margin-top: 4px; }
 .cause-wrong input { flex: 1; min-width: 0; }
 .offers li { display: grid; grid-template-columns: 130px 1fr; align-items: center; gap: 10px; }
@@ -1333,6 +1350,16 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .answer-steps .why { display: block; }
 .answer-steps pre { max-height: 260px; margin: 0 0 6px; padding: 8px 10px; overflow: auto; background: var(--chrome); border: 1px solid var(--line); border-radius: 4px; font: 12.500px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .answer-steps details ul { margin: 0 0 8px; }
+.step-table { max-height: 260px; margin: 0 0 6px; overflow: auto; background: var(--plot); border: 1px solid var(--line); border-radius: 4px; }
+.step-table table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.step-table :is(th, td) { padding: 3px 8px; border-bottom: 1px solid var(--grid); text-align: left; vertical-align: top; }
+.step-table th { position: sticky; top: 0; background: var(--chrome); color: var(--text-2); font-weight: 500; }
+.step-table tr:last-child td { border-bottom: 0; }
+.report-dialog { width: 1000px; height: calc(100vh - 40px); }
+.report-dialog > div { display: flex; flex-direction: column; height: 100%; }
+.report-dialog iframe { flex: 1; min-height: 0; background: #fff; border: 1px solid var(--line); border-radius: 4px; }
+.report-dialog h2 { flex: 1; }
+.report-actions { display: flex; gap: 6px; margin-right: 6px; }
 .step-links { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
 .step-links button { height: 24px; padding: 0 7px; font-size: 13px; }
 .next-step { padding: 6px 0; border-top: 1px solid var(--grid); }

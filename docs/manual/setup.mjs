@@ -198,6 +198,7 @@ export async function setup(folder, ann, bob, page) {
   return known
 }
 
+export const QUESTION = 'Why does the front left wheel lock when the car stops?'
 /** What the assistant can look up, see ai.mjs. */
 const SPECIFICATION = `# Brake test
 
@@ -223,21 +224,28 @@ async function prepare(ann, page, ids, spaces) {
     return (await r.json()).id
   }
   const old = await document('Brake test specification 2025.md', SPECIFICATION.replace('30 %', '40 %'), 'Model A', 'Release 3')
-  await document('Brake test specification.md', SPECIFICATION, 'Model A', 'Release 4')
+  const now = await document('Brake test specification.md', SPECIFICATION, 'Model A', 'Release 4')
   await ask(ann, 'POST', `/knowledge/marks${know}`, { ids: [old], outdated: true })
   while ((await ask(ann, 'GET', `/knowledge/summary${know}`)).waiting) await wait(200)
-  await ask(ann, 'POST', `/knowledge${know}`, {
+  await ask(ann, 'PUT', `/knowledge/${now}/about`, { title: 'Brake test specification', tags: ['Model A', 'Release 4'], start_here: true })
+  const solved = {
     kind: 'case', title: 'One front wheel locks before the other', symptom: 'In a hard stop only one front wheel locks, and the ABS works several times.',
-    cause: 'The tire of this wheel was worn, so it had less grip.', fix: 'New tires on both sides of the axle.', measurement_id: ids.roadworks, tags: ['Model A'],
+    cause: 'The tire of this wheel was worn, so it had less grip.', proof: 'With the front wheels swapped, the right wheel locked first. The tread was 2.1 mm on this tire and 5.8 mm on the other one.',
+    not_it: 'The brake: both front wheels got the same pressure.', lesson: 'When only one wheel locks, measure the tread of both tires before you look at the brakes.', fix: 'New tires on both sides of the axle.', measurement_id: ids.roadworks, tags: ['Model A'],
     pattern: { match: 'all', min_duration_ns: 0, computed: [], conditions: [['WheelSpeedFL', '<', 10], ['WheelSpeedFR', '>', 12]].map(([name, operator, value]) => ({ signal: { name, group: 'WheelSpeeds', source: 'CAN 1' }, operator, value })) },
-  })
+  }
+  const { id: solvedId } = await ask(ann, 'POST', `/knowledge${know}`, solved)
+  await ask(ann, 'POST', `/knowledge${know}`, { kind: 'term', title: 'ABS and EBA', text: 'ABS: anti-lock braking system. It lets some of the pressure out when a wheel locks.\nEBA: emergency brake assist. It brakes harder when the driver is fast, but too weak.', start_here: true })
   await ask(ann, 'POST', `/knowledge${know}`, { kind: 'rule', title: 'Supply voltage', text: 'BatteryVoltage must stay between 11.5 V and 15 V while the engine runs.' })
+  // Two recordings that are deleted below. Their answers stay.
+  const lost = [await upload(ann, spaces.drives, join(EXAMPLE, 'vehicle.blf'), 'brake_test_3.blf'), await upload(ann, spaces.drives, join(EXAMPLE, 'motorway.blf'), 'old_wheels.blf')]
+  for (const id of lost) await attach(ann, spaces.drives, id, [[join(EXAMPLE, 'vehicle.dbc'), 1, 'vehicle.dbc']])
   // The drives were checked before there was this case, so once more.
   await ask(ann, 'POST', `/checks/run${know}`)
   await until(async () => (await ask(ann, 'GET', `/measurements${know}`)).every((m) => m.checks?.state === 'DONE'), 'the checks')
   // Two questions that the knowledge could not answer. In one of them, a person knew that the cause was wrong.
-  const asked = async (question) => {
-    const all = `/measurements/${ids.motorway}/ai/analyses`
+  const asked = async (question, recording = ids.motorway) => {
+    const all = `/measurements/${recording}/ai/analyses`
     let a = await ask(ann, 'POST', all, { question })
     while (a.state === 'running') a = await ask(ann, 'POST', `${all}/${a.id}/next`)
     return `${all}/${a.id}`
@@ -245,6 +253,13 @@ async function prepare(ann, page, ids, spaces) {
   await asked('Why does the steering wheel vibrate on a rough road?')
   const wrong = await asked('Why does the steering wheel vibrate at 120 km/h?')
   await ask(ann, 'PUT', `${wrong}/causes/0`, { ruled_out: true, note: 'The wheels were balanced the day before' })
+  await asked(QUESTION, ids.vehicle)
+  // The archive: one answer is confirmed, and one is not.
+  const analysis_id = (await asked('Why does the front left wheel lock in the third brake test?', lost[0])).split('/').at(-1)
+  await ask(ann, 'PUT', `/knowledge/${solvedId}`, { ...solved, analysis_id, cause_number: 0 })
+  await asked('Why does the steering wheel vibrate with the old wheels?', lost[1])
+  for (const action of ['delete', 'remove']) await ask(ann, 'POST', '/measurements/bulk', { ids: lost, action })
+  await until(async () => (await ask(ann, 'GET', `/kept-analyses${know}`)).total === 2, 'the archive')
   // Standard questions, with a test before and one after somebody has written down a rule.
   const standard = `/ai/standard`
   for (const [recording, question, expected, ...tags] of [

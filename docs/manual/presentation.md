@@ -105,6 +105,8 @@ Turns raw data into gold
 - The assistant looks at the recording step by step
 - It knows the specifications and solved cases of your team
 - Every cause has its evidence, and every next step is one click
+- One click makes a report with curves, for a ticket or paper
+- What your team confirms stays, also when the recording is deleted
 
 ![](assistant.png)
 

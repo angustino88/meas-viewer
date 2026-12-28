@@ -8,6 +8,7 @@ import { formatBytes, formatCount, formatSeconds, formatStart } from '../../shar
 import { useTitle } from '../../shared/title'
 import { FormatBadge, Icon, IconButton, Notice, ThemeButton } from '../../shared/ui'
 import { isVideo } from '../../shared/videos'
+import { openAnswer } from '../assistant/assistant'
 import { CheckCell } from '../checks/CheckCell'
 import { ChecksDialog } from '../checks/ChecksDialog'
 import { FeedbackButton } from '../feedback/FeedbackButton'
@@ -249,10 +250,13 @@ function CopyLink({ hash }: { hash: string }) {
   return <><IconButton icon="copy" label="Copy a link to this folder" onClick={() => void copy()} />{copied && <span className="muted" role="status">Link copied</span>}</>
 }
 
+const unconfirmed = (n: number) => `${formatCount(n)} answer${n === 1 ? '' : 's'} not confirmed`
+
 function offerRestore(files: Measurement[]) {
   const ready = files.filter((m) => m.status === 'READY')
+  const open = ready.reduce((n, m) => n + m.unconfirmed, 0) // it is easier to say what it was while the recording is there
   // Not before the list is without them
-  if (ready.length) void refreshFiles().then(() => offerUndo(ready.length === 1 ? `“${ready[0]!.filename}” was deleted.` : `${recordings(ready.length)} were deleted.`, () => restore(ready.map((m) => m.id))))
+  if (ready.length) void refreshFiles().then(() => offerUndo(`${ready.length === 1 ? `“${ready[0]!.filename}” was deleted` : `${recordings(ready.length)} were deleted`}${open ? `, with ${unconfirmed(open)}` : ''}.`, () => restore(ready.map((m) => m.id))))
 }
 
 function SelectAll({ some, all, set }: { some: boolean; all: boolean; set: (on: boolean) => void }) {
@@ -385,6 +389,7 @@ function StatusCell({ m, refresh }: { m: Measurement; refresh: () => void }) {
         <>
           {notes > 0 ? <span className="status notes" title={m.warnings.join('\n')}><Icon name="warning" size={14} /> Ready, {notes} note{notes > 1 ? 's' : ''}</span> : <span className="status good"><Icon name="check" size={14} /> Ready</span>}
           {m.checks && <CheckCell m={m} result={m.checks} refresh={refresh} />}
+          {m.unconfirmed > 0 && <button type="button" className="check-result" title="The assistant has proposed causes, and nobody has said yet which one it was. Click to open the answers" onClick={() => openAnswer(m.id, null, '')}>{unconfirmed(m.unconfirmed)}</button>}
         </>
       )
     case 'INDEXING':

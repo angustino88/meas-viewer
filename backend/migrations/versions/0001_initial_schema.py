@@ -738,6 +738,7 @@ def upgrade() -> None:
         sa.Column("busy_until", sa.DateTime(timezone=True), nullable=True),
         sa.Column("lengths", sa.LargeBinary(), nullable=True),
         sa.Column("pattern", sa.JSON(none_as_null=True), nullable=True),
+        sa.Column("start_here", sa.Boolean(), nullable=False),
         sa.ForeignKeyConstraint(["added_by_id"], ["users.id"], name="fk_knowledge_added_by"),
         sa.ForeignKeyConstraint(
             ["workspace_id"],
@@ -818,6 +819,9 @@ def upgrade() -> None:
         sa.Column("gap", sa.String(length=8), nullable=True),
         sa.Column("test_id", sa.String(length=32), nullable=True),
         sa.Column("test", sa.JSON(none_as_null=True), nullable=True),
+        sa.Column("outcome", sa.String(length=10), nullable=True),
+        sa.Column("case_id", sa.String(length=32), nullable=True),
+        sa.Column("cause", sa.Integer(), nullable=True),
         sa.ForeignKeyConstraint(["measurement_id"], ["measurements.id"], ondelete="CASCADE"),
         sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
         sa.ForeignKeyConstraint(
@@ -828,6 +832,48 @@ def upgrade() -> None:
     op.create_index(op.f("ix_analyses_measurement_id"), "analyses", ["measurement_id"])
     op.create_index(op.f("ix_analyses_user_id"), "analyses", ["user_id"])
     op.create_index(op.f("ix_analyses_test_id"), "analyses", ["test_id"])
+    op.create_index(op.f("ix_analyses_case_id"), "analyses", ["case_id"])
+    op.create_table(
+        "kept_analyses",
+        sa.Column("id", sa.String(length=32), nullable=False),
+        sa.Column("workspace_id", sa.String(length=32), nullable=False),
+        sa.Column("user_id", sa.String(length=32), nullable=False),
+        sa.Column("question", sa.Text(), nullable=False),
+        sa.Column("context", sa.JSON(), nullable=False),
+        sa.Column("recording", sa.JSON(), nullable=False),
+        sa.Column("fingerprint", sa.String(length=64), nullable=True),
+        sa.Column("signals", sa.JSON(), nullable=False),
+        sa.Column("steps", sa.JSON(), nullable=False),
+        sa.Column("result", sa.JSON(), nullable=False),
+        sa.Column("ruled_out", sa.JSON(), nullable=False),
+        sa.Column("outcome", sa.String(length=10), nullable=False),
+        sa.Column("case_id", sa.String(length=32), nullable=True),
+        sa.Column("cause", sa.Integer(), nullable=True),
+        sa.Column("outdated", sa.Boolean(), nullable=False),
+        sa.Column("text", sa.Text(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("kept_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["workspace_id"], ["workspaces.id"], name="fk_kept_analysis_workspace",
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(["user_id"], ["users.id"], name="fk_kept_analysis_user"),
+        sa.PrimaryKeyConstraint("id"),
+    )  # fmt: skip
+    op.create_index("ix_kept_analysis_list", "kept_analyses", ["workspace_id", "created_at"])
+    op.create_index(op.f("ix_kept_analyses_case_id"), "kept_analyses", ["case_id"])
+    op.create_table(
+        "case_sightings",
+        sa.Column("knowledge_id", sa.String(length=32), nullable=False),
+        sa.Column("file", sa.String(length=64), nullable=False),
+        sa.Column("measurement_id", sa.String(length=32), nullable=False),
+        sa.Column("filename", sa.String(length=255), nullable=False),
+        sa.Column("total", sa.Integer(), nullable=False),
+        sa.Column("seen_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(["knowledge_id"], ["knowledge.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("knowledge_id", "file"),
+    )
+    op.create_index(op.f("ix_case_sightings_measurement_id"), "case_sightings", ["measurement_id"])
     op.create_table(
         "ai_tokens",
         sa.Column("session_hash", sa.String(64), nullable=False),
@@ -844,6 +890,12 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_table("ai_tokens")
+    op.drop_index(op.f("ix_case_sightings_measurement_id"), table_name="case_sightings")
+    op.drop_table("case_sightings")
+    op.drop_index(op.f("ix_kept_analyses_case_id"), table_name="kept_analyses")
+    op.drop_index("ix_kept_analysis_list", table_name="kept_analyses")
+    op.drop_table("kept_analyses")
+    op.drop_index(op.f("ix_analyses_case_id"), table_name="analyses")
     op.drop_index(op.f("ix_analyses_test_id"), table_name="analyses")
     op.drop_index(op.f("ix_analyses_user_id"), table_name="analyses")
     op.drop_index(op.f("ix_analyses_measurement_id"), table_name="analyses")

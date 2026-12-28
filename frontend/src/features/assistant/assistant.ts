@@ -3,8 +3,8 @@ import { useEffect } from 'react'
 import { create } from 'zustand'
 import { ApiError, api } from '../../api/client'
 import { queryClient } from '../../api/queryClient'
-import type { Analysis, AnalysisInput, AnalysisResult, AnalysisRow, Group, KnowledgeInput, Offer } from '../../api/types'
-import { formatSeconds } from '../../shared/format'
+import type { Analysis, AnalysisInput, AnalysisRow, Group, KnowledgeInput, Offer, Outcome } from '../../api/types'
+import { formatCount, formatSeconds } from '../../shared/format'
 import { onSetting, readSetting, saveSetting } from '../../shared/settings'
 import { useAiWhere } from '../analysis/ai'
 import { showBookmark } from '../analysis/bookmarks'
@@ -13,6 +13,7 @@ import { aliasOf } from '../analysis/formula'
 import { signalsOf } from '../workspace/compare'
 import { type FormulaDraft, useLayout } from '../workspace/shortcuts'
 import { type Range, useWorkspace } from '../workspace/store'
+import { openWith } from '../workspace/session'
 import { draftOf } from './pattern'
 
 /** The assistant answers a question about a recording in steps. This page asks for each of them, so a closed recording costs nothing. */
@@ -54,7 +55,7 @@ export const useAnalysis = (measurementId: string, id: string) => useQuery({
   refetchInterval: (q) => (ofOthers(q.state.data) ? 3000 : false),
 })
 
-const rowOf = ({ id, question, state, by, mine, created_at }: Analysis): AnalysisRow => ({ id, question, state, by, mine, created_at })
+const rowOf = ({ id, question, state, by, mine, created_at, outcome }: Analysis): AnalysisRow => ({ id, question, state, by, mine, created_at, outcome })
 /** Takes over what the server says about one of them, and into the list. */
 export function keep(measurementId: string, now: Analysis) {
   queryClient.setQueryData(oneKey(measurementId, now.id), now)
@@ -178,9 +179,22 @@ export function accept(offer: Exclude<Offer, { kind: 'bookmark' }>, groups: Grou
 /** Why a cause was wrong, as a person has said it. */
 export const ruledOut = ({ by, note }: Analysis['ruled_out'][number]) => `Not it, says ${by}${note ? `: ${note}` : '.'}`
 
-/** The start of a case for the knowledge. The user corrects it: only what was really the cause helps the next time. */
-export function caseOf(question: string, result: AnalysisResult, cause: number): KnowledgeInput {
-  const { title, why } = result.causes[cause]!
+export const OUTCOMES: Record<Outcome, string> = { open: 'Not confirmed', confirmed: 'Confirmed', wrong: 'All causes wrong', settled: 'No case needed' }
+
+/** An answer of a recording that may not be open. */
+export function openAnswer(measurementId: string, id: string | null, openNow: string) {
+  const show = () => { useAssistant.setState({ shown: id }); useLayout.setState({ bottom: 'assistant' }) }
+  if (measurementId === openNow) show()
+  else openWith(measurementId, show)
+}
+
+/** The start of a case for the knowledge, with what was looked at and what was ruled out. The user corrects it: only what was really the cause helps the next time. The AI reads it later, so it has no names of people. */
+export function caseOf({ question, steps, ruled_out, ...x }: Pick<Analysis, 'question' | 'steps' | 'ruled_out' | 'result'>, cause: number): KnowledgeInput {
+  const result = x.result!
+  const { title, why, evidence } = result.causes[cause]!
+  // What the knowledge says about other vehicles is no proof for this one.
+  const proof = steps.filter((s) => evidence.includes(s.id) && !s.sources.length).map((s) => `${s.title}${s.detail && `: ${s.detail}`}${s.search ? ` (found ${formatCount(s.search.total)} time${s.search.total === 1 ? '' : 's'})` : ''}`)
+  const others = result.causes.flatMap((c, i) => (ruled_out[i] && i !== cause ? [`${c.title}${ruled_out[i].note && `: ${ruled_out[i].note}`}`] : []))
   const fixes = result.advice.filter((x) => x.kind === 'fix').map((x) => x.text)
-  return { kind: 'case', title: title.slice(0, 200), symptom: question, cause: [title, why].filter(Boolean).join('\n'), fix: fixes.join('\n') }
+  return { kind: 'case', title: title.slice(0, 200), symptom: question, cause: [title, why].filter(Boolean).join('\n'), proof: proof.join('\n'), not_it: others.join('\n'), fix: fixes.join('\n'), cause_number: cause }
 }

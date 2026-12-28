@@ -24,6 +24,7 @@ from app.domain.models import (
     KnowledgeKind,
     KnowledgeState,
     Measurement,
+    Outcome,
     RequestState,
     SystemRole,
     Verdict,
@@ -125,10 +126,16 @@ class MeasurementOut(BaseModel):
     last_opened_at: datetime
     expires_at: datetime | None
     live: list[str] = []  # names of the people in a session, only in the list of recordings
+    # Answers of the assistant that nobody has confirmed. Only in the list, for who can edit
+    unconfirmed: int = 0
 
     @classmethod
     def of(
-        cls, m: Measurement, access: Access, live: dict[str, list[str]] | None = None
+        cls,
+        m: Measurement,
+        access: Access,
+        live: dict[str, list[str]] | None = None,
+        unconfirmed: dict[str, int] | None = None,
     ) -> MeasurementOut:
         fields = {name: getattr(m, name) for name in cls.model_fields if hasattr(m, name)}
         start = None if m.start_time_ns is None else str(m.start_time_ns)
@@ -148,6 +155,7 @@ class MeasurementOut(BaseModel):
                 else None,
                 "video": m.video and VideoOut.model_validate(m.video, from_attributes=True),
                 "live": (live or {}).get(m.id, []),
+                "unconfirmed": (unconfirmed or {}).get(m.id, 0),
             }
         )
 
@@ -1069,19 +1077,25 @@ KnowledgeIds = Annotated[list[Annotated[str, Field(max_length=32)]], Field(max_l
 
 
 class KnowledgeIn(BaseModel):
-    """A case or a rule. The fields of a document come from its file."""
+    """A case, a rule or a term. The fields of a document come from its file."""
 
-    kind: Literal[KnowledgeKind.CASE, KnowledgeKind.RULE]
+    kind: Literal[KnowledgeKind.CASE, KnowledgeKind.RULE, KnowledgeKind.TERM]
     title: str = Field(max_length=200)
     symptom: Paragraphs = ""  # of a case
     cause: Paragraphs = ""
+    proof: Paragraphs = ""  # how the cause was proved
+    not_it: Paragraphs = ""  # causes that were ruled out, and why
     fix: Paragraphs = ""
-    text: Paragraphs = ""  # of a rule
+    lesson: Paragraphs = ""  # what to do or to look at the next time
+    text: Paragraphs = ""  # of a rule or a term
     pattern: NamedSearch | None = None  # of a case, to find it in new recordings
     measurement_id: str | None = None  # where the case was found
-    analysis_id: str | None = None  # the open question that it answers
+    analysis_id: str | None = None  # the question to the assistant that it answers
+    # Which cause of its answer it was. None: another one
+    cause_number: int | None = Field(default=None, ge=0)
     tags: KnowledgeTags = []
     outdated: bool = False
+    start_here: bool = False
 
 
 class KnowledgeAbout(BaseModel):
@@ -1090,6 +1104,7 @@ class KnowledgeAbout(BaseModel):
     title: str = Field(max_length=200)
     tags: KnowledgeTags = []
     outdated: bool = False
+    start_here: bool = False
 
 
 class KnowledgeMarks(BaseModel):
@@ -1132,6 +1147,7 @@ class KnowledgeOut(BaseModel):
     pattern: dict | None
     tags: list[str]
     outdated: bool
+    start_here: bool  # new colleagues read it first
     state: KnowledgeState
     error: str | None
     by: str
@@ -1149,8 +1165,21 @@ class PassageOut(BaseModel):
     text: str
 
 
+class Sighting(BaseModel):
+    """A recording that has the pattern of a case"""
+
+    filename: str
+    measurement_id: str | None  # None: it was deleted
+    total: int
+    seen_at: datetime
+
+
 class KnowledgeText(KnowledgeOut):
     parts: list[PassageOut]
+    recording_there: bool  # the one in which a case was found
+    kept_analysis: str | None  # the answer of the assistant in the archive that a case is about
+    sightings: list[Sighting]  # the newest ones
+    seen_in: int  # all of them
 
 
 class KnowledgeHit(PassageOut):
@@ -1188,6 +1217,7 @@ class AnalysisRow(BaseModel):
     by: str
     mine: bool
     created_at: datetime
+    outcome: Outcome | None  # what people have said about its causes. None: no answer yet
 
 
 class AnalysisStep(BaseModel):
@@ -1210,6 +1240,15 @@ class RuledOut(BaseModel):
     by: str
     note: str
     at: datetime
+
+
+class CaseLink(BaseModel):
+    id: str
+    title: str
+
+
+class SettledIn(BaseModel):
+    settled: bool  # there is nothing to confirm
 
 
 class RuleOutIn(BaseModel):
@@ -1240,6 +1279,105 @@ class AnalysisOut(AnalysisRow):
     most_steps: int
     result: dict | None  # see agent.py
     ruled_out: dict[int, RuledOut]  # by the number of the cause
+    case: CaseLink | None  # that was written for it, if the user can read it
+    cause: int | None  # the one that it was
+
+
+class KeptRecording(BaseModel):
+    """Of a recording that was deleted"""
+
+    id: str
+    filename: str
+    format: str
+    start_time_ns: str | None
+    duration_ns: int | None
+
+
+class KeptSignal(BaseModel):
+    id: str  # in the steps and proposals of the answer
+    short: str  # S1, as the AI calls it
+    name: str
+    unit: str
+    group: str
+    source: str
+    value_table: dict | None
+
+
+class KeptRow(BaseModel):
+    """An answer of the assistant whose recording was deleted"""
+
+    id: str
+    question: str
+    filename: str
+    by: str
+    mine: bool
+    created_at: datetime
+    outcome: Outcome
+    outdated: bool
+    tags: list[str]
+    summary: str
+
+
+class KeptList(BaseModel):
+    rows: list[KeptRow]  # the first ones
+    total: int
+    counts: dict[Outcome, int]  # of all in the archive, whatever is searched
+    days: int  # how long they stay. 0: no limit
+
+
+class KeptAgain(BaseModel):
+    """The same file, which somebody has uploaded again"""
+
+    id: str
+    filename: str
+
+
+class KeptAnalysisOut(AnalysisOut):
+    recording: KeptRecording
+    start_ns: int | None  # what the user looked at
+    end_ns: int | None
+    signals: list[KeptSignal]
+    outdated: bool
+    kept_at: datetime
+    again: KeptAgain | None
+
+
+class KeptChange(BaseModel):
+    outdated: bool | None = None
+    settled: bool | None = None
+
+
+class FrequentCase(BaseModel):
+    entry: KnowledgeOut
+    recordings: int
+    last_at: datetime
+
+
+class WaitingAnswer(BaseModel):
+    """An answer whose causes nobody has confirmed or ruled out"""
+
+    id: str
+    measurement_id: str
+    filename: str
+    question: str
+    by: str
+    created_at: datetime
+    expires_at: datetime | None
+
+
+class Overview(BaseModel):
+    """The knowledge of a workspace at a glance, see services/overview.py"""
+
+    counts: dict[KnowledgeKind, int]
+    start: list[KnowledgeOut]
+    frequent: list[FrequentCase]
+    lessons: list[KnowledgeOut]
+    waiting: list[WaitingAnswer]  # the first ones
+    waiting_total: int
+    archived: int
+    archived_open: int
+    solved: int  # answers that people have checked: a cause was right, or all were wrong
+    named: int  # of these, the assistant has named the cause
 
 
 class StandardQuestionIn(BaseModel):

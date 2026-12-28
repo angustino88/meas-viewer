@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { KnowledgeEntry } from '../../api/types'
+import type { KnowledgeEntry, KnowledgeKind } from '../../api/types'
 import { choices, closeSending, filtered, foldersOf, sendDocuments, stopSending, tagsIn, usable, useSending } from './documents'
 
 const { api, ApiError } = vi.hoisted(() => ({
@@ -65,6 +65,7 @@ it('filters by tags, however they are written', () => {
   expect(tagsIn(entries)).toEqual([{ tag: 'ID.4', count: 2 }, { tag: 'R9', count: 1 }, { tag: 'R10', count: 1 }])
   expect(choices(entries, ['R10'])).toEqual([{ tag: 'id.4', count: 1 }, { tag: 'R10', count: 1 }])
   expect(choices([{ tags: ['A'], count: 3 }, { tags: ['A', 'B'], count: 0 }], ['Gone', 'A'])).toEqual([{ tag: 'Gone', count: 0 }, { tag: 'A', count: 0 }])
-  const ids = (tags: string[], only: 'outdated' | 'failed' | null = null) => filtered(entries, { tags, only }).map((x) => x.id).join('')
+  const ids = (tags: string[], only: 'outdated' | 'failed' | null = null, kind: KnowledgeKind | null = null) => filtered(entries, { tags, only, kind }).map((x) => x.id).join('')
   expect([ids([]), ids(['ID.4']), ids(['r10', 'ID.4']), ids([], 'outdated'), ids(['ID.4'], 'failed')]).toEqual(['abc', 'ab', 'b', 'a', 'b'])
+  expect(ids([], null, 'term')).toBe('')
 })

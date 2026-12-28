@@ -34,6 +34,7 @@ from app.domain.models import (
     Display,
     Folder,
     Job,
+    KeptAnalysis,
     Knowledge,
     Learned,
     Measurement,
@@ -274,7 +275,7 @@ def remove(s: Session, w: Workspace) -> tuple[list[Job], list[Path]]:
     for table in (DatabaseChoice, BusDatabase, NamesFile, Display, Check, Folder):
         s.execute(delete(table).where(table.workspace_id == w.id))
     s.execute(delete(CheckNames).where(CheckNames.workspace == w.id))
-    for table in (Learned, Knowledge, StandardQuestion, StandardTest):
+    for table in (KeptAnalysis, Learned, Knowledge, StandardQuestion, StandardTest):
         s.execute(delete(table).where(table.workspace_id == w.id))
     s.flush()
     s.delete(w)  # its members follow by foreign key

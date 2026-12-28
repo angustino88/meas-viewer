@@ -2,9 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { Group as PanelGroup, Panel, Separator } from 'react-resizable-panels'
 import { api } from '../../api/client'
-import type { Analysis, AnalysisRow, AnalysisStep, Cause, Group, Offer } from '../../api/types'
-import { download } from '../../shared/download'
-import { formatSeconds } from '../../shared/format'
+import type { Analysis, AnalysisRow, Cause, Group, Measurement, Offer } from '../../api/types'
 import { Icon, type IconName, IconButton, Notice, Spinner } from '../../shared/ui'
 import { useAi } from '../analysis/ai'
 import { AiWaiting } from '../analysis/AiWaiting'
@@ -13,13 +11,13 @@ import { reloadBookmarks } from '../analysis/bookmarks'
 import { useSpaces } from '../spaces/spaces'
 import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
-import { accept, askAssistant, caseOf, draw, forget, goTo, keep, LIKELIHOOD, lookingAt, OFFERS, offerText, ruledOut, setAssistantTags, STATES, timeOf, useAnalyses, useAnalysis, useAssistant, useAssistantTags } from './assistant'
+import { accept, askAssistant, caseOf, forget, goTo, keep, LIKELIHOOD, lookingAt, OFFERS, offerText, OUTCOMES, ruledOut, setAssistantTags, STATES, timeOf, useAnalyses, useAnalysis, useAssistant, useAssistantTags } from './assistant'
 import { KnowledgeDialog, type KnowledgeView, TagChips } from './KnowledgeDialog'
 import { patternsOf } from './pattern'
-import { reportName, reportPage } from './report'
+import { ReportButton } from './ReportButton'
+import { type OpenKnowledge, OutcomeTag, Step } from './Step'
 
-interface Place { measurementId: string; filename: string; groups: Group[]; canLog: boolean; mine: boolean; workspace: string | null }
-type OpenKnowledge = ((view: KnowledgeView) => void) | null
+interface Place { measurementId: string; recording: Measurement; groups: Group[]; canLog: boolean; mine: boolean; workspace: string | null }
 
 const list = { width: 220 } // px. As it was before another tab was open
 
@@ -41,7 +39,7 @@ export function AssistantPanel(place: Place) {
             {available && <button type="button" aria-pressed={!shown} onClick={() => show(null)}><Icon name="plus" /> New question</button>}
             {error && <Notice tone="error">{error.message}</Notice>}
             <ul>{rows?.map((x) => <Row key={x.id} row={x} shown={shown === x.id} show={() => show(x.id)} />)}</ul>
-            {workspace && <button type="button" title="Documents, solved cases and rules of this workspace, which the assistant can use" onClick={() => setKnowing({ show: 'list' })}><Icon name="book" /> Knowledge</button>}
+            {workspace && <button type="button" title="Documents, solved cases, rules and terms of this workspace, which the assistant can use" onClick={() => setKnowing({ show: 'list' })}><Icon name="book" /> Knowledge</button>}
           </div>
         </Panel>
         <Separator className="separator vertical" />
@@ -59,7 +57,7 @@ const Row = ({ row, shown, show }: { row: AnalysisRow; shown: boolean; show: () 
   <li>
     <button type="button" aria-pressed={shown} title={row.question} onClick={show}>
       <span className="name">{row.question}</span>
-      <span className="muted small">{row.state !== 'done' && `${STATES[row.state]} · `}{!row.mine && `${row.by} · `}{new Date(row.created_at).toLocaleDateString('en-GB', { dateStyle: 'medium' })}</span>
+      <span className="muted small">{row.state !== 'done' ? `${STATES[row.state]} · ` : (row.outcome === 'open' || row.outcome === 'confirmed') && `${OUTCOMES[row.outcome]} · `}{!row.mine && `${row.by} · `}{new Date(row.created_at).toLocaleDateString('en-GB', { dateStyle: 'medium' })}</span>
     </button>
   </li>
 )
@@ -112,7 +110,7 @@ function KnowledgeTags({ workspace }: { workspace: string }) {
 }
 
 function Answer({ id, place, know }: { id: string; place: Place; know: OpenKnowledge }) {
-  const { measurementId, filename, groups, mine } = place
+  const { measurementId, recording, groups, mine } = place
   const { data: x, error } = useAnalysis(measurementId, id)
   const available = useAi()
   const problem = useAssistant((s) => s.problem)
@@ -129,7 +127,7 @@ function Answer({ id, place, know }: { id: string; place: Place; know: OpenKnowl
   const toggle = (step: string, on: boolean) => setOpen((now) => { const next = new Set(now); if (on) next.add(step); else next.delete(step); return next })
   /** The step that a cause relies on */
   const evidence = (ids: string[]) => ids.map((step) => (
-    <button key={step} type="button" className="evidence" title={`Show what the assistant found in step ${step}`} onClick={() => {
+    <button key={step} type="button" className="evidence" title={`${x.steps.find((s) => s.id === step)?.title ?? 'Step'}: show what the assistant found`} onClick={() => {
       toggle(step, true)
       requestAnimationFrame(() => list.current?.querySelector(`[data-step="${CSS.escape(step)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
     }}>{step}</button>
@@ -140,9 +138,10 @@ function Answer({ id, place, know }: { id: string; place: Place; know: OpenKnowl
     <div className="assistant-answer">
       <div className="answer-head">
         <h3 title={x.question}>{x.question}</h3>
+        {!!x.result?.causes.length && x.outcome && <OutcomeTag outcome={x.outcome} />}
         {x.mine && running && <button type="button" disabled={stop.isPending} onClick={() => stop.mutate()}>Stop</button>}
         {x.mine && available && (x.state === 'stopped' || x.state === 'failed') && <button type="button" className="primary" disabled={goOn.isPending} onClick={() => goOn.mutate()}>Continue</button>}
-        {x.result && <button type="button" title="A page for a ticket or an e-mail, with all results that it relies on. It can be printed" onClick={() => download(new Blob([reportPage(x, filename, groups)], { type: 'text/html' }), reportName(filename, x.question))}><Icon name="download" /> Save report</button>}
+        {x.result && <ReportButton x={x} about={recording} groups={groups} />}
         {(x.mine || mine) && <IconButton icon="trash" label="Delete this question and its answer" disabled={remove.isPending} onClick={() => { if (confirm('Delete this question and its answer?')) remove.mutate() }} />}
       </div>
       {x.tags.length > 0 && <p className="muted small answer-tags">Knowledge for {x.tags.join(', ')}</p>}
@@ -165,24 +164,6 @@ function Answer({ id, place, know }: { id: string; place: Place; know: OpenKnowl
   )
 }
 
-function Step({ step: s, open, toggle, groups, know }: { step: AnalysisStep; open: boolean; toggle: (open: boolean) => void; groups: Group[]; know: OpenKnowledge }) {
-  const few = s.signals.length > 0 && s.signals.length <= 10
-  return (
-    <details data-step={s.id} open={open} onToggle={(e) => { if (e.currentTarget.open !== open) toggle(e.currentTarget.open) }}>
-      <summary><span className="step-id">{s.id}</span> <span><b>{s.title}</b>{s.detail && ` ${s.detail}`}{s.why && <span className="muted small why">{s.why}</span>}</span></summary>
-      {s.state === 'waiting' ? <p className="muted small">The result is not there yet.</p> : <pre title="Exactly this was sent to the AI">{s.text}</pre>}
-      {(few || !!s.ranges.length) && (
-        <div className="step-links">
-          {few && <button type="button" onClick={() => draw(s.signals, groups)}><Icon name="plus" size={14} /> {s.signals.length === 1 ? 'Add the signal to the graph' : `Add ${s.signals.length} signals to the graph`}</button>}
-          {s.ranges.map((r, i) => <button key={i} type="button" title={`Go to ${timeOf({ start: r.start_ns, end: r.end_ns })}`} onClick={() => goTo(r)}>{formatSeconds(r.start_ns, 3)} s</button>)}
-        </div>
-      )}
-      {!!s.sources.length && <ul>{s.sources.map((k) => <li key={k.name}><span className="muted">{k.name}</span> {know ? <button type="button" className="link" onClick={() => know({ show: 'entry', id: k.id, part: k.part })}>{k.title}{k.page && `, page ${k.page}`}</button> : k.title}</li>)}</ul>}
-      {!!s.recordings.length && <ul>{s.recordings.map((r) => <li key={r.name}><span className="muted">{r.name}</span> <a href={`#/m/${r.id}`}>{r.filename}</a></li>)}</ul>}
-    </details>
-  )
-}
-
 const OFFER_ICONS: Record<Offer['kind'], IconName> = { signals: 'wave', events: 'search', bookmark: 'bookmark', formula: 'formula' }
 
 function Report({ x, place, evidence, know }: { x: Analysis; place: Place; evidence: (ids: string[]) => ReactNode; know: OpenKnowledge }) {
@@ -192,8 +173,14 @@ function Report({ x, place, evidence, know }: { x: Analysis; place: Place; evide
   /** The pattern that proves the cause is chosen at first. */
   const writeCase = (i: number) => {
     const patterns = patternsOf(x, i, groups)
-    know?.({ show: 'form', patterns, fill: { ...caseOf(x.question, x.result!, i), pattern: patterns[0]?.pattern, ...from } })
+    know?.({ show: 'form', patterns, fill: { ...caseOf(x, i), pattern: patterns[0]?.pattern, ...from } })
   }
+  const client = useQueryClient()
+  const settle = useMutation({
+    mutationFn: (on: boolean) => api.settle(measurementId, x.id, on),
+    onSuccess: (now) => { keep(measurementId, now); void client.invalidateQueries({ queryKey: ['knowledge'] }); void client.invalidateQueries({ queryKey: ['measurements'] }) },
+  })
+  const confirmed = x.outcome === 'confirmed'
   const texts = (kind: 'fix' | 'test') => advice.filter((a) => a.kind === kind)
   const list = (title: string, items: typeof advice) => !!items.length && (
     <section>
@@ -203,17 +190,21 @@ function Report({ x, place, evidence, know }: { x: Analysis; place: Place; evide
   )
   return (
     <div className="answer-report">
-      <p className="lines">{summary}</p>
+      <p className="lines summary">{summary}</p>
       {!!causes.length && (
         <section>
           <h4>Possible causes</h4>
-          <ul>
+          {confirmed && <p className="answer-outcome"><Icon name="check" size={14} /> <b>Confirmed.</b> {x.cause === null && 'It was something else. '}{x.case && <>See the case {know ? <button type="button" className="link" onClick={() => know({ show: 'entry', id: x.case!.id })}>{x.case.title}</button> : x.case.title}</>}</p>}
+          {mine && know && x.outcome === 'open' && <p className="answer-outcome">Do you know which one it was? Say it below, so that everybody learns from it. <button type="button" className="link" title="For an answer that is not about a problem. It is not shown as “Not confirmed” any more" disabled={settle.isPending} onClick={() => settle.mutate(true)}>No case needed</button></p>}
+          {x.outcome === 'settled' && <p className="answer-outcome muted">No case is needed for this answer. {mine && <button type="button" className="link" disabled={settle.isPending} onClick={() => settle.mutate(false)}>Undo</button>}</p>}
+          {settle.error && <Notice tone="error">{settle.error.message}</Notice>}
+          <ul className="causes">
             {causes.map((c, i) => (
               <CauseRow key={i} cause={c} number={i} x={x} measurementId={measurementId} evidence={evidence(c.evidence)}
-                save={mine && know ? () => writeCase(i) : null} />
+                was={confirmed && x.cause === i} save={mine && know && !confirmed ? () => writeCase(i) : null} />
             ))}
           </ul>
-          {causes.every((_, i) => x.ruled_out[i]) && <p>None of these was it. Until somebody writes a case for it, the question is under <b>Open questions</b> in the knowledge.{mine && know && <> <button type="button" className="link" onClick={() => know({ show: 'form', fill: { kind: 'case', title: '', symptom: x.question, ...from } })}>I know what it was: write a case</button></>}</p>}
+          {x.outcome === 'wrong' && <p>None of these was it. Until somebody writes a case for it, the question is under <b>Open questions</b> in the knowledge.{mine && know && <> <button type="button" className="link" onClick={() => know({ show: 'form', fill: { kind: 'case', title: '', symptom: x.question, ...from } })}>I know what it was: write a case</button></>}</p>}
         </section>
       )}
       {!!offers.length && <section><h4>Next steps</h4><ul className="offers">{offers.map((o, i) => <OfferRow key={i} offer={o} groups={groups} mine={mine} measurementId={measurementId} />)}</ul></section>}
@@ -225,34 +216,37 @@ function Report({ x, place, evidence, know }: { x: Analysis; place: Place; evide
   )
 }
 
-/** `save`: writes it down as a case, for people who can edit the workspace. They can also say that it was wrong. */
-function CauseRow({ cause: c, number, x, measurementId, evidence, save }: { cause: Cause; number: number; x: Analysis; measurementId: string; evidence: ReactNode; save: (() => void) | null }) {
+/** `was`: a case says that it was this one. `save`: writes it down as a case, for people who can edit the workspace. They can also say that it was wrong. */
+function CauseRow({ cause: c, number, x, measurementId, evidence, was, save }: { was: boolean; cause: Cause; number: number; x: Analysis; measurementId: string; evidence: ReactNode; save: (() => void) | null }) {
   const client = useQueryClient()
   const [note, setNote] = useState<string | null>(null) // null: the form is closed
   const out = x.ruled_out[number]
   const say = useMutation({
     mutationFn: (ruled_out: boolean) => api.ruleOut(measurementId, x.id, number, { ruled_out, note: note ?? '' }),
-    onSuccess: (now) => { setNote(null); keep(measurementId, now); void client.invalidateQueries({ queryKey: ['knowledge'] }) },
+    onSuccess: (now) => { setNote(null); keep(measurementId, now); void client.invalidateQueries({ queryKey: ['knowledge'] }); void client.invalidateQueries({ queryKey: ['measurements'] }) },
   })
   return (
-    <li className={out ? 'ruled-out' : ''}>
-      <span className={`likelihood ${out ? 'low' : c.likelihood}`}>{out ? 'Ruled out' : LIKELIHOOD[c.likelihood]}</span> <b>{c.title}</b> {evidence}
-      {out && <p className="lines">{ruledOut(out)}</p>}
-      {c.why && <p className="lines">{c.why}</p>}
-      {!c.evidence.length && <p className="muted small">Nothing in this recording shows it.</p>}
-      {save && (out ? <button type="button" className="link small" disabled={say.isPending} onClick={() => say.mutate(false)}>Undo</button> : note === null ? (
-        <span className="cause-links">
-          <button type="button" className="link small" title="Write it into the knowledge, so that the next analysis finds it" onClick={save}>This was it: save as case</button>
-          <button type="button" className="link small" title="The next question about this recording looks for other causes" onClick={() => setNote('')}>This was not it</button>
-        </span>
-      ) : (
-        <form className="cause-wrong" onSubmit={(e) => { e.preventDefault(); say.mutate(true) }}>
-          <input autoFocus aria-label="How do you know?" placeholder="How do you know? For example: the tire is new" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setNote(null) } }} />
-          <button type="submit" className="primary" disabled={say.isPending}>Rule out</button>
-          <button type="button" onClick={() => setNote(null)}>Cancel</button>
-        </form>
-      ))}
-      {say.error && <Notice tone="error">{say.error.message}</Notice>}
+    <li className={out && !was ? 'ruled-out' : ''}>
+      <span className={`likelihood ${was ? 'was' : out ? 'low' : c.likelihood}`}>{was ? 'This was it' : out ? 'Ruled out' : LIKELIHOOD[c.likelihood]}</span>
+      <div>
+        <b>{c.title}</b> {evidence}
+        {out && <p className="lines">{ruledOut(out)}</p>}
+        {c.why && <p className="lines">{c.why}</p>}
+        {!c.evidence.length && <p className="muted small">Nothing in this recording shows it.</p>}
+        {save && (out ? <button type="button" className="link small" disabled={say.isPending} onClick={() => say.mutate(false)}>Undo</button> : note === null ? (
+          <span className="cause-links">
+            <button type="button" title="Write it into the knowledge, so that the next analysis finds it" onClick={save}><Icon name="check" size={14} /> This was it: save as case</button>
+            <button type="button" title="The next question about this recording looks for other causes" onClick={() => setNote('')}><Icon name="close" size={14} /> This was not it</button>
+          </span>
+        ) : (
+          <form className="cause-wrong" onSubmit={(e) => { e.preventDefault(); say.mutate(true) }}>
+            <input autoFocus aria-label="How do you know?" placeholder="How do you know? For example: the tire is new" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setNote(null) } }} />
+            <button type="submit" className="primary" disabled={say.isPending}>Rule out</button>
+            <button type="button" onClick={() => setNote(null)}>Cancel</button>
+          </form>
+        ))}
+        {say.error && <Notice tone="error">{say.error.message}</Notice>}
+      </div>
     </li>
   )
 }

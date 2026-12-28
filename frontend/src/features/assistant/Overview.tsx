@@ -1,0 +1,65 @@
+import type { KnowledgeEntry, KnowledgeKind } from '../../api/types'
+import { formatCount } from '../../shared/format'
+import { Notice, Spinner } from '../../shared/ui'
+import { openAnswer } from './assistant'
+import { count, date, factsOf, type KnowledgeView, MANY, Marks, useOverview } from './KnowledgeDialog'
+
+type Go = (view: KnowledgeView) => void
+
+/** What new colleagues read first, which problems happen often here, and what is still to do. `recording`: the one that is open */
+export function Overview({ space, edit, recording, go, close }: { space: string; edit: boolean; recording: string; go: Go; close: () => void }) {
+  const { data: x, error } = useOverview(space)
+  if (error) return <Notice tone="error">{error.message}</Notice>
+  if (!x) return <Spinner label="Loading" />
+  const kinds = (Object.keys(MANY) as KnowledgeKind[]).filter((k) => x.counts[k])
+  const row = (entry: KnowledgeEntry, facts: string, text?: string) => (
+    <li key={entry.id}>
+      <button type="button" className="entry" onClick={() => go({ show: 'entry', id: entry.id })}>
+        <b>{entry.title}</b> <span className="muted small">{facts}</span><Marks of={{ ...entry, start_here: false }} />
+        {text && <span className="small excerpt">{text}</span>}
+      </button>
+    </li>
+  )
+  return (
+    <div className="knowledge-overview">
+      <h3>Overview</h3>
+      {kinds.length > 0 && <p className="knowledge-more">{kinds.map((k) => <button key={k} type="button" className="link" onClick={() => go({ show: 'list', kind: k })}>{MANY[k]} · {formatCount(x.counts[k]!)}</button>)}</p>}
+      <section>
+        <h4>Start here</h4>
+        <p className="muted small">What a new colleague reads first.</p>
+        {x.start.length > 0 ? <ul className="knowledge-list">{x.start.map((y) => row(y, factsOf(y), y.details.text ?? y.details.cause))}</ul>
+          : <p className="empty">{edit ? 'Nothing is chosen yet. Open an entry, change it, and tick “Start here”.' : 'Nothing is chosen yet.'}</p>}
+      </section>
+      <section>
+        <h4>Frequent problems</h4>
+        <p className="muted small">Solved cases whose pattern was found in the most recordings. Deleted recordings count too.</p>
+        {x.frequent.length > 0 ? <ul className="knowledge-list">{x.frequent.map((y) => row(y.entry, `in ${count(y.recordings, 'recording')}, last checked ${date(y.last_at)}`, y.entry.details.cause))}</ul>
+          : <p className="empty">No pattern of a case was found yet.</p>}
+      </section>
+      <section>
+        <h4>Lessons learned</h4>
+        <p className="muted small">From the cases that were written or changed last.</p>
+        {x.lessons.length > 0 ? <ul className="knowledge-list">{x.lessons.map((y) => row(y, `${y.by} · ${date(y.updated_at)}`, y.details.lesson))}</ul>
+          : <p className="empty">No case has a lesson yet.</p>}
+      </section>
+      <section>
+        <h4>Not confirmed yet</h4>
+        <p className="muted small">The assistant has proposed causes, and nobody has said which one it was. It is easiest while the recording is still there.</p>
+        {x.waiting.length > 0 ? (
+          <ul className="knowledge-list">
+            {x.waiting.map((y) => (
+              <li key={y.id}>
+                <button type="button" className="entry" title="Open the recording with this answer" onClick={() => { close(); openAnswer(y.measurement_id, y.id, recording) }}>
+                  <b>{y.question}</b> <span className="muted small">{[y.filename, y.by, y.expires_at && `deleted on ${date(y.expires_at)}`].filter(Boolean).join(' · ')}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="empty">Every answer is confirmed.</p>}
+        {x.waiting_total > x.waiting.length && <p className="muted small">The first {x.waiting.length} of {formatCount(x.waiting_total)}.</p>}
+        {x.archived > 0 && <p className="small">Of {count(x.archived, 'answer')} in the <button type="button" className="link" onClick={() => go({ show: 'archive' })}>Archive</button>, {formatCount(x.archived_open)} {x.archived_open === 1 ? 'is' : 'are'} not confirmed.</p>}
+      </section>
+      {x.solved > 0 && <p className="small">People have checked {count(x.solved, 'answer')}. In {formatCount(x.named)} of them, the assistant had named the cause.</p>}
+    </div>
+  )
+}

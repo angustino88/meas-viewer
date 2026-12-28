@@ -39,6 +39,7 @@ from app.services import (
     databases,
     folders,
     jobs,
+    kept_analyses,
     live,
     names,
     roles,
@@ -69,7 +70,8 @@ def list_measurements(s: Db, access: Listed) -> list[MeasurementOut]:
         .order_by(Measurement.created_at.desc())
     )
     together = live.names(s)
-    return [MeasurementOut.of(m, access, together) for m in rows]
+    waiting = kept_analyses.unconfirmed(s, access.editable())
+    return [MeasurementOut.of(m, access, together, waiting) for m in rows]
 
 
 @router.get("/measurements/{measurement_id}")

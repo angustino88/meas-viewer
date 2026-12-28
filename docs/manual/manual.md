@@ -221,6 +221,7 @@ Meadas is not an archive, so **keep your original files**.
 - A recording is deleted when nobody has opened it for **14 days**. The column **Deleted on** says when.
 - The **pin** in its row keeps it. Only [members](#membership) can set it.
 - What you delete yourself can be brought back for **7 days**: with **Undo** right away, or later with **Recently deleted** in the menu with the workspaces.
+- The answers of the [assistant](#assistant) stay as text, also when the recording is gone. They are in the [archive](#knowledge-archive). Your [cases](#knowledge-case) stay too.
 - A visitor has **5 GB** for all own workspaces together, and a member **50 GB**. The bar at the top right shows how much is used.
 
 ![Recently deleted recordings can be restored](deleted-files.png)
@@ -1504,16 +1505,58 @@ With **Knowledge for** you say which [tags](#knowledge-tags) count, such as your
 
 1. Click a number such as `E4` next to a cause. The step opens that the cause relies on.
 2. Click a time in this step to see it in the graph, or a source such as a document to read the passage.
-3. When you know what it really was, click **This was it: save as case** below the cause. Correct the text, check the [pattern](#knowledge-pattern), and click **Save**. The next question finds this case, and Meadas suggests it when a new recording has the same pattern.
-4. When a cause is wrong, tell the assistant, see [below](#assistant-wrong).
+3. When you know what it really was, say so, see [Confirm the cause](#assistant-confirm).
+4. When a cause is wrong, tell the assistant, see [When a cause is wrong](#assistant-wrong).
 
-**Save report** makes a page with the answer and all steps for a ticket or an e-mail. It opens in every browser and can be printed.
+Next to the question, you see whether people have checked the answer: **Not confirmed**, **Confirmed**, **All causes wrong** or **No case needed**.
 
 ::: note
 The assistant can be wrong and still sound sure. Check the steps before you change something on a vehicle.
 :::
 
 Everybody who can open the workspace can read the questions and answers of a recording. Only the person who asked can stop or continue. The bin deletes a question: this can be done by the person who asked, and by everyone who can edit the workspace.
+
+## Make a report {#assistant-report}
+
+The report has everything on one page: for a ticket, an e-mail, a meeting or paper.
+
+1. Click **Report** next to the question. Meadas reads the curves, which can take a moment.
+2. Click **Save report** to get one file. It opens in every browser, also without Meadas.
+3. Or click **Print**. To get a PDF, choose “Save as PDF” as the printer.
+
+![The report of an answer](assistant-report.png)
+
+| Part | What it says |
+|---|---|
+| At the top | The recording, who asked, and whether people have confirmed the cause |
+| **Answer** and **Possible causes** | What was the real cause is first, what was ruled out is last |
+| **Curves** | The signals that the assistant wants to show, and the events that its causes rely on. Found events are shaded. The table below has the lowest and highest values of this part |
+| **Fixes**, **Further tests**, **What is still open** | The same as in the answer |
+| **What the assistant did** | Every step with its result. A click on `E4` goes to this step |
+
+There are up to 4 pictures with up to 8 signals each. **Open the recording in Meadas** only works for people who can open the recording. An answer in the [archive](#knowledge-archive) has a report too, but without curves, because its recording is gone.
+
+::: note
+The report has names of people, files and signals. Read it before you send it to somebody outside of your company.
+:::
+
+## Confirm the cause {#assistant-confirm}
+
+The assistant only learns from what people have confirmed. So when you know what it really was, write it down as a case.
+
+1. Click **This was it: save as case** below the cause.
+2. Correct the text. Meadas has filled in what the assistant has looked at, and what you have ruled out. [A good case](#knowledge-case) says what to write.
+3. Check the [pattern](#knowledge-pattern), and click **Save**.
+
+Now the cause says **This was it**, with a link to the case. The next question finds this case, and Meadas suggests it when a new recording has the same pattern.
+
+**Do not forget it.** As long as nobody has said what it was, you see this:
+
+- The answer says **Not confirmed** in the list on the left.
+- The list of files says **1 answer not confirmed** next to the recording, for everyone who can edit the workspace. Click it to open the answers.
+- The [overview](#knowledge-overview) of the knowledge lists these answers.
+
+Was the answer not about a problem? Then click **No case needed** above the causes. **Undo** takes it back. When somebody deletes the case, the answer is not confirmed again.
 
 ## When a cause is wrong {#assistant-wrong}
 
@@ -1525,7 +1568,7 @@ You have checked a cause, and it was not the reason? Say so. Then the next quest
 
 ![A cause was wrong](assistant-wrong.png)
 
-The cause is crossed out, with your name and your reason, also in **Save report**. **Undo** takes it back. Then ask again: click **New question**. The assistant only knows this for the same recording, because the same cause can be right in another one.
+The cause is crossed out, with your name and your reason, also in the [report](#assistant-report). **Undo** takes it back. Then ask again: click **New question**. The assistant only knows this for the same recording, because the same cause can be right in another one.
 
 When all causes are wrong, the question goes to the [open questions](#knowledge-questions). Everybody who can edit the workspace can rule out causes.
 
@@ -1561,11 +1604,61 @@ Open it with **Knowledge** in **Assistant**, or with **Knowledge** under **Share
 |---|---|
 | **Add documents** | Specifications, test procedures or manuals as PDF, Word (.docx), Markdown or text |
 | **Add a folder** | All documents in a folder of your computer, also in the folders inside of it |
-| **New case** | A solved problem: symptom, cause and fix |
+| **New case** | A solved problem: what happened, why, and how you know it, see [A good case](#knowledge-case) |
 | **New rule** | A limit or something that is good to know, such as “The supply voltage must stay above 11 V” |
+| **New term** | An abbreviation or a word that a new colleague does not know, such as “EBA” |
 
 - Type words into the search to find the passage, with its page or chapter. Click it to read it in its document. **All entries** goes back to the list.
+- Click **Documents**, **Cases**, **Rules** or **Terms** above the list to see only these.
 - The pencil in an entry changes it, and the bin deletes it. Everybody who can edit the workspace can add, change and delete.
+
+## Overview: start here {#knowledge-overview}
+
+Are you new in the team, or new to a vehicle? Click **Overview** above the entries. It shows the most important things on one page.
+
+![The overview of the knowledge](knowledge-overview.png)
+
+| Part | What it shows |
+|---|---|
+| **Start here** | What your colleagues have chosen for you to read first |
+| **Frequent problems** | Solved cases whose [pattern](#knowledge-pattern) was found in the most recordings. Recordings that are deleted now count too |
+| **Lessons learned** | What to do better the next time, from the newest cases |
+| **Not confirmed yet** | Answers of the assistant for which nobody has said [what it was](#assistant-confirm). Those whose recording is deleted soonest come first |
+
+Click an entry to read it. The last line says how many answers of the assistant people have checked, and how often it had named the cause.
+
+**To put an entry under Start here:**
+
+1. Open the entry, and click the pencil.
+2. Set the check mark **Start here: new colleagues read it first, in the overview**.
+3. Click **Save**.
+
+The entries are sorted by their titles. For an order of your own, begin the titles with a number.
+
+::: tip
+Choose 5 to 10 entries: the test procedure, the terms of your team, the most important limits, and one or two typical cases.
+:::
+
+## A good case {#knowledge-case}
+
+A case helps most when it also says how you know it. Then others can trust it, and do not check the same things again.
+
+![A case with its proof, what it was not, and the lesson](knowledge-case.png)
+
+| Field | What to write |
+|---|---|
+| **Symptom** | What you saw, and in which signals or messages |
+| **Cause** | What it really was |
+| **How it was proved** | The measurement or test that shows it, with values |
+| **What it was not** | What else you checked, and why it was not the cause |
+| **Fix** | What has helped |
+| **Lesson learned** | What to look at first the next time, or how to avoid the problem |
+
+You can leave fields empty, and add them later with the pencil. **Seen in** lists the recordings in which Meadas has found the pattern of this case, also deleted ones.
+
+::: note
+The assistant sends fitting cases to the AI. Do not write names of people or customers into them.
+:::
 
 ## Recognize a solved problem in a new recording {#knowledge-pattern}
 
@@ -1578,7 +1671,7 @@ You have found out why something happened. Save the cause together with its **pa
 1. Open the recording with the problem, and click **Events**.
 2. Search for the signs of the problem, for example battery voltage below 7 V **and** radar state = 0, for at least 0.5 s. Check that the results are the right places, and no others.
 3. Click **Save as case**.
-4. Enter the **Title**, the **Symptom**, the **Cause** and the **Fix**. The search is chosen under **Pattern in the recording**.
+4. Enter the **Title** and the other fields, see [A good case](#knowledge-case). The search is chosen under **Pattern in the recording**.
 5. Click **Save**.
 
 ![A case with the search that finds it again](case-pattern.png)
@@ -1607,9 +1700,9 @@ To change the pattern of a case, open a recording, search in **Events** for the 
 
 Some colleagues do not work with Meadas, or have no connection to it. They can write in Word what they know.
 
-1. Click **Download template** in **Knowledge**. You get a Word file with an example, tables for cases and rules, and what to write into each field.
-2. Give it to your colleagues. They fill in one table for each solved problem, and one row for each limit.
-3. When it is back, click **New case** or **New rule**, and copy the texts into the fields with the same names.
+1. Click **Download template** in **Knowledge**. You get a Word file with an example, tables for cases, rules and terms, and what to write into each field.
+2. Give it to your colleagues. They fill in one table for each solved problem, and one row for each limit or word.
+3. When it is back, click **New case**, **New rule** or **New term**, and copy the texts into the fields with the same names.
 4. For a case with a **Pattern in the recording**, search for the pattern in **Events** first, then click **Save as case**. See [Recognize a solved problem in a new recording](#knowledge-pattern).
 
 ::: note
@@ -1661,6 +1754,31 @@ A question to the assistant gets on this list by itself when:
 ::: tip
 Look at this list once a week with your team. It says what to write down next.
 :::
+
+## Archive: answers of deleted recordings {#knowledge-archive}
+
+Recordings are large, so they are [deleted](#expiry) after some time. What the assistant has found in them is small, and stays. There is no limit of time, unless your administrator has set one.
+
+![The archive with two answers](knowledge-archive.png)
+
+1. Click **Archive** in **Knowledge**. You only see it if something is in there.
+2. Type words into the search: from the question, a cause, a signal, a file name or a person. Or click **Confirmed** or **Not confirmed** to see only these.
+3. Click an answer to read it.
+
+![An answer whose recording was deleted](archived-answer.png)
+
+You see the question, the causes with what people have said about them, all steps with their results, and the names of the signals. The recording itself, its curves and its frames are gone. If somebody uploads the same file again, there is a link to it.
+
+- Did you find out later what it was? Click **This was it: save as case**, or **It was something else: write a case**.
+- **No case needed** is for an answer that is not about a problem.
+- **Mark as outdated** puts an answer at the end of the list.
+- **Report** shows the answer on one page, to print or save. The bin deletes the answer for good: the person who asked can do this, and everybody who can edit the workspace.
+
+::: note
+The assistant never uses the archive, because an answer that nobody has checked can be wrong. It only learns from the cases that people write.
+:::
+
+An answer comes into the archive when its recording is deleted for good. When you delete a recording yourself, that is after its days in **Recently deleted**. Questions without an answer, and those that somebody has deleted, are not kept. The archive is deleted together with its workspace.
 
 ## Test the assistant with standard questions {#knowledge-standard}
 
@@ -1866,6 +1984,7 @@ The installation, the login and all settings of the server are described in the 
 | Windows that work together | 50 |
 | Values in one export | 10 million |
 | Questions to the assistant | 100 for each recording |
+| Answers in the [archive](#knowledge-archive) | No limit |
 | Knowledge of a workspace | 5,000 entries with 150 million letters together, about 60,000 pages |
 | Cases with a pattern in a workspace | 200 |
 | A document in the knowledge | 50 MB, 5,000 pages |
@@ -1943,6 +2062,9 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 
 **I do not see “Assistant”.**
 : It needs an AI that your administrator has connected, and you must be a [member](#membership). The [knowledge](#knowledge) works without it, under **Share** of the workspace.
+
+**My recording was deleted. Where is the answer of the assistant?**
+: Open **Knowledge** under **Share** of the workspace, and click **Archive**. When you have deleted the recording yourself, the answer comes there after 7 days. Until then, bring the recording back with **Recently deleted**.
 
 **The assistant does not find my signals.**
 : Attach a DBC or ARXML file first. Then look at the top of the answer: if it says **Look only in**, the assistant did not see the other messages. Click **New question**, empty this field, and ask again. If the names are hard to guess, write them into your question, or add a rule such as “KBI_angez is the speed”.

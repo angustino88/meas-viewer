@@ -7,8 +7,9 @@ a case or a rule for it, or closes it."""
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, joinedload
 
-from app.domain.models import Analysis, Gap, Measurement, Status, User, utcnow
+from app.domain.models import Analysis, Gap, Measurement, Outcome, Status, User, utcnow
 from app.services.errors import ServiceError
+from app.services.kept_analyses import all_wrong
 from app.services.workspaces import Access
 
 MOST_SHOWN = 100
@@ -26,11 +27,6 @@ def gap_of(steps: list[dict], result: dict) -> Gap | None:
     return Gap.NOTHING if searches and not helped else None
 
 
-def _all_wrong(a: Analysis) -> bool:
-    causes = (a.result or {}).get("causes", [])
-    return bool(causes) and all(str(n) in a.ruled_out for n in range(len(causes)))
-
-
 def rule_out(
     s: Session, user: User, m: Measurement, a: Analysis, number: int, wrong: bool, note: str
 ) -> None:
@@ -39,16 +35,18 @@ def rule_out(
     s.refresh(a, with_for_update=True)  # two people can do it at the same time
     if a.test_id or a.result is None or not 0 <= number < len(a.result["causes"]):
         raise ServiceError(404, "This cause does not exist.")
-    before = _all_wrong(a)
+    before = all_wrong(a)
     others = {k: x for k, x in a.ruled_out.items() if k != str(number)}
     if wrong:
         said = {"by": user.display_name, "note": note.strip(), "at": utcnow().isoformat()}
         others[str(number)] = said
     a.ruled_out = others
-    if _all_wrong(a) and not before:
+    if all_wrong(a) and not before:
         a.gap = Gap.WRONG
-    elif a.gap == Gap.WRONG and not _all_wrong(a):
+    elif a.gap == Gap.WRONG and not all_wrong(a):
         a.gap = gap_of(a.steps, a.result)
+    if a.outcome != Outcome.CONFIRMED:
+        a.outcome = Outcome.WRONG if all_wrong(a) else Outcome.OPEN
 
 
 def _searched(steps: list[dict]) -> list[str]:

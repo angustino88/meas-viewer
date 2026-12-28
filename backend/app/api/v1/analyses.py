@@ -3,10 +3,26 @@ services/agent.py. The proxy in front waits longer for addresses with /ai/."""
 
 from fastapi import APIRouter, Response
 
-from app.api.deps import CurrentUser, Db, Storage, needs, ready_measurement
-from app.api.schemas import AnalysisIn, AnalysisNext, AnalysisOut, AnalysisRow, RuleOutIn
-from app.domain.models import Analysis, User
-from app.services import agent, open_questions, roles
+from app.api.deps import (
+    CurrentUser,
+    Db,
+    Storage,
+    editable_measurement,
+    needs,
+    ready_measurement,
+    require_ready,
+)
+from app.api.schemas import (
+    AnalysisIn,
+    AnalysisNext,
+    AnalysisOut,
+    AnalysisRow,
+    RuleOutIn,
+    SettledIn,
+)
+from app.domain.models import Analysis, Measurement, User
+from app.services import agent, kept_analyses, open_questions, roles
+from app.services.workspaces import Access
 
 router = APIRouter(prefix="/measurements/{measurement_id}/ai/analyses", tags=["ai"])
 FOR_MEMBERS = needs(roles.Feature.AI)
@@ -20,10 +36,11 @@ def _row(a: Analysis, user: User) -> dict:
         "by": a.user.display_name,
         "mine": a.user_id == user.id,
         "created_at": a.created_at,
+        "outcome": a.outcome,
     }
 
 
-def _whole(a: Analysis, user: User) -> dict:
+def _whole(s: Db, m: Measurement, a: Analysis, user: User) -> dict:
     return {
         **_row(a, user),
         "tags": a.context.get("tags", []),
@@ -33,6 +50,8 @@ def _whole(a: Analysis, user: User) -> dict:
         "most_steps": agent.MOST_STEPS,
         "result": a.result,
         "ruled_out": a.ruled_out,
+        "case": kept_analyses.case_of(s, Access(s, user).memory(m), a),
+        "cause": a.cause,
     }
 
 
@@ -51,13 +70,13 @@ def ask(measurement_id: str, body: AnalysisIn, s: Db, user: CurrentUser) -> Anal
         s, user, m, body.question, body.where, body.tags, body.signals, body.start_ns, body.end_ns
     )
     s.commit()
-    return AnalysisOut(**_whole(a, user))
+    return AnalysisOut(**_whole(s, m, a, user))
 
 
 @router.get("/{analysis_id}")
 def read(measurement_id: str, analysis_id: str, s: Db, user: CurrentUser) -> AnalysisOut:
     m = ready_measurement(s, measurement_id, user)
-    return AnalysisOut(**_whole(agent.find(s, user, m, analysis_id), user))
+    return AnalysisOut(**_whole(s, m, agent.find(s, user, m, analysis_id), user))
 
 
 @router.post("/{analysis_id}/next", dependencies=[FOR_MEMBERS])
@@ -68,7 +87,7 @@ def go_on(
     m = ready_measurement(s, measurement_id, user)
     wait = agent.advance(s, user, m, agent.find(s, user, m, analysis_id, own=True), storage)
     a = agent.find(s, user, m, analysis_id)
-    return AnalysisNext(**_whole(a, user), wait=wait)
+    return AnalysisNext(**_whole(s, m, a, user), wait=wait)
 
 
 @router.post("/{analysis_id}/stop")
@@ -77,7 +96,7 @@ def stop(measurement_id: str, analysis_id: str, s: Db, user: CurrentUser) -> Ana
     a = agent.find(s, user, m, analysis_id, own=True)
     agent.stop(s, a)
     s.commit()
-    return AnalysisOut(**_whole(a, user))
+    return AnalysisOut(**_whole(s, m, a, user))
 
 
 @router.post("/{analysis_id}/continue", dependencies=[FOR_MEMBERS])
@@ -86,7 +105,7 @@ def resume(measurement_id: str, analysis_id: str, s: Db, user: CurrentUser) -> A
     a = agent.find(s, user, m, analysis_id, own=True)
     agent.go_on(s, a)
     s.commit()
-    return AnalysisOut(**_whole(a, user))
+    return AnalysisOut(**_whole(s, m, a, user))
 
 
 @router.put("/{analysis_id}/causes/{number}")
@@ -98,7 +117,19 @@ def rule_out(
     a = agent.find(s, user, m, analysis_id)
     open_questions.rule_out(s, user, m, a, number, body.ruled_out, body.note)
     s.commit()
-    return AnalysisOut(**_whole(a, user))
+    return AnalysisOut(**_whole(s, m, a, user))
+
+
+@router.put("/{analysis_id}/settled")
+def settle(
+    measurement_id: str, analysis_id: str, body: SettledIn, s: Db, user: CurrentUser
+) -> AnalysisOut:
+    """There is nothing to confirm in this answer, or there is again."""
+    m = require_ready(editable_measurement(s, measurement_id, user))
+    a = agent.find(s, user, m, analysis_id)
+    kept_analyses.settle(a, body.settled)
+    s.commit()
+    return AnalysisOut(**_whole(s, m, a, user))
 
 
 @router.delete("/{analysis_id}", status_code=204)

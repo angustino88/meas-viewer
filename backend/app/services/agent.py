@@ -30,13 +30,14 @@ from app.domain.models import (
     ChannelGroup,
     CheckResult,
     FrameIdSummary,
+    KnowledgeKind,
     Measurement,
     Signal,
     User,
     utcnow,
 )
 from app.processing.formula import FormulaError
-from app.services import agent_tools, ai, auto_checks, open_questions
+from app.services import agent_tools, ai, auto_checks, kept_analyses, knowledge, open_questions
 from app.services.agent_tools import (
     FUNCTION_NAMES,
     Condition,
@@ -155,8 +156,8 @@ original samples, and you get its result in the next turn.
 
 Actions, and the fields that they use:
 - search_knowledge: `text` with the words to look for. Finds passages in the documents, confirmed \
-cases and rules of the team. Names of parts, symptoms and codes of errors work best. Tags in \
-brackets after a title say what it is for, such as a project, a vehicle or a version.
+cases, rules and terms of the team. Names of parts, symptoms and codes of errors work best. Tags \
+in brackets after a title say what it is for, such as a project, a vehicle or a version.
 - find_signals: `text` with words that the names, messages or comments of the wanted signals could \
 contain, also abbreviations and other languages, such as "brake brems pressure druck". One \
 topic at a time. The signals get short names such as S1, which the other actions need.
@@ -195,6 +196,7 @@ such as the four wheel speeds, or a request and the actual value.
 - A limit from the knowledge is better than one that you assume.
 - If the pattern of a solved case is in this recording, check first whether its cause fits here \
 too. The same pattern can have another cause, so look for what speaks against it.
+- A case can say how its cause was proved, and what it was not. Check the same things here.
 - Causes that people have ruled out for this recording were wrong. Look for others.
 - Do not do the same twice. If an action finds nothing, try other words or limits.
 - `notes` are only for you, and you get them back in the next turn: the possible causes, what \
@@ -434,7 +436,11 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
             report = ask_twice(_WRITE, question, _Report, asker)
             result = _checked(report, steps, tools({}), m)
             gap = open_questions.gap_of(steps, result) if place and not testing else None
-            _save(s, analysis_id, state=AnalysisState.DONE, result=result, signals=known, gap=gap)
+            outcome = None if testing else kept_analyses.at_first(result)
+            _save(
+                s, analysis_id, state=AnalysisState.DONE, result=result, signals=known, gap=gap,
+                outcome=outcome,
+            )  # fmt: skip
             return False
         steps.append(_new_step(action, steps))
     step = steps[-1]
@@ -609,7 +615,8 @@ def _known(s: Session, m: Measurement, a: Analysis, tools: Tools) -> list[str]:
             continue
         if not agent_tools.told_of(x.pattern, a.context["where"], tools.may_see):
             continue
-        texts = (f"{k}: {' '.join(x.details[k].split())[:600]}" for k in ("symptom", "cause", "fix")
+        texts = (f"{name}: {' '.join(x.details[k].split())[:600]}"
+                 for k, name in knowledge.FIELDS[KnowledgeKind.CASE].items()
                  if x.details.get(k))  # fmt: skip
         lines.append(
             f"- “{x.title}”. Its pattern “{found['pattern']}” is true {found['total']} times here, "

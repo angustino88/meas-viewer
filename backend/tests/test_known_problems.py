@@ -142,7 +142,7 @@ def test_the_assistant_gets_the_case(client, blf, endpoint):
 
     text = told()
     assert "“Battery”. Its pattern “VehicleSpeed > 10” is true" in text
-    assert "cause: Old battery fix: A new one" in text
+    assert "Cause: Old battery Fix: A new one" in text
     assert "“Battery”" in told(tags=["Model A"])
     assert "“Battery”" not in told(tags=["Model B"])
     assert "“Battery”" not in told(where="CAN 2"), "the AI may not know this signal"

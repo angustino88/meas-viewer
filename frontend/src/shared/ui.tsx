@@ -137,8 +137,9 @@ export function Dialog({ title, actions, open, onClose, className = '', children
     dialog.current!.showModal()
     dialog.current!.querySelector<HTMLElement>('input:not([type=radio]), input:checked, textarea')?.focus() // otherwise the close button gets it. Of radio buttons, the chosen one
   }, [open])
+  // React also tells a dialog when another one inside of it is closed.
   return (
-    <dialog ref={dialog} className={`dialog ${className}`} aria-labelledby={id} onClose={onClose} onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    <dialog ref={dialog} className={`dialog ${className}`} aria-labelledby={id} onClose={(e) => { if (e.target === e.currentTarget) onClose() }} onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div>
         <header>
           <h2 id={id}>{title}</h2>

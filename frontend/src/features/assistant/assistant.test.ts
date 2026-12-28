@@ -4,7 +4,6 @@ import { useEvents } from '../analysis/events'
 import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
 import { accept, caseOf, lookingAt, offerText, readable } from './assistant'
-import { reportName, reportPage } from './report'
 
 vi.mock('../../api/client', () => ({ api: {}, ApiError: Error }))
 
@@ -55,7 +54,7 @@ it('starts with what the user looks at', () => {
 })
 
 const analysis: Analysis = {
-  id: 'x', question: 'Why <b>slow</b>?', state: 'done', by: 'Ann', mine: true, created_at: '2026-12-01T10:00:00Z', tags: ['ID.4', '<b>'], where: 'ESP*, <b>', error: null, most_steps: 12, ruled_out: { 1: { by: 'Bob', note: 'The <i>pump</i> is new', at: '2026-12-02T10:00:00Z' } },
+  id: 'x', question: 'Why <b>slow</b>?', state: 'done', by: 'Ann', mine: true, created_at: '2026-12-01T10:00:00Z', tags: ['ID.4', '<b>'], where: 'ESP*, <b>', outcome: 'open', case: null, cause: null, error: null, most_steps: 12, ruled_out: { 1: { by: 'Bob', note: 'The <i>pump</i> is new', at: '2026-12-02T10:00:00Z' } },
   steps: [{ id: 'E1', title: 'Statistics', why: 'To see it', detail: 'EngineSpeed', state: 'done', text: '<script>alert(1)</script>', signals: ['a'], ranges: [], sources: [], recordings: [{ name: 'R1', id: 'm2', filename: 'b&b.blf' }] }],
   result: {
     summary: 'It is "slow".', open: [], offers: [events],
@@ -64,21 +63,14 @@ const analysis: Analysis = {
   },
 }
 
-it('makes a page of the report in which no text is code', () => {
-  const page = reportPage(analysis, 'a<i>.blf', groups)
-  expect(page).not.toMatch(/<script|<b>slow|<i>/)
-  for (const text of ['&lt;script&gt;', 'a&lt;i&gt;.blf', 'R1: b&amp;b.blf', 'Air leak <span class="muted">(likely)</span>', 'href="#E1"', 'No evidence in this recording.', 'Search events: Engine State = Running']) expect(page).toContain(text)
-  expect(page.indexOf('Replace the hose')).toBeLessThan(page.indexOf('Further tests'))
-  expect(page).toContain('Knowledge for ID.4, &lt;b&gt;')
-  expect(page).toContain('Look only in ESP*, &lt;b&gt;')
-  expect(reportPage({ ...analysis, where: '' }, 'a.blf', groups)).not.toContain('Look only in')
-  expect(page).toContain('Fuel <span class="muted">(ruled out)</span></h3><p class="lines">Not it, says Bob: The &lt;i&gt;pump&lt;/i&gt; is new</p>')
-  expect(page).not.toContain('What is still open')
-  expect(reportPage({ ...analysis, result: null }, 'a.blf', groups)).toContain('What the assistant has done')
-  expect(reportName('drive.1.blf', 'Why does it  stall? Ü!')).toBe('drive.1_why_does_it_stall_ü.html')
-  expect(reportName('drive.blf', '???')).toBe('drive_report.html')
-})
-
 it('starts a case with what was confirmed', () => {
-  expect(caseOf(analysis.question, analysis.result!, 0)).toEqual({ kind: 'case', title: 'Air leak', symptom: 'Why <b>slow</b>?', cause: 'Air leak\nThe speed drops.', fix: 'Replace the hose' })
+  expect(caseOf(analysis, 0)).toEqual({
+    kind: 'case', title: 'Air leak', symptom: 'Why <b>slow</b>?', cause: 'Air leak\nThe speed drops.', fix: 'Replace the hose', cause_number: 0,
+    proof: 'Statistics: EngineSpeed', not_it: 'Fuel: The <i>pump</i> is new', // and not who has said it, because the AI reads it
+  })
+  const search = { conditions: [], match: 'all' as const, least_ns: 0, total: 3 }
+  const found = caseOf({ ...analysis, steps: [{ ...analysis.steps[0]!, search }], ruled_out: { 0: { by: 'Bob', note: '', at: '' } } }, 0)
+  expect([found.proof, found.not_it]).toEqual(['Statistics: EngineSpeed (found 3 times)', ''])
+  const sources = [{ name: 'K1', id: 'k', kind: 'case' as const, title: 'Air leak', page: null, part: 0 }]
+  expect(caseOf({ ...analysis, steps: [{ ...analysis.steps[0]!, sources }] }, 0).proof).toBe('') // of another vehicle
 })

@@ -26,6 +26,7 @@ from app.services import (
     diagnostics,
     examples,
     jobs,
+    kept_analyses,
     names,
     uds_signals,
     usage,
@@ -176,4 +177,5 @@ def _delete(job_id: str, measurement_id: str) -> None:
     get_storage().delete_measurement(measurement_id)
     with session_scope() as s:
         if m := s.get(Measurement, measurement_id):
+            kept_analyses.keep(s, m)
             s.delete(m)
