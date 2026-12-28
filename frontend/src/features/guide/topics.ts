@@ -198,6 +198,7 @@ export const TOPICS: Topic[] = [
     tips: [
       '**Side by side**, or `Shift` `P`, shows the video of the recording next to the car. Both play together.',
       'Point at an object to see which signals it comes from. A click opens them in the list, and from there they go into the graph.',
+      'Click the name of an input, such as **Speed**, to see what it is, which unit it needs, and how to find the right signal.',
       '**Large window** above the list of signals shows all inputs in several columns. **Find an input or a signal** shows only those that fit.',
       '**Save mapping** gives a table for Excel with every input. Write the names of your signals in it, then use **Load mapping**. One row with `Obj{n}_DistX` is enough for all objects.',
       'For other road users, open **Other road users** under **Signals** and choose the signals of one object. The other objects are found by their names.',

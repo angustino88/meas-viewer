@@ -18,6 +18,8 @@ async function vehicle({ page, open, inside, size, settle, around }, name, secon
   await open(name, { lanes, p1: second, view: [Math.max(second - 15, 0), Math.min(second + 15, 119)], bottom: 'vehicle', list: false, select })
   await inside('features/analysis/vehicle', ({ useVehicle }, state) => useVehicle.setState(state), { view, hidden, whole })
   await higher({ page }, 300)
+  const both = page.getByRole('button', { name: 'Side by side' })
+  if ((await both.getAttribute('aria-pressed')) === 'true') await both.click() // another picture leaves it on, and then there is no room for the list
   await page.waitForSelector('.vehicle-main canvas')
   await before?.()
   await settle()
@@ -759,7 +761,6 @@ export const SCENES = {
   'vehicle-around': (t) => vehicle(t, 'vehicle', 64, { view: 'around' }),
   'vehicle-object': async (t) => {
     await vehicle(t, 'vehicle', 64, { view: 'around' })
-    if ((await t.button('Side by side').getAttribute('aria-pressed')) === 'true') await t.button('Side by side').click() // another picture leaves it on, and then there is no room for the list
     await t.page.waitForSelector('.road-users li li')
     const scene = await t.page.locator('.vehicle-scene').boundingBox()
     const find = async () => { // the car on the right, which two sensors see
@@ -793,6 +794,20 @@ export const SCENES = {
     await t.inside('features/analysis/vehicle', ({ useVehicle }) => useVehicle.setState({ editing: true }))
     return t.around('.vehicle', 0)
   },
+  'vehicle-signals-help': async (t) => {
+    await vehicle(t, 'vehicle', 64, { view: 'around', height: 960 })
+    await t.inside('features/analysis/vehicle', ({ useVehicle }) => useVehicle.setState({ editing: true }))
+    await t.button('Large window').click()
+    const row = t.page.locator('.vehicle-role', { has: t.page.getByRole('button', { name: 'Steering wheel', exact: true }) })
+    await row.getByRole('combobox').click()
+    await t.page.keyboard.type('Obj05_DistX')
+    await t.page.waitForSelector('.picker-list [role=option]:has-text("Obj05_DistX")')
+    await t.page.keyboard.press('Enter')
+    await t.page.waitForSelector('.vehicle-role .error-text')
+    await row.getByRole('button', { name: 'Steering wheel', exact: true }).click()
+    await t.page.waitForSelector('.input-guide')
+    return t.dialog()
+  },
   'vehicle-signals-large': async (t) => {
     await vehicle(t, 'vehicle', 64, { view: 'around', height: 860 })
     await t.inside('features/analysis/vehicle', ({ useVehicle }) => useVehicle.setState({ editing: true }))
@@ -809,11 +824,12 @@ export const SCENES = {
   'vehicle-unit': async (t) => {
     await vehicle(t, 'vehicle', 64, { view: 'around', height: 960 })
     await t.inside('features/analysis/vehicle', ({ useVehicle }) => useVehicle.setState({ editing: true }))
-    await t.page.locator('.vehicle-setup .vehicle-role', { hasText: 'Speed' }).first().locator('button').first().click()
+    await t.page.locator('.vehicle-setup .vehicle-role', { hasText: 'Speed' }).first().getByRole('button', { name: 'What the numbers of Speed mean' }).click()
     const unit = t.page.locator('.meanings').getByLabel('Unit')
     await unit.fill('kmm/h')
     await unit.press('Enter')
     await t.page.waitForSelector('.meanings .error-text')
+    await t.page.locator('.vehicle aside').evaluate((x) => { x.scrollTop += 120 }) // the text below the unit too
     return t.around('.meanings', 8)
   },
 

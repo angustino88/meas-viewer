@@ -17,21 +17,21 @@ import { type FunctionName, FUNCTION_NAMES, FUNCTIONS, type Kind, KIND_NAMES, ty
  */
 const HOST: { input: string; role: VehicleRole; text: string }[] = [
   { input: 'host_vehicle_data.vehicle_motion.velocity.x', role: 'speed', text: 'Speed of the own car. The most accurate one that there is, from a bus or from a control unit' },
-  { input: 'host_vehicle_data.vehicle_motion.orientation_rate.yaw', role: 'yaw_rate', text: 'Yaw rate' },
+  { input: 'host_vehicle_data.vehicle_motion.orientation_rate.yaw', role: 'yaw_rate', text: 'Yaw rate: how fast the car turns around its vertical axis' },
   { input: 'host_vehicle_data.vehicle_motion.acceleration.x', role: 'acceleration_x', text: 'Longitudinal acceleration, positive when the car speeds up. For the speed while all wheels slip' },
   { input: 'host_vehicle_data.vehicle_motion.acceleration.y', role: 'acceleration_y', text: 'Lateral acceleration. For the curves, when there is no yaw rate' },
   { input: 'host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_1.rotation_rate', role: 'wheel_speed_fl', text: 'Front left wheel, as rotation or as speed. Two wheels of an axle are needed, all four are best' },
-  { input: 'host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_0.rotation_rate', role: 'wheel_speed_fr', text: 'Front right wheel' },
-  { input: 'host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_1.rotation_rate', role: 'wheel_speed_rl', text: 'Rear left wheel' },
-  { input: 'host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_0.rotation_rate', role: 'wheel_speed_rr', text: 'Rear right wheel' },
-  { input: 'host_vehicle_data.vehicle_steering.vehicle_steering_wheel.angle', role: 'steering', text: 'Angle of the steering wheel' },
-  { input: 'host_vehicle_data.vehicle_steering.vehicle_steering_wheel.angular_speed', role: 'steering_speed', text: 'How fast the steering wheel is turned, in deg/s' },
+  { input: 'host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_0.rotation_rate', role: 'wheel_speed_fr', text: 'Front right wheel, as rotation or as speed' },
+  { input: 'host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_1.rotation_rate', role: 'wheel_speed_rl', text: 'Rear left wheel, as rotation or as speed' },
+  { input: 'host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_0.rotation_rate', role: 'wheel_speed_rr', text: 'Rear right wheel, as rotation or as speed' },
+  { input: 'host_vehicle_data.vehicle_steering.vehicle_steering_wheel.angle', role: 'steering', text: 'Angle of the steering wheel, not of the front wheels' },
+  { input: 'host_vehicle_data.vehicle_steering.vehicle_steering_wheel.angular_speed', role: 'steering_speed', text: 'How fast the driver turns the steering wheel, in deg/s' },
   { input: 'host_vehicle_data.vehicle_brake_system.pedal_position_brake', role: 'brake', text: 'Brake pedal: its position, its pressure, or whether it is pressed. Values: 1=pressed' },
   { input: 'host_vehicle_data.vehicle_brake_system.brake_pressure', role: 'brake_pressure', text: 'Pressure in the brakes, in bar. It also rises when ACC or AEB brakes. Not from OSI' },
   { input: 'host_vehicle_data.vehicle_brake_system.pedal_pressure', role: 'pedal_pressure', text: 'Brake pressure from the foot of the driver, in bar: often that of the master cylinder. Not from OSI' },
   { input: 'host_vehicle_data.vehicle_powertrain.gear_transmission', role: 'gear', text: 'Gear. Less than 0 is reverse, or Values: 7=reverse' },
-  { input: 'host_vehicle_data.vehicle_localization.geodetic_position.latitude', role: 'latitude', text: 'GPS latitude' },
-  { input: 'host_vehicle_data.vehicle_localization.geodetic_position.longitude', role: 'longitude', text: 'GPS longitude' },
+  { input: 'host_vehicle_data.vehicle_localization.geodetic_position.latitude', role: 'latitude', text: 'GPS latitude: how far north the car is, in degrees with decimals' },
+  { input: 'host_vehicle_data.vehicle_localization.geodetic_position.longitude', role: 'longitude', text: 'GPS longitude: how far east the car is, in degrees with decimals' },
   // OSI has these names in LightState, but only for other vehicles. Those of the single lamps are not from OSI.
   { input: 'host_vehicle_data.light_state.indicator_state', role: 'turn_signal', text: 'Turn signal as one state. Values: 0=off|1=left|2=right|3=hazard' },
   { input: 'host_vehicle_data.light_state.indicator_left', role: 'turn_left', text: 'Left turn lamp: whether it is on. If it flashes in the signal, it flashes in the picture. Not from OSI' },
@@ -74,6 +74,7 @@ const HOST: { input: string; role: VehicleRole; text: string }[] = [
   { input: 'host_vehicle_data.instrument_cluster.power_limited', role: 'power_limited', text: 'Electric car: whether its power is limited' },
   { input: 'host_vehicle_data.instrument_cluster.electric_system_warning', role: 'ev_system', text: 'Electric car: warning lamp of its electric system' },
 ]
+export const textOf = (role: VehicleRole) => HOST.find((x) => x.role === role)!.text
 export const inputOf = (role: VehicleRole) => HOST.find((x) => x.role === role)!.input
 const DATA = 'sensor_data'
 const HOST_DATA = 'host_vehicle_data'

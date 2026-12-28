@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { createContext, type ReactNode, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, type ReactNode, useContext, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import { queryClient } from '../../api/queryClient'
 import type { AiVehicle, Group, SensorOptions, SignalInfo, VehicleOptions, VehicleSetup as Setup } from '../../api/types'
@@ -11,6 +11,7 @@ import { signalsOf } from '../workspace/compare'
 import { AiWaiting } from './AiWaiting'
 import { AiWhere } from './AiWhere'
 import { askInputs, labelOf, missedOf, signalOf, useAi, withInputs } from './ai'
+import { guideOf, unitProblem } from './inputGuide'
 import { MeaningEditor } from './MeaningEditor'
 import { AiRecording, SignalPicker } from './SignalPicker'
 import { adjustText, canMove, chosenSignals, DASHBOARD_ROLES, type Draft, firstOffered, hasWheels, knownInputs, LAMP_OF, namesOf, offeredBy, offeredNames, partOf, ROLES, sameSetup, useVehicle } from './vehicle'
@@ -47,6 +48,8 @@ const useFind = () => {
   const { words, within } = useContext(Find)
   return { finding: words.length > 0, fits: (...texts: (string | undefined)[]) => { const all = [within, ...texts].join(' ').toLowerCase(); return words.every((w) => all.includes(w)) } }
 }
+/** The input that is explained. Only one, or they would lie above each other. */
+const Explained = createContext<[string | null, (id: string | null) => void]>([null, () => {}])
 /** What is in it also has this title for the search. */
 function Within({ title, children }: { title: string; children: ReactNode }) {
   const { words, within } = useContext(Find)
@@ -74,6 +77,7 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
   // The same element is in the panel and above everything, so nothing is lost when it changes: open groups, and the AI that is still looking.
   const box = useRef<HTMLDialogElement>(null)
   const [large, setLarge] = useState(false)
+  const explained = useState<string | null>(null)
   useEffect(() => { if (large) box.current!.showModal(); else box.current!.close() }, [large])
   const known = knownInputs(offered, current.signals)
   /** Another signal for these inputs. What a mapping changed at the old one does not count for it. */
@@ -120,7 +124,7 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
     change({ ...without(current, (key) => isAround(key) && splitKey(key).sensor === sensor), options: { ...current.options, sensors: rest } })
   }
   const row = ({ role, label }: (typeof ROLES)[number]) => (
-    <Row key={role} label={label} title={inputOf(role)} groups={groups} value={chosen.get(role) ?? null} note={adjustText(current.adjust[role])} edit={() => edit(role, label)}
+    <Row key={role} input={role} unit={current.adjust[role]?.unit} label={label} title={inputOf(role)} groups={groups} value={chosen.get(role) ?? null} note={adjustText(current.adjust[role])} edit={() => edit(role, label)}
       onPick={(s) => put((key) => key === role, { [role]: s.id })} onClear={() => put((key) => key === role, {})} />
   )
   const lamps = ROLES.filter(({ role }) => role in LAMP_OF)
@@ -131,6 +135,7 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
   return (
     <AiRecording value={measurementId}>
     <Find value={find}>
+    <Explained value={explained}>
     {/* React also tells a dialog when another one inside of it is closed. */}
     <dialog ref={box} className="vehicle-setup-box" role={large ? 'dialog' : 'group'} aria-label="Signals of the car" onClose={(e) => { if (e.target === e.currentTarget) setLarge(false) }} onClick={(e) => { if (large && e.target === e.currentTarget) setLarge(false) }}>
     <div className={`vehicle-setup${finding ? ' finding' : ''}`}>
@@ -179,6 +184,7 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
           <ul>{problems.slice(0, 100).map((x) => <li key={x}>{x}</li>)}</ul>
         </div>
       )}
+      {!finding && <p className="muted small">Click the name of an input, such as <b>Speed</b>: it says what it is, which unit it needs, and how to find the right signal.</p>}
       <p className="vehicle-nothing muted">No input and no chosen signal has this name.</p>
       <div className="vehicle-inputs">{ROLES.filter(({ role }) => !(role in LAMP_OF) && !DASHBOARD_ROLES.has(role)).map(row)}</div>
       <Fold title="Lamps of the car" note={String(lamps.filter(({ role }) => chosen.has(role)).length || 'none')}>{lamps.map(row)}</Fold>
@@ -218,6 +224,7 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
       </div>
     </div>
     </dialog>
+    </Explained>
     </Find>
     </AiRecording>
   )
@@ -321,7 +328,7 @@ function Values({ kind, n = '', ...props }: PartProps & { kind: KindName; n?: st
     const pick = (s: SignalInfo) => put(mine, numbered ? Object.fromEntries([...others(byId.get(s.id)!, groups, listed)].map(([i, x]) => [keyFor(kind, i, value, sensor), x.signal.id])) : { [key]: s.id })
     const note = [all.size > 1 && `${all.size} of them`, first && adjustText(adjust[key])].filter(Boolean).join(', ')
     return (
-      <Row key={key} label={label} title={`${text}\n${inputFor(kind, numbered && !listed ? '{n}' : n, value, sensor)}`} groups={groups} value={byId.get(first?.[1] ?? '')?.signal ?? null} note={note} edit={() => edit(key, label)} onPick={pick} onClear={() => put(mine, {})} />
+      <Row key={key} input={key} unit={adjust[key]?.unit} label={label} title={`${text}\n${inputFor(kind, numbered && !listed ? '{n}' : n, value, sensor)}`} groups={groups} value={byId.get(first?.[1] ?? '')?.signal ?? null} note={note} edit={() => edit(key, label)} onPick={pick} onClear={() => put(mine, {})} />
     )
   }
   const more = values.filter(([, x]) => x.more)
@@ -390,18 +397,52 @@ function Lines(props: PartProps) {
   )
 }
 
-function Row({ label, title, groups, value, note, edit, onPick, onClear }: { label: string; title?: string; groups: Group[]; value: SignalInfo | null; note?: string; edit: () => ReactNode; onPick: (signal: SignalInfo) => void; onClear: () => void }) {
+/** What somebody has to know to choose the right signal. */
+function About({ input, file, value, id, onClose }: { input: string; file: string; value: SignalInfo | null; id: string; onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  // In the large window it lies above the next rows. In the panel, the name stays visible, too.
+  useEffect(() => {
+    const [mine, row, dialog] = [box.current!, box.current!.parentElement!, box.current!.closest('dialog')!]
+    const above = dialog.matches(':modal')
+    ;(above ? mine : row).scrollIntoView({ block: 'nearest' })
+    if (!above) return
+    // It can cover the next name, so a click anywhere else closes it. In its own row, a signal can be chosen meanwhile.
+    const stop = new AbortController()
+    document.addEventListener('pointerdown', (e) => { if (!row.contains(e.target as Node)) onClose() }, { signal: stop.signal })
+    dialog.addEventListener('cancel', (e) => { if (e.target === dialog) { e.preventDefault(); onClose() } }, { signal: stop.signal }) // Esc
+    return () => stop.abort()
+  }, [])
+  const { what, units, use, right, wrong, names } = guideOf(input)
+  const rows = [['What it is', what], ['Unit', units], ['Used for', use], ['How to recognize it', right], ['Do not confuse with', wrong], ['Often called', names]] as const
+  return (
+    <div ref={box} className="input-guide" id={id}>
+      <dl>
+        {rows.map(([name, text]) => text && <div key={name}><dt>{name}</dt><dd>{text.split('**').map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x))}</dd></div>)}
+        {value && <div><dt>Your signal</dt><dd>{value.name}{value.unit && `, in ${value.unit}`}{value.comment && <>. The file says: “{value.comment}”</>}</dd></div>}
+        <div><dt>In a mapping</dt><dd><code>{file}</code></dd></div>
+      </dl>
+    </div>
+  )
+}
+
+function Row({ input, unit, label, title, groups, value, note, edit, onPick, onClear }: { input: string; unit?: string; label: string; title?: string; groups: Group[]; value: SignalInfo | null; note?: string; edit: () => ReactNode; onPick: (signal: SignalInfo) => void; onClear: () => void }) {
   const [open, setOpen] = useState(false)
-  if (!useFind().fits(label, title, value?.name)) return null
+  const id = useId()
+  const [explained, explain] = useContext(Explained)
+  const told = explained === id
+  const guide = useMemo(() => guideOf(input), [input])
+  if (!useFind().fits(label, title, guide.names, value?.name)) return null
+  const problem = value && unitProblem(input, unit?.trim() || value.unit)
   return (
     <div className="vehicle-input">
-      <div className="vehicle-role" title={title}>
-        <span>{label}</span>
+      <div className="vehicle-role">
+        <span><button type="button" className="input-name" aria-expanded={told} aria-controls={told ? id : undefined} title={`${guide.what.replaceAll('**', '')}\nClick for the unit, and how to find the right signal`} onClick={() => explain(told ? null : id)}>{label}</button>{guide.unit && <span className="muted"> {guide.unit}</span>}</span>
         <SignalPicker groups={groups} value={value} onPick={onPick} />
         <IconButton icon="edit" label={`What the numbers of ${label} mean`} aria-expanded={open && !!value} disabled={!value} onClick={() => setOpen(!open)} />
         <IconButton icon="close" label={`No signal for ${label}`} disabled={!value} onClick={onClear} />
-        {value && note && <small className="muted">{note}</small>}
+        {(problem || (value && note)) && <small className={problem ? 'error-text' : 'muted'}>{[problem, note].filter(Boolean).join(' ')}</small>}
       </div>
+      {told && <About id={id} input={input} file={title!.split('\n').at(-1)!} value={value} onClose={() => explain(null)} />}
       {open && value && edit()}
     </div>
   )

@@ -1160,8 +1160,8 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .vehicle-setup-box:modal .vehicle-inputs > :is(p, details, .vehicle-parts) { grid-column: 1 / -1; }
 .vehicle-setup-box:modal .vehicle-files button { flex: none; padding: 0 14px; }
 .vehicle-setup-box:modal .vehicle-role > span:first-child { width: 168px; }
-.vehicle-setup-box:modal .vehicle-role > small { margin-left: 174px; }
-.vehicle-setup-box:modal .meanings .vehicle-role > small { margin-left: 0; }
+.vehicle-setup-box:modal .vehicle-role > small { flex-basis: calc(100% - 174px); margin-left: 174px; }
+.vehicle-setup-box:modal .meanings .vehicle-role > small { flex-basis: 100%; margin-left: 0; }
 .vehicle-setup-box:modal form.vehicle-role { max-width: 560px; }
 .vehicle-setup-box:modal .meanings form.vehicle-role { max-width: none; }
 .vehicle-setup-box:modal .vehicle-buttons { bottom: 0; align-self: end; }
@@ -1170,17 +1170,28 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .vehicle-setup-box + .vehicle-values { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--grid); }
 .vehicle-role { display: flex; align-items: center; gap: 6px; }
 .vehicle-role > span:first-child { flex: none; width: 104px; }
+.input-name { min-height: 0; height: auto; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; white-space: normal; text-decoration: underline dotted var(--text-2); text-underline-offset: 3px; cursor: help; }
+.input-name:is(:hover, [aria-expanded='true']) { text-decoration-style: solid; }
+.input-guide { padding: 6px 8px; background: var(--chrome); border: 1px solid var(--line); border-radius: 4px; }
+.vehicle-input:has(> .input-guide) { scroll-margin: 52px 0; }
+.input-guide code { font-size: 12px; }
+.vehicle-setup-box:modal .vehicle-input { position: relative; }
+.vehicle-setup-box:modal .input-guide { position: absolute; z-index: 1; top: calc(100% + 4px); left: 0; right: 0; scroll-margin: 70px 0; padding: 10px 12px; background: var(--plot); border-color: var(--text-2); box-shadow: 0 6px 24px rgb(0 0 0 / 22%); }
+.input-guide dl { display: grid; gap: 4px; margin: 0; }
+.input-guide dl > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px; }
+.input-guide dt { color: var(--text-2); }
+.input-guide dd { margin: 0; overflow-wrap: anywhere; }
 .vehicle-role > select { flex: 1; min-width: 0; }
 .vehicle-role > input { width: 70px; }
 .vehicle-role > input.sensor-name { flex: 1; min-width: 0; width: auto; }
 .vehicle-role > input[aria-invalid='true'] { border-color: var(--critical); }
 .vehicle-role:has(> small) { flex-wrap: wrap; }
 .vehicle-role:has(> small) > :nth-child(2) { flex: 1 1 0; min-width: 0; }
-.vehicle-role > small { flex: 1 0 100%; margin: -4px 0 2px 110px; overflow-wrap: anywhere; }
+.vehicle-role > small { flex: 1 0 calc(100% - 110px); margin: -4px 0 2px 110px; overflow-wrap: anywhere; }
 .meanings { display: grid; gap: 4px; margin: 0 0 4px; padding: 6px 8px; background: var(--chrome); border: 1px solid var(--line); border-radius: 4px; }
 .meanings p { margin: 2px 0; }
 .meanings .vehicle-role > span:first-child { width: 96px; }
-.meanings .vehicle-role > small { margin: 0 0 2px; font-size: 13px; }
+.meanings .vehicle-role > small { flex-basis: 100%; margin: 0 0 2px; font-size: 13px; }
 .meanings .vehicle-role:has(> small) > input { flex: none; width: 70px; }
 .meaning { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 6px; align-items: center; }
 .meaning > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1249,7 +1260,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .vehicle-sensor > details { margin-left: 10px; }
 .vehicle-sensor > header + details { padding-top: 0; border-top: 0; }
 .road-users b .muted { font-weight: 400; }
-.vehicle-buttons { position: sticky; bottom: -12px; display: flex; justify-content: flex-end; gap: 8px; padding: 6px 0 10px; background: var(--plot); }
+.vehicle-buttons { position: sticky; z-index: 1; bottom: -12px; margin-left: -2px; display: flex; justify-content: flex-end; gap: 8px; padding: 6px 0 10px; background: var(--plot); }
 
 /* The probes: a caliper over all lanes */
 .probe-layer { position: absolute; top: 0; bottom: 24px; z-index: 5; pointer-events: none; }

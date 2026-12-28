@@ -1308,6 +1308,26 @@ You do this once for each kind of car.
 
 ![The signals of the car, and the picture that they give](vehicle-signals.png)
 
+**Which signal is the right one?** Click the name of an input, such as **Steering wheel**. Below it you read:
+
+| Line | What it says |
+|---|---|
+| **What it is** | What this input means |
+| **Unit** | The units that are possible, and which one is used when the signal has none |
+| **Used for** | What Meadas does with it, and what is missing without it |
+| **How to recognize it** | How the right signal looks in the graph: usual numbers, and which side is positive |
+| **Do not confuse with** | Signals with similar names that mean something else. Do not choose these |
+| **Often called** | Usual names, also German ones |
+| **Your signal** | The signal that you have chosen, its unit, and its comment in the DBC file |
+| **In a mapping** | The name of the input in a mapping file |
+
+![What the steering wheel is, and a signal with a wrong unit](vehicle-signals-help.png)
+
+- Click the name again to close it. In the large window, `Esc` or a click anywhere else closes it too.
+- The usual unit is behind the name of each input that is measured.
+- **A wrong unit:** when the signal has a unit that cannot be right, such as `Nm` for an angle, a red text says so. Choose another signal. If only the unit in the file is wrong, correct it with the pencil.
+- When you are not sure, look at the signal in the graph and compare it with **How to recognize it**.
+
 **More room.** Click **Large window** above the list. All inputs are then side by side, in several columns.
 
 ![The signals of the car in the large window](vehicle-signals-large.png)
@@ -1315,7 +1335,7 @@ You do this once for each kind of car.
 - **Check the picture** goes back to the car. What you have changed stays, but it is not kept until you click **Keep these signals**.
 - `Esc` or the cross goes back too.
 
-**Find one input.** Write a part of its name into **Find an input or a signal**, such as `steering`. Only the inputs that fit are shown, also those in closed groups. The name of a chosen signal works too: it shows what the signal is used for.
+**Find one input.** Write a part of its name into **Find an input or a signal**, such as `steering`. Only the inputs that fit are shown, also those in closed groups. The usual names of a signal work too, such as `Gierrate`, and the name of a chosen signal: it shows what the signal is used for.
 
 ![Only the inputs about steering](vehicle-signals-find.png)
 
