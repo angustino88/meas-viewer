@@ -11,6 +11,8 @@ import { checksTable, csvText, findingsTable, messagesTable } from './busTable'
 import { ChosenList, ColumnsButton } from './ChosenList'
 import { ChecksumDialog } from './ChecksumDialog'
 import { CheckNamesDialog } from './CheckNamesDialog'
+import { ManyChecksumsDialog } from './ManyChecksumsDialog'
+import type { ManyStart } from './manyChecksums'
 import { showRange } from './events'
 import { listTable, type TableColumn, useSortedBy } from './listTable'
 import { followInTrace, showInTrace, wantsWindow } from '../trace/window'
@@ -26,6 +28,7 @@ const chosenMessages = (all: MessageRow[], bus: BusState) => all.filter((m) => m
 /** Lost frames, counters, checksums, invalid values, errors and load. The DBC says what is a counter, a checksum or an invalid value. */
 export function BusPanel({ measurementId, filename, groups, mine }: { measurementId: string; filename: string; groups: Group[]; mine: boolean }) {
   const [naming, setNaming] = useState(false)
+  const [many, setMany] = useState<ManyStart | 'empty' | null>(null)
   const client = useQueryClient()
   const bus = useBus()
   const queryKey = ['bus', measurementId]
@@ -98,6 +101,7 @@ export function BusPanel({ measurementId, filename, groups, mine }: { measuremen
         {bus.view === 'findings' && isShortened(data, bus.limit) && <span className="muted small">Only the 100 longest of each kind and message are listed.</span>}
         {bus.view !== 'load' && (
           <div className="tools-end">
+            {mine && bus.view === 'checks' && <button type="button" title="One algorithm for the checksums of many messages, or of all" onClick={() => setMany('empty')}>Apply an algorithm</button>}
             {mine && <button type="button" title="Which signals of the databases are live counters and checksums" onClick={() => setNaming(true)}>Counter and CRC names</button>}
             {bus.view === 'findings' ? <ColumnsButton of={FINDINGS} /> : bus.view === 'checks' ? <ColumnsButton of={CHECKS} /> : <ColumnsButton of={MESSAGES} />}
             <IconButton icon="download" label="Save this list as a CSV file" onClick={() => save(data)} />
@@ -105,8 +109,9 @@ export function BusPanel({ measurementId, filename, groups, mine }: { measuremen
         )}
       </div>
       <CheckNamesDialog open={naming} onClose={() => setNaming(false)} measurementId={measurementId} groups={groups} />
+      <ManyChecksumsDialog start={many} onClose={() => setMany(null)} bus={data} measurementId={measurementId} />
       {bus.view === 'findings' && <Findings all={findings} groups={groups} />}
-      {bus.view === 'checks' && <Checks bus={data} groups={groups} measurementId={measurementId} mine={mine} />}
+      {bus.view === 'checks' && <Checks bus={data} groups={groups} measurementId={measurementId} mine={mine} onMany={setMany} />}
       {bus.view === 'messages' && <Messages bus={data} findings={findings} />}
       {bus.view === 'load' && <Loads bus={data} />}
     </div>
@@ -207,7 +212,7 @@ const CHECKS = listTable('checks', {
   result: { title: 'Result', always: true, width: 'minmax(220px, 2fr)', hint: 'Click a row to go to the first fault' },
 })
 
-function Checks({ bus, groups, measurementId, mine }: { bus: BusHealth; groups: Group[]; measurementId: string; mine: boolean }) {
+function Checks({ bus, groups, measurementId, mine, onMany }: { bus: BusHealth; groups: Group[]; measurementId: string; mine: boolean; onMany: (start: ManyStart) => void }) {
   const [shown, setShown] = useState<ChecksumOf | null>(null)
   const drawn = useWorkspace((s) => s.signals)
   const filter = useBus()
@@ -230,7 +235,7 @@ function Checks({ bus, groups, measurementId, mine }: { bus: BusHealth; groups: 
             result: c.state === 'wrong' || c.state === 'lost' ? <b className="error-text" title={c.result}>{c.result}</b> : <span className={c.state === 'unknown' ? 'muted' : 'good'} title={c.result}>{c.result}</span>,
           }
         }} />
-      <ChecksumDialog of={shown} onClose={() => setShown(null)} measurementId={measurementId} groups={groups} mine={mine} />
+      <ChecksumDialog of={shown} onClose={() => setShown(null)} onMany={onMany} measurementId={measurementId} groups={groups} mine={mine} />
     </>
   )
 }

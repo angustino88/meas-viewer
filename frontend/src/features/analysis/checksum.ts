@@ -25,13 +25,16 @@ export function isNamed(typed: string, name: string): boolean {
   return createSearch(typed, { mode: 'wildcards', matchCase: false, comments: false }).test({ name })
 }
 
+/** The message of J1939 without its sender, as the backend compares it: EEC1 for "EEC1 (SA 0x00)". */
+export const messageName = (shown: string) => shown.replace(/ \(SA 0x[0-9A-F]{2}\)$/, '')
+
 /** What the user has chosen for this signal: the first one that fits, as in the backend. */
 export const useFor = (uses: AlgorithmUse[], message: string, signal: string) =>
-  uses.find((u) => isNamed(u.signal, signal) && (!u.message.trim() || isNamed(u.message, message))) ?? null
+  uses.find((u) => isNamed(u.signal, signal) && (!u.message.trim() || isNamed(u.message, messageName(message)))) ?? null
 
 /** The signals of the DBC files that a message and a signal name choose. */
 export const chosenBy = ({ message, signal }: Pick<AlgorithmUse, 'message' | 'signal'>, groups: Group[]): string[] => [
-  ...new Set(groups.filter((g) => g.kind === 'decoded' && (!message.trim() || isNamed(message, g.name))).flatMap((g) => g.signals.filter((s) => isNamed(signal, s.name)).map((s) => `${g.name}.${s.name}`))),
+  ...new Set(groups.filter((g) => g.kind === 'decoded' && (!message.trim() || isNamed(message, messageName(g.name)))).flatMap((g) => g.signals.filter((s) => isNamed(signal, s.name)).map((s) => `${g.name}.${s.name}`))),
 ]
 
 /** With this use instead of the old one for the signal. A new one is first, so that it counts. */

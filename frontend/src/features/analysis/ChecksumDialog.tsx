@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { type FormEvent, useState } from 'react'
 import { api } from '../../api/client'
 import type { Algorithm, Group } from '../../api/types'
 import { channelName, idText } from '../../shared/buses'
@@ -7,19 +7,20 @@ import { formatCount, formatSeconds } from '../../shared/format'
 import { Dialog, Notice, Spinner } from '../../shared/ui'
 import { spaceOf } from '../spaces/spaces'
 import { type ChecksumOf } from './bus'
-import { chosenBy, PARTS, placeOf, useFor, withAlgorithm, withUse } from './checksum'
+import { chosenBy, messageName, placeOf, useFor, withAlgorithm, withUse } from './checksum'
+import { AlgorithmSelect, AUTOMATIC, FormulaField, type Names, NEW, ProtectedBytes, readByte, useTried, ValueFields } from './checksumFields'
+import type { ManyStart } from './manyChecksums'
 
 /** Shows how a checksum is calculated, with real frames. The user can choose a standard, or add an algorithm. */
-export function ChecksumDialog({ of, onClose, measurementId, groups, mine }: { of: ChecksumOf | null; onClose: () => void; measurementId: string; groups: Group[]; mine: boolean }) {
+export function ChecksumDialog({ of, onClose, onMany, measurementId, groups, mine }: { of: ChecksumOf | null; onClose: () => void; onMany: (start: ManyStart) => void; measurementId: string; groups: Group[]; mine: boolean }) {
   return (
     <Dialog title={of ? `Checksum ${of.message}.${of.signal}` : ''} open={!!of} onClose={onClose} className="checksum-dialog">
-      {of && <Loaded of={of} measurementId={measurementId} groups={groups} mine={mine} done={onClose} />}
+      {of && <Loaded of={of} measurementId={measurementId} groups={groups} mine={mine} done={onClose} onMany={(start) => { onClose(); onMany(start) }} />}
     </Dialog>
   )
 }
 
-type Names = Awaited<ReturnType<typeof api.checkNames>>
-interface Props { of: ChecksumOf; measurementId: string; groups: Group[]; mine: boolean; done: () => void }
+interface Props { of: ChecksumOf; measurementId: string; groups: Group[]; mine: boolean; done: () => void; onMany: (start: ManyStart) => void }
 
 function Loaded(props: Props) {
   const workspace = spaceOf(props.measurementId)
@@ -28,23 +29,7 @@ function Loaded(props: Props) {
   return names.data ? <Form names={names.data} workspace={workspace} {...props} /> : <Spinner label="Loading" />
 }
 
-const NEW = '\n' // no name of an algorithm
-const AUTOMATIC = ''
-
-/** What is tried with the recording, once the user stops typing. */
-function useTried<T>(now: T): [tried: T, waiting: boolean] {
-  const text = JSON.stringify(now)
-  const [tried, setTried] = useState(text)
-  useEffect(() => {
-    const timer = setTimeout(() => setTried(text), 300)
-    return () => clearTimeout(timer)
-  }, [text])
-  return [JSON.parse(tried) as T, tried !== text]
-}
-
-const readByte = (text: string) => (/^\d+$/.test(text.trim()) ? Number(text) : null)
-
-function Form({ of, names, workspace, measurementId, groups, mine, done }: Props & { names: Names; workspace: string | null }) {
+function Form({ of, names, workspace, measurementId, groups, mine, done, onMany }: Props & { names: Names; workspace: string | null }) {
   const client = useQueryClient()
   const old = mine ? useFor(names.uses, of.message, of.signal) : null
   const [chosen, setChosen] = useState(old?.algorithm ?? AUTOMATIC)
@@ -52,9 +37,8 @@ function Form({ of, names, workspace, measurementId, groups, mine, done }: Props
   const [values, setValues] = useState(old?.values ?? of.values)
   const [first, setFirst] = useState(String((old ?? of).first ?? ''))
   const [last, setLast] = useState(String((old ?? of).last ?? ''))
-  const [message, setMessage] = useState(old ? old.message : of.message)
+  const [message, setMessage] = useState(old ? old.message : messageName(of.message))
   const [signal, setSignal] = useState(old?.signal ?? of.signal)
-  const text = useRef<HTMLTextAreaElement>(null)
 
   const own = names.algorithms.find((a) => a.name === chosen)
   const known = names.known.find((k) => k.name === chosen)
@@ -99,11 +83,6 @@ function Form({ of, names, workspace, measurementId, groups, mine, done }: Props
   const write = (next: Partial<Algorithm>) => { setDrafts({ ...drafts, [chosen]: { name, formula, ...next } }); save.reset() }
   /** Starts a new algorithm with the formula that is shown. */
   const copy = (from = formula) => { setDrafts({ ...drafts, [NEW]: { name: '', formula: from } }); setChosen(NEW); save.reset() }
-  function insert(part: string) {
-    const { selectionStart: from, selectionEnd: to } = text.current!
-    write({ formula: formula.slice(0, from) + part + formula.slice(to) })
-    requestAnimationFrame(() => { text.current?.focus(); text.current?.setSelectionRange(from + part.length, from + part.length) })
-  }
   const others = own ? names.uses.filter((u) => u.algorithm === own.name && u !== old) : []
   const signals = chosenBy({ message, signal }, groups)
   const about = found ? (of.from_file ? 'The ARXML file says how this checksum is calculated: its end-to-end protection has the profile, the Data ID and the protected bytes.' : of.formula ? 'The viewer has found this by itself. Its constant stands for the start value, the final XOR and the Data ID together.' : 'The viewer does not know how this checksum is calculated. Choose an algorithm, or add the one of your customer.')
@@ -114,41 +93,21 @@ function Form({ of, names, workspace, measurementId, groups, mine, done }: Props
     <form onSubmit={submit}>
       <div className="checksum-choice">
         {mine ? (
-          <label>Algorithm
-            <select value={chosen} onChange={(e) => change(setChosen)(e.target.value)}>
-              <option value={AUTOMATIC}>Automatic{!of.given && of.formula ? `: ${of.algorithm}${of.from_file ? ' from the ARXML file' : ''}` : ''}</option>
-              <option value={NEW}>New algorithm …</option>
-              {names.algorithms.length > 0 && <optgroup label="My algorithms">{names.algorithms.map((a) => <option key={a.name}>{a.name}</option>)}</optgroup>}
-              {[...new Set(names.known.map((k) => k.group))].map((group) => <optgroup key={group} label={group}>{names.known.filter((k) => k.group === group).map((k) => <option key={k.name}>{k.name}</option>)}</optgroup>)}
-            </select>
-          </label>
+          <AlgorithmSelect names={names} value={chosen} onChange={change(setChosen)}>
+            <option value={AUTOMATIC}>Automatic{!of.given && of.formula ? `: ${of.algorithm}${of.from_file ? ' from the ARXML file' : ''}` : ''}</option>
+          </AlgorithmSelect>
         ) : <p><b>{of.algorithm || 'Unknown algorithm'}</b></p>}
         {editable && <label>Name<input value={name} maxLength={100} placeholder="Customer A, CRC-8" onChange={(e) => write({ name: e.target.value })} /></label>}
         {mine && !editable && formula && <button type="button" onClick={() => copy()}>Change a copy</button>}
       </div>
       <p className="muted small">{channelName(channel)}, {of.pdu ? 'in container ' : 'ID '}{idText(of)}. {mine ? about : 'You can only view this recording, so you cannot change how it is checked.'}{restoring && `The viewer looks for the algorithm by itself after saving${old && chosenBy(old, groups).length > 1 ? `, for all signals of ${placeOf(old)}` : ''}.`}</p>
       {editable ? (
-        <>
-          <label>How it is calculated
-            <textarea ref={text} aria-label="How it is calculated" rows={Math.min(12, Math.max(3, formula.split('\n').length + 1))} spellCheck={false} maxLength={10_000} value={formula} placeholder={'crc8(0x1D, 0, 0, DataID, DataID >> 8, data)'} onChange={(e) => write({ formula: e.target.value })} />
-          </label>
-          <div className="computed-insert">
-            {PARTS.map(([title, part, meaning]) => <button key={title} type="button" title={`${part.trim()}\n${meaning}`} onClick={() => insert(part)}>{title}</button>)}
-          </div>
-        </>
+        <FormulaField formula={formula} onChange={(formula) => write({ formula })} />
       ) : formula && <pre className="checksum-formula">{formula}</pre>}
       {needs.length > 0 && (
-        <fieldset className="quick" disabled={!mine || found}>
-          <legend>{found ? 'Values from the ARXML file' : 'Values for this message'}</legend>
-          <div className="checksum-values">
-            {needs.map((n) => (
-              <label key={n.name}>{n.name}
-                <textarea aria-label={n.name} rows={Math.min(6, ((found ? of.values : values)[n.name] ?? '').split('\n').length)} spellCheck={false} value={(found ? of.values : values)[n.name] ?? ''} placeholder={n.signal ? `Signal ${n.signal}` : n.name === 'DataIDList' ? '0x12, 0x34, … (16 numbers)' : '0x1234'} onChange={(e) => change(setValues)({ ...values, [n.name]: e.target.value })} />
-              </label>
-            ))}
-          </div>
+        <ValueFields title={found ? 'Values from the ARXML file' : 'Values for this message'} needs={needs} values={found ? of.values : values} onChange={change(setValues)} disabled={!mine || found}>
           {!found && <p className="muted small">A number, several numbers, or the name of a signal. For many messages, paste two columns of a spreadsheet: message and number, one message per line.</p>}
-        </fieldset>
+        </ValueFields>
       )}
       <div className={`checksum-result ${waiting ? 'stale' : ''}`} role="status">
         {!formula.trim() ? <p className="muted small">The result for the frames of this recording appears here.</p>
@@ -172,7 +131,7 @@ function Form({ of, names, workspace, measurementId, groups, mine, done }: Props
           <div className="checksum-for">
             <label>Use it for message<input value={message} maxLength={200} placeholder="All messages" onChange={(e) => change(setMessage)(e.target.value)} /></label>
             <label>and signal<input value={signal} maxLength={200} onChange={(e) => change(setSignal)(e.target.value)} /></label>
-            <label title="Only these bytes go into “data”. The first one is byte 0">Protected bytes<span><input value={first} inputMode="numeric" maxLength={3} placeholder="0" aria-label="First protected byte" onChange={(e) => change(setFirst)(e.target.value)} /> to <input value={last} inputMode="numeric" maxLength={3} placeholder="end" aria-label="Last protected byte" onChange={(e) => change(setLast)(e.target.value)} /></span></label>
+            <ProtectedBytes first={first} last={last} onFirst={change(setFirst)} onLast={change(setLast)} />
           </div>
           <p className="small names-found" title={signals.join('\n')}>
             {signals.length ? <><b>{formatCount(signals.length)} signal{signals.length > 1 ? 's' : ''} in this recording:</b> {signals.slice(0, 4).join(', ')}{signals.length > 4 && ' …'}</> : 'No signal in this recording has this name.'}
@@ -182,6 +141,7 @@ function Form({ of, names, workspace, measurementId, groups, mine, done }: Props
       )}
       <footer>
         <span className="error-text" role="alert">{save.error?.message}</span>
+        {mine && chosen !== AUTOMATIC && <button type="button" title="Tries this algorithm with every checksum of the recording. Then you choose the messages" onClick={() => onMany({ algorithm: chosen, draft: drafts[chosen] ?? null, values, first, last, of })}>Use it for many messages</button>}
         {mine && <button type="submit" className="primary" disabled={save.isPending || !ready}>Save and check</button>}
       </footer>
     </form>

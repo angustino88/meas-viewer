@@ -262,11 +262,16 @@ export interface KnownAlgorithm extends Algorithm { group: string; about: string
 /** An empty message means all of them. The values are as the user has typed them, first and last are the protected bytes. */
 export interface AlgorithmUse extends Protected { message: string; signal: string; algorithm: string }
 export interface Protected { values: Record<string, string>; first: number | null; last: number | null }
-export interface ChecksumTry {
+/** pdu: the name of a PDU in this container. */
+export interface ChecksumPlace { channel: number; can_id: number; extended: boolean; pdu: string | null; signal: string }
+export interface ChecksumFit {
   needs: { name: string; signal: string | null }[] // names in the formula, and the signal that is used without a value
   problem: string | null // why some or all frames could not be calculated
   frames: number // that were tried
   right: number
+  fits: boolean // enough different frames are right
+}
+export interface ChecksumTry extends ChecksumFit {
   better: string | null // the same formula with a constant that makes it right
   rows: { t_ns: number; data: string; received: string; computed: string }[] // wrong ones, or some if all are right
 }

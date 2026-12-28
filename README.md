@@ -2104,6 +2104,13 @@ An algorithm can have names of your own, such as `DataID`. Each one gets a field
 | The name of a signal of the message | `AliveCounter`. The name `Counter` is the live counter of the message, if you enter nothing |
 | A number for each message, for example two columns from Excel | `EngineStatus 0x1234`, one message per line |
 
+**Apply an algorithm**, above the list, does this for many messages at once. It tries the algorithm with up to 500 frames of each checksum of
+the recording, and shows how many fit. Then you select some messages, all of them, or with **Select those that fit** those that it is right for: at
+least 80 % of the frames fit, and these frames are different enough to prove it. A message on several channels, or a J1939 message from
+several senders, has one row, and the algorithm must fit everywhere. Each selected message gets a choice of its own, which comes before
+those with a wildcard, and from a table of values only its own number is saved. An algorithm can be chosen for up to 1,000 checksums.
+**Automatic** removes the choices of the selected messages again.
+
 **Protected bytes** says which bytes `data` stands for, when it is not the whole frame. Everything belongs to a user, as the names above, and
 is listed in **Counter and CRC names**. The server never runs code from users. An algorithm can only have these parts:
 

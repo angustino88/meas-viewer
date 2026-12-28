@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, Response
 
 from app.api.deps import CurrentUser, Db, Storage, ready_measurement
-from app.api.schemas import ChecksumTry
+from app.api.schemas import ChecksumPlace, ChecksumTry, ChecksumTryMany
 from app.processing.algorithms import Use
 from app.services import bus_health as bus_health_service
 from app.services import jobs
@@ -38,11 +38,28 @@ def try_checksum_formula(
     measurement_id: str, body: ChecksumTry, s: Db, user: CurrentUser, storage: Storage
 ) -> dict:
     """Calculates the checksum of some frames with this formula. Nothing is saved."""
-    m = ready_measurement(s, measurement_id, user)
-    if not m.frame_count:
-        raise HTTPException(409, "This file has no CAN frames.")
-    key = body.channel, body.can_id, body.extended
+    _with_frames(s, measurement_id, user)
     use = Use("", body.signal, "", tuple(body.values.items()), body.first, body.last)
     return bus_health_service.try_formula(
-        s, measurement_id, storage, key, body.formula, use, body.pdu
+        s, measurement_id, storage, _place(body), body.formula, use
     )
+
+
+@router.post("/checksum-formula/many")
+def try_checksum_formula_many(
+    measurement_id: str, body: ChecksumTryMany, s: Db, user: CurrentUser, storage: Storage
+) -> list[dict]:
+    """Whether this formula fits each of these checksums, in their order. Nothing is saved."""
+    _with_frames(s, measurement_id, user)
+    use = Use("", "", "", tuple(body.values.items()), body.first, body.last)
+    places = [(_place(x), x.signal) for x in body.places]
+    return bus_health_service.try_everywhere(s, measurement_id, storage, places, body.formula, use)
+
+
+def _with_frames(s: Db, measurement_id: str, user: CurrentUser) -> None:
+    if not ready_measurement(s, measurement_id, user).frame_count:
+        raise HTTPException(409, "This file has no CAN frames.")
+
+
+def _place(x: ChecksumPlace) -> bus_health_service.Place:
+    return (x.channel, x.can_id, x.extended), x.pdu

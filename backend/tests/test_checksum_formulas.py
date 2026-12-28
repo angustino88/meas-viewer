@@ -22,7 +22,7 @@ from test_checks import (
 )
 
 from app.processing.algorithms import KNOWN, Use, read_value
-from app.processing.checks import Names, OwnChecksum, frames_of, try_formula
+from app.processing.checks import Names, OwnChecksum, Trial, frames_of, try_formulas
 from app.processing.formula import FormulaError
 from app.processing.frame_formula import Bytes, FrameFormula, Frames, whole
 
@@ -268,7 +268,9 @@ def tried(tmp_path, rows, text, dbc=PROFILE_1, name="CRC", values=(), **options)
     message = _finder(dbc, False)(1, 0x100, False).message
     use = Use("", name, "", values, **options)
     own = OwnChecksum(message, message.get_signal_by_name(name), 0x100, text, use, Names())
-    return try_formula(path, frames_of((1, 0x100, False)), own, message)
+    trial = Trial(frames_of((1, 0x100, False)), own, message)
+    try_formulas(path, [trial])
+    return trial.result()
 
 
 def test_trying_a_formula(tmp_path):
@@ -444,6 +446,34 @@ def test_only_some_bytes_are_protected(tmp_path):
     assert r["problem"].endswith("up to byte 31.") and r["frames"] == 0
 
 
+def test_tries_many_messages_at_once(tmp_path):
+    rng = np.random.default_rng(1)
+    first, second = profile_1(500, rng), profile_1(500, rng)
+    still = profile_1(1, rng) * 500  # always the same frame
+    first[3][0] ^= 1
+    t = np.arange(500) * 10 * MS
+    path = log(tmp_path / "f", (0x100, t, first), (0x101, t + MS, second), (0x102, t, still))
+    message = _finder(PROFILE_1, False)(1, 0x100, False).message
+    signal = message.get_signal_by_name("CRC")
+
+    def trial(can_id, text):
+        own = OwnChecksum(message, signal, can_id, text, Use("", "CRC", ""), Names())
+        return Trial(frames_of((1, can_id, False)), own, message)
+
+    good, bad = "crc8(0x1D, 0, 0, 0x34, 0x12, data)", "crc8(0x2F, 0, 0, data)"
+    chosen = ((0x100, good), (0x101, good), (0x101, bad), (0x102, good), (0x1FF, good))
+    trials = [trial(*x) for x in chosen]
+    try_formulas(path, trials, 200)
+    found = [(x["frames"], x["right"], x["fits"]) for x in (y.summary() for y in trials)]
+    # A frame that never changes fits by chance, so it proves nothing.
+    n = found[1][0]
+    assert 150 <= n <= 200
+    assert found[:2] == [(n, n - 1, True), (n, n, True)]
+    assert found[2][1] < 20 and not found[2][2]
+    assert found[3:] == [(n, n, False), (0, 0, False)]
+    assert trials[-1].summary()["problem"] == "The recording has no frame with this signal."
+
+
 def test_what_an_algorithm_needs(tmp_path):
     rows = profile_1(300, np.random.default_rng(1))
     text = "x = 1\ncrc8(0x1D, 0, 0, DataID, DataID >> 8, data) + 0 * AliveCounter + 0 * Counter"
@@ -486,6 +516,30 @@ def test_formulas_of_a_user(client, samples):
     use |= {"values": {"ID": "0x1234"}, "first": None, "last": None}
     r = attempt(mine["formula"], values=use["values"]).json()
     assert r["right"] == r["frames"] > 100
+    # The same for many signals at once. One that cannot be calculated does not stop the others.
+    crc, speed = (key, {**key, "signal": "Angle"})
+    places = [crc, speed, {**key, "signal": "Nothing"}, {**key, "can_id": 0x7FF}]
+
+    def everywhere(formula, places=places, **other):
+        body = {"formula": formula, "places": places, **other}
+        return client.post(f"{url}/checksum-formula/many", json=body)
+
+    some = everywhere(mine["formula"], values=use["values"]).json()
+    assert [x["fits"] for x in some] == [True, False, False, False]
+    assert some[0]["right"] == some[0]["frames"] > 100 and some[1]["frames"] > 100
+    assert [x["problem"] for x in some[:2]] == [None, None]
+    assert all(x["problem"] and x["frames"] == 0 for x in some[2:])
+    table = {"ID": "Message ID\nsteeringangle 0x1234"}
+    assert everywhere(mine["formula"], [crc], values=table).json()[0]["fits"]
+    other = everywhere(mine["formula"], [crc], values={"ID": "X 1\nY 2"}).json()[0]
+    assert "no line for SteeringAngle" in other["problem"] and not other["fits"]
+    needs = everywhere(mine["formula"], [crc]).json()[0]
+    assert (needs["problem"], needs["needs"]) == (
+        "Enter a value for ID.",
+        [{"name": "ID", "signal": None}],
+    )
+    assert everywhere("sum(").status_code == 400
+    assert everywhere("sum(data)", []).status_code == 422
     empty = {"counters": [], "checksums": [], "algorithms": [], "uses": []}
     try:
         body = {**empty, "checksums": ["X_Check"], "algorithms": [mine], "uses": [use]}

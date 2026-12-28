@@ -1065,6 +1065,23 @@ It also finds out by itself how a checksum is calculated: it tries the usual kin
 
 ![How a checksum is calculated, tried with frames of the recording](checksum.png)
 
+## One algorithm for many messages {#many-checksums}
+
+You do not need to set the algorithm for each message. Apply it to some messages, or to all of them, in one step:
+
+1. Click **Apply an algorithm** above the list of **Counters and CRCs**. In the window of one checksum, **Use it for many messages** does the same, and takes its algorithm along.
+2. Under **Algorithm**, choose a standard, or one of **My algorithms**. For your own, choose **New algorithm …**, and enter its **Name** and **How it is calculated**.
+3. If the algorithm needs a value, such as `DataID`, a field for it appears. One number holds for every message. If each message has its own number, copy two columns from Excel and paste them: the message and its number.
+4. Look at **With this algorithm**. Meadas tries the algorithm with up to 500 frames of each message, and shows how many fit.
+5. Tick the messages. The box at the top of the list ticks all of them. **Select those that fit** ticks only the messages that the algorithm is right for.
+6. Click **Apply to … messages**. All checksums are then checked again.
+
+![An algorithm of a supplier, tried with every message. It fits seven of them](checksum-many.png)
+
+**Not OK now** in the list above the messages hides the checksums that are already right. The line below the messages says when the algorithm does not fit some of those that you have ticked. You can still apply it, but these checksums will then be reported as wrong.
+
+To take it back, open the window again, choose **Automatic**, tick the messages, and click **Apply to … messages**. Meadas then looks for the algorithm by itself again.
+
 ## Messages and bus load {#load}
 
 **Messages** shows the cycle time, the longest gap and the checks of every message, next to what the file says. Click **Findings** or **Longest** to see the worst ones first.

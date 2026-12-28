@@ -8,6 +8,7 @@ names count up when the content changes, so that old results are not used.
 import hashlib
 import json
 import re
+from dataclasses import replace
 from pathlib import Path
 
 import pyarrow.parquet as pq
@@ -29,6 +30,7 @@ from app.storage.local import LocalStorage
 
 BUS = "bus-7.json"
 CHECKS = "checks-10"
+TRIED_EACH = 500  # frames of each message, when a formula is tried with many
 
 
 def names_of(s: Session, workspace_id: str | None) -> checks.Names:
@@ -103,18 +105,53 @@ def _use(x: Use, known: set[str]) -> dict:
     return {**place, "algorithm": algorithm, "values": values, "first": x.first, "last": x.last}
 
 
+Place = tuple[tuple[int, int, bool], str | None]  # the message, and the PDU inside of it
+
+
 def try_formula(
+    s: Session, measurement_id: str, storage: LocalStorage, place: Place, text: str, use: Use
+) -> dict:
+    """What a formula gives for the frames of one message, or for one PDU of a container, before
+    it is saved. The message is one of the containers then."""
+    decoder, names = TraceDecoder(s, measurement_id, storage), names_for(s, measurement_id)
+    try:
+        trial = _trial(decoder, names, place, text, use)
+    except FormulaError as e:
+        raise ServiceError(400, str(e)) from e
+    checks.try_formulas(storage.frames_path(measurement_id), [trial])
+    return trial.result()
+
+
+def try_everywhere(
     s: Session,
     measurement_id: str,
     storage: LocalStorage,
-    key: tuple[int, int, bool],
+    places: list[tuple[Place, str]],
     text: str,
     use: Use,
-    pdu: str | None = None,
-) -> dict:
-    """What a formula gives for the frames of one message, or for one PDU of a container, before
-    it is saved. `key` is one of the containers then."""
-    decoder = TraceDecoder(s, measurement_id, storage)
+) -> list[dict]:
+    """Whether the formula fits each of these places and signals."""
+    try:
+        FrameFormula(text)
+    except FormulaError as e:
+        raise ServiceError(400, str(e)) from e
+    decoder, names = TraceDecoder(s, measurement_id, storage), names_for(s, measurement_id)
+    trials: list[checks.Trial | dict] = []
+    for place, signal in places:
+        try:
+            trials.append(_trial(decoder, names, place, text, replace(use, signal=signal)))
+        except (FormulaError, ServiceError) as e:  # only this one cannot be calculated
+            nothing = {"needs": [], "frames": 0, "right": 0, "fits": False}
+            trials.append({**nothing, "problem": str(e)})
+    path = storage.frames_path(measurement_id)
+    checks.try_formulas(path, [x for x in trials if isinstance(x, checks.Trial)], TRIED_EACH)
+    return [x if isinstance(x, dict) else x.summary() for x in trials]
+
+
+def _trial(
+    decoder: TraceDecoder, names: checks.Names, place: Place, text: str, use: Use
+) -> checks.Trial:
+    key, pdu = place
     match = decoder.find(*key)
     message = match and match.message
     choose = checks.frames_of(key)
@@ -125,13 +162,8 @@ def try_formula(
     found = message and checks.signals_of(message).get(use.signal)
     if not found:
         raise ServiceError(404, "The attached files have no such signal.")
-    try:
-        names = names_for(s, measurement_id)
-        can_id = key[1] if pdu is None else None
-        own = checks.OwnChecksum(message, found, can_id, text, use, names)
-        return checks.try_formula(storage.frames_path(measurement_id), choose, own, message)
-    except FormulaError as e:
-        raise ServiceError(400, str(e)) from e
+    own = checks.OwnChecksum(message, found, key[1] if pdu is None else None, text, use, names)
+    return checks.Trial(choose, own, message)
 
 
 def names_for(s: Session, measurement_id: str) -> checks.Names:

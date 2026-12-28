@@ -20,6 +20,7 @@
   "checks": [1240, 480],
   "checks-dialog": [640, 681],
   "checksum": [720, 414],
+  "checksum-many": [1040, 960],
   "columns": [1207, 521],
   "compare-window": [620, 618],
   "comparison": [1240, 720],

@@ -158,6 +158,9 @@ export async function setup(folder, ann, bob, page) {
   ids.other = await upload(ann, other, join(EXAMPLE, 'motorway.blf'), 'other_car.blf')
   await attach(ann, other, ids.other, [[otherNames(), 1, 'other_car.dbc']])
   await written
+  await run(PYTHON, [join(import.meta.dirname, 'checksums.py'), samples])
+  ids.checksums = await upload(ann, other, join(samples, 'checksums.blf'), 'body.blf')
+  await attach(ann, other, ids.checksums, [[join(samples, 'checksums.dbc'), 1, 'body.dbc']])
   await upload(ann, drives, join(EXAMPLE, 'vehicle.avi'), 'vehicle.avi', true)
   ids.log = await upload(ann, engine, join(samples, 'sample.blf'), 'sample.blf')
   await attach(ann, engine, ids.log, buses)
