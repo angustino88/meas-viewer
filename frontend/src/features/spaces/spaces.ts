@@ -49,6 +49,10 @@ export const inSpace = (m: Measurement, current: Workspace | typeof EVERYONE, sp
 /** The sample recordings that come with Meadas. Not there when the server is set up without them. */
 export const examplesOf = (spaces: Workspace[]) => spaces.find((w) => w.examples)
 
+/** For the browser tab. My first workspace has the same name for everybody until I rename it, which says nothing, so it is left out. */
+export const titleOfSpace = (current: Workspace | typeof EVERYONE | undefined) =>
+  current === EVERYONE ? 'Shared with everyone' : current?.mine && current.first && current.name === 'My workspace' ? null : current?.name
+
 export const canEdit = (w: Workspace) => w.role !== 'view'
 
 /** The workspace of the open recording, or null when only the recording is shared. */
