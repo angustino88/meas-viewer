@@ -1207,6 +1207,21 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .sensors .item { padding-left: 0; }
 .sensors .item > .sensor-problem { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
 .sensors .item > .link { grid-column: 2; }
+.road-users .pointed { background: var(--chrome); border-radius: 3px; box-shadow: -2px 0 0 var(--strong); }
+.sources { margin-top: 2px; }
+.sources h5 { display: flex; justify-content: space-between; gap: 10px; margin: 0; font-size: 13px; font-weight: 600; }
+.sources dl { margin: 0; }
+.sources dl > div { display: flex; justify-content: space-between; gap: 10px; }
+.sources dt { flex: none; }
+.sources dd { min-width: 0; overflow-wrap: anywhere; }
+.sources .link { height: auto; font-size: 13px; text-align: right; white-space: normal; overflow-wrap: anywhere; }
+.object-tip { position: fixed; z-index: 40; display: grid; gap: 8px; max-width: min(420px, 48vw); padding: 7px 11px; background: var(--chrome); color: var(--text); border: 1px solid var(--text-2); border-radius: 5px; box-shadow: 0 6px 20px rgb(0 0 0 / 25%); font-size: 14px; pointer-events: none; }
+.object-tip section + section { padding-top: 6px; border-top: 1px solid var(--line); }
+.object-tip p { margin: 0; overflow-wrap: anywhere; }
+.object-tip dl { margin: 2px 0 0; }
+.object-tip dl > div { display: flex; justify-content: space-between; gap: 16px; }
+.object-tip dt { flex: none; color: var(--text-2); }
+.object-tip dd { margin: 0; min-width: 0; text-align: right; overflow-wrap: anywhere; }
 .road-users li li { padding: 0 0 0 2px; }
 .sensors { display: grid; gap: 2px; margin-bottom: 4px; }
 .sensor-problem { display: inline-block; margin: 2px 0; padding: 1px 7px; border-radius: 4px; background: var(--warning-soft); color: var(--warning); font-weight: 600; }

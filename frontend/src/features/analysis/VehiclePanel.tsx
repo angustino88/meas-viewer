@@ -10,11 +10,13 @@ import { useProbeValues, useSettledView } from '../workspace/data'
 import { hint, run } from '../workspace/shortcuts'
 import { type Range, useWorkspace } from '../workspace/store'
 import { AroundList, FunctionChips, FunctionList } from './AroundList'
+import { ObjectTip, pick, useMarked, usePointed } from './ObjectTip'
+import { objectsAt, seenId, type SourcesOf, sourcesOf } from './sources'
 import { clockAt, clusterOf, measured } from './cluster'
 import { Dashboard } from './Dashboard'
 import { autoStep, STEPS, stepPlay, usePlay } from './play'
 import { PlayButton, PlaySpeed } from './PlayControls'
-import { type Scene as Around, sceneAt } from './surroundings'
+import { type Scene as Around, sceneAt, WALKER } from './surroundings'
 import {
   adjustText, cameraAround, canMove, chosenSignals, type Camera, DASHBOARD_ROLES, type Draft, enlargeDashboard, fitCamera, LAMP_OF, lengthText, messageParts, METHODS, namesOf, partOf, pointAt, type Pose, poseAt, readout, ROLES, roundLength, showDashboard, toGround, toScreen, trustOf,
   useVehicle, type View, zoomAt,
@@ -87,6 +89,7 @@ export function VehiclePanel({ measurementId, groups, start, canLog }: { measure
   const scene = useMemo(() => (surroundings && others && p1 !== undefined ? sceneAt(surroundings, p1, others.options, ownSpeed, hidden) : null), [surroundings, others, p1, ownSpeed, hidden])
   const sensors = useMemo(() => (others ? sensorsOf(others) : []), [others])
   const hasFunctions = useMemo(() => !!others && Object.keys(others.signals).some(isFunction), [others])
+  const sourcesFor = useMemo<SourcesOf>(() => (kind, n, sensor) => (others ? sourcesOf(others, groups, kind, n, sensor) : []), [others, groups])
   const second = p1 === undefined ? null : Math.floor(p1 / 1e9)
   const cluster = useMemo(() => {
     if (!dashboard || !close || !current) return null
@@ -135,8 +138,8 @@ export function VehiclePanel({ measurementId, groups, start, canLog }: { measure
             )
             : !data ? <div className="empty"><Spinner label="Calculating the path" /></div>
             : mode === '3d' ? (
-              <Suspense fallback={<div className="empty"><Spinner label="Loading 3D" /></div>}><Vehicle3D data={data} pose={pose} t={p1} scene={scene} sensors={sensors} /></Suspense>
-            ) : <Scene data={data} pose={pose} scene={scene} sensors={sensors} mode={mode} />}
+              <Suspense fallback={<div className="empty"><Spinner label="Loading 3D" /></div>}><Vehicle3D data={data} pose={pose} t={p1} scene={scene} sensors={sensors} sourcesFor={sourcesFor} /></Suspense>
+            ) : <Scene data={data} pose={pose} scene={scene} sensors={sensors} mode={mode} sourcesFor={sourcesFor} />}
           {cluster && data && wanted && !query.error && <Dashboard cluster={cluster} large={large} onSize={() => enlargeDashboard(!large)} onClose={() => showDashboard(false)} />}
           {data && wanted && !query.error && (
             <p className="vehicle-trust small muted">
@@ -149,8 +152,8 @@ export function VehiclePanel({ measurementId, groups, start, canLog }: { measure
         <aside>
           {open && <VehicleSetup measurementId={measurementId} groups={groups} setup={setup.data} current={current} />}
           {signals.size > 0 && <Readouts dashboard={dashboard} measurementId={measurementId} signals={signals} adjust={current.adjust} data={close} pose={pose} />}
-          {hasFunctions && scene && <FunctionList functions={scene.functions} />}
-          {others && sensors.length > 0 && <AroundList scene={scene} sensors={sensors} />}
+          {hasFunctions && scene && <FunctionList functions={scene.functions} sourcesFor={sourcesFor} />}
+          {others && sensors.length > 0 && <AroundList scene={scene} sensors={sensors} sourcesFor={sourcesFor} />}
         </aside>
       </div>
     </div>
@@ -217,11 +220,12 @@ function Readouts({ measurementId, signals, adjust, data, pose, dashboard }: { m
   )
 }
 
-function Scene({ data, pose, scene, sensors, mode }: { data: VehicleData; pose: Pose | null; scene: Around | null; sensors: string[]; mode: View }) {
+function Scene({ data, pose, scene, sensors, mode, sourcesFor }: { data: VehicleData; pose: Pose | null; scene: Around | null; sensors: string[]; mode: View; sourcesFor: SourcesOf }) {
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [hovered, setHovered] = useState<number | null>(null)
+  const [mouse, setMouse] = useState<{ x: number; y: number } | null>(null)
   const drag = useRef<{ x: number; y: number; camera: Camera; moved: boolean } | null>(null)
   const theme = useTheme((s) => s.theme)
   const chosen = useVehicle((s) => s.camera)
@@ -229,6 +233,17 @@ function Scene({ data, pose, scene, sensors, mode }: { data: VehicleData; pose: 
   const fitted = useMemo(() => fitCamera(data, size.width, size.height), [data, size])
   const camera: Camera = !pose || mode === 'path' ? chosen ?? fitted : mode === 'around' ? cameraAround(pose, size, chosen?.scale) : { x: pose.x, y: pose.y, scale: chosen?.scale ?? FOLLOW }
   const follow = mode !== 'path' && !!pose
+  // Again for each picture, because the objects move while the mouse stays.
+  const under = (at: { x: number; y: number }) => {
+    if (!scene || !pose || !box.current || !trueSize(camera)) return []
+    const area = box.current.getBoundingClientRect()
+    const by = toGround(camera, at.x - area.left - size.width / 2, at.y - area.top - size.height / 2)
+    const [dx, dy, cos, sin] = [camera.x + by.x - pose.x, camera.y + by.y - pose.y, Math.cos(pose.heading), Math.sin(pose.heading)]
+    return objectsAt(scene.objects, dx * cos + dy * sin, dy * cos - dx * sin, 5 / camera.scale, WALKER)
+  }
+  const objects = mouse ? under(mouse) : []
+  usePointed(objects.map(seenId))
+  const marked = useMarked(scene, sourcesFor)
   const latest = useRef({ camera, size, follow })
   latest.current = { camera, size, follow }
 
@@ -258,8 +273,8 @@ function Scene({ data, pose, scene, sensors, mode }: { data: VehicleData; pose: 
     const ctx = c.getContext('2d')!
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
     ctx.clearRect(0, 0, size.width, size.height)
-    drawScene(ctx, size, camera, data, pose, p1, scene, sensors)
-  }, [data, size, theme, camera.x, camera.y, camera.scale, camera.angle, pose, p1, scene, sensors])
+    drawScene(ctx, size, camera, data, pose, p1, scene, sensors, marked)
+  }, [data, size, theme, camera.x, camera.y, camera.scale, camera.angle, pose, p1, scene, sensors, marked])
 
   function move(e: PointerEvent) {
     const start = drag.current
@@ -268,16 +283,24 @@ function Scene({ data, pose, scene, sensors, mode }: { data: VehicleData; pose: 
       if (!start.moved && Math.hypot(dx, dy) < 4) return
       start.moved = true
       setHovered(null)
+      setMouse(null)
       const by = toGround(start.camera, dx, dy)
       useVehicle.setState({ view: 'path', camera: { ...start.camera, x: start.camera.x - by.x, y: start.camera.y - by.y } })
       return
     }
+    const here = { x: e.clientX, y: e.clientY }
+    setMouse(here)
+    if (under(here).length) return setHovered(null) // an object is above the path
     const at = box.current!.getBoundingClientRect()
     setHovered(pointAt(data, camera, size, e.clientX - at.left, e.clientY - at.top))
   }
-  function up() {
+  function up(e: PointerEvent) {
     const start = drag.current
     drag.current = null
+    if (start && !start.moved && scene?.objects.length) {
+      const found = under({ x: e.clientX, y: e.clientY }).map(seenId)
+      if (found.length || hovered === null) return pick(found)
+    }
     if (!start || start.moved || hovered === null) return
     const s = useWorkspace.getState()
     s.setProbe('p1', data.t_ns[hovered]!)
@@ -291,7 +314,7 @@ function Scene({ data, pose, scene, sensors, mode }: { data: VehicleData; pose: 
   const outside = car && (car.left < 0 || car.top < 0 || car.left > size.width || car.top > size.height)
   const bar = roundLength(camera.scale)
   return (
-    <div className={`vehicle-scene${point ? ' over' : ''}`} ref={box} onPointerMove={move} onPointerLeave={() => setHovered(null)} onPointerUp={up} onPointerCancel={() => { drag.current = null }}
+    <div className={`vehicle-scene${point || objects.length ? ' over' : ''}`} ref={box} onPointerMove={move} onPointerLeave={() => { setHovered(null); setMouse(null) }} onPointerUp={up} onPointerCancel={() => { drag.current = null }}
       onPointerDown={(e) => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, camera, moved: false } }}>
       <canvas ref={canvas} style={size} role="img" aria-label="The car and its path from above" />
       {second && <b className="xy-probe p2" style={second}><span>P2</span></b>}
@@ -300,6 +323,7 @@ function Scene({ data, pose, scene, sensors, mode }: { data: VehicleData; pose: 
       {!!scene?.objects.length && !outside && !trueSize(camera) && <span className="vehicle-hint">Zoom in to see the others on the road.</span>}
       {(outside || !pose) && <span className="vehicle-hint">{pose ? 'The car is outside of this picture.' : 'The position at P1 is not known.'}</span>}
       {scene && <FunctionChips functions={scene.functions} />}
+      {mouse && objects.length > 0 && <ObjectTip seen={objects} at={mouse} sensors={sensors} sourcesFor={sourcesFor} />}
       {point && (
         <>
           <i className="xy-ring" style={point} />

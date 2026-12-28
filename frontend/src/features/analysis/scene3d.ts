@@ -1,4 +1,5 @@
 import {
+  Box3, Matrix4, type Ray, Raycaster, Vector2,
   ACESFilmicToneMapping, BackSide, BoxGeometry, type BufferGeometry, Color, DirectionalLight, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Fog, Group, HemisphereLight, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, RingGeometry, Scene as World, Shape, SphereGeometry, type Texture, Vector3, WebGLRenderer,
 } from 'three'
@@ -12,7 +13,8 @@ import type { CarLamp, VehicleData } from '../../api/types'
 import { area, arrow, band, car, type CarModel, contactShadow, fading, flat, grain, type Kind, lampsOf, type LightModel, lightPost, type Look, look, openDoors, other, picture, RED, signPost, SIZE, softBand, wall } from './models3d'
 import type { Lamp, Light, Sign } from './roadside'
 import { drawSign, LAMPS, written } from './signs'
-import { AXLE, dashes, FRONT, metres, nameOf, REAR, type Scene, type Seen } from './surroundings'
+import { seenId } from './sources'
+import { AXLE, dashes, FRONT, liveText, metres, nameOf, REAR, type Scene, type Seen } from './surroundings'
 import { type Camera3D, ownSpeed, type Pose } from './vehicle'
 
 /** Everything is in metres from the own car: x ahead, y to the left, z up from the road below the rear axle. */
@@ -75,8 +77,8 @@ class Pool<T extends { visible: boolean }> {
   }
 }
 
-interface Label { at: Vector3; text: string; more: string; colors: string[]; ring?: true; own?: true }
-export interface Picture { path: VehicleData; pose: Pose | null; t: number | undefined; scene: Scene | null; colorOf: (sensor: string) => string | null }
+interface Label { at: Vector3; text: string; more: string; colors: string[]; ring?: true; own?: true; watched?: boolean }
+export interface Picture { path: VehicleData; pose: Pose | null; t: number | undefined; scene: Scene | null; colorOf: (sensor: string) => string | null; marked?: ReadonlyMap<string, string> }
 
 export class View3D {
   private readonly renderer: WebGLRenderer
@@ -114,6 +116,8 @@ export class View3D {
   private frame = 0
   private flight: { start: number; from: Vector3[]; to: Vector3[] } | null = null
   private told: Camera3D | null = null
+  private objects: Seen[] = []
+  private marked: ReadonlyMap<string, string> = new Map() // and how their signals are called
 
   /** Throws when the browser has no WebGL. */
   constructor(private readonly host: HTMLElement, theme: 'light' | 'dark', view: Camera3D | null, private readonly onView: (view: Camera3D) => void) {
@@ -208,7 +212,9 @@ export class View3D {
     this.draw()
   }
 
-  show({ path, pose, t, scene, colorOf }: Picture) {
+  show({ path, pose, t, scene, colorOf, marked = new Map() }: Picture) {
+    this.marked = marked
+    this.objects = scene?.objects ?? []
     if (this.path !== path) {
       this.path = path
       const first = path.x.findIndex((x) => x != null)
@@ -249,6 +255,16 @@ export class View3D {
     if (scene) this.others(scene, colorOf, pose)
     for (const r of RINGS) this.texts.push({ at: new Vector3(FRONT + r * Math.cos(0.62), -r * Math.sin(0.62), 0), text: `${r} m`, more: '', colors: [], ring: true })
     this.later()
+  }
+
+  /** The objects at this place in the picture, the closest one first. */
+  pick(left: number, top: number): Seen[] {
+    const { width, height } = this.size
+    if (!width) return []
+    const caster = new Raycaster()
+    this.camera.updateMatrixWorld()
+    caster.setFromCamera(new Vector2((left / width) * 2 - 1, 1 - (top / height) * 2), this.camera)
+    return hitsOf(caster.ray, this.objects)
   }
 
   private others({ lines, groups, mounted, spaces, signs, lights, health }: Scene, colorOf: Picture['colorOf'], pose: Pose | null) {
@@ -305,7 +321,7 @@ export class View3D {
       model.scale.set(...(kind === 'box' ? [at.length, at.width, at.height] as const : scale))
       if (at.up < 0.5) this.shadow(at.x, at.y, heading, at.length, at.width)
       for (const o of group) {
-        const frame = this.frameOf(colored(o.sensor), o.predicted ? 'guess' : o.selected ? 'selected' : '')
+        const frame = this.frameOf(colored(o.sensor), this.marked.has(seenId(o)) ? 'marked' : o.predicted ? 'guess' : o.selected ? 'selected' : '')
         frame.position.set(o.x, o.y, o.up)
         frame.rotation.z = o.heading ?? 0
         frame.scale.set(o.length, o.width, o.height)
@@ -319,9 +335,11 @@ export class View3D {
       }
       const near = group[0]!
       const pace = group.find((o) => o.pace !== null)?.pace
+      const from = [...new Set(group.flatMap((o) => this.marked.get(seenId(o)) || []))]
+      const isMarked = group.some((o) => this.marked.has(seenId(o)))
       this.texts.push({
-        at: new Vector3(near.x, near.y, Math.max(...group.map((o) => o.up + o.height)) + 0.2), text: `${nameOf(group)} ${metres(Math.hypot(near.ahead, near.side))}`,
-        more: [pace != null && `${Math.round(pace * 3.6)} km/h`, group.every((o) => o.predicted) && 'predicted'].filter(Boolean).join(', '), colors: group.flatMap((o) => colorOf(o.sensor) ?? []),
+        at: new Vector3(near.x, near.y, Math.max(...group.map((o) => o.up + o.height)) + 0.2), text: [`${nameOf(group)} ${metres(Math.hypot(near.ahead, near.side))}`, ...from].join(' · '),
+        watched: isMarked, more: isMarked ? liveText(near) : [pace != null && `${Math.round(pace * 3.6)} km/h`, group.every((o) => o.predicted) && 'predicted'].filter(Boolean).join(', '), colors: group.flatMap((o) => colorOf(o.sensor) ?? []),
       })
     }
   }
@@ -373,12 +391,12 @@ export class View3D {
   }
 
   /** The size that a sensor measured, as a box of lines in its color. What it only guesses is pale, and what a function has chosen is bold. */
-  private frameOf(color: string, how: '' | 'guess' | 'selected'): Group {
+  private frameOf(color: string, how: '' | 'guess' | 'selected' | 'marked'): Group {
     const key = color + how
     let pool = this.boxes.get(key)
     if (!pool) {
-      const line = new LineMaterial({ color, linewidth: how === 'selected' ? 3.2 : 1.5, fog: true, toneMapped: false, transparent: how === 'guess', opacity: how === 'guess' ? 0.35 : 1 })
-      const fill = new MeshBasicMaterial({ color, transparent: true, opacity: how === 'guess' ? 0.02 : how ? 0.12 : 0.06, depthWrite: false, toneMapped: false })
+      const line = new LineMaterial({ color, linewidth: how === 'marked' ? 5 : how === 'selected' ? 3.2 : 1.5, fog: true, toneMapped: false, transparent: how === 'guess', opacity: how === 'guess' ? 0.35 : 1 })
+      const fill = new MeshBasicMaterial({ color, transparent: true, opacity: how === 'guess' ? 0.02 : how === 'marked' ? 0.3 : how ? 0.12 : 0.06, depthWrite: false, toneMapped: false })
       const [lines, box] = [edges(), new BoxGeometry(1, 1, 1).translate(0, 0, 0.5)]
       pool = new Pool(() => { const one = new Group().add(new LineSegments2(lines, line), new Mesh(box, fill)); this.world.add(one); return one })
       this.boxes.set(key, pool)
@@ -443,13 +461,17 @@ export class View3D {
       const [middle, over] = [onScreen(post.position), onScreen(text)]
       return { ...middle, half: Math.max(middle.place - over.place, 0) }
     }).filter((x) => x.z < 1)
-    for (const { at, text, more, colors, ring, own } of this.texts) {
-      const { left, place, z } = own ? this.ownPlace(onScreen, width, height) : onScreen(at)
+    // An object that somebody watches comes first, and stays inside of the picture, also when that is small.
+    for (const { at, text, more, colors, ring, own, watched } of [...this.texts].sort((a, b) => Number(!!b.watched) - Number(!!a.watched))) {
+      const point = own ? this.ownPlace(onScreen, width, height) : onScreen(at)
+      const { z } = point
+      let { left, place } = point
       const wide = ring ? 34 : text.length * 6.6 + (more ? more.length * 6 + 8 : 0) + colors.length * 10 + 18
+      if (watched) [left, place] = [Math.max(Math.min(left, width - wide / 2 - 4), wide / 2 + 4), Math.max(Math.min(place, height - 8), 28)]
       const free = (y: number) => !taken.some((x) => Math.abs(x.left - left) < (x.width + wide) / 2 && Math.abs(x.top - y) < (ring ? 14 : 24))
         && !signs.some((x) => Math.abs(x.left - left) < x.half + wide / 2 && y > x.place - x.half + 1 && y - 24 < x.place + x.half)
-      const top = (ring ? [0] : [0, 13, 26, 52, 78]).map((up) => place - up).find(free)
-      if (z > 1 || top === undefined || left < wide / 2 || left > width - wide / 2 || top < 24 || top > height - 4) continue
+      const top = (ring ? [0] : watched ? [0, -26, 26] : [0, 13, 26, 52, 78]).map((up) => place - up).find(free) ?? (watched ? place : undefined)
+      if (z > 1 || top === undefined || (!watched && (left < wide / 2 || left > width - wide / 2 || top < 24 || top > height - 4))) continue
       taken.push({ left, top, width: wide })
       const { element } = this.labels.next()
       const key = [own ? 'own' : '', text, more, ...colors].join('|')
@@ -492,6 +514,18 @@ export class View3D {
     this.renderer.dispose()
     this.renderer.forceContextLoss() // a browser only allows a few of them
   }
+}
+
+const SMALL = 0.15 // m, so much beside it counts too
+/** The objects that a line of sight meets, in the order in which it meets them. */
+export function hitsOf(ray: Ray, objects: Seen[]): Seen[] {
+  return objects.flatMap((o) => {
+    const toObject = new Matrix4().makeRotationZ(o.heading ?? 0).setPosition(o.x, o.y, o.up).invert()
+    const [x, y] = [o.length / 2 + SMALL, o.width / 2 + SMALL]
+    const own = ray.clone().applyMatrix4(toObject)
+    const met = own.intersectBox(new Box3(new Vector3(-x, -y, 0), new Vector3(x, y, o.height + SMALL)), new Vector3())
+    return met ? [{ o, far: met.distanceTo(own.origin) }] : []
+  }).sort((a, b) => a.far - b.far).map((x) => x.o)
 }
 
 /** From the haze at the horizon to the sky. */

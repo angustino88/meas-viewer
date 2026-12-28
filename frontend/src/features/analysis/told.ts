@@ -65,6 +65,7 @@ export const known = (facts: Fact[]) => facts.filter(([, text]) => text)
 
 /** Everything about an object that is not in the picture. */
 export const factsOfObject = (told: Told): Fact[] => known([
+  ['ID', one(told, 'id', String)],
   ['Existence', one(told, 'existence', sure)], ['Type is right', one(told, 'confidence', sure)], ['Is an obstacle', one(told, 'obstacle', sure)],
   ['State', told.text('state')], ['Movement', told.text('movement')], ['Its way', told.text('direction')], ['Selected', yes(told, 'selected')],
   ['Acceleration', both(told, 'acceleration', 1, 'm/s²')], ['Yaw rate', one(told, 'yaw_rate', (v) => `${degrees(v)} °/s`)],

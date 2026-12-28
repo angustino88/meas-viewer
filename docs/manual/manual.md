@@ -1359,7 +1359,7 @@ See what the sensors have sent, and next to it what the camera has filmed.
 
 The best path comes from GPS, the four wheel speeds and the yaw rate together. Without GPS, small errors add up: it is good for single manoeuvres, but not for a whole drive. The line below the picture says what the path is made from.
 
-**Around the car** shows the car from above with the road to the right. Turn the wheel to zoom. Click an object in the list for everything that the sensor says about it.
+**Around the car** shows the car from above with the road to the right. Turn the wheel to zoom. Point at an object to see [which signals it comes from](#object-signals).
 
 **3D** shows the same from **Behind**, **Driver**, **Side** or **Above**. Drag to look from another side.
 
@@ -1374,6 +1374,21 @@ The best path comes from GPS, the four wheel speeds and the yaw rate together. W
 | Dashed and solid lines | The lane lines, as the camera says |
 
 Boxes, lines and the path are measured. The shape of a car or a person inside of a box is only a picture for its type.
+
+## Which signals does an object come from? {#object-signals}
+
+1. Point at an object in the picture. A small window shows which sensor has sent it, and in which signals.
+2. Click the object. Its row opens in the list **Around the car**, with **Signals** and everything else that the sensor says about it.
+3. Click the name of a signal to see its curve. **Show these in the graph** takes all that are listed. When there are more, **more signals** shows them.
+
+![A car that two sensors see, and the signals that it comes from](vehicle-object.png)
+
+- Behind the name of the sensor you see how the signals of the object are called, such as `Obj03_…`. The **ID** is another number: the sensor gives it to the object, and it does not say which signals these are.
+- After the click you need no mouse: the object keeps its frame, and its signals, place and speed are written at it. They change while P1 moves or plays, see [Play it](#play).
+- Point at a row in the list: this object gets a second frame in the picture.
+- When several sensors see the same thing, each one has its own row and its own signals.
+- Lines, traffic signs, traffic lights and the functions of the car have **Signals** too: click their row in the list.
+- Click the object again to close its row. It works in **3D** too.
 
 ## Driver assistance {#functions}
 

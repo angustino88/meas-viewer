@@ -757,6 +757,24 @@ export const SCENES = {
   // ------------------------------------------------------------------ vehicle
   'vehicle-path': (t) => vehicle(t, 'vehicle', 40, { view: 'path', whole: true }),
   'vehicle-around': (t) => vehicle(t, 'vehicle', 64, { view: 'around' }),
+  'vehicle-object': async (t) => {
+    await vehicle(t, 'vehicle', 64, { view: 'around' })
+    if ((await t.button('Side by side').getAttribute('aria-pressed')) === 'true') await t.button('Side by side').click() // another picture leaves it on, and then there is no room for the list
+    await t.page.waitForSelector('.road-users li li')
+    const scene = await t.page.locator('.vehicle-scene').boundingBox()
+    const find = async () => { // the car on the right, which two sensors see
+      for (let x = scene.x + scene.width * 0.3; x < scene.x + scene.width - 20; x += 12) for (let y = scene.y + 20; y < scene.y + scene.height - 20; y += 12) {
+        await t.page.mouse.move(x, y)
+        if ((await t.page.locator('.object-tip section').count()) > 1) return
+      }
+      throw new Error('No object that two sensors see')
+    }
+    await find()
+    await t.page.mouse.down()
+    await t.page.mouse.up()
+    await t.page.waitForSelector('.road-users .sources')
+    return t.around('.vehicle', 0)
+  },
   'vehicle-3d': (t) => vehicle(t, 'motorway', 37, { view: '3d' }),
   'vehicle-functions': (t) => vehicle(t, 'city', 60.4, { view: 'around' }),
   'vehicle-dashboard': (t) => vehicle(t, 'motorway', 34, { view: '3d', dashboard: true }),
