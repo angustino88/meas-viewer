@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { useTheme } from '../../shared/theme'
+import { titleOf } from '../../shared/title'
 import { IconButton } from '../../shared/ui'
 import { usedWindow } from '../../shared/windows'
 import { useLayout } from '../workspace/shortcuts'
@@ -11,7 +12,7 @@ export function TraceWindow({ title, children }: { title: string; children: Reac
   const { win, ready } = useTraceWindow()
   const theme = useTheme((s) => s.theme)
   useEffect(() => { if (win && ready) win.document.documentElement.dataset.theme = theme }, [win, ready, theme])
-  useEffect(() => { if (win && ready) win.document.title = title }, [win, ready, title])
+  useEffect(() => { if (win && ready) win.document.title = titleOf(title) }, [win, ready, title])
   return win && ready && createPortal(<div className="own-window">{children}</div>, win.document.body)
 }
 

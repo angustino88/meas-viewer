@@ -132,7 +132,7 @@ Click your **name** next to the bell for your account:
 
 Click **Meadas** at the top left of a page to go back to all files, at the start of your workspace. **All files** goes back to the folder that was open. In a recording there is only **All files**.
 
-The tab of your browser says what is open: first the name of the recording, the folder or the page, and then Meadas. At the start of **My workspace** it says **Meadas · Measurement Data Analysis System**. This helps when you have several tabs, and in the history of the browser.
+The tab of your browser says what is open: first **Meadas**, and then the name of the recording, the folder or the page. At the start of **My workspace** it says **Meadas: Measurement Data Analysis System**. This helps when you have several tabs, and in the history of the browser.
 
 ## Your first curves in five minutes {#tour}
 

@@ -808,9 +808,9 @@ The trace, **Statistics P1 to P2**, **Events**, **Table**, the states in **Histo
 
 ## Several files in one window
 
-The tab of the browser says what is open, with the most exact name first: `Brake_Test_03.mf4 · Meadas`, or the folder and the workspace, two databases that
-are compared, or the number of a request. At the start of your own **My workspace** it is `Meadas · Measurement Data Analysis System`, and a folder there stands
-without the workspace: `Winter tests · Meadas`. As soon as you rename that workspace, the tab says its name too.
+The tab of the browser says what is open after the name of the tool: `Meadas: Brake_Test_03.mf4`, or the folder and the workspace, two databases that
+are compared, or the number of a request. At the start of your own **My workspace** it is `Meadas: Measurement Data Analysis System`, and a folder there stands
+without the workspace: `Meadas: Winter tests`. As soon as you rename that workspace, the tab says its name too.
 
 ![Three test drives in tabs, with the same signals and time range](docs/manual/pictures/file-tabs.webp)
 
