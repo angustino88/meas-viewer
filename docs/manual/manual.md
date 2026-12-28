@@ -1308,25 +1308,28 @@ You do this once for each kind of car.
 
 ![The signals of the car, and the picture that they give](vehicle-signals.png)
 
-**Which signal is the right one?** Click the name of an input, such as **Steering wheel**. Below it you read:
+**What must the signal be?** Click the name of an input, such as **Steering wheel**. Below it you read its specification:
 
 | Line | What it says |
 |---|---|
-| **What it is** | What this input means |
+| **Definition** | What the signal tells |
 | **Unit** | The units that are possible, and which one is used when the signal has none |
-| **Used for** | What Meadas does with it, and what is missing without it |
-| **How to recognize it** | How the right signal looks in the graph: usual numbers, and which side is positive |
-| **Do not confuse with** | Signals with similar names that mean something else. Do not choose these |
-| **Often called** | Usual names, also German ones |
-| **Your signal** | The signal that you have chosen, its unit, and its comment in the DBC file |
-| **In a mapping** | The name of the input in a mapping file |
+| **Usual range** | From the smallest to the largest usual number |
+| **Positive** | In which direction the number gets larger |
+| **Zero** | What 0 means |
+| **Values** | For a state, such as a lamp or a gear: all states, and what a number means |
+| **Used for** | What Meadas does with it |
+| **Name in a mapping** | The name of the input in a mapping file |
 
-![What the steering wheel is, and a signal with a wrong unit](vehicle-signals-help.png)
+![The specification of the steering wheel](vehicle-signals-help.png)
 
-- Click the name again to close it. In the large window, `Esc` or a click anywhere else closes it too.
+1. Read the specification.
+2. Choose the signal that fits to it. To check a signal, look at it in the graph: its unit, its range and its positive side must be the same.
+3. Click the name again to close the specification. In the large window, `Esc` or a click anywhere else closes it too.
+
+- Only lines that make sense are there. A lamp has no **Usual range**, for example.
 - The usual unit is behind the name of each input that is measured.
-- **A wrong unit:** when the signal has a unit that cannot be right, such as `Nm` for an angle, a red text says so. Choose another signal. If only the unit in the file is wrong, correct it with the pencil.
-- When you are not sure, look at the signal in the graph and compare it with **How to recognize it**.
+- **A wrong unit:** when the unit of a signal is not possible, such as `Nm` for an angle, a red text says which units the input needs. If only the unit in the file is wrong, correct it with the pencil.
 
 **More room.** Click **Large window** above the list. All inputs are then side by side, in several columns.
 

@@ -11,7 +11,7 @@ import { signalsOf } from '../workspace/compare'
 import { AiWaiting } from './AiWaiting'
 import { AiWhere } from './AiWhere'
 import { askInputs, labelOf, missedOf, signalOf, useAi, withInputs } from './ai'
-import { guideOf, unitProblem } from './inputGuide'
+import { usualNames, specOf, unitProblem } from './inputSpec'
 import { MeaningEditor } from './MeaningEditor'
 import { AiRecording, SignalPicker } from './SignalPicker'
 import { adjustText, canMove, chosenSignals, DASHBOARD_ROLES, type Draft, firstOffered, hasWheels, knownInputs, LAMP_OF, namesOf, offeredBy, offeredNames, partOf, ROLES, sameSetup, useVehicle } from './vehicle'
@@ -184,7 +184,7 @@ export function VehicleSetup({ measurementId, groups, setup, current }: { measur
           <ul>{problems.slice(0, 100).map((x) => <li key={x}>{x}</li>)}</ul>
         </div>
       )}
-      {!finding && <p className="muted small">Click the name of an input, such as <b>Speed</b>: it says what it is, which unit it needs, and how to find the right signal.</p>}
+      {!finding && <p className="muted small">Click the name of an input, such as <b>Speed</b>, for its specification: definition, unit, range and values. Choose the signal that fits to it.</p>}
       <p className="vehicle-nothing muted">No input and no chosen signal has this name.</p>
       <div className="vehicle-inputs">{ROLES.filter(({ role }) => !(role in LAMP_OF) && !DASHBOARD_ROLES.has(role)).map(row)}</div>
       <Fold title="Lamps of the car" note={String(lamps.filter(({ role }) => chosen.has(role)).length || 'none')}>{lamps.map(row)}</Fold>
@@ -397,8 +397,8 @@ function Lines(props: PartProps) {
   )
 }
 
-/** What somebody has to know to choose the right signal. */
-function About({ input, file, value, id, onClose }: { input: string; file: string; value: SignalInfo | null; id: string; onClose: () => void }) {
+/** The specification of an input: what the signal has to be. */
+function About({ input, file, id, onClose }: { input: string; file: string; id: string; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null)
   // In the large window it lies above the next rows. In the panel, the name stays visible, too.
   useEffect(() => {
@@ -412,14 +412,13 @@ function About({ input, file, value, id, onClose }: { input: string; file: strin
     dialog.addEventListener('cancel', (e) => { if (e.target === dialog) { e.preventDefault(); onClose() } }, { signal: stop.signal }) // Esc
     return () => stop.abort()
   }, [])
-  const { what, units, use, right, wrong, names } = guideOf(input)
-  const rows = [['What it is', what], ['Unit', units], ['Used for', use], ['How to recognize it', right], ['Do not confuse with', wrong], ['Often called', names]] as const
+  const { what, units, range, positive, zero, values, use } = specOf(input)
+  const rows = [['Definition', what], ['Unit', units], ['Usual range', range], ['Positive', positive], ['Zero', zero], ['Values', values], ['Used for', use]] as const
   return (
     <div ref={box} className="input-guide" id={id}>
       <dl>
         {rows.map(([name, text]) => text && <div key={name}><dt>{name}</dt><dd>{text.split('**').map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x))}</dd></div>)}
-        {value && <div><dt>Your signal</dt><dd>{value.name}{value.unit && `, in ${value.unit}`}{value.comment && <>. The file says: “{value.comment}”</>}</dd></div>}
-        <div><dt>In a mapping</dt><dd><code>{file}</code></dd></div>
+        <div><dt>Name in a mapping</dt><dd><code>{file}</code></dd></div>
       </dl>
     </div>
   )
@@ -430,19 +429,19 @@ function Row({ input, unit, label, title, groups, value, note, edit, onPick, onC
   const id = useId()
   const [explained, explain] = useContext(Explained)
   const told = explained === id
-  const guide = useMemo(() => guideOf(input), [input])
-  if (!useFind().fits(label, title, guide.names, value?.name)) return null
+  const spec = useMemo(() => specOf(input), [input])
+  if (!useFind().fits(label, title, usualNames(input), value?.name)) return null
   const problem = value && unitProblem(input, unit?.trim() || value.unit)
   return (
     <div className="vehicle-input">
       <div className="vehicle-role">
-        <span><button type="button" className="input-name" aria-expanded={told} aria-controls={told ? id : undefined} title={`${guide.what.replaceAll('**', '')}\nClick for the unit, and how to find the right signal`} onClick={() => explain(told ? null : id)}>{label}</button>{guide.unit && <span className="muted"> {guide.unit}</span>}</span>
+        <span><button type="button" className="input-name" aria-expanded={told} aria-controls={told ? id : undefined} title={`${spec.what.replaceAll('**', '')}\nClick for the specification`} onClick={() => explain(told ? null : id)}>{label}</button>{spec.unit && <span className="muted"> {spec.unit}</span>}</span>
         <SignalPicker groups={groups} value={value} onPick={onPick} />
         <IconButton icon="edit" label={`What the numbers of ${label} mean`} aria-expanded={open && !!value} disabled={!value} onClick={() => setOpen(!open)} />
         <IconButton icon="close" label={`No signal for ${label}`} disabled={!value} onClick={onClear} />
         {(problem || (value && note)) && <small className={problem ? 'error-text' : 'muted'}>{[problem, note].filter(Boolean).join(' ')}</small>}
       </div>
-      {told && <About id={id} input={input} file={title!.split('\n').at(-1)!} value={value} onClose={() => explain(null)} />}
+      {told && <About id={id} input={input} file={title!.split('\n').at(-1)!} onClose={() => explain(null)} />}
       {open && value && edit()}
     </div>
   )

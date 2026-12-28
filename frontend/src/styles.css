@@ -1178,7 +1178,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .vehicle-setup-box:modal .vehicle-input { position: relative; }
 .vehicle-setup-box:modal .input-guide { position: absolute; z-index: 1; top: calc(100% + 4px); left: 0; right: 0; scroll-margin: 70px 0; padding: 10px 12px; background: var(--plot); border-color: var(--text-2); box-shadow: 0 6px 24px rgb(0 0 0 / 22%); }
 .input-guide dl { display: grid; gap: 4px; margin: 0; }
-.input-guide dl > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px; }
+.input-guide dl > div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 8px; }
 .input-guide dt { color: var(--text-2); }
 .input-guide dd { margin: 0; overflow-wrap: anywhere; }
 .vehicle-role > select { flex: 1; min-width: 0; }

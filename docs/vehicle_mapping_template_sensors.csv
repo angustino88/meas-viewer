@@ -7,7 +7,7 @@ host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_1.rotation_rate,,,,,,,,
 host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_0.rotation_rate,,,,,,,,"Front right wheel, as rotation or as speed"
 host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_1.rotation_rate,,,,,,,,"Rear left wheel, as rotation or as speed"
 host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_0.rotation_rate,,,,,,,,"Rear right wheel, as rotation or as speed"
-host_vehicle_data.vehicle_steering.vehicle_steering_wheel.angle,,,,,,,,"Angle of the steering wheel, not of the front wheels"
+host_vehicle_data.vehicle_steering.vehicle_steering_wheel.angle,,,,,,,,How far the steering wheel is turned
 host_vehicle_data.vehicle_steering.vehicle_steering_wheel.angular_speed,,,,,,,,"How fast the driver turns the steering wheel, in deg/s"
 host_vehicle_data.vehicle_brake_system.pedal_position_brake,,,,,,,,"Brake pedal: its position, its pressure, or whether it is pressed. Values: 1=pressed"
 host_vehicle_data.vehicle_brake_system.brake_pressure,,,,,,,,"Pressure in the brakes, in bar. It also rises when ACC or AEB brakes. Not from OSI"

@@ -1252,8 +1252,8 @@ and white lights show the reverse gear. Turn the mouse wheel to zoom, drag to mo
 **Keep these signals**: they are used for every later recording that has all of these names. Units are converted. The texts of states
 are read, so `Pressed` and `Betaetigt` both switch the brake lights on.
 
-- **What is what.** Click the name of an input: it says what it is, its unit, what it is used for, how the right signal looks, which similar ones are not meant, and usual names, also German ones. The texts are in
-  `frontend/src/features/analysis/inputGuide.ts`. The numbers in them, such as 20 to 40 °/s at a crossing, are typical ones and not limits. Nothing is checked against them.
+- **Specification.** Click the name of an input: definition, unit, usual range, positive direction, zero, values of a state, what it is used for, and its name in a mapping. It says only what the signal has to be, and names no other signals.
+  The texts are in `frontend/src/features/analysis/inputSpec.ts`. The usual ranges are typical ones for a car and no limits: nothing is checked against them. Tests compare the units and the states with those of the backend.
 - **Units.** Behind the name of a measured input is the unit that a signal without one is taken for. Mind the directions that sensors send: without a unit they are rad, but the steering wheel is °. A signal with a unit
   that cannot be converted, such as Nm for an angle, gets a red text in the list. `mph` where it should be `km/h` can be converted, so nothing is said. States, switches and IDs need no unit.
 - **Large window** shows the same list above everything, with as many columns as fit. **Check the picture**, `Esc` or the cross goes back, and changes that are not kept yet stay.

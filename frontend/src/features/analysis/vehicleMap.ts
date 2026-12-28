@@ -24,7 +24,7 @@ const HOST: { input: string; role: VehicleRole; text: string }[] = [
   { input: 'host_vehicle_data.vehicle_wheels.wheel_data.axle_0.index_0.rotation_rate', role: 'wheel_speed_fr', text: 'Front right wheel, as rotation or as speed' },
   { input: 'host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_1.rotation_rate', role: 'wheel_speed_rl', text: 'Rear left wheel, as rotation or as speed' },
   { input: 'host_vehicle_data.vehicle_wheels.wheel_data.axle_1.index_0.rotation_rate', role: 'wheel_speed_rr', text: 'Rear right wheel, as rotation or as speed' },
-  { input: 'host_vehicle_data.vehicle_steering.vehicle_steering_wheel.angle', role: 'steering', text: 'Angle of the steering wheel, not of the front wheels' },
+  { input: 'host_vehicle_data.vehicle_steering.vehicle_steering_wheel.angle', role: 'steering', text: 'How far the steering wheel is turned' },
   { input: 'host_vehicle_data.vehicle_steering.vehicle_steering_wheel.angular_speed', role: 'steering_speed', text: 'How fast the driver turns the steering wheel, in deg/s' },
   { input: 'host_vehicle_data.vehicle_brake_system.pedal_position_brake', role: 'brake', text: 'Brake pedal: its position, its pressure, or whether it is pressed. Values: 1=pressed' },
   { input: 'host_vehicle_data.vehicle_brake_system.brake_pressure', role: 'brake_pressure', text: 'Pressure in the brakes, in bar. It also rises when ACC or AEB brakes. Not from OSI' },
@@ -74,7 +74,6 @@ const HOST: { input: string; role: VehicleRole; text: string }[] = [
   { input: 'host_vehicle_data.instrument_cluster.power_limited', role: 'power_limited', text: 'Electric car: whether its power is limited' },
   { input: 'host_vehicle_data.instrument_cluster.electric_system_warning', role: 'ev_system', text: 'Electric car: warning lamp of its electric system' },
 ]
-export const textOf = (role: VehicleRole) => HOST.find((x) => x.role === role)!.text
 export const inputOf = (role: VehicleRole) => HOST.find((x) => x.role === role)!.input
 const DATA = 'sensor_data'
 const HOST_DATA = 'host_vehicle_data'
