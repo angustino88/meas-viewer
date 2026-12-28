@@ -55,6 +55,7 @@ from app.services import (
     knowledge,
     learned,
     names,
+    source_code,
 )
 from app.services.ai_signals import Text
 from app.services.errors import ServiceError
@@ -69,6 +70,9 @@ MOST_LINES = 40  # findings or trouble codes
 MOST_PASSAGES = 6
 MOST_RECORDINGS = 10
 MOST_CHECKS = 5
+MOST_CHECKS_OF_CODE = 10
+MOST_NEAR = 200_000_000  # ns
+MOST_TRUE = 5  # times that are told of a condition
 MOST_CHANGES = 30  # of one state
 MOST_COMPARED = 2000  # signals, for what has changed
 MOST_BY_WORDS = 300  # of them, if there are more and it has said what to look for
@@ -86,6 +90,15 @@ class Waiting(Exception):
     """Something has to be read or calculated first."""
 
 
+class CodeCheck(ai.Answer):
+    """A condition in the source code, as a formula with signals. Without one, the recording does
+    not have what it needs."""
+
+    place: Text = ""
+    formula: Text = ""
+    missing: Text = ""
+
+
 class Condition(ai.Answer):
     signal: Text = ""
     operator: Text = ""
@@ -100,6 +113,8 @@ class Result:
     search: dict | None = None  # that found them, which can become the pattern of a case
     sources: list[dict] = field(default_factory=list)  # passages of the knowledge
     recordings: list[dict] = field(default_factory=list)  # what R1 and R2 are
+    places: list[dict] = field(default_factory=list)  # lines of the source code
+    logic: list[dict] = field(default_factory=list)  # conditions of it, calculated here
 
 
 def seconds(ns: int) -> str:
@@ -137,10 +152,13 @@ class Tools:
         memo: dict,
         tags: Collection[str] = (),
         testing: bool = False,
+        code: Path | None = None,
+        read: Collection[tuple[str, int, int]] = (),
     ):
         self.s, self.m, self.storage, self.memo = s, m, storage, memo
         self.workspace_id = workspace_id  # None: this user cannot see what else is in it
         self.tags = tags  # of the knowledge that may be used
+        self.code, self.has_read = code, read  # the source code, and which lines the AI has seen
         # In a test, a case from this recording would tell the answer
         self.without = m.id if testing else None
         self.where, self.may_see, self.known = where, ai_signals.allowed(where), known
@@ -790,6 +808,158 @@ class Tools:
             return Result("Nothing in the knowledge has these words. Try other ones.")
         return Result("\n\n".join(lines), sources=sources)
 
+    # ------------------------------------------------------------ the source code
+
+    def _code(self) -> Path:
+        if self.code is None:
+            raise ServiceError(400, "No source code was chosen for this question.")
+        return self.code
+
+    def find_in_code(self, text: str) -> Result:
+        found = source_code.search(self._code(), text)
+        if not found.places:
+            return Result(
+                "Nothing in the source code has these names or words, also not in another "
+                "spelling. Try the name or the ID of the message, or a part of the name with *."
+            )
+        lines = [
+            f"There is no “{name}”. Names with the same words, which can be something else: "
+            + ", ".join(others)
+            for name, others in found.similar.items()
+        ]
+        for x in found.places:
+            lines.append(f"{x.path}{f', in {x.function}' if x.function else ''}"
+                         f"{' (something is written here)' if x.writes else ''}:")  # fmt: skip
+            lines += [f"{n}: {code}" for n, code in x.lines]
+        if found.more:
+            lines.append(f"… and {found.more} more places. More exact names give fewer.")
+        return Result("\n".join(lines), places=[_place(x.path, x.line, x.line, x.function)
+                                                for x in found.places])  # fmt: skip
+
+    def read_code(self, what: str, letters: int) -> Result:
+        # Constants and callers need some room too.
+        x = source_code.read(self._code(), what, letters * 3 // 4)
+        lines = [f"{x.path}, lines {x.start} to {x.end}"
+                 + (f", function {x.function}" if x.function else "")]  # fmt: skip
+        lines += [f"{n}: {text}" for n, text in enumerate(x.lines, x.start)]
+        if x.goes_on:
+            lines.append(f"The function goes on: read {x.path}:{x.end + 1}.")
+        if x.others:
+            lines.append(f"Functions with the same name are at {', '.join(x.others)}.")
+        if x.callers:
+            lines.append("Called by " + ", ".join(f"{f} ({at})" for f, at in x.callers))
+        if x.constants:
+            lines.append("Constants in it, as they are in the code:")
+            lines += [f"{name} = {value} ({at})" for name, value, at in x.constants]
+        return Result("\n".join(lines), places=[_place(x.path, x.start, x.end, x.function)])
+
+    def line_that_was_read(self, text: str) -> tuple[str, int]:
+        """The file and the line of a place. The AI can only speak of what it has seen."""
+        at = re.search(r"([^\s,;()]+):(\d+)", text)
+        if not at:
+            raise ServiceError(400, f"“{text[:100]}” is no place such as Brake/Abs.c:120.")
+        name, line = at[1].casefold(), int(at[2])
+        for path, start, end in self.has_read:
+            if start <= line <= end and f"/{path}".casefold().endswith(f"/{name}"):
+                return path, line
+        raise ServiceError(400, f"Read the code at {at[0]} first, then check its conditions.")
+
+    def check_logic(self, checks: list[CodeCheck], match: str, at: int) -> Result:
+        """Whether conditions of the code were true at a moment, from the recorded samples"""
+        if not checks:
+            raise ServiceError(400, "This action needs at least one entry in `checks`.")
+        rows, known = [], []
+        for c in checks[:MOST_CHECKS_OF_CODE]:
+            path, line = self.line_that_was_read(c.place)
+            row = _place(path, line, line, "") | {
+                "code": source_code.line_of(self._code(), path, line), "formula": "",
+                "state": "unknown", "why": c.missing.strip()[:200], "signals": [], "at_ns": at,
+                "ranges": [], "values": [],
+            }  # fmt: skip
+            rows.append(row)
+            if text := c.formula.strip():
+                known.append((row, self._condition(text), text))
+        problems = self._read([x for _, x, _ in known]) if known else {}
+        usable, near = [], 0
+        for row, x, text in known:
+            real = self._real([x])
+            row["formula"], row["signals"] = x.name, [y.id for y in real]
+            if x.id in problems:
+                row["why"] = f"{x.name} {problems[x.id]}"
+            else:
+                cycle = self._values_at(row, real, at)
+                near = max(near, cycle)
+                self._judge(row, x, at, cycle)
+                usable.append(text)
+        lines = [f"At {seconds(at)}:"]
+        lines += [_told_of(n, row) for n, row in enumerate(rows, 1)]
+        if len(usable) > 1:
+            word = " and " if match == "all" else " or "
+            together = self.signal(word.join(f"({x})" for x in usable))
+            row = {"state": "unknown", "ranges": [], "why": ""}
+            if not self._read([together]):
+                self._judge(row, together, at, near)
+            less = " that can be calculated" if len(usable) < len(rows) else ""
+            what = f"{'All' if match == 'all' else 'At least one'} of the conditions{less}"
+            lines.append(f"{what}: {_state_told(row)}")
+        used = list(dict.fromkeys(i for r in rows for i in r["signals"]))
+        return Result(
+            "\n".join(lines), used, [{"start_ns": at, "end_ns": at}],
+            places=[{k: r[k] for k in ("path", "line", "end", "function")} for r in rows],
+            logic=rows,
+        )  # fmt: skip
+
+    def _condition(self, text: str) -> Signal:
+        """Stricter than elsewhere: "S1 !=" must not become the signal S1, which would be true."""
+        try:
+            Formula(text)
+        except FormulaError as e:
+            raise ServiceError(
+                400, f"“{text[:200]}”: {e} Use the short names of signals, such as S1 == 2."
+            ) from e
+        return self.signal(text)
+
+    def _values_at(self, row: dict, signals: list[Signal], at: int) -> int:
+        """What people and the AI want to see next to "false". Returns the longest cycle."""
+        longest = 0
+        for x in signals:
+            path = self.folder / x.file
+            if pq.read_metadata(path).num_rows > MOST_SAMPLES:
+                continue
+            s = read_series(path, x.column)
+            longest = max(longest, _cycle(s.t))
+            if i := int(np.searchsorted(s.t, at, side="right")):
+                value = _state(x, float(s.v[i - 1])) + _unit(x)
+                row["values"].append({"signal": x.id, "name": x.name, "value": value})
+        return min(longest, MOST_NEAR)
+
+    def _judge(self, row: dict, x: Signal, at: int, cycle: int) -> None:
+        """`cycle`: how old a value on the bus can be"""
+        path = self.folder / x.file
+        if pq.read_metadata(path).num_rows > MOST_SAMPLES:
+            row["why"] = "it has too many samples"
+            return
+        s = read_series(path, x.column)
+        i = int(np.searchsorted(s.t, at, side="right")) - 1
+        if i < 0 or at > s.t[-1] + max(BEFORE, _cycle(s.t)) or not math.isfinite(s.v[i]):
+            row["why"] = "there is no valid value at this time"
+            return
+        true = np.nan_to_num(s.v) != 0
+        # The control unit has calculated with values that are a bit older than those on the bus,
+        # so a change right here can be before or after its decision.
+        near = slice(
+            max(min(i - 1, int(np.searchsorted(s.t, at - cycle))), 0),
+            max(i + 2, int(np.searchsorted(s.t, at + cycle, side="right"))),
+        )
+        row["state"] = "unclear" if true[near].any() and not true[near].all() else (
+            "true" if true[i] else "false"
+        )  # fmt: skip
+        edges = np.flatnonzero(np.diff(np.concatenate([[False], true, [False]]).astype(np.int8)))
+        starts, ends = s.t[edges[::2]], s.t[np.minimum(edges[1::2], len(s.t) - 1)]
+        # Those around this moment say more than the first ones.
+        order = np.sort(np.argsort(np.maximum(starts - at, at - ends), kind="stable")[:MOST_TRUE])
+        row["ranges"] = [{"start_ns": int(starts[k]), "end_ns": int(ends[k])} for k in order]
+
     # ------------------------------------------------------------ what the assistant proposes
 
     def formula(self, text: str) -> dict[str, str]:
@@ -801,6 +971,29 @@ class Tools:
 
 
 FUNCTION_NAMES = ", ".join(sorted(FUNCTIONS))
+
+
+def _place(path: str, line: int, end: int, function: str) -> dict:
+    return {"path": path, "line": line, "end": end, "function": function}
+
+
+def _cycle(t: np.ndarray) -> int:
+    return int(np.median(np.diff(t[:1000]))) if len(t) > 1 else 0
+
+
+def _state_told(row: dict) -> str:
+    if row["state"] == "unknown":
+        return f"unknown, {row['why'] or 'the recording does not have it'}"
+    state = "changes right here, so it is unclear" if row["state"] == "unclear" else row["state"]
+    times = ", ".join(_span(x["start_ns"], x["end_ns"]) for x in row["ranges"])
+    return f"{state}. {f'It is true: {times}' if times else 'It is never true in the recording'}"
+
+
+def _told_of(number: int, row: dict) -> str:
+    values = ", ".join(f"{x['name']} is {x['value']}" for x in row["values"])
+    formula = f" as {row['formula']}" if row["formula"] else ""
+    formula += f" ({values})" if values else ""
+    return f"{number}. {row['path']}:{row['line']} `{row['code']}`{formula}: {_state_told(row)}"
 
 
 def _operator(text: str) -> event_search.events.Operator:

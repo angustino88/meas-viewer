@@ -75,6 +75,19 @@ STEPS = {
         "EngineWarningLamp CoolantTemp", while_("EngineWarningLamp", "=", "On"),
         signals=["CoolantTemp"],
     ),
+    "code-no-aeb": [
+        action("find_signals", text="AES_Status"),
+        action("read_code", text="Aeb_IsAllowed"),
+        action("check_logic", start_s=58.2,
+               checks=[{"place": "Aeb/Aeb.c:14", "formula": "AES_Status != 2"}]),
+    ],
+    "code-fcw-fault": [
+        action("find_signals", text="Radar_Fail Cam_Fail"),
+        action("read_code", text="Fcw_HasFault"),
+        action("check_logic", start_s=61,
+               checks=[{"place": "Fcw/Fcw.c:10", "formula": "Radar_Fail == 1"},
+                       {"place": "Fcw/Fcw.c:10", "formula": "Cam_Fail == 1"}]),
+    ],
 }  # fmt: skip
 
 # What the last result has to say, so that the cause is proven, and how an AI could call it
@@ -89,6 +102,8 @@ PROOF = {
     "why-power": (r"-1\.5", "Cold battery"),
     "why-weak-brakes": (r"103\.|102\.[789].* to 104", "Recuperation of the electric motor"),
     "why-standby": (r"24\.3", "The driver brakes"),
+    "code-no-aeb": (r"Aeb\.c:14 `return .*AesState != ASSIST_ACTIVE.*: false", "The AES is active"),
+    "code-fcw-fault": (r"Fcw\.c:10 .*: true.*\n.*: false", "Wrong operator"),
     "why-camera": (r"50\.1\d* s to 54\.0", "Camera is too hot"),
 }
 
@@ -127,11 +142,14 @@ def knows(endpoint):
             shown, title = PROOF[name]
             assert re.search(shown, "\n".join(lines)), (name, lines)
             cause = {"title": title, "likelihood": "high", "why": "E2 shows it", "evidence": ["E2"]}
+            if place := next((q.file for q in QUESTIONS if q.name == name and q.file), ""):
+                cause |= {"area": "software", "places": [steps[-1]["checks"][0]["place"]]}
+                assert place in cause["places"][0]
             return {"summary": "\n".join(lines), "causes": [cause]}
         found = [x for x in lines if "never true" not in x and "first read" not in x]
         return {"summary": "\n".join(found + [x for x in lines if "there again" in x])}
 
-    endpoint.says(*[answer] * 13 * len(QUESTIONS))
+    endpoint.says(*[answer] * 17 * len(QUESTIONS))
 
 
 def test_all_answers_are_in_the_recordings(endpoint):
@@ -140,6 +158,7 @@ def test_all_answers_are_in_the_recordings(endpoint):
     assert code == 0 and f"Right: {len(QUESTIONS)} of {len(QUESTIONS)} (100%)" in said, said
     assert re.search(r"^acc-active +RIGHT +\d+ s, 2 steps, 4,936 \+ 224 tokens$", said, re.M), said
     assert "Finding: 12 of 12" in said and "Finding the cause: 12 of 12" in said, said
+    assert "Finding it in the code: 2 of 2" in said, said
     assert STEPS.keys() == {q.name for q in QUESTIONS}
     assert PROOF.keys() == {q.name for q in QUESTIONS if q.cause}
 
@@ -181,8 +200,17 @@ def test_names_count_too():
     assert not is_right(q, "P0100 is back at 27.013 s")
 
 
-def cause(title, likelihood="high", why=""):
-    return {"title": title, "likelihood": likelihood, "why": why}
+def cause(title, likelihood="high", why="", **more):
+    return {"title": title, "likelihood": likelihood, "why": why, **more}
+
+
+def test_code_has_to_be_named():
+    q = next(q for q in QUESTIONS if q.name == "code-fcw-fault")
+    there = {"places": [{"path": "Fcw/Fcw.c", "line": 10}]}
+    assert is_right(q, "", [cause("Wrong operator", **there)])
+    assert not is_right(q, "", [cause("Wrong operator")])
+    assert not is_right(q, "", [cause("The radar is broken", **there)])
+    assert is_right(q, "", [cause("Wrong operator")], with_code=False)
 
 
 @pytest.mark.parametrize(("name", "summary", "causes", "right"), [

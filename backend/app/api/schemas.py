@@ -257,6 +257,7 @@ class AiToday(BaseModel):
 
 class AiState(BaseModel):
     available: bool
+    source_code: Literal["off", "server", "all"] = "off"  # whether it may read source code
     model: str = ""  # of the server
     host: str = ""
     own_allowed: bool = False
@@ -1200,8 +1201,51 @@ class KnownProblems(BaseModel):
     found: list[KnownProblem]
 
 
+class CodeIn(BaseModel):
+    project: str = Field(max_length=100)
+    version: str = Field(max_length=100)
+
+
+class CodeOut(CodeIn):
+    """One version of the source code of a control unit"""
+
+    id: str
+    files: int
+    lines: int
+    functions: int
+    size_bytes: int
+    skipped: dict[str, int]  # why files were left out, and how many
+    by: str
+    created_at: datetime
+
+
+class CodePlaceLine(BaseModel):
+    line: int
+    text: str
+
+
+class CodePlace(BaseModel):
+    path: str
+    line: int
+    function: str
+    writes: bool  # something that was looked for gets a value here
+    lines: list[CodePlaceLine]
+
+
+class CodeFound(BaseModel):
+    places: list[CodePlace]
+    more: int
+    similar: dict[str, list[str]]  # names that were searched instead of a wanted one
+
+
+class CodeFile(BaseModel):
+    path: str
+    text: str
+
+
 class AnalysisIn(BaseModel):
     where: AiWhere = ""
+    code: str | None = Field(default=None, max_length=32)  # source code that the AI may read
     tags: KnowledgeTags = []  # only entries of the knowledge with all of them, or with none
     question: str = Field(max_length=2000)
     # What the user looks at: the signals in the graph, and the time if only a part is shown
@@ -1234,6 +1278,8 @@ class AnalysisStep(BaseModel):
     search: dict | None = None  # of an event search, to use it as the pattern of a case
     sources: list[dict]
     recordings: list[dict]
+    places: list[dict] = []  # lines of the source code
+    logic: list[dict] = []  # conditions of the source code, calculated on the recording
 
 
 class RuledOut(BaseModel):
@@ -1271,9 +1317,17 @@ class OpenQuestion(BaseModel):
     tags: list[str]  # of the knowledge that was used, empty: all
 
 
+class AnalysisCode(BaseModel):
+    id: str
+    project: str
+    version: str
+    hidden: str  # why this user cannot see it, or nothing
+
+
 class AnalysisOut(AnalysisRow):
     tags: list[str]  # of the knowledge that was used, empty: all
     where: str  # the messages and channels that the AI was allowed to see, empty: all
+    code: AnalysisCode | None  # the source code that the AI could read
     error: str | None
     steps: list[AnalysisStep]
     most_steps: int

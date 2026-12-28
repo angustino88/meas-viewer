@@ -30,6 +30,7 @@ from app.domain.models import (
     User,
     utcnow,
 )
+from app.services import source_code
 from app.services.errors import ServiceError
 from app.services.workspaces import EXAMPLES, Access
 
@@ -37,7 +38,7 @@ MOST_SHOWN = 100
 MOST_WORDS = 20  # of a search
 # What people read of a step. The rest is only for the AI, or to go on with it.
 OF_STEP = ("id", "title", "why", "detail", "state", "text", "signals", "ranges", "search",
-           "sources", "recordings")  # fmt: skip
+           "sources", "recordings", "places", "logic")  # fmt: skip
 
 
 # ---------------------------------------------------------------- what people have said
@@ -155,6 +156,10 @@ def keep(s: Session, m: Measurement) -> None:
     ).all()
     for a in rows:
         signals = _signals(s, m, a)
+        steps, result = a.steps, a.result
+        if a.context.get("code"):  # it is not kept longer than people want, and not for everybody
+            steps = source_code.without_code(steps, "Source code is not kept in the archive.")
+            result = source_code.without_logic(result)
         s.add(
             KeptAnalysis(
                 id=a.id,
@@ -169,8 +174,8 @@ def keep(s: Session, m: Measurement) -> None:
                 },
                 fingerprint=m.fingerprint,
                 signals=signals,
-                steps=[{k: x[k] for k in OF_STEP if k in x} for x in a.steps],
-                result=a.result,
+                steps=[{k: x[k] for k in OF_STEP if k in x} for x in steps],
+                result=result,
                 ruled_out=a.ruled_out,
                 outcome=a.outcome or at_first(a.result),
                 case_id=a.case_id,

@@ -2,12 +2,15 @@
 
 It asks the assistant questions about the sample recordings, whose answers are known, and counts
 the right ones. So models, or versions of the assistant, can be compared. The assistant works as in
-the tool, with the same steps and limits. There are two kinds of questions:
+the tool, with the same steps and limits. There are three kinds of questions:
 
 - "find": when something happens, or how large it is. The answer needs the right numbers and names.
 - "why": the question only tells what somebody has noticed. The cause is in other signals, and the
   first cause of the report has to be the right one. Once, the recording does not show the cause.
   Then no cause may be called likely.
+- "code": the same with the source code in docs/example/software. The first cause also has to name a
+  line of the right file. With --without-code the AI does not get the code, which shows how much it
+  helps.
 
 Another AI does not judge the answers.
 
@@ -36,21 +39,25 @@ from app.domain.models import (
     Analysis,
     AnalysisState,
     Base,
+    CodeVersion,
     Job,
     JobState,
     Measurement,
     Status,
     SystemRole,
     User,
+    Workspace,
+    WorkspaceMember,
     new_id,
 )
-from app.services import agent, ai, examples, jobs
+from app.services import agent, ai, examples, jobs, source_code
 from app.services.errors import ServiceError
 from app.storage.local import get_storage
 
 SOON = 0.3  # seconds until a step that waits for signals is looked at again
 AT_ONCE = 4  # questions. ai.py sends 8 requests at the same time at most
 READING = 300  # seconds for all recordings. Usually it is about 10
+WORKSPACE = "b" * 32
 MOST_FAILED = 3  # questions without an answer, one after the other. Then the AI is not there
 
 
@@ -63,9 +70,12 @@ class Question:
     words: tuple[str, ...] = ()
     cause: str = ""  # "a|b": the first cause has one of them. Capitals: only as a whole word
     unknown: bool = False  # the recording does not show the cause
+    file: str = ""  # of the source code, where the cause is
 
     @property
     def kind(self) -> str:
+        if self.file:
+            return "code"
         return "why" if self.cause or self.unknown else "find"
 
 
@@ -145,9 +155,20 @@ QUESTIONS = (
     # The engine is as warm and as fast as before, and there are no trouble codes.
     Question("why-engine-lamp", "country_road.blf",
              "Why does the engine warning lamp come on at 88 s?", unknown=True),
+    # The software works as it was meant: AES_Status is Active from 58.1 s on.
+    Question("code-no-aeb", "roadworks.blf",
+             "At 58.2 s, the time to collision is below 1.4 s and the FCW warns, but AEB_Status is "
+             "not Active. Which condition in the software is the reason?",
+             cause="AES|steer|evasi|evad|Aeb_IsAllowed|AesState", file="Aeb/Aeb.c"),
+    # It is not: "or" instead of "and", against the requirement in the comment.
+    Question("code-fcw-fault", "country_road.blf",
+             "From 60 to 66 s, FCW_Status is Fault, but the camera works. Is the software right?",
+             cause="Fcw_HasFault|OR|operator|both|either|instead of AND|logic|condition|FCW-12",
+             file="Fcw/Fcw.c"),
 )  # fmt: skip
 
-KINDS = {"find": "Finding", "why": "Finding the cause"}
+KINDS = {"find": "Finding", "why": "Finding the cause", "code": "Finding it in the code"}
+SOFTWARE = "driver-assistance"  # in docs/example/software
 
 # "A glitch rather than a lock" does not say that the wheel locks. "No radar data" is a cause, but
 # "no lock was found" is none, so a summary is read more strictly than the title of a cause.
@@ -173,7 +194,9 @@ def _names(place: str, text: str, words: str) -> bool:
     return any(_has(_DENIED[place].sub("", x), words) for x in _CLAUSES.split(text))
 
 
-def is_right(q: Question, summary: str, causes: Sequence[dict] = ()) -> bool:
+def is_right(
+    q: Question, summary: str, causes: Sequence[dict] = (), with_code: bool = True
+) -> bool:
     """All that is wanted has to be there. "14,004 s" is a number too, but "S14" is none."""
     first = f"{causes[0]['title']}\n{causes[0]['why']}" if causes else ""
     answer = f"{summary}\n{first}".strip()
@@ -182,6 +205,8 @@ def is_right(q: Question, summary: str, causes: Sequence[dict] = ()) -> bool:
     place, named = ("title", causes[0]["title"]) if causes else ("summary", summary)
     if q.cause and not _names(place, named, q.cause):
         return False
+    if q.file and with_code:
+        return any(x["path"] == q.file for c in causes[:1] for x in c.get("places", ()))
     there = [float(x.replace(",", ".")) for x in re.findall(r"(?<![\w.,])\d+(?:[.,]\d+)?", answer)]
     return all(any(abs(x - n) <= off for x in there) for n, off in q.numbers) and all(
         _has(answer, w) for w in q.words
@@ -192,6 +217,7 @@ def wanted(q: Question) -> str:
     if q.unknown:
         return "no cause with a high likelihood, because the recording does not show it"
     cause = [f"as the first cause: {q.cause.replace('|', ' / ')}"] if q.cause else []
+    cause += [f"with a line of {q.file}"] if q.file else []
     return ", ".join([*cause, *q.words, *(f"{n:g}" for n, _ in q.numbers)])
 
 
@@ -213,16 +239,19 @@ def _add_user() -> str:
         about = {"tenant_id": "", "object_id": new_id(), "username": "benchmark"}
         user = User(id=new_id(), display_name="Benchmark", role=SystemRole.MEMBER, **about)
         s.add(user)
+        s.flush()
+        s.add(WorkspaceMember(workspace_id=WORKSPACE, user_id=user.id, can_edit=True))
         return user.id
 
 
-def ask(q: Question) -> Tried:
+def ask(q: Question, with_code: bool = True) -> Tried:
     """As the browser does it, one step after the other"""
     user_id, start = _add_user(), time.monotonic()
     with session_scope() as s:
         user = s.get_one(User, user_id)
         m = s.scalars(select(Measurement).where(Measurement.filename == q.recording)).one()
-        a = agent.start(s, user, m, q.text, "", [], [], None, None)
+        code = s.scalar(select(CodeVersion.id)) if q.file and with_code else None
+        a = agent.start(s, user, m, q.text, "", [], [], None, None, code)
         s.commit()
         analysis_id = a.id
         while a.state == AnalysisState.RUNNING:
@@ -235,14 +264,15 @@ def ask(q: Question) -> Tried:
         problem = a.error or ""
         sums = func.sum(AiUsageDay.prompt_tokens), func.sum(AiUsageDay.answer_tokens)
         tokens = s.execute(select(*sums).where(AiUsageDay.user_id == user_id)).one()
-    right = not problem and is_right(q, answer, causes)
+    right = not problem and is_right(q, answer, causes, with_code)
     told = tuple(f"{c['title']} ({c['likelihood']}): {c['why']}" for c in causes)
     seconds = time.monotonic() - start
     return Tried(right, answer, told, problem, steps, seconds, *(int(x or 0) for x in tokens))
 
 
 def prepare(folder: Path) -> None:
-    """Reads the sample recordings"""
+    """Reads the sample recordings and the source code"""
+    software = examples.FOLDER / "software" / SOFTWARE
     files = folder / "examples"
     files.mkdir()
     for x in examples.FOLDER.iterdir():
@@ -259,10 +289,29 @@ def prepare(folder: Path) -> None:
             if status == Status.FAILED:
                 raise RuntimeError(f"{name} could not be read: {error}")
         if names and {n for n, x in states.items() if x[0] == Status.READY} == names:
-            return
+            break
         if not names or not states or time.monotonic() > until:
             raise RuntimeError("The sample recordings could not be read.")
         time.sleep(SOON)
+    _own_workspace(software)
+
+
+def _own_workspace(software: Path) -> None:
+    """Nobody can edit the samples, but only who can edit a workspace may ask about its code."""
+    with session_scope() as s:
+        user = User(id=WORKSPACE, display_name="Benchmark", tenant_id="", object_id=WORKSPACE,
+                    username="benchmark")  # fmt: skip
+        s.add(user)
+        s.flush()
+        w = Workspace(id=WORKSPACE, owner_id=user.id, name="Benchmark")
+        s.add(w)
+        s.flush()
+        s.execute(update(Measurement).values(workspace_id=w.id))
+        x = source_code.add(s, get_storage(), w, user, SOFTWARE, "1.0")
+        files = [f for f in sorted(software.rglob("*")) if f.is_file()]
+        given = ((str(f.relative_to(software)), f.stat().st_size, [f.read_bytes()]) for f in files)
+        source_code.add_files(s, get_storage(), x, user, given)
+        source_code.finish(get_storage(), x)
 
 
 def _stop_jobs() -> None:
@@ -298,12 +347,13 @@ def _show(q: Question, x: Tried) -> None:
     sys.stdout.flush()
 
 
-def run(questions: list[Question], repeat: int, at_once: int) -> int:
+def run(questions: list[Question], repeat: int, at_once: int, with_code: bool = True) -> int:
     print(f"Asking {len(questions)} questions{f' {repeat} times' if repeat > 1 else ''}\n")
     tried: dict[str, list[Tried]] = {q.name: [] for q in questions}
     start, in_a_row, every_question = time.monotonic(), 0, questions * repeat
     with ThreadPoolExecutor(at_once) as threads:
-        for q, x in zip(every_question, threads.map(ask, every_question), strict=True):
+        tries = threads.map(lambda q: ask(q, with_code), every_question)
+        for q, x in zip(every_question, tries, strict=True):
             tried[q.name].append(x)
             _show(q, x)
             in_a_row = in_a_row + 1 if x.problem else 0
@@ -320,9 +370,10 @@ def run(questions: list[Question], repeat: int, at_once: int) -> int:
     print(f"\nRight: {right} of {len(every)} ({right / len(every):.0%})", end="")
     print(f", without an answer: {failed}" if failed else "")
     of_kind = {k: [x for q in questions if q.kind == k for x in tried[q.name]] for k in KINDS}
-    if all(of_kind.values()):
+    if sum(bool(of) for of in of_kind.values()) > 1:
         for kind, of in of_kind.items():
-            print(f"  {KINDS[kind]}: {sum(x.right for x in of)} of {len(of)}")
+            if of:
+                print(f"  {KINDS[kind]}: {sum(x.right for x in of)} of {len(of)}")
     print(f"In all: {time.monotonic() - start:.0f} s, {_cost(every)}")
     return 0
 
@@ -332,12 +383,16 @@ def main(given: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(
         prog="python -m app.benchmark_ai",
         description="Asks the AI questions about the sample recordings, and counts the right "
-        "answers. This costs tokens: up to 13 requests to the AI for each question.",
+        "answers. This costs tokens: up to 13 requests to the AI for each question, and 17 with "
+        "source code.",
     )
     p.add_argument("--list", action="store_true", help="show the questions and ask nothing")
     p.add_argument("--only", nargs="+", choices=names, metavar="NAME", help="ask only these")
     p.add_argument("--kind", choices=KINDS,
-                   help="only when and how much (find), or only causes (why)")  # fmt: skip
+                   help="only when and how much (find), causes (why), or source code (code)",
+                   )  # fmt: skip
+    p.add_argument("--without-code", action="store_true",
+                   help="do not give the source code to the AI")  # fmt: skip
     p.add_argument(
         "--repeat",
         type=int,
@@ -364,7 +419,8 @@ def main(given: list[str] | None = None) -> int:
         folder = Path(name)
         # Before anything reads the settings, so that the data of the server is never opened.
         os.environ |= {"DATA_DIR": name, "DATABASE_URL": f"sqlite:///{name}/benchmark.db",
-                       "JOB_BACKEND": "thread", "EXAMPLES": "true"}  # fmt: skip
+                       "JOB_BACKEND": "thread", "EXAMPLES": "true",
+                       "AI_SOURCE_CODE": "server"}  # fmt: skip
         if x.model:
             os.environ["AI_MODEL"] = x.model
         s = get_settings()
@@ -378,7 +434,7 @@ def main(given: list[str] | None = None) -> int:
             Base.metadata.create_all(get_engine())
             try:
                 prepare(folder)
-                return run(questions, x.repeat, x.at_once)
+                return run(questions, x.repeat, x.at_once, not x.without_code)
             finally:
                 _stop_jobs()
         except (RuntimeError, ServiceError) as e:

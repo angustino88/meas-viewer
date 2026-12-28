@@ -197,7 +197,7 @@ def test_who_may_have_one(ann, endpoint, monkeypatch):
     assert visitor.put(URL, json={"token": TOKEN}).status_code == 403
     assert state(visitor) == {
         "available": False, "model": "", "host": "", "own_allowed": False, "hours": 0,
-        "own": None, "day": None,
+        "own": None, "day": None, "source_code": "off",
     }  # fmt: skip
     # The server has no key itself
     monkeypatch.setattr(get_settings(), "ai_api_key", SecretStr(""))

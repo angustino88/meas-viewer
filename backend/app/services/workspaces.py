@@ -29,6 +29,7 @@ from app.domain.models import (
     BusDatabase,
     Check,
     CheckNames,
+    CodeVersion,
     DatabaseAttachment,
     DatabaseChoice,
     Display,
@@ -252,7 +253,7 @@ def remove(s: Session, w: Workspace) -> tuple[list[Job], list[Path]]:
     """Delete a workspace with everything in it for good.
 
     When the transaction is committed, the caller dispatches the jobs, which delete the
-    recordings, and removes the files of the DBC databases and those with names.
+    recordings, and removes the files of the DBC databases, those with names, and the source code.
     """
     recordings = s.scalars(select(Measurement).where(Measurement.workspace_id == w.id)).all()
     running = [cleanup.mark_deleting(s, m) for m in recordings if m.status != Status.DELETING]
@@ -269,13 +270,14 @@ def remove(s: Session, w: Workspace) -> tuple[list[Job], list[Path]]:
             (BusDatabase, storage.database_path),
             (NamesFile, storage.names_path),
             (NamesFile, storage.converted_names_path),
+            (CodeVersion, storage.code_path),
         )
         for x in s.scalars(select(table.id).where(table.workspace_id == w.id))
     ]
     for table in (DatabaseChoice, BusDatabase, NamesFile, Display, Check, Folder):
         s.execute(delete(table).where(table.workspace_id == w.id))
     s.execute(delete(CheckNames).where(CheckNames.workspace == w.id))
-    for table in (KeptAnalysis, Learned, Knowledge, StandardQuestion, StandardTest):
+    for table in (CodeVersion, KeptAnalysis, Learned, Knowledge, StandardQuestion, StandardTest):
         s.execute(delete(table).where(table.workspace_id == w.id))
     s.flush()
     s.delete(w)  # its members follow by foreign key

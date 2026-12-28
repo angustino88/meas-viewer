@@ -27,11 +27,12 @@ def _base(x: KeptAnalysis, user: User) -> dict:
 
 
 def _whole(s: Db, x: KeptAnalysis, user: User) -> KeptAnalysisOut:
-    same = kept_analyses.again(s, x)
+    same, code = kept_analyses.again(s, x), x.context.get("code")
     return KeptAnalysisOut(
         **_base(x, user),
         state=AnalysisState.DONE,
         where=x.context.get("where", "").strip(),
+        code=code and {**code, "hidden": "Source code is not kept in the archive."},
         start_ns=x.context.get("start_ns"),
         end_ns=x.context.get("end_ns"),
         error=None,

@@ -21,7 +21,7 @@ from app.api.schemas import (
     SettledIn,
 )
 from app.domain.models import Analysis, Measurement, User
-from app.services import agent, kept_analyses, open_questions, roles
+from app.services import agent, kept_analyses, open_questions, roles, source_code
 from app.services.workspaces import Access
 
 router = APIRouter(prefix="/measurements/{measurement_id}/ai/analyses", tags=["ai"])
@@ -41,14 +41,19 @@ def _row(a: Analysis, user: User) -> dict:
 
 
 def _whole(s: Db, m: Measurement, a: Analysis, user: User) -> dict:
+    steps, result, code = a.steps, a.result, a.context.get("code")
+    if why := source_code.hidden(s, user, a):
+        steps = source_code.without_code(steps, why)
+        result = result and source_code.without_logic(result)
     return {
         **_row(a, user),
         "tags": a.context.get("tags", []),
         "where": a.context.get("where", "").strip(),
         "error": a.error,
-        "steps": a.steps,
-        "most_steps": agent.MOST_STEPS,
-        "result": a.result,
+        "code": code and {**code, "hidden": why},
+        "steps": steps,
+        "most_steps": agent.most_steps(a),
+        "result": result,
         "ruled_out": a.ruled_out,
         "case": kept_analyses.case_of(s, Access(s, user).memory(m), a),
         "cause": a.cause,
@@ -67,8 +72,9 @@ def ask(measurement_id: str, body: AnalysisIn, s: Db, user: CurrentUser) -> Anal
     """Only keeps the question. The work begins with the first `next`."""
     m = ready_measurement(s, measurement_id, user)
     a = agent.start(
-        s, user, m, body.question, body.where, body.tags, body.signals, body.start_ns, body.end_ns
-    )
+        s, user, m, body.question, body.where, body.tags, body.signals, body.start_ns, body.end_ns,
+        body.code,
+    )  # fmt: skip
     s.commit()
     return AnalysisOut(**_whole(s, m, a, user))
 

@@ -1,0 +1,581 @@
+"""The source code of control units: people import it, and the assistant searches and reads it too.
+
+It is only text here. Nothing of it is ever built or run, and the names of its files are never used
+as paths on this server. All files of a version are in one small database of its own, together with
+the functions and constants in them. A version does not change after it was imported.
+
+Source code is more confidential than recordings, so only who can edit the workspace may see it.
+Others can read the answers of the assistant, but not the code in its steps, see `hidden`.
+"""
+
+import logging
+import math
+import re
+import sqlite3
+from collections import Counter
+from collections.abc import Iterable, Iterator
+from contextlib import closing
+from dataclasses import dataclass, field
+from datetime import timedelta
+from pathlib import Path, PurePosixPath
+
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm.attributes import flag_modified
+
+from app.core.config import get_settings
+from app.domain.models import Analysis, CodeVersion, User, Workspace, utcnow
+from app.parsers.zip_file import UnpackError, ZipReader
+from app.processing import code_scan, names
+from app.processing.passages import words_of
+from app.services import ai_tokens, uploads
+from app.services.errors import ServiceError
+from app.services.workspaces import Access
+from app.storage.local import LocalStorage
+
+log = logging.getLogger(__name__)
+
+MOST_VERSIONS = 50  # of a workspace
+MOST_FILES = 50_000  # of a version
+MOST_TEXT = 100_000_000  # bytes of a version
+MOST_FILE = 2_000_000  # bytes. Longer ones are tables that a tool has written
+MOST_AT_ONCE = 50_000_000  # bytes of a request
+UNFINISHED = timedelta(hours=24)
+
+TEXTS = {*code_scan.CODE, "s", "asm", "py", "m", "txt", "md", "rst", "cmake", "mk", "cfg", "ini",
+         "json", "yaml", "yml", "xml", "a2l", "ld", "dbc", "rs", "java", "cs"}  # fmt: skip
+_FOLDERS = {".git", ".svn", ".hg", "node_modules", "__pycache__", ".venv", ".idea", ".vs"}
+_SECRET = re.compile(
+    r"(^|/)(\.env[^/]*|id_rsa[^/]*|id_ed25519[^/]*|\.netrc|\.npmrc|[^/]*(secret|credential|passwor)"
+    r"[^/]*\.(txt|json|ya?ml|ini|cfg|xml))$",
+    re.IGNORECASE,
+)
+
+MOST_PLACES = 20  # of a search
+LINES_OF_PLACE = 3
+MOST_WORDS = 10
+MOST_HITS = 3000  # of one word
+MOST_SIMILAR = 5
+MOST_CONSTANTS = 30
+MOST_CALLERS = 10
+ABOVE = 15  # lines of a comment above a function, where its requirement often is
+AROUND = 30  # lines around one that is in no function
+
+
+# ---------------------------------------------------------------- versions
+
+
+def versions(s: Session, workspace_id: str) -> list[CodeVersion]:
+    return list(
+        s.scalars(
+            select(CodeVersion)
+            .where(CodeVersion.workspace_id == workspace_id, CodeVersion.ready)
+            .options(joinedload(CodeVersion.added_by))
+            .order_by(CodeVersion.created_at.desc(), CodeVersion.id)
+        )
+    )
+
+
+def find(s: Session, user: User, version_id: str, ready: bool = True) -> CodeVersion:
+    x = s.get(CodeVersion, version_id)
+    # The same answer for "does not exist" and "not yours" gives nothing away.
+    if x is None or x.ready != ready or not Access(s, user).can_edit(x.workspace_id):
+        raise ServiceError(404, "This source code does not exist or was deleted.")
+    return x
+
+
+def add(s: Session, storage: LocalStorage, w: Workspace, user: User, project: str, version: str):
+    """An empty one, until `finish`. One that was not finished is replaced."""
+    project, version = " ".join(project.split()), " ".join(version.split())
+    if not project or not version:
+        raise ServiceError(400, "Enter a project and a version.")
+    here = select(CodeVersion).where(CodeVersion.workspace_id == w.id)
+    there = s.scalars(here).all()
+    for x in there:
+        if (x.project, x.version) != (project, version):
+            continue
+        if x.ready:
+            raise ServiceError(
+                409, f"{project} {version} is there already. Enter another version, or delete it."
+            )
+        _delete(s, storage, x)
+    if len(there) >= MOST_VERSIONS:
+        raise ServiceError(409, f"A workspace can have {MOST_VERSIONS} versions. Delete one first.")
+    x = CodeVersion(workspace_id=w.id, project=project, version=version, added_by_id=user.id)
+    s.add(x)
+    s.flush()
+    with closing(sqlite3.connect(storage.code_path(x.id))) as db:
+        db.executescript(
+            "CREATE TABLE files (id INTEGER PRIMARY KEY, path TEXT UNIQUE, text TEXT);"
+            "CREATE TABLE functions (file INTEGER, name TEXT, start INTEGER, stop INTEGER);"
+            "CREATE TABLE constants (file INTEGER, name TEXT, value TEXT, line INTEGER);"
+            "CREATE TABLE names (name TEXT PRIMARY KEY, words TEXT);"
+        )
+    return x
+
+
+def why_not(path: str, size: int) -> str:
+    """Why a file is left out, or nothing"""
+    p = PurePosixPath(path)
+    if _FOLDERS & set(p.parts[:-1]):
+        return "in folders of tools, such as .git"
+    if _SECRET.search(path):
+        return "could have passwords or keys in them"
+    if p.suffix.lower().lstrip(".") not in TEXTS and p.name.lower() != "makefile":
+        return "no source files"
+    return f"larger than {MOST_FILE // 1_000_000} MB" if size > MOST_FILE else ""
+
+
+def _clean(path: str) -> str:
+    parts = [x for x in path.replace("\\", "/").split("/") if x not in ("", ".", "..")]
+    return "".join(x for x in "/".join(parts) if x.isprintable())[-400:]
+
+
+def _text(content: bytes) -> str | None:
+    if b"\0" in content[:8000]:
+        return None
+    try:
+        text = content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = content.decode("cp1252", "replace")  # usual in older projects
+    return text.replace("\r\n", "\n").replace("\r", "\n").replace("\0", "")
+
+
+def add_files(
+    s: Session,
+    storage: LocalStorage,
+    x: CodeVersion,
+    user: User,
+    files: Iterable[tuple[str, int, Iterable[bytes]]],
+) -> None:
+    """Each with its path, its size, and its content in blocks, which is only read if it is used"""
+    skipped, functions, lines = Counter(x.skipped), 0, 0
+    with closing(sqlite3.connect(storage.code_path(x.id))) as db, db:
+        for path, size, blocks in files:
+            path = _clean(path)
+            if why := why_not(path, size):
+                skipped[why] += 1
+                continue
+            text = _text(b"".join(blocks))
+            if text is None:
+                skipped["no text"] += 1
+                continue
+            added = db.execute(
+                "INSERT OR IGNORE INTO files (path, text) VALUES (?, ?)", (path, text)
+            )
+            if not added.rowcount:  # sent again after a lost connection
+                continue
+            x.files += 1
+            x.size_bytes += len(text.encode())
+            if x.files > MOST_FILES:
+                raise ServiceError(413, f"A version can have {MOST_FILES:,} files.")
+            if x.size_bytes > MOST_TEXT:
+                raise ServiceError(
+                    413, f"A version can have {MOST_TEXT // 1_000_000} MB of source files."
+                )
+            lines += text.count("\n") + 1
+            if path.rpartition(".")[2].lower() not in code_scan.CODE:
+                continue
+            found = code_scan.functions(text)
+            functions += len(found)
+            i = added.lastrowid
+            rows = [(i, f.name, f.start, f.end) for f in found]
+            db.executemany("INSERT INTO functions VALUES (?, ?, ?, ?)", rows)
+            values = [(i, c.name, c.value, c.line) for c in code_scan.constants(text)]
+            db.executemany("INSERT INTO constants VALUES (?, ?, ?, ?)", values)
+        # Raising before this leaves the file as it was, and the session is rolled back.
+        w = s.get_one(Workspace, x.workspace_id)
+        uploads.check_room(s, w, user, 0, storage)
+    x.skipped, x.lines, x.functions = dict(skipped), x.lines + lines, x.functions + functions
+
+
+def add_zip(s: Session, storage: LocalStorage, x: CodeVersion, user: User, path: Path) -> None:
+    try:
+        reader = ZipReader(path)
+    except UnpackError as e:
+        raise ServiceError(400, str(e)) from e
+    try:
+        add_files(s, storage, x, user, ((e.path, e.size, reader.read(e)) for e in reader.entries()))
+    except UnpackError as e:
+        raise ServiceError(400, f"This ZIP file cannot be used: {e}.") from e
+    finally:
+        reader.close()
+
+
+_NAME = re.compile(r"\b[A-Za-z_]\w{3,79}\b")
+
+
+def finish(storage: LocalStorage, x: CodeVersion) -> None:
+    if not x.files:
+        raise ServiceError(400, "There are no source files in it.")
+    with closing(sqlite3.connect(storage.code_path(x.id))) as db, db:
+        first = {p.partition("/")[0] if "/" in p else "" for (p,) in
+                 db.execute("SELECT path FROM files")}  # fmt: skip
+        if len(first) == 1 and (folder := first.pop()):  # that was chosen, or that of git archive
+            db.execute("UPDATE files SET path = substr(path, ?)", (len(folder) + 2,))
+        db.execute("CREATE INDEX by_name ON functions (name)")
+        db.execute("CREATE INDEX by_file ON functions (file, start)")
+        db.execute("CREATE INDEX constant ON constants (name)")
+        seen: set[str] = set()
+        for path, text in db.execute("SELECT path, text FROM files"):
+            if path.rpartition(".")[2].lower() in code_scan.CODE:
+                seen.update(_NAME.findall(text))
+        rows = ((n, f" {' '.join(sorted(names.words(n)))} ") for n in seen)
+        db.executemany("INSERT INTO names VALUES (?, ?)", (r for r in rows if r[1].count(" ") > 2))
+    x.ready = True
+
+
+def _delete(s: Session, storage: LocalStorage, x: CodeVersion) -> None:
+    s.delete(x)
+    s.flush()
+    storage.code_path(x.id).unlink(missing_ok=True)
+
+
+def remove(s: Session, storage: LocalStorage, x: CodeVersion) -> None:
+    """With what the assistant has read in it. The answers stay, with the places."""
+    used = Analysis.context["code"]["id"].as_string() == x.id
+    for a in s.scalars(select(Analysis).where(used)):
+        a.steps = without_code(a.steps, DELETED)
+        if a.result and a.result.get("logic"):
+            a.result = without_logic(a.result)
+            flag_modified(a, "result")
+    _delete(s, storage, x)
+
+
+def forget_unfinished(s: Session) -> None:
+    """Their files are deleted with those that belong to nothing."""
+    old = CodeVersion.created_at < utcnow() - UNFINISHED
+    s.execute(delete(CodeVersion).where(~CodeVersion.ready, old))
+
+
+# ---------------------------------------------------------------- who may see it
+
+DELETED = "The source code was deleted."
+NOT_YOURS = "Only people who can edit the workspace can see source code."
+STEPS = ("find_in_code", "read_code", "check_logic")
+
+
+def without_code(steps: list[dict], why: str) -> list[dict]:
+    """For who may not see it, for the archive, and after it was deleted. The places stay."""
+    return [
+        x | {"text": why, "logic": [c | {"code": ""} for c in x.get("logic", ())]}
+        if x.get("places") or x.get("logic") or x.get("action") in STEPS
+        else x
+        for x in steps
+    ]
+
+
+def without_logic(result: dict) -> dict:
+    return result | {"logic": [c | {"code": ""} for c in result.get("logic", ())]}
+
+
+def hidden(s: Session, user: User, a: Analysis) -> str:
+    """Why this user does not see the code that an analysis has read, or nothing"""
+    if not (code := a.context.get("code")):
+        return ""
+    x = s.get(CodeVersion, code["id"])
+    if x is None:
+        return DELETED
+    return "" if Access(s, user).can_edit(x.workspace_id) else NOT_YOURS
+
+
+def for_ai(s: Session, user: User, version_id: str) -> CodeVersion:
+    """Checked again with each step, because parts of it are sent to the AI."""
+    allowed = get_settings().ai_source_code
+    if allowed == "off":
+        raise ServiceError(
+            403, "On this server, the assistant may not read source code. Ask an administrator."
+        )
+    if allowed == "server" and ai_tokens.in_use(user.cookie):
+        raise ServiceError(
+            403,
+            "Source code is only sent with the token of the server. Choose it under your name, "
+            "AI, or ask without source code.",
+        )
+    return find(s, user, version_id)
+
+
+# ---------------------------------------------------------------- the search
+
+
+@dataclass
+class Place:
+    path: str
+    line: int
+    function: str = ""
+    writes: bool = False
+    lines: list[tuple[int, str]] = field(default_factory=list)
+
+
+@dataclass
+class Found:
+    places: list[Place]
+    more: int = 0  # that are not listed
+    similar: dict[str, list[str]] = field(default_factory=dict)  # names instead of a wanted one
+
+
+@dataclass
+class Passage:
+    path: str
+    start: int
+    end: int
+    function: str
+    lines: list[str]
+    goes_on: bool = False
+    constants: list[tuple[str, str, str]] = field(default_factory=list)  # name, value and place
+    callers: list[tuple[str, str]] = field(default_factory=list)  # function and place
+    others: list[str] = field(default_factory=list)  # places with the same function
+
+
+def _open(path: Path) -> closing[sqlite3.Connection]:
+    if not path.exists():
+        raise ServiceError(404, DELETED)
+    return closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True))
+
+
+def _wanted(text: str) -> list[str]:
+    found = (x.strip(".,;:()[]{}\"'`“”?!&=<>") for x in text.split())
+    usual = (x for x in found if x.strip("*") and (len(x) > 1) and (words_of(x) or "*" in x))
+    return list(dict.fromkeys(usual))[:MOST_WORDS]
+
+
+def _pattern(word: str) -> re.Pattern[str]:
+    """A number is also found when it is written in another way: 0x501 and 1281U."""
+    if number := re.fullmatch(r"0[xX]([0-9a-fA-F]{1,8})|([1-9]\d{0,9})", word):
+        n = int(number[1], 16) if number[1] else int(number[2])
+        return re.compile(rf"(?<![\w.])(?:0[xX]0*{n:x}|{n})[uUlL]*(?![\w.])", re.IGNORECASE)
+    parts = [re.escape(x) for x in word.split("*")]
+    return re.compile(r"\w*".join(parts), re.IGNORECASE)
+
+
+class _Files:
+    """The functions of each file, read when they are needed"""
+
+    def __init__(self, db: sqlite3.Connection):
+        self._db, self._known = db, dict[int, list[tuple[str, int, int]]]()
+
+    def function(self, file: int, line: int) -> tuple[str, int, int] | None:
+        if file not in self._known:
+            rows = "SELECT name, start, stop FROM functions WHERE file = ? ORDER BY start"
+            self._known[file] = self._db.execute(rows, (file,)).fetchall()
+        return next((f for f in self._known[file] if f[1] <= line <= f[2]), None)
+
+
+def search(path: Path, text: str, most: int = MOST_PLACES) -> Found:
+    """The functions, or lines outside of them, that fit best to these names or words. A name is
+    also found inside of longer ones, because generated code has some around it."""
+    if not (wanted := _wanted(text)):
+        raise ServiceError(400, "Enter a name or a word to look for.")
+    with _open(path) as db:
+        found = _search(db, wanted, most)
+        if found.places:
+            return found
+        similar = {w: some for w in wanted if (some := _similar(db, w))}
+        if not similar:
+            return found
+        found = _search(db, [n for some in similar.values() for n in some][:MOST_WORDS], most)
+        found.similar = similar
+        return found
+
+
+def _similar(db: sqlite3.Connection, word: str) -> list[str]:
+    """Names with the same words: "Aeb_State_en" for "AEB_Status" """
+    words = names.words(word.replace("*", ""))
+    if len(words) < 2:
+        return []
+    query = "SELECT name FROM names WHERE " + " AND ".join(["instr(words, ?) > 0"] * len(words))
+    rows = db.execute(f"{query} ORDER BY length(name), name LIMIT ?",
+                      (*(f" {w} " for w in words), MOST_SIMILAR))  # fmt: skip
+    return [name for (name,) in rows]
+
+
+def _search(db: sqlite3.Connection, wanted: list[str], most: int) -> Found:
+    patterns = [_pattern(w) for w in wanted]
+    files = _Files(db)
+    count = [0] * len(wanted)
+    # For each function, or line outside of one: the best hit of each word, and the lines
+    points: dict[tuple[int, int], dict[int, float]] = {}
+    places: dict[tuple[int, int], Place] = {}
+    for file, path, text in db.execute("SELECT id, path, text FROM files"):
+        lines = None
+        for n, pattern in enumerate(patterns):
+            for m in pattern.finditer(text):
+                if count[n] >= MOST_HITS:
+                    break
+                count[n] += 1
+                lines = lines or code_scan.Lines(text)
+                line = lines.at(m.start())
+                begin = text.rfind("\n", 0, m.start()) + 1
+                whole = text[begin : (text.find("\n", m.end()) + 1 or len(text) + 1) - 1]
+                at = m.start() - begin
+                score, writes = _worth(whole, at, m.end() - begin, path)
+                inside = files.function(file, line)
+                if writes and not inside:  # only the first value, which decides little
+                    score, writes = score / 2, False
+                if inside and inside[1] == line and inside[0] in whole[at : m.end() - begin + 1]:
+                    score += 3  # the function itself
+                key = file, inside[1] if inside else line
+                best = points.setdefault(key, {})
+                best[n] = max(best.get(n, 0), score)
+                place = places.setdefault(key, Place(path, line, inside[0] if inside else ""))
+                place.writes |= writes
+                if (line, whole) not in place.lines:
+                    place.lines.append((line, whole))
+    rare = [1 / (1 + math.log1p(c)) for c in count]
+    order = sorted(
+        points,
+        key=lambda k: (-sum(rare[n] * p for n, p in points[k].items()), places[k].path, k[1]),
+    )
+    chosen = [places[k] for k in order[:most]]
+    for x in chosen:
+        x.lines = [(n, t.strip()[:200]) for n, t in sorted(x.lines)[:LINES_OF_PLACE]]
+        x.line = x.lines[0][0]
+    return Found(chosen, len(order) - len(chosen))
+
+
+def _worth(line: str, start: int, end: int, path: str) -> tuple[float, bool]:
+    """How much a hit in a line says, and whether something is written there"""
+    before, after = line[:start], line[end:]
+    whole = not (re.search(r"\w$", before) or re.match(r"\w", after))
+    comment = "//" in before or "/*" in before or before.lstrip().startswith("*")
+    rest = re.sub(r"^\w*(\[[^\]]*\]|\.\w+)*\s*", "", after)
+    writes = not comment and bool(
+        re.match(r"(=(?!=)|[-+*/|&^]=|<<=|>>=|\+\+|--)", rest)
+        or re.search(r"(Rte_(I?Write|Send)|Com_SendSignal|Dem_SetEventStatus|ReportErrorStatus)\w*"
+                     r"[^;]*$", before + line[start:end])
+    )  # fmt: skip
+    score = 1.0 + whole + 1.5 * writes - 0.7 * comment
+    header = path.rpartition(".")[2].lower() not in ("c", "cc", "cpp", "cxx")
+    return score * (0.6 if header else 1), writes
+
+
+# ---------------------------------------------------------------- reading
+
+
+def _file(db: sqlite3.Connection, name: str) -> tuple[int, str, str]:
+    name = _clean(name)
+    row = db.execute("SELECT id, path, text FROM files WHERE path = ?", (name,)).fetchone()
+    if row:
+        return row
+    # Without the folders, if there is only one with this name
+    end = "/" + name.casefold()
+    rows = db.execute("SELECT id, path FROM files WHERE lower(path) LIKE ?", (f"%{name.lower()}",))
+    fitting = [x for x in rows if f"/{x[1]}".casefold().endswith(end)]
+    if len(fitting) != 1:
+        some = f" Which one: {', '.join(p for _, p in fitting[:5])}?" if fitting else ""
+        raise ServiceError(404, f"There is no file “{name}”.{some}")
+    return db.execute("SELECT id, path, text FROM files WHERE id = ?", fitting[0][:1]).fetchone()
+
+
+def read(path: Path, what: str, letters: int) -> Passage:
+    """A function by its name, or the one around a place such as "Aeb/Aeb.c:120", with at most this
+    many letters"""
+    what = what.strip().strip("`\"'()“” ")
+    with _open(path) as db:
+        others: list[str] = []
+        if at := re.fullmatch(r"(.+?):(\d+)(?:\s*-\s*\d+)?", what):
+            file, name, text = _file(db, at[1])
+            line = max(int(at[2]), 1)
+            function = _Files(db).function(file, line)
+        else:
+            rows = db.execute(
+                "SELECT file, name, start, stop, path FROM functions JOIN files ON id = file "
+                "WHERE name = ? OR name LIKE ? ORDER BY name = ? DESC, stop - start DESC",
+                (what, f"%::{what}", what),
+            ).fetchall()
+            if not rows:
+                raise ServiceError(
+                    404, f"There is no function “{what[:100]}”. Search the code, or name a place, "
+                         "such as Brake/Abs.c:120.",
+                )  # fmt: skip
+            file, *function, name = rows[0]
+            line = function[1]
+            others = [f"{p}:{start}" for *_, start, _, p in rows[1:6]]
+            _, name, text = _file(db, name)
+        every = text.split("\n")
+        if line > len(every):
+            raise ServiceError(404, f"{name} has only {len(every)} lines.")
+        first, last = _around(every, line, function, letters)
+        x = Passage(name, first, last, function[0] if function else "", every[first - 1 : last])
+        x.goes_on = bool(function) and last < function[2]
+        x.others = others
+        shown = set(re.findall(r"[A-Za-z_]\w*", "\n".join(x.lines)))
+        x.constants = list(_constants(db, shown, file))[:MOST_CONSTANTS]
+        if function:
+            x.callers = _callers(db, function[0].rpartition("::")[2])
+        return x
+
+
+def _around(lines: list[str], line: int, function, letters: int) -> tuple[int, int]:
+    def length(first: int, last: int) -> int:
+        return sum(len(x) + 7 for x in lines[first - 1 : last])  # with the number of the line
+
+    if function:
+        first, last = function[1], function[2]
+        # The type can be in the line above, and the comment above that.
+        for up in range(first - 1, max(first - 1 - ABOVE, 0), -1):
+            text = lines[up - 1].strip()
+            if not text or text.endswith(("}", ";")) or text.startswith("#"):
+                break
+            first = up
+        if length(first, last) > letters and line > function[1]:
+            first = line
+    else:
+        first, last = max(line - AROUND, 1), min(line + 2 * AROUND, len(lines))
+        while first < line and length(first, line) > letters // 2:
+            first += 1
+    while last > first and length(first, last) > letters:
+        last -= 1
+    return first, last
+
+
+def _constants(
+    db: sqlite3.Connection, shown: set[str], file: int
+) -> Iterator[tuple[str, str, str]]:
+    wanted, seen = sorted(shown), set()
+    for i in range(0, len(wanted), 500):
+        some = wanted[i : i + 500]
+        # The one of the same file counts before those of others.
+        rows = db.execute(
+            "SELECT c.name, c.value, f.path, c.line FROM constants c JOIN files f ON f.id = c.file "
+            f"WHERE c.name IN ({','.join('?' * len(some))}) ORDER BY c.file = ? DESC, f.path",
+            (*some, file),
+        )
+        for name, value, path, line in rows:
+            if (name, value) not in seen:  # two values: it depends on the build
+                seen.add((name, value))
+                yield name, value, f"{path}:{line}"
+
+
+def _callers(db: sqlite3.Connection, name: str) -> list[tuple[str, str]]:
+    call = re.compile(rf"\b{re.escape(name)}\s*\(")
+    files, found = _Files(db), []
+    for file, path, text in db.execute(
+        "SELECT id, path, text FROM files WHERE instr(text, ?) > 0", (name,)
+    ):
+        lines = code_scan.Lines(text)
+        for m in call.finditer(text):
+            line = lines.at(m.start())
+            inside = files.function(file, line)
+            if inside and inside[0].rpartition("::")[2] != name:
+                if not any(f == inside[0] for f, _ in found):
+                    found.append((inside[0], f"{path}:{line}"))
+                if len(found) == MOST_CALLERS:
+                    return found
+    return found
+
+
+def line_of(path: Path, name: str, line: int) -> str:
+    with _open(path) as db:
+        lines = _file(db, name)[2].split("\n")
+    return lines[line - 1].strip()[:300] if 0 < line <= len(lines) else ""
+
+
+def paths(path: Path) -> list[str]:
+    with _open(path) as db:
+        return [p for (p,) in db.execute("SELECT path FROM files ORDER BY path")]
+
+
+def file_text(path: Path, name: str) -> tuple[str, str]:
+    with _open(path) as db:
+        return _file(db, name)[1:]

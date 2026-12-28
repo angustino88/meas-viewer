@@ -18,6 +18,7 @@ class LocalStorage:
             "databases",
             "feedback",
             "knowledge",
+            "code",
             "tmp",
         ):
             (root / name).mkdir(parents=True, exist_ok=True)
@@ -107,6 +108,10 @@ class LocalStorage:
     def document_path(self, entry_id: str) -> Path:
         """Of a document of the knowledge, until its text was read."""
         return self.root / "knowledge" / entry_id
+
+    def code_path(self, version_id: str) -> Path:
+        """Of all files of one version of a source code. A database, see services/source_code.py."""
+        return self.root / "code" / version_id
 
     @property
     def tmp(self) -> Path:

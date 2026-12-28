@@ -30,7 +30,9 @@ def state(s: Db, user: CurrentUser) -> AiState:
         return AiState(available=False)
     limit = get_settings().ai_day_tokens
     day = {"used": usage.ai_today(s, user.id), "limit": limit} if limit else None
-    return AiState(available=True, day=day, **ai_tokens.state(s, user.cookie))
+    code = get_settings().ai_source_code
+    token = ai_tokens.state(s, user.cookie)
+    return AiState(available=True, day=day, source_code=code, **token)
 
 
 @router.put("/ai/token", dependencies=[FOR_MEMBERS])
