@@ -13,6 +13,7 @@ What was built in another way:
 | A checkbox adds the code to **Save report** | The code is never in it |
 | A warning when the recording has another software version | Not built |
 | Table `code_links`: signals that people have confirmed for a variable | Built. Most links need nobody: the code says them itself with `Com_SendSignal`, `Com_ReceiveSignal` and the ports of the RTE |
+| **Source code** is next to **Knowledge**, in **Assistant** and under **Share** | It is above the list of files, next to **Databases**, and in **Assistant**. A folder or ZIP with a project in C or C++ can be dropped on the page like a recording |
 | Source code is a part of one workspace | A project can also be shared with other workspaces, by who can edit both. See table `code_shares` |
 | **Show in code** in the menu of a signal | **Show in the source code** in the properties of a signal, because there is no other menu |
 

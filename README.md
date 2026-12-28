@@ -459,7 +459,8 @@ one. Click its name above the list of files to go to another one or to create on
 | Share it with a link | **Share**, **Link**. Choose if the link only leads there, or also lets everybody in who signs in, to view or to edit |
 | Find a recording among many | The line above the list: **Type**, the date of the upload or the recording, what the **Checks** have found, and **Sort by**. Filters go through all folders, or stay in the open one. The dates are those that the list shows: the days of bus logs are as in the file. The browser remembers the order, and the filters stay until the page is loaded again or another workspace is chosen |
 | Put recordings into a folder | **New folder**, then drag them there, or tick them and use **Move to** |
-| Download a recording | The arrow in its row. You get the file exactly as it was uploaded, also when it could not be read. For single signals, open it and use **Export** |
+| Download a recording | The arrow in its row. You get the file exactly as it was uploaded, with its new name if it was renamed, also when it could not be read. For single signals, open it and use **Export** |
+| Rename a recording | The pencil in its row. The extension stays, and `/ \ : * ? " < > \|` are not possible. Two recordings can have the same name. A video that waits for a recording with the new name goes to it. The tool does not keep the name before, except in **Undo** |
 | Move a recording to another workspace | The folder in its row. Bookmarks, computed signals, DBC and ARXML files go with it |
 | Change several recordings | Tick them, with `Shift` all up to the last one. Then open, move, keep, check or delete them together. With **Can view**, they can be opened |
 | Go back to the start of the workspace | **Meadas** at the top left of a page. **All files** goes back to the folder that was open |
@@ -469,7 +470,7 @@ one. Click its name above the list of files to go to another one or to create on
 | Who | Can |
 |---|---|
 | **Can view** | Open and download recordings, open displays, see the results of the checks, search the [knowledge](#knowledge), and ask the [assistant](#the-assistant) as a member |
-| **Can edit** | Also upload, change, move, delete and restore recordings, folders, DBC and ARXML files, displays and checks, teach the [learned signals](#learned-signals), and change the [knowledge](#knowledge) |
+| **Can edit** | Also upload, change, rename, move, delete and restore recordings, folders, DBC and ARXML files, displays and checks, teach the [learned signals](#learned-signals), and change the [knowledge](#knowledge) |
 | **Owner** | Also share (only [members](#roles)), rename, delete and restore the workspace, choose its standard display, and share a single recording with everyone |
 
 - Files count for the [limit](#roles) of the workspace's owner, whoever has uploaded them. The limit is for all own workspaces together,
@@ -2029,7 +2030,7 @@ The answer and its report show the text of the field.
 
 ### Source code
 
-**Source code** in **Assistant**, or under **Share**, has the software of the control units of a workspace. With it, the assistant can say whether a problem is in the software, and in which line.
+**Source code** above the list of files, or in **Assistant**, has the software of the control units of a workspace. With it, the assistant can say whether a problem is in the software, and in which line.
 It works as in an editor with an own AI: nothing is sent anywhere when the code is imported, and the AI at `AI_BASE_URL` searches it and only gets the parts that it asks for. This is off until an
 administrator sets `AI_SOURCE_CODE`. Without it, or without an AI, people can still import, search and read code.
 

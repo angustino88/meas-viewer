@@ -62,6 +62,30 @@ def test_a_folder_has_a_color_and_tags(team):
     folder(ann, create(ann, "Other"), "alpine")
 
 
+def test_a_recording_gets_a_new_name(team, samples):
+    ann, ed, vic, eve, project = team
+    m = add(ann, samples, project)
+    before = ann.get(m).json()["filename"]
+    end = "." + before.rsplit(".", 1)[-1]
+
+    def named(name, b=ed):
+        r = b.patch(m, json={"name": name})
+        return r.json()["filename"] if r.status_code == 200 else r.status_code
+
+    assert named("  Brake test,  wet road (2) ") == f"Brake test, wet road (2){end}"
+    assert vic.get(m).json()["filename"] == f"Brake test, wet road (2){end}"
+    assert named(f"Straße 1.5{end.upper()}") == f"Straße 1.5{end}", "the extension only once"
+    assert named("drive.blf") == f"drive.blf{end}", "it stays what it is"
+    wrong = ["", "  ", end, "a/b", "..\\a", "a:b", "a\0b", "a\u202eb", "a" * 252]
+    assert [named(x) for x in wrong] == [400] * len(wrong)
+    assert named("a" * 300) == 422
+    assert (named("x", vic), named("x", eve)) == (403, 404)
+    assert ann.get(m).json()["filename"] == f"drive.blf{end}"
+    ann.patch(m, json={"keep": False})
+    assert ann.get(m).json()["filename"] == f"drive.blf{end}", "other changes leave it"
+    assert named(before) == before
+
+
 def test_recordings_in_folders(team, samples):
     ann, ed, vic, _, project = team
     m, x = add(ann, samples, project), folder(ann, project)

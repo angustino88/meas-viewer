@@ -188,13 +188,17 @@ Each curve has its own color, and so has each person who [works together](#live)
 
 The list shows for each recording when it was recorded and uploaded, its length and size, what the [automatic checks](#checks) have found, and when it will be deleted. The search field above the list also finds the name of the person who uploaded a file, the ZIP file that it came from, and its folder.
 
+**Rename a recording:** click the pencil in its row, enter the new name, and click **Rename**. The end of the name, such as `.mf4`, stays. **Undo** gives the old name back. You need the right to edit the workspace. Everybody in the workspace sees the new name, and a download has it too. What was saved before with the old name, such as an answer in the archive, keeps the old name.
+
+![A recording gets a new name](rename.png)
+
 To find a recording among many, see [Filter and sort](#filter-files).
 
 **Examples** is always the first folder, in every workspace. It has [sample recordings](#samples) with videos, to try everything before you upload a recording of your own.
 
 ## Upload {#upload}
 
-Click **Upload** and choose one or more files, or drop files and whole folders on the page. Two files are sent at the same time, and the others wait. You can work with other recordings meanwhile: the button at the top of every page shows the progress.
+Click **Upload** and choose one or more files, or drop files and whole folders on the page. A folder or ZIP file with the software of a control unit is not a recording: Meadas opens the import for it, see [Debug with the source code](#assistant-code). Two files are sent at the same time, and the others wait. You can work with other recordings meanwhile: the button at the top of every page shows the progress.
 
 ![Recordings on their way to the server](upload.png)
 
@@ -1654,7 +1658,7 @@ The code belongs to a workspace, like the recordings. Import it once, and use it
 
 **Import the software once:**
 
-1. Click **Source code** in **Assistant**, or under **Share** of the workspace.
+1. Click **Source code** above the list of files, or in **Assistant**.
 2. Click **Import a folder**, and choose the folder of the project. **Import a ZIP file** does the same with a ZIP.
 3. Enter **Project** and **Version**. Take the version that was in the vehicle when it was recorded.
 4. Click **Import**. Keep the page open until it says that the version was imported.

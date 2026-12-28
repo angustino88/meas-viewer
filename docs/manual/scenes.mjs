@@ -151,6 +151,12 @@ export const SCENES = {
   cover: (t) => cover(t, 794, 1123),
   'cover-wide': (t) => cover(t, 1280, 720),
   files: async ({ files, size }) => { await size(1240, 600); await files('drives') },
+  rename: async ({ files, size, page }) => {
+    await size(1240, 600)
+    await files('drives')
+    await page.getByRole('button', { name: 'Rename city.blf' }).click()
+    await page.getByLabel('New name of city.blf').fill('city_wet_road_2')
+  },
   guide: async ({ files, size, button, page, dialog }) => {
     await size(1240, 600)
     await files('drives')
@@ -987,7 +993,6 @@ export const SCENES = {
   'code-share': async ({ files, page, around, button, size }) => {
     await size(1240, 800)
     await files('drives')
-    await button('Shared with 1').click()
     await button('Source code').click()
     await page.locator('.code-shares').waitFor()
     await page.locator('.code-project').getByRole('button', { name: 'Share', exact: true }).click()
@@ -997,7 +1002,6 @@ export const SCENES = {
   'code-import': async ({ files, page, around, button, size }) => {
     await size(1240, 800)
     await files('drives')
-    await button('Shared with 1').click()
     await button('Source code').click()
     await page.waitForSelector('.code-dialog[open] .entry')
     const chosen = page.waitForEvent('filechooser')

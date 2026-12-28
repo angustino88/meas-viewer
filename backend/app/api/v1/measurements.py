@@ -45,6 +45,7 @@ from app.services import (
     roles,
     trash,
     uds_signals,
+    uploads,
     workspaces,
 )
 from app.services.errors import ServiceError
@@ -141,9 +142,10 @@ def patch_measurement(
         check = auto_checks.request(s, m)
     if body.folder_id is not None:
         folders.put(s, m, body.folder_id)
+    renamed = [] if body.name is None else uploads.rename(s, m, body.name)
     s.commit()
-    if check:
-        jobs.dispatch(check)
+    for job in [*renamed, *([check] if check else [])]:
+        jobs.dispatch(job)
     return MeasurementOut.of(m, Access(s, user))
 
 

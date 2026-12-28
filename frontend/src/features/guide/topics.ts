@@ -32,7 +32,7 @@ export const TOPICS: Topic[] = [
       'Click **Upload**, or drop files anywhere on the page: MF4, MDF, BLF, ASC or ByteSoup (BS), also in a ZIP file or a folder.',
       'Is there a video of the drive? Give it the same name as the recording, and upload it too. It is then in the tab **Video** of the recording.',
       'When the file was read, click its name to open the recording. It gets a tab at the top, and **All files** goes back to the list.',
-      'The pin keeps a recording. Others are deleted some time after they were last opened, see **Deleted on**.',
+      'The pencil renames a recording, and the pin keeps it. Others are deleted some time after they were last opened, see **Deleted on**.',
       'Click the name above the list to choose a workspace or to create one, for example for each project. **Share** opens it for chosen people, or for everybody with a link.',
     ],
     tips: [
@@ -166,7 +166,7 @@ export const TOPICS: Topic[] = [
       '**Statistics P1 to P2** gives minimum, maximum and mean of this time.',
       '**Assistant** answers why something happened, if your server has an AI. It searches the recording and the **Knowledge** of your workspace, and shows what it relies on.',
       'When you know what it really was, click **This was it: save as case** below the cause. The assistant only learns from what people have confirmed.',
-      'With **Source code**, the assistant also reads the software of your control unit, and checks its conditions with the recording. When several places set the same state, ask which one has set it. Without a time, ask whether the software always does what it should. With two versions of it, ask which change is the reason. Import the software under **Source code** in **Assistant**. **Examples** has sample software to try it.',
+      'With **Source code**, the assistant also reads the software of your control unit, and checks its conditions with the recording. When several places set the same state, ask which one has set it. Without a time, ask whether the software always does what it should. With two versions of it, ask which change is the reason. Import the software under **Source code** above the list of files, or drop its folder there. **Examples** has sample software to try it.',
       'Right-click a signal and choose **Show in the source code** to see what sets it. The code shows the values at P1, and **Compare** next to a version says what has changed. **Share** next to a project lets another workspace use it too, without a second import.',
       '**Report** puts the answer on one page with its curves, to print, or to attach to a ticket.',
     ],

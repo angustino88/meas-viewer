@@ -286,7 +286,7 @@ button.danger { background: var(--critical-soft); border-color: var(--critical);
 .files main { display: grid; gap: 14px; max-width: 1240px; margin: 0 auto; padding: 26px 20px; }
 .files-head { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
 .files-head h2 { font-size: 24px; line-height: 1.2; }
-.files-head .search { width: 230px; }
+.files-head .search { flex: 1000 1 130px; max-width: 230px; }
 .files-head button, .files-head input:not([type='file']) { height: 32px; }
 .space-button { max-width: 420px; padding: 0 6px; margin-left: -6px; background: none; border-color: transparent; font-size: 24px; font-weight: inherit; }
 .files-head .space-button { height: 36px; }
@@ -457,6 +457,9 @@ button.danger { background: var(--critical-soft); border-color: var(--critical);
 .file-table td:first-child:not(.empty) { min-width: 220px; }
 .file-name { display: flex; align-items: center; gap: 10px; overflow-wrap: anywhere; }
 .file-table .link { font-size: 15px; font-weight: 600; white-space: normal; text-align: left; }
+.file-name .rename { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.file-name .rename input { flex: 1 1 150px; min-width: 0; }
+.file-name .rename .error-text { flex-basis: 100%; }
 .file-table .actions { text-align: right; white-space: nowrap; }
 .file-table .actions > * { margin-left: 2px; vertical-align: middle; }
 .status { display: inline-flex; align-items: center; gap: 8px; }

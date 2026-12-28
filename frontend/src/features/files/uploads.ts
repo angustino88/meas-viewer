@@ -5,6 +5,7 @@ import type { Measurement, UploadState } from '../../api/types'
 import { fingerprint } from './digest'
 import { VIDEOS } from '../../shared/videos'
 import { DATABASES } from '../trace/databases'
+import { isSource } from './dropped'
 import { persist, transfer } from './transfer'
 
 /**
@@ -89,7 +90,7 @@ export async function addFiles(files: File[], workspace: string, folder: string 
   if (added.length) useUploads.setState((s) => ({ uploads: [...s.uploads, ...added] }))
   pump()
 
-  const problems = files.filter((f) => !FORMATS.includes(typeOf(f)) && !DATABASES.includes(typeOf(f))).map((f) => `${f.name}: only MF4, MDF, BLF, ASC, BS, BYTESOUP, ZIP, DBC, ARXML, KCD, SYM and video files can be used`)
+  const problems = files.filter((f) => !FORMATS.includes(typeOf(f)) && !DATABASES.includes(typeOf(f))).map((f) => isSource(f.name) ? `${f.name}: to import source code, drop its whole folder` : `${f.name}: only MF4, MDF, BLF, ASC, BS, BYTESOUP, ZIP, DBC, ARXML, KCD, SYM and video files can be used`)
   problems.push(...files.filter((f) => FORMATS.includes(typeOf(f)) && !f.size).map((f) => `${f.name} is empty`))
   for (const file of files.filter((f) => DATABASES.includes(typeOf(f)))) {
     try {

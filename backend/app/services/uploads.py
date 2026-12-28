@@ -39,7 +39,7 @@ from app.domain.models import (
 )
 from app.parsers import bytesoup, video
 from app.query import unpacked
-from app.services import jobs, roles
+from app.services import jobs, roles, videos
 from app.services.cleanup import empty_trash, trash_bytes, used_by
 from app.services.errors import ServiceError
 from app.storage.local import LocalStorage
@@ -48,6 +48,7 @@ RECORDINGS = {"mf4", "mdf", "blf", "asc"} | bytesoup.FORMATS
 # A ZIP becomes recordings, see services/archives.py, and a video a part of one, see videos.py
 FORMATS = RECORDINGS | {"zip"} | video.FORMATS
 NO_BYTESOUP = "This server cannot read ByteSoup files, because bytesoup_reader is not installed."
+NOT_IN_NAMES = '/\\:*?"<>|'  # Windows could not save a download with them
 HEAD = 4096  # bytes needed to recognize a format
 SAMPLE = 1024 * 1024  # of each part that the fingerprint reads
 
@@ -201,6 +202,26 @@ def check_name(name: str) -> tuple[str, str]:
     if fmt in bytesoup.FORMATS and not bytesoup.available():
         raise ServiceError(400, NO_BYTESOUP)
     return filename, fmt
+
+
+def rename(s: Session, m: Measurement, name: str) -> list[Job]:
+    """The extension stays, because it says what is in the file. The caller dispatches the jobs of
+    videos that have waited for a recording with this name."""
+    if m.status != Status.READY:
+        raise ServiceError(409, "This recording can be renamed when it is ready.")
+    end = "." + m.filename.rsplit(".", 1)[-1]
+    name = " ".join(name.split())
+    if name.casefold().endswith(end.casefold()):
+        name = name[: -len(end)].rstrip()
+    if not name:
+        raise ServiceError(400, "Enter a name.")
+    if set(name) & set(NOT_IN_NAMES) or not name.isprintable():
+        raise ServiceError(400, f"A name cannot have these characters: {' '.join(NOT_IN_NAMES)}")
+    if len(name + end) > 255:
+        raise ServiceError(400, "This name is too long.")
+    m.filename = name + end
+    s.flush()
+    return [] if m.video else videos.give_to(s, m)
 
 
 def check_quota(s: Session, w: Workspace, size: int, user: User, what: str = "This file") -> None:
