@@ -284,7 +284,7 @@ def ask(q: Question, with_code: bool = True) -> Tried:
 
 def prepare(folder: Path) -> None:
     """Reads the sample recordings and the source code"""
-    software = examples.FOLDER / "software" / SOFTWARE
+    software = examples.FOLDER / examples.SOFTWARE / SOFTWARE
     files = folder / "examples"
     files.mkdir()
     for x in examples.FOLDER.iterdir():
@@ -309,7 +309,7 @@ def prepare(folder: Path) -> None:
 
 
 def _own_workspace(software: Path) -> None:
-    """Nobody can edit the samples, but only who can edit a workspace may ask about its code."""
+    """As people have it: an own one, with the recordings and the source code"""
     with session_scope() as s:
         user = User(id=WORKSPACE, display_name="Benchmark", tenant_id="", object_id=WORKSPACE,
                     username="benchmark")  # fmt: skip
@@ -319,11 +319,7 @@ def _own_workspace(software: Path) -> None:
         s.add(w)
         s.flush()
         s.execute(update(Measurement).values(workspace_id=w.id))
-        x = source_code.add(s, get_storage(), w, user, SOFTWARE, "1.0")
-        files = [f for f in sorted(software.rglob("*")) if f.is_file()]
-        given = ((str(f.relative_to(software)), f.stat().st_size, [f.read_bytes()]) for f in files)
-        source_code.add_files(s, get_storage(), x, user, given)
-        source_code.finish(get_storage(), x)
+        source_code.add_folder(s, get_storage(), w, user, software, "1.0")
 
 
 def _stop_jobs() -> None:

@@ -1,5 +1,5 @@
-"""The source code of control units, for people who can edit its workspace. See
-services/source_code.py."""
+"""The source code of control units, for people who can edit its workspace, and the
+one of the examples for everybody. See services/source_code.py."""
 
 import tempfile
 from pathlib import Path
@@ -7,7 +7,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, UploadFile
 
-from app.api.deps import CurrentUser, Db, EditWorkspace, Storage
+from app.api.deps import CurrentUser, Db, EditWorkspace, OpenWorkspace, Storage
 from app.api.schemas import CodeFile, CodeFound, CodeIn, CodeOut, CodePlace, CodePlaceLine
 from app.domain.models import CodeVersion
 from app.services import source_code
@@ -23,7 +23,9 @@ def _out(x: CodeVersion) -> CodeOut:
 
 
 @router.get("")
-def list_versions(s: Db, w: EditWorkspace) -> list[CodeOut]:
+def list_versions(s: Db, w: OpenWorkspace, user: CurrentUser) -> list[CodeOut]:
+    if not source_code.can_read(s, user, w.id):
+        raise ServiceError(403, "You can only view this workspace.")
     return [_out(x) for x in source_code.versions(s, w.id)]
 
 
@@ -40,7 +42,7 @@ def add_files(
     version_id: str, files: list[UploadFile], s: Db, user: CurrentUser, storage: Storage
 ) -> None:
     """Some of the files with their paths as names, or a ZIP with all of them"""
-    x = source_code.find(s, user, version_id, ready=False)
+    x = source_code.find(s, user, version_id, ready=False, change=True)
     if sum(f.size or 0 for f in files) > source_code.MOST_AT_ONCE:
         megabytes = source_code.MOST_AT_ONCE // 1_000_000
         raise ServiceError(413, f"This is too large, {megabytes} MB is the most. Open the folder.")
@@ -58,7 +60,7 @@ def add_files(
 
 @router.post("/{version_id}/finish")
 def finish(version_id: str, s: Db, user: CurrentUser, storage: Storage) -> CodeOut:
-    x = source_code.find(s, user, version_id, ready=False)
+    x = source_code.find(s, user, version_id, ready=False, change=True)
     source_code.finish(storage, x)
     s.commit()
     return _out(x)
@@ -66,7 +68,7 @@ def finish(version_id: str, s: Db, user: CurrentUser, storage: Storage) -> CodeO
 
 @router.delete("/{version_id}", status_code=204)
 def remove(version_id: str, s: Db, user: CurrentUser, storage: Storage) -> None:
-    source_code.remove(s, storage, source_code.find(s, user, version_id))
+    source_code.remove(s, storage, source_code.find(s, user, version_id, change=True))
     s.commit()
 
 

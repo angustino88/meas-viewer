@@ -171,7 +171,7 @@ export function FilesPage({ at }: { at: Place | null }) {
         {space && space === examples && (
           <div className="open-folder">
             <button type="button" onClick={() => { location.hash = placeAddress(spaces.data![0]!.id) }}><Icon name="back" /> My recordings</button>
-            <span className="muted">Invented drives, to try everything. Everyone can open them, and nobody can change or delete them. Download one and upload it to your workspace to change it.</span>
+            <span className="muted">Invented drives, and software that fits to them, to try everything. Everyone can open them, and nobody can change or delete them. Download one and upload it to your workspace to change it.</span>
           </div>
         )}
         {folder && (

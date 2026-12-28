@@ -5,7 +5,8 @@ as paths on this server. All files of a version are in one small database of its
 the functions and constants in them. A version does not change after it was imported.
 
 Source code is more confidential than recordings, so only who can edit the workspace may see it.
-Others can read the answers of the assistant, but not the code in its steps, see `hidden`.
+Others can read the answers of the assistant, but not the code in its steps, see `hidden`. The only
+exception is the invented software in the workspace “Examples”, see services/examples.py.
 """
 
 import logging
@@ -30,7 +31,7 @@ from app.processing import code_scan, code_writes, names
 from app.processing.passages import words_of
 from app.services import ai_tokens, uploads
 from app.services.errors import ServiceError
-from app.services.workspaces import Access
+from app.services.workspaces import EXAMPLES, Access
 from app.storage.local import LocalStorage
 
 log = logging.getLogger(__name__)
@@ -82,11 +83,22 @@ def versions(s: Session, workspace_id: str) -> list[CodeVersion]:
     )
 
 
-def find(s: Session, user: User, version_id: str, ready: bool = True) -> CodeVersion:
+def can_read(s: Session, user: User, workspace_id: str) -> bool:
+    """Everybody can read the examples. Only this server can add code to them."""
+    access = Access(s, user)
+    is_example = workspace_id == EXAMPLES and access.role(workspace_id) is not None
+    return is_example or access.can_edit(workspace_id)
+
+
+def find(
+    s: Session, user: User, version_id: str, ready: bool = True, change: bool = False
+) -> CodeVersion:
     x = s.get(CodeVersion, version_id)
     # The same answer for "does not exist" and "not yours" gives nothing away.
-    if x is None or x.ready != ready or not Access(s, user).can_edit(x.workspace_id):
+    if x is None or x.ready != ready or not can_read(s, user, x.workspace_id):
         raise ServiceError(404, "This source code does not exist or was deleted.")
+    if change and not Access(s, user).can_edit(x.workspace_id):
+        raise ServiceError(403, "You can only view this workspace.")
     return x
 
 
@@ -231,6 +243,37 @@ def finish(storage: LocalStorage, x: CodeVersion) -> None:
     x.ready = True
 
 
+def add_folder(
+    s: Session, storage: LocalStorage, w: Workspace, user: User, folder: Path, version: str
+) -> CodeVersion:
+    """One that comes with Meadas. The project has the name of the folder."""
+    x = add(s, storage, w, user, project_of(folder), version)
+    # With the name of the folder, which `finish` takes away again
+    files = ((f"{folder.name}/{path}", len(data), [data]) for path, data in _files_of(folder))
+    add_files(s, storage, x, user, files)
+    finish(storage, x)
+    return x
+
+
+def project_of(folder: Path) -> str:
+    return folder.name.replace("-", " ").capitalize()
+
+
+def _files_of(folder: Path) -> list[tuple[str, bytes]]:
+    found = ((f.relative_to(folder).as_posix(), f) for f in sorted(folder.rglob("*")))
+    return [(path, f.read_bytes()) for path, f in found if f.is_file()]
+
+
+def is_like(storage: LocalStorage, x: CodeVersion, folder: Path) -> bool:
+    """Whether it still has the same files as this folder"""
+    path = storage.code_path(x.id)
+    if not path.exists():
+        return False
+    wanted = {p: _text(data) for p, data in _files_of(folder) if not why_not(p, len(data))}
+    with _open(path) as db:
+        return dict(db.execute("SELECT path, text FROM files")) == wanted
+
+
 def _delete(s: Session, storage: LocalStorage, x: CodeVersion) -> None:
     s.delete(x)
     s.flush()
@@ -291,7 +334,7 @@ def hidden(s: Session, user: User, a: Analysis) -> str:
     x = s.get(CodeVersion, code["id"])
     if x is None:
         return DELETED
-    return "" if Access(s, user).can_edit(x.workspace_id) else NOT_YOURS
+    return "" if can_read(s, user, x.workspace_id) else NOT_YOURS
 
 
 def for_ai(s: Session, user: User, version_id: str) -> CodeVersion:

@@ -196,6 +196,10 @@ export async function setup(folder, ann, bob, page) {
   const spaces = { drives, engine, network, other, winter, fresh, supplier }
   spaces.winter2 = await space(ann, 'Cold starts')
   await prepare(ann, page, ids, spaces)
+  // One of the samples that everybody has
+  const sample = async () => (await ask(ann, 'GET', '/measurements')).find((m) => m.workspace_id === 'e'.repeat(32) && m.filename === 'country_road.blf')
+  await until(async () => (await sample())?.status === 'READY', 'the examples')
+  ids.sample = (await sample()).id
   const known = { ids, spaces }
   writeFileSync(join(folder, 'setup.json'), JSON.stringify(known))
   return known

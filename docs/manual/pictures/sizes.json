@@ -55,6 +55,7 @@
   "events": [1240, 800],
   "events-many": [1240, 780],
   "examples": [1240, 700],
+  "examples-code": [1207, 418],
   "export": [480, 336],
   "feedback": [520, 465],
   "feedback-board": [1400, 560],

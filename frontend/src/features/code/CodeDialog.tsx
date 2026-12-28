@@ -11,29 +11,29 @@ import { chooseCode, closeImport, type CodeView, guess, importCode, isZip, MOST_
 const LIST: CodeView = { show: 'list' }
 const count = (n: number, one: string, more = `${one}s`) => `${formatCount(n)} ${n === 1 ? one : more}`
 
-/** The source code of the control units in a workspace, for people who can edit it. The assistant can read it, and so can they. */
-export function CodeDialog({ space, open, onClose, start = LIST }: { space: { id: string; name: string }; open: boolean; onClose: () => void; start?: CodeView }) {
+/** The source code of the control units in a workspace, for people who can edit it, and that of the examples for everybody. The assistant can read it, and so can they. `edit`: import and delete */
+export function CodeDialog({ space, edit = true, open, onClose, start = LIST }: { space: { id: string; name: string }; edit?: boolean; open: boolean; onClose: () => void; start?: CodeView }) {
   return (
     <Dialog title={`Source code of “${space.name}”`} open={open} onClose={onClose} className="code-dialog">
-      <Content space={space.id} start={start} />
+      <Content space={space.id} edit={edit} start={start} />
     </Dialog>
   )
 }
 
-function Content({ space, start }: { space: string; start: CodeView }) {
+function Content({ space, edit, start }: { space: string; edit: boolean; start: CodeView }) {
   const [view, setView] = useState(start)
   const back = () => setView(LIST)
   return (
     <>
       {view.show !== 'list' && <button type="button" className="link small" onClick={back}><Icon name="back" size={13} /> All versions</button>}
-      {view.show === 'list' ? <List space={space} go={setView} />
+      {view.show === 'list' ? <List space={space} edit={edit} go={setView} />
         : view.show === 'add' ? <Add space={space} files={view.files} done={back} />
           : <Browse key={view.id} view={view} />}
     </>
   )
 }
 
-function List({ space, go }: { space: string; go: (view: CodeView) => void }) {
+function List({ space, edit, go }: { space: string; edit: boolean; go: (view: CodeView) => void }) {
   const { data, error } = useCode(space)
   const running = useImporting((s) => s.now?.running)
   const why = whyNoCode(useAiState())
@@ -45,21 +45,21 @@ function List({ space, go }: { space: string; go: (view: CodeView) => void }) {
   return (
     <>
       <p className="muted small">The software of your control units, mostly C and C++. Choose a version when you ask the assistant: it then looks for the reason in the code, and checks the conditions with the recording. Meadas only reads the files as text. It never builds or runs them.</p>
-      <p className="muted small">Only people who can edit this workspace see the code.</p>
-      {why && <Notice tone="warning">{why} You can still import, search and read the code here.</Notice>}
-      <div className="learned-tools">
+      <p className="muted small">{edit ? 'Only people who can edit this workspace see the code.' : 'This software is invented, and fits to the recordings here. Everyone can read it. Import your own software in a workspace that you can edit.'}</p>
+      {why && <Notice tone="warning">{why} You can still {edit ? 'import, search and read' : 'search and read'} the code here.</Notice>}
+      {edit && <div className="learned-tools">
         <button type="button" title="The folder with the project, with all folders inside of it" disabled={running} onClick={() => pick(true)}><Icon name="folder" /> Import a folder</button>
         <button type="button" title={`A ZIP file with the project, at most ${MOST_ZIP / 1e6} MB`} disabled={running} onClick={() => pick(false)}><Icon name="upload" /> Import a ZIP file</button>
-      </div>
+      </div>}
       <ImportState space={space} />
       {error ? <Notice tone="error">{error.message}</Notice> : !data ? <Spinner label="Loading" /> : !data.length ? <p className="empty">There is no source code yet.</p> : (
-        <ul className="knowledge-list">{data.map((x) => <Version key={x.id} space={space} x={x} open={() => go({ show: 'code', id: x.id, name: nameOf(x) })} />)}</ul>
+        <ul className="knowledge-list">{data.map((x) => <Version key={x.id} space={space} edit={edit} x={x} open={() => go({ show: 'code', id: x.id, name: nameOf(x) })} />)}</ul>
       )}
     </>
   )
 }
 
-function Version({ space, x, open }: { space: string; x: CodeVersion; open: () => void }) {
+function Version({ space, edit, x, open }: { space: string; edit: boolean; x: CodeVersion; open: () => void }) {
   const client = useQueryClient()
   const remove = useMutation({
     mutationFn: () => api.removeCode(x.id),
@@ -74,7 +74,7 @@ function Version({ space, x, open }: { space: string; x: CodeVersion; open: () =
         {skipped.length > 0 && <span className="muted small block">Left out: {skipped.map(([why, n]) => `${formatCount(n)} ${why}`).join(', ')}</span>}
         {remove.error && <span className="error-text small block">{remove.error.message}</span>}
       </button>
-      <IconButton icon="trash" label={`Delete ${nameOf(x)}`} disabled={remove.isPending} onClick={() => { if (confirm(`Delete the source code ${nameOf(x)}? Answers of the assistant stay, but without the code in them.`)) remove.mutate() }} />
+      {edit && <IconButton icon="trash" label={`Delete ${nameOf(x)}`} disabled={remove.isPending} onClick={() => { if (confirm(`Delete the source code ${nameOf(x)}? Answers of the assistant stay, but without the code in them.`)) remove.mutate() }} />}
     </li>
   )
 }

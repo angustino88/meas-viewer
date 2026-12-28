@@ -1,4 +1,5 @@
-"""The workspace “Examples”: sample recordings with their videos, for everyone.
+"""The workspace “Examples”: sample recordings with their videos, and the software of a control unit
+that fits to them, for everyone.
 
 They come with Meadas, in docs/example. Everyone who signs in can view them, and nobody can change
 or delete them, not even an administrator: `workspaces.Access` gives nobody more than the right to
@@ -21,6 +22,7 @@ from app.core.config import get_settings
 from app.core.db import session_scope
 from app.domain.models import (
     BusDatabase,
+    CodeVersion,
     DatabaseAttachment,
     DatabaseChoice,
     Job,
@@ -34,7 +36,8 @@ from app.domain.models import (
     new_id,
 )
 from app.parsers import video
-from app.services import cleanup, databases, jobs, names, uploads, videos
+from app.services import cleanup, databases, jobs, names, source_code, uploads, videos
+from app.services.errors import ServiceError
 from app.services.workspaces import EXAMPLES
 from app.storage.local import LocalStorage, get_storage
 
@@ -45,6 +48,8 @@ NAME = "Examples"
 FOLDER = Path(__file__).parents[3] / "docs" / "example"
 DBC_CHANNEL = 1  # on which every sample recording has the messages of the DBC file
 NAMES = (".csv", ".cdd", ".pdx")
+SOFTWARE = "software"  # the folder with one folder for each project
+SOFTWARE_VERSION = "2.4.1"
 
 
 def fill() -> None:
@@ -67,6 +72,28 @@ def fill() -> None:
         jobs.dispatch(job)
     for path in gone:
         path.unlink(missing_ok=True)
+    try:  # on its own, because the recordings are more important
+        with session_scope() as s:
+            _workspace(s)
+            _software(s, get_storage())
+    except ServiceError as e:
+        log.warning("The source code of the examples could not be added: %s", e.message)
+    except Exception:
+        log.exception("The source code of the examples could not be added")
+
+
+def _software(s: Session, storage: LocalStorage) -> None:
+    folders = sorted(x for x in (FOLDER / SOFTWARE).glob("*") if x.is_dir())
+    missing = {source_code.project_of(x): x for x in folders}
+    for x in s.scalars(select(CodeVersion).where(CodeVersion.workspace_id == EXAMPLES)).all():
+        folder = missing.get(x.project)
+        if folder and x.version == SOFTWARE_VERSION and source_code.is_like(storage, x, folder):
+            del missing[x.project]
+        else:
+            source_code.remove(s, storage, x)
+    w, user = s.get_one(Workspace, EXAMPLES), s.get_one(User, EXAMPLES)
+    for folder in missing.values():
+        source_code.add_folder(s, storage, w, user, folder, SOFTWARE_VERSION)
 
 
 def _fill(s: Session, storage: LocalStorage) -> tuple[list[Job], list[Path]]:

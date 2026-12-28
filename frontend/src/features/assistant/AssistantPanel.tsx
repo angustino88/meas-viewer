@@ -33,7 +33,8 @@ export function AssistantPanel(place: Place) {
   const [knowing, setKnowing] = useState<KnowledgeView | null>(null)
   const [coding, setCoding] = useState<CodeView | null>(null)
   const [first] = useState(list.width)
-  const name = useSpaces().data?.find((w) => w.id === workspace)?.name ?? 'this workspace'
+  const space = useSpaces().data?.find((w) => w.id === workspace), name = space?.name ?? 'this workspace'
+  const reads = mine || !!space?.examples // Their source code is invented, so everybody can read it.
   const show = (id: string | null) => useAssistant.setState({ shown: id })
   return (
     <>
@@ -44,17 +45,17 @@ export function AssistantPanel(place: Place) {
             {error && <Notice tone="error">{error.message}</Notice>}
             <ul>{rows?.map((x) => <Row key={x.id} row={x} shown={shown === x.id} show={() => show(x.id)} />)}</ul>
             {workspace && <button type="button" title="Documents, solved cases, rules and terms of this workspace, which the assistant can use" onClick={() => setKnowing({ show: 'list' })}><Icon name="book" /> Knowledge</button>}
-            {workspace && mine && <button type="button" title="The software of the control units, which the assistant can read to find out why something has happened" onClick={() => setCoding({ show: 'list' })}><Icon name="command" /> Source code</button>}
+            {workspace && reads && <button type="button" title="The software of the control units, which the assistant can read to find out why something has happened" onClick={() => setCoding({ show: 'list' })}><Icon name="command" /> Source code</button>}
           </div>
         </Panel>
         <Separator className="separator vertical" />
         <Panel id="question" minSize={280}>
-          {shown ? <Answer key={shown} id={shown} place={place} know={workspace ? setKnowing : null} read={workspace && mine ? setCoding : null} />
-            : available ? <Question {...place} read={setCoding} /> : <p className="empty">{rows?.length ? 'Choose a question on the left.' : 'The assistant needs an AI, which is not set up on this server or not available to you.'}</p>}
+          {shown ? <Answer key={shown} id={shown} place={place} know={workspace ? setKnowing : null} read={workspace && reads ? setCoding : null} />
+            : available ? <Question {...place} reads={reads} read={setCoding} /> : <p className="empty">{rows?.length ? 'Choose a question on the left.' : 'The assistant needs an AI, which is not set up on this server or not available to you.'}</p>}
         </Panel>
       </PanelGroup>
       {workspace && <KnowledgeDialog space={{ id: workspace, name }} edit={mine} open={!!knowing} onClose={() => setKnowing(null)} start={knowing ?? undefined} recording={measurementId} groups={groups} />}
-      {workspace && mine && <CodeDialog space={{ id: workspace, name }} open={!!coding} onClose={() => setCoding(null)} start={coding ?? undefined} />}
+      {workspace && reads && <CodeDialog space={{ id: workspace, name }} edit={mine} open={!!coding} onClose={() => setCoding(null)} start={coding ?? undefined} />}
     </>
   )
 }
@@ -72,10 +73,10 @@ const EXAMPLES = ['What is unusual in this recording?', 'Did this happen in othe
 const OF_LOGS = 'Are there problems on the bus, and what can cause them?'
 const OF_CODE = ['Is this a fault in the software, and in which lines?', 'Which condition in the code has decided this?']
 
-function Question({ measurementId, canLog, workspace, mine, read }: Place & { read: (view: CodeView) => void }) {
+function Question({ measurementId, canLog, workspace, reads, read }: Place & { reads: boolean; read: (view: CodeView) => void }) {
   const question = useAssistant((s) => s.question)
   const set = (question: string) => useAssistant.setState({ question })
-  const code = useChosenCode(workspace, mine)
+  const code = useChosenCode(workspace, reads)
   const limited = !!useAiWhere((s) => s.where).trim()
   const ask = useMutation({ mutationFn: () => askAssistant(measurementId, workspace, question, code?.id) })
   useWorkspace((s) => s.view) // the text below follows the graph
@@ -89,7 +90,7 @@ function Question({ measurementId, canLog, workspace, mine, read }: Place & { re
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }} />
       <div className="examples">{[...(code ? OF_CODE : canLog ? [OF_LOGS] : []), ...EXAMPLES].map((x) => <button key={x} type="button" className="link small" onClick={() => set(x)}>{x}</button>)}</div>
       {workspace && <KnowledgeTags workspace={workspace} />}
-      {workspace && mine && <CodeChoice workspace={workspace} chosen={code?.id ?? ''} read={read} />}
+      {workspace && reads && <CodeChoice workspace={workspace} chosen={code?.id ?? ''} read={read} />}
       <div className="ask-row">
         <AiWhere disabled={ask.isPending} />
         <button type="submit" className="primary" disabled={blocked}>Ask the assistant</button>
@@ -102,11 +103,11 @@ function Question({ measurementId, canLog, workspace, mine, read }: Place & { re
 }
 
 /** The version of the source code that the next question uses */
-function useChosenCode(workspace: string | null, mine: boolean) {
+function useChosenCode(workspace: string | null, reads: boolean) {
   const allowed = !whyNoCode(useAiState())
-  const { data } = useCode(workspace ?? '', !!workspace && mine && allowed)
+  const { data } = useCode(workspace ?? '', !!workspace && reads && allowed)
   const id = useCodeChoice((x) => (workspace ? x[workspace] : undefined))
-  return allowed && mine ? data?.find((x) => x.id === id) : undefined
+  return allowed && reads ? data?.find((x) => x.id === id) : undefined
 }
 
 function CodeChoice({ workspace, chosen, read }: { workspace: string; chosen: string; read: (view: CodeView) => void }) {

@@ -1,11 +1,14 @@
 """The workspace “Examples”, which everyone can view and nobody can change."""
 
 import shutil
+from pathlib import Path
 
 import pytest
 from conftest import API, signals_by_name, wait_for
+from fake_ai import endpoint  # noqa: F401
 from sqlalchemy import func, select
 from test_admin import root  # noqa: F401
+from test_assistant import action
 from test_auth import entra  # noqa: F401
 from test_workspaces import WS, add, me, person
 
@@ -23,6 +26,7 @@ FILES = (
     *("diagnostics.blf", "diagnostics_names.csv", "diagnostics_gateway.cdd"),
     *("diagnostics_ethernet.blf", "diagnostics_ethernet_names.csv"),
 )
+SOFTWARE = Path(__file__).parents[2] / "docs" / "example" / "software" / "driver-assistance"
 RECORDINGS = {x for x in FILES if x.endswith(".blf")}
 
 
@@ -55,6 +59,7 @@ def folder(client, samples, tmp_path_factory):
     folder = tmp_path_factory.mktemp("example")
     for name in FILES:
         shutil.copy(samples / name, folder)
+    shutil.copytree(SOFTWARE, folder / "software" / SOFTWARE.name)
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(get_settings(), "examples", True)
         patch.setattr(examples, "FOLDER", folder)
@@ -114,9 +119,9 @@ def test_nobody_can_change_or_delete_them(ann, root, samples):  # noqa: F811
         assert b.delete(m).status_code == 403
         for change in ({"keep": False}, {"shared": True}, {"workspace_id": me(b)}):
             assert b.patch(m, json=change).status_code == 403, change
-        for action in ("delete", "move", "release", "check", "folder"):
-            body = {"ids": [m.rsplit("/", 1)[-1]], "action": action, "workspace_id": me(b)}
-            assert b.post(f"{API}/measurements/bulk", json=body).json()["done"] == [], action
+        for what in ("delete", "move", "release", "check", "folder"):
+            body = {"ids": [m.rsplit("/", 1)[-1]], "action": what, "workspace_id": me(b)}
+            assert b.post(f"{API}/measurements/bulk", json=body).json()["done"] == [], what
         assert b.delete(f"{m}/video").status_code == 403
         assert b.delete(w).status_code == 403
         assert b.patch(w, json={"name": "Mine"}).status_code == 403
@@ -181,6 +186,59 @@ def test_what_is_missing_or_changed_comes_again(ann, folder, samples):
     (new,) = ann.get(f"{API}/databases", params={"workspace": EXAMPLES}).json()
     assert [new["id"]] != old
     assert not any(get_storage().database_path(x).exists() for x in old)
+
+
+def software(b):
+    return b.get(f"{API}/code", params={"workspace": EXAMPLES}).json()
+
+
+def test_everyone_can_read_the_source_code(ann, root):  # noqa: F811
+    (x,) = software(ann)
+    assert (x["project"], x["version"], x["by"]) == ("Driver assistance", "2.4.1", "Meadas")
+    code = f"{API}/code/{x['id']}"
+    assert "Fcw/Fcw.c" in ann.get(f"{code}/paths").json()
+    assert ann.get(f"{code}/search", params={"text": "Fcw_State_en"}).json()["places"]
+    assert "Fcw_HasFault" in ann.get(f"{code}/file", params={"path": "Fcw/Fcw.c"}).json()["text"]
+    for b in (ann, root):
+        assert b.delete(code).status_code == 403
+        about = {"project": "Mine", "version": "1"}
+        r = b.post(f"{API}/code", params={"workspace": EXAMPLES}, json=about)
+        assert r.status_code == 403
+    fill()
+    assert software(ann) == [x], "links to it still work"
+
+
+def test_everyone_can_ask_about_the_source_code(ann, endpoint, monkeypatch):  # noqa: F811
+    (x,), m = software(ann), listed(ann)["vehicle.blf"]["id"]
+    all_of_them, body = f"{API}/measurements/{m}/ai/analyses", {"question": "Why?", "code": x["id"]}
+    r = ann.post(all_of_them, json=body)
+    assert r.status_code == 403 and "Ask an administrator" in r.json()["detail"]
+    monkeypatch.setattr(get_settings(), "ai_source_code", "server")
+    endpoint.says(action("read_code", text="Fcw_HasFault"), action("finish"), {"summary": "So"})
+    a = ann.post(all_of_them, json=body).json()
+    while a["state"] == "running":
+        a = ann.post(f"{all_of_them}/{a['id']}/next").json()
+    assert a["state"] == "done" and a["code"]["hidden"] == "", a["error"]
+    assert "RadarFailed" in a["steps"][0]["text"]
+    other = person("Dora")[0].get(f"{all_of_them}/{a['id']}").json()
+    assert "RadarFailed" in other["steps"][0]["text"], "it is for everybody"
+    assert ann.delete(f"{all_of_them}/{a['id']}").status_code == 204
+
+
+def test_source_code_that_has_changed_comes_again(ann, folder):
+    (before,) = software(ann)
+    path = folder / "software" / SOFTWARE.name / "Fcw" / "Fcw.c"
+    path.write_text(path.read_text().replace("||", "&&"))
+    fill()
+    (now,) = software(ann)
+    assert now["id"] != before["id"] and not get_storage().code_path(before["id"]).exists()
+    get_storage().code_path(now["id"]).unlink()  # such as an old backup without it
+    fill()
+    (again,) = software(ann)
+    assert again["id"] != now["id"] and get_storage().code_path(again["id"]).exists()
+    shutil.rmtree(folder / "software")
+    fill()
+    assert software(ann) == [] and listed(ann)
 
 
 def test_a_server_without_them(ann, monkeypatch, tmp_path):

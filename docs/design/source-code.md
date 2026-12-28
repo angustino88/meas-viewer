@@ -214,7 +214,7 @@ Source code is more sensitive than anything that Meadas has today, so it gets st
 |---|---|
 | Code goes to an AI that must not have it | Off until an administrator sets `AI_SOURCE_CODE=true`. The question says that parts of the code are sent. Without this, code can only be searched by people |
 | It goes out with somebody's own token | Own tokens can be under a private contract, so they are refused for questions with code, unless the administrator allows it |
-| A workspace is shared by link | Only people who can **edit** see code. Others see the answer with file and line, but not the code in the steps |
+| A workspace is shared by link | Only people who can **edit** see code. The invented software in **Examples** is the one exception. Others see the answer with file and line, but not the code in the steps |
 | Code stays in old answers | When a version is deleted, its lines are removed from all steps. The archive never keeps them |
 | Code leaves with a saved report | **Save report** has places without code. A checkbox adds it |
 | A comment in the code gives the AI orders | It is data, as today. The AI can only choose steps, and none of them writes anything |

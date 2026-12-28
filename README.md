@@ -302,7 +302,7 @@ browser gets the list of features to show what is possible, but the server decid
 ## Try it without real data
 
 Open **Examples**, the first folder above the recordings in every workspace. It has all recordings of [`docs/example`](docs/example) with their videos, DBC
-file and names, see [Examples](#examples). Nothing has to be uploaded or attached.
+file and names, and the source code of a control unit, see [Examples](#examples). Nothing has to be uploaded or attached.
 
 The sample generator writes an MF4, a BLF, an ASC and DBC files, and other ones for the buses besides CAN. Attach `sample.dbc` to CAN 1 and
 `sample_j1939.dbc` to CAN 2. The CAN logs contain faults for the bus health: lost frames of `VehicleMotion` at
@@ -494,7 +494,7 @@ one. Click its name above the list of files to go to another one or to create on
 
 ![The examples, which everyone can open](docs/manual/pictures/examples.webp)
 
-The workspace **Examples** has the sample recordings for everyone who signs in, also for visitors. It is the first card above the recordings of every workspace, and the
+The workspace **Examples** has the sample recordings, and software that fits to them, for everyone who signs in, also for visitors. It is the first card above the recordings of every workspace, and the
 first line in the menu. Its address is the same on every server: `#/w/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee`.
 
 - **View only for everybody.** The server refuses each change, also from administrators: upload, move, rename, share, change the owner and delete. The report of the
@@ -504,6 +504,8 @@ first line in the menu. Its address is the same on every server: `#/w/eeeeeeeeee
 - **Storage:** some 100 MB on the disk. They do not expire and count for nobody.
 - **Files:** a video belongs to the recording with the same name, a file with names to the recording whose name it begins with, such as `diagnostics_names.csv`
   to `diagnostics.blf`, and the DBC file to CAN 1 of all of them.
+- **Source code:** each folder in `docs/example/software` is a project that the [assistant](#source-code) can read there. Everybody can read it, because it is invented, and only the server can add to it. Asking about it
+  needs `AI_SOURCE_CODE`, as everywhere. It is imported again when its files have changed.
 - **Without them:** `EXAMPLES=false` in `.env`, before the first start. Those that are there already stay.
 
 ### Administration
@@ -2050,11 +2052,11 @@ administrator sets `AI_SOURCE_CODE`. Without it, or without an AI, people can st
   Other texts, such as A2L, XML, Python and Markdown, can be searched and read.
 - **Speed:** in a test, the server read 76 MB of C and C++ (5,600 files) in 14 s, and a search in them took 0.4 to 1.7 s. All places of a variable took 0.3 s, and 3 to 6 s for a name that is in very many files, such as `status_`.
 - **Nothing of it is ever built or run**, and names of files are never used as paths. Each version is one SQLite file in `DATA_DIR/code`, which is in the backup.
-- **Who can see it:** only who can edit the workspace. Others can read the answers, but instead of the code in the steps they see why it is not there. **Save report**, the archive and the comparison of standard questions have no code. The AI can speak about the code in its own texts, and everybody
+- **Who can see it:** only who can edit the workspace. The one exception is the invented software in **Examples**, for everybody. Others can read the answers, but instead of the code in the steps they see why it is not there. **Save report**, the archive and the comparison of standard questions have no code. The AI can speak about the code in its own texts, and everybody
   in the workspace can read these.
 - **Deleting a version** also deletes its code from all answers. The places and results stay.
 - **What is sent to the AI:** the project and version, and with each step the lines that it has found or read, with the names of the files. **Look only in** limits the signals, not the code.
-- **To try it:** `docs/example/software` has the invented software of a control unit, which fits to the [sample recordings](#try-it-without-real-data). Nobody can edit the workspace **Examples**, so upload `country_road.blf` with `vehicle.dbc` into an own workspace, import the folder `driver-assistance`, and ask:
+- **To try it:** `docs/example/software` has the invented software of a control unit, which fits to the [sample recordings](#try-it-without-real-data). It is already in the workspace **Examples**. Open `country_road.blf` there, choose **Driver assistance 2.4.1** under **Source code** in **Assistant**, and ask:
   "The camera works. Why does the FCW report a fault from 60 s on?" or "The FCW warns at 53.7 s, but nothing is ahead. Which place in the software has set it?"
 
 ### Knowledge

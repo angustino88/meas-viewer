@@ -1649,7 +1649,7 @@ When all causes are wrong, the question goes to the [open questions](#knowledge-
 
 A recording shows what has happened. The software of the control unit says why. Give both to the assistant: it searches the code like a colleague in an editor, and Meadas checks the conditions of the code with the recording. So you see whether it is a fault in the software, and in which line.
 
-You need the right to edit the workspace. Only people who can edit it see the code.
+You need the right to edit the workspace. Only people who can edit it see the code. To try it first, use the [sample software](#samples-code) in **Examples**: there is nothing to import.
 
 **Import the software once:**
 
@@ -2250,3 +2250,24 @@ The videos are made by a computer. They show no real places and no real people.
 | `diagnostics_ethernet.blf` | Diagnostics over Ethernet. Open **Diagnostics**: two DTCs are read (4) and cleared (5.4), one of them comes back (16.5), engine speed and vehicle speed as curves (7 to 16), an ECU that cannot be reached (20), an answer with a lost frame (21) |
 
 The files are also in the project, in the folder `docs/example`. For your own cars, there are empty mapping tables: `docs/vehicle_mapping_template.csv` for one sensor, and `docs/vehicle_mapping_template_sensors.csv` for several.
+
+## Try the source code {#samples-code}
+
+**Examples** also has the software of an invented control unit, **Driver assistance 2.4.1**. It is written in C and fits to the recordings. Everyone can read it, and who can use the AI can ask about it.
+
+1. Open one of the recordings below in **Examples**, and click **Assistant**.
+2. Under **Source code**, choose **Driver assistance 2.4.1**.
+3. Enter a question from the table, and click **Ask the assistant**.
+4. Compare the answer with the last column. So you see how good your AI is.
+
+![A question about the sample software](examples-code.png)
+
+| Recording | Question | The right answer |
+|---|---|---|
+| `country_road.blf` | The camera works. Why does the FCW report a fault from 60 s on? | A fault in the software: `Fcw/Fcw.c:10` has “or” instead of “and” |
+| `country_road.blf` | The FCW warns at 53.7 s, but nothing is ahead. Which place in the software has set it? | Only `Fcw/Fcw.c:49` is left, for somebody from the side. To be sure, `PathIsCrossed` must be recorded |
+| `country_road.blf` | FCW_Status becomes Active at 92.6 s. Which place in the software has set it? | `Fcw/Fcw.c:30`, for something ahead |
+| `vehicle.blf` | FCW_Status becomes Active at 65.1 s. Which place in the software has set it? | `Fcw/Fcw.c:43`, because the car turns |
+| `roadworks.blf` | Why does the AEB not brake at 58.2 s? | It works as it was meant: the driver steers around the box with the help of the AES, so the AEB waits (`Aeb/Aeb.c:14`) |
+
+Click **Source code** below the questions to search and read the code yourself. This also works without an AI. Everybody can see the questions that you ask in the examples.

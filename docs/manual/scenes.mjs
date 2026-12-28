@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { requests } from './requests.mjs'
 import { membershipRequests, notifications, report } from './report.mjs'
 import { BUILD, WEB, WORK } from './app.mjs'
-import { QUESTION, signIn, SOFTWARE } from './setup.mjs'
+import { PLACE_QUESTION, QUESTION, signIn, SOFTWARE } from './setup.mjs'
 
 /** The lower panel, as high as possible, without the list of signals. */
 async function vehicle({ page, open, inside, size, settle, around }, name, second, { view = 'around', large = false, dashboard = false, height = 900, lanes = ['VehicleSpeed'], hidden = [], width = 1240, whole = false, select, before } = {}) {
@@ -916,6 +916,15 @@ export const SCENES = {
     await t.page.locator('.assistant-list li button', { hasText: 'Which place' }).first().click()
     await t.page.waitForSelector('.setters .setter')
     await t.page.locator('.answer-report section', { hasText: 'Who has set it' }).evaluate((x) => x.scrollIntoView())
+  },
+  'examples-code': async (t) => {
+    await t.size(1240, 780)
+    await t.open('sample', { lanes: ['FCW_Status', 'AEB_TTC'], view: [48, 60], p1: 53.71, bottom: 'assistant', list: false })
+    await higher(t, 360)
+    await t.page.getByLabel('Source code', { exact: true }).selectOption({ label: 'Driver assistance 2.4.1' })
+    await t.page.fill('#assistant-question', PLACE_QUESTION)
+    await t.page.locator('.assistant-ask b', { hasText: 'parts of the source code' }).waitFor()
+    return t.around('.bottom', 0)
   },
   'code-search': async (t) => {
     await t.size(1240, 860)
