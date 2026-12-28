@@ -1,8 +1,8 @@
-import type { Analysis, Cause, Group, LogicCheck, Setters } from '../../api/types'
+import type { Analysis, Cause, Group, LogicCheck, Rule, Setters } from '../../api/types'
 import { formatSeconds } from '../../shared/format'
 import { Icon, type IconName } from '../../shared/ui'
 import { draw, goTo, timeOf } from '../assistant/assistant'
-import { AREAS, left, LOGIC, nameOf, type OpenCode, setName, SETTERS, whyUnknown } from './code'
+import { AREAS, KINDS, left, LOGIC, nameOf, type OpenCode, ORIGINS, ruleSays, setName, SETTERS, whyUnknown } from './code'
 
 type Code = Analysis['code']
 const MOST = 12 // places of a step
@@ -53,6 +53,35 @@ export const Logic = ({ checks, ...shown }: { checks: LogicCheck[] } & Shown) =>
     <ul>{checks.map((c, i) => <Check key={i} check={c} place {...shown} />)}</ul>
   </div>
 )
+
+/** Every time when the recording did not follow a rule */
+export function RuleCheck({ rule: x, code, read, groups, gone = false }: { rule: Rule } & Shown) {
+  const signals = [...new Set(x.differences.flatMap((d) => d.values.map((v) => v.signal)))]
+  return (
+    <div className="logic rule">
+      <p><b>{ruleSays(x)}</b></p>
+      <dl>
+        <dt>{ORIGINS[x.origin]}</dt>
+        <dd>{x.checks.map((c, i) => <div key={i}>{i > 0 && <span className="muted">{x.match === 'all' ? 'and ' : 'or '}</span>}{c.formula ? <b>{c.formula}</b> : <span className="muted">{c.why || 'A condition'}, not recorded</span>} <Place path={c.path} line={c.line} code={code} read={read} /></div>)}</dd>
+        <dt>The recording</dt>
+        <dd><b>{x.seen}</b></dd>
+      </dl>
+      {x.differences.length > 0 && <ul>
+        {x.differences.map((d, i) => (
+          <li key={i}>
+            <span className={`logic-state ${d.kind}`}>{KINDS[d.kind]}</span>
+            <div>
+              <p>{gone ? timeOf({ start: d.start_ns, end: d.end_ns }) : <button type="button" className="link" title="Show it in the graph" onClick={() => { draw(signals, groups); goTo(d) }}>{timeOf({ start: d.start_ns, end: d.end_ns })}</button>}</p>
+              <p className="muted small">{d.values.map((v) => `${v.name}: ${v.value}`).join(', ')}</p>
+            </div>
+          </li>
+        ))}
+      </ul>}
+      {x.total > x.differences.length && <p className="muted small">These are the {x.differences.length} longest ones.</p>}
+      {x.short > 0 && <p className="muted small">{x.short === 1 ? 'One difference' : `${x.short} differences`} of up to {formatSeconds(x.delay_ns, 2)} s left out, because the bus tells of a decision later.</p>}
+    </div>
+  )
+}
 
 const MOST_SETTERS = 30
 

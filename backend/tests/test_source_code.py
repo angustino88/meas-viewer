@@ -6,17 +6,20 @@ import re
 import zipfile
 from pathlib import Path
 
+import numpy as np
 import pytest
 from conftest import API, upload_ready
+from sqlalchemy import select
 from test_assistant import FINISH, action, ask, report, run, step, url
 from test_auth import entra, sign_in  # noqa: F401
 from test_workspaces import create, person, share
 
 from app.core.config import get_settings
 from app.core.db import session_scope
-from app.domain.models import Analysis, CodeVersion, Measurement
-from app.processing import code_scan, code_writes
-from app.services import kept_analyses, source_code
+from app.domain.models import Analysis, CodeLink, CodeVersion, Measurement
+from app.processing import code_rule, code_scan, code_writes
+from app.processing.formula import Series
+from app.services import code_changes, code_links, kept_analyses, source_code
 from app.storage.local import get_storage
 
 EXAMPLE = Path(__file__).parents[2] / "docs" / "example"
@@ -586,3 +589,441 @@ def test_the_archive_has_no_code(client, code, endpoint, allowed):
     assert "RadarFailed" not in json.dumps(kept)
     client.delete(f"{API}/kept-analyses/{a['id']}")
     client.delete(f"{API}/measurements/{mid}")
+
+
+# ---------------------------------------------------------------- the whole recording
+
+
+def series(*values, cycle=100_000_000, start=0):
+    t = start + np.arange(len(values), dtype=np.int64) * cycle
+    return Series(t, np.array(values, float))
+
+
+def test_code_and_recording_are_compared_over_the_time():
+    code = code_rule.steps_of(series(0, 1, 1, 1, 1, 0, 0, 0, 0, 0))
+    seen = code_rule.steps_of(series(0, 0, 1, 1, 1, 1, 0, 1, 1, 1))
+    x = code_rule.compare(code, seen, 0, 10**9, 100_000_000)
+    assert (list(x.starts), list(x.ends), list(x.more)) == ([7 * 10**8], [10**9], [True])
+    assert x.short == 2, "the bus tells of both changes one cycle later"
+    assert (x.same_ns, x.different_ns, x.unknown_ns) == (7 * 10**8, 3 * 10**8, 0)
+    assert (x.expected, x.seen) == (1, 2)
+    # Only a part, and what is after the last sample is not known.
+    x = code_rule.compare(code, seen, 8 * 10**8, 2 * 10**9, 100_000_000)
+    assert (x.different_ns, x.unknown_ns) == (2 * 10**8, 10**9)
+
+
+def test_what_is_not_recorded_is_no_difference():
+    yes, no = code_rule.steps_of(series(1, 1, 1)), code_rule.steps_of(series(0, 0, 0))
+    unknown = code_rule.NOT_KNOWN
+
+    def differs(conditions, match_all, seen):
+        x = code_rule.compare(code_rule.joined(conditions, match_all), seen, 0, 3 * 10**8, 0)
+        return len(x.starts), x.unknown_ns
+
+    assert differs([yes, unknown], True, no) == (0, 3 * 10**8)
+    assert differs([no, unknown], True, yes) == (1, 0), "one that is false decides"
+    assert differs([yes, unknown], False, no) == (1, 0), "one that is true decides"
+    assert differs([no, unknown], False, yes) == (0, 3 * 10**8)
+    assert differs([code_rule.steps_of(series(np.nan, 1, 1))], True, no) == (1, 10**8)
+
+
+def test_a_message_that_is_lost_is_no_difference():
+    t = np.concatenate([np.arange(10), np.arange(50, 60)]) * 100_000_000
+    there = code_rule.there(t)
+    # Its last value counts for one second, and then nobody knows.
+    assert list(there.t / 1e8) == [0, 19, 50, 60]
+    always = code_rule.steps_of(series(*[1] * 60))
+    x = code_rule.compare(
+        code_rule.known_with(always, [there]),
+        code_rule.steps_of(series(*[0] * 60)),
+        0,
+        6 * 10**9,
+        0,
+    )
+    assert x.unknown_ns == 31 * 10**8 and len(x.starts) == 2
+    for empty in (code_rule.steps_of(series()), code_rule.there(np.zeros(0, np.int64))):
+        assert list(empty.state) == [code_rule.UNKNOWN]
+
+
+FAULT = line("Fcw/Fcw.c", "Sensors->RadarFailed ||")
+
+
+def sensors(match, text="FCW_Status == 5", **more):
+    return action("check_rule", text=text, match=match, checks=[
+        {"place": FAULT, "formula": "Radar_Fail == 1"},
+        {"place": FAULT, "formula": "Cam_Fail == 1"},
+    ], **more)  # fmt: skip
+
+
+def test_a_fault_is_found_without_its_time(client, drives, code, endpoint, allowed):
+    endpoint.says(
+        action("find_signals", text="Radar_Fail Cam_Fail FCW_Status"),
+        action("read_code", text="Fcw_HasFault"),
+        sensors("any", value="code"),
+        sensors("all", value="Requirement FCW-12"),
+        FINISH,
+        report(logic="E4", causes=[{"title": "Wrong operator", "likelihood": "high",
+                                    "evidence": ["E4"], "area": "software", "places": [FAULT]}]),
+    )  # fmt: skip
+    a = run(client, drives["country_road"], ask(client, drives["country_road"], code=code["id"]))
+    assert a["state"] == "done", a["error"]
+    told = a["steps"][3]["text"]
+    as_coded, as_wanted = (x["rule"] for x in a["steps"][2:])
+    assert (as_coded["origin"], as_wanted["origin"]) == ("code", "requirement")
+    assert told.startswith("The rule, as in the requirement: Radar_Fail == 1 and Cam_Fail == 1")
+    assert as_coded["state"] == "fits" and as_coded["differences"] == []
+    assert (as_coded["expected"], as_coded["recorded"]) == (1, 1)
+    assert as_wanted["state"] == "differs"
+    (x,) = as_wanted["differences"]
+    assert (round(x["start_ns"] / 1e9), round(x["end_ns"] / 1e9), x["kind"]) == (60, 66, "more")
+    values = {v["name"]: v["value"] for v in x["values"]}
+    assert values == {"Radar_Fail": "1", "Cam_Fail": "0", "FCW_Status": "5 (Fault)"}
+    assert "it was recorded, but the rule says no (Radar_Fail is 1, Cam_Fail is 0" in told
+    assert "Not known for" not in told
+    assert a["steps"][3]["detail"] == "FCW_Status == 5, in the whole recording"
+    assert a["result"]["rule"] == as_wanted and as_wanted["checks"][0]["code"]
+    # Who may not see the code still sees what was recorded.
+    (left,) = source_code.without_code([a["steps"][3]], "Gone")
+    assert left["text"] == "Gone" and left["rule"]["differences"] == [x]
+    assert {c["code"] for c in left["rule"]["checks"]} == {""}
+
+
+def test_a_rule_that_cannot_be_compared(client, drives, code, endpoint, allowed):
+    endpoint.says(
+        action("find_signals", text="Radar_Fail Cam_Fail FCW_Status"),
+        sensors("any"),
+        action("read_code", text="Fcw_HasFault"),
+        sensors("any", text=""),
+        sensors("any", text="FCW_Status =="),
+        action("check_rule", text="FCW_Status == 5"),
+        sensors("all", start_s=5, end_s=20),
+        action("check_rule", text="FCW_Status == 5",
+               checks=[{"place": FAULT, "missing": "Secret"}]),
+        sensors("all", start_s=500),
+        FINISH, report(),
+    )  # fmt: skip
+    a = run(client, drives["country_road"], ask(client, drives["country_road"], code=code["id"]))
+    texts = [x["text"] for x in a["steps"][1:]]
+    assert "Read the code at" in texts[0]
+    assert "needs a formula" in texts[2] and "FCW_Status ==" in texts[3]
+    assert "at least one entry" in texts[4]
+    assert a["steps"][6]["rule"]["state"] == "untested" and "says nothing" in texts[5]
+    assert a["steps"][7]["rule"]["state"] == "unknown" and "The rule: [Secret]" in texts[6]
+    assert "not in the recording" in texts[7]
+
+
+# ---------------------------------------------------------------- what a name is
+
+
+def about(client, code, name, path, line_=1):
+    r = client.get(
+        f"{API}/code/{code['id']}/name", params={"name": name, "path": path, "line": line_}
+    )
+    assert r.status_code == 200, r.text
+    x = r.json()
+    return [f"{d['kind']} {d['path']}:{d['line']}" for d in x["definitions"]], x
+
+
+def test_where_a_name_comes_from(client, code):
+    def number(name, text):
+        return int(line(name, text).partition(":")[2])
+
+    found, x = about(client, code, "Fcw_State_en", "Fcw/Fcw.c", 30)
+    assert found == ["variable Fcw/Fcw.c:4"] and x["within"] == "Fcw/Fcw.c"
+    assert [u["line"] for u in x["uses"]] == [30, 43, 49, 69, 73, 77]
+    assert all(u["writes"] for u in x["uses"]) and x["uses"][0]["function"] == "Fcw_CheckAhead"
+    # Each function has its own one.
+    inside = number("Fcw/Fcw.c", "if (Ttc < FCW_TTC_ACUTE)")
+    found, x = about(client, code, "Ttc", "Fcw/Fcw.c", inside)
+    assert found == [f"variable {line('Fcw/Fcw.c', 'Fcw_LevelOf(float32 Ttc)')}"]
+    assert x["within"] == "Fcw_LevelOf" and len(x["uses"]) == 2
+    # In other files: a member, a state, a constant, a type and a function
+    for name, path, text, at, kind in (
+        ("RadarFailed", "Fcw/Fcw.c", "Sensors->RadarFailed ||", "boolean RadarFailed;", "variable"),
+        ("ASSIST_ACTIVE", "Aeb/Aeb.c", "AesState != ASSIST", "ASSIST_ACTIVE,", "constant"),
+        ("Assist_StateType", "Aeb/Aeb.c", "VAR(Assist_St", "} Assist_StateType;", "type"),
+    ):
+        found, x = about(client, code, name, path, number(path, text))
+        assert found == [f"{kind} {line('Cfg/Assist_Types.h', at)}"], name
+        assert x["within"] == "" and x["uses"]
+    found, _ = about(client, code, "AEB_TTC_BRAKE", "Aeb/Aeb.c")
+    assert found == [f"constant {line('Cfg/Assist_Cfg.h', 'AEB_TTC_BRAKE ')}"]
+    found, x = about(client, code, "Fcw_MainFunction", "Fcw/Fcw.h")
+    assert found == [f"function {line('Fcw/Fcw.c', 'void Fcw_MainFunction')}"]
+    assert x["uses"][0]["text"] == "extern void Fcw_MainFunction(void);"
+    # A name that is only in a comment is none, and what comes from elsewhere has no definition.
+    assert about(client, code, "Rte_Read_RP_Object_Ttc", "Fcw/Fcw.c")[0] == []
+    url_ = f"{API}/code/{code['id']}/name"
+    for params, status in (
+        ({"name": "a b", "path": "Fcw/Fcw.c", "line": 1}, 400),
+        ({"name": "Ttc", "path": "Fcw/No.c", "line": 1}, 404),
+        ({"name": "Ttc", "path": "Fcw/Fcw.c", "line": 99999}, 200),
+    ):
+        assert client.get(url_, params=params).status_code == status
+
+
+def test_a_file_has_its_functions(client, code):
+    x = client.get(f"{API}/code/{code['id']}/file", params={"path": "Aeb/Aeb.c"}).json()
+    assert [f["name"] for f in x["functions"]] == [
+        "Aeb_IsAllowed",
+        "Aeb_Decide",
+        "Aeb_MainFunction",
+    ]
+    assert x["functions"][0]["line"] <= int(NOT_AES.split(":")[1]) <= x["functions"][0]["end"]
+
+
+@pytest.mark.parametrize("text, kind", [
+    ("static const uint8 X[4] = {1};", "variable"),
+    ("P2VAR(uint8, AUTO, V) X;", "variable"),
+    ("unsigned int *X, y;", "variable"),
+    ("std::vector<int> X;", "variable"),
+    ("struct X {", "type"),
+    ("enum class X : int {", "type"),
+    ("} X;", "type"),
+    ("#define X(a) a", "macro"),
+    ("uint8 X : 3;", "variable"),
+    ("return X;", None),
+    ("#endif\n X = 3;", None),
+    ("a = b * X;", "variable"),  # as in a header: `T * X;`. Nobody can tell them apart
+    ("f(a, X);", None),
+    ("extern X;", None),
+    ("if (a) X = 3;", None),
+    ("b.X = 3;", None),
+])  # fmt: skip
+def test_what_declares_a_name(text, kind):
+    m = code_scan.declares("X").search(text)
+    found = m and {"tag": "type"}.get(m.lastgroup, m.lastgroup)
+    assert found == kind
+
+
+# ---------------------------------------------------------------- which signal a variable is
+
+
+def links(client, code, m):
+    r = client.get(f"{API}/code/{code['id']}/links", params={"measurement_id": m})
+    assert r.status_code == 200, r.text
+    return {(x["name"], x["path"], x["function"]): x for x in r.json()}
+
+
+@pytest.fixture
+def fcw(client, code):
+    """The same variable, as people say it"""
+    where = f"{API}/code/{code['id']}/links"
+
+    def say(name="Ttc", path="", signal="AEB_TTC", group="ACC_Object"):
+        body = {"name": name, "path": path, "signal_name": signal, "group": group}
+        return client.put(where, json=body)
+
+    yield say
+    with session_scope() as s:
+        s.query(CodeLink).delete()
+
+
+def test_the_code_says_which_signal_a_variable_is(client, drives, code):
+    found = links(client, code, drives["country_road"])
+    told = {k: x["signal_name"] for k, x in found.items()}
+    assert told["RadarFailed", "", ""] == "Radar_Fail" and told["Speed", "", ""] == "VehicleSpeed"
+    # Through the RTE: FCW_Status is sent from State, which is read from the port of the FCW.
+    assert told["Fcw_State_en", "Fcw/Fcw.c", ""] == "FCW_Status"
+    assert told["Aeb_State_en", "Aeb/Aeb.c", ""] == "AEB_Status"
+    assert told["Angle", "Com/Assist_Com.c", "Assist_ReceiveTrip"] == "SteeringWheelAngle"
+    # The same variable is used for four signals, so it is none of them.
+    assert not any(name == "State" for name, _, _ in told)
+    x = found["Fcw_State_en", "Fcw/Fcw.c", ""]
+    assert (x["how"], x["by"], x["id"]) == ("code", "", None)
+    assert x["place"] == line("Com/Assist_Com.c", "ComSignal_FCW_Status")
+
+
+def test_people_say_which_signal_a_variable_is(client, drives, code, fcw):
+    m = drives["country_road"]
+    assert fcw().status_code == 204 and fcw(path="Fcw/Fcw.c", signal="Other").status_code == 204
+    found = links(client, code, m)
+    x = found["Ttc", "", ""]
+    assert (x["signal_name"], x["how"], x["signal"] is not None) == ("AEB_TTC", "people", True)
+    assert found["Ttc", "Fcw/Fcw.c", ""]["signal"] is None, "this recording does not have it"
+    # It counts more than what the code says, and the last word counts.
+    assert fcw("Fcw_State_en", "Fcw/Fcw.c", "AEB_Status").status_code == 204
+    assert fcw("Fcw_State_en", "Fcw/Fcw.c", "ACC_Status").status_code == 204
+    x = links(client, code, m)["Fcw_State_en", "Fcw/Fcw.c", ""]
+    assert (x["signal_name"], x["how"]) == ("ACC_Status", "people")
+    where = f"{API}/code/{code['id']}/links/{x['id']}"
+    assert client.delete(where).status_code == 204 and client.delete(where).status_code == 404
+    x = links(client, code, m)["Fcw_State_en", "Fcw/Fcw.c", ""]
+    assert (x["signal_name"], x["how"]) == ("FCW_Status", "code")
+    assert fcw("a b").status_code == 400 and fcw(signal=" ").status_code == 400
+
+
+def test_who_can_say_it(client, drives, code, entra):  # noqa: F811
+    (ann, _), (bob, name) = person("Ann"), person("Bob")
+    w = create(ann)
+    share(ann, w, name)
+    x = send(ann, folder(SOFTWARE), params={"workspace": w})
+    where = f"{API}/code/{x['id']}/links"
+    body = {"name": "Ttc", "path": "", "signal_name": "AEB_TTC", "group": ""}
+    assert ann.put(where, json=body).status_code == 204
+    assert bob.put(where, json=body).status_code == 404
+    assert bob.get(where, params={"measurement_id": drives["country_road"]}).status_code == 404
+    # The next version of the same project knows it too, and another project does not.
+    newer = send(ann, folder(SOFTWARE), version="1.1", params={"workspace": w})
+    other = send(ann, folder(SOFTWARE), project="Other", params={"workspace": w})
+    with session_scope() as s:
+        (link,) = s.scalars(select(CodeLink).where(CodeLink.workspace_id == w))
+        with pytest.raises(source_code.ServiceError):
+            code_links.forget(s, s.get_one(CodeVersion, other["id"]), link.id)
+        code_links.forget(s, s.get_one(CodeVersion, newer["id"]), link.id)
+    assert ann.delete(f"{API}/workspaces/{w}").status_code < 300
+
+
+def test_the_assistant_knows_the_signals_of_the_code(client, drives, code, endpoint, allowed, fcw):
+    fcw()
+    endpoint.says(
+        action("find_in_code", text="Fcw_State_en"),
+        action("read_code", text="Fcw_LevelOf"),
+        action("where_set", text="Fcw_State_en", value="ASSIST_ACTIVE"),
+        action("check_logic", start_s=61, checks=[
+            {"place": line("Fcw/Fcw.c", "if (Ttc < FCW_TTC_ACUTE)"), "formula": "S2 < 3"}]),
+        FINISH, report(),
+    )  # fmt: skip
+    a = run(client, drives["country_road"], ask(client, drives["country_road"], code=code["id"]))
+    searched, read, places, checked = (x["text"] for x in a["steps"])
+    assert "Fcw_State_en in Fcw/Fcw.c is S1 FCW_Status (the code says it)" in searched
+    assert "Ttc is S2 AEB_TTC (people have confirmed it)" in read
+    assert "Speed is S" in places and "Ttc is S2" in places
+    assert "AEB_TTC < 3" in checked, "no search for signals was needed"
+
+
+# ---------------------------------------------------------------- two versions
+
+OLDER = SOFTWARE.with_name("driver-assistance-2.3")
+
+
+def changes(client, old, new, status=200):
+    r = client.get(f"{API}/code/{new['id']}/changes", params={"before": old["id"]})
+    assert r.status_code == status, r.text
+    return r.json().get("changes")
+
+
+def difference(client, old, new, x, **more):
+    where = {k: x[k] for k in ("path", "line", "old_path", "old_line")}
+    r = client.get(
+        f"{API}/code/{new['id']}/difference", params={"before": old["id"], **where, **more}
+    )
+    assert r.status_code == 200, r.text
+    return [(x["mark"], x["old"], x["new"], x["text"].strip()) for x in r.json()]
+
+
+@pytest.fixture
+def older(client, code):
+    x = send(client, folder(OLDER), version="0.9")
+    yield x
+    client.delete(f"{API}/code/{x['id']}")
+
+
+def test_what_has_changed(client, code, older):
+    found = {(x["what"], x["name"]): x for x in changes(client, older, code)}
+    assert {k: x["kind"] for k, x in found.items()} == {
+        ("constant", "FCW_TTC_EARLY"): "changed", ("constant", "FCW_SPEED_CROSSING"): "added",
+        ("function", "Fcw_HasFault"): "changed", ("function", "Fcw_MainFunction"): "changed",
+        ("function", "Fcw_CheckTurn"): "removed", ("function", "Fcw_CheckSide"): "added",
+        ("function", "Acc_MainFunction"): "changed",
+    }, "and not the comment in Aeb.c"  # fmt: skip
+    x = found["constant", "FCW_TTC_EARLY"]
+    assert (x["old_value"], x["value"]) == ("(2.7f)", "(3.0f)")
+    x = found["function", "Fcw_HasFault"]
+    assert (x["added"], x["removed"]) == (1, 5)
+    assert {"RadarFailed", "CameraFailed"} <= set(x["names"])
+    lines = difference(client, older, code, x)
+    assert ("-", 10, None, "if (Sensors->RadarFailed && Sensors->CameraFailed)") in lines
+    assert (
+        "+",
+        None,
+        10,
+        "return (boolean)(Sensors->RadarFailed || Sensors->CameraFailed);",
+    ) in lines
+    assert lines[0][0] == " " and lines[-1] == (" ", 15, 11, "}")
+    gone = difference(client, older, code, found["function", "Fcw_CheckTurn"])
+    assert {x[0] for x in gone} == {"-"} and gone[0][1] == 39
+    # A constant is shown with the lines around it, and the numbers jump over what is the same.
+    lines = difference(client, older, code, found["constant", "FCW_TTC_EARLY"])
+    assert [x[0] for x in lines].count("-") == 1 and len(lines) < 14
+    whole = difference(client, older, code, found["function", "Fcw_HasFault"], whole=True)
+    assert len(whole) > len(lines) and any("Rte_Read_RP_Fusion" in x[3] for x in whole)
+    # The other way round, and with itself
+    back = {(x["what"], x["name"]): x["kind"] for x in changes(client, code, older)}
+    assert back["function", "Fcw_CheckTurn"] == "added"
+    assert changes(client, code, code) == []
+
+
+def test_only_versions_of_the_same_project(client, code):
+    other = send(client, folder(SOFTWARE), project="Other")
+    changes(client, other, code, 400)
+    changes(client, {"id": "nothing"}, code, 404)
+    client.delete(f"{API}/code/{other['id']}")
+
+
+def test_changes_in_moved_and_strange_files(client):
+    big = "int F(void)\n{\n  return 1;\n}\n"
+    old = {
+        "a/Old/Moved.c": big + "int Goes(void)\n{\n  return 2;\n}\n",
+        "a/To.c": "int x;\n", "a/Same.c": "// one\nint y = 3;\n", "a/Gone.c": "int g;\n",
+        "a/notes.txt": "first\nsecond\n", 
+        "a/T.h": "#define A 1\n#define A 2\nstruct { int a; } S;\n",
+        "a/S.c": 'const char *Url = "http://a"; // x\n',
+    }  # fmt: skip
+    new = {
+        "a/New/Moved.c": big.replace("1", "4"),
+        "a/To.c": "int x;\nint Goes(void)\n{\n  return 5;\n}\n", "a/Came.c": "int c;\n",
+        "a/Same.c": "/* two\n   lines */\nint  y = 3;\n",
+        "a/notes.txt": "first\nthird\n", 
+        "a/T.h": "#define A 1\n#define A 3\nstruct { int b; } S;\n",
+        "a/S.c": 'const char *Url = "http://b"; // x\n',
+    }  # fmt: skip
+    a, b = (send(client, [(p, t.encode()) for p, t in x.items()], project="Moves", version=v)
+            for x, v in ((old, "2.9"), (new, "2.10")))  # fmt: skip
+    found = {(x["what"], x["name"]): x for x in changes(client, a, b)}
+    told = {k: (x["kind"], x["old_path"], x["path"]) for k, x in found.items()}
+    assert told["function", "F"] == ("changed", "Old/Moved.c", "New/Moved.c")
+    assert told["function", "Goes"] == ("changed", "Old/Moved.c", "To.c")
+    assert told["file", "Gone.c"] == ("removed", "Gone.c", "")
+    assert told["file", "Came.c"] == ("added", "", "Came.c")
+    assert told["file", "notes.txt"][0] == told["file", "T.h"][0] == "changed"
+    assert ("file", "Same.c") not in told
+    x = found["constant", "A"]
+    assert (x["old_value"], x["value"]) == ("1 or 2", "1 or 3")
+    assert any("http://b" in (x["value"] + " ".join(x["names"])) or x["name"] in ("Url", "S.c")
+               for x in found.values()), "a text is no comment"  # fmt: skip
+    with session_scope() as s:
+        x = s.get_one(CodeVersion, b["id"])
+        assert [o.version for o in code_changes.before(s, x)] == ["2.9"], "2.10 is after 2.9"
+    for x in (a, b):
+        client.delete(f"{API}/code/{x['id']}")
+
+
+def test_the_assistant_compares_versions(client, drives, code, older, endpoint, allowed):
+    m = drives["country_road"]
+    rule = [{"place": line("Fcw/Fcw.c", "RadarFailed ||"), "formula": f"{x} == 1"}
+            for x in ("Radar_Fail", "Cam_Fail")]  # fmt: skip
+    endpoint.says(
+        action("compare_code"),
+        action("compare_code", text="RadarFailed", value="0.9"),
+        action("compare_code", value="7"),
+        action("check_rule", text="FCW_Status == 5", value="before", checks=rule),
+        FINISH, report(),
+    )  # fmt: skip
+    a = run(client, m, ask(client, m, code=code["id"], question="It worked with 0.9"))
+    every, some, wrong, checked = a["steps"]
+    assert "7 changes from version 0.9 to" in every["text"]
+    assert "constant FCW_TTC_EARLY changed: (2.7f) → (3.0f)" in every["text"]
+    assert "- 10:   if (Sensors->RadarFailed && Sensors->CameraFailed)" in every["text"]
+    assert "RadarFailed is S" in every["text"] and "Radar_Fail" in every["text"]
+    assert every["compared"] == {"id": older["id"], "version": "0.9"}
+    assert "FCW_TTC_EARLY" not in some["text"] and "Fcw_HasFault" in some["text"]
+    assert some["detail"] == "since 0.9, RadarFailed"
+    assert "There is no version “7”, only 0.9." in wrong["text"]
+    # Its line was only seen in the comparison, and that is enough.
+    assert checked["rule"]["origin"] == "before" and checked["rule"]["state"] == "differs"
+    assert "Other versions of it, the one right before first: 0.9." in endpoint.question(0)
+    assert client.delete(f"{API}/code/{older['id']}").status_code == 204
+    a = client.get(f"{API}/measurements/{m}/ai/analyses/{a['id']}").json()
+    assert a["steps"][0]["text"] == source_code.DELETED and a["steps"][0]["compared"] is None
+    assert a["steps"][3]["rule"]["checks"][0]["code"], "the version that is still there"

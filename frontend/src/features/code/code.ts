@@ -2,18 +2,27 @@ import { useQuery } from '@tanstack/react-query'
 import { create } from 'zustand'
 import { api } from '../../api/client'
 import { queryClient } from '../../api/queryClient'
-import type { AiState, CauseArea, CodeVersion, LogicCheck, SetterState, Setters } from '../../api/types'
+import type { AiState, CauseArea, CodeChange, CodeLink, CodeVersion, LogicCheck, Rule, SetterState, Setters } from '../../api/types'
+import { formatCount, formatSeconds } from '../../shared/format'
 import { onSetting, readSetting, saveSetting } from '../../shared/settings'
 import { persist } from '../files/transfer'
 
 /** The source code of control units, which people import and the assistant reads. Only who can edit the workspace sees it. */
 
-/** What the window shows: all versions, files that were chosen, or a version, with a place in it. `end`: the last marked line */
-export type CodeView = { show: 'list' } | { show: 'add'; files: File[] } | { show: 'code'; id: string; name?: string; path?: string; line?: number; end?: number }
+/** A name in the code, and where somebody has clicked it: each function can have its own `i` */
+export interface Named { name: string; path: string; line: number }
+
+/** What the window shows: all versions, files that were chosen, a version, with a place in it, or what has changed since the version `before`. `end`: the last marked line, `text`: to search for, `named`: to show what it is */
+export type CodeView = { show: 'list' } | { show: 'add'; files: File[] } | { show: 'code'; id: string; name?: string; path?: string; line?: number; end?: number; text?: string; named?: Named } | { show: 'compare'; id: string; before?: string }
 export type OpenCode = ((view: CodeView) => void) | null
+
+/** The window with the code next to the open recording, which several parts of the page can open. `place`: null if there is no code for this user */
+export const useCodeWindow = create<{ view: CodeView | null; place: { recording: string; workspace: string } | null }>()(() => ({ view: null, place: null }))
+export const openCode = (view: CodeView) => useCodeWindow.setState({ view })
 
 const codeKey = (workspace: string) => ['code', workspace]
 export const useCode = (workspace: string, enabled = true) => useQuery({ queryKey: codeKey(workspace), queryFn: () => api.code(workspace), staleTime: 0, enabled })
+export const count = (n: number, one: string, more = `${one}s`) => `${formatCount(n)} ${n === 1 ? one : more}`
 export const nameOf = (x: { project: string; version: string }) => `${x.project} ${x.version}`
 
 export const AREAS: Record<CauseArea, string> = { software: 'Software', calibration: 'Calibration', vehicle: 'Vehicle or wiring', bus: 'Bus or database', design: 'Works as designed' }
@@ -33,11 +42,73 @@ export function left(x: Setters): string {
 }
 export const whyUnknown = (x: LogicCheck) => (x.state === 'unclear' ? 'It changes at this moment, so the control unit can have seen the value before or after.' : x.state === 'unknown' ? x.why && !x.why.includes(' ') ? `The recording does not have ${x.why}.` : x.why || 'The recording does not have it.' : '')
 
+export const KINDS: Record<Rule['differences'][number]['kind'], string> = { more: 'Against the rule', less: 'Missing' }
+export const ORIGINS: Record<Rule['origin'], string> = { code: 'The code', requirement: 'The requirement', before: 'The version before', '': 'The rule' }
+/** What the comparison of a rule and the whole recording means */
+export function ruleSays(x: Rule): string {
+  const s = (ns: number) => `${formatSeconds(ns, 1)} s`
+  const missing = x.unknown_ns > x.delay_ns ? ` Not known for ${s(x.unknown_ns)}, because something was not recorded then.` : ''
+  if (x.state === 'unknown') return 'This cannot be compared, because the recording does not have what decides.'
+  if (x.state === 'untested') return `Neither of them was ever true, so this recording does not say whether the software is right.${missing}`
+  if (x.state === 'fits') return `The recording always follows the rule.${missing}`
+  return `The recording does not follow the rule ${x.total === 1 ? 'once' : `${x.total} times`}, for ${s(x.different_ns)} in total.${x.different_ns > x.same_ns ? ' That is most of the time, so a condition is probably missing.' : ''}${missing}`
+}
+
 /** Why the assistant cannot use source code here, or nothing */
 export const whyNoCode = (ai: AiState | undefined) =>
   (!ai?.available ? 'The assistant needs an AI, which is not set up on this server or not available to you.'
     : ai.source_code === 'off' ? 'On this server, the assistant may not read source code. An administrator can allow it.'
       : ai.source_code === 'server' && ai.own?.used ? 'Source code is only sent with the token of the server, and you use your own token now.' : '')
+
+// ---- Two versions
+
+const numbers = (x: CodeVersion) => (x.version.match(/\d+/g) ?? []).map(Number)
+/** Which one is older, by the numbers: 2.10 is after 2.9. Somebody can import the old one later. */
+function byVersion(a: CodeVersion, b: CodeVersion): number {
+  const [x, y] = [numbers(a), numbers(b)]
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if (x[i] !== y[i]) return (x[i] ?? -1) - (y[i] ?? -1)
+  return Date.parse(a.created_at) - Date.parse(b.created_at)
+}
+/** The other versions of the same project: first the one right before this one, as on the server */
+export function versionsBefore(x: CodeVersion, all: CodeVersion[]): CodeVersion[] {
+  const others = all.filter((o) => o.id !== x.id && o.project === x.project).sort(byVersion)
+  return [...others.filter((o) => byVersion(o, x) < 0).reverse(), ...others.filter((o) => byVersion(o, x) >= 0)]
+}
+
+/** (2.7f) → (3.0f), or how many lines, and where */
+export function changeSays(x: CodeChange): string {
+  const at = `${x.path || x.old_path}:${x.path ? x.line : x.old_line}`
+  if (x.what === 'constant') return `${[x.old_value, x.value].filter(Boolean).join(' → ')} · ${at}`
+  const lines = [x.added && `+${x.added}`, x.removed && `−${x.removed}`].filter(Boolean).join(' ')
+  return `${x.what === 'function' ? 'Function' : x.kind === 'changed' ? 'Outside of functions' : 'File'}, ${lines} ${x.added + x.removed === 1 ? 'line' : 'lines'} · ${at}`
+}
+
+/** The signals of the recording that are in the lines of a change */
+export function signalsIn(x: CodeChange, links: CodeLink[]): string[] {
+  const inside = x.what === 'function' ? x.name : ''
+  return [...new Set(x.names.flatMap((n) => { const link = linkOf(links, n, x.path || x.old_path, inside); return link?.signal ? [link.signal_name] : [] }))]
+}
+export function isAbout(x: CodeChange, signals: string[], text: string): boolean {
+  const there = [x.name, x.path || x.old_path, ...x.names, ...signals].map((t) => t.toLowerCase())
+  return text.toLowerCase().split(/\s+/).every((w) => there.some((t) => t.includes(w)))
+}
+
+// ---- Which signal a variable is
+
+export const linksOf = (id: string, recording: string) => ({ queryKey: ['code-links', id, recording], queryFn: () => api.codeLinks(id, recording), staleTime: 60_000 })
+/** The one that counts for a name at this place, as on the server: people first, then the smallest part of the code that says it */
+export function linkOf(links: CodeLink[], name: string, path: string, inside: string): CodeLink | undefined {
+  const worth = (x: CodeLink) => (x.how === 'people' ? 4 : 0) + (x.function ? 2 : 0) + (x.path ? 1 : 0)
+  return links.filter((x) => x.name === name && (!x.path || x.path === path) && (!x.function || x.function === inside)).sort((a, b) => worth(b) - worth(a))[0]
+}
+export const howKnown = (x: CodeLink) => (x.how === 'people' ? `Confirmed by ${x.by}` : x.how === 'code' ? `The code says it, at ${x.place}` : 'The recording has a signal with this name')
+
+/** Where to begin for a signal: its variable, or a search for its name */
+export async function showInCode(version: CodeVersion, recording: string, signal: { id: string; name: string }) {
+  const links = await queryClient.fetchQuery(linksOf(version.id, recording)).catch(() => [])
+  const found = links.filter((x) => x.signal === signal.id).sort((a, b) => Number(b.how === 'people') - Number(a.how === 'people'))[0]
+  openCode({ show: 'code', id: version.id, name: nameOf(version), text: signal.name, ...(found && { named: { name: found.name, path: found.path || found.place.split(':')[0]!, line: 1 } }) })
+}
 
 /** Which version the assistant uses, by the workspace. Kept, because people stay with their project for long. */
 function savedChoice(): Record<string, string> {

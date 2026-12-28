@@ -108,6 +108,21 @@ const WHICH_PLACE = {
     offers: [], open: ['Whether somebody was really at the side of the road.'], logic: 'E3',
   },
 }
+/** The same fault, found without its time */
+const ALWAYS = {
+  steps: [
+    () => ({ action: 'find_signals', text: 'FCW_Status Radar_Fail Cam_Fail', why: 'The state of the FCW, and what the sensors say about themselves.' }),
+    () => ({ action: 'read_code', text: 'Fcw_HasFault', why: 'This function says when it is a fault, and its comment has the requirement.' }),
+    (S) => ({ action: 'check_rule', text: `${S('FCW_Status')} == 5`, value: 'requirement', checks: [{ place: PLACE, formula: `${S('Radar_Fail')} == 1` }, { place: PLACE, formula: `${S('Cam_Fail')} == 1` }], why: 'Is it only a fault when both sensors have failed, as FCW-12 says?' }),
+    () => ({ action: 'finish', why: 'The results answer the question.' }),
+  ],
+  report: {
+    summary: 'Yes, once: from 60 s to 66 s, the FCW reports a fault although only the front radar has failed. The requirement FCW-12 says that both sensors must have failed.',
+    causes: [{ title: 'The fault check has “or” instead of “and”', likelihood: 'high', area: 'software', places: [PLACE], why: 'The comment above the function says that the warning works with one of the sensors. The code already reports a fault when one of them has failed.', evidence: ['E2', 'E3'] }],
+    advice: [{ kind: 'fix', text: 'Use && instead of || in Fcw_HasFault.', why: 'Then the FCW goes on when one of the sensors works.', evidence: ['E2'] }],
+    offers: [], open: ['Both sensors never failed together in this drive, so this case was not tested.'], logic: 'E3',
+  },
+}
 /** A question that the knowledge cannot answer, for the list of open questions. */
 const UNKNOWN = {
   steps: [{ action: 'search_knowledge', text: 'steering wheel vibration', why: 'Has the team seen this before?' }, { action: 'finish', why: 'The knowledge has nothing about it.' }],
@@ -135,6 +150,7 @@ function assistant(question, reporting) {
   const known = question.match(/^Signals so far: (.*)$/m)?.[1] ?? ''
   const S = (name) => known.match(new RegExp(`(S\\d+) ${name}\\b`))?.[1] ?? name
   if (question.split('\n')[1].includes('Which place')) return reporting ? WHICH_PLACE.report : WHICH_PLACE.steps[question.match(/^E\d+: /gm)?.length ?? 0](S)
+  if (question.split('\n')[1].includes('ever report')) return reporting ? ALWAYS.report : ALWAYS.steps[question.match(/^E\d+: /gm)?.length ?? 0](S)
   if (question.split('\n')[1].includes('FCW')) return reporting ? IN_CODE.report : IN_CODE.steps[question.match(/^E\d+: /gm)?.length ?? 0](S)
   if (reporting) return REPORT(S)
   return STEPS[question.match(/^E\d+: /gm)?.length ?? 0](S)

@@ -106,6 +106,20 @@ STEPS = {
                checks=[{"place": "Fcw/Fcw.c:10", "formula": "Radar_Fail == 1"},
                        {"place": "Fcw/Fcw.c:10", "formula": "Cam_Fail == 1"}]),
     ],
+    "code-fcw-rule": [
+        action("find_signals", text="Radar_Fail Cam_Fail FCW_Status"),
+        action("read_code", text="Fcw_HasFault"),
+        action("check_rule", text="FCW_Status == 5",
+               checks=[{"place": "Fcw/Fcw.c:10", "formula": "Radar_Fail == 1"},
+                       {"place": "Fcw/Fcw.c:10", "formula": "Cam_Fail == 1"}]),
+    ],
+    "code-versions": [
+        action("find_signals", text="Radar_Fail Cam_Fail FCW_Status"),
+        action("compare_code", value="2.3"),
+        action("check_rule", text="FCW_Status == 5", value="before",
+               checks=[{"place": "Fcw/Fcw.c:10", "formula": "Radar_Fail == 1"},
+                       {"place": "Fcw/Fcw.c:10", "formula": "Cam_Fail == 1"}]),
+    ],
     "code-which-turn": which(65.1),
     "code-which-ahead": which(92.6),
 }  # fmt: skip
@@ -124,6 +138,14 @@ PROOF = {
     "why-standby": (r"24\.3", "The driver brakes"),
     "code-no-aeb": (r"Aeb\.c:14 `return .*AesState != ASSIST_ACTIVE.*: false", "The AES is active"),
     "code-fcw-fault": (r"Fcw\.c:10 .*: true.*\n.*: false", "Wrong operator"),
+    "code-fcw-rule": (
+        r"60\.0\d* s to 66\.0\d* s: it was recorded, but the rule says no",
+        "Wrong operator",
+    ),
+    "code-versions": (
+        r"as it was in the version before(.*\n)*.*60\.0\d* s to 66\.0\d* s: it was recorded, but",
+        "Fcw_HasFault has another operator",
+    ),
     "code-which-turn": (
         r"P2 Fcw/Fcw\.c:43 .*: can have set it[^P]*\n(.*\n)*Only P2 is left",
         "Scenario 2: the car turns",
@@ -188,7 +210,7 @@ def test_all_answers_are_in_the_recordings(endpoint):
     assert code == 0 and f"Right: {len(QUESTIONS)} of {len(QUESTIONS)} (100%)" in said, said
     assert re.search(r"^acc-active +RIGHT +\d+ s, 2 steps, 4,936 \+ 224 tokens$", said, re.M), said
     assert "Finding: 12 of 12" in said and "Finding the cause: 12 of 12" in said, said
-    assert "Finding it in the code: 4 of 4" in said, said
+    assert "Finding it in the code: 6 of 6" in said, said
     assert STEPS.keys() == {q.name for q in QUESTIONS}
     assert PROOF.keys() == {q.name for q in QUESTIONS if q.cause}
 

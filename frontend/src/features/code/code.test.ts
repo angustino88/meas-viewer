@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { AiState, Analysis, LogicCheck, Setters, SetterState } from '../../api/types'
+import type { AiState, Analysis, CodeChange, CodeLink, CodeVersion, LogicCheck, Rule, Setters, SetterState } from '../../api/types'
 import { reportPage } from '../assistant/report'
-import { batches, guess, importCode, left, stopImport, usable, useImporting, whyNoCode, whyUnknown } from './code'
+import { batches, changeSays, guess, isAbout, howKnown, importCode, left, linkOf, ruleSays, signalsIn, versionsBefore, stopImport, usable, useImporting, whyNoCode, whyUnknown } from './code'
 
 const { api } = vi.hoisted(() => ({ api: { beginCode: vi.fn(), sendCode: vi.fn(), finishCode: vi.fn() } }))
 vi.mock('../../api/client', () => ({ api, ApiError: Error }))
@@ -92,6 +92,59 @@ it('shows all places in a saved report, without the code', () => {
   const page = reportPage(x, { id: 'm', filename: 'a.blf', format: 'blf', start_time_ns: null, duration_ns: 1e9 }, [])
   expect(page).not.toContain('SECRET')
   for (const text of ['Who has set it', 'Fcw_State = ACTIVE', 'Can have set it', 'Ruled out', 'Another value', 'Fcw/Fcw.c:11', 'Fcw_&lt;Side&gt;', 'False: AES_Status != 2. AES_Status: 2 (Active)']) expect(page).toContain(text)
+})
+
+const rule = (more: Partial<Rule>): Rule => ({ state: 'differs', origin: 'requirement', seen: 'FCW_Status == 5', match: 'all', checks: [{ path: 'Fcw/Fcw.c', line: 10, end: 10, function: '', code: 'SECRET', formula: 'Radar_Fail == 1', why: '', signals: ['r'] }, { path: 'Fcw/Fcw.c', line: 11, end: 11, function: '', code: 'SECRET', formula: '', why: 'Inhibit_b', signals: [] }], delay_ns: 1e8, same_ns: 114e9, different_ns: 6e9, unknown_ns: 4e6, expected: 0, recorded: 1, short: 0, total: 1, differences: [{ start_ns: 60e9, end_ns: 66e9, kind: 'more', values: [{ signal: 'r', name: 'Radar_Fail', value: '1' }] }], ...more })
+
+it('says what the comparison with the whole recording means', () => {
+  expect(ruleSays(rule({}))).toBe('The recording does not follow the rule once, for 6.0 s in total.')
+  expect(ruleSays(rule({ total: 3, same_ns: 1e9, unknown_ns: 2e9 }))).toBe('The recording does not follow the rule 3 times, for 6.0 s in total. That is most of the time, so a condition is probably missing. Not known for 2.0 s, because something was not recorded then.')
+  expect(ruleSays(rule({ state: 'fits' }))).toBe('The recording always follows the rule.')
+  expect(ruleSays(rule({ state: 'untested' }))).toContain('does not say whether the software is right')
+  expect(ruleSays(rule({ state: 'unknown' }))).toContain('cannot be compared')
+})
+
+it('shows the comparison in a saved report, without the code', () => {
+  const x = {
+    id: 'x', question: 'Always?', by: 'Ann', created_at: '2026-12-01T10:00:00Z', tags: [], where: '', outcome: 'open', cause: null, ruled_out: {}, code: { id: 'v', project: 'Assist', version: '1', hidden: '' }, steps: [],
+    result: { summary: 'S', advice: [], offers: [], open: [], logic: [], causes: [], rule: rule({}) },
+  } as unknown as Analysis
+  const page = reportPage(x, { id: 'm', filename: 'a.blf', format: 'blf', start_time_ns: null, duration_ns: 1e9 }, [])
+  expect(page).not.toContain('SECRET')
+  for (const text of ['Rule and recording', 'The requirement', 'and Inhibit_b, not recorded', 'FCW_Status == 5', 'Against the rule', 'Radar_Fail: 1', 'Fcw/Fcw.c:11']) expect(page).toContain(text)
+})
+
+it('knows which signal a variable is at a place', () => {
+  const link = (more: Partial<CodeLink>): CodeLink => ({ id: null, name: 'Ttc', path: '', function: '', signal: 's', signal_name: 'S', group: '', how: 'code', place: 'Com.c:3', by: '', ...more })
+  const everywhere = link({ signal_name: 'A' }), file = link({ path: 'Fcw.c', signal_name: 'B' }), inside = link({ path: 'Fcw.c', function: 'F', signal_name: 'C' })
+  const all = [everywhere, file, inside]
+  expect([['Fcw.c', 'F'], ['Fcw.c', 'G'], ['Aeb.c', 'F']].map(([path, f]) => linkOf(all, 'Ttc', path!, f!)?.signal_name)).toEqual(['C', 'B', 'A'])
+  expect(linkOf(all, 'ttc', 'Fcw.c', 'F')).toBeUndefined()
+  // What people say counts more, also when it is about more of the code.
+  expect(linkOf([...all, link({ how: 'people', signal_name: 'D' })], 'Ttc', 'Fcw.c', 'F')?.signal_name).toBe('D')
+  expect(['people', 'code', 'name'].map((how) => howKnown(link({ how: how as CodeLink['how'], by: 'Ann' })))).toEqual(['Confirmed by Ann', 'The code says it, at Com.c:3', 'The recording has a signal with this name'])
+})
+
+it('puts the version right before first', () => {
+  const x = (version: string, project = 'A', day = '01') => ({ id: `${project}${version}`, project, version, created_at: `2026-01-${day}T00:00:00Z` }) as CodeVersion
+  const all = [x('2.10'), x('2.9', 'A', '05'), x('2.11'), x('1.0'), x('2.10', 'B')]
+  expect(versionsBefore(all[0]!, all).map((o) => o.version)).toEqual(['2.9', '1.0', '2.11'])
+  expect(versionsBefore(all[4]!, all)).toEqual([])
+  const words = [x('new', 'C', '02'), x('old', 'C', '01')]
+  expect(versionsBefore(words[0]!, words).map((o) => o.version)).toEqual(['old'])
+})
+
+it('says what has changed', () => {
+  const change = (more: Partial<CodeChange>): CodeChange => ({ kind: 'changed', what: 'function', name: 'Fcw_HasFault', path: 'Fcw.c', line: 8, old_path: 'Fcw.c', old_line: 7, value: '', old_value: '', added: 1, removed: 5, names: ['Sensors', 'RadarFailed'], ...more })
+  expect(changeSays(change({}))).toBe('Function, +1 −5 lines · Fcw.c:8')
+  expect(changeSays(change({ what: 'constant', value: '3', old_value: '2.7' }))).toBe('2.7 → 3 · Fcw.c:8')
+  expect(changeSays(change({ kind: 'removed', path: '', line: 0, added: 0, removed: 1 }))).toBe('Function, −1 line · Fcw.c:7')
+  expect(changeSays(change({ what: 'file', removed: 0 }))).toBe('Outside of functions, +1 line · Fcw.c:8')
+  const link = { id: null, name: 'RadarFailed', path: '', function: '', signal: 's', signal_name: 'Radar_Fail', group: '', how: 'code', place: '', by: '' } as CodeLink
+  expect(signalsIn(change({}), [link])).toEqual(['Radar_Fail'])
+  expect(signalsIn(change({}), [{ ...link, signal: null }])).toEqual([])
+  expect(signalsIn(change({ kind: 'removed', path: '' }), [{ ...link, path: 'Fcw.c' }])).toEqual(['Radar_Fail'])
+  expect(['', 'radar', 'fcw.c hasfault', 'radar_fail', 'other'].map((t) => isAbout(change({}), ['Radar_Fail'], t))).toEqual([true, true, true, true, false])
 })
 
 it('says why a condition is not known', () => {

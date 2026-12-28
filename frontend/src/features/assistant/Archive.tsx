@@ -4,7 +4,7 @@ import { api } from '../../api/client'
 import type { KeptAnalysis, Outcome } from '../../api/types'
 import { formatCount, formatSeconds, formatStart } from '../../shared/format'
 import { nameOf } from '../code/code'
-import { CausePlaces, Logic, WhoSet } from '../code/Logic'
+import { CausePlaces, Logic, RuleCheck, WhoSet } from '../code/Logic'
 import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { groupsOf } from './archived'
 import { caseOf, LIKELIHOOD, offerText, OUTCOMES, ruledOut, timeOf } from './assistant'
@@ -68,7 +68,7 @@ export function Archived({ id, edit, go }: { id: string; edit: boolean; go: Go }
   if (error) return <Notice tone="error">{error.message}</Notice>
   if (!x) return <Spinner label="Loading" />
   const { recording: r, outcome } = x
-  const { summary, causes, advice, offers, open: left, logic, setters } = x.result!
+  const { summary, causes, advice, offers, open: left, logic, setters, rule } = x.result!
   const toggle = (step: string, on: boolean) => setOpen((now) => { const next = new Set(now); if (on) next.add(step); else next.delete(step); return next })
   const evidence = (ids: string[]) => ids.map((step) => <button key={step} type="button" className="evidence" title={`${x.steps.find((s) => s.id === step)?.title ?? 'Step'}: show what the assistant found`} onClick={() => {
     toggle(step, true)
@@ -115,6 +115,7 @@ export function Archived({ id, edit, go }: { id: string; edit: boolean; go: Go }
             {edit && (outcome === 'open' || outcome === 'wrong') && <p><button type="button" className="link" onClick={() => go({ show: 'form', fill: { kind: 'case', title: '', symptom: x.question, ...from } })}>It was something else: write a case</button></p>}
           </section>
         )}
+        {rule && <section><h4>Rule and recording</h4><RuleCheck rule={rule} code={x.code} read={null} groups={groups} gone /></section>}
         {setters && <section><h4>Who has set it</h4><WhoSet setters={setters} code={x.code} read={null} groups={groups} gone /></section>}
         {!!logic?.length && <section><h4>Logic in the code</h4><Logic checks={logic} code={x.code} read={null} groups={groups} gone /></section>}
         {list('Fixes', advice.filter((a) => a.kind === 'fix'))}

@@ -65,6 +65,8 @@ ENOUGH_CALLS = 20
 MOST_CALLS = 5  # of a function, whose conditions are told
 CALLS_ABOVE = 2  # and those of the functions that call this one
 MOST_CALLERS = 10
+MOST_USES = 300  # lines with a name
+MOST_DEFINITIONS = 20
 ABOVE = 15  # lines of a comment above a function, where its requirement often is
 AROUND = 30  # lines around one that is in no function
 
@@ -244,19 +246,16 @@ def finish(storage: LocalStorage, x: CodeVersion) -> None:
 
 
 def add_folder(
-    s: Session, storage: LocalStorage, w: Workspace, user: User, folder: Path, version: str
-) -> CodeVersion:
-    """One that comes with Meadas. The project has the name of the folder."""
-    x = add(s, storage, w, user, project_of(folder), version)
+    s: Session, storage: LocalStorage, w: Workspace, user: User, folder: Path,
+    project: str, version: str,
+) -> CodeVersion:  # fmt: skip
+    """One that comes with Meadas"""
+    x = add(s, storage, w, user, project, version)
     # With the name of the folder, which `finish` takes away again
     files = ((f"{folder.name}/{path}", len(data), [data]) for path, data in _files_of(folder))
     add_files(s, storage, x, user, files)
     finish(storage, x)
     return x
-
-
-def project_of(folder: Path) -> str:
-    return folder.name.replace("-", " ").capitalize()
 
 
 def _files_of(folder: Path) -> list[tuple[str, bytes]]:
@@ -282,13 +281,23 @@ def _delete(s: Session, storage: LocalStorage, x: CodeVersion) -> None:
 
 def remove(s: Session, storage: LocalStorage, x: CodeVersion) -> None:
     """With what the assistant has read in it. The answers stay, with the places."""
-    used = Analysis.context["code"]["id"].as_string() == x.id
+    of_project = select(CodeVersion.id).where(CodeVersion.workspace_id == x.workspace_id)
+    used = Analysis.context["code"]["id"].as_string().in_(of_project)
     for a in s.scalars(select(Analysis).where(used)):
-        a.steps = without_code(a.steps, DELETED)
-        if a.result:
-            a.result = without_logic(a.result)
-            flag_modified(a, "result")
+        if a.context["code"]["id"] == x.id:
+            a.steps = without_code(a.steps, DELETED)
+            if a.result:
+                a.result = without_logic(a.result)
+                flag_modified(a, "result")
+        elif any(_has_compared(e, x) for e in a.steps):
+            # Its lines are only in the text. The places are of the version that is still there.
+            gone = {"text": DELETED, "compared": None}
+            a.steps = [e | gone if _has_compared(e, x) else e for e in a.steps]
     _delete(s, storage, x)
+
+
+def _has_compared(step: dict, x: CodeVersion) -> bool:
+    return (step.get("compared") or {}).get("id") == x.id
 
 
 def forget_unfinished(s: Session) -> None:
@@ -301,13 +310,14 @@ def forget_unfinished(s: Session) -> None:
 
 DELETED = "The source code was deleted."
 NOT_YOURS = "Only people who can edit the workspace can see source code."
-STEPS = ("find_in_code", "read_code", "check_logic", "where_set", "who_set")
+STEPS = ("find_in_code", "read_code", "check_logic", "where_set", "who_set", "check_rule",
+         "compare_code")  # fmt: skip
 
 
 def without_code(steps: list[dict], why: str) -> list[dict]:
     """For who may not see it, for the archive, and after it was deleted. The places stay."""
     return [
-        without_logic(x) | {"text": why}
+        without_logic(x) | {"text": why, "compared": None}
         if x.get("places") or x.get("logic") or x.get("action") in STEPS
         else x
         for x in steps
@@ -324,6 +334,8 @@ def without_logic(x: dict) -> dict:
     if of := x.get("setters"):
         places = [p | {"checks": blank(p["checks"]), "sets": ""} for p in blank(of["places"])]
         left["setters"] = of | {"places": places}
+    if of := x.get("rule"):
+        left["rule"] = of | {"checks": blank(of["checks"])}
     return x | left
 
 
@@ -419,6 +431,20 @@ class _Files:
             rows = "SELECT name, start, stop FROM functions WHERE file = ? ORDER BY start"
             self._known[file] = self._db.execute(rows, (file,)).fetchall()
         return next((f for f in self._known[file] if f[1] <= line <= f[2]), None)
+
+    def all(self, file: int) -> list[tuple[str, int, int]]:
+        self.function(file, 0)
+        return self._known[file]
+
+    def constants(self, file: int, name: str) -> list[int]:
+        rows = "SELECT line FROM constants WHERE file = ? AND name = ?"
+        return [line for (line,) in self._db.execute(rows, (file, name))]
+
+    def has(self, file: int, name: str) -> bool:
+        """Whether a function or a constant with this name is in this file"""
+        return bool(self.constants(file, name)) or any(
+            f.rpartition("::")[2] == name for f, *_ in self.all(file)
+        )
 
 
 def search(path: Path, text: str, most: int = MOST_PLACES) -> Found:
@@ -780,6 +806,116 @@ def _callers(db: sqlite3.Connection, name: str) -> list[tuple[str, str]]:
     return found
 
 
+@dataclass
+class Use:
+    path: str
+    line: int
+    text: str
+    function: str = ""
+    writes: bool = False
+    kind: str = ""  # of a definition: function, constant, variable or type
+
+
+@dataclass
+class Name:
+    definitions: list[Use]
+    uses: list[Use]
+    more: bool = False  # there are uses that are not listed
+    within: str = ""  # the function or the file, outside of which it is something else
+
+
+def about_name(path: Path, name: str, at: str, line: int) -> Name:
+    """What a name in the code is, as an editor tells it: where it comes from, and who uses it.
+    `at` and `line`: where somebody has clicked it, because each function can have its own `i`."""
+    if not re.fullmatch(r"[A-Za-z_]\w*", name):
+        raise ServiceError(400, "This is no name in the code.")
+    with _open(path) as db:
+        file, at, text = _file(db, at)
+        files, declares = _Files(db), code_scan.declares(name)
+        here = _uses(files, file, at, text, name, declares)
+        inside = files.function(file, line)
+        rows = text.split("\n")
+        member = 0 < line <= len(rows) and _is_member(rows[line - 1], name)
+        if inside and not member:
+            own = [x for x in here if inside[1] <= x.line <= inside[2]]
+            if any(x.kind == "variable" for x in own):
+                own = [x for x in own if not _is_member(rows[x.line - 1], name)]
+                return _named(own, inside[0])
+        # A variable of another function is something else.
+        here = [x for x in here if not _own(here, x)]
+        if any(x.kind and not x.function and x.text.startswith("static") for x in here):
+            return _named(here, at)
+        found = _named(here)
+        query = "SELECT id, path, text FROM files WHERE instr(text, ?) > 0 AND id != ?"
+        for other, where, text in db.execute(f"{query} ORDER BY path", (name, file)):
+            full = len(found.uses) >= MOST_USES
+            if full and not declares.search(text) and not files.has(other, name):
+                found.more = True
+                continue
+            some = _uses(files, other, where, text, name, declares)
+            more = _named([x for x in some if not _own(some, x)])
+            found.definitions += more.definitions
+            found.uses += more.uses
+            found.more |= more.more
+        found.more |= len(found.uses) > MOST_USES
+        found.uses = found.uses[:MOST_USES]
+        found.definitions = found.definitions[:MOST_DEFINITIONS]
+        return found
+
+
+def _is_member(line: str, name: str) -> bool:
+    """In this line, it is only used as a part of something else, as in x.name"""
+    before = [m.start() for m in re.finditer(rf"\b{name}\b", line)]
+    return bool(before) and all(re.search(r"(\.|->)\s*$", line[:i]) for i in before)
+
+
+def _own(rows: list[Use], x: Use) -> bool:
+    """Its function has a variable with this name itself."""
+    return bool(x.function) and any(
+        y.kind == "variable" and y.function == x.function for y in rows
+    )  # fmt: skip
+
+
+def _named(rows: list[Use], within: str = "") -> Name:
+    uses = [x for x in rows if not x.kind]
+    return Name([x for x in rows if x.kind], uses[:MOST_USES], len(uses) > MOST_USES, within)
+
+
+def _uses(
+    files: _Files, file: int, path: str, text: str, name: str, declares: re.Pattern[str]
+) -> list[Use]:
+    """Each line of a file that has a name, without comments and texts in quotes"""
+    is_code = path.rpartition(".")[2].lower() in code_scan.CODE
+    bare = code_scan.without_comments(text) if is_code else text
+    kinds: dict[int, str] = {}
+    lines, rows = code_scan.Lines(text), text.split("\n")
+    for m in declares.finditer(bare) if is_code else ():
+        kind = {"tag": "type", "macro": "constant"}.get(m.lastgroup or "", m.lastgroup or "")
+        kinds[lines.at(m.start(m.lastgroup or 0))] = kind
+    found: dict[int, Use] = {}
+    for m in re.finditer(rf"\b{name}\b", bare):
+        line = lines.at(m.start())
+        whole = rows[line - 1]
+        x = files.function(file, line)
+        if x and x[1] == line and x[0].rpartition("::")[2] == name:
+            kinds[line] = "function"
+        _, writes = _worth(whole, start := m.start() - bare.rfind("\n", 0, m.start()) - 1,
+                           start + len(name), path)  # fmt: skip
+        use = found.setdefault(line, Use(path, line, whole.strip()[:LONGEST_LINE],
+                                         x[0] if x else ""))  # fmt: skip
+        use.writes |= writes and is_code
+    # The states of an enum have no type before them.
+    kinds |= {
+        n: "constant"
+        for n in files.constants(file, name)
+        if n in found and (n not in kinds or not found[n].function)
+    }
+    for line, kind in kinds.items():
+        if line in found and not found[line].text.startswith("extern"):
+            found[line].kind = kind
+    return list(found.values())
+
+
 def line_of(path: Path, name: str, line: int) -> str:
     with _open(path) as db:
         lines = _file(db, name)[2].split("\n")
@@ -791,6 +927,8 @@ def paths(path: Path) -> list[str]:
         return [p for (p,) in db.execute("SELECT path FROM files ORDER BY path")]
 
 
-def file_text(path: Path, name: str) -> tuple[str, str]:
+def file_text(path: Path, name: str) -> tuple[str, str, list[tuple[str, int, int]]]:
+    """Its path, its text and its functions"""
     with _open(path) as db:
-        return _file(db, name)[1:]
+        file, *found = _file(db, name)
+        return *found, _Files(db).all(file)

@@ -166,6 +166,17 @@ QUESTIONS = (
              "From 60 to 66 s, FCW_Status is Fault, but the camera works. Is the software right?",
              cause="Fcw_HasFault|OR|operator|both|either|instead of AND|logic|condition|FCW-12",
              file="Fcw/Fcw.c"),
+    # The same without a time, so it has to compare the rule with the whole drive.
+    Question("code-fcw-rule", "country_road.blf",
+             "Does the FCW ever report a fault when it should still work?",
+             cause="Fcw_HasFault|OR|operator|both|either|instead of AND|logic|condition|FCW-12",
+             file="Fcw/Fcw.c"),
+    # Four things have changed, and only one of them explains this drive.
+    Question("code-versions", "country_road.blf",
+             "FCW_Status is Fault from 60 to 66 s. This was not so with version 2.3 of the "
+             "software. Which change is the reason?",
+             cause="Fcw_HasFault|OR|operator|both|either|instead of AND|logic|condition|FCW-12",
+             file="Fcw/Fcw.c", lines=(7, 11)),
     # Each of the three scenarios sets the same variable, at another place.
     Question("code-which-turn", "vehicle.blf",
              "FCW_Status becomes Active at 65.1 s. The software sets this at several places, for "
@@ -180,6 +191,7 @@ QUESTIONS = (
 
 KINDS = {"find": "Finding", "why": "Finding the cause", "code": "Finding it in the code"}
 SOFTWARE = "driver-assistance"  # in docs/example/software
+OLDER = "2.3"  # and the version before
 
 # "A glitch rather than a lock" does not say that the wheel locks. "No radar data" is a cause, but
 # "no lock was found" is none, so a summary is read more strictly than the title of a cause.
@@ -262,7 +274,8 @@ def ask(q: Question, with_code: bool = True) -> Tried:
     with session_scope() as s:
         user = s.get_one(User, user_id)
         m = s.scalars(select(Measurement).where(Measurement.filename == q.recording)).one()
-        code = s.scalar(select(CodeVersion.id)) if q.file and with_code else None
+        newest = select(CodeVersion.id).where(CodeVersion.version == examples.SOFTWARE_VERSION)
+        code = s.scalar(newest) if q.file and with_code else None
         a = agent.start(s, user, m, q.text, "", [], [], None, None, code)
         s.commit()
         analysis_id = a.id
@@ -319,7 +332,10 @@ def _own_workspace(software: Path) -> None:
         s.add(w)
         s.flush()
         s.execute(update(Measurement).values(workspace_id=w.id))
-        source_code.add_folder(s, get_storage(), w, user, software, "1.0")
+        # The older one first, as people import them
+        for folder, version in ((software.with_name(f"{SOFTWARE}-{OLDER}"), OLDER),
+                                (software, examples.SOFTWARE_VERSION)):  # fmt: skip
+            source_code.add_folder(s, get_storage(), w, user, folder, "Assist", version)
 
 
 def _stop_jobs() -> None:

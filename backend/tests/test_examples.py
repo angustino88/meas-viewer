@@ -27,6 +27,7 @@ FILES = (
     *("diagnostics_ethernet.blf", "diagnostics_ethernet_names.csv"),
 )
 SOFTWARE = Path(__file__).parents[2] / "docs" / "example" / "software" / "driver-assistance"
+OLDER = SOFTWARE.with_name("driver-assistance-2.3")
 RECORDINGS = {x for x in FILES if x.endswith(".blf")}
 
 
@@ -59,7 +60,8 @@ def folder(client, samples, tmp_path_factory):
     folder = tmp_path_factory.mktemp("example")
     for name in FILES:
         shutil.copy(samples / name, folder)
-    shutil.copytree(SOFTWARE, folder / "software" / SOFTWARE.name)
+    for x in (SOFTWARE, OLDER):
+        shutil.copytree(x, folder / "software" / x.name)
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(get_settings(), "examples", True)
         patch.setattr(examples, "FOLDER", folder)
@@ -193,7 +195,7 @@ def software(b):
 
 
 def test_everyone_can_read_the_source_code(ann, root):  # noqa: F811
-    (x,) = software(ann)
+    x, older = software(ann)
     assert (x["project"], x["version"], x["by"]) == ("Driver assistance", "2.4.1", "Meadas")
     code = f"{API}/code/{x['id']}"
     assert "Fcw/Fcw.c" in ann.get(f"{code}/paths").json()
@@ -205,11 +207,11 @@ def test_everyone_can_read_the_source_code(ann, root):  # noqa: F811
         r = b.post(f"{API}/code", params={"workspace": EXAMPLES}, json=about)
         assert r.status_code == 403
     fill()
-    assert software(ann) == [x], "links to it still work"
+    assert software(ann) == [x, older], "links to it still work"
 
 
 def test_everyone_can_ask_about_the_source_code(ann, endpoint, monkeypatch):  # noqa: F811
-    (x,), m = software(ann), listed(ann)["vehicle.blf"]["id"]
+    (x, _), m = software(ann), listed(ann)["vehicle.blf"]["id"]
     all_of_them, body = f"{API}/measurements/{m}/ai/analyses", {"question": "Why?", "code": x["id"]}
     r = ann.post(all_of_them, json=body)
     assert r.status_code == 403 and "Ask an administrator" in r.json()["detail"]
@@ -226,15 +228,17 @@ def test_everyone_can_ask_about_the_source_code(ann, endpoint, monkeypatch):  # 
 
 
 def test_source_code_that_has_changed_comes_again(ann, folder):
-    (before,) = software(ann)
+    before, older = software(ann)
+    assert (before["version"], older["version"]) == ("2.4.1", "2.3")
     path = folder / "software" / SOFTWARE.name / "Fcw" / "Fcw.c"
     path.write_text(path.read_text().replace("||", "&&"))
     fill()
-    (now,) = software(ann)
-    assert now["id"] != before["id"] and not get_storage().code_path(before["id"]).exists()
+    now, same = software(ann)
+    assert same["id"] == older["id"] and now["id"] != before["id"]
+    assert not get_storage().code_path(before["id"]).exists()
     get_storage().code_path(now["id"]).unlink()  # such as an old backup without it
     fill()
-    (again,) = software(ann)
+    again, _ = software(ann)
     assert again["id"] != now["id"] and get_storage().code_path(again["id"]).exists()
     shutil.rmtree(folder / "software")
     fill()

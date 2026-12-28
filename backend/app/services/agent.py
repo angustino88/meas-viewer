@@ -41,6 +41,7 @@ from app.services import (
     agent_tools,
     ai,
     auto_checks,
+    code_changes,
     kept_analyses,
     knowledge,
     open_questions,
@@ -91,6 +92,8 @@ ACTIONS = {
     "check_logic": "Check the logic",
     "where_set": "Where it is set",
     "who_set": "Who has set it",
+    "check_rule": "Check a rule",
+    "compare_code": "Compare the versions",
     "finish": "Write the report",
 }
 _OF_CODE = source_code.STEPS
@@ -280,7 +283,8 @@ software does, and the recording says what has really happened. More actions, an
 they use:
 - find_in_code: `text` with names or words, also a part of a name with *, such as "AEB_Status" or \
 "0x501". Finds functions, first those that write it. A signal often has another name in the code, \
-or is only read with the name or the ID of its message.
+or is only read with the name or the ID of its message. When it is known which variable is which \
+signal of the recording, the result says so, and then you do not have to search for it.
 - read_code: `text` with the name of a function, or a place such as "Brake/Abs.c:120". Gives the \
 lines with their numbers, who calls the function, and the values of its constants.
 - check_logic: `checks`, each with the `place` of a condition in code that you have read, such as \
@@ -297,6 +301,17 @@ conditions under which its function is called.
 `signals` with the signal that shows it on the bus, and `checks` for all places that can give this \
 value: `place` is "P1", and `formula` or `missing` as in check_logic, one check for each \
 condition. Says which places can have set it, which are ruled out, and which are not known.
+- check_rule: `checks` and `match` as in check_logic, and `text` with a formula for what the \
+recording shows when the code does this, such as "S3 == 2". `value` is "code" if the conditions \
+are as in the code, "requirement" if they are as a comment or the knowledge wants it, or \
+"before" if they are as in an older version. Compares \
+both over the whole recording, or from `start_s` to `end_s`, and lists every time when they \
+differ. `least_s` is a delay that is allowed, such as a debounce time in the code. This finds a \
+fault without knowing when it was, and shows whether an explanation is also true at all other \
+times.
+- compare_code: what has changed since another version of the software: constants with both \
+values, and functions with their old (-) and new (+) lines. `value` is that version, or empty for \
+the one right before. `text` can have names, to get only the changes with them.
 How to work with the code:
 - When something is set at more than one place, for example in different scenarios, never choose \
 the one that looks right. Use where_set and who_set, and give the conditions of every place, also \
@@ -305,6 +320,18 @@ those of the calls. If more than one is left, say so, and which variable has to 
 - First find out what happens in the recording and when. Then look for the code that writes this \
 signal or state, and follow it back to its conditions.
 - Never say that a condition was true or false before check_logic has shown it.
+- When you think that you know the rule behind a state, prove it with check_rule. If the question \
+has no moment, start with it: use the rules of the functions that the question is about, first as \
+they are in the code, then as the comment or the requirement says. Where the code and the \
+requirement differ, the software has a fault. Where the code and the recording differ, look for \
+another place that sets it, a calibration, or another version of the software.
+- If something has worked with an older version, or the question is about versions, begin with \
+compare_code. A change is only the cause if it explains the recording: use check_rule with the \
+conditions as they are now, and with "before" and the old ones. The times where only the old rule \
+differs are the ones where the change matters. Compare them with the time of the problem. Name \
+the changes that do not matter in one short sentence.
+- check_rule only fits to states that are decided anew in each cycle. A state that stays until \
+something else ends it needs both in the formula, or only the moments when it begins.
 - Constants are as in the code. A calibration can have changed them, and lines with #if depend on \
 the build. If this matters, say it.
 - That the code does something is no fault. It is one if it is against a requirement, a comment, \
@@ -321,12 +348,12 @@ value of a constant, "vehicle" for parts, sensors and wiring, "bus" for the comm
 DBC file, and "design" if everything works as it was meant. `places` lists the lines that show \
 it, such as ["Brake/Abs.c:120"], only of code that you have read. For a fault in the software, \
 `why` also says which lines are wrong and why, and a "fix" in `advice` says how to change them.
-- `logic` is the step with check_logic or who_set that explains the answer best, such as "E7", or \
-empty.
+- `logic` is the step with check_logic, who_set or check_rule that explains the answer best, such \
+as "E7", or empty.
 - If the question is which place has set something, the answer comes from who_set: name the place \
 only as sure when it is the only one that is left.
-- What check_logic or who_set could not calculate goes into `advice` as a "test": say which \
-variable to record."""
+- What check_logic, who_set or check_rule could not calculate goes into `advice` as a "test": say \
+which variable to record."""
 
 
 # ---------------------------------------------------------------- questions
@@ -534,7 +561,8 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
         read = _read_lines(steps)
         listed = {" ".join(x["asked"]["text"].split()) for x in steps
                   if x["action"] == "where_set" and x.get("places")}  # fmt: skip
-        return Tools(s, m, storage, place, where, known, memo, tags, testing, path, read, listed)
+        return Tools(s, m, storage, place, where, known, memo, tags, testing, path, read, listed,
+                     code)  # fmt: skip
 
     asker = ai.asker(user, "assistant")
     if not steps or steps[-1]["state"] != "waiting":
@@ -582,7 +610,7 @@ def _read_lines(steps: list[dict]) -> list[tuple[str, int, int]]:
     return [
         (p["path"], p["line"], p["end"])
         for x in steps
-        if x["action"] in ("read_code", "where_set")
+        if x["action"] in ("read_code", "where_set", "compare_code")
         for p in x.get("places", ())
     ]
 
@@ -669,6 +697,10 @@ def _run(x: _CodeAction, tools: Tools) -> Result:
             if x.action == "who_set":
                 return tools.who_set(x.text, x.value, x.checks, start, x.signals)
             return tools.check_logic(x.checks, x.match, start)
+        case "check_rule":
+            return tools.check_rule(x.checks, x.match, x.text, start, end, least, x.value)
+        case "compare_code":
+            return tools.compare_code(x.text, x.value, _most_letters())
     raise ServiceError(400, f"There is no action “{x.action[:40]}”.")
 
 
@@ -690,6 +722,10 @@ def _detail(x: _CodeAction, tools: Tools) -> str:
         text = f"{x.text.strip()} = {x.value.strip()}" if x.value.strip() else x.text.strip()
         at = "" if x.start_s is None else f" at {seconds(to_ns(x.start_s, 0))}"
         return text + at * (x.action == "who_set")
+    if x.action == "compare_code":
+        return ", ".join(t for t in (x.value.strip() and f"since {x.value.strip()}", x.text) if t)
+    if x.action == "check_rule":
+        return f"{value(x.text)}, in the whole recording" if x.end_s is None else value(x.text)
     if x.action == "check_logic":
         count = len(x.checks[: agent_tools.MOST_CHECKS_OF_CODE])
         return f"{count} condition{'s' * (count != 1)} at {seconds(to_ns(x.start_s, 0))}"
@@ -731,6 +767,9 @@ def _about(s: Session, m: Measurement, a: Analysis, tools: Tools) -> str:
         lines.append(hidden)
     if code := a.context.get("code"):
         lines.append(f"Source code: {code['project']}, version {code['version']}.")
+        if tools.version and (others := code_changes.before(s, tools.version)):
+            some = ", ".join(x.version for x in others[:10])
+            lines.append(f"Other versions of it, the one right before first: {some}.")
     view = a.context["start_ns"], a.context["end_ns"]
     if None not in view:
         lines.append(f"The user looks at the time from {seconds(view[0])} to {seconds(view[1])}.")
@@ -852,7 +891,7 @@ def _checked(r: _Report, steps: list[dict], tools: Tools, m: Measurement) -> dic
         causes.append(cause)
     logic = {}
     if isinstance(r, _CodeReport):
-        for key in ("logic", "setters"):
+        for key in ("logic", "setters", "rule"):
             there = [x for x in steps if x.get(key)]
             best = next((x for x in there if x["id"] in proof([r.logic])), there and there[-1])
             logic[key] = best[key] if best else ([] if key == "logic" else None)

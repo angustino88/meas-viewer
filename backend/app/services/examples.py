@@ -12,6 +12,8 @@ links to them go on working.
 
 import hashlib
 import logging
+import re
+from datetime import timedelta
 from pathlib import Path
 
 from sqlalchemy import delete, select, update
@@ -34,6 +36,7 @@ from app.domain.models import (
     Video,
     Workspace,
     new_id,
+    utcnow,
 )
 from app.parsers import video
 from app.services import cleanup, databases, jobs, names, source_code, uploads, videos
@@ -48,8 +51,8 @@ NAME = "Examples"
 FOLDER = Path(__file__).parents[3] / "docs" / "example"
 DBC_CHANNEL = 1  # on which every sample recording has the messages of the DBC file
 NAMES = (".csv", ".cdd", ".pdx")
-SOFTWARE = "software"  # the folder with one folder for each project
-SOFTWARE_VERSION = "2.4.1"
+SOFTWARE = "software"  # the folder with one folder for each project, and for older versions
+SOFTWARE_VERSION = "2.4.1"  # of those without a version in their name, as in "brakes-2.3"
 
 
 def fill() -> None:
@@ -83,17 +86,31 @@ def fill() -> None:
 
 
 def _software(s: Session, storage: LocalStorage) -> None:
-    folders = sorted(x for x in (FOLDER / SOFTWARE).glob("*") if x.is_dir())
-    missing = {source_code.project_of(x): x for x in folders}
+    folders = (x for x in (FOLDER / SOFTWARE).glob("*") if x.is_dir())
+    missing = {_software_of(x): x for x in sorted(folders)}
+    there = []
     for x in s.scalars(select(CodeVersion).where(CodeVersion.workspace_id == EXAMPLES)).all():
-        folder = missing.get(x.project)
-        if folder and x.version == SOFTWARE_VERSION and source_code.is_like(storage, x, folder):
-            del missing[x.project]
+        folder = missing.get((x.project, x.version))
+        if folder and source_code.is_like(storage, x, folder):
+            del missing[x.project, x.version]
+            there.append(x)
         else:
             source_code.remove(s, storage, x)
     w, user = s.get_one(Workspace, EXAMPLES), s.get_one(User, EXAMPLES)
-    for folder in missing.values():
-        source_code.add_folder(s, storage, w, user, folder, SOFTWARE_VERSION)
+    there += [source_code.add_folder(s, storage, w, user, folder, project, version)
+              for (project, version), folder in missing.items()]  # fmt: skip
+    # The newest one is first in the list, also when an older one was added later.
+    there.sort(key=lambda x: (x.version == SOFTWARE_VERSION, x.version))
+    if missing:
+        now = utcnow()
+        for n, x in enumerate(reversed(there)):
+            x.created_at = now - timedelta(seconds=n)
+
+
+def _software_of(folder: Path) -> tuple[str, str]:
+    """Its project and its version"""
+    name, version = re.fullmatch(r"(.+?)(?:-(\d[\d.]*))?", folder.name).groups()
+    return name.replace("-", " ").capitalize(), version or SOFTWARE_VERSION
 
 
 def _fill(s: Session, storage: LocalStorage) -> tuple[list[Job], list[Path]]:

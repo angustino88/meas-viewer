@@ -32,14 +32,15 @@ from app.domain import buses
 from app.domain.models import (
     ChannelGroup,
     Check,
+    CodeVersion,
     GroupState,
     Measurement,
     Signal,
     Status,
 )
-from app.processing import findings
+from app.processing import code_rule, findings
 from app.processing.compute import read_series
-from app.processing.formula import FUNCTIONS, Formula, FormulaError
+from app.processing.formula import FUNCTIONS, Formula, FormulaError, Series, held
 from app.processing.names import same_state
 from app.processing.passages import words_of
 from app.query import before_during, hits, series
@@ -48,6 +49,8 @@ from app.services import (
     ai_signals,
     auto_checks,
     bus_health,
+    code_changes,
+    code_links,
     conversion,
     diagnostics,
     event_search,
@@ -72,8 +75,10 @@ MOST_RECORDINGS = 10
 MOST_CHECKS = 5
 MOST_CHECKS_OF_CODE = 10
 MOST_CHECKS_OF_PLACES = 60
+MOST_LINKS = 20  # variables that are signals
 MOST_GUARDS = 10  # conditions of a place that are told
 MOST_NEAR = 200_000_000  # ns
+LEAST_DELAY = 100_000_000  # ns, from a decision of the software to the bus
 MOST_TRUE = 5  # times that are told of a condition
 MOST_CHANGES = 30  # of one state
 MOST_COMPARED = 2000  # signals, for what has changed
@@ -118,6 +123,8 @@ class Result:
     places: list[dict] = field(default_factory=list)  # lines of the source code
     logic: list[dict] = field(default_factory=list)  # conditions of it, calculated here
     setters: dict | None = None  # who can have set something, see `who_set`
+    rule: dict | None = None  # the code and the whole recording, see `check_rule`
+    compared: dict | None = None  # the other version of the source code
 
 
 def seconds(ns: int) -> str:
@@ -158,12 +165,15 @@ class Tools:
         code: Path | None = None,
         read: Collection[tuple[str, int, int]] = (),
         listed: Collection[str] = (),
+        version: CodeVersion | None = None,
     ):
         self.s, self.m, self.storage, self.memo = s, m, storage, memo
         self.workspace_id = workspace_id  # None: this user cannot see what else is in it
         self.tags = tags  # of the knowledge that may be used
         self.code, self.has_read = code, read  # the source code, and which lines the AI has seen
         self.listed = listed  # names whose places it knows
+        self.version = version  # of the source code
+        self._links: list[code_links.Link] | None = None  # of its variables
         # In a test, a case from this recording would tell the answer
         self.without = m.id if testing else None
         self.where, self.may_see, self.known = where, ai_signals.allowed(where), known
@@ -820,6 +830,25 @@ class Tools:
             raise ServiceError(400, "No source code was chosen for this question.")
         return self.code
 
+    def _linked(self, lines: list[tuple[str, str, str]]) -> list[str]:
+        """Which signals the variables in these lines are: of each its file, function and text"""
+        if self.version is None:
+            return []
+        if self._links is None:
+            every = code_links.of_recording(self.s, self.version, self._code(), self.m.id)
+            self._links = [x for x in every if x.signal]
+        found: dict[str, None] = {}
+        known = {x.name for x in self._links}
+        for path, function, text in lines:
+            for name in re.findall(r"[A-Za-z_]\w*", text):
+                if name in known and (x := code_links.of(self._links, name, path, function)):
+                    where = f" in {x.function or x.path}" if x.function or x.path else ""
+                    signal = f"{self.short(x.signal)} {x.signal_name}"
+                    found[f"{name}{where} is {signal} ({_HOW_KNOWN[x.how]})"] = None
+                if len(found) == MOST_LINKS:
+                    break
+        return ["Signals of the recording:", *found] if found else []
+
     def find_in_code(self, text: str) -> Result:
         found = source_code.search(self._code(), text)
         if not found.places:
@@ -840,6 +869,9 @@ class Tools:
                 lines.append(f"… and {x.more} more lines of it have these names.")
         if found.more:
             lines.append(f"… and {found.more} more places. More exact names give fewer.")
+        # First, because the rest can be too long.
+        lines = self._linked([(x.path, x.function, code) for x in found.places
+                              for _, code in x.lines]) + lines  # fmt: skip
         return Result("\n".join(lines), places=[_place(x.path, x.line, x.line, x.function)
                                                 for x in found.places])  # fmt: skip
 
@@ -858,7 +890,73 @@ class Tools:
         if x.constants:
             lines.append("Constants in it, as they are in the code:")
             lines += [f"{name} = {value} ({at})" for name, value, at in x.constants]
+        lines += self._linked([(x.path, x.function, text) for text in x.lines])
         return Result("\n".join(lines), places=[_place(x.path, x.start, x.end, x.function)])
+
+    def compare_code(self, text: str, version: str, letters: int) -> Result:
+        """What has changed since another version of the project, first in a list, and then the
+        lines, as long as there is room for them"""
+        self._code()
+        others = code_changes.before(self.s, self.version)
+        if not others:
+            raise ServiceError(400, f"There is no other version of {self.version.project}.")
+        wanted = version.strip().casefold()
+        other = next((x for x in others if x.version.casefold() == wanted), None)
+        if wanted and not other:
+            there = ", ".join(x.version for x in others)
+            raise ServiceError(400, f"There is no version “{version[:50]}”, only {there}.")
+        other = other or others[0]
+        old = self.storage.code_path(other.id)
+        compared = {"id": other.id, "version": other.version}
+        found = code_changes.compare(old, self._code(), text)
+        what = f"from version {other.version} to {self.version.version}"
+        if not found.rows:
+            about = f" with “{text.strip()[:100]}”" if text.strip() else ""
+            return Result(f"Nothing{about} has changed {what}.", compared=compared)
+        count = len(found.rows) + found.more
+        lines = [f"{_count(count, 'change')} {what}. Comments and spaces do not count:"]
+        room = letters - 500
+        # Constants and functions can have an effect that is measured.
+        rows = sorted(found.rows, key=lambda x: (x.what == "file", x.what == "function"))
+        for x in rows:
+            told = _change_told(x)
+            if room - len(told) < letters // 3 and x is not rows[0]:
+                left = count - len(lines) + 1
+                lines.append(f"… and {left} more. Ask for a part with names in `text`.")
+                break
+            room -= len(told) + 1
+            lines.append(told)
+        links = self._linked([(x.path, x.name * (x.what == "function"), " ".join(x.names))
+                              for x in rows if x.path])  # fmt: skip
+        room -= sum(map(len, links))
+        places, left_out = [], 0
+        for x in rows:
+            if x.what == "constant" or (x.what == "file" and x.kind != "changed"):
+                continue
+            told = self._difference(old, x)
+            if len(told) > room:
+                left_out += 1
+                continue
+            room -= len(told) + 1
+            lines.append(told)
+            if x.path and x.what == "function":
+                end = max(int(n) for n in re.findall(r"^[ +] (\d+):", told, re.MULTILINE))
+                places.append(_place(x.path, x.line, end, x.name))
+        if left_out:
+            lines.append(f"There was no room for the lines of {left_out} of them. "
+                         "Ask for one with its name in `text`.")  # fmt: skip
+        return Result("\n".join([*lines, *links]), places=places, compared=compared)
+
+    def _difference(self, old: Path, x: code_changes.Change) -> str:
+        """The lines of a change, those of the old version with -, of the new one with +"""
+        try:
+            rows = code_changes.difference(
+                old, self._code(), x.old_path, x.old_line, x.path, x.line, x.what == "file"
+            )
+        except ServiceError as e:
+            return f"{x.path or x.old_path}: {e.message}"
+        lines = (f"{r.mark} {r.new if r.new is not None else r.old}: {r.text}" for r in rows)
+        return "\n".join([f"{x.name}, {x.path or x.old_path}:", *lines])
 
     def line_that_was_read(self, text: str) -> tuple[str, int]:
         """The file and the line of a place. The AI can only speak of what it has seen."""
@@ -898,6 +996,93 @@ class Tools:
             places=[{k: r[k] for k in ("path", "line", "end", "function")} for r in rows],
             logic=rows,
         )  # fmt: skip
+
+    def check_rule(
+        self,
+        checks: list[CodeCheck],
+        match: str,
+        seen: str,
+        start: int,
+        end: int,
+        delay: int,
+        origin: str = "",
+    ) -> Result:
+        """Whether the whole recording does what conditions of the code say. `seen`: a formula for
+        what must be true with them. `origin`: the code, a requirement, or the version before"""
+        if not checks:
+            raise ServiceError(400, "This action needs at least one entry in `checks`.")
+        if not seen.strip():
+            raise ServiceError(400, "`text` needs a formula for what was recorded, as S1 == 2.")
+        rows, given = [], []
+        for c in checks[:MOST_CHECKS_OF_CODE]:
+            path, line = self.line_that_was_read(c.place)
+            code = source_code.line_of(self._code(), path, line)
+            rows.append(_place(path, line, line, "") | {
+                "code": code, "formula": "", "why": c.missing.strip()[:200], "signals": []
+            })  # fmt: skip
+            given.append(self._condition(c.formula) if c.formula.strip() else None)
+        shown = self._condition(seen)
+        problems = self._read([x for x in (*given, shown) if x])
+        if shown.id in problems:
+            raise ServiceError(400, f"{shown.name} {problems[shown.id]}")
+        there, cycle = {}, 0
+        for x in self._real([x for x in (*given, shown) if x]):
+            if x.id in problems:
+                continue
+            t = self._series(x).t
+            there[x.id], cycle = code_rule.there(t), max(cycle, code_rule.cycle_of(t))
+
+        def steps(x: Signal) -> code_rule.Steps:
+            own = [there[y.id] for y in self._real([x])]
+            return code_rule.known_with(code_rule.steps_of(self._series(x)), own)
+
+        each = []
+        for row, x in zip(rows, given, strict=True):
+            if x:
+                row["formula"], row["signals"] = x.name, [y.id for y in self._real([x])]
+            if x and x.id in problems:
+                row["why"] = f"{x.name} {problems[x.id]}"
+            each.append(steps(x) if x and x.id not in problems else code_rule.NOT_KNOWN)
+        delay = max(delay, min(max(2 * cycle, LEAST_DELAY), BEFORE))
+        end = min(end, self.m.duration_ns or END)
+        if end <= start:
+            raise ServiceError(400, "This time is not in the recording.")
+        found = code_rule.compare(
+            code_rule.joined(each, match == "all"), steps(shown), start, end, delay
+        )
+        rule = _rule_of(found, rows, match, shown.name, delay)
+        rule["origin"] = next(
+            (x for x in ("code", "requirement", "before") if x in origin.casefold()), ""
+        )
+        self._values_during(rule["differences"], self._real([x for x in (*given, shown) if x]),
+                            there)  # fmt: skip
+        used = list(dict.fromkeys(
+            [y.id for y in self._real([shown])] + [i for r in rows for i in r["signals"]]
+        ))  # fmt: skip
+        return Result(
+            _rule_told(rule), used,
+            [{k: d[k] for k in ("start_ns", "end_ns")} for d in rule["differences"][:3]],
+            places=[{k: r[k] for k in ("path", "line", "end", "function")} for r in rows],
+            rule=rule,
+        )  # fmt: skip
+
+    def _series(self, x: Signal) -> Series:
+        path = self.folder / x.file
+        if pq.read_metadata(path).num_rows > MOST_SAMPLES:
+            raise ServiceError(400, f"{x.name} has too many samples for this action.")
+        return read_series(path, x.column)
+
+    def _values_during(self, times: list[dict], signals: list[Signal], usable: dict) -> None:
+        """What the signals were in the middle of each of these times"""
+        middle = np.array([(x["start_ns"] + x["end_ns"]) // 2 for x in times], np.int64)
+        for x in signals:
+            if x.id not in usable or not times:
+                continue
+            values = held(self._series(x), middle)
+            for row, v in zip(times, values, strict=True):
+                if math.isfinite(v):
+                    value = _state(x, float(v)) + _unit(x)
+                    row["values"].append({"signal": x.id, "name": x.name, "value": value})
 
     def _calculate_checks(
         self, rows: list[dict], checks: list[CodeCheck], at: int, cycle: int = 0
@@ -960,6 +1145,11 @@ class Tools:
         if found.constants:
             some = ", ".join(f"{n} = {v} ({at})" for n, v, at in found.constants)
             lines.append(f"Constants, as they are in the code: {some}")
+        lines += self._linked(
+            [(x.path, x.write.function, f"{found.name} {g.text}") for x in shown
+             for g in x.write.guards]
+            + [(path, c.function, g.text) for path, c in found.calls for g in c.guards]
+        )  # fmt: skip
         lines.append("Not in this list: what is written through a pointer or as a part of a copy.")
         return Result("\n".join(lines), places=[
             _place(x.path, x.write.line, x.write.line, x.write.function) for x in shown
@@ -1061,7 +1251,7 @@ class Tools:
             if pq.read_metadata(path).num_rows > MOST_SAMPLES:
                 continue
             s = read_series(path, x.column)
-            longest = max(longest, _cycle(s.t))
+            longest = max(longest, code_rule.cycle_of(s.t))
             if i := int(np.searchsorted(s.t, at, side="right")):
                 value = _state(x, float(s.v[i - 1])) + _unit(x)
                 row["values"].append({"signal": x.id, "name": x.name, "value": value})
@@ -1071,7 +1261,7 @@ class Tools:
         path = self.folder / x.file
         if pq.read_metadata(path).num_rows > MOST_SAMPLES:
             return 0
-        return _cycle(read_series(path, x.column).t)
+        return code_rule.cycle_of(read_series(path, x.column).t)
 
     def _judge(self, row: dict, x: Signal, at: int, cycle: int) -> None:
         """`cycle`: how old a value on the bus can be"""
@@ -1081,7 +1271,11 @@ class Tools:
             return
         s = read_series(path, x.column)
         i = int(np.searchsorted(s.t, at, side="right")) - 1
-        if i < 0 or at > s.t[-1] + max(BEFORE, _cycle(s.t)) or not math.isfinite(s.v[i]):
+        if (
+            i < 0
+            or at > s.t[-1] + max(BEFORE, code_rule.cycle_of(s.t))
+            or not math.isfinite(s.v[i])
+        ):
             row["why"] = "there is no valid value at this time"
             return
         true = np.nan_to_num(s.v) != 0
@@ -1117,10 +1311,6 @@ def _place(path: str, line: int, end: int, function: str) -> dict:
     return {"path": path, "line": line, "end": end, "function": function}
 
 
-def _cycle(t: np.ndarray) -> int:
-    return int(np.median(np.diff(t[:1000]))) if len(t) > 1 else 0
-
-
 def _state_told(row: dict) -> str:
     if row["state"] == "unknown":
         return f"unknown, {row['why'] or 'the recording does not have it'}"
@@ -1137,6 +1327,77 @@ def _row(path: str, line: int, code: str, c: CodeCheck, at: int) -> dict:
     }  # fmt: skip
 
 
+def _rule_of(x: code_rule.Compared, rows: list[dict], match: str, seen: str, delay: int) -> dict:
+    # The long ones say more than the first ones.
+    longest = np.argsort(x.starts - x.ends, kind="stable")[:MOST_EVENTS]
+    if not x.same_ns + x.different_ns:
+        state = "unknown"
+    elif len(x.starts):
+        state = "differs"
+    else:
+        state = "fits" if x.expected or x.seen else "untested"
+    return {
+        "state": state, "seen": seen, "match": match, "checks": rows, "delay_ns": delay,
+        "same_ns": x.same_ns, "different_ns": x.different_ns, "unknown_ns": x.unknown_ns,
+        "expected": x.expected, "recorded": x.seen, "short": x.short, "total": len(x.starts),
+        "differences": [
+            {"start_ns": int(x.starts[i]), "end_ns": int(x.ends[i]),
+             "kind": "more" if x.more[i] else "less", "values": []}
+            for i in np.sort(longest)
+        ],
+    }  # fmt: skip
+
+
+_RULES = {
+    "fits": "The recording always follows the rule.",
+    "untested": "Neither of them was ever true, so this recording says nothing about the rule.",
+    "unknown": "Nothing could be compared, because conditions that decide are not recorded.",
+}
+_KINDS = {"less": "the rule says yes, but it was not recorded",
+          "more": "it was recorded, but the rule says no"}  # fmt: skip
+
+
+_ORIGINS = {"": "", "code": ", as in the code", "requirement": ", as in the requirement",
+            "before": ", as it was in the version before"}  # fmt: skip
+
+
+def _change_told(x: code_changes.Change) -> str:
+    at = f"{x.path}:{x.line}" if x.path else f"it was at {x.old_path}:{x.old_line}"
+    if x.what == "constant":
+        values = {"changed": f"{x.old_value} → {x.value}", "added": x.value, "removed": x.old_value}
+        return f"constant {x.name} {x.kind}: {values[x.kind]} ({at})"
+    what = "outside of functions" if (x.what, x.kind) == ("file", "changed") else x.what
+    return f"{what} {x.name} {x.kind} ({at}), +{x.added} -{x.removed} lines"
+
+
+def _rule_told(x: dict) -> str:
+    word = " and " if x["match"] == "all" else " or "
+    code = word.join(r["formula"] or f"[{r['why'] or 'not recorded'}]" for r in x["checks"])
+    lines = [f"The rule{_ORIGINS[x['origin']]}: {code}", f"Recorded: {x['seen']}"]
+    if x["state"] == "differs":
+        lines.append(f"They differ {_count(x['total'], 'time')}, {seconds(x['different_ns'])} in "
+                     f"total, and are the same for {seconds(x['same_ns'])}.")  # fmt: skip
+        if x["total"] > len(x["differences"]):
+            lines.append(f"The {len(x['differences'])} longest ones:")
+        for n, d in enumerate(x["differences"], 1):
+            values = ", ".join(f"{v['name']} is {v['value']}" for v in d["values"])
+            lines.append(f"{n}. {_span(d['start_ns'], d['end_ns'])}: {_KINDS[d['kind']]}"
+                         + (f" ({values})" if values else ""))  # fmt: skip
+        if x["different_ns"] > x["same_ns"]:
+            lines.append("They differ most of the time, so a formula is probably wrong, or the "
+                         "state is also set somewhere else.")  # fmt: skip
+    else:
+        lines.append(_RULES[x["state"]])
+    lines.append(f"The rule says yes {_count(x['expected'], 'time')}, and it was recorded "
+                 f"{_count(x['recorded'], 'time')}.")  # fmt: skip
+    if x["unknown_ns"] > x["delay_ns"]:  # at the start and the end, there is always a bit
+        lines.append(f"Not known for {seconds(x['unknown_ns'])}, because something is missing.")
+    if x["short"]:
+        lines.append(f"{_count(x['short'], 'difference')} of up to {seconds(x['delay_ns'])} "
+                     "left out, because the bus tells of a decision later.")  # fmt: skip
+    return "\n".join(lines)
+
+
 def _count(n: int, what: str) -> str:
     return f"{n} {what}{'s' * (n != 1)}"
 
@@ -1150,6 +1411,8 @@ def _not_set(found: source_code.Setters) -> str:
     return text + "Look for its other names with find_in_code. It can also be set by a pointer."
 
 
+_HOW_KNOWN = {"people": "people have confirmed it", "code": "the code says it",
+              "name": "it has the same name"}  # fmt: skip
 _HOW = {"sent": "sends it on, with", "passed": "can be set by", "set": "="}
 
 

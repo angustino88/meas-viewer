@@ -207,6 +207,7 @@ export async function setup(folder, ann, bob, page) {
 
 export const QUESTION = 'Why does the front left wheel lock when the car stops?'
 export const CODE_QUESTION = 'The camera works. Why does the FCW report a fault from 60 s on?'
+export const RULE_QUESTION = 'Does the FCW ever report a fault when it should still work?'
 export const PLACE_QUESTION = 'The FCW warns at 53.7 s, but nothing is ahead. Which place in the software has set it?'
 export const SOFTWARE = join(EXAMPLE, 'software', 'driver-assistance')
 /** What the assistant can look up, see ai.mjs. */
@@ -223,11 +224,11 @@ Wait until the brakes are colder than 100 °C before the next stop.
 `
 
 /** Imports the invented software of a control unit, as the browser does it. Returns its ID. */
-async function software(ann, space) {
-  const { id } = await ask(ann, 'POST', `/code?workspace=${space}`, { project: 'Driver assistance', version: '2.4.1' })
+async function software(ann, space, from, version) {
+  const { id } = await ask(ann, 'POST', `/code?workspace=${space}`, { project: 'Driver assistance', version })
   const body = new FormData()
-  for (const x of readdirSync(SOFTWARE, { recursive: true, withFileTypes: true })) {
-    if (x.isFile()) body.append('files', new File([readFileSync(join(x.parentPath, x.name))], relative(SOFTWARE, join(x.parentPath, x.name)).replaceAll('\\', '/')))
+  for (const x of readdirSync(from, { recursive: true, withFileTypes: true })) {
+    if (x.isFile()) body.append('files', new File([readFileSync(join(x.parentPath, x.name))], relative(from, join(x.parentPath, x.name)).replaceAll('\\', '/')))
   }
   const r = await ann.request.post(`${API}/code/${id}/files`, { multipart: body, headers: { Origin: WEB } })
   if (!r.ok()) throw new Error(await r.text())
@@ -277,8 +278,9 @@ async function prepare(ann, page, ids, spaces) {
   const wrong = await asked('Why does the steering wheel vibrate at 120 km/h?')
   await ask(ann, 'PUT', `${wrong}/causes/0`, { ruled_out: true, note: 'The wheels were balanced the day before' })
   await asked(QUESTION, ids.vehicle)
-  const code = await software(ann, spaces.drives)
-  for (const x of [PLACE_QUESTION, CODE_QUESTION]) await asked(x, ids.country_road, { code })
+  await software(ann, spaces.drives, `${SOFTWARE}-2.3`, '2.3')
+  const code = await software(ann, spaces.drives, SOFTWARE, '2.4.1')
+  for (const x of [RULE_QUESTION, PLACE_QUESTION, CODE_QUESTION]) await asked(x, ids.country_road, { code })
   // The archive: one answer is confirmed, and one is not.
   const analysis_id = (await asked('Why does the front left wheel lock in the third brake test?', lost[0])).split('/').at(-1)
   await ask(ann, 'PUT', `/knowledge/${solvedId}`, { ...solved, analysis_id, cause_number: 0 })

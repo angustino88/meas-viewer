@@ -1,5 +1,5 @@
 import type {
-  CodeFound, CodeVersion,
+  CodeChange, CodeDifferenceLine, CodeFile, CodeFound, CodeLink, CodeName, CodeVersion,
   AccessRequest, AiFoundList, AiState, Analysis, AnalysisInput, AnalysisRow, KeptAnalysis, KeptList, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeOverview, KnowledgeText, Outcome, KnownProblems, OpenQuestion, StandardInput, StandardQuestion, StandardTest, StandardTestRow, Verdict, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumFit, ChecksumPlace, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Duplicate, EventList, EventQuery, ExportRequest, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
   Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ComparedFiles, KeptComparison, ReviewedFiles, Match, Membership, MembershipRow, MailReport, Notifications, Topic, RoleChange, Folder, FoundPerson, LinkAccess, Room, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   NamedSignal, NamesSource, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows, VideoState,
@@ -338,7 +338,14 @@ export const api = {
   removeCode: (id: string) => send<void>('DELETE', `/code/${id}`),
   codePaths: (id: string) => request<string[]>(`/code/${id}/paths`),
   searchCode: (id: string, text: string) => request<CodeFound>(`/code/${id}/search?${new URLSearchParams({ text })}`),
-  codeFile: (id: string, path: string) => request<{ path: string; text: string }>(`/code/${id}/file?${new URLSearchParams({ path })}`),
+  codeFile: (id: string, path: string) => request<CodeFile>(`/code/${id}/file?${new URLSearchParams({ path })}`),
+  codeChanges: (id: string, before: string) => request<{ changes: CodeChange[]; more: number }>(`/code/${id}/changes?${new URLSearchParams({ before })}`),
+  codeDifference: (id: string, before: string, { path, line, old_path, old_line }: CodeChange, whole: boolean) =>
+    request<CodeDifferenceLine[]>(`/code/${id}/difference?${new URLSearchParams({ before, path, line: `${line}`, old_path, old_line: `${old_line}`, whole: `${whole}` })}`),
+  codeLinks: (id: string, recording: string) => request<CodeLink[]>(`/code/${id}/links?${new URLSearchParams({ measurement_id: recording })}`),
+  linkCode: (id: string, link: { name: string; path: string; signal_name: string; group: string }) => send<void>('PUT', `/code/${id}/links`, link),
+  unlinkCode: (id: string, link: string) => request<void>(`/code/${id}/links/${link}`, { method: 'DELETE' }),
+  codeName: (id: string, name: string, path: string, line: number) => request<CodeName>(`/code/${id}/name?${new URLSearchParams({ name, path, line: String(line) })}`),
   removeKnowledge: (entry: string) => send<void>('DELETE', `/knowledge/${entry}`),
   learned: (workspace: string) => request<Learned[]>(`/learned?workspace=${workspace}`),
   importLearned: (workspace: string, signals: (LearnedSignal & { right: boolean })[]) => send<void>('POST', `/learned?workspace=${workspace}`, { signals }),

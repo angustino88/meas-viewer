@@ -37,6 +37,9 @@ export const also = () => { const { id } = useChosen.getState(); return id === E
 
 export const useSpaces = () => useQuery({ queryKey: ['workspaces'], queryFn: () => api.workspaces(also()), refetchInterval: 15_000 })
 
+/** Source code is for who can edit the workspace. That of the examples is invented, so everybody can read it. */
+export const useReadsCode = (workspace: string | null, mine: boolean) => !!useSpaces().data?.find((w) => w.id === workspace)?.examples || mine
+
 /** The chosen one. It can be gone, or belong to someone who used this browser before: then the first one. */
 export function currentOf(spaces: Workspace[], id: string | null): Workspace | typeof EVERYONE {
   return id === EVERYONE ? EVERYONE : spaces.find((w) => w.id === id) ?? spaces[0]!

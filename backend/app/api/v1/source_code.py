@@ -7,10 +7,24 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, UploadFile
 
-from app.api.deps import CurrentUser, Db, EditWorkspace, OpenWorkspace, Storage
-from app.api.schemas import CodeFile, CodeFound, CodeIn, CodeOut, CodePlace, CodePlaceLine
+from app.api.deps import CurrentUser, Db, EditWorkspace, OpenWorkspace, Storage, ready_measurement
+from app.api.schemas import (
+    CodeChange,
+    CodeChanges,
+    CodeDifferenceLine,
+    CodeFile,
+    CodeFound,
+    CodeFunction,
+    CodeIn,
+    CodeLinkIn,
+    CodeLinkOut,
+    CodeName,
+    CodeOut,
+    CodePlace,
+    CodePlaceLine,
+)
 from app.domain.models import CodeVersion
-from app.services import source_code
+from app.services import code_changes, code_links, source_code
 from app.services.errors import ServiceError
 
 router = APIRouter(prefix="/code", tags=["source code"])
@@ -100,5 +114,78 @@ def search(
 @router.get("/{version_id}/file")
 def read_file(version_id: str, path: str, s: Db, user: CurrentUser, storage: Storage) -> CodeFile:
     x = source_code.find(s, user, version_id)
-    name, text = source_code.file_text(storage.code_path(x.id), path)
-    return CodeFile(path=name, text=text)
+    name, text, functions = source_code.file_text(storage.code_path(x.id), path)
+    return CodeFile(
+        path=name,
+        text=text,
+        functions=[CodeFunction(name=f, line=start, end=end) for f, start, end in functions],
+    )
+
+
+@router.get("/{version_id}/name")
+def about_name(
+    version_id: str,
+    name: Annotated[str, Query(max_length=200)],
+    path: str,
+    line: Annotated[int, Query(ge=0)],
+    s: Db,
+    user: CurrentUser,
+    storage: Storage,
+) -> CodeName:
+    """Where a name in this line of a file comes from, and every line that uses it"""
+    x = source_code.find(s, user, version_id)
+    found = source_code.about_name(storage.code_path(x.id), name, path, line)
+    return CodeName.model_validate(found, from_attributes=True)
+
+
+def _both(s: Db, user: CurrentUser, storage: Storage, old: str, new: str) -> tuple[Path, Path]:
+    a, b = source_code.find(s, user, old), source_code.find(s, user, new)
+    if (a.workspace_id, a.project) != (b.workspace_id, b.project):
+        raise ServiceError(400, "Only versions of the same project can be compared.")
+    return storage.code_path(a.id), storage.code_path(b.id)
+
+
+@router.get("/{version_id}/changes")
+def list_changes(
+    version_id: str, before: str, s: Db, user: CurrentUser, storage: Storage
+) -> CodeChanges:
+    """What is different since another version of the same project"""
+    found = code_changes.compare(*_both(s, user, storage, before, version_id))
+    rows = [CodeChange.model_validate(x, from_attributes=True) for x in found.rows]
+    return CodeChanges(changes=rows, more=found.more)
+
+
+@router.get("/{version_id}/difference")
+def read_difference(
+    version_id: str, before: str, s: Db, user: CurrentUser, storage: Storage,
+    path: str = "", line: int = 0, old_path: str = "", old_line: int = 0, whole: bool = False,
+) -> list[CodeDifferenceLine]:  # fmt: skip
+    """The lines of a change, with the values that the list has"""
+    found = code_changes.difference(
+        *_both(s, user, storage, before, version_id), old_path, old_line, path, line, whole
+    )
+    return [CodeDifferenceLine.model_validate(x, from_attributes=True) for x in found]
+
+
+@router.get("/{version_id}/links")
+def list_links(
+    version_id: str, measurement_id: str, s: Db, user: CurrentUser, storage: Storage
+) -> list[CodeLinkOut]:
+    """Which variables are signals of a recording"""
+    x = source_code.find(s, user, version_id)
+    m = ready_measurement(s, measurement_id, user)
+    found = code_links.of_recording(s, x, storage.code_path(x.id), m.id)
+    return [CodeLinkOut.model_validate(link, from_attributes=True) for link in found]
+
+
+@router.put("/{version_id}/links", status_code=204)
+def add_link(version_id: str, body: CodeLinkIn, s: Db, user: CurrentUser) -> None:
+    x = source_code.find(s, user, version_id, change=True)
+    code_links.say(s, x, user, body.name, body.path, body.signal_name, body.group)
+    s.commit()
+
+
+@router.delete("/{version_id}/links/{link_id}", status_code=204)
+def remove_link(version_id: str, link_id: str, s: Db, user: CurrentUser) -> None:
+    code_links.forget(s, source_code.find(s, user, version_id, change=True), link_id)
+    s.commit()

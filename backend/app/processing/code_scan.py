@@ -125,6 +125,24 @@ def functions(text: str) -> list[Function]:
     return found
 
 
+_KEPT = r"(?:VAR|CONST|P2VAR|P2CONST|CONSTP2VAR|CONSTP2CONST)\s*\([^()]*\)"  # of AUTOSAR
+_NO_TYPE = r"(?:return|else|goto|case|extern|typedef|new|delete|throw|not|and|or)\b"
+
+
+def declares(name: str) -> re.Pattern[str]:
+    """Where a variable, a parameter, a member or a type gets its name. `type` has the group of the
+    last one."""
+    word = re.escape(name)
+    return re.compile(
+        rf"(?:(?<![#\w])(?!{_NO_TYPE})[A-Za-z_]\w*(?:\s*<[^<>;]*>)?(?:\s*[*&]+\s*|\s+)(?:const\s+)?"
+        rf"|\b{_KEPT}\s*)(?P<variable>{word})\s*(?:\[[^\]]*\]\s*)*(?=[=;,)]|:\s*\d)"
+        rf"|\}}\s*(?P<type>{word})\s*;"
+        rf"|\b(?:struct|enum|union|class)\s+(?P<tag>{word})\s*(?=[{{:])"
+        rf"|^[ \t]*#[ \t]*define[ \t]+(?P<macro>{word})\b",
+        re.MULTILINE,
+    )
+
+
 def constants(text: str) -> Iterator[Constant]:
     """#define with a value, const variables, and the states of an enum with their numbers"""
     lines = Lines(text)

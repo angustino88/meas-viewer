@@ -615,6 +615,8 @@ export interface AnalysisStep {
   places?: CodePlace[] // lines of the source code that it has found or read
   logic?: LogicCheck[]
   setters?: Setters | null
+  rule?: Rule | null
+  compared?: { id: string; version: string } | null // the other version of the source code
 }
 /** Lines of the source code: from `line` to `end` */
 export interface CodePlace { path: string; line: number; end: number; function: string }
@@ -635,6 +637,16 @@ export type CauseArea = 'software' | 'calibration' | 'vehicle' | 'bus' | 'design
 export interface CodeVersion { id: string; project: string; version: string; files: number; lines: number; functions: number; size_bytes: number; skipped: Record<string, number>; by: string; created_at: string }
 /** `writes`: something that was looked for gets a value there. `similar`: names that were searched instead of a wanted one */
 export interface CodeFound { places: { path: string; line: number; function: string; writes: boolean; lines: { line: number; text: string }[] }[]; more: number; similar: Record<string, string[]> }
+export interface CodeFile { path: string; text: string; functions: { name: string; line: number; end: number }[] }
+/** A line with a name. `kind`: only of a definition */
+export interface CodeUse { path: string; line: number; text: string; function: string; writes: boolean; kind: '' | 'function' | 'constant' | 'variable' | 'type' }
+/** Between two versions. Without `path` it is gone, without `old_path` new. `names`: in the lines that are different, `value`: of a constant */
+export interface CodeChange { kind: 'changed' | 'added' | 'removed'; what: 'function' | 'constant' | 'file'; name: string; path: string; line: number; old_path: string; old_line: number; value: string; old_value: string; added: number; removed: number; names: string[] }
+export interface CodeDifferenceLine { mark: ' ' | '-' | '+'; old: number | null; new: number | null; text: string }
+/** A variable of the code is a signal: in one file or function, or everywhere. people: somebody has said it, code: the code says it at `place`, name: it has the same name */
+export interface CodeLink { id: string | null; name: string; path: string; function: string; signal: string | null; signal_name: string; group: string; how: 'people' | 'code' | 'name'; place: string; by: string }
+/** What a name in the code is. `within`: the function or the file where it has this meaning, or nothing: everywhere */
+export interface CodeName { definitions: CodeUse[]; uses: CodeUse[]; more: boolean; within: string }
 /** A search for events in this recording. */
 export interface EventSearch { conditions: { signal: string; operator: Operator; value: number }[]; match: 'all' | 'any'; least_ns: number }
 /** Something that one click does. */
@@ -648,7 +660,14 @@ export interface Advice { kind: 'fix' | 'test'; text: string; why: string; evide
 export type SetterState = 'can' | 'unknown' | 'unchecked' | 'out' | 'other'
 /** Every place of the source code that sets something, and whether it can have done it at a moment. `more`: places that were not looked at */
 export interface Setters { name: string; value: string; at_ns: number; more: number; places: { path: string; line: number; end: number; function: string; code: string; sets: string; state: SetterState; why: string; checks: LogicCheck[] }[] }
-export interface AnalysisResult { summary: string; causes: Cause[]; advice: Advice[]; offers: Offer[]; open: string[]; logic?: LogicCheck[]; setters?: Setters | null }
+export type RuleState = 'fits' | 'differs' | 'untested' | 'unknown'
+/** Conditions, as in the code or as a requirement wants them, and `seen`, what was recorded with them, compared over the whole time. more: recorded against the rule, less: missing in the recording. `total`: all differences, of which the longest are listed. `short`: so short that a delay can explain them */
+export interface Rule {
+  state: RuleState; origin: 'code' | 'requirement' | 'before' | ''; seen: string; match: 'all' | 'any'; checks: (CodePlace & { code: string; formula: string; why: string; signals: string[] })[]
+  delay_ns: number; same_ns: number; different_ns: number; unknown_ns: number; expected: number; recorded: number; short: number; total: number
+  differences: (TimeRange & { kind: 'more' | 'less'; values: { signal: string; name: string; value: string }[] })[]
+}
+export interface AnalysisResult { summary: string; causes: Cause[]; advice: Advice[]; offers: Offer[]; open: string[]; logic?: LogicCheck[]; setters?: Setters | null; rule?: Rule | null }
 /** code.hidden: why this user cannot see it, or nothing */
 export interface Analysis extends AnalysisRow { tags: string[]; where: string; code: { id: string; project: string; version: string; hidden: string } | null; error: string | null; steps: AnalysisStep[]; most_steps: number; result: AnalysisResult | null; ruled_out: Record<number, { by: string; note: string; at: string }>; case: { id: string; title: string } | null; cause: number | null }
 

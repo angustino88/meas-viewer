@@ -1095,6 +1095,30 @@ class CodeVersion(Base):
     added_by: Mapped[User] = relationship()
 
 
+class CodeLink(Base):
+    """What people have said: a variable of the source code is a signal. For all versions of a
+    project. See services/code_links.py"""
+
+    __tablename__ = "code_links"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "project", "name", "path", name="uq_code_link"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", name="fk_code_link_workspace", ondelete="CASCADE")
+    )
+    project: Mapped[str] = mapped_column(String(100))
+    name: Mapped[str] = mapped_column(String(200))
+    path: Mapped[str] = mapped_column(String(500))  # the file where it is meant, or everywhere
+    signal_name: Mapped[str] = mapped_column(String(512))
+    group_name: Mapped[str] = mapped_column(String(255))
+    by_id: Mapped[str] = mapped_column(ForeignKey("users.id", name="fk_code_link_user"))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+    by: Mapped[User] = relationship()
+
+
 class CaseSighting(Base):
     """A recording in which the pattern of a case was found. It stays when the recording is
     deleted, so that people see how often a problem really happens."""

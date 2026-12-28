@@ -1,34 +1,37 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useVirtualizer } from '@tanstack/react-virtual'
-import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { type FormEvent, useMemo, useState } from 'react'
 import { api } from '../../api/client'
 import type { CodeVersion } from '../../api/types'
 import { formatBytes, formatCount } from '../../shared/format'
 import { Dialog, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { useAiState } from '../analysis/ai'
-import { chooseCode, closeImport, type CodeView, guess, importCode, isZip, MOST_ZIP, nameOf, stopImport, usable, useCode, useImporting, whyNoCode } from './code'
+import { Browse, type Recording } from './Browse'
+import { Compare } from './Compare'
+import { chooseCode, closeImport, type CodeView, count, guess, importCode, isZip, MOST_ZIP, nameOf, stopImport, usable, useCode, useImporting, versionsBefore, whyNoCode } from './code'
 
 const LIST: CodeView = { show: 'list' }
-const count = (n: number, one: string, more = `${one}s`) => `${formatCount(n)} ${n === 1 ? one : more}`
 
-/** The source code of the control units in a workspace, for people who can edit it, and that of the examples for everybody. The assistant can read it, and so can they. `edit`: import and delete */
-export function CodeDialog({ space, edit = true, open, onClose, start = LIST }: { space: { id: string; name: string }; edit?: boolean; open: boolean; onClose: () => void; start?: CodeView }) {
+/** The source code of the control units in a workspace, for people who can edit it, and that of the examples for everybody. The assistant can read it, and so can they. `edit`: import, link and delete. `recording`: the open one, whose values are next to the code */
+export function CodeDialog({ space, edit = true, open, onClose, start = LIST, recording }: { space: { id: string; name: string }; edit?: boolean; open: boolean; onClose: () => void; start?: CodeView; recording?: Recording }) {
   return (
     <Dialog title={`Source code of “${space.name}”`} open={open} onClose={onClose} className="code-dialog">
-      <Content space={space.id} edit={edit} start={start} />
+      <Content space={space.id} edit={edit} start={start} recording={recording} />
     </Dialog>
   )
 }
 
-function Content({ space, edit, start }: { space: string; edit: boolean; start: CodeView }) {
+function Content({ space, edit, start, recording }: { space: string; edit: boolean; start: CodeView; recording?: Recording }) {
   const [view, setView] = useState(start)
-  const back = () => setView(LIST)
+  const [before, setBefore] = useState<CodeView>(LIST) // the comparison that a place was opened from
+  const versions = useCode(space).data
+  const back = () => { setView(before); setBefore(LIST) }
   return (
     <>
-      {view.show !== 'list' && <button type="button" className="link small" onClick={back}><Icon name="back" size={13} /> All versions</button>}
+      {view.show !== 'list' && <button type="button" className="link small" onClick={back}><Icon name="back" size={13} /> {before.show === 'compare' ? 'Back to the changes' : 'All versions'}</button>}
       {view.show === 'list' ? <List space={space} edit={edit} go={setView} />
         : view.show === 'add' ? <Add space={space} files={view.files} done={back} />
-          : <Browse key={view.id} view={view} />}
+          : view.show === 'compare' ? (versions ? <Compare view={view} versions={versions} recording={recording} go={(to) => { if (to.show === 'code') setBefore(view); setView(to) }} /> : <Spinner label="Loading" />)
+          : <Browse key={view.id} view={view} edit={edit} recording={recording} />}
     </>
   )
 }
@@ -53,13 +56,13 @@ function List({ space, edit, go }: { space: string; edit: boolean; go: (view: Co
       </div>}
       <ImportState space={space} />
       {error ? <Notice tone="error">{error.message}</Notice> : !data ? <Spinner label="Loading" /> : !data.length ? <p className="empty">There is no source code yet.</p> : (
-        <ul className="knowledge-list">{data.map((x) => <Version key={x.id} space={space} edit={edit} x={x} open={() => go({ show: 'code', id: x.id, name: nameOf(x) })} />)}</ul>
+        <ul className="knowledge-list">{data.map((x) => <Version key={x.id} space={space} edit={edit} x={x} open={() => go({ show: 'code', id: x.id, name: nameOf(x) })} compare={versionsBefore(x, data).length ? () => go({ show: 'compare', id: x.id }) : undefined} />)}</ul>
       )}
     </>
   )
 }
 
-function Version({ space, edit, x, open }: { space: string; edit: boolean; x: CodeVersion; open: () => void }) {
+function Version({ space, edit, x, open, compare }: { space: string; edit: boolean; x: CodeVersion; open: () => void; compare?: () => void }) {
   const client = useQueryClient()
   const remove = useMutation({
     mutationFn: () => api.removeCode(x.id),
@@ -74,6 +77,7 @@ function Version({ space, edit, x, open }: { space: string; edit: boolean; x: Co
         {skipped.length > 0 && <span className="muted small block">Left out: {skipped.map(([why, n]) => `${formatCount(n)} ${why}`).join(', ')}</span>}
         {remove.error && <span className="error-text small block">{remove.error.message}</span>}
       </button>
+      {compare && <button type="button" title="What has changed since another version of this project" onClick={compare}>Compare</button>}
       {edit && <IconButton icon="trash" label={`Delete ${nameOf(x)}`} disabled={remove.isPending} onClick={() => { if (confirm(`Delete the source code ${nameOf(x)}? Answers of the assistant stay, but without the code in them.`)) remove.mutate() }} />}
     </li>
   )
@@ -121,75 +125,5 @@ function Add({ space, files, done }: { space: string; files: File[]; done: () =>
       <p className="muted small">Use the version that was in the vehicle when it was recorded. Otherwise the code says something else than the recording.</p>
       <footer><button type="submit" className="primary" disabled={!ready}>Import</button></footer>
     </form>
-  )
-}
-
-const MOST_PATHS = 300
-const ROW = 19 // px, as .code-line in styles.css
-interface Mark { path: string; line: number; end: number }
-
-/** Search and files on the left, and the code on the right */
-function Browse({ view }: { view: Extract<CodeView, { show: 'code' }> }) {
-  const { id } = view
-  const [text, setText] = useState('')
-  const [wanted, setWanted] = useState('')
-  const [mark, setMark] = useState<Mark | null>(view.path ? { path: view.path, line: view.line ?? 1, end: view.end ?? view.line ?? 0 } : null)
-  useEffect(() => { const timer = setTimeout(() => setWanted(text.trim()), 250); return () => clearTimeout(timer) }, [text])
-  const paths = useQuery({ queryKey: ['code-paths', id], queryFn: () => api.codePaths(id), staleTime: Infinity })
-  const found = useQuery({ queryKey: ['code-search', id, wanted], queryFn: () => api.searchCode(id, wanted), enabled: !!wanted, staleTime: Infinity, placeholderData: keepPreviousData })
-  const files = (paths.data ?? []).filter((p) => p.toLowerCase().includes(wanted.toLowerCase()))
-  const shown = files.slice(0, wanted ? 20 : MOST_PATHS)
-  const error = paths.error ?? (wanted ? found.error : null)
-  const places = wanted ? found.data?.places ?? [] : []
-  const similar = wanted ? Object.values(found.data?.similar ?? {}).flat() : []
-  return (
-    <>
-      <h3>{view.name}</h3>
-      <div className="code-browse">
-        <div className="code-find">
-          <input type="search" aria-label="Search the code" placeholder="AEB_Status, Aeb_*, 0x501 or a file" value={text} onChange={(e) => setText(e.target.value)} />
-          <div className="code-hits">
-            {error && <Notice tone="error">{error.message}</Notice>}
-            {!paths.data && !error && <Spinner label="Loading" />}
-            {similar.length > 0 && <p className="muted small">Not found. These names have the same words: {similar.join(', ')}</p>}
-            {places.map((p) => (
-              <button key={`${p.path}:${p.line}`} type="button" aria-pressed={mark?.path === p.path && mark.line === p.line} onClick={() => setMark({ path: p.path, line: p.line, end: p.line })}>
-                <b>{p.function || p.path.split('/').at(-1)}</b>{p.writes && <span className="tag" title="Something that you look for gets a value here">writes</span>}
-                <span className="muted small block">{p.path}:{p.line}</span>
-                {p.lines.map((l) => <code key={l.line}>{l.text}</code>)}
-              </button>
-            ))}
-            {!!found.data?.more && wanted && <p className="muted small">and {count(found.data.more, 'more place')}</p>}
-            {wanted && found.data && !places.length && !shown.length && <p className="empty">Nothing found.</p>}
-            {places.length > 0 && shown.length > 0 && <h4>Files</h4>}
-            {shown.map((p) => <button key={p} type="button" className="code-path" aria-pressed={mark?.path === p} onClick={() => setMark({ path: p, line: 1, end: 0 })}>{p}</button>)}
-            {files.length > shown.length && <p className="muted small">and {count(files.length - shown.length, 'more file')}</p>}
-          </div>
-        </div>
-        {mark ? <File id={id} mark={mark} /> : <p className="empty">Search for a signal, a function or a message, or choose a file.</p>}
-      </div>
-    </>
-  )
-}
-
-function File({ id, mark }: { id: string; mark: Mark }) {
-  const { data, error } = useQuery({ queryKey: ['code-file', id, mark.path], queryFn: () => api.codeFile(id, mark.path), staleTime: Infinity })
-  const box = useRef<HTMLDivElement>(null)
-  const lines = useMemo(() => data?.text.split('\n') ?? [], [data])
-  const longest = useMemo(() => lines.reduce((most, x) => Math.max(most, x.length + 3 * x.split('\t').length), 0), [lines])
-  const virtual = useVirtualizer({ count: lines.length, getScrollElement: () => box.current, estimateSize: () => ROW, overscan: 20 })
-  useEffect(() => { if (lines.length) virtual.scrollToIndex(Math.min(mark.line, lines.length) - 1, { align: mark.end > mark.line ? 'start' : 'center' }) }, [mark, lines, virtual])
-  return (
-    <div className="code-file">
-      <p className="code-name">{mark.path}</p>
-      {error ? <Notice tone="error">{error.message}</Notice> : !data && <Spinner label="Loading" />}
-      <div ref={box} className="code-text" tabIndex={0} role="region" aria-label={`Code of ${mark.path}`}>
-        <div style={{ height: virtual.getTotalSize(), minWidth: `calc(${longest}ch + 80px)` }}>
-          {virtual.getVirtualItems().map(({ index, start }) => (
-            <div key={index} className={`code-line ${index + 1 >= mark.line && index + 1 <= mark.end ? 'marked' : ''}`} style={{ transform: `translateY(${start}px)` }}><span>{index + 1}</span>{lines[index]}</div>
-          ))}
-        </div>
-      </div>
-    </div>
   )
 }

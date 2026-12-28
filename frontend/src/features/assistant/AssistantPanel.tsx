@@ -8,10 +8,9 @@ import { useAi, useAiState, useAiWhere } from '../analysis/ai'
 import { AiWaiting } from '../analysis/AiWaiting'
 import { AiWhere } from '../analysis/AiWhere'
 import { reloadBookmarks } from '../analysis/bookmarks'
-import { chooseCode, type CodeView, nameOf, type OpenCode, useCode, useCodeChoice, whyNoCode } from '../code/code'
-import { CodeDialog } from '../code/CodeDialog'
-import { CausePlaces, Logic, WhoSet } from '../code/Logic'
-import { useSpaces } from '../spaces/spaces'
+import { chooseCode, type CodeView, nameOf, openCode, type OpenCode, useCode, versionsBefore, useCodeChoice, whyNoCode } from '../code/code'
+import { CausePlaces, Logic, RuleCheck, WhoSet } from '../code/Logic'
+import { useReadsCode, useSpaces } from '../spaces/spaces'
 import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
 import { accept, askAssistant, caseOf, forget, goTo, keep, LIKELIHOOD, lookingAt, OFFERS, offerText, OUTCOMES, ruledOut, setAssistantTags, STATES, timeOf, useAnalyses, useAnalysis, useAssistant, useAssistantTags } from './assistant'
@@ -31,10 +30,9 @@ export function AssistantPanel(place: Place) {
   const { shown } = useAssistant()
   const { data: rows, error } = useAnalyses(measurementId)
   const [knowing, setKnowing] = useState<KnowledgeView | null>(null)
-  const [coding, setCoding] = useState<CodeView | null>(null)
   const [first] = useState(list.width)
-  const space = useSpaces().data?.find((w) => w.id === workspace), name = space?.name ?? 'this workspace'
-  const reads = mine || !!space?.examples // Their source code is invented, so everybody can read it.
+  const name = useSpaces().data?.find((w) => w.id === workspace)?.name ?? 'this workspace'
+  const reads = useReadsCode(workspace, mine)
   const show = (id: string | null) => useAssistant.setState({ shown: id })
   return (
     <>
@@ -45,17 +43,16 @@ export function AssistantPanel(place: Place) {
             {error && <Notice tone="error">{error.message}</Notice>}
             <ul>{rows?.map((x) => <Row key={x.id} row={x} shown={shown === x.id} show={() => show(x.id)} />)}</ul>
             {workspace && <button type="button" title="Documents, solved cases, rules and terms of this workspace, which the assistant can use" onClick={() => setKnowing({ show: 'list' })}><Icon name="book" /> Knowledge</button>}
-            {workspace && reads && <button type="button" title="The software of the control units, which the assistant can read to find out why something has happened" onClick={() => setCoding({ show: 'list' })}><Icon name="command" /> Source code</button>}
+            {workspace && reads && <button type="button" title="The software of the control units, which the assistant can read to find out why something has happened" onClick={() => openCode({ show: 'list' })}><Icon name="command" /> Source code</button>}
           </div>
         </Panel>
         <Separator className="separator vertical" />
         <Panel id="question" minSize={280}>
-          {shown ? <Answer key={shown} id={shown} place={place} know={workspace ? setKnowing : null} read={workspace && reads ? setCoding : null} />
-            : available ? <Question {...place} reads={reads} read={setCoding} /> : <p className="empty">{rows?.length ? 'Choose a question on the left.' : 'The assistant needs an AI, which is not set up on this server or not available to you.'}</p>}
+          {shown ? <Answer key={shown} id={shown} place={place} know={workspace ? setKnowing : null} read={workspace && reads ? openCode : null} />
+            : available ? <Question {...place} reads={reads} read={openCode} /> : <p className="empty">{rows?.length ? 'Choose a question on the left.' : 'The assistant needs an AI, which is not set up on this server or not available to you.'}</p>}
         </Panel>
       </PanelGroup>
       {workspace && <KnowledgeDialog space={{ id: workspace, name }} edit={mine} open={!!knowing} onClose={() => setKnowing(null)} start={knowing ?? undefined} recording={measurementId} groups={groups} />}
-      {workspace && reads && <CodeDialog space={{ id: workspace, name }} edit={mine} open={!!coding} onClose={() => setCoding(null)} start={coding ?? undefined} />}
     </>
   )
 }
@@ -71,12 +68,15 @@ const Row = ({ row, shown, show }: { row: AnalysisRow; shown: boolean; show: () 
 
 const EXAMPLES = ['What is unusual in this recording?', 'Did this happen in other recordings too?']
 const OF_LOGS = 'Are there problems on the bus, and what can cause them?'
-const OF_CODE = ['Is this a fault in the software, and in which lines?', 'Which condition in the code has decided this?']
+const OF_CODE = ['Does the software always do what it should in this recording?', 'Is this a fault in the software, and in which lines?', 'Which condition in the code has decided this?']
 
 function Question({ measurementId, canLog, workspace, reads, read }: Place & { reads: boolean; read: (view: CodeView) => void }) {
   const question = useAssistant((s) => s.question)
   const set = (question: string) => useAssistant.setState({ question })
   const code = useChosenCode(workspace, reads)
+  const versions = useCode(workspace ?? '', !!code).data ?? []
+  const older = code && versionsBefore(code, versions)[0]
+  const ofCode = [...OF_CODE, ...(older ? [`What has changed since version ${older.version}, and is one of the changes the reason for a problem here?`] : [])]
   const limited = !!useAiWhere((s) => s.where).trim()
   const ask = useMutation({ mutationFn: () => askAssistant(measurementId, workspace, question, code?.id) })
   useWorkspace((s) => s.view) // the text below follows the graph
@@ -88,7 +88,7 @@ function Question({ measurementId, canLog, workspace, reads, read }: Place & { r
       <label htmlFor="assistant-question"><b>What do you want to know about this recording?</b></label>
       <textarea id="assistant-question" rows={3} maxLength={2000} value={question} placeholder="Why does the engine stall after 12 s?" onChange={(e) => set(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }} />
-      <div className="examples">{[...(code ? OF_CODE : canLog ? [OF_LOGS] : []), ...EXAMPLES].map((x) => <button key={x} type="button" className="link small" onClick={() => set(x)}>{x}</button>)}</div>
+      <div className="examples">{[...(code ? ofCode : canLog ? [OF_LOGS] : []), ...EXAMPLES].map((x) => <button key={x} type="button" className="link small" onClick={() => set(x)}>{x}</button>)}</div>
       {workspace && <KnowledgeTags workspace={workspace} />}
       {workspace && reads && <CodeChoice workspace={workspace} chosen={code?.id ?? ''} read={read} />}
       <div className="ask-row">
@@ -205,7 +205,7 @@ const OFFER_ICONS: Record<Offer['kind'], IconName> = { signals: 'wave', events: 
 
 function Report({ x, place, evidence, know, read }: { x: Analysis; place: Place; evidence: (ids: string[]) => ReactNode; know: OpenKnowledge; read: OpenCode }) {
   const { groups, mine, measurementId } = place
-  const { summary, causes, advice, offers, open, logic, setters } = x.result!
+  const { summary, causes, advice, offers, open, logic, setters, rule } = x.result!
   const from = { measurement_id: measurementId, analysis_id: x.id, tags: x.tags }
   /** The pattern that proves the cause is chosen at first. */
   const writeCase = (i: number) => {
@@ -244,6 +244,7 @@ function Report({ x, place, evidence, know, read }: { x: Analysis; place: Place;
           {x.outcome === 'wrong' && <p>None of these was it. Until somebody writes a case for it, the question is under <b>Open questions</b> in the knowledge.{mine && know && <> <button type="button" className="link" onClick={() => know({ show: 'form', fill: { kind: 'case', title: '', symptom: x.question, ...from } })}>I know what it was: write a case</button></>}</p>}
         </section>
       )}
+      {rule && <section><h4>Rule and recording</h4><RuleCheck rule={rule} code={x.code} read={read} groups={groups} /></section>}
       {setters && <section><h4>Who has set it</h4><WhoSet setters={setters} code={x.code} read={read} groups={groups} /></section>}
       {!!logic?.length && <section><h4>Logic in the code</h4><Logic checks={logic} code={x.code} read={read} groups={groups} /></section>}
       {!!offers.length && <section><h4>Next steps</h4><ul className="offers">{offers.map((o, i) => <OfferRow key={i} offer={o} groups={groups} mine={mine} measurementId={measurementId} />)}</ul></section>}

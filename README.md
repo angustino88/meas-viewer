@@ -505,7 +505,7 @@ first line in the menu. Its address is the same on every server: `#/w/eeeeeeeeee
 - **Files:** a video belongs to the recording with the same name, a file with names to the recording whose name it begins with, such as `diagnostics_names.csv`
   to `diagnostics.blf`, and the DBC file to CAN 1 of all of them.
 - **Source code:** each folder in `docs/example/software` is a project that the [assistant](#source-code) can read there. Everybody can read it, because it is invented, and only the server can add to it. Asking about it
-  needs `AI_SOURCE_CODE`, as everywhere. It is imported again when its files have changed.
+  needs `AI_SOURCE_CODE`, as everywhere. An older version has its number at the end of the name of the folder, such as `driver-assistance-2.3`. It is imported again when its files have changed.
 - **Without them:** `EXAMPLES=false` in `.env`, before the first start. Those that are there already stay.
 
 ### Administration
@@ -1844,7 +1844,7 @@ AI_MAX_TOKENS=16000
 docker compose exec backend python -m app.check_ai
 ```
 
-**To measure how good its answers are**, for example before you change the model, let it answer 28 questions about the
+**To measure how good its answers are**, for example before you change the model, let it answer 29 questions about the
 [sample recordings](#try-it-without-real-data) as [the assistant](#the-assistant):
 
 ```bash
@@ -2040,7 +2040,11 @@ administrator sets `AI_SOURCE_CODE`. Without it, or without an AI, people can st
 | **Check the logic** | Up to 10 conditions of the code at one moment. The AI writes each one as a formula with signals, and the server calculates it on the original samples: true, false, unclear or not known, the values of the signals, and when it was true |
 | **Where it is set** | All places that set a variable, up to 200, found by the server and not by the AI. Each one with all conditions to get there, from `if`, `else`, `switch` and an earlier `return`, and with the conditions under which its function is called, two calls up. With a value, such as `ASSIST_ACTIVE`, the ones that set another value are only named |
 | **Who has set it** | The conditions of all these places at the moment when the state changed, up to 60, calculated as in **Check the logic**. Each place can have set it, is ruled out, is not known, or was not checked |
+| **Check a rule** | Up to 10 conditions of the code, and what the recording shows when they are true, over the whole recording or a part of it. The conditions are as in the code, as a requirement wants them, or as in an older version, and the answer says which. Lists the 20 longest differences with the values of all signals, and says how many there are, for how long both are the same, and for how long it is not known |
+| **Compare the versions** | What has changed since another version of the project: constants with both values, and functions with their old and new lines, as many as fit into a step. With names, only the changes that have them |
 
+- **Check a rule** finds a fault without its time. A condition that was not recorded is not known, but one that is false still decides an "and", as in the code. A signal counts for 1 s after its last frame, or 10 cycles if this is longer. Differences of up to two cycles
+  of the slowest signal (0.1 to 1 s), or as long as a debounce time that the AI has found in the code, are left out. It fits to states that are decided anew in each cycle. For a state that is kept, the AI also has to say what ends it.
 - **Who has set it** in the answer has all places, also those that the AI has not checked. A place is ruled out when one of its conditions is never true within one cycle around the moment, or when they are not true together. When more than one is left, the server does not choose.
   What is written through a pointer, with `memcpy` or as a part of a copied structure is not found. Conditions in a macro, and those of another branch of an `#if`, are not known, and the answer says so.
 - **What the server checks:** the AI can only check and name lines that it has read. The text of the line comes from the file and not from the AI, so people can compare it with the formula. A cause in the software without such a line is never **Likely**.
@@ -2051,12 +2055,20 @@ administrator sets `AI_SOURCE_CODE`. Without it, or without an AI, people can st
 - **Languages:** functions and constants are found in C and C++, also with the macros of AUTOSAR such as `FUNC(void, BRK_CODE)`. This is a scanner and no compiler: it does not know which `#if` was built, and a function that is made by a macro is not found.
   Other texts, such as A2L, XML, Python and Markdown, can be searched and read.
 - **Speed:** in a test, the server read 76 MB of C and C++ (5,600 files) in 14 s, and a search in them took 0.4 to 1.7 s. All places of a variable took 0.3 s, and 3 to 6 s for a name that is in very many files, such as `status_`.
+- **Names in the viewer:** a click on a name shows its definition and up to 300 lines that use it. Meadas knows functions, constants, variables, members and types, and that a parameter or a `static` variable is only known in its function or file. It has no headers of the
+  compiler and does not know types, so members with the same name in two structures are shown together. In a test with 5,600 files, it found the definition of 9 of 10 names, usually in 0.2 s. Names that are in very many files, such as `get`, took up to 5 s.
+- **Which signal a variable is:** first what people have said, then what the code says itself, then a variable that was recorded with its own name. The code says it with `Com_SendSignal` and `Com_ReceiveSignal` of AUTOSAR, whose first parameter has the name of the signal, also with the message
+  behind it (`ComConf_ComSignal_FCW_Status_oBrakeAssist`). From there it is followed over one port of the RTE, so `FCW_Status` becomes `Fcw_State_en`. Other software needs the same names, or people who choose the signal once. What fits to several signals is left out.
+  What people say is kept by project and name, for all versions, and for one file if the variable is only known there. The steps of the assistant say which of their variables are signals, so it does not have to search for them. The values in the viewer are those of the bus at P1,
+  which are a bit younger than those in the control unit.
+- **Two versions:** files are compared by their paths, and a file or a function that has moved is found again by its name if there is only one. Comments and spaces do not count. The version before is the next lower number, so 2.10 is after 2.9, also when it was imported later.
+  A list has up to 2,000 changes. In a test with 5,600 files, of which 917 were different, it took 1 s. Lines of files with more than 6,000 lines are not compared.
 - **Nothing of it is ever built or run**, and names of files are never used as paths. Each version is one SQLite file in `DATA_DIR/code`, which is in the backup.
 - **Who can see it:** only who can edit the workspace. The one exception is the invented software in **Examples**, for everybody. Others can read the answers, but instead of the code in the steps they see why it is not there. **Save report**, the archive and the comparison of standard questions have no code. The AI can speak about the code in its own texts, and everybody
   in the workspace can read these.
-- **Deleting a version** also deletes its code from all answers. The places and results stay.
-- **What is sent to the AI:** the project and version, and with each step the lines that it has found or read, with the names of the files. **Look only in** limits the signals, not the code.
-- **To try it:** `docs/example/software` has the invented software of a control unit, which fits to the [sample recordings](#try-it-without-real-data). It is already in the workspace **Examples**. Open `country_road.blf` there, choose **Driver assistance 2.4.1** under **Source code** in **Assistant**, and ask:
+- **Deleting a version** also deletes its code from all answers, also from those that have compared another version with it. The places and results stay.
+- **What is sent to the AI:** the project and version, and with each step the lines that it has found or read, with the names of the files, also of another version that it compares. **Look only in** limits the signals, not the code.
+- **To try it:** `docs/example/software` has the invented software of a control unit, which fits to the [sample recordings](#try-it-without-real-data), and the version 2.3 before it. It is already in the workspace **Examples**. Open `country_road.blf` there, choose **Driver assistance 2.4.1** under **Source code** in **Assistant**, and ask:
   "The camera works. Why does the FCW report a fault from 60 s on?" or "The FCW warns at 53.7 s, but nothing is ahead. Which place in the software has set it?"
 
 ### Knowledge
@@ -2421,7 +2433,7 @@ Rules worth knowing before changing code:
 - What the AI answers is only a suggestion. It chooses from a numbered list, `ai_signals.py` checks every choice, and nothing is saved before the user confirms it.
 - The assistant is in `services/agent.py` (questions, steps and the answer) and `services/agent_tools.py` (what a step can find). A new tool returns text for the AI, and must
   respect **Look only in** and send no samples, frames or names of files. Texts of documents and names are data: the AI can only choose from these steps, and none of them writes anything.
-- Source code is in `services/source_code.py` (import, search, reading, who may see it) and `processing/code_scan.py` (functions and constants). A step of the assistant with code has to put its lines into `places` and `logic`: `hidden` and `without_code` find it there, for people who may not see it.
+- Source code is in `services/source_code.py` (import, search, reading, who may see it) and `processing/code_scan.py` (functions and constants), which signal a variable is in `services/code_links.py`, and what is different between two versions in `services/code_changes.py`. A step of the assistant with code has to put its lines into `places` and `logic`: `hidden` and `without_code` find it there, for people who may not see it.
 - Every API endpoint requires a login, set once in `app/main.py`. New queries must go through `find_measurement` or `editable_measurement`.
 - Bus findings are counted in the backend (`processing/findings.py`) and listed in the browser (`features/analysis/bus.ts`). The tests of
   both use `findings.fixture.json`, so change them together.

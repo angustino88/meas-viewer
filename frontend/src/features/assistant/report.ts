@@ -1,6 +1,6 @@
-import type { Analysis, AnalysisStep, Cause, Group, KeptAnalysis, LogicCheck, Setters } from '../../api/types'
+import type { Analysis, AnalysisStep, Cause, Group, KeptAnalysis, LogicCheck, Rule, Setters } from '../../api/types'
 import { formatSeconds, formatStart } from '../../shared/format'
-import { AREAS, left, LOGIC, nameOf, setName, SETTERS, whyUnknown } from '../code/code'
+import { AREAS, KINDS, left, LOGIC, nameOf, ORIGINS, ruleSays, setName, SETTERS, whyUnknown } from '../code/code'
 import { LIKELIHOOD, OFFERS, offerText, OUTCOMES, ruledOut, timeOf } from './assistant'
 import { escape as e } from './html'
 import { partsOf } from './results'
@@ -57,7 +57,9 @@ const logicOf = (checks: LogicCheck[]) => `<table><thead><tr><th>At ${e(formatSe
   `<tr><td>${LOGIC[c.state]}</td><td>${e([c.formula, whyUnknown(c)].filter(Boolean).join('. '))}</td><td>${c.values.map((v) => e(`${v.name}: ${v.value}`)).join('<br>')}</td><td>${e(`${c.path}:${c.line}`)}</td></tr>`).join('')}</tbody></table>`
 const settersOf = (x: Setters) => `<p><b>${e(setName(x))}</b> at ${e(formatSeconds(x.at_ns, 3))} s. ${e(left(x))}</p><table><thead><tr><th>Place in the code</th><th>Result</th><th>Conditions</th></tr></thead><tbody>${x.places.map((p) =>
   `<tr><td>${e(`${p.path}:${p.line}`)}${p.function && `<br><span class="muted">${e(p.function)}</span>`}</td><td>${SETTERS[p.state]}</td><td>${[e(p.why), ...p.checks.map((c) => e(`${LOGIC[c.state]}: ${[c.formula, whyUnknown(c), c.values.map((v) => `${v.name}: ${v.value}`).join(', ')].filter(Boolean).join('. ')}`))].filter(Boolean).join('<br>')}</td></tr>`).join('')}</tbody></table>`
-const stepResult = (s: AnalysisStep) => (s.logic?.length ? logicOf(s.logic) : s.setters ? settersOf(s.setters)
+const ruleOf = (x: Rule) => `<p><b>${e(ruleSays(x))}</b></p><table><tbody><tr><th>${ORIGINS[x.origin]}</th><td>${x.checks.map((c, i) => `${i ? (x.match === 'all' ? 'and ' : 'or ') : ''}${e(c.formula || `${c.why || 'A condition'}, not recorded`)} <span class="muted">${e(`${c.path}:${c.line}`)}</span>`).join('<br>')}</td></tr><tr><th>The recording</th><td>${e(x.seen)}</td></tr></tbody></table>`
+  + (x.differences.length ? `<table><thead><tr><th>Time</th><th>Difference</th><th>Values</th></tr></thead><tbody>${x.differences.map((d) => `<tr><td>${e(timeOf({ start: d.start_ns, end: d.end_ns }))}</td><td>${KINDS[d.kind]}</td><td>${d.values.map((v) => e(`${v.name}: ${v.value}`)).join('<br>')}</td></tr>`).join('')}</tbody></table>` : '')
+const stepResult = (s: AnalysisStep) => (s.logic?.length ? logicOf(s.logic) : s.setters ? settersOf(s.setters) : s.rule ? ruleOf(s.rule)
   : s.places?.length ? `<p class="muted">The code is not in this report. Places: ${s.places.map((p) => e(`${p.path}:${p.line}`)).join(', ')}</p>`
     : resultOf(s.text, s.recordings))
 
@@ -94,6 +96,7 @@ ${outcomeOf(x)}
 ${kept ? `<p class="muted">The recording was deleted on ${e(day(kept.kept_at))}, so there are no curves.${kept.outdated ? ' Somebody has marked this answer as outdated.' : ''}</p>` : ''}
 ${result ? `<h2>Answer</h2><p class="answer lines">${e(result.summary)}</p>
 ${part('Possible causes', result.causes.map((c, i): [Cause, number] => [c, i]).sort((a, b) => rank(a[1]) - rank(b[1])).map(cause), 'causes')}
+${part('Rule and recording', result.rule ? [ruleOf(result.rule)] : [])}
 ${part('Who has set it', result.setters ? [settersOf(result.setters)] : [])}
 ${part('Logic in the code', result.logic?.length ? [logicOf(result.logic)] : [])}
 ${part('Curves', curves)}
