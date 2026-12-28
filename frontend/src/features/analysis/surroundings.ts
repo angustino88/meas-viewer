@@ -242,6 +242,8 @@ export const aheadText = (m: number) => `${metres(Math.abs(m))} ${m < 0 ? 'behin
 /** What is known about its height. */
 export const heightText = (o: Seen) => [o.measured.height && `${o.height.toFixed(1)} m high`, o.up > 0.3 && `${o.up.toFixed(1)} m above the road`].filter(Boolean).join(', ')
 export const placeText = (o: Seen) => [o.sensor && !o.ahead ? 'beside' : aheadText(o.ahead), sideText(o.side)].filter(Boolean).join(', ')
+/** Written at an object that was clicked, so that one can watch it while P1 moves. */
+export const liveText = (o: Seen) => [placeText(o), paceText(o), o.ttc !== null && `TTC ${o.ttc.toFixed(1)} s`].filter(Boolean).join(', ')
 export const sideText = (m: number) => (Math.abs(m) < 0.05 ? '' : `${metres(Math.abs(m))} ${m > 0 ? 'left' : 'right'}`)
 /** Its type and color. */
 export const lineText = ({ facts, guessed }: Pick<Line, 'facts' | 'guessed'>) => {

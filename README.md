@@ -808,8 +808,9 @@ The trace, **Statistics P1 to P2**, **Events**, **Table**, the states in **Histo
 
 ## Several files in one window
 
-The tab of the browser says what is open, with the most exact name first: `Brake_Test_03.mf4 · Meadas`, or the folder and the workspace, two databases that
-are compared, or the number of a request.
+The tab of the browser says what is open after the name of the tool: `Meadas: Brake_Test_03.mf4`, or the folder and the workspace, two databases that
+are compared, or the number of a request. At the start of your own **My workspace** it is `Meadas: Measurement Data Analysis System`, and a folder there stands
+without the workspace: `Meadas: Winter tests`. As soon as you rename that workspace, the tab says its name too.
 
 ![Three test drives in tabs, with the same signals and time range](docs/manual/pictures/file-tabs.webp)
 
@@ -1251,6 +1252,14 @@ and white lights show the reverse gear. Turn the mouse wheel to zoom, drag to mo
 **Keep these signals**: they are used for every later recording that has all of these names. Units are converted. The texts of states
 are read, so `Pressed` and `Betaetigt` both switch the brake lights on.
 
+- **Specification.** Click the name of an input: definition, unit, usual range, positive direction, zero, values of a state, what it is used for, and its name in a mapping. It says only what the signal has to be, and names no other signals.
+  The texts are in `frontend/src/features/analysis/inputSpec.ts`. The usual ranges are typical ones for a car and no limits: nothing is checked against them. Tests compare the units and the states with those of the backend.
+- **Units.** Behind the name of a measured input is the unit that a signal without one is taken for. Mind the directions that sensors send: without a unit they are rad, but the steering wheel is °. A signal with a unit
+  that cannot be converted, such as Nm for an angle, gets a red text in the list. `mph` where it should be `km/h` can be converted, so nothing is said. States, switches and IDs need no unit.
+- **Large window** shows the same list above everything, with as many columns as fit. **Check the picture**, `Esc` or the cross goes back, and changes that are not kept yet stay.
+- **Find an input or a signal** shows only the inputs that have all words in their name, their group, their description, their usual names, their name in the mapping file or
+  their chosen signal: `lamps beam` finds both beams, and `aeb state` the state of the AEB. Closed groups are searched too. Of numbered things, such as `Obj07_DistX`, only the first signal counts.
+
 **What is suggested around the car.** Everything that the view can show, when the names are usual ones: other road users (`Obj01_DistX`),
 lane lines and road edges (`LaneLeft_C0`, `RoadEdgeRight_C0`), traffic signs (`Sign1_Type`), traffic lights (`TrafficLight1_Color`,
 `Ampel1_Farbe`), free space (`FreeSpace1_X`), the speed limit, the road, the state of the sensor, and the
@@ -1355,6 +1364,11 @@ the recording and does not calculate what would happen with other inputs.
   0 and there is no such signal, or when no new sample comes.
 - **Measured or predicted.** When a sensor only guesses where an object is, it is dashed, and pale in 3D. An object that a function of
   the car has selected has a bold frame.
+- **Which signals.** Point at an object in the picture, from above or in 3D: a small window names the sensor, the message and the most important signals, for up to 4 objects at the same place. A click
+  opens their rows in the list, where **Signals** has all of them. Click one, or **Show these in the graph**, to see the curves. A row that the mouse is on is marked in the picture with a second frame.
+  The list shows how the signals of the object are called: `Obj03_…`, `…_Obj03`, or the message when the names have no number. The ID that the sensor gives to the object is another number, and is with the other values.
+  An object that was clicked keeps the frame, and its signals, place, speed and TTC are written at it. They follow P1, also while it plays. Values between two calculated moments, 50 ms apart, are interpolated.
+  The window appears as soon as the picture is close enough to show the others. An object is a place in the signals: when the sensor sends another thing there, this one stays marked.
 - Click an object in the list for everything else that the sensor says: existence, acceleration, TTC, RCS, how exact it is, and so on.
 
 #### Signs, lights, road and free space

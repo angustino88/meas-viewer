@@ -2,7 +2,8 @@ import type { VehicleData } from '../../api/types'
 import { cssVar } from '../../shared/theme'
 import { type Alert, alertsOf } from './functions'
 import { drawLight, drawSign } from './signs'
-import { dashes, metres, nameOf, type Scene, WALKER } from './surroundings'
+import { seenId } from './sources'
+import { dashes, liveText, metres, nameOf, type Scene, WALKER } from './surroundings'
 import { type Camera, ownSpeed, type Pose, roundLength, type Size, toScreen } from './vehicle'
 
 const CAR = { behind: 0.9, wheelbase: 2.7, ahead: 0.95, width: 1.8 } // m
@@ -17,7 +18,9 @@ const SMALLEST = 46 // px. On a long way a car in its true size could not be see
 /** From here on everything has its true size, so the others can be drawn next to the car. */
 export const trueSize = (camera: Camera) => camera.scale * LENGTH >= 18
 
-export function drawScene(ctx: CanvasRenderingContext2D, size: Size, camera: Camera, path: VehicleData, pose: Pose | null, t: number | undefined, scene: Scene | null, sensors: string[]) {
+const NONE: ReadonlyMap<string, string> = new Map()
+/** `marked`: the objects under the mouse and those that were clicked, by seenId, and how their signals are called. */
+export function drawScene(ctx: CanvasRenderingContext2D, size: Size, camera: Camera, path: VehicleData, pose: Pose | null, t: number | undefined, scene: Scene | null, sensors: string[], marked: ReadonlyMap<string, string> = NONE) {
   const [text, plot, line, grid, muted] = ['--text', '--plot', '--line', '--grid', '--text-2'].map(cssVar) as [string, string, string, string, string]
   const at = (x: number, y: number) => toScreen(camera, size, x, y)
 
@@ -65,13 +68,15 @@ export function drawScene(ctx: CanvasRenderingContext2D, size: Size, camera: Cam
   const colorOf = (sensor: string) => (sensors.length > 1 ? cssVar(sensorColor(sensor, sensors)) : null)
   if (near) drawBeams(ctx, at(pose.x, pose.y), camera.scale, pose.heading - (camera.angle ?? 0), pose)
   const own = ownLabel(ctx, at(pose.x, pose.y), camera, pose)
-  if (near) drawAround(ctx, size, camera, pose, near, { text, plot, muted }, colorOf, own ? [own] : [])
+  const watched = near ? drawAround(ctx, size, camera, pose, near, { text, plot, muted }, colorOf, own ? [own] : [], marked) : []
   drawCar(ctx, at(pose.x, pose.y), near ? camera.scale : Math.max(camera.scale, SMALLEST / LENGTH), { ...pose, heading: pose.heading - (camera.angle ?? 0) }, { text, plot, muted })
   if (near) drawSensors(ctx, at(pose.x, pose.y), camera.scale, pose.heading - (camera.angle ?? 0), near, colorOf, muted)
   if (near) drawAlerts(ctx, at(pose.x, pose.y), camera.scale, pose.heading - (camera.angle ?? 0), alertsOf(near.functions))
-  if (own) drawName(ctx, own.text, own.left, own.top, { text, plot, muted })
+  if (own && !watched.some((x) => covers(x, own))) drawName(ctx, own.text, own.left, own.top, { text, plot, muted }) // the speed is in the list too
 }
 
+type Place = { left: number; top: number; width: number }
+const covers = (a: Place, b: Place) => Math.abs(a.left - b.left) < (a.width + b.width) / 2 + 6 && Math.abs(a.top - b.top) < 17
 const nameFont = () => `600 13px ${getComputedStyle(document.body).fontFamily}`
 function drawName(ctx: CanvasRenderingContext2D, text: string, left: number, top: number, color: Colors) {
   Object.assign(ctx, { font: nameFont(), textAlign: 'center', textBaseline: 'alphabetic', lineJoin: 'round', lineWidth: 4, strokeStyle: color.plot, fillStyle: color.text })
@@ -176,7 +181,7 @@ function drawBeams(ctx: CanvasRenderingContext2D, at: { left: number; top: numbe
 interface Colors { text: string; plot: string; muted: string }
 
 /** What the sensors see now: the lane lines, and the others on the road in their true size. */
-function drawAround(ctx: CanvasRenderingContext2D, size: Size, camera: Camera, pose: Pose, scene: Scene, color: Colors, colorOf: (sensor: string) => string | null, taken: { left: number; top: number; width: number }[]) {
+function drawAround(ctx: CanvasRenderingContext2D, size: Size, camera: Camera, pose: Pose, scene: Scene, color: Colors, colorOf: (sensor: string) => string | null, taken: Place[], marked: ReadonlyMap<string, string>): Place[] {
   const [cos, sin] = [Math.cos(pose.heading), Math.sin(pose.heading)]
   const at = (x: number, y: number) => toScreen(camera, size, pose.x + x * cos - y * sin, pose.y + x * sin + y * cos)
   const m = camera.scale
@@ -226,6 +231,15 @@ function drawAround(ctx: CanvasRenderingContext2D, size: Size, camera: Camera, p
     ctx.globalAlpha = 1
     if (o.predicted) { ctx.setLineDash([5, 4]); ctx.lineCap = 'butt' } // it is not seen now
     ctx.stroke()
+    if (marked.has(seenId(o))) { // a second frame around it
+      ctx.beginPath()
+      if (o.round) ctx.arc(0, 0, Math.max(WALKER * m, 4) + 5, 0, 7)
+      else ctx.roundRect(-Math.max(o.length * m, 6) / 2 - 5, -Math.max(o.width * m, 4) / 2 - 5, Math.max(o.length * m, 6) + 10, Math.max(o.width * m, 4) + 10, 5)
+      ctx.setLineDash([])
+      ctx.lineWidth = 2.5
+      ctx.strokeStyle = color.text
+      ctx.stroke()
+    }
     ctx.restore()
   }
   for (const x of scene.lights) if (x.x !== null && x.y !== null) {
@@ -247,20 +261,34 @@ function drawAround(ctx: CanvasRenderingContext2D, size: Size, camera: Camera, p
     taken.push({ left: p.left, top: p.top + 5, width: 28 })
   }
   // The closest ones first. A name that would cover another one is only in the list.
+  const watched: Place[] = []
   ctx.font = nameFont()
-  for (const group of scene.groups) { // one name for what several sensors see
+  const isMarked = (group: Scene['groups'][number]) => group.some((o) => marked.has(seenId(o)))
+  for (const group of marked.size ? [...scene.groups].sort((a, b) => Number(isMarked(b)) - Number(isMarked(a))) : scene.groups) { // one name for what several sensors see
     const o = group[0]!
     const p = at(o.x, o.y)
-    const text = `${nameOf(group)} ${metres(Math.hypot(o.ahead, o.side))}`
-    const width = ctx.measureText(text).width
+    const from = [...new Set(group.flatMap((x) => marked.get(seenId(x)) || []))]
+    const text = [`${nameOf(group)} ${metres(Math.hypot(o.ahead, o.side))}`, ...from].join(' · ')
+    const more = isMarked(group) ? liveText(o) : ''
+    const width = Math.max(ctx.measureText(text).width, more ? ctx.measureText(more).width : 0)
     const half = o.round ? Math.max(WALKER * m, 4) : (Math.hypot(o.length * sinOf(o, pose, camera), o.width) * m) / 2
-    const top = o.side < -0.5 ? p.top + half + 16 : p.top - half - 6 // away from what is on the other side
-    if (p.left < 0 || p.left > size.width || taken.some((x) => Math.abs(x.left - p.left) < (x.width + width) / 2 + 6 && Math.abs(x.top - top) < 17)) continue
-    taken.push({ left: p.left, top, width })
-    drawName(ctx, text, p.left, top, color)
+    const usual = o.side < -0.5 ? p.top + half + (more ? 21 : 16) : p.top - half - (more ? 28 : 6) // away from what is on the other side
+    if (more) { // somebody watches it, so it stays inside of the picture, also when that is small
+      const [left, top] = [keepIn(p.left, width / 2 + 6, size.width - width / 2 - 6), keepIn(usual, 16, size.height - 25)]
+      watched.push({ left, top, width }, { left, top: top + 17, width })
+      taken.push(...watched.slice(-2))
+      drawName(ctx, text, left, top, color)
+      drawName(ctx, more, left, top + 17, color)
+      continue
+    }
+    if (p.left < 0 || p.left > size.width || taken.some((x) => covers(x, { left: p.left, top: usual, width }))) continue
+    taken.push({ left: p.left, top: usual, width })
+    drawName(ctx, text, p.left, usual, color)
   }
+  return watched
 }
 
+export const keepIn = (x: number, least: number, most: number) => Math.max(Math.min(x, most), least)
 const sinOf = (o: { heading: number | null }, pose: Pose, camera: Camera) => Math.abs(Math.sin(pose.heading + (o.heading ?? 0) - (camera.angle ?? 0)))
 
 function drawCar(ctx: CanvasRenderingContext2D, at: { left: number; top: number }, m: number, pose: Pose, color: Colors) {

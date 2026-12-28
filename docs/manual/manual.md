@@ -132,7 +132,7 @@ Click your **name** next to the bell for your account:
 
 Click **Meadas** at the top left of a page to go back to all files, at the start of your workspace. **All files** goes back to the folder that was open. In a recording there is only **All files**.
 
-The tab of your browser says what is open: first the name of the recording, the folder or the page, and then Meadas. This helps when you have several tabs, and in the history of the browser.
+The tab of your browser says what is open: first **Meadas**, and then the name of the recording, the folder or the page. At the start of **My workspace** it says **Meadas: Measurement Data Analysis System**. This helps when you have several tabs, and in the history of the browser.
 
 ## Your first curves in five minutes {#tour}
 
@@ -1308,6 +1308,40 @@ You do this once for each kind of car.
 
 ![The signals of the car, and the picture that they give](vehicle-signals.png)
 
+**What must the signal be?** Click the name of an input, such as **Steering wheel**. Below it you read its specification:
+
+| Line | What it says |
+|---|---|
+| **Definition** | What the signal tells |
+| **Unit** | The units that are possible, and which one is used when the signal has none |
+| **Usual range** | From the smallest to the largest usual number |
+| **Positive** | In which direction the number gets larger |
+| **Zero** | What 0 means |
+| **Values** | For a state, such as a lamp or a gear: all states, and what a number means |
+| **Used for** | What Meadas does with it |
+| **Name in a mapping** | The name of the input in a mapping file |
+
+![The specification of the steering wheel](vehicle-signals-help.png)
+
+1. Read the specification.
+2. Choose the signal that fits to it. To check a signal, look at it in the graph: its unit, its range and its positive side must be the same.
+3. Click the name again to close the specification. In the large window, `Esc` or a click anywhere else closes it too.
+
+- Only lines that make sense are there. A lamp has no **Usual range**, for example.
+- The usual unit is behind the name of each input that is measured.
+- **A wrong unit:** when the unit of a signal is not possible, such as `Nm` for an angle, a red text says which units the input needs. If only the unit in the file is wrong, correct it with the pencil.
+
+**More room.** Click **Large window** above the list. All inputs are then side by side, in several columns.
+
+![The signals of the car in the large window](vehicle-signals-large.png)
+
+- **Check the picture** goes back to the car. What you have changed stays, but it is not kept until you click **Keep these signals**.
+- `Esc` or the cross goes back too.
+
+**Find one input.** Write a part of its name into **Find an input or a signal**, such as `steering`. Only the inputs that fit are shown, also those in closed groups. The usual names of a signal work too, such as `Gierrate`, and the name of a chosen signal: it shows what the signal is used for.
+
+![Only the inputs about steering](vehicle-signals-find.png)
+
 - **Pencil:** what the numbers mean, for example that gear 7 is reverse. Factor, offset and unit are there too.
 - **Unit:** write the unit that the signal has, such as `mph`. Meadas converts it by itself. A unit that is not known or does not fit gets a red frame, and below it you see which ones are possible. A unit that fits but is not the right one, such as `mph` for `km/h`, cannot be found this way: check the values in the list.
 - **Other road users:** choose the signals of one object, such as `Obj01_DistX`. The other objects are found by themselves.
@@ -1348,7 +1382,7 @@ See what the sensors have sent, and next to it what the camera has filmed.
 
 The best path comes from GPS, the four wheel speeds and the yaw rate together. Without GPS, small errors add up: it is good for single manoeuvres, but not for a whole drive. The line below the picture says what the path is made from.
 
-**Around the car** shows the car from above with the road to the right. Turn the wheel to zoom. Click an object in the list for everything that the sensor says about it.
+**Around the car** shows the car from above with the road to the right. Turn the wheel to zoom. Point at an object to see [which signals it comes from](#object-signals).
 
 **3D** shows the same from **Behind**, **Driver**, **Side** or **Above**. Drag to look from another side.
 
@@ -1363,6 +1397,21 @@ The best path comes from GPS, the four wheel speeds and the yaw rate together. W
 | Dashed and solid lines | The lane lines, as the camera says |
 
 Boxes, lines and the path are measured. The shape of a car or a person inside of a box is only a picture for its type.
+
+## Which signals does an object come from? {#object-signals}
+
+1. Point at an object in the picture. A small window shows which sensor has sent it, and in which signals.
+2. Click the object. Its row opens in the list **Around the car**, with **Signals** and everything else that the sensor says about it.
+3. Click the name of a signal to see its curve. **Show these in the graph** takes all that are listed. When there are more, **more signals** shows them.
+
+![A car that two sensors see, and the signals that it comes from](vehicle-object.png)
+
+- Behind the name of the sensor you see how the signals of the object are called, such as `Obj03_…`. The **ID** is another number: the sensor gives it to the object, and it does not say which signals these are.
+- After the click you need no mouse: the object keeps its frame, and its signals, place and speed are written at it. They change while P1 moves or plays, see [Play it](#play).
+- Point at a row in the list: this object gets a second frame in the picture.
+- When several sensors see the same thing, each one has its own row and its own signals.
+- Lines, traffic signs, traffic lights and the functions of the car have **Signals** too: click their row in the list.
+- Click the object again to close its row. It works in **3D** too.
 
 ## Driver assistance {#functions}
 

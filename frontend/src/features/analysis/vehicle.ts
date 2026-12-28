@@ -52,11 +52,13 @@ interface VehicleState {
   camera: Camera | null // null: everything fits
   camera3d: Camera3D | null // null: from behind the car
   hidden: string[] // sensors that are not drawn
+  pointed: string[] // objects under the mouse, in the picture or in the list, see seenId
+  picked: string[] // objects that were clicked in the picture. Their rows in the list are open
   closed: string[] // messages that somebody has closed. Another one is shown again
   dashboard: boolean
   large: boolean // the dashboard: with its road and its large dials
 }
-const initial: VehicleState = { draft: null, offered: null, problems: [], editing: false, path: null, whole: false, view: null, camera: null, camera3d: null, hidden: [], closed: [], dashboard: true, large: false }
+const initial: VehicleState = { draft: null, offered: null, problems: [], editing: false, path: null, whole: false, view: null, camera: null, camera3d: null, hidden: [], pointed: [], picked: [], closed: [], dashboard: true, large: false }
 
 const DASHBOARD = 'vehicle-dashboard'
 const LARGE = 'vehicle-dashboard-large'

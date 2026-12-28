@@ -1,7 +1,7 @@
-import { Box3, Mesh, MeshBasicMaterial } from 'three'
+import { Box3, Mesh, MeshBasicMaterial, Ray, Vector3 } from 'three'
 import { expect, it } from 'vitest'
 import { band, car, fading, type Kind, look, openDoors, other, SIZE, smooth, softBand } from './models3d'
-import { CAMERAS, drivenAt, inside, shapeOf, signSize } from './scene3d'
+import { CAMERAS, drivenAt, hitsOf, inside, shapeOf, signSize } from './scene3d'
 import { FRONT, REAR, type Seen } from './surroundings'
 
 const gray = look('#aaaaaa')
@@ -99,4 +99,12 @@ it('makes bands on the road, with gaps', () => {
   expect([min.y, max.y, min.z]).toEqual([expect.closeTo(-0.2, 1), 5.0, expect.anything()])
   expect(geometry.getAttribute('position').array.every(Number.isFinite)).toBe(true)
   expect([drivenAt([0, 10, 20], 5), drivenAt([0, 10, 20], 10), drivenAt([0, 10, 20], 99), drivenAt([0, 10], -1)]).toEqual([1, 2, 3, 0])
+})
+
+it('finds what is under the mouse, the closest one first', () => {
+  const ray = (y: number, z: number) => new Ray(new Vector3(0, y, z), new Vector3(1, 0, 0))
+  const objects = [seen({ slot: '1', x: 40 }), seen({ slot: '2', x: 20 }), seen({ slot: '3', x: 30, y: 5, up: 4 })]
+  expect(hitsOf(ray(0, 1), objects).map((o) => o.slot)).toEqual(['2', '1'])
+  expect(hitsOf(ray(5, 1), objects)).toEqual([]) // below a bridge
+  expect(hitsOf(ray(5, 5), objects).map((o) => o.slot)).toEqual(['3'])
 })

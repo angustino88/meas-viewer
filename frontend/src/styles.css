@@ -1142,21 +1142,56 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .car-lamp.fog_rear { background: #e5231b; box-shadow: none; }
 .car-lamp.brake_light { background: #e5231b; }
 .brake-lamp { display: inline-block; width: 9px; height: 9px; margin-right: 6px; background: #e5231b; border-radius: 50%; }
-.vehicle-setup { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
-.vehicle-setup + .vehicle-values { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--grid); }
+.vehicle aside:has(.vehicle-setup) { width: clamp(330px, 34%, 460px); } /* long names of signals */
+/* In the panel it is a part of the page. As a large window, the browser puts the same element above everything. */
+.vehicle-setup-box { display: block; position: static; width: auto; max-width: none; height: auto; max-height: none; margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: visible; }
+.vehicle-setup-box:modal { position: fixed; width: min(1480px, 100vw - 40px); height: calc(100vh - 40px); margin: auto; background: var(--plot); border: 1px solid var(--line); border-radius: 6px; overflow: auto; }
+.vehicle-setup-box::backdrop { background: rgb(0 0 0 / 45%); }
+.vehicle-setup, .vehicle-inputs, .vehicle-input { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.vehicle-inputs { align-items: start; }
+.vehicle-inputs:empty { display: none; }
+.vehicle-find { position: sticky; top: -8px; z-index: 2; display: flex; align-items: center; gap: 6px; margin-top: -8px; padding: 8px 0 6px; background: var(--plot); }
+.vehicle-find h2 { margin-right: 14px; font-size: 18px; }
+.vehicle-find input { flex: 1; min-width: 0; }
+.vehicle-setup-box:modal .vehicle-setup { min-height: 100%; align-content: start; gap: 10px; padding: 0 20px; }
+.vehicle-setup-box:modal .vehicle-find { top: 0; margin: 0; padding: 14px 0 8px; }
+.vehicle-setup-box:modal .vehicle-find input { flex: 0 1 420px; margin-right: auto; }
+.vehicle-setup-box:modal .vehicle-inputs { grid-template-columns: repeat(auto-fill, minmax(min(400px, 100%), 1fr)); gap: 8px 32px; }
+.vehicle-setup-box:modal .vehicle-inputs > :is(p, details, .vehicle-parts) { grid-column: 1 / -1; }
+.vehicle-setup-box:modal .vehicle-files button { flex: none; padding: 0 14px; }
+.vehicle-setup-box:modal .vehicle-role > span:first-child { width: 168px; }
+.vehicle-setup-box:modal .vehicle-role > small { flex-basis: calc(100% - 174px); margin-left: 174px; }
+.vehicle-setup-box:modal .meanings .vehicle-role > small { flex-basis: 100%; margin-left: 0; }
+.vehicle-setup-box:modal form.vehicle-role { max-width: 560px; }
+.vehicle-setup-box:modal .meanings form.vehicle-role { max-width: none; }
+.vehicle-setup-box:modal .vehicle-buttons { bottom: 0; align-self: end; }
+.vehicle-nothing, .finding .vehicle-inputs > p, .finding :is(details, section):not(:has(.vehicle-role)) { display: none; }
+.finding:not(:has(.vehicle-role)) .vehicle-nothing { display: block; }
+.vehicle-setup-box + .vehicle-values { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--grid); }
 .vehicle-role { display: flex; align-items: center; gap: 6px; }
 .vehicle-role > span:first-child { flex: none; width: 104px; }
+.input-name { min-height: 0; height: auto; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; white-space: normal; text-decoration: underline dotted var(--text-2); text-underline-offset: 3px; cursor: help; }
+.input-name:is(:hover, [aria-expanded='true']) { text-decoration-style: solid; }
+.input-guide { padding: 6px 8px; background: var(--chrome); border: 1px solid var(--line); border-radius: 4px; }
+.vehicle-input:has(> .input-guide) { scroll-margin: 52px 0; }
+.input-guide code { font-size: 12px; }
+.vehicle-setup-box:modal .vehicle-input { position: relative; }
+.vehicle-setup-box:modal .input-guide { position: absolute; z-index: 1; top: calc(100% + 4px); left: 0; right: 0; scroll-margin: 70px 0; padding: 10px 12px; background: var(--plot); border-color: var(--text-2); box-shadow: 0 6px 24px rgb(0 0 0 / 22%); }
+.input-guide dl { display: grid; gap: 4px; margin: 0; }
+.input-guide dl > div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 8px; }
+.input-guide dt { color: var(--text-2); }
+.input-guide dd { margin: 0; overflow-wrap: anywhere; }
 .vehicle-role > select { flex: 1; min-width: 0; }
 .vehicle-role > input { width: 70px; }
 .vehicle-role > input.sensor-name { flex: 1; min-width: 0; width: auto; }
 .vehicle-role > input[aria-invalid='true'] { border-color: var(--critical); }
 .vehicle-role:has(> small) { flex-wrap: wrap; }
 .vehicle-role:has(> small) > :nth-child(2) { flex: 1 1 0; min-width: 0; }
-.vehicle-role > small { flex: 1 0 100%; margin: -4px 0 2px 110px; overflow-wrap: anywhere; }
+.vehicle-role > small { flex: 1 0 calc(100% - 110px); margin: -4px 0 2px 110px; overflow-wrap: anywhere; }
 .meanings { display: grid; gap: 4px; margin: 0 0 4px; padding: 6px 8px; background: var(--chrome); border: 1px solid var(--line); border-radius: 4px; }
 .meanings p { margin: 2px 0; }
 .meanings .vehicle-role > span:first-child { width: 96px; }
-.meanings .vehicle-role > small { margin: 0 0 2px; font-size: 13px; }
+.meanings .vehicle-role > small { flex-basis: 100%; margin: 0 0 2px; font-size: 13px; }
 .meanings .vehicle-role:has(> small) > input { flex: none; width: 70px; }
 .meaning { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 6px; align-items: center; }
 .meaning > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1183,6 +1218,21 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .sensors .item { padding-left: 0; }
 .sensors .item > .sensor-problem { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
 .sensors .item > .link { grid-column: 2; }
+.road-users .pointed { background: var(--chrome); border-radius: 3px; box-shadow: -2px 0 0 var(--strong); }
+.sources { margin-top: 2px; }
+.sources h5 { display: flex; justify-content: space-between; gap: 10px; margin: 0; font-size: 13px; font-weight: 600; }
+.sources dl { margin: 0; }
+.sources dl > div { display: flex; justify-content: space-between; gap: 10px; }
+.sources dt { flex: none; }
+.sources dd { min-width: 0; overflow-wrap: anywhere; }
+.sources .link { height: auto; font-size: 13px; text-align: right; white-space: normal; overflow-wrap: anywhere; }
+.object-tip { position: fixed; z-index: 40; display: grid; gap: 8px; max-width: min(420px, 48vw); padding: 7px 11px; background: var(--chrome); color: var(--text); border: 1px solid var(--text-2); border-radius: 5px; box-shadow: 0 6px 20px rgb(0 0 0 / 25%); font-size: 14px; pointer-events: none; }
+.object-tip section + section { padding-top: 6px; border-top: 1px solid var(--line); }
+.object-tip p { margin: 0; overflow-wrap: anywhere; }
+.object-tip dl { margin: 2px 0 0; }
+.object-tip dl > div { display: flex; justify-content: space-between; gap: 16px; }
+.object-tip dt { flex: none; color: var(--text-2); }
+.object-tip dd { margin: 0; min-width: 0; text-align: right; overflow-wrap: anywhere; }
 .road-users li li { padding: 0 0 0 2px; }
 .sensors { display: grid; gap: 2px; margin-bottom: 4px; }
 .sensor-problem { display: inline-block; margin: 2px 0; padding: 1px 7px; border-radius: 4px; background: var(--warning-soft); color: var(--warning); font-weight: 600; }
@@ -1210,7 +1260,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .vehicle-sensor > details { margin-left: 10px; }
 .vehicle-sensor > header + details { padding-top: 0; border-top: 0; }
 .road-users b .muted { font-weight: 400; }
-.vehicle-buttons { position: sticky; bottom: -12px; display: flex; justify-content: flex-end; gap: 8px; padding: 6px 0 10px; background: var(--plot); }
+.vehicle-buttons { position: sticky; z-index: 1; bottom: -12px; margin-left: -2px; display: flex; justify-content: flex-end; gap: 8px; padding: 6px 0 10px; background: var(--plot); }
 
 /* The probes: a caliper over all lanes */
 .probe-layer { position: absolute; top: 0; bottom: 24px; z-index: 5; pointer-events: none; }

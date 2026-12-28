@@ -4,7 +4,7 @@ import { type Does, functionsAt } from './functions'
 import { splitKey } from './vehicleMap'
 
 /** Signs, lights, the free space and the state of the sensors at one moment. x is ahead of the rear axle, y to the left, z up from the road. */
-interface Stands { sensor: string; key: string; x: number | null; y: number | null; ahead: number | null; z: number | null; facts: Fact[] } // null: the sensor does not say it
+interface Stands { sensor: string; key: string; slot: string; x: number | null; y: number | null; ahead: number | null; z: number | null; facts: Fact[] } // null: the sensor does not say it
 export type SignKind = 'limit' | 'end' | 'stop' | 'yield' | 'ban' | 'no_entry' | 'warning' | 'crossing' | 'priority' | 'other'
 export interface Sign extends Stands { kind: SignKind; name: string; label: string; size: number } // label: what is written on it
 export type Lamp = 'red' | 'yellow' | 'green'
@@ -32,7 +32,7 @@ export function roadsideAt(data: SurroundingsData, t: number, options: VehicleOp
     const { how, place } = mounted(sensor)
     const [dx, dy, dz, id] = [told.number('distance_x', 5), told.number('distance_y', 2), told.number('distance_z', 1), told.number('id')]
     const [x, y] = dx === null || dy === null ? [null, null] : sensor ? place(dx, dy) : [dx, dy]
-    return { sensor, key: String(id ?? rest), x, y, ahead: x === null ? null : x - (sensor ? bumper : options.objects_from), z: dz === null ? null : dz + how.z + axle, facts }
+    return { sensor, key: String(id ?? rest), slot: rest, x, y, ahead: x === null ? null : x - (sensor ? bumper : options.objects_from), z: dz === null ? null : dz + how.z + axle, facts }
   }
   const things = (all: SurroundingsData['signs']) => all.filter((x) => !hidden.includes(splitKey(x.key).sensor)).map((x) => ({ key: x.key, told: at(x) }))
   const near = <T extends Stands>(all: T[]) => all.sort((a, b) => (a.ahead ?? 1e9) - (b.ahead ?? 1e9))

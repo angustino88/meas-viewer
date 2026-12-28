@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Measurement, Workspace } from '../../api/types'
-import { canEdit, choose, currentOf, EVERYONE, examplesOf, inSpace, joinAddress, placeAddress, readPlace, useChosen } from './spaces'
+import { canEdit, choose, currentOf, EVERYONE, examplesOf, inSpace, joinAddress, placeAddress, readPlace, titleOfSpace, useChosen } from './spaces'
 
 const space = (id: string, role: Workspace['role'] = 'owner') => ({ id, role, name: id }) as Workspace
 const recording = (workspace_id: string | null) => ({ workspace_id }) as Measurement
@@ -24,6 +24,15 @@ it('keeps the recordings of the workspaces apart', () => {
 
 it('knows who can change something', () => {
   expect([space('a'), space('a', 'edit'), space('a', 'view')].map(canEdit)).toEqual([true, true, false])
+})
+
+it('leaves the usual name of my first workspace out of the browser tab, and no other', () => {
+  const mine = { ...space('a'), name: 'My workspace', first: true, mine: true }
+  expect(titleOfSpace(mine)).toBeNull()
+  expect(titleOfSpace({ ...mine, name: 'Brake tests' })).toBe('Brake tests')
+  expect(titleOfSpace({ ...mine, mine: false })).toBe('My workspace') // of somebody else, to an administrator
+  expect(titleOfSpace(EVERYONE)).toBe('Shared with everyone')
+  expect(titleOfSpace(undefined)).toBeUndefined()
 })
 
 it('reads and writes the address of a workspace, a folder and a link for others', () => {

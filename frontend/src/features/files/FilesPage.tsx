@@ -22,7 +22,7 @@ import { AccessRequests, NoAccess, useLinkedSpace } from '../spaces/Access'
 import { Brand } from '../spaces/Brand'
 import { SpaceDialog } from '../spaces/SpaceDialog'
 import { SpaceMenu } from '../spaces/SpaceMenu'
-import { canEdit, choose as chooseSpace, currentOf, EVERYONE, examplesOf, inSpace, linkTo, type Place, placeAddress, useChosen, useSpaces } from '../spaces/spaces'
+import { canEdit, choose as chooseSpace, currentOf, EVERYONE, examplesOf, inSpace, linkTo, type Place, placeAddress, titleOfSpace, useChosen, useSpaces } from '../spaces/spaces'
 import { closeDeleted, openFile } from '../workspace/openFiles'
 import { useLayout } from '../workspace/shortcuts'
 import { nameOnly, origin } from './archive'
@@ -71,7 +71,7 @@ export function FilesPage({ at }: { at: Place | null }) {
   useEffect(() => { if (isNew) void api.seenWorkspace(isNew).then(refreshFiles) }, [isNew])
   const folders = useFolders(space?.id)
   const folder = at?.folder ? folders.data?.find((f) => f.id === at.folder) ?? null : null
-  useTitle(folder?.name, current === EVERYONE ? 'Shared with everyone' : current?.name ?? 'Recordings')
+  useTitle(folder?.name, titleOfSpace(current))
   const go = (to: Folder | null) => { location.hash = placeAddress(space!.id, to?.id) }
   const [tag, setTag] = useState<string | null>(null)
   /** What gets a new folder: nothing, or recordings that go into it. */

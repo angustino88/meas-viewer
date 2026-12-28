@@ -18,6 +18,8 @@ async function vehicle({ page, open, inside, size, settle, around }, name, secon
   await open(name, { lanes, p1: second, view: [Math.max(second - 15, 0), Math.min(second + 15, 119)], bottom: 'vehicle', list: false, select })
   await inside('features/analysis/vehicle', ({ useVehicle }, state) => useVehicle.setState(state), { view, hidden, whole })
   await higher({ page }, 300)
+  const both = page.getByRole('button', { name: 'Side by side' })
+  if ((await both.getAttribute('aria-pressed')) === 'true') await both.click() // another picture leaves it on, and then there is no room for the list
   await page.waitForSelector('.vehicle-main canvas')
   await before?.()
   await settle()
@@ -757,6 +759,23 @@ export const SCENES = {
   // ------------------------------------------------------------------ vehicle
   'vehicle-path': (t) => vehicle(t, 'vehicle', 40, { view: 'path', whole: true }),
   'vehicle-around': (t) => vehicle(t, 'vehicle', 64, { view: 'around' }),
+  'vehicle-object': async (t) => {
+    await vehicle(t, 'vehicle', 64, { view: 'around' })
+    await t.page.waitForSelector('.road-users li li')
+    const scene = await t.page.locator('.vehicle-scene').boundingBox()
+    const find = async () => { // the car on the right, which two sensors see
+      for (let x = scene.x + scene.width * 0.3; x < scene.x + scene.width - 20; x += 12) for (let y = scene.y + 20; y < scene.y + scene.height - 20; y += 12) {
+        await t.page.mouse.move(x, y)
+        if ((await t.page.locator('.object-tip section').count()) > 1) return
+      }
+      throw new Error('No object that two sensors see')
+    }
+    await find()
+    await t.page.mouse.down()
+    await t.page.mouse.up()
+    await t.page.waitForSelector('.road-users .sources')
+    return t.around('.vehicle', 0)
+  },
   'vehicle-3d': (t) => vehicle(t, 'motorway', 37, { view: '3d' }),
   'vehicle-functions': (t) => vehicle(t, 'city', 60.4, { view: 'around' }),
   'vehicle-dashboard': (t) => vehicle(t, 'motorway', 34, { view: '3d', dashboard: true }),
@@ -775,14 +794,37 @@ export const SCENES = {
     await t.inside('features/analysis/vehicle', ({ useVehicle }) => useVehicle.setState({ editing: true }))
     return t.around('.vehicle', 0)
   },
+  'vehicle-signals-help': async (t) => {
+    await vehicle(t, 'vehicle', 64, { view: 'around', height: 960 })
+    await t.inside('features/analysis/vehicle', ({ useVehicle }) => useVehicle.setState({ editing: true }))
+    await t.button('Large window').click()
+    const row = t.page.locator('.vehicle-role', { has: t.page.getByRole('button', { name: 'Steering wheel', exact: true }) })
+    await row.getByRole('button', { name: 'Steering wheel', exact: true }).click()
+    await t.page.waitForSelector('.input-guide')
+    return t.dialog()
+  },
+  'vehicle-signals-large': async (t) => {
+    await vehicle(t, 'vehicle', 64, { view: 'around', height: 860 })
+    await t.inside('features/analysis/vehicle', ({ useVehicle }) => useVehicle.setState({ editing: true }))
+    await t.button('Large window').click()
+    return t.dialog()
+  },
+  'vehicle-signals-find': async (t) => {
+    await vehicle(t, 'vehicle', 64, { view: 'around', height: 860 })
+    await t.inside('features/analysis/vehicle', ({ useVehicle }) => useVehicle.setState({ editing: true }))
+    await t.page.getByLabel('Find an input or a signal').fill('steering')
+    await t.page.waitForSelector('.vehicle-setup.finding')
+    return t.around('.vehicle aside', 0)
+  },
   'vehicle-unit': async (t) => {
     await vehicle(t, 'vehicle', 64, { view: 'around', height: 960 })
     await t.inside('features/analysis/vehicle', ({ useVehicle }) => useVehicle.setState({ editing: true }))
-    await t.page.locator('.vehicle-setup .vehicle-role', { hasText: 'Speed' }).first().locator('button').first().click()
+    await t.page.locator('.vehicle-setup .vehicle-role', { hasText: 'Speed' }).first().getByRole('button', { name: 'What the numbers of Speed mean' }).click()
     const unit = t.page.locator('.meanings').getByLabel('Unit')
     await unit.fill('kmm/h')
     await unit.press('Enter')
     await t.page.waitForSelector('.meanings .error-text')
+    await t.page.locator('.vehicle aside').evaluate((x) => { x.scrollTop += 120 }) // the text below the unit too
     return t.around('.meanings', 8)
   },
 

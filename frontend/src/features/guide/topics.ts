@@ -197,6 +197,9 @@ export const TOPICS: Topic[] = [
     ],
     tips: [
       '**Side by side**, or `Shift` `P`, shows the video of the recording next to the car. Both play together.',
+      'Point at an object to see which signals it comes from. A click opens them in the list, and from there they go into the graph.',
+      'Click the name of an input, such as **Speed**, for its specification: definition, unit, range and values. Choose the signal that fits to it.',
+      '**Large window** above the list of signals shows all inputs in several columns. **Find an input or a signal** shows only those that fit.',
       '**Save mapping** gives a table for Excel with every input. Write the names of your signals in it, then use **Load mapping**. One row with `Obj{n}_DistX` is enough for all objects.',
       'For other road users, open **Other road users** under **Signals** and choose the signals of one object. The other objects are found by their names.',
       '**Functions of the car** has ACC, AEB, FCW, blind spot warning and others. What they do at P1 is written in the picture, and a warning lights up at its side of the car.',
