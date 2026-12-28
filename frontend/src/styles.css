@@ -240,10 +240,26 @@ button.danger { background: var(--critical-soft); border-color: var(--critical);
 .ai-token .promise h3 { font-size: 14px; font-weight: 600; }
 .ai-token .promise ul { display: grid; gap: 6px; margin: 6px 0 0; padding-left: 18px; }
 .ai-token footer button { height: 32px; padding: 0 14px; }
+.about-dialog { width: 440px; }
+/* At night in both themes, as the start page, with its colors of the signals */
+.about-banner { position: relative; margin: 0 -20px; padding: 40px 20px 34px; overflow: hidden; color: #c5ced7; background: linear-gradient(#05070a, #0b1117 45%, #1d2933); }
+.about-banner svg { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .75; mask-image: linear-gradient(to right, transparent 52%, #000 88%); }
+@media (max-width: 480px) { .about-banner svg { opacity: .3; } } /* they are behind the name there */
+.about-banner .curve-1 { stroke: #338ced; }
+.about-banner .curve-2 { stroke: #e76624; }
+.about-banner .curve-3 { stroke: #eb6263; }
+.about-banner p { position: relative; font-size: 15px; }
+.about-banner .tool { margin-bottom: 6px; color: #fff; font: 400 30px/1.2 Michroma, var(--font); letter-spacing: .1em; text-transform: uppercase; }
+.about-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 24px; margin: 20px 0; font-size: 15px; overflow-wrap: anywhere; }
+.about-facts dd { grid-column: 2; margin: 0; }
+.about-facts dd + dd { margin-top: -6px; } /* people of one list */
+.about-facts dt { color: var(--text-2); }
+.about-facts b { font-weight: 600; }
+.dialog.about-dialog footer { justify-content: flex-end; padding-top: 14px; border-top: 1px solid var(--line); }
 .account-mail { display: grid; gap: 5px; margin: 0; border: 0; }
 .account-mail legend { float: left; padding: 0; overflow-wrap: anywhere; } /* so that the line above it is not cut */
 .account-mail legend + * { clear: both; }
-.account footer { display: flex; }
+.account footer { display: flex; gap: 8px; }
 .account footer button { flex: 1; }
 .notifications header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; height: 42px; padding: 0 14px; background: var(--chrome); border-bottom: 1px solid var(--line); }
 .notifications h2 { font-size: 16px; font-weight: 600; }
@@ -503,11 +519,14 @@ button.danger { background: var(--critical-soft); border-color: var(--critical);
 .welcome p { text-wrap: balance; color: var(--text-2); font-size: 18px; line-height: 1.4; }
 .welcome .tagline { margin-top: 0; color: var(--text); font-size: 23px; }
 .welcome .primary { height: 48px; margin-top: 14px; padding: 0 28px; font-size: 17px; }
+.login-author { position: absolute; bottom: 24px; left: clamp(24px, 6.5vw, 120px); max-width: min(420px, 100% - 120px); margin: 0; color: var(--text-2); overflow-wrap: anywhere; }
+.login-author b { color: var(--text); font-weight: 500; }
 .scene-motion { position: absolute; right: 20px; bottom: 20px; color: var(--text-2); background: none; border-color: transparent; }
 .scene-motion:hover { color: var(--text); }
 @media (max-width: 760px) {
   .login { align-items: flex-start; min-height: max(100%, 620px); padding-top: 9vh; }
   .welcome { padding: 0; }
+  .login-author { padding: 2px 8px; margin-left: -8px; background: rgb(5 7 10 / 85%); border-radius: 4px; } /* the lines of the road are behind it */
   .welcome h1 { font-size: min(11.5vw, 60px); }
 }
 

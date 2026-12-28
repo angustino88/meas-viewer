@@ -7,7 +7,7 @@ body { margin: 0; }
 .cover h1 { margin: 0 0 6mm -.04em; font: 400 47pt/1.1 Michroma; letter-spacing: .1em; text-transform: uppercase; }
 .cover p { margin: 0 0 2mm; font-size: 16pt; color: #c5ced7; }
 .cover .long { font-size: 21pt; color: #fff; }
-.cover .date { font-size: 11pt; }
+.cover .date, .cover .author { font-size: 11pt; }
 
 #contents .title, section > h1 { margin: 0 0 6mm; font-size: 25pt; line-height: 1.15; font-weight: 600; break-after: avoid; }
 #contents ol { margin: 0; padding: 0; list-style: none; columns: 2; column-gap: 12mm; }

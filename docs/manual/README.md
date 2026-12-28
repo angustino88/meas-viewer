@@ -19,6 +19,9 @@ It also needs the backend as described under **Develop** in the main README, and
 The ports 5173, 8000, 8025, 8765 and 8766 must be free. Nothing real is used: the script starts the tool with sample recordings,
 invented people, and stand-ins for the login, the AI and the mail server. Its answers in the pictures are fixed, and written in `ai.mjs`.
 
+With the variable `TOOL_AUTHOR`, the first page of the manual says who made the tool: `TOOL_AUTHOR='Alex Example; Sam Example' npm run documents`.
+On GitHub, set it under **Settings**, **Secrets and variables**, **Actions**, **Variables**. The pictures always have an invented name.
+
 GitHub builds the documents for each pull request and for `main`. Download them there: **Actions**, **Manual**, choose a
 run, **Artifacts**.
 

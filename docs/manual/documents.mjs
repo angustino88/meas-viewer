@@ -21,6 +21,7 @@ const PICTURES = join(BUILD, 'pictures')
 const TEXT_MM = 174 // width of the text on a page, as in manual.css
 const HIGH_MM = 104 // a higher picture would leave most of a page empty
 const MM = 25.4 / 96
+const AUTHOR = (process.env.TOOL_AUTHOR ?? '').split(';').map((x) => x.trim()).filter(Boolean).join(' · ') // for the first page, as on the server. Empty: no author
 const DATE = new Date().toLocaleDateString('en-GB', { dateStyle: 'long' })
 
 const manual = readFileSync(join(HERE, 'manual.md'), 'utf8')
@@ -81,7 +82,7 @@ const format = 'markdown+smart-implicit_figures+implicit_figures'
 
 // ---------------------------------------------------------------- Word: without contents, because Confluence and Word make their own
 const docx = join(BUILD, 'Meadas-manual.docx')
-pandoc(text.replace('kind: User manual', `date: User manual, ${DATE}`), '-f', format, '-o', docx, '--reference-doc', 'word-template.docx', '--number-sections')
+pandoc(text.replace('kind: User manual', `${AUTHOR && `author: ${JSON.stringify(`Developed by ${AUTHOR.replace(/[^\p{L}\p{N}\s]/gu, '\\$&')}`)}\n`}date: User manual, ${DATE}`), '-f', format, '-o', docx, '--reference-doc', 'word-template.docx', '--number-sections')
 
 // ---------------------------------------------------------------- PDF
 const css = (name) => pathToFileURL(join(HERE, name))
@@ -89,6 +90,7 @@ const font = (path) => pathToFileURL(join(HERE, '..', '..', 'frontend', 'node_mo
 const head = (style, title) => `<!doctype html><html lang="en"><meta charset="utf-8"><title>${title}</title>
 ${['barlow-semi-condensed/400.css', 'barlow-semi-condensed/400-italic.css', 'barlow-semi-condensed/500.css', 'barlow-semi-condensed/600.css', 'michroma/latin-400.css'].map((x) => `<link rel="stylesheet" href="${font(x)}">`).join('\n')}
 <link rel="stylesheet" href="${css(style)}">`
+const escaped = (text) => text.replace(/[&<>]/g, (x) => `&#${x.charCodeAt(0)};`)
 const picture = (name) => pathToFileURL(join(PICTURES, `${name}.png`))
 
 const browser = await chromium.launch()
@@ -106,7 +108,7 @@ async function print(path, places = []) {
 const body = pandoc(text, '-f', format, '-t', 'html5', '--number-sections', '--section-divs')
 const file = join(BUILD, 'manual.html')
 writeFileSync(file, `${head('manual.css', 'Meadas, user manual')}
-<header class="cover" style="background-image: url('${picture('cover')}')"><h1>Meadas</h1><p class="long">Measurement Data Analysis System</p><p>User manual</p><p class="date">${DATE}</p></header>
+<header class="cover" style="background-image: url('${picture('cover')}')"><h1>Meadas</h1><p class="long">Measurement Data Analysis System</p><p>User manual</p><p class="date">${DATE}</p>${AUTHOR && `<p class="author">Developed by ${escaped(AUTHOR)}</p>`}</header>
 <nav id="contents"><p class="title">Contents</p><ol></ol></nav>
 ${body}`)
 await page.goto(pathToFileURL(file).href)

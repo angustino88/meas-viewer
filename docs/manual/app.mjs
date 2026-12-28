@@ -70,6 +70,7 @@ export async function start(folder) {
     EMAIL_USE_TLS: 'false',
     DEFAULT_FROM_EMAIL: 'Meadas <meadas@example.com>',
     PUBLIC_URL: WEB,
+    TOOL_AUTHOR: 'Alex Example; Sam Example', // invented like all people, whatever this computer has set
     NO_PROXY: 'localhost,127.0.0.1',
     no_proxy: 'localhost,127.0.0.1',
     TZ: 'UTC',

@@ -25,6 +25,7 @@ x-backend: &backend
     JOB_BACKEND: celery
     DATA_DIR: /data
     EXAMPLES: ${EXAMPLES:-true}
+    TOOL_AUTHOR: ${TOOL_AUTHOR:-}
     EXPIRE_DAYS: ${EXPIRE_DAYS:-14}
     TRASH_DAYS: ${TRASH_DAYS:-7}
     ARCHIVE_DAYS: ${ARCHIVE_DAYS:-0}

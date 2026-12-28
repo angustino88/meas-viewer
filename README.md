@@ -113,6 +113,18 @@ Put `--processes 2` after `loadtest` for another number of `API_PROCESSES`. Allo
 `docker-compose.loadtest.yml`. The browser, Nginx and the network are not part of it. **Memory** is without the files that Linux keeps in it, such as the unpacked samples.
 The test itself is in `backend/tests/load.py`.
 
+### The authors
+
+`TOOL_AUTHOR` in `.env` is who made the tool. It is empty at first, and then nothing is shown. Write several people with `;` between them, up to 1000 characters
+on one line. A comma belongs to the person, for example for a department: `TOOL_AUTHOR=Alex Example, Vehicle Measurement; Sam Example`. Users see them in this order after "Developed by":
+
+- at the bottom of the start page, which everybody who can open the address can read, also without a login. From five people on, the first three are there, and how many more there are,
+- in **About Meadas**, behind the own name at the top right, together with the version, which is the day and time of the build. All people are there, each on an own line,
+- below the title of the **Manual** in the tool, also when it is printed.
+
+Run `docker compose up -d` after a change. The manual as a PDF or Word file gets the people on its first page when `TOOL_AUTHOR` is set where it
+is built, see [docs/manual/README.md](docs/manual/README.md).
+
 ## Login and HTTPS
 
 1. **App registration** in the Microsoft Entra admin center:

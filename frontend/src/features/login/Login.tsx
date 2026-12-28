@@ -5,6 +5,7 @@ import type { AuthConfig } from '../../api/types'
 import { loadSettings, sendSettings } from '../../shared/settings'
 import { useTitle } from '../../shared/title'
 import { Notice, Spinner } from '../../shared/ui'
+import { shortLine } from '../account/authors'
 import { MOST_SIGNALS, useWorkspace } from '../workspace/store'
 import { DriveScene } from './DriveScene'
 import { finishLogin, startLogin } from './entra'
@@ -18,10 +19,14 @@ const readMe = async () => {
 const ME = { queryKey: ['me'], queryFn: readMe, staleTime: Infinity, retry: false }
 export const useMe = () => useQuery(ME)
 
+const CONFIG = { queryKey: ['auth-config'], queryFn: api.authConfig, staleTime: Infinity }
+/** Who made the tool, from the settings of the server. Empty when it does not say so. */
+export const useAuthors = () => useQuery(CONFIG).data?.authors ?? []
+
 /** Shows the app to signed-in users only. */
 export function LoginGate({ children }: { children: ReactNode }) {
   const client = useQueryClient()
-  const config = useQuery({ queryKey: ['auth-config'], queryFn: api.authConfig, staleTime: Infinity })
+  const config = useQuery(CONFIG)
   const login = useQuery({
     queryKey: ['finish-login'],
     queryFn: () => finishLogin(config.data!),
@@ -72,6 +77,7 @@ function LoginPage({ config, error }: { config: AuthConfig; error?: string }) {
           Sign in with Microsoft
         </button>
       </div>
+      {config.authors.length > 0 && <p className="login-author">Developed by <b>{shortLine(config.authors)}</b></p>}
     </main>
   )
 }

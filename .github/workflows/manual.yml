@@ -48,6 +48,8 @@ jobs:
         working-directory: docs/manual
       - run: npm run build
         working-directory: docs/manual
+        env:
+          TOOL_AUTHOR: ${{ vars.TOOL_AUTHOR }}
       - uses: actions/upload-artifact@v4
         with:
           name: Meadas-manual

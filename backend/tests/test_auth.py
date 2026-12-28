@@ -8,6 +8,7 @@ from conftest import API, upload, wait_for
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 from app.core.config import Settings, get_settings
 from app.core.db import session_scope
@@ -58,6 +59,20 @@ def sign_in(name="Ann", secret=None, role=SystemRole.MEMBER, **claims):
         with session_scope() as s:
             s.get(User, r.json()["user"]["id"]).role = role
     return b
+
+
+def test_the_start_page_gets_the_authors(entra, monkeypatch):
+    def authors(setting):
+        monkeypatch.setattr(entra, "tool_author", Settings(tool_author=setting).tool_author)
+        return browser().get(f"{API}/auth/config").json()["authors"]
+
+    assert authors("") == authors(" ; ") == []  # nothing is shown
+    assert authors("  Ann Example ") == ["Ann Example"]
+    # A comma belongs to the person
+    assert authors("Ann Example, Testing;Bob Example ;") == ["Ann Example, Testing", "Bob Example"]
+    for wrong in ("x" * 1001, "Ann\nExample"):
+        with pytest.raises(ValidationError):
+            Settings(tool_author=wrong)
 
 
 def test_every_endpoint_needs_a_login(entra):

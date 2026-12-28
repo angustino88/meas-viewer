@@ -75,7 +75,7 @@ async function signedOut({ page }, width, height) {
 }
 async function cover(t, width, height) {
   const { page } = await signedOut(t, width, height)
-  await page.addStyleTag({ content: '.welcome, .scene-motion { visibility: hidden }' })
+  await page.addStyleTag({ content: '.welcome, .login-author, .scene-motion { visibility: hidden }' })
   return { page }
 }
 
@@ -1002,6 +1002,14 @@ export const SCENES = {
     await page.locator('.account-used').waitFor()
     await page.locator('.account-mail').waitFor()
     return { page, ...(await t.aroundIn(page, ['.account-button', '.account'], 14)) }
+  },
+  about: async ({ page, files, size, dialog }) => {
+    await size(1240, 700)
+    await files('drives')
+    await page.locator('.account-button').click()
+    await page.getByRole('button', { name: 'About Meadas' }).click()
+    await page.waitForSelector('.about-dialog[open]')
+    return dialog()
   },
   'ai-token': async ({ page, size, around }) => {
     await size(1240, 700)
