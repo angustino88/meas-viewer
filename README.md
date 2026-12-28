@@ -116,10 +116,10 @@ The test itself is in `backend/tests/load.py`.
 ### The author
 
 `TOOL_AUTHOR` in `.env` is the name of who made the tool, up to 100 characters on one line. It is empty at first, and then nothing is shown. With a name, for example
-`TOOL_AUTHOR=Alex Example`, users see "Created by Alex Example":
+`TOOL_AUTHOR=Alex Example`, users see "Developed by Alex Example":
 
 - at the bottom of the start page, which everybody who can open the address can read, also without a login,
-- in **About Meadas**, behind the own name at the top right,
+- in **About Meadas**, behind the own name at the top right, together with the version, which is the day and time of the build,
 - below the title of the **Manual** in the tool, also when it is printed.
 
 Run `docker compose up -d` after a change. The manual as a PDF or Word file gets the name on its first page when `TOOL_AUTHOR` is set where it

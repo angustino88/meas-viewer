@@ -82,7 +82,7 @@ const format = 'markdown+smart-implicit_figures+implicit_figures'
 
 // ---------------------------------------------------------------- Word: without contents, because Confluence and Word make their own
 const docx = join(BUILD, 'Meadas-manual.docx')
-pandoc(text.replace('kind: User manual', `${AUTHOR && `author: ${JSON.stringify(`Created by ${AUTHOR.replace(/[^\p{L}\p{N}\s]/gu, '\\$&')}`)}\n`}date: User manual, ${DATE}`), '-f', format, '-o', docx, '--reference-doc', 'word-template.docx', '--number-sections')
+pandoc(text.replace('kind: User manual', `${AUTHOR && `author: ${JSON.stringify(`Developed by ${AUTHOR.replace(/[^\p{L}\p{N}\s]/gu, '\\$&')}`)}\n`}date: User manual, ${DATE}`), '-f', format, '-o', docx, '--reference-doc', 'word-template.docx', '--number-sections')
 
 // ---------------------------------------------------------------- PDF
 const css = (name) => pathToFileURL(join(HERE, name))
@@ -108,7 +108,7 @@ async function print(path, places = []) {
 const body = pandoc(text, '-f', format, '-t', 'html5', '--number-sections', '--section-divs')
 const file = join(BUILD, 'manual.html')
 writeFileSync(file, `${head('manual.css', 'Meadas, user manual')}
-<header class="cover" style="background-image: url('${picture('cover')}')"><h1>Meadas</h1><p class="long">Measurement Data Analysis System</p><p>User manual</p><p class="date">${DATE}</p>${AUTHOR && `<p class="author">Created by ${escaped(AUTHOR)}</p>`}</header>
+<header class="cover" style="background-image: url('${picture('cover')}')"><h1>Meadas</h1><p class="long">Measurement Data Analysis System</p><p>User manual</p><p class="date">${DATE}</p>${AUTHOR && `<p class="author">Developed by ${escaped(AUTHOR)}</p>`}</header>
 <nav id="contents"><p class="title">Contents</p><ol></ol></nav>
 ${body}`)
 await page.goto(pathToFileURL(file).href)

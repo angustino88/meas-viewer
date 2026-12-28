@@ -61,7 +61,7 @@ export default function ManualPage({ section }: { section?: string }) {
         </aside>
         <article>
           <div className="manual-head">
-            <div><h2>User manual</h2>{author && <p className="muted">Meadas, created by {author}</p>}</div>
+            <div><h2>User manual</h2>{author && <p className="muted">Developed by {author}</p>}</div>
             <button type="button" title="On paper, or as a PDF file" onClick={() => printPage(page.current!)}><Icon name="download" /> Print or save as PDF</button>
           </div>
           {SECTIONS.map((s) => {

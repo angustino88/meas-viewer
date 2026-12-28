@@ -240,13 +240,21 @@ button.danger { background: var(--critical-soft); border-color: var(--critical);
 .ai-token .promise h3 { font-size: 14px; font-weight: 600; }
 .ai-token .promise ul { display: grid; gap: 6px; margin: 6px 0 0; padding-left: 18px; }
 .ai-token footer button { height: 32px; padding: 0 14px; }
-.about-dialog { width: 400px; }
-.about-dialog header { margin-bottom: 0; }
-.about-tool { display: grid; justify-items: center; padding: 14px 0 6px; text-align: center; }
-.about-tool > svg { color: var(--on-text); }
-.about-tool .tool { margin: 6px 0 4px; font: 400 28px/1.2 Michroma, var(--font); letter-spacing: .1em; text-indent: .1em; text-transform: uppercase; }
-.about-tool .author { display: grid; gap: 2px; width: 100%; margin: 22px 0 18px; padding-top: 18px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
-.about-tool .author b { font-size: 20px; font-weight: 600; line-height: 1.3; }
+.about-dialog { width: 440px; }
+/* At night in both themes, as the start page, with its colors of the signals */
+.about-banner { position: relative; margin: 0 -20px; padding: 40px 20px 34px; overflow: hidden; color: #c5ced7; background: linear-gradient(#05070a, #0b1117 45%, #1d2933); }
+.about-banner svg { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .75; mask-image: linear-gradient(to right, transparent 52%, #000 88%); }
+@media (max-width: 480px) { .about-banner svg { opacity: .3; } } /* they are behind the name there */
+.about-banner .curve-1 { stroke: #338ced; }
+.about-banner .curve-2 { stroke: #e76624; }
+.about-banner .curve-3 { stroke: #eb6263; }
+.about-banner p { position: relative; font-size: 15px; }
+.about-banner .tool { margin-bottom: 6px; color: #fff; font: 400 30px/1.2 Michroma, var(--font); letter-spacing: .1em; text-transform: uppercase; }
+.about-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 24px; margin: 20px 0; font-size: 15px; overflow-wrap: anywhere; }
+.about-facts dt { color: var(--text-2); }
+.about-facts dd { margin: 0; }
+.about-facts b { font-weight: 600; }
+.dialog.about-dialog footer { justify-content: flex-end; padding-top: 14px; border-top: 1px solid var(--line); }
 .account-mail { display: grid; gap: 5px; margin: 0; border: 0; }
 .account-mail legend { float: left; padding: 0; overflow-wrap: anywhere; } /* so that the line above it is not cut */
 .account-mail legend + * { clear: both; }

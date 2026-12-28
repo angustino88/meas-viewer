@@ -76,7 +76,7 @@ function LoginPage({ config, error }: { config: AuthConfig; error?: string }) {
           Sign in with Microsoft
         </button>
       </div>
-      {config.author && <p className="login-author">Created by <b>{config.author}</b></p>}
+      {config.author && <p className="login-author">Developed by <b>{config.author}</b></p>}
     </main>
   )
 }
