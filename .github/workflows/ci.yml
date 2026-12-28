@@ -67,7 +67,8 @@ jobs:
         run: |
           sed -i 's/mem_limit: .*/mem_limit: 2g/' docker-compose.dev.yml
           docker compose up --build --detach --wait --wait-timeout 300 web worker-heavy worker-light beat
-          curl --fail --silent http://localhost:8080/ > /dev/null
+          # Compose does not wait for nginx, which can still be starting and then resets the connection.
+          curl --retry 10 --retry-delay 1 --retry-all-errors --fail --silent --show-error http://localhost:8080/ > /dev/null
           curl --fail http://localhost:8080/api/v1/auth/config
           # A normal browser request on a non-standard port must pass the origin check (403), and
           # is then asked to sign in (401).
@@ -106,6 +107,7 @@ jobs:
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -keyout certs/company.key -out certs/company.pem
           chmod 644 certs/company.key
           docker compose up --detach --wait --wait-timeout 300 web
+          curl -k --retry 10 --retry-delay 1 --retry-all-errors --fail --silent --show-error https://localhost/ > /dev/null # as above
           test "$(curl -k -s -o /dev/null -w '%{http_code}' https://localhost/api/v1/measurements)" = 401
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost/)" = 301
       - if: failure()
