@@ -140,7 +140,7 @@ export function chooseCode(workspace: string, id: string) {
 
 // As on the server, which checks them again. What is left out here never leaves this computer.
 const TYPES = new Set('c h cc cpp cxx hh hpp hxx inl inc s asm py m txt md rst cmake mk cfg ini json yaml yml xml a2l ld dbc rs java cs'.split(' '))
-const FOLDERS = new Set(['.git', '.svn', '.hg', 'node_modules', '__pycache__', '.venv', '.idea', '.vs'])
+export const FOLDERS = new Set(['.git', '.svn', '.hg', 'node_modules', '__pycache__', '.venv', '.idea', '.vs'])
 const SECRET = /(^|\/)(\.env[^/]*|id_rsa[^/]*|id_ed25519[^/]*|\.netrc|\.npmrc|[^/]*(secret|credential|passwor)[^/]*\.(txt|json|ya?ml|ini|cfg|xml))$/i
 const MOST_FILE = 2_000_000
 export const MOST_ZIP = 50_000_000

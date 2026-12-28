@@ -286,7 +286,7 @@ button.danger { background: var(--critical-soft); border-color: var(--critical);
 .files main { display: grid; gap: 14px; max-width: 1240px; margin: 0 auto; padding: 26px 20px; }
 .files-head { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
 .files-head h2 { font-size: 24px; line-height: 1.2; }
-.files-head .search { width: 230px; }
+.files-head .search { flex: 1000 1 130px; max-width: 230px; }
 .files-head button, .files-head input:not([type='file']) { height: 32px; }
 .space-button { max-width: 420px; padding: 0 6px; margin-left: -6px; background: none; border-color: transparent; font-size: 24px; font-weight: inherit; }
 .files-head .space-button { height: 36px; }

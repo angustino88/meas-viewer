@@ -2029,7 +2029,7 @@ The answer and its report show the text of the field.
 
 ### Source code
 
-**Source code** in **Assistant**, or under **Share**, has the software of the control units of a workspace. With it, the assistant can say whether a problem is in the software, and in which line.
+**Source code** above the list of files, or in **Assistant**, has the software of the control units of a workspace. With it, the assistant can say whether a problem is in the software, and in which line.
 It works as in an editor with an own AI: nothing is sent anywhere when the code is imported, and the AI at `AI_BASE_URL` searches it and only gets the parts that it asks for. This is off until an
 administrator sets `AI_SOURCE_CODE`. Without it, or without an AI, people can still import, search and read code.
 

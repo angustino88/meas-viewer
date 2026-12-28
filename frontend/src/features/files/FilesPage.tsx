@@ -11,6 +11,8 @@ import { isVideo } from '../../shared/videos'
 import { openAnswer } from '../assistant/assistant'
 import { CheckCell } from '../checks/CheckCell'
 import { ChecksDialog } from '../checks/ChecksDialog'
+import type { CodeView } from '../code/code'
+import { CodeDialog, ImportState } from '../code/CodeDialog'
 import { FeedbackButton } from '../feedback/FeedbackButton'
 import { Guide } from '../guide/Guide'
 import { liveAddress } from '../live/state'
@@ -26,7 +28,7 @@ import { canEdit, choose as chooseSpace, currentOf, EVERYONE, examplesOf, inSpac
 import { closeDeleted, openFile } from '../workspace/openFiles'
 import { useLayout } from '../workspace/shortcuts'
 import { nameOnly, origin } from './archive'
-import { droppedFiles } from './dropped'
+import { type Chosen, droppedWithCode, sorted } from './dropped'
 import { DropPlace, ExamplesCard, FolderDialog, FolderIcon, Folders, FolderTag } from './Folders'
 import { drag, listed, useFolders } from './folders'
 import { FilterBar, sortBy, useFileList } from './FilterBar'
@@ -81,9 +83,15 @@ export function FilesPage({ at }: { at: Place | null }) {
   const [dialog, setDialog] = useState<'checks' | 'trash' | null>(null)
   useEffect(() => useUploads.setState({ open: false }), []) // this page always shows the list
 
-  async function start(list: File[] | Promise<File[]>) {
+  /** The window with the source code. Something new that is dropped opens it anew. */
+  const [code, setCode] = useState<{ view: CodeView; key: number; open: boolean }>({ view: { show: 'list' }, key: 0, open: false })
+  const showCode = (view: CodeView) => setCode((now) => ({ view, key: now.key + 1, open: true }))
+  async function start(list: Promise<Chosen>) {
     if (!space) return
-    setProblems(editable ? await addFiles(await list, space.id, folder?.id ?? null) : [`you can only view “${space.name}”`])
+    if (!editable) return setProblems([`you can only view “${space.name}”`])
+    const { files, code } = await list
+    if (code.length) showCode({ show: 'add', files: code })
+    setProblems(await addFiles(files, space.id, folder?.id ?? null))
   }
 
   // Uploads of this tab have their own row until the server is done with them.
@@ -136,7 +144,7 @@ export function FilesPage({ at }: { at: Place | null }) {
     <div className={`files ${over ? 'over' : ''}`}
       onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(editable) } }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false) }}
-      onDrop={(e) => { e.preventDefault(); setOver(false); start(droppedFiles(e.dataTransfer)) }}>
+      onDrop={(e) => { e.preventDefault(); setOver(false); void start(droppedWithCode(e.dataTransfer)) }}>
       <header className="appbar">
         <Brand />
         <span className="spacer" />
@@ -154,16 +162,17 @@ export function FilesPage({ at }: { at: Place | null }) {
           {space && space !== examples && <button type="button" onClick={() => setSettings(true)}><Icon name="share" /> {!space.mine ? (space.role === 'owner' ? `Workspace of ${space.owner}` : `Shared by ${space.owner}`) : space.members ? `Shared with ${space.members}` : 'Share'}</button>}
           {space && <button type="button" title="What is checked in every new recording" onClick={() => setDialog('checks')}><Icon name="checks" /> Checks</button>}
           {space && <button type="button" title="Open and compare DBC, ARXML, KCD and SYM files" onClick={() => { location.hash = '#/databases' }}><Icon name="table" /> Databases</button>}
+          {space && (editable || space === examples) && <button type="button" title="The software of the control units. The assistant reads it to find out why something has happened" onClick={() => showCode({ show: 'list' })}><Icon name="command" /> Source code</button>}
           <label className="search">
             <Icon name="search" />
-            <input type="search" placeholder={folders.data?.length ? 'Search all folders' : 'Search files'} aria-label="Search files" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <input type="search" placeholder={folders.data?.length ? 'Search all files' : 'Search files'} aria-label="Search files" value={search} onChange={(e) => setSearch(e.target.value)} />
           </label>
           <span className="spacer" />
           {usage.data && <Capacity usage={usage.data} space={space} />}
           {editable && !folder && <button type="button" title="Folders have a color and tags. Everybody in this workspace sees them" onClick={() => setMaking({ of: 'new', ids: [] })}><Icon name="folder" /> New folder</button>}
           <button type="button" className="primary" disabled={!editable} title={editable ? undefined : 'You can only view these recordings'} onClick={choose}><Icon name="upload" /> Upload</button>
           <input ref={input} type="file" multiple hidden accept={ACCEPT}
-            onChange={(e) => { start([...(e.target.files ?? [])]); e.target.value = '' }} />
+            onChange={(e) => { void start(sorted([...(e.target.files ?? [])])); e.target.value = '' }} />
         </div>
 
         <MembershipNotice />
@@ -198,6 +207,7 @@ export function FilesPage({ at }: { at: Place | null }) {
         {bulk.error && <Notice tone="error">{bulk.error.message}</Notice>}
 
         <UploadList />
+        {space && <ImportState space={space.id} />}
         {space && rows && shown && <Folders pinned={examples && space !== examples && !folder && !search && !tag && !filtered && <ExamplesCard space={examples} open={() => { location.hash = placeAddress(examples.id) }} />} folders={shown.folders} all={folder && !search ? [] : folders.data ?? []} files={fitting!} tag={tag} setTag={setTag} open={go} edit={editable ? (f) => setMaking({ of: f, ids: [] }) : null} put={put} />}
         {rows && found && (rows.length > 1 || filtered) && <FilterBar files={folder && !search ? rows.filter((m) => m.folder_id === folder.id) : rows} found={found.length} filter={filter} setFilter={(to) => useFileList.setState({ filter: to })} sorting={sorting} setSorting={sortBy} />}
         {selected.length > 0 && <SelectionBar files={selected} folders={folders.data?.filter((f) => f.id !== folder?.id) ?? []} targets={targets} busy={bulk.isPending} act={act} newFolder={() => setMaking({ of: 'new', ids: selected.map((m) => m.id) })} clear={() => setChosenIds(new Set())} />}
@@ -206,7 +216,7 @@ export function FilesPage({ at }: { at: Place | null }) {
           <button type="button" className="first-file" onClick={choose}>
             <Icon name="upload" size={28} />
             <strong>{folder ? 'This folder is empty. Drop a recording here, or click to choose one' : 'Drop a recording here, or click to choose one'}</strong>
-            <span>MF4, MDF, BLF, ASC or ByteSoup (BS), up to {limit}, also in ZIP files and whole folders. A video with the same name as a recording goes to it. DBC, ARXML, KCD and SYM files go to the library of this workspace.</span>
+            <span>MF4, MDF, BLF, ASC or ByteSoup (BS), up to {limit}, also in ZIP files and whole folders. A video with the same name as a recording goes to it. DBC, ARXML, KCD and SYM files go to the library of this workspace. The folder or ZIP file with the software of a control unit is imported as source code.</span>
           </button>
         ) : found && !(found.length === 0 && shown!.folders.length > 0) && (
           <table className="file-table">
@@ -224,13 +234,14 @@ export function FilesPage({ at }: { at: Place | null }) {
           </table>
         )}
         {space !== examples && <p className="muted hint">
-          Drop files or folders anywhere on this page to upload them. A ZIP uploads faster and can hold several recordings. You can work with other recordings meanwhile. They are deleted {days} days after they were last opened, so keep your originals. What you delete yourself can be restored for {usage.data?.trash_days ?? 7} days.
+          Drop files or folders anywhere on this page to upload them, also a folder with source code. A ZIP uploads faster and can hold several recordings. You can work with other recordings meanwhile. They are deleted {days} days after they were last opened, so keep your originals. What you delete yourself can be restored for {usage.data?.trash_days ?? 7} days.
         </p>}
       </main>
       <Guide />
       {space && <FolderDialog of={making?.of ?? null} workspace={space.id} all={folders.data ?? []} onClose={() => setMaking(null)}
         done={(f) => { if (f && making?.ids.length) put(making.ids, f); if (!f && folder) go(null) }} />}
       {space && <SpaceDialog space={space} open={settings} onClose={() => setSettings(false)} />}
+      {space && <CodeDialog key={`${space.id}-${code.key}`} space={space} edit={editable} open={code.open} start={code.view} onClose={() => setCode((now) => ({ ...now, open: false }))} />}
       {space && <ChecksDialog space={space} open={dialog === 'checks'} onClose={() => setDialog(null)} />}
       <TrashDialog open={dialog === 'trash'} onClose={() => setDialog(null)} />
       <UndoBar />

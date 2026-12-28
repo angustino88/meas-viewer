@@ -194,7 +194,7 @@ To find a recording among many, see [Filter and sort](#filter-files).
 
 ## Upload {#upload}
 
-Click **Upload** and choose one or more files, or drop files and whole folders on the page. Two files are sent at the same time, and the others wait. You can work with other recordings meanwhile: the button at the top of every page shows the progress.
+Click **Upload** and choose one or more files, or drop files and whole folders on the page. A folder or ZIP file with the software of a control unit is not a recording: Meadas opens the import for it, see [Debug with the source code](#assistant-code). Two files are sent at the same time, and the others wait. You can work with other recordings meanwhile: the button at the top of every page shows the progress.
 
 ![Recordings on their way to the server](upload.png)
 
@@ -1654,7 +1654,7 @@ The code belongs to a workspace, like the recordings. Import it once, and use it
 
 **Import the software once:**
 
-1. Click **Source code** in **Assistant**, or under **Share** of the workspace.
+1. Click **Source code** above the list of files, or in **Assistant**.
 2. Click **Import a folder**, and choose the folder of the project. **Import a ZIP file** does the same with a ZIP.
 3. Enter **Project** and **Version**. Take the version that was in the vehicle when it was recorded.
 4. Click **Import**. Keep the page open until it says that the version was imported.

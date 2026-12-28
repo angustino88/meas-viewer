@@ -123,7 +123,8 @@ function Version({ space, x, open, compare }: { space: string; x: CodeVersion; o
   )
 }
 
-function ImportState({ space }: { space: string }) {
+/** How far the import is. Also on the page with all files */
+export function ImportState({ space }: { space: string }) {
   const now = useImporting((s) => s.now)
   if (!now || now.space !== space) return null
   return (
@@ -131,10 +132,10 @@ function ImportState({ space }: { space: string }) {
       {now.running ? (
         <>
           <progress value={now.sent} max={now.of} />
-          <span>{now.sent < now.of ? `Importing ${now.name}: ${formatCount(now.sent)} of ${count(now.of, 'file')}` : `Reading ${now.name}`}{now.waiting && '. Waiting for the connection'}</span>
+          <span>{now.sent < now.of ? `Importing the source code ${now.name}: ${formatCount(now.sent)} of ${count(now.of, 'file')}` : `Reading ${now.name}`}{now.waiting && '. Waiting for the connection'}</span>
           <button type="button" onClick={stopImport}>Stop</button>
         </>
-      ) : now.error ? <Notice tone="error">{now.error}</Notice> : <span><Icon name="check" size={14} /> {now.name} was imported.</span>}
+      ) : now.error ? <Notice tone="error">{now.error}</Notice> : <span><Icon name="check" size={14} /> The source code {now.name} was imported.</span>}
       {!now.running && <IconButton icon="close" label="Close this message" onClick={closeImport} />}
     </div>
   )
@@ -145,7 +146,8 @@ function Add({ space, files, done }: { space: string; files: File[]; done: () =>
   const found = useMemo(() => (zip ? { files, others: 0, secret: 0, large: 0 } : usable(files)), [files, zip])
   const [about, setAbout] = useState(() => guess(files))
   const large = zip && files[0]!.size > MOST_ZIP
-  const ready = !!about.project.trim() && !!about.version.trim() && found.files.length > 0 && !large
+  const running = useImporting((s) => s.now?.running)
+  const ready = !running && !!about.project.trim() && !!about.version.trim() && found.files.length > 0 && !large
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!ready) return
@@ -159,6 +161,7 @@ function Add({ space, files, done }: { space: string; files: File[]; done: () =>
       <p>{zip ? <><b>{files[0]!.name}</b>, {formatBytes(files[0]!.size)}</> : <><b>{count(found.files.length, 'source file')}</b>, {formatBytes(found.files.reduce((sum, f) => sum + f.size, 0))}</>}</p>
       {left.length > 0 && <p className="muted small">These stay on your computer: {left.join(', ')}.</p>}
       {!found.files.length && <Notice tone="error">There are no source files in this folder.</Notice>}
+      {running && <Notice tone="warning">Another version is being imported. Wait until it is finished.</Notice>}
       {large && <Notice tone="error">A ZIP file can have {MOST_ZIP / 1e6} MB. Unpack it, and import the folder instead.</Notice>}
       <label>Project<input required maxLength={100} value={about.project} placeholder="Brake control unit" onChange={(e) => setAbout({ ...about, project: e.target.value })} /></label>
       <label>Version<input required maxLength={100} value={about.version} placeholder="2.4.1, or the commit" onChange={(e) => setAbout({ ...about, version: e.target.value })} /></label>
