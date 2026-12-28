@@ -1432,65 +1432,94 @@ def pdus_of(channel: int, name: str, find: Find) -> Callable[[pa.Table, _Rows], 
     return rows_of
 
 
-def try_formula(
-    path: Path,
-    choose: Callable[[pa.Table, _Rows], _Rows | None],
-    own: OwnChecksum,
-    message: Message,
-) -> dict:
-    """How many frames of the recording fit, with some of them as an example."""
-    file = pq.ParquetFile(path, memory_map=True)
-    total = file.metadata.num_row_groups
-    spread = np.unique(np.linspace(0, total - 1, min(total, SAMPLE_BATCHES)).astype(int)).tolist()
-    order = [*spread, *(i for i in range(total) if i not in set(spread))][:MOST_READ]
-    rows: list[tuple[int, bytes, int, int]] = []
-    right = left = 0
-    problem = None
-    for n, table in enumerate(batches(file, [*BASE, "data"], lambda _: None, order)):
-        if left >= TRIED or (n >= len(spread) and left >= LEAST_FRAMES):
-            break
-        chosen = choose(table, _Rows(table["t_ns"].to_numpy(), *binary(_data(table))))
+class Trial:
+    """Tries a formula with some frames of a recording, before it is saved."""
+
+    def __init__(
+        self,
+        choose: Callable[[pa.Table, _Rows], _Rows | None],
+        own: OwnChecksum,
+        message: Message,
+    ) -> None:
+        self.choose, self.own, self.message = choose, own, message
+        self.rows: list[tuple[int, bytes, int, int]] = []
+        self.right = self.left = 0
+        self.problem: str | None = None
+
+    def add(self, table: pa.Table, every: _Rows, most: int) -> None:
+        chosen = self.choose(table, every)
         if chosen is None or not len(chosen.t):
-            continue
-        most = TRIED // len(spread) if n < len(spread) else TRIED
+            return
         chosen = chosen.of(np.arange(min(len(chosen.t), most)))
-        t = chosen.t
-        data, sizes = chosen.payloads(max(CAN_BYTES, message.length))
-        carry = _Frames(message, data, sizes).carry(own.signal)
+        t, own = chosen.t, self.own
+        data, sizes = chosen.payloads(max(CAN_BYTES, self.message.length))
+        carry = _Frames(self.message, data, sizes).carry(own.signal)
         for size in np.unique(sizes[carry]).tolist():
             chosen = np.flatnonzero(carry & (sizes == size))
             try:
                 received, computed = own.values(data[chosen][:, :size])
             except FormulaError as e:
-                problem = str(e)
+                self.problem = str(e)
                 continue
-            left += len(chosen)
-            right += int((received == computed).sum())
+            self.left += len(chosen)
+            self.right += int((received == computed).sum())
             numbers = zip(t[chosen], data[chosen][:, :size], received, computed, strict=True)
-            rows += [(int(a), bytes(b), int(c), int(d)) for a, b, c, d in numbers]
-    if not rows:
-        problem = problem or "The recording has no frame with this signal."
-        nothing = {"frames": 0, "right": 0, "better": None, "rows": []}
-        return {"needs": own.needs(), "problem": problem, **nothing}
-    rows.sort()
-    digits = (own.signal.length + 3) // 4
-    examples = [r for r in rows if r[2] != r[3]][:SHOWN] or rows[:SHOWN]
-    return {
-        "needs": own.needs(),
-        "problem": problem,  # of frames with another length
-        "frames": left,
-        "right": right,
-        "better": None if right >= SHARE * left else _better(own, rows),
-        "rows": [
-            {
-                "t_ns": t,
-                "data": data.hex(" ").upper(),
-                "received": f"0x{received:0{digits}X}",
-                "computed": f"0x{computed:0{digits}X}",
-            }
-            for t, data, received, computed in examples
-        ],
-    }
+            self.rows += [(int(a), bytes(b), int(c), int(d)) for a, b, c, d in numbers]
+
+    def summary(self) -> dict:
+        problem = self.problem
+        if not self.rows:
+            problem = problem or "The recording has no frame with this signal."
+        return {
+            "needs": self.own.needs(),
+            "problem": problem,  # why some or all frames could not be calculated
+            "frames": self.left,
+            "right": self.right,
+            "fits": self._fits(),
+        }
+
+    def _fits(self) -> bool:
+        """Whether it is the right formula. Frames that hardly change prove nothing."""
+        if not self.left or self.right < SHARE * self.left:
+            return False
+        proof = {data: right for _, data, right, computed in self.rows if right == computed}
+        return len(proof) > LEAST_PROOF and len(set(proof.values())) >= 4
+
+    def result(self) -> dict:
+        """With some of the frames as an example."""
+        rows, own = sorted(self.rows), self.own
+        digits = (own.signal.length + 3) // 4
+        examples = [r for r in rows if r[2] != r[3]][:SHOWN] or rows[:SHOWN]
+        wrong = rows and self.right < SHARE * self.left
+        return {
+            **self.summary(),
+            "better": _better(own, rows) if wrong else None,
+            "rows": [
+                {
+                    "t_ns": t,
+                    "data": data.hex(" ").upper(),
+                    "received": f"0x{received:0{digits}X}",
+                    "computed": f"0x{computed:0{digits}X}",
+                }
+                for t, data, received, computed in examples
+            ],
+        }
+
+
+def try_formulas(path: Path, trials: list[Trial], most: int = TRIED) -> None:
+    """Reads the file once for all of them, with up to `most` frames for each one."""
+    file = pq.ParquetFile(path, memory_map=True)
+    total = file.metadata.num_row_groups
+    spread = np.unique(np.linspace(0, total - 1, min(total, SAMPLE_BATCHES)).astype(int)).tolist()
+    order = [*spread, *(i for i in range(total) if i not in set(spread))][:MOST_READ]
+    for n, table in enumerate(batches(file, [*BASE, "data"], lambda _: None, order)):
+        rare = n >= len(spread)  # only read for messages that are sent rarely
+        trials = [x for x in trials if x.left < (min(most, LEAST_FRAMES) if rare else most)]
+        if not trials:
+            break
+        every = _Rows(table["t_ns"].to_numpy(), *binary(_data(table)))
+        for x in trials:
+            x.add(table, every, most if rare else max(1, most // len(spread)))
 
 
 def _better(own: OwnChecksum, rows: list[tuple[int, bytes, int, int]]) -> str | None:

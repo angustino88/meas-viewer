@@ -1498,16 +1498,27 @@ class CheckNamesOut(CheckNamesBody):
     known: list[KnownAlgorithm]  # which cannot be changed
 
 
-class ChecksumTry(BaseModel):
+class ChecksumPlace(BaseModel):
     channel: int
     can_id: int
     extended: bool
     pdu: str | None = Field(None, max_length=200)  # the name of a PDU in this container
     signal: str = Field(max_length=200)
+
+
+class FormulaTry(BaseModel):
     formula: Formula
     values: AlgorithmValues = {}
     first: ByteNumber | None = None
     last: ByteNumber | None = None
+
+
+class ChecksumTry(ChecksumPlace, FormulaTry):
+    pass
+
+
+class ChecksumTryMany(FormulaTry):
+    places: Annotated[list[ChecksumPlace], Field(min_length=1, max_length=1000)]
 
 
 class DisplayIn(BaseModel):

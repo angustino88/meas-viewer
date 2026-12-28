@@ -695,6 +695,21 @@ export const SCENES = {
     await t.page.waitForSelector('dialog[open]')
     return t.dialog()
   },
+  'checksum-many': async (t) => {
+    await t.size(1240, 1000)
+    await t.open('checksums', { lanes: [], bottom: 'bus', list: false, panels: { bus: { view: 'checks', search: '', kind: null, channel: null, rates: {} } } })
+    await t.button('Apply an algorithm').click()
+    const dialog = t.page.locator('dialog[open]')
+    await dialog.getByLabel('Algorithm', { exact: true }).selectOption({ label: 'New algorithm …' })
+    await dialog.getByLabel('Name').fill('Supplier B, sum of half bytes')
+    await dialog.getByLabel('How it is calculated').fill('sum(nibbles(data), DataID) ^ 0x5A')
+    // As in checksums.py
+    await dialog.getByLabel('DataID', { exact: true }).fill('DoorStatus 0x21\nMirrorStatus 0x35\nSeatStatus 0x48\nWiperStatus 0x5C\nLampStatus 0x63\nWindowStatus 0x7A\nHornStatus 0x86')
+    await dialog.getByLabel('DataID', { exact: true }).evaluate((x) => { x.scrollTop = 0 })
+    await dialog.getByRole('button', { name: 'Select those that fit (7)' }).click()
+    await t.page.mouse.move(0, 0)
+    return t.dialog()
+  },
 
   // ------------------------------------------------------------------ diagnostics
   diagnostics: async (t) => {

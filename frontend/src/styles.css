@@ -987,7 +987,19 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .checksum-result .bytes { overflow: hidden; text-overflow: ellipsis; }
 .checksum-for { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; }
 .checksum-for input { width: 100%; min-width: 0; }
-.checksum-for span input { width: 44px; }
+.checksum-for span input, .many-choice span input { width: 44px; }
+.many-checksums { width: 1040px; }
+.many-checksums h3 { margin: 0; font-size: 14px; }
+.many-choice { grid-template-columns: 1fr 1fr auto; }
+.many-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.many-tools .search { flex: 0 1 260px; }
+.many-rows { min-height: 120px; max-height: 38vh; overflow: auto; border: 1px solid var(--line); border-radius: 5px; }
+.many-rows.stale td:last-child { opacity: 0.5; }
+.many-rows table { table-layout: fixed; min-width: 760px; }
+.many-rows :is(th, td) { overflow: hidden; text-overflow: ellipsis; }
+.many-rows th { z-index: 1; }
+.many-rows :is(th, td):first-child { width: 38px; padding-right: 0; }
+.many-rows tbody tr { cursor: pointer; }
 .computed-dialog { width: 640px; }
 .computed-dialog label { display: grid; gap: 3px; }
 .computed-dialog textarea { width: 100%; font-family: var(--mono); font-size: 13px; }

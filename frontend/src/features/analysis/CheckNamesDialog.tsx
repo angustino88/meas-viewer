@@ -58,7 +58,7 @@ function Form({ old, workspace, groups, done }: { old: CheckNames; workspace: st
           more: [u.algorithm, ...Object.entries(u.values).map(([name, value]) => value.includes('\n') ? `${name} from a table` : `${name} ${value}`)].join(', '),
         }))} />
       )}
-      <p className="muted small">To add an algorithm, click <b>Algorithm</b> in the row of a checksum in “Counters and CRCs”.</p>
+      <p className="muted small">To add an algorithm, click <b>Algorithm</b> in the row of a checksum in “Counters and CRCs”, or <b>Apply an algorithm</b> above the list for many messages.</p>
       <p className="muted small">A part of the name is enough. With *, HB* starts and *HB ends the name. The names hold for all your recordings. After saving you see the result of every signal.</p>
       <footer>
         <span className="error-text" role="alert">{save.error?.message}</span>
