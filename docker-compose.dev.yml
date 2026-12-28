@@ -44,6 +44,7 @@ x-backend: &backend
     EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
     EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
     EMAIL_USE_TLS: ${EMAIL_USE_TLS:-true}
+    EMAIL_USE_SSL: ${EMAIL_USE_SSL:-false}
     DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-}
     PUBLIC_URL: ${PUBLIC_URL:-}
     # The backend loads Microsoft's public keys. Set this behind a company proxy.

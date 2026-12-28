@@ -8,6 +8,7 @@ from fake_smtp import FakeSmtp
 from pydantic import SecretStr
 from test_admin import ADMIN, give, root  # noqa: F401
 from test_auth import entra, sign_in  # noqa: F401
+from test_company_ca import PEM, company  # noqa: F401
 from test_feedback import change, say, write
 from test_membership import answer, ask, visitor, waiting
 from test_workspaces import WS, add, create, me, person, share
@@ -380,6 +381,22 @@ def test_the_test_of_an_administrator(smtp, root):  # noqa: F811
     assert ann.post(f"{ADMIN}/mail/test").status_code == 403
 
 
+def test_encrypted_from_the_start(smtp, entra, monkeypatch, company, tmp_path):  # noqa: F811
+    context, root_certificate = company
+    smtp.socket = context.wrap_socket(smtp.socket, server_side=True)
+    monkeypatch.setattr(entra, "email_host", "localhost")
+    monkeypatch.setattr(entra, "email_use_ssl", True)
+    test = mail.Mail("1", "ann@example.com", "Test", "Test", "", "#/")
+    with pytest.raises(mail.MailFailed, match="(?i)certificate"):
+        mail.send(test)  # nobody trusts this server
+    assert not smtp.mails
+    file = tmp_path / "company.crt"
+    file.write_bytes(root_certificate.public_bytes(PEM))
+    monkeypatch.setattr(entra, "ca_file", file)
+    mail.send(test)
+    assert [m["To"] for m in smtp.mails] == ["ann@example.com"]
+
+
 def test_the_settings():
     good = {
         "email_host": "mail.example.com", "default_from_email": "Meadas <a@example.com>",
@@ -387,11 +404,14 @@ def test_the_settings():
     }  # fmt: skip
     Settings(**good).check_mail()
     Settings(**good, email_host_user="a", email_host_password=SecretStr("b")).check_mail()
+    ssl = {"email_use_tls": False, "email_use_ssl": True}
+    Settings(**good, **ssl, email_host_user="a", email_host_password=SecretStr("b")).check_mail()
     Settings().check_mail()
     for wrong, what in (
         ({"default_from_email": ""}, "DEFAULT_FROM_EMAIL"),
         ({"public_url": "meadas.example.com"}, "PUBLIC_URL"),
         ({"email_host_user": "a", "email_use_tls": False}, "EMAIL_USE_TLS"),
+        ({"email_use_tls": True, "email_use_ssl": True}, "Only one of"),
     ):
         with pytest.raises(RuntimeError, match=what):
             Settings(**{**good, **wrong}).check_mail()

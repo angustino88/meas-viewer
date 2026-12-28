@@ -68,7 +68,7 @@ def send(mail: Mail) -> None:
     s = get_settings()
     try:
         m = message(mail)
-        with smtplib.SMTP(s.email_host, s.email_port, timeout=TIMEOUT) as server:
+        with _connect() as server:
             if s.email_use_tls:
                 server.starttls(context=tls_context())
             if s.email_host_user:
@@ -89,6 +89,13 @@ def send(mail: Mail) -> None:
         raise MailFailed(f"The mail server cannot be reached: {e}") from e
     except ValueError as e:
         raise MailRefused("The e-mail cannot be written.") from e
+
+
+def _connect() -> smtplib.SMTP:
+    s = get_settings()
+    if s.email_use_ssl:
+        return smtplib.SMTP_SSL(s.email_host, s.email_port, timeout=TIMEOUT, context=tls_context())
+    return smtplib.SMTP(s.email_host, s.email_port, timeout=TIMEOUT)
 
 
 def _text(said: bytes | str) -> str:

@@ -38,9 +38,9 @@ def _certificate(name, key, issuer, issuer_key, extension, critical):
 
 
 @pytest.fixture(scope="module")
-def proxy(tmp_path_factory):
-    """Address of the server, and the root certificate of the company."""
-    folder = tmp_path_factory.mktemp("proxy")
+def company(tmp_path_factory):
+    """For a server on localhost, and the root certificate of the company that signed it."""
+    folder = tmp_path_factory.mktemp("company")
     root_key, key = (rsa.generate_private_key(public_exponent=65537, key_size=2048) for _ in "ab")
     # Like many company certificates: "CA" is not critical, and there are no key identifiers.
     ca = x509.BasicConstraints(ca=True, path_length=None)
@@ -51,6 +51,16 @@ def proxy(tmp_path_factory):
     (folder / "key.pem").write_bytes(
         key.private_bytes(PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
     )
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(folder / "chain.pem", folder / "key.pem")
+    return context, root
+
+
+@pytest.fixture(scope="module")
+def proxy(company):
+    """Address of the server, and the root certificate of the company."""
+    context, root = company
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     public = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(key.public_key()))
     body = json.dumps({"keys": [{**public, "kid": "1", "use": "sig"}]}).encode()
 
@@ -64,8 +74,6 @@ def proxy(tmp_path_factory):
             pass
 
     server = HTTPServer(("127.0.0.1", 0), Handler)
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    context.load_cert_chain(folder / "chain.pem", folder / "key.pem")
     server.socket = context.wrap_socket(server.socket, server_side=True)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield server.server_port, root

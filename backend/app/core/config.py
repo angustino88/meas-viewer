@@ -48,7 +48,8 @@ class Settings(BaseSettings):
     email_port: int = Field(default=25, ge=1, le=65535)
     email_host_user: str = ""  # empty: the server needs no login
     email_host_password: SecretStr = SecretStr("")
-    email_use_tls: bool = True  # STARTTLS
+    email_use_tls: bool = True  # STARTTLS, usually port 587 or 25
+    email_use_ssl: bool = False  # encrypted from the start, usually port 465
     default_from_email: str = ""  # e.g. "Meadas <meadas@example.com>"
     public_url: str = ""  # of this tool, for the links in the e-mails: "https://meadas.example.com"
 
@@ -132,8 +133,12 @@ class Settings(BaseSettings):
             if "@" not in parseaddr(self.default_from_email)[1]
             else "Set PUBLIC_URL to the address of this tool, for the links in the e-mails."
             if address.scheme not in ("http", "https") or not address.hostname
-            else "The password for the e-mails needs encryption. Set EMAIL_USE_TLS=true."
-            if self.email_host_user and not self.email_use_tls
+            else "Only one of EMAIL_USE_TLS and EMAIL_USE_SSL can be true. "
+            "Set the other one to false."
+            if self.email_use_tls and self.email_use_ssl
+            else "The password for the e-mails needs encryption. "
+            "Set EMAIL_USE_TLS=true or EMAIL_USE_SSL=true."
+            if self.email_host_user and not (self.email_use_tls or self.email_use_ssl)
             else ""
         )
         if problem:
