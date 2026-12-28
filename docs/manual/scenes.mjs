@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { requests } from './requests.mjs'
 import { membershipRequests, notifications, report } from './report.mjs'
 import { BUILD, WEB, WORK } from './app.mjs'
-import { QUESTION, signIn } from './setup.mjs'
+import { QUESTION, signIn, SOFTWARE } from './setup.mjs'
 
 /** The lower panel, as high as possible, without the list of signals. */
 async function vehicle({ page, open, inside, size, settle, around }, name, second, { view = 'around', large = false, dashboard = false, height = 900, lanes = ['VehicleSpeed'], hidden = [], width = 1240, whole = false, select, before } = {}) {
@@ -899,6 +899,36 @@ export const SCENES = {
     await t.button('This was not it').first().click()
     await t.page.fill('.cause-wrong input', 'The tire is new, and it still happens')
     return t.around('.bottom', 0)
+  },
+  'assistant-code': async (t) => {
+    await t.size(1440, 1160)
+    await t.open('country_road', { lanes: ['FCW_Status', ['Radar_Fail', 'Cam_Fail']], view: [54, 72], p1: 61, bottom: 'assistant', list: false })
+    await higher(t, 420)
+    await analyzed(t)
+    await t.page.waitForSelector('.logic li')
+  },
+  'code-search': async (t) => {
+    await t.size(1240, 860)
+    await t.open('country_road', { lanes: ['FCW_Status'], bottom: 'assistant', list: false })
+    await t.button('Source code').click()
+    await t.page.locator('.code-dialog[open] .entry').first().click()
+    await t.page.fill('.code-find input', 'FCW_Status Fcw_State_en')
+    await t.page.locator('.code-hits > button', { hasText: 'Fcw_MainFunction' }).click()
+    await t.page.waitForSelector('.code-line.marked')
+    return t.around('.code-dialog[open]', 0)
+  },
+  'code-import': async ({ files, page, around, button, size }) => {
+    await size(1240, 800)
+    await files('drives')
+    await button('Shared with 1').click()
+    await button('Source code').click()
+    await page.waitForSelector('.code-dialog[open] .entry')
+    const chosen = page.waitForEvent('filechooser')
+    await button('Import a folder').click()
+    await (await chosen).setFiles(SOFTWARE)
+    await page.getByLabel('Project').fill('Driver assistance')
+    await page.getByLabel('Version').fill('2.5.0')
+    return around('.code-dialog[open]', 0)
   },
   'known-problem': async (t) => {
     await t.size(1240, 620)

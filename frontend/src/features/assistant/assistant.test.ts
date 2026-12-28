@@ -54,7 +54,7 @@ it('starts with what the user looks at', () => {
 })
 
 const analysis: Analysis = {
-  id: 'x', question: 'Why <b>slow</b>?', state: 'done', by: 'Ann', mine: true, created_at: '2026-12-01T10:00:00Z', tags: ['ID.4', '<b>'], where: 'ESP*, <b>', outcome: 'open', case: null, cause: null, error: null, most_steps: 12, ruled_out: { 1: { by: 'Bob', note: 'The <i>pump</i> is new', at: '2026-12-02T10:00:00Z' } },
+  id: 'x', question: 'Why <b>slow</b>?', state: 'done', by: 'Ann', mine: true, created_at: '2026-12-01T10:00:00Z', tags: ['ID.4', '<b>'], where: 'ESP*, <b>', outcome: 'open', case: null, cause: null, code: null, error: null, most_steps: 12, ruled_out: { 1: { by: 'Bob', note: 'The <i>pump</i> is new', at: '2026-12-02T10:00:00Z' } },
   steps: [{ id: 'E1', title: 'Statistics', why: 'To see it', detail: 'EngineSpeed', state: 'done', text: '<script>alert(1)</script>', signals: ['a'], ranges: [], sources: [], recordings: [{ name: 'R1', id: 'm2', filename: 'b&b.blf' }] }],
   result: {
     summary: 'It is "slow".', open: [], offers: [events],

@@ -538,7 +538,7 @@ export interface MatchedSignal {
 }
 /** From the AI, which also says how it knows it. */
 /** Whether there is an AI for this person, and with which token it is asked. */
-export interface AiState { available: boolean; model: string; host: string; own_allowed: boolean; hours: number; day: { used: number; limit: number } | null; own: { ending: string; model: string; used: boolean; used_at: string | null; outdated: boolean; until: string } | null }
+export interface AiState { available: boolean; source_code: 'off' | 'server' | 'all'; model: string; host: string; own_allowed: boolean; hours: number; day: { used: number; limit: number } | null; own: { ending: string; model: string; used: boolean; used_at: string | null; outdated: boolean; until: string } | null }
 export interface AiSuggestion extends MatchedSignal { why: string }
 /** `listed` of all signals were shown to the AI. */
 export interface AiSignals { suggestions: AiSuggestion[][]; listed: number; of: number }
@@ -612,7 +612,28 @@ export interface AnalysisStep {
   search?: (EventSearch & { total: number }) | null // of a search for events, which can become the pattern of a case
   sources: { name: string; id: string; kind: KnowledgeKind; title: string; page: number | null; part: number }[]
   recordings: { name: string; id: string; filename: string }[]
+  places?: CodePlace[] // lines of the source code that it has found or read
+  logic?: LogicCheck[]
 }
+/** Lines of the source code: from `line` to `end` */
+export interface CodePlace { path: string; line: number; end: number; function: string }
+/** A condition of the source code, which the server has calculated on the recording at `at_ns`. `code` is empty for who may not see it. */
+export interface LogicCheck extends CodePlace {
+  code: string
+  formula: string // the same with signals, empty: the recording does not have it
+  state: 'true' | 'false' | 'unclear' | 'unknown'
+  why: string // of unknown
+  signals: string[]
+  values: { signal: string; name: string; value: string }[]
+  at_ns: number
+  ranges: TimeRange[] // when it is true, around this moment
+}
+/** Where a cause is. design: everything works as it was meant */
+export type CauseArea = 'software' | 'calibration' | 'vehicle' | 'bus' | 'design'
+/** The source code of a control unit, in one version. `skipped`: why files were left out, and how many */
+export interface CodeVersion { id: string; project: string; version: string; files: number; lines: number; functions: number; size_bytes: number; skipped: Record<string, number>; by: string; created_at: string }
+/** `writes`: something that was looked for gets a value there. `similar`: names that were searched instead of a wanted one */
+export interface CodeFound { places: { path: string; line: number; function: string; writes: boolean; lines: { line: number; text: string }[] }[]; more: number; similar: Record<string, string[]> }
 /** A search for events in this recording. */
 export interface EventSearch { conditions: { signal: string; operator: Operator; value: number }[]; match: 'all' | 'any'; least_ns: number }
 /** Something that one click does. */
@@ -621,10 +642,11 @@ export type Offer = { title: string } & (
   | ({ kind: 'events' } & EventSearch)
   | { kind: 'bookmark'; start_ns: number; end_ns: number }
   | { kind: 'formula'; formula: string; unit: string; inputs: Record<string, string> })
-export interface Cause { title: string; why: string; likelihood: 'high' | 'medium' | 'low'; evidence: string[] }
+export interface Cause { title: string; why: string; likelihood: 'high' | 'medium' | 'low'; evidence: string[]; area?: CauseArea | ''; places?: { path: string; line: number }[] }
 export interface Advice { kind: 'fix' | 'test'; text: string; why: string; evidence: string[] }
-export interface AnalysisResult { summary: string; causes: Cause[]; advice: Advice[]; offers: Offer[]; open: string[] }
-export interface Analysis extends AnalysisRow { tags: string[]; where: string; error: string | null; steps: AnalysisStep[]; most_steps: number; result: AnalysisResult | null; ruled_out: Record<number, { by: string; note: string; at: string }>; case: { id: string; title: string } | null; cause: number | null }
+export interface AnalysisResult { summary: string; causes: Cause[]; advice: Advice[]; offers: Offer[]; open: string[]; logic?: LogicCheck[] }
+/** code.hidden: why this user cannot see it, or nothing */
+export interface Analysis extends AnalysisRow { tags: string[]; where: string; code: { id: string; project: string; version: string; hidden: string } | null; error: string | null; steps: AnalysisStep[]; most_steps: number; result: AnalysisResult | null; ruled_out: Record<number, { by: string; note: string; at: string }>; case: { id: string; title: string } | null; cause: number | null }
 
 /** Answers of the assistant whose recording was deleted. */
 export interface KeptRow { id: string; question: string; filename: string; by: string; mine: boolean; created_at: string; outcome: Outcome; outdated: boolean; tags: string[]; summary: string }
@@ -654,7 +676,7 @@ export interface KnowledgeOverview {
   solved: number // answers that people have checked: a cause was right, or all were wrong
   named: number // in how many of them the assistant had named the cause
 }
-export interface AnalysisInput { question: string; where: string; tags: string[]; signals: string[]; start_ns?: number; end_ns?: number }
+export interface AnalysisInput { question: string; where: string; code?: string; tags: string[]; signals: string[]; start_ns?: number; end_ns?: number }
 export type Match =
   | { status: 'found'; how: 'same' | 'link'; signal: MatchedSignal }
   | { status: 'question'; suggestions: MatchedSignal[]; likely?: boolean }

@@ -1,6 +1,21 @@
 # Design: source code for the assistant
 
-Status: proposal, nothing of it is built. It was written against `5bc7f5c`.
+Status: steps 1 to 3 are built, steps 4 and 5 are not. This text is the design from before, and `README.md` (**Source code**) says how it works now.
+What was built in another way:
+
+| In this design | Built |
+|---|---|
+| `AI_SOURCE_CODE=true` | `off`, `server` (only with the key of the server) or `all` (also with own tokens) |
+| ZIP of 200 MB | 50 MB, because larger ones are easier as a folder |
+| A folder that is chosen again only sends what has changed | Each version is sent completely |
+| A worker reads the files | The API does it while it receives them, in small parts |
+| Text and index in a folder | One SQLite file for each version, `DATA_DIR/code/<id>` |
+| A checkbox adds the code to **Save report** | The code is never in it |
+| A warning when the recording has another software version | Not built |
+| Table `code_links`: signals that people have confirmed for a variable | Not built, step 4. Names, IDs and similar words are searched |
+
+**Not known yet:** how much better the answers are with a real model. The questions for it are in `benchmark_ai.py`, see [Steps to build it](#steps-to-build-it). Run it with and
+without `--without-code` before steps 4 and 5.
 
 ## The goal
 

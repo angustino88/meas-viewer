@@ -1,6 +1,6 @@
 /** Fills the empty tool with the sample recordings, two members and their workspaces. Everything in it is invented. */
-import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
 import { API, PYTHON, ROOT, run, WEB } from './app.mjs'
 import { settle, tools } from './stage.mjs'
 
@@ -202,6 +202,8 @@ export async function setup(folder, ann, bob, page) {
 }
 
 export const QUESTION = 'Why does the front left wheel lock when the car stops?'
+export const CODE_QUESTION = 'The camera works. Why does the FCW report a fault from 60 s on?'
+export const SOFTWARE = join(EXAMPLE, 'software', 'driver-assistance')
 /** What the assistant can look up, see ai.mjs. */
 const SPECIFICATION = `# Brake test
 
@@ -214,6 +216,19 @@ A wheel may lose more than 30 % of its speed for 0.3 s at most. Then the ABS mus
 ## Temperature
 Wait until the brakes are colder than 100 °C before the next stop.
 `
+
+/** Imports the invented software of a control unit, as the browser does it. Returns its ID. */
+async function software(ann, space) {
+  const { id } = await ask(ann, 'POST', `/code?workspace=${space}`, { project: 'Driver assistance', version: '2.4.1' })
+  const body = new FormData()
+  for (const x of readdirSync(SOFTWARE, { recursive: true, withFileTypes: true })) {
+    if (x.isFile()) body.append('files', new File([readFileSync(join(x.parentPath, x.name))], relative(SOFTWARE, join(x.parentPath, x.name)).replaceAll('\\', '/')))
+  }
+  const r = await ann.request.post(`${API}/code/${id}/files`, { multipart: body, headers: { Origin: WEB } })
+  if (!r.ok()) throw new Error(await r.text())
+  await ask(ann, 'POST', `/code/${id}/finish`)
+  return id
+}
 
 /** What people have made in their recordings: which signals the vehicle view uses, a computed signal, displays and comments. */
 async function prepare(ann, page, ids, spaces) {
@@ -247,9 +262,9 @@ async function prepare(ann, page, ids, spaces) {
   await ask(ann, 'POST', `/checks/run${know}`)
   await until(async () => (await ask(ann, 'GET', `/measurements${know}`)).every((m) => m.checks?.state === 'DONE'), 'the checks')
   // Two questions that the knowledge could not answer. In one of them, a person knew that the cause was wrong.
-  const asked = async (question, recording = ids.motorway) => {
+  const asked = async (question, recording = ids.motorway, more = {}) => {
     const all = `/measurements/${recording}/ai/analyses`
-    let a = await ask(ann, 'POST', all, { question })
+    let a = await ask(ann, 'POST', all, { question, ...more })
     while (a.state === 'running') a = await ask(ann, 'POST', `${all}/${a.id}/next`)
     return `${all}/${a.id}`
   }
@@ -257,6 +272,7 @@ async function prepare(ann, page, ids, spaces) {
   const wrong = await asked('Why does the steering wheel vibrate at 120 km/h?')
   await ask(ann, 'PUT', `${wrong}/causes/0`, { ruled_out: true, note: 'The wheels were balanced the day before' })
   await asked(QUESTION, ids.vehicle)
+  await asked(CODE_QUESTION, ids.country_road, { code: await software(ann, spaces.drives) })
   // The archive: one answer is confirmed, and one is not.
   const analysis_id = (await asked('Why does the front left wheel lock in the third brake test?', lost[0])).split('/').at(-1)
   await ask(ann, 'PUT', `/knowledge/${solvedId}`, { ...solved, analysis_id, cause_number: 0 })

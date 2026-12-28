@@ -59,6 +59,30 @@ const REPORT = (S) => ({
   ],
   open: ['The recording has no signal for the state of the road.'],
 })
+/** A question about a fault in the invented software of docs/example/software. Its conditions are really calculated on the recording. */
+const PLACE = 'Fcw/Fcw.c:10'
+const IN_CODE = {
+  steps: [
+    () => ({ action: 'find_signals', text: 'FCW_Status Radar_Fail Cam_Fail', why: 'The state of the FCW, and what the sensors say about themselves.' }),
+    (S) => ({ action: 'find_events', conditions: [{ signal: S('FCW_Status'), operator: '=', value: 'Fault' }], signals: [S('Radar_Fail'), S('Cam_Fail')], why: 'When does the FCW report a fault, and which sensor has failed then?' }),
+    () => ({ action: 'find_in_code', text: 'FCW_Status Fcw_State_en', why: 'Which function decides on this state?' }),
+    () => ({ action: 'read_code', text: 'Fcw_HasFault', why: 'This function says when it is a fault.' }),
+    (S) => ({ action: 'check_logic', start_s: 61, match: 'any', checks: [{ place: PLACE, formula: `${S('Radar_Fail')} == 1` }, { place: PLACE, formula: `${S('Cam_Fail')} == 1` }], why: 'Which part of the condition was true?' }),
+    () => ({ action: 'finish', why: 'The results answer the question.' }),
+  ],
+  report: {
+    summary: 'The software reports the fault too early. Only the front radar has failed from 60 s to 66 s, and the camera works. The code says “or” where the requirement FCW-12 says that both sensors must have failed.',
+    causes: [
+      { title: 'The fault check has “or” instead of “and”', likelihood: 'high', area: 'software', places: [PLACE], why: 'The comment above the function says that it is only a fault when both sensors have failed. The code already reports one when the radar has failed.', evidence: ['E4', 'E5'] },
+      { title: 'The front radar has failed for 6 s', likelihood: 'medium', area: 'vehicle', places: [], why: 'This has started it, but the FCW should go on with the camera.', evidence: ['E2'] },
+    ],
+    advice: [
+      { kind: 'fix', text: 'Use && instead of || in Fcw_HasFault.', why: 'Then the FCW goes on when one of the sensors works.', evidence: ['E4'] },
+      { kind: 'test', text: 'Repeat the drive with a covered radar, and then with a covered camera.', why: 'The FCW must not report a fault in either of them.', evidence: [] },
+    ],
+    offers: [], open: ['The recording does not say why the radar has failed.'], logic: 'E5',
+  },
+}
 /** A question that the knowledge cannot answer, for the list of open questions. */
 const UNKNOWN = {
   steps: [{ action: 'search_knowledge', text: 'steering wheel vibration', why: 'Has the team seen this before?' }, { action: 'finish', why: 'The knowledge has nothing about it.' }],
@@ -85,6 +109,7 @@ function assistant(question, reporting) {
   if (question.split('\n')[1].includes('vibrate')) return reporting ? UNKNOWN.report : UNKNOWN.steps[question.match(/^E\d+: /gm)?.length ?? 0]
   const known = question.match(/^Signals so far: (.*)$/m)?.[1] ?? ''
   const S = (name) => known.match(new RegExp(`(S\\d+) ${name}\\b`))?.[1] ?? name
+  if (question.split('\n')[1].includes('FCW')) return reporting ? IN_CODE.report : IN_CODE.steps[question.match(/^E\d+: /gm)?.length ?? 0](S)
   if (reporting) return REPORT(S)
   return STEPS[question.match(/^E\d+: /gm)?.length ?? 0](S)
 }

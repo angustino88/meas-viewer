@@ -166,6 +166,7 @@ export const TOPICS: Topic[] = [
       '**Statistics P1 to P2** gives minimum, maximum and mean of this time.',
       '**Assistant** answers why something happened, if your server has an AI. It searches the recording and the **Knowledge** of your workspace, and shows what it relies on.',
       'When you know what it really was, click **This was it: save as case** below the cause. The assistant only learns from what people have confirmed.',
+      'With **Source code**, the assistant also reads the software of your control unit, and checks its conditions with the recording. Import the software under **Source code** in **Assistant**.',
       '**Report** puts the answer on one page with its curves, to print, or to attach to a ticket.',
     ],
     open: { label: 'Open the events', run: panel('events') },

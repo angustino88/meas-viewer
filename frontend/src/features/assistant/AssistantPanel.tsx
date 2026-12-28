@@ -4,10 +4,13 @@ import { Group as PanelGroup, Panel, Separator } from 'react-resizable-panels'
 import { api } from '../../api/client'
 import type { Analysis, AnalysisRow, Cause, Group, Measurement, Offer } from '../../api/types'
 import { Icon, type IconName, IconButton, Notice, Spinner } from '../../shared/ui'
-import { useAi } from '../analysis/ai'
+import { useAi, useAiState, useAiWhere } from '../analysis/ai'
 import { AiWaiting } from '../analysis/AiWaiting'
 import { AiWhere } from '../analysis/AiWhere'
 import { reloadBookmarks } from '../analysis/bookmarks'
+import { chooseCode, type CodeView, nameOf, type OpenCode, useCode, useCodeChoice, whyNoCode } from '../code/code'
+import { CodeDialog } from '../code/CodeDialog'
+import { CausePlaces, Logic } from '../code/Logic'
 import { useSpaces } from '../spaces/spaces'
 import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
@@ -28,6 +31,7 @@ export function AssistantPanel(place: Place) {
   const { shown } = useAssistant()
   const { data: rows, error } = useAnalyses(measurementId)
   const [knowing, setKnowing] = useState<KnowledgeView | null>(null)
+  const [coding, setCoding] = useState<CodeView | null>(null)
   const [first] = useState(list.width)
   const name = useSpaces().data?.find((w) => w.id === workspace)?.name ?? 'this workspace'
   const show = (id: string | null) => useAssistant.setState({ shown: id })
@@ -40,15 +44,17 @@ export function AssistantPanel(place: Place) {
             {error && <Notice tone="error">{error.message}</Notice>}
             <ul>{rows?.map((x) => <Row key={x.id} row={x} shown={shown === x.id} show={() => show(x.id)} />)}</ul>
             {workspace && <button type="button" title="Documents, solved cases, rules and terms of this workspace, which the assistant can use" onClick={() => setKnowing({ show: 'list' })}><Icon name="book" /> Knowledge</button>}
+            {workspace && mine && <button type="button" title="The software of the control units, which the assistant can read to find out why something has happened" onClick={() => setCoding({ show: 'list' })}><Icon name="command" /> Source code</button>}
           </div>
         </Panel>
         <Separator className="separator vertical" />
         <Panel id="question" minSize={280}>
-          {shown ? <Answer key={shown} id={shown} place={place} know={workspace ? setKnowing : null} />
-            : available ? <Question {...place} /> : <p className="empty">{rows?.length ? 'Choose a question on the left.' : 'The assistant needs an AI, which is not set up on this server or not available to you.'}</p>}
+          {shown ? <Answer key={shown} id={shown} place={place} know={workspace ? setKnowing : null} read={workspace && mine ? setCoding : null} />
+            : available ? <Question {...place} read={setCoding} /> : <p className="empty">{rows?.length ? 'Choose a question on the left.' : 'The assistant needs an AI, which is not set up on this server or not available to you.'}</p>}
         </Panel>
       </PanelGroup>
       {workspace && <KnowledgeDialog space={{ id: workspace, name }} edit={mine} open={!!knowing} onClose={() => setKnowing(null)} start={knowing ?? undefined} recording={measurementId} groups={groups} />}
+      {workspace && mine && <CodeDialog space={{ id: workspace, name }} open={!!coding} onClose={() => setCoding(null)} start={coding ?? undefined} />}
     </>
   )
 }
@@ -64,11 +70,14 @@ const Row = ({ row, shown, show }: { row: AnalysisRow; shown: boolean; show: () 
 
 const EXAMPLES = ['What is unusual in this recording?', 'Did this happen in other recordings too?']
 const OF_LOGS = 'Are there problems on the bus, and what can cause them?'
+const OF_CODE = ['Is this a fault in the software, and in which lines?', 'Which condition in the code has decided this?']
 
-function Question({ measurementId, canLog, workspace }: Place) {
+function Question({ measurementId, canLog, workspace, mine, read }: Place & { read: (view: CodeView) => void }) {
   const question = useAssistant((s) => s.question)
   const set = (question: string) => useAssistant.setState({ question })
-  const ask = useMutation({ mutationFn: () => askAssistant(measurementId, workspace, question) })
+  const code = useChosenCode(workspace, mine)
+  const limited = !!useAiWhere((s) => s.where).trim()
+  const ask = useMutation({ mutationFn: () => askAssistant(measurementId, workspace, question, code?.id) })
   useWorkspace((s) => s.view) // the text below follows the graph
   const { signals, start_ns, end_ns } = lookingAt()
   const blocked = !question.trim() || ask.isPending
@@ -78,16 +87,42 @@ function Question({ measurementId, canLog, workspace }: Place) {
       <label htmlFor="assistant-question"><b>What do you want to know about this recording?</b></label>
       <textarea id="assistant-question" rows={3} maxLength={2000} value={question} placeholder="Why does the engine stall after 12 s?" onChange={(e) => set(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }} />
-      <div className="examples">{[...(canLog ? [OF_LOGS] : []), ...EXAMPLES].map((x) => <button key={x} type="button" className="link small" onClick={() => set(x)}>{x}</button>)}</div>
+      <div className="examples">{[...(code ? OF_CODE : canLog ? [OF_LOGS] : []), ...EXAMPLES].map((x) => <button key={x} type="button" className="link small" onClick={() => set(x)}>{x}</button>)}</div>
       {workspace && <KnowledgeTags workspace={workspace} />}
+      {workspace && mine && <CodeChoice workspace={workspace} chosen={code?.id ?? ''} read={read} />}
       <div className="ask-row">
         <AiWhere disabled={ask.isPending} />
         <button type="submit" className="primary" disabled={blocked}>Ask the assistant</button>
       </div>
       {ask.error && <Notice tone="error">{ask.error.message}</Notice>}
       <p className="muted small">It starts with what you look at: {signals.length ? `${signals.length} signal${signals.length === 1 ? '' : 's'} in the graph` : 'no signals in the graph'}, {start_ns === undefined ? 'the whole time' : timeOf({ start: start_ns, end: end_ns! })}.</p>
-      <p className="muted small">The AI of this server gets your question, the names of signals, passages of the knowledge with their titles and tags, and results that Meadas calculates, such as the largest value or the time of an event. It gets no samples, no frames and no names of files.</p>
+      <p className="muted small">The AI of this server gets your question, the names of signals, passages of the knowledge with their titles and tags, and results that Meadas calculates, such as the largest value or the time of an event. It gets no samples, no frames and no names of files.{code && <> <b>It also gets parts of the source code</b> that it looks for, with the names of these files.{limited && ' “Look only in” does not limit the code.'}</>}</p>
     </form>
+  )
+}
+
+/** The version of the source code that the next question uses */
+function useChosenCode(workspace: string | null, mine: boolean) {
+  const allowed = !whyNoCode(useAiState())
+  const { data } = useCode(workspace ?? '', !!workspace && mine && allowed)
+  const id = useCodeChoice((x) => (workspace ? x[workspace] : undefined))
+  return allowed && mine ? data?.find((x) => x.id === id) : undefined
+}
+
+function CodeChoice({ workspace, chosen, read }: { workspace: string; chosen: string; read: (view: CodeView) => void }) {
+  const why = whyNoCode(useAiState())
+  const { data } = useCode(workspace, !why)
+  if (why || !data) return null
+  return (
+    <div className="code-choice">
+      <span className="muted small">Source code</span>
+      {data.length ? (
+        <select aria-label="Source code" title="The assistant looks for the reason in this software, and checks its conditions with the recording" value={chosen} onChange={(e) => chooseCode(workspace, e.target.value)}>
+          <option value="">Do not use it</option>
+          {data.map((x) => <option key={x.id} value={x.id}>{nameOf(x)}</option>)}
+        </select>
+      ) : <button type="button" className="link small" onClick={() => read({ show: 'list' })}>Import the software, to look for the reason in it</button>}
+    </div>
   )
 }
 
@@ -109,7 +144,7 @@ function KnowledgeTags({ workspace }: { workspace: string }) {
   )
 }
 
-function Answer({ id, place, know }: { id: string; place: Place; know: OpenKnowledge }) {
+function Answer({ id, place, know, read }: { id: string; place: Place; know: OpenKnowledge; read: OpenCode }) {
   const { measurementId, recording, groups, mine } = place
   const { data: x, error } = useAnalysis(measurementId, id)
   const available = useAi()
@@ -145,16 +180,17 @@ function Answer({ id, place, know }: { id: string; place: Place; know: OpenKnowl
         {(x.mine || mine) && <IconButton icon="trash" label="Delete this question and its answer" disabled={remove.isPending} onClick={() => { if (confirm('Delete this question and its answer?')) remove.mutate() }} />}
       </div>
       {x.tags.length > 0 && <p className="muted small answer-tags">Knowledge for {x.tags.join(', ')}</p>}
+      {x.code && <p className="muted small answer-tags">Source code {nameOf(x.code)}{x.code.hidden && `. ${x.code.hidden}`}</p>}
       {x.where && <p className="muted small answer-tags" title="The assistant did not see signals of other messages and channels">Look only in {x.where}</p>}
       {failed && <Notice tone="error">{failed.message}</Notice>}
       {x.state === 'failed' && <Notice tone="error">{x.error}</Notice>}
       {running && problem && <Notice tone="warning">{problem} It is tried again.</Notice>}
       <div className={`answer-body ${x.result ? '' : 'alone'}`}>
-        {x.result && <Report x={x} place={place} evidence={evidence} know={know} />}
+        {x.result && <Report x={x} place={place} evidence={evidence} know={know} read={x.code?.hidden ? null : read} />}
         <section className="answer-steps" aria-label="What the assistant did">
           <h4>What the assistant did</h4>
           <div ref={list}>
-            {x.steps.map((s) => <Step key={s.id} step={s} open={open.has(s.id)} toggle={(on) => toggle(s.id, on)} groups={groups} know={know} />)}
+            {x.steps.map((s) => <Step key={s.id} step={s} open={open.has(s.id)} toggle={(on) => toggle(s.id, on)} groups={groups} know={know} code={x.code} read={x.code?.hidden ? null : read} />)}
             {running && <div className="next-step"><AiWaiting timed={false}>{!x.mine ? `${x.by} has asked this, and it is not finished` : waiting ? 'Reading the recording' : x.steps.length >= x.most_steps ? 'Writing the report' : 'The AI thinks about the next step'}</AiWaiting></div>}
             {!running && !x.steps.length && <p className="muted">Nothing yet.</p>}
           </div>
@@ -166,9 +202,9 @@ function Answer({ id, place, know }: { id: string; place: Place; know: OpenKnowl
 
 const OFFER_ICONS: Record<Offer['kind'], IconName> = { signals: 'wave', events: 'search', bookmark: 'bookmark', formula: 'formula' }
 
-function Report({ x, place, evidence, know }: { x: Analysis; place: Place; evidence: (ids: string[]) => ReactNode; know: OpenKnowledge }) {
+function Report({ x, place, evidence, know, read }: { x: Analysis; place: Place; evidence: (ids: string[]) => ReactNode; know: OpenKnowledge; read: OpenCode }) {
   const { groups, mine, measurementId } = place
-  const { summary, causes, advice, offers, open } = x.result!
+  const { summary, causes, advice, offers, open, logic } = x.result!
   const from = { measurement_id: measurementId, analysis_id: x.id, tags: x.tags }
   /** The pattern that proves the cause is chosen at first. */
   const writeCase = (i: number) => {
@@ -200,13 +236,14 @@ function Report({ x, place, evidence, know }: { x: Analysis; place: Place; evide
           {settle.error && <Notice tone="error">{settle.error.message}</Notice>}
           <ul className="causes">
             {causes.map((c, i) => (
-              <CauseRow key={i} cause={c} number={i} x={x} measurementId={measurementId} evidence={evidence(c.evidence)}
+              <CauseRow key={i} cause={c} number={i} x={x} measurementId={measurementId} evidence={<>{evidence(c.evidence)}<CausePlaces cause={c} code={x.code} read={read} /></>}
                 was={confirmed && x.cause === i} save={mine && know && !confirmed ? () => writeCase(i) : null} />
             ))}
           </ul>
           {x.outcome === 'wrong' && <p>None of these was it. Until somebody writes a case for it, the question is under <b>Open questions</b> in the knowledge.{mine && know && <> <button type="button" className="link" onClick={() => know({ show: 'form', fill: { kind: 'case', title: '', symptom: x.question, ...from } })}>I know what it was: write a case</button></>}</p>}
         </section>
       )}
+      {!!logic?.length && <section><h4>Logic in the code</h4><Logic checks={logic} code={x.code} read={read} groups={groups} /></section>}
       {!!offers.length && <section><h4>Next steps</h4><ul className="offers">{offers.map((o, i) => <OfferRow key={i} offer={o} groups={groups} mine={mine} measurementId={measurementId} />)}</ul></section>}
       {list('Fixes', texts('fix'))}
       {list('Further tests', texts('test'))}

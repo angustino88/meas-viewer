@@ -1569,6 +1569,7 @@ With **Knowledge for** you say which [tags](#knowledge-tags) count, such as your
 |---|---|
 | **Possible causes** | The most likely one first: **Likely**, **Possible** or **Less likely** |
 | **Next steps** | What you can do in Meadas with one click: **Show in graph**, **Search events**, **Add bookmark** or **Create signal** |
+| **Logic in the code** | Only with [source code](#assistant-code): which of its conditions were true |
 | **Fixes** | What to change on the vehicle, in the software or in the DBC file |
 | **Further tests** | What to measure or check next |
 | **What is still open** | What the assistant could not check |
@@ -1608,7 +1609,7 @@ The report has everything on one page: for a ticket, an e-mail, a meeting or pap
 There are up to 4 pictures with up to 8 signals each. **Open the recording in Meadas** only works for people who can open the recording. An answer in the [archive](#knowledge-archive) has a report too, but without curves, because its recording is gone.
 
 ::: note
-The report has names of people, files and signals. Read it before you send it to somebody outside of your company.
+The report has names of people, files and signals. Lines of the source code are left out, but the assistant can speak about them in its texts. Read it before you send it to somebody outside of your company.
 :::
 
 ## Confirm the cause {#assistant-confirm}
@@ -1643,6 +1644,55 @@ The cause is crossed out, with your name and your reason, also in the [report](#
 
 When all causes are wrong, the question goes to the [open questions](#knowledge-questions). Everybody who can edit the workspace can rule out causes.
 
+## Debug with the source code {#assistant-code}
+
+A recording shows what has happened. The software of the control unit says why. Give both to the assistant: it searches the code like a colleague in an editor, and Meadas checks the conditions of the code with the recording. So you see whether it is a fault in the software, and in which line.
+
+You need the right to edit the workspace. Only people who can edit it see the code.
+
+**Import the software once:**
+
+1. Click **Source code** in **Assistant**, or under **Share** of the workspace.
+2. Click **Import a folder**, and choose the folder of the project. **Import a ZIP file** does the same with a ZIP.
+3. Enter **Project** and **Version**. Take the version that was in the vehicle when it was recorded.
+4. Click **Import**. Keep the page open until it says that the version was imported.
+
+![Before the import](code-import.png)
+
+Files that are no source code stay on your computer, and so do files whose names say that they have passwords or keys in them. Meadas only reads the code as text. It never builds or runs it. A version does not change: import the next one with another **Version**.
+
+**Ask about the recording:**
+
+1. Go to the place in the graph where something is wrong.
+2. Open **Assistant**, and choose the version under **Source code**.
+3. Say what you have seen and when, for example “The camera works. Why does the FCW report a fault from 60 s on?”.
+4. Click **Ask the assistant**.
+
+![The answer with the conditions of the code](assistant-code.png)
+
+The answer has two more things:
+
+- Below a cause, you see where it is: **Software**, **Calibration**, **Vehicle or wiring**, **Bus or database** or **Works as designed**. Click a place such as `Fcw/Fcw.c:10` to read this line.
+- **Logic in the code** lists the conditions that have decided. Meadas has calculated them with the samples of the recording, not the AI:
+
+| Word | What it says |
+|---|---|
+| **True**, **False** | The condition at this moment, with the values of its signals. Click a time to see it in the graph |
+| **Unclear** | It changes right at this moment. The control unit can have seen the value before or after |
+| **Not known** | The recording does not have this variable. Record it the next time, for example with XCP |
+
+::: note
+Check the lines before you change the software. The values of constants are from the code: a calibration in the vehicle can be different. The assistant can also translate a condition in a wrong way, so compare the line with the signals below it.
+:::
+
+**Read the code yourself:** click **Source code** and a version. Search for a signal, a function or the ID of a message, such as `FCW_Status`, `Fcw_*` or `0x501`. Functions that write the signal come first, and are marked with **writes**. This also works without an AI.
+
+![The search in the source code](code-search.png)
+
+The bin deletes a version. The answers stay, but without the code in them.
+
+Is **Source code** missing in the question? Then your server does not allow the assistant to read code, or you use [your own token](#ai-token) and the server only allows its own. The window **Source code** says which one it is.
+
 ## What the assistant can do {#assistant-steps}
 
 It chooses from these steps, at most 12 for a question:
@@ -1656,10 +1706,11 @@ It chooses from these steps, at most 12 for a question:
 - calculate with signals, and compare one with another: when is a wheel 8 km/h slower than the car?
 - search for the same in up to 10 other recordings of the workspace
 - read **Bus health** and the trouble codes of **Diagnostics**
+- with [source code](#assistant-code): search the code, read functions, and check their conditions with the recording. A question can then have 16 steps
 
 After each step it notes for itself what speaks for and against each cause. It works with the original samples. It does not look into the internet, and it changes nothing: only you add a signal, bookmark or case.
 
-**What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the lowest, highest and mean value before and during a moment, the times of events and of changes of states, faults on the bus, trouble codes, and passages of your knowledge with their titles and tags. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. **Never** curves, single frames, file names, or who you are. Under **What the assistant did** you see the exact text of each result.
+**What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the lowest, highest and mean value before and during a moment, the times of events and of changes of states, faults on the bus, trouble codes, and passages of your knowledge with their titles and tags. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. When you choose a version under **Source code**, the parts of the code that it searches and reads are sent too, with the names of these files. **Never** curves, single frames, names of recordings, or who you are. Under **What the assistant did** you see the exact text of each result.
 
 With **Look only in** you limit which messages the assistant may see: `ESP*, CAN 1` only uses these, and `-Diag*` leaves these out. Write names of messages or channels, not of signals. Meadas keeps this for all recordings, so check it before you ask about another one. When nothing in the recording fits, Meadas tells you, and the question is not asked. The answer and **Save report** show what was in this field.
 
@@ -2056,6 +2107,7 @@ The installation, the login and all settings of the server are described in the 
 | Windows that work together | 50 |
 | Values in one export | 10 million |
 | Questions to the assistant | 100 for each recording |
+| Source code of a workspace | 50 versions, each with up to 50,000 files and 100 MB. A ZIP file can have 50 MB, and a source file 2 MB |
 | Answers in the [archive](#knowledge-archive) | No limit |
 | Knowledge of a workspace | 5,000 entries with 150 million letters together, about 60,000 pages |
 | Cases with a pattern in a workspace | 200 |

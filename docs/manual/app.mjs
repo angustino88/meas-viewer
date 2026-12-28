@@ -65,6 +65,7 @@ export async function start(folder) {
     AI_MODEL: 'example-model',
     AI_API_KEY: '',
     AI_DAY_TOKENS: '1000000',
+    AI_SOURCE_CODE: 'server',
     EMAIL_HOST: 'localhost',
     EMAIL_PORT: String(PORTS.mail),
     EMAIL_USE_TLS: 'false',

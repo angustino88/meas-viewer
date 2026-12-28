@@ -14,6 +14,7 @@
 - **Bus health:** lost frames, live counters, checksums (CRC), invalid values, error frames, cycle times and bus load
 - **Diagnostics:** UDS (ISO 14229-1) on CAN, CAN FD and Ethernet (DoIP): DTCs with their status, identifiers, sessions, routines and downloads, each request with its response and response time, without any file. Names and units of your ECUs come from a PDX, ODX-D, CDD or CSV file. Every DTC with its history: status changes, when it was cleared, and whether it came back. Values that a tester reads again and again are curves
 - **Assistant:** ask why something happened. With an own AI, it searches the recording and the knowledge of the team step by step, and proposes causes, next steps, fixes and tests, each with its evidence, see [The assistant](#the-assistant)
+- **Source code:** import the C and C++ project of a control unit. The assistant looks for the reason in the code, and the server checks the conditions of the code with the recording, see [Source code](#source-code)
 - **Knowledge:** specifications, solved cases, rules and terms of a workspace, to search and for the assistant, with an overview for new colleagues. Answers of the assistant stay in an archive when their recording is deleted. When the pattern of a solved case is in a new recording, its cause and fix are suggested, also without an AI
 - **Computed signals:** ready formulas for faults and common values, or your own ones over any signals, with derivative, integral, moving mean and conditions
 - **Table:** the recorded samples as rows, one for each sample or each change of a signal, with the values of the others at this time
@@ -1793,6 +1794,7 @@ OpenAI (`POST …/v1/chat/completions`), as vLLM, Ollama, LiteLLM and most gatew
 | `AI_LIST_CHARS` | Length of the list of signals in one question. 40,000 characters are about 15,000 tokens. Use less for a model with a small context |
 | `AI_MAX_TOKENS` | Most tokens of one answer, 4,000 if not set. More for a model that thinks before it answers. 0: no limit |
 | `AI_DAY_TOKENS` | Tokens that each member can use in a day with `AI_API_KEY`, questions and answers together. 0, if not set: no limit |
+| `AI_SOURCE_CODE` | Whether [the assistant may read source code](#source-code) and send parts of it to `AI_BASE_URL`: `off` (if not set), `server` only with `AI_API_KEY`, or `all` also with the own token of a member |
 | `BACKEND_NO_PROXY` | Host of the endpoint, if it is reached without the [proxy](#company-proxy) but `BACKEND_HTTPS_PROXY` is set |
 
 Then run `docker compose up -d`. `localhost` is the container itself there: for a server on the same PC, use the name of the PC, or
@@ -1840,7 +1842,7 @@ AI_MAX_TOKENS=16000
 docker compose exec backend python -m app.check_ai
 ```
 
-**To measure how good its answers are**, for example before you change the model, let it answer 24 questions about the
+**To measure how good its answers are**, for example before you change the model, let it answer 26 questions about the
 [sample recordings](#try-it-without-real-data) as [the assistant](#the-assistant):
 
 ```bash
@@ -1849,27 +1851,31 @@ docker compose exec backend python -m app.benchmark_ai
 
 It prints **RIGHT**, **WRONG** or **FAILED** for each question, with its seconds, steps and tokens, then how many are right. For a wrong answer it also shows what was wanted, the answer, the causes and the steps.
 
-There are two kinds of questions, and each has its own result at the end:
+There are three kinds of questions, and each has its own result at the end:
 
 | Kind | Example | Right when |
 |---|---|---|
 | `find` (12) | When does the ACC status change from standby to active? | The answer has the right numbers and names |
 | `why` (12) | At 66.5 s, the speed of the front left wheel falls for a moment. Is its sensor broken, or is there another cause? | The **first** cause of the report is the right one |
+| `code` (2) | From 60 to 66 s, FCW_Status is Fault, but the camera works. Is the software right? | The first cause is the right one, and names a line of the right file |
 
 The questions of the kind `why` only tell what somebody has noticed. The AI has to find the cause in other signals. Often there is a wrong one that looks
 right, such as another fault some seconds before, or there is no fault at all. For one question the recording does not show the cause:
 there the answer is wrong when the AI gives one a high likelihood.
+
+The questions of the kind `code` are about the invented software in `docs/example/software`, which the AI gets whatever `AI_SOURCE_CODE` says. One is about a fault in it, and in the other one it works as it was meant.
 
 | Option | What it does |
 |---|---|
 | `--model NAME` | Another model at the same address, to compare it with `AI_MODEL` |
 | `--repeat 3` | Asks everything 3 times. The answers differ a little each time, so one or two right answers more or less say nothing |
 | `--only acc-active hood` | Only these questions. `--list` shows all of them, and asks nothing |
-| `--kind why` | Only the questions about causes, or with `find` only the others |
+| `--kind why` | Only the questions of this kind: `find`, `why` or `code` |
+| `--without-code` | Does not give the source code to the AI. This shows how much it helps |
 | `--at-once 1` | One question after the other, for an endpoint that is slow or refuses many requests. Usually 4, at most 8 |
 
 - The script looks for words and numbers, and no other AI judges the answers. A cause in unusual words can count as wrong, and whether the reasons for a right one are good is not checked. So read some of the answers too.
-- Each question is up to 13 requests to the AI, which cost tokens. They are not in the **AI usage** of the [administration](#administration).
+- Each question is up to 13 requests to the AI, or 17 with source code, which cost tokens. They are not in the **AI usage** of the [administration](#administration).
 - Only invented recordings are sent. The script has a database and files of its own, deletes them at the end, and does not touch the data of the server.
 - For your own recordings and knowledge, use **Standard questions** in the [knowledge](#knowledge).
 
@@ -1968,7 +1974,7 @@ names and by the AI. This tells you if the suggestions are good.
 
 **Assistant** in the lower panel, or `Shift` `K`, answers a question about the open recording, such as "Why does the front left wheel lock?". It needs the
 [AI endpoint](#ai-suggestions), and only members can ask. The AI does not get the recording. It chooses one step after the other, the server carries it out
-on the original samples, and the AI gets the result. After 12 steps at most, or when it knows enough, it writes the answer:
+on the original samples, and the AI gets the result. After 12 steps at most, or 16 with [source code](#source-code), or when it knows enough, it writes the answer:
 
 | Step | What it does |
 |---|---|
@@ -2017,6 +2023,34 @@ The answer and its report show the text of the field.
 
 **What it costs:** usually 5 to 13 questions to the AI, each with up to `AI_LIST_CHARS` characters of results. Old results are shortened when all together are longer. The
 [administration](#administration) lists it as **Assistant**. The model needs to follow a JSON schema and should be a larger one: small ones choose poor steps.
+
+### Source code
+
+**Source code** in **Assistant**, or under **Share**, has the software of the control units of a workspace. With it, the assistant can say whether a problem is in the software, and in which line.
+It works as in an editor with an own AI: nothing is sent anywhere when the code is imported, and the AI at `AI_BASE_URL` searches it and only gets the parts that it asks for. This is off until an
+administrator sets `AI_SOURCE_CODE`. Without it, or without an AI, people can still import, search and read code.
+
+| Step | What it does |
+|---|---|
+| **Search the code** | Up to 20 functions with these names or words, also a part of a name with `*`, or an ID as `0x501` and `1281`. Functions that write the name come first. Without a hit, names with the same words, such as `Aeb_State_en` for `AebStateEn` |
+| **Read the code** | A function by its name or the one around a place such as `Aeb/Aeb.c:27`, with the comment above it, who calls it, and the values of its constants |
+| **Check the logic** | Up to 10 conditions of the code at one moment. The AI writes each one as a formula with signals, and the server calculates it on the original samples: true, false, unclear or not known, the values of the signals, and when it was true |
+
+- **What the server checks:** the AI can only check and name lines that it has read. The text of the line comes from the file and not from the AI, so people can compare it with the formula. A cause in the software without such a line is never **Likely**.
+  Whether the formula says the same as the line, the server cannot check.
+- **Unclear** is a condition that changes within one cycle of its slowest signal (200 ms at most) before or after the moment. The software has calculated with values that are a bit older than those on the bus.
+- **Import:** a folder in the browser, in parts of up to 200 files, or a ZIP file of up to 50 MB. A version has up to 50,000 files and 100 MB of text, and a workspace 50 versions. Files over 2 MB, folders such as `.git`, files that are no source code, and
+  those whose names say that they have passwords or keys in them are left out. From a folder, they are not even sent to the server. A version does not change after its import. It counts for the storage of the owner of the workspace.
+- **Languages:** functions and constants are found in C and C++, also with the macros of AUTOSAR such as `FUNC(void, BRK_CODE)`. This is a scanner and no compiler: it does not know which `#if` was built, and a function that is made by a macro is not found.
+  Other texts, such as A2L, XML, Python and Markdown, can be searched and read.
+- **Speed:** in a test, the server read 76 MB of C and C++ (5,600 files) in 14 s, and a search in them took 0.4 to 1.7 s.
+- **Nothing of it is ever built or run**, and names of files are never used as paths. Each version is one SQLite file in `DATA_DIR/code`, which is in the backup.
+- **Who can see it:** only who can edit the workspace. Others can read the answers, but instead of the code in the steps they see why it is not there. **Save report**, the archive and the comparison of standard questions have no code. The AI can speak about the code in its own texts, and everybody
+  in the workspace can read these.
+- **Deleting a version** also deletes its code from all answers. The places and results stay.
+- **What is sent to the AI:** the project and version, and with each step the lines that it has found or read, with the names of the files. **Look only in** limits the signals, not the code.
+- **To try it:** `docs/example/software` has the invented software of a control unit, which fits to the [sample recordings](#try-it-without-real-data). Nobody can edit the workspace **Examples**, so upload `country_road.blf` with `vehicle.dbc` into an own workspace, import the folder `driver-assistance`, and ask:
+  "The camera works. Why does the FCW report a fault from 60 s on?"
 
 ### Knowledge
 
@@ -2337,8 +2371,8 @@ Browser ── Nginx ── FastAPI ── PostgreSQL   files, signals, jobs
 | `backend/app/decoders` | DBC, ARXML, KCD and SYM files, matching and comparing them, J1939, fast NumPy decoder |
 | `backend/app/processing` | indexing, conversion, decoding, formulas, histograms, spectra, bus health, display downsampling |
 | `backend/app/query` | charts, probes, statistics, events, tables of samples, trace and export from Parquet |
-| `backend/app/services` | uploads, unpacking of ZIP files, jobs, computed signals, automatic checks, folders, sessions of people who work together, trash and cleanup, DBC and ARXML files, the assistant and the knowledge, feedback, roles, the membership and the numbers for the report |
-| `frontend/src/features` | file list and uploads, workspaces, databases, checks, administration, feedback, graph window, workspace, analysis (events, bus health, formulas, table, histogram, spectrum, XY plot, vehicle), assistant and knowledge, trace, working together, guide, user manual, login |
+| `backend/app/services` | uploads, unpacking of ZIP files, jobs, computed signals, automatic checks, folders, sessions of people who work together, trash and cleanup, DBC and ARXML files, the assistant, the source code and the knowledge, feedback, roles, the membership and the numbers for the report |
+| `frontend/src/features` | file list and uploads, workspaces, databases, checks, administration, feedback, graph window, workspace, analysis (events, bus health, formulas, table, histogram, spectrum, XY plot, vehicle), assistant and knowledge, source code, trace, working together, guide, user manual, login |
 
 ### Uploads
 
@@ -2380,6 +2414,7 @@ Rules worth knowing before changing code:
 - What the AI answers is only a suggestion. It chooses from a numbered list, `ai_signals.py` checks every choice, and nothing is saved before the user confirms it.
 - The assistant is in `services/agent.py` (questions, steps and the answer) and `services/agent_tools.py` (what a step can find). A new tool returns text for the AI, and must
   respect **Look only in** and send no samples, frames or names of files. Texts of documents and names are data: the AI can only choose from these steps, and none of them writes anything.
+- Source code is in `services/source_code.py` (import, search, reading, who may see it) and `processing/code_scan.py` (functions and constants). A step of the assistant with code has to put its lines into `places` and `logic`: `hidden` and `without_code` find it there, for people who may not see it.
 - Every API endpoint requires a login, set once in `app/main.py`. New queries must go through `find_measurement` or `editable_measurement`.
 - Bus findings are counted in the backend (`processing/findings.py`) and listed in the browser (`features/analysis/bus.ts`). The tests of
   both use `findings.fixture.json`, so change them together.
@@ -2403,6 +2438,7 @@ The tests use their own SQLite database, or the one in `TEST_DATABASE_URL`. They
 
 ## Not included yet
 
+- Source code directly from a Git server, or the code of several control units in one question. Warnings when the version of the code is not the one in the recording
 - Several videos of one recording, for example from more than one camera, and their sound
 - Files other than pictures in the feedback
 - Parking sensors that send one distance for each zone, such as ultrasonic ones. A warning of them can be shown

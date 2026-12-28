@@ -1,4 +1,5 @@
 import type {
+  CodeFound, CodeVersion,
   AccessRequest, AiFoundList, AiState, Analysis, AnalysisInput, AnalysisRow, KeptAnalysis, KeptList, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeOverview, KnowledgeText, Outcome, KnownProblems, OpenQuestion, StandardInput, StandardQuestion, StandardTest, StandardTestRow, Verdict, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumFit, ChecksumPlace, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Duplicate, EventList, EventQuery, ExportRequest, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
   Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ComparedFiles, KeptComparison, ReviewedFiles, Match, Membership, MembershipRow, MailReport, Notifications, Topic, RoleChange, Folder, FoundPerson, LinkAccess, Room, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   NamedSignal, NamesSource, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows, VideoState,
@@ -325,6 +326,19 @@ export const api = {
   describeDocument: (entry: string, body: { title: string; tags: string[]; outdated: boolean; start_here: boolean }) => send<KnowledgeEntry>('PUT', `/knowledge/${entry}/about`, body),
   markKnowledge: (workspace: string, body: { ids: string[]; add?: string[]; remove?: string[]; outdated?: boolean }) => send<void>('POST', at('/knowledge/marks', workspace), body),
   removeEntries: (workspace: string, ids: string[]) => send<void>('POST', at('/knowledge/remove', workspace), { ids }),
+  code: (workspace: string) => request<CodeVersion[]>(at('/code', workspace)),
+  beginCode: (workspace: string, body: { project: string; version: string }) => send<CodeVersion>('POST', at('/code', workspace), body),
+  /** Some files with their paths, or one ZIP file */
+  sendCode: (id: string, files: { path: string; file: File }[], signal: AbortSignal) => {
+    const body = new FormData()
+    for (const { path, file } of files) body.append('files', file, path)
+    return request<void>(`/code/${id}/files`, { method: 'POST', body, signal })
+  },
+  finishCode: (id: string, signal: AbortSignal) => send<CodeVersion>('POST', `/code/${id}/finish`, undefined, signal),
+  removeCode: (id: string) => send<void>('DELETE', `/code/${id}`),
+  codePaths: (id: string) => request<string[]>(`/code/${id}/paths`),
+  searchCode: (id: string, text: string) => request<CodeFound>(`/code/${id}/search?${new URLSearchParams({ text })}`),
+  codeFile: (id: string, path: string) => request<{ path: string; text: string }>(`/code/${id}/file?${new URLSearchParams({ path })}`),
   removeKnowledge: (entry: string) => send<void>('DELETE', `/knowledge/${entry}`),
   learned: (workspace: string) => request<Learned[]>(`/learned?workspace=${workspace}`),
   importLearned: (workspace: string, signals: (LearnedSignal & { right: boolean })[]) => send<void>('POST', `/learned?workspace=${workspace}`, { signals }),
