@@ -576,7 +576,8 @@ in `.env`, then run `docker compose up -d`:
 |---|---|---|
 | `EMAIL_HOST` | The mail server (SMTP). Empty: no e-mails | empty |
 | `EMAIL_PORT` | Its port | `25` |
-| `EMAIL_USE_TLS` | Encrypts with STARTTLS. The certificate of the server is checked, also against `COMPANY_CA_FILE` | `true` |
+| `EMAIL_USE_TLS` | Encrypts with STARTTLS, usually on port 587 or 25. The certificate of the server is checked, also against `COMPANY_CA_FILE` | `true` |
+| `EMAIL_USE_SSL` | Encrypts from the start, usually on port 465, with the same check. Then set `EMAIL_USE_TLS=false`, because only one of the two can be `true` | `false` |
 | `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | Only if the mail server wants a login. This needs encryption | empty |
 | `DEFAULT_FROM_EMAIL` | The sender, for example `Meadas <meadas@example.com>` | needed with a host |
 | `PUBLIC_URL` | The address of this tool for the links, for example `https://meadas.example.com` | needed with a host |
