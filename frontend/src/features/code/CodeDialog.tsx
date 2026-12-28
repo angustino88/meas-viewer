@@ -5,9 +5,10 @@ import type { CodeVersion } from '../../api/types'
 import { formatBytes, formatCount } from '../../shared/format'
 import { Dialog, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { useAiState } from '../analysis/ai'
+import { canEdit, useSpaces } from '../spaces/spaces'
 import { Browse, type Recording } from './Browse'
 import { Compare } from './Compare'
-import { chooseCode, closeImport, type CodeView, count, guess, importCode, isZip, MOST_ZIP, nameOf, stopImport, usable, useCode, useImporting, versionsBefore, whyNoCode } from './code'
+import { byProject, chooseCode, closeImport, type CodeView, count, guess, importCode, isZip, MOST_ZIP, nameOf, projectOf, stopImport, usable, useCode, useImporting, versionsBefore, whyNoCode } from './code'
 
 const LIST: CodeView = { show: 'list' }
 
@@ -31,7 +32,7 @@ function Content({ space, edit, start, recording }: { space: string; edit: boole
       {view.show === 'list' ? <List space={space} edit={edit} go={setView} />
         : view.show === 'add' ? <Add space={space} files={view.files} done={back} />
           : view.show === 'compare' ? (versions ? <Compare view={view} versions={versions} recording={recording} go={(to) => { if (to.show === 'code') setBefore(view); setView(to) }} /> : <Spinner label="Loading" />)
-          : <Browse key={view.id} view={view} edit={edit} recording={recording} />}
+          : <Browse key={view.id} view={view} edit={!!versions?.find((x) => x.id === view.id)?.can_edit} recording={recording} />}
     </>
   )
 }
@@ -48,7 +49,7 @@ function List({ space, edit, go }: { space: string; edit: boolean; go: (view: Co
   return (
     <>
       <p className="muted small">The software of your control units, mostly C and C++. Choose a version when you ask the assistant: it then looks for the reason in the code, and checks the conditions with the recording. Meadas only reads the files as text. It never builds or runs them.</p>
-      <p className="muted small">{edit ? 'Only people who can edit this workspace see the code.' : 'This software is invented, and fits to the recordings here. Everyone can read it. Import your own software in a workspace that you can edit.'}</p>
+      <p className="muted small">{edit ? 'Only people who can edit this workspace see the code, and those who can edit a workspace that it is shared with.' : 'This software is invented, and fits to the recordings here. Everyone can read it. Import your own software in a workspace that you can edit.'}</p>
       {why && <Notice tone="warning">{why} You can still {edit ? 'import, search and read' : 'search and read'} the code here.</Notice>}
       {edit && <div className="learned-tools">
         <button type="button" title="The folder with the project, with all folders inside of it" disabled={running} onClick={() => pick(true)}><Icon name="folder" /> Import a folder</button>
@@ -56,29 +57,68 @@ function List({ space, edit, go }: { space: string; edit: boolean; go: (view: Co
       </div>}
       <ImportState space={space} />
       {error ? <Notice tone="error">{error.message}</Notice> : !data ? <Spinner label="Loading" /> : !data.length ? <p className="empty">There is no source code yet.</p> : (
-        <ul className="knowledge-list">{data.map((x) => <Version key={x.id} space={space} edit={edit} x={x} open={() => go({ show: 'code', id: x.id, name: nameOf(x) })} compare={versionsBefore(x, data).length ? () => go({ show: 'compare', id: x.id }) : undefined} />)}</ul>
+        byProject(data).map((some) => (
+          <section key={projectOf(some[0]!)} className="code-project">
+            <Project space={space} edit={edit} x={some[0]!} />
+            <ul className="knowledge-list">{some.map((x) => <Version key={x.id} space={space} x={x} open={() => go({ show: 'code', id: x.id, name: nameOf(x) })} compare={versionsBefore(x, data).length ? () => go({ show: 'compare', id: x.id }) : undefined} />)}</ul>
+          </section>
+        ))
       )}
     </>
   )
 }
 
-function Version({ space, edit, x, open, compare }: { space: string; edit: boolean; x: CodeVersion; open: () => void; compare?: () => void }) {
+/** The name of a project, and the workspaces that use it. `x`: one of its versions */
+function Project({ space, edit, x }: { space: string; edit: boolean; x: CodeVersion }) {
+  const client = useQueryClient()
+  const [choosing, setChoosing] = useState(false)
+  const done = () => { setChoosing(false); void client.invalidateQueries({ queryKey: ['code'] }); void client.invalidateQueries({ queryKey: ['analysis'] }) }
+  const share = useMutation({ mutationFn: (w: string) => api.shareCode(x.id, w), onSuccess: done })
+  const stop = useMutation({ mutationFn: (w: string) => api.unshareCode(x.id, w), onSuccess: done })
+  const others = (useSpaces().data ?? []).filter((w) => canEdit(w) && w.id !== x.home.id && !x.shared_with.some((s) => s.id === w.id))
+  const busy = share.isPending || stop.isPending, error = share.error ?? stop.error
+  const here = x.home.id === space
+  return (
+    <>
+      <div className="code-project-head">
+        <h3>{x.project}</h3>
+        {!here && <span className="muted small">from the workspace “{x.home.name}”</span>}
+        {here && x.can_edit && !choosing && <button type="button" title="Use it in another workspace too, without a second import" onClick={() => setChoosing(true)}><Icon name="share" size={14} /> Share</button>}
+        {!here && edit && <button type="button" disabled={busy} title="The code stays in its own workspace" onClick={() => { if (confirm(`Stop using ${x.project} in this workspace? The people here can then no longer read its code. Answers of the assistant stay, but without the code in them.`)) stop.mutate(space) }}>Stop using it here</button>}
+      </div>
+      {here && x.shared_with.length > 0 && <ul className="code-shares" aria-label={`Workspaces that also use ${x.project}`}>{x.shared_with.map((w) => (
+        <li key={w.id}>Also in <b>{w.name}</b><IconButton icon="close" label={`Stop sharing with ${w.name}`} disabled={busy} onClick={() => { if (confirm(`Stop sharing ${x.project} with “${w.name}”? The people there can then no longer read its code. Answers of the assistant stay, but without the code in them.`)) stop.mutate(w.id) }} /></li>
+      ))}</ul>}
+      {choosing && (
+        <div className="code-share">
+          {others.length ? <label>Share with <select autoFocus defaultValue="" disabled={busy} onChange={(e) => share.mutate(e.target.value)}><option value="" disabled>Choose a workspace</option>{others.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
+            : <span>There is no other workspace that you can edit.</span>}
+          <button type="button" onClick={() => setChoosing(false)}>Cancel</button>
+          <p className="muted small">Everybody who can edit that workspace can then read all versions of this project, also those that you import later. They cannot change or delete them.</p>
+        </div>
+      )}
+      {error && <Notice tone="error">{error.message}</Notice>}
+    </>
+  )
+}
+
+function Version({ space, x, open, compare }: { space: string; x: CodeVersion; open: () => void; compare?: () => void }) {
   const client = useQueryClient()
   const remove = useMutation({
     mutationFn: () => api.removeCode(x.id),
-    onSuccess: () => { void client.invalidateQueries({ queryKey: ['code', space] }); void client.invalidateQueries({ queryKey: ['analysis'] }) },
+    onSuccess: () => { void client.invalidateQueries({ queryKey: ['code'] }); void client.invalidateQueries({ queryKey: ['analysis'] }) },
   })
   const skipped = Object.entries(x.skipped)
   return (
     <li>
       <button type="button" className="entry" title="Search and read the code" onClick={open}>
-        <b>{x.project}</b> {x.version}
+        <b>{x.version}</b>
         <span className="muted small block">{[count(x.files, 'file'), count(x.lines, 'line'), count(x.functions, 'function'), formatBytes(x.size_bytes), x.by, new Date(x.created_at).toLocaleDateString('en-GB', { dateStyle: 'medium' })].join(' · ')}</span>
         {skipped.length > 0 && <span className="muted small block">Left out: {skipped.map(([why, n]) => `${formatCount(n)} ${why}`).join(', ')}</span>}
         {remove.error && <span className="error-text small block">{remove.error.message}</span>}
       </button>
       {compare && <button type="button" title="What has changed since another version of this project" onClick={compare}>Compare</button>}
-      {edit && <IconButton icon="trash" label={`Delete ${nameOf(x)}`} disabled={remove.isPending} onClick={() => { if (confirm(`Delete the source code ${nameOf(x)}? Answers of the assistant stay, but without the code in them.`)) remove.mutate() }} />}
+      {x.can_edit && x.home.id === space && <IconButton icon="trash" label={`Delete ${nameOf(x)}`} disabled={remove.isPending} onClick={() => { if (confirm(`Delete the source code ${nameOf(x)}?${x.shared_with.length ? ` It is also used in ${x.shared_with.map((w) => w.name).join(', ')}.` : ''} Answers of the assistant stay, but without the code in them.`)) remove.mutate() }} />}
     </li>
   )
 }

@@ -1206,10 +1206,18 @@ class CodeIn(BaseModel):
     version: str = Field(max_length=100)
 
 
+class CodeWorkspace(BaseModel):
+    id: str
+    name: str
+
+
 class CodeOut(CodeIn):
     """One version of the source code of a control unit"""
 
     id: str
+    home: CodeWorkspace  # where it was imported. Others can use it when the project is shared
+    can_edit: bool
+    shared_with: list[CodeWorkspace]  # the whole project. Empty for who cannot edit it
     files: int
     lines: int
     functions: int

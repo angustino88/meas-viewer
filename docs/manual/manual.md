@@ -1650,7 +1650,7 @@ When all causes are wrong, the question goes to the [open questions](#knowledge-
 
 A recording shows what has happened. The software of the control unit says why. Give both to the assistant: it searches the code like a colleague in an editor, and Meadas checks the conditions of the code with the recording. So you see whether it is a fault in the software, and in which line.
 
-You need the right to edit the workspace. Only people who can edit it see the code. To try it first, use the [sample software](#samples-code) in **Examples**: there is nothing to import.
+The code belongs to a workspace, like the recordings. Import it once, and use it with all recordings there. You need the right to edit the workspace. Only people who can edit it see the code. To try it first, use the [sample software](#samples-code) in **Examples**: there is nothing to import.
 
 **Import the software once:**
 
@@ -1662,6 +1662,20 @@ You need the right to edit the workspace. Only people who can edit it see the co
 ![Before the import](code-import.png)
 
 Files that are no source code stay on your computer, and so do files whose names say that they have passwords or keys in them. Meadas only reads the code as text. It never builds or runs it. A version does not change: import the next one with another **Version**.
+
+**Use it in more than one workspace:** you do not have to import it again.
+
+1. Click **Source code** in the workspace where it was imported.
+2. Click **Share** next to the project, and choose the other workspace.
+
+![Sharing a project with another workspace](code-share.png)
+
+Now everybody who can edit the other workspace can read the code there, and ask the assistant about it. This is true for all versions of the project, also for those that you import later. You must be able to edit both workspaces.
+
+- The code stays in its own workspace. Only people who can edit that one can import and delete versions, or choose the signal of a variable. What they choose counts everywhere.
+- To stop it, click the cross next to the name of the workspace. The other workspace can also stop it: click **Stop using it here**. Answers of the assistant stay there, but the people do not see the code in them any more.
+- When you delete a version, it is gone in all workspaces.
+- When you move a recording to a workspace that does not have the code, the assistant cannot use the code for it there.
 
 **Ask about the recording:**
 
@@ -1759,7 +1773,7 @@ When nothing is there, or the wrong signal, tell Meadas once:
 2. Click **Choose its signal**, or **Choose another signal**.
 3. Enter a part of the name of the signal, and click it in the list.
 
-This counts for the whole workspace, and also for the next versions of the project. The assistant uses it too. **Delete this link** takes it back. You need the right to edit the workspace.
+This counts for the whole project, also for its next versions and in every workspace that uses it. The assistant uses it too. **Delete this link** takes it back. You need the right to edit the workspace where the code was imported.
 
 **From a signal to the code:** right-click a signal in the graph, and click **Show in the source code**. The code opens with its variable: which lines write it, and which ones use it. When Meadas does not know the variable, it searches for the name of the signal.
 

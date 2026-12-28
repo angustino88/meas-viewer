@@ -1095,6 +1095,27 @@ class CodeVersion(Base):
     added_by: Mapped[User] = relationship()
 
 
+class CodeShare(Base):
+    """A project of the source code can also be used in another workspace: all of its versions,
+    also later ones. They stay in the workspace where they were imported."""
+
+    __tablename__ = "code_shares"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "project", "target_id", name="uq_code_share"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", name="fk_code_share_workspace", ondelete="CASCADE")
+    )
+    project: Mapped[str] = mapped_column(String(100))
+    target_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", name="fk_code_share_target", ondelete="CASCADE"), index=True
+    )
+    by_id: Mapped[str] = mapped_column(ForeignKey("users.id", name="fk_code_share_user"))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
 class CodeLink(Base):
     """What people have said: a variable of the source code is a signal. For all versions of a
     project. See services/code_links.py"""

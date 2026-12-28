@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { AiState, Analysis, CodeChange, CodeLink, CodeVersion, LogicCheck, Rule, Setters, SetterState } from '../../api/types'
 import { reportPage } from '../assistant/report'
-import { batches, changeSays, guess, isAbout, howKnown, importCode, left, linkOf, ruleSays, signalsIn, versionsBefore, stopImport, usable, useImporting, whyNoCode, whyUnknown } from './code'
+import { batches, byProject, changeSays, guess, isAbout, howKnown, importCode, left, linkOf, nameIn, ruleSays, signalsIn, versionsBefore, stopImport, usable, useImporting, whyNoCode, whyUnknown } from './code'
 
 const { api } = vi.hoisted(() => ({ api: { beginCode: vi.fn(), sendCode: vi.fn(), finishCode: vi.fn() } }))
 vi.mock('../../api/client', () => ({ api, ApiError: Error }))
@@ -126,10 +126,14 @@ it('knows which signal a variable is at a place', () => {
 })
 
 it('puts the version right before first', () => {
-  const x = (version: string, project = 'A', day = '01') => ({ id: `${project}${version}`, project, version, created_at: `2026-01-${day}T00:00:00Z` }) as CodeVersion
+  const x = (version: string, project = 'A', day = '01') => ({ id: `${project}${version}`, home: { id: 'w', name: 'W' }, project, version, created_at: `2026-01-${day}T00:00:00Z` }) as CodeVersion
   const all = [x('2.10'), x('2.9', 'A', '05'), x('2.11'), x('1.0'), x('2.10', 'B')]
   expect(versionsBefore(all[0]!, all).map((o) => o.version)).toEqual(['2.9', '1.0', '2.11'])
   expect(versionsBefore(all[4]!, all)).toEqual([])
+  const elsewhere = { ...x('2.8'), id: 'other', home: { id: 'v', name: 'V' } }
+  expect(versionsBefore(elsewhere, [...all, elsewhere])).toEqual([])
+  expect(byProject([...all, elsewhere]).map((g) => g.length)).toEqual([4, 1, 1])
+  expect([nameIn(elsewhere, 'v'), nameIn(elsewhere, 'w')]).toEqual(['A 2.8', 'A 2.8, from V'])
   const words = [x('new', 'C', '02'), x('old', 'C', '01')]
   expect(versionsBefore(words[0]!, words).map((o) => o.version)).toEqual(['old'])
 })

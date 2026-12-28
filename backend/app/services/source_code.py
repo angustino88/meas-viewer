@@ -4,7 +4,8 @@ It is only text here. Nothing of it is ever built or run, and the names of its f
 as paths on this server. All files of a version are in one small database of its own, together with
 the functions and constants in them. A version does not change after it was imported.
 
-Source code is more confidential than recordings, so only who can edit the workspace may see it.
+Source code is more confidential than recordings, so only who can edit the workspace may see it,
+or another workspace that somebody who can edit both has shared the project with.
 Others can read the answers of the assistant, but not the code in its steps, see `hidden`. The only
 exception is the invented software in the workspace “Examples”, see services/examples.py.
 """
@@ -14,29 +15,31 @@ import math
 import re
 import sqlite3
 from collections import Counter
-from collections.abc import Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator
 from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path, PurePosixPath
 
-from sqlalchemy import delete, select
+from sqlalchemy import ColumnElement, delete, or_, select
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.core.config import get_settings
-from app.domain.models import Analysis, CodeVersion, User, Workspace, utcnow
+from app.domain.models import Analysis, CodeShare, CodeVersion, Measurement, User, Workspace, utcnow
 from app.parsers.zip_file import UnpackError, ZipReader
 from app.processing import code_scan, code_writes, names
 from app.processing.passages import words_of
 from app.services import ai_tokens, uploads
 from app.services.errors import ServiceError
-from app.services.workspaces import EXAMPLES, Access
+from app.services.workspaces import EXAMPLES, Access, Role
+from app.services.workspaces import find as find_workspace
 from app.storage.local import LocalStorage
 
 log = logging.getLogger(__name__)
 
 MOST_VERSIONS = 50  # of a workspace
+MOST_SHARES = 50  # workspaces, of a project
 MOST_FILES = 50_000  # of a version
 MOST_TEXT = 100_000_000  # bytes of a version
 MOST_FILE = 2_000_000  # bytes. Longer ones are tables that a tool has written
@@ -75,10 +78,14 @@ AROUND = 30  # lines around one that is in no function
 
 
 def versions(s: Session, workspace_id: str) -> list[CodeVersion]:
+    """Its own ones, and those of projects that other workspaces share with it"""
     return list(
         s.scalars(
             select(CodeVersion)
-            .where(CodeVersion.workspace_id == workspace_id, CodeVersion.ready)
+            .where(
+                or_(CodeVersion.workspace_id == workspace_id, _shared_with([workspace_id])),
+                CodeVersion.ready,
+            )
             .options(joinedload(CodeVersion.added_by))
             .order_by(CodeVersion.created_at.desc(), CodeVersion.id)
         )
@@ -92,15 +99,90 @@ def can_read(s: Session, user: User, workspace_id: str) -> bool:
     return is_example or access.can_edit(workspace_id)
 
 
+def _shared_with(targets: Iterable[str]) -> ColumnElement[bool]:
+    """Of versions. Not when the workspace that they belong to is among the deleted ones."""
+    return (
+        select(CodeShare.id)
+        .join(Workspace, CodeShare.workspace_id == Workspace.id)
+        .where(
+            CodeShare.workspace_id == CodeVersion.workspace_id,
+            CodeShare.project == CodeVersion.project,
+            CodeShare.target_id.in_(targets),
+            Workspace.trashed_at.is_(None),
+        )
+        .exists()
+    )
+
+
+def is_in(s: Session, x: CodeVersion, targets: Collection[str]) -> bool:
+    """Whether one of these workspaces can use it"""
+    if x.workspace_id in targets:
+        return True
+    return bool(
+        s.scalar(select(CodeVersion.id).where(CodeVersion.id == x.id, _shared_with(targets)))
+    )
+
+
+def can_see(s: Session, user: User, x: CodeVersion) -> bool:
+    """Who can edit its workspace, or one that it is shared with"""
+    if can_read(s, user, x.workspace_id):
+        return True
+    access = Access(s, user)
+    targets = s.scalars(select(CodeShare.target_id).where(*_same_project(x)))
+    return is_in(s, x, [t for t in targets if access.can_edit(t)])
+
+
+def _same_project(x: CodeVersion) -> tuple[ColumnElement[bool], ...]:
+    return CodeShare.workspace_id == x.workspace_id, CodeShare.project == x.project
+
+
+def shares(s: Session, workspace_id: str) -> dict[str, list[Workspace]]:
+    """With which workspaces it shares each of its projects"""
+    found: dict[str, list[Workspace]] = {}
+    rows = s.execute(
+        select(CodeShare.project, Workspace)
+        .join(Workspace, CodeShare.target_id == Workspace.id)
+        .where(CodeShare.workspace_id == workspace_id, Workspace.trashed_at.is_(None))
+        .order_by(Workspace.name, Workspace.id)
+    )
+    for project, w in rows:
+        found.setdefault(project, []).append(w)
+    return found
+
+
+def share(s: Session, user: User, x: CodeVersion, target_id: str) -> None:
+    """The project, with all versions. `x` is one that the user can change."""
+    if target_id == x.workspace_id:
+        raise ServiceError(400, "The source code is in this workspace already.")
+    # Whoever can edit both could also import it there again.
+    w = find_workspace(s, user, target_id, Role.EDIT)
+    there = s.scalars(select(CodeShare.target_id).where(*_same_project(x))).all()
+    if w.id in there:
+        return
+    if len(there) >= MOST_SHARES:
+        raise ServiceError(409, f"A project can be shared with {MOST_SHARES} workspaces.")
+    s.add(CodeShare(workspace_id=x.workspace_id, project=x.project, target_id=w.id, by_id=user.id))
+    s.flush()
+
+
+def unshare(s: Session, user: User, x: CodeVersion, target_id: str) -> None:
+    """People of both workspaces can do this."""
+    access = Access(s, user)
+    if not (access.can_edit(x.workspace_id) or access.can_edit(target_id)):
+        raise ServiceError(403, "You can only view this workspace.")
+    s.execute(delete(CodeShare).where(*_same_project(x), CodeShare.target_id == target_id))
+
+
 def find(
     s: Session, user: User, version_id: str, ready: bool = True, change: bool = False
 ) -> CodeVersion:
     x = s.get(CodeVersion, version_id)
     # The same answer for "does not exist" and "not yours" gives nothing away.
-    if x is None or x.ready != ready or not can_read(s, user, x.workspace_id):
+    if x is None or x.ready != ready or not can_see(s, user, x):
         raise ServiceError(404, "This source code does not exist or was deleted.")
     if change and not Access(s, user).can_edit(x.workspace_id):
-        raise ServiceError(403, "You can only view this workspace.")
+        raise ServiceError(403, "This can only be changed by people who can edit the workspace "
+                                "where the source code was imported.")  # fmt: skip
     return x
 
 
@@ -281,6 +363,16 @@ def _delete(s: Session, storage: LocalStorage, x: CodeVersion) -> None:
 
 def remove(s: Session, storage: LocalStorage, x: CodeVersion) -> None:
     """With what the assistant has read in it. The answers stay, with the places."""
+    forget_in_answers(s, x)
+    _delete(s, storage, x)
+    # Else somebody who imports another project with this name later would share it unknowingly.
+    same = CodeVersion.workspace_id == x.workspace_id, CodeVersion.project == x.project
+    if s.scalar(select(CodeVersion.id).where(*same).limit(1)) is None:
+        s.execute(delete(CodeShare).where(*_same_project(x)))
+
+
+def forget_in_answers(s: Session, x: CodeVersion) -> None:
+    """Also in those of other workspaces that it is shared with"""
     of_project = select(CodeVersion.id).where(CodeVersion.workspace_id == x.workspace_id)
     used = Analysis.context["code"]["id"].as_string().in_(of_project)
     for a in s.scalars(select(Analysis).where(used)):
@@ -293,7 +385,6 @@ def remove(s: Session, storage: LocalStorage, x: CodeVersion) -> None:
             # Its lines are only in the text. The places are of the version that is still there.
             gone = {"text": DELETED, "compared": None}
             a.steps = [e | gone if _has_compared(e, x) else e for e in a.steps]
-    _delete(s, storage, x)
 
 
 def _has_compared(step: dict, x: CodeVersion) -> bool:
@@ -309,6 +400,7 @@ def forget_unfinished(s: Session) -> None:
 # ---------------------------------------------------------------- who may see it
 
 DELETED = "The source code was deleted."
+NOT_SHARED = "The source code is not shared with this workspace any more."
 NOT_YOURS = "Only people who can edit the workspace can see source code."
 STEPS = ("find_in_code", "read_code", "check_logic", "where_set", "who_set", "check_rule",
          "compare_code")  # fmt: skip
@@ -346,7 +438,10 @@ def hidden(s: Session, user: User, a: Analysis) -> str:
     x = s.get(CodeVersion, code["id"])
     if x is None:
         return DELETED
-    return "" if can_read(s, user, x.workspace_id) else NOT_YOURS
+    if can_see(s, user, x):
+        return ""
+    m = s.get(Measurement, a.measurement_id)
+    return NOT_SHARED if m and Access(s, user).can_edit(m.workspace_id) else NOT_YOURS
 
 
 def for_ai(s: Session, user: User, version_id: str) -> CodeVersion:

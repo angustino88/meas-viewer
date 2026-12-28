@@ -382,7 +382,7 @@ def start(
     context = {"where": where, "tags": clean_tags(tags), "start_ns": start_ns, "end_ns": end_ns}
     if code:
         x = source_code.for_ai(s, user, code)
-        if x.workspace_id != m.workspace_id:
+        if not source_code.is_in(s, x, [m.workspace_id]):
             raise ServiceError(400, "This source code belongs to another workspace.")
         context["code"] = {"id": x.id, "project": x.project, "version": x.version}
     a = Analysis(

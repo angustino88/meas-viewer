@@ -280,6 +280,7 @@ async function prepare(ann, page, ids, spaces) {
   await asked(QUESTION, ids.vehicle)
   await software(ann, spaces.drives, `${SOFTWARE}-2.3`, '2.3')
   const code = await software(ann, spaces.drives, SOFTWARE, '2.4.1')
+  await ask(ann, 'PUT', `/code/${code}/shares/${spaces.winter2}`)
   for (const x of [RULE_QUESTION, PLACE_QUESTION, CODE_QUESTION]) await asked(x, ids.country_road, { code })
   // The archive: one answer is confirmed, and one is not.
   const analysis_id = (await asked('Why does the front left wheel lock in the third brake test?', lost[0])).split('/').at(-1)

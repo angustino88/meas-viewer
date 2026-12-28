@@ -22,25 +22,36 @@ from app.api.schemas import (
     CodeOut,
     CodePlace,
     CodePlaceLine,
+    CodeWorkspace,
 )
-from app.domain.models import CodeVersion
+from app.domain.models import CodeVersion, Workspace
 from app.services import code_changes, code_links, source_code
 from app.services.errors import ServiceError
+from app.services.workspaces import Access
 
 router = APIRouter(prefix="/code", tags=["source code"])
 
 
-def _out(x: CodeVersion) -> CodeOut:
+def _out(s: Db, user: CurrentUser, x: CodeVersion, shared: dict | None = None) -> CodeOut:
+    """`shared`: with whom its workspace shares its projects"""
+    home, can_edit = s.get_one(Workspace, x.workspace_id), Access(s, user).can_edit(x.workspace_id)
+    if shared is None:
+        shared = source_code.shares(s, x.workspace_id)
+    targets = shared.get(x.project, []) if can_edit else []
     fields = ("id", "project", "version", "files", "lines", "functions", "size_bytes", "skipped",
               "created_at")  # fmt: skip
-    return CodeOut(**{k: getattr(x, k) for k in fields}, by=x.added_by.display_name)
+    return CodeOut(**{k: getattr(x, k) for k in fields}, by=x.added_by.display_name,
+                   home=CodeWorkspace(id=home.id, name=home.name), can_edit=can_edit,
+                   shared_with=[CodeWorkspace(id=w.id, name=w.name) for w in targets])  # fmt: skip
 
 
 @router.get("")
 def list_versions(s: Db, w: OpenWorkspace, user: CurrentUser) -> list[CodeOut]:
     if not source_code.can_read(s, user, w.id):
         raise ServiceError(403, "You can only view this workspace.")
-    return [_out(x) for x in source_code.versions(s, w.id)]
+    found = source_code.versions(s, w.id)
+    shared = {home: source_code.shares(s, home) for home in {x.workspace_id for x in found}}
+    return [_out(s, user, x, shared[x.workspace_id]) for x in found]
 
 
 @router.post("", status_code=201)
@@ -48,7 +59,7 @@ def begin(body: CodeIn, s: Db, w: EditWorkspace, user: CurrentUser, storage: Sto
     """An empty version, which gets its files next"""
     x = source_code.add(s, storage, w, user, body.project, body.version)
     s.commit()
-    return _out(x)
+    return _out(s, user, x)
 
 
 @router.post("/{version_id}/files", status_code=204)
@@ -77,12 +88,26 @@ def finish(version_id: str, s: Db, user: CurrentUser, storage: Storage) -> CodeO
     x = source_code.find(s, user, version_id, ready=False, change=True)
     source_code.finish(storage, x)
     s.commit()
-    return _out(x)
+    return _out(s, user, x)
 
 
 @router.delete("/{version_id}", status_code=204)
 def remove(version_id: str, s: Db, user: CurrentUser, storage: Storage) -> None:
     source_code.remove(s, storage, source_code.find(s, user, version_id, change=True))
+    s.commit()
+
+
+@router.put("/{version_id}/shares/{workspace_id}", status_code=204)
+def share(version_id: str, workspace_id: str, s: Db, user: CurrentUser) -> None:
+    """All versions of its project can be used in another workspace too."""
+    x = source_code.find(s, user, version_id, change=True)
+    source_code.share(s, user, x, workspace_id)
+    s.commit()
+
+
+@router.delete("/{version_id}/shares/{workspace_id}", status_code=204)
+def unshare(version_id: str, workspace_id: str, s: Db, user: CurrentUser) -> None:
+    source_code.unshare(s, user, source_code.find(s, user, version_id), workspace_id)
     s.commit()
 
 

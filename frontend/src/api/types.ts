@@ -634,7 +634,8 @@ export interface LogicCheck extends CodePlace {
 /** Where a cause is. design: everything works as it was meant */
 export type CauseArea = 'software' | 'calibration' | 'vehicle' | 'bus' | 'design'
 /** The source code of a control unit, in one version. `skipped`: why files were left out, and how many */
-export interface CodeVersion { id: string; project: string; version: string; files: number; lines: number; functions: number; size_bytes: number; skipped: Record<string, number>; by: string; created_at: string }
+/** `home`: the workspace where it was imported. `shared_with`: others that can use the whole project, only for who can edit it */
+export interface CodeVersion { id: string; home: { id: string; name: string }; can_edit: boolean; shared_with: { id: string; name: string }[]; project: string; version: string; files: number; lines: number; functions: number; size_bytes: number; skipped: Record<string, number>; by: string; created_at: string }
 /** `writes`: something that was looked for gets a value there. `similar`: names that were searched instead of a wanted one */
 export interface CodeFound { places: { path: string; line: number; function: string; writes: boolean; lines: { line: number; text: string }[] }[]; more: number; similar: Record<string, string[]> }
 export interface CodeFile { path: string; text: string; functions: { name: string; line: number; end: number }[] }

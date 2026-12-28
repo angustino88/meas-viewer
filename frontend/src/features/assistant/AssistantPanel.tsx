@@ -8,7 +8,7 @@ import { useAi, useAiState, useAiWhere } from '../analysis/ai'
 import { AiWaiting } from '../analysis/AiWaiting'
 import { AiWhere } from '../analysis/AiWhere'
 import { reloadBookmarks } from '../analysis/bookmarks'
-import { chooseCode, type CodeView, nameOf, openCode, type OpenCode, useCode, versionsBefore, useCodeChoice, whyNoCode } from '../code/code'
+import { chooseCode, type CodeView, nameIn, nameOf, openCode, type OpenCode, useCode, versionsBefore, useCodeChoice, whyNoCode } from '../code/code'
 import { CausePlaces, Logic, RuleCheck, WhoSet } from '../code/Logic'
 import { useReadsCode, useSpaces } from '../spaces/spaces'
 import { useLayout } from '../workspace/shortcuts'
@@ -120,7 +120,7 @@ function CodeChoice({ workspace, chosen, read }: { workspace: string; chosen: st
       {data.length ? (
         <select aria-label="Source code" title="The assistant looks for the reason in this software, and checks its conditions with the recording" value={chosen} onChange={(e) => chooseCode(workspace, e.target.value)}>
           <option value="">Do not use it</option>
-          {data.map((x) => <option key={x.id} value={x.id}>{nameOf(x)}</option>)}
+          {data.map((x) => <option key={x.id} value={x.id}>{nameIn(x, workspace)}</option>)}
         </select>
       ) : <button type="button" className="link small" onClick={() => read({ show: 'list' })}>Import the software, to look for the reason in it</button>}
     </div>

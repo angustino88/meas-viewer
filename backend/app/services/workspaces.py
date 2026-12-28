@@ -278,6 +278,10 @@ def remove(s: Session, w: Workspace) -> tuple[list[Job], list[Path]]:
     for table in (DatabaseChoice, BusDatabase, NamesFile, Display, Check, Folder):
         s.execute(delete(table).where(table.workspace_id == w.id))
     s.execute(delete(CheckNames).where(CheckNames.workspace == w.id))
+    from app.services import source_code  # which needs this module itself
+
+    for x in s.scalars(select(CodeVersion).where(CodeVersion.workspace_id == w.id)).all():
+        source_code.forget_in_answers(s, x)  # of the workspaces that it is shared with
     for table in (
         CodeLink,
         CodeVersion,

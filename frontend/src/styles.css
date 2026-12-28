@@ -2183,6 +2183,16 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .code-dialog .code-add { display: grid; align-items: stretch; gap: 10px; max-width: 520px; margin-top: 8px; }
 .code-dialog .code-add p { margin: 0; }
 .code-dialog .code-add label { display: grid; gap: 3px; }
+.code-project { margin-bottom: 14px; }
+.code-project-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-bottom: 4px; }
+.code-project-head h3 { margin: 0; }
+.code-project-head button { margin-left: auto; }
+.code-project ul.code-shares { display: flex; max-height: none; border: 0; flex-wrap: wrap; gap: 4px; margin: 0 0 6px; padding: 0; list-style: none; }
+.code-project .code-shares li { display: inline-flex; align-items: center; min-height: 0; padding: 2px 2px 2px 8px; border: 0; gap: 4px; background: var(--raised); border-radius: 4px; }
+.code-share { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.code-share label { display: inline-flex; align-items: center; gap: 8px; }
+.code-share p { flex-basis: 100%; margin: 0; }
+.code-project .knowledge-list li { align-items: center; padding-right: 6px; }
 .code-browse { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 12px; height: min(66vh, 720px); }
 .code-find { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
 .code-hits { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--line); border-radius: 4px; }

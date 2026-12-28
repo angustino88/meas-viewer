@@ -16,10 +16,19 @@ from test_workspaces import create, person, share
 
 from app.core.config import get_settings
 from app.core.db import session_scope
-from app.domain.models import Analysis, CodeLink, CodeVersion, Measurement
+from app.domain.models import (
+    Analysis,
+    CodeLink,
+    CodeVersion,
+    Measurement,
+    User,
+    Workspace,
+    WorkspaceMember,
+)
 from app.processing import code_rule, code_scan, code_writes
 from app.processing.formula import Series
-from app.services import code_changes, code_links, kept_analyses, source_code
+from app.services import code_changes, code_links, kept_analyses, source_code, workspaces
+from app.services.workspaces import EXAMPLES
 from app.storage.local import get_storage
 
 EXAMPLE = Path(__file__).parents[2] / "docs" / "example"
@@ -1027,3 +1036,125 @@ def test_the_assistant_compares_versions(client, drives, code, older, endpoint, 
     a = client.get(f"{API}/measurements/{m}/ai/analyses/{a['id']}").json()
     assert a["steps"][0]["text"] == source_code.DELETED and a["steps"][0]["compared"] is None
     assert a["steps"][3]["rule"]["checks"][0]["code"], "the version that is still there"
+
+
+# ---------------------------------------------------------------- one import for several workspaces
+
+
+def listed(b, w):
+    r = b.get(f"{API}/code", params={"workspace": w})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+@pytest.fixture
+def two(entra):  # noqa: F811
+    """Ann can edit both. Bob can edit the second one, and Carla can only view it."""
+    (ann, _), (bob, bob_name), (carla, carla_name) = (person(x) for x in ("Ann", "Bob", "Carla"))
+    home, target = create(ann, "Software"), create(ann, "Drives")
+    share(ann, target, bob_name, True)
+    share(ann, target, carla_name)
+    x = send(ann, folder(SOFTWARE), params={"workspace": home})
+    yield ann, bob, carla, home, target, x
+    for w in (home, target):
+        ann.delete(f"{API}/workspaces/{w}")
+
+
+def test_a_project_for_two_workspaces(two):
+    ann, bob, carla, home, target, x = two
+    where = f"{API}/code/{x['id']}"
+    assert listed(bob, target) == [] and bob.get(f"{where}/paths").status_code == 404
+    assert bob.put(f"{where}/shares/{target}").status_code == 404, "not even that it exists"
+    assert ann.put(f"{where}/shares/{home}").status_code == 400
+    for _ in range(2):  # a second time changes nothing
+        assert ann.put(f"{where}/shares/{target}").status_code == 204
+    (own,) = listed(ann, home)
+    assert own["can_edit"] and own["shared_with"] == [{"id": target, "name": "Drives"}]
+
+    (seen,) = listed(bob, target)
+    assert (seen["id"], seen["home"]["name"]) == (x["id"], "Software")
+    assert not seen["can_edit"] and seen["shared_with"] == []
+    assert "Fcw/Fcw.c" in bob.get(f"{where}/paths").json()
+    # He can read it, but not change it.
+    body = {"name": "Ttc", "path": "", "signal_name": "AEB_TTC", "group": ""}
+    assert bob.put(f"{where}/links", json=body).status_code == 403
+    assert bob.delete(where).status_code == 403
+    assert bob.get(f"{API}/code", params={"workspace": home}).status_code == 404
+    # Who can only view the second one sees nothing.
+    assert carla.get(f"{API}/code", params={"workspace": target}).status_code == 403
+    assert carla.get(f"{where}/paths").status_code == 404
+    assert carla.delete(f"{where}/shares/{target}").status_code == 404
+
+    # Later versions come by themselves, and another project does not.
+    newer = send(ann, folder(OLDER), version="1.1", params={"workspace": home})
+    other = send(ann, folder(OLDER), project="Secret", params={"workspace": home})
+    assert {v["version"] for v in listed(bob, target)} == {"1.0", "1.1"}
+    assert bob.get(f"{API}/code/{other['id']}/paths").status_code == 404
+    assert changes(bob, x, newer)
+
+    # Bob can stop it for his workspace.
+    assert bob.delete(f"{where}/shares/{target}").status_code == 204
+    assert listed(bob, target) == [] and bob.get(f"{where}/paths").status_code == 404
+    assert len(listed(ann, home)) == 3
+
+
+def test_only_who_can_edit_both_can_share(two):
+    ann, bob, _, home, target, x = two
+    own = create(bob, "Of Bob")
+    theirs = send(bob, folder(SOFTWARE), project="Theirs", params={"workspace": own})
+    where = f"{API}/code/{theirs['id']}/shares"
+    assert bob.put(f"{where}/{home}").status_code == 404
+    assert bob.put(f"{where}/{target}").status_code == 204
+    # Ann can edit where it is used, and that does not let her pass it on.
+    assert ann.put(f"{where}/{home}").status_code == 403
+    # Nobody but the server changes the examples.
+    assert bob.put(f"{where}/{EXAMPLES}").status_code in (403, 404)
+    bob.delete(f"{API}/workspaces/{own}")
+    assert [v["project"] for v in listed(ann, target)] == [], "it is among the deleted ones"
+
+
+def test_a_deleted_project_is_not_shared_any_more(two):
+    ann, bob, _, home, target, x = two
+    assert ann.put(f"{API}/code/{x['id']}/shares/{target}").status_code == 204
+    assert ann.delete(f"{API}/code/{x['id']}").status_code == 204
+    send(ann, folder(SOFTWARE), params={"workspace": home})
+    assert listed(bob, target) == [], "another one with the same name is not"
+
+
+def test_questions_with_shared_code(client, drives, entra, endpoint, allowed):  # noqa: F811
+    (ann, _), m = person("Ann"), drives["country_road"]
+    with session_scope() as s:
+        before = s.get_one(Measurement, m).workspace_id
+        home, target = create(ann, "Software"), create(ann, "Drives")
+        s.get_one(Measurement, m).workspace_id = target
+    try:
+        x = send(ann, folder(SOFTWARE), params={"workspace": home})
+        body = {"question": "Why?", "code": x["id"]}
+        where = f"{API}/measurements/{m}/ai/analyses"
+        assert ann.post(where, json=body).status_code == 400
+        ann.put(f"{API}/code/{x['id']}/shares/{target}")
+        endpoint.says(action("read_code", text="Fcw_HasFault"), FINISH, report())
+        a = ann.post(where, json=body).json()
+        while a["state"] == "running":
+            a = ann.post(f"{where}/{a['id']}/next").json()
+        assert "RadarFailed" in a["steps"][0]["text"], a
+        # Ann can edit both, so she still sees it. The people of the second workspace do not.
+        ann.delete(f"{API}/code/{x['id']}/shares/{target}")
+        with session_scope() as s:
+            kept, version = s.get_one(Analysis, a["id"]), s.get_one(CodeVersion, x["id"])
+            bob = User(id="b" * 32, display_name="B", tenant_id="", object_id="b", username="b")
+            s.add(bob)
+            s.flush()
+            assert source_code.hidden(s, bob, kept) == source_code.NOT_YOURS
+            s.add(WorkspaceMember(workspace_id=target, user_id=bob.id, can_edit=True))
+            s.flush()
+            assert source_code.hidden(s, bob, kept) == source_code.NOT_SHARED
+            source_code.share(s, s.get_one(Workspace, home).owner, version, target)
+            assert source_code.hidden(s, bob, kept) == ""
+            # The code goes for good with its workspace, also in the answers of the other one.
+            workspaces.remove(s, s.get_one(Workspace, home))
+            assert kept.steps[0]["text"] == source_code.DELETED
+            s.rollback()
+    finally:
+        with session_scope() as s:
+            s.get_one(Measurement, m).workspace_id = before

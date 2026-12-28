@@ -60,6 +60,17 @@ export const whyNoCode = (ai: AiState | undefined) =>
     : ai.source_code === 'off' ? 'On this server, the assistant may not read source code. An administrator can allow it.'
       : ai.source_code === 'server' && ai.own?.used ? 'Source code is only sent with the token of the server, and you use your own token now.' : '')
 
+/** Two workspaces can have a project with the same name, which is not the same project. */
+export const projectOf = (x: CodeVersion) => `${x.home.id}:${x.project}`
+/** The versions by project, the one with the newest version first */
+export function byProject(all: CodeVersion[]): CodeVersion[][] {
+  const found = new Map<string, CodeVersion[]>()
+  for (const x of all) found.set(projectOf(x), [...(found.get(projectOf(x)) ?? []), x])
+  return [...found.values()]
+}
+/** As in a list: with the workspace that it comes from, if it is another one */
+export const nameIn = (x: CodeVersion, workspace: string) => (x.home.id === workspace ? nameOf(x) : `${nameOf(x)}, from ${x.home.name}`)
+
 // ---- Two versions
 
 const numbers = (x: CodeVersion) => (x.version.match(/\d+/g) ?? []).map(Number)
@@ -71,7 +82,7 @@ function byVersion(a: CodeVersion, b: CodeVersion): number {
 }
 /** The other versions of the same project: first the one right before this one, as on the server */
 export function versionsBefore(x: CodeVersion, all: CodeVersion[]): CodeVersion[] {
-  const others = all.filter((o) => o.id !== x.id && o.project === x.project).sort(byVersion)
+  const others = all.filter((o) => o.id !== x.id && projectOf(o) === projectOf(x)).sort(byVersion)
   return [...others.filter((o) => byVersion(o, x) < 0).reverse(), ...others.filter((o) => byVersion(o, x) >= 0)]
 }
 

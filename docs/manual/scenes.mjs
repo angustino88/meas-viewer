@@ -984,6 +984,16 @@ export const SCENES = {
     await t.page.waitForSelector('.code-line.marked')
     return t.around('.code-dialog[open]', 0)
   },
+  'code-share': async ({ files, page, around, button, size }) => {
+    await size(1240, 800)
+    await files('drives')
+    await button('Shared with 1').click()
+    await button('Source code').click()
+    await page.locator('.code-shares').waitFor()
+    await page.locator('.code-project').getByRole('button', { name: 'Share', exact: true }).click()
+    await page.locator('.code-share select').waitFor()
+    return around('.code-dialog[open]', 0)
+  },
   'code-import': async ({ files, page, around, button, size }) => {
     await size(1240, 800)
     await files('drives')

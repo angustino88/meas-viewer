@@ -339,6 +339,8 @@ export const api = {
   codePaths: (id: string) => request<string[]>(`/code/${id}/paths`),
   searchCode: (id: string, text: string) => request<CodeFound>(`/code/${id}/search?${new URLSearchParams({ text })}`),
   codeFile: (id: string, path: string) => request<CodeFile>(`/code/${id}/file?${new URLSearchParams({ path })}`),
+  shareCode: (id: string, workspace: string) => request<void>(`/code/${id}/shares/${workspace}`, { method: 'PUT' }),
+  unshareCode: (id: string, workspace: string) => request<void>(`/code/${id}/shares/${workspace}`, { method: 'DELETE' }),
   codeChanges: (id: string, before: string) => request<{ changes: CodeChange[]; more: number }>(`/code/${id}/changes?${new URLSearchParams({ before })}`),
   codeDifference: (id: string, before: string, { path, line, old_path, old_line }: CodeChange, whole: boolean) =>
     request<CodeDifferenceLine[]>(`/code/${id}/difference?${new URLSearchParams({ before, path, line: `${line}`, old_path, old_line: `${old_line}`, whole: `${whole}` })}`),
