@@ -4,11 +4,16 @@ import type { CodeFolder } from '../../api/types'
 
 /** The files of a repository on GitHub or Bitbucket as a tree. It often has the projects of many control units, so people choose what they need. */
 
-const BITBUCKET = 'bitbucket.org'
+/** `host`: a company can have any name for its server, which then does not say what it is */
+const isBitbucket = (host: string) => /bitbucket/i.test(host)
+const isGitHub = (host: string) => /github/i.test(host)
 /** The servers whose repositories can be read */
 export const useHosts = (enabled: boolean) => useQuery({ queryKey: ['code-hosts'], queryFn: api.codeHosts, staleTime: Infinity, enabled })
-export const services = (hosts: string[]) => [hosts.some((h) => h !== BITBUCKET) && 'GitHub', hosts.includes(BITBUCKET) && 'Bitbucket'].filter(Boolean).join(' or ')
-export const serviceOf = (address: string) => (/^(git clone )?(https?:\/\/)?([^/@]*@)?(www\.)?bitbucket\.org\b/i.test(address.trim()) ? 'Bitbucket' : 'GitHub')
+export const services = (hosts: string[]) => [hosts.some((h) => isGitHub(h) || !isBitbucket(h)) && 'GitHub', hosts.some((h) => isBitbucket(h) || !isGitHub(h)) && 'Bitbucket'].filter(Boolean).join(' or ')
+export function serviceOf(address: string): string {
+  const [host = '', ...path] = address.trim().replace(/^git clone\s+/, '').replace(/^[a-z]+:\/\//i, '').replace(/^[^/]*@/, '').split(/[/:?]/)
+  return isBitbucket(host) || (!isGitHub(host) && /(^|\/)(scm\/[^/]+\/|(projects|users)\/[^/]+\/repos\/)/.test(path.join('/'))) ? 'Bitbucket' : 'GitHub'
+}
 
 /** Paths of files or folders. The one of the repository itself is '' */
 export type Paths = ReadonlySet<string>

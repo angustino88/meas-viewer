@@ -1718,7 +1718,7 @@ Files that are no source code stay on your computer, and so do files whose names
 **Import it from GitHub or Bitbucket:** a repository often has the projects of many control units. You choose only the folders and files that you need.
 
 1. Click **Source code**, and then **Import from GitHub or Bitbucket**.
-2. Copy the address of the repository from your browser into **Address of the repository**. The link of a folder works too: this folder is then already ticked.
+2. Copy the address of the repository from your browser into **Address of the repository**. The address to clone it works too. The link of a folder works too: this folder is then already ticked.
 3. For another version, enter **Branch, tag or commit**. For a private repository, enter a **Token**.
 4. Click **Show the folders**.
 5. Click a folder to open it, and tick the folders or files of your control unit. A tick also takes everything inside, and you can take single folders and files out again. Tick folders with shared headers too. **Find a file or folder** searches in a large repository.
@@ -1753,10 +1753,12 @@ As **Version**, Meadas suggests the tag, or else the day and the number of the c
 **Submodules:** some folders of a repository are repositories of their own. In the tree they say **submodule**, and you use them like other folders. Meadas takes the version that the repository uses. If one could not be read, a message below the tree says why. For private submodules, the token must be able to read them too.
 
 ::: tip
-**How to get a token:** in GitHub, create a **fine-grained personal access token** in your settings, for this repository and its submodules only, with **Contents: Read-only**. In Bitbucket, create an **API token** with the scope `read:repository:bitbucket`, or an access token of the repository if it has no private submodules. App passwords do not work. Meadas uses the token for this import only, and does not keep it.
+**How to get a token:** in GitHub, create a **fine-grained personal access token** in your settings, for this repository and its submodules only, with **Contents: Read-only**. In Bitbucket, create an **API token** with the scope `read:repository:bitbucket`, or an access token of the repository if it has no private submodules. App passwords do not work. In a Bitbucket on a server of your company, create an **HTTP access token** with **Repository read**. Meadas uses the token for this import only, and does not keep it.
 :::
 
-You do not see the button? Then your server does not allow it. Repositories in Bitbucket Data Center, on a server of your company, cannot be read: import a folder or a ZIP file instead.
+**A Bitbucket on a server of your company** (Bitbucket Data Center) works in the same way. Its addresses look like `https://bitbucket.example.com/scm/project/name.git`. An administrator has to allow this server once.
+
+You do not see the button? Then your server does not allow it. If a message says **Only repositories on ... can be read**, ask your administrator to allow the other server. Until then, import a folder or a ZIP file instead.
 
 **Change a name:** click the pencil next to a project or a version, enter the new name, and click **Rename**. A project gets the new name in all its versions. It stays shared, and the variables keep their signals. Older answers of the assistant still show the old name. You must be able to edit the workspace where it was imported.
 

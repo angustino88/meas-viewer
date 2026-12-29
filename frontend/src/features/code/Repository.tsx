@@ -25,7 +25,8 @@ export function Repository({ space, done }: { space: string; done: () => void })
     mutationFn: () => { control.current = new AbortController(); return api.codeFolders(space, from, control.current.signal) },
     onSuccess: (x) => {
       setFound(x)
-      setUsed(remember(useUsed.getState().all, { ...from, name: x.ref }))
+      const address = /^\s*(git clone\s+)?ssh:/i.test(from.address) ? x.address : from.address // the port of ssh:// is not that of the web pages
+      setUsed(remember(useUsed.getState().all, { ...from, address, name: x.ref }))
     },
   })
   const used = useUsed((s) => s.all)

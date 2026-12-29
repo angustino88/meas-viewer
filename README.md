@@ -2097,9 +2097,12 @@ administrator sets `AI_SOURCE_CODE`. Without it, or without an AI, people can st
   not change between choosing and loading. Repositories with up to 200,000 source files can be shown.
   - Rules leave out ticked files: **Include only** and **Exclude** take names with `*`, `?` and `**`. Without a `/`, a rule fits to a file or folder anywhere, else from the top of the repository. Upper and lower case are the same. **Exclude** is stronger.
     The browser applies them (`features/code/patterns.ts`) and sends the list of files. They are not saved: the next version needs them again.
-  - `GITHUB_HOSTS` in `.env` has the servers that are allowed, `["github.com", "bitbucket.org"]` if not set. For GitHub Enterprise, add its name. `[]` switches it off. All others are refused, so that nobody can reach addresses in the own network with it. Bitbucket Data Center cannot be read.
+  - `GITHUB_HOSTS` in `.env` has the servers that are allowed, `["github.com", "bitbucket.org"]` if not set. For GitHub Enterprise, add its name. `[]` switches it off. All others are refused, so that nobody can reach addresses in the own network with it.
+  - **Bitbucket Data Center,** on a server of the company: add its name, for example `GITHUB_HOSTS=["github.com", "bitbucket.org", "bitbucket.example.com"]`, with the port if the address of its web pages has one other than 443 (`"bitbucket.example.com:8443"`). It needs HTTPS. Meadas takes the address to
+    clone (`https://bitbucket.example.com/scm/project/name.git`, also `ssh://git@...:7999/project/name.git`, which it then reads with HTTPS) and the links of the browser (`/projects/PROJECT/repos/name/browse/folder?at=branch`), also when the server has a path before them. Versions before 7.13, and those where an
+    administrator has switched partial clones off, send all files of the commit. These have to fit into the 500 MB below. The server is usually in the own network, see `BACKEND_NO_PROXY` below and [`COMPANY_CA_FILE`](#company-proxy) for its certificate.
   - The last 100 addresses and versions that somebody has listed are in a dropdown list of the two fields. The server keeps them with the settings of the user, for this user only. A name or token inside an address is taken out before.
-  - A private repository needs a token that can read its contents: for GitHub a fine-grained one with **Contents: Read-only**, for Bitbucket an API token with the scope `read:repository:bitbucket`, or an access token of the repository. When the organization uses single sign-on, a classic token
+  - A private repository needs a token that can read its contents: for GitHub a fine-grained one with **Contents: Read-only**, for Bitbucket an API token with the scope `read:repository:bitbucket`, or an access token of the repository, and for Bitbucket Data Center an HTTP access token with **Repository read**. When the organization uses single sign-on, a classic token
     of GitHub has to be allowed for it. The token is only in the memory for the two requests, never on the disk, in the log or in a command, and it does not follow a redirect to another address.
   - `git` can load up to 500 MB (compressed) in 9 minutes for one import. When the files have more text than a version can have, the message names the largest folders and types. Each process of the API reads 3 repositories at once. Links and files of Git LFS are not loaded.
   - Submodules are in the tree at their place, also those inside of others, up to 100. Meadas reads the commit that the repository uses, from the address in `.gitmodules`, and loads only the submodules with chosen files. The servers in `GITHUB_HOSTS` count for them too. The token is only sent to
@@ -2515,7 +2518,7 @@ The tests use their own SQLite database, or the one in `TEST_DATABASE_URL`. They
 
 ## Not included yet
 
-- Source code from Bitbucket Data Center or GitLab, or the code of several control units in one question. Warnings when the version of the code is not the one in the recording
+- Source code from GitLab, or the code of several control units in one question. Warnings when the version of the code is not the one in the recording
 - Several videos of one recording, for example from more than one camera, and their sound
 - Files other than pictures in the feedback
 - Parking sensors that send one distance for each zone, such as ultrasonic ones. A warning of them can be shown

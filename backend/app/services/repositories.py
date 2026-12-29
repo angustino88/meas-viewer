@@ -1,4 +1,4 @@
-"""The source code of a repository on GitHub, GitHub Enterprise or Bitbucket Cloud.
+"""The source code of a repository on GitHub, GitHub Enterprise, Bitbucket Cloud or Data Center.
 
 A repository often has the projects of many control units, so people first see its folders and files
 and then choose which ones are loaded. Each step asks the server again: nothing is kept in between,
@@ -29,7 +29,8 @@ MOST_MODULES = 100  # submodules, also those inside of others
 MODULES_AT_ONCE = 6
 
 _NAME = re.compile(r"[A-Za-z0-9._-]+")
-_BITBUCKET = "bitbucket.org"
+_GITHUB, _BITBUCKET = "github.com", "bitbucket.org"
+_PAGES = ("tree", "blob", "commit")  # of GitHub, before a branch
 _turns = threading.BoundedSemaphore(AT_ONCE)
 
 
@@ -39,6 +40,9 @@ class Repository:
     owner: str
     name: str
     rest: str = ""  # after /tree/: a branch and maybe a folder. Both can have slashes
+    # Before the owner, only in Bitbucket Data Center: "scm", or "bitbucket/scm" when it does not
+    # have the server for itself
+    base: str = ""
 
     @property
     def in_bitbucket(self) -> bool:
@@ -46,12 +50,19 @@ class Repository:
 
     @property
     def user(self) -> str:
-        """The name that git has to send with a token, the same for each kind of token"""
+        """The name that git has to send with a token, the same for each kind of token. Bitbucket
+        Data Center needs one that depends on the kind, or none as here."""
+        if self.base:
+            return ""
         return "x-token-auth" if self.in_bitbucket else "x-access-token"
 
     @property
     def address(self) -> str:
-        return f"https://{self.host}/{self.owner}/{self.name}"
+        return f"https://{self.host}/{self.path}"
+
+    @property
+    def path(self) -> str:
+        return "/".join(filter(None, (self.base, self.owner, self.name)))
 
 
 @dataclass
@@ -104,38 +115,82 @@ class Listing:
     modules: list[Module]
 
 
-def find(address: str) -> Repository:
+def find(address: str, around: Repository | None = None) -> Repository:
     """From https://github.com/owner/name, with /tree/branch/folder behind it or not. In Bitbucket,
-    this is /src/branch/folder."""
+    this is /src/branch/folder. `around`: the repository that has this one as a submodule."""
     text = address.strip().removeprefix("git clone ").strip()  # as Bitbucket copies it
     if match := re.match(r"git@([^:/]+):(.+)$", text):
-        text = f"https://{match[1]}/{match[2]}"
+        text = f"ssh://{match[1]}/{match[2]}"
     if "://" not in text:
         text = f"https://{text}"
+    allowed = [h.lower() for h in get_settings().github_hosts]
     try:
         parts = urlsplit(text)
-        host = (parts.hostname or "").removeprefix("www.").lower()
+        host, port = (parts.hostname or "").removeprefix("www.").lower(), parts.port
     except ValueError:
-        host = ""
-    allowed = [h.lower() for h in get_settings().github_hosts]
+        parts, host, port = urlsplit(""), "", None
+    if parts.scheme == "ssh":  # its port is not the one of the web pages
+        host = next((h for h in allowed if h.partition(":")[0] == host), host)
+    elif port not in (None, 443):
+        host = f"{host}:{port}"
     if host not in allowed:
-        raise ServiceError(400, f"Only repositories on {', '.join(allowed)} can be read."
+        raise ServiceError(400, f"Only repositories on {', '.join(allowed)} can be read. An "
+                                "administrator can allow another server with GITHUB_HOSTS."
                            if allowed else "This server does not read repositories.")  # fmt: skip
     path = [unquote(p) for p in parts.path.split("/") if p]
+    if host not in (_GITHUB, _BITBUCKET):
+        own_port = parts.scheme == "ssh" and port not in (None, 22)  # 7999, never in GitHub
+        if found := _in_data_center(host, path, parse_qs(parts.query), own_port, around):
+            return found
     if len(path) < 2:
         raise ServiceError(400, f"The address needs an owner and a repository, such as "
                                 f"https://{host}/owner/name.")  # fmt: skip
-    owner, name = path[0], path[1].removesuffix(".git")
-    if not _NAME.fullmatch(owner) or not _NAME.fullmatch(name) or {owner, name} & {".", ".."}:
-        raise ServiceError(400, "This is not the address of a repository.")
-    found = Repository(host, owner, name)
-    pages = ("src", "branch", "commits") if found.in_bitbucket else ("tree", "blob", "commit")
+    found = _named(host, path[0], path[1])
+    pages = ("src", "branch", "commits") if found.in_bitbucket else _PAGES
     if len(path) <= 3 or path[2] not in pages:
         return found
     rest = path[3:]
     if found.in_bitbucket and (branch := parse_qs(parts.query).get("at")):
         rest[0] = branch[0]  # /src/<commit>/folder?at=feature/x is how it shows a branch
     return replace(found, rest="/".join(rest))
+
+
+def _named(host: str, owner: str, name: str, base: str = "") -> Repository:
+    name = name.removesuffix(".git")
+    plain = owner.removeprefix("~") if base else owner  # ~ann has the repositories of a person
+    words = [plain, name, *filter(None, base.split("/"))]
+    if not all(_NAME.fullmatch(x) and x not in (".", "..") for x in words):
+        raise ServiceError(400, "This is not the address of a repository.")
+    return Repository(host, owner, name, base=base)
+
+
+def _in_data_center(
+    host: str, path: list[str], query: dict[str, list[str]], own_port: bool,
+    around: Repository | None,
+) -> Repository | None:  # fmt: skip
+    """If it is an address of Bitbucket Data Center, on a server of the company:
+    /scm/project/name.git to clone it, /projects/project/repos/name/browse/folder?at=branch in the
+    browser, and ssh://git@host:7999/project/name.git. All can have a path of the server before."""
+    if len(path) > 3 and path[2] in _PAGES:  # GitHub Enterprise, with any folders behind it
+        return None
+    if path[-3:-2] == ["scm"]:
+        return _named(host, *path[-2:], "/".join(path[:-2]))
+    kinds = ("projects", "users")
+    start = next((i for i, x in enumerate(path) if x in kinds and path[i + 2 : i + 3] == ["repos"]
+                  and len(path) > i + 3), None)  # fmt: skip
+    if start is not None:
+        kind, owner, _, name, *page = path[start:]
+        owner = f"~{owner}" if kind == "users" else owner
+        found = _named(host, owner, name, "/".join([*path[:start], "scm"]))
+        if page[:1] == ["commits"]:
+            return replace(found, rest="/".join(page[1:2]))
+        folder = page[1:] if page[:1] == ["browse"] else []
+        at = re.sub(r"^refs/(heads|tags)/", "", query.get("at", [""])[0])
+        return replace(found, rest="/".join([at or "HEAD", *folder]) if at or folder else "")
+    beside = around.base if around and around.host == host else ""
+    if len(path) == 2 and (own_port or beside):
+        return _named(host, *path, beside or "scm")
+    return None
 
 
 def resolve(refs: Refs, source: Repository, ref: str) -> tuple[str, str, str]:
@@ -216,9 +271,9 @@ def _modules(part: _Part) -> list[Module]:
             continue
         if address.startswith(("./", "../")):  # from the address of the repository around it
             x = part.source
-            address = f"{x.host}/{posixpath.normpath(f'{x.owner}/{x.name}/{address}')}"
+            address = f"{x.host}/{posixpath.normpath(f'{x.path}/{address}')}"
         try:
-            module.source = replace(find(address), rest="")
+            module.source = replace(find(address, part.source), rest="")
         except ServiceError as e:
             module.why = e.message
     return found
