@@ -1827,7 +1827,7 @@ Only you see this list, and it is the same on every PC. Tokens are never in it, 
 
 - **Include only:** only files that fit are imported, for example `*.c, *.h`. Empty means all files.
 - **Exclude:** files that fit are left out, for example `test, *.xml`. This is stronger than **Include only**.
-- **File types:** click a type to leave out all its files. Click it again to take them back.
+- **File types:** click a type to leave out all its files. Click it again to take them back. Each type has the same color and letters as in the tree.
 
 | You write | It fits to |
 |---|---|
@@ -1941,7 +1941,17 @@ Meadas does not see everything that sets a variable: a value that is written thr
 
 **Read the code yourself:** click **Source code** and a version. Search for a signal, a function or the ID of a message, such as `FCW_Status`, `Fcw_*` or `0x501`. Functions that write the signal come first, and are marked with **writes**. What you have searched is marked in the list and in the code. This also works without an AI.
 
-Without a search, you see the files in their folders. Click a folder to open it, and a file to read it.
+Without a search, you see the files in their folders. Click a folder to open it, and a file to read it. Letters and colors show what a file is:
+
+| Letters | Color | Files |
+|---|---|---|
+| **C**, **C+** | blue, pink | Code in C and in C++ |
+| **H**, **H+**, **I** | purple | Headers and other files that the code includes |
+| **<>**, **DB**, **A2** | green | Descriptions: XML, DBC and A2L |
+| **{}**, **Y**, **=** | yellow | Settings: JSON, YAML, INI and CFG |
+| **PY**, **M**, **S**, **RS**, **J**, **C#** | orange | Other languages: Python, MATLAB, assembler, Rust, Java and C# |
+| **MK**, **LD** | red | Files that build the software, such as `Makefile` |
+| **T** | grey | Texts |
 
 ![The search in the source code](code-search.png)
 

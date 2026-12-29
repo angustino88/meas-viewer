@@ -3,6 +3,7 @@ import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 
 import { formatCount } from '../../shared/format'
 import { Icon, IconButton } from '../../shared/ui'
 import { count } from './code'
+import { TreeIcon } from './TreeIcon'
 import { above, countIn, filesIn, type Folder, type Paths, type Row, rowsOf } from './folders'
 import { fitting, isImported, patternFor, type Rules } from './patterns'
 
@@ -100,7 +101,7 @@ export function FileTree({ root, name, start, ticked, tick, rules, exclude, modu
                 <span className="guides" style={{ width: depth * STEP }} />
                 <span className="turn">{folder && <Icon name={isOpen ? 'down' : 'right'} size={14} />}</span>
                 <input type="checkbox" tabIndex={-1} aria-label={`Import ${row.name}`} disabled={!total} checked={checked} ref={(x) => { if (x) x.indeterminate = partly }} onClick={(e) => { e.stopPropagation(); setActive(path) }} onChange={() => toggle(row)} />
-                <Icon name={folder ? 'folder' : 'file'} size={16} />
+                <TreeIcon name={row.name} folder={!!folder} open={isOpen} />
                 <span className="name"><Marked name={row.name} text={text} /></span>
                 {module && <span className="tag" title={`A repository of its own: ${modules.get(module)}`}>submodule</span>}
                 <span className="row-actions" onClick={(e) => e.stopPropagation()}>

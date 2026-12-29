@@ -2,6 +2,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../shared/ui'
 import { count } from './code'
+import { TreeIcon } from './TreeIcon'
 import { above, countIn, type Row, rowsOf } from './folders'
 import { openAtFirst, treeOfPaths } from './reading'
 
@@ -55,7 +56,7 @@ export function PathTree({ paths, shown, kept, keep, go }: { paths: string[]; sh
               data-folder={!!folder || undefined} className={`code-row${index === at ? ' active' : ''}${folder ? '' : ' code-path'}`} style={{ transform: `translateY(${start}px)` }} onClick={() => use(row)}>
               <span className="guides" style={{ width: (row.depth - 1) * STEP }} />
               <span className="turn">{folder && <Icon name={isOpen ? 'down' : 'right'} size={14} />}</span>
-              <Icon name={folder ? 'folder' : 'file'} size={16} />
+              <TreeIcon name={row.name} folder={!!folder} open={isOpen} />
               <span className="name">{row.name}</span>
               {folder && !isOpen && <span className="amount">{count(amount.get(path)!, 'file')}</span>}
             </div>

@@ -17,6 +17,7 @@ const ICONS = {
   moon: 'M20 14A8 8 0 0110 4a8 8 0 1010 10z',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
   folder: 'M3 6h6l2 2h10v11H3z',
+  folderOpen: 'M3 19V6h6l2 2h8v3M3 19l3-8h16l-3 8z',
   folderIn: 'M3 6h6l2 2h10v11H3zM12 16.500v-5.500M9.500 13l2.500-2.500 2.500 2.500',
   openAll: 'M7 4l5 5 5-5M7 13l5 5 5-5', closeAll: 'M7 9l5-5 5 5M7 18l5-5 5 5',
   file: 'M6 3h8l4 4v14H6zM14 3v4h4',

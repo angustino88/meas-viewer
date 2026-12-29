@@ -55,6 +55,10 @@
   /* Folders, see features/files/folders.ts. Always with an icon and a name. */
   --folder-grey: #66727e; --folder-red: #c93a3a; --folder-orange: #c95502; --folder-yellow: #a07800;
   --folder-green: #1d7f3c; --folder-blue: #1f6fd0; --folder-purple: #6a4ce2; --folder-pink: #c4247f;
+  /* Files of the source code, see features/code/fileKinds.ts. Always with letters, which are white or dark on them. */
+  --type-grey: #5b6772; --type-red: #c93a3a; --type-orange: #b54407; --type-yellow: #8a5d00;
+  --type-green: #1d7f3c; --type-blue: #1f6fd0; --type-purple: #6a4ce2; --type-pink: #c4247f; --on-type: #ffffff;
+  --tree-folder: #f5bd41; --tree-folder-edge: #966900;
   /* Feedback, see features/feedback/RequestDialog.tsx. Always with the word. */
   --state-new: #1f6fd0; --state-planned: #6a4ce2; --state-declined: #5b6772; --on-state: #ffffff;
   --kind-feature: #a51c69; --kind-feature-soft: #fbe2ef; --kind-improvement: #4d5a00; --kind-improvement-soft: #ebf1c8;
@@ -91,6 +95,9 @@
   --person-5: #5fcf8d; --person-6: #d08a48; --on-person: #0f1419;
   --folder-grey: #97a4b1; --folder-red: #f2706c; --folder-orange: #ee8140; --folder-yellow: #dcb13c;
   --folder-green: #5cc078; --folder-blue: #5da2f2; --folder-purple: #a797f5; --folder-pink: #f06fb5;
+  --type-grey: #97a4b1; --type-red: #f2706c; --type-orange: #ee8140; --type-yellow: #dcb13c;
+  --type-green: #5cc078; --type-blue: #5da2f2; --type-purple: #a797f5; --type-pink: #f06fb5; --on-type: #0f1419;
+  --tree-folder: #e3ad3f; --tree-folder-edge: #e3ad3f;
   --state-new: #5da2f2; --state-planned: #a797f5; --state-declined: #97a4b1; --on-state: #0f1419;
   --kind-feature: #f58cc4; --kind-feature-soft: #45223a; --kind-improvement: #c9d65a; --kind-improvement-soft: #31371a;
   --kind-support: #8fc3f5; --kind-support-soft: #1d3349;
@@ -2375,11 +2382,12 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
   .code-row input:indeterminate { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round'%3E%3Cpath d='M6 12h12'/%3E%3C/svg%3E"); }
   .code-row input:disabled { opacity: .5; }
 }
-.code-row > svg { color: var(--text-2); }
-.code-row[data-folder] > svg { fill: currentColor; } /* full folders and empty files are told apart without colors */
+.tree-folder { display: inline-flex; color: var(--tree-folder-edge); }
+.tree-folder path { fill: var(--tree-folder); }
+.file-badge { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 18px; height: 16px; padding-bottom: 1px; background: var(--kind); border-radius: 3px; color: var(--on-type); font-size: 12px; font-weight: 600; line-height: 1; text-decoration: none; }
 .code-row .name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .code-row .name mark { background: var(--warning-soft); color: inherit; }
-.code-row.left-out > svg { opacity: .5; }
+.code-row.left-out > :is(.tree-folder, .file-badge) { opacity: .5; }
 .code-row.left-out .name { color: var(--text-2); text-decoration: line-through; }
 .code-row .row-actions { display: none; gap: 4px; margin-left: auto; }
 .code-row .row-actions button { height: 22px; padding: 0 7px; font-size: 13px; font-weight: 400; }
@@ -2405,8 +2413,12 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .code-missing { max-height: 110px; margin: 4px 0 0; padding-left: 18px; overflow: auto; font-weight: 400; }
 .code-types { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .code-types > span { flex-basis: 100%; }
-.code-types button { height: 24px; padding: 0 7px; }
-.code-types button[aria-pressed='false'] { color: var(--text-2); text-decoration: line-through; }
+.code-types button { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px 0 4px; font-weight: 400; }
+.code-types button[aria-pressed='true'] { background: color-mix(in srgb, var(--kind) 14%, var(--plot)); border-color: var(--kind); }
+.code-types button[aria-pressed='true']:hover { background: color-mix(in srgb, var(--kind) 24%, var(--plot)); }
+.code-types button[aria-pressed='false'] { color: var(--text-2); }
+.code-types button[aria-pressed='false'] .type { text-decoration: line-through; }
+.code-types button[aria-pressed='false'] .file-badge { background: var(--edge); opacity: .6; }
 @media (max-width: 800px) { .code-choose { grid-template-columns: minmax(0, 1fr); height: auto; } .code-tree { flex: none; height: 46vh; } }
 .code-project { margin-bottom: 14px; }
 .code-project-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-bottom: 4px; }
