@@ -138,6 +138,7 @@ def signals_of(s: Session, talk: Iterable[Answer]) -> dict[str, dict]:
             y.id: {
                 "short": short.get(y.id, ""), "name": y.name, "unit": y.unit,
                 "group": y.group.name, "source": y.group.source, "origin": y.origin,
+                "computed": y.formula is not None,
             }
             for y in rows
         }  # fmt: skip

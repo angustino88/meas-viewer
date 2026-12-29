@@ -1196,6 +1196,7 @@ class Tools:
             place = f" ({', '.join(x.tags)})" if x.tags else ""
             place += f", page {p.page}" if p.page else ""
             place += f", chapter “{p.heading}”" if p.heading else ""
+            place += knowledge.trust(x)
             lines.append(f"K{len(lines) + 1} {x.kind} “{x.title}”{place}:\n{p.text}")
             sources.append(
                 {
@@ -1223,7 +1224,7 @@ class Tools:
             return Result(f"There is no solved case “{title.strip()[:200]}”. Use its title as "
                           "search_knowledge gives it.")  # fmt: skip
         tags = f" ({', '.join(x.tags)})" if x.tags else ""
-        lines = [f"The solved case “{x.title}”{tags}:"]
+        lines = [f"The solved case “{x.title}”{tags}{knowledge.trust(x)}:"]
         for name, called in knowledge.FIELDS[KnowledgeKind.CASE].items():
             if text := x.details.get(name):
                 lines.append(f"{called}: {text}")

@@ -1670,7 +1670,7 @@ This cannot be undone. You can delete your own questions. Who can edit the works
 | **Fixes** | What to change on the vehicle, in the software or in the DBC file |
 | **Further tests** | What to measure or check next |
 | **What is still open** | What the assistant could not check |
-| **For the next time** | **Find rules and terms**: what others should know from this answer, see [Keep what you have learned](#knowledge-learn) |
+| **For the next time** | Rules and terms that the assistant proposes: what others should know from this answer, see [Keep what you have learned](#knowledge-learn) |
 | **What the assistant did** | Every step with its result |
 
 1. Click a number such as `E4` next to a cause. The step opens that the cause relies on.
@@ -1712,26 +1712,38 @@ The report has names of people, files and signals. Lines of the source code are 
 
 ## Confirm the cause {#assistant-confirm}
 
-The assistant only learns from what people have confirmed. So when you know what it really was, write it down as a case.
+The assistant only learns from what people have confirmed. One click is enough, you do not have to write anything.
 
-1. Click **This was it: save as case** below the cause. Meadas has filled in what the assistant has looked at, and what you have ruled out.
-2. Click **Write it with AI**. The AI reads the whole conversation, and writes all texts of the case. This can take a minute or two. You can also write them yourself.
-3. Read the text and correct it. The next analysis relies on it. **Undo** brings back what was there before. [A good case](#knowledge-case) says what to write.
-4. Look at **What proves it** on the right. These steps stay with the case. Take out what does not matter, or click **Choose from all 5 steps of the conversation** to add others. **Result** shows what a step has found.
-5. Check the [pattern](#knowledge-pattern).
-6. Below **Also worth keeping**, the AI proposes rules and terms. Tick those that are right. They are saved together with the case.
-7. Click **Save**.
+1. Click **This was it** below the cause. Meadas saves a [case](#knowledge-case) in the knowledge: your question, the cause, the steps that prove it, and the [pattern](#knowledge-pattern) if there is one.
+2. That is all. Go on with your work. The AI reads the whole conversation now, and writes better texts for the case. This can take a minute or two.
+
+**Undo** next to the name of the case takes it back.
+
+**It was something else?** Write a few words into **It was something else** below the causes, for example “the tire was worn, a new one has helped”, and click **Save**. When you have already told the assistant in the conversation what it was, your words are in the field.
+
+Now the cause says **This was it**, with a link to the case. The next question finds this case. When it has a pattern, Meadas searches your 100 newest recordings for it at once, and later every new one. So you see whether the problem was there before.
+
+**When you have a minute, read the case.** You have said what the cause was, but nobody has read the text yet. So the case says **Not checked**, and the assistant knows this too.
+
+![A case that one click has made](case-click.png)
+
+- Click **The text is right** when it is. The mark goes away.
+- Or click **Correct it**, change what is wrong, and click **Save**.
+
+**In the form,** you can change everything:
 
 ![The form of a case, after the AI has written it](case-form.png)
 
+1. **Write it with AI** lets the AI read the conversation again. What you have typed counts more than what the assistant has said. So write down first what you know better, for example what the workshop has found. **Undo** brings back what was there before.
+2. **What proves it** has the steps that stay with the case. Take out what does not matter, or click **Choose from all 3 steps of the conversation** to add others. **Result** shows what a step has found.
+3. Check the pattern, and enter tags.
+4. Below **Also worth keeping**, the AI proposes rules and terms. Tick those that are right. They are saved together with the case.
+
 ![Below the case, the AI proposes rules and terms](case-more.png)
-
-What you have typed before you click **Write it with AI** counts more than what the assistant has said. So write down first what you know better, for example what the workshop has found.
-
-Now the cause says **This was it**, with a link to the case. The next question finds this case, and Meadas suggests it when a new recording has the same pattern.
 
 **Do not forget it.** As long as nobody has said what it was, you see this:
 
+- Meadas asks you, see [below](#assistant-ask-back).
 - The answer says **Not confirmed** in the list on the left.
 - The list of files says **1 answer not confirmed** next to the recording, for everyone who can edit the workspace. Click it to open the answers.
 - The [overview](#knowledge-overview) of the knowledge lists these answers.
@@ -1739,6 +1751,22 @@ Now the cause says **This was it**, with a link to the case. The next question f
 When you confirm a cause, the other answers of the same conversation do not wait any more.
 
 Was the answer not about a problem? Then click **No case needed** above the causes. **Undo** takes it back. When somebody deletes the case, the answer is not confirmed again.
+
+## Meadas asks what it was {#assistant-ask-back}
+
+Often you only know the cause days later, when the car was in the workshop. So Meadas asks you. The question is above the list of files, and below a new question to the assistant.
+
+![Meadas asks for the cause of an earlier problem](ask-back.png)
+
+| Click | What happens |
+|---|---|
+| One of the causes | It is saved as a case, as with **This was it** |
+| **Save**, after a few words in **It was something else** | The same, with your words as the cause |
+| **Not known yet** | Meadas asks again in a week |
+| **There is nothing to say** | It was not about a problem. Meadas does not ask about it again |
+| The cross | Closes it for now |
+
+Meadas only asks who has asked the assistant, and for one answer at a time. Then it leaves you alone for 12 hours. It asks from 12 hours after the answer on, for 90 days, also when the recording was deleted meanwhile.
 
 ## When a cause is wrong {#assistant-wrong}
 
@@ -2001,7 +2029,7 @@ In this picture, the question was what else is different whenever the car brakes
 
 After each step it notes for itself what speaks for and against each cause. It works with the original samples. It does not look into the internet, and it changes nothing: only you add a signal, bookmark or case.
 
-**What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the lowest, highest and mean value before and during a moment, the times of events and of changes of states, faults on the bus, trouble codes, and passages of your knowledge with their titles and tags. Of a solved case, these are also the steps that prove it. When you click **Write it with AI** or **Find rules and terms**, the whole conversation is sent again, with what you have typed. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. When you choose a version under **Source code**, the parts of the code that it searches and reads are sent too, with the names of these files, and also those of the older version when it compares both. **Never** curves, single frames, names of recordings, or who you are. Under **What the assistant did** you see the exact text of each result.
+**What is sent to the AI:** your question, the results of the steps, and the names, messages, units, comments and states of signals. Results are for example a maximum with its time, the lowest, highest and mean value before and during a moment, the times of events and of changes of states, faults on the bus, trouble codes, and passages of your knowledge with their titles and tags. Of a solved case, these are also the steps that prove it. When you click **This was it**, **Write it with AI** or **Find rules and terms**, the whole conversation is sent again, with what you have typed. Causes that were ruled out for this recording are sent with their reasons. The texts of bookmarks are sent too, the names of automatic checks that have found something, and solved cases whose pattern is in the recording. When you choose a version under **Source code**, the parts of the code that it searches and reads are sent too, with the names of these files, and also those of the older version when it compares both. **Never** curves, single frames, names of recordings, or who you are. Under **What the assistant did** you see the exact text of each result.
 
 With **Look only in** you limit which messages the assistant may see: `ESP*, CAN 1` only uses these, and `-Diag*` leaves these out. Write names of messages or channels, not of signals. Meadas keeps this for all recordings, so check it before you ask about another one. When nothing in the recording fits, Meadas tells you, and the question is not asked. The answer and **Save report** show what was in this field.
 
@@ -2022,7 +2050,7 @@ Open it with **Knowledge** in **AI Assistant**, or with **Knowledge** under **Sh
 | **New term** | An abbreviation or a word that a new colleague does not know, such as “EBA” |
 
 - Type words into the search to find the passage, with its page or chapter. Click it to read it in its document. **All entries** goes back to the list.
-- Click **Documents**, **Cases**, **Rules** or **Terms** above the list to see only these.
+- Click **Documents**, **Cases**, **Rules** or **Terms** above the list to see only these. **Not checked** shows the cases whose text nobody has read yet.
 - The pencil in an entry changes it, and the bin deletes it. Everybody who can edit the workspace can add, change and delete.
 - While you write, **Cancel** goes back without saving. Meadas asks before something that you have typed is lost.
 
@@ -2037,6 +2065,8 @@ Are you new in the team, or new to a vehicle? Click **Overview** above the entri
 | **Start here** | What your colleagues have chosen for you to read first |
 | **Frequent problems** | Solved cases whose [pattern](#knowledge-pattern) was found in the most recordings. Recordings that are deleted now count too |
 | **Lessons learned** | What to do better the next time, from the newest cases |
+| **Proposed by the assistant** | Rules and terms from its answers that nobody has decided on. **Keep** saves one, **No** takes it off the list |
+| **Not checked yet** | Cases that were made with one click, and whose text nobody has read. Open one, and click **The text is right** or **Correct it** |
 | **Not confirmed yet** | Answers of the assistant for which nobody has said [what it was](#assistant-confirm). Those whose recording is deleted soonest come first |
 | **What is saved** | How full the knowledge is, and how many conversations with the assistant are kept, see [What is saved, and what the assistant learns from](#knowledge-saved) |
 
@@ -2072,6 +2102,8 @@ A case helps most when it also says how you know it. Then others can trust it, a
 
 Only the title, the symptom and the cause are needed. You can add the other fields later with the pencil. The fields grow with your text.
 
+The easiest way to a case is one click below an [answer](#assistant-confirm). The AI then writes these fields, and you only read them.
+
 **Proved with** shows the steps of the assistant that belong to the case. Click one to see its result. **Signals** lists the names of their signals. When you have a recording open, **Show them in this recording** adds those that it has too to the graph. A case that you have written without the assistant has no such steps. **Seen in** lists the recordings in which Meadas has found the pattern of this case, also deleted ones.
 
 ::: note
@@ -2080,9 +2112,19 @@ The assistant sends fitting cases to the AI. Do not write names of people or cus
 
 ## Keep what you have learned {#knowledge-learn}
 
-An answer often shows more than one cause: a limit, a normal value, how signals depend on each other, or what a name means. This helps with other recordings too. The AI can find it for you.
+An answer often shows more than one cause: a limit, a normal value, how signals depend on each other, or what a name means. This helps with other recordings too. So the assistant proposes up to 3 rules and terms at the end of an answer.
 
-1. Click **Find rules and terms** below **For the next time** in an answer. For an answer in the [archive](#knowledge-archive), the button is at the bottom.
+![What the assistant proposes for the next time](assistant-learned.png)
+
+1. Look at **For the next time** in the answer.
+2. Click **Keep** when a proposal is right and helps others too. It is in the knowledge now, and the assistant uses it from the next question on. **Read it** opens it, for example to correct it.
+3. Click **No** when it is wrong, or does not help. **Undo** brings it back.
+
+You have no time for this now? The [overview](#knowledge-overview) of the knowledge collects the proposals of all answers under **Proposed by the assistant**.
+
+**To find more,** let the AI read the whole conversation again:
+
+1. Click **Find rules and terms** below **For the next time**. For an answer in the [archive](#knowledge-archive), the button is at the bottom.
 2. Wait until the AI has read the conversation. This can take a minute or two.
 3. Read each proposal. Correct it, and choose **Rule** or **Term**. Below it you see which steps of the assistant show it.
 4. Tick what is right. **Add a rule** and **Add a term** are for your own.
@@ -2092,7 +2134,7 @@ An answer often shows more than one cause: a limit, a normal value, how signals 
 ![Rules and terms that the AI proposes](knowledge-learn.png)
 
 ::: note
-The AI can be wrong here too. What you save is used in every next question of the workspace, so only tick what you are sure of. Nothing is saved when you click **Cancel**.
+The AI can be wrong here too. What you keep is used in every next question of the workspace, so only take what you are sure of. Nothing is saved when you click **Cancel**.
 :::
 
 ## What is saved, and what the assistant learns from {#knowledge-saved}
@@ -2104,7 +2146,7 @@ The AI can be wrong here too. What you save is used in every next question of th
 | Your questions, all steps with their results, and the answers | As long as the recording, then in the [archive](#knowledge-archive) | No, only when you [ask more](#assistant-talk) in the same conversation |
 | The curves | As long as the recording | No |
 
-The assistant does not learn from its conversations by itself. Nobody has checked them, and it would repeat its own mistakes. It learns when you [confirm a cause](#assistant-confirm), or [keep a rule or a term](#knowledge-learn).
+The assistant does not learn from its conversations by itself. Nobody has checked them, and it would repeat its own mistakes. It learns when you [confirm a cause](#assistant-confirm), or [keep a rule or a term](#knowledge-learn). Both take one click.
 
 A workspace has room for 5,000 entries. **What is saved** in the [overview](#knowledge-overview) shows how many you have.
 
@@ -2124,7 +2166,7 @@ You have found out why something happened. Save the cause together with its **pa
 
 ![A case with the search that finds it again](case-pattern.png)
 
-If the [assistant](#assistant-answer) has found the cause, click **This was it: save as case** instead. When a search for events is the evidence of this cause, it is chosen as the pattern. Check it before you save.
+If the [assistant](#assistant-answer) has found the cause, click **This was it** instead. When a search for events is the evidence of this cause, it becomes the pattern of the case. Open the case to check it.
 
 **When the pattern is in another recording**
 
@@ -2195,7 +2237,8 @@ A question to the assistant gets on this list by itself when:
 
 1. Click **Open questions**.
 2. Find out what the answer is, for example from a colleague. Click the name of the recording to open it.
-3. Click **Write a case** for a problem that you have solved, or **Write a rule** for a limit. Click **Save**. The question leaves the list.
+3. Write a few words into **Do you know what it was?**, and click **Save**. This makes a case, and the question leaves the list.
+4. Or click **Write a case** to fill in all fields yourself, or **Write a rule** for a limit.
 
 **Close question** takes a question off the list without an entry, for example when it was only a test. The answer stays in the recording.
 
@@ -2217,8 +2260,8 @@ Recordings are large, so they are [deleted](#expiry) after some time. What the a
 
 You see the question, the causes with what people have said about them, all steps with their results, and the names of the signals. The recording itself, its curves and its frames are gone. If somebody uploads the same file again, there is a link to it.
 
-- Did you find out later what it was? Click **This was it: save as case**, or **It was something else: write a case**.
-- **Find rules and terms** proposes what is also useful for other recordings, see [Keep what you have learned](#knowledge-learn).
+- Did you find out later what it was? Click **This was it**, or write a few words into **It was something else**, see [Confirm the cause](#assistant-confirm).
+- **For the next time** and **Find rules and terms** propose what is also useful for other recordings, see [Keep what you have learned](#knowledge-learn).
 - **No case needed** is for an answer that is not about a problem.
 - **Mark as outdated** puts an answer at the end of the list.
 - **Report** shows the answer on one page, to print or save. The bin deletes the answer for good: the person who asked can do this, and everybody who can edit the workspace.
@@ -2522,7 +2565,7 @@ Not possible yet, among other things: LDF and FIBEX files, PCAP files, MOST and 
 : Open **Knowledge** under **Share** of the workspace, and click **Archive**. When you have deleted the recording yourself, the answer comes there after 7 days. Until then, bring the recording back with **Recently deleted**.
 
 **Does the assistant learn from our conversations?**
-: Not by itself, because nobody has checked them. It learns from the cases, rules and terms that you save. **Write it with AI** and **Find rules and terms** do most of the writing for you, see [What is saved, and what the assistant learns from](#knowledge-saved).
+: Not by itself, because nobody has checked them. It learns when somebody clicks **This was it** below a cause, or **Keep** below a rule or a term. You do not have to write anything, see [What is saved, and what the assistant learns from](#knowledge-saved).
 
 **The assistant does not find my signals.**
 : Attach a DBC or ARXML file first. Then look at the top of the answer: if it says **Look only in**, the assistant did not see the other messages. Click **New question**, empty this field, and ask again. If the names are hard to guess, write them into your question, or add a rule such as “KBI_angez is the speed”.

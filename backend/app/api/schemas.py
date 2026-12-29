@@ -1123,6 +1123,46 @@ class KnowledgeIn(BaseModel):
     start_here: bool = False
 
 
+class ConfirmIn(BaseModel):
+    """One click says what it was, or a few words"""
+
+    cause_number: int | None = Field(default=None, ge=0)  # None: something else
+    said: str = Field(default="", max_length=2000)
+
+
+class LaterIn(BaseModel):
+    never: bool = False  # there is nothing to confirm
+
+
+class LessonIn(BaseModel):
+    """What a person says to a rule or term that the assistant has proposed"""
+
+    keep: bool | None  # None: takes a no back
+
+
+class LessonOut(BaseModel):
+    answer: Literal["kept", "no"] | None
+    entry: str | None  # that was written
+
+
+class AskBackCause(BaseModel):
+    number: int
+    title: str
+
+
+class AskBack(BaseModel):
+    """An answer whose real cause nobody has said, see services/collecting.py"""
+
+    id: str
+    workspace_id: str
+    measurement_id: str | None  # None: the recording was deleted
+    filename: str
+    question: str
+    created_at: datetime
+    causes: list[AskBackCause]  # without those that were ruled out
+    said: str  # what the person has written about it in the conversation
+
+
 class EvidenceStep(BaseModel):
     id: str  # that it had in the conversation, such as E4
     title: str
@@ -1157,6 +1197,18 @@ class EvidenceOut(BaseModel):
     signals: list[EvidenceSignal]
     places: list[EvidencePlace]  # in the source code, without its lines
     code: list[EvidenceCode]
+
+
+class PatternChoice(BaseModel):
+    why: str  # where it is from
+    pattern: dict
+    proved: bool  # it is evidence of the cause
+
+
+class Steps(EvidenceOut):
+    """Of a conversation, to choose from for a case"""
+
+    patterns: list[PatternChoice]
 
 
 class DraftIn(BaseModel):
@@ -1215,6 +1267,7 @@ class KnowledgeMarks(BaseModel):
     add: KnowledgeTags = []
     remove: KnowledgeTags = []
     outdated: bool | None = None
+    read: bool = False  # a person has read the texts of these cases, and they are right
 
 
 class KnowledgeChosen(BaseModel):
@@ -1249,6 +1302,7 @@ class KnowledgeOut(BaseModel):
     tags: list[str]
     outdated: bool
     start_here: bool  # new colleagues read it first
+    unread: bool  # a case that was made with one click. Nobody has read its texts yet
     state: KnowledgeState
     error: str | None
     by: str
@@ -1282,6 +1336,8 @@ class KnowledgeText(KnowledgeOut):
     sightings: list[Sighting]  # the newest ones
     seen_in: int  # all of them
     evidence: EvidenceOut | None  # of a case
+    answer: str | None  # of the assistant, for which a case was written, if it is still there
+    cause: int | None  # of this answer
 
 
 class KnowledgeHit(PassageOut):
@@ -1679,6 +1735,17 @@ class WaitingAnswer(BaseModel):
     expires_at: datetime | None
 
 
+class OpenLesson(BaseModel):
+    """A rule or term that the assistant has proposed, and nobody has decided on"""
+
+    analysis_id: str
+    number: int
+    kind: KnowledgeKind
+    title: str
+    text: str
+    question: str
+
+
 class Overview(BaseModel):
     """The knowledge of a workspace at a glance, see services/overview.py"""
 
@@ -1691,6 +1758,10 @@ class Overview(BaseModel):
     start: list[KnowledgeOut]
     frequent: list[FrequentCase]
     lessons: list[KnowledgeOut]
+    learned: list[OpenLesson]  # the first ones
+    learned_total: int
+    unread: list[KnowledgeOut]  # cases whose texts nobody has read, the first ones
+    unread_total: int
     waiting: list[WaitingAnswer]  # the first ones
     waiting_total: int
     archived: int

@@ -44,8 +44,9 @@ async function around(page, selectors, edge = 12) {
 export function tools(page, { ids, spaces }) {
   const size = (width, height) => page.setViewportSize({ width, height })
 
-  /** `working`: what the assistant does, by the name of the recording */
-  async function files(space = 'drives', { working = {} } = {}) {
+  /** `working`: what the assistant does, by the name of the recording. `asks`: the question “What was it?” */
+  async function files(space = 'drives', { working = {}, asks = null } = {}) {
+    await page.route('**/knowledge/ask-back', (route) => route.fulfill({ json: asks }))
     await page.addInitScript((id) => localStorage.setItem('workspace', id), spaces[space] ?? space)
     // Answers that nobody has confirmed are in the list too. The overview of the knowledge shows them, and here they would be in each picture.
     await page.route(/\/api\/v1\/measurements(\?.*)?$/, async (route) => {
@@ -65,6 +66,7 @@ export function tools(page, { ids, spaces }) {
    */
   async function open(name, { lanes = [], view, p1, p2, select, bottom, panels = {}, list = true, stacked, weights, known = false } = {}) {
     // The known problems are above the graph of one drive. Only their own picture shows them.
+    await page.route('**/knowledge/ask-back', (route) => route.fulfill({ json: null }))
     if (!known) await page.route('**/knowledge/found/*', (route) => route.fulfill({ json: { checking: false, found: [] } }))
     await page.goto(`${WEB}/#/m/${ids[name]}`)
     await page.waitForSelector('.workspace')

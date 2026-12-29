@@ -8,9 +8,9 @@ import { CausePlaces, Logic, RuleCheck, WhoSet } from '../code/Logic'
 import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { useAi } from '../analysis/ai'
 import { groupsOf } from './archived'
-import { askedFor, caseOf, LIKELIHOOD, offerText, OUTCOMES, ruledOut, timeOf } from './assistant'
+import { LIKELIHOOD, offerText, OUTCOMES, ruledOut, timeOf } from './assistant'
+import { ConfirmedCase, Lessons, SomethingElse, useConfirm } from './Collect'
 import { date, type KnowledgeView } from './KnowledgeDialog'
-import { patternsOf } from './pattern'
 import { ReportButton } from './ReportButton'
 import { OutcomeTag, Step } from './Step'
 
@@ -26,7 +26,7 @@ export function Archive({ space, search, setSearch, go }: { space: string; searc
   return (
     <>
       <h3>Archive</h3>
-      <p className="muted small">When a recording is deleted, the answers of the assistant stay here as text{data && (data.days ? `, for ${formatCount(data.days)} days` : ', without a limit of time')}. The assistant does not use them: it only learns from what a person has written down as a case.</p>
+      <p className="muted small">When a recording is deleted, the answers of the assistant stay here as text{data && (data.days ? `, for ${formatCount(data.days)} days` : ', without a limit of time')}. The assistant does not use them: it only learns from what a person has confirmed or kept.</p>
       <div className="learned-tools">
         <input type="search" aria-label="Search the archive" placeholder="Search in questions, causes, signals, file names and people" value={search.text} onChange={(e) => setSearch({ ...search, text: e.target.value })} />
       </div>
@@ -57,7 +57,7 @@ export function Archive({ space, search, setSearch, go }: { space: string; searc
 }
 
 /** One answer, with everything that it relies on. */
-export function Archived({ id, edit, go }: { id: string; edit: boolean; go: Go }) {
+export function Archived({ space, id, edit, go }: { space: string; id: string; edit: boolean; go: Go }) {
   const client = useQueryClient()
   const ai = useAi()
   const key = ['knowledge', 'archived', id]
@@ -65,21 +65,22 @@ export function Archived({ id, edit, go }: { id: string; edit: boolean; go: Go }
   const refresh = () => client.invalidateQueries({ queryKey: ['knowledge'] })
   const change = useMutation({ mutationFn: (what: { outdated?: boolean; settled?: boolean }) => api.changeArchived(id, what), onSuccess: (now) => { client.setQueryData(key, now); return refresh() } })
   const remove = useMutation({ mutationFn: () => api.removeArchived(id), onSuccess: () => { go({ show: 'archive' }); client.removeQueries({ queryKey: key }); return refresh() } })
+  const solve = useConfirm(space, id)
   const groups = useMemo(() => groupsOf(x?.signals ?? []), [x?.signals])
   const [open, setOpen] = useState<Set<string>>(new Set())
   if (error) return <Notice tone="error">{error.message}</Notice>
   if (!x) return <Spinner label="Loading" />
   const { recording: r, outcome } = x
-  const { summary, causes, advice, offers, open: left, logic, setters, rule } = x.result!
+  const { summary, causes, advice, offers, open: left, logic, setters, rule, said = '', learned = [] } = x.result!
   const toggle = (step: string, on: boolean) => setOpen((now) => { const next = new Set(now); if (on) next.add(step); else next.delete(step); return next })
   const evidence = (ids: string[]) => ids.map((step) => <button key={step} type="button" className="evidence" title={`${x.steps.find((s) => s.id === step)?.title ?? 'Step'}: show what the assistant found`} onClick={() => {
     toggle(step, true)
     requestAnimationFrame(() => document.querySelector(`.archived [data-step="${CSS.escape(step)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
   }}>{step}</button>)
-  const from = { analysis_id: x.id, tags: x.tags }
-  const writeCase = (i: number) => { const patterns = patternsOf(x, i, groups); go({ show: 'form', patterns, fill: { ...caseOf(x, i), pattern: patterns[0]?.pattern, ...from } }) }
+  const readEntry = (entry: string) => go({ show: 'entry', id: entry })
+  const seeCase = x.case && <ConfirmedCase entry={x.case} open={() => readEntry(x.case!.id)} undone={solve.data?.id === x.case.id ? solve.reset : null} />
   const list = (title: string, items: typeof advice) => !!items.length && <section><h4>{title}</h4><ul>{items.map((a, i) => <li key={i}><b>{a.text}</b> {evidence(a.evidence)}{a.why && <p className="lines">{a.why}</p>}</li>)}</ul></section>
-  const failed = change.error ?? remove.error
+  const failed = change.error ?? remove.error ?? solve.error
   return (
     <article className="knowledge-entry archived">
       <header>
@@ -98,7 +99,6 @@ export function Archived({ id, edit, go }: { id: string; edit: boolean; go: Go }
         {!!causes.length && (
           <section>
             <h4>Possible causes</h4>
-            {outcome === 'confirmed' && <p className="answer-outcome"><Icon name="check" size={14} /> <b>Confirmed.</b> {x.cause === null && 'It was something else. '}{x.case && <>See the case <button type="button" className="link" onClick={() => go({ show: 'entry', id: x.case!.id })}>{x.case.title}</button></>}</p>}
             <ul className="causes">
               {causes.map((c, i) => {
                 const out = x.ruled_out[i], was = outcome === 'confirmed' && x.cause === i
@@ -109,13 +109,15 @@ export function Archived({ id, edit, go }: { id: string; edit: boolean; go: Go }
                       <b>{c.title}</b> {evidence(c.evidence)}<CausePlaces cause={c} code={x.code} read={null} />
                       {out && <p className="lines">{ruledOut(out)}</p>}
                       {c.why && <p className="lines">{c.why}</p>}
-                      {edit && !out && outcome !== 'confirmed' && <span className="cause-links"><button type="button" title="Write it into the knowledge, so that the next analysis finds it" onClick={() => writeCase(i)}><Icon name="check" size={14} /> This was it: save as case</button></span>}
+                      {was && seeCase && <p className="see-case">{seeCase}</p>}
+                      {edit && !out && outcome !== 'confirmed' && <span className="cause-links"><button type="button" title="Saves a case with everything that the assistant has found, so that the next analysis finds it" disabled={solve.isPending} onClick={() => solve.mutate({ cause: i, said })}><Icon name="check" size={14} /> This was it</button></span>}
                     </div>
                   </li>
                 )
               })}
             </ul>
-            {edit && (outcome === 'open' || outcome === 'wrong') && <p><button type="button" className="link" onClick={() => go({ show: 'form', fill: { kind: 'case', title: '', symptom: askedFor(x), ...from } })}>It was something else: write a case</button></p>}
+            {outcome === 'confirmed' && x.cause === null && <p className="answer-outcome"><Icon name="check" size={14} /> <b>It was something else.</b> {seeCase}</p>}
+            {edit && (outcome === 'open' || outcome === 'wrong') && <SomethingElse label="It was something else" said={said} busy={solve.isPending} save={(text) => solve.mutate({ cause: null, said: text })} />}
           </section>
         )}
         {rule && <section><h4>Rule and recording</h4><RuleCheck rule={rule} code={x.code} read={null} groups={groups} gone /></section>}
@@ -125,6 +127,7 @@ export function Archived({ id, edit, go }: { id: string; edit: boolean; go: Go }
         {list('Further tests', advice.filter((a) => a.kind === 'test'))}
         {!!offers.length && <section><h4>What it wanted to show</h4><ul>{offers.map((o, i) => <li key={i}><b>{o.title}</b> <span className="muted small">{offerText(o, groups)}</span></li>)}</ul></section>}
         {!!left.length && <section><h4>What is still open</h4><ul>{left.map((o, i) => <li key={i}>{o}</li>)}</ul></section>}
+        {learned.length > 0 && <section><h4>For the next time</h4><Lessons workspace={space} x={x} edit={edit} open={readEntry} /></section>}
         <section className="answer-steps">
           <h4>What the assistant did</h4>
           {x.steps.map((s) => <Step key={s.id} step={s} open={open.has(s.id)} toggle={(on) => toggle(s.id, on)} groups={groups} know={go} code={x.code} gone />)}

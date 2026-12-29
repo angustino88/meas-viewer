@@ -933,6 +933,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .knowledge-sending .notice { flex-basis: 100%; }
 .knowledge-list.questions { margin-top: 8px; }
 .knowledge-list.questions li { flex-direction: column; gap: 3px; padding: 9px 12px; }
+.knowledge-list.questions .cause-other { align-self: stretch; }
 .knowledge-more { display: flex; flex-wrap: wrap; gap: 4px 20px; }
 .knowledge-more a { color: inherit; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
 .knowledge-more a:hover { text-decoration-color: currentColor; }
@@ -1489,6 +1490,30 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .cause-links button { height: 26px; padding: 0 9px; font-size: 13px; font-weight: 400; }
 .tag.outcome { display: inline-flex; align-items: center; gap: 3px; flex: none; }
 .tag.outcome.confirmed { background: var(--good-soft); color: var(--good); }
+.see-case { margin: 4px 0 0; }
+.cause-other { display: flex; align-items: flex-end; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--grid); }
+.cause-other label { display: grid; flex: 1; gap: 3px; min-width: 0; max-width: 620px; }
+.lessons, .knowledge-entry .text.answer-report .lessons { display: grid; gap: 0; margin: 4px 0; padding: 0; list-style: none; }
+.lessons > li, .knowledge-entry .text.answer-report .lessons > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 4px 14px; min-height: 0; padding: 8px 0; border-top: 1px solid var(--grid); }
+.knowledge-dialog .lessons > li { padding: 8px 10px; }
+.knowledge-dialog .proposals, .knowledge-entry .text.answer-report .lessons { border: 0; }
+.knowledge-entry .text.answer-report .lessons > li { padding: 8px 0; }
+.knowledge-dialog .lessons > li:first-child { border-top: 0; }
+.lessons p { margin: 2px 0 0; }
+.lessons .refused b, .lessons .refused p { color: var(--text-2); }
+.lesson-said { display: flex; align-items: center; gap: 6px; }
+.lesson-said button:not(.link) { height: 26px; padding: 0 9px; font-size: 13px; font-weight: 400; }
+.ask-back { display: grid; gap: 7px; padding: 10px 12px; background: var(--on-soft); border: 1px solid var(--line); border-radius: 4px; }
+.ask-back p { margin: 0; overflow-wrap: anywhere; }
+.ask-back header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 8px; }
+.ask-back header > svg { margin-top: 1px; }
+.ask-back header .icon-button { width: 22px; height: 22px; }
+.ask-back .link { text-align: left; }
+.ask-back-causes { display: flex; flex-wrap: wrap; gap: 6px; }
+.ask-back-causes button { height: auto; min-height: 30px; padding: 4px 11px; text-align: left; white-space: normal; }
+.ask-back .cause-other { margin: 0; padding: 0; border: 0; }
+.ask-back-later { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.assistant-new > .ask-back { max-width: 728px; margin: 4px 16px 16px; }
 .cause-wrong { display: flex; gap: 6px; margin-top: 4px; }
 .cause-wrong input { flex: 1; min-width: 0; }
 .offers li { display: grid; grid-template-columns: 130px 1fr; align-items: center; gap: 10px; }

@@ -3,7 +3,7 @@ services/knowledge.py."""
 
 from typing import Annotated
 
-from fastapi import APIRouter, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Form, HTTPException, Query, UploadFile
 
 from app.api.deps import (
     CurrentUser,
@@ -15,9 +15,10 @@ from app.api.deps import (
     ready_measurement,
 )
 from app.api.schemas import (
+    AskBack,
+    ConfirmIn,
     DraftIn,
     DraftOut,
-    EvidenceOut,
     FrequentCase,
     KnowledgeAbout,
     KnowledgeAdded,
@@ -32,10 +33,15 @@ from app.api.schemas import (
     KnowledgeText,
     KnownProblem,
     KnownProblems,
+    LaterIn,
+    LessonIn,
+    LessonOut,
+    OpenLesson,
     OpenQuestion,
     Overview,
     PassageOut,
     Sighting,
+    Steps,
     WaitingAnswer,
 )
 from app.decoders.documents import EXTENSIONS
@@ -49,9 +55,12 @@ from app.domain.models import (
     User,
 )
 from app.services import (
+    ai,
     auto_checks,
     case_draft,
+    collecting,
     evidence,
+    jobs,
     kept_analyses,
     knowledge,
     open_questions,
@@ -71,7 +80,11 @@ MOST_SIGHTINGS = 20
 def _out(x: Knowledge) -> dict:
     fields = ("id", "kind", "title", "filename", "pages", "size", "details", "updated_at")
     fields += ("pattern", "tags", "outdated", "start_here", "state", "error")
-    return {**{k: getattr(x, k) for k in fields}, "by": x.added_by.display_name}
+    details = {k: y for k, y in x.details.items() if k != knowledge.UNREAD}
+    return {
+        **{k: getattr(x, k) for k in fields}, "by": x.added_by.display_name, "details": details,
+        "unread": bool(x.details.get(knowledge.UNREAD)),
+    }  # fmt: skip
 
 
 def _whole(s: Db, x: Knowledge) -> dict:
@@ -80,10 +93,13 @@ def _whole(s: Db, x: Knowledge) -> dict:
     first = (x.details.get("recording") or {}).get("id")
     shown = seen[:MOST_SIGHTINGS]
     there = knowledge.still_there(s, [first, *(y.measurement_id for y in shown)])
+    answer = kept_analyses.answer_of(s, x) if x.kind == KnowledgeKind.CASE else None
     return {
         "recording_there": first in there,
         "kept_analysis": kept_analyses.of_case(s, x),
         "evidence": evidence.of_case(s, x),
+        "answer": answer and answer.id,
+        "cause": answer and answer.cause,
         "seen_in": len(seen),
         "sightings": [
             Sighting(
@@ -134,7 +150,9 @@ def summary(s: Db, w: OpenWorkspace) -> KnowledgeSummary:
 def show_overview(s: Db, w: OpenWorkspace) -> Overview:
     """What new colleagues read first, which problems happen often, and what is still to do"""
     x = overview.of(s, w.id)
-    entries = {k: [KnowledgeOut(**_out(y)) for y in x.pop(k)] for k in ("start", "lessons")}
+    entries = {
+        k: [KnowledgeOut(**_out(y)) for y in x.pop(k)] for k in ("start", "lessons", "unread")
+    }
     frequent = [
         FrequentCase(entry=KnowledgeOut(**_out(y)), recordings=n, last_at=at)
         for y, n, at in x.pop("frequent")
@@ -146,7 +164,8 @@ def show_overview(s: Db, w: OpenWorkspace) -> Overview:
         )
         for a, m in x.pop("waiting")
     ]  # fmt: skip
-    return Overview(**x, **entries, frequent=frequent, waiting=waiting)
+    learned = [OpenLesson(**y) for y in x.pop("learned")]
+    return Overview(**x, **entries, frequent=frequent, waiting=waiting, learned=learned)
 
 
 @router.get("/questions")
@@ -168,7 +187,7 @@ def known(body: KnowledgeFiles, s: Db, w: OpenWorkspace) -> list[str]:
 
 @router.post("/marks", status_code=204)
 def mark(body: KnowledgeMarks, s: Db, w: EditWorkspace) -> None:
-    knowledge.mark(s, w.id, body.ids, body.add, body.remove, body.outdated)
+    knowledge.mark(s, w.id, body.ids, body.add, body.remove, body.outdated, body.read)
     s.commit()
 
 
@@ -202,7 +221,12 @@ def add_document(
 
 
 def _save(
-    s: Db, user: User, workspace_id: str, body: KnowledgeIn, x: Knowledge | None = None
+    s: Db,
+    user: User,
+    workspace_id: str,
+    body: KnowledgeIn,
+    x: Knowledge | None = None,
+    unread: bool = False,
 ) -> KnowledgeOut:
     recording = None
     if body.measurement_id:
@@ -215,7 +239,7 @@ def _save(
     x = knowledge.save(
         s, workspace_id, user.id, KnowledgeKind(body.kind), body.title, texts, recording, x,
         body.tags, body.outdated, body.pattern and body.pattern.model_dump(), body.start_here,
-        _proof(s, workspace_id, body, x),
+        _proof(s, workspace_id, body, x), unread,
     )  # fmt: skip
     if body.analysis_id:
         open_questions.close(s, workspace_id, body.analysis_id)
@@ -249,10 +273,13 @@ def _answer(s: Db, workspace_id: str, analysis_id: str) -> Analysis | KeptAnalys
 
 
 @router.get("/answers/{analysis_id}/steps")
-def list_steps(analysis_id: str, s: Db, w: EditWorkspace) -> EvidenceOut:
-    """All steps of the conversation of an answer, to choose those that prove a case. Also when its
-    recording was deleted."""
-    return EvidenceOut(**evidence.offered(s, _answer(s, w.id, analysis_id)))
+def list_steps(
+    analysis_id: str, s: Db, w: EditWorkspace, cause: Annotated[int | None, Query(ge=0)] = None
+) -> Steps:
+    """All steps of the conversation of an answer, to choose those that prove a case, and searches
+    that can be its pattern. Also when its recording was deleted."""
+    x = _answer(s, w.id, analysis_id)
+    return Steps(**evidence.offered(s, x), patterns=collecting.patterns(s, x, cause))
 
 
 # The proxy in front waits longer for this one, because the AI has to read a lot.
@@ -260,6 +287,62 @@ def list_steps(analysis_id: str, s: Db, w: EditWorkspace) -> EvidenceOut:
 def draft(analysis_id: str, body: DraftIn, s: Db, w: EditWorkspace, user: CurrentUser) -> DraftOut:
     x, given = _answer(s, w.id, analysis_id), body.model_dump(exclude={"cause_number", "case"})
     return DraftOut(**case_draft.write(s, user, x, w.id, body.cause_number, given, body.case))
+
+
+@router.post("/answers/{analysis_id}/confirm", status_code=201)
+def confirm(
+    analysis_id: str, body: ConfirmIn, s: Db, w: EditWorkspace, user: CurrentUser,
+    afterwards: BackgroundTasks,
+) -> KnowledgeOut:  # fmt: skip
+    """Somebody knows what it was. That is enough for a case, which the AI then completes."""
+    x = _answer(s, w.id, analysis_id)
+    s.refresh(x, with_for_update=True)  # two people can click at the same time
+    given = collecting.case_of(s, x, body.cause_number, body.said)
+    here = {"measurement_id": x.measurement_id} if isinstance(x, Analysis) else {}
+    case = _save(s, user, w.id, KnowledgeIn(kind=KnowledgeKind.CASE, **given, **here), unread=True)
+    if case.pattern:  # nobody has to think of “Check all recordings again”
+        again = auto_checks.request_all(s, w.id, collecting.MOST_SEARCHED)
+        s.commit()
+        for job in again:
+            jobs.dispatch(job)
+    if ai.available() and roles.may(user, roles.Feature.AI):
+        afterwards.add_task(
+            collecting.complete, case.id, analysis_id, body.cause_number, body.said.strip(),
+            user.id, user.cookie,
+        )  # fmt: skip
+    return case
+
+
+@router.put("/answers/{analysis_id}/lessons/{number}")
+def decide(
+    analysis_id: str, number: int, body: LessonIn, s: Db, w: EditWorkspace, user: CurrentUser
+) -> LessonOut:
+    """Keeps a rule or a term that the assistant has proposed in its answer, or not"""
+    x = _answer(s, w.id, analysis_id)
+    of = collecting.lesson(s, x, number)
+    collecting.decide(x, number, {True: "kept", False: "no", None: None}[body.keep])
+    if not body.keep:
+        s.commit()
+        return LessonOut(answer="no" if body.keep is False else None, entry=None)
+    here = {"measurement_id": x.measurement_id} if isinstance(x, Analysis) else {}
+    given = {k: of[k] for k in ("kind", "title", "text")}
+    tags = x.context.get("tags", [])
+    # Without the ID of the answer: this does not solve it, so an open question stays open.
+    entry = _save(s, user, w.id, KnowledgeIn(**given, tags=tags, **here))
+    return LessonOut(answer="kept", entry=entry.id)
+
+
+@router.get("/ask-back")
+def ask_back(s: Db, user: CurrentUser) -> AskBack | None:
+    """In all workspaces, because the person can be in another one now"""
+    x = collecting.ask_back(s, user)
+    return AskBack(**x) if x else None
+
+
+@router.post("/answers/{analysis_id}/later", status_code=204)
+def ask_later(analysis_id: str, body: LaterIn, s: Db, w: EditWorkspace) -> None:
+    collecting.ask_later(s, _answer(s, w.id, analysis_id), body.never)
+    s.commit()
 
 
 @router.get("/found/{measurement_id}")

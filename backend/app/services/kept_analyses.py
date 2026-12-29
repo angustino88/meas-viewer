@@ -238,6 +238,7 @@ def _signals(s: Session, m: Measurement, a: Analysis) -> list[dict]:
             "id": x.id, "short": short.get(x.id, ""), "name": x.name, "unit": x.unit,
             "group": x.group.name, "source": x.group.source,
             "value_table": x.value_table if x.id in searched else None,
+            "computed": x.formula is not None,
         }
         for x in sorted(rows, key=lambda x: order[x.id])
     ]  # fmt: skip
@@ -315,6 +316,16 @@ def find(s: Session, user: User, analysis_id: str) -> KeptAnalysis:
     if x is None or not Access(s, user).role(x.workspace_id):
         raise ServiceError(404, "This analysis does not exist or was deleted.")
     return x
+
+
+def answer_of(s: Session, x: Knowledge) -> Analysis | KeptAnalysis | None:
+    """For which this case was written. A recording can have been moved to another workspace."""
+    for table in (Analysis, KeptAnalysis):
+        rows = select(table).where(table.case_id == x.id).order_by(table.created_at.desc())
+        a = s.scalar(rows.limit(1))
+        if a and (found := answer(s, x.workspace_id, a.id)):
+            return found
+    return None
 
 
 def of_case(s: Session, x: Knowledge) -> str | None:

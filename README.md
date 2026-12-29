@@ -2095,7 +2095,7 @@ How it is built, and why, is in [the design](docs/design/ai-assistant.md).
   and the newest in full. The short names of the signals and the numbers of the steps go on, so an answer can rely on `E4` of the answer before. Such a step is kept with the new answer too. The settings (knowledge, source code, **Look only in**) are those of the conversation, because the AI is told again what was found with them.
   Source code that was deleted, or that the person who asks may not see, is left out. There is one question at a time, and each counts for the 100 of a recording.
 - A recording has up to 100 questions. When it is deleted for good, the answers go into the [archive](#knowledge) of the workspace as text.
-- **Not confirmed:** an answer with causes waits until somebody writes a case for it, rules out all causes, or clicks **No case needed**. Until then the list of files says so for people who can edit,
+- **Not confirmed:** an answer with causes waits until somebody says what it was, rules out all causes, or clicks **No case needed**. Until then the list of files says so for people who can edit,
   and the overview of the knowledge lists it. The case and the answer are linked. When the case is deleted, the answer waits again.
 - The list of questions can be made wider with the line next to it, up to 70% of the panel. It shows three lines of a question, and all of it under the mouse. The width is
   kept until the page is loaded again.
@@ -2185,7 +2185,7 @@ Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It
 | Kind | Content |
 |---|---|
 | **Document** | PDF, Word (`.docx`), Markdown or text (UTF-8), up to 50 MB and 5,000 pages. Many at once, or a whole folder |
-| **Case** | Symptom, cause, how it was proved, what it was not, fix and lesson learned, with a link to the recording, and the steps and signals that prove it. **This was it: save as case** fills it in from an answer of the assistant. Names of people who ruled out a cause are left out |
+| **Case** | Symptom, cause, how it was proved, what it was not, fix and lesson learned, with a link to the recording, and the steps and signals that prove it. **This was it** below a cause makes it from an answer of the assistant, with one click. Names of people who ruled out a cause are left out |
 | **Rule** | A limit, or anything else that is good to know |
 | **Term** | What an abbreviation or a word means |
 
@@ -2204,12 +2204,21 @@ Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It
 - **Evidence of a case:** when a case is written for an answer, up to 12 steps of its conversation are copied into the case, each with up to 2,000 letters of its result, and up to 20 signals with their names, units and messages, and up to 10 places in the source code
   (file, line and function, never the lines). At first these are the steps that the cause names. With **What proves it** in the form, a person chooses others. They stay when the recording is deleted, and the search of the knowledge finds a case by its signals too.
   A case from before this version shows the steps of its linked answer. They are saved in the case when somebody changes it.
+- **Collecting without a form:** most people never fill in a form after their problem is solved, so one click is enough.
+  - **This was it** below a cause, or a few words in **It was something else**, saves a case at once: the question, the cause, its evidence, what was ruled out, and an event search that is evidence as its pattern. Fixes are only named as proposals, because nobody has confirmed them.
+    Then the server lets the AI write better texts in the background, as with **Write it with AI**. This is one more question to the AI for each click. If the AI cannot be reached, or the limit of the day is used up, the simple texts stay. It never writes over what a person has changed meanwhile.
+    When the case has a pattern, the 100 newest recordings of the workspace are searched for it at once. Older ones wait for **Check all recordings again**.
+  - Such a case says **Not checked** until somebody clicks **The text is right** or saves its form. The assistant uses it, but is told that people have confirmed the cause and nobody has read the text.
+  - **For the next time:** each answer proposes up to 3 rules and terms, without another question to the AI. Only those that a step shows, and whose title is not in the knowledge yet. **Keep** saves one, **No** is remembered. The overview lists those that nobody has decided on, from the 300 newest answers and the 300 newest ones of the archive.
+  - **What was it?** asks who has asked the assistant for the real cause of an earlier answer, above the list of files and below a new question: from 12 hours after the answer on, for 90 days, one answer at a time, also from the archive, and only in workspaces that this person can edit. **Not known yet** asks again after 7 days.
+    After each answer, and when the question was closed, the browser does not show the next one for 12 hours.
+    When the user has already written in the conversation what it was, the answer notes it, and these words are filled in.
 - **Write it with AI** in the form of a case sends the whole conversation to the AI: the questions and answers, the results of the steps, up to three quarters of `AI_LIST_CHARS`, causes that were ruled out with their reasons, what the person has already typed, and up to 6 entries of the knowledge about it.
   It proposes all texts of the case, the steps that prove it, and up to 5 rules and terms that may help with other recordings. **Find rules and terms** below an answer, and in the archive, only asks for the latter. It is one question to the AI, and counts for `AI_DAY_TOKENS`.
   Nothing is saved until a person does it. Names of files are not in the proposals. Source code that this person may not see is not sent.
-- **Why conversations are not used by themselves:** an answer can be wrong, and the assistant would take its own mistakes for facts. So a person decides what is kept, and the tool makes this as little work as possible.
-- **Overview** is for new colleagues: entries that are marked with **Start here**, the 10 cases whose pattern was found in the most recordings, the 10 newest cases with a lesson, and
-  answers that nobody has confirmed. It also says how many answers people have checked, and in how many of them the assistant had named the cause,
+- **Why conversations are not used by themselves:** an answer can be wrong, and the assistant would take its own mistakes for facts. So a person decides what is kept, and the tool makes this as little work as possible: one click.
+- **Overview** is for new colleagues: entries that are marked with **Start here**, the 10 cases whose pattern was found in the most recordings, the 10 newest cases with a lesson,
+  proposed rules and terms, cases that nobody has checked, and answers that nobody has confirmed. It also says how many answers people have checked, and in how many of them the assistant had named the cause,
   and **What is saved**: how full the knowledge is, how many cases have steps that prove them, and how many answers are kept.
 - **Seen in** a case, and the frequent problems, count each file once, also when it was uploaded again. They are kept in the table `case_sightings` when a recording is deleted, and
   begin again when the pattern of the case is changed.
@@ -2217,11 +2226,11 @@ Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It
   recording, the answer, all steps with their results, causes that were ruled out, and the names, units and messages of the signals. Not kept are the recording, curves, frames, videos, bookmarks,
   questions without an answer, and questions that somebody has deleted. One answer with 6 steps needs about 30 kB. There is no limit of time. If your company has a rule about this, for example for
   names of people, set `ARCHIVE_DAYS`. The archive is deleted with its workspace. The assistant never reads it, so that it does not take its own mistakes for facts.
-  Everybody in the workspace can read it. Who can edit can mark an answer as outdated and write a case for it. Who asked, and who can edit, can delete it.
+  Everybody in the workspace can read it. Who can edit can mark an answer as outdated, and say what it was. Who asked, and who can edit, can delete it.
 - **Download template** gives a Word file with the fields of cases, rules and terms, for people who write without Meadas. Its texts are copied into the forms by hand:
   the file itself can only be added as a document, which has no pattern.
 - **Known problems:** a case can have a **pattern**, which is a search for events (up to 10 conditions, and how long they last). **Save as case** in **Events** takes the
-  search there, and **This was it: save as case** an event search that is evidence of the cause. The [automatic checks](#automatic-checks) search every new recording of the
+  search there, and **This was it** an event search that is evidence of the cause. The [automatic checks](#automatic-checks) search every new recording of the
   workspace for up to 200 patterns, on all original samples and without an AI. A hit shows the case with its cause and fix above the graph, and
   the list of files says **1 known problem**. The recording in which the case was found is left out.
 - Signals of a pattern are found by name, as in the checks. When one is missing, the case is counted as not searched. Curves are not compared by their shape.

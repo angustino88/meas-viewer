@@ -1161,12 +1161,31 @@ export const SCENES = {
     for (const [i, text] of texts.entries()) await t.page.getByRole('textbox', { name: ['Title', 'Symptom', 'Cause', 'How it was proved', 'What it was not', 'Fix', 'Lesson learned'][i] }).fill(text)
     return t.around('.knowledge-dialog[open]', 0)
   },
-  'case-form': async (t) => {
-    await t.size(1280, 1180)
-    await t.open('vehicle', { lanes: ['WheelSpeedFL', 'WheelSpeedFR'], bottom: 'assistant', list: false })
-    await higher(t, 400)
+  'ask-back': async (t) => {
+    await t.size(1240, 620)
+    // It only asks after half a day, so this answer is invented.
+    const causes = ['Less grip at the front left wheel', 'The driver and the EBA brake harder than the road allows']
+    await t.files('drives', { asks: { id: 'x', workspace_id: '', measurement_id: 'x', filename: 'vehicle.blf', question: QUESTION, created_at: new Date(Date.now() - 2 * 86_400_000).toISOString(), causes: causes.map((title, number) => ({ number, title })), said: '' } })
+    await t.page.waitForSelector('.ask-back')
+  },
+  'assistant-learned': async (t) => {
+    await t.size(1240, 900)
+    await t.open('vehicle', { lanes: [['WheelSpeedFL', 'WheelSpeedFR']], view: [62, 72], bottom: 'assistant', list: false })
+    await higher(t, 300)
     await analyzed(t)
-    await t.button('This was it: save as case').first().click()
+    await t.page.locator('.lessons').evaluate((x) => x.scrollIntoView({ block: 'center' }))
+    return t.around('.bottom', 0)
+  },
+  'case-click': async (t) => {
+    await knowledge(t, 1180)
+    await t.page.locator('.knowledge-dialog .entry', { hasText: 'only one sensor has failed' }).click()
+    await t.page.waitForSelector('.proof')
+    return t.around('.knowledge-dialog[open]', 0)
+  },
+  'case-form': async (t) => {
+    await SCENES['case-click'](t)
+    await t.size(1280, 1180)
+    await t.button('Correct it').click()
     await t.page.waitForSelector('.proof-step')
     await t.button('Write it with AI').click()
     await t.page.waitForSelector('.proposals li')
@@ -1202,7 +1221,7 @@ export const SCENES = {
     return around('.knowledge-dialog', 0)
   },
   'knowledge-overview': async ({ page, around, button, ...t }) => {
-    await knowledge({ page, button, ...t }, 1240)
+    await knowledge({ page, button, ...t }, 1360)
     await button('Overview').click()
     await page.waitForSelector('.knowledge-overview')
     return around('.knowledge-dialog', 0)

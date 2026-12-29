@@ -59,6 +59,7 @@ FIELDS = {
     KnowledgeKind.RULE: {"text": ""},
     KnowledgeKind.TERM: {"text": ""},
 }  # fmt: skip
+UNREAD = "unread"  # in the details: nobody has read the texts, which are not from a person
 NEEDED = {"symptom": "Describe the symptom.", "cause": "Enter the cause.", "text": "Enter a text."}
 
 
@@ -82,6 +83,13 @@ def entries(s: Session, workspace_id: str) -> list[Knowledge]:
 def parts(s: Session, x: Knowledge) -> list[KnowledgePart]:
     rows = select(KnowledgePart).where(KnowledgePart.knowledge_id == x.id)
     return list(s.scalars(rows.order_by(KnowledgePart.number)))
+
+
+def titles(s: Session, workspace_id: str, wanted: Collection[str]) -> set[str]:
+    """Which of these an entry has already, in small letters"""
+    lower = {x.casefold() for x in wanted}
+    rows = s.scalars(select(Knowledge.title).where(Knowledge.workspace_id == workspace_id))
+    return {x.casefold() for x in rows} & lower if lower else set()
 
 
 def summary(s: Session, workspace_id: str) -> tuple[int, Counter[tuple[str, ...]]]:
@@ -319,6 +327,12 @@ def _pieces(kind: KnowledgeKind, texts: dict[str, str]) -> list[Piece]:
     ]
 
 
+def room_for_pattern(s: Session, workspace_id: str) -> bool:
+    here = Knowledge.workspace_id == workspace_id
+    have = select(func.count()).where(here, Knowledge.pattern.is_not(None))
+    return s.scalar(have) < auto_checks.MOST_PATTERNS
+
+
 def save(
     s: Session,
     workspace_id: str,
@@ -333,23 +347,21 @@ def save(
     pattern: dict | None = None,
     start_here: bool = False,
     proof: dict | None = None,
+    unread: bool = False,
 ) -> Knowledge:
     """A case, a rule or a term: a new one, or `x` with other texts. `recording`: where the case was
     found, which only people see. `pattern`: the search that finds a case in new recordings.
-    `proof`: the steps that have proved a case, see services/evidence.py."""
+    `proof`: the steps that have proved a case, see services/evidence.py. `unread`: a person has
+    only said what the cause was, see services/collecting.py."""
     if pattern and kind != KnowledgeKind.CASE:
         raise ServiceError(400, "Only a case can have a pattern.")
     if proof and kind != KnowledgeKind.CASE:
         raise ServiceError(400, "Only a case can have steps that prove it.")
     before, was = x and _searched(x), x and x.pattern
-    if pattern and not (x and x.pattern):
-        have = select(func.count()).where(
-            Knowledge.workspace_id == workspace_id, Knowledge.pattern.is_not(None)
+    if pattern and not (x and x.pattern) and not room_for_pattern(s, workspace_id):
+        raise ServiceError(
+            409, f"{auto_checks.MOST_PATTERNS} cases have a pattern. Remove another one first."
         )
-        if s.scalar(have) >= auto_checks.MOST_PATTERNS:
-            raise ServiceError(
-                409, f"{auto_checks.MOST_PATTERNS} cases have a pattern. Remove another one first."
-            )
     title, texts = _typed(kind, title, given)
     size = sum(map(len, texts.values())) + evidence.size(proof)
     if x is None:
@@ -365,6 +377,8 @@ def save(
     x.title, x.size, x.updated_at = title, size, utcnow()
     x.tags, x.outdated, x.start_here = clean_tags(tags), outdated, start_here
     x.details = texts | ({"recording": recording} if recording else {})
+    if unread:
+        x.details |= {UNREAD: True}
     x.pattern, x.evidence = pattern, proof
     s.flush()
     write(s, x)
@@ -384,6 +398,13 @@ def write(s: Session, x: Knowledge) -> None:
     if x.pattern:
         pieces.append(Piece(f"Pattern in the recording: {auto_checks.described(x.pattern)}"))
     _put(s, x, pieces)
+
+
+def trust(x: Knowledge) -> str:
+    """What the AI is told about a case that was made with one click"""
+    if not x.details.get(UNREAD):
+        return ""
+    return " (People have confirmed the cause. An AI has written the texts, nobody has read them.)"
 
 
 def _searched(x: Knowledge) -> dict | None:
@@ -434,7 +455,9 @@ def mark(
     add: Iterable[str],
     remove: Iterable[str],
     outdated: bool | None,
+    read: bool = False,
 ) -> None:
+    """`read`: a person has read the texts of a case, and they are right."""
     gone = {x.casefold() for x in clean_tags(remove)}
     more = clean_tags(add)
     chosen = _chosen(s, workspace_id, ids)
@@ -444,6 +467,8 @@ def mark(
         x.tags = clean_tags([*(t for t in x.tags if t.casefold() not in gone), *more])
         if outdated is not None:
             x.outdated = outdated
+        if read:
+            x.details = {k: y for k, y in x.details.items() if k != UNREAD}
 
 
 def remove(s: Session, storage: LocalStorage, workspace_id: str, ids: Collection[str]) -> None:

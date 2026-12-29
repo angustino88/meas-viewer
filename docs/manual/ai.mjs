@@ -58,6 +58,7 @@ const REPORT = (S) => ({
     { kind: 'formula', title: 'Slip front left', formula: `100 * (1 - ${S('WheelSpeedFL')} / max(${S('WheelSpeedFR')}, 1))`, unit: '%' },
   ],
   open: ['The recording has no signal for the state of the road.'],
+  learned: [LESSONS[0], LESSONS[2]],
 })
 /** A question about a fault in the invented software of docs/example/software. Its conditions are really calculated on the recording. */
 const PLACE = 'Fcw/Fcw.c:10'
@@ -205,6 +206,18 @@ const DRAFT = {
   not_it: '', fix: 'Compare the tread of both front tires, and replace them together. This is a proposal, nobody has done it yet.',
   lesson: 'When only one wheel locks, look at its tire before you look at the brakes.', evidence: ['E4', 'E5', 'E6'],
 }
+const RULE_DRAFT = {
+  title: 'The FCW reports a fault although only one sensor has failed',
+  symptom: 'FCW_Status changes to “Fault” at 60 s and stays there for 6 s. Only Radar_Fail is 1 in this time, Cam_Fail is 0.',
+  cause: 'The function Fcw_HasFault checks both sensors with “or”. The requirement FCW-12 says that it is only a fault when both have failed, so it has to be “and”.',
+  proof: 'Rule and recording: from 60 s to 66 s the condition of the code was true, and the one of the requirement was not.\nRead the code: Fcw/Fcw.c, line 10.',
+  not_it: '', fix: 'Use && instead of || in Fcw_HasFault. This is a proposal, nobody has tested it yet.',
+  lesson: 'When a function reports a fault too early, compare its condition with the requirement first.', evidence: ['E2', 'E3'],
+}
+const RULE_LESSONS = [
+  { kind: 'rule', title: 'When the FCW may report a fault', text: 'FCW_Status is only “Fault” when Radar_Fail and Cam_Fail are both 1. With one of the sensors, the warning has to work (FCW-12).', evidence: ['E3'] },
+  { kind: 'term', title: 'Radar_Fail and Cam_Fail', text: 'What the front radar and the front camera say about themselves. 1 means that the sensor has failed.', evidence: ['E1'] },
+]
 const LESSONS = [
   { kind: 'rule', title: 'How to find a wheel that locks', text: 'Search for a WheelSpeed signal below 10 km/h while the wheel on the other side has more than 12 km/h. In a turn the difference is smaller, so this finds only wheels that lock.', evidence: ['E4', 'E6'] },
   { kind: 'rule', title: 'Time until the ABS ends the locking of a wheel', text: 'The ABS lets a wheel turn again after 0.2 s at most. If a WheelSpeed signal stays near 0 km/h for longer while the car drives, look at the ABS.', evidence: ['E4'] },
@@ -233,7 +246,7 @@ function assistant(question, reporting) {
 
 function answer(question, instructions) {
   if (instructions.startsWith('You compare the answer')) return judge(question)
-  if (instructions.includes('Write the case.')) return { ...DRAFT, more: LESSONS }
+  if (instructions.includes('Write the case.')) return question.includes('ever report') ? { ...RULE_DRAFT, more: RULE_LESSONS } : { ...DRAFT, more: LESSONS }
   if (instructions.includes('Say what is worth keeping.')) return { more: LESSONS }
   if (question.startsWith('Question of the user:')) return assistant(question, instructions.includes('Now write the report'))
   const list = (question.split('Signals of the recording:')[1] ?? '').split('\n')

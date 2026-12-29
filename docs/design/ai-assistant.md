@@ -5,7 +5,7 @@ This is how the **AI Assistant** is built, and why. It is for people who change 
 has a design of its own, [source-code.md](source-code.md).
 
 Contents: [Goal](#the-goal) · [Principles](#the-principles) · [Parts](#the-parts) · [One question](#one-question-from-start-to-end) · [Steps](#the-steps) ·
-[Knowledge](#the-knowledge) · [Learning](#how-it-learns) · [Data](#the-data) · [API](#the-api) · [Protection](#access-and-protection) ·
+[Knowledge](#the-knowledge) · [Learning](#how-it-learns) · [Collecting](#how-it-collects) · [Data](#the-data) · [API](#the-api) · [Protection](#access-and-protection) ·
 [Failures and limits](#failures-limits-and-costs) · [Quality](#how-we-know-that-it-is-good) · [Decisions](#what-was-not-chosen) · [Open points](#open-points)
 
 ## The goal
@@ -24,6 +24,7 @@ It is **not** a chat about anything, it never changes a recording, and it does n
 | Each cause names its evidence | An answer that nobody can check is worth nothing in a fault analysis | `agent.py` `_checked` |
 | It can only read | None of its steps writes anything. A bookmark, a signal or a case is made when a person clicks | `agent.py` `ACTIONS` |
 | It learns only from what people have confirmed | It would take its own mistakes for facts, see [How it learns](#how-it-learns) | `kept_analyses.py`, `evidence.py` |
+| The tool collects, a person only says yes | Nobody fills in a form after the problem is solved, see [How it collects](#how-it-collects) | `collecting.py` |
 | Nothing goes to another server than the endpoint in the settings | Recordings and source code are confidential | `ai.py` |
 | It needs no other service: no vector database, no queue of its own | A small team runs Meadas on one PC | `passages.py`, `agent_runs.py` |
 
@@ -40,7 +41,8 @@ flowchart LR
     runs["agent_runs.py<br/>threads that do the steps"]
     agent["agent.py<br/>loop, prompts, report"]
     tools["agent_tools.py<br/>carries out one step"]
-    draft["case_draft.py<br/>proposes a case, rules, terms"]
+    collect["collecting.py<br/>a case with one click, asks back"]
+    draft["case_draft.py<br/>writes a case, rules, terms"]
     know["knowledge.py, evidence.py<br/>entries, search, proof"]
     ai["ai.py<br/>the only way to the AI"]
   end
@@ -54,6 +56,8 @@ flowchart LR
   agent --> tools --> files
   tools --> know --> db
   api --> know
+  api --> collect --> know
+  collect -->|"in the background"| draft
   api --> draft --> ai
   agent --> ai --> model
   agent --> db
@@ -70,6 +74,7 @@ flowchart LR
 | `services/knowledge.py`, `processing/passages.py` | Entries, passages, and the search by words (BM25) |
 | `services/evidence.py` | Copies the steps that prove a case into it, with the names of their signals |
 | `services/case_draft.py` | Lets the AI write the proposal of a case, rules and terms from a whole conversation |
+| `services/collecting.py` | Makes a case with one click, keeps proposed rules and terms, and asks people what the cause was |
 | `services/kept_analyses.py` | What people have said about an answer, and the archive when the recording is deleted |
 | `services/open_questions.py` | Causes that people have ruled out, and questions that the knowledge could not answer |
 | `services/auto_checks.py` | Searches new recordings for the patterns of solved cases, without an AI |
@@ -99,7 +104,10 @@ sequenceDiagram
   R->>M: Write the report from these steps
   M-->>R: Summary, causes, advice, offers, what is open
   R->>R: Check it, save it as done
-  P->>A: This was it: save as case
+  P->>A: This was it
+  A->>A: Save the case at once
+  A-->>P: Confirmed, with the case and Undo
+  A->>M: In the background: write the case from the whole conversation
 ```
 
 **What the AI gets in each turn.** The whole state is sent each time, because the endpoint keeps nothing:
@@ -118,7 +126,7 @@ answer that cannot be read is asked for once more (`ask_twice`). A step that was
 The numbers go on in a conversation, so that an answer can rely on `E4` of the answer before.
 
 **What the server checks in the report** (`_checked`): a step that does not exist is no evidence, and a cause without evidence is never more than *low*. A cause in the software
-needs lines that the AI has really read. An offer with a signal, a formula or a time that does not work is left out. It **cannot** check whether a conclusion is right.
+needs lines that the AI has really read. A proposed rule or term needs a step that shows it, and a title that the knowledge does not have. An offer with a signal, a formula or a time that does not work is left out. It **cannot** check whether a conclusion is right.
 
 ### The states of a question
 
@@ -217,9 +225,12 @@ flowchart TB
   q["Question about a recording"] --> a["Answer with steps E1, E2, …"]
   a -->|"This was not it"| w["Ruled out, with the reason<br/>only for this recording"]
   w --> q
-  a -->|"This was it"| d["Write it with AI:<br/>proposal of a case, rules and terms"]
-  a -->|"Find rules and terms"| d
-  d -->|"a person corrects and saves"| k["Knowledge<br/>case with evidence and pattern, rules, terms"]
+  a -->|"This was it, or a few words"| c["Case, not checked<br/>the AI writes its text afterwards"]
+  a -.->|"nobody has said it after 12 hours"| b["What was it?<br/>Meadas asks who has asked"]
+  b -->|"one click"| c
+  a -->|"proposes up to 3 rules and terms"| l["For the next time"]
+  c -->|"used at once"| k["Knowledge<br/>case with evidence and pattern, rules, terms"]
+  l -->|"Keep"| k
   k -->|"Search the knowledge, Read a solved case"| n["Next question"]
   k -->|"pattern is found in a new recording"| p["1 known problem<br/>told to people and to the assistant"]
   p --> n
@@ -235,7 +246,51 @@ flowchart TB
 **Why conversations are not used directly.** It would be easy to search them too, but nobody has checked them. [A study of memory in LLM agents](https://arxiv.org/abs/2505.16067)
 describes that agents repeat what is in their memory, also the mistakes, and that it helps to choose what is added. So a person stands between a conversation and the knowledge.
 
-**So that people really do it**, the work must be small. **Write it with AI** (`case_draft.write`) sends the whole conversation once, with
+**Three kinds of trust.** What the assistant is told depends on what a person has really done:
+
+| Entry | What a person has done | What the AI is told |
+|---|---|---|
+| Written or corrected in the form, or **The text is right** | Has read the text | Nothing more |
+| Case with one click (`details.unread`) | Has said what the cause was | "People have confirmed the cause. An AI has written the texts, nobody has read them." |
+| Rule or term with **Keep** | Has read its 1 to 4 sentences | Nothing more |
+
+## How it collects
+
+People are busy. They ask, read the answer, repair the car and go on. They do not open a form, and often they only know the cause days later. So the tool does the
+work, and asks for the one thing that only a person knows: **what it really was**.
+
+| What a normal user does | What the tool makes of it | Clicks |
+|---|---|---|
+| Reads the answer and knows that a cause is right | **This was it**: a whole case with evidence and pattern | 1 |
+| Knows that it was something else | A few words in **It was something else**. All proposed causes become "what it was not" | A few words |
+| Says it in the conversation: "it was the tire" | The report notes it in `said`, and the field is filled in | 1 |
+| Closes the window and forgets it | **What was it?** above the list of files, on another day | 1 |
+| Learns a limit or what a name means | The report proposes it in `learned`. **Keep** or **No** | 1 |
+| Never looks at old proposals | The overview collects them for whoever takes care of the knowledge | 1 each |
+| Does nothing at all | Nothing is learned. The answers stay in the archive | 0 |
+
+**A case with one click** (`collecting.case_of`) is made without the AI, so it works at once and always:
+
+1. Symptom: the first question of the conversation, and the last one if it says something by itself. Cause: that of the answer, and what the person has said.
+2. Proof: the steps that the cause names. What the knowledge says about other vehicles is left out.
+3. What it was not: what people have ruled out, or all causes when it was something else.
+4. Fix: the proposals of the AI, with the words "not confirmed".
+5. Pattern: the first search for events that is evidence and was found, but not with a computed signal, which other recordings do not have. The 100 newest recordings are searched for it at once.
+
+**Then the AI writes it** (`collecting.complete`, a background task of the request). It reads the whole conversation as **Write it with AI** does. Before it saves, it locks the row and
+compares `updated_at`: what a person has changed, or a case that was deleted meanwhile, is not touched. When the AI is busy, it tries again up to 5 times. When it fails, or when the
+server stops, the simple case stays. The case is *not checked* in both.
+
+**Asking back** (`collecting.ask_back`) follows rules so that it does not disturb:
+
+- only who has asked, only for answers with causes about which nobody has said anything, and only in workspaces that the person can edit,
+- from 12 hours to 90 days after the answer, also when the recording was deleted meanwhile. The archive has everything that is needed,
+- one question at a time, the newest first. Then the browser is quiet for 12 hours,
+- **Not known yet** asks again in 7 days (`context.later` of the whole conversation), **There is nothing to say** never again.
+
+**Proposals in the report** cost no question to the AI: they are two more fields of the form that it fills in anyway. They are not made in tests with standard questions.
+
+**When somebody wants more**, **Write it with AI** in the form (`case_draft.write`) sends the whole conversation once, with
 
 - the results of all steps, up to half of `AI_LIST_CHARS`, and the questions and answers, up to a quarter,
 - causes that people have ruled out with their reasons,
@@ -243,7 +298,7 @@ describes that agents repeat what is in their memory, also the mistakes, and tha
 - up to 6 entries of the knowledge about it, so that it does not propose them again.
 
 It gets back all texts, the steps that prove the case, and up to 5 rules and terms. The server removes `S1` and `E4` from the texts, replaces names of recordings, and drops steps
-that do not exist. **It saves nothing.** The form shows the proposal with **Undo**, and rules and terms have to be ticked one by one.
+that do not exist. **In the form, it saves nothing**: the proposal has an **Undo**, and rules and terms have to be ticked one by one.
 
 ## The data
 
@@ -262,7 +317,7 @@ erDiagram
   STANDARD_TESTS ||--o{ ANALYSES : asks
   KNOWLEDGE {
     string kind "document, case, rule, term"
-    json details "the texts, by field"
+    json details "the texts, by field, and unread"
     json pattern "search for events"
     json evidence "steps, signals, places"
     json tags
@@ -270,10 +325,10 @@ erDiagram
   }
   ANALYSES {
     text question
-    json context "settings, conversation, files, code"
+    json context "settings, conversation, files, code, later"
     json signals "S1 is this signal"
     json steps
-    json result "summary, causes, advice, offers"
+    json result "summary, causes, advice, offers, learned, said"
     json ruled_out
     string outcome
     string case_id
@@ -283,7 +338,7 @@ erDiagram
 - `analyses` is deleted with its recording. Before that, `kept_analyses.keep` writes the finished answers into the archive, with names instead of IDs of signals.
 - A conversation has no table. Each answer has the ID of the first question in `context.thread`, so it survives when that one is deleted.
 - Steps are JSON in one row and not a table: they are always read together, and only one process changes them at a time.
-- Migration `0005_evidence_of_cases` adds `knowledge.evidence`.
+- Migration `0005_evidence_of_cases` adds `knowledge.evidence`. Collecting needs no table and no column of its own: a proposal and what was said to it (`answer`: *kept*, *no* or nothing yet) are in the answer that has made it.
 
 ## The API
 
@@ -299,7 +354,12 @@ All below `/api/v1`, with a login. Knowledge, archive and standard questions nam
 | `PUT …/analyses/{id}/settled` | No case needed | Who can edit |
 | `GET`, `POST /knowledge` | Entries, write one. `evidence` are the chosen steps | Read: the workspace. Write: who can edit |
 | `GET /knowledge/search`, `/knowledge/overview` | Search, overview with **What is saved** | The workspace |
-| `GET /knowledge/answers/{id}/steps` | Steps of a conversation, to choose what proves a case | Who can edit |
+| `POST /knowledge/answers/{id}/confirm` | A case with one click: the number of the cause, or a few words | Who can edit |
+| `PUT /knowledge/answers/{id}/lessons/{number}` | Keep a proposed rule or term, or not | Who can edit |
+| `GET /knowledge/ask-back` | The answer to ask about next, or nothing. In all workspaces | Everybody, for their own answers |
+| `POST /knowledge/answers/{id}/later` | Not known yet, or nothing to say | Who can edit |
+| `POST /knowledge/marks` | Tags, outdated, and **The text is right** (`read`) of many entries | Who can edit |
+| `GET /knowledge/answers/{id}/steps` | Steps of a conversation, to choose what proves a case, and searches for its pattern | Who can edit |
 | `POST /knowledge/answers/{id}/draft` | Proposal of the AI. Saves nothing | Who can edit, and is a member |
 | `/kept-analyses` | The archive | Read: the workspace |
 | `/ai/standard` | Standard questions and tests | Read: the workspace. Change: who can edit. Test: also a member |
@@ -316,6 +376,7 @@ All below `/api/v1`, with a login. Knowledge, archive and standard questions nam
 | Source code | `AI_SOURCE_CODE` is `off` at first. Only who can edit sees it. Lines are taken out of the steps for all others, and are never in a case |
 | Own token | Encrypted with the cookie of the person, deleted when they sign out, never replaced by the key of the server when it fails |
 | Costs | `AI_DAY_TOKENS` for each person. The administration sees numbers, but not the questions |
+| A wrong text gets into the knowledge with one click | The case is marked as *not checked* for people and for the AI, and the overview lists it. Its steps are copies of real results. **Undo** and the bin take it out, and the answer is open again |
 | Names of people | Not sent, and not in proposals. But a text that somebody has typed can have names in it, and the server does not find them |
 
 What a person should know: the texts of bookmarks, documents and comments in a DBC file **are** sent when they fit. The rule that the AI writes no lines of source code
@@ -330,6 +391,7 @@ into the proposal of a case is an instruction to the model, and the server does 
 | The answer cannot be read | Asks once more, then *failed* |
 | Samples are not converted yet | The step waits for up to 10 minutes, and says so if it takes longer |
 | The server stops during a step | Another process does it again. After 3 times the question is *failed* |
+| The AI cannot write a case after the click | The case stays with the texts of the answer, and is *not checked* |
 | The person loses the access, or the recording is deleted | It ends, and nothing more is sent |
 
 | Limit | Value | Why |
@@ -338,9 +400,12 @@ into the proposal of a case is an instruction to the model, and the server does 
 | One result | `AI_LIST_CHARS` / 5 | One long result would push out all others |
 | Evidence of a case | 12 steps with 2,000 letters, 20 signals, 10 places | It has to fit into one result |
 | Proposal | One question to the AI, 240 s in nginx | Two tries with `AI_TIMEOUT` 90 s |
+| Rules and terms of one answer | 3 | More would not be read |
+| Proposals in the overview | 10 at once, from the 300 newest answers and 300 of the archive | It has to open quickly |
+| Recordings that are searched after one click | The 100 newest | A click must not keep the workers busy for hours |
 | Knowledge of a workspace | 5,000 entries, 150 million letters | Measured with 1,000 documents |
 
-A question needs about 80,000 tokens, and a proposal one more question to the AI with up to three quarters of `AI_LIST_CHARS`.
+A question needs about 80,000 tokens, and a proposal, or a case with one click, one more question to the AI with up to three quarters of `AI_LIST_CHARS`.
 
 ## How we know that it is good
 
@@ -358,10 +423,11 @@ In a test, the assistant does not get what would tell the answer: cases from the
 | File | What it shows |
 |---|---|
 | `AssistantPanel.tsx`, `Step.tsx` | Questions, the answer, its steps, **For the next time** |
+| `Collect.tsx`, `asking.ts` | **This was it** and its **Undo**, **It was something else**, **Keep** and **No**, and the card **What was it?** |
 | `EntryForm.tsx` | The form of a case, rule or term, **What proves it**, the proposals of the AI |
 | `KnowledgeDialog.tsx`, `Overview.tsx`, `Archive.tsx`, `Standard.tsx` | The parts of **Knowledge** |
 | `KnownProblems.tsx` | Solved cases whose pattern is in the open recording |
-| `assistant.ts` | Asks for the state, does the steps with an own token, and fills in a case from an answer (`caseOf`) |
+| `assistant.ts` | Asks for the state, and does the steps with an own token |
 
 The form of a case has two columns: what a person writes, and what Meadas adds (proof, pattern, tags). Fields grow with their text, **Save** is always visible, and
 it says what is missing. The title, the symptom and the cause are needed. Text that is not saved is never lost without a question.
@@ -378,7 +444,11 @@ it says what is missing. The title, the symptom and the cause are needed. Text t
 | Idea | Why not |
 |---|---|
 | Use all conversations as knowledge | Nobody has checked them, see [How it learns](#how-it-learns) |
-| Save proposals of the AI by itself, and let people delete the wrong ones | Nobody would look. A tick costs less than a wrong rule in every next question |
+| Save proposals of the AI by itself, and let people delete the wrong ones | Nobody would look. A click costs less than a wrong rule in every next question |
+| Open the form after **This was it** | It was so at first. A form with eight fields stops most people, and then nothing is saved at all. A true cause with a text that nobody has read is worth more than no case |
+| Hide a case from the assistant until somebody has read it | Then one click would do nothing, and nobody would click a second time. The cause is confirmed, and the AI is told how much to trust the text |
+| Ask with an e-mail | It would name recordings and problems outside of the tool, and it is easy to ignore |
+| Guess from what people do, for example that a recording was deleted or a signal was shown | It does not say what the cause was. A wrong guess would look like a confirmed one |
 | Search with embeddings | Needs another model and another store. Names of signals and codes must be found exactly. The search knows common words in English and German |
 | Train or fine-tune a model | Needs far more confirmed cases than a team has, and nobody could take a wrong case out again |
 | Tool calls of the endpoint instead of a form | Not all servers for own models have them. A form with a schema works with all, and one step at a time is easy to show and to stop |
@@ -395,4 +465,5 @@ it says what is missing. The title, the symptom and the cause are needed. Text t
 | Two rules can say the opposite, and nobody notices | Show similar entries while somebody writes a new one |
 | A rule is only a text | Offer to make an [automatic check](../../README.md#automatic-checks) of it |
 | Evidence has no link to a software version of the car | Read the DIDs `F189` and `F195`, and keep them with the case |
-| The answers of the archive are only found by words | Propose cases for the old answers that people have confirmed, one after the other |
+| Whether people really click, and how many cases stay *not checked* | Look at the overview after some weeks: answers that are confirmed, and cases that are not checked |
+| The same problem can become several cases | Propose to add the recording to a case that is already there |

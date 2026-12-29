@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import type { Evidence, Group, KnowledgeEntry, KnowledgeKind, NamedSearch, OpenQuestion, Passage, StandardInput, StandardQuestion } from '../../api/types'
+import type { Evidence, Group, KnowledgeEntry, KnowledgeKind, NamedSearch, OpenQuestion, Passage, PatternChoice, StandardInput, StandardQuestion } from '../../api/types'
 import { formatBytes, formatCount } from '../../shared/format'
 import { Dialog, Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { describeSearch, searchPanels } from '../checks/checks'
@@ -11,11 +11,11 @@ import { findSignal } from '../workspace/compare'
 import { useLayout } from '../workspace/shortcuts'
 import { Archive, Archived, type ArchiveSearch } from './Archive'
 import { draw } from './assistant'
+import { SomethingElse, useConfirm } from './Collect'
 import { Overview } from './Overview'
 import { Standard, StandardForm, TestResult } from './Standard'
 import { choices, closeSending, type Filter, filtered, foldersOf, sendDocuments, stopSending, tagsIn, TYPES, usable, useSending } from './documents'
 import { CASE, EntryForm, type Fill, Learn, type Old } from './EntryForm'
-import type { PatternChoice } from './pattern'
 import template from './knowledge-template.docx?url'
 
 /** What the window shows: all entries, one of them, the overview, answers of deleted recordings, files that were chosen, what the knowledge could not answer, the standard questions, a form, or what can be learned from an answer. */
@@ -39,6 +39,7 @@ const NONE: Group[] = []
 const LIST: KnowledgeView = { show: 'list' }
 const MOST_SHOWN = 200
 const MOST_FAILED = 20
+const WRITING = 180_000 // ms, in which the AI has written a case after one click
 export const count = (n: number, one: string, more = `${one}s`) => `${formatCount(n)} ${n === 1 ? one : more}`
 export const date = (text: string) => new Date(text).toLocaleDateString('en-GB', { dateStyle: 'medium' })
 export const factsOf = (x: KnowledgeEntry) => [KINDS[x.kind], x.pages && `${formatCount(x.pages)} page${x.pages === 1 ? '' : 's'}`, x.by, date(x.updated_at)].filter(Boolean).join(' · ')
@@ -81,8 +82,8 @@ function Content({ space, edit, start, recording, groups, close, mayLeave, touch
       {view.show === 'list' ? <List space={space} edit={edit} kind={view.kind} text={text} setText={setText} go={setView} />
         : view.show === 'overview' ? <Overview space={space} edit={edit} recording={recording} go={setView} close={close} />
         : view.show === 'archive' ? <Archive space={space} search={searched} setSearch={setSearched} go={setView} />
-        : view.show === 'archived' ? <Archived key={view.id} id={view.id} edit={edit} go={setView} />
-        : view.show === 'entry' ? <Entry key={view.id} id={view.id} part={view.part} edit={edit} go={setView} groups={groups} close={close} search={recording ? (pattern) => { close(); showPattern(pattern, groups) } : null} />
+        : view.show === 'archived' ? <Archived key={view.id} space={space} id={view.id} edit={edit} go={setView} />
+        : view.show === 'entry' ? <Entry key={view.id} space={space} id={view.id} part={view.part} edit={edit} go={setView} groups={groups} close={close} search={recording ? (pattern) => { close(); showPattern(pattern, groups) } : null} />
           : view.show === 'add' ? <Add space={space} files={view.files} done={back} />
             : view.show === 'questions' ? <Questions space={space} edit={edit} go={setView} />
               : view.show === 'standard' ? <Standard space={space} edit={edit} recording={recording} go={setView} />
@@ -116,13 +117,14 @@ function List({ space, edit, kind = null, text, setText, go }: { space: string; 
   const marked = shown.filter((x) => chosen.has(x.id)) // what a filter hides is not changed
   const failed = entries.filter((x) => x.state === 'failed').length
   const outdated = entries.filter((x) => x.outdated).length
+  const unread = entries.filter((x) => x.unread).length
   const kinds = (Object.keys(KINDS) as KnowledgeKind[]).flatMap((x) => { const n = entries.filter((y) => y.kind === x).length; return n || filter.kind === x ? [{ kind: x, n }] : [] })
   const choose = (folder: boolean) => {
     const input = Object.assign(document.createElement('input'), { type: 'file', multiple: true, webkitdirectory: folder, accept: TYPES.join(',') })
     input.onchange = () => { if (input.files?.length) go({ show: 'add', files: [...input.files] }) }
     input.click()
   }
-  const only = (what: 'outdated' | 'failed') => setFilter((x) => ({ ...x, only: x.only === what ? null : what }))
+  const only = (what: 'outdated' | 'failed' | 'unread') => setFilter((x) => ({ ...x, only: x.only === what ? null : what }))
   const toggle = (id: string, on: boolean) => setChosen((now) => { const next = new Set(now); if (on) next.add(id); else next.delete(id); return next })
   return (
     <>
@@ -152,6 +154,7 @@ function List({ space, edit, kind = null, text, setText, go }: { space: string; 
       <div className="folder-tags" role="group" aria-label="Filter">
         {!searching && (kinds.length > 1 || filter.kind) && kinds.map((x) => <button key={x.kind} type="button" className="tag" aria-pressed={filter.kind === x.kind} onClick={() => setFilter((now) => ({ ...now, kind: now.kind === x.kind ? null : x.kind }))}>{MANY[x.kind]} · {formatCount(x.n)}</button>)}
         <TagChips of={entries} chosen={filter.tags} set={(tags) => setFilter((x) => ({ ...x, tags }))} />
+        {!searching && unread > 0 && <button type="button" className="tag" aria-pressed={filter.only === 'unread'} title="Cases that were made with one click, and whose text nobody has read" onClick={() => only('unread')}>Not checked · {formatCount(unread)}</button>}
         {!searching && outdated > 0 && <button type="button" className="tag" aria-pressed={filter.only === 'outdated'} title="What the assistant does not use any more" onClick={() => only('outdated')}>Outdated · {formatCount(outdated)}</button>}
         {!searching && failed > 0 && <button type="button" className="tag failed" aria-pressed={filter.only === 'failed'} title="Documents without a text, or damaged ones" onClick={() => only('failed')}>Not readable · {formatCount(failed)}</button>}
       </div>
@@ -201,6 +204,7 @@ function List({ space, edit, kind = null, text, setText, go }: { space: string; 
 export const Marks = ({ of }: { of: KnowledgeEntry }) => (
   <>
     {of.state === 'waiting' && <span className="tag">Not read yet</span>}
+    {of.unread && <span className="tag" title="Somebody has said what the cause was. Nobody has checked the text yet">Not checked</span>}
     {of.start_here && <span className="tag">Start here</span>}
     {of.outdated && <span className="tag outdated">Outdated</span>}
     {of.tags.map((x) => <span key={x} className="tag">{x}</span>)}
@@ -250,6 +254,11 @@ export const useOverview = (space: string) => useQuery({ queryKey: ['knowledge',
 const useQuestions = (space: string) => useQuery({ queryKey: ['knowledge', space, 'questions'], queryFn: () => api.openQuestions(space), staleTime: 0 })
 const WHY: Record<OpenQuestion['why'], string> = { nothing: 'Nothing in the knowledge has helped.', wrong: 'All causes that the assistant proposed were wrong.' }
 
+function WhatWasIt({ space, id, saved }: { space: string; id: string; saved: (entry: string) => void }) {
+  const confirm = useConfirm(space, id)
+  return <>{confirm.error && <Notice tone="error">{confirm.error.message}</Notice>}<SomethingElse label="Do you know what it was?" busy={confirm.isPending} save={(said) => confirm.mutate({ cause: null, said }, { onSuccess: (x) => saved(x.id) })} /></>
+}
+
 /** What is missing in the knowledge. A question leaves this list when somebody writes an entry for it, or closes it. */
 function Questions({ space, edit, go }: { space: string; edit: boolean; go: (view: KnowledgeView) => void }) {
   const client = useQueryClient()
@@ -271,9 +280,10 @@ function Questions({ space, edit, go }: { space: string; edit: boolean; go: (vie
               <span className="muted small"><a href={`#/m/${x.measurement_id}`}>{x.filename}</a> · {x.by} · {date(x.created_at)}</span>
               <span className="small">{WHY[x.why]}{x.searched.length > 0 && ` Searched: ${x.searched.join('; ')}.`}</span>
               {x.ruled_out.length > 0 && <span className="small lines">Ruled out: {x.ruled_out.join('; ')}</span>}
+              {edit && <WhatWasIt space={space} id={x.id} saved={(id) => go({ show: 'entry', id })} />}
               {edit && (
                 <span className="question-actions">
-                  <button type="button" onClick={() => go({ show: 'form', fill: { kind: 'case', title: '', symptom: x.question, measurement_id: x.measurement_id, analysis_id: x.id, tags: x.tags } })}><Icon name="plus" /> Write a case</button>
+                  <button type="button" title="With all fields" onClick={() => go({ show: 'form', fill: { kind: 'case', title: '', symptom: x.question, measurement_id: x.measurement_id, analysis_id: x.id, tags: x.tags } })}><Icon name="plus" /> Write a case</button>
                   <button type="button" onClick={() => go({ show: 'form', fill: { kind: 'rule', title: '', analysis_id: x.id, tags: x.tags } })}><Icon name="plus" /> Write a rule</button>
                   <button type="button" title="Take it off this list without writing something down" disabled={close.isPending} onClick={() => close.mutate(x.id)}>Close question</button>
                 </span>
@@ -354,13 +364,17 @@ function Proof({ of, groups, close }: { of: Evidence; groups: Group[]; close: ()
 }
 
 /** `search`: looks for the pattern in the open recording */
-function Entry({ id, part, edit, go, search, groups, close }: { id: string; part?: number; edit: boolean; go: (view: KnowledgeView) => void; search: ((pattern: NamedSearch) => void) | null; groups: Group[]; close: () => void }) {
+function Entry({ space, id, part, edit, go, search, groups, close }: { space: string; id: string; part?: number; edit: boolean; go: (view: KnowledgeView) => void; search: ((pattern: NamedSearch) => void) | null; groups: Group[]; close: () => void }) {
   const client = useQueryClient()
   const wanted = useRef<HTMLElement>(null)
-  const { data: x, error } = useQuery({ queryKey: ['knowledge-entry', id], queryFn: () => api.readKnowledge(id), staleTime: 0 })
+  const { data: x, error } = useQuery({
+    queryKey: ['knowledge-entry', id], queryFn: () => api.readKnowledge(id), staleTime: 0,
+    refetchInterval: (q) => (q.state.data?.unread && Date.now() - Date.parse(q.state.data.updated_at) < WRITING ? 5000 : false), // the AI completes it
+  })
   const there = !!x
   useEffect(() => { void wanted.current?.scrollIntoView({ block: 'center' }) }, [there]) // some browsers return a promise
   const remove = useMutation({ mutationFn: () => api.removeKnowledge(id), onSuccess: () => { go(LIST); return client.invalidateQueries({ queryKey: ['knowledge'] }) } })
+  const right = useMutation({ mutationFn: () => api.markKnowledge(space, { ids: [id], read: true }), onSuccess: () => Promise.all([client.invalidateQueries({ queryKey: ['knowledge'] }), client.invalidateQueries({ queryKey: ['knowledge-entry', id] })]) })
   if (error) return <Notice tone="error">{error.message}</Notice>
   if (!x) return <Spinner label="Loading" />
   const { recording, text, ...of } = x.details
@@ -374,7 +388,8 @@ function Entry({ id, part, edit, go, search, groups, close }: { id: string; part
       </header>
       <p className="muted small">{factsOf(x)}{x.filename && ` · ${x.filename}`}{recording && <> · found in {x.recording_there ? <a href={`#/m/${recording.id}`}>{recording.filename}</a> : `${recording.filename}, which was deleted`}</>}{x.kept_analysis && <> · <button type="button" className="link small" title="What the assistant has found in the recording that was deleted" onClick={() => go({ show: 'archived', id: x.kept_analysis! })}>Answer in the archive</button></>}</p>
       <p className="knowledge-marks"><Marks of={x} /></p>
-      {remove.error && <Notice tone="error">{remove.error.message}</Notice>}
+      {(remove.error ?? right.error) && <Notice tone="error">{(remove.error ?? right.error)!.message}</Notice>}
+      {x.unread && <Notice tone="warning">Somebody has said that this was the cause. The text is from the answer of the AI, and nobody has checked it yet.{edit && <> <button type="button" className="link" disabled={right.isPending} onClick={() => right.mutate()}>The text is right</button> · <button type="button" className="link" onClick={change}>Correct it</button></>}</Notice>}
       {x.error && <Notice tone="error">{x.error}</Notice>}
       {edit && x.kind === 'case' && recording && x.recording_there && <p><button type="button" className="link small" title="To test whether the assistant finds this cause by itself" onClick={() => go({ show: 'standard-form', fill: { measurement_id: recording.id, question: of.symptom ?? '', expected: of.cause ?? '', tags: x.tags } })}>Use as standard question</button></p>}
       <div className="text">

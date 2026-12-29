@@ -291,7 +291,11 @@ async function prepare(ann, page, ids, spaces) {
   await software(ann, spaces.drives, `${SOFTWARE}-2.3`, '2.3')
   const code = await software(ann, spaces.drives, SOFTWARE, '2.4.1')
   await ask(ann, 'PUT', `/code/${code}/shares/${spaces.winter2}`)
-  for (const x of [RULE_QUESTION, PLACE_QUESTION, CODE_QUESTION]) await asked(x, ids.country_road, { code })
+  // One click has made a case of the first one, and the AI has written its text.
+  const solvedByCode = (await asked(RULE_QUESTION, ids.country_road, { code })).split('/').at(-1)
+  const { id: clicked, title: atFirst } = await ask(ann, 'POST', `/knowledge/answers/${solvedByCode}/confirm${know}`, { cause_number: 0, said: '' })
+  await until(async () => (await ask(ann, 'GET', `/knowledge/${clicked}`)).title !== atFirst, 'the case')
+  for (const x of [PLACE_QUESTION, CODE_QUESTION]) await asked(x, ids.country_road, { code })
   const hardest = (await asked('When does the car brake the hardest?', ids.city)).split('/').at(-1)
   await asked('How fast was it then, and how long did it need to stop?', ids.city, { after: hardest })
   // The archive: one answer is confirmed, and one is not.

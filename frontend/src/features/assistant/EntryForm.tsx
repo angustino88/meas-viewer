@@ -1,20 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import type { CaseTexts, Draft, DraftEntry, Evidence, Group, KnowledgeEntry, KnowledgeInput, KnowledgeKind, NamedSearch } from '../../api/types'
+import type { CaseTexts, Draft, DraftEntry, Evidence, Group, KnowledgeEntry, KnowledgeInput, KnowledgeKind, KnowledgeText, NamedSearch, PatternChoice } from '../../api/types'
 import { formatCount } from '../../shared/format'
 import { Icon, IconButton, Notice, Spinner } from '../../shared/ui'
 import { useAi } from '../analysis/ai'
 import { describeSearch } from '../checks/checks'
 import { readTags } from '../files/folders'
+import { refresh } from './Collect'
 import { tagsIn } from './documents'
 import { count, TagInput } from './KnowledgeDialog'
-import { type PatternChoice, patternOfEvents } from './pattern'
+import { patternOfEvents } from './pattern'
 
 /** A document has a file instead of a text. */
 export type Fill = Omit<KnowledgeInput, 'kind'> & { kind: KnowledgeKind }
-/** An entry that is changed. The steps that prove a case are only known when it was read. */
-export type Old = KnowledgeEntry & { evidence?: Evidence | null }
+/** An entry that is changed. What belongs to a case is only known when it was read. */
+export type Old = KnowledgeEntry & Partial<Pick<KnowledgeText, 'evidence' | 'answer' | 'cause'>>
 
 /** The texts of a case in the order of a story, each with what belongs into it. */
 export const CASE: [keyof CaseTexts, string, string][] = [
@@ -55,9 +56,9 @@ function PatternField({ value, set, choices }: { value: NamedSearch | null; set:
     <fieldset className="pattern-field">
       <legend>Pattern in the recording</legend>
       <p className="muted small">Meadas searches every new recording of this workspace for it, and suggests this case when it is there.</p>
-      {choices.map(({ from, pattern }) => {
+      {choices.map(({ why, pattern }) => {
         const text = describeSearch(pattern)
-        return <label key={text} className="check"><input type="radio" name="pattern" checked={text === now} onChange={() => set(pattern)} /> <span>{text}<span className="muted small"> · {from}</span></span></label>
+        return <label key={text} className="check"><input type="radio" name="pattern" checked={text === now} onChange={() => set(pattern)} /> <span>{text}<span className="muted small"> · {why}</span></span></label>
       })}
       {choices.length > 0 ? <label className="check"><input type="radio" name="pattern" checked={!value} onChange={() => set(null)} /> No pattern</label>
         : <details><summary>How to add one</summary><p className="muted small">Open a recording with this problem, search for its signs in the panel <b>Events</b>, and choose <b>Save as case</b>. For a case that is already there, change it while this search is open.</p></details>}
@@ -65,7 +66,7 @@ function PatternField({ value, set, choices }: { value: NamedSearch | null; set:
   )
 }
 
-/** The steps of the assistant that stay with the case. Of a new case all of its conversation can be chosen, of an old one those that it has. */
+/** The steps of the assistant that stay with the case. All of its conversation can be chosen, and when that is gone, those that the case has. */
 function ProofField({ of, chosen, set, error }: { of?: Evidence; chosen: string[]; set: (ids: string[]) => void; error: Error | null }) {
   const [all, setAll] = useState(false)
   const [atFirst] = useState(chosen) // they do not jump away when they are taken out
@@ -136,21 +137,20 @@ export function EntryForm({ space, old, fill, patterns = [], recording, groups, 
   const [before, setBefore] = useState<{ now: Fill; evidence: string[] } | null>(null) // the AI has written it
   const [more, setMore] = useState<Proposal[]>([])
   const saved = useRef(old?.id) // the case, when only one of the proposals could not be saved
-  const [choices] = useState((): PatternChoice[] => {
-    const all = [...(old?.pattern ? [{ from: 'As it is now', pattern: old.pattern }] : []), ...patterns, ...(recording && fill.kind === 'case' ? patternOfEvents(groups) : [])]
-    return all.filter((x, i) => all.findIndex((y) => describeSearch(y.pattern) === describeSearch(x.pattern)) === i)
-  })
+  const [here] = useState((): PatternChoice[] => [...(old?.pattern ? [{ why: 'As it is now', pattern: old.pattern }] : []), ...patterns, ...(recording && fill.kind === 'case' ? patternOfEvents(groups) : [])])
   const isCase = now.kind === 'case'
-  const answer = !old && isCase ? now.analysis_id : undefined
+  const answer = isCase ? ((old ? old.answer : now.analysis_id) ?? undefined) : undefined
+  const which = (old ? old.cause : now.cause_number) ?? null // of its causes
   const change = (what: Partial<Fill>) => { touched(true); setNow((x) => ({ ...x, ...what })) }
   const { data: summary } = useQuery({ queryKey: ['knowledge', space, 'summary'], queryFn: () => api.knowledgeSummary(space), staleTime: 0 })
-  const steps = useQuery({ queryKey: ['knowledge-steps', space, answer], queryFn: () => api.answerSteps(space, answer!), enabled: !!answer, staleTime: Infinity })
+  const steps = useQuery({ queryKey: ['knowledge-steps', space, answer], queryFn: () => api.answerSteps(space, answer!, which), enabled: !!answer, staleTime: Infinity })
+  const choices = [...here, ...(steps.data?.patterns ?? [])].filter((x, i, all) => all.findIndex((y) => describeSearch(y.pattern) === describeSearch(x.pattern)) === i)
   const draft = useMutation({
     mutationFn: () => {
-      const { title, symptom, cause, proof, not_it, fix, lesson, cause_number } = now
+      const { title, symptom, cause, proof, not_it, fix, lesson } = now
       // What the form was filled with is from the AI too. Only what a person has changed counts more than the conversation.
       const typed = Object.fromEntries(Object.entries({ title, symptom, cause, proof, not_it, fix, lesson }).filter(([key, text]) => text?.trim() && text !== fill[key as keyof CaseTexts | 'title']))
-      return api.draftKnowledge(space, answer!, { cause_number, case: true, ...typed })
+      return api.draftKnowledge(space, answer!, { ...(which !== null && { cause_number: which }), case: true, ...typed })
     },
     onSuccess: ({ case: written, more: found }: Draft) => {
       touched(true)
@@ -165,8 +165,8 @@ export function EntryForm({ space, old, fill, patterns = [], recording, groups, 
   const undo = () => { setNow(before!.now); setEvidence(before!.evidence); setMore([]); setBefore(null) }
   const save = useMutation({
     mutationFn: async () => {
-      const { kind, title, outdated = false, start_here = false, measurement_id, analysis_id } = now
-      const x = { ...now, tags: readTags(tags), outdated, start_here, evidence: isCase && (answer || old?.evidence) ? evidence : undefined }
+      const { kind, title, outdated = false, start_here = false, measurement_id, analysis_id = answer } = now
+      const x = { ...now, ...(answer && { analysis_id: answer }), ...(which !== null && { cause_number: which }), tags: readTags(tags), outdated, start_here, evidence: isCase && (answer || old?.evidence) ? evidence : undefined }
       const entry = await (kind === 'document' ? api.describeDocument(old!.id, { title, tags: x.tags, outdated, start_here }) : api.saveKnowledge(space, { ...x, kind }, saved.current))
       saved.current = entry.id
       await saveProposals(space, more, { measurement_id, analysis_id }, x.tags, (id) => setMore((list) => list.filter((y) => y.id !== id)))
@@ -181,7 +181,6 @@ export function EntryForm({ space, old, fill, patterns = [], recording, groups, 
   const offered = answer ? steps.data : (old?.evidence ?? undefined) // what the knowledge says about others is not offered, although a cause can name it
   const proves = offered?.steps.filter((x) => evidence.includes(x.id)).length ?? 0
   const keeps = [proves > 0 && count(proves, 'step'), more.some((x) => x.keep) && count(more.filter((x) => x.keep).length, 'more entry', 'more entries')].filter(Boolean).join(' and ')
-  const fromAi = !old && !!fill.cause
   const rest = (
     <>
       <TagInput value={tags} set={(x) => { touched(true); setTags(x) }} known={tagsIn(summary?.sets ?? []).map((x) => x.tag)} hint="What it is for, such as the project, the vehicle and the version. Without a tag, it is for everything" />
@@ -198,7 +197,7 @@ export function EntryForm({ space, old, fill, patterns = [], recording, groups, 
       {draft.isPending && <Spinner label="The AI reads the whole conversation. This can take a minute or two" />}
       {draft.error && <Notice tone="error">{draft.error.message}</Notice>}
       {before ? <Notice tone="warning">The AI has written this from the whole conversation. Please read and correct it: the next analysis relies on it. <button type="button" className="link" onClick={undo}>Undo</button></Notice>
-        : fromAi && !draft.isPending && <p className="muted small">This is filled with the answer of the AI. Please correct it: the next analysis relies on it.</p>}
+        : old?.unread && !draft.isPending && <p className="muted small">Nobody has checked this text yet. Correct what is wrong, or empty a field, and save it: the next analysis relies on it.</p>}
       <fieldset className="plain" disabled={busy}>
         <label className="entry-title">Title<input value={now.title} maxLength={200} placeholder={TITLES[now.kind]} onChange={(e) => change({ title: e.target.value })} /></label>
         {isCase ? (
@@ -236,7 +235,7 @@ export function EntryForm({ space, old, fill, patterns = [], recording, groups, 
         <p className="small">
           {save.error ? <span className="error-text" role="alert">{save.error.message}</span>
             : missing ? <span className="muted">To save it, enter {missing}.</span>
-            : <span className="muted">{[now.measurement_id ? `Linked to ${recording === now.measurement_id ? 'this recording' : 'the recording of the question'}.` : answer && 'Linked to the answer in the archive.', keeps && `Saved with ${keeps}.`].filter(Boolean).join(' ')}</span>}
+            : <span className="muted">{[now.measurement_id ? `Linked to ${recording === now.measurement_id ? 'this recording' : 'the recording of the question'}.` : !old && answer && 'Linked to the answer in the archive.', keeps && `Saved with ${keeps}.`].filter(Boolean).join(' ')}</span>}
         </p>
         <button type="button" disabled={save.isPending} onClick={leave}>Cancel</button>
         <button type="submit" className="primary" disabled={!!missing || busy}>Save</button>
@@ -244,11 +243,6 @@ export function EntryForm({ space, old, fill, patterns = [], recording, groups, 
     </form>
   )
 }
-
-const refresh = (client: ReturnType<typeof useQueryClient>, id?: string) => Promise.all([
-  ...['knowledge', 'analysis', 'analyses', 'checks', 'measurements'].map((key) => client.invalidateQueries({ queryKey: [key] })),
-  ...(id ? [client.invalidateQueries({ queryKey: ['knowledge-entry', id] })] : []),
-])
 
 /** Rules and terms from a conversation, without a case. The AI proposes them, and a person chooses. */
 export function Learn({ space, from, tags: atFirst, done, leave, touched, children }: { space: string; from: Link & { analysis_id: string }; tags: string[]; done: () => void; leave: () => void; touched: (on: boolean) => void; children?: ReactNode }) {
