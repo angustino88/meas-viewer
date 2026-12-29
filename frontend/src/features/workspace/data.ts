@@ -94,13 +94,18 @@ const moveProbe = (r: ProbeResult, offset: number): ProbeResult => {
 /** Curves of any recording, in the time of the graph. */
 export async function readSeries(parts: Part[], range: Range | null, max_points: number, abort?: AbortSignal) {
   const durations: Record<string, number | null> = {}
+  const offsets = Object.fromEntries(parts.map((p) => [p.id, p.offset])) // of these times
   const signals = await askAll(parts, async ({ id, offset, ids }) => {
     const answer = await api.signals(id, { signal_ids: ids, start_ns: range && range.start - offset, end_ns: range && range.end - offset, max_points }, abort)
     durations[id] = answer.duration_ns
-    return offset ? answer.signals.map((s) => (s.status === 'ready' ? { ...s, t_ns: s.t_ns.map((t) => t + offset), first_ns: later(s.first_ns, offset), last_ns: later(s.last_ns, offset) } : s)) : answer.signals
+    return offset ? answer.signals.map((s) => (s.status === 'ready' ? moveSeries(s, offset) : s)) : answer.signals
   })
-  return { durations, signals }
+  return { durations, offsets, signals }
 }
+
+/** The same curve at another place, while a recording is moved and the server has not answered yet. */
+export const moveSeries = (s: SeriesData, by: number): SeriesData =>
+  by ? { ...s, t_ns: s.t_ns.map((t) => t + by), first_ns: later(s.first_ns, by), last_ns: later(s.last_ns, by) } : s
 
 /** Points per signal: two per pixel are enough for minimum and maximum. */
 const pointsFor = (width: number) => Math.min(4000, Math.max(500, Math.ceil(width / 250) * 500))

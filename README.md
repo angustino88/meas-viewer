@@ -24,7 +24,7 @@
 - **XY plot:** one signal over another, linked to the probes
 - **Vehicle from above:** the car on the path it drives, with steering, brake lights, turn signals, headlights and gear, from the signals on the CAN bus, with everything that its radars and cameras see: other road users, lanes, traffic signs and lights. It can be played like a film, and a mapping file connects it to the signals of your cars
 - **Comparison:** up to four recordings in one graph, moved in time until they match
-- **Bus log and measurement file in one window:** a BLF and the MF4 from inside a control unit of the same drive, on one time axis, with one graph and one assistant that reads both, see [Bus log and measurement file together](#bus-log-and-measurement-file-together)
+- **Bus log and measurement file in one window:** a BLF and the MF4 from inside a control unit of the same drive, on one time axis, with one graph and one assistant that reads both, see [Bus log and measurement file together](#bus-log-and-measurement-file-together). Their times are matched automatically or by hand, whatever their clocks say, see [Matching the time](#matching-the-time)
 - **Video of the recording:** a camera video next to the graph, always at the time of the probe. AVI, MP4, MOV, MKV, WMV and others are [converted](#videos)
 - **Bookmarks:** comments on a point in time or a time range, visible to everyone who can open the recording
 - **Collaborate:** work on a recording, or on the comparison of two databases, together, each on an own PC. Everyone sees the same, and where the others are. One person has control, and the others ask for it
@@ -863,8 +863,9 @@ Tick a bus log and a measurement file in the list and click **Open in one window
 measurement file). Up to four files can be opened like this. It is the same window as with [Compare](#comparing-recordings): the bus log is A, because the trace, the bus health, the diagnostics, the
 events and the other panels are always about A, and the other files are B, C and D. No file is changed or merged, and nothing is stored but the view of A, which remembers B with its offset.
 
-- **Time:** files that were recorded at the same time are placed by their start times, all others start together. A bus log has local time without a zone, an MF4 file has UTC. The browser takes the
-  time zone of the PC if both files overlap then, else the only zone in which they do. If several fit or none, both start at 0 s. The clocks of two devices differ, so check it with a signal that is in both.
+- **Time:** files that were recorded at the same time are placed by their start times. A bus log has local time without a zone, an MF4 file has UTC. The browser takes the
+  time zone of the PC if both files overlap then, else the only zone in which they do. If several fit or none, the signals that are in both files give the place, as with **Automatic**. If they do not fit
+  either, both files start together. Then check it, because the clocks of two devices differ: [Matching the time](#matching-the-time).
 - **The assistant** gets the signals of all files that are in the workspace of A. Those of the others are marked `[B]`, and have the times of A. What B has recorded before the start of A is left out.
   With more than one file, it has one more step, **Compare the files**, see [The assistant](#the-assistant).
 - **Automatic checks** look at each file by itself.
@@ -880,14 +881,31 @@ can be added from the list. Click a recording above the list to see its signals 
 
 | Move B | How |
 |---|---|
+| Until the signals fit | **Automatic**, see below |
+| With the mouse | **By hand**, then drag the curves sideways with the left button. `Esc` gives a drag up, and the next one ends it |
 | By a number of seconds | Type it, or press the up and down arrows in the field |
-| To the same start | **Same start** |
+| To the same start | **Same start**: the first samples are at the same time |
 | To where it was in reality | **Real time**, from the start times in the files. Between a CAN log and an MF4 file only if one time zone fits, because CAN logs hold local time |
 | Until an event matches | Put P1 on the event in A and P2 on the same event in B, then **P2 to P1** |
 
 Probes, statistics, steps from sample to sample and sample details work with all signals. All times are those of A, so they are
 negative before its start. An export writes one of the recordings, with its own times. Event search, the table, histogram, spectrum, XY plots, computed signals,
 bookmarks and the trace use only the open recording. A log needs its DBC or ARXML file before: open it once to attach one.
+
+### Matching the time
+
+![Automatic has found the place of the second file](docs/manual/pictures/move-recording.webp)
+
+Not every file counts its time from 0. The time axis of an MF4 file can begin at the time since the control unit was switched on, or have the date in it (seconds since 1970). Meadas shows the times as they
+are in the file, and only moves the recording in the window. If the date is in the time axis, **Real time** takes it from there and not from the header of the file. A first sample within the first
+second counts as 0 s, and a bus log always begins at its start of the measurement, also when the first frame comes later.
+
+- **What Automatic compares:** up to 8 pairs of signals. First come those of A and B that are drawn in one lane with the same unit or name, or if there is only one of each. Then those with the same name,
+  written as for [Compare the files](#the-assistant), and speeds, accelerations, yaw rates and the like before the others. Counters and checksums do not count, and states only if there is nothing else.
+- **How:** the shapes are compared at every place where at least a fifth of the shorter recording overlaps, 3 s or more. Units, factors and offsets of the values do not matter. The result is rounded to 1 ms.
+  A bus is a bit later than the control unit, and this delay is part of the result.
+- **When it says no:** if fewer than half of the signals fit (a correlation of 0.8 or more), if nothing changes in them, or if another place fits nearly as well, as in a signal that repeats itself.
+- **One clock runs faster:** the offset is the same for the whole recording, so a long one can fit in the middle and be apart at its ends.
 
 ## Working together
 

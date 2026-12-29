@@ -1,13 +1,13 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { queryClient } from '../../api/queryClient'
 import type { Group, Measurement, SignalInfo } from '../../api/types'
-import { addBeside, addRecording, drawSame, findDragged, realOffset, mainFirst, partners } from './compare'
-import { askAll, partsOf, readSeries } from './data'
+import { addBeside, addRecording, drawnTogether, drawSame, findDragged, mainFirst, partners, realOffset, sameStart } from './compare'
+import { askAll, moveSeries, partsOf, readSeries } from './data'
 import { apply, capture, parseDisplay } from './display'
 import { useLayout } from './shortcuts'
 import { useWorkspace } from './store'
 
-const api = vi.hoisted(() => ({ open: vi.fn(), channels: vi.fn(), signals: vi.fn() }))
+const api = vi.hoisted(() => ({ open: vi.fn(), channels: vi.fn(), signals: vi.fn(), begin: vi.fn(), align: vi.fn() }))
 vi.mock('../../api/client', () => ({ api }))
 
 const signal = (id: string, name: string) => ({ id, name, unit: 'V', kind: 'numeric', discrete: false, value_table: null, formula: null }) as unknown as SignalInfo
@@ -23,6 +23,8 @@ beforeEach(async () => {
   queryClient.setQueryData(['channels', 'A'], A)
   api.open.mockResolvedValue({ filename: 'b.mf4', format: 'mf4', start_time_ns: null, duration_ns: 500 })
   api.channels.mockResolvedValue(B)
+  api.begin.mockResolvedValue({ status: 'ready', begin_ns: 0 })
+  api.align.mockReset().mockRejectedValue(new Error('Nothing fits'))
   s().setDuration(1000)
   s().addMany(A[0]!.signals.map((signal) => ({ signal, group: A[0]! })))
   await addRecording('B')
@@ -152,4 +154,55 @@ it('puts files that were recorded together where they were, and all others at th
   await addBeside('log', ['ecu', 'later'])
   await addBeside('log', ['ecu']) // is there already
   expect(s().compared.map(({ id, letter, offset }) => [id, letter, offset])).toEqual([['ecu', 'B', -3e9], ['later', 'C', 0]])
+})
+
+const LOG = { start_time_ns: null, canLog: true, duration: 60e9 }
+const DATE = 1.79e18 // ns since 1970
+
+it('knows files that do not count their time from 0', () => {
+  expect(sameStart(LOG, { ...LOG, canLog: false, first: 5000e9 })).toBe(-5000e9)
+  expect(sameStart({ ...LOG, canLog: false, first: 5000e9 }, { ...LOG, first: 3e9 })).toBe(5000e9) // the log was silent at first
+  expect(sameStart(LOG, { ...LOG, canLog: false, first: 0.01e9 })).toBe(0)
+  const file = (start: bigint, first = 0) => ({ start_time_ns: String(start), canLog: false, duration: first + 60e9, first })
+  // The date is in the time axis already, so the one in the header does not count too
+  expect(realOffset(file(BigInt(DATE)), file(BigInt(DATE), DATE + 2e9))).toBe(-DATE)
+  expect(realOffset(file(5n, DATE), file(7n, DATE + 2e9))).toBe(0)
+  expect(realOffset(file(BigInt(DATE)), file(BigInt(DATE), DATE + 200_000e9))).toMatch(/more than a day/)
+})
+
+const beside = async (first: number, start: string | null = null) => {
+  s().reset()
+  queryClient.clear()
+  useLayout.setState({ measurementId: 'log', notice: null })
+  api.open.mockImplementation(async (id: string) => (id === 'log' ? { id, filename: 'a.blf', format: 'blf', start_time_ns: start, duration_ns: 60e9 } : { id, filename: 'a.mf4', format: 'mf4', start_time_ns: null, duration_ns: first + 60e9 }))
+  api.begin.mockImplementation(async (id: string) => ({ status: 'ready', begin_ns: id === 'log' ? 2e6 : first }))
+  s().setDuration(60e9)
+  await addBeside('log', ['ecu'])
+  await vi.waitFor(() => expect(s().compared[0]!.first).toBe(first))
+  await new Promise((done) => setTimeout(done))
+  return s().compared[0]!.offset
+}
+
+it('puts a file with another clock where its signals fit, else to the same start', async () => {
+  api.align.mockResolvedValue({ status: 'ready', offset_ns: -4990e9, signals: [{ a: 'Speed', b: 'v', fit: 1 }, { a: 'Torque', b: 't', fit: 0.9 }] })
+  expect(await beside(5000e9)).toBe(-4990e9)
+  expect(useLayout.getState().notice).toMatch(/a\.mf4 was moved by -4990\.000 s to fit Speed and 1 more,/)
+  expect(s().full).toEqual({ start: 0, end: 70e9 }) // nothing of the time before its first sample
+  api.align.mockRejectedValue(new Error('Nothing fits'))
+  expect(await beside(DATE)).toBe(-DATE)
+  expect(s().full!.end).toBeLessThan(61e9)
+})
+
+it('takes signals of one lane as the same, also with other names', () => {
+  drawSame('A', 'B')
+  expect(drawnTogether('B')).toEqual([['aSpeed', 'bSpeed'], ['aTorque', 'bSpeed']]) // one lane with one unit
+  s().move(['aTorque'], null)
+  expect(drawnTogether('B')).toEqual([['aSpeed', 'bSpeed']])
+  expect(drawnTogether('C')).toEqual([])
+})
+
+it('moves a curve before the server has answered', () => {
+  const curve = { id: 'x', t_ns: [1, 2], values: [3, 4], first_ns: 1, last_ns: 2 } as unknown as Parameters<typeof moveSeries>[0]
+  expect(moveSeries(curve, 10)).toMatchObject({ t_ns: [11, 12], values: [3, 4], first_ns: 11, last_ns: 12 })
+  expect(moveSeries(curve, 0)).toBe(curve)
 })

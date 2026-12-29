@@ -1,14 +1,15 @@
-import { type DragEvent, useEffect, useRef, useState } from 'react'
+import { type DragEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import type { ProbeResult } from '../../api/types'
 import { formatSeconds } from '../../shared/format'
 import { IconButton, Spinner } from '../../shared/ui'
-import { useSeries, useSettledView } from '../workspace/data'
+import { moveSeries, useSeries, useSettledView } from '../workspace/data'
 import { LanePointers } from '../live/PointerLayer'
 import { lockedIn, type Pane, useWorkspace } from '../workspace/store'
 import { around, isOutOfSight, spanOf } from '../workspace/where'
 import { Chart } from './Chart'
 import { LegendRow } from './LegendRow'
+import { useByHand } from './moveByHand'
 import { hasPoints, pointRadius } from './samples'
 import { drawnIn } from './scaling'
 
@@ -45,7 +46,14 @@ export function Lane({ measurementId, pane, height, legend, plot, axes, axis, ab
   const element = useRef<HTMLDivElement>(null)
   const near = useNear(element)
   const query = useSeries(measurementId, visible.map((s) => s.id), plot, near)
-  const results = new Map(query.data?.signals.map((r) => [r.id, r]))
+  const compared = useWorkspace((s) => s.compared)
+  const hand = useByHand()
+  // While a recording is moved, its curves go along at once. The answer of the server comes later.
+  const moves = JSON.stringify(compared.map((c) => [c.id, c.offset + (c.id === hand.recording ? hand.by : 0) - (query.data?.offsets[c.id] ?? c.offset)]))
+  const results = useMemo(() => {
+    const by = new Map<string, number>(JSON.parse(moves))
+    return new Map(query.data?.signals.map((r) => [r.id, r.status === 'ready' ? moveSeries(r, by.get(all[r.id]?.recording ?? '') ?? 0) : r]))
+  }, [query.data, moves])
   const ready = visible.flatMap((s) => {
     const r = results.get(s.id)
     return r?.status === 'ready' ? [{ signal: { ...s, discrete: r.discrete, value_table: r.value_table }, data: r }] : []
@@ -86,7 +94,7 @@ export function Lane({ measurementId, pane, height, legend, plot, axes, axis, ab
       </div>
       <div className="lane-plot">
         {near && ready.length > 0 && plot > 0 && (
-          <Chart paneId={pane.id} signals={ready.map((r) => r.signal)} bands={ready.map((r) => r.signal.id).filter((id) => stacked?.includes(id))} data={ready.map((r) => r.data)} source={query.data} plot={plot} height={height - 1} axes={axes} axis={axis} active={active} selected={selected} />
+          <Chart paneId={pane.id} signals={ready.map((r) => r.signal)} bands={ready.map((r) => r.signal.id).filter((id) => stacked?.includes(id))} data={ready.map((r) => r.data)} source={results} plot={plot} height={height - 1} axes={axes} axis={axis} active={active} selected={selected} />
         )}
         <LanePointers pane={pane} left={axes * axis} width={plot} />
         {dense && <span className="dense">Zoom in to see the sample points</span>}

@@ -624,6 +624,12 @@ class SignalQuery(BaseModel):
     max_points: int = Field(default=2000, ge=10)
 
 
+class AlignmentIn(BaseModel):
+    other_id: str = Field(pattern="^[0-9a-f]{32}$")
+    # Signals of this and of the other recording that show the same, although their names differ
+    pairs: list[tuple[str, str]] = Field(default=[], max_length=8)
+
+
 class ProbeQuery(BaseModel):
     signal_ids: list[str] = Field(min_length=1, max_length=500)
     p1_ns: int

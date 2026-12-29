@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { skipToken, useMutation, useQuery } from '@tanstack/react-query'
 import { type FormEvent, useEffect, useState } from 'react'
 import { api } from '../../api/client'
 import type { Measurement } from '../../api/types'
@@ -9,7 +9,8 @@ import { filterFiles, isFiltered, NO_FILTER, noFile } from '../files/filter'
 import { FilterBar } from '../files/FilterBar'
 import { sortFiles, USUAL } from '../files/sort'
 import { also, spaceOf, useSpaces } from '../spaces/spaces'
-import { addBeside, drawSame, isCanLog, realOffset } from './compare'
+import { moveByHand, useByHand } from '../graph/moveByHand'
+import { addBeside, drawSame, findPlace, isCanLog, namesOf, readBegin, realOffset, sameStart } from './compare'
 import { hint, run, useLayout } from './shortcuts'
 import { type Compared, LETTERS, useWorkspace } from './store'
 
@@ -121,11 +122,31 @@ function Position({ open, recording: r }: { open: Measurement; recording: Compar
   const two = useWorkspace((s) => s.probeCount === 2)
   const [text, setText] = useState(formatSeconds(r.offset))
   const [note, setNote] = useState<string | null>(null)
-  useEffect(() => { setText(formatSeconds(r.offset)); setNote(null) }, [r.offset])
-  const real = realOffset({ start_time_ns: open.start_time_ns, canLog: isCanLog(open), duration: open.duration_ns }, r)
+  const byHand = useByHand((s) => s.recording === r.id)
+  const by = useByHand((s) => (s.recording === r.id ? s.by : 0))
+  const [before, setBefore] = useState<number | null>(null) // where it was before it was moved automatically
+  const now = r.offset + by
+  useEffect(() => { setText(formatSeconds(now)); setNote(null) }, [now])
+  useEffect(() => () => moveByHand(null), [])
+  const { data: first } = useQuery<number>({ queryKey: ['begin', open.id], queryFn: skipToken, staleTime: Infinity })
+  useEffect(() => { readBegin(open.id).catch(() => {}) }, [open.id])
+  const mine = { start_time_ns: open.start_time_ns, canLog: isCanLog(open), duration: open.duration_ns, first }
+  const real = realOffset(mine, r)
+  const start = sameStart(mine, r)
+  const automatic = useMutation({
+    mutationFn: () => findPlace(open.id, r.id),
+    onSuccess: (found) => {
+      if (!useWorkspace.getState().compared.some((c) => c.id === r.id)) return
+      setBefore(r.offset)
+      shift(r.id, found.offset_ns)
+    },
+  })
+  const place = automatic.data
+  const fitting = place && !by && place.offset_ns === r.offset ? place : null // not moved since
   const clocks = isCanLog(open) === r.canLog ? '' : '. They come from the clocks of two devices, so check it with an event'
   function commit(e?: FormEvent) {
     e?.preventDefault()
+    if (text === formatSeconds(now)) return // a date in ns has more digits than a number can hold
     const offset = parseSeconds(text, true)
     if (offset === null) setText(formatSeconds(r.offset))
     else if (offset !== r.offset) shift(r.id, offset)
@@ -149,10 +170,18 @@ function Position({ open, recording: r }: { open: Measurement; recording: Compar
           onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); nudge(e.key === 'ArrowUp' ? 1 : -1) } }} /> s
       </label>
       <div>
-        <button type="button" disabled={r.offset === 0} title="Both recordings start at 0 s" onClick={() => shift(r.id, 0)}>Same start</button>
+        <button type="button" disabled={automatic.isPending} title="Finds the place where the signals that are in both files fit together, wherever their clocks begin. Signals with other names count when they are drawn in one lane with one of A" onClick={() => automatic.mutate()}>Automatic</button>
+        <button type="button" className="toggle" aria-pressed={byHand} title={`Then drag the curves of ${r.letter} sideways in the graph with the left button. Esc or another click ends it`} onClick={() => moveByHand(byHand ? null : r.id)}>By hand</button>
+      </div>
+      <div>
+        <button type="button" disabled={r.offset === start} title="The first samples of both recordings are at the same time" onClick={() => shift(r.id, start)}>Same start</button>
         <button type="button" disabled={typeof real === 'string' || real === r.offset} title={typeof real === 'string' ? real : `As far apart as they were recorded${clocks}`} onClick={() => shift(r.id, real as number)}>Real time</button>
         <button type="button" disabled={!two} title={`${two ? '' : 'Switch on two probes first. '}Put P1 on an event in A and P2 on the same event in ${r.letter}. Then this brings them together.`} onClick={bringTogether}>P2 to P1</button>
       </div>
+      {automatic.isPending && <Spinner label="Looking for the place where the signals fit" />}
+      {automatic.error && <p className="error-text small" role="alert">{automatic.error.message}</p>}
+      {fitting && fitting.signals.length > 0 && <p className="muted small" role="status">{namesOf(fitting)} {fitting.signals.length > 1 ? 'fit' : 'fits'} here to {Math.floor(fitting.signals[0]!.fit * 1000) / 10}%.{before !== null && before !== r.offset && <> <button type="button" className="link" onClick={() => shift(r.id, before)}>Move back</button></>}</p>}
+      {byHand && <p className="muted small" role="status">Drag the curves of {r.letter} sideways in the graph.</p>}
       <button type="button" onClick={draw}>Draw the same signals as A</button>
       {note && <p className="muted small" role="status">{note}</p>}
     </form>

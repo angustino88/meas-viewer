@@ -1,6 +1,7 @@
 import { api } from '../../api/client'
 import { queryClient } from '../../api/queryClient'
-import type { Group, Measurement, SignalInfo } from '../../api/types'
+import type { Aligned, Group, Measurement, SignalInfo } from '../../api/types'
+import { formatSeconds } from '../../shared/format'
 import { nameOnly } from '../files/archive'
 import { useLayout } from './shortcuts'
 import { useWorkspace } from './store'
@@ -63,16 +64,73 @@ export async function addRecording(id: string, offset = 0, letter?: string, stop
   const [m] = await Promise.all([api.open(id), readGroups(id)])
   if (stopped()) return // another recording is open by now
   useWorkspace.getState().compare({ id, filename: m.filename, start_time_ns: m.start_time_ns, canLog: isCanLog(m), duration: m.duration_ns }, offset, letter)
+  readBegin(id).then((first) => useWorkspace.getState().setFirst(id, first), () => {}) // without it, the graph also shows the time before
 }
 
-type Clocked = { start_time_ns: string | null; canLog: boolean; duration?: number | null }
+type Clocked = { start_time_ns: string | null; canLog: boolean; duration?: number | null; first?: number }
 const LEAST_LONG = 60e9 // ns. As long is a file at least whose length is not known before a signal is read
+const DATED = 1e18 // ns. A time axis that begins later than that, in 2001, does not count from the start: it has the date
+const ABOUT_ZERO = 1e9 // ns. The first sample is seldom at exactly 0
 
-/** Whether both were recorded at the same time, if the other one begins at `offset`. */
+/** Where a recording begins in its own time. A bus log always counts from its start, also when the first frame comes later. */
+const startsAt = (x: Clocked) => (x.canLog || (x.first ?? 0) < ABOUT_ZERO ? 0 : x.first!)
+
+/** The offset with which both recordings begin together. */
+export const sameStart = (open: Clocked, other: Clocked) => startsAt(open) - startsAt(other)
+
+/** Whether both were recorded at the same time, if the other one is moved by `offset`. */
 function overlap(open: Clocked, other: Clocked, offset: number): boolean {
-  const known = Math.max(open.duration ?? 0, other.duration ?? 0, LEAST_LONG)
-  return offset < (open.duration ?? known) && offset + (other.duration ?? known) > 0
+  const lengthOf = (x: Clocked) => (x.duration ? x.duration - startsAt(x) : 0)
+  const known = Math.max(lengthOf(open), lengthOf(other), LEAST_LONG)
+  const apart = offset - sameStart(open, other)
+  return apart < (lengthOf(open) || known) && apart + (lengthOf(other) || known) > 0
 }
+
+const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
+
+/** When the first sample of a recording is. The server may have to read the file for it. */
+export const readBegin = (id: string): Promise<number> => queryClient.fetchQuery({
+  queryKey: ['begin', id], staleTime: Infinity, retry: 1,
+  queryFn: async () => {
+    for (;;) {
+      const { status, begin_ns } = await api.begin(id)
+      if (status === 'ready') return begin_ns ?? 0
+      await wait(700)
+    }
+  },
+})
+
+const PAIRS = 8 // the server takes no more
+
+/** Signals of the open recording and of another one that are drawn in one lane, because they show the same although their names differ. */
+export function drawnTogether(recording: string): [string, string][] {
+  const { panes, signals } = useWorkspace.getState()
+  const unit = (s: SignalInfo) => s.unit.trim().toLowerCase()
+  return panes.flatMap((pane) => {
+    const here = pane.signals.map((id) => signals[id]!).filter((s) => s.kind === 'numeric')
+    const [mine, others] = [here.filter((s) => !s.recording), here.filter((s) => s.recording === recording)]
+    const only = mine.length === 1 && others.length === 1
+    return mine.flatMap((a) => others.filter((b) => only || a.name === b.name || (unit(a) && unit(a) === unit(b))).map((b): [string, string] => [a.id, b.id]))
+  }).slice(0, PAIRS)
+}
+
+/** Finds the place of another recording with the signals that are in both. Fails with a message when there is none, or more than one. */
+export async function findPlace(measurementId: string, recording: string): Promise<Aligned> {
+  const pairs = drawnTogether(recording)
+  for (;;) {
+    const found = await api.align(measurementId, recording, pairs)
+    if (found.status === 'ready') return found
+    await wait(700)
+  }
+}
+
+/** What the curves have in common, for the user: “VehicleSpeed and 2 more” */
+export function namesOf({ signals }: Aligned): string {
+  const [first, ...more] = signals
+  return first ? `${first.a}${more.length ? ` and ${more.length} more` : ''}` : ''
+}
+
+const clocked = (m: Measurement): Clocked => ({ start_time_ns: m.start_time_ns, canLog: isCanLog(m), duration: m.duration_ns })
 
 /** Shows more recordings in the window of the open one, on its time axis: where they were in real time if they were recorded together, else with the same start. */
 export async function addBeside(measurementId: string, ids: string[]) {
@@ -82,10 +140,32 @@ export async function addBeside(measurementId: string, ids: string[]) {
     await addRecording(id, 0, undefined, () => useLayout.getState().measurementId !== measurementId)
     const other = useWorkspace.getState().compared.find((c) => c.id === id)
     if (!other) return
-    const mine = { start_time_ns: open.start_time_ns, canLog: isCanLog(open), duration: open.duration_ns }
-    const real = realOffset(mine, other)
-    if (typeof real === 'number' && real !== 0 && overlap(mine, other, real)) useWorkspace.getState().shift(id, real)
+    const real = realOffset(clocked(open), other)
+    const offset = typeof real === 'number' && overlap(clocked(open), other, real) ? real : 0
+    if (offset) useWorkspace.getState().shift(id, offset)
+    void settle(open, id, offset).catch(() => {}) // it stays there, and can be moved
   }
+}
+
+/** Puts a recording into its place once it is known when the first samples are, unless somebody was faster. Files that begin at 0 stay where they are. */
+async function settle(open: Measurement, id: string, offset: number) {
+  const [first] = await Promise.all([readBegin(open.id), readBegin(id)])
+  const untouched = () => {
+    const other = useWorkspace.getState().compared.find((c) => c.id === id)
+    return useLayout.getState().measurementId === open.id && other?.offset === offset ? { ...other, first: queryClient.getQueryData<number>(['begin', id]) } : null
+  }
+  const other = untouched()
+  if (!other) return
+  const mine = { ...clocked(open), first }
+  const real = realOffset(mine, other)
+  if (typeof real === 'number' && overlap(mine, other, real)) return void useWorkspace.getState().shift(id, real)
+  const { shift } = useWorkspace.getState()
+  const start = sameStart(mine, other)
+  // The clocks do not say it. A bus log and a measurement file are mostly of one drive, so their signals can.
+  const found = start || mine.canLog !== other.canLog ? await findPlace(open.id, id).catch(() => null) : null
+  if (!untouched()) return
+  shift(id, found ? found.offset_ns : start)
+  if (found) useLayout.setState({ notice: `${other.filename} was moved by ${formatSeconds(found.offset_ns, 3)} s to fit ${namesOf(found)}, because the clocks do not say where it belongs.` })
 }
 
 /** Draws the signals of the open recording from another one too, each in the same lane. Returns how many. */
@@ -124,7 +204,7 @@ function withZone(open: Clocked, other: Clocked, apart: number): number | string
   const file = open.canLog ? other : open
   const sign = open.canLog ? 1 : -1 // the zone makes the time of the measurement file later
   const fits = (quarters: number) => overlap(open, other, apart + sign * quarters * QUARTER)
-  const here = new Date(Number(BigInt(file.start_time_ns!) / 1_000_000n)).getTimezoneOffset() / -15
+  const here = new Date(Number((zeroOf(file)! + BigInt(startsAt(file))) / 1_000_000n)).getTimezoneOffset() / -15
   const all = Array.from({ length: 2 * ZONES + 1 }, (_, i) => i - ZONES).filter(fits)
   const hours = all.filter((x) => x % 4 === 0)
   const found = all.includes(here) ? here : hours.length === 1 ? hours[0] : all.length === 1 ? all[0] : undefined
@@ -132,10 +212,14 @@ function withZone(open: Clocked, other: Clocked, apart: number): number | string
   return apart + sign * found * QUARTER
 }
 
+/** The date at which the time of a recording is 0. */
+const zeroOf = (x: Clocked) => (startsAt(x) > DATED ? 0n : x.start_time_ns ? BigInt(x.start_time_ns) : null)
+
 /** The offset that puts both recordings where they were in real time, or why there is none. */
 export function realOffset(open: Clocked, other: Clocked): number | string {
-  if (!open.start_time_ns || !other.start_time_ns) return 'One of the files does not say when it was recorded.'
-  const offset = Number(BigInt(other.start_time_ns) - BigInt(open.start_time_ns))
+  const [here, there] = [zeroOf(open), zeroOf(other)]
+  if (here === null || there === null) return 'One of the files does not say when it was recorded.'
+  const offset = Number(there - here)
   if (open.canLog !== other.canLog) return withZone(open, other, offset)
-  return Math.abs(offset) > DAY ? 'There is more than a day between the two recordings.' : offset
+  return Math.abs(offset - sameStart(open, other)) > DAY ? 'There is more than a day between the two recordings.' : offset
 }

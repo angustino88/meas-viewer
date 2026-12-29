@@ -1,5 +1,5 @@
 import type {
-  CodeChange, CodeDifferenceLine, CodeFile, CodeFound, CodeLink, CodeName, CodeVersion,
+  Aligned, CodeChange, CodeDifferenceLine, CodeFile, CodeFound, CodeLink, CodeName, CodeVersion,
   AccessRequest, AiFoundList, AiState, Analysis, AnalysisInput, AnalysisRow, KeptAnalysis, KeptList, KnowledgeEntry, KnowledgeHit, KnowledgeInput, KnowledgeOverview, KnowledgeText, Outcome, KnownProblems, OpenQuestion, StandardInput, StandardQuestion, StandardTest, StandardTestRow, Verdict, AiSignals, AiVehicle, Attachment, AuthConfig, Board, Bookmark, BulkAction, BulkResult, BusComparison, BusHealth, BusRule, By, CanChannel, CheckNames, Checks, ChecksumFit, ChecksumPlace, ChecksumTry, ComputedSignal, CounterRange, Database, DatabaseBus, DatabaseComparison, DatabaseFit, DatabaseValues, DatabaseMessage, DatabaseMessageRow, DecodedValue, DiagnosticMessage, Diagnostics, Duplicate, EventList, EventQuery, ExportRequest, Feedback, FeedbackChange, FeedbackNews, FeedbackRow, NewFeedback,
   Frame, Group, HitList, HitQuery, Identifier, KnownAlgorithm, Learned, LearnedSignal, LiveAnswer, LivePointer, LostSignal, PairsByHand, SimilarMessage, ComparisonReview, ComparedFiles, KeptComparison, ReviewedFiles, Match, Membership, MembershipRow, MailReport, Notifications, Topic, RoleChange, Folder, FoundPerson, LinkAccess, Room, Meanings, Measurement, Member, Method, NamesFile, ProbeResult, Protected, SavedDisplay, SavedSearch, SearchCheck, SignalInfo, SignalLink, SignalResult, StatisticsResult, StorageUsage, TraceFilter, TraceSort,
   NamedSignal, NamesSource, Report, Trash, UploadState, UsedNames, User, VehicleData, VehicleOptions, VehicleSetup, WantedSignal, Workspace, XyData, Adjust, SurroundingsData, HistogramData, SpectrumData, TablePage, TableRows, VideoState,
@@ -205,6 +205,8 @@ export const api = {
     body: { signal_ids: string[]; start_ns: number | null; end_ns: number | null; max_points: number },
     signal?: AbortSignal,
   ) => send<{ duration_ns: number | null; signals: SignalResult[] }>('POST', `${m(id)}/signals/query`, body, signal),
+  begin: (id: string) => request<{ status: 'ready' | 'pending'; begin_ns: number | null }>(`${m(id)}/begin`),
+  align: (id: string, other_id: string, pairs: [string, string][]) => send<{ status: 'pending' } | Aligned>('POST', `${m(id)}/alignment`, { other_id, pairs }),
   probes: (
     id: string,
     body: { signal_ids: string[]; p1_ns: number; p2_ns: number; method: Method },

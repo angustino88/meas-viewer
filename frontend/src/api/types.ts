@@ -471,6 +471,9 @@ export interface ProbeValue {
   sample_t_ns: number | null
   next_t_ns: number | null
 }
+/** Where another recording belongs, and the signals that say so. `fit`: 1 is the same shape. */
+export interface Aligned { status: 'ready'; offset_ns: number; signals: { a: string; b: string; fit: number }[] }
+
 export type ProbeResult =
   | { id: string; status: 'ready'; method: Method; p1: ProbeValue; p2: ProbeValue; delta: number | string | null }
   | NotReady

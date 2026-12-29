@@ -493,6 +493,15 @@ export const SCENES = {
     await higher(t, 400)
     await analyzed(t)
   },
+  'move-recording': async (t) => {
+    await t.size(1240, 720)
+    await twoFiles(t)
+    await layout(t, { listed: t.ids.inside })
+    await t.button('Same start').click()
+    await t.button('Automatic').click()
+    await t.page.locator('.position [role=status]', { hasText: 'here to' }).waitFor()
+    await t.settle()
+  },
   'compare-window': async (t) => {
     await t.size(1240, 720)
     await t.open('motorway', { lanes: ['VehicleSpeed', 'LongAccel'] })

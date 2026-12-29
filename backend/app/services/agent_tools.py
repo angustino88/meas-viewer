@@ -48,6 +48,7 @@ from app.query import before_during, hits, series
 from app.services import (
     ai,
     ai_signals,
+    alignment,
     auto_checks,
     bus_health,
     code_changes,
@@ -647,27 +648,11 @@ class Tools:
     def _in_both(self, text: str, other: str) -> list[tuple[str, str]]:
         """The signals of this recording that the other file has with the same name, however it is
         written. Of several with one name, the one with the most samples."""
-        rows = self.s.execute(
-            select(
-                Signal.id, Signal.name, Signal.origin, ChannelGroup.name, ChannelGroup.source,
-                ChannelGroup.measurement_id,
-            )
-            .join(ChannelGroup)
-            .where(
-                ChannelGroup.measurement_id.in_([self.m.id, other]), ChannelGroup.sample_count > 0,
-                ChannelGroup.kind != "computed", Signal.kind == "numeric",
-            )
-            .order_by(ChannelGroup.sample_count, Signal.id)
-        ).all()  # fmt: skip
-        wanted, files = text.casefold().split(), ({}, {})
-        for i, name, origin, group, source, file in rows:
-            if self.may_see(group, source, origin):
-                files[file == other][_plain_name(name)] = i, f"{name} {group}".casefold()
-        here, there = files
+        wanted = text.casefold().split()
         return [
-            (here[key][0], there[key][0])
-            for key in sorted(here.keys() & there.keys())
-            if not wanted or any(w in here[key][1] or w in there[key][1] for w in wanted)
+            (a, b)
+            for a, b, names, _ in alignment.in_both(self.s, self.m.id, other, self.may_see)
+            if not wanted or any(w in names.casefold() for w in wanted)
         ]
 
     def _loaded(self, pairs: list[tuple[str, str]]) -> list[tuple[Signal, Signal]]:
@@ -1757,15 +1742,6 @@ def _without_numbers(x: Signal) -> tuple[str, str]:
 
 
 _BUS_PARTS = ("channels", "messages", "pdus")
-
-
-_ENDINGS = re.compile(r"_(?:[a-z]|en|bool|[uif](?:8|16|32|64)|[us]int(?:8|16|32|64))$")
-
-
-def _plain_name(name: str) -> str:
-    """AebDecelRequest for AEB_DecelRequest and Aeb.Aeb_DecelRequest_f32"""
-    last = re.split(r"[./\\:]", re.sub(r"(\[\w*\])+$", "", name))[-1] or name
-    return re.sub(r"[^a-z0-9]", "", _ENDINGS.sub("", last).casefold()) or name
 
 
 def _as_states_of(v: np.ndarray, table: dict | None, wanted: dict | None) -> np.ndarray:

@@ -15,7 +15,7 @@ from app.core.db import session_scope
 from app.domain.models import Measurement, Signal
 from app.processing import agreement
 from app.processing.formula import Series
-from app.services import agent_tools
+from app.services import alignment
 
 S = 10**9
 APART = -3_250_000_000  # the control unit was recorded before the log, see samples_ecu.py
@@ -187,4 +187,4 @@ def test_when_two_signals_agree():
      "Task/AebDecelRequest"],
 )  # fmt: skip
 def test_names_of_one_thing(name):
-    assert agent_tools._plain_name(name) == "aebdecelrequest"
+    assert alignment.plain_name(name) == "aebdecelrequest"

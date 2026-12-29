@@ -18,6 +18,7 @@ You need a current browser, such as Edge, Chrome or Firefox, and your company ac
 | Upload, sort and share recordings | [Recordings and workspaces](#recordings) |
 | Watch the video of a recording | [Watch the video](#watch) |
 | Analyze a bus log and the file of a control unit together | [Bus log and measurement file together](#two-files) |
+| Move a file in time until it fits to another one | [Match the time of two files](#move) |
 | Zoom, measure and compare signals | [The graph](#graph), [Values of a signal](#values), [Several recordings](#several) |
 | Find something | [Computed signals](#computed), [Events](#events) |
 | Keep a view, or give results to others | [Keep and share your work](#keep) |
@@ -676,7 +677,7 @@ The bus log is A, and the measurement file is B. Click A or B above the list of 
 
 **The files stay as they are.** Nothing is merged, and you can still open each file alone. When you open the log again, the other file is there too. The cross next to its name takes it out of the window.
 
-**The time.** Meadas uses the start times in both files to put them together. A bus log does not say its time zone, so Meadas looks for the one that fits. When none fits, both files start at 0 s. The clocks of two devices are often not the same, so check it: draw a signal that is in both files, such as the speed. To move B, see [Compare in one graph](#compare).
+**The time.** Meadas puts the measurement file at the right place by itself. It uses the start times of both files, or, when they do not help, the signals that are in both. Is it not right? Click B, then **Automatic** or **By hand**, see [Match the time of two files](#move).
 
 **Ask the assistant.** Open **Assistant** and ask your question. It finds signals in both files, and it can compare them: does the control unit say the same as the bus, how late is the bus, and where are they different? For example, ask “Do both files say the same, and what is the reason for a difference?”. The answer says which files it could read.
 
@@ -701,16 +702,33 @@ Do you want to see one file at a time, and switch between them? Click **Open as 
 
 ![The speed and acceleration of two drives in the same lanes](comparison.png)
 
-Click a recording above the list of signals to move it in time:
+Events, table, histogram, spectrum, XY plot and trace always show only the open recording.
+
+## Match the time of two files {#move}
+
+Every device has its own clock. One file begins at 0 s, another one at 5000 s, and some have the real date and time. So the same event can be at different times in two files. Move B until both fit. The files are not changed.
+
+1. Click B above the list of signals.
+2. Click **Automatic**.
+
+![Automatic has found the place where the signals of both files fit](move-recording.png)
+
+**Automatic** compares signals that have the same name in both files, such as the speed. It does not matter where the clocks begin, and which units the signals have. Below the buttons you see which signals fit, and how well. **Move back** puts B where it was before.
+
+When Meadas says that nothing fits, the names are often different. Draw a signal of A and one of B that show the same in one lane, and click **Automatic** again.
+
+To do it yourself, click **By hand**, then drag the curves of B sideways in the graph with the left mouse button. `Esc` stops a drag. Another click on **By hand**, or `Esc` again, ends it, and the left button zooms as before.
 
 | Move B | How |
 |---|---|
+| Until the signals fit | **Automatic** |
+| With the mouse | **By hand**, then drag the curves |
 | By some seconds | Type the number, or use the arrow keys in the field |
-| To the same start | **Same start** |
+| To the same start | **Same start**. The first samples of both files are at the same time then |
 | To where it was in reality | **Real time**, from the start times in the files. For a bus log and a measurement file, Meadas finds the time zone if only one fits |
 | Until an event matches | Put P1 on the event in A and P2 on the same event in B, then click **P2 to P1** |
 
-Events, table, histogram, spectrum, XY plot and trace always show only the open recording.
+Meadas remembers the place, and the assistant uses it too. Only B, C and D can be moved, because all times are those of A.
 
 # Keep and share your work {#keep}
 
