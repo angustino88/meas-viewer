@@ -1,9 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { queryClient } from '../../api/queryClient'
-import type { Group, SignalInfo } from '../../api/types'
-import { addRecording, drawSame, findDragged, realOffset } from './compare'
+import type { Group, Measurement, SignalInfo } from '../../api/types'
+import { addBeside, addRecording, drawSame, findDragged, realOffset, mainFirst, partners } from './compare'
 import { askAll, partsOf, readSeries } from './data'
 import { apply, capture, parseDisplay } from './display'
+import { useLayout } from './shortcuts'
 import { useWorkspace } from './store'
 
 const api = vi.hoisted(() => ({ open: vi.fn(), channels: vi.fn(), signals: vi.fn() }))
@@ -107,6 +108,48 @@ it('knows the real distance only for start times that can be compared', () => {
   const at = (ns: string | null, canLog = false) => ({ start_time_ns: ns, canLog })
   expect(realOffset(at('1700000000000000001'), at('1700000010000000003'))).toBe(10_000_000_002)
   expect(realOffset(at('1700000000000000000'), at(null))).toMatch(/does not say/)
-  expect(realOffset(at('1700000000000000000'), at('1700000000000000000', true))).toMatch(/cannot be compared/)
   expect(realOffset(at('1700000000000000000'), at('1800000000000000000'))).toMatch(/more than a day/)
+})
+
+it('puts a bus log and a measurement file together, although only one of them knows the time zone', () => {
+  const start = 1_700_000_000_000_000_000n
+  const zone = -new Date(Number(start / 1_000_000n)).getTimezoneOffset() * 60e9
+  const file = (canLog: boolean, later: number, duration: number | null = 120e9) => ({ start_time_ns: String(start + BigInt(later)), canLog, duration })
+  // As this PC: the log has the local time in it
+  expect(realOffset(file(true, zone), file(false, -3e9))).toBe(-3e9)
+  expect(realOffset(file(false, 0), file(true, zone + 5e9))).toBe(5e9)
+  // In another zone, only one of them fits
+  const elsewhere = zone + 5 * 3600e9
+  expect(realOffset(file(true, elsewhere), file(false, -3e9))).toBe(-3e9)
+  expect(realOffset(file(true, elsewhere), file(false, -3e9, null))).toBe(-3e9)
+  // A quarter of an hour apart in every zone is another drive, or one of the clocks was wrong
+  expect(realOffset(file(true, elsewhere), file(false, 400e9))).toMatch(/time zone/)
+})
+
+const listed = (id: string, filename: string, more: Partial<Measurement> = {}) => ({ id, filename, format: filename.split('.').at(-1), status: 'READY', workspace_id: 'w', ...more }) as Measurement
+
+it('knows which files are of one drive by their names', () => {
+  const [log, ecu] = [listed('1', 'Drive_01.blf'), listed('2', 'drive_01.mf4')]
+  const found = partners([log, ecu, listed('3', 'drive_02.blf'), listed('4', 'other.mf4'), listed('5', 'other.mdf'), listed('6', 'drive_02.mf4', { workspace_id: 'x' })])
+  expect([...found.keys()].sort()).toEqual(['1', '2'])
+  expect(found.get('1')).toBe(ecu)
+  expect(mainFirst([ecu, log])).toEqual([log, ecu])
+  expect(mainFirst([ecu, listed('4', 'other.mf4')])[0]).toBe(ecu)
+})
+
+it('puts files that were recorded together where they were, and all others at the same start', async () => {
+  s().reset()
+  useLayout.setState({ measurementId: 'log' })
+  const local = -new Date(1.7e12).getTimezoneOffset() * 60e9
+  const at = (ns: number) => String(1_700_000_000_000_000_000n + BigInt(ns))
+  const files: Record<string, object> = {
+    log: { filename: 'a.blf', format: 'blf', start_time_ns: at(local), duration_ns: 60e9 },
+    ecu: { filename: 'a.mf4', format: 'mf4', start_time_ns: at(-3e9), duration_ns: null },
+    later: { filename: 'b.blf', format: 'blf', start_time_ns: at(local + 3600e9), duration_ns: 60e9 },
+  }
+  api.open.mockImplementation(async (id: string) => ({ id, ...files[id] }))
+  api.channels.mockResolvedValue([])
+  await addBeside('log', ['ecu', 'later'])
+  await addBeside('log', ['ecu']) // is there already
+  expect(s().compared.map(({ id, letter, offset }) => [id, letter, offset])).toEqual([['ecu', 'B', -3e9], ['later', 'C', 0]])
 })

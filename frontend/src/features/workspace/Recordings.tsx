@@ -9,7 +9,7 @@ import { filterFiles, isFiltered, NO_FILTER, noFile } from '../files/filter'
 import { FilterBar } from '../files/FilterBar'
 import { sortFiles, USUAL } from '../files/sort'
 import { also, spaceOf, useSpaces } from '../spaces/spaces'
-import { addRecording, drawSame, isCanLog, realOffset } from './compare'
+import { addBeside, drawSame, isCanLog, realOffset } from './compare'
 import { hint, run, useLayout } from './shortcuts'
 import { type Compared, LETTERS, useWorkspace } from './store'
 
@@ -44,6 +44,7 @@ export function CompareDialog({ measurementId }: { measurementId: string }) {
   const close = () => useLayout.setState({ comparing: false })
   return (
     <Dialog title="Compare with another recording" open={open} onClose={close} className="compare-dialog">
+      <p>Its signals come into this window, on the same time axis, and the assistant can read them too. Use it to compare drives, or for the bus log and the measurement file of one drive.</p>
       <Choose measurementId={measurementId} done={close} />
       <p className="instead">Want to switch between files instead? <button type="button" className="link" title={hint('openFiles')} onClick={() => { close(); run('openFiles') }}>Open as tabs</button></p>
     </Dialog>
@@ -57,7 +58,7 @@ function Choose({ measurementId, done }: { measurementId: string; done: () => vo
   const [same, setSame] = useState(true)
   const { list, others, found, placeOf, bar, none } = useOtherRecordings(measurementId, search, (m) => compared.some((c) => c.id === m.id))
   const add = useMutation({
-    mutationFn: (m: Measurement) => addRecording(m.id),
+    mutationFn: (m: Measurement) => addBeside(measurementId, [m.id]),
     onSuccess: (_, m) => {
       const drawn = same && !empty ? drawSame(measurementId, m.id) : null
       if (drawn === 0) useLayout.setState({ notice: `${m.filename} has none of the signals in the graph. Its own signals are in the list on the left.` })
@@ -121,7 +122,8 @@ function Position({ open, recording: r }: { open: Measurement; recording: Compar
   const [text, setText] = useState(formatSeconds(r.offset))
   const [note, setNote] = useState<string | null>(null)
   useEffect(() => { setText(formatSeconds(r.offset)); setNote(null) }, [r.offset])
-  const real = realOffset({ start_time_ns: open.start_time_ns, canLog: isCanLog(open) }, r)
+  const real = realOffset({ start_time_ns: open.start_time_ns, canLog: isCanLog(open), duration: open.duration_ns }, r)
+  const clocks = isCanLog(open) === r.canLog ? '' : '. They come from the clocks of two devices, so check it with an event'
   function commit(e?: FormEvent) {
     e?.preventDefault()
     const offset = parseSeconds(text, true)
@@ -148,7 +150,7 @@ function Position({ open, recording: r }: { open: Measurement; recording: Compar
       </label>
       <div>
         <button type="button" disabled={r.offset === 0} title="Both recordings start at 0 s" onClick={() => shift(r.id, 0)}>Same start</button>
-        <button type="button" disabled={typeof real === 'string' || real === r.offset} title={typeof real === 'string' ? real : 'As far apart as they were recorded'} onClick={() => shift(r.id, real as number)}>Real time</button>
+        <button type="button" disabled={typeof real === 'string' || real === r.offset} title={typeof real === 'string' ? real : `As far apart as they were recorded${clocks}`} onClick={() => shift(r.id, real as number)}>Real time</button>
         <button type="button" disabled={!two} title={`${two ? '' : 'Switch on two probes first. '}Put P1 on an event in A and P2 on the same event in ${r.letter}. Then this brings them together.`} onClick={bringTogether}>P2 to P1</button>
       </div>
       <button type="button" onClick={draw}>Draw the same signals as A</button>

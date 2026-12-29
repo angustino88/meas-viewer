@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import { queryClient } from '../../api/queryClient'
 import type { Group, Measurement, User } from '../../api/types'
-import { addRecording } from './compare'
+import { addBeside, addRecording, mainFirst } from './compare'
 import { useBus } from '../analysis/bus'
 import { useDiagnostics } from '../analysis/diagnostics'
 import { setOpened } from '../analysis/manySearch'
@@ -140,6 +140,15 @@ let wanted: { id: string; show: (groups: Group[]) => void } | null = null
 export function openWith(id: string, show: (groups: Group[]) => void) {
   wanted = { id, show }
   location.hash = `#/m/${id}`
+}
+
+/** Opens one file with the others beside it: one graph, one time axis and one assistant for all of them. The files stay as they are. */
+export function openInOneWindow(files: Measurement[]) {
+  const [main, ...others] = mainFirst(files)
+  if (!main) return
+  openWith(main.id, () => {
+    addBeside(main.id, others.map((m) => m.id)).then(() => useLayout.setState({ list: true }), (error: Error) => useLayout.setState({ notice: error.message }))
+  })
 }
 
 /** Restores the session as soon as the signals are known, and saves it after every change. True when nothing more is opened by itself. */

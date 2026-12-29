@@ -68,6 +68,7 @@ const Row = ({ row, shown, show }: { row: AnalysisRow; shown: boolean; show: () 
 
 const EXAMPLES = ['What is unusual in this recording?', 'Did this happen in other recordings too?']
 const OF_LOGS = 'Are there problems on the bus, and what can cause them?'
+const OF_FILES = 'Do both files say the same, and what is the reason for a difference?'
 const OF_CODE = ['Does the software always do what it should in this recording?', 'Is this a fault in the software, and in which lines?', 'Which condition in the code has decided this?']
 
 function Question({ measurementId, canLog, workspace, mine, reads, read }: Place & { reads: boolean; read: (view: CodeView) => void }) {
@@ -80,7 +81,8 @@ function Question({ measurementId, canLog, workspace, mine, reads, read }: Place
   const limited = !!useAiWhere((s) => s.where).trim()
   const ask = useMutation({ mutationFn: () => askAssistant(measurementId, workspace, question, code?.id) })
   useWorkspace((s) => s.view) // the text below follows the graph
-  const { signals, start_ns, end_ns } = lookingAt()
+  const { signals, beside, start_ns, end_ns } = lookingAt()
+  const files = useWorkspace((s) => s.compared)
   const blocked = !question.trim() || ask.isPending
   const submit = (e?: FormEvent) => { e?.preventDefault(); if (!blocked) ask.mutate() }
   return (
@@ -88,7 +90,7 @@ function Question({ measurementId, canLog, workspace, mine, reads, read }: Place
       <label htmlFor="assistant-question"><b>What do you want to know about this recording?</b></label>
       <textarea id="assistant-question" rows={3} maxLength={2000} value={question} placeholder="Why does the engine stall after 12 s?" onChange={(e) => set(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }} />
-      <div className="examples">{[...(code ? ofCode : canLog ? [OF_LOGS] : []), ...EXAMPLES].map((x) => <button key={x} type="button" className="link small" onClick={() => set(x)}>{x}</button>)}</div>
+      <div className="examples">{[...(code ? ofCode : canLog ? [OF_LOGS] : []), ...(beside ? [OF_FILES] : []), ...EXAMPLES].map((x) => <button key={x} type="button" className="link small" onClick={() => set(x)}>{x}</button>)}</div>
       {workspace && <KnowledgeTags workspace={workspace} />}
       {workspace && reads && <CodeChoice workspace={workspace} chosen={code?.id ?? ''} mine={mine} read={read} />}
       <div className="ask-row">
@@ -96,7 +98,7 @@ function Question({ measurementId, canLog, workspace, mine, reads, read }: Place
         <button type="submit" className="primary" disabled={blocked}>Ask the assistant</button>
       </div>
       {ask.error && <Notice tone="error">{ask.error.message}</Notice>}
-      <p className="muted small">It starts with what you look at: {signals.length ? `${signals.length} signal${signals.length === 1 ? '' : 's'} in the graph` : 'no signals in the graph'}, {start_ns === undefined ? 'the whole time' : timeOf({ start: start_ns, end: end_ns! })}.</p>
+      <p className="muted small">It starts with what you look at: {signals.length ? `${signals.length} signal${signals.length === 1 ? '' : 's'} in the graph` : 'no signals in the graph'}, {start_ns === undefined ? 'the whole time' : timeOf({ start: start_ns, end: end_ns! })}.{beside && ` It can read all files in this window: A and ${files.map((x) => x.letter).join(', ')}, as long as they are in the same workspace.`}</p>
       <p className="muted small">The AI of this server gets your question, the names of signals, passages of the knowledge with their titles and tags, and results that Meadas calculates, such as the largest value or the time of an event. It gets no samples, no frames and no names of files.{code && <> <b>It also gets parts of the source code</b> that it looks for, with the names of these files.{limited && ' “Look only in” does not limit the code.'}</>}</p>
     </form>
   )
@@ -194,6 +196,7 @@ function Answer({ id, place, know, read }: { id: string; place: Place; know: Ope
         {(x.mine || mine) && <IconButton icon="trash" label="Delete this question and its answer" disabled={remove.isPending} onClick={() => { if (confirm('Delete this question and its answer?')) remove.mutate() }} />}
       </div>
       {x.tags.length > 0 && <p className="muted small answer-tags">Knowledge for {x.tags.join(', ')}</p>}
+      {!!x.beside?.length && <p className="muted small answer-tags">It could read this recording, A, and {x.beside.map((b) => `${b.letter}: ${b.filename ?? 'a file that is not there any more'}`).join(', ')}</p>}
       {x.code && <p className="muted small answer-tags">Source code {nameOf(x.code)}{x.code.hidden && `. ${x.code.hidden}`}</p>}
       {x.where && <p className="muted small answer-tags" title="The assistant did not see signals of other messages and channels">Look only in {x.where}</p>}
       {failed && <Notice tone="error">{failed.message}</Notice>}

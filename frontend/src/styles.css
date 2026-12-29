@@ -403,6 +403,7 @@ button.small, button .small, :is(.small, .hint, .signals-meter, .sources, .dtc-h
 .folder-icon path { fill: color-mix(in srgb, var(--folder) 28%, transparent); }
 .open-folder { display: flex; align-items: center; gap: 8px; min-width: 0; border-radius: 4px; }
 .open-folder h3 { max-width: 320px; font-size: 20px; font-weight: 600; }
+button.tag.partner { display: inline-flex; align-items: center; gap: 4px; height: auto; margin-left: 6px; border: 0; vertical-align: -2px; }
 .tag.folder { display: inline-flex; align-items: center; gap: 4px; height: auto; margin-left: 6px; border: 0; vertical-align: 1px; }
 .folder-dialog { width: 460px; }
 .folder-form { display: grid; gap: 14px; }
@@ -471,6 +472,7 @@ button.small, button .small, :is(.small, .hint, .signals-meter, .sources, .dtc-h
 .file-table th input[type='checkbox'] { margin-right: 14px; vertical-align: middle; }
 .file-table tr.chosen, .file-table tbody tr.chosen:hover { background: var(--on-soft); }
 .selection { position: sticky; top: 44px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; background: var(--raised); border: 1px solid var(--text-2); border-radius: 6px; }
+.selection select { width: 130px; }
 .undo { position: fixed; left: 50%; bottom: 24px; z-index: 30; display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 40px); padding: 8px 8px 8px 16px; transform: translateX(-50%); background: var(--strong); color: var(--on-strong); border-radius: 6px; font-weight: 500; }
 .undo button { background: none; border-color: color-mix(in srgb, var(--on-strong) 45%, transparent); }
 .undo button:hover:not(:disabled) { border-color: var(--on-strong); }
@@ -640,6 +642,7 @@ button.small, button .small, :is(.small, .hint, .signals-meter, .sources, .dtc-h
 .position button { height: 24px; padding: 0 8px; }
 .position input { flex: 1; min-width: 60px; width: 100px; height: 24px !important; padding: 0 6px; text-align: right; }
 .compare-dialog { width: 620px; }
+.compare-dialog p { margin: 0 0 10px; }
 .compare-list { display: grid; gap: 10px; }
 .compare-list ul { max-height: 50vh; margin: 0; padding: 0; overflow: auto; list-style: none; border: 1px solid var(--line); border-radius: 4px; background: var(--plot); }
 .compare-list ul:empty { display: none; }
@@ -647,7 +650,7 @@ button.small, button .small, :is(.small, .hint, .signals-meter, .sources, .dtc-h
 .compare-list li button:hover:not(:disabled) { background: var(--raised); }
 .compare-list li button:focus-visible { outline-offset: -2px; }
 .compare-list .name { flex: 1; overflow: hidden; text-align: left; text-overflow: ellipsis; }
-.compare-dialog .instead { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.compare-dialog .instead { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--line); }
 .compare-list .length { width: 70px; text-align: right; }
 .group-row, .signal-row { position: absolute; inset: 0 0 auto; justify-content: flex-start; gap: 7px; width: 100%; height: 25px; padding: 0 10px 0 8px; background: var(--chrome); border: 0; border-radius: 0; text-align: left; }
 .group-row { display: flex; align-items: center; padding: 0; font-weight: 600; }

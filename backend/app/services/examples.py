@@ -39,6 +39,7 @@ from app.domain.models import (
     utcnow,
 )
 from app.parsers import video
+from app.processing.ingest import is_bus_log
 from app.services import cleanup, databases, jobs, names, source_code, uploads, videos
 from app.services.errors import ServiceError
 from app.services.workspaces import EXAMPLES
@@ -122,13 +123,15 @@ def _fill(s: Session, storage: LocalStorage) -> tuple[list[Job], list[Path]]:
     recordings = {}
     for path in files:
         if path.suffix[1:] in uploads.RECORDINGS:
-            recordings[videos.base_name(path.name)], new = _recording(s, path, storage)
+            recordings[path.name], new = _recording(s, path, storage)
             waiting += new
     for m in _all(s):  # not in this version any more
         if m not in recordings.values() and not videos.is_video(m.format):
             waiting.append(cleanup.mark_deleting(s, m))
+    # An MF4 file can have the name of a bus log. The log is the main one of both.
+    logs = {videos.base_name(x): m for x, m in recordings.items() if is_bus_log(m.format)}
     for path in files:
-        if path.suffix[1:] in video.FORMATS and (m := recordings.get(videos.base_name(path.name))):
+        if path.suffix[1:] in video.FORMATS and (m := logs.get(videos.base_name(path.name))):
             waiting += _video(s, path, m, storage)
     return waiting, gone
 

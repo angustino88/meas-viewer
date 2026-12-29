@@ -48,6 +48,21 @@ async function analyzed({ page }) {
   await page.waitForSelector('.answer-report', { timeout: 60_000 })
 }
 
+/** The bus log and the file from inside the control unit in one window, with a signal of each in the same lane. */
+async function twoFiles(t, options) {
+  await t.open('bus', { lanes: ['VehicleSpeed', 'AEB_DecelRequest'], view: [56, 66], p1: 60.5, ...options })
+  await t.page.evaluate(async ([open, id]) => {
+    const { addBeside, readGroups } = await import('/src/features/workspace/compare.ts')
+    const { useWorkspace } = await import('/src/features/workspace/store.ts')
+    const s = useWorkspace.getState
+    await addBeside(open, [id])
+    const inside = (await readGroups(id)).flatMap((group) => group.signals.map((signal) => ({ signal, group, recording: id })))
+    for (const [i, name] of [[0, 'VehicleSpeed'], [1, 'Aeb_DecelRequest_f32']]) s().addMany(inside.filter((x) => x.signal.name === name), s().panes[i].id)
+    s().select(null)
+  }, [t.ids.bus, t.ids.inside])
+  await t.settle()
+}
+
 /** The knowledge of the drives. */
 async function knowledge({ page, files, button, size }, height) {
   await size(1240, height)
@@ -457,6 +472,26 @@ export const SCENES = {
       useWorkspace.getState().select(null)
     }, ids.roadworks)
     await settle()
+  },
+  'two-files-list': async (t) => {
+    await t.size(1240, 440)
+    await t.files('e'.repeat(32))
+    await t.page.getByLabel('Search files').fill('city')
+    for (const name of ['city.blf', 'city.mf4']) await t.page.check(`[aria-label="Select ${name}"]`)
+  },
+  'two-files': async (t) => {
+    await t.size(1240, 720)
+    await t.files('e'.repeat(32))
+    await t.button('Open with city.mf4').click()
+    await t.page.locator('.recordings [role=radio]', { hasText: 'city.mf4' }).waitFor()
+    await twoFiles(t)
+    await layout(t, { listed: t.ids.inside })
+  },
+  'two-files-answer': async (t) => {
+    await t.size(1440, 1000)
+    await twoFiles(t, { bottom: 'assistant', list: false })
+    await higher(t, 400)
+    await analyzed(t)
   },
   'compare-window': async (t) => {
     await t.size(1240, 720)

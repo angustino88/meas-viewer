@@ -83,7 +83,7 @@ jobs:
           COMPOSE_FILE: docker-compose.dev.yml
         run: |
           count() { docker compose exec -T postgres psql -U meas -tAc "$1"; }
-          wanted="$(ls docs/example/*.blf | wc -l)"
+          wanted="$(ls docs/example/*.blf docs/example/*.mf4 | wc -l)"
           for _ in $(seq 60); do
             ready="$(count "select count(*) from measurements where status = 'READY'")"
             busy="$(count "select count(*) from jobs where state in ('QUEUED', 'RUNNING')")"

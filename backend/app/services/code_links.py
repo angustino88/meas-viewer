@@ -82,12 +82,13 @@ def forget(s: Session, x: CodeVersion, link_id: str) -> None:
     s.delete(link)
 
 
-def of_recording(s: Session, x: CodeVersion, code: Path, measurement_id: str) -> list[Link]:
+def of_recording(s: Session, x: CodeVersion, code: Path, ids: list[str]) -> list[Link]:
+    """`ids`: the recording, and those that are in the same window"""
     signals = list(
         s.scalars(
             select(Signal)
             .join(ChannelGroup)
-            .where(ChannelGroup.measurement_id == measurement_id)
+            .where(ChannelGroup.measurement_id.in_(ids))
             .options(joinedload(Signal.group))
         )
     )

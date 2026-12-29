@@ -24,6 +24,7 @@
 - **XY plot:** one signal over another, linked to the probes
 - **Vehicle from above:** the car on the path it drives, with steering, brake lights, turn signals, headlights and gear, from the signals on the CAN bus, with everything that its radars and cameras see: other road users, lanes, traffic signs and lights. It can be played like a film, and a mapping file connects it to the signals of your cars
 - **Comparison:** up to four recordings in one graph, moved in time until they match
+- **Bus log and measurement file in one window:** a BLF and the MF4 from inside a control unit of the same drive, on one time axis, with one graph and one assistant that reads both, see [Bus log and measurement file together](#bus-log-and-measurement-file-together)
 - **Video of the recording:** a camera video next to the graph, always at the time of the probe. AVI, MP4, MOV, MKV, WMV and others are [converted](#videos)
 - **Bookmarks:** comments on a point in time or a time range, visible to everyone who can open the recording
 - **Collaborate:** work on a recording, or on the comparison of two databases, together, each on an own PC. Everyone sees the same, and where the others are. One person has control, and the others ask for it
@@ -395,6 +396,8 @@ Attach `sample_network.arxml` to LIN 1, FlexRay 1 and Ethernet PDU 1.
 In it, `MotorPdu` has wrong checksums at 3.0 s and is missing once at 7.0 s.
 `diagnostics.blf` holds a tester that talks to four ECUs, see [Diagnostics](#diagnostics-uds). Its names are in `diagnostics_names.csv`,
 two of the ECUs are described in `diagnostics_vehicle.pdx`, and the gateway in `diagnostics_gateway.cdd`. All four are also in [`docs/example`](docs/example).
+`city.mf4` is the same drive as `city.blf`, recorded inside the control unit of the driver assistance: distances and states of its software, with the names of the
+[sample software](docs/example/software). It starts 3.25 s before the log. The software asks the car to brake with -9 m/s², but the bus says -8.5 (59.9 to 61.8). Open both [in one window](#bus-log-and-measurement-file-together).
 The drives have [videos](#videos) too: `vehicle.avi` for `vehicle.blf`, and `city.mp4`, `motorway.mp4`, `country_road.mp4`, `roadworks.mp4` and
 `parking.mp4` for the recording with the same name. A camera behind the windscreen would have seen this at the same time: other cars,
 people, signs, traffic lights, brake lamps, fog and the low sun are where the signals say. The time and the speed are in each picture.
@@ -665,7 +668,7 @@ you like. The server unpacks them, and every MF4, MDF, BLF, ASC and ByteSoup fil
 A recording can have one video (MP4, M4V, MOV, AVI, MKV, WEBM, WMV, MPG, MPEG). It is uploaded like a recording, with the same limits.
 
 - **Which recording:** the one with the same name without the extension, in the same workspace. Upper and lower case make no difference. If several
-  have the name, one without a video comes first, then one in the same folder, then the newest. If all have a video, the upload fails and says so.
+  have the name, one without a video comes first, then one in the same folder, then a bus log, then the newest. If all have a video, the upload fails and says so.
 - **In a ZIP:** the recording with this name in the same folder, or, if a folder holds just one recording and one video, that one.
 - **Without a match** the video waits, also for a recording that comes later. **Video**, **Add a video** or **Use it** in an open recording
   chooses by hand. **Replace** exchanges it.
@@ -852,6 +855,20 @@ page is loaded again.
 
 To see several files in one graph, use **Compare**:
 
+## Bus log and measurement file together
+
+![A bus log and the file from inside the control unit](docs/manual/pictures/two-files.webp)
+
+Tick a bus log and a measurement file in the list and click **Open in one window**, or click **Open with …** next to a file whose partner has the same name (same workspace, one bus log and one
+measurement file). Up to four files can be opened like this. It is the same window as with [Compare](#comparing-recordings): the bus log is A, because the trace, the bus health, the diagnostics, the
+events and the other panels are always about A, and the other files are B, C and D. No file is changed or merged, and nothing is stored but the view of A, which remembers B with its offset.
+
+- **Time:** files that were recorded at the same time are placed by their start times, all others start together. A bus log has local time without a zone, an MF4 file has UTC. The browser takes the
+  time zone of the PC if both files overlap then, else the only zone in which they do. If several fit or none, both start at 0 s. The clocks of two devices differ, so check it with a signal that is in both.
+- **The assistant** gets the signals of all files that are in the workspace of A. Those of the others are marked `[B]`, and have the times of A. What B has recorded before the start of A is left out.
+  With more than one file, it has one more step, **Compare the files**, see [The assistant](#the-assistant).
+- **Automatic checks** look at each file by itself.
+
 ## Comparing recordings
 
 ![The same signals of two test drives](docs/comparison.png)
@@ -865,7 +882,7 @@ can be added from the list. Click a recording above the list to see its signals 
 |---|---|
 | By a number of seconds | Type it, or press the up and down arrows in the field |
 | To the same start | **Same start** |
-| To where it was in reality | **Real time**, from the start times in the files. Not between a CAN log and an MF4 file, because CAN logs hold local time |
+| To where it was in reality | **Real time**, from the start times in the files. Between a CAN log and an MF4 file only if one time zone fits, because CAN logs hold local time |
 | Until an event matches | Put P1 on the event in A and P2 on the same event in B, then **P2 to P1** |
 
 Probes, statistics, steps from sample to sample and sample details work with all signals. All times are those of A, so they are
@@ -1989,7 +2006,8 @@ on the original samples, and the AI gets the result. After 12 steps at most, or 
 | **What changed** | A moment compared with the same length of time before it, at least 1 s: up to 15 new states, 15 values that have moved in an unusual way, and 6 numbered signals, such as objects of a radar |
 | **Search events** | Up to 5 conditions. The times of the first 20 events, with the values of other signals during the first 10 |
 | **Other recordings** | The same conditions in the 10 newest other recordings of the workspace that have these signals |
-| **Bus health**, **Trouble codes** | What the panels with these names find, without the raw bytes |
+| **Compare the files** | Only with [several files in the window](#bus-log-and-measurement-file-together): whether two signals of different files say the same, or all signals with the same name in A and another file, up to 20. For each pair: how much later one is (up to 1 s), the largest and the mean difference, and the first 5 times when they differ |
+| **Bus health**, **Trouble codes** | What the panels with these names find, without the raw bytes. Only of the open recording |
 
 - **Find signals** ranks names first that the words explain well, and words that only few signals have count more. A comment with several of the words counts as much as
   a name, so `xK_x7` with the comment "Wheel speed front left" is found too. Names and such comments take turns, so neither fills all 30 places. The AI only gets these, however many signals the recording has.
@@ -1997,6 +2015,8 @@ on the original samples, and the AI gets the result. After 12 steps at most, or 
   Signals that only differ in a number are listed once, but `Cam_Obj2_Class` or "class of object 2" finds this one.
 - **Formulas:** in **Statistics**, **Changes of states** and the conditions, a formula can stand for a signal, such as `WheelSpeedFL - VehicleSpeed`, and a condition can compare two signals. They are
   calculated for this step only, with the functions of [computed signals](#computed-signals-displays-and-export), from at most 10 million samples. The pattern of a case and the proposed event searches cannot have them.
+- **Compare the files** takes names as the same without upper and lower case, `_`, the path and endings such as `_f32`: `AEB_DecelRequest` is `Aeb_DecelRequest_f32`. Units are converted, and states are compared by their texts.
+  A difference counts if it is more than 2% of the range of the signal and more than one step of its values, and lasts at least 50 ms and two samples. When most pairs are apart by the same time of 0.1 s or more, the result says that the files are not aligned.
 - **What changed** compares all signals, or the up to 300 that fit to some words if the assistant may see more than 2,000. It says how a signal differs from what it does in the 5 minutes before and after, so
   a value that always moves like this is left out. It took 2 to 9 s for 1,500 signals in a test, most of it for reading signals for the first time.
 - **Notes:** with each step, the AI writes down what speaks for and against each cause, and gets these notes back with the next one. They are only for the AI, and are kept with the question.
@@ -2018,7 +2038,7 @@ on the original samples, and the AI gets the result. After 12 steps at most, or 
 - The list of questions can be made wider with the line next to it, up to 70% of the panel. It shows three lines of a question, and all of it under the mouse. The width is
   kept until the page is loaded again.
 
-**What is sent:** the question, the format, length and number of signals, the time that is visible, signals in the graph with names, messages, units, comments and states, the texts
+**What is sent:** the question, the format, length and number of signals of the recording and of the other files in the window with their offsets, the time that is visible, signals in the graph with names, messages, units, comments and states, the texts
 of the first 20 bookmarks, causes that were ruled out with their reasons, the names of automatic checks with a hit, up to 5 solved cases whose pattern is in the recording (title, pattern and all its texts), and the results in the table above. So, unlike the suggestions, it also sends single computed values, such as a maximum, and the times when states change.
 **What is not sent:** curves and other lists of samples, frames, names of files (other recordings are called `R1`, `R2`) and of users. But the text of a bookmark, a document or
 a comment in the DBC file can have names in it. **Look only in** also holds for all steps: signals that it leaves out are not found, and findings about them are not told or counted.

@@ -200,6 +200,12 @@ export async function setup(folder, ann, bob, page) {
   const sample = async () => (await ask(ann, 'GET', '/measurements')).find((m) => m.workspace_id === 'e'.repeat(32) && m.filename === 'country_road.blf')
   await until(async () => (await sample())?.status === 'READY', 'the examples')
   ids.sample = (await sample()).id
+  // The bus and the inside of a control unit, for the questions about both
+  const all = (await ask(ann, 'GET', '/measurements')).filter((m) => m.workspace_id === 'e'.repeat(32))
+  for (const [key, name] of [['bus', 'city.blf'], ['inside', 'city.mf4']]) ids[key] = all.find((m) => m.filename === name).id
+  await until(async () => (await Promise.all([ids.bus, ids.inside].map((id) => ask(ann, 'GET', `/measurements/${id}`)))).every((m) => m.status === 'READY'), 'the two files')
+  let a = await ask(ann, 'POST', `/measurements/${ids.bus}/ai/analyses`, { question: FILES_QUESTION, beside: [{ id: ids.inside, letter: 'B', offset_ns: -3_250_000_000 }] })
+  while (a.state === 'running') a = await ask(ann, 'POST', `/measurements/${ids.bus}/ai/analyses/${a.id}/next`)
   const known = { ids, spaces }
   writeFileSync(join(folder, 'setup.json'), JSON.stringify(known))
   return known
@@ -209,6 +215,7 @@ export const QUESTION = 'Why does the front left wheel lock when the car stops?'
 export const CODE_QUESTION = 'The camera works. Why does the FCW report a fault from 60 s on?'
 export const RULE_QUESTION = 'Does the FCW ever report a fault when it should still work?'
 export const PLACE_QUESTION = 'The FCW warns at 53.7 s, but nothing is ahead. Which place in the software has set it?'
+export const FILES_QUESTION = 'Do both files say the same, and what is the reason for a difference?'
 export const SOFTWARE = join(EXAMPLE, 'software', 'driver-assistance')
 /** What the assistant can look up, see ai.mjs. */
 const SPECIFICATION = `# Brake test
@@ -266,7 +273,7 @@ async function prepare(ann, page, ids, spaces) {
   for (const id of lost) await attach(ann, spaces.drives, id, [[join(EXAMPLE, 'vehicle.dbc'), 1, 'vehicle.dbc']])
   // The drives were checked before there was this case, so once more.
   await ask(ann, 'POST', `/checks/run${know}`)
-  await until(async () => (await ask(ann, 'GET', `/measurements${know}`)).every((m) => m.checks?.state === 'DONE'), 'the checks')
+  await until(async () => (await ask(ann, 'GET', `/measurements${know}`)).filter((m) => m.workspace_id === spaces.drives).every((m) => m.checks?.state === 'DONE'), 'the checks')
   // Two questions that the knowledge could not answer. In one of them, a person knew that the cause was wrong.
   const asked = async (question, recording = ids.motorway, more = {}) => {
     const all = `/measurements/${recording}/ai/analyses`

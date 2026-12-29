@@ -16,7 +16,7 @@ import math
 import re
 import tempfile
 from collections import Counter
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field
 from functools import cached_property
 from itertools import groupby
@@ -27,6 +27,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm.attributes import set_committed_value
 
 from app.domain import buses
 from app.domain.models import (
@@ -38,7 +39,7 @@ from app.domain.models import (
     Signal,
     Status,
 )
-from app.processing import code_rule, findings
+from app.processing import agreement, code_rule, findings, units
 from app.processing.compute import read_series
 from app.processing.formula import FUNCTIONS, Formula, FormulaError, Series, held
 from app.processing.names import same_state
@@ -72,6 +73,10 @@ MOST_MEASURED = 10  # events for which the values of other signals are told
 MOST_LINES = 40  # findings or trouble codes
 MOST_PASSAGES = 6
 MOST_RECORDINGS = 10
+MOST_PAIRS = 20  # signals that are in two files
+MOST_DIFFERENCES = 5  # times that are told of a pair
+SAME_DELAY = 30_000_000  # ns. So close to each other, several delays have one reason
+LONG_DELAY = 100_000_000  # ns. A bus needs less
 MOST_CHECKS = 5
 MOST_CHECKS_OF_CODE = 10
 MOST_CHECKS_OF_PLACES = 60
@@ -127,6 +132,16 @@ class Result:
     compared: dict | None = None  # the other version of the source code
 
 
+@dataclass
+class Beside:
+    """Another file in the same window, such as what a control unit has recorded inside during the
+    drive of a bus log. Its signals get the times of the open recording."""
+
+    letter: str  # as in the window, where the open recording is A
+    m: Measurement
+    offset_ns: int  # when it begins in the open recording
+
+
 def seconds(ns: int) -> str:
     return f"{ns / 1e9:.3f}".rstrip("0").rstrip(".") + " s"
 
@@ -166,6 +181,7 @@ class Tools:
         read: Collection[tuple[str, int, int]] = (),
         listed: Collection[str] = (),
         version: CodeVersion | None = None,
+        beside: Collection[Beside] = (),
     ):
         self.s, self.m, self.storage, self.memo = s, m, storage, memo
         self.workspace_id = workspace_id  # None: this user cannot see what else is in it
@@ -178,10 +194,17 @@ class Tools:
         self.without = m.id if testing else None
         self.where, self.may_see, self.known = where, ai_signals.allowed(where), known
         self.folder = storage.processed_dir(m.id)
+        self.beside = {x.m.id: x for x in beside}
+        self.ids = [m.id, *self.beside]
+        self._moved: dict[str, str] = {}  # files of signals with the times of this recording
+        self._originals: list[tuple[Signal, str | None]] = []
         self.formulas: dict[str, tuple[Formula, dict[str, Signal]]] = {}  # by the ID of a result
         self._tmp: tempfile.TemporaryDirectory | None = None
 
     def close(self) -> None:
+        for x, file in self._originals:  # the session can still use them
+            set_committed_value(x, "file", file)
+        self._originals, self._moved = [], {}
         if self._tmp:
             self._tmp.cleanup()
             self._tmp = None
@@ -190,6 +213,9 @@ class Tools:
 
     @cached_property
     def signal_counts(self) -> tuple[int, int, int]:
+        return self.counts(self.ids)
+
+    def counts(self, ids: list[str]) -> tuple[int, int, int]:
         """All signals with samples, their groups, and how many of them the AI may see"""
         rows = self.s.execute(
             select(
@@ -200,7 +226,7 @@ class Tools:
                 func.count(),
             )
             .join(Signal)
-            .where(ChannelGroup.measurement_id == self.m.id, ChannelGroup.sample_count > 0)
+            .where(ChannelGroup.measurement_id.in_(ids), ChannelGroup.sample_count > 0)
             .group_by(ChannelGroup.id, ChannelGroup.name, ChannelGroup.source, Signal.origin)
         ).all()
         seen = sum(n for _, *place, n in rows if self.may_see(*place))
@@ -236,7 +262,7 @@ class Tools:
             for x in self.s.scalars(
                 select(Signal)
                 .join(ChannelGroup)
-                .where(ChannelGroup.measurement_id == self.m.id, Signal.id.in_(there))
+                .where(ChannelGroup.measurement_id.in_(self.ids), Signal.id.in_(there))
                 .options(joinedload(Signal.group))
             )
         }
@@ -249,7 +275,10 @@ class Tools:
             return x
         wanted = {name.casefold(), said.casefold(), name.partition(" ")[2].casefold()}
         same = [x for x in found.values() if x.name.casefold() in wanted]
-        if len(same) != 1:
+        if len(same) > 1:
+            some = ", ".join(self.named(x) for x in same[:5])
+            raise ServiceError(400, f"“{name}” can be {some}. Use the short name.")
+        if not same:
             raise ServiceError(404, f"There is no signal “{name}”. Use find_signals first.")
         return same[0]
 
@@ -331,6 +360,7 @@ class Tools:
         why = {"failed": "could not be read", "empty": "has no samples in this recording"}
         problems = {i: why.get(x, "has no numbers") for i, x in states.items() if x != "ready"}
         problems |= {x.id: "has no numbers" for x in real if x.kind == "text"}
+        self._move([x for x in real if x.id not in problems])
         for x in signals:
             if x.id not in self.formulas:
                 continue
@@ -343,17 +373,53 @@ class Tools:
                     problems[x.id] = "has no values, its signals are never there at the same time"
         return problems
 
+    def _move(self, signals: list[Signal]) -> None:
+        """Signals of the files beside this one get files with the times of this recording, where
+        everything begins at 0. Nothing of it goes to the database."""
+        files: dict[tuple[str, str], list[Signal]] = {}
+        for x in signals:
+            if x.id in self._moved:
+                set_committed_value(x, "file", self._moved[x.id])
+            elif x.group.measurement_id in self.beside:
+                files.setdefault((x.group.measurement_id, x.file), []).append(x)
+        for (i, file), some in files.items():
+            path, offset = self.storage.processed_dir(i) / file, self.beside[i].offset_ns
+            if offset:
+                path = _with_offset(path, [x.column for x in some], offset, self._new_file())
+            for x in some:
+                self._originals.append((x, file))
+                self._moved[x.id] = str(path)
+                set_committed_value(x, "file", str(path))
+
+    def _new_file(self) -> Path:
+        if self._tmp is None:
+            self._tmp = tempfile.TemporaryDirectory(dir=self.storage.tmp, prefix="assistant-")
+        return Path(self._tmp.name) / f"moved-{len(self._moved)}.parquet"
+
     def label(self, x: Signal) -> str:
         return x.name if x.id in self.formulas else f"{self.short(x.id)} {x.name}"
 
     def named(self, x: Signal) -> str:
-        return self.label(x) + _unit(x)
+        return self.label(x) + _unit(x) + self.mark(x)
+
+    def mark(self, x: Signal) -> str:
+        """[B] for a signal of the file B in the window, nothing for one of the open recording"""
+        other = self.beside.get(x.group.measurement_id)
+        return f" [{other.letter}]" if other else ""
+
+    def _by_words(self, text: str, most: int, memory: list) -> tuple[list[tuple], int]:
+        """In all files of the window: each signal with how many are like it and its mark"""
+        found, of, each = [], 0, max(most // len(self.ids), 10)
+        for i in self.ids:
+            rows, count = ai_signals.by_words(self.s, i, text, self.where, each, memory)
+            mark = f" [{self.beside[i].letter}]" if i in self.beside else ""
+            found += [(x, alike, mark) for x, alike in rows]
+            of += count
+        return found, of
 
     def find_signals(self, text: str) -> Result:
         memory = learned.inputs(self.s, self.workspace_id)
-        found, of = ai_signals.by_words(
-            self.s, self.m.id, text, self.where, MOST_FOUND, memory
-        )  # fmt: skip
+        found, of = self._by_words(text, MOST_FOUND, memory)
         if not found:
             told = (
                 f"None of the {of} signals has one of these words in its name, message or comment. "
@@ -363,13 +429,14 @@ class Tools:
             )
             return Result(f"{told} {self.hidden()}".strip())
         lines = ["signal|name|message|unit|comment|states|channel"]
-        for x, alike in found:
+        for x, alike, mark in found:
             told = next((e for e in memory if e.known > 0 and e.number(x) is not None), None)
             line = f"{self.short(x.id)}|{ai_signals.line_of(x)}"
             line += f" (people have confirmed: this is {told.meaning})" if told else ""
+            line += mark
             line += f" (and {alike - 1} that only differ in numbers)" if alike > 1 else ""
             lines.append(line)
-        return Result("\n".join(lines), [x.id for x, _ in found])
+        return Result("\n".join(lines), [x.id for x, *_ in found])
 
     # ------------------------------------------------------------ values
 
@@ -500,7 +567,7 @@ class Tools:
             select(Signal)
             .join(ChannelGroup)
             .where(
-                ChannelGroup.measurement_id == self.m.id,
+                ChannelGroup.measurement_id.in_(self.ids),
                 ChannelGroup.sample_count > 0,
                 Signal.kind == "numeric",
             )
@@ -508,10 +575,8 @@ class Tools:
         )
         if text.strip():
             memory = learned.inputs(self.s, self.workspace_id)
-            rows, _ = ai_signals.by_words(
-                self.s, self.m.id, text, self.where, MOST_BY_WORDS, memory
-            )
-            found = self.s.scalars(there.where(Signal.id.in_([x.id for x, _ in rows]))).all()
+            rows, _ = self._by_words(text, MOST_BY_WORDS, memory)
+            found = self.s.scalars(there.where(Signal.id.in_([x.id for x, *_ in rows]))).all()
         elif count > MOST_COMPARED:
             raise ServiceError(
                 400,
@@ -524,6 +589,134 @@ class Tools:
         if not signals:
             raise ServiceError(404, f"There are no signals to compare. {self.hidden()}".strip())
         return signals
+
+    # ------------------------------------------------------------ the files of the window
+
+    def _no_frames(self) -> str:
+        log = next((x for x in self.beside.values() if x.m.frame_count), None)
+        more = f" {log.letter} has some. For this, open that file first." if log else ""
+        return f"This recording has no frames of a bus.{more}"
+
+    def compare_files(self, texts: list[str], text: str) -> Result:
+        """Whether two files of the window say the same, such as a control unit and the bus. For two
+        signals, or for all with the same name in the open recording and in another file."""
+        if not self.beside:
+            raise ServiceError(400, "Only one file is open in the window.")
+        lines = []
+        if texts:
+            given = self.signals(texts)
+            if len(given) != 2 or given[0].group.measurement_id == given[1].group.measurement_id:
+                raise ServiceError(400, "Give two signals, each of another file.")
+            pairs = [tuple(sorted(given, key=self.mark))]
+        else:
+            pairs = [x for other in self.beside for x in self._in_both(text, other)]
+            if len(pairs) > MOST_PAIRS:
+                lines.append(
+                    f"{len(pairs)} signals are in several files. The first {MOST_PAIRS} were "
+                    "compared. Say in `text` which other ones."
+                )
+                pairs = pairs[:MOST_PAIRS]
+            if not pairs:
+                return Result(
+                    "No signal of another file has the name of one in A. Find both, and give them "
+                    f"as `signals`. {self.hidden()}".strip()
+                )
+        pairs = self._loaded(pairs) if not texts else pairs
+        used = [x for pair in pairs for x in pair]
+        problems, ranges, delays = self._read(used), [], []
+        for a, b in pairs:
+            both = f"{self.named(a)} and {self.named(b)}"
+            if bad := next((x for x in (a, b) if x.id in problems), None):
+                lines.append(f"{both}: {bad.name} {problems[bad.id]}")
+                continue
+            told, found = self._agree(a, b)
+            lines.append(f"{both}: {told}")
+            if found:
+                ranges += [{"start_ns": i, "end_ns": j} for i, j in found.differ[:MOST_DIFFERENCES]]
+                delays += [found.delay_ns] if found.delay_ns else []
+        middle = sorted(delays)[len(delays) // 2] if delays else 0
+        same = [x for x in delays if abs(x - middle) <= SAME_DELAY]
+        if len(same) > 1 and len(same) > len(pairs) / 2 and abs(middle) >= LONG_DELAY:
+            lines.append(
+                f"Most of them are apart by about {seconds(abs(middle))}. So the files are "
+                "probably not exactly aligned in time, and this is no fault of the vehicle."
+            )
+        used = list(dict.fromkeys(x.id for x in used))
+        return Result("\n".join(lines), used, ranges[:MOST_EVENTS])
+
+    def _in_both(self, text: str, other: str) -> list[tuple[str, str]]:
+        """The signals of this recording that the other file has with the same name, however it is
+        written. Of several with one name, the one with the most samples."""
+        rows = self.s.execute(
+            select(
+                Signal.id, Signal.name, Signal.origin, ChannelGroup.name, ChannelGroup.source,
+                ChannelGroup.measurement_id,
+            )
+            .join(ChannelGroup)
+            .where(
+                ChannelGroup.measurement_id.in_([self.m.id, other]), ChannelGroup.sample_count > 0,
+                ChannelGroup.kind != "computed", Signal.kind == "numeric",
+            )
+            .order_by(ChannelGroup.sample_count, Signal.id)
+        ).all()  # fmt: skip
+        wanted, files = text.casefold().split(), ({}, {})
+        for i, name, origin, group, source, file in rows:
+            if self.may_see(group, source, origin):
+                files[file == other][_plain_name(name)] = i, f"{name} {group}".casefold()
+        here, there = files
+        return [
+            (here[key][0], there[key][0])
+            for key in sorted(here.keys() & there.keys())
+            if not wanted or any(w in here[key][1] or w in there[key][1] for w in wanted)
+        ]
+
+    def _loaded(self, pairs: list[tuple[str, str]]) -> list[tuple[Signal, Signal]]:
+        ids = {i for pair in pairs for i in pair}
+        rows = select(Signal).where(Signal.id.in_(ids)).options(joinedload(Signal.group))
+        found = {x.id: x for x in self.s.scalars(rows)}
+        return [(found[a], found[b]) for a, b in pairs]
+
+    def _agree(self, x: Signal, y: Signal) -> tuple[str, agreement.Agreement | None]:
+        paths = [self.folder / z.file for z in (x, y)]
+        if sum(pq.read_metadata(p).num_rows for p in paths) > MOST_SAMPLES:
+            return "have too many samples to compare them", None
+        a, b = (read_series(p, z.column) for p, z in zip(paths, (x, y), strict=True))
+        first, second = (self.mark(z).strip(" []") or "A" for z in (x, y))
+        state = bool(x.value_table or y.value_table)
+        if state:
+            b = Series(b.t, _as_states_of(b.v, y.value_table, x.value_table))
+        elif scale := units.convert(y.unit, x.unit):
+            b = Series(b.t, b.v * scale[0] + scale[1])
+        elif x.unit.strip() and y.unit.strip():
+            return f"cannot be compared, {y.unit} is not {x.unit}", None
+        found = agreement.compare(a, b, state)
+        if found is None:
+            return "are never there at the same time", None
+        length = max(found.end_ns - found.start_ns, 1)
+        told = [f"compared from {_span(found.start_ns, found.end_ns)}"]
+        if found.delay_ns:
+            late = first if found.delay_ns > 0 else second
+            told.append(f"{late} is {seconds(abs(found.delay_ns))} later, which is left out here")
+        if found.differ:
+            told.append(f"different for {found.differ_ns / length:.1%} of the time")
+        else:
+            told.append("the same all the time" if state else "never clearly different")
+        if state and found.differ:
+            at = found.differ[0][0]
+            one = _state(x, float(held(a, np.array([at]))[0]))
+            other = _state(x, float(held(b, np.array([at - found.delay_ns]))[0]))
+            told.append(f"at first {first} says {one} and {second} {other}")
+        elif not state:
+            unit = f" {x.unit}" if x.unit else ""
+            told.append(
+                f"largest difference {_number(found.largest)}{unit} at {seconds(found.at_ns)} "
+                f"({first} minus {second}), on average {_number(found.mean)}{unit}"
+            )
+        if found.differ:
+            some = ", ".join(_span(*z) for z in found.differ[:MOST_DIFFERENCES])
+            more = len(found.differ) - MOST_DIFFERENCES
+            told.append(f"different {some}" + (f" and {more} more times" if more > 0 else ""))
+        return "; ".join(told), found
 
     # ------------------------------------------------------------ events
 
@@ -572,7 +765,7 @@ class Tools:
         parts = []
         for c in conditions:
             assert c.signal
-            name = c.signal.name + _unit(c.signal)
+            name = c.signal.name + _unit(c.signal) + self.mark(c.signal)
             parts.append(
                 f"{name} is invalid" if c.operator == "invalid"
                 else f"{name} {c.operator} {_state(c.signal, c.value)}"
@@ -619,7 +812,9 @@ class Tools:
                 a, b = _state(x, float(low)), _state(x, float(high))
                 events[i] += f"; {self.label(x)} " + (a if a == b else f"{a} to {b}")
         # Only what others can search for too can become the pattern of a case.
-        search = None if self.formulas.keys() & {c.signal.id for c in conditions if c.signal} else {
+        searched = [c.signal for c in conditions if c.signal]
+        only_here = any(x.id in self.formulas or self.mark(x) for x in searched)
+        search = None if only_here else {
             "conditions": [
                 {"signal": c.signal.id, "operator": c.operator, "value": c.value}
                 for c in conditions
@@ -644,7 +839,7 @@ class Tools:
         there = [
             Measurement.workspace_id == self.workspace_id,
             Measurement.status == Status.READY,
-            Measurement.id != self.m.id,
+            Measurement.id.not_in(self.ids),
         ]
         have = [
             Measurement.id.in_(
@@ -742,7 +937,7 @@ class Tools:
 
     def bus_findings(self) -> Result:
         if not self.m.frame_count:
-            raise ServiceError(409, "This recording has no frames of a bus.")
+            raise ServiceError(409, self._no_frames())
         bus = bus_health.load(self.s, self.m.id, self.storage)
         if bus is None:
             if error := jobs.ensure(self.s, self.m.id, "bus"):
@@ -764,7 +959,7 @@ class Tools:
 
     def trouble_codes(self) -> Result:
         if not self.m.frame_count:
-            raise ServiceError(409, "This recording has no frames of a bus.")
+            raise ServiceError(409, self._no_frames())
         files = names.numbers(self.s, self.m.id)
         saved = diagnostics.load(self.m.id, (), files, self.storage)
         if saved is None:
@@ -835,7 +1030,7 @@ class Tools:
         if self.version is None:
             return []
         if self._links is None:
-            every = code_links.of_recording(self.s, self.version, self._code(), self.m.id)
+            every = code_links.of_recording(self.s, self.version, self._code(), self.ids)
             self._links = [x for x in every if x.signal]
         found: dict[str, None] = {}
         known = {x.name for x in self._links}
@@ -1296,9 +1491,16 @@ class Tools:
 
     # ------------------------------------------------------------ what the assistant proposes
 
+    def only_open(self, signals: Iterable[Signal]) -> None:
+        """The search of events and the calculated signals of the window only have these."""
+        if any(self.mark(x) for x in signals):
+            raise ServiceError(400, "This is only possible with signals of the open recording.")
+
     def formula(self, text: str) -> dict[str, str]:
         """The signals in a formula, by the names in it"""
-        found = {name: self.signal(name).id for name in Formula(text).names}  # only real signals
+        signals = {name: self.signal(name) for name in Formula(text).names}  # only real signals
+        self.only_open(signals.values())
+        found = {name: x.id for name, x in signals.items()}
         if not found:
             raise FormulaError("The formula needs at least one signal.")
         return found
@@ -1555,6 +1757,41 @@ def _without_numbers(x: Signal) -> tuple[str, str]:
 
 
 _BUS_PARTS = ("channels", "messages", "pdus")
+
+
+_ENDINGS = re.compile(r"_(?:[a-z]|en|bool|[uif](?:8|16|32|64)|[us]int(?:8|16|32|64))$")
+
+
+def _plain_name(name: str) -> str:
+    """AebDecelRequest for AEB_DecelRequest and Aeb.Aeb_DecelRequest_f32"""
+    last = re.split(r"[./\\:]", re.sub(r"(\[\w*\])+$", "", name))[-1] or name
+    return re.sub(r"[^a-z0-9]", "", _ENDINGS.sub("", last).casefold()) or name
+
+
+def _as_states_of(v: np.ndarray, table: dict | None, wanted: dict | None) -> np.ndarray:
+    """The numbers that the same states have in another table. The files can count differently."""
+    if not table or not wanted:
+        return v
+    found, numbers = v.copy(), {text: float(k) for k, text in reversed(wanted.items())}
+    for k, text in table.items():
+        if (same := same_state(text, wanted)) is not None:
+            found[v == float(k)] = numbers[same]
+    return found
+
+
+def _with_offset(path: Path, columns: list[str], offset: int, to: Path) -> Path:
+    """A copy with other times, without what is before 0 then. In parts, because it can be large."""
+    source = pq.ParquetFile(path)
+    wanted = ["t_ns", *dict.fromkeys(columns)]
+    schema = pa.schema([source.schema_arrow.field(x) for x in wanted])
+    with pq.ParquetWriter(to, schema) as writer:
+        for batch in source.iter_batches(1_000_000, columns=wanted):
+            t = batch.column("t_ns").to_numpy() + offset
+            first = int(np.searchsorted(t, 0))
+            values = [batch.column(x)[first:] for x in wanted[1:]]
+            t = pa.array(t[first:], schema.field("t_ns").type)
+            writer.write_batch(pa.record_batch([t, *values], schema=schema))
+    return to
 
 
 def _allowed(bus: dict, may_see: Callable[[str, str], bool]) -> dict:
