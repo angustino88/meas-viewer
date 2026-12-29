@@ -2193,6 +2193,8 @@ Every workspace has a **Knowledge**: under **Share**, or in **AI Assistant**. It
 | **Term** | What an abbreviation or a word means |
 | **Skill** | How to find the reason for a kind of problem, see [Skills](#skills) |
 
+**Case, rule or skill?** A case says what the cause of one problem was, a rule what is normal or must be true, and a skill how to find a cause. The assistant searches for cases and rules and names them as sources. It works as a skill says, but never takes it as proof. A limit that counts for many problems belongs into a rule, not into each skill.
+
 ![A new recording with the pattern of a solved case](docs/manual/pictures/known-problem.webp)
 
 **What is saved, and what the assistant learns from:**

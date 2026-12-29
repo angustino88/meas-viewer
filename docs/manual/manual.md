@@ -2053,10 +2053,34 @@ Open it with **Knowledge** in **AI Assistant**, or with **Knowledge** under **Sh
 | **New term** | An abbreviation or a word that a new colleague does not know, such as “EBA” |
 | **Skills**, then **New skill** | How your team looks for the reason of a kind of problem, see [Skills](#knowledge-skills) |
 
+Not sure which one? See [Case, rule or skill](#knowledge-which).
+
 - Type words into the search to find the passage, with its page or chapter. Click it to read it in its document. **All entries** goes back to the list.
 - Click **Documents**, **Cases**, **Rules**, **Terms** or **Skills** in the row with the numbers to see only these. The first row has the [domains](#knowledge-domains), such as **Chassis and brakes**. **Not checked** shows the cases whose text nobody has read yet.
 - The pencil in an entry changes it, and the bin deletes it. Everybody who can edit the workspace can add, change and delete.
 - While you write, **Cancel** goes back without saving. Meadas asks before something that you have typed is lost.
+
+## Case, rule or skill: which one? {#knowledge-which}
+
+| | Case | Rule | Skill |
+|---|---|---|---|
+| **It says** | What the cause **was** | What is **normal**, or must be true | How to **find** a cause |
+| **You write** | One solved problem: what happened, why, and how you know it | One fact, such as a limit | A method: the steps in their order, and how to decide |
+| **Example** | “One front wheel locks before the other: the tire was worn” | “The supply voltage must stay above 11 V” | “Find out who brakes the car: look at the pedal, the ACC and the AEB, and which of them begins first” |
+| **The assistant** | Searches for it, and names it as a source | Searches for it, and names it as a source | Works as it says, but never takes it as proof |
+| **Used from** | The moment when you save it | The moment when you save it | The click on **Use it for everybody**. Before, it is a **Draft** |
+
+**Which one do you write?**
+
+- You have solved a problem, and it can come back: write a [case](#knowledge-case). With a [pattern](#knowledge-pattern), Meadas finds it again in new recordings, also without an AI.
+- You know a limit, a normal value, or how signals depend on each other: write a rule.
+- You know how to look for the reason, but the cause can be another one each time: write a [skill](#knowledge-skills).
+
+**They work together.** Somebody asks why the car has braked. The skill says what to look at, and in which order. A rule says which values are normal. A case says that the same thing has happened before, and why. The assistant then checks this in the recording, and its answer names the steps that show it.
+
+::: tip
+Write a limit that counts for many problems as a rule, not into each skill. Then you only change it in one place.
+:::
 
 ## Overview: start here {#knowledge-overview}
 
