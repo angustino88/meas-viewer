@@ -2194,6 +2194,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .code-dialog .code-add p { margin: 0; }
 .code-dialog .code-add label { display: grid; gap: 3px; }
 .code-from { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 8px 0 10px; }
+.code-choose + .notice, .code-choose + p + .notice { margin-top: 10px; }
 .code-choose { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; height: min(64vh, 640px); }
 .code-tree-side { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 .code-tree-tools { display: flex; align-items: center; gap: 6px; }
@@ -2233,6 +2234,7 @@ kbd { min-width: 22px; padding: 0 5px; background: var(--plot); border: 1px soli
 .code-patterns .tag button { flex: none; width: 20px; height: 20px; padding: 0; background: none; border: 0; color: var(--text-2); }
 .code-patterns .tag button:hover { color: var(--text); }
 .code-patterns input { flex: 1; min-width: 110px; height: 24px; padding: 0 5px; background: none; border: 0; outline: 0; }
+.code-missing { max-height: 110px; margin: 4px 0 0; padding-left: 18px; overflow: auto; font-weight: 400; }
 .code-types { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .code-types > span { flex-basis: 100%; }
 .code-types button { height: 24px; padding: 0 7px; }

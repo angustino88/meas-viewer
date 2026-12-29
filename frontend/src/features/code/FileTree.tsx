@@ -16,10 +16,11 @@ interface Props {
   tick: (to: Paths) => void
   rules: Rules
   exclude: (pattern: string, on: boolean) => void
+  modules: ReadonlyMap<string, string> // folders that are repositories of their own, with their addresses
 }
 
 /** The folders and files of a repository, to tick what is imported. What the rules leave out stays visible, with the reason. */
-export function FileTree({ root, name, start, ticked, tick, rules, exclude }: Props) {
+export function FileTree({ root, name, start, ticked, tick, rules, exclude, modules }: Props) {
   const id = useId()
   const box = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState<Paths>(() => new Set(['', start, ...above(start)]))
@@ -92,6 +93,7 @@ export function FileTree({ root, name, start, ticked, tick, rules, exclude }: Pr
             const { total, some, checked, partly } = stateOf(row)
             const rule = path ? fitting(rules.exclude, path) : undefined, own = patternFor(path)
             const isOpen = !!folder && (open.has(path) || !!text)
+            const module = folder && [path, ...above(path)].slice(0, row.name.split('/').length).find((p) => modules.has(p)) // one line can have several folders
             return (
               <div key={path} id={`${id}-${index}`} role="treeitem" aria-level={depth + 1} aria-expanded={folder ? isOpen : undefined} aria-checked={partly ? 'mixed' : checked} aria-label={row.name} aria-disabled={!total}
                 className={`code-row${total ? '' : ' left-out'}${index === at ? ' active' : ''}`} style={{ transform: `translateY(${y}px)` }} title={path || name} onClick={() => { setActive(path); if (folder) turn(row) }}>
@@ -100,6 +102,7 @@ export function FileTree({ root, name, start, ticked, tick, rules, exclude }: Pr
                 <input type="checkbox" tabIndex={-1} aria-label={`Import ${row.name}`} disabled={!total} checked={checked} ref={(x) => { if (x) x.indeterminate = partly }} onClick={(e) => { e.stopPropagation(); setActive(path) }} onChange={() => toggle(row)} />
                 <Icon name={folder ? 'folder' : 'file'} size={15} />
                 <span className="name"><Marked name={row.name} text={text} /></span>
+                {module && <span className="tag" title={`A repository of its own: ${modules.get(module)}`}>submodule</span>}
                 <span className="row-actions" onClick={(e) => e.stopPropagation()}>
                   {folder && path && total > 0 && <button type="button" tabIndex={-1} title="Tick this folder, and nothing else" onClick={() => tick(new Set(filesIn(folder)))}>Only this</button>}
                   {path && (rules.exclude.includes(own) ? <button type="button" tabIndex={-1} title="Take it out of the list “Exclude”" onClick={() => exclude(own, false)}>Include</button>

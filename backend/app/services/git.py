@@ -22,7 +22,7 @@ from app.core.tls import tls_bundle
 from app.services.errors import ServiceError
 
 MOST_LOADED = 500_000_000  # bytes on the disk, for one repository
-LONGEST = 540  # seconds for all together. Nginx waits for 600
+LONGEST = 540  # seconds for git. Nginx waits for 900, because the files are read after it
 FIRST_ANSWER = 60  # seconds. If a firewall swallows the question, git itself waits for minutes
 _AT_ONCE = 10_000  # files in one question to the server
 _BLOCK = 1 << 20
@@ -42,15 +42,18 @@ class Refs:
 @dataclass
 class Tree:
     files: list[tuple[str, str]] = field(default_factory=list)  # path and number
-    others: list[str] = field(default_factory=list)  # paths of other repositories (submodules)
+    # Path and commit of the repositories inside of it (submodules)
+    others: list[tuple[str, str]] = field(default_factory=list)
 
 
 class Git:
-    """One bare repository in the empty folder `work`, which has to be deleted afterwards"""
+    """One bare repository in the empty folder `work`, which has to be deleted afterwards. That of a
+    submodule is in a folder inside of the one of `whole`, and shares its time and its space."""
 
-    def __init__(self, address: str, user: str, token: str, work: Path):
+    def __init__(self, address: str, user: str, token: str, work: Path, whole: Git | None = None):
         self.work, self.repository = work, work / "repository"
-        self.end = time.monotonic() + LONGEST
+        self.measured: Path = whole.measured if whole else work
+        self.end: float = whole.end if whole else time.monotonic() + LONGEST
         self.environment = _environment(user, token, work)
         self._run("init", "--quiet", "--bare", str(self.repository), there=False)
         self._run("remote", "add", "origin", address)
@@ -87,8 +90,26 @@ class Git:
                 if about.startswith(b"100"):  # no links
                     found.files.append((name, about.split()[2].decode()))
                 elif about.startswith(b"160000"):
-                    found.others.append(name)
+                    found.others.append((name, about.split()[2].decode()))
         return found
+
+    def addresses(self, number: str) -> dict[str, str]:
+        """Of the submodules, by their paths. `number`: that of the file .gitmodules"""
+        self.load([number])
+        if self.sizes([number])[0] > 1_000_000:
+            return {}
+        try:
+            with self._output("config", "--blob", number, "-z", "--list") as out:
+                lines = out.read().decode("utf-8", "replace").split("\0")
+        except GitError:  # it has mistakes
+            return {}
+        values = dict(line.split("\n", 1) for line in lines if "\n" in line)
+        return {
+            path: values[f"{key.removesuffix('.path')}.url"]
+            for key, path in values.items()
+            if re.fullmatch(r"submodule\..*\.path", key, re.DOTALL)
+            and f"{key.removesuffix('.path')}.url" in values
+        }
 
     def load(self, numbers: Iterable[str]) -> None:
         """What is in these files, from the server"""
@@ -99,6 +120,14 @@ class Git:
                     "-c", "fetch.negotiationAlgorithm=noop", "fetch", "--quiet", "--no-tags",
                     "--no-write-fetch-head", "--filter=blob:none", "--stdin", "origin", given=asked,
                 )  # fmt: skip
+
+    def sizes(self, numbers: list[str]) -> list[int]:
+        """Of files that are loaded, in the same order"""
+        with (
+            self._list(numbers) as asked,
+            self._output("cat-file", "--batch-check=%(objectsize)", given=asked) as out,
+        ):
+            return [int(line) for line in out.read().split(b"\n") if line]
 
     def read(self, numbers: list[str]) -> Iterator[tuple[int, Iterator[bytes]]]:
         """The size and the blocks of each file, in the same order. They are only there until the
@@ -155,10 +184,10 @@ class Git:
                 errors.seek(0)
                 raise GitError(errors.read().decode("utf-8", "replace"))
 
-    def _output(self, *words: str, seconds: float = math.inf) -> IO[bytes]:
+    def _output(self, *words: str, given=None, seconds: float = math.inf) -> IO[bytes]:
         out = tempfile.TemporaryFile(dir=self.work)
         try:
-            self._run(*words, out=out, seconds=seconds)
+            self._run(*words, given=given, out=out, seconds=seconds)
         except BaseException:
             out.close()
             raise
@@ -167,7 +196,7 @@ class Git:
 
     def _check_size(self) -> None:
         size = 0
-        for folder, _, names in os.walk(self.repository):
+        for folder, _, names in os.walk(self.measured):
             for name in names:
                 try:
                     size += os.stat(os.path.join(folder, name)).st_size

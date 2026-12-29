@@ -41,7 +41,7 @@ log = logging.getLogger(__name__)
 MOST_VERSIONS = 50  # of a workspace
 MOST_SHARES = 50  # workspaces, of a project
 MOST_FILES = 50_000  # of a version
-MOST_TEXT = 100_000_000  # bytes of a version
+MOST_TEXT = 500_000_000  # bytes of a version. Reading them takes some 100 s
 MOST_FILE = 2_000_000  # bytes. Longer ones are tables that a tool has written
 MOST_AT_ONCE = 50_000_000  # bytes of a request
 UNFINISHED = timedelta(hours=24)
@@ -289,9 +289,8 @@ def add_files(
             if x.files > MOST_FILES:
                 raise ServiceError(413, f"A version can have {MOST_FILES:,} files.")
             if x.size_bytes > MOST_TEXT:
-                raise ServiceError(
-                    413, f"A version can have {MOST_TEXT // 1_000_000} MB of source files."
-                )
+                raise ServiceError(413, f"A version can have {MOST_TEXT // 1_000_000} MB of source "
+                                        "files. Leave out what you do not need.")  # fmt: skip
             lines += text.count("\n") + 1
             if path.rpartition(".")[2].lower() not in code_scan.CODE:
                 continue
@@ -335,6 +334,7 @@ def finish(storage: LocalStorage, x: CodeVersion) -> None:
         db.execute("CREATE INDEX by_name ON functions (name)")
         db.execute("CREATE INDEX by_file ON functions (file, start)")
         db.execute("CREATE INDEX constant ON constants (name)")
+        db.execute("CREATE INDEX constant_by_file ON constants (file)")
         seen: set[str] = set()
         for path, text in db.execute("SELECT path, text FROM files"):
             if path.rpartition(".")[2].lower() in code_scan.CODE:
