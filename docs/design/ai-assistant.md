@@ -551,7 +551,7 @@ In a test, the assistant does not get what would tell the answer: cases from the
 | `Collect.tsx`, `asking.ts` | **This was it** and its **Undo**, **It was something else**, **Keep** and **No**, and the card **What was it?** |
 | `EntryForm.tsx` | The form of a case, rule or term, **What proves it**, the proposals of the AI |
 | `KnowledgeDialog.tsx`, `Overview.tsx`, `Archive.tsx`, `Standard.tsx` | The parts of **Knowledge** |
-| `SkillPages.tsx`, `skills.ts` | The list of skills, one skill, the choice in a new question, import and files |
+| `SkillPages.tsx`, `skills.ts`, `skill-template.md` | The list of skills, one skill, the choice in a new question, import and files, and the template to download |
 | `Domains.tsx` | The list of domains, **Sort with AI**, and the field **Domain** |
 | `KnownProblems.tsx` | Solved cases whose pattern is in the open recording |
 | `assistant.ts` | Asks for the state, and does the steps with an own token |

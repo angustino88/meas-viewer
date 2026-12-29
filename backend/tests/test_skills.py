@@ -2,6 +2,7 @@
 
 import json
 import re
+from pathlib import Path
 
 import pytest
 import yaml
@@ -20,6 +21,7 @@ from app.services.errors import ServiceError
 from app.services.skills import State
 
 SKILLS, KNOWLEDGE = f"{API}/skills", f"{API}/knowledge"
+TEMPLATE = Path(__file__).parents[2] / "frontend/src/features/assistant/skill-template.md"
 BRAKE = {
     "kind": "skill",
     "title": "Soft pedal",
@@ -361,6 +363,28 @@ def test_a_skill_of_meadas_as_a_file_and_back(client, name):
     of = skills.built_in()[name]
     assert r["name"] == f"{name}.md"
     assert (x.title, x.area, x.texts) == (of.title, of.area, of.texts)
+
+
+def test_the_template_to_download(client):
+    text = TEMPLATE.read_text("utf-8")
+    head = yaml.safe_load(text.split("---")[1])
+    x = skills.read(text)
+    assert (head["title"], head["description"]) == (x.title, x.texts["when"])
+    assert all(x.texts.values()), "every part is there, with the name that Meadas knows"
+    assert "#" not in "".join(x.texts.values()), "what is only for people is left out"
+    # Its list of steps is the same as next to the form.
+    lines = " ".join(line.strip("# ") for line in text.splitlines() if line.startswith("#"))
+    every, of_code = re.search(
+        r"For all skills: (.+?) Only for source code: (.+?)  ", lines
+    ).groups()  # fmt: skip
+    steps = client.get(SKILLS).json()["actions"]
+    assert every.split(", ") == [y["title"] for y in steps if not y["code"]]
+    assert of_code.split(", ") == [y["title"] for y in steps if y["code"]]
+    assert set(re.findall(r"\*\*(.+?)\*\*", x.texts["steps"])) <= set(every.split(", "))
+    for limit in (skills.MOST_WHEN, skills.MOST_LETTERS):
+        assert f"up to {limit:,} letters" in lines
+    entry = send(client, text, name="Meadas skill template.md")
+    assert entry["title"] == head["title"] and entry["tags"] == [] and entry["details"]["draft"]
 
 
 def test_a_file_of_another_tool(client):

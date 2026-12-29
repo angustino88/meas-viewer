@@ -2184,6 +2184,17 @@ Everybody who can edit the workspace can do this.
 Keep it short. The AI reads all of it again with each step, so 1,000 to 2,000 letters work better than a long text. 6,000 are the limit. Names of your signals and your limits help most.
 :::
 
+**Write a skill as a file**
+
+You can also write a skill in an editor, without Meadas. This helps colleagues who do not work with it, or when you want to keep your skills with your source code.
+
+1. Click **Skills**, and then **Download template**. You get a Markdown file (.md) with all parts of a skill, what to write into each, and the names of all steps of the assistant.
+2. Open it in any text editor, and replace the texts. Keep the headings. The lines at the top that begin with `#` are only for you: Meadas leaves them out.
+3. Click **Skills**, then **Import files**, and choose the file. You can choose several at once.
+4. Each one is a **Draft**. Read it, try it as above, and click **Use it for everybody**.
+
+Files with the name `SKILL.md` from other AI tools work too. Only their text is taken, not the scripts that some of them have.
+
 **Change a skill that comes with Meadas**
 
 You cannot change it, but you can have your own version, for example with the names of your signals.
@@ -2199,8 +2210,6 @@ A skill does not fit to your work at all? Open it and click **Switch off**. This
 1. Open the skill, and click **Save as file**. You get a Markdown file (.md).
 2. In the other workspace, click **Skills**, then **Import files**, and choose one or more files.
 3. Each one is a draft there. Read it before you click **Use it for everybody**.
-
-You can also write such a file in an editor, and keep it with your source code. Files with the name `SKILL.md` from other AI tools work too. Only their text is taken, not the scripts that some of them have.
 
 **Good to know**
 
@@ -2274,6 +2283,8 @@ Some colleagues do not work with Meadas, or have no connection to it. They can w
 ::: note
 You can also add the filled in file with **Add documents**. Then the search and the assistant find its text, but it is a document: it has no pattern, so Meadas does not suggest it by itself. Delete the examples first.
 :::
+
+For [skills](#knowledge-skills), there is another template: click **Skills**, and then **Download template**. Meadas can import it, so nobody has to copy the texts.
 
 ## Add many documents {#knowledge-many}
 

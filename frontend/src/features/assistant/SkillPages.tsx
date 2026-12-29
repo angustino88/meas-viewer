@@ -9,6 +9,7 @@ import { useAi } from '../analysis/ai'
 import { useAssistant } from './assistant'
 import type { Fill } from './EntryForm'
 import { count, date, type KnowledgeView } from './KnowledgeDialog'
+import template from './skill-template.md?raw'
 import { AREA_NAMES, AREAS, choosable, importSkills, lettersOf, partsOfText, refreshSkills, SKILL, STATES, trySkill, usageOf, useSkills } from './skills'
 
 type Go = (view: KnowledgeView) => void
@@ -42,6 +43,7 @@ export function SkillList({ space, edit, go }: { space: string; edit: boolean; g
         <p className="question-actions">
           <button type="button" onClick={() => go({ show: 'form', fill: { kind: 'skill', title: '', area: 'recording', draft: true } })}><Icon name="plus" /> New skill</button>
           <button type="button" title="Markdown files (.md) of another workspace, or in the format SKILL.md of other tools. Each becomes a draft" disabled={add.isPending} onClick={choose}><Icon name="upload" /> Import files</button>
+          <button type="button" title="A Markdown file with all parts of a skill and what to write into each, to write one in an editor. Then import it" onClick={() => download(new Blob([template], { type: 'text/markdown' }), 'Meadas skill template.md')}><Icon name="download" /> Download template</button>
         </p>
       )}
       {error && <Notice tone="error">{error.message}</Notice>}
