@@ -109,9 +109,9 @@ export function lookingAt(): Pick<AnalysisInput, 'signals' | 'beside' | 'start_n
   return { signals: ids, ...beside, ...(part && { start_ns: start, end_ns: end }) }
 }
 
-export async function askAssistant(measurementId: string, workspace: string | null, question: string, code?: string) {
+export async function askAssistant(measurementId: string, workspace: string | null, question: string, code: string[] = []) {
   const tags = (workspace && useAssistantTags.getState()[workspace]) || []
-  const now = await api.startAnalysis(measurementId, { question: question.trim(), where: useAiWhere.getState().where, tags, ...(code && { code }), ...lookingAt() })
+  const now = await api.startAnalysis(measurementId, { question: question.trim(), where: useAiWhere.getState().where, tags, ...(code.length > 0 && { code: code[0], more_code: code.slice(1) }), ...lookingAt() })
   keep(measurementId, now)
   useAssistant.setState({ shown: now.id, question: '' })
 }

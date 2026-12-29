@@ -207,7 +207,7 @@ function Add({ space, files, done }: { space: string; files: File[]; done: () =>
     e.preventDefault()
     if (!ready) return
     // The new version is the one that people want to ask about.
-    void importCode(space, found.files, { project: about.project.trim(), version: about.version.trim() }).then((x) => { if (x) chooseCode(space, x.id) })
+    void importCode(space, found.files, { project: about.project.trim(), version: about.version.trim() }).then((x) => { if (x) chooseCode(space, x) })
     done()
   }
   const left = [found.others && `${formatCount(found.others)} that are no source files`, found.secret && `${formatCount(found.secret)} that could have passwords or keys in them`, found.large && `${formatCount(found.large)} larger than 2 MB`].filter(Boolean)

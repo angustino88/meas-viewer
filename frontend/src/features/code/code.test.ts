@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { AiState, Analysis, CodeChange, CodeLink, CodeVersion, LogicCheck, Rule, Setters, SetterState } from '../../api/types'
 import { reportPage } from '../assistant/report'
-import { batches, byProject, changeSays, guess, isAbout, howKnown, importCode, importRepository, left, linkOf, nameIn, ruleSays, signalsIn, versionsBefore, stopImport, usable, useImporting, whyNoCode, whyUnknown } from './code'
+import { batches, byProject, changeSays, guess, isAbout, howKnown, importCode, importRepository, namesOf, placeIn, withCode, left, linkOf, nameIn, ruleSays, signalsIn, versionsBefore, stopImport, usable, useImporting, whyNoCode, whyUnknown } from './code'
 
 const { api } = vi.hoisted(() => ({ api: { beginCode: vi.fn(), sendCode: vi.fn(), loadCode: vi.fn(), finishCode: vi.fn() } }))
 vi.mock('../../api/client', () => ({ api, ApiError: Error }))
@@ -170,4 +170,28 @@ it('imports files of a repository, or says why not', async () => {
   expect(api.loadCode).toHaveBeenCalledTimes(2) // once each
   expect(useImporting.getState().now!.error).toBe('This is too large.')
   expect(api.finishCode).not.toHaveBeenCalled()
+})
+
+it('keeps one version of each project for a question', () => {
+  const v = (id: string, project: string, version = '1', home = 'w') => ({ id, project, version, home: { id: home, name: home } }) as CodeVersion
+  const [a1, a2, b, c, other] = [v('a1', 'A'), v('a2', 'A', '2'), v('b', 'B'), v('c', 'C'), v('x', 'A', '1', 'elsewhere')]
+  const all = [a1, a2, b, c, other]
+  expect(withCode([], a1, all)).toEqual(['a1'])
+  expect(withCode(['a1'], b, all)).toEqual(['a1', 'b'])
+  expect(withCode(['a1', 'b'], a2, all), 'another version takes its place').toEqual(['a2', 'b'])
+  expect(withCode(['a1', 'b'], c, all, 'a1')).toEqual(['c', 'b'])
+  expect(withCode(['a1', 'b'], b, all, 'a1'), 'never twice').toEqual(['b'])
+  expect(withCode(['a1'], other, all), 'the same name in another workspace is something else').toEqual(['a1', 'x'])
+  expect(withCode(['gone', 'a1'], b, all)).toEqual(['a1', 'b'])
+  expect(withCode(['a1'], b, []), 'the list is not known yet').toEqual(['a1', 'b'])
+  expect(withCode(['1', '2', '3', '4', '5'], b, []), 'no more than the server takes').toHaveLength(5)
+})
+
+it('finds the version that a place is in', () => {
+  const one = { id: 'a', project: 'Assist', version: '1', hidden: '' }
+  expect(placeIn(one, 'Fcw/Fcw.c')).toEqual({ id: 'a', name: 'Assist 1', path: 'Fcw/Fcw.c' })
+  const more = { ...one, folder: 'Assist', others: [{ id: 'b', project: 'Body control', version: '7', folder: 'Body_control' }] }
+  expect(namesOf(more)).toBe('Assist 1, Body control 7')
+  expect(placeIn(more, 'Body_control/Fcw/Fcw.c')).toEqual({ id: 'b', name: 'Body control 7', path: 'Fcw/Fcw.c' })
+  expect(placeIn(more, 'Assist/Fcw/Fcw.c').path).toBe('Fcw/Fcw.c')
 })

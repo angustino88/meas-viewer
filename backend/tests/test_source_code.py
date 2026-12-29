@@ -28,6 +28,8 @@ from app.domain.models import (
 from app.processing import code_rule, code_scan, code_writes
 from app.processing.formula import Series
 from app.services import code_changes, code_links, kept_analyses, source_code, workspaces
+from app.services.code_files import Several
+from app.services.errors import ServiceError
 from app.services.workspaces import EXAMPLES
 from app.storage.local import get_storage
 
@@ -270,7 +272,8 @@ def test_the_logic_is_calculated_on_the_recording(client, drives, code, endpoint
     ))  # fmt: skip
     a = run(client, drives["roadworks"], ask(client, drives["roadworks"], code=code["id"]))
     assert a["state"] == "done", a["error"]
-    assert a["code"] == {"id": code["id"], "project": "Assist", "version": "1.0", "hidden": ""}
+    assert a["code"] == {"id": code["id"], "project": "Assist", "version": "1.0", "folder": "",
+                         "others": [], "hidden": ""}  # fmt: skip
     found, read, _, checked = a["steps"][1:]
     assert "Com/Assist_Com.c, in Assist_SendStates (something is written here):" in found["text"]
     assert "AEB_TTC_BRAKE = (1.4f) (Cfg/Assist_Cfg.h:4)" in read["text"]
@@ -1025,7 +1028,7 @@ def test_the_assistant_compares_versions(client, drives, code, older, endpoint, 
     assert "constant FCW_TTC_EARLY changed: (2.7f) → (3.0f)" in every["text"]
     assert "- 10:   if (Sensors->RadarFailed && Sensors->CameraFailed)" in every["text"]
     assert "RadarFailed is S" in every["text"] and "Radar_Fail" in every["text"]
-    assert every["compared"] == {"id": older["id"], "version": "0.9"}
+    assert every["compared"] == {"id": older["id"], "version": "0.9", "of": code["id"]}
     assert "FCW_TTC_EARLY" not in some["text"] and "Fcw_HasFault" in some["text"]
     assert some["detail"] == "since 0.9, RadarFailed"
     assert "There is no version “7”, only 0.9." in wrong["text"]
@@ -1238,3 +1241,141 @@ def test_questions_with_shared_code(client, drives, entra, endpoint, allowed):  
     finally:
         with session_scope() as s:
             s.get_one(Measurement, m).workspace_id = before
+
+
+# ---------------------------------------------------------------- several projects in one question
+
+
+BODY = {
+    "Fcw/Fcw.c": """#include "Lamp.h"
+static uint8 Fcw_State_en = LAMP_OFF;
+void Lamp_Main(void)
+{
+  if (Aeb_IsAllowed(Level_en)) { Fcw_State_en = LAMP_ON; }
+}
+""",
+    "Lamp.h": "#define LAMP_OFF 0\n#define LAMP_ON 1\n#define FCW_TTC_EARLY (9.9f)\n",
+}
+
+
+@pytest.fixture
+def lamps(client, code):
+    """Another control unit, with a file and a variable that have the same names as in the first"""
+    x = send(client, [(f"body/{p}", t.encode()) for p, t in BODY.items()], "Body control", "7")
+    yield x
+    client.delete(f"{API}/code/{x['id']}")
+
+
+def test_several_projects_are_like_folders(client, code, lamps):
+    one, two = (get_storage().code_path(x["id"]) for x in (code, lamps))
+    both = Several((("Assist", one), ("Body", two)))
+    found = source_code.search(both, "Fcw_State_en")
+    assert {x.path.partition("/")[0] for x in found.places} == {"Assist", "Body"}
+    assert ("Body/Fcw/Fcw.c", "Lamp_Main") in {(x.path, x.function) for x in found.places}
+    # Who calls a function can be in the other repository.
+    x = source_code.read(both, "Aeb_IsAllowed", 5000)
+    assert x.path == "Assist/Aeb/Aeb.c" and "ASSIST_ACTIVE" in {n for n, *_ in x.constants}
+    assert ("Lamp_Main", "Body/Fcw/Fcw.c:5") in x.callers
+    x = source_code.read(both, "Body/Fcw/Fcw.c:5", 5000)
+    assert x.function == "Lamp_Main" and ("LAMP_ON", "1", "Body/Lamp.h:2") in x.constants
+    assert source_code.read(both, "Lamp.h:1", 5000).path == "Body/Lamp.h", "only one has it"
+    with pytest.raises(ServiceError, match="Which one: Assist/Fcw/Fcw.c, Body/Fcw/Fcw.c"):
+        source_code.read(both, "Fcw.c:1", 5000)
+    every = source_code.setters(both, "Fcw_State_en").rows
+    own = source_code.setters(both, "Fcw_State_en in Body/Fcw/Fcw.c").rows
+    alone = source_code.setters(one, "Fcw_State_en").rows
+    assert len(every) == len(alone) + 1 and [x.write.value for x in own] == ["LAMP_ON"]
+    assert [x.number for x in every] == list(range(1, len(every) + 1))
+    assert source_code.line_of(both, "Body/Lamp.h", 1) == "#define LAMP_OFF 0"
+    similar = source_code.search(both, "FCW_Early_TTC").similar
+    assert similar["FCW_Early_TTC"].count("FCW_TTC_EARLY") == 1, "each name once"
+
+
+def test_one_question_about_several_projects(client, drives, code, older, lamps, endpoint, allowed):
+    m = drives["country_road"]
+    radar = line("Fcw/Fcw.c", "RadarFailed ||")
+    endpoint.says(
+        action("read_code", text="Fcw_HasFault"),
+        action("find_in_code", text="Fcw_State_en"),
+        action("compare_code"),
+        action("compare_code", value="Assist 0.9", text="RadarFailed"),
+        action("compare_code", value="Body_control 3"),
+        lambda: action("check_logic", start_s=62, checks=[
+            {"place": f"Assist/{radar}", "formula": "Radar_Fail == 1"}]),
+        FINISH,
+        report(causes=[{"title": "The radar", "likelihood": "high", "evidence": ["E6"],
+                        "area": "software", "places": [f"Assist/{radar}"]}]),
+    )  # fmt: skip
+    more = [lamps["id"]]
+    a = run(client, m, ask(client, m, code=code["id"], more_code=more, question="Why?"))
+    assert a["state"] == "done", a["error"]
+    assert [a["code"]["folder"], *(x["folder"] for x in a["code"]["others"])] == [
+        "Assist", "Body_control"]  # fmt: skip
+    first = endpoint.question(0)
+    assert "Source code: Body control, version 7, in the folder Body_control/." in first
+    assert "the one right before first: Assist 0.9." in first
+    read, found, only, some, wrong, checked = a["steps"]
+    assert read["places"][0]["path"] == "Assist/Fcw/Fcw.c"
+    # The code of Assist says which signal it is. That says nothing about the other project.
+    assert "RadarFailed is S" in read["text"].replace(" in Assist/", "")
+    assert "Body_control/Fcw/Fcw.c, in Lamp_Main" in found["text"]
+    assert "Fcw_State_en in Assist/" in found["text"]
+    assert only["compared"]["of"] == code["id"], "only one of them has another version"
+    assert some["places"][0]["path"] == "Assist/Fcw/Fcw.c"
+    assert "in Assist from version 0.9 to 1.0" in some["text"]
+    assert "There is no version “Body_control 3”, only Assist 0.9." in wrong["text"]
+    assert checked["logic"][0]["code"].startswith("return (boolean)(Sensors->RadarFailed")
+    path, number = radar.split(":")
+    place = {"path": f"Assist/{path}", "line": int(number)}
+    assert a["result"]["causes"][0]["places"] == [place]
+
+    # Nothing of it stays when one of them is deleted, also not when it is the second one.
+    assert client.delete(f"{API}/code/{lamps['id']}").status_code == 204
+    a = client.get(url(m, a["id"])).json()
+    assert a["code"]["hidden"] == source_code.DELETED
+    with session_scope() as s:
+        x = s.get_one(Analysis, a["id"])
+        assert "Sensors->RadarFailed" not in json.dumps([x.steps, x.result])
+
+
+def test_which_projects_go_together(
+    client, drives, code, older, lamps, endpoint, allowed, monkeypatch
+):
+    m = drives["country_road"]
+
+    def refused(*ids):
+        body = {"question": "Why?", "code": ids[0], "more_code": ids[1:]}
+        r = client.post(f"{API}/measurements/{m}/ai/analyses", json=body)
+        assert r.status_code in (400, 404), r.text
+        return r.json()["detail"]
+
+    assert "one version of each project" in refused(code["id"], older["id"])
+    assert refused(code["id"], "c" * 32)
+    same = send(client, [("x/a.c", b"int a;")], "Body-control!", "1")
+    monkeypatch.setattr(source_code, "MOST_TOGETHER", 2)
+    assert "can use 2 projects" in refused(code["id"], lamps["id"], same["id"])
+    monkeypatch.undo()
+    monkeypatch.setattr(get_settings(), "ai_source_code", "server")
+    third = send(client, [("x/a.c", b"int a;")], "Body(control", "1")
+    with session_scope() as s:
+        user = s.get_one(CodeVersion, code["id"]).added_by
+        ids, where = [lamps["id"], third["id"], lamps["id"]], code["home"]["id"]
+        kept = source_code.for_question(s, user, ids, where)
+        folders = [x["folder"] for x in source_code.chosen({"code": kept})]
+        assert folders == ["Body_control", "Body_control_2"], "each one once, with its own folder"
+    for x in (same, third):
+        client.delete(f"{API}/code/{x['id']}")
+
+
+def test_links_count_in_their_project(client, drives, code, lamps):
+    with session_scope() as s:
+        x = s.get_one(CodeVersion, code["id"])
+        found = code_links.of_recording(
+            s, x, get_storage().code_path(x.id), [drives["country_road"]]
+        )
+        every = code_links.within("Assist", found)
+    everywhere = next(x for x in found if not x.path)
+    where = everywhere.name, "Assist/any/File.c", everywhere.function
+    assert code_links.of(every, *where).signal == everywhere.signal
+    assert code_links.of(every, everywhere.name, "Body/any/File.c", everywhere.function) is None
+    assert all(x.place.startswith("Assist/") for x in every if x.place)

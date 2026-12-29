@@ -80,7 +80,8 @@ def ask(measurement_id: str, body: AnalysisIn, s: Db, user: CurrentUser) -> Anal
     m = ready_measurement(s, measurement_id, user)
     a = agent.start(
         s, user, m, body.question, body.where, body.tags, body.signals, body.start_ns, body.end_ns,
-        body.code, agent.beside(s, user, m, [x.model_dump() for x in body.beside]),
+        [x for x in (body.code, *body.more_code) if x],
+        agent.beside(s, user, m, [x.model_dump() for x in body.beside]),
     )  # fmt: skip
     s.commit()
     return AnalysisOut(**_whole(s, m, a, user))

@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { create } from 'zustand'
 import { api } from '../../api/client'
 import { queryClient } from '../../api/queryClient'
-import type { AiState, CauseArea, CodeChange, CodeLink, CodeVersion, LogicCheck, Rule, SetterState, Setters } from '../../api/types'
+import type { AiState, Analysis, CauseArea, CodeChange, CodeLink, CodeVersion, LogicCheck, Rule, SetterState, Setters } from '../../api/types'
 import { formatCount, formatSeconds } from '../../shared/format'
 import { onSetting, readSetting, saveSetting } from '../../shared/settings'
 import { persist } from '../files/transfer'
@@ -25,15 +25,24 @@ const codeKey = (workspace: string) => ['code', workspace]
 export const useCode = (workspace: string, enabled = true) => useQuery({ queryKey: codeKey(workspace), queryFn: () => api.code(workspace), staleTime: 0, enabled })
 /** In other workspaces, and this person can share it with this one */
 export const useElsewhere = (workspace: string, enabled: boolean) => useQuery({ queryKey: [...codeKey(workspace), 'elsewhere'], queryFn: () => api.codeElsewhere(workspace), staleTime: 0, enabled })
-/** Its project can be used here too, after a question: more people can read it then. The assistant takes this version next. */
-export async function bringCode(x: CodeVersion, space: { id: string; name: string }) {
+/** Its project can be used here too, after a question: more people can read it then. The assistant takes this version next, `instead` of another one if there is one. */
+export async function bringCode(x: CodeVersion, space: { id: string; name: string }, instead?: string) {
   if (!confirm(`Use ${nameOf(x)} from “${x.home.name}” in “${space.name}” too? Everybody who can edit “${space.name}” can then read all versions of ${x.project}, also later ones.`)) return
   await api.shareCode(x.id, space.id)
   await queryClient.invalidateQueries({ queryKey: ['code'] })
-  chooseCode(space.id, x.id)
+  chooseCode(space.id, x, instead)
 }
 export const count = (n: number, one: string, more = `${one}s`) => `${formatCount(n)} ${n === 1 ? one : more}`
 export const nameOf = (x: { project: string; version: string }) => `${x.project} ${x.version}`
+
+type Used = NonNullable<Analysis['code']>
+/** All versions that a question has used */
+export const namesOf = (x: Used) => [x, ...(x.others ?? [])].map(nameOf).join(', ')
+/** In which of them a file is, and its path there. With several, a path begins with the folder of its version. */
+export function placeIn(code: Used, path: string): { id: string; name: string; path: string } {
+  const x = [code, ...(code.others ?? [])].find((o) => o.folder && path.startsWith(`${o.folder}/`))
+  return x ? { id: x.id, name: nameOf(x), path: path.slice(x.folder!.length + 1) } : { id: code.id, name: nameOf(code), path }
+}
 
 export const AREAS: Record<CauseArea, string> = { software: 'Software', calibration: 'Calibration', vehicle: 'Vehicle or wiring', bus: 'Bus or database', design: 'Works as designed' }
 export const LOGIC: Record<LogicCheck['state'], string> = { true: 'True', false: 'False', unclear: 'Unclear', unknown: 'Not known' }
@@ -131,20 +140,38 @@ export async function showInCode(version: CodeVersion, recording: string, signal
   openCode({ show: 'code', id: version.id, name: nameOf(version), text: signal.name, ...(found && { named: { name: found.name, path: found.path || found.place.split(':')[0]!, line: 1 } }) })
 }
 
-/** Which version the assistant uses, by the workspace. Kept, because people stay with their project for long. */
-function savedChoice(): Record<string, string> {
+/** The most projects in one question, as on the server */
+export const MOST_CODES = 5
+/** Which versions the assistant uses, by the workspace: one of each project. Kept, because people stay with their projects for long. */
+type Choice = Record<string, string[]>
+function savedChoice(): Choice {
   const x = readSetting('assistant-code')
   if (!x || typeof x !== 'object') return {}
-  return Object.fromEntries(Object.entries(x).filter(([, id]) => typeof id === 'string')) as Record<string, string>
+  const all = Object.entries(x).map(([space, ids]) => [space, [ids].flat().filter((id) => typeof id === 'string')] as const) // it was one text before
+  return Object.fromEntries(all.filter(([, ids]) => ids.length))
 }
 export const useCodeChoice = create(savedChoice)
 onSetting('assistant-code', () => useCodeChoice.setState(savedChoice(), true))
-export function chooseCode(workspace: string, id: string) {
+function setChoice(workspace: string, ids: string[]) {
   const { [workspace]: _, ...others } = useCodeChoice.getState()
-  const next = id ? { ...others, [workspace]: id } : others
+  const next = ids.length ? { ...others, [workspace]: ids } : others
   useCodeChoice.setState(next, true)
   saveSetting('assistant-code', next)
 }
+
+/** One version more, at the place of the one that it replaces: `instead`, or another version of its project. `all`: those that are still there, or nothing if they are not known */
+export function withCode(ids: string[], x: CodeVersion, all: CodeVersion[], instead?: string): string[] {
+  const chosen = ids.filter((id) => !all.length || id === instead || all.some((v) => v.id === id))
+  const same = chosen.find((id) => all.some((v) => v.id === id && projectOf(v) === projectOf(x)))
+  const at = chosen.indexOf(instead ?? same ?? '')
+  if (at < 0) return chosen.length < MOST_CODES ? [...chosen, x.id] : chosen
+  return chosen.map((id, i) => (i === at ? x.id : id)).filter((id, i) => i === at || (id !== same && id !== x.id))
+}
+export function chooseCode(workspace: string, x: CodeVersion, instead?: string) {
+  const all = queryClient.getQueryData<CodeVersion[]>(codeKey(workspace)) ?? []
+  setChoice(workspace, withCode(useCodeChoice.getState()[workspace] ?? [], x, all, instead))
+}
+export const leaveCode = (workspace: string, id: string) => setChoice(workspace, (useCodeChoice.getState()[workspace] ?? []).filter((x) => x !== id))
 
 // ---- Import
 

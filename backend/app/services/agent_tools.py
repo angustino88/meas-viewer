@@ -16,8 +16,8 @@ import math
 import re
 import tempfile
 from collections import Counter
-from collections.abc import Callable, Collection, Iterable
-from dataclasses import dataclass, field
+from collections.abc import Callable, Collection, Iterable, Sequence
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 from itertools import groupby
 from pathlib import Path
@@ -63,6 +63,7 @@ from app.services import (
     source_code,
 )
 from app.services.ai_signals import Text
+from app.services.code_files import Code, Several
 from app.services.errors import ServiceError
 from app.storage.local import LocalStorage
 
@@ -178,18 +179,18 @@ class Tools:
         memo: dict,
         tags: Collection[str] = (),
         testing: bool = False,
-        code: Path | None = None,
+        versions: Sequence[tuple[str, CodeVersion]] = (),
         read: Collection[tuple[str, int, int]] = (),
         listed: Collection[str] = (),
-        version: CodeVersion | None = None,
         beside: Collection[Beside] = (),
     ):
         self.s, self.m, self.storage, self.memo = s, m, storage, memo
         self.workspace_id = workspace_id  # None: this user cannot see what else is in it
         self.tags = tags  # of the knowledge that may be used
-        self.code, self.has_read = code, read  # the source code, and which lines the AI has seen
+        # The source code, each with its folder. One alone has none.
+        self.versions = versions
+        self.has_read = read  # which lines of it the AI has seen
         self.listed = listed  # names whose places it knows
-        self.version = version  # of the source code
         self._links: list[code_links.Link] | None = None  # of its variables
         # In a test, a case from this recording would tell the answer
         self.without = m.id if testing else None
@@ -1005,18 +1006,23 @@ class Tools:
 
     # ------------------------------------------------------------ the source code
 
-    def _code(self) -> Path:
-        if self.code is None:
+    def _code(self) -> Code:
+        if not self.versions:
             raise ServiceError(400, "No source code was chosen for this question.")
-        return self.code
+        parts = tuple((folder, self.storage.code_path(x.id)) for folder, x in self.versions)
+        return Several(parts) if len(parts) > 1 else parts[0][1]
 
     def _linked(self, lines: list[tuple[str, str, str]]) -> list[str]:
         """Which signals the variables in these lines are: of each its file, function and text"""
-        if self.version is None:
+        if not self.versions:
             return []
         if self._links is None:
-            every = code_links.of_recording(self.s, self.version, self._code(), self.ids)
-            self._links = [x for x in every if x.signal]
+            self._links = []
+            for folder, version in self.versions:
+                path = self.storage.code_path(version.id)
+                every = code_links.of_recording(self.s, version, path, self.ids)
+                every = code_links.within(folder, every) if folder else every
+                self._links += [x for x in every if x.signal]
         found: dict[str, None] = {}
         known = {x.name for x in self._links}
         for path, function, text in lines:
@@ -1076,20 +1082,13 @@ class Tools:
     def compare_code(self, text: str, version: str, letters: int) -> Result:
         """What has changed since another version of the project, first in a list, and then the
         lines, as long as there is room for them"""
-        self._code()
-        others = code_changes.before(self.s, self.version)
-        if not others:
-            raise ServiceError(400, f"There is no other version of {self.version.project}.")
-        wanted = version.strip().casefold()
-        other = next((x for x in others if x.version.casefold() == wanted), None)
-        if wanted and not other:
-            there = ", ".join(x.version for x in others)
-            raise ServiceError(400, f"There is no version “{version[:50]}”, only {there}.")
-        other = other or others[0]
-        old = self.storage.code_path(other.id)
-        compared = {"id": other.id, "version": other.version}
-        found = code_changes.compare(old, self._code(), text)
-        what = f"from version {other.version} to {self.version.version}"
+        folder, own, other = self._two_versions(version)
+        old, new = self.storage.code_path(other.id), self.storage.code_path(own.id)
+        compared = {"id": other.id, "version": other.version, "of": own.id}
+        found = code_changes.compare(old, new, text)
+        what = f"from version {other.version} to {own.version}"
+        if folder:
+            what = f"in {folder} {what}"
         if not found.rows:
             about = f" with “{text.strip()[:100]}”" if text.strip() else ""
             return Result(f"Nothing{about} has changed {what}.", compared=compared)
@@ -1099,21 +1098,23 @@ class Tools:
         # Constants and functions can have an effect that is measured.
         rows = sorted(found.rows, key=lambda x: (x.what == "file", x.what == "function"))
         for x in rows:
-            told = _change_told(x)
+            told = _change_told(_in_folder(x, folder))
             if room - len(told) < letters // 3 and x is not rows[0]:
                 left = count - len(lines) + 1
                 lines.append(f"… and {left} more. Ask for a part with names in `text`.")
                 break
             room -= len(told) + 1
             lines.append(told)
-        links = self._linked([(x.path, x.name * (x.what == "function"), " ".join(x.names))
-                              for x in rows if x.path])  # fmt: skip
+        links = self._linked([
+            (_in_folder(x, folder).path, x.name * (x.what == "function"), " ".join(x.names))
+            for x in rows if x.path
+        ])  # fmt: skip
         room -= sum(map(len, links))
         places, left_out = [], 0
         for x in rows:
             if x.what == "constant" or (x.what == "file" and x.kind != "changed"):
                 continue
-            told = self._difference(old, x)
+            told = self._difference(old, new, x, folder)
             if len(told) > room:
                 left_out += 1
                 continue
@@ -1121,22 +1122,49 @@ class Tools:
             lines.append(told)
             if x.path and x.what == "function":
                 end = max(int(n) for n in re.findall(r"^[ +] (\d+):", told, re.MULTILINE))
-                places.append(_place(x.path, x.line, end, x.name))
+                places.append(_place(_in_folder(x, folder).path, x.line, end, x.name))
         if left_out:
             lines.append(f"There was no room for the lines of {left_out} of them. "
                          "Ask for one with its name in `text`.")  # fmt: skip
         return Result("\n".join([*lines, *links]), places=places, compared=compared)
 
-    def _difference(self, old: Path, x: code_changes.Change) -> str:
+    def _two_versions(self, wanted: str) -> tuple[str, CodeVersion, CodeVersion]:
+        """The folder and the version that was chosen, and the other one of the same project.
+        `wanted`: its number, with the project before it if several were chosen, or nothing"""
+        self._code()
+        every = [(folder, own, code_changes.before(self.s, own)) for folder, own in self.versions]
+        every = [x for x in every if x[2]]
+        if not every:
+            projects = " or ".join(own.project for _, own in self.versions)
+            raise ServiceError(400, f"There is no other version of {projects}.")
+        name = " ".join(wanted.split()).casefold()
+        if not name and len(every) == 1:
+            folder, own, others = every[0]
+            return folder, own, others[0]
+        found = [
+            (folder, own, x) for folder, own, others in every for x in others
+            if name in [f"{before}{x.version}".casefold()
+                        for before in ("", f"{own.project} ", f"{folder} ", f"{folder}/")]
+        ]  # fmt: skip
+        if len(found) == 1:
+            return found[0]
+        there = ", ".join(f"{folder} {x.version}".strip() for folder, _, some in every
+                          for x in some)  # fmt: skip
+        if not name or found:
+            raise ServiceError(400, f"Which one? Give one of these as `value`: {there}.")
+        raise ServiceError(400, f"There is no version “{wanted[:50]}”, only {there}.")
+
+    def _difference(self, old: Path, new: Path, x: code_changes.Change, folder: str) -> str:
         """The lines of a change, those of the old version with -, of the new one with +"""
+        shown = _in_folder(x, folder)
         try:
             rows = code_changes.difference(
-                old, self._code(), x.old_path, x.old_line, x.path, x.line, x.what == "file"
+                old, new, x.old_path, x.old_line, x.path, x.line, x.what == "file"
             )
         except ServiceError as e:
-            return f"{x.path or x.old_path}: {e.message}"
+            return f"{shown.path or shown.old_path}: {e.message}"
         lines = (f"{r.mark} {r.new if r.new is not None else r.old}: {r.text}" for r in rows)
-        return "\n".join([f"{x.name}, {x.path or x.old_path}:", *lines])
+        return "\n".join([f"{x.name}, {shown.path or shown.old_path}:", *lines])
 
     def line_that_was_read(self, text: str) -> tuple[str, int]:
         """The file and the line of a place. The AI can only speak of what it has seen."""
@@ -1546,6 +1574,14 @@ _KINDS = {"less": "the rule says yes, but it was not recorded",
 
 _ORIGINS = {"": "", "code": ", as in the code", "requirement": ", as in the requirement",
             "before": ", as it was in the version before"}  # fmt: skip
+
+
+def _in_folder(x: code_changes.Change, folder: str) -> code_changes.Change:
+    """With the paths that it has next to other versions"""
+    if not folder:
+        return x
+    return replace(x, path=x.path and f"{folder}/{x.path}",
+                   old_path=x.old_path and f"{folder}/{x.old_path}")  # fmt: skip
 
 
 def _change_told(x: code_changes.Change) -> str:

@@ -6,7 +6,6 @@ hand the value on. Last, a variable that was recorded with its own name, as XCP 
 """
 
 import re
-import sqlite3
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
@@ -17,6 +16,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.domain.models import ChannelGroup, CodeLink, CodeVersion, Signal, User
 from app.processing import code_scan
+from app.services.code_files import Database
 from app.services.errors import ServiceError
 from app.services.source_code import _Files, _open
 
@@ -101,11 +101,24 @@ def of_recording(s: Session, x: CodeVersion, code: Path, ids: list[str]) -> list
 
 def of(links: Iterable[Link], name: str, path: str, function: str) -> Link | None:
     """The one that counts for a name at a place"""
-    fitting = [x for x in links if x.name == name and x.path in ("", path)
+    fitting = [x for x in links if x.name == name and _is_in(path, x.path)
                and x.function in ("", function)]  # fmt: skip
     # What people say about the file is above what the code says about a function.
-    return max(fitting, key=lambda x: (x.how == PEOPLE, bool(x.function), bool(x.path)),
+    return max(fitting, key=lambda x: (x.how == PEOPLE, bool(x.function), x.path == path),
                default=None)  # fmt: skip
+
+
+def _is_in(path: str, where: str) -> bool:
+    return where in ("", path) or (where.endswith("/") and path.startswith(where))
+
+
+def within(folder: str, links: list[Link]) -> list[Link]:
+    """Those of a version that is in this folder, see code_files.py. They only count there: two
+    control units can have the same name for something else."""
+    return [
+        replace(x, path=f"{folder}/{x.path}", place=x.place and f"{folder}/{x.place}")
+        for x in links
+    ]
 
 
 def _said(s: Session, x: CodeVersion, signals: list[Signal]) -> list[Link]:
@@ -142,7 +155,7 @@ def _link(name: str, y: Signal, how: str, **more: str) -> Link:
     return Link(name=name, signal=y.id, signal_name=y.name, group=y.group.name, how=how, **scope)
 
 
-def _same_name(db: sqlite3.Connection, signals: list[Signal]) -> Iterable[Link]:
+def _same_name(db: Database, signals: list[Signal]) -> Iterable[Link]:
     """XCP records variables with their names, some with the file or the structure before it."""
     by_name = defaultdict(list)
     for y in signals:
@@ -169,7 +182,7 @@ def _named(text: str, by_name: dict[str, list[Signal]]) -> Signal | None:
     return rows[0] if len(rows) == 1 else None
 
 
-def _from_code(db: sqlite3.Connection, signals: list[Signal]) -> Iterable[Link]:
+def _from_code(db: Database, signals: list[Signal]) -> Iterable[Link]:
     by_name = defaultdict(list)
     for y in signals:
         by_name[y.name.casefold()].append(y)

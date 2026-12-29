@@ -28,6 +28,6 @@ export function ShowInCode({ signal }: { signal: { id: string; name: string } })
 function Button({ signal, recording, workspace }: { signal: { id: string; name: string }; recording: string; workspace: string }) {
   const { data } = useCode(workspace)
   const chosen = useCodeChoice((x) => x[workspace])
-  const version = data?.find((x) => x.id === chosen) ?? data?.[0]
+  const version = data?.find((x) => chosen?.includes(x.id)) ?? data?.[0]
   return version && <button type="button" className="style-find" title={`What sets it, and what uses it, in ${version.project} ${version.version}`} onClick={() => { useLayout.setState({ styling: null }); void showInCode(version, recording, signal) }}><Icon name="command" size={14} /> Show in the source code</button>
 }

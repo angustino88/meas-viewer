@@ -9,6 +9,7 @@
   "assistant": [1440, 1000],
   "assistant-ask": [1207, 398],
   "assistant-code": [1440, 1160],
+  "assistant-projects": [1207, 418],
   "assistant-report": [1000, 1460],
   "assistant-rule": [1440, 1120],
   "assistant-setters": [1440, 1160],

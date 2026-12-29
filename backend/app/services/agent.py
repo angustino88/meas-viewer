@@ -405,7 +405,7 @@ def start(
     shown: list[str],
     start_ns: int | None,
     end_ns: int | None,
-    code: str | None = None,
+    code: list[str] | None = None,
     beside: list[Beside] | None = None,
 ) -> Analysis:
     if not ai.available():
@@ -424,10 +424,7 @@ def start(
             {"id": x.m.id, "letter": x.letter, "offset_ns": x.offset_ns} for x in beside
         ]
     if code:
-        x = source_code.for_ai(s, user, code)
-        if not source_code.is_in(s, x, [m.workspace_id]):
-            raise ServiceError(400, "This source code belongs to another workspace.")
-        context["code"] = {"id": x.id, "project": x.project, "version": x.version}
+        context["code"] = source_code.for_question(s, user, code, m.workspace_id)
     a = Analysis(
         measurement_id=m.id,
         user_id=user.id,
@@ -612,9 +609,8 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
     testing = a.test_id is not None
 
     # Checked in each step: it can have been deleted, or be not allowed any more.
-    chosen = a.context.get("code")
-    code = source_code.for_ai(s, user, chosen["id"]) if chosen else None
-    path = storage.code_path(code.id) if code else None
+    code = [(x.get("folder", ""), source_code.for_ai(s, user, x["id"]))
+            for x in source_code.chosen(a.context)]  # fmt: skip
     others = beside(s, user, m, a.context.get("beside", ()))
 
     def tools(memo: dict) -> Tools:
@@ -622,8 +618,8 @@ def _next(s: Session, user: User, m: Measurement, a: Analysis, storage: LocalSto
         read = _read_lines(steps)
         listed = {" ".join(x["asked"]["text"].split()) for x in steps
                   if x["action"] == "where_set" and x.get("places")}  # fmt: skip
-        return Tools(s, m, storage, place, where, known, memo, tags, testing, path, read, listed,
-                     code, others)  # fmt: skip
+        return Tools(s, m, storage, place, where, known, memo, tags, testing, code, read, listed,
+                     others)  # fmt: skip
 
     asker = ai.asker(user, "assistant")
     if not steps or steps[-1]["state"] != "waiting":
@@ -834,10 +830,17 @@ def _about(s: Session, m: Measurement, a: Analysis, tools: Tools) -> str:
         lines.append("No DBC or ARXML file is attached, so there are no signals.")
     if hidden := tools.hidden():
         lines.append(hidden)
-    if code := a.context.get("code"):
-        lines.append(f"Source code: {code['project']}, version {code['version']}.")
-        if tools.version and (others := code_changes.before(s, tools.version)):
-            some = ", ".join(x.version for x in others[:10])
+    if len(tools.versions) > 1:
+        lines.append(
+            f"The source code has {len(tools.versions)} projects, such as those of several control "
+            "units. The files of each are in an own folder, which is the first part of each path. "
+            "The same name can mean something else in another project."
+        )
+    for folder, x in tools.versions:
+        lines.append(f"Source code: {x.project}, version {x.version}"
+                     f"{f', in the folder {folder}/' if folder else ''}.")  # fmt: skip
+        if others := code_changes.before(s, x):
+            some = ", ".join(f"{folder} {y.version}".strip() for y in others[:10])
             lines.append(f"Other versions of it, the one right before first: {some}.")
     view = a.context["start_ns"], a.context["end_ns"]
     if None not in view:

@@ -2,7 +2,7 @@ import type { Analysis, Cause, Group, LogicCheck, Rule, Setters } from '../../ap
 import { formatSeconds } from '../../shared/format'
 import { Icon, type IconName } from '../../shared/ui'
 import { draw, goTo, timeOf } from '../assistant/assistant'
-import { AREAS, KINDS, left, LOGIC, nameOf, type OpenCode, ORIGINS, ruleSays, setName, SETTERS, whyUnknown } from './code'
+import { AREAS, KINDS, left, LOGIC, type OpenCode, ORIGINS, placeIn, ruleSays, setName, SETTERS, whyUnknown } from './code'
 
 type Code = Analysis['code']
 const MOST = 12 // places of a step
@@ -11,7 +11,8 @@ const MOST = 12 // places of a step
 function Place({ path, line, end, code, read }: { path: string; line: number; end?: number; code: Code; read: OpenCode }) {
   const text = `${path}:${line}`
   if (!read || !code) return <span className="code-place">{text}</span>
-  return <button type="button" className="link code-place" title={`Show it in ${nameOf(code)}`} onClick={() => read({ show: 'code', id: code.id, name: nameOf(code), path, line, end })}>{text}</button>
+  const x = placeIn(code, path)
+  return <button type="button" className="link code-place" title={`Show it in ${x.name}`} onClick={() => read({ show: 'code', ...x, line, end })}>{text}</button>
 }
 
 export const PlaceLinks = ({ places, code, read }: { places: { path: string; line: number; end?: number }[]; code: Code; read: OpenCode }) => (

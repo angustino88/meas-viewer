@@ -80,7 +80,7 @@ function Choose({ space, x, token, change, done }: { space: string; x: CodeRepos
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!ready) return
-    void importRepository(space, { address: x.address, commit: x.commit, files, top, token }, { project: name.trim(), version: version.trim() }).then((v) => { if (v) chooseCode(space, v.id) })
+    void importRepository(space, { address: x.address, commit: x.commit, files, top, token }, { project: name.trim(), version: version.trim() }).then((v) => { if (v) chooseCode(space, v) })
     done()
   }
   const left = ticked.size - files.length

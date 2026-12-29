@@ -1,6 +1,6 @@
 import type { Analysis, AnalysisStep, Cause, Group, KeptAnalysis, LogicCheck, Rule, Setters } from '../../api/types'
 import { formatSeconds, formatStart } from '../../shared/format'
-import { AREAS, KINDS, left, LOGIC, nameOf, ORIGINS, ruleSays, setName, SETTERS, whyUnknown } from '../code/code'
+import { AREAS, KINDS, left, LOGIC, namesOf, ORIGINS, ruleSays, setName, SETTERS, whyUnknown } from '../code/code'
 import { LIKELIHOOD, OFFERS, offerText, OUTCOMES, ruledOut, timeOf } from './assistant'
 import { escape as e } from './html'
 import { partsOf } from './results'
@@ -79,7 +79,7 @@ export function reportPage(x: Analysis, about: About, groups: Group[], curves: s
     ['About', kept && kept.start_ns !== null && kept.end_ns !== null && timeOf({ start: kept.start_ns, end: kept.end_ns })],
     ['Knowledge for', x.tags.join(', ')],
     ['Look only in', x.where],
-    ['Source code', x.code && nameOf(x.code)],
+    ['Source code', x.code && namesOf(x.code)],
   ]
   const rank = (i: number) => (i === confirmed ? 0 : x.ruled_out[i] ? 2 : 1)
   const cause = ([c, i]: [Cause, number]) => {

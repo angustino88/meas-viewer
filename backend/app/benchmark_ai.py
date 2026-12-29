@@ -276,7 +276,7 @@ def ask(q: Question, with_code: bool = True) -> Tried:
         m = s.scalars(select(Measurement).where(Measurement.filename == q.recording)).one()
         newest = select(CodeVersion.id).where(CodeVersion.version == examples.SOFTWARE_VERSION)
         code = s.scalar(newest) if q.file and with_code else None
-        a = agent.start(s, user, m, q.text, "", [], [], None, None, code)
+        a = agent.start(s, user, m, q.text, "", [], [], None, None, [code] if code else [])
         s.commit()
         analysis_id = a.id
         while a.state == AnalysisState.RUNNING:

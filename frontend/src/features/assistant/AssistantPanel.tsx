@@ -8,7 +8,7 @@ import { useAi, useAiState, useAiWhere } from '../analysis/ai'
 import { AiWaiting } from '../analysis/AiWaiting'
 import { AiWhere } from '../analysis/AiWhere'
 import { reloadBookmarks } from '../analysis/bookmarks'
-import { bringCode, chooseCode, type CodeView, nameIn, nameOf, openCode, type OpenCode, useCode, useElsewhere, versionsBefore, useCodeChoice, whyNoCode } from '../code/code'
+import { bringCode, chooseCode, type CodeView, leaveCode, MOST_CODES, nameIn, namesOf, openCode, type OpenCode, projectOf, useCode, useElsewhere, versionsBefore, useCodeChoice, whyNoCode } from '../code/code'
 import { CausePlaces, Logic, RuleCheck, WhoSet } from '../code/Logic'
 import { useReadsCode, useSpaces } from '../spaces/spaces'
 import { useLayout } from '../workspace/shortcuts'
@@ -75,11 +75,11 @@ function Question({ measurementId, canLog, workspace, mine, reads, read }: Place
   const question = useAssistant((s) => s.question)
   const set = (question: string) => useAssistant.setState({ question })
   const code = useChosenCode(workspace, reads)
-  const versions = useCode(workspace ?? '', !!code).data ?? []
-  const older = code && versionsBefore(code, versions)[0]
-  const ofCode = [...OF_CODE, ...(older ? [`What has changed since version ${older.version}, and is one of the changes the reason for a problem here?`] : [])]
+  const versions = useCode(workspace ?? '', code.length > 0).data ?? []
+  const older = code.map((x) => versionsBefore(x, versions)[0]).find(Boolean)
+  const ofCode = [...OF_CODE, ...(older ? [`What has changed since version ${older.version}${code.length > 1 ? ` of ${older.project}` : ''}, and is one of the changes the reason for a problem here?`] : [])]
   const limited = !!useAiWhere((s) => s.where).trim()
-  const ask = useMutation({ mutationFn: () => askAssistant(measurementId, workspace, question, code?.id) })
+  const ask = useMutation({ mutationFn: () => askAssistant(measurementId, workspace, question, code.map((x) => x.id)) })
   useWorkspace((s) => s.view) // the text below follows the graph
   const { signals, beside, start_ns, end_ns } = lookingAt()
   const files = useWorkspace((s) => s.compared)
@@ -90,47 +90,65 @@ function Question({ measurementId, canLog, workspace, mine, reads, read }: Place
       <label htmlFor="assistant-question"><b>What do you want to know about this recording?</b></label>
       <textarea id="assistant-question" rows={3} maxLength={2000} value={question} placeholder="Why does the engine stall after 12 s?" onChange={(e) => set(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }} />
-      <div className="examples">{[...(code ? ofCode : canLog ? [OF_LOGS] : []), ...(beside ? [OF_FILES] : []), ...EXAMPLES].map((x) => <button key={x} type="button" className="link small" onClick={() => set(x)}>{x}</button>)}</div>
+      <div className="examples">{[...(code.length ? ofCode : canLog ? [OF_LOGS] : []), ...(beside ? [OF_FILES] : []), ...EXAMPLES].map((x) => <button key={x} type="button" className="link small" onClick={() => set(x)}>{x}</button>)}</div>
       {workspace && <KnowledgeTags workspace={workspace} />}
-      {workspace && reads && <CodeChoice workspace={workspace} chosen={code?.id ?? ''} mine={mine} read={read} />}
+      {workspace && reads && <CodeChoice workspace={workspace} chosen={code} mine={mine} read={read} />}
       <div className="ask-row">
         <AiWhere disabled={ask.isPending} />
         <button type="submit" className="primary" disabled={blocked}>Ask the assistant</button>
       </div>
       {ask.error && <Notice tone="error">{ask.error.message}</Notice>}
       <p className="muted small">It starts with what you look at: {signals.length ? `${signals.length} signal${signals.length === 1 ? '' : 's'} in the graph` : 'no signals in the graph'}, {start_ns === undefined ? 'the whole time' : timeOf({ start: start_ns, end: end_ns! })}.{beside && ` It can read all files in this window: A and ${files.map((x) => x.letter).join(', ')}, as long as they are in the same workspace.`}</p>
-      <p className="muted small">The AI of this server gets your question, the names of signals, passages of the knowledge with their titles and tags, and results that Meadas calculates, such as the largest value or the time of an event. It gets no samples, no frames and no names of files.{code && <> <b>It also gets parts of the source code</b> that it looks for, with the names of these files.{limited && ' “Look only in” does not limit the code.'}</>}</p>
+      <p className="muted small">The AI of this server gets your question, the names of signals, passages of the knowledge with their titles and tags, and results that Meadas calculates, such as the largest value or the time of an event. It gets no samples, no frames and no names of files.{code.length > 0 && <> <b>It also gets parts of the source code</b> that it looks for, with the names of these files.{limited && ' “Look only in” does not limit the code.'}</>}</p>
     </form>
   )
 }
 
-/** The version of the source code that the next question uses */
-function useChosenCode(workspace: string | null, reads: boolean) {
+/** The versions of the source code that the next question uses, one of each project */
+function useChosenCode(workspace: string | null, reads: boolean): CodeVersion[] {
   const allowed = !whyNoCode(useAiState())
   const { data } = useCode(workspace ?? '', !!workspace && reads && allowed)
-  const id = useCodeChoice((x) => (workspace ? x[workspace] : undefined))
-  return allowed && reads ? data?.find((x) => x.id === id) : undefined
+  const ids = useCodeChoice((x) => (workspace ? x[workspace] : undefined))
+  return allowed && reads ? (ids ?? []).flatMap((id) => data?.find((x) => x.id === id) ?? []) : []
 }
 
 /** The software for the next question: of this workspace, or of another one that this person can edit. `mine`: they can import more. */
-function CodeChoice({ workspace, chosen, mine, read }: { workspace: string; chosen: string; mine: boolean; read: (view: CodeView) => void }) {
+function CodeChoice({ workspace, chosen, mine, read }: { workspace: string; chosen: CodeVersion[]; mine: boolean; read: (view: CodeView) => void }) {
   const why = whyNoCode(useAiState())
   const { data } = useCode(workspace, !why)
   const others = useElsewhere(workspace, mine && !why).data ?? []
   const name = useSpaces().data?.find((w) => w.id === workspace)?.name ?? 'this workspace'
-  const bring = useMutation({ mutationFn: (x: CodeVersion) => bringCode(x, { id: workspace, name }) })
+  const bring = useMutation({ mutationFn: ({ x, instead }: { x: CodeVersion; instead?: string }) => bringCode(x, { id: workspace, name }, instead) })
   if (!why && !data) return null
-  const pick = (id: string) => { const other = others.find((x) => x.id === id); if (other) bring.mutate(other); else chooseCode(workspace, id) }
-  const options = (some: CodeVersion[]) => some.map((x) => <option key={x.id} value={x.id}>{nameIn(x, workspace)}</option>)
+  const pick = (id: string, instead?: string) => {
+    const other = others.find((x) => x.id === id), x = data?.find((v) => v.id === id)
+    if (other) bring.mutate({ x: other, instead })
+    else if (x) chooseCode(workspace, x, instead)
+    else if (instead) leaveCode(workspace, instead)
+  }
+  /** Not the projects that were chosen already: of each, there is one version */
+  const options = (own?: CodeVersion) => {
+    const taken = new Set(chosen.filter((x) => x !== own).map(projectOf))
+    const [here, there] = [data ?? [], others].map((some) => some.filter((x) => !taken.has(projectOf(x))).map((x) => <option key={x.id} value={x.id}>{nameIn(x, workspace)}</option>)) as [ReactNode[], ReactNode[]]
+    if (!here.length && !there.length) return null
+    return there.length ? <>{here.length > 0 && <optgroup label="In this workspace">{here}</optgroup>}<optgroup label="In your other workspaces">{there}</optgroup></> : here
+  }
+  const more = chosen.length > 0 && chosen.length < MOST_CODES && options()
   return (
     <div className="code-choice">
       <span className="muted small">Source code</span>
       {why ? <span className="muted small">{why}</span> : (
         <>
-          {data!.length + others.length > 0 && (
-            <select aria-label="Source code" title="The assistant looks for the reason in this software, and checks its conditions with the recording" value={chosen} disabled={bring.isPending} onChange={(e) => pick(e.target.value)}>
+          {data!.length + others.length > 0 && (chosen.length ? chosen : [undefined]).map((x, i) => (
+            <select key={x?.id ?? ''} aria-label={i ? `Source code ${i + 1}` : 'Source code'} title="The assistant looks for the reason in this software, and checks its conditions with the recording" value={x?.id ?? ''} disabled={bring.isPending} onChange={(e) => pick(e.target.value, x?.id)}>
               <option value="">Do not use it</option>
-              {others.length ? <>{data!.length > 0 && <optgroup label="In this workspace">{options(data!)}</optgroup>}<optgroup label="In your other workspaces">{options(others)}</optgroup></> : options(data!)}
+              {options(x)}
+            </select>
+          ))}
+          {more && (
+            <select aria-label="Add another project" title="For a problem between several control units, or when the code is in several repositories" value="" disabled={bring.isPending} onChange={(e) => pick(e.target.value)}>
+              <option value="">Add another project</option>
+              {more}
             </select>
           )}
           {mine ? <button type="button" className="link small" onClick={() => read({ show: 'list' })}>{data!.length + others.length ? 'Import other software' : 'Import the software, to look for the reason in it'}</button>
@@ -197,7 +215,7 @@ function Answer({ id, place, know, read }: { id: string; place: Place; know: Ope
       </div>
       {x.tags.length > 0 && <p className="muted small answer-tags">Knowledge for {x.tags.join(', ')}</p>}
       {!!x.beside?.length && <p className="muted small answer-tags">It could read this recording, A, and {x.beside.map((b) => `${b.letter}: ${b.filename ?? 'a file that is not there any more'}`).join(', ')}</p>}
-      {x.code && <p className="muted small answer-tags">Source code {nameOf(x.code)}{x.code.hidden && `. ${x.code.hidden}`}</p>}
+      {x.code && <p className="muted small answer-tags">Source code {namesOf(x.code)}{x.code.hidden && `. ${x.code.hidden}`}</p>}
       {x.where && <p className="muted small answer-tags" title="The assistant did not see signals of other messages and channels">Look only in {x.where}</p>}
       {failed && <Notice tone="error">{failed.message}</Notice>}
       {x.state === 'failed' && <Notice tone="error">{x.error}</Notice>}

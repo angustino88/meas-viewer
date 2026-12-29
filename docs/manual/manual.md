@@ -1790,6 +1790,12 @@ Now everybody who can edit the other workspace can read the code there, and ask 
 3. Say what you have seen and when, for example “The camera works. Why does the FCW report a fault from 60 s on?”.
 4. Click **Ask the assistant**.
 
+**More than one project:** a problem can be between two control units, or the software is in several repositories. Choose the first project under **Source code**, and then the next one under **Add another project**. A question can use up to 5 projects, with one version of each. Choose **Do not use it** to take one out again.
+
+![Two projects for one question](assistant-projects.png)
+
+The assistant searches all of them. In the answer, each place begins with the name of its project, for example `Radar_control/Radar.c:14`. Only add what the question needs: more code makes the search slower, and the AI has to find the right place in it.
+
 ![The answer with the conditions of the code](assistant-code.png)
 
 The answer has two more things:

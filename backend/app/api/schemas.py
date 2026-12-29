@@ -1394,6 +1394,7 @@ class AnalysisIn(BaseModel):
     beside: list[BesideIn] = Field(default=[], max_length=3)
     where: AiWhere = ""
     code: str | None = Field(default=None, max_length=32)  # source code that the AI may read
+    more_code: list[Annotated[str, Field(max_length=32)]] = Field(default=[], max_length=10)
     tags: KnowledgeTags = []  # only entries of the knowledge with all of them, or with none
     question: str = Field(max_length=2000)
     # What the user looks at: the signals in the graph, and the time if only a part is shown
@@ -1468,10 +1469,15 @@ class OpenQuestion(BaseModel):
     tags: list[str]  # of the knowledge that was used, empty: all
 
 
-class AnalysisCode(BaseModel):
+class AnalysisCodeRow(BaseModel):
     id: str
     project: str
     version: str
+    folder: str = ""  # that its paths begin with, if there are several
+
+
+class AnalysisCode(AnalysisCodeRow):
+    others: list[AnalysisCodeRow] = []
     hidden: str  # why this user cannot see it, or nothing
 
 

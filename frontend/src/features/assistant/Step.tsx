@@ -23,7 +23,7 @@ export function Step({ step: s, open, toggle, groups, know, code = null, read = 
       {open && s.setters && <WhoSet setters={s.setters} code={code} read={read} groups={groups} gone={gone} />}
       {open && s.rule && <RuleCheck rule={s.rule} code={code} read={read} groups={groups} gone={gone} />}
       {!s.logic?.length && !s.setters && !s.rule && !!s.places?.length && <PlaceLinks places={s.places} code={code} read={read} />}
-      {s.compared && code && read && <p className="code-places"><button type="button" className="link" onClick={() => read({ show: 'compare', id: code.id, before: s.compared!.id })}>Show all changes since {s.compared.version}</button></p>}
+      {s.compared && code && read && <p className="code-places"><button type="button" className="link" onClick={() => read({ show: 'compare', id: s.compared!.of ?? code.id, before: s.compared!.id })}>Show all changes since {s.compared.version}</button></p>}
       {!gone && (few || !!s.ranges.length) && (
         <div className="step-links">
           {few && <button type="button" onClick={() => draw(s.signals, groups)}><Icon name="plus" size={14} /> {s.signals.length === 1 ? 'Add the signal to the graph' : `Add ${s.signals.length} signals to the graph`}</button>}

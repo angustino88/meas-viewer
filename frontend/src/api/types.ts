@@ -619,7 +619,7 @@ export interface AnalysisStep {
   logic?: LogicCheck[]
   setters?: Setters | null
   rule?: Rule | null
-  compared?: { id: string; version: string } | null // the other version of the source code
+  compared?: { id: string; version: string; of?: string } | null // the other version of the source code, and the ID of the chosen one
 }
 /** Lines of the source code: from `line` to `end` */
 export interface CodePlace { path: string; line: number; end: number; function: string }
@@ -677,8 +677,10 @@ export interface Rule {
   differences: (TimeRange & { kind: 'more' | 'less'; values: { signal: string; name: string; value: string }[] })[]
 }
 export interface AnalysisResult { summary: string; causes: Cause[]; advice: Advice[]; offers: Offer[]; open: string[]; logic?: LogicCheck[]; setters?: Setters | null; rule?: Rule | null }
+/** One version of the source code that a question has used. `folder`: with several of them, the paths of its files begin with it */
+export interface AnalysisCode { id: string; project: string; version: string; folder?: string }
 /** code.hidden: why this user cannot see it, or nothing */
-export interface Analysis extends AnalysisRow { beside?: { letter: string; filename: string | null }[]; tags: string[]; where: string; code: { id: string; project: string; version: string; hidden: string } | null; error: string | null; steps: AnalysisStep[]; most_steps: number; result: AnalysisResult | null; ruled_out: Record<number, { by: string; note: string; at: string }>; case: { id: string; title: string } | null; cause: number | null }
+export interface Analysis extends AnalysisRow { beside?: { letter: string; filename: string | null }[]; tags: string[]; where: string; code: (AnalysisCode & { others?: AnalysisCode[]; hidden: string }) | null; error: string | null; steps: AnalysisStep[]; most_steps: number; result: AnalysisResult | null; ruled_out: Record<number, { by: string; note: string; at: string }>; case: { id: string; title: string } | null; cause: number | null }
 
 /** Answers of the assistant whose recording was deleted. */
 export interface KeptRow { id: string; question: string; filename: string; by: string; mine: boolean; created_at: string; outcome: Outcome; outdated: boolean; tags: string[]; summary: string }
@@ -708,7 +710,7 @@ export interface KnowledgeOverview {
   solved: number // answers that people have checked: a cause was right, or all were wrong
   named: number // in how many of them the assistant had named the cause
 }
-export interface AnalysisInput { question: string; where: string; code?: string; tags: string[]; signals: string[]; beside?: { id: string; letter: string; offset_ns: number }[]; start_ns?: number; end_ns?: number }
+export interface AnalysisInput { question: string; where: string; code?: string; more_code?: string[]; tags: string[]; signals: string[]; beside?: { id: string; letter: string; offset_ns: number }[]; start_ns?: number; end_ns?: number }
 export type Match =
   | { status: 'found'; how: 'same' | 'link'; signal: MatchedSignal }
   | { status: 'question'; suggestions: MatchedSignal[]; likely?: boolean }

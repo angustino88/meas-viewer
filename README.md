@@ -2123,6 +2123,9 @@ administrator sets `AI_SOURCE_CODE`. Without it, or without an AI, people can st
   A list has up to 2,000 changes. In a test with 5,600 files, of which 917 were different, it took 1 s. Lines of files with more than 6,000 lines are not compared.
 - **Nothing of it is ever built or run**, and names of files are never used as paths. Each version is one SQLite file in `DATA_DIR/code`, which is in the backup.
 - **Choosing it:** the question lists the software of the workspace, and that of all others where the person can edit. Choosing one of those shares its project with this workspace, after a question. When the AI may not read code, the line says why, and an administrator has to set `AI_SOURCE_CODE`
+- **Several projects in one question:** up to 5, each in one version. `services/code_files.py` opens them together, each in a folder with the name of its project, without a copy. So a search, the callers of a function and the values of constants go over all of them. Which signal a variable is only counts in its own project,
+  because two control units can have the same name for something else. A step takes as long as for all of them one after the other: in a test with 125 MB each, **Where it is set** took 1.7 s for one and 5.6 s for three. The steps of a question stay the same. When somebody may not see one of the projects any more, or it is
+  deleted, the code of all of them is gone from the answer.
 - **In several workspaces:** a project can be shared with up to 50 other workspaces, by who can edit both. All of its versions can be used there, also later ones, without a second copy. Who can edit the other workspace can search, read, compare and ask, but not import, delete, link signals or
   share it again. Both sides can stop it. Then, or while the workspace of the code is among the deleted ones, nobody from the other one sees the code any more, also not in old answers. It counts for the storage of the workspace where it was imported. When the last version of a project is deleted, it is not shared any more.
 - **Who can see it:** only who can edit the workspace, or one that it is shared with. The one exception is the invented software in **Examples**, for everybody. Others can read the answers, but instead of the code in the steps they see why it is not there. **Save report**, the archive and the comparison of standard questions have no code. The AI can speak about the code in its own texts, and everybody
@@ -2518,7 +2521,7 @@ The tests use their own SQLite database, or the one in `TEST_DATABASE_URL`. They
 
 ## Not included yet
 
-- Source code from GitLab, or the code of several control units in one question. Warnings when the version of the code is not the one in the recording
+- Source code from GitLab. Warnings when the version of the code is not the one in the recording
 - Several videos of one recording, for example from more than one camera, and their sound
 - Files other than pictures in the feedback
 - Parking sensors that send one distance for each zone, such as ultrasonic ones. A warning of them can be shown
