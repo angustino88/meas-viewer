@@ -4,7 +4,7 @@ This is how the **AI Assistant** is built, and why. It is for people who change 
 `docs/manual/manual.md` says how to use it, and `README.md` (**The assistant**, **Knowledge**) has all limits and settings. How it reads source code
 has a design of its own, [source-code.md](source-code.md).
 
-Contents: [Goal](#the-goal) · [Principles](#the-principles) · [Parts](#the-parts) · [One question](#one-question-from-start-to-end) · [Steps](#the-steps) ·
+Contents: [Goal](#the-goal) · [At a glance](#at-a-glance) · [Principles](#the-principles) · [Parts](#the-parts) · [One question](#one-question-from-start-to-end) · [Steps](#the-steps) ·
 [Knowledge](#the-knowledge) · [Learning](#how-it-learns) · [Collecting](#how-it-collects) · [Data](#the-data) · [API](#the-api) · [Protection](#access-and-protection) ·
 [Failures and limits](#failures-limits-and-costs) · [Quality](#how-we-know-that-it-is-good) · [Decisions](#what-was-not-chosen) · [Open points](#open-points)
 
@@ -15,6 +15,18 @@ bus, in the trouble codes, in other recordings, in the source code of the contro
 possible causes, and each names the steps that show it, so that a person can check it. What people have confirmed helps with the next recording.
 
 It is **not** a chat about anything, it never changes a recording, and it does not decide what is true. A person does.
+
+## At a glance
+
+What goes in, what is done with it, and what comes out:
+
+![Input, processing and output of the AI Assistant](pictures/ai-assistant-simple.png)
+
+Which part of the server does it. [The parts](#the-parts) has all files:
+
+![The architecture of the AI Assistant](pictures/ai-assistant-parts.png)
+
+Both are drawn in the pages with the same names in `pictures/`. After a change there, run `node docs/design/pictures.mjs`.
 
 ## The principles
 

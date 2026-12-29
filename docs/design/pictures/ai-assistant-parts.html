@@ -1,0 +1,78 @@
+<!doctype html><meta charset="utf-8"><style>
+@import url('../../../frontend/node_modules/@fontsource/barlow-semi-condensed/400.css');
+@import url('../../../frontend/node_modules/@fontsource/barlow-semi-condensed/600.css');
+*{box-sizing:border-box;margin:0}
+body{width:1600px;height:1230px;position:relative;background:#fff;font:400 16px/1.35 'Barlow Semi Condensed',sans-serif;color:#1a2330}
+body>*{position:absolute}
+h1{left:40px;top:28px;font-size:34px;font-weight:600}
+.sub{left:40px;top:76px;font-size:18px;color:#55606e}
+.zone{border-radius:12px;border:1.5px solid #cbd2da;background:#f4f6f8}
+.zone>b,.col>b{position:absolute;left:18px;top:10px;font-size:18px;font-weight:600}
+.col{border-radius:10px;background:#e8ecf0}
+.box{border-radius:8px;background:#fff;border:1.5px solid #aab4bf;padding:9px 13px}
+.box b{display:block;font-size:17.5px;font-weight:600}
+.box code{font:400 13.5px ui-monospace,'DejaVu Sans Mono',monospace;color:#55606e;display:block;margin-top:3px}
+.teal{border-color:#0b7a83;background:#e3f2f3}.store{border-color:#8a6d1c;background:#fbf4dc}.ai{border:2px dashed #6a3fb5;background:#f3edfc}
+.t{font-size:15px;color:#3b4652;background:#fff;padding:0 5px;border-radius:4px;white-space:nowrap;line-height:1.3}
+.t.g{background:#e8ecf0}.t.z{background:#f4f6f8}
+.step{border-radius:8px;background:#0b7a83;color:#fff;padding:10px 14px;text-align:center;display:flex;flex-direction:column;justify-content:center}
+.step b{font-size:17px;font-weight:600}
+svg{left:0;top:0}
+</style><body>
+<h1>Architecture of the AI Assistant</h1>
+<div class="sub">The AI chooses the next step, the server calculates it, and a person decides what is true.</div>
+
+<div class="zone" style="left:40px;top:122px;width:1520px;height:136px"><b>Browser</b></div>
+<div class="box" style="left:60px;top:162px;width:470px;height:80px"><b>AI Assistant</b>Ask, read the answer and its steps, click “This was it” or “Keep”</div>
+<div class="box" style="left:565px;top:162px;width:470px;height:80px"><b>Knowledge</b>Documents, cases, rules and terms, sorted by domain</div>
+<div class="box" style="left:1070px;top:162px;width:470px;height:80px"><b>Comes by itself</b>“What was it?” and known problems in a new recording</div>
+
+<div class="zone" style="left:40px;top:304px;width:1520px;height:610px"><b>Meadas server</b></div>
+<div class="box teal" style="left:60px;top:344px;width:1480px;height:46px"><b>API (FastAPI): checks the login, and what this person may see and change</b></div>
+
+<div class="col" style="left:60px;top:428px;width:560px;height:380px"><b>Answers a question</b></div>
+<div class="box teal" style="left:78px;top:474px;width:222px;height:180px"><b>Loop</b>Tells the AI what is known, takes its choice, keeps each step, and checks the answer<code>agent.py</code></div>
+<div class="box" style="left:392px;top:474px;width:210px;height:180px"><b>Steps</b>Signals, events, bus, trouble codes, other recordings, source code. They can only read<code>agent_tools.py</code></div>
+<div class="box" style="left:392px;top:700px;width:210px;height:92px"><b>Background</b>Goes on without a browser<code>agent_runs.py</code></div>
+
+<div class="col" style="left:680px;top:428px;width:400px;height:380px"><b>Knows</b></div>
+<div class="box teal" style="left:698px;top:474px;width:364px;height:96px"><b>Knowledge and its search</b>By words. The domain of the problem comes first<code>knowledge.py · evidence.py · domains.py</code></div>
+<div class="box" style="left:698px;top:580px;width:364px;height:86px"><b>Automatic checks, without an AI</b>Look for solved cases in new recordings<code>auto_checks.py</code></div>
+<div class="box store" style="left:698px;top:700px;width:176px;height:92px"><b>Files</b>Samples and source code</div>
+<div class="box store" style="left:886px;top:700px;width:176px;height:92px"><b>Database</b>Knowledge, answers, archive</div>
+
+<div class="col" style="left:1140px;top:428px;width:400px;height:380px"><b>Learns from people</b></div>
+<div class="box teal" style="left:1158px;top:474px;width:364px;height:96px"><b>One click makes a case</b>With its proof, and asks back later<code>collecting.py</code></div>
+<div class="box" style="left:1158px;top:584px;width:364px;height:96px"><b>Writes the texts</b>Of the case, and proposes rules and terms<code>case_draft.py</code></div>
+<div class="box" style="left:1158px;top:694px;width:364px;height:98px"><b>Chooses the domain</b>Of new entries and documents<code>sorting.py</code></div>
+
+<div class="box teal" style="left:60px;top:848px;width:1480px;height:48px"><b>The only way to the AI: checks the form of each answer, and counts the tokens <code style="display:inline;margin-left:8px">ai.py</code></b></div>
+
+<div class="box ai" style="left:565px;top:962px;width:470px;height:84px;text-align:center"><b>AI endpoint of your company</b>The address and the model are in the settings of the server</div>
+<div class="box" style="left:40px;top:962px;width:470px;height:84px;border-color:#cbd2da"><b>Is sent</b>The question, results of steps, names of signals, fitting passages of the knowledge, and parts of the source code if allowed</div>
+<div class="box" style="left:1090px;top:962px;width:470px;height:84px;border-color:#cbd2da"><b>Is never sent</b>Curves, single frames, names of recordings, and who has asked</div>
+
+<b style="left:40px;top:1078px;font-size:18px;font-weight:600">How it gets better</b>
+<div class="step" style="left:40px;top:1112px;width:272px;height:78px"><b>Question</b>about a recording</div>
+<div class="step" style="left:352px;top:1112px;width:272px;height:78px"><b>Answer</b>each cause with its steps</div>
+<div class="step" style="left:664px;top:1112px;width:272px;height:78px"><b>One click</b>a person says what it was</div>
+<div class="step" style="left:976px;top:1112px;width:272px;height:78px"><b>Case in its domain</b>written by the AI</div>
+<div class="step" style="left:1288px;top:1112px;width:272px;height:78px"><b>Next question</b>starts with this knowledge</div>
+
+<svg width="1600" height="1230" fill="none" stroke="#1a2330" stroke-width="2"><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1a2330" stroke="none"/></marker></defs>
+<g marker-end="url(#a)">
+<path d="M295 242V344" marker-start="url(#a)"/><path d="M800 242V344" marker-start="url(#a)"/><path d="M1305 242V344" marker-start="url(#a)"/>
+<path d="M262 390V474"/><path d="M880 390V474"/><path d="M1340 390V474"/>
+<path d="M300 530H392"/><path d="M392 610H300"/>
+<path d="M392 746H240V654"/>
+<path d="M602 522H698"/><path d="M602 640H650V684H740V700"/>
+<path d="M1158 522H1062"/>
+<path d="M974 666V700" marker-start="url(#a)"/><path d="M836 700V666"/>
+<path d="M130 654V848" marker-start="url(#a)"/><path d="M1340 808V848" marker-start="url(#a)"/>
+<path d="M800 896V962" marker-start="url(#a)"/>
+<path d="M312 1151H352"/><path d="M624 1151H664"/><path d="M936 1151H976"/><path d="M1248 1151H1288"/>
+</g></svg>
+<span class="t g" style="left:318px;top:504px">choice</span><span class="t g" style="left:320px;top:584px">result</span>
+<span class="t g" style="left:142px;top:764px">up to 12 steps, 16 with code</span>
+<span class="t z" style="left:622px;top:496px">search</span><span class="t z" style="left:1088px;top:496px">saves</span>
+</body>
