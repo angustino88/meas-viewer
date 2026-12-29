@@ -43,12 +43,13 @@ export function tableWidth(table: Table): number {
 /**
  * The width of the legend and of the columns P1 and P2 in it, for the longest text that can stand there.
  * `name` is the longest name of a signal. `chosen` is the width that the user has given to the legend, `most` what it may take of the window.
+ * `least`: less than usual, when the source code is next to the graph.
  */
-export function legendLayout(longest: number, probes: ProbeCount, chosen: number | null, most: number, name = 0): { legend: number; value: number } {
+export function legendLayout(longest: number, probes: ProbeCount, chosen: number | null, most: number, name = 0, least = LEGEND): { legend: number; value: number } {
   const wanted = Math.max(VALUE, Math.ceil(longest) + 16) // with the "≈" of a preview
   const taken = FIXED + Math.min(Math.max(NAME, Math.ceil(name * 1.04) + 4), MOST_NAME) + // the selected one is bolder
     (probes === 2 ? VALUE + GAP : 0) + probes * GAP
-  const legend = chosen ?? Math.max(LEGEND, Math.min(taken + probes * wanted, MOST_LEGEND, Math.floor(most)))
+  const legend = chosen ?? Math.max(least, Math.min(taken + probes * wanted, MOST_LEGEND, Math.floor(most)))
   const value = probes ? Math.min(wanted, Math.max(VALUE, Math.floor((legend - taken) / probes))) : VALUE
   return { legend, value }
 }

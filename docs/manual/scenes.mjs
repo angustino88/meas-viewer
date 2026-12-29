@@ -1000,7 +1000,7 @@ export const SCENES = {
     await higher(t, 360)
     await t.page.getByLabel('Source code', { exact: true }).selectOption({ label: 'Driver assistance 2.4.1' })
     await t.page.fill('#assistant-question', PLACE_QUESTION)
-    await t.page.locator('.assistant-ask b', { hasText: 'parts of the source code' }).waitFor()
+    await t.page.locator('.ask-row b', { hasText: 'Parts of the source code' }).waitFor()
     return t.around('.bottom', 0)
   },
   'assistant-projects': async (t) => {
@@ -1031,6 +1031,21 @@ export const SCENES = {
     await t.page.locator('.code-line [data-name="Fcw_State_en"]').first().click()
     await t.page.locator('.code-hits h4', { hasText: 'use it' }).waitFor()
     await t.page.locator('.code-hits > button', { hasText: 'Fcw/Fcw.c:30' }).click()
+  },
+  'code-beside': async (t) => {
+    await t.size(1440, 900)
+    await t.open('country_road', { lanes: ['FCW_Status', ['Radar_Fail', 'Cam_Fail'], 'AEB_TTC'], view: [54, 72], p1: 61, bottom: 'assistant', list: false })
+    await t.page.waitForLoadState('networkidle')
+    await t.page.locator('.assistant-list li button', { hasText: 'The camera works' }).first().click()
+    await t.page.locator('.code-place', { hasText: 'Fcw.c:10' }).first().click()
+    await t.page.locator('.code-line.marked').waitFor()
+    // Meadas would remember this choice, but the other pictures show the code in a window.
+    await t.page.route('**/api/v1/settings/code-beside', (route) => route.fulfill({ status: 204 }))
+    await t.page.getByLabel('Show it next to the graph').click()
+    await t.page.evaluate(() => localStorage.removeItem('code-beside'))
+    await t.page.fill('.code-pane .code-find input', 'Fcw_State_en')
+    await t.page.locator('.code-pane .code-hits > button', { hasText: 'Fcw_MainFunction' }).click()
+    await t.page.locator('.code-pane .code-value', { hasText: 'Fault' }).first().waitFor()
   },
   'code-values': async (t) => {
     await t.size(1240, 860)
@@ -1136,7 +1151,7 @@ export const SCENES = {
     } }))
     await button('Source code').click()
     await button('Import from GitHub or Bitbucket').click()
-    await page.getByLabel('Address of the repository').fill('https://github.com/example/vehicle-software/tree/main/projects/driver-assistance')
+    await page.getByRole('combobox', { name: 'Address of the repository' }).fill('https://github.com/example/vehicle-software/tree/main/projects/driver-assistance')
     await button('Show the folders').click()
     const row = (name) => page.getByRole('treeitem', { name, exact: true })
     await row('libs').click()

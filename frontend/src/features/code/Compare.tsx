@@ -8,6 +8,7 @@ import type { Recording } from './Browse'
 import { changeSays, type CodeView, count, isAbout, linksOf, nameOf, signalsIn, versionsBefore } from './code'
 import { insideComment, isCode, tokens } from './highlight'
 import { ListAndCode } from './ListAndCode'
+import { useCopy } from './useCopy'
 
 const ROW = 19
 const NONE: CodeDifferenceLine[] = []
@@ -73,7 +74,9 @@ function Difference({ now, old, change: x, go }: { now: CodeVersion; old: CodeVe
   const all = whole && x.kind === 'changed'
   const { data = NONE, error, isFetching } = useQuery({ queryKey: ['code-difference', now.id, old.id, x, all], queryFn: () => api.codeDifference(now.id, old.id, x, all), staleTime: Infinity })
   const box = useRef<HTMLDivElement>(null)
-  const virtual = useVirtualizer({ count: data.length, getScrollElement: () => box.current, estimateSize: () => ROW, overscan: 20 })
+  const lines = useMemo(() => data.map((r) => r.text), [data])
+  const { rangeExtractor, selectAll } = useCopy(box, lines)
+  const virtual = useVirtualizer({ count: data.length, getScrollElement: () => box.current, estimateSize: () => ROW, overscan: 20, rangeExtractor })
   const longest = useMemo(() => data.reduce((most, r) => Math.max(most, r.text.length + 3 * r.text.split('\t').length), 0), [data])
   const path = x.path || x.old_path
   const comments = useMemo(() => (isCode(path) ? insideComment(data.map((r) => r.text).join('\n')) : null), [data, path])
@@ -92,14 +95,14 @@ function Difference({ now, old, change: x, go }: { now: CodeVersion; old: CodeVe
         <button type="button" onClick={() => go({ show: 'code', ...at, line: x.path && first ? first : at.line })}>Open in the code</button>
       </div>
       {error ? <Notice tone="error">{error.message}</Notice> : !data.length && isFetching && <Spinner label="Comparing" />}
-      <div ref={box} className="code-text code-diff" tabIndex={0} role="region" aria-label={`Changes of ${x.name}`}>
+      <div ref={box} className="code-text code-diff" tabIndex={0} role="region" aria-label={`Changes of ${x.name}`} onKeyDown={selectAll}>
         <div style={{ height: virtual.getTotalSize(), minWidth: `calc(${longest}ch + 140px)` }}>
           {virtual.getVirtualItems().map(({ index, start }) => {
             const r = data[index]!, before = data[index - 1]
             const gap = before && (r.new ?? Infinity) > (before.new ?? Infinity) + 1 && (r.old ?? Infinity) > (before.old ?? Infinity) + 1
             return (
-              <div key={index} className={`code-line ${r.mark === '+' ? 'plus' : r.mark === '-' ? 'minus' : ''} ${gap ? 'gap' : ''}`} style={{ transform: `translateY(${start}px)` }}>
-                <span>{r.old}</span><span>{r.new}</span><b aria-label={r.mark === '+' ? 'New' : r.mark === '-' ? 'Old' : undefined}>{r.mark}</b>
+              <div key={index} data-row={index + 1} className={`code-line ${r.mark === '+' ? 'plus' : r.mark === '-' ? 'minus' : ''} ${gap ? 'gap' : ''}`} style={{ transform: `translateY(${start}px)` }}>
+                <span data-aside>{r.old}</span><span data-aside>{r.new}</span><b data-aside aria-label={r.mark === '+' ? 'New' : r.mark === '-' ? 'Old' : undefined}>{r.mark}</b>
                 {comments ? tokens(r.text, comments.has(index)).map((t, i) => (t.kind && t.kind !== 'name' ? <span key={i} className={t.kind}>{t.text}</span> : t.text)) : r.text}
               </div>
             )

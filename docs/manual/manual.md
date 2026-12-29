@@ -1613,6 +1613,8 @@ With [your own token](#ai-token), leave the recording open. Only your browser ca
 
 All questions about this recording are in the list on the left. When a long question does not fit, drag the line between the list and the question to make the list wider, or hold the mouse on the question to read all of it.
 
+With source code, the line above **Ask the assistant** says that **parts of the source code go to the AI of this server**. The text below it says what else the AI gets.
+
 The assistant knows which signals are in your graph and which time you look at. So zoom to the interesting place before you ask.
 
 ::: tip
@@ -1661,6 +1663,8 @@ In the list on the left, a conversation is one line, with the number of its ques
 This cannot be undone. You can delete your own questions. Who can edit the workspace can also delete those of others. A [case](#knowledge-case) that was written for an answer stays.
 
 ## Read the answer {#assistant-answer}
+
+An answer is often longer than the panel. Click **More room for this panel** at the top right of the panel. The panel becomes larger, and a small graph stays above it. **Back to the usual size** goes back. This works for all panels below the graph.
 
 | Part | What it says |
 |---|---|
@@ -1807,7 +1811,7 @@ Files that are no source code stay on your computer, and so do files whose names
 2. Copy the address of the repository from your browser into **Address of the repository**. The address to clone it works too. The link of a folder works too: this folder is then already ticked.
 3. For another version, enter **Branch, tag or commit**. For a private repository, enter a **Token**.
 4. Click **Show the folders**.
-5. Click a folder to open it, and tick the folders or files of your control unit. A tick also takes everything inside, and you can take single folders and files out again. Tick folders with shared headers too. **Find a file or folder** searches in a large repository.
+5. Click a folder to open it, and tick the folders or files of your control unit. For a file, a click on its name is enough. A tick also takes everything inside, and you can take single folders and files out again. Tick folders with shared headers too. **Find a file or folder** searches in a large repository.
 6. Leave out what you do not need, for example tests: point at a folder or file and click **Exclude**. See below for rules.
 7. Check **Project** and **Version**, and click **Import**. Keep the page open until it says that the version was imported.
 
@@ -1935,11 +1939,23 @@ Meadas does not see everything that sets a variable: a value that is written thr
 - When a variable was not recorded, or a message was lost, Meadas says for how long it is **not known**. This is never counted as a fault.
 - Very short differences are left out, because the bus always tells of a decision a bit later.
 
-**Read the code yourself:** click **Source code** and a version. Search for a signal, a function or the ID of a message, such as `FCW_Status`, `Fcw_*` or `0x501`. Functions that write the signal come first, and are marked with **writes**. This also works without an AI.
+**Read the code yourself:** click **Source code** and a version. Search for a signal, a function or the ID of a message, such as `FCW_Status`, `Fcw_*` or `0x501`. Functions that write the signal come first, and are marked with **writes**. What you have searched is marked in the list and in the code. This also works without an AI.
+
+Without a search, you see the files in their folders. Click a folder to open it, and a file to read it.
 
 ![The search in the source code](code-search.png)
 
+**The code next to the graph:** click **Show it next to the graph** at the top right of the window. Now you see the curves, the answer of the assistant and the code at the same time. Move P1, and the values in the code change with it. Drag the line between the graph and the code to change the width.
+
+![The code next to the graph](code-beside.png)
+
+- Meadas remembers this choice. **Show it in a window** goes back to the window.
+- This needs a window of the browser that is at least 1,100 pixels wide. In a narrow one, the code is over the graph as before.
+- The keys belong to the part that you have clicked last: the graph or the code.
+
 **More room for the code:** click **Full screen** at the top right of the window. `Esc` or the same button goes back, and the window stays open.
+
+**Go on where you were:** close the window whenever you want. **Source code** opens it at the same place again, until you close Meadas or load it again. **All versions** goes to the list with the other versions.
 
 The code has colors, as in an editor. Move through it like this:
 
@@ -1948,8 +1964,12 @@ The code has colors, as in an editor. Move through it like this:
 | See what a name is | Click it. On the left, you see where it is defined, and each line that uses it. All of them are marked in the code |
 | Go to the definition | Hold `Ctrl` (`⌘` on a Mac) and click the name |
 | Go back | Click the arrow above the code. The other arrow goes forward again |
+| Find a text in this file | Press `Ctrl` `F` (`⌘` `F` on a Mac), or click the magnifying glass above the code. `Enter` goes to the next place, and `Shift` `Enter` to the one before. `Esc` closes the search |
+| Go to a line | Press `Ctrl` `F`, and enter a colon and the number, such as `:120`. Then press `Enter` |
 | Go to a function of this file | Choose it in the list above the code |
 | Search again | Click the cross next to the name |
+| Copy code | Mark it with the mouse, and press `Ctrl` `C`. `Ctrl` `A` marks the whole file. The numbers of the lines are not copied |
+| Work without a mouse | Press `Tab` until the code has a frame. The arrow keys then go from name to name. `Enter` shows where it is used, and `Ctrl` `Enter` goes to its definition |
 | Read long paths in the list | Drag the line between the list and the code. Double-click it for the usual width. Meadas keeps the width, also for **Compare** |
 
 ![A name in the code, with its definition and its uses](code-names.png)

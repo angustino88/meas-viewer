@@ -167,7 +167,7 @@ export function FilesPage({ at }: { at: Place | null }) {
           {space && space !== examples && <button type="button" onClick={() => setSettings(true)}><Icon name="share" /> {!space.mine ? (space.role === 'owner' ? `Workspace of ${space.owner}` : `Shared by ${space.owner}`) : space.members ? `Shared with ${space.members}` : 'Share'}</button>}
           {space && <button type="button" title="What is checked in every new recording" onClick={() => setDialog('checks')}><Icon name="checks" /> Checks</button>}
           {space && <button type="button" title="Open and compare DBC, ARXML, KCD and SYM files" onClick={() => { location.hash = '#/databases' }}><Icon name="table" /> Databases</button>}
-          {space && (editable || space === examples) && <button type="button" title="The software of the control units. The assistant reads it to find out why something has happened" onClick={() => showCode({ show: 'list' })}><Icon name="command" /> Source code</button>}
+          {space && (editable || space === examples) && <button type="button" title="The software of the control units. The assistant reads it to find out why something has happened" onClick={() => showCode({ show: 'last' })}><Icon name="code" /> Source code</button>}
           <label className="search">
             <Icon name="search" />
             <input type="search" placeholder={folders.data?.length ? 'Search all files' : 'Search files'} aria-label="Search files" value={search} onChange={(e) => setSearch(e.target.value)} />

@@ -46,7 +46,7 @@ export function AssistantPanel(place: Place) {
             {error && <Notice tone="error">{error.message}</Notice>}
             <ul>{all.map((x) => <Row key={x[0]!.thread} all={x} shown={x === talk} show={() => show(x.at(-1)!.id)} measurementId={measurementId} mine={mine} />)}</ul>
             {workspace && <button type="button" title="Documents, solved cases, rules, terms and skills of this workspace, which the assistant can use" onClick={() => setKnowing({ show: 'list' })}><Icon name="book" /> Knowledge</button>}
-            {workspace && reads && <button type="button" title="The software of the control units, which the assistant can read to find out why something has happened" onClick={() => openCode({ show: 'list' })}><Icon name="command" /> Source code</button>}
+            {workspace && reads && <button type="button" title="The software of the control units, which the assistant can read to find out why something has happened" onClick={() => openCode({ show: 'last' })}><Icon name="code" /> Source code</button>}
           </div>
         </Panel>
         <Separator className="separator vertical" />
@@ -106,7 +106,7 @@ function Question({ measurementId, canLog, workspace, mine, reads, read, know }:
       <label htmlFor="assistant-question"><b>What do you want to know about this recording?</b></label>
       <textarea id="assistant-question" rows={3} maxLength={2000} value={question} placeholder="Why does the engine stall after 12 s?" onChange={(e) => set(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }} />
-      <div className="examples">{[...(code.length ? ofCode : canLog ? [OF_LOGS] : []), ...(beside ? [OF_FILES] : []), ...EXAMPLES].map((x) => <button key={x} type="button" className="link small" onClick={() => set(x)}>{x}</button>)}</div>
+      <div className="examples" role="group" aria-label="Examples">{[...(code.length ? ofCode : canLog ? [OF_LOGS] : []), ...(beside ? [OF_FILES] : []), ...EXAMPLES].map((x) => <button key={x} type="button" className="link small" onClick={() => set(x)}>{x}</button>)}</div>
       <div className="ask-settings">
         {workspace && <KnowledgeTags workspace={workspace} />}
         {workspace && reads && <CodeChoice workspace={workspace} chosen={code} mine={mine} read={read} />}
@@ -115,7 +115,7 @@ function Question({ measurementId, canLog, workspace, mine, reads, read, know }:
       </div>
       {ask.error && <Notice tone="error">{ask.error.message}</Notice>}
       <div className="ask-row">
-        <p className="muted small">It starts with what you look at: {signals.length ? `${signals.length} signal${signals.length === 1 ? '' : 's'} in the graph` : 'no signals in the graph'}, {start_ns === undefined ? 'the whole time' : timeOf({ start: start_ns, end: end_ns! })}.{beside && ` It can read all files in this window: A and ${files.map((x) => x.letter).join(', ')}, as long as they are in the same workspace.`}</p>
+        <p className="muted small">It starts with what you look at: {signals.length ? `${signals.length} signal${signals.length === 1 ? '' : 's'} in the graph` : 'no signals in the graph'}, {start_ns === undefined ? 'the whole time' : timeOf({ start: start_ns, end: end_ns! })}.{beside && ` It can read all files in this window: A and ${files.map((x) => x.letter).join(', ')}, as long as they are in the same workspace.`}{code.length > 0 && <b> Parts of the source code go to the AI of this server.</b>}</p>
         <button type="submit" className="primary" disabled={blocked}>Ask the assistant</button>
       </div>
       <p className="muted small">The AI of this server gets your question, the names of signals, passages of the knowledge with their titles and tags, skills, and results that Meadas calculates, such as the largest value or the time of an event. It gets no samples, no frames and no names of files.{code.length > 0 && <> <b>It also gets parts of the source code</b> that it looks for, with the names of these files.{limited && ' “Look only in” does not limit the code.'}</>}</p>
