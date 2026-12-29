@@ -13,7 +13,7 @@ import re
 from collections.abc import Collection
 from datetime import timedelta
 
-from sqlalchemy import ColumnElement, and_, case, delete, func, select
+from sqlalchemy import ColumnElement, and_, case, delete, func, or_, select
 from sqlalchemy.orm import Session, defer, joinedload
 
 from app.core.config import get_settings
@@ -38,7 +38,7 @@ MOST_SHOWN = 100
 MOST_WORDS = 20  # of a search
 # What people read of a step. The rest is only for the AI, or to go on with it.
 OF_STEP = ("id", "title", "why", "detail", "state", "text", "signals", "ranges", "search",
-           "sources", "recordings", "places", "logic", "setters", "rule")  # fmt: skip
+           "sources", "recordings", "places", "logic", "setters", "rule", "earlier")  # fmt: skip
 
 
 # ---------------------------------------------------------------- what people have said
@@ -47,6 +47,11 @@ OF_STEP = ("id", "title", "why", "detail", "state", "text", "signals", "ranges",
 def at_first(result: dict) -> Outcome:
     """Without a cause, there is nothing to confirm."""
     return Outcome.OPEN if result["causes"] else Outcome.SETTLED
+
+
+def asked(x: Analysis | KeptAnalysis) -> str:
+    """The question for a list. One of a conversation says little without the first one."""
+    return " › ".join(filter(None, (x.context.get("begins"), x.question)))
 
 
 def all_wrong(x: Analysis | KeptAnalysis) -> bool:
@@ -65,7 +70,23 @@ def confirm(
         return None
     x.outcome, x.case_id = Outcome.CONFIRMED, case_id
     x.cause = number if number is not None and number < len(x.result["causes"]) else None
+    _settle_others(s, x)
     return kept if x is kept else None
+
+
+def _settle_others(s: Session, x: Analysis | KeptAnalysis) -> None:
+    """The other answers of its conversation are about the same problem, so nobody has to say it for
+    each of them."""
+    table, thread = type(x), x.context.get("thread") or x.id
+    rows = s.scalars(
+        select(table).where(
+            table.id != x.id,
+            table.outcome == Outcome.OPEN,
+            or_(table.id == thread, table.context["thread"].as_string() == thread),
+        )
+    )
+    for y in rows:
+        y.outcome = Outcome.SETTLED
 
 
 def _here(s: Session, workspace_id: str, analysis_id: str) -> Analysis | None:
@@ -223,7 +244,7 @@ def _of_search(x: dict | None) -> set[str]:
 
 def _text(m: Measurement, a: Analysis, signals: list[dict]) -> str:
     said = [
-        m.filename, a.question, a.user.display_name, *a.context.get("tags", ()),
+        m.filename, asked(a), a.user.display_name, *a.context.get("tags", ()),
         a.result["summary"],
         *(t for x in a.result["causes"] for t in (x["title"], x["why"])),
         *(t for x in a.result["advice"] for t in (x["text"], x["why"])),

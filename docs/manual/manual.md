@@ -1615,6 +1615,32 @@ The assistant finds signals by their names and comments. When the names say litt
 
 With **Knowledge for** you say which [tags](#knowledge-tags) count, such as your vehicle and its version. The assistant then only uses knowledge that has all of them, and what has no tag at all. This choice stays for your next questions in this workspace. You only see it if the knowledge has tags.
 
+## Ask more {#assistant-talk}
+
+You can go on as in a chat, for example “How do you know that?”, “What about the rear wheels?” or “Are you sure?”.
+
+1. Write into the field below the answer.
+2. Press `Enter`, or click **Ask**. `Shift` `Enter` begins a new line.
+
+![A second question about the same answer](assistant-talk.png)
+
+The assistant knows the questions and answers before, and all of its steps. So it does not have to find everything again, and you can write “it” or “there”. When it relies on a step of an earlier answer, this step says **from an earlier question**.
+
+- The next question uses the same knowledge, the same source code and the same **Look only in**. To change them, click **New question**.
+- It sees which signals and which time you look at now. So you can zoom to another place and ask “And here?”.
+- Of the answers before, you see the short text. **Show the whole answer** opens the causes and the steps.
+- Wait for an answer, or click **Stop**, before you ask the next question.
+- For another topic, click **New question**. A long conversation costs more tokens, and the assistant only gets the newest parts of it in full.
+
+In the list on the left, a conversation is one line, with the number of its questions.
+
+## Delete questions {#assistant-delete}
+
+- **One question:** click the bin next to the question. The others of the conversation stay.
+- **The whole conversation:** point at it in the list on the left, and click its bin.
+
+This cannot be undone. You can delete your own questions. Who can edit the workspace can also delete those of others. A [case](#knowledge-case) that was written for an answer stays.
+
 ## Read the answer {#assistant-answer}
 
 | Part | What it says |
@@ -1640,7 +1666,7 @@ Next to the question, you see whether people have checked the answer: **Not conf
 The assistant can be wrong and still sound sure. Check the steps before you change something on a vehicle.
 :::
 
-Everybody who can open the workspace can read the questions and answers of a recording. Only the person who asked can stop or continue. The bin deletes a question: this can be done by the person who asked, and by everyone who can edit the workspace.
+Everybody who can open the workspace can read the questions and answers of a recording. Every member can go on with a conversation. Only the person who asked can stop or continue a question.
 
 ## Make a report {#assistant-report}
 
@@ -1682,6 +1708,8 @@ Now the cause says **This was it**, with a link to the case. The next question f
 - The list of files says **1 answer not confirmed** next to the recording, for everyone who can edit the workspace. Click it to open the answers.
 - The [overview](#knowledge-overview) of the knowledge lists these answers.
 
+When you confirm a cause, the other answers of the same conversation do not wait any more.
+
 Was the answer not about a problem? Then click **No case needed** above the causes. **Undo** takes it back. When somebody deletes the case, the answer is not confirmed again.
 
 ## When a cause is wrong {#assistant-wrong}
@@ -1694,7 +1722,7 @@ You have checked a cause, and it was not the reason? Say so. Then the next quest
 
 ![A cause was wrong](assistant-wrong.png)
 
-The cause is crossed out, with your name and your reason, also in the [report](#assistant-report). **Undo** takes it back. Then ask again: click **New question**. The assistant only knows this for the same recording, because the same cause can be right in another one.
+The cause is crossed out, with your name and your reason, also in the [report](#assistant-report). **Undo** takes it back. Then ask again, below the answer or with **New question**. The assistant only knows this for the same recording, because the same cause can be right in another one.
 
 When all causes are wrong, the question goes to the [open questions](#knowledge-questions). Everybody who can edit the workspace can rule out causes.
 

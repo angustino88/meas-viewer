@@ -917,6 +917,15 @@ export const SCENES = {
     await higher(t, 400)
     await analyzed(t)
   },
+  'assistant-talk': async (t) => {
+    await t.size(1240, 800)
+    await t.open('city', { lanes: ['LongAccel', 'BrakePressure'], view: [57, 64], bottom: 'assistant', list: false })
+    await higher(t, 440)
+    await analyzed(t)
+    await t.page.locator('.assistant-answer').nth(1).locator('.answer-report').waitFor()
+    await t.page.locator('.ask-next textarea').fill('Did the ABS help?')
+    return t.around('.bottom', 0)
+  },
   'assistant-report': async (t) => {
     await t.size(1240, 1500)
     await t.open('vehicle', { lanes: ['WheelSpeedFL', 'BrakePressure'], view: [62, 72], bottom: 'assistant', list: false })

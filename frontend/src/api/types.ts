@@ -602,7 +602,8 @@ export interface StandardTest extends StandardTestRow { answers: StandardAnswer[
 export type AnalysisState = 'running' | 'done' | 'stopped' | 'failed'
 /** What people have said about the causes of an answer. settled: there is nothing to confirm */
 export type Outcome = 'open' | 'confirmed' | 'wrong' | 'settled'
-export interface AnalysisRow { id: string; question: string; state: AnalysisState; by: string; mine: boolean; created_at: string; outcome: Outcome | null }
+/** `thread`: of its conversation, the ID of the first question. `begins`: the first question, if it is not this one */
+export interface AnalysisRow { id: string; question: string; thread: string; begins: string; state: AnalysisState; by: string; mine: boolean; created_at: string; outcome: Outcome | null }
 export interface AnalysisStep {
   id: string // E1, as the evidence of the causes calls it
   title: string
@@ -619,6 +620,7 @@ export interface AnalysisStep {
   logic?: LogicCheck[]
   setters?: Setters | null
   rule?: Rule | null
+  earlier?: boolean // from an earlier question of the conversation
   compared?: { id: string; version: string; of?: string } | null // the other version of the source code, and the ID of the chosen one
 }
 /** Lines of the source code: from `line` to `end` */
@@ -683,7 +685,7 @@ export interface AnalysisCode { id: string; project: string; version: string; fo
 export interface Analysis extends AnalysisRow { beside?: { letter: string; filename: string | null }[]; tags: string[]; where: string; code: (AnalysisCode & { others?: AnalysisCode[]; hidden: string }) | null; error: string | null; steps: AnalysisStep[]; most_steps: number; result: AnalysisResult | null; ruled_out: Record<number, { by: string; note: string; at: string }>; case: { id: string; title: string } | null; cause: number | null }
 
 /** Answers of the assistant whose recording was deleted. */
-export interface KeptRow { id: string; question: string; filename: string; by: string; mine: boolean; created_at: string; outcome: Outcome; outdated: boolean; tags: string[]; summary: string }
+export interface KeptRow { id: string; question: string; begins: string; filename: string; by: string; mine: boolean; created_at: string; outcome: Outcome; outdated: boolean; tags: string[]; summary: string }
 export interface KeptList { rows: KeptRow[]; total: number; counts: Partial<Record<Outcome, number>>; days: number } // days: how long they stay, 0: no limit
 export interface KeptSignal { id: string; short: string; name: string; unit: string; group: string; source: string; value_table: Record<string, string> | null }
 export interface KeptAnalysis extends Analysis {
@@ -710,7 +712,8 @@ export interface KnowledgeOverview {
   solved: number // answers that people have checked: a cause was right, or all were wrong
   named: number // in how many of them the assistant had named the cause
 }
-export interface AnalysisInput { question: string; where: string; code?: string; more_code?: string[]; tags: string[]; signals: string[]; beside?: { id: string; letter: string; offset_ns: number }[]; start_ns?: number; end_ns?: number }
+/** `after`: goes on with the conversation of this question, and with its settings */
+export interface AnalysisInput { after?: string; question: string; where: string; code?: string; more_code?: string[]; tags: string[]; signals: string[]; beside?: { id: string; letter: string; offset_ns: number }[]; start_ns?: number; end_ns?: number }
 export type Match =
   | { status: 'found'; how: 'same' | 'link'; signal: MatchedSignal }
   | { status: 'question'; suggestions: MatchedSignal[]; likely?: boolean }

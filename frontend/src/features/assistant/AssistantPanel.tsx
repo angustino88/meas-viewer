@@ -13,7 +13,7 @@ import { CausePlaces, Logic, RuleCheck, WhoSet } from '../code/Logic'
 import { useReadsCode, useSpaces } from '../spaces/spaces'
 import { useLayout } from '../workspace/shortcuts'
 import { useWorkspace } from '../workspace/store'
-import { accept, askAssistant, caseOf, forget, goTo, keep, LIKELIHOOD, lookingAt, OFFERS, offerText, OUTCOMES, ruledOut, setAssistantTags, STATES, timeOf, useAnalyses, useAnalysis, useAssistant, useAssistantTags } from './assistant'
+import { accept, askAssistant, askNext, canForget, caseOf, conversations, forget, goTo, keep, LIKELIHOOD, lookingAt, OFFERS, offerText, ruledOut, setAssistantTags, stateOf, timeOf, useAnalyses, useAnalysis, useAssistant, useAssistantTags } from './assistant'
 import { KnowledgeDialog, type KnowledgeView, TagChips } from './KnowledgeDialog'
 import { patternsOf } from './pattern'
 import { ReportButton } from './ReportButton'
@@ -34,6 +34,8 @@ export function AssistantPanel(place: Place) {
   const name = useSpaces().data?.find((w) => w.id === workspace)?.name ?? 'this workspace'
   const reads = useReadsCode(workspace, mine)
   const show = (id: string | null) => useAssistant.setState({ shown: id })
+  const all = conversations(rows ?? [])
+  const talk = all.find((x) => x.some((y) => y.id === shown))
   return (
     <>
       <PanelGroup orientation="horizontal" className="assistant">
@@ -41,14 +43,14 @@ export function AssistantPanel(place: Place) {
           <div className="assistant-list">
             {available && <button type="button" aria-pressed={!shown} onClick={() => show(null)}><Icon name="plus" /> New question</button>}
             {error && <Notice tone="error">{error.message}</Notice>}
-            <ul>{rows?.map((x) => <Row key={x.id} row={x} shown={shown === x.id} show={() => show(x.id)} />)}</ul>
+            <ul>{all.map((x) => <Row key={x[0]!.thread} all={x} shown={x === talk} show={() => show(x.at(-1)!.id)} measurementId={measurementId} mine={mine} />)}</ul>
             {workspace && <button type="button" title="Documents, solved cases, rules and terms of this workspace, which the assistant can use" onClick={() => setKnowing({ show: 'list' })}><Icon name="book" /> Knowledge</button>}
             {workspace && reads && <button type="button" title="The software of the control units, which the assistant can read to find out why something has happened" onClick={() => openCode({ show: 'list' })}><Icon name="command" /> Source code</button>}
           </div>
         </Panel>
         <Separator className="separator vertical" />
         <Panel id="question" minSize={280}>
-          {shown ? <Answer key={shown} id={shown} place={place} know={workspace ? setKnowing : null} read={workspace && reads ? openCode : null} />
+          {shown ? <Conversation key={talk?.[0]!.thread ?? shown} all={talk ?? []} shown={shown} place={place} know={workspace ? setKnowing : null} read={workspace && reads ? openCode : null} />
             : available ? <Question {...place} reads={reads} read={openCode} /> : <p className="empty">{rows?.length ? 'Choose a question on the left.' : 'The assistant needs an AI, which is not set up on this server or not available to you.'}</p>}
         </Panel>
       </PanelGroup>
@@ -57,14 +59,26 @@ export function AssistantPanel(place: Place) {
   )
 }
 
-const Row = ({ row, shown, show }: { row: AnalysisRow; shown: boolean; show: () => void }) => (
-  <li>
-    <button type="button" aria-pressed={shown} title={row.question} onClick={show}>
-      <span className="name">{row.question}</span>
-      <span className="muted small">{row.state !== 'done' ? `${STATES[row.state]} · ` : (row.outcome === 'open' || row.outcome === 'confirmed') && `${OUTCOMES[row.outcome]} · `}{!row.mine && `${row.by} · `}{new Date(row.created_at).toLocaleDateString('en-GB', { dateStyle: 'medium' })}</span>
-    </button>
-  </li>
-)
+/** A conversation, by its first question */
+function Row({ all, shown, show, measurementId, mine }: { all: AnalysisRow[]; shown: boolean; show: () => void; measurementId: string; mine: boolean }) {
+  const first = all[0]!, last = all.at(-1)!
+  const title = first.begins || first.question
+  const others = [...new Set(all.filter((x) => !x.mine).map((x) => x.by))].join(', ')
+  const about = [all.length > 1 && `${all.length} questions`, stateOf(all), others, new Date(last.created_at).toLocaleDateString('en-GB', { dateStyle: 'medium' })]
+  const gone = canForget(all, mine).length
+  const remove = useMutation({ mutationFn: () => forget(measurementId, last, true, mine) })
+  const ask = gone < 2 ? `Delete “${title}” and its answer?` : `Delete “${title}” with ${gone === all.length ? 'its' : 'your'} ${gone} questions and answers?`
+  return (
+    <li>
+      <button type="button" aria-pressed={shown} title={title} onClick={show}>
+        <span className="name">{title}</span>
+        <span className="muted small">{about.filter(Boolean).join(' · ')}</span>
+      </button>
+      {gone > 0 && <IconButton icon="trash" label={all.length > 1 ? 'Delete this conversation' : 'Delete this question'} disabled={remove.isPending} onClick={() => { if (confirm(ask)) remove.mutate() }} />}
+      {remove.error && <Notice tone="error">{remove.error.message}</Notice>}
+    </li>
+  )
+}
 
 const EXAMPLES = ['What is unusual in this recording?', 'Did this happen in other recordings too?']
 const OF_LOGS = 'Are there problems on the bus, and what can cause them?'
@@ -178,7 +192,46 @@ function KnowledgeTags({ workspace }: { workspace: string }) {
   )
 }
 
-function Answer({ id, place, know, read }: { id: string; place: Place; know: OpenKnowledge; read: OpenCode }) {
+/** All questions that belong together, one below the other as in a chat, and the place for the next one. */
+function Conversation({ all, shown, place, know, read }: { all: AnalysisRow[]; shown: string; place: Place; know: OpenKnowledge; read: OpenCode }) {
+  const available = useAi()
+  const box = useRef<HTMLDivElement>(null)
+  const last = all.at(-1)
+  const [open, setOpen] = useState<Set<string>>(new Set()) // answers before the last one, which are short at first
+  // A new question, and one that was opened from somewhere else, come into view.
+  useEffect(() => { box.current?.querySelector(`[data-answer="${CSS.escape(shown)}"]`)?.scrollIntoView({ block: 'start' }) }, [shown])
+  return (
+    <div className="conversation">
+      <div className="talk-answers" ref={box}>
+        {(last ? all.map((x) => x.id) : [shown]).map((id) => (
+          <Answer key={id} id={id} place={place} know={know} read={read} last={!last || id === last.id} whole={!last || id === last.id || id === shown || open.has(id)} unfold={() => setOpen((now) => new Set(now).add(id))} />
+        ))}
+      </div>
+      {available && last && <NextQuestion key={last.thread} last={last} measurementId={place.measurementId} />}
+    </div>
+  )
+}
+
+function NextQuestion({ last, measurementId }: { last: AnalysisRow; measurementId: string }) {
+  const question = useAssistant((s) => s.next[last.thread] ?? '')
+  const ask = useMutation({ mutationFn: () => askNext(measurementId, last, question) })
+  const running = last.state === 'running'
+  const blocked = !question.trim() || ask.isPending || running
+  const submit = (e?: FormEvent) => { e?.preventDefault(); if (!blocked) ask.mutate() }
+  return (
+    <form className="ask-next" onSubmit={submit}>
+      {ask.error && <Notice tone="error">{ask.error.message}</Notice>}
+      <textarea aria-label="Next question" rows={1} maxLength={2000} value={question} placeholder={running ? 'You can ask the next question when the answer is there' : 'Ask more about this, for example “How do you know that?”'}
+        title="The assistant knows the questions and answers above, and uses the same knowledge and source code. It also sees which signals and which time you look at now"
+        onChange={(e) => useAssistant.setState(({ next }) => ({ next: { ...next, [last.thread]: e.target.value } }))}
+        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }} />
+      <button type="submit" className="primary" disabled={blocked}>Ask</button>
+    </form>
+  )
+}
+
+/** `last`: of its conversation. `whole`: else only what it says in short */
+function Answer({ id, place, know, read, last, whole, unfold }: { id: string; place: Place; know: OpenKnowledge; read: OpenCode; last: boolean; whole: boolean; unfold: () => void }) {
   const { measurementId, recording, groups, mine } = place
   const { data: x, error } = useAnalysis(measurementId, id)
   const available = useAi()
@@ -187,12 +240,23 @@ function Answer({ id, place, know, read }: { id: string; place: Place; know: Ope
   const list = useRef<HTMLDivElement>(null)
   const stop = useMutation({ mutationFn: () => api.stopAnalysis(measurementId, id), onSuccess: (now) => keep(measurementId, now) })
   const goOn = useMutation({ mutationFn: () => api.continueAnalysis(measurementId, id), onSuccess: (now) => keep(measurementId, now) })
-  const remove = useMutation({ mutationFn: () => forget(measurementId, id) })
+  const remove = useMutation({ mutationFn: () => forget(measurementId, x!) })
   const running = x?.state === 'running'
   const count = x?.steps.length
-  useEffect(() => { if (running) list.current?.lastElementChild?.scrollIntoView({ block: 'nearest' }) }, [running, count])
-  if (error) return <div className="assistant-answer"><Notice tone="error">{error.message}</Notice></div>
-  if (!x) return <div className="assistant-answer"><Spinner label="Loading" /></div>
+  const follows = useRef(false) // the steps as they come, and then the start of the answer
+  useEffect(() => {
+    const all = list.current?.closest('.talk-answers')
+    if (running && all) {
+      // Not while somebody reads an earlier answer
+      follows.current = all.scrollHeight - all.scrollTop - all.clientHeight < 200
+      if (follows.current) list.current?.lastElementChild?.scrollIntoView({ block: 'nearest' })
+    } else if (follows.current) {
+      follows.current = false
+      list.current?.closest('.assistant-answer')?.scrollIntoView({ block: 'start' })
+    }
+  }, [running, count])
+  if (error) return <div className="assistant-answer" data-answer={id}><Notice tone="error">{error.message}</Notice></div>
+  if (!x) return <div className="assistant-answer" data-answer={id}><Spinner label="Loading" /></div>
   const toggle = (step: string, on: boolean) => setOpen((now) => { const next = new Set(now); if (on) next.add(step); else next.delete(step); return next })
   /** The step that a cause relies on */
   const evidence = (ids: string[]) => ids.map((step) => (
@@ -204,23 +268,26 @@ function Answer({ id, place, know, read }: { id: string; place: Place; know: Ope
   const waiting = x.steps.at(-1)?.state === 'waiting'
   const failed = stop.error ?? goOn.error ?? remove.error
   return (
-    <div className="assistant-answer">
+    <div className="assistant-answer" data-answer={id}>
       <div className="answer-head">
         <h3 title={x.question}>{x.question}</h3>
         {!!x.result?.causes.length && x.outcome && <OutcomeTag outcome={x.outcome} />}
         {x.mine && running && <button type="button" disabled={stop.isPending} onClick={() => stop.mutate()}>Stop</button>}
-        {x.mine && available && (x.state === 'stopped' || x.state === 'failed') && <button type="button" className="primary" disabled={goOn.isPending} onClick={() => goOn.mutate()}>Continue</button>}
+        {x.mine && available && last && (x.state === 'stopped' || x.state === 'failed') && <button type="button" className="primary" disabled={goOn.isPending} onClick={() => goOn.mutate()}>Continue</button>}
         {x.result && <ReportButton x={x} about={recording} groups={groups} />}
         {(x.mine || mine) && <IconButton icon="trash" label="Delete this question and its answer" disabled={remove.isPending} onClick={() => { if (confirm('Delete this question and its answer?')) remove.mutate() }} />}
       </div>
+      {/* The others have the same. */}
+      {!x.begins && <>
       {x.tags.length > 0 && <p className="muted small answer-tags">Knowledge for {x.tags.join(', ')}</p>}
       {!!x.beside?.length && <p className="muted small answer-tags">It could read this recording, A, and {x.beside.map((b) => `${b.letter}: ${b.filename ?? 'a file that is not there any more'}`).join(', ')}</p>}
       {x.code && <p className="muted small answer-tags">Source code {namesOf(x.code)}{x.code.hidden && `. ${x.code.hidden}`}</p>}
       {x.where && <p className="muted small answer-tags" title="The assistant did not see signals of other messages and channels">Look only in {x.where}</p>}
+      </>}
       {failed && <Notice tone="error">{failed.message}</Notice>}
       {x.state === 'failed' && <Notice tone="error">{x.error}</Notice>}
       {running && problem && <Notice tone="warning">{problem} It is tried again.</Notice>}
-      <div className={`answer-body ${x.result ? '' : 'alone'}`}>
+      {!whole ? <p className="answer-short"><span className="lines">{x.result?.summary ?? 'No answer.'}</span> <button type="button" className="link" onClick={unfold}>Show the whole answer</button></p> : <div className={`answer-body ${x.result ? '' : 'alone'}`}>
         {x.result && <Report x={x} place={place} evidence={evidence} know={know} read={x.code?.hidden ? null : read} />}
         <section className="answer-steps" aria-label="What the assistant did">
           <h4>What the assistant did</h4>
@@ -230,7 +297,7 @@ function Answer({ id, place, know, read }: { id: string; place: Place; know: Ope
             {!running && !x.steps.length && <p className="muted">Nothing yet.</p>}
           </div>
         </section>
-      </div>
+      </div>}
     </div>
   )
 }

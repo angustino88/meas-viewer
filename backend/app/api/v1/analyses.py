@@ -32,6 +32,8 @@ def _row(a: Analysis, user: User) -> dict:
     return {
         "id": a.id,
         "question": a.question,
+        "thread": agent.thread_of(a),
+        "begins": a.context.get("begins", ""),
         "state": a.state,
         "by": a.user.display_name,
         "mine": a.user_id == user.id,
@@ -78,10 +80,11 @@ def list_analyses(measurement_id: str, s: Db, user: CurrentUser) -> list[Analysi
 def ask(measurement_id: str, body: AnalysisIn, s: Db, user: CurrentUser) -> AnalysisOut:
     """Only keeps the question. The work begins with the first `next`."""
     m = ready_measurement(s, measurement_id, user)
+    after = agent.find(s, user, m, body.after) if body.after else None
     a = agent.start(
         s, user, m, body.question, body.where, body.tags, body.signals, body.start_ns, body.end_ns,
         [x for x in (body.code, *body.more_code) if x],
-        agent.beside(s, user, m, [x.model_dump() for x in body.beside]),
+        agent.beside(s, user, m, [x.model_dump() for x in body.beside]), after,
     )  # fmt: skip
     s.commit()
     return AnalysisOut(**_whole(s, m, a, user))
@@ -117,7 +120,7 @@ def stop(measurement_id: str, analysis_id: str, s: Db, user: CurrentUser) -> Ana
 def resume(measurement_id: str, analysis_id: str, s: Db, user: CurrentUser) -> AnalysisOut:
     m = ready_measurement(s, measurement_id, user)
     a = agent.find(s, user, m, analysis_id, own=True)
-    agent.go_on(s, a)
+    agent.resume(s, user, m, a)
     s.commit()
     return AnalysisOut(**_whole(s, m, a, user))
 
@@ -147,8 +150,11 @@ def settle(
 
 
 @router.delete("/{analysis_id}", status_code=204)
-def delete(measurement_id: str, analysis_id: str, s: Db, user: CurrentUser) -> Response:
+def delete(
+    measurement_id: str, analysis_id: str, s: Db, user: CurrentUser, conversation: bool = False
+) -> Response:
+    """`conversation`: with all other questions of it"""
     m = ready_measurement(s, measurement_id, user)
-    agent.remove(s, user, m, analysis_id)
+    agent.remove(s, user, m, analysis_id, conversation)
     s.commit()
     return Response(status_code=204)

@@ -531,6 +531,12 @@ def for_ai(s: Session, user: User, version_id: str) -> CodeVersion:
     return find(s, user, version_id)
 
 
+def still_there(s: Session, user: User, context: dict) -> list[str]:
+    """Which versions of a question the next one of the same conversation can use"""
+    versions = [s.get(CodeVersion, x["id"]) for x in chosen(context)]
+    return [x.id for x in versions if x is not None and can_see(s, user, x)]
+
+
 def for_question(s: Session, user: User, ids: list[str], workspace_id: str | None) -> dict | None:
     """What a question keeps of the versions that somebody has chosen for it"""
     ids = list(dict.fromkeys(ids))

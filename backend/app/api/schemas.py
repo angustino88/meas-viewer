@@ -1391,6 +1391,8 @@ class BesideOut(BaseModel):
 
 
 class AnalysisIn(BaseModel):
+    # Goes on with the conversation of this question, with its `where`, `tags` and source code
+    after: str | None = Field(default=None, max_length=32)
     beside: list[BesideIn] = Field(default=[], max_length=3)
     where: AiWhere = ""
     code: str | None = Field(default=None, max_length=32)  # source code that the AI may read
@@ -1406,6 +1408,8 @@ class AnalysisIn(BaseModel):
 class AnalysisRow(BaseModel):
     id: str
     question: str
+    thread: str = ""  # of its conversation: the ID of the first question
+    begins: str = ""  # the first question, if it is not this one
     state: AnalysisState
     by: str
     mine: bool
@@ -1432,6 +1436,7 @@ class AnalysisStep(BaseModel):
     setters: dict | None = None  # which places of it can have set something at a moment
     rule: dict | None = None  # when the whole recording did something else than the code says
     compared: dict | None = None  # the other version of the source code
+    earlier: bool = False  # from an earlier question of the conversation
 
 
 class RuledOut(BaseModel):
@@ -1520,6 +1525,7 @@ class KeptRow(BaseModel):
 
     id: str
     question: str
+    begins: str = ""
     filename: str
     by: str
     mine: bool

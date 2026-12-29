@@ -125,7 +125,7 @@ def show_overview(s: Db, w: OpenWorkspace) -> Overview:
     ]
     waiting = [
         WaitingAnswer(
-            id=a.id, measurement_id=m.id, filename=m.filename, question=a.question,
+            id=a.id, measurement_id=m.id, filename=m.filename, question=kept_analyses.asked(a),
             by=a.user.display_name, created_at=a.created_at, expires_at=expires_at(m),
         )
         for a, m in x.pop("waiting")

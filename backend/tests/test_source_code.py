@@ -27,7 +27,7 @@ from app.domain.models import (
 )
 from app.processing import code_rule, code_scan, code_writes
 from app.processing.formula import Series
-from app.services import code_changes, code_links, kept_analyses, source_code, workspaces
+from app.services import agent, code_changes, code_links, kept_analyses, source_code, workspaces
 from app.services.code_files import Several
 from app.services.errors import ServiceError
 from app.services.workspaces import EXAMPLES
@@ -1379,3 +1379,39 @@ def test_links_count_in_their_project(client, drives, code, lamps):
     assert code_links.of(every, *where).signal == everywhere.signal
     assert code_links.of(every, everywhere.name, "Body/any/File.c", everywhere.function) is None
     assert all(x.place.startswith("Assist/") for x in every if x.place)
+
+
+def test_a_conversation_has_the_code_only_as_long_as_it_is_there(
+    client, drives, code, endpoint, allowed
+):
+    m = drives["country_road"]
+    endpoint.says(action("read_code", text="Fcw_HasFault"), FINISH, report())
+    a = run(client, m, ask(client, m, code=code["id"]))
+    asked = len(endpoint.asked)
+    cause = {"title": "Radar", "likelihood": "high", "evidence": ["E1"], "area": "software"}
+    path = a["steps"][0]["places"][0]
+    endpoint.says(FINISH, report(causes=[cause | {"places": [f"{path['path']}:{path['line']}"]}]))
+    b = run(client, m, ask(client, m, question="Which line?", after=a["id"]))
+    assert "Sensors->RadarFailed" in endpoint.question(asked) and b["code"]["id"] == code["id"]
+    assert b["result"]["causes"][0]["places"], "the lines were read before"
+    assert "Sensors->RadarFailed" in b["steps"][0]["text"]
+    with session_scope() as s:
+        # With other code, the lines are not told.
+        one, two = s.get_one(Analysis, a["id"]), s.get_one(Analysis, b["id"])
+        assert "Sensors->" in agent._steps_of(s, one.user, two, [one])[0]["text"]
+        two.context = {k: x for k, x in two.context.items() if k != "code"}
+        told = agent._steps_of(s, one.user, two, [one])
+        assert "cannot use" in told[0]["text"] and told[0]["places"] == []
+        s.rollback()
+    with session_scope() as s:
+        source_code.forget_in_answers(s, s.get_one(CodeVersion, code["id"]))
+        s.flush()
+        for x in (a, b):
+            assert "Sensors->" not in str(s.get_one(Analysis, x["id"]).steps)
+        s.rollback()
+    # When it was deleted, the conversation can still go on.
+    assert client.delete(f"{API}/code/{code['id']}").status_code == 204
+    endpoint.says(FINISH, report())
+    c = run(client, m, ask(client, m, after=b["id"]))
+    assert c["state"] == "done" and c["code"] is None
+    client.delete(url(m, a["id"]), params={"conversation": True})

@@ -74,6 +74,7 @@ export function reportPage(x: Analysis, about: About, groups: Group[], curves: s
     ['Recording', about.filename],
     ['Measured', about.start_time_ns && formatStart(about.start_time_ns, about.format !== 'blf' && about.format !== 'asc')],
     ['Length', about.duration_ns !== null && `${formatSeconds(about.duration_ns, 1)} s`],
+    ['Goes on with', x.begins],
     ['Asked by', x.by],
     ['Asked on', day(x.created_at)],
     ['About', kept && kept.start_ns !== null && kept.end_ns !== null && timeOf({ start: kept.start_ns, end: kept.end_ns })],
